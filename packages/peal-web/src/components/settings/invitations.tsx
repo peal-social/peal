@@ -1,7 +1,7 @@
 "use client";
 
-import { useAtomRefresh, useAtomValue } from "@effect/atom-react";
-import { Schema } from "effect";
+import { useAtomRefresh, useAtomSet, useAtomValue } from "@effect/atom-react";
+import { DateTime, Exit, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { useFormatter, useLocale, useNow, useTranslations } from "next-intl";
 import {
@@ -37,29 +37,43 @@ import { toast } from "peal-ui/components/toast";
 import { useId, useState, useTransition } from "react";
 import type { SubmitEvent } from "react";
 
-import { authClient } from "#auth/client.ts";
+import type { Refusal } from "#api/refusals.ts";
 import { FormField } from "#components/auth/form-field.tsx";
-import { useOfferAuthUpgrade } from "#components/billing/use-offer-upgrade.ts";
 import { useHydrated } from "#components/media/use-hydrated.ts";
 import { InTimeZone } from "#components/notices/in-time-zone.tsx";
+import {
+  RefusalLine,
+  refusalOfExit,
+  useRefusalText,
+} from "#components/refusal-line.tsx";
 import { browserTimeZone } from "#posts/zoned-time.ts";
-import { workspaceInvitations } from "#settings/atoms.ts";
-import type { WorkspaceInvitation } from "#settings/atoms.ts";
-import { settingsErrorKey } from "#settings/errors.ts";
-import type { SettingsErrorKey } from "#settings/errors.ts";
 import { invitationLink } from "#settings/invitation-link.ts";
-import { invite } from "#settings/invite.ts";
 import { RoleSchema } from "#settings/member-rules.ts";
 import type { Role } from "#settings/member-rules.ts";
+import {
+  cancelInvitation,
+  invite,
+  newInvitationId,
+  rosterAtom,
+} from "#workspaces/atoms.ts";
 
-import { SettingsError } from "./settings-error.tsx";
 import { SettingsLoadFailed, SettingsLoading } from "./settings-status.tsx";
 
 const isRole = Schema.is(RoleSchema);
 
+/** A pending invitation, as the list shows it. */
+export interface WorkspaceInvitation {
+  readonly id: string;
+  readonly email: string;
+  readonly role: string;
+  readonly expiresAt: Date;
+}
+
 /**
- * Invites someone by email with a role: Better Auth emails them a link, in
- * their language when they have an account, in the inviter's otherwise.
+ * Invites someone by email with a role: the server emails them a link to
+ * the invitation's page. A newer invitation to the same address replaces
+ * the one pending; one whose answer was lost is sent again as the same
+ * invitation, with the same command id.
  */
 export const InviteForm = ({
   roles,
@@ -71,12 +85,18 @@ export const InviteForm = ({
   const t = useTranslations("WorkspaceSettings.invitations");
   const roleLabel = useTranslations("WorkspaceSettings");
   const roleId = useId();
-  const refresh = useAtomRefresh(workspaceInvitations(workspaceId));
+  const send = useAtomSet(invite, { mode: "promiseExit" });
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<Role>("editor");
-  const [error, setError] = useState<SettingsErrorKey | null>(null);
+  const [error, setError] = useState<Refusal | null>(null);
+
+  // The invitation being sent, kept while its outcome is unknown.
+  const [sending, setSending] = useState<{
+    readonly invitationId: string;
+    readonly commandId?: string;
+  } | null>(null);
+
   const [isPending, startTransition] = useTransition();
-  const offerUpgrade = useOfferAuthUpgrade();
 
   const handleRole = (value: string | null) => {
     if (value !== null && isRole(value)) {
@@ -89,29 +109,44 @@ export const InviteForm = ({
 
     startTransition(async () => {
       const invitee = email.trim();
+      const tried = sending ?? { invitationId: newInvitationId() };
 
-      const result = await invite({
+      const asked = {
         email: invitee,
-        organizationId: workspaceId,
-        resend: false,
+        invitationId: tried.invitationId,
         role,
-      });
+        workspaceId,
+      };
 
-      if (result.error === null) {
+      const result = await send(
+        tried.commandId === undefined
+          ? asked
+          : { ...asked, commandId: tried.commandId }
+      );
+
+      if (Exit.isSuccess(result)) {
         setError(null);
+        setSending(null);
         setEmail("");
         toast.success(t("sent", { email: invitee }));
-        refresh();
-      } else {
-        setError(settingsErrorKey(result.error));
-        offerUpgrade(result.error);
+
+        return;
       }
+
+      const refusal = refusalOfExit(result);
+
+      setError(refusal);
+      setSending(
+        refusal?._tag === "Unknown"
+          ? { commandId: refusal.commandId, invitationId: tried.invitationId }
+          : null
+      );
     });
   };
 
   return (
     <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-      <SettingsError error={error} />
+      <RefusalLine refusal={error} />
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end">
         <div className="min-w-0 flex-1">
           <FormField
@@ -199,46 +234,47 @@ const InvitationRow = ({
   const t = useTranslations("WorkspaceSettings.invitations");
   const roleLabel = useTranslations("WorkspaceSettings");
   const settings = useTranslations("Settings");
-  const errors = useTranslations("Settings.errors");
+  const refusalText = useRefusalText();
   const format = useFormatter();
   const now = useNow();
+  const sendInvite = useAtomSet(invite, { mode: "promiseExit" });
+  const sendCancel = useAtomSet(cancelInvitation, { mode: "promiseExit" });
   const [isResending, startResend] = useTransition();
-  const offerUpgrade = useOfferAuthUpgrade();
   const [isRevoking, startRevoke] = useTransition();
-  const { email } = invitation;
-  const role = invitation.role ?? "";
+  const { email, role } = invitation;
   const expired = invitation.expiresAt.getTime() <= now.getTime();
 
   const handleResend = () => {
     startResend(async () => {
-      const result = await invite({
+      // A new invitation to the same address replaces this one.
+      const result = await sendInvite({
         email,
-        organizationId: workspaceId,
-        resend: true,
+        invitationId: newInvitationId(),
         role: isRole(role) ? role : "viewer",
+        workspaceId,
       });
 
-      if (result.error === null) {
+      if (Exit.isSuccess(result)) {
         toast.success(t("resent", { email }));
         onChanged();
       } else {
-        toast.error(errors(settingsErrorKey(result.error)));
-        offerUpgrade(result.error);
+        toast.error(refusalText(result));
       }
     });
   };
 
   const handleRevoke = () => {
     startRevoke(async () => {
-      const result = await authClient.organization.cancelInvitation({
+      const result = await sendCancel({
         invitationId: invitation.id,
+        workspaceId,
       });
 
-      if (result.error === null) {
+      if (Exit.isSuccess(result)) {
         toast.success(t("revoked", { email }));
         onChanged();
       } else {
-        toast.error(errors(settingsErrorKey(result.error)));
+        toast.error(refusalText(result));
       }
     });
   };
@@ -313,6 +349,28 @@ const InvitationRow = ({
   );
 };
 
+/** A roster's pending invitations, the soonest to expire first. */
+export const invitationsOf = (
+  invitations: Readonly<
+    Record<
+      string,
+      {
+        readonly email: string;
+        readonly role: string;
+        readonly expiresAt: DateTime.Utc;
+      }
+    >
+  >
+): readonly WorkspaceInvitation[] =>
+  Object.entries(invitations)
+    .map(([id, { email, expiresAt, role }]) => ({
+      email,
+      expiresAt: DateTime.toDate(expiresAt),
+      id,
+      role,
+    }))
+    .toSorted((a, b) => a.expiresAt.getTime() - b.expiresAt.getTime());
+
 const LoadedInvitations = ({
   mayCancel,
   mayResend,
@@ -323,7 +381,7 @@ const LoadedInvitations = ({
   readonly workspaceId: string;
 }) => {
   const t = useTranslations("WorkspaceSettings.invitations");
-  const atom = workspaceInvitations(workspaceId);
+  const atom = rosterAtom(workspaceId);
   const result = useAtomValue(atom);
   const reload = useAtomRefresh(atom);
 
@@ -331,7 +389,7 @@ const LoadedInvitations = ({
     onFailure: () => <SettingsLoadFailed onRetry={reload} />,
     onInitial: () => <SettingsLoading />,
     onSuccess: ({ value }) => {
-      const pending = value.filter(({ status }) => status === "pending");
+      const pending = invitationsOf(value?.invitations ?? {});
 
       return pending.length === 0 ? (
         <SettingsCard>

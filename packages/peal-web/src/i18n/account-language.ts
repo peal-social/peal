@@ -1,7 +1,7 @@
 import { Option } from "effect";
 import type { Locale } from "next-intl";
-import type { Me } from "peal-contract";
 
+import type { Me } from "#auth/me.ts";
 import {
   inLanguage,
   languageOf,

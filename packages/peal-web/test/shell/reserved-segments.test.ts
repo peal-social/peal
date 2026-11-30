@@ -6,13 +6,13 @@ import { readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 import { describe, expect, it } from "@effect/vitest";
-import {
-  isWorkspaceSlug,
-  reservedWorkspaceSlugs,
-} from "peal-contract/workspace-slug";
 
 import { routing } from "#i18n/routing.ts";
 import { createWorkspacePath } from "#shell/workspace-path.ts";
+import {
+  isWorkspaceSlug,
+  reservedWorkspaceSlugs,
+} from "#workspaces/workspace-slug.ts";
 
 const app = fileURLToPath(new URL("../../src/app", import.meta.url));
 
@@ -27,7 +27,8 @@ const segmentsIn = (folder: string): string[] =>
         return segmentsIn(`${folder}/${name}`);
       }
 
-      return name.startsWith("[") ? [] : [name];
+      // A folder named with an underscore is private to the router.
+      return name.startsWith("[") || name.startsWith("_") ? [] : [name];
     });
 
 describe("the first segments of the app's addresses", () => {

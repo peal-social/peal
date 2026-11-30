@@ -1,6 +1,17 @@
-import type { PostStatus } from "peal-contract";
-
 import type { Page } from "#shell/navigation.ts";
+
+/**
+ * Where a post is in its life, as the post list's views name it: the
+ * former contract's words, until the posts' screens are ported to the
+ * publishing model.
+ */
+export type PostStatus =
+  | "awaitingApproval"
+  | "cancelled"
+  | "draft"
+  | "finished"
+  | "publishing"
+  | "scheduled";
 
 /**
  * The second key of G then … for the pages people open most. Letters stay

@@ -1,8 +1,6 @@
 "use client";
 
-import { useAtomRefresh, useAtomValue } from "@effect/atom-react";
 import { Option, Schema } from "effect";
-import { AsyncResult } from "effect/reactivity";
 import { useTranslations } from "next-intl";
 import { toast } from "peal-ui/components/toast";
 import { useState, useTransition } from "react";
@@ -13,11 +11,9 @@ import { authErrorKey } from "#auth/errors.ts";
 import type { AuthErrorKey } from "#auth/errors.ts";
 import { useHydrated } from "#components/media/use-hydrated.ts";
 import {
-  SettingsLoadFailed,
   SettingsLoading,
 } from "#components/settings/settings-status.tsx";
 import { useRouter } from "#i18n/navigation.ts";
-import { twoStepStatus } from "#settings/atoms.ts";
 
 import {
   recoveryFileOf,
@@ -290,47 +286,34 @@ const TwoStepControls = ({
   );
 };
 
-const LoadedTwoStep = ({
-  emailVerified,
-}: {
-  readonly emailVerified: boolean;
-}) => {
-  const result = useAtomValue(twoStepStatus);
-  const reload = useAtomRefresh(twoStepStatus);
-  const router = useRouter();
-
-  // The status, and the pages that read the account's flag.
-  const changed = () => {
-    reload();
-    router.refresh();
-  };
-
-  return AsyncResult.match(result, {
-    onFailure: () => <SettingsLoadFailed onRetry={reload} />,
-    onInitial: () => <SettingsLoading />,
-    onSuccess: ({ value }) => (
-      <TwoStepControls
-        emailVerified={emailVerified}
-        enabled={value.enabled}
-        recoveryCodesLeft={value.recoveryCodesLeft}
-        requiredBy={value.requiredBy.map(({ name }) => name)}
-        onChanged={changed}
-      />
-    ),
-  });
-};
-
 /**
- * The account's two-step verification, read with the visitor's session
- * once the page runs.
+ * The account's two-step verification, as the session says it is
+ * (`enabled`), once the page runs. Better Auth answers how many recovery
+ * codes are left and which workspaces require it to nobody yet, so the
+ * section names neither; a change reads the page again.
  */
 export const TwoStepSection = ({
   emailVerified,
+  enabled,
 }: {
   readonly emailVerified: boolean;
-}) =>
-  useHydrated() ? (
-    <LoadedTwoStep emailVerified={emailVerified} />
+  readonly enabled: boolean;
+}) => {
+  const router = useRouter();
+
+  const changed = () => {
+    router.refresh();
+  };
+
+  return useHydrated() ? (
+    <TwoStepControls
+      emailVerified={emailVerified}
+      enabled={enabled}
+      recoveryCodesLeft={null}
+      requiredBy={[]}
+      onChanged={changed}
+    />
   ) : (
     <SettingsLoading />
   );
+};

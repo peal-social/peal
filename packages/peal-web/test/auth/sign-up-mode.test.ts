@@ -12,9 +12,7 @@ describe(signUpFormShown, () => {
   });
 
   it("shows it on a server by invitation to whoever comes from one", () => {
-    expect(
-      signUpFormShown("invitation", "0190f3a0-0000-7000-8000-00000000e001")
-    ).toBeTruthy();
+    expect(signUpFormShown("invitation", "inv_synthetic0001")).toBeTruthy();
   });
 
   it("shows only the notice to anyone else there", () => {
@@ -23,12 +21,10 @@ describe(signUpFormShown, () => {
     expect(signUpFormShown("invitation", ["a", "b"])).toBeFalsy();
   });
 
-  it("takes only an invitation's id, a UUID, as the server does", () => {
+  it("takes only an invitation's id, as the access model writes it", () => {
     expect(signUpFormShown("invitation", "not-an-id")).toBeFalsy();
     expect(signUpFormShown("invitation", "é")).toBeFalsy();
-    expect(
-      signUpFormShown("invitation", "0190f3a0-0000-7000-8000-00000000e001 ")
-    ).toBeFalsy();
+    expect(signUpFormShown("invitation", "inv_synthetic0001 ")).toBeFalsy();
   });
 });
 
@@ -41,9 +37,7 @@ describe(offersSignUp, () => {
 
 describe(invitationOf, () => {
   it("sends the invitation the visitor came from, and nothing else", () => {
-    expect(invitationOf("0190f3a0-0000-7000-8000-00000000e001")).toBe(
-      "0190f3a0-0000-7000-8000-00000000e001"
-    );
+    expect(invitationOf("inv_synthetic0001")).toBe("inv_synthetic0001");
     expect(invitationOf(undefined)).toBeNull();
     expect(invitationOf("")).toBeNull();
     expect(invitationOf(["a", "b"])).toBeNull();

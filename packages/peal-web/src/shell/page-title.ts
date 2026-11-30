@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { hasLocale } from "next-intl";
 import type { Messages } from "next-intl";
 import { getTranslations } from "next-intl/server";
-import { ChannelPlatformSchema } from "peal-contract";
+import { ChannelPlatformSchema } from "peal-contract/platform";
 
 import { routing } from "#i18n/routing.ts";
 

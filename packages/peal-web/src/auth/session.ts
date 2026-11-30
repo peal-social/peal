@@ -1,40 +1,49 @@
-import { Effect, Exit, Option } from "effect";
+import { Effect, Exit, Option, Schema } from "effect";
 import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http";
-import { HttpApiClient } from "effect/http-api";
 import { headers } from "next/headers";
-import { Api } from "peal-contract";
-import type { Me } from "peal-contract";
 import { cache } from "react";
 
 import { serverUrl } from "#api/server-url.ts";
+import { meOf, SessionAnswer } from "#auth/me.ts";
+import type { Me } from "#auth/me.ts";
 
-const signedOut = () => Effect.succeed(Option.none<Me>());
+export type { Me } from "#auth/me.ts";
+
+const decodeSession = Schema.decodeUnknownEffect(SessionAnswer);
 
 /**
- * The signed-in user, from GET /api/me with the visitor's cookies, or none.
- * Server code reaches the server at PEAL_API_URL, not through the proxy.
+ * The signed-in person, from Better Auth's `GET /api/auth/get-session`
+ * with the visitor's cookies, or none. Server code reaches the server at
+ * PEAL_API_URL, not through the proxy.
  */
-export const currentUserEffect = Effect.fn("currentUser")(function* currentUser(
-  cookie: string
-) {
-  const client = yield* HttpApiClient.make(Api, {
-    baseUrl: yield* serverUrl,
-    transformClient: HttpClient.mapRequest(
-      HttpClientRequest.setHeader("cookie", cookie)
-    ),
-  });
+export const currentUserEffect = Effect.fn("currentUser")(
+  function* currentUser(cookie: string) {
+    const client = yield* HttpClient.HttpClient;
+    const base = (yield* serverUrl).replace(/\/+$/u, "");
 
-  return yield* client.me.get().pipe(
-    Effect.map(Option.some),
-    // A banned user, like a signed-out one, sees the public pages.
-    Effect.catchTags({ Forbidden: signedOut, Unauthenticated: signedOut }),
-    Effect.timeout("5 seconds")
-  );
-}, Effect.provide(FetchHttpClient.layer));
+    const response = yield* client.execute(
+      HttpClientRequest.get(`${base}/api/auth/get-session`).pipe(
+        // Read fresh, not from the session's cookie cache, which keeps the
+        // active workspace as it was for five minutes after it changes.
+        HttpClientRequest.setUrlParam("disableCookieCache", "true"),
+        HttpClientRequest.setHeader("cookie", cookie)
+      )
+    );
+
+    // A banned person, like one signed out, sees the public pages.
+    if (response.status === 401 || response.status === 403) {
+      return Option.none<Me>();
+    }
+
+    return meOf(yield* decodeSession(yield* response.json));
+  },
+  Effect.timeout("5 seconds"),
+  Effect.provide(FetchHttpClient.layer)
+);
 
 /**
- * The user, or none when reading them failed, which is logged: for what
- * every page shows, so that the API being down leaves the pages up.
+ * The person, or none when reading them failed, which is logged: for what
+ * every page shows, so that the server being down leaves the pages up.
  */
 export const orSignedOut = <E, R>(
   user: Effect.Effect<Option.Option<Me>, E, R>
@@ -47,11 +56,17 @@ export const orSignedOut = <E, R>(
     )
   );
 
+/** The request's cookie header, if it has one. */
+export const requestCookie = async (): Promise<string | null> => {
+  const incoming = await headers();
+
+  return incoming.get("cookie");
+};
+
 // Read once per request, however many components ask; each decides what a
 // failure means.
 const readCurrentUser = cache(async () => {
-  const incoming = await headers();
-  const cookie = incoming.get("cookie");
+  const cookie = await requestCookie();
 
   return cookie === null
     ? Exit.succeed(Option.none<Me>())
@@ -59,15 +74,15 @@ const readCurrentUser = cache(async () => {
 });
 
 /**
- * For Server Components: the user the request's cookies sign in, if any.
- * Fails when GET /api/me does.
+ * For Server Components: the person the request's cookies sign in, if any.
+ * Fails when the session could not be read.
  */
 export const currentUser = async (): Promise<Option.Option<Me>> =>
   await Effect.runPromise(await readCurrentUser());
 
 /**
- * For the header, on every page: the same user, or none when GET /api/me
- * fails, so the page still renders, with a way to sign in.
+ * For the frame, on every page: the same person, or none when reading the
+ * session fails, so the page still renders, with a way to sign in.
  */
 export const currentUserOrNone = async (): Promise<Option.Option<Me>> =>
   await Effect.runPromise(orSignedOut(await readCurrentUser()));

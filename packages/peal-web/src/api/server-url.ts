@@ -1,7 +1,8 @@
 import { Config } from "effect";
 
-// The Peal server's port in development, where `next dev` runs on 3001.
-const developmentServer = "http://localhost:3000";
+// The Peal server in development (`nx run peal-server:dev`), where
+// `next dev` runs on 3001.
+const developmentServer = "http://localhost:8787";
 
 const nodeEnv = Config.String("NODE_ENV").pipe(
   Config.withDefault("development")

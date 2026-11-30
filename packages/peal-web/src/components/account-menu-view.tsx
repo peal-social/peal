@@ -23,8 +23,6 @@ import { useEffect, useState, useTransition } from "react";
 
 import { authClient } from "#auth/client.ts";
 import { useSignOut } from "#auth/use-sign-out.ts";
-import { useHydrated } from "#components/media/use-hydrated.ts";
-import { useUnreadNotices } from "#components/notices/use-unread-notices.ts";
 import { useRouter } from "#i18n/navigation.ts";
 import { hrefOf } from "#shell/navigation.ts";
 
@@ -177,14 +175,6 @@ const Menu = ({
   );
 };
 
-// Once hydrated, the menu polls the unread count with the visitor's
-// cookies.
-const LiveMenu = (props: AccountMenuViewProps) => {
-  const { announcement, unread } = useUnreadNotices();
-
-  return <Menu {...props} announcement={announcement} unread={unread} />;
-};
-
 /**
  * The signed-in person's corner, at the bottom left of the frame (DESIGN.md,
  * "The frame"): their avatar alone, with a dot while notices wait
@@ -193,12 +183,8 @@ const LiveMenu = (props: AccountMenuViewProps) => {
  * signing out, after which the browser loads the app anew without the
  * session (`useSignOut`).
  */
-export const AccountMenuView = (props: AccountMenuViewProps) => {
-  const hydrated = useHydrated();
-
-  return hydrated ? (
-    <LiveMenu {...props} />
-  ) : (
-    <Menu {...props} announcement="" unread={Option.none()} />
-  );
-};
+// The unread count comes back with the notifications model's screens
+// (parked.ts): until then the menu shows none.
+export const AccountMenuView = (props: AccountMenuViewProps) => (
+  <Menu {...props} announcement="" unread={Option.none()} />
+);

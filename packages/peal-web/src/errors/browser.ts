@@ -1,4 +1,7 @@
-import type { ClientErrorKind, ClientErrorReport } from "peal-contract";
+import type {
+  ClientErrorKind,
+  ClientErrorReport,
+} from "#errors/client-error.ts";
 
 import { releaseMeta } from "./release-meta.ts";
 import { reportOf } from "./report.ts";

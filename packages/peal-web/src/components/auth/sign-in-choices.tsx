@@ -3,7 +3,6 @@
 import { Option } from "effect";
 import { ArrowLeftIcon, KeyRound, MailIcon } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
-import type { LastSignIn, SignInProvider } from "peal-contract";
 import { Button } from "peal-ui/components/button";
 import { useState, useTransition } from "react";
 import type { ReactElement, ReactNode } from "react";
@@ -15,6 +14,7 @@ import { methodsOf } from "#auth/last-sign-in.ts";
 import type { SignInMethod } from "#auth/last-sign-in.ts";
 import type { ProviderReturn } from "#auth/provider-return.ts";
 import { expectSignIn, forgetSignIn } from "#auth/sign-in-arrival.ts";
+import type { LastSignIn, SignInProvider } from "#auth/sign-in-settings.ts";
 import { tabStorage } from "#auth/signed-out-notice.ts";
 import { FormError } from "#components/auth/form-error.tsx";
 import { GoogleMark } from "#components/auth/google-mark.tsx";

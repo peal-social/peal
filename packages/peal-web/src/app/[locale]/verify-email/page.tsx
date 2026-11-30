@@ -12,9 +12,10 @@ export const metadata: Metadata = { referrer: "no-referrer" };
 
 const decodeToken = Schema.decodeUnknownOption(Schema.NonEmptyString);
 
-// Where the confirmation link lands, with the emailed token. Opening it
-// confirms nothing: the page posts the token from the browser
-// (`ConfirmEmail`), which signs in only the browser that signed up. With
+// Where the former confirmation links land (`/verify-email`), as the
+// emails now link `/confirm-email`: the same page. Opening it
+// confirms nothing: the page posts the token once the person presses
+// its button (`ConfirmEmail`), which signs them in. With
 // no token, it offers a new link.
 const VerifyEmailPage = async ({
   searchParams,

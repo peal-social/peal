@@ -1139,7 +1139,8 @@
     "invalidDescription": "A confirmation link works for an hour. Enter your email to get a new one.",
     "resend": "Send a new link",
     "sending": "Sending…",
-    "sent": "If {email} has an account waiting for confirmation, a new link is on its way."
+    "sent": "If {email} has an account waiting for confirmation, a new link is on its way.",
+    "confirmDescription": "Confirm the address this link was sent to. You'll be signed in."
   },
   "ForgotPasswordPage": {
     "title": "Reset your password",
@@ -3393,7 +3394,9 @@
       "removed": "{name} is no longer a member.",
       "roleTitle": "Make {name} {role}?",
       "roleKeys": "{count, plural, one {An API or partner key they made allows what the role {role} does not, and stops working.} other {# API and partner keys they made allow what the role {role} does not, and stop working.}}",
-      "changeRole": "Change the role"
+      "changeRole": "Change the role",
+      "roleKeysWithdrawn": "The API keys they made can then do only what the new role allows.",
+      "keysOnRemovalAny": "The API keys they made stop working too."
     },
     "invitations": {
       "title": "Invite someone",
@@ -3615,7 +3618,9 @@
       "newSkill": "New skill",
       "skill": "Skill",
       "accountSecurity": "Security and access",
-      "preferences": "Preferences"
+      "preferences": "Preferences",
+      "auditLog": "Audit log",
+      "shortLinks": "Short links"
     },
     "help": "Help",
     "shortcuts": "Keyboard shortcuts"
@@ -5494,6 +5499,22 @@
       "saved": "Default saved.",
       "saveFailed": "The default could not be saved.",
       "loadFailed": "Whether this server has short links could not be read."
+    },
+    "list": {
+      "title": "Links",
+      "description": "The short addresses your posts went out with, and how many times each was followed in the last 30 days (UTC). Counts are approximate: automated readers are left out, and nothing about visitors is kept.",
+      "made": "Made {date}",
+      "off": "Turned off",
+      "clicksCount": "{count, plural, one {# click} other {# clicks}}",
+      "showDays": "Clicks by day",
+      "hideDays": "Hide",
+      "loadingDays": "Reading the clicks…",
+      "noClicks": "Nobody has followed this link yet.",
+      "day": "Day (UTC)",
+      "clicks": "Clicks",
+      "empty": "No post has gone out with a short link yet.",
+      "notAllowed": "Your role doesn't let you read the links' clicks.",
+      "more": "Show older"
     }
   },
   "Feeds": {
@@ -5850,5 +5871,46 @@
       "unexpected": "The skill couldn't be saved. Try again.",
       "deleteFailed": "The skill couldn't be deleted. Try again."
     }
+  },
+  "Refusals": {
+    "generic": "That didn't work. Try again, or reload the page.",
+    "unknown": "The answer was lost on the way, so it may have gone through. Try again: it won't happen twice.",
+    "AlreadyMember": "They're already a member of this workspace.",
+    "InvalidClickRange": "Those days can't be read together. Choose a shorter range.",
+    "InvalidCursor": "The list changed. Read it again from the start.",
+    "InvalidExpiry": "A key's expiry must be in the future.",
+    "InvitationNotFound": "This invitation no longer works: it was withdrawn, it expired, or it went to another address.",
+    "InvitationTaken": "This invitation was already sent. Try again.",
+    "KeyNotFound": "This key no longer exists.",
+    "KeyTaken": "This key's id was already taken. Try again.",
+    "LastOwner": "A workspace keeps at least one owner. Make someone else an owner first.",
+    "MemberNotFound": "They're no longer a member of this workspace.",
+    "MissingPermission": "Your role doesn't allow this.",
+    "NoRoom": "The workspace's plan has no room for another member.",
+    "NotSignedIn": "Sign in first.",
+    "PermissionNotGrantable": "A key can only do what you can, and some things only a person decides.",
+    "PersonRequired": "Only a person, signed in on their own, can do this: not a key, an application or staff acting for someone.",
+    "SecondFactorRequired": "Turn on two-step verification on your own account first.",
+    "SecondStepRequired": "This workspace requires two-step verification. Turn it on in your account first.",
+    "SlugTaken": "Another workspace has this slug. Choose another.",
+    "TooManyInvitations": "The workspace has too many invitations waiting. Withdraw some first.",
+    "Unauthorized": "Your session ended. Sign in again.",
+    "WorkspaceExists": "This workspace already exists.",
+    "WorkspaceNotFound": "This workspace doesn't exist, or you're not a member of it."
+  },
+  "NotAvailableYet": {
+    "title": "Not available yet",
+    "description": "This page is moving to Peal's new server and will be back soon. Everything else in the sidebar works as before."
+  },
+  "AuditLog": {
+    "title": "Audit log",
+    "description": "Every change your members and API keys made, through the app, the API, the command line or an agent, kept 90 days. Reads aren't kept.",
+    "by": "By {actor, select, apiKey {the API key {id}} other {member {id}}}",
+    "surface": "{surface, select, api {API} rpc {App or command line} mcp {Agent} other {Peal}}",
+    "success": "Done",
+    "failure": "Refused: {reason}",
+    "empty": "Nothing has been changed in this workspace in the last 90 days.",
+    "notAllowed": "Only the workspace's owners read its audit log.",
+    "more": "Show older"
   }
 }

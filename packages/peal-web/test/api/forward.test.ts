@@ -36,6 +36,19 @@ describe("forwarding /api/* to the server", () => {
     })
   );
 
+  it.effect("forwards the domain models' Apis to the server's /rpc", () =>
+    Effect.gen(function* rpc() {
+      const response = yield* forward("http://localhost:3001/api/rpc/access", {
+        PEAL_API_URL: "http://api.test:8787",
+      });
+
+      assert.strictEqual(
+        rewriteOf(response),
+        "http://api.test:8787/rpc/access"
+      );
+    })
+  );
+
   it.effect("marks the request it forwards", () =>
     Effect.gen(function* marks() {
       const response = yield* forward("http://localhost:3001/api/me", {
@@ -125,7 +138,7 @@ describe("the server URL", () => {
     Effect.gen(function* development() {
       assert.strictEqual(
         yield* serverUrl.pipe(withEnv({ NODE_ENV: "development" })),
-        "http://localhost:3000"
+        "http://localhost:8787"
       );
     })
   );

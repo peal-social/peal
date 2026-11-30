@@ -8,8 +8,9 @@ import { Checkbox } from "peal-ui/components/checkbox";
 import { Label } from "peal-ui/components/label";
 import { useId, useState, useTransition } from "react";
 
+import { setActiveWorkspace } from "#auth/active-workspace.ts";
 import { makeAnswerConsent } from "#auth/answer-consent.ts";
-import { authClient, workspaceClient } from "#auth/client.ts";
+import { authClient } from "#auth/client.ts";
 import {
   adsScope,
   consentAnswer,
@@ -200,13 +201,13 @@ export const OAuthConsentView = ({
   );
 };
 
-// Allowing sets the workspace the page shows as the active one again, through
-// `workspaceClient` (`authClient` would resume the authorization), then
-// posts the consent through `authClient`, which sends the signed query.
+// Allowing sets the workspace the page shows as the active one again,
+// through a plain request (`authClient` would resume the authorization),
+// then posts the consent through `authClient`, which sends the signed
+// query.
 const answerConsent = makeAnswerConsent({
   consent: async (answer) => await authClient.oauth2.consent(answer),
-  setActive: async (organizationId) =>
-    await workspaceClient.organization.setActive({ organizationId }),
+  setActive: setActiveWorkspace,
 });
 
 // The consent page of an OAuth authorization: what the client asks to do,
@@ -215,14 +216,17 @@ const answerConsent = makeAnswerConsent({
 export const OAuthConsent = ({
   redirectHost,
   scopes,
+  workspace,
 }: {
   readonly redirectHost: string | null;
   readonly scopes: readonly string[];
+  /**
+   * The workspace picked a moment ago, which the client's tokens are bound
+   * to: another tab may since have opened another, so allowing sets it
+   * again (`makeAnswerConsent`).
+   */
+  readonly workspace: { readonly id: string; readonly name: string } | null;
 }) => {
-  // The workspace picked a moment ago, which the client's tokens are bound
-  // to: another tab may since have opened another, so allowing sets it
-  // again (`makeAnswerConsent`).
-  const workspace = authClient.useActiveOrganization();
   const [allowPublishing, setAllowPublishing] = useState(true);
   const [allowAds, setAllowAds] = useState(true);
   const [failed, setFailed] = useState(false);
@@ -239,7 +243,7 @@ export const OAuthConsent = ({
               publishing: allowPublishing,
             })
           : { accept: false },
-        workspace.data?.id
+        workspace?.id
       );
 
       setFailed(!answered);
@@ -254,7 +258,7 @@ export const OAuthConsent = ({
       pending={isPending}
       redirectHost={redirectHost}
       scopes={scopes}
-      workspaceName={workspace.data?.name}
+      workspaceName={workspace?.name}
       onAdsChange={setAllowAds}
       onAllow={handleAnswer(true)}
       onDeny={handleAnswer(false)}

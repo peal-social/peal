@@ -3,10 +3,7 @@ import { NextIntlClientProvider } from "next-intl";
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import {
-  KeysAtStakeNote,
-  MembersView,
-} from "#components/settings/members-list.tsx";
+import { MembersView, membersOf } from "#components/settings/members-list.tsx";
 import { loadMessages } from "#i18n/messages.ts";
 
 const render = async (locale: "en" | "fr", view: ReactNode) =>
@@ -87,27 +84,26 @@ describe(MembersView, () => {
   });
 });
 
-describe(KeysAtStakeNote, () => {
-  it("says how many keys a removal revokes", async () => {
-    await expect(
-      render("en", <KeysAtStakeNote count={2} />)
-    ).resolves.toContain(
-      "The 2 API and partner keys they made stop working too."
-    );
-    await expect(
-      render("en", <KeysAtStakeNote count={1} />)
-    ).resolves.toContain("The API or partner key they made stops working too.");
-  });
-
-  it("says how many keys a role change revokes, in French", async () => {
-    await expect(
-      render("fr", <KeysAtStakeNote count={3} role="Éditeur" />)
-    ).resolves.toContain(
-      "3 clés d’API et partenaires créées par ce membre permettent ce que le rôle Éditeur ne permet pas, et cessent de fonctionner."
-    );
-  });
-
-  it("says nothing when no key would go", async () => {
-    await expect(render("en", <KeysAtStakeNote count={0} />)).resolves.toBe("");
+describe(membersOf, () => {
+  it("names the person signed in, others by their id, owners first", () => {
+    expect(
+      membersOf(
+        { ana: "editor", ben: "owner" },
+        { email: "ana@example.test", name: "Ana", userId: "ana" }
+      )
+    ).toStrictEqual([
+      {
+        id: "ben",
+        role: "owner",
+        user: { email: "", name: "ben" },
+        userId: "ben",
+      },
+      {
+        id: "ana",
+        role: "editor",
+        user: { email: "ana@example.test", name: "Ana" },
+        userId: "ana",
+      },
+    ]);
   });
 });

@@ -1,4 +1,4 @@
-import { PlatformSchema } from "peal-contract";
+import { PlatformSchema } from "peal-contract/platform";
 
 import { isAppPath } from "#shell/workspace-path.ts";
 
@@ -8,7 +8,7 @@ const linkPage = /^\/connect\/link$/u;
 
 // The pages someone signs in, signs up or finds their way back in on.
 const signInPage =
-  /^(?:\/fr)?\/(?:login|signup|forgot-password|reset-password|verify-email)$/u;
+  /^(?:\/fr)?\/(?:login|signup|forgot-password|reset-password|verify-email|confirm-email)$/u;
 
 const callbackPage = /^\/connect\/(?<platform>[^/]+)\/callback$/u;
 

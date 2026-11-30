@@ -1,5 +1,3 @@
-import type { PostStatus } from "peal-contract";
-
 import {
   agentPanelKey,
   commandMenuKey,
@@ -11,6 +9,7 @@ import {
   shortcutSheetKey,
   undoKey,
 } from "#shell/keys.ts";
+import type { PostStatus } from "#shell/keys.ts";
 import type { Page } from "#shell/navigation.ts";
 
 /** What a shortcut does, as the sheet names it (`Shortcuts.rows`). */

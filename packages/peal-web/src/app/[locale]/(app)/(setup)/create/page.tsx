@@ -3,16 +3,14 @@ import { hasLocale } from "next-intl";
 import { notFound } from "next/navigation";
 
 import { currentUser } from "#auth/session.ts";
-import { UpgradePrompts } from "#components/billing/upgrade-prompts.tsx";
 import { CreateWorkspaceForm } from "#components/create-workspace-form.tsx";
 import { SetupColumn } from "#components/setup/setup-column.tsx";
 import { redirect } from "#i18n/navigation.ts";
 import { routing } from "#i18n/routing.ts";
 
 // Another workspace, on the setup page with its name empty: the workspace
-// switcher's New workspace opens it. The person owns it, and its setup
-// step (connecting its channels) opens once it is made. The upgrade
-// dialog opens where the plan refuses one more.
+// switcher's New workspace opens it. The person owns it, and it opens once
+// it is made.
 const CreateWorkspacePage = async ({
   params,
 }: PageProps<"/[locale]/create">) => {
@@ -30,9 +28,7 @@ const CreateWorkspacePage = async ({
 
   return (
     <SetupColumn>
-      <UpgradePrompts current={null}>
-        <CreateWorkspaceForm />
-      </UpgradePrompts>
+      <CreateWorkspaceForm />
     </SetupColumn>
   );
 };

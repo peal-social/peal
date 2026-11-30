@@ -1,9 +1,10 @@
 import { Schema } from "effect";
+
 import {
   isWorkspaceSlug,
   workspaceSlugOf,
   workspaceSlugWordsOf,
-} from "peal-contract/workspace-slug";
+} from "#workspaces/workspace-slug.ts";
 
 /**
  * The address a new workspace of this name is offered, which the person
@@ -43,10 +44,9 @@ export const slugAvailabilityOf = (
   return checked?.slug === slug ? checked.answer : "checking";
 };
 
-/** Better Auth's answer when the slug is another workspace's. */
+/** The access model's refusal when the slug is another workspace's. */
 export const slugTaken = (code: string | undefined): boolean =>
-  code === "ORGANIZATION_ALREADY_EXISTS" ||
-  code === "ORGANIZATION_SLUG_ALREADY_TAKEN";
+  code === "SlugTaken";
 
 /**
  * What the form does when Better Auth refuses to make the workspace:

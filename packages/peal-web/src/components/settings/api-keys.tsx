@@ -1,11 +1,9 @@
 "use client";
 
 import { useAtomRefresh, useAtomSet, useAtomValue } from "@effect/atom-react";
-import { DateTime, Exit, Option, Schema } from "effect";
+import { DateTime, Exit, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { useFormatter, useTranslations } from "next-intl";
-import { forWorkspace } from "peal-contract";
-import type { ApiKey, NewApiKey, Permission } from "peal-contract";
 import { Alert, AlertDescription, AlertTitle } from "peal-ui/components/alert";
 import {
   AlertDialog,
@@ -34,22 +32,33 @@ import { toast } from "peal-ui/components/toast";
 import { useId, useState, useTransition } from "react";
 import type { SubmitEvent } from "react";
 
+import type { Refusal } from "#api/refusals.ts";
 import { FormField } from "#components/auth/form-field.tsx";
 import { useHydrated } from "#components/media/use-hydrated.ts";
 import { InTimeZone } from "#components/notices/in-time-zone.tsx";
+import { RefusalLine, useRefusalText } from "#components/refusal-line.tsx";
 import { browserTimeZone } from "#posts/zoned-time.ts";
 import { mayPublish } from "#settings/api-key-publishing.ts";
-import {
-  apiKeysChanged,
-  createApiKey,
-  revokeApiKey,
-  workspaceApiKeys,
-} from "#settings/atoms.ts";
-import { apiErrorKey } from "#settings/errors.ts";
-import type { SettingsErrorKey } from "#settings/errors.ts";
+import { keysAtom, revokeKey } from "#workspaces/atoms.ts";
+import { issueKey } from "#workspaces/issue-key.ts";
 
-import { SettingsError } from "./settings-error.tsx";
 import { SettingsLoadFailed, SettingsLoading } from "./settings-status.tsx";
+
+/** A permission, as each model names it (`post:publish`). */
+type Permission = string;
+
+/** A key as the list shows it: never its secret. */
+export interface ApiKey {
+  readonly id: string;
+  readonly name: string;
+  readonly start: string;
+  readonly permissions: readonly Permission[];
+  /** Its maker's user id. */
+  readonly makerId: string;
+  readonly createdAt: DateTime.Utc;
+  readonly expiresAt: DateTime.Utc | null;
+  readonly revokedAt: DateTime.Utc | null;
+}
 
 // How long a new key works: until revoked, or for a number of days.
 const ExpirySchema = Schema.Literals(["never", "30", "90", "365"]);
@@ -158,12 +167,12 @@ const CreateKeyForm = ({
 }) => {
   const t = useTranslations("WorkspaceSettings.apiKeys");
   const expiryId = useId();
-  const create = useAtomSet(createApiKey, { mode: "promiseExit" });
   const [name, setName] = useState("");
   const [expiry, setExpiry] = useState<Expiry>("90");
   const [chosen, setChosen] = useState<ReadonlySet<Permission>>(new Set());
-  const [error, setError] = useState<SettingsErrorKey | null>(null);
+  const [error, setError] = useState<Refusal | null>(null);
   const [isPending, startTransition] = useTransition();
+  const refreshKeys = useAtomRefresh(keysAtom(workspaceId));
 
   const [first, ...rest] = grantable.filter((permission) =>
     chosen.has(permission)
@@ -199,35 +208,31 @@ const CreateKeyForm = ({
     startTransition(async () => {
       const days = expiryDays[expiry];
 
-      const asked: Pick<NewApiKey, "name" | "permissions"> = {
+      // A key without an expiry works until it is revoked.
+      const issued = await issueKey(workspaceId, {
+        expiresAt:
+          days === undefined
+            ? null
+            : new Date(Date.now() + days * 24 * 60 * 60 * 1000),
         name: name.trim(),
         permissions: [first, ...rest],
-      };
-
-      // A key without an expiry works until it is revoked.
-      const payload: NewApiKey =
-        days === undefined ? asked : { ...asked, expiresInDays: days };
-
-      const exit = await create({
-        headers: forWorkspace(workspaceId),
-        payload,
-        reactivityKeys: apiKeysChanged(workspaceId),
       });
 
-      if (Exit.isSuccess(exit)) {
+      if (issued._tag === "Issued") {
         setError(null);
         setName("");
         setChosen(new Set());
-        onCreated(exit.value.key);
+        onCreated(issued.key);
+        refreshKeys();
       } else {
-        setError(Option.getOrElse(apiErrorKey(exit), () => "unknown"));
+        setError(issued.refusal);
       }
     });
   };
 
   return (
     <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-      <SettingsError error={error} />
+      <RefusalLine refusal={error} />
       <div className="max-w-sm">
         <FormField
           id="api-key-name"
@@ -317,9 +322,9 @@ export const KeyRow = ({
 }) => {
   const t = useTranslations("WorkspaceSettings.apiKeys");
   const settings = useTranslations("Settings");
-  const errors = useTranslations("Settings.errors");
+  const refusalText = useRefusalText();
   const format = useFormatter();
-  const revoke = useAtomSet(revokeApiKey, { mode: "promiseExit" });
+  const revoke = useAtomSet(revokeKey, { mode: "promiseExit" });
   const [isRevoking, startRevoke] = useTransition();
 
   const when = (instant: DateTime.Utc) =>
@@ -327,20 +332,13 @@ export const KeyRow = ({
 
   const handleRevoke = () => {
     startRevoke(async () => {
-      const exit = await revoke({
-        headers: forWorkspace(workspaceId),
-        params: { apiKeyId: apiKey.id },
-        reactivityKeys: apiKeysChanged(workspaceId),
-      });
+      const exit = await revoke({ keyId: apiKey.id, workspaceId });
 
-      Option.match(apiErrorKey(exit), {
-        onNone: () => {
-          toast.success(t("revoked", { name: apiKey.name }));
-        },
-        onSome: (key) => {
-          toast.error(errors(key));
-        },
-      });
+      if (Exit.isSuccess(exit)) {
+        toast.success(t("revoked", { name: apiKey.name }));
+      } else {
+        toast.error(refusalText(exit));
+      }
     });
   };
 
@@ -351,15 +349,11 @@ export const KeyRow = ({
           <span className="font-medium">{apiKey.name}</span>
           <KeyPublishing permissions={apiKey.permissions} />
         </span>
-        {apiKey.start === null ? null : (
-          <span className="text-muted-foreground font-mono text-sm">
-            {t("startsWith", { start: apiKey.start })}
-          </span>
-        )}
+        <span className="text-muted-foreground font-mono text-sm">
+          {t("startsWith", { start: apiKey.start })}
+        </span>
         <span className="text-muted-foreground text-sm">
-          {apiKey.createdBy === null
-            ? t("makerUnknown")
-            : t("madeBy", { name: apiKey.createdBy.name })}
+          {t("madeBy", { name: apiKey.makerId })}
         </span>
         <span className="text-muted-foreground text-sm">
           {t("dates", {
@@ -411,6 +405,19 @@ export const KeyRow = ({
   );
 };
 
+/** The keys still in force, newest first: a revoked key is left out. */
+export const keysOf = (
+  keys: Readonly<Record<string, Omit<ApiKey, "id">>>
+): readonly ApiKey[] =>
+  Object.entries(keys)
+    .map(([id, key]) => ({ ...key, id }))
+    .filter(({ revokedAt }) => revokedAt === null)
+    .toSorted(
+      (a, b) =>
+        DateTime.toEpochMillis(b.createdAt) -
+        DateTime.toEpochMillis(a.createdAt)
+    );
+
 const LoadedKeys = ({
   mayRevoke,
   workspaceId,
@@ -419,19 +426,21 @@ const LoadedKeys = ({
   readonly workspaceId: string;
 }) => {
   const t = useTranslations("WorkspaceSettings.apiKeys");
-  const atom = workspaceApiKeys(workspaceId);
+  const atom = keysAtom(workspaceId);
   const result = useAtomValue(atom);
   const reload = useAtomRefresh(atom);
 
   return AsyncResult.match(result, {
     onFailure: () => <SettingsLoadFailed onRetry={reload} />,
     onInitial: () => <SettingsLoading />,
-    onSuccess: ({ value }) =>
-      value.length === 0 ? (
+    onSuccess: ({ value }) => {
+      const listed = keysOf(value?.keys ?? {});
+
+      return listed.length === 0 ? (
         <p className="text-muted-foreground">{t("empty")}</p>
       ) : (
         <ul className="divide-y">
-          {value.map((apiKey) => (
+          {listed.map((apiKey) => (
             <KeyRow
               key={apiKey.id}
               apiKey={apiKey}
@@ -440,7 +449,8 @@ const LoadedKeys = ({
             />
           ))}
         </ul>
-      ),
+      );
+    },
   });
 };
 

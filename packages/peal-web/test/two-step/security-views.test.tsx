@@ -1,6 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
 
-import { MembersView } from "#components/settings/members-list.tsx";
 import {
   RequireConfirmation,
   WorkspaceSecurityView,
@@ -84,64 +83,5 @@ describe(RequireConfirmation, () => {
     await expect(
       render("fr", <RequireConfirmation without={[]} />)
     ).resolves.toContain("personne ne perd l’accès");
-  });
-});
-
-const members = [
-  {
-    id: "member-1",
-    role: "owner",
-    user: { email: "ana@example.test", name: "Ana" },
-    userId: "ana",
-  },
-  {
-    id: "member-2",
-    role: "editor",
-    user: { email: "ben@example.test", name: "Ben" },
-    userId: "ben",
-  },
-];
-
-const manager = {
-  mayRemove: true,
-  mayUpdate: true,
-  role: "owner",
-  userId: "ana",
-};
-
-describe("the members list's two-step verification", () => {
-  it("shows to a manager whether each member has it on", async () => {
-    const html = await render(
-      "en",
-      <MembersView
-        manager={manager}
-        members={members}
-        twoStep={
-          new Map([
-            ["ana", true],
-            ["ben", false],
-          ])
-        }
-        workspaceId="workspace"
-        onChanged={ignore}
-      />
-    );
-
-    expect(html).toContain("Two-step verification: On");
-    expect(html).toContain("Two-step verification: Off");
-  });
-
-  it("shows nothing of it to anyone else", async () => {
-    await expect(
-      render(
-        "en",
-        <MembersView
-          manager={{ ...manager, mayRemove: false, mayUpdate: false }}
-          members={members}
-          workspaceId="workspace"
-          onChanged={ignore}
-        />
-      )
-    ).resolves.not.toContain("Two-step verification");
   });
 });

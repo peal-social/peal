@@ -1,61 +1,61 @@
 "use client";
 
+import { useAtomValue } from "@effect/atom-react";
 import { Option } from "effect";
+import { AsyncResult } from "effect/reactivity";
 import { useTranslations } from "next-intl";
-import { useEffect, useRef, useState } from "react";
+import { useEffect } from "react";
 
-import { authClient } from "#auth/client.ts";
 import { CreateWorkspaceForm } from "#components/create-workspace-form.tsx";
 import { SetupColumn } from "#components/setup/setup-column.tsx";
 import { useRouter } from "#i18n/navigation.ts";
-import {
-  decodeInvitations,
-  openInvitationOf,
-} from "#workspaces/new-workspace.ts";
+import { useMounted } from "#posts/use-mounted.ts";
+import { workspacePath } from "#shell/workspace-path.ts";
+import { workspaceCardsAtom } from "#workspaces/atoms.ts";
+import { forgetIds, knownIds } from "#workspaces/known.ts";
 
 /**
- * For someone who reaches `/` with no workspace, after signing up or in:
- * an invitation still open opens, so they join that workspace; otherwise
- * they make their first one, its name (`name`, after them) and its
- * address offered and theirs to replace; once made, its setup step
- * opens, to connect its channels or skip them.
+ * For someone who reaches `/` with no active workspace, after signing up
+ * or in: a workspace this browser has seen them in opens, when the access
+ * model still reads it to them; otherwise they make their first one, its
+ * name (`name`, after them) and its address offered and theirs to replace.
+ * An invitation opens from its email's link (`/invitations/<id>`), as
+ * nothing answers which invitations wait for a person yet.
  */
-export const FirstWorkspace = ({ name }: { readonly name: string }) => {
+export const FirstWorkspace = ({
+  name,
+  userId,
+}: {
+  readonly name: string;
+  readonly userId: string;
+}) => {
   const t = useTranslations("AppPage");
   const router = useRouter();
-  // Once a page load, whatever React mounts twice.
-  const started = useRef(false);
-  const [invited, setInvited] = useState<boolean | null>(null);
+  // The known ids, read once the page runs in the browser.
+  const ids = useMounted() ? knownIds(userId).join(" ") : null;
+
+  const cards = useAtomValue(workspaceCardsAtom(ids ?? ""));
+  const found = ids === null ? Option.none() : AsyncResult.value(cards);
+  const home = Option.flatMapNullishOr(found, (listed) => listed[0]);
 
   useEffect(() => {
-    if (started.current) {
+    if (Option.isNone(found) || ids === null) {
       return;
     }
 
-    started.current = true;
+    const kept = new Set(found.value.map(({ id }) => id));
 
-    const settle = async () => {
-      const invitations = await authClient.organization.listUserInvitations();
+    forgetIds(
+      userId,
+      ids.split(" ").filter((id) => id !== "" && !kept.has(id))
+    );
 
-      const invitation = decodeInvitations(invitations.data).pipe(
-        Option.map((listed) => openInvitationOf(listed, new Date())),
-        Option.getOrNull
-      );
+    if (Option.isSome(home)) {
+      router.replace(workspacePath(home.value.id));
+    }
+  }, [found, home, ids, router, userId]);
 
-      if (invitation === null) {
-        setInvited(false);
-
-        return;
-      }
-
-      setInvited(true);
-      router.replace(`/invitations/${invitation}`);
-    };
-
-    void settle();
-  }, [router]);
-
-  if (invited !== false) {
+  if (Option.isNone(found) || Option.isSome(home)) {
     return (
       <output className="text-muted-foreground mx-auto py-24 text-sm">
         {t("settingUp")}

@@ -1,4 +1,5 @@
-import type { Permission } from "peal-contract";
+/** A permission, as each model names it (`post:publish`). */
+type Permission = string;
 
 /**
  * The permissions that let a key send posts out, or approve them: a key

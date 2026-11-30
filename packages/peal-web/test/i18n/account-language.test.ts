@@ -1,7 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Option } from "effect";
-import type { Me } from "peal-contract";
 
+import type { Me } from "#auth/me.ts";
 import {
   accountLanguageAddress,
   accountLanguageOf,
@@ -9,6 +9,7 @@ import {
 
 const person = (locale: "en" | "fr", impersonatedBy: string | null = null) =>
   ({
+    activeWorkspaceId: null,
     impersonatedBy,
     user: {
       email: "ada@example.test",
@@ -17,9 +18,9 @@ const person = (locale: "en" | "fr", impersonatedBy: string | null = null) =>
       image: null,
       locale,
       name: "Ada",
+      role: null,
       twoStepEnabled: false,
     },
-    workspaces: [],
   }) satisfies Me;
 
 // What the layout knows of the page from its route's own params: the

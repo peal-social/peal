@@ -1,19 +1,14 @@
-import { workspaceClient } from "#auth/client.ts";
+import { setActiveWorkspace } from "#auth/active-workspace.ts";
+import type { SetActiveAnswer } from "#auth/active-workspace.ts";
 import { reportBrowserError } from "#errors/browser.ts";
 
-/** What Better Auth's setActive answers: null, or why it refused. */
-export interface SetActiveAnswer {
-  readonly error: {
-    readonly code?: string | undefined;
-    readonly status: number;
-  } | null;
-}
+export type { SetActiveAnswer } from "#auth/active-workspace.ts";
 
 /**
  * Makes a function that sets the workspace a person opens as their
- * session's active one, the one `/` opens next (`activeWorkspaceOf`). The
- * request starts at once and nothing waits for it: a failure is only
- * reported, and the page opens all the same.
+ * session's active one, the one `/` opens next (`activeWorkspaceId` on
+ * the session). The request starts at once and nothing waits for it: a
+ * failure is only reported, and the page opens all the same.
  */
 export const makeChooseWorkspace =
   ({
@@ -21,11 +16,11 @@ export const makeChooseWorkspace =
     setActive,
   }: {
     readonly report: (cause: unknown) => void;
-    readonly setActive: (organizationId: string) => Promise<SetActiveAnswer>;
+    readonly setActive: (workspaceId: string) => Promise<SetActiveAnswer>;
   }) =>
-  async (organizationId: string): Promise<void> => {
+  async (workspaceId: string): Promise<void> => {
     try {
-      const { error } = await setActive(organizationId);
+      const { error } = await setActive(workspaceId);
 
       if (error !== null) {
         report(
@@ -39,14 +34,11 @@ export const makeChooseWorkspace =
     }
   };
 
-// Through `workspaceClient`: during an OAuth authorization, `authClient`
-// would resume it.
-const setActiveWorkspace = makeChooseWorkspace({
+const chooseActiveWorkspace = makeChooseWorkspace({
   report: (cause) => {
     reportBrowserError(cause, "unhandledRejection");
   },
-  setActive: async (organizationId) =>
-    await workspaceClient.organization.setActive({ organizationId }),
+  setActive: setActiveWorkspace,
 });
 
 /**
@@ -54,5 +46,5 @@ const setActiveWorkspace = makeChooseWorkspace({
  * it: the request goes on while the link does.
  */
 export const chooseWorkspace = (workspaceId: string): void => {
-  void setActiveWorkspace(workspaceId);
+  void chooseActiveWorkspace(workspaceId);
 };

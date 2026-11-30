@@ -1,5 +1,7 @@
 "use client";
 
+import { useAtomSet } from "@effect/atom-react";
+import { Exit } from "effect";
 import { useTranslations } from "next-intl";
 import {
   SettingsRow,
@@ -10,14 +12,14 @@ import {
 } from "peal-ui/components/settings";
 import { toast } from "peal-ui/components/toast";
 
-import { authClient } from "#auth/client.ts";
+import { useRefusalText } from "#components/refusal-line.tsx";
 import { useRouter } from "#i18n/navigation.ts";
-import { settingsErrorKey } from "#settings/errors.ts";
+import { renameWorkspace } from "#workspaces/atoms.ts";
 
 import { InlineTextSetting } from "./inline-text-setting.tsx";
 
 // The workspace's name, typed in place and saved once the person leaves the
-// field, through Better Auth's organization route, which checks
+// field, through the access model's RenameWorkspace, which checks
 // organization:update. Without it, the name is shown and said who may
 // change it.
 export const WorkspaceNameRow = ({
@@ -30,17 +32,15 @@ export const WorkspaceNameRow = ({
   readonly workspaceId: string;
 }) => {
   const t = useTranslations("WorkspaceSettings.general");
-  const errors = useTranslations("Settings.errors");
+  const refusalText = useRefusalText();
+  const rename = useAtomSet(renameWorkspace, { mode: "promiseExit" });
   const router = useRouter();
 
   const save = async (chosen: string) => {
-    const result = await authClient.organization.update({
-      data: { name: chosen },
-      organizationId: workspaceId,
-    });
+    const result = await rename({ name: chosen, workspaceId });
 
-    if (result.error !== null) {
-      toast.error(errors(settingsErrorKey(result.error)));
+    if (Exit.isFailure(result)) {
+      toast.error(refusalText(result));
 
       return false;
     }

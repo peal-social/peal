@@ -1,42 +1,53 @@
-import { Effect, Option, Schema } from "effect";
-import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http";
+import { Option, Schema } from "effect";
 
-import { serverUrl } from "#api/server-url.ts";
+/** What setting the active workspace answers: null, or why it was refused. */
+export interface SetActiveAnswer {
+  readonly error: {
+    readonly code?: string | undefined;
+    readonly status: number;
+  } | null;
+}
 
-// Better Auth's session, as `/get-session` answers it: null when signed
-// out, the active workspace's id when one is set.
-const SessionSchema = Schema.NullOr(
+const decodeRefusal = Schema.decodeUnknownOption(
   Schema.Struct({
-    session: Schema.Struct({
-      activeOrganizationId: Schema.optionalKey(Schema.NullOr(Schema.String)),
-    }),
+    _tag: Schema.optionalKey(Schema.String),
+    code: Schema.optionalKey(Schema.String),
   })
 );
 
-const decodeSession = Schema.decodeUnknownEffect(SessionSchema);
-
 /**
- * The workspace Better Auth keeps active on the session these cookies sign
- * in (the one the person last made or chose), read from the server at
- * PEAL_API_URL: none when there is none, or when it does not answer within
- * 3 seconds.
+ * Makes a workspace the one the session keeps active (`POST
+ * /api/oauth/workspace`): `/` opens it, and an OAuth authorization the
+ * person allows next binds its tokens to it. The server takes only a
+ * workspace the person is a member of. Through a plain request, never
+ * Better Auth's client, which during an authorization would resume it.
  */
-export const activeWorkspaceOf = (cookie: string) =>
-  Effect.gen(function* activeWorkspace() {
-    const client = yield* HttpClient.HttpClient;
-    const base = yield* serverUrl;
+export const setActiveWorkspace = async (
+  workspaceId: string
+): Promise<SetActiveAnswer> => {
+  const response = await fetch("/api/oauth/workspace", {
+    body: JSON.stringify({ workspaceId }),
+    credentials: "same-origin",
+    headers: { "content-type": "application/json" },
+    method: "POST",
+  });
 
-    const response = yield* client.execute(
-      HttpClientRequest.get(`${base}/api/auth/get-session`).pipe(
-        HttpClientRequest.setHeader("cookie", cookie)
-      )
-    );
+  if (response.ok) {
+    return { error: null };
+  }
 
-    const session = yield* decodeSession(yield* response.json);
+  const body: unknown = await response.json().catch(() => null);
+  const refusal = decodeRefusal(body);
 
-    return Option.fromNullishOr(session?.session.activeOrganizationId);
-  }).pipe(
-    Effect.timeout("3 seconds"),
-    Effect.catchCause(() => Effect.succeed(Option.none<string>())),
-    Effect.provide(FetchHttpClient.layer)
-  );
+  return {
+    error: {
+      code: refusal.pipe(
+        Option.flatMap(({ _tag, code }) =>
+          Option.fromUndefinedOr(code ?? _tag)
+        ),
+        Option.getOrUndefined
+      ),
+      status: response.status,
+    },
+  };
+};

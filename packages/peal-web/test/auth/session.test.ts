@@ -8,8 +8,14 @@ import { currentUserEffect, orSignedOut } from "#auth/session.ts";
 
 const Address = Schema.Struct({ port: Schema.Number });
 
-const me = {
-  impersonatedBy: null,
+// What Better Auth's get-session answers for a session, with fields Peal
+// does not read.
+const session = {
+  session: {
+    activeWorkspaceId: "ws_synthetic",
+    expiresAt: "2026-12-30T00:00:00.000Z",
+    impersonatedBy: null,
+  },
   user: {
     email: "ada@example.test",
     emailVerified: true,
@@ -17,18 +23,19 @@ const me = {
     image: null,
     locale: "fr",
     name: "Ada",
-    twoStepEnabled: false,
+    role: "user",
+    twoFactorEnabled: false,
   },
-  workspaces: [],
 };
 
-// A stand-in for the server's GET /api/me: it knows one session cookie, and
-// fails on another as a server whose database is down would.
+// A stand-in for Better Auth's GET /api/auth/get-session: it knows one
+// session cookie, answers null for any other, and fails on a third as a
+// server whose database is down would.
 const fakeApi = Effect.acquireRelease(
   Effect.callback<Server>((resume) => {
     const server = createServer((request, response) => {
       const signedIn =
-        request.url === "/api/me" &&
+        request.url === "/api/auth/get-session?disableCookieCache=true" &&
         request.headers.cookie === "peal.session_token=valid";
 
       const broken = request.headers.cookie === "peal.session_token=broken";
@@ -42,8 +49,8 @@ const fakeApi = Effect.acquireRelease(
         return;
       }
 
-      response.statusCode = signedIn ? 200 : 401;
-      response.end(JSON.stringify(signedIn ? me : { _tag: "Unauthenticated" }));
+      response.statusCode = 200;
+      response.end(JSON.stringify(signedIn ? session : null));
     });
 
     server.listen(0, "127.0.0.1", () => {
@@ -85,15 +92,30 @@ const closedPort = Effect.scoped(
 );
 
 describe("the current user", () => {
-  it.live("comes from GET /api/me with the visitor's cookies", () =>
+  it.live("comes from Better Auth's session with the visitor's cookies", () =>
     Effect.gen(function* signedIn() {
       const user = yield* userWith("peal.session_token=valid");
 
       assert.deepStrictEqual(
         user.pipe(
-          Option.map(({ user: { email, locale } }) => ({ email, locale }))
+          Option.map(
+            ({
+              activeWorkspaceId,
+              user: { email, locale, twoStepEnabled },
+            }) => ({
+              activeWorkspaceId,
+              email,
+              locale,
+              twoStepEnabled,
+            })
+          )
         ),
-        Option.some({ email: "ada@example.test", locale: "fr" })
+        Option.some({
+          activeWorkspaceId: "ws_synthetic",
+          email: "ada@example.test",
+          locale: "fr" as const,
+          twoStepEnabled: false,
+        })
       );
     })
   );

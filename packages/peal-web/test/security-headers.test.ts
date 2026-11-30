@@ -23,6 +23,8 @@ describe("next.config.ts", () => {
       "/:locale/connect/link",
       "/verify-email",
       "/:locale/verify-email",
+      "/confirm-email",
+      "/:locale/confirm-email",
     ]);
 
     for (const rule of hosted) {

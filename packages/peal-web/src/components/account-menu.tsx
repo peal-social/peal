@@ -6,10 +6,10 @@ import { currentUserOrNone } from "#auth/session.ts";
 import { AccountMenuView } from "#components/account-menu-view.tsx";
 import { Link } from "#i18n/navigation.ts";
 
-// The frame's account corner: the signed-in user, read from GET /api/me
-// while the page renders, with their unread notifications, or a way to sign
-// in, also when that read fails. Their pages open in the settings of the
-// workspace open (`workspaceSlug`), or, outside any, of their first.
+// The frame's account corner: the signed-in user, read from the session
+// while the page renders, or a way to sign in, also when that read fails.
+// Their pages open in the settings of the workspace open
+// (`workspaceSlug`), or, outside any, of the one the session keeps active.
 export const AccountMenu = async ({
   supportChat = false,
   workspaceSlug,
@@ -30,13 +30,13 @@ export const AccountMenu = async ({
         {t("signIn")}
       </Link>
     ),
-    onSome: ({ user, workspaces }) => (
+    onSome: ({ activeWorkspaceId, user }) => (
       <AccountMenuView
         name={user.name}
         email={user.email}
         image={user.image}
         supportChat={supportChat}
-        workspaceSlug={workspaceSlug ?? workspaces[0]?.slug ?? null}
+        workspaceSlug={workspaceSlug ?? activeWorkspaceId}
       />
     ),
   });

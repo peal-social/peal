@@ -1,12 +1,14 @@
 import { Schema } from "effect";
-import type { SignUpMode } from "peal-contract";
+import { InvitationId } from "peal-domain-access/Invitation/Invitation.id";
 
-// An invitation's id is a UUID, as the server checks it: anything else (a link
-// a mail client mangled) shows no form and goes in no header.
-const isInvitationId = Schema.is(Schema.String.check(Schema.isUUID()));
+import type { SignUpMode } from "#auth/sign-in-settings.ts";
+
+// An invitation's id, as the access model writes it (`inv_…`): anything
+// else (a link a mail client mangled) shows no form and goes in no header.
+const isInvitationId = Schema.is(InvitationId);
 
 // What the auth pages show of signing up, by the server's mode
-// (`PEAL_SIGN_UP`, which `GET /api/captcha` tells). The server decides who
+// (`PEAL_SIGN_UP`, which the web app reads as the server does). The server decides who
 // may sign up: these only spare a visitor a form it would refuse.
 
 /**

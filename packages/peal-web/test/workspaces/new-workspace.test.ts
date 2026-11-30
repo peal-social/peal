@@ -1,10 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Option } from "effect";
-import {
-  isWorkspaceSlug,
-  workspaceSlugOf,
-  workspaceSlugWordsOf,
-} from "peal-contract/workspace-slug";
 
 import {
   createRefusalOf,
@@ -16,6 +11,11 @@ import {
   slugTaken,
   suggestedSlugOf,
 } from "#workspaces/new-workspace.ts";
+import {
+  isWorkspaceSlug,
+  workspaceSlugOf,
+  workspaceSlugWordsOf,
+} from "#workspaces/workspace-slug.ts";
 
 describe(isWorkspaceSlug, () => {
   it("takes lower-case words, never another page, an id or other characters", () => {
@@ -95,15 +95,15 @@ describe(slugAvailabilityOf, () => {
     ).toBe("taken");
   });
 
-  it("knows Better Auth's answers for a slug another workspace holds", () => {
-    expect(slugTaken("ORGANIZATION_ALREADY_EXISTS")).toBeTruthy();
-    expect(slugTaken("ORGANIZATION_SLUG_ALREADY_TAKEN")).toBeTruthy();
-    expect(slugTaken("FREE_WORKSPACE_LIMIT_REACHED")).toBeFalsy();
+  it("knows the access model's refusal for a slug another workspace holds", () => {
+    expect(slugTaken("SlugTaken")).toBeTruthy();
+    expect(slugTaken("WorkspaceExists")).toBeFalsy();
+    expect(slugTaken("NotSignedIn")).toBeFalsy();
   });
 });
 
 describe(createRefusalOf, () => {
-  const taken = "ORGANIZATION_SLUG_ALREADY_TAKEN";
+  const taken = "SlugTaken";
 
   it("tries the offered address again once, with the spare tail", () => {
     expect(
@@ -117,7 +117,7 @@ describe(createRefusalOf, () => {
     ).toStrictEqual({ kind: "retry", slug: "kims-workspace-1a2b" });
     expect(
       createRefusalOf({
-        code: "ORGANIZATION_ALREADY_EXISTS",
+        code: "SlugTaken",
         name: "Kim’s workspace",
         spare: "1a2b",
         tried: "kims-workspace",

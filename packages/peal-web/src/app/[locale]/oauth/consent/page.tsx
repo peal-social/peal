@@ -7,6 +7,7 @@ import { AuthCard } from "#components/auth/auth-card.tsx";
 import { TabPerson } from "#components/auth/tab-person.tsx";
 import { OAuthConsent } from "#components/oauth/oauth-consent.tsx";
 import { SignInToContinue } from "#components/oauth/sign-in-to-continue.tsx";
+import { membershipOf } from "#workspaces/membership.ts";
 
 const decodeText = Schema.decodeUnknownOption(Schema.NonEmptyString);
 
@@ -48,10 +49,24 @@ const OAuthConsentPage = async ({
     Option.getOrNull
   );
 
+  const { activeWorkspaceId, user } = me.value;
+
+  const workspace =
+    activeWorkspaceId === null
+      ? Option.none()
+      : await membershipOf(activeWorkspaceId, user.id);
+
   return (
     <AuthCard title={title} description={t("description")}>
-      <TabPerson userId={me.value.user.id} />
-      <OAuthConsent redirectHost={redirectHost} scopes={scopes} />
+      <TabPerson userId={user.id} />
+      <OAuthConsent
+        redirectHost={redirectHost}
+        scopes={scopes}
+        workspace={Option.match(workspace, {
+          onNone: () => null,
+          onSome: (found) => ({ id: found.id, name: found.name }),
+        })}
+      />
     </AuthCard>
   );
 };

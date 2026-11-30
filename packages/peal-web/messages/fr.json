@@ -1139,7 +1139,8 @@
     "invalidDescription": "Un lien de confirmation fonctionne pendant une heure. Saisissez votre adresse pour en recevoir un nouveau.",
     "resend": "Envoyer un nouveau lien",
     "sending": "Envoi…",
-    "sent": "Si {email} correspond à un compte en attente de confirmation, un nouveau lien est en route."
+    "sent": "Si {email} correspond à un compte en attente de confirmation, un nouveau lien est en route.",
+    "confirmDescription": "Confirmez l’adresse à laquelle ce lien a été envoyé. Vous serez connecté."
   },
   "ForgotPasswordPage": {
     "title": "Réinitialisez votre mot de passe",
@@ -3393,7 +3394,9 @@
       "removed": "{name} n’est plus membre.",
       "roleTitle": "Donner le rôle {role} à {name} ?",
       "roleKeys": "{count, plural, one {Une clé d’API ou partenaire créée par ce membre permet ce que le rôle {role} ne permet pas, et cesse de fonctionner.} other {# clés d’API et partenaires créées par ce membre permettent ce que le rôle {role} ne permet pas, et cessent de fonctionner.}}",
-      "changeRole": "Changer le rôle"
+      "changeRole": "Changer le rôle",
+      "roleKeysWithdrawn": "Les clés d’API créées par ce membre ne pourront alors faire que ce que le nouveau rôle permet.",
+      "keysOnRemovalAny": "Les clés d’API créées par ce membre cessent aussi de fonctionner."
     },
     "invitations": {
       "title": "Inviter une personne",
@@ -3615,7 +3618,9 @@
       "newSkill": "Nouvelle compétence",
       "skill": "Compétence",
       "accountSecurity": "Sécurité et accès",
-      "preferences": "Préférences"
+      "preferences": "Préférences",
+      "auditLog": "Journal d’audit",
+      "shortLinks": "Liens courts"
     },
     "help": "Aide",
     "shortcuts": "Raccourcis clavier"
@@ -5494,6 +5499,22 @@
       "saved": "Valeur par défaut enregistrée.",
       "saveFailed": "La valeur par défaut n’a pas pu être enregistrée.",
       "loadFailed": "Impossible de savoir si ce serveur a des liens courts."
+    },
+    "list": {
+      "title": "Liens",
+      "description": "Les adresses courtes avec lesquelles vos publications sont parties, et le nombre de fois où chacune a été suivie ces 30 derniers jours (UTC). Les nombres sont approximatifs : les lecteurs automatiques sont exclus, et rien n’est conservé des visiteurs.",
+      "made": "Créé le {date}",
+      "off": "Désactivé",
+      "clicksCount": "{count, plural, one {# clic} other {# clics}}",
+      "showDays": "Clics par jour",
+      "hideDays": "Masquer",
+      "loadingDays": "Lecture des clics…",
+      "noClicks": "Personne n’a encore suivi ce lien.",
+      "day": "Jour (UTC)",
+      "clicks": "Clics",
+      "empty": "Aucune publication n’est encore partie avec un lien court.",
+      "notAllowed": "Votre rôle ne permet pas de lire les clics des liens.",
+      "more": "Afficher les plus anciens"
     }
   },
   "Feeds": {
@@ -5850,5 +5871,46 @@
       "unexpected": "Impossible d’enregistrer la compétence. Réessayez.",
       "deleteFailed": "Impossible de supprimer la compétence. Réessayez."
     }
+  },
+  "Refusals": {
+    "generic": "Cela n’a pas fonctionné. Réessayez, ou rechargez la page.",
+    "unknown": "La réponse s’est perdue en chemin : l’action a peut-être abouti. Réessayez, elle ne sera pas faite deux fois.",
+    "AlreadyMember": "Cette personne est déjà membre de l’espace de travail.",
+    "InvalidClickRange": "Ces jours ne peuvent pas être lus ensemble. Choisissez une période plus courte.",
+    "InvalidCursor": "La liste a changé. Relisez-la depuis le début.",
+    "InvalidExpiry": "L’expiration d’une clé doit être dans le futur.",
+    "InvitationNotFound": "Cette invitation ne fonctionne plus : elle a été retirée, elle a expiré, ou elle a été envoyée à une autre adresse.",
+    "InvitationTaken": "Cette invitation a déjà été envoyée. Réessayez.",
+    "KeyNotFound": "Cette clé n’existe plus.",
+    "KeyTaken": "L’identifiant de cette clé était déjà pris. Réessayez.",
+    "LastOwner": "Un espace de travail garde au moins un propriétaire. Nommez d’abord quelqu’un d’autre propriétaire.",
+    "MemberNotFound": "Cette personne n’est plus membre de l’espace de travail.",
+    "MissingPermission": "Votre rôle ne le permet pas.",
+    "NoRoom": "L’abonnement de l’espace de travail ne permet pas d’autre membre.",
+    "NotSignedIn": "Connectez-vous d’abord.",
+    "PermissionNotGrantable": "Une clé ne peut faire que ce que vous pouvez faire, et certaines décisions reviennent à une personne.",
+    "PersonRequired": "Seule une personne connectée à son propre compte peut le faire : ni une clé, ni une application, ni l’équipe Peal agissant pour quelqu’un.",
+    "SecondFactorRequired": "Activez d’abord la validation en deux étapes sur votre propre compte.",
+    "SecondStepRequired": "Cet espace de travail exige la validation en deux étapes. Activez-la d’abord dans votre compte.",
+    "SlugTaken": "Un autre espace de travail utilise cet identifiant. Choisissez-en un autre.",
+    "TooManyInvitations": "Trop d’invitations attendent une réponse. Retirez-en d’abord quelques-unes.",
+    "Unauthorized": "Votre session a pris fin. Reconnectez-vous.",
+    "WorkspaceExists": "Cet espace de travail existe déjà.",
+    "WorkspaceNotFound": "Cet espace de travail n’existe pas, ou vous n’en êtes pas membre."
+  },
+  "NotAvailableYet": {
+    "title": "Pas encore disponible",
+    "description": "Cette page passe au nouveau serveur de Peal et reviendra bientôt. Le reste de la barre latérale fonctionne comme avant."
+  },
+  "AuditLog": {
+    "title": "Journal d’audit",
+    "description": "Chaque modification faite par vos membres et vos clés d’API, depuis l’application, l’API, la ligne de commande ou un agent, conservée 90 jours. Les lectures ne sont pas conservées.",
+    "by": "Par {actor, select, apiKey {la clé d’API {id}} other {le membre {id}}}",
+    "surface": "{surface, select, api {API} rpc {Application ou ligne de commande} mcp {Agent} other {Peal}}",
+    "success": "Fait",
+    "failure": "Refusé : {reason}",
+    "empty": "Rien n’a été modifié dans cet espace de travail ces 90 derniers jours.",
+    "notAllowed": "Seuls les propriétaires de l’espace de travail lisent son journal d’audit.",
+    "more": "Afficher les plus anciens"
   }
 }

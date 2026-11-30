@@ -1,10 +1,9 @@
 "use client";
 
-import { useAtomRefresh, useAtomValue } from "@effect/atom-react";
-import { Schema } from "effect";
+import { useAtomRefresh, useAtomSet, useAtomValue } from "@effect/atom-react";
+import { Exit, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { useTranslations } from "next-intl";
-import type { ApiKeysAtStake } from "peal-contract";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -35,12 +34,8 @@ import {
 import { toast } from "peal-ui/components/toast";
 import { useId, useState, useTransition } from "react";
 
-import { authClient } from "#auth/client.ts";
-import { membersOf } from "#billing/members.ts";
 import { useHydrated } from "#components/media/use-hydrated.ts";
-import { workspaceMembers } from "#settings/atoms.ts";
-import type { WorkspaceMember } from "#settings/atoms.ts";
-import { settingsErrorKey } from "#settings/errors.ts";
+import { useRefusalText } from "#components/refusal-line.tsx";
 import {
   mayRemove,
   ownersAmong,
@@ -48,70 +43,53 @@ import {
   rolesFor,
 } from "#settings/member-rules.ts";
 import type { Manager, Role } from "#settings/member-rules.ts";
+import {
+  changeRole as changeRoleOf,
+  removeMember,
+  rosterAtom,
+} from "#workspaces/atoms.ts";
 
 import { SettingsLoadFailed, SettingsLoading } from "./settings-status.tsx";
 
 const isRole = Schema.is(RoleSchema);
 
+/**
+ * A member as the list shows them. The access model knows a member by
+ * their user id and role; their name and address are the sign-in's,
+ * which the server answers for nobody but the person themself yet, so
+ * another member shows by their id (MIGRATION.md in this folder).
+ */
+export interface WorkspaceMember {
+  readonly id: string;
+  readonly role: string;
+  readonly user: { readonly email: string; readonly name: string };
+  readonly userId: string;
+}
+
 interface MemberRowProps {
-  /**
-   * What removing them, or changing their role, would revoke of the API
-   * keys they made, to a manager; null when not known.
-   */
-  readonly apiKeysAtStake: ApiKeysAtStake | null;
   readonly manager: Manager;
   readonly member: WorkspaceMember;
   readonly onChanged: () => void;
   readonly owners: number;
-  /** Whether their account has two-step verification on, to a manager. */
-  readonly twoStepEnabled: boolean | null;
   readonly workspaceId: string;
 }
-
-/**
- * What removing the member (`role` undefined) or giving them `role` (its
- * label) would revoke of the API keys they made, as the server counted
- * it, said before confirming; nothing when none would go.
- */
-export const KeysAtStakeNote = ({
-  count,
-  role,
-}: {
-  readonly count: number;
-  readonly role?: string;
-}) => {
-  const t = useTranslations("WorkspaceSettings.members");
-
-  if (count === 0) {
-    return null;
-  }
-
-  return (
-    <span className="mt-2 block font-medium">
-      {role === undefined
-        ? t("keysOnRemoval", { count })
-        : t("roleKeys", { count, role })}
-    </span>
-  );
-};
 
 // One member: who they are, their role, which the manager may change, and
 // removing them, once confirmed. A role that would revoke API keys they
 // made is confirmed first.
 const MemberRow = ({
-  apiKeysAtStake,
   manager,
   member,
   onChanged,
   owners,
-  twoStepEnabled,
   workspaceId,
 }: MemberRowProps) => {
-  const twoStep = useTranslations("TwoStep");
   const t = useTranslations("WorkspaceSettings.members");
   const roleLabel = useTranslations("WorkspaceSettings");
   const settings = useTranslations("Settings");
-  const errors = useTranslations("Settings.errors");
+  const refusalText = useRefusalText();
+  const sendRole = useAtomSet(changeRoleOf, { mode: "promiseExit" });
+  const sendRemoval = useAtomSet(removeMember, { mode: "promiseExit" });
   const roleId = useId();
   const [isChanging, startChange] = useTransition();
   const [isRemoving, startRemove] = useTransition();
@@ -122,34 +100,31 @@ const MemberRow = ({
 
   const changeRole = (role: Role) => {
     startChange(async () => {
-      const result = await authClient.organization.updateMemberRole({
-        memberId: member.id,
-        organizationId: workspaceId,
+      const result = await sendRole({
         role,
+        userId: member.userId,
+        workspaceId,
       });
 
-      if (result.error === null) {
+      if (Exit.isSuccess(result)) {
         toast.success(
           t("roleChanged", { name, role: roleLabel("role", { role }) })
         );
         onChanged();
       } else {
-        toast.error(errors(settingsErrorKey(result.error)));
+        toast.error(refusalText(result));
       }
     });
   };
 
-  // A role that would revoke keys waits for the manager's confirmation.
+  // A lower role withdraws what the member's API keys may do (a key holds
+  // at most its maker's role), so it waits for the manager's confirmation.
   const handleRole = (role: string | null) => {
     if (role === null || !isRole(role) || role === member.role) {
       return;
     }
 
-    if ((apiKeysAtStake?.roles[role] ?? 0) > 0) {
-      setPendingRole(role);
-    } else {
-      changeRole(role);
-    }
+    setPendingRole(role);
   };
 
   const handleConfirmRole = () => {
@@ -168,16 +143,13 @@ const MemberRow = ({
 
   const handleRemove = () => {
     startRemove(async () => {
-      const result = await authClient.organization.removeMember({
-        memberIdOrEmail: member.id,
-        organizationId: workspaceId,
-      });
+      const result = await sendRemoval({ userId: member.userId, workspaceId });
 
-      if (result.error === null) {
+      if (Exit.isSuccess(result)) {
         toast.success(t("removed", { name }));
         onChanged();
       } else {
-        toast.error(errors(settingsErrorKey(result.error)));
+        toast.error(refusalText(result));
       }
     });
   };
@@ -193,11 +165,6 @@ const MemberRow = ({
         </span>
         <span className="text-muted-foreground truncate text-sm">{email}</span>
       </div>
-      {twoStepEnabled === null ? null : (
-        <Badge variant={twoStepEnabled ? "secondary" : "outline"}>
-          {`${twoStep("memberColumn")}: ${twoStep("enabledBadge", { enabled: String(twoStepEnabled) })}`}
-        </Badge>
-      )}
       {roles.length === 0 || !isRole(member.role) ? (
         <Badge variant="outline">
           {roleLabel("role", { role: member.role })}
@@ -240,12 +207,7 @@ const MemberRow = ({
                       })}
                 </AlertDialogTitle>
                 <AlertDialogDescription>
-                  {pendingRole === null ? null : (
-                    <KeysAtStakeNote
-                      count={apiKeysAtStake?.roles[pendingRole] ?? 0}
-                      role={roleLabel("role", { role: pendingRole })}
-                    />
-                  )}
+                  {t("roleKeysWithdrawn")}
                 </AlertDialogDescription>
               </AlertDialogHeader>
               <AlertDialogFooter>
@@ -282,8 +244,10 @@ const MemberRow = ({
             <AlertDialogHeader>
               <AlertDialogTitle>{t("removeTitle", { name })}</AlertDialogTitle>
               <AlertDialogDescription>
-                {t("removeDescription", { email })}
-                <KeysAtStakeNote count={apiKeysAtStake?.removal ?? 0} />
+                {t("removeDescription", { email: email === "" ? name : email })}
+                <span className="mt-2 block font-medium">
+                  {t("keysOnRemovalAny")}
+                </span>
               </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>
@@ -299,25 +263,16 @@ const MemberRow = ({
   );
 };
 
-/**
- * The members, as the list shows them once loaded, and, to a reader who
- * manages members, whether each one's account has two-step verification
- * on (`twoStep`, by user id; null for anyone else) and what removing them
- * or changing their role would revoke of their API keys (`keysAtStake`).
- */
+/** The members, as the list shows them once loaded. */
 export const MembersView = ({
-  keysAtStake = null,
   manager,
   members,
   onChanged,
-  twoStep = null,
   workspaceId,
 }: {
-  readonly keysAtStake?: ReadonlyMap<string, ApiKeysAtStake> | null;
   readonly manager: Manager;
   readonly members: readonly WorkspaceMember[];
   readonly onChanged: () => void;
-  readonly twoStep?: ReadonlyMap<string, boolean> | null;
   readonly workspaceId: string;
 }) => {
   const t = useTranslations("WorkspaceSettings.members");
@@ -340,13 +295,9 @@ export const MembersView = ({
           {members.map((member) => (
             <MemberRow
               key={member.id}
-              apiKeysAtStake={keysAtStake?.get(member.userId) ?? null}
               manager={manager}
               member={member}
               owners={owners}
-              twoStepEnabled={
-                twoStep === null ? null : (twoStep.get(member.userId) ?? null)
-              }
               workspaceId={workspaceId}
               onChanged={onChanged}
             />
@@ -357,63 +308,56 @@ export const MembersView = ({
   );
 };
 
+/** The person signed in, whom the list names by their own name. */
+interface Self {
+  readonly email: string;
+  readonly name: string;
+}
+
+/** The roster's members as the list shows them, owners first. */
+export const membersOf = (
+  members: Readonly<Record<string, string>>,
+  self: Self & { readonly userId: string }
+): readonly WorkspaceMember[] =>
+  Object.entries(members)
+    .map(([userId, role]) => ({
+      id: userId,
+      role,
+      user:
+        userId === self.userId
+          ? { email: self.email, name: self.name }
+          : { email: "", name: userId },
+      userId,
+    }))
+    .toSorted(
+      (a, b) =>
+        Number(b.role === "owner") - Number(a.role === "owner") ||
+        a.userId.localeCompare(b.userId)
+    );
+
 const LoadedMembers = ({
   manager,
+  self,
   workspaceId,
 }: {
   readonly manager: Manager;
+  readonly self: Self;
   readonly workspaceId: string;
 }) => {
-  const atom = workspaceMembers(workspaceId);
+  const atom = rosterAtom(workspaceId);
   const result = useAtomValue(atom);
-  const reloadMembers = useAtomRefresh(atom);
-  // Peal's own list says who has two-step verification on, and what each
-  // change would revoke of the keys they made, to who may manage members
-  // alone.
-  const peal = membersOf(workspaceId);
-  const listed = useAtomValue(peal);
-  const reloadListed = useAtomRefresh(peal);
-
-  const reload = () => {
-    reloadMembers();
-    reloadListed();
-  };
-
-  const managed = manager.mayUpdate
-    ? AsyncResult.match(listed, {
-        onFailure: () => null,
-        onInitial: () => null,
-        onSuccess: ({ value }) => value,
-      })
-    : null;
-
-  const twoStep =
-    managed === null
-      ? null
-      : new Map(
-          managed.flatMap(({ twoStepEnabled, userId }) =>
-            twoStepEnabled === undefined ? [] : [[userId, twoStepEnabled]]
-          )
-        );
-
-  const keysAtStake =
-    managed === null
-      ? null
-      : new Map(
-          managed.flatMap(({ apiKeysAtStake, userId }) =>
-            apiKeysAtStake === undefined ? [] : [[userId, apiKeysAtStake]]
-          )
-        );
+  const reload = useAtomRefresh(atom);
 
   return AsyncResult.match(result, {
     onFailure: () => <SettingsLoadFailed onRetry={reload} />,
     onInitial: () => <SettingsLoading />,
     onSuccess: ({ value }) => (
       <MembersView
-        keysAtStake={keysAtStake}
         manager={manager}
-        members={value.members}
-        twoStep={twoStep}
+        members={membersOf(value?.members ?? {}, {
+          ...self,
+          userId: manager.userId,
+        })}
         workspaceId={workspaceId}
         onChanged={reload}
       />
@@ -422,18 +366,20 @@ const LoadedMembers = ({
 };
 
 /**
- * The workspace's members, read with the visitor's session once the page
+ * The workspace's members, read live from the access model once the page
  * runs, with what the manager may change.
  */
 export const MembersList = ({
   manager,
+  self,
   workspaceId,
 }: {
   readonly manager: Manager;
+  readonly self: Self;
   readonly workspaceId: string;
 }) =>
   useHydrated() ? (
-    <LoadedMembers manager={manager} workspaceId={workspaceId} />
+    <LoadedMembers manager={manager} self={self} workspaceId={workspaceId} />
   ) : (
     <SettingsLoading />
   );

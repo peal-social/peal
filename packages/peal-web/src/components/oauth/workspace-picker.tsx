@@ -6,7 +6,8 @@ import { Badge } from "peal-ui/components/badge";
 import { Button } from "peal-ui/components/button";
 import { useState, useTransition } from "react";
 
-import { authClient, workspaceClient } from "#auth/client.ts";
+import { setActiveWorkspace } from "#auth/active-workspace.ts";
+import { authClient } from "#auth/client.ts";
 import { isOAuthRedirect } from "#auth/oauth-redirect.ts";
 
 interface Workspace {
@@ -80,9 +81,7 @@ export const WorkspacePicker = ({
   const handlePick = (organizationId: string) => () => {
     setChosen(organizationId);
     startTransition(async () => {
-      const picked = await workspaceClient.organization.setActive({
-        organizationId,
-      });
+      const picked = await setActiveWorkspace(organizationId);
 
       if (picked.error !== null) {
         setFailed(true);

@@ -1,5 +1,4 @@
 import { describe, expect, it } from "@effect/vitest";
-import type { Permission } from "peal-contract";
 
 import {
   crumbHrefOf,
@@ -7,6 +6,9 @@ import {
   navigationOf,
   pageLinksOf,
 } from "#shell/navigation.ts";
+
+/** A permission, as each model names it. */
+type Permission = string;
 
 const workspace = "synthetic-studio";
 const base = `/${workspace}`;
@@ -299,12 +301,14 @@ describe(navigationOf, () => {
       "accountSecurity",
       "tags",
       "signatures",
+      "shortLinks",
       "recycling",
       "followUps",
       "feeds",
       "general",
       "members",
       "security",
+      "auditLog",
     ]);
     expect(
       navigation.sectionGroups.map(({ group, links }) => [
@@ -322,9 +326,9 @@ describe(navigationOf, () => {
           "accountSecurity",
         ],
       ],
-      ["publishing", ["tags", "signatures"]],
+      ["publishing", ["tags", "signatures", "shortLinks"]],
       ["automations", ["recycling", "followUps", "feeds"]],
-      ["administration", ["general", "members", "security"]],
+      ["administration", ["general", "members", "security", "auditLog"]],
     ]);
     expect(
       navigationOf({

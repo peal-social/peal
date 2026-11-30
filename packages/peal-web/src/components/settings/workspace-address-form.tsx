@@ -1,7 +1,8 @@
 "use client";
 
+import { useAtomSet } from "@effect/atom-react";
+import { Exit } from "effect";
 import { useTranslations } from "next-intl";
-import { isWorkspaceSlug } from "peal-contract/workspace-slug";
 import {
   SettingsRow,
   SettingsRowControl,
@@ -11,20 +12,18 @@ import {
 } from "peal-ui/components/settings";
 import { toast } from "peal-ui/components/toast";
 
-import { authClient } from "#auth/client.ts";
+import { useRefusalText } from "#components/refusal-line.tsx";
 import { useRouter } from "#i18n/navigation.ts";
-import { useMounted } from "#posts/use-mounted.ts";
-import { settingsErrorKey } from "#settings/errors.ts";
-import { workspacePath } from "#shell/workspace-path.ts";
+import { changeSlug } from "#workspaces/atoms.ts";
+import { isWorkspaceSlug } from "#workspaces/workspace-slug.ts";
 
 import { InlineTextSetting } from "./inline-text-setting.tsx";
 
-// The workspace's slug, the address its pages go by, after the site's
-// address as the setup page writes it: typed in place and saved once the
-// person leaves the field, through Better Auth's organization route, which
-// checks organization:update and that no other workspace holds it; the
-// server's hook checks the web app can route it. Once changed, the page
-// opens under the new address.
+// The workspace's slug, its short name, which its addresses will go by
+// once the server answers which workspace a slug names (they name its id
+// until then): typed in place and saved once the person leaves the field,
+// through the access model's ChangeSlug, which checks organization:update
+// and that no other workspace holds it, or ever held it.
 export const WorkspaceAddressRow = ({
   slug,
   workspaceId,
@@ -33,24 +32,20 @@ export const WorkspaceAddressRow = ({
   readonly workspaceId: string;
 }) => {
   const t = useTranslations("WorkspaceSettings.address");
-  const errors = useTranslations("Settings.errors");
+  const refusalText = useRefusalText();
+  const change = useAtomSet(changeSlug, { mode: "promiseExit" });
   const router = useRouter();
-  const host = useMounted() ? globalThis.location.host : "";
 
   const save = async (chosen: string) => {
-    const result = await authClient.organization.update({
-      data: { slug: chosen },
-      organizationId: workspaceId,
-    });
+    const result = await change({ slug: chosen, workspaceId });
 
-    if (result.error !== null) {
-      toast.error(errors(settingsErrorKey(result.error)));
+    if (Exit.isFailure(result)) {
+      toast.error(refusalText(result));
 
       return false;
     }
 
     toast.success(t("changed", { slug: chosen }));
-    router.replace(workspacePath(chosen, "/settings"));
     router.refresh();
 
     return true;
@@ -71,7 +66,6 @@ export const WorkspaceAddressRow = ({
           id="workspace-address"
           autoComplete="off"
           describedBy="workspace-address-hint"
-          prefix={`${host}/`}
           check={isWorkspaceSlug}
           value={slug}
           save={save}

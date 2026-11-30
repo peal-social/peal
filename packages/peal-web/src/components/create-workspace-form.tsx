@@ -1,7 +1,8 @@
 "use client";
 
+import { useAtomSet } from "@effect/atom-react";
+import { Exit } from "effect";
 import { useTranslations } from "next-intl";
-import { isWorkspaceSlug } from "peal-contract/workspace-slug";
 import { Button } from "peal-ui/components/button";
 import {
   InputGroup,
@@ -10,80 +11,37 @@ import {
   InputGroupText,
 } from "peal-ui/components/input-group";
 import { Label } from "peal-ui/components/label";
-import { useEffect, useMemo, useState, useTransition } from "react";
+import { useMemo, useState, useTransition } from "react";
 import type { ChangeEvent, SubmitEvent } from "react";
 
+import type { Refusal } from "#api/refusals.ts";
 import { chooseWorkspace } from "#auth/choose-workspace.ts";
-import { authClient } from "#auth/client.ts";
-import { authErrorKey } from "#auth/errors.ts";
-import type { AuthErrorKey } from "#auth/errors.ts";
-import { FormError } from "#components/auth/form-error.tsx";
 import { FormField } from "#components/auth/form-field.tsx";
-import { useOfferAuthUpgrade } from "#components/billing/use-offer-upgrade.ts";
-import { useDebounced } from "#components/media/use-debounced.ts";
+import { RefusalLine, refusalOfExit } from "#components/refusal-line.tsx";
 import { useRouter } from "#i18n/navigation.ts";
 import { useMounted } from "#posts/use-mounted.ts";
-import { setupChannelsPath } from "#shell/workspace-path.ts";
+import { workspacePath } from "#shell/workspace-path.ts";
+import { createWorkspace, newWorkspaceId } from "#workspaces/atoms.ts";
 import {
   createRefusalOf,
   slugAvailabilityOf,
-  slugTaken,
   suggestedSlugOf,
 } from "#workspaces/new-workspace.ts";
 import type { SlugAvailability } from "#workspaces/new-workspace.ts";
 
-// How long the address stays the same before the server is asked whether
-// it is free.
-const checkDelayMs = 300;
+// The refusal's tag of a failed creation, which says whether the address
+// was taken.
+const tagOf = (exit: Exit.Exit<unknown, unknown>): string | undefined => {
+  const refusal = refusalOfExit(exit);
 
-// Whether `slug` is free, from Better Auth's check, asked once the person
-// pauses: `checking` until the answer for that very slug comes.
-const useSlugAvailability = (slug: string): SlugAvailability => {
-  const settled = useDebounced(slug, checkDelayMs);
-
-  const [checked, setChecked] = useState<{
-    readonly answer: SlugAvailability;
-    readonly slug: string;
-  } | null>(null);
-
-  useEffect(() => {
-    let current = true;
-
-    const check = async () => {
-      const result = await authClient.organization.checkSlug({
-        slug: settled,
-      });
-
-      if (!current) {
-        return;
-      }
-
-      if (result.error === null) {
-        setChecked({ answer: "free", slug: settled });
-      } else {
-        setChecked({
-          answer: slugTaken(result.error.code) ? "taken" : "unknown",
-          slug: settled,
-        });
-      }
-    };
-
-    // A slug the web app cannot route is refused without asking.
-    if (isWorkspaceSlug(settled)) {
-      void check();
-    }
-
-    return () => {
-      current = false;
-    };
-  }, [settled]);
-
-  return slugAvailabilityOf(slug, checked);
+  return refusal?._tag === "Refused" ? refusal.key : undefined;
 };
 
-// Better Auth's answer to making a workspace of this name and address.
-const createWorkspace = async (name: string, slug: string) =>
-  await authClient.organization.create({ name, slug });
+// Whether `slug` may be asked for: one the web app cannot route is
+// refused without asking; any other is the model's to refuse, as nothing
+// answers whether a slug is free before the workspace is made.
+const useSlugAvailability = (slug: string): SlugAvailability =>
+  slugAvailabilityOf(slug, { answer: "unknown", slug });
 
 /**
  * Creates a workspace the user owns, then opens it: its name and its
@@ -105,7 +63,7 @@ export const CreateWorkspaceForm = ({
   const router = useRouter();
   const [name, setName] = useState(initialName);
   const [written, setWritten] = useState<string | null>(null);
-  const [error, setError] = useState<AuthErrorKey | null>(null);
+  const [error, setError] = useState<Refusal | null>(null);
   // The offered address takes the spare letters once another workspace
   // took its words under Create, until the name changes.
   const [spareNeeded, setSpareNeeded] = useState(false);
@@ -115,7 +73,9 @@ export const CreateWorkspaceForm = ({
   // The few random letters an offered address takes when its words are
   // another workspace's, or a word the web app keeps.
   const spare = useMemo(() => crypto.randomUUID().slice(0, 4), []);
-  const offerUpgrade = useOfferAuthUpgrade();
+  const create = useAtomSet(createWorkspace, { mode: "promiseExit" });
+  // The workspace's id, made once, so trying again makes the same one.
+  const workspaceId = useMemo(() => newWorkspaceId(), []);
   const words = suggestedSlugOf(name, null);
   const wordsAvailability = useSlugAvailability(words);
 
@@ -148,31 +108,37 @@ export const CreateWorkspaceForm = ({
 
     startTransition(async () => {
       let tried = slug;
-      let result = await createWorkspace(named, tried);
 
-      // The offered address another workspace took since it was checked:
-      // once more, with the spare letters.
-      if (result.error !== null) {
-        const refusal = refusalOf(result.error.code, tried);
+      // A lost answer is sent again with the same command id, and the same
+      // workspace id: it is made once.
+      const asked = { name: named, slug: tried, workspaceId };
+
+      let result = await create(
+        error?._tag === "Unknown"
+          ? { ...asked, commandId: error.commandId }
+          : asked
+      );
+
+      // The offered address another workspace took: once more, with the
+      // spare letters.
+      if (Exit.isFailure(result)) {
+        const refusal = refusalOf(tagOf(result), tried);
 
         if (refusal.kind === "retry") {
           setSpareNeeded(true);
           tried = refusal.slug;
-          result = await createWorkspace(named, tried);
+          result = await create({ ...asked, slug: tried });
         }
       }
 
-      if (result.error === null) {
-        // Better Auth makes it active in the database, but the session's
-        // cached cookie, which `/` reads, still names the last one for
-        // five minutes: setting it again renews the cookie.
-        chooseWorkspace(result.data.id);
+      if (Exit.isSuccess(result)) {
+        // The session keeps it active, so `/` opens it next.
+        chooseWorkspace(workspaceId);
         setError(null);
-        router.push(setupChannelsPath(result.data.slug));
+        router.push(workspacePath(workspaceId));
         router.refresh();
-      } else if (refusalOf(result.error.code, tried).kind === "form") {
-        setError(authErrorKey(result.error));
-        offerUpgrade(result.error);
+      } else if (refusalOf(tagOf(result), tried).kind === "form") {
+        setError(refusalOfExit(result));
       } else {
         setError(null);
         setRefused(tried);
@@ -196,7 +162,7 @@ export const CreateWorkspaceForm = ({
       className="flex flex-col gap-5"
       data-create-workspace=""
     >
-      <FormError error={error} />
+      <RefusalLine refusal={error} />
       <FormField
         id="workspace-name"
         type="text"

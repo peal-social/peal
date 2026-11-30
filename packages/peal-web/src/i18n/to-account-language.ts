@@ -2,8 +2,8 @@ import { Option } from "effect";
 import { hasLocale } from "next-intl";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import type { Me } from "peal-contract";
 
+import type { Me } from "#auth/me.ts";
 import {
   accountLanguageAddress,
   pageAddressHeader,

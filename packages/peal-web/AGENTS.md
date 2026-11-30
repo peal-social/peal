@@ -10,6 +10,32 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 ## Web front
 
+- The app is moving to the domain models' Apis screen by screen
+  ([`MIGRATION.md`](MIGRATION.md)): what is not ported yet is listed in
+  [`parked.ts`](parked.ts), out of typecheck, lint, format and tests, its
+  routes under `src/app/_parked/` (Next routes no folder named with an
+  underscore), its pages answering "Not available yet" through the
+  catch-all pages (`parkedPages`, `parkedRootPages`). The rules below that
+  name `GET /api/me`, Better Auth's organization routes, `PealApi` or
+  `peal-contract`'s former groups hold for the parked screens until they
+  are ported, and give way to these:
+  - Pages call the models through their typed clients (`src/api/`):
+    `liveView` for a view (read once, then followed live), `sendOnce` for
+    a command (its own command id, the same one again when the answer is
+    lost, `UnknownOutcome` after), each call naming its workspace with
+    `inWorkspace`. Refusals are worded from the `Refusals` catalogue
+    (`RefusalLine`, `useRefusalText`). A model joins `domainApis` when its
+    screens are ported.
+  - Server Components read the person with `currentUser()`
+    (`#auth/session.ts`, Better Auth's `get-session`) and a workspace with
+    `viewerOf` or `membershipOf` (`#workspaces/membership.ts`, the access
+    model's `Members` view with the visitor's cookie): a role, and the
+    permissions each model's `grants` give it (`#workspaces/permissions.ts`).
+  - A workspace's addresses name its id until the server answers which
+    workspace a slug names; the switcher, `/` and the OAuth picker offer
+    the workspaces this browser knows the person in
+    (`#workspaces/known.ts`).
+
 - Build screens from `peal-ui` components and Tailwind classes; add no other
   stylesheet, but for the Studio SDK's look (`studio.css`).
 - peal-ui's components are shadcn/ui's look on ui-sdk (`@ui-sdk/react`, on

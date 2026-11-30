@@ -1,25 +1,24 @@
-import { Effect, Option } from "effect";
+import { Option } from "effect";
 import { hasLocale } from "next-intl";
 import { getTranslations } from "next-intl/server";
-import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 
-import { activeWorkspaceOf } from "#auth/active-workspace.ts";
 import { currentUser } from "#auth/session.ts";
 import { FirstWorkspace } from "#components/first-workspace.tsx";
 import { redirect } from "#i18n/navigation.ts";
 import { routing } from "#i18n/routing.ts";
-import { homeWorkspaceOf, workspacePath } from "#shell/workspace-path.ts";
+import { workspacePath } from "#shell/workspace-path.ts";
+import { membershipOf } from "#workspaces/membership.ts";
 import { elidesBefore, firstNameOf } from "#workspaces/new-workspace.ts";
 
-// `/` opens the person's workspace, for someone signed in: the one
-// Better Auth keeps active on the session, else their first. Every way into
+// `/` opens the person's workspace, for someone signed in: the one the
+// session keeps active, while they are still its member. Every way into
 // the app lands here (signing in or up, a confirmed address, an accepted
-// invitation, the OAuth pages). Someone with no workspace makes their
-// first one on the setup page, its name offered after them in their
-// account's language (`FirstWorkspace`), unless an invitation waits for
-// them; staff acting as them are told they have none, as staff may not
-// create one. Anyone signed out is sent to sign in.
+// invitation, the OAuth pages). Otherwise the setup page opens a workspace
+// this browser has seen them in, or has them make their first one, its
+// name offered after them in their account's language (`FirstWorkspace`);
+// staff acting as them are told they have none, as staff may not create
+// one. Anyone signed out is sent to sign in.
 const AppPage = async ({ params }: PageProps<"/[locale]">) => {
   const { locale } = await params;
 
@@ -33,19 +32,15 @@ const AppPage = async ({ params }: PageProps<"/[locale]">) => {
     return redirect({ href: "/login", locale });
   }
 
-  const { impersonatedBy, user, workspaces } = me.value;
-  const incoming = await headers();
-  const cookie = incoming.get("cookie") ?? "";
+  const { activeWorkspaceId, impersonatedBy, user } = me.value;
 
-  const active =
-    workspaces.length > 1
-      ? Option.getOrNull(await Effect.runPromise(activeWorkspaceOf(cookie)))
-      : null;
+  const home =
+    activeWorkspaceId === null
+      ? Option.none()
+      : await membershipOf(activeWorkspaceId, user.id);
 
-  const home = homeWorkspaceOf(workspaces, active);
-
-  if (home !== undefined) {
-    return redirect({ href: workspacePath(home.slug), locale });
+  if (Option.isSome(home)) {
+    return redirect({ href: workspacePath(home.value.id), locale });
   }
 
   if (impersonatedBy !== null) {
@@ -73,7 +68,7 @@ const AppPage = async ({ params }: PageProps<"/[locale]">) => {
           name: first,
         });
 
-  return <FirstWorkspace name={name} />;
+  return <FirstWorkspace name={name} userId={user.id} />;
 };
 
 export { setupPageTitle as generateMetadata } from "#shell/page-title.ts";

@@ -1,6 +1,6 @@
 import { Option, Schema } from "effect";
-import { PlatformSchema } from "peal-contract";
-import type { Platform } from "peal-contract";
+import { PlatformSchema } from "peal-contract/platform";
+import type { Platform } from "peal-contract/platform";
 
 // The platform sends the browser back to one callback page, the same for
 // members connecting in the app and for people who came through a connect

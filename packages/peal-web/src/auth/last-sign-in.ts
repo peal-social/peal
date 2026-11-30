@@ -1,6 +1,7 @@
 import { Schema } from "effect";
-import { LastSignInSchema } from "peal-contract";
-import type { LastSignIn, SignInProvider } from "peal-contract";
+
+import { LastSignInSchema } from "#auth/sign-in-settings.ts";
+import type { LastSignIn, SignInProvider } from "#auth/sign-in-settings.ts";
 
 const isLastSignIn = Schema.is(LastSignInSchema);
 

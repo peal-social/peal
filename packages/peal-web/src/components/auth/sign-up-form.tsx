@@ -2,7 +2,6 @@
 
 import { Option } from "effect";
 import { useLocale, useTranslations } from "next-intl";
-import { signUpInvitationHeader } from "peal-contract";
 import { Alert, AlertDescription, AlertTitle } from "peal-ui/components/alert";
 import { Button } from "peal-ui/components/button";
 import { useState, useTransition } from "react";
@@ -13,6 +12,7 @@ import { authErrorKey } from "#auth/errors.ts";
 import type { AuthErrorKey } from "#auth/errors.ts";
 import { signUpLanding } from "#auth/provider-return.ts";
 import { tellOtherTabs } from "#auth/session-news.ts";
+import { signUpInvitationHeader } from "#auth/sign-in-settings.ts";
 import { signedInAtSignUp } from "#auth/sign-up-answer.ts";
 import { loadAnew } from "#auth/use-load-anew.ts";
 import { FormError } from "#components/auth/form-error.tsx";

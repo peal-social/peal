@@ -1,6 +1,7 @@
-import type { Permission } from "peal-contract";
-
 import { workspacePath } from "#shell/workspace-path.ts";
+
+/** A permission a member's role holds (`<thing>:<action>`), as each model names it. */
+type Permission = string;
 
 /**
  * The two modes of a workspace's frame (DESIGN.md): PealCreative runs its
@@ -24,6 +25,7 @@ export type Page =
   | "analytics"
   | "apiKeys"
   | "assistant"
+  | "auditLog"
   | "billing"
   | "blogs"
   | "calendar"
@@ -47,6 +49,7 @@ export type Page =
   | "queues"
   | "recycling"
   | "security"
+  | "shortLinks"
   | "signatures"
   | "tags"
   | "webhooks";
@@ -178,6 +181,14 @@ const pages: Readonly<Record<Page, PageRule>> = {
     may: needs("assistant:configure"),
     mode: "studio",
     path: "/settings/assistant",
+    section: "settings",
+  },
+  // The workspace's audit log: the audit logs model reads it to the
+  // members it grants it to, and tells the others so.
+  auditLog: {
+    may: anyone,
+    mode: "studio",
+    path: "/settings/audit-log",
     section: "settings",
   },
   billing: {
@@ -315,6 +326,13 @@ const pages: Readonly<Record<Page, PageRule>> = {
     path: "/settings/security",
     section: "settings",
   },
+  // The posts' short links: the default for new posts, and their clicks.
+  shortLinks: {
+    may: anyone,
+    mode: "studio",
+    path: "/settings/short-links",
+    section: "settings",
+  },
   signatures: {
     may: needs("post:read"),
     mode: "studio",
@@ -381,7 +399,14 @@ const sectionLayout: Readonly<
     },
     {
       group: "publishing",
-      pages: ["tags", "signatures", "channelSets", "messages", "assistant"],
+      pages: [
+        "tags",
+        "signatures",
+        "channelSets",
+        "shortLinks",
+        "messages",
+        "assistant",
+      ],
     },
     {
       group: "automations",
@@ -389,7 +414,7 @@ const sectionLayout: Readonly<
     },
     {
       group: "administration",
-      pages: ["general", "members", "security", "billing"],
+      pages: ["general", "members", "security", "auditLog", "billing"],
     },
   ],
 };

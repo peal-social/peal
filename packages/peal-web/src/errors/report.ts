@@ -1,8 +1,11 @@
 import { Option, Schema } from "effect";
 import { hasLocale } from "next-intl";
-import { clientErrorLimits } from "peal-contract";
-import type { ClientErrorKind, ClientErrorReport } from "peal-contract";
 
+import { clientErrorLimits } from "#errors/client-error.ts";
+import type {
+  ClientErrorKind,
+  ClientErrorReport,
+} from "#errors/client-error.ts";
 import { routing } from "#i18n/routing.ts";
 import { isWorkspaceSegment } from "#shell/workspace-path.ts";
 

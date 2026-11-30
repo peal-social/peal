@@ -5,7 +5,6 @@ import {
 import {
   adminClient,
   inferAdditionalFields,
-  organizationClient,
   twoFactorClient,
 } from "better-auth/client/plugins";
 import { createAuthClient } from "better-auth/react";
@@ -19,7 +18,6 @@ export const authClient = createAuthClient({
     inferAdditionalFields({
       user: { locale: { required: false, type: "string" } },
     }),
-    organizationClient(),
     adminClient(),
     // Two-step verification. Without a page to send the browser to, a
     // sign-in that needs the second step answers `twoFactorRedirect`, and
@@ -33,14 +31,4 @@ export const authClient = createAuthClient({
     // The /device page, where the command line's code is approved.
     oauthDeviceAuthorizationClient(),
   ],
-});
-
-/**
- * Better Auth's client without the OAuth plugins, for the calls an
- * authorization's pages make that must not resume it. Sent with the signed
- * query, any call that renews the session cookie, as picking a workspace
- * does, would resume the authorization at the workspace picker again.
- */
-export const workspaceClient = createAuthClient({
-  plugins: [organizationClient()],
 });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
-import type { ClientErrorReport } from "peal-contract";
 
+import type { ClientErrorReport } from "#errors/client-error.ts";
 import { makeReporter, maxReportsPerPage } from "#errors/reporter.ts";
 
 const report = (message: string): ClientErrorReport => ({

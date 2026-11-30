@@ -1,7 +1,7 @@
 import { hasLocale } from "next-intl";
-import { reservedWorkspaceSlugs } from "peal-contract/workspace-slug";
 
 import { routing } from "#i18n/routing.ts";
+import { reservedWorkspaceSlugs } from "#workspaces/workspace-slug.ts";
 
 /** A workspace as its addresses need it: its id, and the slug they hold. */
 export interface WorkspaceAddress {

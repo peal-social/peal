@@ -12,7 +12,21 @@ export const apiPrefix = "/api/";
 const discoveryDocuments = [
   "/.well-known/oauth-authorization-server",
   "/.well-known/oauth-protected-resource",
+  "/.well-known/openid-configuration",
 ];
+
+/**
+ * The domain models' Apis, which the browser calls on the app's origin
+ * under `/api/rpc/<name>` and the server serves at `/rpc/<name>`
+ * (peal-server's `rpcPaths`): the one path the forward changes.
+ */
+export const browserRpcPrefix = "/api/rpc/";
+
+/** The path the server answers a forwarded path at. */
+export const serverPathOf = (pathname: string): string =>
+  pathname.startsWith(browserRpcPrefix)
+    ? pathname.slice("/api".length)
+    : pathname;
 
 // What says where the API and the MCP endpoint are, each at the one path
 // its specification gives: the API catalogue (RFC 9727) and llms.txt
@@ -35,11 +49,13 @@ export const servedByApi = (pathname: string): boolean =>
 // carrying it, and is refused instead of going round.
 export const forwardedHeader = "x-peal-forwarded";
 
-// Rewrites /api/* and the discovery documents to the Peal server, path
-// unchanged, so the browser stays same-origin and the API needs no CORS. The
-// server answers under /api itself: the HTTP API, Better Auth, whose emailed
-// links point there, and the MCP endpoint. A server URL with this app's own
-// origin is refused as well.
+// Rewrites /api/* and the discovery documents to the Peal server, so the
+// browser stays same-origin and the API needs no CORS: the path unchanged
+// but the domain models' Apis', `/api/rpc/<name>` to `/rpc/<name>`
+// (`serverPathOf`). The server answers under /api itself: the HTTP API,
+// Better Auth and Peal's own sign-in routes. A live read's WebSocket
+// upgrade goes the same way. A server URL with this app's own origin is
+// refused as well.
 export const forwardToApi = Effect.fn("forwardToApi")(function* forward(
   request: NextRequest
 ) {
@@ -50,7 +66,7 @@ export const forwardToApi = Effect.fn("forwardToApi")(function* forward(
   const base = (yield* serverUrl).replace(/\/+$/u, "");
 
   const target = new URL(
-    `${base}${request.nextUrl.pathname}${request.nextUrl.search}`
+    `${base}${serverPathOf(request.nextUrl.pathname)}${request.nextUrl.search}`
   );
 
   if (target.origin === request.nextUrl.origin) {

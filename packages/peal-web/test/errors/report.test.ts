@@ -1,7 +1,10 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Schema } from "effect";
-import { ClientErrorReportSchema, clientErrorLimits } from "peal-contract";
 
+import {
+  ClientErrorReportSchema,
+  clientErrorLimits,
+} from "#errors/client-error.ts";
 import { pathOf, reportOf } from "#errors/report.ts";
 import type { ErrorPlace } from "#errors/report.ts";
 
@@ -132,7 +135,7 @@ describe(pathOf, () => {
   // A slug holds the workspace's name.
   it("writes a workspace's slug as an id, never the setup page's", () => {
     expect(pathOf("/maximes-workspace-1a2b3c4d/posts")).toBe("/:id/posts");
-    expect(pathOf("/fr/acme/settings/tags")).toBe("/fr/:id/settings/tags");
+    expect(pathOf("/fr/northwind/settings/tags")).toBe("/fr/:id/settings/tags");
     expect(pathOf("/create")).toBe("/create");
     expect(pathOf("/login")).toBe("/login");
   });

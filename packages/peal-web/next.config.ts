@@ -57,6 +57,8 @@ const hostedLinkSources = [
   "/:locale/connect/link",
   "/verify-email",
   "/:locale/verify-email",
+  "/confirm-email",
+  "/:locale/confirm-email",
 ];
 
 const config: NextConfig = {
@@ -89,9 +91,21 @@ const config: NextConfig = {
   // /pulse (src/measurement/relay.ts) must keep: src/proxy.ts removes a
   // trailing slash from every other path itself, as Next would.
   skipTrailingSlashRedirect: true,
-  // peal-contract and peal-ui ship TypeScript sources, which Next compiles
+  // peal-contract, the domain models and peal-ui ship TypeScript sources,
+  // which Next compiles
   // with the app.
-  transpilePackages: ["peal-contract", "peal-ui"],
+  transpilePackages: [
+    "peal-contract",
+    "peal-domain-access",
+    "peal-domain-audit-logs",
+    "peal-domain-billing",
+    "peal-domain-media",
+    "peal-domain-publishing",
+    "peal-domain-shared",
+    "peal-domain-short-links",
+    "peal-domain-social-accounts",
+    "peal-ui",
+  ],
 };
 
 // Loads the request configuration in src/i18n/request.ts. /api/* is forwarded
