@@ -1,0 +1,181 @@
+import * as Cloudflare from "@alchemy.run/cloudflare";
+import * as RemovalPolicy from "alchemy/RemovalPolicy";
+import * as Effect from "effect/Effect";
+
+import { httpsZoneSettings } from "./Https.ts";
+import type { AccountSecrets, AccountSettings } from "./Settings.ts";
+
+/**
+ * A DNS record as Peal writes them: automatic TTL, and no comment, as the
+ * records made before Alchemy have none (Alchemy's default comment would
+ * rewrite every one of them on adoption).
+ */
+export const recordDefaults = { ttl: 1, comment: "" } as const;
+
+/**
+ * The main zone (peal.social) and what applies to all of it. The zone
+ * itself was never Peal's to make: it is looked up by name, so neither its
+ * id nor the account's is written anywhere. Its settings, rulesets and
+ * records are the stack's.
+ *
+ * What holds data or routes traffic is protected: a plan that would delete
+ * or replace it fails before anything is applied.
+ */
+export const mainZone = (settings: AccountSettings, secrets: AccountSecrets) =>
+  Effect.gen(function* () {
+    const { domain } = settings;
+    const zone = Cloudflare.Zone.Zone.lookup({ name: domain });
+    const zoneId = zone.zoneId;
+
+    // The domain's HTTPS, for every host name the edge proxies on it: the
+    // app, the site, the docs and the blog of every environment. The uptime
+    // server's records are not proxied, and Caddy gives them HTTPS of its
+    // own.
+    for (const [settingId, value] of Object.entries(httpsZoneSettings)) {
+      yield* Cloudflare.Zone.Setting(`ZoneSetting-${settingId}`, {
+        zoneId,
+        settingId,
+        value,
+      });
+    }
+
+    // Cloudflare's normalisation of incoming URLs, its default, kept in
+    // code: the edge's rules and the tunnel's routes read the path with its
+    // dot segments, repeated slashes and backslashes resolved.
+    yield* Cloudflare.UrlNormalization.UrlNormalization("UrlNormalization", {
+      zoneId,
+      scope: "incoming",
+      type: "cloudflare",
+    }).pipe(RemovalPolicy.protect());
+
+    // The uptime server's records, which Cloudflare does not proxy: the
+    // server and its status page answer when Cloudflare does not, and
+    // Caddy's TLS-ALPN challenge reaches it. The status page's name is a
+    // CNAME to the server's, so a new address changes the A and AAAA records
+    // alone.
+    const uptimeName = `${settings.uptime.hostname}.${domain}`;
+    yield* Cloudflare.DNS.Record("UptimeA", {
+      ...recordDefaults,
+      zoneId,
+      name: uptimeName,
+      type: "A",
+      content: secrets.uptimeIpv4,
+      proxied: false,
+    }).pipe(RemovalPolicy.protect());
+    if (secrets.uptimeIpv6 !== undefined) {
+      yield* Cloudflare.DNS.Record("UptimeAaaa", {
+        ...recordDefaults,
+        zoneId,
+        name: uptimeName,
+        type: "AAAA",
+        content: secrets.uptimeIpv6,
+        proxied: false,
+      }).pipe(RemovalPolicy.protect());
+    }
+    yield* Cloudflare.DNS.Record("StatusCname", {
+      ...recordDefaults,
+      zoneId,
+      name: `${settings.uptime.statusHostname}.${domain}`,
+      type: "CNAME",
+      content: uptimeName,
+      proxied: false,
+    }).pipe(RemovalPolicy.protect());
+
+    // The domain is the handle of Peal's Bluesky account: Bluesky reads the
+    // account's DID from this record.
+    if (settings.blueskyDid !== undefined) {
+      yield* Cloudflare.DNS.Record("BlueskyHandle", {
+        ...recordDefaults,
+        zoneId,
+        name: `_atproto.${domain}`,
+        type: "TXT",
+        content: `"did=${settings.blueskyDid}"`,
+        proxied: false,
+      });
+    }
+
+    // What outside services read on the domain to check that Peal owns it.
+    // A record's logical id is who asked, so a new text for the same
+    // service updates its record in place.
+    for (const [service, text] of Object.entries(
+      settings.domainVerifications
+    )) {
+      yield* Cloudflare.DNS.Record(`DomainVerification-${service}`, {
+        ...recordDefaults,
+        zoneId,
+        name: domain,
+        type: "TXT",
+        content: `"${text}"`,
+        proxied: false,
+      });
+    }
+
+    // blog.<domain> leads to the blog at <domain>/blog, which search engines
+    // index there (packages/peal-blog). The name has no origin: a proxied
+    // record to an address that answers nothing (100::, the discard prefix)
+    // lets the edge take the request and apply the redirect below.
+    yield* Cloudflare.DNS.Record("BlogRedirectHost", {
+      ...recordDefaults,
+      zoneId,
+      name: `blog.${domain}`,
+      type: "AAAA",
+      content: "100::",
+      proxied: true,
+    }).pipe(RemovalPolicy.protect());
+
+    // A zone has one ruleset per phase: the zone's dynamic redirects and
+    // cache rules live here, for every environment's host name on it.
+    yield* Cloudflare.Ruleset.Ruleset("SiteRedirect", {
+      zone,
+      phase: "http_request_dynamic_redirect",
+      name: "Site redirects",
+      description: "Other names of the site's pages",
+      rules: [
+        {
+          action: "redirect",
+          actionParameters: {
+            fromValue: {
+              preserveQueryString: true,
+              statusCode: 301,
+              targetUrl: {
+                expression: `concat("https://${domain}/blog", http.request.uri.path)`,
+              },
+            },
+          },
+          description: "blog.<domain> to the blog at <domain>/blog",
+          expression: `(http.host eq "blog.${domain}")`,
+        },
+      ],
+    }).pipe(RemovalPolicy.protect());
+
+    // The blog's resized images, from the edge: the whole query is the
+    // cache key (a custom key is not on the zone's plan), and the blog's
+    // refusals (404) are never cached, so varying a parameter neither fills
+    // the cache nor resizes anything. Production's name alone: the sandbox
+    // is behind Access.
+    yield* Cloudflare.Ruleset.Ruleset("SiteCache", {
+      zone,
+      phase: "http_request_cache_settings",
+      name: "Site cache rules",
+      description: "What the edge caches of the site's host name",
+      rules: [
+        {
+          action: "set_cache_settings",
+          actionParameters: {
+            cache: true,
+            edgeTtl: {
+              default: settings.blogImageEdgeTtl,
+              mode: "override_origin",
+              statusCodeTtl: [
+                { statusCodeRange: { from: 300, to: 599 }, value: -1 },
+              ],
+            },
+          },
+          description: "The blog's resized images, by their whole query",
+          expression: `(http.host eq "${domain}" and http.request.uri.path eq "/blog/_image")`,
+        },
+      ],
+    }).pipe(RemovalPolicy.protect());
+
+    return { zoneId };
+  });
