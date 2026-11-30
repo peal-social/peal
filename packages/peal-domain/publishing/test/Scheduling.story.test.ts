@@ -1,7 +1,6 @@
 import { Story } from "@alchemy.run/domain/Story";
 import { assert, describe, it } from "@effect/vitest";
 import { MissingPermission } from "peal-domain-shared/MissingPermission.rejection";
-import { PostId } from "peal-domain-shared/Post.id";
 import { Allowance } from "../src/Allowance/Allowance.external.ts";
 import { digestOf } from "../src/Duplicates/Digest.ts";
 import { FingerprintKept } from "../src/Duplicates/FingerprintKept.event.ts";
@@ -14,17 +13,11 @@ import {
   PostScheduled,
   ScheduleInPast,
   SchedulePost,
-  SlotNeedsTime,
-  SlotTaken,
 } from "../src/Post/SchedulePost.command.ts";
 import { PostFinished } from "../src/Post/PostFinished.event.ts";
 import { PostMissed } from "../src/Post/StartPublishing.command.ts";
 import { TargetSettled } from "../src/Post/TargetSettled.event.ts";
 import { CallEnded } from "../src/Send/EndCall.command.ts";
-import { FreeSlot, SlotFreed } from "../src/Queue/FreeSlot.command.ts";
-import { Slot } from "../src/Queue/Slot.aggregate.ts";
-import { QueueId, slotIdOf } from "../src/Queue/Slot.id.ts";
-import { SlotHeld } from "../src/Queue/SlotHeld.event.ts";
 import { Month, type When } from "../src/Schedule/Schedule.ts";
 import { Platform } from "../src/Send/Platform.external.ts";
 import { CallStarted } from "../src/Send/StartCall.command.ts";
@@ -50,15 +43,15 @@ import {
   t1,
   ws,
   standing,
+  known,
 } from "./fixtures.ts";
 
 const instant = (iso: string): When => ({ _tag: "Instant", at: at(iso), timeZone: paris });
-const schedule = (when: When, queueId: QueueId | null = null) =>
-  new SchedulePost({ postId, workspaceId: ws, when, queueId });
+const schedule = (when: When) =>
+  new SchedulePost({ postId, workspaceId: ws, when, queueId: null });
 const kept = (iso: string, id = postId) =>
   new FingerprintKept({ postId: id, digest: digestOf(hello), at: at(iso) });
 const fingerprints = Fingerprints.ref(mastodon);
-const queue = QueueId.make("queue-1");
 const endsUnconfirmed = (iso: string) =>
   Story.then(
     post,
@@ -74,6 +67,7 @@ describe("wall-clock times", () => {
       Story.given(post, created()),
       as(scheduler),
       granted(Month.make("2026-03")),
+      known(),
       // 02:30 on 29 March 2026 does not exist in Paris: 03:00 CEST, 01:00 UTC.
       Story.when(schedule({ _tag: "WallClock", date: { year: 2026, month: 3, day: 29 }, time: { hour: 2, minute: 30 }, timeZone: paris })),
       Story.then(post, new PostScheduled({ schedule: scheduleAt("2026-03-29T01:00:00Z"), revision: 1, slot: null, month: Month.make("2026-03"), freed: { slot: null, month: null } })),
@@ -87,6 +81,7 @@ describe("wall-clock times", () => {
       Story.given(post, created()),
       as(scheduler),
       granted(Month.make("2026-10")),
+      known(),
       // 02:30 on 25 October 2026 happens twice in Paris: the first is 00:30 UTC.
       Story.when(schedule({ _tag: "WallClock", date: { year: 2026, month: 10, day: 25 }, time: { hour: 2, minute: 30 }, timeZone: paris })),
       Story.then(post, new PostScheduled({ schedule: scheduleAt("2026-10-25T00:30:00Z"), revision: 1, slot: null, month: Month.make("2026-10"), freed: { slot: null, month: null } })),
@@ -102,6 +97,7 @@ describe("giving a draft its time", () => {
       Story.given(post, created()),
       as(scheduler),
       granted(),
+      known(),
       Story.when(schedule(instant("2026-11-30T08:59:30Z"))),
       Story.then(post, scheduled("2026-11-30T09:00:00Z"), started()),
       Story.then(fingerprints, kept("2026-11-30T09:00:00Z")),
@@ -118,6 +114,7 @@ describe("giving a draft its time", () => {
       Story.given(post, created()),
       as(scheduler),
       granted(),
+      known(),
       Story.when(schedule(instant("2026-11-30T08:58:00Z"))),
       Story.rejected(new ScheduleInPast({ at: at("2026-11-30T08:58:00Z"), now: at("2026-11-30T09:00:00Z") })),
       Story.then(post),
@@ -129,6 +126,7 @@ describe("giving a draft its time", () => {
       Story.given(post, created()),
       as(contributor),
       granted(),
+      known(),
       Story.when(schedule(instant("2026-11-30T10:00:00Z"))),
       Story.rejected(new MissingPermission({ permission: "post:schedule" })),
     ),
@@ -139,6 +137,7 @@ describe("giving a draft its time", () => {
       Story.given(post, created()),
       as(scheduler),
       granted(),
+      known(),
       Story.when(new SchedulePost({ postId, workspaceId: otherWs, when: instant("2026-11-30T10:00:00Z"), queueId: null })),
       Story.rejected(new PostNotFound({ postId })),
     ),
@@ -150,6 +149,7 @@ describe("giving a draft its time", () => {
       Story.given(post, created({ parts: [{ text: "First", media: [], delaySeconds: 0 }, { text: "  ", media: [], delaySeconds: 0 }] })),
       as(scheduler),
       granted(),
+      known(),
       Story.when(schedule(instant("2026-11-30T10:00:00Z"))),
       Story.rejected(new EmptyPart({ part: 2 })),
     ),
@@ -161,9 +161,11 @@ describe("giving a draft its time", () => {
       Story.given(post, created()),
       as(scheduler),
       refused("monthFull"),
+      known(),
       Story.when(schedule(instant("2026-11-30T10:00:00Z"))),
       Story.rejected(new PlanLimitReached({ month: november, reason: "monthFull" })),
       refused("overPlan"),
+      known(),
       Story.when(schedule(instant("2026-11-30T10:00:00Z"))),
       Story.rejected(new PlanLimitReached({ month: november, reason: "overPlan" })),
       Story.then(post),
@@ -176,6 +178,7 @@ describe("giving a draft its time", () => {
       Story.given(post, created()),
       as(scheduler),
       granted(),
+      known(),
       Story.when(schedule(instant("2026-12-01T10:00:00Z"))),
       Story.rejected(new PlanLimitReached({ month: Month.make("2026-12"), reason: "monthFull" })),
     ),
@@ -187,6 +190,7 @@ describe("giving a draft its time", () => {
       Story.given(post, created(), scheduled("2026-11-30T12:00:00Z"), new PostMissed({ revision: 1 })),
       as(scheduler),
       granted(),
+      known(),
       Story.when(schedule(instant("2026-11-30T14:00:00Z"))),
       Story.rejected(new InvalidTransition({ status: "Finished", action: "schedule" })),
     ),
@@ -200,6 +204,7 @@ describe("moving a post", () => {
       Story.given(post, created(), scheduled("2026-11-30T10:00:00Z")),
       as(scheduler),
       granted(),
+      known(),
       Story.when(schedule(instant("2026-11-30T11:00:00Z"))),
       Story.then(post, scheduled("2026-11-30T11:00:00Z", 2)),
       Story.then(fingerprints, kept("2026-11-30T11:00:00Z")),
@@ -220,6 +225,7 @@ describe("moving a post", () => {
       Story.given(post, created(), scheduled("2026-11-30T10:00:00Z")),
       as(scheduler),
       granted(Month.make("2026-12")),
+      known(),
       Story.when(schedule(instant("2026-12-02T10:00:00Z"))),
       Story.then(
         post,
@@ -238,75 +244,6 @@ describe("moving a post", () => {
   );
 });
 
-describe("a queue's slots", () => {
-  const ten = at("2026-11-30T10:00:00Z");
-  const slot = Slot.ref(slotIdOf(queue, ten));
-  const other = PostId.make("post-2");
-
-  it.effect("a post takes the slot at its time, with its time, in one decision", () =>
-    story(
-      Story.clock("2026-11-30T09:00:00Z"),
-      Story.given(post, created()),
-      as(scheduler),
-      granted(),
-      Story.when(schedule(instant("2026-11-30T10:00:00Z"), queue)),
-      Story.then(
-        post,
-        new PostScheduled({ schedule: scheduleAt("2026-11-30T10:00:00Z"), revision: 1, slot: slot.id, month: november, freed: { slot: null, month: null } }),
-      ),
-      Story.then(slot, new SlotHeld({ postId })),
-      Story.then(fingerprints, kept("2026-11-30T10:00:00Z")),
-    ),
-  );
-
-  it.effect("a slot another post holds is refused, and neither the post nor the slot changes", () =>
-    story(
-      Story.clock("2026-11-30T09:00:00Z"),
-      Story.given(slot, new SlotHeld({ postId: other })),
-      Story.given(post, created()),
-      as(scheduler),
-      granted(),
-      Story.when(schedule(instant("2026-11-30T10:00:00Z"), queue)),
-      Story.rejected(new SlotTaken({ slotId: slot.id })),
-      Story.then(post),
-      Story.then(slot),
-    ),
-  );
-
-  it.effect("moved off the slot, the post frees it; a slot another post took meanwhile stays its", () =>
-    story(
-      Story.clock("2026-11-30T09:00:00Z"),
-      Story.given(slot, new SlotHeld({ postId })),
-      Story.given(
-        post,
-        created(),
-        new PostScheduled({ schedule: scheduleAt("2026-11-30T10:00:00Z"), revision: 1, slot: slot.id, month: november, freed: { slot: null, month: null } }),
-      ),
-      as(scheduler),
-      granted(),
-      Story.when(schedule(instant("2026-11-30T11:00:00Z"))),
-      Story.then(
-        post,
-        new PostScheduled({ schedule: scheduleAt("2026-11-30T11:00:00Z"), revision: 2, slot: null, month: november, freed: { slot: slot.id, month: null } }),
-      ),
-      Story.then(slot, new SlotFreed({ postId })),
-      Story.then(fingerprints, kept("2026-11-30T11:00:00Z")),
-      Story.when(new FreeSlot({ slotId: slot.id, postId: other })),
-      Story.then(slot),
-    ),
-  );
-
-  it.effect("now takes no slot", () =>
-    story(
-      Story.given(post, created()),
-      as(scheduler),
-      granted(),
-      Story.when(schedule({ _tag: "Now", timeZone: paris }, queue)),
-      Story.rejected(new SlotNeedsTime()),
-    ),
-  );
-});
-
 describe("the deadline", () => {
   it.effect("a deadline that fires over an hour late misses the post: nothing is sent late", () =>
     story(
@@ -314,6 +251,7 @@ describe("the deadline", () => {
       Story.given(post, created()),
       as(scheduler),
       granted(),
+      known(),
       Story.when(schedule(instant("2026-11-30T10:00:00Z"))),
       Story.then(post, scheduled("2026-11-30T10:00:00Z")),
       Story.then(fingerprints, kept("2026-11-30T10:00:00Z")),

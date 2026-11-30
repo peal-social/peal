@@ -7,14 +7,26 @@ import * as Schema from "effect/Schema";
  * included), managed ads active in the period, and calls to X's API at X's
  * rates. Persisted names: add, never rename.
  */
-export const Meter = Schema.Literals([
+export const BilledMeter = Schema.Literals([
   "assistantRequests",
   "assistantImages",
   "outboundMessages",
   "managedAds",
   "xApi",
 ]);
+export type BilledMeter = typeof BilledMeter.Type;
+
+/**
+ * Every meter a workspace claims: the billed ones, and `posts`, the posts a
+ * workspace's members give a time in a month, which is counted and bounded
+ * by the plan's `scheduledPosts` but never priced or reported to the
+ * payment provider. Persisted names: add, never rename.
+ */
+export const Meter = Schema.Literals([...BilledMeter.literals, "posts"]);
 export type Meter = typeof Meter.Type;
+
+/** Whether a meter is priced: every meter but `posts`. */
+export const isBilled = (meter: Meter): meter is BilledMeter => meter !== "posts";
 
 /**
  * The meters whose spend past what is included a customer bounds with a
@@ -25,7 +37,7 @@ export const SpendGroup = Schema.Literals(["assistant", "x"]);
 export type SpendGroup = typeof SpendGroup.Type;
 
 /** The meters of each group. */
-export const metersOf: { readonly [G in SpendGroup]: ReadonlyArray<Meter> } = {
+export const metersOf: { readonly [G in SpendGroup]: ReadonlyArray<BilledMeter> } = {
   assistant: ["assistantImages", "assistantRequests"],
   x: ["xApi"],
 };

@@ -4,9 +4,9 @@ import { Settings } from "../Approval/Settings.aggregate.ts";
 import { digestOf } from "../Duplicates/Digest.ts";
 import { FingerprintKept } from "../Duplicates/FingerprintKept.event.ts";
 import { clashOf, Fingerprints } from "../Duplicates/Fingerprints.aggregate.ts";
-import { Slot } from "../Queue/Slot.aggregate.ts";
+import { Queue } from "../Queue/Queue.aggregate.ts";
 import { DuplicateAccount, PostCreated, PostExists, repeats } from "./CreatePost.command.ts";
-import { place, slotsAsked, standingOf } from "./Placement.ts";
+import { place, queueAsked, standingOf } from "./Placement.ts";
 import { Post } from "./Post.aggregate.ts";
 import { DuplicatePost, SendPost } from "./SendPost.command.ts";
 
@@ -21,17 +21,17 @@ import { DuplicatePost, SendPost } from "./SendPost.command.ts";
  * fingerprints.
  */
 export class Sending extends Domain.Decision(SendPost, {
-  reads: { post: Post, settings: Settings, slot: Slot, fingerprints: Fingerprints },
+  reads: { post: Post, settings: Settings, queue: Queue, fingerprints: Fingerprints },
   keyOf: (cmd) => ({
     post: cmd.postId,
     settings: cmd.workspaceId,
-    slot: slotsAsked(cmd.queueId, cmd.when),
+    queue: queueAsked(cmd.queueId),
     fingerprints: cmd.targets.map((target) => target.accountId),
   }),
-  decide: Effect.fn(function* ({ post, settings, slot, fingerprints }, cmd, { now }) {
+  decide: Effect.fn(function* ({ post, settings, queue, fingerprints }, cmd, { now }) {
     if (post.state._tag !== "Absent") return yield* new PostExists({ postId: cmd.postId });
     if (repeats(cmd.targets)) return yield* new DuplicateAccount();
-    const asked = slot[0];
+    const asked = queue[0];
     const placed = yield* place({
       postId: cmd.postId,
       workspaceId: cmd.workspaceId,
@@ -40,7 +40,7 @@ export class Sending extends Domain.Decision(SendPost, {
       when: cmd.when,
       queueId: cmd.queueId,
       approvals: settings.state.approvals,
-      slot: asked === undefined ? undefined : { id: asked.id, state: asked.state },
+      queue: asked?.state,
       revision: 0,
       requests: 0,
       approvedSubject: null,

@@ -16,6 +16,7 @@ import type { Metadata } from "../src/Asset/Metadata.ts";
 import { planOf } from "../src/Asset/Plan.ts";
 import { UploadStored } from "../src/Asset/RecordArrival.command.ts";
 import { AssetReady } from "../src/Asset/RecordProbe.command.ts";
+import { MemoryAssetIndex } from "../src/Asset/AssetIndex.ts";
 import { Media, MediaHandlers } from "../src/Media.model.ts";
 import { CurrentAllowance } from "../src/Storage/CurrentAllowance.context.ts";
 import { Storage } from "../src/Storage/Storage.aggregate.ts";
@@ -39,7 +40,7 @@ export const windowEnd = "2026-11-20T17:00:00Z";
 
 /** The bucket, the probe and the drafts are faked: each story answers their calls. */
 export const story = Story.make(Media, {
-  layer: MediaHandlers.pipe(Layer.provide(MemorySigner)),
+  layer: MediaHandlers.pipe(Layer.provide(Layer.mergeAll(MemorySigner, MemoryAssetIndex))),
   stub: [Bucket, Probe, Attachments],
 });
 

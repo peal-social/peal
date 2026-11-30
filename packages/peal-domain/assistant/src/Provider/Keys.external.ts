@@ -1,0 +1,26 @@
+import * as Domain from "@alchemy.run/domain";
+import { WorkspaceId } from "peal-domain-shared/Workspace.id";
+import { ProviderId } from "./Catalogue.ts";
+
+/**
+ * Where the workspaces' provider keys live, encrypted, out of every event:
+ * the server implements it over its keyring and a table of its own. A key
+ * is sealed for the workspace, the provider and the whole address, so a
+ * key copied to another workspace or address opens as none, and the
+ * server's adapters, which open it for one call and keep it no longer,
+ * answer `keyUnreadable` then.
+ *
+ * The model asks one thing of the store: `discard` the keys of a provider
+ * the workspace removed. Saving is the server's, before `ConnectProvider`
+ * (see there): a key whose command was refused, or never sent, is never
+ * recorded, and the store deletes an unrecorded key older than a quarter of
+ * an hour.
+ */
+export class Keys extends Domain.ExternalSystem(
+  "Keys",
+  {
+    /** Delete every key of the provider in the workspace. Deleting none does nothing. */
+    discard: { args: { workspaceId: WorkspaceId, provider: ProviderId }, success: {} },
+  },
+  { description: "The encrypted store of the keys of the providers each workspace connected." },
+) {}

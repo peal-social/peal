@@ -2,6 +2,8 @@ import * as Domain from "@alchemy.run/domain";
 import * as Layer from "effect/Layer";
 import { Arrival, ArrivalLive } from "./Asset/Arrival.policy.ts";
 import { Asset } from "./Asset/Asset.aggregate.ts";
+import { AssetLedger, AssetLedgerLive } from "./Asset/AssetLedger.projection.ts";
+import { List, ListLive } from "./Asset/List.query.ts";
 import { Creation } from "./Asset/Creation.decision.ts";
 import { Delivery, DeliveryLive } from "./Asset/Delivery.query.ts";
 import { Detachment, DetachmentLive } from "./Asset/Detachment.policy.ts";
@@ -28,14 +30,16 @@ export class Media extends Domain.Model(
     decisions: [Creation],
     views: [Details, Usage],
     policies: [Expiry, Opening, Arrival, Probing, Removal, Detachment, RoomRelease, FolderRemoval],
-    queries: [Target, Delivery],
+    projections: [AssetLedger],
+    queries: [Target, Delivery, List],
   },
   { description: "A workspace's files: uploads, their checks and probes, descriptions, holds and storage." },
 ) {}
 
 /**
  * The guarded views, the policies and the queries. They require the
- * `Bucket`, `Probe` and `Attachments` external systems and the `Signer`.
+ * `Bucket`, `Probe` and `Attachments` external systems, the `Signer` and
+ * the `AssetIndex`.
  */
 export const MediaHandlers = Layer.mergeAll(
   DetailsLive,
@@ -50,4 +54,6 @@ export const MediaHandlers = Layer.mergeAll(
   FolderRemovalLive,
   TargetLive,
   DeliveryLive,
+  AssetLedgerLive,
+  ListLive,
 );

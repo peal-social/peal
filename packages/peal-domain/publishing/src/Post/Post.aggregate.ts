@@ -10,7 +10,16 @@ import { isApplication, isImpersonated } from "../Approval/Admission.ts";
 import { ApprovalChanged } from "../Approval/ApprovalChanged.rejection.ts";
 import { ApprovePost, PostApproved } from "../Approval/ApprovePost.command.ts";
 import { PostRejected, RejectPost } from "../Approval/RejectPost.command.ts";
-import { approvePosts, createPosts, deletePosts, schedulePosts, updatePosts } from "../Permissions.ts";
+import { approvePosts, createPosts, deletePosts, publishPosts, schedulePosts, updatePosts } from "../Permissions.ts";
+import { hasChangeCallInFlight } from "../Change/Change.ts";
+import { endCall, partsToRemove, refusalOf, releaseHold, requested, startCall, takeHold } from "../Change/Changing.ts";
+import { EndChangeCall } from "../Change/EndChangeCall.command.ts";
+import { ReleaseHold } from "../Change/ReleaseHold.command.ts";
+import { StartChangeCall } from "../Change/StartChangeCall.command.ts";
+import { TakeHold } from "../Change/TakeHold.command.ts";
+import { ChangeRequested, NotChangeable, UnpublishTarget } from "../Change/UnpublishTarget.command.ts";
+import { DropTarget, LastTargetLeft, TargetDropped } from "./DropTarget.command.ts";
+import { LeaveOutRest } from "./LeaveOutRest.command.ts";
 import { isPast, isTooLate } from "../Schedule/Schedule.ts";
 import { CallEnded, EndCall } from "../Send/EndCall.command.ts";
 import { countsAsRateLimited, countsAsUnavailable, nextAfter } from "../Send/Retries.ts";
@@ -24,12 +33,16 @@ import { type Freed, nothingFreed } from "./Freed.ts";
 import { InvalidTransition } from "./InvalidTransition.rejection.ts";
 import { PostFinished } from "./PostFinished.event.ts";
 import { PostNotFound } from "./PostNotFound.rejection.ts";
-import { applyAll, fold, PostState, type Written } from "./PostState.ts";
+import { applyAll, fold, liveFold, PostState, type Written } from "./PostState.ts";
+import { draftViolations } from "../Rules/Check.ts";
+import { ContentRejected } from "../Rules/ContentRejected.rejection.ts";
 import { RetryTarget, TargetNotFound, TargetRetried } from "./RetryTarget.command.ts";
-import { ApprovalRequested, PostScheduled } from "./SchedulePost.command.ts";
+import { ApprovalRequested, PlanLimitReached, PostScheduled } from "./SchedulePost.command.ts";
+import { AllowanceClaim } from "../Allowance/Claim.context.ts";
 import { PostMissed, PublishingStarted, StartPublishing } from "./StartPublishing.command.ts";
 import {
   type After,
+  type Call,
   callOf,
   hasCallInFlight,
   isRetryable,
@@ -75,6 +88,35 @@ const settling = (
   return done ? [settled, new PostFinished({ result: resultOf(targets) })] : [settled];
 };
 
+/** Whether no two calls share a round, a part and an attempt. */
+export const startsOnce = (calls: ReadonlyArray<Call>): boolean =>
+  calls.every((call, i) =>
+    calls.every(
+      (other, j) => i === j || call.round !== other.round || call.part !== other.part || call.attempt !== other.attempt,
+    ),
+  );
+
+/** Whether every call started before is still there after, with its time, for a target still in the same round. */
+export const stays = (before: PostState, after: PostState): boolean =>
+  before._tag !== "Created" ||
+  after._tag !== "Created" ||
+  before.targets.every((target) => {
+    const later = after.targets.find((each) => each.targetId === target.targetId);
+    return (
+      later === undefined ||
+      later.round !== target.round ||
+      target.calls.every((call) =>
+        later.calls.some(
+          (kept) =>
+            kept.round === call.round &&
+            kept.part === call.part &&
+            kept.attempt === call.attempt &&
+            DateTime.Equivalence(kept.startedAt, call.startedAt),
+        ),
+      )
+    );
+  });
+
 const replyOf = (s: PostState) => ({
   status: s._tag === "Created" ? s.status._tag : s._tag === "Deleted" ? ("Deleted" as const) : ("Draft" as const),
   revision: s._tag === "Created" ? s.revision : 0,
@@ -95,7 +137,7 @@ export class Post extends Domain.Aggregate(
     id: PostId,
     state: PostState,
     initial: { _tag: "Absent" },
-    events: [PostScheduled, ApprovalRequested],
+    events: [PostScheduled, ApprovalRequested, ChangeRequested],
     commands: [
       CreatePost,
       EditPost,
@@ -109,13 +151,34 @@ export class Post extends Domain.Aggregate(
       ConfirmTarget,
       ApprovePost,
       RejectPost,
+      UnpublishTarget,
+      DropTarget,
+      LeaveOutRest,
+      StartChangeCall,
+      EndChangeCall,
+      TakeHold,
+      ReleaseHold,
     ],
     keyOf: (command) => command.postId,
+    invariants: {
+      /** A call that started is never started again: no target holds two calls of one round, part and attempt. */
+      ACallStartsOnce: (s) => s._tag !== "Created" || s.targets.every((target) => startsOnce(target.calls)),
+    },
+    transitions: {
+      /**
+       * A call that started stays started, with its time: only a new round
+       * (a retry) clears a target's calls, and nothing starts a call already
+       * recorded.
+       */
+      AStartedCallStays: ({ before, after }) => stays(before, after),
+    },
     decide: {
       CreatePost: Effect.fn(function* (s, cmd) {
         const actor = yield* memberWith(createPosts, cmd.workspaceId);
         if (s._tag !== "Absent") return yield* new PostExists({ postId: cmd.postId });
         if (repeats(cmd.targets)) return yield* new DuplicateAccount();
+        const violations = draftViolations(cmd.content, cmd.targets);
+        if (violations.length > 0) return yield* new ContentRejected({ violations });
         return [
           new PostCreated({
             workspaceId: cmd.workspaceId,
@@ -131,6 +194,8 @@ export class Post extends Domain.Aggregate(
         yield* memberOf(post, updatePosts);
         if (post.status._tag !== "Draft") return yield* invalid(post, "edit");
         if (repeats(cmd.targets)) return yield* new DuplicateAccount();
+        const violations = draftViolations(cmd.content, cmd.targets);
+        if (violations.length > 0) return yield* new ContentRejected({ violations });
         return [new PostEdited({ content: cmd.content, targets: cmd.targets })];
       }),
       UnschedulePost: Effect.fn(function* (s, cmd) {
@@ -180,12 +245,16 @@ export class Post extends Domain.Aggregate(
         switch (post.status._tag) {
           case "Draft":
           case "Cancelled":
-          case "Finished":
             return [new PostDeleted()];
           case "Publishing":
             // Only waiting (between parts, before another try): it goes, and
             // its sending finds it gone at its next step.
             return post.targets.some(hasCallInFlight) ? yield* new CallInFlight() : [new PostDeleted()];
+          case "Finished":
+            // A change of a live post with a call in flight may have reached the platform.
+            return post.targets.some((target) => hasChangeCallInFlight(target.change))
+              ? yield* new CallInFlight()
+              : [new PostDeleted()];
           default:
             return yield* invalid(post, "delete");
         }
@@ -322,6 +391,13 @@ export class Post extends Domain.Aggregate(
           return yield* new MissingPermission({ permission: approvePosts });
         }
         const late = isPast(pending.schedule, now);
+        // The post holds its month's unit since it asked, and billing asks
+        // again whether the workspace is within its plan: one now over it
+        // approves nothing that would go out. A late approval sends nothing.
+        const claim = yield* AllowanceClaim;
+        if (!late && claim._tag === "Refused") {
+          return yield* new PlanLimitReached({ month: claim.month, reason: claim.reason });
+        }
         return [
           new PostApproved({
             requestId: pending.requestId,
@@ -333,6 +409,61 @@ export class Post extends Domain.Aggregate(
           }),
         ];
       }),
+      UnpublishTarget: Effect.fn(function* (s, cmd) {
+        const post = found(s, cmd.postId);
+        if (post._tag !== "Created") return yield* post;
+        const actor = yield* memberOf(post, publishPosts);
+        if (isImpersonated(actor.via)) return yield* new MissingPermission({ permission: publishPosts });
+        const target = targetIn(post, cmd.targetId);
+        if (target === undefined) return yield* new TargetNotFound({ targetId: cmd.targetId });
+        const refusal = refusalOf(post, target);
+        if (refusal !== undefined) return yield* new NotChangeable({ reason: refusal });
+        const parts = partsToRemove(target);
+        if (parts === undefined) return yield* new NotChangeable({ reason: "noPlatformId" });
+        return [requested(target, { kind: "unpublish", part: null, text: null }, parts, actor.userId)];
+      }),
+      DropTarget: Effect.fn(function* (s, cmd) {
+        const post = found(s, cmd.postId);
+        if (post._tag !== "Created") return yield* post;
+        yield* memberOf(post, schedulePosts);
+        const target = targetIn(post, cmd.targetId);
+        if (target === undefined) return yield* new TargetNotFound({ targetId: cmd.targetId });
+        if (post.status._tag !== "Scheduled" && post.status._tag !== "PendingApproval") return yield* invalid(post, "drop");
+        if (target.status._tag !== "Pending") {
+          return yield* new InvalidTransition({ status: target.status._tag, action: "drop" });
+        }
+        const others = post.targets.filter((each) => each.targetId !== target.targetId && each.status._tag === "Pending");
+        if (others.length === 0) return yield* new LastTargetLeft();
+        return [new TargetDropped({ targetId: target.targetId })];
+      }),
+      LeaveOutRest: Effect.fn(function* (s, cmd, { now }) {
+        const post = found(s, cmd.postId);
+        if (post._tag !== "Created") return yield* post;
+        yield* memberOf(post, schedulePosts);
+        const target = targetIn(post, cmd.targetId);
+        if (target === undefined) return yield* new TargetNotFound({ targetId: cmd.targetId });
+        const first = target.liveParts[0];
+        if (first === undefined || (target.status._tag !== "Failed" && target.status._tag !== "Unconfirmed")) {
+          return yield* new InvalidTransition({ status: target.status._tag, action: "leaveOutRest" });
+        }
+        return settling(post, [], target, {
+          _tag: "Published",
+          platformPostId: first.platformPostId,
+          permalink: first.permalink,
+          keptPrivate: false,
+          thumbnailNotSet: false,
+          publishedAt: first.publishedAt,
+          partsLeftOut: true,
+        }, now);
+      }),
+      StartChangeCall: (s, cmd) => (s._tag === "Created" ? startCall(targetIn(s, cmd.targetId), cmd) : []),
+      EndChangeCall: (s, cmd) => (s._tag === "Created" ? endCall(targetIn(s, cmd.targetId), cmd) : []),
+      TakeHold: Effect.fn(function* (s, cmd) {
+        const post = found(s, cmd.postId);
+        if (post._tag !== "Created") return yield* post;
+        return yield* takeHold(post, cmd.holdId);
+      }),
+      ReleaseHold: (s, cmd) => (s._tag === "Created" ? releaseHold(s, cmd.holdId) : []),
       RejectPost: Effect.fn(function* (s, cmd) {
         const post = found(s, cmd.postId);
         if (post._tag !== "Created") return yield* post;
@@ -364,6 +495,15 @@ export class Post extends Domain.Aggregate(
       TargetSettled: (s, e, { at }) => fold.TargetSettled(s, e, at),
       PostFinished: (s, e, { at }) => fold.PostFinished(s, e, at),
       TargetRetried: (s, e, { at }) => fold.TargetRetried(s, e, at),
+      ChangeRequested: (s, e) => liveFold.ChangeRequested(s, e),
+      ChangeCallStarted: (s, e, { at }) => liveFold.ChangeCallStarted(s, e, at),
+      ChangeCallEnded: (s, e) => liveFold.ChangeCallEnded(s, e),
+      TargetRemoved: (s, e, { at }) => liveFold.TargetRemoved(s, e, at),
+      TargetEdited: (s, e, { at }) => liveFold.TargetEdited(s, e, at),
+      ChangeFailed: (s, e) => liveFold.ChangeFailed(s, e),
+      HoldTaken: (s, e) => liveFold.HoldTaken(s, e),
+      HoldReleased: (s, e) => liveFold.HoldReleased(s, e),
+      TargetDropped: (s, e, { at }) => liveFold.TargetDropped(s, e, at),
     },
     reply: {
       CreatePost: replyOf,
@@ -375,6 +515,23 @@ export class Post extends Domain.Aggregate(
       ConfirmTarget: replyOf,
       ApprovePost: replyOf,
       RejectPost: replyOf,
+      UnpublishTarget: replyOf,
+      DropTarget: replyOf,
+      LeaveOutRest: replyOf,
+      StartChangeCall: (s, events) => {
+        const started = events.find((event) => event._tag === "ChangeCallStarted");
+        if (started === undefined || started._tag !== "ChangeCallStarted" || s._tag !== "Created") {
+          return { call: { _tag: "Stop" as const } };
+        }
+        const part = targetIn(s, started.targetId)?.change?.partsLeft.find((each) => each.index === started.part);
+        return part === undefined
+          ? { call: { _tag: "Stop" as const } }
+          : { call: { _tag: "Go" as const, platformPostId: part.platformPostId } };
+      },
+      EndChangeCall: (_, events) => {
+        const ended = events.find((event) => event._tag === "ChangeCallEnded");
+        return { after: ended !== undefined && ended._tag === "ChangeCallEnded" ? ended.after : { _tag: "Stop" as const } };
+      },
       StartCall: (s, events) => {
         const started = events.find((event) => event._tag === "CallStarted");
         const stop = { call: { _tag: "Stop" as const } };

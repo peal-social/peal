@@ -9,7 +9,7 @@ export class MemberApi extends Domain.Api(
     commands: ["CreateUpload", "CompleteUpload", "DescribeAsset", "DeleteAsset"],
     views: ["Details", "Usage"],
     streams: [],
-    queries: ["Target"],
+    queries: ["Target", "List"],
   },
   {
     description:

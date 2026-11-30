@@ -1,17 +1,24 @@
 import { Story } from "@alchemy.run/domain/Story";
 import * as DateTime from "effect/DateTime";
+import * as Layer from "effect/Layer";
 import { member } from "peal-domain-shared/Actor";
 import { ChannelId } from "peal-domain-shared/Channel.id";
 import type { Credential } from "peal-domain-shared/Credential";
 import { CurrentActor } from "peal-domain-shared/CurrentActor.context";
+import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
 import { PostId } from "peal-domain-shared/Post.id";
 import { PostTargetId } from "peal-domain-shared/PostTarget.id";
 import { UserId } from "peal-domain-shared/User.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { Allowance } from "../src/Allowance/Allowance.external.ts";
 import { AllowanceClaim } from "../src/Allowance/Claim.context.ts";
+import { type Facts, Known, type KnownAccount, type KnownFile } from "../src/Rules/Known.context.ts";
 import type { Content } from "../src/Post/Content.ts";
 import { PostCreated } from "../src/Post/CreatePost.command.ts";
+import { Files } from "../src/Post/Files.external.ts";
+import { Members } from "../src/Post/Members.external.ts";
+import { Directory } from "../src/Rules/Directory.external.ts";
+import { MemoryPostIndex } from "../src/Post/PostIndex.ts";
 import { Post } from "../src/Post/Post.aggregate.ts";
 import { PostScheduled } from "../src/Post/SchedulePost.command.ts";
 import { PublishingStarted } from "../src/Post/StartPublishing.command.ts";
@@ -25,10 +32,16 @@ import { CallEnded } from "../src/Send/EndCall.command.ts";
 import { CallStarted } from "../src/Send/StartCall.command.ts";
 import { PostFinished } from "../src/Post/PostFinished.event.ts";
 import { TargetSettled } from "../src/Post/TargetSettled.event.ts";
+import { Reader } from "../src/Feeds/Reader.external.ts";
+import { Likes } from "../src/FollowUps/Likes.external.ts";
+import { Responder } from "../src/FollowUps/Responder.external.ts";
 
 // Synthetic ids and text only.
 
-export const story = Story.make(Publishing, { layer: PublishingHandlers, stub: [Platform, Allowance] });
+export const story = Story.make(Publishing, {
+  layer: PublishingHandlers.pipe(Layer.provide(MemoryPostIndex)),
+  stub: [Platform, Allowance, Files, Directory, Members, Reader, Likes, Responder],
+});
 
 export const ws = WorkspaceId.make("ws-1");
 export const otherWs = WorkspaceId.make("ws-2");
@@ -65,6 +78,28 @@ export const november = Month.make("2026-11");
 export const granted = (month: Month = november) => Story.provide(AllowanceClaim, { _tag: "Granted", month });
 export const refused = (reason: "monthFull" | "overPlan", month: Month = november) =>
   Story.provide(AllowanceClaim, { _tag: "Refused", month, reason });
+
+/** The workspace's accounts as the accounts model knows them: Mastodon and Bluesky. */
+export const accounts: ReadonlyArray<KnownAccount> = [
+  { accountId: ChannelId.make("account-mastodon"), platform: "mastodon", login: null },
+  { accountId: ChannelId.make("account-bluesky"), platform: "bluesky", login: null },
+  { accountId: ChannelId.make("account-other"), platform: "x", login: null },
+];
+
+/** The accounts and files a post names, as `LookUp` found them. */
+export const known = (facts: Partial<Facts> = {}) =>
+  Story.provide(Known, { accounts: facts.accounts ?? accounts, files: facts.files ?? [] });
+
+/** A ready file of the workspace's. */
+export const file = (assetId: string, over: Partial<Omit<KnownFile, "assetId">> = {}): KnownFile => ({
+  assetId: MediaAssetId.make(assetId),
+  type: "image/png",
+  byteSize: 100_000,
+  durationMs: null,
+  width: 1200,
+  height: 800,
+  ...over,
+});
 
 export const scheduler = ["post:read", "post:create", "post:update", "post:delete", "post:schedule"];
 export const contributor = ["post:read", "post:create", "post:update"];

@@ -5,7 +5,9 @@ import { MissingPermission } from "peal-domain-shared/MissingPermission.rejectio
 import { PostId } from "peal-domain-shared/Post.id";
 import { Session } from "peal-domain-shared/Session.middleware";
 import { UserId } from "peal-domain-shared/User.id";
+import { MonthlyAllowance } from "../Allowance/MonthlyAllowance.middleware.ts";
 import { Freed } from "../Post/Freed.ts";
+import { PlanLimitReached } from "../Post/SchedulePost.command.ts";
 import { PostNotFound } from "../Post/PostNotFound.rejection.ts";
 import { Standing } from "../Post/Standing.ts";
 import { ApprovalChanged } from "./ApprovalChanged.rejection.ts";
@@ -34,14 +36,14 @@ export class PostApproved extends Domain.Event("PostApproved", {
 export class ApprovePost extends Domain.Command(
   "ApprovePost",
   {
-    middleware: [Session, Audited],
+    middleware: [Session, Audited, MonthlyAllowance],
     input: { postId: PostId, requestId: RequestId, subjectHash: Schema.String },
     events: [PostApproved],
-    rejects: [MissingPermission, PostNotFound, ApprovalChanged],
+    rejects: [MissingPermission, PostNotFound, ApprovalChanged, PlanLimitReached],
     reply: Standing,
   },
   {
     description:
-      "Approves a post that waits for an approval, naming the request and the subject the reviewer was shown. It gets its time, or goes back to draft, still approved, if its time passed meanwhile. An application approves only what a member asked for in person; staff acting as a member never approve. Needs post:approve.",
+      "Approves a post that waits for an approval, naming the request and the subject the reviewer was shown. It gets its time, or goes back to draft, still approved, if its time passed meanwhile. A workspace now over its plan (more accounts or members than it pays for) approves nothing that would go out. An application approves only what a member asked for in person; staff acting as a member never approve. Needs post:approve.",
   },
 ) {}

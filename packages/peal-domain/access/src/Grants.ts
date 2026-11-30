@@ -15,6 +15,12 @@ export const createKeys: Permission = "apiKey:create";
 export const readKeys: Permission = "apiKey:read";
 /** Revoke an API key. */
 export const deleteKeys: Permission = "apiKey:delete";
+/** Rename the workspace or change its slug. */
+export const updateWorkspace: Permission = "organization:update";
+/** Invite someone to the workspace. */
+export const inviteMembers: Permission = "invitation:create";
+/** Withdraw a pending invitation. */
+export const cancelInvitations: Permission = "invitation:cancel";
 /** Require two-step verification of every member: an owner, in person. */
 export const secureWorkspace: Permission = "organization:secure";
 
@@ -25,7 +31,17 @@ export const secureWorkspace: Permission = "organization:secure";
  */
 export const personOnly: ReadonlyArray<string> = [secureWorkspace, manageOwners];
 
-const managers = [readMembers, updateMembers, deleteMembers, createKeys, readKeys, deleteKeys];
+const managers = [
+  readMembers,
+  updateMembers,
+  deleteMembers,
+  createKeys,
+  readKeys,
+  deleteKeys,
+  updateWorkspace,
+  inviteMembers,
+  cancelInvitations,
+];
 
 /** What each role holds of this model's permissions. */
 export const grants: Grants = {

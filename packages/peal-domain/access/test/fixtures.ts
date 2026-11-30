@@ -10,7 +10,8 @@ import { CreateKey, DigestClaimed, KeyCreated } from "../src/Key/CreateKey.comma
 import { KeyDigest } from "../src/Key/Digest.id.ts";
 import { KeyId } from "../src/Key/Key.id.ts";
 import { MemberAdded } from "../src/Workspace/AddMember.command.ts";
-import { WorkspaceCreated } from "../src/Workspace/CreateWorkspace.command.ts";
+import { CreateWorkspace, WorkspaceCreated } from "../src/Workspace/CreateWorkspace.command.ts";
+import { Slug } from "../src/Workspace/Slug.id.ts";
 
 // Synthetic ids only.
 export const ws = WorkspaceId.make("ws-1");
@@ -33,9 +34,19 @@ export const as = (role: Role, userId: string, via: Credential = inSession(), wo
 
 export const someone = (userId: string, via: Credential = inSession()): Actor => person(userId, via);
 
+export const slug = Slug.make("studio");
+export const otherSlug = Slug.make("studio-two");
+
+/** The workspace `ws`, created by `owner` as "Studio", at `studio`. */
+export const created = new WorkspaceCreated({ owner, name: "Studio", slug });
+
+/** Asks for the workspace `ws`, as "Studio", at `studio`. */
+export const createWorkspace = (over: Partial<{ slug: Slug }> = {}) =>
+  new CreateWorkspace({ workspaceId: ws, name: "Studio", slug: over.slug ?? slug });
+
 /** A workspace with an owner, an admin, an editor and a viewer. */
 export const team = [
-  new WorkspaceCreated({ owner }),
+  created,
   new MemberAdded({ userId: admin, role: "admin" }),
   new MemberAdded({ userId: editor, role: "editor" }),
   new MemberAdded({ userId: viewer, role: "viewer" }),

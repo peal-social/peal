@@ -1,0 +1,202 @@
+import { Story } from "@alchemy.run/domain/Story";
+import { describe, it } from "@effect/vitest";
+import { MissingPermission } from "peal-domain-shared/MissingPermission.rejection";
+import { UserId } from "peal-domain-shared/User.id";
+import { BoostNotFound } from "../src/Boost/BoostNotFound.rejection.ts";
+import { BoostStopped, CallInFlight, StopAsked, StopBoost, StopNotConfirmed } from "../src/Boost/StopBoost.command.ts";
+import { CommitmentAdjusted } from "../src/Ceiling/CommitmentAdjusted.event.ts";
+import { BoostStarted, BoostUnconfirmed } from "../src/Placement/EndCall.command.ts";
+import { Network } from "../src/Placement/Network.external.ts";
+import { OutcomeUnknown } from "../src/Placement/NetworkErrors.ts";
+import { Posts } from "../src/Placement/Posts.external.ts";
+import { StopId, Stopping } from "../src/Placement/Stopping.saga.ts";
+import {
+  adAccount,
+  adminPermissions,
+  allowed,
+  as,
+  boostId,
+  ceiling,
+  committed,
+  connected,
+  editorPermissions,
+  metaAccount,
+  otherWs,
+  request,
+  requested,
+  story,
+} from "./fixtures.ts";
+import { builtHistory, done, ended, noCap, one, started } from "./placing.ts";
+
+const stop = new StopBoost({ boostId: boostId(1) });
+const lifetime = request(1, 6_000);
+const daily = request(1, 500, "2026-12-01T09:00:00Z", "2026-12-08T09:00:00Z", { _tag: "Daily", amount: 500 });
+
+// Boost 1 asked, then placed and running since 1 December, 09:00.
+const running = (asked = lifetime, amount = 6_000) =>
+  [
+    Story.clock("2026-11-30T09:00:00Z"),
+    Story.given(adAccount, connected()),
+    Story.given(ceiling, allowed(10_000), committed(1, amount)),
+    Story.given(one, requested(asked, amount), ...builtHistory, started(6, "activateCampaign")),
+    Story.clock("2026-12-01T09:00:00Z"),
+    Story.given(one, ended(6, done("campaign-1")), new BoostStarted()),
+  ] as const;
+
+const letGo = (amount: number) =>
+  [
+    Story.then(ceiling, new CommitmentAdjusted({ boostId: boostId(1), committed: amount, standing: "closed" })),
+    Story.call(Posts.release, { boostId: boostId(1) }),
+    Story.succeed(Posts.release, undefined),
+  ] as const;
+
+const paused = () =>
+  [
+    Story.call(Network.setRunning, { networkAccountId: metaAccount, objectId: "campaign-1", running: false }),
+    Story.succeed(Network.setRunning, undefined),
+  ] as const;
+
+describe("a member stops a boost", () => {
+  it.effect("one still being placed, with nothing under way, stops at once and commits nothing", () =>
+    story(
+      Story.clock("2026-11-30T09:00:00Z"),
+      Story.given(adAccount, connected()),
+      Story.given(ceiling, allowed(10_000), committed(1, 6_000)),
+      Story.given(one, requested(lifetime, 6_000), noCap),
+      as(adminPermissions),
+      Story.when(stop),
+      Story.then(one, new BoostStopped({ committed: 0 })),
+      Story.replied({ status: "Stopped" as const, stopping: false }),
+      ...letGo(0),
+    ),
+  );
+
+  it.effect("one with a request under way is refused for a moment: whether it landed is not known yet", () =>
+    story(
+      Story.clock("2026-11-30T09:00:00Z"),
+      Story.given(adAccount, connected()),
+      Story.given(ceiling, allowed(10_000), committed(1, 6_000)),
+      Story.given(one, requested(lifetime, 6_000), noCap, started(1, "createCampaign")),
+      as(adminPermissions),
+      Story.when(stop),
+      Story.rejected(new CallInFlight()),
+    ),
+  );
+
+  it.effect("a running boost is stopped once the network confirms its campaign paused; a lifetime budget stays counted whole", () =>
+    story(
+      ...running(),
+      Story.clock("2026-12-03T09:00:00Z"),
+      as(adminPermissions),
+      Story.when(stop),
+      Story.then(one, new StopAsked()),
+      Story.replied({ status: "Active" as const, stopping: true }),
+      ...paused(),
+      Story.then(one, started(7, "pause"), ended(7, done("campaign-1")), new BoostStopped({ committed: 6_000 })),
+      ...letGo(6_000),
+    ),
+  );
+
+  it.effect("a daily budget stopped after three days counts those days only, with what the network may add on each", () =>
+    story(
+      ...running(daily, 6_125),
+      Story.clock("2026-12-03T09:00:00Z"),
+      as(adminPermissions),
+      Story.when(stop),
+      Story.then(one, new StopAsked()),
+      ...paused(),
+      // Tuesday to Thursday: three days at 175% of 500.
+      Story.then(one, started(7, "pause"), ended(7, done("campaign-1")), new BoostStopped({ committed: 2_625 })),
+      ...letGo(2_625),
+    ),
+  );
+
+  it.effect("asked twice, done once", () =>
+    story(
+      ...running(),
+      as(adminPermissions),
+      Story.when(stop),
+      Story.then(one, new StopAsked()),
+      Story.call(Network.setRunning, { running: false }),
+      Story.then(one, started(7, "pause")),
+      Story.when(stop),
+      Story.then(one),
+      Story.replied({ status: "Active" as const, stopping: true }),
+      Story.succeed(Network.setRunning, undefined),
+      Story.then(one, ended(7, done("campaign-1")), new BoostStopped({ committed: 6_000 })),
+      ...letGo(6_000),
+      Story.when(stop),
+      Story.then(one),
+      Story.replied({ status: "Stopped" as const, stopping: false }),
+    ),
+  );
+
+  it.effect("an unconfirmed boost is settled by a person: the stop the network cannot confirm leaves it counted, and asking again tries again", () =>
+    story(
+      Story.clock("2026-11-30T09:00:00Z"),
+      Story.given(adAccount, connected()),
+      Story.given(ceiling, allowed(10_000), committed(1, 6_000)),
+      Story.given(
+        one,
+        requested(lifetime, 6_000),
+        ...builtHistory,
+        started(6, "activateCampaign"),
+        ended(6, { _tag: "Unknown" }),
+        new BoostUnconfirmed(),
+      ),
+      as(adminPermissions),
+      Story.when(stop),
+      Story.then(one, new StopAsked()),
+      Story.call(Network.setRunning, { running: false }),
+      Story.fail(Network.setRunning, new OutcomeUnknown()),
+      Story.call(Network.isRunning, { objectId: "campaign-1" }),
+      Story.succeed(Network.isRunning, { _tag: "Unknown" }),
+      Story.then(one, started(7, "pause"), ended(7, { _tag: "Unknown" }), new StopNotConfirmed()),
+      Story.then(ceiling),
+      Story.when(stop),
+      Story.then(one, new StopAsked()),
+      ...paused(),
+      Story.then(one, started(8, "pause"), ended(8, done("campaign-1")), new BoostStopped({ committed: 6_000 })),
+      ...letGo(6_000),
+    ),
+  );
+
+  it.effect("a stop cut short after its request left reads the campaign back rather than assume", () =>
+    story(
+      ...running(),
+      Story.given(one, new StopAsked(), started(7, "pause")),
+      Story.start(Stopping, StopId.make("boost-1@99"), { boostId: boostId(1) }),
+      Story.call(Network.isRunning, { objectId: "campaign-1" }),
+      Story.succeed(Network.isRunning, { _tag: "Found", running: false }),
+      Story.then(one, ended(7, { _tag: "Found", objectId: "campaign-1" }), new BoostStopped({ committed: 6_000 })),
+      ...letGo(6_000),
+    ),
+  );
+
+  it.effect("needs ads:spend or ads:manage in the boost's workspace; staff acting as a member only read", () =>
+    story(
+      ...running(),
+      as(editorPermissions),
+      Story.when(stop),
+      Story.rejected(new MissingPermission({ permission: "ads:spend" })),
+      as(["ads:read", "ads:manage"]),
+      Story.when(stop),
+      Story.then(one, new StopAsked()),
+      ...paused(),
+      Story.then(one, started(7, "pause"), ended(7, done("campaign-1")), new BoostStopped({ committed: 6_000 })),
+      ...letGo(6_000),
+    ),
+  );
+
+  it.effect("another workspace sees no such boost; staff acting as a member are refused", () =>
+    story(
+      ...running(),
+      as(adminPermissions, { _tag: "Session", secondFactor: false }, otherWs),
+      Story.when(stop),
+      Story.rejected(new BoostNotFound({ boostId: boostId(1) })),
+      as(adminPermissions, { _tag: "Session", secondFactor: false, impersonatedBy: UserId.make("staff-1") }),
+      Story.when(stop),
+      Story.rejected(new MissingPermission({ permission: "ads:spend" })),
+    ),
+  );
+});

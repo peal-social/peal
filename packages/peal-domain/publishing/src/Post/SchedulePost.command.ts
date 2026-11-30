@@ -7,8 +7,14 @@ import { Session } from "peal-domain-shared/Session.middleware";
 import { UserId } from "peal-domain-shared/User.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { MonthlyAllowance } from "../Allowance/MonthlyAllowance.middleware.ts";
+import { ContentRejected } from "../Rules/ContentRejected.rejection.ts";
+import { LookUp } from "../Rules/LookUp.middleware.ts";
+import { UnknownAccounts } from "../Rules/UnknownAccounts.rejection.ts";
+import { UnknownMedia } from "../Rules/UnknownMedia.rejection.ts";
 import { RequestId } from "../Approval/Request.id.ts";
 import { QueueId, SlotId } from "../Queue/Slot.id.ts";
+import { QueueHasNoRoom } from "../Queue/QueueHasNoRoom.rejection.ts";
+import { QueueNotFound } from "../Queue/QueueNotFound.rejection.ts";
 import { SlotHeld } from "../Queue/SlotHeld.event.ts";
 import { Month, Schedule, When } from "../Schedule/Schedule.ts";
 import { Freed } from "./Freed.ts";
@@ -40,11 +46,11 @@ export class PlanLimitReached extends Domain.Rejection(
   { httpApiStatus: 402, description: "The workspace's plan has no room for this post." },
 ) {}
 
-/** A queue's slot is a time: "now" takes none. */
+/** A queue's slot is a time: "now" takes none, and only a queue has a next free time. */
 export class SlotNeedsTime extends Domain.Rejection(
   "SlotNeedsTime",
   {},
-  { httpApiStatus: 422, description: "A queue's slot is a time: give one, not now." },
+  { httpApiStatus: 422, description: "A queue's slot is a time: give one, not now. Only a queue has a next free time: name one." },
 ) {}
 
 /** A part says nothing: no text and no file. Its place counts from 1. */
@@ -91,7 +97,7 @@ export class ApprovalRequested extends Domain.Event("ApprovalRequested", {
 export class SchedulePost extends Domain.Command(
   "SchedulePost",
   {
-    middleware: [Session, Audited, MonthlyAllowance],
+    middleware: [Session, Audited, MonthlyAllowance, LookUp],
     input: {
       postId: PostId,
       workspaceId: WorkspaceId,
@@ -107,8 +113,13 @@ export class SchedulePost extends Domain.Command(
       ScheduleInPast,
       SlotTaken,
       SlotNeedsTime,
+      QueueNotFound,
+      QueueHasNoRoom,
       PlanLimitReached,
       EmptyPart,
+      UnknownAccounts,
+      UnknownMedia,
+      ContentRejected,
     ],
     reply: Standing,
   },

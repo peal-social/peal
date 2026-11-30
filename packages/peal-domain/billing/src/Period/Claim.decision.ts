@@ -3,6 +3,7 @@ import * as Effect from "effect/Effect";
 import { Customer } from "../Customer/Customer.aggregate.ts";
 import { entitlementOf } from "../Customer/Entitlements.ts";
 import { CurrentTerms } from "../CurrentTerms.context.ts";
+import { isBilled } from "../Meter.ts";
 import { Workspace } from "../Workspace/Workspace.aggregate.ts";
 import { boundOf, reasonOf } from "./Bound.ts";
 import { ClaimUsage, NotBilledTo, NotCurrentPeriod, PeriodOpened, UsageClaimed } from "./ClaimUsage.command.ts";
@@ -31,7 +32,10 @@ export class Claim extends Domain.Decision(ClaimUsage, {
       return yield* new NotBilledTo({ customerId: workspace.state.customerId });
     }
     const month = monthOf(now);
-    if (cmd.month !== month || period.state.closed) return yield* new NotCurrentPeriod({ month });
+    // Units are spent now, so they count in the current month; a post counts
+    // in the month it goes out, which may be a later one.
+    const counts = isBilled(cmd.meter) ? cmd.month === month : cmd.month >= month;
+    if (!counts || period.state.closed) return yield* new NotCurrentPeriod({ month });
     const { standing, billedAs } = entitlementOf(customer.state);
     const count = period.state.meters[cmd.meter];
     const bound = boundOf(terms.card, cmd.meter, standing, customer.state, period.state);
@@ -41,7 +45,7 @@ export class Claim extends Domain.Decision(ClaimUsage, {
         allowed: bound.most,
         used: count.used,
         reason: reasonOf(bound, standing),
-        resetsAt: endOf(month),
+        resetsAt: endOf(cmd.month),
       });
     }
     const claimed = period.record(
@@ -49,7 +53,7 @@ export class Claim extends Domain.Decision(ClaimUsage, {
         workspaceId: cmd.workspaceId,
         meter: cmd.meter,
         units: cmd.units,
-        ...countAfter(terms.card, cmd.meter, count, count.used + cmd.units, billedAs, cmd.customerId, month),
+        ...countAfter(terms.card, cmd.meter, count, count.used + cmd.units, billedAs, cmd.customerId, cmd.month),
       }),
     );
     return period.state.opened ? [claimed] : [period.record(new PeriodOpened()), claimed];

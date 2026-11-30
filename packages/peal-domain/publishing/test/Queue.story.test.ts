@@ -1,0 +1,359 @@
+import { Story } from "@alchemy.run/domain/Story";
+import { describe, it } from "@effect/vitest";
+import { MissingPermission } from "peal-domain-shared/MissingPermission.rejection";
+import { PostId } from "peal-domain-shared/Post.id";
+import { digestOf } from "../src/Duplicates/Digest.ts";
+import { FingerprintKept } from "../src/Duplicates/FingerprintKept.event.ts";
+import { Fingerprints } from "../src/Duplicates/Fingerprints.aggregate.ts";
+import { PostScheduled, SchedulePost, SlotNeedsTime, SlotTaken } from "../src/Post/SchedulePost.command.ts";
+import { ChangeQueue, QueueChanged } from "../src/Queue/ChangeQueue.command.ts";
+import { CreateQueue, QueueCreated } from "../src/Queue/CreateQueue.command.ts";
+import { FreeSlot, SlotFreed } from "../src/Queue/FreeSlot.command.ts";
+import { Queue } from "../src/Queue/Queue.aggregate.ts";
+import { QueueHasNoRoom } from "../src/Queue/QueueHasNoRoom.rejection.ts";
+import { QueueNotFound } from "../src/Queue/QueueNotFound.rejection.ts";
+import { QueueRemoved, RemoveQueue } from "../src/Queue/RemoveQueue.command.ts";
+import { QueueId, slotIdOf } from "../src/Queue/Slot.id.ts";
+import { SlotHeld } from "../src/Queue/SlotHeld.event.ts";
+import { Name, NameFreed, NameInUse, NameTaken } from "../src/Saved/Name.aggregate.ts";
+import { nameKeyOf } from "../src/Saved/Name.id.ts";
+import { DefaultQueueChosen, LimitReached, Saved, Shelved, Unshelved } from "../src/Saved/Saved.aggregate.ts";
+import { Month, type When } from "../src/Schedule/Schedule.ts";
+import type { WeeklyTime } from "../src/Schedule/Week.ts";
+import {
+  as,
+  at,
+  contributor,
+  created,
+  granted,
+  hello,
+  known,
+  mastodon,
+  november,
+  otherWs,
+  paris,
+  post,
+  postId,
+  scheduleAt,
+  scheduler,
+  standing,
+  story,
+  utc,
+  ws,
+} from "./fixtures.ts";
+
+// Synthetic ids and text only. 30 November 2026 is a Monday; Paris is an
+// hour ahead of UTC then.
+
+const queueId = QueueId.make("queue-1");
+const queue = Queue.ref(queueId);
+const saved = Saved.ref(ws);
+const name = (text: string) => Name.ref(nameKeyOf(ws, "queue", text));
+const december = Month.make("2026-12");
+const fingerprints = Fingerprints.ref(mastodon);
+const other = PostId.make("post-2");
+
+const mondayAndWednesday: ReadonlyArray<WeeklyTime> = [
+  { day: "monday", time: { hour: 10, minute: 0 } },
+  { day: "wednesday", time: { hour: 10, minute: 0 } },
+];
+
+const opened = (week: ReadonlyArray<WeeklyTime> = mondayAndWednesday) =>
+  new QueueCreated({ workspaceId: ws, name: "Mornings", week, timeZone: paris, accountIds: [mastodon] });
+
+const create = (over: Partial<{ queueId: QueueId; name: string; isDefault: boolean }> = {}) =>
+  new CreateQueue({
+    queueId: over.queueId ?? queueId,
+    workspaceId: ws,
+    isDefault: over.isDefault ?? false,
+    name: over.name ?? "Mornings",
+    week: mondayAndWednesday,
+    timeZone: paris,
+    accountIds: [mastodon],
+  });
+
+const schedule = (when: When, onQueue: QueueId | null = queueId) =>
+  new SchedulePost({ postId, workspaceId: ws, when, queueId: onQueue });
+
+const next: When = { _tag: "NextSlot" };
+const instant = (iso: string): When => ({ _tag: "Instant", at: at(iso), timeZone: paris });
+const kept = (iso: string) => Story.then(fingerprints, new FingerprintKept({ postId, digest: digestOf(hello), at: at(iso) }));
+const scheduledOn = (iso: string, month = november, revision = 1, freed = { slot: null, month: null }) =>
+  new PostScheduled({ schedule: scheduleAt(iso), revision, slot: slotIdOf(queueId, at(iso)), month, freed });
+
+describe("saving a queue", () => {
+  it.effect("the workspace's first queue takes its name, counts, and is the default", () =>
+    story(
+      as(scheduler),
+      Story.when(create()),
+      Story.then(queue, opened()),
+      Story.then(name("mornings"), new NameTaken({ itemId: queueId })),
+      Story.then(saved, new Shelved({ kind: "queue", itemId: queueId }), new DefaultQueueChosen({ queueId })),
+      Story.replied({ name: "Mornings" }),
+    ),
+  );
+
+  it.effect("a name another queue has, whatever its case, is refused", () =>
+    story(
+      Story.given(name("mornings"), new NameTaken({ itemId: "queue-0" })),
+      as(scheduler),
+      Story.when(create({ name: "MORNINGS" })),
+      Story.rejected(new NameInUse({ name: "MORNINGS" })),
+      Story.then(queue),
+    ),
+  );
+
+  it.effect("a workspace keeps 20 queues", () =>
+    story(
+      Story.given(saved, ...Array.from({ length: 20 }, (_, n) => new Shelved({ kind: "queue", itemId: `queue-old-${n}` }))),
+      as(scheduler),
+      Story.when(create()),
+      Story.rejected(new LimitReached({ kind: "queue", maximum: 20 })),
+    ),
+  );
+
+  it.effect("a member who may not change posts saves no queue", () =>
+    story(
+      as(["post:read"]),
+      Story.when(create()),
+      Story.rejected(new MissingPermission({ permission: "post:update" })),
+    ),
+  );
+
+  it.effect("renamed, a queue lets its former name go; the default moves with it", () =>
+    story(
+      Story.given(queue, opened()),
+      Story.given(name("mornings"), new NameTaken({ itemId: queueId })),
+      Story.given(saved, new Shelved({ kind: "queue", itemId: queueId }), new DefaultQueueChosen({ queueId: QueueId.make("queue-0") })),
+      as(scheduler),
+      Story.when(
+        new ChangeQueue({
+          queueId,
+          workspaceId: ws,
+          isDefault: true,
+          name: "Evenings",
+          week: mondayAndWednesday,
+          timeZone: paris,
+          accountIds: [mastodon],
+        }),
+      ),
+      Story.then(
+        queue,
+        new QueueChanged({
+          name: "Evenings",
+          week: mondayAndWednesday,
+          timeZone: paris,
+          accountIds: [mastodon],
+          freedName: nameKeyOf(ws, "queue", "Mornings"),
+        }),
+      ),
+      Story.then(name("evenings"), new NameTaken({ itemId: queueId })),
+      Story.then(saved, new DefaultQueueChosen({ queueId })),
+      Story.then(name("mornings"), new NameFreed({ itemId: queueId })),
+    ),
+  );
+
+  it.effect("another workspace's queue is not found", () =>
+    story(
+      Story.given(queue, new QueueCreated({ workspaceId: otherWs, name: "Theirs", week: [], timeZone: utc, accountIds: [] })),
+      as(scheduler),
+      Story.when(
+        new ChangeQueue({ queueId, workspaceId: ws, isDefault: false, name: "Mine", week: [], timeZone: utc, accountIds: [] }),
+      ),
+      Story.rejected(new QueueNotFound({ queueId })),
+    ),
+  );
+});
+
+describe("a post added to a queue", () => {
+  it.effect("takes the queue's next free time, in the queue's zone", () =>
+    story(
+      Story.clock("2026-11-30T08:00:00Z"),
+      Story.given(queue, opened()),
+      Story.given(post, created()),
+      as(scheduler),
+      granted(),
+      known(),
+      Story.when(schedule(next)),
+      // Monday 10:00 in Paris.
+      Story.then(post, scheduledOn("2026-11-30T09:00:00Z")),
+      Story.then(queue, new SlotHeld({ postId, at: at("2026-11-30T09:00:00Z") })),
+      kept("2026-11-30T09:00:00Z"),
+      standing("Scheduled", 1),
+    ),
+  );
+
+  it.effect("skips a time another post holds, into the next month when that is where it lands", () =>
+    story(
+      Story.clock("2026-11-30T08:00:00Z"),
+      Story.given(queue, opened(), new SlotHeld({ postId: other, at: at("2026-11-30T09:00:00Z") })),
+      Story.given(post, created()),
+      as(scheduler),
+      granted(december),
+      known(),
+      Story.when(schedule(next)),
+      // Wednesday 2 December, 10:00 in Paris.
+      Story.then(post, scheduledOn("2026-12-02T09:00:00Z", december)),
+      Story.then(queue, new SlotHeld({ postId, at: at("2026-12-02T09:00:00Z") })),
+      kept("2026-12-02T09:00:00Z"),
+    ),
+  );
+
+  it.effect("a queue without times has no room", () =>
+    story(
+      Story.clock("2026-11-30T08:00:00Z"),
+      Story.given(queue, opened([])),
+      Story.given(post, created()),
+      as(scheduler),
+      granted(),
+      known(),
+      Story.when(schedule(next)),
+      Story.rejected(new QueueHasNoRoom({ queueId, reason: "noSlots" })),
+    ),
+  );
+
+  it.effect("the next free time needs a queue, and a queue's time is never now", () =>
+    story(
+      Story.given(queue, opened()),
+      Story.given(post, created()),
+      as(scheduler),
+      granted(),
+      known(),
+      Story.when(schedule(next, null)),
+      Story.rejected(new SlotNeedsTime()),
+      Story.when(schedule({ _tag: "Now", timeZone: paris })),
+      Story.rejected(new SlotNeedsTime()),
+    ),
+  );
+
+  it.effect("a queue the workspace does not have is not found", () =>
+    story(
+      Story.given(post, created()),
+      as(scheduler),
+      granted(),
+      known(),
+      Story.when(schedule(next)),
+      Story.rejected(new QueueNotFound({ queueId })),
+    ),
+  );
+});
+
+describe("a post at a time of its own in a queue", () => {
+  it.effect("holds that time, with its time, in one decision", () =>
+    story(
+      Story.clock("2026-11-30T08:00:00Z"),
+      Story.given(queue, opened()),
+      Story.given(post, created()),
+      as(scheduler),
+      granted(),
+      known(),
+      Story.when(schedule(instant("2026-11-30T15:00:00Z"))),
+      Story.then(post, scheduledOn("2026-11-30T15:00:00Z")),
+      Story.then(queue, new SlotHeld({ postId, at: at("2026-11-30T15:00:00Z") })),
+      kept("2026-11-30T15:00:00Z"),
+    ),
+  );
+
+  it.effect("a time another post holds is refused, and neither the post nor the queue changes", () =>
+    story(
+      Story.clock("2026-11-30T08:00:00Z"),
+      Story.given(queue, opened(), new SlotHeld({ postId: other, at: at("2026-11-30T09:00:00Z") })),
+      Story.given(post, created()),
+      as(scheduler),
+      granted(),
+      known(),
+      Story.when(schedule(instant("2026-11-30T09:00:00Z"))),
+      Story.rejected(new SlotTaken({ slotId: slotIdOf(queueId, at("2026-11-30T09:00:00Z")) })),
+      Story.then(post),
+      Story.then(queue),
+    ),
+  );
+
+  it.effect("moved off its time, the post frees it; a time another post took meanwhile stays its", () =>
+    story(
+      Story.clock("2026-11-30T08:00:00Z"),
+      Story.given(queue, opened(), new SlotHeld({ postId, at: at("2026-11-30T09:00:00Z") })),
+      Story.given(post, created(), scheduledOn("2026-11-30T09:00:00Z")),
+      as(scheduler),
+      granted(),
+      known(),
+      Story.when(new SchedulePost({ postId, workspaceId: ws, when: instant("2026-11-30T11:00:00Z"), queueId: null })),
+      Story.then(
+        post,
+        new PostScheduled({
+          schedule: scheduleAt("2026-11-30T11:00:00Z"),
+          revision: 2,
+          slot: null,
+          month: november,
+          freed: { slot: slotIdOf(queueId, at("2026-11-30T09:00:00Z")), month: null },
+        }),
+      ),
+      Story.then(queue, new SlotFreed({ postId, at: at("2026-11-30T09:00:00Z") })),
+      kept("2026-11-30T11:00:00Z"),
+      Story.when(new FreeSlot({ slotId: slotIdOf(queueId, at("2026-11-30T09:00:00Z")), postId: other })),
+      Story.then(queue),
+    ),
+  );
+});
+
+describe("changing or removing a queue", () => {
+  it.effect("a new week moves no post: those placed keep their times", () =>
+    story(
+      Story.given(queue, opened(), new SlotHeld({ postId, at: at("2026-11-30T09:00:00Z") })),
+      Story.given(post, created(), scheduledOn("2026-11-30T09:00:00Z")),
+      Story.given(name("mornings"), new NameTaken({ itemId: queueId })),
+      as(scheduler),
+      Story.when(
+        new ChangeQueue({
+          queueId,
+          workspaceId: ws,
+          isDefault: false,
+          name: "Mornings",
+          week: [{ day: "friday", time: { hour: 8, minute: 30 } }],
+          timeZone: paris,
+          accountIds: [mastodon],
+        }),
+      ),
+      Story.then(
+        queue,
+        new QueueChanged({
+          name: "Mornings",
+          week: [{ day: "friday", time: { hour: 8, minute: 30 } }],
+          timeZone: paris,
+          accountIds: [mastodon],
+          freedName: null,
+        }),
+      ),
+      Story.then(post),
+    ),
+  );
+
+  it.effect("removed, a queue's posts keep their times, and none is added to it again", () =>
+    story(
+      Story.clock("2026-11-30T08:00:00Z"),
+      Story.given(queue, opened(), new SlotHeld({ postId: other, at: at("2026-11-30T09:00:00Z") })),
+      Story.given(saved, new Shelved({ kind: "queue", itemId: queueId }), new DefaultQueueChosen({ queueId })),
+      Story.given(name("mornings"), new NameTaken({ itemId: queueId })),
+      Story.given(post, created()),
+      as(scheduler),
+      Story.when(new RemoveQueue({ queueId })),
+      Story.then(queue, new QueueRemoved({ freedName: nameKeyOf(ws, "queue", "Mornings") })),
+      Story.then(name("mornings"), new NameFreed({ itemId: queueId })),
+      Story.then(saved, new Unshelved({ kind: "queue", itemId: queueId })),
+      granted(),
+      known(),
+      Story.when(schedule(next)),
+      Story.rejected(new QueueNotFound({ queueId })),
+    ),
+  );
+
+  it.effect("a member who may only write posts removes no queue", () =>
+    story(
+      Story.given(queue, opened()),
+      as(contributor.filter((permission) => permission !== "post:update")),
+      Story.when(new RemoveQueue({ queueId })),
+      Story.rejected(new MissingPermission({ permission: "post:update" })),
+    ),
+  );
+});
+

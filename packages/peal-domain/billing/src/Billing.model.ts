@@ -2,6 +2,7 @@ import * as Domain from "@alchemy.run/domain";
 import * as Layer from "effect/Layer";
 import { Customer } from "./Customer/Customer.aggregate.ts";
 import { DuplicateEnding, DuplicateEndingLive } from "./Customer/DuplicateEnding.policy.ts";
+import { Pool } from "./Customer/Pool.view.ts";
 import { Standing, StandingLive } from "./Customer/Standing.view.ts";
 import { Limits, LimitsLive } from "./Limits/Limits.query.ts";
 import { ChargeCarry, ChargeCarryLive } from "./Period/ChargeCarry.policy.ts";
@@ -28,7 +29,7 @@ export class Billing extends Domain.Model(
   {
     aggregates: [Customer, Workspace, Period],
     decisions: [Enrolment, Claim, Return, Forgiveness],
-    views: [Payer, Standing, Usage],
+    views: [Payer, Pool, Standing, Usage],
     policies: [PeriodDeadlines, PeriodRemoval, ChargeCarry, UsageReporting, DuplicateEnding],
     queries: [Limits],
     rewrites: [DropPeriod],

@@ -12,6 +12,7 @@ import { DuplicatePost, SendPost } from "../src/Post/SendPost.command.ts";
 import type { Destination } from "../src/Post/Target.ts";
 import type { When } from "../src/Schedule/Schedule.ts";
 import { as, at, created, granted, hello, mastodon, paris, post, postId, scheduled, scheduler, story, t1, ws, standing,
+  known,
 } from "./fixtures.ts";
 
 const second = PostId.make("post-2");
@@ -40,6 +41,7 @@ describe("writing and scheduling in one call", () => {
       Story.clock("2026-11-30T09:00:00Z"),
       as(scheduler),
       granted(),
+      known(),
       Story.when(send()),
       Story.then(post, created(), scheduled("2026-11-30T10:00:00Z")),
       Story.then(fingerprints, kept("2026-11-30T10:00:00Z")),
@@ -52,6 +54,7 @@ describe("writing and scheduling in one call", () => {
       Story.clock("2026-11-30T09:00:00Z"),
       as(scheduler),
       granted(),
+      known(),
       Story.when(send(), { commandId: "idempotency-key-1" }),
       Story.then(post, created(), scheduled("2026-11-30T10:00:00Z")),
       Story.then(fingerprints, kept("2026-11-30T10:00:00Z")),
@@ -67,6 +70,7 @@ describe("writing and scheduling in one call", () => {
       Story.given(post, created()),
       as(scheduler),
       granted(),
+      known(),
       Story.when(send()),
       Story.rejected(new PostExists({ postId })),
     ),
@@ -76,6 +80,7 @@ describe("writing and scheduling in one call", () => {
     story(
       as(scheduler),
       granted(),
+      known(),
       Story.when(
         send({
           targets: [
@@ -94,6 +99,7 @@ describe("the duplicate refusal", () => {
     Story.clock("2026-11-30T09:00:00Z"),
     as(scheduler),
     granted(),
+    known(),
     Story.when(send()),
     Story.then(post, created(), scheduled("2026-11-30T10:00:00Z")),
     Story.then(fingerprints, kept("2026-11-30T10:00:00Z")),
@@ -123,6 +129,7 @@ describe("the duplicate refusal", () => {
       Story.clock("2026-11-10T08:00:00Z"),
       as(scheduler),
       granted(),
+      known(),
       Story.when(send({ when: instant("2026-11-10T09:00:00Z") })),
       Story.then(post, created(), scheduled("2026-11-10T09:00:00Z")),
       Story.then(fingerprints, kept("2026-11-10T09:00:00Z")),

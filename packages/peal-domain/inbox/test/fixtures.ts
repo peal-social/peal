@@ -1,0 +1,133 @@
+import { Story } from "@alchemy.run/domain/Story";
+import * as DateTime from "effect/DateTime";
+import * as Layer from "effect/Layer";
+import { member } from "peal-domain-shared/Actor";
+import { ChannelId } from "peal-domain-shared/Channel.id";
+import type { Credential } from "peal-domain-shared/Credential";
+import { CurrentActor } from "peal-domain-shared/CurrentActor.context";
+import { PostId } from "peal-domain-shared/Post.id";
+import { UserId } from "peal-domain-shared/User.id";
+import { WorkspaceId } from "peal-domain-shared/Workspace.id";
+import { Account } from "../src/Account/Account.aggregate.ts";
+import { ThreadAdded } from "../src/Account/ThreadAdded.event.ts";
+import { Automation } from "../src/Automation/Automation.aggregate.ts";
+import { AutomationId } from "../src/Automation/Automation.id.ts";
+import { memoryMembers } from "../src/Automation/Members.ts";
+import { Allowance } from "../src/Comment/Allowance.external.ts";
+import { Comment } from "../src/Comment/Comment.aggregate.ts";
+import { CommentId } from "../src/Comment/Comment.id.ts";
+import { type CommentFact, memoryCommentStore } from "../src/Comment/CommentStore.ts";
+import { type CommentFacts, Facts } from "../src/Comment/Facts.context.ts";
+import { Gate } from "../src/Gate.external.ts";
+import { replyIdOf } from "../src/Comment/Reply.id.ts";
+import { Inbox, InboxHandlers } from "../src/Inbox.model.ts";
+import { memoryReviewStore } from "../src/Review/ReviewStore.ts";
+import type { Platform } from "../src/Platform.ts";
+import { windowEndOf } from "../src/Thread/Cadence.ts";
+import { ThreadFollowed } from "../src/Thread/FollowThread.command.ts";
+import { Thread } from "../src/Thread/Thread.aggregate.ts";
+import { ThreadId } from "../src/Thread/Thread.id.ts";
+import { memoryThreadIndex } from "../src/Thread/ThreadIndex.ts";
+import { AccountAdded } from "../src/Workspace/AccountAdded.event.ts";
+import { Workspace } from "../src/Workspace/Workspace.aggregate.ts";
+
+// Synthetic ids and text only.
+
+export const at = (iso: string) => DateTime.makeUnsafe(iso);
+
+export const ws = WorkspaceId.make("ws-1");
+export const otherWs = WorkspaceId.make("ws-2");
+export const userId = UserId.make("user-of-ws-1");
+export const mastodon = ChannelId.make("account-mastodon");
+export const bluesky = ChannelId.make("account-bluesky");
+export const postId = PostId.make("post-1");
+export const threadId = ThreadId.make("target-1");
+export const c1 = CommentId.make("comment-1");
+export const c2 = CommentId.make("comment-2");
+export const c3 = CommentId.make("comment-3");
+export const r1 = replyIdOf(c1, 1);
+export const r2 = replyIdOf(c1, 2);
+export const a1 = AutomationId.make("automation-1");
+export const a2 = AutomationId.make("automation-2");
+
+export const thread = Thread.ref(threadId);
+export const comment = Comment.ref(c1);
+export const account = Account.ref(mastodon);
+export const workspace = Workspace.ref(ws);
+export const automation = Automation.ref(a1);
+
+/** Noon on the day the post went live. */
+export const published = "2026-11-30T12:00:00Z";
+
+export const answerer = ["inbox:read", "inbox:reply"];
+export const reader = ["inbox:read"];
+
+export const as = (permissions: ReadonlyArray<string>, via?: Credential, workspaceId: string = ws, user = "user-of-ws-1") =>
+  Story.provide(CurrentActor, member(workspaceId, permissions, user, via));
+
+export const known = (overrides: Partial<Extract<CommentFacts, { _tag: "Known" }>> = {}): CommentFacts => ({
+  _tag: "Known",
+  workspaceId: ws,
+  accountId: mastodon,
+  threadId,
+  platform: "mastodon",
+  shown: true,
+  replying: "available",
+  maxLength: 500,
+  ...overrides,
+});
+
+/** What the `Lookup` middleware would have read of the comment. */
+export const facts = (value: CommentFacts = known()) => Story.provide(Facts, value);
+
+/** A comment as the collector wrote it to the store. */
+export const fact = (commentId: CommentId, text: string, overrides: Partial<CommentFact> = {}): CommentFact => ({
+  commentId,
+  threadId,
+  workspaceId: ws,
+  accountId: mastodon,
+  platformCommentId: `status-${commentId}`,
+  parentId: null,
+  author: { platformId: `person-of-${commentId}`, handle: `@person-${commentId}`, displayName: null },
+  authorKey: `key-of-${commentId}`,
+  fromAccount: false,
+  text,
+  permalink: null,
+  writtenAt: at("2026-11-30T12:05:00Z"),
+  receivedAt: at("2026-11-30T12:10:00Z"),
+  shown: true,
+  expiredAt: null,
+  ...overrides,
+});
+
+/** A story runner over a fresh store holding `seed`, with the people `gone` names no longer able to answer. */
+export const makeStory = (seed: ReadonlyArray<CommentFact> = [], gone: ReadonlySet<string> = new Set()) => {
+  const store = memoryCommentStore();
+  const reviews = memoryReviewStore();
+  for (const row of seed) store.rows.set(row.commentId, row);
+  const story = Story.make(Inbox, {
+    layer: InboxHandlers.pipe(
+      Layer.provide(Layer.mergeAll(store.layer, reviews.layer, memoryThreadIndex(), memoryMembers(gone))),
+    ),
+    stub: [Gate, Allowance],
+  });
+  return { story, rows: store.rows, reviewCalls: reviews.calls };
+};
+
+/** The history of a thread followed at `published` on `platform`. */
+export const followed = (platform: Platform = "mastodon", accountId: ChannelId = mastodon) => [
+  Story.given(
+    thread,
+    new ThreadFollowed({
+      workspaceId: ws,
+      accountId,
+      postId,
+      platform,
+      publishedAt: at(published),
+      windowEndsAt: windowEndOf(at(published)),
+      nextReadAt: at(published),
+    }),
+  ),
+  Story.given(Account.ref(accountId), new ThreadAdded({ threadId, workspaceId: ws, platform })),
+  Story.given(workspace, new AccountAdded({ accountId })),
+] as const;

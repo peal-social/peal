@@ -1,25 +1,65 @@
 import * as Domain from "@alchemy.run/domain";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import { isInPerson } from "peal-domain-shared/Credential";
 import { CurrentActor } from "peal-domain-shared/CurrentActor.context";
-import { memberInPerson, memberWith, signedIn } from "peal-domain-shared/Permission";
-import { PersonRequired } from "peal-domain-shared/PersonRequired.rejection";
-import type { Role } from "peal-domain-shared/Role";
-import type { UserId } from "peal-domain-shared/User.id";
-import { WorkspaceId } from "peal-domain-shared/Workspace.id";
-import { deleteMembers, manageOwners, secureWorkspace, updateMembers } from "../Grants.ts";
+import { memberInPerson, memberWith } from "peal-domain-shared/Permission";
+import { Role } from "peal-domain-shared/Role";
+import { UserId } from "peal-domain-shared/User.id";
+import { WorkspaceNotFound } from "peal-domain-shared/WorkspaceNotFound.rejection";
+import {
+  cancelInvitations,
+  deleteMembers,
+  inviteMembers,
+  manageOwners,
+  secureWorkspace,
+  updateMembers,
+  updateWorkspace,
+} from "../Grants.ts";
+import { AcceptInvitation, InvitationAccepted } from "../Invitation/AcceptInvitation.command.ts";
+import { Allowance } from "../Invitation/Allowance.context.ts";
+import { CancelInvitation } from "../Invitation/CancelInvitation.command.ts";
+import { normalized } from "../Invitation/Invitation.id.ts";
+import { InvitationNotFound } from "../Invitation/InvitationNotFound.rejection.ts";
+import {
+  InvitationCancelled,
+  InvitationSent,
+  InvitationTaken,
+  Invite,
+  invitationDays,
+  NoRoom,
+  pendingLimit,
+  TooManyInvitations,
+} from "../Invitation/Invite.command.ts";
 import { AddMember, AlreadyMember, MemberAdded } from "./AddMember.command.ts";
+import { SlugChanged } from "./ChangeSlug.command.ts";
 import { ChangeRole, RoleChanged } from "./ChangeRole.command.ts";
-import { CreateWorkspace, WorkspaceCreated, WorkspaceExists } from "./CreateWorkspace.command.ts";
+import { WorkspaceCreated } from "./CreateWorkspace.command.ts";
 import { LastOwner } from "./LastOwner.rejection.ts";
 import { MemberNotFound } from "./MemberNotFound.rejection.ts";
 import { Membership, ownersIn } from "./Membership.ts";
 import { MemberRemoved, RemoveMember } from "./RemoveMember.command.ts";
+import { RenameWorkspace, WorkspaceRenamed } from "./RenameWorkspace.command.ts";
 import { RequireTwoStep, SecondFactorRequired, TwoStepRequirementSet } from "./RequireTwoStep.command.ts";
-import { WorkspaceNotFound } from "./WorkspaceNotFound.rejection.ts";
+import { Slug } from "./Slug.id.ts";
+import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 
-const Active = Schema.TaggedStruct("Active", { members: Membership, twoStepRequired: Schema.Boolean });
+/** One pending invitation, as the workspace keeps it. */
+export const Pending = Schema.Struct({
+  email: Schema.String,
+  role: Role,
+  invitedBy: UserId,
+  expiresAt: Schema.DateTimeUtc,
+});
+export type Pending = typeof Pending.Type;
+
+const Active = Schema.TaggedStruct("Active", {
+  name: Schema.String,
+  slug: Slug,
+  members: Membership,
+  twoStepRequired: Schema.Boolean,
+  invitations: Schema.Record(Schema.String, Pending),
+});
 type Active = typeof Active.Type;
 
 export const WorkspaceState = Schema.Union([Schema.TaggedStruct("Absent", {}), Active]);
@@ -30,8 +70,8 @@ const membersOf = (s: WorkspaceState): Membership => (s._tag === "Active" ? s.me
 const whileActive = (s: WorkspaceState, f: (active: Active) => Active): WorkspaceState =>
   s._tag === "Active" ? f(s) : s;
 
-const without = (members: Membership, userId: string): Membership =>
-  Object.fromEntries(Object.entries(members).filter(([id]) => id !== userId));
+const without = <A>(record: Readonly<Record<string, A>>, key: string): Record<string, A> =>
+  Object.fromEntries(Object.entries(record).filter(([id]) => id !== key));
 
 /** The role `userId` holds, or MemberNotFound. */
 const roleIn = (s: WorkspaceState, userId: UserId) => {
@@ -45,10 +85,19 @@ const keepsAnOwner = (s: WorkspaceState, from: Role, to: Role | null) =>
     ? Effect.fail(new LastOwner())
     : Effect.void;
 
+/** The workspace, or WorkspaceNotFound. */
+const active = (s: WorkspaceState) => (s._tag === "Active" ? Effect.succeed(s) : Effect.fail(new WorkspaceNotFound()));
+
+/** The invitations still pending at `now`. */
+const pendingAt = (w: Active, now: DateTime.Utc) =>
+  Object.entries(w.invitations).filter(([, invitation]) => DateTime.isGreaterThan(invitation.expiresAt, now));
+
 /**
- * One workspace's members, each in one role, and whether it requires
- * two-step verification of them. Every rule on who belongs is decided here:
- * one role a member, owners for owners, never without an owner.
+ * One workspace: its name and slug, its members each in one role, its
+ * pending invitations, and whether it requires two-step verification of
+ * its members. Every rule on who belongs is decided here: one role a
+ * member, owners for owners, never without an owner, never more members
+ * than the plan allows, pending invitations counted.
  */
 export class Workspace extends Domain.Aggregate(
   "Workspace",
@@ -56,18 +105,22 @@ export class Workspace extends Domain.Aggregate(
     id: WorkspaceId,
     state: WorkspaceState,
     initial: { _tag: "Absent" },
-    commands: [CreateWorkspace, AddMember, ChangeRole, RemoveMember, RequireTwoStep],
+    commands: [
+      AddMember,
+      ChangeRole,
+      RemoveMember,
+      RequireTwoStep,
+      RenameWorkspace,
+      Invite,
+      CancelInvitation,
+      AcceptInvitation,
+    ],
+    events: [WorkspaceCreated, SlugChanged],
     keyOf: (command) => command.workspaceId,
     decide: {
-      CreateWorkspace: Effect.fn(function* (s) {
-        const { userId, via } = yield* signedIn();
-        if (!isInPerson(via)) return yield* new PersonRequired();
-        if (s._tag === "Active") return yield* new WorkspaceExists();
-        return [new WorkspaceCreated({ owner: userId })];
-      }),
       AddMember: Effect.fn(function* (s, cmd) {
-        if (s._tag === "Absent") return yield* new WorkspaceNotFound({ workspaceId: cmd.workspaceId });
-        if (s.members[cmd.userId] !== undefined) return yield* new AlreadyMember();
+        yield* active(s);
+        if (membersOf(s)[cmd.userId] !== undefined) return yield* new AlreadyMember();
         return [new MemberAdded({ userId: cmd.userId, role: cmd.role })];
       }),
       ChangeRole: Effect.fn(function* (s, cmd) {
@@ -100,25 +153,105 @@ export class Workspace extends Domain.Aggregate(
         }
         return [new TwoStepRequirementSet({ required: cmd.required })];
       }),
+      RenameWorkspace: Effect.fn(function* (s, cmd) {
+        yield* memberWith(updateWorkspace, cmd.workspaceId);
+        const w = yield* active(s);
+        return w.name === cmd.name ? [] : [new WorkspaceRenamed({ name: cmd.name })];
+      }),
+      Invite: Effect.fn(function* (s, cmd, { now }) {
+        const inviter = yield* memberWith(inviteMembers, cmd.workspaceId);
+        if (cmd.role === "owner") yield* memberWith(manageOwners, cmd.workspaceId);
+        const w = yield* active(s);
+        if (w.invitations[cmd.invitationId] !== undefined) return yield* new InvitationTaken();
+        const email = normalized(cmd.email);
+        const pending = pendingAt(w, now);
+        // A newer invitation to the same address replaces the pending one.
+        const replaced = pending.filter(([, invitation]) => invitation.email === email).map(([id]) => id);
+        const others = pending.length - replaced.length;
+        if (others >= pendingLimit) return yield* new TooManyInvitations({ limit: pendingLimit });
+        const { members: allowed } = yield* Allowance;
+        if (allowed !== null && Object.keys(w.members).length + others + 1 > allowed) {
+          return yield* new NoRoom({ allowed });
+        }
+        return [
+          ...replaced.map((id) => new InvitationCancelled({ invitationId: id as typeof cmd.invitationId })),
+          new InvitationSent({
+            invitationId: cmd.invitationId,
+            email,
+            role: cmd.role,
+            invitedBy: inviter.userId,
+            expiresAt: DateTime.add(now, { days: invitationDays }),
+            workspaceName: w.name,
+          }),
+        ];
+      }),
+      CancelInvitation: Effect.fn(function* (s, cmd) {
+        yield* memberWith(cancelInvitations, cmd.workspaceId);
+        if (s._tag !== "Active" || s.invitations[cmd.invitationId] === undefined) return yield* new InvitationNotFound();
+        return [new InvitationCancelled({ invitationId: cmd.invitationId })];
+      }),
+      AcceptInvitation: Effect.fn(function* (s, cmd, { now }) {
+        const invitation = s._tag === "Active" ? s.invitations[cmd.invitationId] : undefined;
+        if (
+          s._tag !== "Active" ||
+          invitation === undefined ||
+          invitation.email !== normalized(cmd.email) ||
+          !DateTime.isGreaterThan(invitation.expiresAt, now)
+        ) {
+          return yield* new InvitationNotFound();
+        }
+        if (s.members[cmd.userId] !== undefined) return yield* new AlreadyMember();
+        const { members: allowed } = yield* Allowance;
+        if (allowed !== null && Object.keys(s.members).length + 1 > allowed) return yield* new NoRoom({ allowed });
+        return [new InvitationAccepted({ invitationId: cmd.invitationId, userId: cmd.userId, role: invitation.role })];
+      }),
     },
     evolve: {
       WorkspaceCreated: (_, e) => ({
         _tag: "Active" as const,
+        name: e.name,
+        slug: e.slug,
         members: { [e.owner]: "owner" as const },
         twoStepRequired: false,
+        invitations: {},
       }),
       MemberAdded: (s, e) => whileActive(s, (w) => ({ ...w, members: { ...w.members, [e.userId]: e.role } })),
       RoleChanged: (s, e) => whileActive(s, (w) => ({ ...w, members: { ...w.members, [e.userId]: e.role } })),
       MemberRemoved: (s, e) => whileActive(s, (w) => ({ ...w, members: without(w.members, e.userId) })),
       TwoStepRequirementSet: (s, e) => whileActive(s, (w) => ({ ...w, twoStepRequired: e.required })),
+      WorkspaceRenamed: (s, e) => whileActive(s, (w) => ({ ...w, name: e.name })),
+      SlugChanged: (s, e) => whileActive(s, (w) => ({ ...w, slug: e.slug })),
+      InvitationSent: (s, e) =>
+        whileActive(s, (w) => ({
+          ...w,
+          invitations: {
+            ...w.invitations,
+            [e.invitationId]: { email: e.email, role: e.role, invitedBy: e.invitedBy, expiresAt: e.expiresAt },
+          },
+        })),
+      InvitationCancelled: (s, e) => whileActive(s, (w) => ({ ...w, invitations: without(w.invitations, e.invitationId) })),
+      InvitationAccepted: (s, e) =>
+        whileActive(s, (w) => ({
+          ...w,
+          members: { ...w.members, [e.userId]: e.role },
+          invitations: without(w.invitations, e.invitationId),
+        })),
     },
     reply: {
-      CreateWorkspace: (s) => ({ members: membersOf(s) }),
       AddMember: (s) => ({ members: membersOf(s) }),
       ChangeRole: (s) => ({ members: membersOf(s) }),
       RemoveMember: (s) => ({ members: membersOf(s) }),
       RequireTwoStep: (s) => ({ required: s._tag === "Active" && s.twoStepRequired }),
+      RenameWorkspace: (s) => ({ name: s._tag === "Active" ? s.name : "" }),
+      Invite: (_, events) => {
+        const sent = events.find((e): e is InvitationSent => e._tag === "InvitationSent");
+        return { invitationId: sent!.invitationId, expiresAt: sent!.expiresAt };
+      },
+      AcceptInvitation: (s) => ({ members: membersOf(s) }),
     },
   },
-  { description: "One workspace's members, each in one role, and whether it requires two-step verification." },
+  {
+    description:
+      "One workspace: its name and slug, its members each in one role, its pending invitations, and whether it requires two-step verification.",
+  },
 ) {}

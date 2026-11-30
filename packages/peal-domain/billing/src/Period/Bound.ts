@@ -1,13 +1,14 @@
 import type { CustomerState } from "../Customer/CustomerState.ts";
-import type { Standing } from "../Customer/Entitlements.ts";
-import { type Meter, Meter as MeterSchema, groupOf } from "../Meter.ts";
-import { type RateCard, defaultSpendCap, unitsWithin } from "../RateCard.ts";
+import { type Standing, entitlementOf } from "../Customer/Entitlements.ts";
+import { limitsOf } from "../Limits/LimitsOf.ts";
+import { type Meter, Meter as MeterSchema, groupOf, isBilled } from "../Meter.ts";
+import { type RateCard, defaultSpendCap, termsOf, unitsWithin } from "../RateCard.ts";
 import type { LimitReason } from "./LimitReached.rejection.ts";
 import type { PeriodState } from "./PeriodState.ts";
 
 /** Units of `meter` included this period: with a payment method, without one, or none once staff required one. */
 export const includedOf = (card: RateCard, meter: Meter, standing: Standing, freeTier: boolean): number =>
-  standing !== "free" ? card.meters[meter].included : freeTier ? card.meters[meter].includedWithout : 0;
+  standing !== "free" ? termsOf(card, meter).included : freeTier ? termsOf(card, meter).includedWithout : 0;
 
 /** The most units of a meter this period, and what set it. */
 export interface Bound {
@@ -30,6 +31,11 @@ export const boundOf = (
   customer: CustomerState,
   period: PeriodState,
 ): Bound | undefined => {
+  if (!isBilled(meter)) {
+    // Posts are bounded by the plan's posts a month alone, never by money.
+    const most = limitsOf(card, entitlementOf(customer).plan, customer.freeTier, 0).scheduledPosts;
+    return most === null ? undefined : { most, by: "included" };
+  }
   const included = includedOf(card, meter, standing, customer.freeTier);
   if (standing !== "payAsYouGo" || !card.meters[meter].confirmed) return { most: included, by: "included" };
   const others = MeterSchema.literals.filter((other) => other !== meter);
@@ -69,4 +75,4 @@ export const reasonOf = (bound: Bound, standing: Standing): LimitReason =>
 
 /** Units past what is included with a payment method: what per-account pricing bills. */
 export const billableOf = (card: RateCard, meter: Meter, used: number): number =>
-  Math.max(0, used - card.meters[meter].included);
+  isBilled(meter) ? Math.max(0, used - card.meters[meter].included) : 0;

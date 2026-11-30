@@ -9,8 +9,8 @@ export class InternalApi extends Domain.Api(
   "publishing-internal",
   {
     model: Publishing,
-    commands: [],
-    views: ["Outgoing"],
+    commands: ["TakeHold", "ReleaseHold"],
+    views: ["Outgoing", "RuleOutgoing"],
     streams: [],
     queries: [],
   },

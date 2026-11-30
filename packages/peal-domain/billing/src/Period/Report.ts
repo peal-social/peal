@@ -1,7 +1,7 @@
 import * as Schema from "effect/Schema";
 import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { type Meter, Meter as MeterSchema } from "../Meter.ts";
-import { type RateCard, chargeOf } from "../RateCard.ts";
+import { type RateCard, chargeOf, termsOf } from "../RateCard.ts";
 import { billableOf } from "./Bound.ts";
 import type { CalendarMonth } from "./Period.id.ts";
 import type { MeterCount } from "./PeriodState.ts";
@@ -49,7 +49,7 @@ export const countAfter = (
   return {
     usedAfter,
     billedAfter,
-    chargeAfter: chargeOf(card.meters[meter], billedAfter),
+    chargeAfter: chargeOf(termsOf(card, meter), billedAfter),
     report:
       billedAs === undefined || value === 0
         ? null

@@ -1,6 +1,14 @@
 import * as DateTime from "effect/DateTime";
 import * as Schema from "effect/Schema";
+import type { ChannelId } from "peal-domain-shared/Channel.id";
 import type { PostTargetId } from "peal-domain-shared/PostTarget.id";
+import type { Change } from "../Change/Change.ts";
+import type { ChangeCallEnded, ChangeFailed, TargetEdited, TargetRemoved } from "../Change/EndChangeCall.command.ts";
+import type { HoldReleased } from "../Change/ReleaseHold.command.ts";
+import type { ChangeCallStarted } from "../Change/StartChangeCall.command.ts";
+import type { HoldTaken } from "../Change/TakeHold.command.ts";
+import type { ChangeRequested } from "../Change/UnpublishTarget.command.ts";
+import type { TargetDropped } from "./DropTarget.command.ts";
 import { UserId } from "peal-domain-shared/User.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import type { PostApproved } from "../Approval/ApprovePost.command.ts";
@@ -61,6 +69,9 @@ const Written = Schema.TaggedStruct("Created", {
   // The subject an approval covers, until the post says something else.
   approvedSubject: Schema.NullOr(Schema.String),
   status: Status,
+  // What shows the post outside publishing (a boost), by the holder's id:
+  // while one holds it, it is neither deleted nor edited on a platform.
+  holds: Schema.optionalKey(Schema.Array(Schema.String)),
 });
 export type Written = typeof Written.Type;
 
@@ -81,6 +92,7 @@ const written = (s: PostState, f: (post: Written) => PostState): PostState => (s
 const pendingTarget = (destination: Destination): Target => ({
   targetId: destination.targetId,
   accountId: destination.accountId,
+  ...(destination.options === undefined ? {} : { options: destination.options }),
   round: 1,
   liveParts: [],
   calls: [],
@@ -106,6 +118,7 @@ const statusOf = (settlement: Settlement, target: Target, at: DateTime.Utc): Tar
         permalink: settlement.permalink,
         keptPrivate: settlement.keptPrivate,
         thumbnailNotSet: settlement.thumbnailNotSet,
+        ...(settlement.partsLeftOut === true ? { partsLeftOut: true } : {}),
       };
     case "Failed":
       return { _tag: "Failed", failedAt: at, reason: settlement.reason, code: settlement.code };
@@ -294,12 +307,120 @@ export const fold = {
     }),
 };
 
-type Folded = { readonly [K in keyof typeof fold]: Parameters<(typeof fold)[K]>[1] }[keyof typeof fold];
+// A change of one target, from what its events say.
+const withChange = (post: Written, targetId: PostTargetId, f: (change: Change, target: Target) => Partial<Target>): Written =>
+  withTarget(post, targetId, (target) => (target.change === undefined ? target : { ...target, ...f(target.change, target) }));
+
+// The part's own text on the account, as an edit leaves it.
+export const editedContent = (content: Content, accountId: ChannelId, part: number, text: string): Content => ({
+  ...content,
+  parts: content.parts.map((each, index) => {
+    if (index !== part) return each;
+    const overrides = each.overrides ?? [];
+    const kept = overrides.find((override) => override.accountId === accountId);
+    return {
+      ...each,
+      overrides:
+        kept === undefined
+          ? [...overrides, { accountId, text }]
+          : overrides.map((override) => (override.accountId === accountId ? { ...override, text } : override)),
+    };
+  }),
+});
+
+/** Folding what happens to a post once it is live: its changes and its holds. */
+export const liveFold = {
+  ChangeRequested: (s: PostState, e: ChangeRequested): PostState =>
+    written(s, (post) =>
+      withTarget(post, e.targetId, (target) => ({
+        ...target,
+        changes: (target.changes ?? 0) + 1,
+        change: {
+          changeId: e.changeId,
+          kind: e.kind,
+          part: e.part,
+          text: e.text,
+          partsLeft: e.parts,
+          calls: [],
+          status: "pending",
+          failureCode: null,
+          alreadyGone: false,
+          requestedBy: e.requestedBy,
+        },
+      })),
+    ),
+  ChangeCallStarted: (s: PostState, e: ChangeCallStarted, at: DateTime.Utc): PostState =>
+    written(s, (post) =>
+      withChange(post, e.targetId, (change) => ({
+        change: { ...change, calls: [...change.calls, { part: e.part, attempt: e.attempt, startedAt: at, outcome: null, after: null }] },
+      })),
+    ),
+  ChangeCallEnded: (s: PostState, e: ChangeCallEnded): PostState =>
+    written(s, (post) =>
+      withChange(post, e.targetId, (change) => ({
+        change: {
+          ...change,
+          calls: change.calls.map((call) =>
+            call.part === e.part && call.attempt === e.attempt ? { ...call, outcome: e.outcome, after: e.after } : call,
+          ),
+          // A part off the platform leaves the parts to change.
+          partsLeft:
+            e.outcome._tag === "Removed" ? change.partsLeft.filter((part) => part.index !== e.part) : change.partsLeft,
+          alreadyGone: change.alreadyGone || (e.outcome._tag === "Removed" && e.outcome.alreadyGone),
+        },
+      })),
+    ),
+  TargetRemoved: (s: PostState, _: TargetRemoved, at: DateTime.Utc): PostState =>
+    written(s, (post) =>
+      withChange(post, _.targetId, (change) => ({ change: { ...change, status: "done", partsLeft: [] }, removedAt: at })),
+    ),
+  TargetEdited: (s: PostState, e: TargetEdited, at: DateTime.Utc): PostState =>
+    written(s, (post) => {
+      const target = post.targets.find((each) => each.targetId === e.targetId);
+      const changed = withChange(post, e.targetId, (change) => ({
+        change: { ...change, status: "done", text: null, partsLeft: [] },
+        editedAt: at,
+      }));
+      return target === undefined ? changed : { ...changed, content: editedContent(post.content, target.accountId, e.part, e.text) };
+    }),
+  ChangeFailed: (s: PostState, e: ChangeFailed): PostState =>
+    written(s, (post) => withChange(post, e.targetId, (change) => ({ change: { ...change, status: "failed", text: null, failureCode: e.code } }))),
+  HoldTaken: (s: PostState, e: HoldTaken): PostState =>
+    written(s, (post) => ({ ...post, holds: [...(post.holds ?? []).filter((id) => id !== e.holdId), e.holdId] })),
+  HoldReleased: (s: PostState, e: HoldReleased): PostState =>
+    written(s, (post) => ({ ...post, holds: (post.holds ?? []).filter((id) => id !== e.holdId) })),
+  TargetDropped: (s: PostState, e: TargetDropped, at: DateTime.Utc): PostState =>
+    written(s, (post) => {
+      const dropped = withTarget(post, e.targetId, (target) => ({
+        ...target,
+        status: { _tag: "Cancelled" as const, cancelledAt: at, dropped: true },
+      }));
+      const target = post.targets.find((each) => each.targetId === e.targetId);
+      // What the parts had of their own there goes with the account.
+      return target === undefined
+        ? dropped
+        : {
+            ...dropped,
+            content: {
+              ...post.content,
+              parts: post.content.parts.map((part) =>
+                part.overrides === undefined
+                  ? part
+                  : { ...part, overrides: part.overrides.filter((override) => override.accountId !== target.accountId) },
+              ),
+            },
+          };
+    }),
+};
+
+type Folded =
+  | { readonly [K in keyof typeof fold]: Parameters<(typeof fold)[K]>[1] }[keyof typeof fold]
+  | { readonly [K in keyof typeof liveFold]: Parameters<(typeof liveFold)[K]>[1] }[keyof typeof liveFold];
 
 /** The state after `events`, committed at `at`: what `decide` reads to see where a step leaves the post. */
 export const applyAll = (s: PostState, events: ReadonlyArray<Folded>, at: DateTime.Utc): PostState =>
   events.reduce<PostState>(
-    (state, event) => (fold[event._tag] as (state: PostState, event: Folded, at: DateTime.Utc) => PostState)(state, event, at),
+    (state, event) => (({ ...fold, ...liveFold } as Record<string, unknown>)[event._tag] as (state: PostState, event: Folded, at: DateTime.Utc) => PostState)(state, event, at),
     s,
   );
 

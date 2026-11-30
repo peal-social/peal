@@ -26,6 +26,7 @@ import {
   t1,
   ws,
   standing,
+  known,
 } from "./fixtures.ts";
 
 describe("sending a post once", () => {
@@ -35,6 +36,7 @@ describe("sending a post once", () => {
       Story.given(post, created()),
       as(scheduler),
       granted(),
+      known(),
       Story.when(
         new SchedulePost({
           postId,

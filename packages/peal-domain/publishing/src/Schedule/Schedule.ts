@@ -12,14 +12,16 @@ export const Schedule = Schema.Struct({ at: Schema.DateTimeUtc, timeZone: TimeZo
 export type Schedule = typeof Schedule.Type;
 
 /**
- * The time a caller asks for: now, an instant, or a date and a time of day
- * on a zone's wall clock, which `scheduleOf` turns into an instant by the
- * rule for times the clocks skip or repeat (`WallClock.ts`).
+ * The time a caller asks for: now, an instant, a date and a time of day on
+ * a zone's wall clock, which `scheduleOf` turns into an instant by the rule
+ * for times the clocks skip or repeat (`WallClock.ts`), or the next free
+ * time of the queue the command names, in the queue's zone.
  */
 export const When = Schema.Union([
   Schema.TaggedStruct("Now", { timeZone: TimeZone }),
   Schema.TaggedStruct("Instant", { at: Schema.DateTimeUtc, timeZone: TimeZone }),
   Schema.TaggedStruct("WallClock", { date: LocalDate, time: LocalTime, timeZone: TimeZone }),
+  Schema.TaggedStruct("NextSlot", {}),
 ]);
 export type When = typeof When.Type;
 
@@ -35,15 +37,25 @@ export const grace = Duration.minutes(1);
  */
 export const latenessLimit = Duration.hours(1);
 
-/** The instant a caller asked for, before it is judged against now. */
-export const instantOf = (when: When, now: DateTime.Utc): DateTime.Utc =>
-  when._tag === "Now" ? now : when._tag === "Instant" ? when.at : fromWallClock(when.date, when.time, when.timeZone);
+/**
+ * The instant a caller asked for, before it is judged against now: for the
+ * queue's next free time, `next` (`nextSlotOf` in `Queue.aggregate.ts`).
+ */
+export const instantOf = (when: When, now: DateTime.Utc, next: DateTime.Utc = now): DateTime.Utc =>
+  when._tag === "Now"
+    ? now
+    : when._tag === "Instant"
+      ? when.at
+      : when._tag === "WallClock"
+        ? fromWallClock(when.date, when.time, when.timeZone)
+        : next;
 
 /**
  * The schedule a time asked for at `now` gives: itself, `now` for a time up
  * to `grace` before it, and none for an earlier one.
  */
-export const scheduleOf = (when: When, now: DateTime.Utc): Schedule | undefined => {
+export const scheduleOf = (when: When, now: DateTime.Utc, next?: Schedule): Schedule | undefined => {
+  if (when._tag === "NextSlot") return next;
   const at = instantOf(when, now);
   if (DateTime.isLessThan(at, DateTime.subtractDuration(now, grace))) return undefined;
   return { at: DateTime.isLessThan(at, now) ? now : at, timeZone: when.timeZone };

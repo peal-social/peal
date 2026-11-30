@@ -49,7 +49,7 @@ export class ClaimUsage extends Domain.Command(
       workspaceId: WorkspaceId,
       /** The customer that pays for the workspace, as the `Payer` view or a `NotBilledTo` names it. */
       customerId: WorkspaceId,
-      /** The current month (UTC), whose book the units count on. */
+      /** The current month (UTC), whose book the units count on; for `posts`, the month the post goes out, this one or a later one. */
       month: CalendarMonth,
       meter: Meter,
       units: ClaimedUnits,

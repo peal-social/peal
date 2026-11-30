@@ -28,6 +28,8 @@ export const CustomerState = Schema.Struct({
   unpaid: Cents,
   /** The last period whose charge was carried. */
   carriedThrough: Schema.NullOr(CalendarMonth),
+  /** The places its connected accounts hold, by reservation (`account:<id>`), across the workspaces it pays for. */
+  places: Schema.Array(Schema.String),
 });
 export type CustomerState = typeof CustomerState.Type;
 
@@ -41,4 +43,5 @@ export const initialCustomer: CustomerState = {
   paid: false,
   unpaid: 0,
   carriedThrough: null,
+  places: [],
 };

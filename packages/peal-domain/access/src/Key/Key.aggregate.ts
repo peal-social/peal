@@ -9,6 +9,7 @@ import { KeyCreated } from "./CreateKey.command.ts";
 import { KeyDigest } from "./Digest.id.ts";
 import { KeyId } from "./Key.id.ts";
 import { KeyNotFound } from "./KeyNotFound.rejection.ts";
+import { RetireKey } from "./RetireKey.command.ts";
 import { KeyRevoked, RevokeKey } from "./RevokeKey.command.ts";
 
 const Created = Schema.TaggedStruct("Created", {
@@ -33,12 +34,16 @@ export class Key extends Domain.Aggregate(
     state: KeyState,
     initial: { _tag: "Absent" },
     events: [KeyCreated],
-    commands: [RevokeKey],
+    commands: [RevokeKey, RetireKey],
     keyOf: (command) => command.keyId,
     decide: {
       RevokeKey: Effect.fn(function* (s, cmd) {
         if (s._tag === "Absent") return yield* new KeyNotFound({ keyId: cmd.keyId });
         yield* memberWith(deleteKeys, s.workspaceId);
+        return s.revoked ? [] : [new KeyRevoked({ workspaceId: s.workspaceId, digest: s.digest })];
+      }),
+      RetireKey: Effect.fn(function* (s, cmd) {
+        if (s._tag === "Absent") return yield* new KeyNotFound({ keyId: cmd.keyId });
         return s.revoked ? [] : [new KeyRevoked({ workspaceId: s.workspaceId, digest: s.digest })];
       }),
     },
@@ -55,6 +60,7 @@ export class Key extends Domain.Aggregate(
     },
     reply: {
       RevokeKey: (s) => ({ revoked: s._tag === "Created" && s.revoked }),
+      RetireKey: (s) => ({ revoked: s._tag === "Created" && s.revoked }),
     },
   },
   { description: "One API key: its workspace, its digest, its maker and whether it was revoked." },

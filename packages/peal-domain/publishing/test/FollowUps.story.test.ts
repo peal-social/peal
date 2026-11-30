@@ -1,0 +1,539 @@
+import { Story } from "@alchemy.run/domain/Story";
+import { describe, it } from "@effect/vitest";
+import { MissingPermission } from "peal-domain-shared/MissingPermission.rejection";
+import { UserId } from "peal-domain-shared/User.id";
+import { ApprovalsChosen } from "../src/Approval/ChooseApprovals.command.ts";
+import { Settings } from "../src/Approval/Settings.aggregate.ts";
+import { AccountDay } from "../src/FollowUps/AccountDay.aggregate.ts";
+import { ApproveFollowUpRule, FollowUpRuleApproved } from "../src/FollowUps/ApproveFollowUpRule.command.ts";
+import { ArmFollowUp, FollowUpArmed } from "../src/FollowUps/ArmFollowUp.command.ts";
+import { FollowUpCancelled } from "../src/FollowUps/CancelFollowUp.command.ts";
+import { ChangeFollowUpRule, FollowUpRuleChanged } from "../src/FollowUps/ChangeFollowUpRule.command.ts";
+import { CheckFollowUp, FollowUpDue, FollowUpExpired } from "../src/FollowUps/CheckFollowUp.command.ts";
+import { FollowUpCallEnded } from "../src/FollowUps/EndFollowUpCall.command.ts";
+import { Followed, ScopeFreed } from "../src/FollowUps/Followed.aggregate.ts";
+import { FollowUp } from "../src/FollowUps/FollowUp.aggregate.ts";
+import { accountDayIdOf, attemptIdOf, FollowUpId, followUpIdOf } from "../src/FollowUps/FollowUp.id.ts";
+import { FollowUpRule } from "../src/FollowUps/FollowUpRule.aggregate.ts";
+import { FollowUpRuleId, scopeKeyOf } from "../src/FollowUps/FollowUpRule.id.ts";
+import { FollowUpRuleNotFound } from "../src/FollowUps/FollowUpRuleNotFound.rejection.ts";
+import { Likes } from "../src/FollowUps/Likes.external.ts";
+import { FollowUpRulePaused, PauseFollowUpRule } from "../src/FollowUps/PauseFollowUpRule.command.ts";
+import { FollowUpPutOff } from "../src/FollowUps/PutOffFollowUp.command.ts";
+import { Responder } from "../src/FollowUps/Responder.external.ts";
+import { FollowUpRuleResumed, ResumeFollowUpRule } from "../src/FollowUps/ResumeFollowUpRule.command.ts";
+import { RuleAlreadyEnded } from "../src/FollowUps/RuleAlreadyEnded.rejection.ts";
+import { RuleCount, RuleUncounted } from "../src/FollowUps/RuleCount.aggregate.ts";
+import type { RuleApproval } from "../src/FollowUps/RuleState.ts";
+import { SendFollowUp } from "../src/FollowUps/SendFollowUp.saga.ts";
+import { FollowUpCallStarted, FollowUpCounted } from "../src/FollowUps/StartFollowUpCall.command.ts";
+import {
+  AlreadyFollowedUp,
+  FollowUpRuleStarted,
+  NothingToFollowUp,
+  RuleCounted,
+  ScopeTaken,
+  StartFollowUpRule,
+  TooManyRules,
+} from "../src/FollowUps/StartFollowUpRule.command.ts";
+import { FollowUpRuleEnded, StopFollowUpRule } from "../src/FollowUps/StopFollowUpRule.command.ts";
+import type { Trigger } from "../src/FollowUps/Terms.ts";
+import { Members } from "../src/Post/Members.external.ts";
+import { TargetSettled } from "../src/Post/TargetSettled.event.ts";
+import { Directory } from "../src/Rules/Directory.external.ts";
+import { PlatformUnavailable } from "../src/Send/PlatformUnavailable.rejection.ts";
+import { as, at, author, contributor, created, mastodon, post, postId, scheduled, scheduler, started, story, t1, ws } from "./fixtures.ts";
+
+// Synthetic ids and text only. The post went live on Mastodon at 10:00 on
+// 1 December 2026; its window ends seven days later.
+
+const ruleId = FollowUpRuleId.make("rule-1");
+const rule = FollowUpRule.ref(ruleId);
+const followedPost = Followed.ref(scopeKeyOf(ws, { _tag: "Post", postId }));
+const count = RuleCount.ref(ws);
+const settings = Settings.ref(ws);
+const followUpId = followUpIdOf(t1, "comment");
+const followUp = FollowUp.ref(followUpId);
+const day = AccountDay.ref(accountDayIdOf(mastodon, "2026-12-01"));
+const liveAt = "2026-12-01T10:00:00Z";
+const until = "2026-12-08T10:00:00Z";
+const comment = "Thanks for reading";
+const afterAnHour: Trigger = { _tag: "Delay", minutes: 60 };
+const tenLikes: Trigger = { _tag: "Likes", likes: 10 };
+const approver = ["post:read", "post:create", "post:update", "post:schedule", "post:approve"];
+const mastodonAccount = { accounts: [{ accountId: mastodon, platform: "mastodon" as const, login: null }], files: [] };
+
+const start = (over: Partial<{ comment: string | null; repost: boolean; trigger: Trigger }> = {}) =>
+  new StartFollowUpRule({
+    ruleId,
+    workspaceId: ws,
+    scope: { _tag: "Post", postId },
+    comment: over.comment === undefined ? comment : over.comment,
+    repost: over.repost ?? false,
+    trigger: over.trigger ?? afterAnHour,
+  });
+
+const ruleStarted = (trigger: Trigger = afterAnHour, approval: RuleApproval = { _tag: "NotNeeded" }) =>
+  new FollowUpRuleStarted({
+    workspaceId: ws,
+    scope: { _tag: "Post", postId },
+    comment,
+    repost: false,
+    trigger,
+    starter: { userId: author },
+    approval,
+  });
+
+const armed = (dueAt: string) =>
+  new FollowUpArmed({
+    workspaceId: ws,
+    ruleId,
+    postId,
+    targetId: t1,
+    accountId: mastodon,
+    platformPostId: "status-1",
+    kind: "comment",
+    liveAt: at(liveAt),
+    until: at(until),
+    dueAt: at(dueAt),
+  });
+
+const published = new TargetSettled({
+  targetId: t1,
+  round: 1,
+  settlement: {
+    _tag: "Published",
+    platformPostId: "status-1",
+    permalink: null,
+    keptPrivate: false,
+    thumbnailNotSet: false,
+    publishedAt: at(liveAt),
+  },
+});
+
+const live = { _tag: "Live" as const, platformPostId: "reply-1", permalink: null, keptPrivate: false, thumbnailNotSet: false };
+const starterNow = (permissions: ReadonlyArray<string> = scheduler) => [
+  Story.call(Members.now, { workspaceId: ws, userId: author }),
+  Story.succeed(Members.now, { _tag: "Member", permissions }),
+];
+const check = (attempt = 0) => new CheckFollowUp({ followUpId, attempt });
+const runAgain = Story.start(SendFollowUp, attemptIdOf(followUpId, 1), { followUpId, attempt: 1 });
+
+describe("starting a rule", () => {
+  it.effect("a rule takes its post, counts, and acts without an approval where none is asked", () =>
+    story(
+      Story.given(post, created()),
+      as(scheduler),
+      Story.when(start()),
+      Story.then(rule, ruleStarted()),
+      Story.then(followedPost, new ScopeTaken({ ruleId })),
+      Story.then(count, new RuleCounted({ ruleId })),
+      Story.replied({ status: { _tag: "Active" as const }, approval: { _tag: "NotNeeded" as const } }),
+    ),
+  );
+
+  it.effect("where the workspace holds a member's posts, their rule waits for an approval", () =>
+    story(
+      Story.given(settings, new ApprovalsChosen({ approvals: "contributorsAndApplications" })),
+      as(contributor),
+      Story.when(start()),
+      Story.then(rule, ruleStarted(afterAnHour, { _tag: "Pending" })),
+      Story.then(followedPost, new ScopeTaken({ ruleId })),
+      Story.then(count, new RuleCounted({ ruleId })),
+    ),
+  );
+
+  it.effect("a member who may only write posts starts none where posts need no approval", () =>
+    story(as(contributor), Story.when(start()), Story.rejected(new MissingPermission({ permission: "post:schedule" }))),
+  );
+
+  it.effect("staff acting as a member start none", () =>
+    story(
+      as(scheduler, "user-of-ws-1", { _tag: "Session", impersonatedBy: UserId.make("staff-1"), secondFactor: true }),
+      Story.when(start()),
+      Story.rejected(new MissingPermission({ permission: "post:schedule" })),
+    ),
+  );
+
+  it.effect("a post another rule follows is refused: one rule a post", () =>
+    story(
+      Story.given(followedPost, new ScopeTaken({ ruleId: FollowUpRuleId.make("rule-0") })),
+      as(scheduler),
+      Story.when(start()),
+      Story.rejected(new AlreadyFollowedUp({ ruleId: FollowUpRuleId.make("rule-0") })),
+    ),
+  );
+
+  it.effect("a workspace keeps 100 rules", () =>
+    story(
+      Story.given(count, ...Array.from({ length: 100 }, (_, n) => new RuleCounted({ ruleId: FollowUpRuleId.make(`rule-old-${n}`) }))),
+      as(scheduler),
+      Story.when(start()),
+      Story.rejected(new TooManyRules({ maximum: 100 })),
+    ),
+  );
+
+  it.effect("a rule asks for a comment, a repost or both", () =>
+    story(as(scheduler), Story.when(start({ comment: null })), Story.rejected(new NothingToFollowUp())),
+  );
+
+  it.effect("started on a post already live, the rule arms its follow-up where the platform carries it", () =>
+    story(
+      Story.clock("2026-12-01T10:30:00Z"),
+      Story.given(post, created(), scheduled(liveAt), started(), published),
+      as(scheduler),
+      Story.when(start()),
+      Story.then(rule, ruleStarted()),
+      Story.then(followedPost, new ScopeTaken({ ruleId })),
+      Story.then(count, new RuleCounted({ ruleId })),
+      Story.call(Directory.lookUp, { workspaceId: ws, accountIds: [mastodon] }),
+      Story.succeed(Directory.lookUp, mastodonAccount),
+      Story.then(followUp, armed("2026-12-01T11:00:00Z")),
+    ),
+  );
+});
+
+describe("changing a rule", () => {
+  it.effect("a new comment from a member who approves posts in person is approved; from another it waits", () =>
+    story(
+      Story.clock("2026-12-01T09:00:00Z"),
+      Story.given(rule, ruleStarted()),
+      as(approver),
+      Story.when(new ChangeFollowUpRule({ ruleId, workspaceId: ws, comment: "Thank you", repost: false, trigger: afterAnHour })),
+      Story.then(
+        rule,
+        new FollowUpRuleChanged({
+          comment: "Thank you",
+          repost: false,
+          trigger: afterAnHour,
+          approval: { _tag: "Approved", by: author, at: at("2026-12-01T09:00:00Z") },
+        }),
+      ),
+      as(scheduler),
+      Story.when(new ChangeFollowUpRule({ ruleId, workspaceId: ws, comment: "Thanks", repost: true, trigger: afterAnHour })),
+      Story.then(rule, new FollowUpRuleChanged({ comment: "Thanks", repost: true, trigger: afterAnHour, approval: { _tag: "Pending" } })),
+    ),
+  );
+
+  it.effect("a new trigger keeps the approval as it was", () =>
+    story(
+      Story.given(rule, ruleStarted(afterAnHour, { _tag: "Pending" })),
+      as(approver),
+      Story.when(new ChangeFollowUpRule({ ruleId, workspaceId: ws, comment, repost: false, trigger: tenLikes })),
+      Story.then(rule, new FollowUpRuleChanged({ comment, repost: false, trigger: tenLikes, approval: { _tag: "Pending" } })),
+    ),
+  );
+
+  it.effect("paused and set going again; only its starter or a member who schedules changes it", () =>
+    story(
+      Story.given(rule, ruleStarted()),
+      as(scheduler),
+      Story.when(new PauseFollowUpRule({ ruleId })),
+      Story.then(rule, new FollowUpRulePaused()),
+      Story.when(new PauseFollowUpRule({ ruleId })),
+      Story.then(rule),
+      Story.when(new ResumeFollowUpRule({ ruleId })),
+      Story.then(rule, new FollowUpRuleResumed()),
+      as(contributor, "user-other"),
+      Story.when(new PauseFollowUpRule({ ruleId })),
+      Story.rejected(new MissingPermission({ permission: "post:schedule" })),
+    ),
+  );
+
+  it.effect("a member who approves posts approves a rule; an application never does", () =>
+    story(
+      Story.given(rule, ruleStarted(afterAnHour, { _tag: "Pending" })),
+      as(approver, "user-of-ws-1", { _tag: "ApiKey", keyId: "key-synthetic" }),
+      Story.when(new ApproveFollowUpRule({ ruleId })),
+      Story.rejected(new MissingPermission({ permission: "post:approve" })),
+      as(approver, "user-approver"),
+      Story.when(new ApproveFollowUpRule({ ruleId })),
+      Story.then(rule, new FollowUpRuleApproved({ by: UserId.make("user-approver") })),
+    ),
+  );
+
+  it.effect("stopped, a rule frees its post, no longer counts, and changes no more", () =>
+    story(
+      Story.given(rule, ruleStarted()),
+      Story.given(followedPost, new ScopeTaken({ ruleId })),
+      Story.given(count, new RuleCounted({ ruleId })),
+      as(scheduler),
+      Story.when(new StopFollowUpRule({ ruleId })),
+      Story.then(rule, new FollowUpRuleEnded({ reason: "stopped" })),
+      Story.then(followedPost, new ScopeFreed({ ruleId })),
+      Story.then(count, new RuleUncounted({ ruleId })),
+      Story.when(new ResumeFollowUpRule({ ruleId })),
+      Story.rejected(new RuleAlreadyEnded({ ruleId, reason: "stopped" })),
+    ),
+  );
+
+  it.effect("a rule never started is not found", () =>
+    story(as(scheduler), Story.when(new PauseFollowUpRule({ ruleId })), Story.rejected(new FollowUpRuleNotFound({ ruleId }))),
+  );
+});
+
+describe("arming", () => {
+  it.effect("a target already armed for its kind is armed no more: never followed up twice the same way", () =>
+    story(
+      Story.given(followUp, armed("2026-12-01T11:00:00Z")),
+      Story.when(
+        new ArmFollowUp({
+          followUpId,
+          workspaceId: ws,
+          ruleId: FollowUpRuleId.make("rule-2"),
+          postId,
+          targetId: t1,
+          accountId: mastodon,
+          platformPostId: "status-1",
+          kind: "comment",
+          liveAt: at(liveAt),
+          until: at(until),
+          dueAt: at("2026-12-01T11:00:00Z"),
+        }),
+      ),
+      Story.then(followUp),
+    ),
+  );
+});
+
+describe("falling due and going out once", () => {
+  it.effect("due, the rule still acts as its starter is now: the call is recorded and counted, then made", () =>
+    story(
+      Story.clock("2026-12-01T11:00:00Z"),
+      Story.given(rule, ruleStarted()),
+      Story.given(followUp, armed("2026-12-01T11:00:00Z")),
+      Story.when(check()),
+      Story.then(followUp, new FollowUpDue({ attempt: 1, day: "2026-12-01" })),
+      ...starterNow(),
+      Story.then(followUp, new FollowUpCallStarted({ attempt: 1, idempotencyKey: "target-1/comment/1" })),
+      Story.call(Responder.send, { followUpId, ruleId, platformPostId: "status-1", idempotencyKey: "target-1/comment/1" }),
+      Story.succeed(Responder.send, live),
+      Story.then(day, new FollowUpCounted({ followUpId })),
+      Story.then(
+        followUp,
+        new FollowUpCallEnded({ attempt: 1, outcome: live, after: { _tag: "Sent", platformPostId: "reply-1", permalink: null } }),
+      ),
+      Story.saga(SendFollowUp, attemptIdOf(followUpId, 1), { _tag: "Completed", result: undefined }),
+    ),
+  );
+
+  it.effect("a deadline of an earlier attempt, or one that fires early, does nothing", () =>
+    story(
+      Story.clock("2026-12-01T10:59:00Z"),
+      Story.given(followUp, armed("2026-12-01T11:00:00Z")),
+      Story.when(check()),
+      Story.then(followUp),
+      Story.clock("2026-12-01T11:00:00Z"),
+      Story.when(check(3)),
+      Story.then(followUp),
+    ),
+  );
+
+  it.effect("below its threshold, it is read again ten minutes on, as analytics counted, never the platform", () =>
+    story(
+      Story.clock("2026-12-01T10:10:00Z"),
+      Story.given(rule, ruleStarted(tenLikes)),
+      Story.given(followUp, armed("2026-12-01T10:10:00Z")),
+      Story.when(check()),
+      Story.then(followUp, new FollowUpDue({ attempt: 1, day: "2026-12-01" })),
+      ...starterNow(),
+      Story.call(Likes.count, { accountId: mastodon, platformPostId: "status-1" }),
+      Story.succeed(Likes.count, { _tag: "Counted", likes: 3 }),
+      Story.then(followUp, new FollowUpPutOff({ attempt: 1, dueAt: at("2026-12-01T10:20:00Z"), hold: "belowThreshold" })),
+      Story.advance("10 minutes"),
+      Story.then(followUp, new FollowUpDue({ attempt: 2, day: "2026-12-01" })),
+      ...starterNow(),
+      Story.call(Likes.count, {}),
+      Story.succeed(Likes.count, { _tag: "Counted", likes: 10 }),
+      Story.then(followUp, new FollowUpCallStarted({ attempt: 2, idempotencyKey: "target-1/comment/2" })),
+      Story.call(Responder.send, { idempotencyKey: "target-1/comment/2" }),
+      Story.succeed(Responder.send, live),
+      Story.then(day, new FollowUpCounted({ followUpId })),
+      Story.then(
+        followUp,
+        new FollowUpCallEnded({ attempt: 2, outcome: live, after: { _tag: "Sent", platformPostId: "reply-1", permalink: null } }),
+      ),
+    ),
+  );
+
+  it.effect("past its window, a follow-up expires with what held it", () =>
+    story(
+      Story.clock("2026-12-08T10:01:00Z"),
+      Story.given(followUp, armed("2026-12-08T10:01:00Z")),
+      Story.when(check()),
+      Story.then(followUp, new FollowUpExpired({ reason: "belowThreshold" })),
+    ),
+  );
+
+  it.effect("an account that carried out ten today waits for tomorrow", () =>
+    story(
+      Story.clock("2026-12-01T11:00:00Z"),
+      Story.given(rule, ruleStarted()),
+      Story.given(day, ...Array.from({ length: 10 }, (_, n) => new FollowUpCounted({ followUpId: FollowUpId.make(`target-old-${n}/comment`) }))),
+      Story.given(followUp, armed("2026-12-01T11:00:00Z")),
+      Story.when(check()),
+      Story.then(followUp, new FollowUpDue({ attempt: 1, day: "2026-12-01" })),
+      ...starterNow(),
+      Story.then(followUp, new FollowUpPutOff({ attempt: 1, dueAt: at("2026-12-02T00:00:00Z"), hold: "dailyLimit" })),
+      Story.then(day),
+    ),
+  );
+
+  it.effect("a rule not approved where the workspace now holds its starter's posts waits", () =>
+    story(
+      Story.clock("2026-12-01T11:00:00Z"),
+      Story.given(settings, new ApprovalsChosen({ approvals: "always" })),
+      Story.given(rule, ruleStarted()),
+      Story.given(followUp, armed("2026-12-01T11:00:00Z")),
+      Story.when(check()),
+      Story.then(followUp, new FollowUpDue({ attempt: 1, day: "2026-12-01" })),
+      ...starterNow(),
+      Story.then(followUp, new FollowUpPutOff({ attempt: 1, dueAt: at("2026-12-01T11:10:00Z"), hold: "notApproved" })),
+    ),
+  );
+
+  it.effect("a paused rule holds it back", () =>
+    story(
+      Story.clock("2026-12-01T11:00:00Z"),
+      Story.given(rule, ruleStarted(), new FollowUpRulePaused()),
+      Story.given(followUp, armed("2026-12-01T11:00:00Z")),
+      Story.when(check()),
+      Story.then(followUp, new FollowUpDue({ attempt: 1, day: "2026-12-01" }), new FollowUpPutOff({ attempt: 1, dueAt: at("2026-12-01T11:10:00Z"), hold: "paused" })),
+    ),
+  );
+
+  it.effect("a starter who left ends the rule, and the follow-up is given up", () =>
+    story(
+      Story.clock("2026-12-01T11:00:00Z"),
+      Story.given(rule, ruleStarted()),
+      Story.given(followedPost, new ScopeTaken({ ruleId })),
+      Story.given(count, new RuleCounted({ ruleId })),
+      Story.given(followUp, armed("2026-12-01T11:00:00Z")),
+      Story.when(check()),
+      Story.then(followUp, new FollowUpDue({ attempt: 1, day: "2026-12-01" })),
+      Story.call(Members.now, { userId: author }),
+      Story.succeed(Members.now, { _tag: "Gone" }),
+      Story.then(rule, new FollowUpRuleEnded({ reason: "starterGone" })),
+      Story.then(followUp, new FollowUpCancelled({ reason: "ruleEnded" })),
+      Story.then(followedPost, new ScopeFreed({ ruleId })),
+      Story.then(count, new RuleUncounted({ ruleId })),
+    ),
+  );
+
+  it.effect("an ended rule's follow-up is given up when it falls due", () =>
+    story(
+      Story.clock("2026-12-01T11:00:00Z"),
+      Story.given(rule, ruleStarted(), new FollowUpRuleEnded({ reason: "stopped" })),
+      Story.given(followUp, armed("2026-12-01T11:00:00Z")),
+      Story.when(check()),
+      Story.then(followUp, new FollowUpDue({ attempt: 1, day: "2026-12-01" }), new FollowUpCancelled({ reason: "ruleEnded" })),
+    ),
+  );
+
+  it.effect("a platform that is down puts it off, and it goes on the next try", () =>
+    story(
+      Story.clock("2026-12-01T11:00:00Z"),
+      Story.given(rule, ruleStarted()),
+      Story.given(followUp, armed("2026-12-01T11:00:00Z")),
+      Story.when(check()),
+      Story.then(followUp, new FollowUpDue({ attempt: 1, day: "2026-12-01" })),
+      ...starterNow(),
+      Story.then(followUp, new FollowUpCallStarted({ attempt: 1, idempotencyKey: "target-1/comment/1" })),
+      Story.call(Responder.send, {}),
+      Story.fail(Responder.send, new PlatformUnavailable({ code: null })),
+      Story.then(day, new FollowUpCounted({ followUpId })),
+      Story.then(
+        followUp,
+        new FollowUpCallEnded({
+          attempt: 1,
+          outcome: { _tag: "Refused", refusal: "PlatformUnavailable", code: null, retryAfterMillis: null },
+          after: { _tag: "PutOff", dueAt: at("2026-12-01T11:10:00Z") },
+        }),
+      ),
+      Story.advance("10 minutes"),
+      Story.then(followUp, new FollowUpDue({ attempt: 2, day: "2026-12-01" })),
+      ...starterNow(),
+      Story.then(followUp, new FollowUpCallStarted({ attempt: 2, idempotencyKey: "target-1/comment/2" })),
+      Story.call(Responder.send, { idempotencyKey: "target-1/comment/2" }),
+      Story.succeed(Responder.send, live),
+      Story.then(day, new FollowUpCounted({ followUpId })),
+      Story.then(
+        followUp,
+        new FollowUpCallEnded({ attempt: 2, outcome: live, after: { _tag: "Sent", platformPostId: "reply-1", permalink: null } }),
+      ),
+    ),
+  );
+});
+
+describe("a run that stops at any point never sends twice", () => {
+  const dueNow = [
+    Story.clock("2026-12-01T11:00:00Z"),
+    Story.given(rule, ruleStarted()),
+    Story.given(followUp, armed("2026-12-01T11:00:00Z"), new FollowUpDue({ attempt: 1, day: "2026-12-01" })),
+  ] as const;
+
+  it.effect("stopped after the call was recorded, the run resumes it, never sends it again", () =>
+    story(
+      ...dueNow,
+      Story.given(followUp, new FollowUpCallStarted({ attempt: 1, idempotencyKey: "target-1/comment/1" })),
+      runAgain,
+            Story.call(Responder.resume, { idempotencyKey: "target-1/comment/1" }),
+      Story.succeed(Responder.resume, live),
+      Story.then(
+        followUp,
+        new FollowUpCallEnded({ attempt: 1, outcome: live, after: { _tag: "Sent", platformPostId: "reply-1", permalink: null } }),
+      ),
+    ),
+  );
+
+  it.effect("an answer that cannot be known leaves it unconfirmed, and nothing sends it again", () =>
+    story(
+      ...dueNow,
+      Story.given(followUp, new FollowUpCallStarted({ attempt: 1, idempotencyKey: "target-1/comment/1" })),
+      runAgain,
+            Story.call(Responder.resume, {}),
+      Story.succeed(Responder.resume, { _tag: "Unknown", reason: "interrupted" }),
+      Story.then(
+        followUp,
+        new FollowUpCallEnded({
+          attempt: 1,
+          outcome: { _tag: "Unknown", reason: "interrupted" },
+          after: { _tag: "Unconfirmed", reason: "interrupted" },
+        }),
+      ),
+      runAgain,
+      Story.then(followUp),
+      Story.when(check(1)),
+      Story.then(followUp),
+    ),
+  );
+
+  it.effect("stopped after the call ended, the run makes no call and records nothing", () =>
+    story(
+      ...dueNow,
+      Story.given(
+        followUp,
+        new FollowUpCallStarted({ attempt: 1, idempotencyKey: "target-1/comment/1" }),
+        new FollowUpCallEnded({ attempt: 1, outcome: live, after: { _tag: "Sent", platformPostId: "reply-1", permalink: null } }),
+      ),
+      runAgain,
+      Story.then(followUp),
+    ),
+  );
+
+  it.effect("stopped before the call was recorded, the run makes it: nothing went out", () =>
+    story(
+      ...dueNow,
+      runAgain,
+      ...starterNow(),
+      Story.then(followUp, new FollowUpCallStarted({ attempt: 1, idempotencyKey: "target-1/comment/1" })),
+      Story.call(Responder.send, {}),
+      Story.succeed(Responder.send, live),
+      Story.then(day, new FollowUpCounted({ followUpId })),
+      Story.then(
+        followUp,
+        new FollowUpCallEnded({ attempt: 1, outcome: live, after: { _tag: "Sent", platformPostId: "reply-1", permalink: null } }),
+      ),
+    ),
+  );
+});

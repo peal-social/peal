@@ -5,7 +5,7 @@ import { memberWith } from "peal-domain-shared/Permission";
 import { Session } from "peal-domain-shared/Session.middleware";
 import { readPosts } from "../Permissions.ts";
 import { Post } from "./Post.aggregate.ts";
-import { fold, PostState } from "./PostState.ts";
+import { fold, liveFold, PostState } from "./PostState.ts";
 import { PostNotFound } from "./PostNotFound.rejection.ts";
 
 /**
@@ -40,6 +40,15 @@ export class Details extends Domain.View(
       TargetSettled: (s, e, { at }) => fold.TargetSettled(s, e, at),
       PostFinished: (s, e, { at }) => fold.PostFinished(s, e, at),
       TargetRetried: (s, e, { at }) => fold.TargetRetried(s, e, at),
+      ChangeRequested: (s, e) => liveFold.ChangeRequested(s, e),
+      ChangeCallStarted: (s, e, { at }) => liveFold.ChangeCallStarted(s, e, at),
+      ChangeCallEnded: (s, e) => liveFold.ChangeCallEnded(s, e),
+      TargetRemoved: (s, e, { at }) => liveFold.TargetRemoved(s, e, at),
+      TargetEdited: (s, e, { at }) => liveFold.TargetEdited(s, e, at),
+      ChangeFailed: (s, e) => liveFold.ChangeFailed(s, e),
+      HoldTaken: (s, e) => liveFold.HoldTaken(s, e),
+      HoldReleased: (s, e) => liveFold.HoldReleased(s, e),
+      TargetDropped: (s, e, { at }) => liveFold.TargetDropped(s, e, at),
     },
   },
   {

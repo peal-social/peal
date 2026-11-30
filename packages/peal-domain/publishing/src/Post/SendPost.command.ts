@@ -7,8 +7,14 @@ import { PostId } from "peal-domain-shared/Post.id";
 import { Session } from "peal-domain-shared/Session.middleware";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { MonthlyAllowance } from "../Allowance/MonthlyAllowance.middleware.ts";
+import { ContentRejected } from "../Rules/ContentRejected.rejection.ts";
+import { LookUp } from "../Rules/LookUp.middleware.ts";
+import { UnknownAccounts } from "../Rules/UnknownAccounts.rejection.ts";
+import { UnknownMedia } from "../Rules/UnknownMedia.rejection.ts";
 import { FingerprintKept } from "../Duplicates/FingerprintKept.event.ts";
 import { QueueId } from "../Queue/Slot.id.ts";
+import { QueueHasNoRoom } from "../Queue/QueueHasNoRoom.rejection.ts";
+import { QueueNotFound } from "../Queue/QueueNotFound.rejection.ts";
 import { SlotHeld } from "../Queue/SlotHeld.event.ts";
 import { When } from "../Schedule/Schedule.ts";
 import { Content } from "./Content.ts";
@@ -44,7 +50,7 @@ export class DuplicatePost extends Domain.Rejection(
 export class SendPost extends Domain.Command(
   "SendPost",
   {
-    middleware: [Session, Audited, MonthlyAllowance],
+    middleware: [Session, Audited, MonthlyAllowance, LookUp],
     input: {
       postId: PostId,
       workspaceId: WorkspaceId,
@@ -63,8 +69,13 @@ export class SendPost extends Domain.Command(
       ScheduleInPast,
       SlotTaken,
       SlotNeedsTime,
+      QueueNotFound,
+      QueueHasNoRoom,
       PlanLimitReached,
       EmptyPart,
+      UnknownAccounts,
+      UnknownMedia,
+      ContentRejected,
       DuplicatePost,
     ],
     reply: Standing,

@@ -16,7 +16,7 @@ import { FingerprintDropped } from "../src/Duplicates/DropFingerprint.command.ts
 import { FingerprintKept } from "../src/Duplicates/FingerprintKept.event.ts";
 import { Fingerprints } from "../src/Duplicates/Fingerprints.aggregate.ts";
 import { Details } from "../src/Post/Details.view.ts";
-import { ApprovalRequested, SchedulePost } from "../src/Post/SchedulePost.command.ts";
+import { ApprovalRequested, PlanLimitReached, SchedulePost } from "../src/Post/SchedulePost.command.ts";
 import {
   answeredUnknown,
   as,
@@ -41,6 +41,8 @@ import {
   story,
   ws,
   standing,
+  known,
+  refused,
 } from "./fixtures.ts";
 
 const settings = Settings.ref(ws);
@@ -80,6 +82,7 @@ const waiting = [
   Story.given(post, created()),
   as(scheduler),
   granted(),
+  known(),
   Story.when(schedule),
   Story.then(post, requested()),
   Story.then(fingerprints, kept(ten)),
@@ -115,6 +118,7 @@ describe("who waits", () => {
       Story.given(post, created()),
       as(contributor),
       granted(),
+      known(),
       Story.when(schedule),
       Story.then(post, requested()),
       Story.then(fingerprints, kept(ten)),
@@ -128,6 +132,7 @@ describe("who waits", () => {
       Story.given(post, created()),
       as(scheduler),
       granted(),
+      known(),
       Story.when(schedule),
       Story.then(post, scheduled(ten)),
       Story.then(fingerprints, kept(ten)),
@@ -141,6 +146,7 @@ describe("who waits", () => {
       Story.given(post, created()),
       as(scheduler, "user-of-ws-1", { _tag: "ApiKey", keyId: "key-synthetic-1" }),
       granted(),
+      known(),
       Story.when(schedule),
       Story.then(post, requested("application")),
       Story.then(fingerprints, kept(ten)),
@@ -153,6 +159,7 @@ describe("who waits", () => {
       Story.given(post, created()),
       as(scheduler, "user-of-ws-1", { _tag: "Session", secondFactor: false, impersonatedBy: UserId.make("staff-1") }),
       granted(),
+      known(),
       Story.when(schedule),
       Story.rejected(new MissingPermission({ permission: "post:schedule" })),
     ),
@@ -230,6 +237,7 @@ describe("a post that waits", () => {
       where("always"),
       Story.given(post, created(), requested("application")),
       as(reviewer, "reviewer-1", { _tag: "OAuth", clientId: "client-synthetic" }),
+      granted(),
       Story.when(approve),
       Story.rejected(new MissingPermission({ permission: "post:approve" })),
     ),
@@ -259,6 +267,7 @@ describe("a post that waits", () => {
       // Given a new time, the approval it holds covers it: it waits for nothing.
       as(scheduler),
       granted(),
+      known(),
       Story.when(
         new SchedulePost({
           postId,
@@ -269,6 +278,41 @@ describe("a post that waits", () => {
       ),
       Story.then(post, scheduled("2026-11-30T12:00:00Z", 3)),
       Story.then(fingerprints, kept("2026-11-30T12:00:00Z")),
+    ),
+  );
+
+  it.effect("in a workspace now over its plan, an approval is refused whole, and the post keeps waiting", () =>
+    story(
+      ...waiting,
+      asReviewer,
+      refused("overPlan"),
+      Story.when(approve),
+      Story.rejected(new PlanLimitReached({ month: november, reason: "overPlan" })),
+      Story.then(post),
+    ),
+  );
+
+  it.effect("approved late in a workspace over its plan, it still goes back to draft: nothing goes out", () =>
+    story(
+      ...waiting,
+      Story.clock("2026-11-30T10:05:00Z"),
+      asReviewer,
+      refused("overPlan"),
+      Story.when(approve),
+      Story.then(
+        post,
+        new PostApproved({
+          requestId: request1,
+          subjectHash: subject,
+          by: reviewerId,
+          late: true,
+          revision: 2,
+          freed: { slot: null, month: november },
+        }),
+      ),
+      Story.call(Allowance.release, { claimId: "post-1@2026-11" }),
+      Story.succeed(Allowance.release, undefined),
+      Story.then(fingerprints, new FingerprintDropped({ postId })),
     ),
   );
 

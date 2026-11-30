@@ -1,0 +1,149 @@
+import * as Domain from "@alchemy.run/domain";
+import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
+import { ChannelId } from "peal-domain-shared/Channel.id";
+import { memberWith } from "peal-domain-shared/Permission";
+import { PostId } from "peal-domain-shared/Post.id";
+import { WorkspaceId } from "peal-domain-shared/Workspace.id";
+import { updatePosts } from "../Permissions.ts";
+import { nameKeyOf } from "../Saved/Name.id.ts";
+import { TimeZone } from "../Schedule/TimeZone.ts";
+import { firstInstant, WeeklyTime } from "../Schedule/Week.ts";
+import { QueueChanged } from "./ChangeQueue.command.ts";
+import { QueueCreated } from "./CreateQueue.command.ts";
+import { FreeSlot, SlotFreed } from "./FreeSlot.command.ts";
+import { QueueNotFound } from "./QueueNotFound.rejection.ts";
+import { QueueRemoved, RemoveQueue } from "./RemoveQueue.command.ts";
+import { instantOfSlot, QueueId, queueOfSlot } from "./Slot.id.ts";
+import { SlotHeld } from "./SlotHeld.event.ts";
+
+/** How far ahead a post added to a queue looks for a free time: a year and a day. */
+export const horizonDays = 366;
+
+/** A time of the queue a post holds. */
+export const Held = Schema.Struct({ at: Schema.DateTimeUtc, postId: PostId });
+export type Held = typeof Held.Type;
+
+export const Kept = Schema.TaggedStruct("Kept", {
+  workspaceId: WorkspaceId,
+  name: Schema.String,
+  week: Schema.Array(WeeklyTime),
+  timeZone: TimeZone,
+  accountIds: Schema.Array(ChannelId),
+  // The times posts hold from now on: one post a time.
+  held: Schema.Array(Held),
+});
+export type Kept = typeof Kept.Type;
+
+export const QueueState = Schema.Union([
+  Schema.TaggedStruct("Absent", {}),
+  Kept,
+  // Removed: no post is added to it again; those it placed keep their times.
+  Schema.TaggedStruct("Removed", { workspaceId: WorkspaceId }),
+]);
+export type QueueState = typeof QueueState.Type;
+
+/** The post that holds the queue's time `at`, if one does. */
+export const holderOf = (queue: Kept, at: DateTime.Utc): PostId | undefined =>
+  queue.held.find((held) => DateTime.Equivalence(held.at, at))?.postId;
+
+/**
+ * The time a post added to the queue at `now` takes: the first of its week
+ * strictly after now that no other post holds, within `horizonDays`.
+ * `noSlots` for a week without times, `full` when every time within the
+ * horizon is held.
+ */
+export const nextSlotOf = (
+  queue: Kept,
+  postId: PostId,
+  now: DateTime.Utc,
+): { readonly _tag: "Free"; readonly at: DateTime.Utc } | { readonly _tag: "None"; readonly reason: "noSlots" | "full" } => {
+  if (queue.week.length === 0) return { _tag: "None", reason: "noSlots" };
+  const at = firstInstant(queue.week, queue.timeZone, now, DateTime.add(now, { days: horizonDays }), (candidate) => {
+    const holder = holderOf(queue, candidate);
+    return holder === undefined || holder === postId;
+  });
+  return at === undefined ? { _tag: "None", reason: "full" } : { _tag: "Free", at };
+};
+
+// Folding the queue's events. The aggregate and its view share these.
+export const queueFold = {
+  QueueCreated: (_: QueueState, e: QueueCreated): QueueState => ({
+    _tag: "Kept",
+    workspaceId: e.workspaceId,
+    name: e.name,
+    week: e.week,
+    timeZone: e.timeZone,
+    accountIds: e.accountIds,
+    held: [],
+  }),
+  QueueChanged: (s: QueueState, e: QueueChanged): QueueState =>
+    s._tag === "Kept" ? { ...s, name: e.name, week: e.week, timeZone: e.timeZone, accountIds: e.accountIds } : s,
+  QueueRemoved: (s: QueueState, _: QueueRemoved): QueueState =>
+    s._tag === "Kept" ? { _tag: "Removed", workspaceId: s.workspaceId } : s,
+  // Times already past are let go as new ones are taken: no post takes them again.
+  SlotHeld: (s: QueueState, e: SlotHeld, at: DateTime.Utc): QueueState =>
+    s._tag === "Kept"
+      ? {
+          ...s,
+          held: [
+            ...s.held.filter((held) => !DateTime.isLessThan(held.at, at) && !DateTime.Equivalence(held.at, e.at)),
+            { at: e.at, postId: e.postId },
+          ],
+        }
+      : s,
+  SlotFreed: (s: QueueState, e: SlotFreed): QueueState =>
+    s._tag === "Kept"
+      ? { ...s, held: s.held.filter((held) => !(held.postId === e.postId && DateTime.Equivalence(held.at, e.at))) }
+      : s,
+};
+
+/** The queue's name, as a decision's reply says it. */
+export const nameOfQueue = (queue: QueueState | ReadonlyArray<QueueState>): string => {
+  const s = "_tag" in queue ? queue : queue[0];
+  return s?._tag === "Kept" ? s.name : "";
+};
+
+/** The queue, if the workspace has it. */
+export const keptIn = (s: QueueState, workspaceId: WorkspaceId): Kept | undefined =>
+  s._tag === "Kept" && s.workspaceId === workspaceId ? s : undefined;
+
+/**
+ * A workspace's queue: a weekly timetable in a zone, for some accounts, and
+ * the times its posts hold. Every decision that places a post in it reads
+ * it, so two posts asking for one time cannot both get it, and a post added
+ * to it takes its next free time.
+ */
+export class Queue extends Domain.Aggregate(
+  "Queue",
+  {
+    id: QueueId,
+    state: QueueState,
+    initial: { _tag: "Absent" },
+    events: [QueueCreated, QueueChanged, SlotHeld],
+    commands: [RemoveQueue, FreeSlot],
+    keyOf: (command) => ("queueId" in command ? command.queueId : queueOfSlot(command.slotId)),
+    decide: {
+      RemoveQueue: Effect.fn(function* (s, cmd) {
+        if (s._tag !== "Kept") return yield* new QueueNotFound({ queueId: cmd.queueId });
+        yield* memberWith(updatePosts, s.workspaceId);
+        return [new QueueRemoved({ freedName: nameKeyOf(s.workspaceId, "queue", s.name) })];
+      }),
+      FreeSlot: (s, cmd) => {
+        if (s._tag !== "Kept") return [];
+        const at = instantOfSlot(cmd.slotId);
+        return holderOf(s, at) === cmd.postId ? [new SlotFreed({ postId: cmd.postId, at })] : [];
+      },
+    },
+    evolve: {
+      QueueCreated: (s, e) => queueFold.QueueCreated(s, e),
+      QueueChanged: (s, e) => queueFold.QueueChanged(s, e),
+      QueueRemoved: (s, e) => queueFold.QueueRemoved(s, e),
+      SlotHeld: (s, e, { at }) => queueFold.SlotHeld(s, e, at),
+      SlotFreed: (s, e) => queueFold.SlotFreed(s, e),
+    },
+  },
+  { description: "A workspace's queue: the times of the week its posts go out at, in a zone, and the times posts hold." },
+) {}
+

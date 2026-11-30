@@ -1,5 +1,5 @@
 import * as Schema from "effect/Schema";
-import { Cents, type Meter, type SpendGroup, Units, metersOf } from "./Meter.ts";
+import { type BilledMeter, Cents, type Meter, type SpendGroup, Units, isBilled, metersOf } from "./Meter.ts";
 
 // The model takes its prices and limits as data. Peal Cloud's figures are
 // the rate card in `peal-contract/rate-card` and `billing-plans`; the server
@@ -94,4 +94,10 @@ export const defaultSpendCap = (card: RateCard, group: SpendGroup): number => {
 
 /** Whether every meter of a group has its price confirmed, so a spend cap may be set. */
 export const capOffered = (card: RateCard, group: SpendGroup): boolean =>
-  metersOf[group].every((meter: Meter) => card.meters[meter].confirmed);
+  metersOf[group].every((meter: BilledMeter) => card.meters[meter].confirmed);
+
+/** A meter counted and never priced: nothing included, nothing billed. */
+const countedOnly: MeterTerms = { included: 0, includedWithout: 0, price: { cents: 0, per: 1 }, spendCap: null, confirmed: false };
+
+/** A meter's terms on the card; `posts`, which is never priced, has the terms of a meter counted only. */
+export const termsOf = (card: RateCard, meter: Meter): MeterTerms => (isBilled(meter) ? card.meters[meter] : countedOnly);

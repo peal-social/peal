@@ -4,6 +4,7 @@ import { Audited } from "peal-domain-shared/Audit.middleware";
 import { MissingPermission } from "peal-domain-shared/MissingPermission.rejection";
 import { PostId } from "peal-domain-shared/Post.id";
 import { Session } from "peal-domain-shared/Session.middleware";
+import { ContentRejected } from "../Rules/ContentRejected.rejection.ts";
 import { Content } from "./Content.ts";
 import { Destinations, DuplicateAccount } from "./CreatePost.command.ts";
 import { InvalidTransition } from "./InvalidTransition.rejection.ts";
@@ -28,7 +29,7 @@ export class EditPost extends Domain.Command(
     middleware: [Session, Audited],
     input: { postId: PostId, content: Content, targets: Destinations },
     events: [PostEdited],
-    rejects: [MissingPermission, PostNotFound, InvalidTransition, DuplicateAccount],
+    rejects: [MissingPermission, PostNotFound, InvalidTransition, DuplicateAccount, ContentRejected],
     reply: Standing,
   },
   {

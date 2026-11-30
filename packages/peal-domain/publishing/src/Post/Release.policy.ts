@@ -8,9 +8,11 @@ import { DropFingerprint } from "../Duplicates/DropFingerprint.command.ts";
 import { Fingerprints } from "../Duplicates/Fingerprints.aggregate.ts";
 import { KeepFingerprint } from "../Duplicates/KeepFingerprint.command.ts";
 import { FreeSlot } from "../Queue/FreeSlot.command.ts";
-import { Slot } from "../Queue/Slot.aggregate.ts";
+import { Queue } from "../Queue/Queue.aggregate.ts";
 import { PostCancelled } from "./CancelPost.command.ts";
+import { TargetDropped } from "./DropTarget.command.ts";
 import { Post } from "./Post.aggregate.ts";
+import { isDropped } from "./Target.ts";
 import { ApprovalRequested, PostScheduled } from "./SchedulePost.command.ts";
 import { PostUnscheduled } from "./UnschedulePost.command.ts";
 
@@ -26,7 +28,7 @@ export class Release extends Domain.Policy(
   "Release",
   {
     from: Post,
-    on: [PostScheduled, ApprovalRequested, PostApproved, PostRejected, PostUnscheduled, PostCancelled],
+    on: [PostScheduled, ApprovalRequested, PostApproved, PostRejected, PostUnscheduled, PostCancelled, TargetDropped],
   },
   { description: "Gives back the slot and the month a post let go of, and keeps its fingerprints in step." },
 ) {}
@@ -34,14 +36,22 @@ export class Release extends Domain.Policy(
 export const ReleaseLive = Release.toLayer(
   Effect.gen(function* () {
     const posts = yield* Post;
-    const slots = yield* Slot;
+    const queues = yield* Queue;
     const fingerprints = yield* Fingerprints;
     const allowance = yield* Allowance;
     return Effect.fn(function* ({ source, event }) {
       const post = yield* posts.get(source);
       if (post._tag !== "Created") return;
+      if (event._tag === "TargetDropped") {
+        // An account taken off the post holds no fingerprint of it.
+        const dropped = post.targets.find((target) => target.targetId === event.targetId);
+        if (dropped !== undefined) {
+          yield* fingerprints.send(new DropFingerprint({ accountId: dropped.accountId, postId: source.id }));
+        }
+        return;
+      }
       const { freed } = event;
-      if (freed.slot !== null) yield* slots.send(new FreeSlot({ slotId: freed.slot, postId: source.id }));
+      if (freed.slot !== null) yield* queues.send(new FreeSlot({ slotId: freed.slot, postId: source.id }));
       if (freed.month !== null) {
         yield* allowance.release({
           claimId: claimIdOf(source.id, freed.month),
@@ -54,6 +64,7 @@ export const ReleaseLive = Release.toLayer(
       if (event._tag === "PostCancelled" && status._tag !== "Cancelled") return;
       const digest = digestOf(post.content);
       for (const target of post.targets) {
+        if (isDropped(target)) continue;
         if (status._tag !== "Draft" && status._tag !== "Cancelled") {
           yield* fingerprints.send(
             new KeepFingerprint({ accountId: target.accountId, postId: source.id, digest, at: status.schedule.at }),

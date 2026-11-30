@@ -1,9 +1,9 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Effect from "effect/Effect";
 import { Settings } from "../Approval/Settings.aggregate.ts";
-import { Slot } from "../Queue/Slot.aggregate.ts";
+import { Queue } from "../Queue/Queue.aggregate.ts";
 import { InvalidTransition } from "./InvalidTransition.rejection.ts";
-import { place, slotsAsked, standingOf } from "./Placement.ts";
+import { place, queueAsked, standingOf } from "./Placement.ts";
 import { Post } from "./Post.aggregate.ts";
 import { PostNotFound } from "./PostNotFound.rejection.ts";
 import { SchedulePost } from "./SchedulePost.command.ts";
@@ -17,15 +17,15 @@ import { SchedulePost } from "./SchedulePost.command.ts";
  * get it, and a post never waits for an approval without its time.
  */
 export class Scheduling extends Domain.Decision(SchedulePost, {
-  reads: { post: Post, settings: Settings, slot: Slot },
-  keyOf: (cmd) => ({ post: cmd.postId, settings: cmd.workspaceId, slot: slotsAsked(cmd.queueId, cmd.when) }),
-  decide: Effect.fn(function* ({ post, settings, slot }, cmd, { now }) {
+  reads: { post: Post, settings: Settings, queue: Queue },
+  keyOf: (cmd) => ({ post: cmd.postId, settings: cmd.workspaceId, queue: queueAsked(cmd.queueId) }),
+  decide: Effect.fn(function* ({ post, settings, queue }, cmd, { now }) {
     const s = post.state;
     if (s._tag !== "Created" || s.workspaceId !== cmd.workspaceId) return yield* new PostNotFound({ postId: cmd.postId });
     if (s.status._tag !== "Draft" && s.status._tag !== "Scheduled" && s.status._tag !== "PendingApproval") {
       return yield* new InvalidTransition({ status: s.status._tag, action: "schedule" });
     }
-    const asked = slot[0];
+    const asked = queue[0];
     const placed = yield* place({
       postId: cmd.postId,
       workspaceId: cmd.workspaceId,
@@ -34,7 +34,7 @@ export class Scheduling extends Domain.Decision(SchedulePost, {
       when: cmd.when,
       queueId: cmd.queueId,
       approvals: settings.state.approvals,
-      slot: asked === undefined ? undefined : { id: asked.id, state: asked.state },
+      queue: asked?.state,
       revision: s.revision,
       requests: s.requests,
       approvedSubject: s.approvedSubject,

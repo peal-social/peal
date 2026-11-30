@@ -30,7 +30,7 @@ export const AdmissionLive = Admission.toLayer(
       const reservation = reservationOf(accountId);
       yield* allowance.reserve({ reservation, workspaceId: event.workspaceId, platform: event.platform }).pipe(
         Effect.andThen(accounts.send(new AdmitAccount({ accountId }))),
-        Effect.flatMap((admitted) => (admitted.events.length === 0 ? allowance.release({ reservation }) : Effect.void)),
+        Effect.flatMap((admitted) => (admitted.events.length === 0 ? allowance.release({ reservation, workspaceId: event.workspaceId }) : Effect.void)),
         Effect.catchTag("LimitReached", () => accounts.send(new RefuseAccount({ accountId, reason: "planLimit" }))),
         Effect.catchTag("PaymentRequired", () => accounts.send(new RefuseAccount({ accountId, reason: "paymentRequired" }))),
       );

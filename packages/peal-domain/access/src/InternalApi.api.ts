@@ -3,18 +3,19 @@ import { Access } from "./Access.model.ts";
 
 /**
  * What the server itself reaches, in process only: the session reads a
- * workspace's standing and a presented key on every request, and the
- * server adds a member once an invitation is accepted. None of it has
- * middleware, so it must never be served over the network.
+ * workspace's standing and a presented key on every request; sign-in reads
+ * an invitation by its id; the server adds a member, and accepts an
+ * invitation for a person whose confirmed address it went to. None of it
+ * has the Session middleware, so it must never be served over the network.
  */
 export class InternalApi extends Domain.Api(
   "access-internal",
   {
     model: Access,
-    commands: ["AddMember"],
-    views: ["Standing", "Bearer"],
+    commands: ["AddMember", "AcceptInvitation", "RetireKey"],
+    views: ["Standing", "Bearer", "Invitations"],
     streams: [],
     queries: [],
   },
-  { description: "Access as the server's session and its invitation route reach it, in process." },
+  { description: "Access as the server's session, sign-in and invitation route reach it, in process." },
 ) {}

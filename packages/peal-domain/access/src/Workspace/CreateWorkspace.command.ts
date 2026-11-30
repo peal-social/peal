@@ -6,6 +6,7 @@ import { Session } from "peal-domain-shared/Session.middleware";
 import { UserId } from "peal-domain-shared/User.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { Membership } from "./Membership.ts";
+import { Slug, WorkspaceName } from "./Slug.id.ts";
 
 /** A workspace with this id exists already. */
 export class WorkspaceExists extends Domain.Rejection(
@@ -14,26 +15,41 @@ export class WorkspaceExists extends Domain.Rejection(
   { httpApiStatus: 409, description: "A workspace with this id exists already." },
 ) {}
 
-/** A workspace was created; whoever created it owns it. */
-export class WorkspaceCreated extends Domain.Event("WorkspaceCreated", { owner: UserId }) {}
+/** Another workspace holds this slug. */
+export class SlugTaken extends Domain.Rejection(
+  "SlugTaken",
+  {},
+  { httpApiStatus: 409, description: "Another workspace has this slug. Choose another." },
+) {}
+
+/** A workspace was created, under a name and a slug; whoever created it owns it. */
+export class WorkspaceCreated extends Domain.Event("WorkspaceCreated", {
+  owner: UserId,
+  name: WorkspaceName,
+  slug: Slug,
+}) {}
+
+/** The slug now belongs to a workspace. */
+export class SlugClaimed extends Domain.Event("SlugClaimed", { workspaceId: WorkspaceId }) {}
 
 /**
- * Create a workspace under the id the caller drew. Whoever creates it is
- * its first owner. Only a person in their own session creates one: never an
- * API key, an application or staff acting as someone.
+ * Create a workspace under the id the caller drew, with its name and its
+ * slug. Whoever creates it is its first owner. Only a person in their own
+ * session creates one: never an API key, an application or staff acting as
+ * someone. `Founding` decides it across the workspace and its slug.
  */
 export class CreateWorkspace extends Domain.Command(
   "CreateWorkspace",
   {
     middleware: [Session, Audited],
-    input: { workspaceId: WorkspaceId },
-    events: [WorkspaceCreated],
-    rejects: [WorkspaceExists, NotSignedIn, PersonRequired],
+    input: { workspaceId: WorkspaceId, name: WorkspaceName, slug: Slug },
+    events: [WorkspaceCreated, SlugClaimed],
+    rejects: [WorkspaceExists, SlugTaken, NotSignedIn, PersonRequired],
     // Its members: the creator, as owner.
     reply: { members: Membership },
   },
   {
     description:
-      "Creates a workspace under the id given, with the person who creates it as its only member and owner. Only a person signed in in their own session may.",
+      "Creates a workspace under the id given, with its name and a slug no other workspace has, and the person who creates it as its only member and owner. Only a person signed in in their own session may.",
   },
 ) {}

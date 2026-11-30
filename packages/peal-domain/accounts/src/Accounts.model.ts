@@ -1,6 +1,7 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Layer from "effect/Layer";
 import { Access } from "./Account/Access.view.ts";
+import { AccountLedger, AccountLedgerLive } from "./Account/AccountLedger.projection.ts";
 import { Account } from "./Account/Account.aggregate.ts";
 import { Admission, AdmissionLive } from "./Account/Admission.policy.ts";
 import { Claim } from "./Account/Claim.aggregate.ts";
@@ -50,6 +51,7 @@ export class Accounts extends Domain.Model(
       ChoiceLifetime,
       LinkLifetime,
     ],
+    projections: [AccountLedger],
     rewrites: [DropAccount, DropAttempt, DropChoice, DropLink],
   },
   { description: "The accounts each workspace connects, their sign-ins, and the facts of their tokens." },
@@ -57,7 +59,7 @@ export class Accounts extends Domain.Model(
 
 /**
  * Who may read each guarded view, and the policies. They require the
- * `Allowance` and `Tokens` external systems.
+ * `Allowance` and `Tokens` external systems, and the `AccountIndex`.
  */
 export const AccountsHandlers = Layer.mergeAll(
   DetailsLive,
@@ -72,4 +74,5 @@ export const AccountsHandlers = Layer.mergeAll(
   AttemptLifetimeLive,
   ChoiceLifetimeLive,
   LinkLifetimeLive,
+  AccountLedgerLive,
 );

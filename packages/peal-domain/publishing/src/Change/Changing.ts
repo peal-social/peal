@@ -1,0 +1,152 @@
+import * as Duration from "effect/Duration";
+import * as Effect from "effect/Effect";
+import type { UserId } from "peal-domain-shared/User.id";
+import type { Target } from "../Post/Target.ts";
+import type { Written } from "../Post/PostState.ts";
+import {
+  type ChangeAfter,
+  type ChangeOutcome,
+  type ChangeRefusal,
+  changeIdOf,
+  decideChange,
+  isPending,
+  type PartToChange,
+  unansweredAfterSending,
+} from "./Change.ts";
+import { ChangeCallEnded, ChangeFailed, TargetEdited, TargetRemoved } from "./EndChangeCall.command.ts";
+import { ChangeCallStarted } from "./StartChangeCall.command.ts";
+import { HoldTaken, RemovalUnderWay } from "./TakeHold.command.ts";
+import { HoldReleased } from "./ReleaseHold.command.ts";
+import { ChangeRequested } from "./UnpublishTarget.command.ts";
+
+// The rules of changing a post once it is live, which the `Post` aggregate
+// and the `Editing` decision apply.
+
+/**
+ * Why the target cannot be changed now, if it cannot: not live there,
+ * deleted already, another change under way, or a boost shows the post.
+ */
+export const refusalOf = (post: Written, target: Target): ChangeRefusal | undefined => {
+  if (target.status._tag !== "Published") return "notPublished";
+  if (target.removedAt !== undefined) return "alreadyRemoved";
+  if (isPending(target.change)) return "changeInProgress";
+  if ((post.holds ?? []).length > 0) return "boostRunning";
+  return undefined;
+};
+
+/**
+ * The parts to delete, the last first: those a failed removal left, or
+ * every live part. None when one of them has no platform id (a post a
+ * member confirmed by hand).
+ */
+export const partsToRemove = (target: Target): ReadonlyArray<PartToChange> | undefined => {
+  const change = target.change;
+  if (change !== undefined && change.kind === "unpublish" && change.status === "failed") return change.partsLeft;
+  const live = target.liveParts.toSorted((a, b) => b.index - a.index);
+  if (live.length === 0 || live.some((part) => part.platformPostId === null)) return undefined;
+  return live.map((part) => ({ index: part.index, platformPostId: part.platformPostId ?? "" }));
+};
+
+/** The live part an edit replaces the text of, if Peal has its id. */
+export const partToEdit = (target: Target, part: number): PartToChange | undefined => {
+  const live = target.liveParts.find((each) => each.index === part);
+  return live === undefined || live.platformPostId === null ? undefined : { index: part, platformPostId: live.platformPostId };
+};
+
+/** The change asked of a target, under the next id of its changes. */
+export const requested = (
+  target: Target,
+  ask: { readonly kind: "unpublish" | "edit"; readonly part: number | null; readonly text: string | null },
+  parts: ReadonlyArray<PartToChange>,
+  requestedBy: UserId | null,
+) =>
+  new ChangeRequested({
+    targetId: target.targetId,
+    changeId: changeIdOf(target.targetId, (target.changes ?? 0) + 1),
+    kind: ask.kind,
+    part: ask.part,
+    text: ask.text,
+    parts,
+    requestedBy,
+  });
+
+/** What `StartChangeCall` records: the call, unless the change is no longer pending, or one of its calls is in flight. */
+export const startCall = (
+  target: Target | undefined,
+  cmd: { readonly changeId: string; readonly part: number; readonly attempt: number },
+): ReadonlyArray<ChangeCallStarted> => {
+  const change = target?.change;
+  if (target === undefined || change === undefined || change.changeId !== cmd.changeId || change.status !== "pending") return [];
+  if (!change.partsLeft.some((part) => part.index === cmd.part)) return [];
+  if (change.calls.some((call) => call.outcome === null || (call.part === cmd.part && call.attempt === cmd.attempt))) return [];
+  return [new ChangeCallStarted({ targetId: target.targetId, changeId: change.changeId, part: cmd.part, attempt: cmd.attempt })];
+};
+
+/**
+ * What `EndChangeCall` records: the call's end and what follows, then, when
+ * the change is through, the target removed or edited, or the change
+ * failed with its code.
+ */
+export const endCall = (
+  target: Target | undefined,
+  cmd: { readonly changeId: string; readonly part: number; readonly attempt: number; readonly outcome: ChangeOutcome },
+) => {
+  const change = target?.change;
+  if (target === undefined || change === undefined || change.changeId !== cmd.changeId || change.status !== "pending") return [];
+  const call = change.calls.find((each) => each.part === cmd.part && each.attempt === cmd.attempt);
+  if (call === undefined || call.outcome !== null) return [];
+  const earlier = change.calls.filter((each) => each.part === cmd.part && each.attempt !== cmd.attempt);
+  const refused = (refusal: string) =>
+    earlier.filter((each) => each.outcome?._tag === "Refused" && each.outcome.refusal === refusal);
+  const decided = decideChange(cmd.outcome, {
+    reached: refused("PlatformUnavailable").filter(
+      (each) => each.outcome?._tag === "Refused" && each.outcome.code === unansweredAfterSending,
+    ).length,
+    unavailable: refused("PlatformUnavailable").length,
+    rateLimited: refused("RateLimited").length,
+  });
+  const ended = (after: ChangeAfter) =>
+    new ChangeCallEnded({
+      targetId: target.targetId,
+      changeId: change.changeId,
+      part: cmd.part,
+      attempt: cmd.attempt,
+      outcome: cmd.outcome,
+      after,
+    });
+  switch (decided._tag) {
+    case "Removed": {
+      const left = change.partsLeft.filter((part) => part.index !== cmd.part);
+      if (left.length > 0) return [ended({ _tag: "Next" })];
+      return [
+        ended({ _tag: "Stop" }),
+        new TargetRemoved({
+          targetId: target.targetId,
+          changeId: change.changeId,
+          alreadyGone: change.alreadyGone || decided.alreadyGone,
+        }),
+      ];
+    }
+    case "Edited":
+      return [
+        ended({ _tag: "Stop" }),
+        new TargetEdited({ targetId: target.targetId, changeId: change.changeId, part: cmd.part, text: change.text ?? "" }),
+      ];
+    case "Retry":
+      return [ended({ _tag: "Retry", delayMillis: Duration.toMillis(decided.delay) })];
+    case "Failed":
+      return [ended({ _tag: "Stop" }), new ChangeFailed({ targetId: target.targetId, changeId: change.changeId, code: decided.code })];
+  }
+};
+
+/** Taking a hold: none while the post is being deleted from a platform; one it has already does nothing. */
+export const takeHold = Effect.fn(function* (post: Written, holdId: string) {
+  if (post.targets.some((target) => target.change?.kind === "unpublish" && target.change.status === "pending")) {
+    return yield* new RemovalUnderWay();
+  }
+  return (post.holds ?? []).includes(holdId) ? [] : [new HoldTaken({ holdId })];
+});
+
+/** Letting a hold go: one the post does not have does nothing. */
+export const releaseHold = (post: Written, holdId: string) =>
+  (post.holds ?? []).includes(holdId) ? [new HoldReleased({ holdId })] : [];

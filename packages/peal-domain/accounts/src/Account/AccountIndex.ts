@@ -1,0 +1,61 @@
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Schema from "effect/Schema";
+import { ChannelId } from "peal-domain-shared/Channel.id";
+import { WorkspaceId } from "peal-domain-shared/Workspace.id";
+import { Platform } from "../Platform.ts";
+
+/** Where an account stands, as the index keeps it: waiting for its place, or connected. */
+export const Held = Schema.Literals(["pending", "connected"]);
+export type Held = typeof Held.Type;
+
+/** One account as the index keeps it: never its profile, never its token. */
+export const AccountRow = Schema.Struct({
+  accountId: ChannelId,
+  workspaceId: WorkspaceId,
+  platform: Platform,
+  held: Held,
+});
+export type AccountRow = typeof AccountRow.Type;
+
+/**
+ * The accounts of every workspace, outside the model: the `AccountLedger`
+ * projection writes it, and the server reads it to count the accounts a
+ * billing pool holds across its workspaces, which no one workspace's
+ * `Roster` can tell. Production backs it with Postgres; stories and tests
+ * with memory.
+ */
+export class AccountIndex extends Context.Service<
+  AccountIndex,
+  {
+    /** Keeps the row, replacing the account's earlier one. */
+    readonly put: (row: AccountRow) => Effect.Effect<void>;
+    /** Forgets an account that left. */
+    readonly remove: (accountId: ChannelId) => Effect.Effect<void>;
+    /** How many accounts the workspaces hold connected, leaving one out (the one asking for its place). */
+    readonly connected: (
+      workspaces: ReadonlyArray<WorkspaceId>,
+      except: ChannelId | null,
+    ) => Effect.Effect<number>;
+  }
+>()("Peal/Accounts/AccountIndex") {}
+
+/** An index in memory, for stories and tests. */
+export const memoryAccountIndex = () => {
+  const rows = new Map<string, AccountRow>();
+  return Layer.succeed(AccountIndex, {
+    put: (row) => Effect.sync(() => void rows.set(row.accountId, row)),
+    remove: (accountId) => Effect.sync(() => void rows.delete(accountId)),
+    connected: (workspaces, except) =>
+      Effect.sync(
+        () =>
+          [...rows.values()].filter(
+            (row) => row.held === "connected" && row.accountId !== except && workspaces.includes(row.workspaceId),
+          ).length,
+      ),
+  });
+};
+
+/** A fresh index in memory each time it is built. */
+export const MemoryAccountIndex = Layer.suspend(memoryAccountIndex);

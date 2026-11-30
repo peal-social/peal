@@ -1,0 +1,76 @@
+import * as Domain from "@alchemy.run/domain";
+import { WorkspaceId } from "peal-domain-shared/Workspace.id";
+import * as Schema from "effect/Schema";
+import { NoticeAddressed, Reader } from "./AddressNotice.command.ts";
+import { Audience } from "./Audience.ts";
+import { IssueNotice, NoticeIssued } from "./IssueNotice.command.ts";
+import { Kind } from "./Kind.ts";
+import { NoticeId } from "./Notice.id.ts";
+import { NoticeResolved, ResolveNotice } from "./ResolveNotice.command.ts";
+
+/**
+ * Where one notice stands: never asked for; resolved before it was asked
+ * for, so never told; or issued, with its readers once they are known and
+ * when it was resolved.
+ */
+export const NoticeState = Schema.Union([
+  Schema.TaggedStruct("Absent", {}),
+  Schema.TaggedStruct("Settled", { resolvedAt: Schema.DateTimeUtc }),
+  Schema.TaggedStruct("Issued", {
+    workspaceId: WorkspaceId,
+    kind: Kind,
+    audience: Audience,
+    issuedAt: Schema.DateTimeUtc,
+    readers: Schema.NullOr(Schema.Array(Reader)),
+    resolvedAt: Schema.NullOr(Schema.DateTimeUtc),
+  }),
+]);
+export type NoticeState = typeof NoticeState.Type;
+export type Issued = Extract<NoticeState, { _tag: "Issued" }>;
+
+/** Whether the person is among the notice's readers. */
+export const isReader = (state: NoticeState, userId: string): boolean =>
+  state._tag === "Issued" && state.readers !== null && state.readers.some((reader) => reader.userId === userId);
+
+/**
+ * One thing a workspace's members are told, keyed by the id the model that
+ * tells it made from its fact. It is what makes a notice told once: its
+ * key outlives every command receipt, so a fact told again a year later,
+ * or by a policy run twice, tells nobody again.
+ */
+export class Notice extends Domain.Aggregate("Notice", {
+  id: NoticeId,
+  state: NoticeState,
+  initial: { _tag: "Absent" },
+  commands: [IssueNotice, ResolveNotice],
+  events: [NoticeAddressed],
+  keyOf: (command) => command.noticeId,
+  decide: {
+    IssueNotice: (s, cmd, { now }) =>
+      s._tag === "Absent"
+        ? [new NoticeIssued({ workspaceId: cmd.workspaceId, kind: cmd.kind, audience: cmd.audience, issuedAt: now })]
+        : [],
+    ResolveNotice: (s, _, { now }) =>
+      s._tag === "Absent" || (s._tag === "Issued" && s.resolvedAt === null)
+        ? [new NoticeResolved({ resolvedAt: now })]
+        : [],
+  },
+  evolve: {
+    NoticeIssued: (_, e) => ({
+      _tag: "Issued" as const,
+      workspaceId: e.workspaceId,
+      kind: e.kind,
+      audience: e.audience,
+      issuedAt: e.issuedAt,
+      readers: null,
+      resolvedAt: null,
+    }),
+    NoticeAddressed: (s, e) => (s._tag === "Issued" ? { ...s, readers: e.readers } : s),
+    NoticeResolved: (s, e) =>
+      s._tag === "Issued"
+        ? { ...s, resolvedAt: e.resolvedAt }
+        : s._tag === "Absent"
+          ? { _tag: "Settled" as const, resolvedAt: e.resolvedAt }
+          : s,
+  },
+}) {}

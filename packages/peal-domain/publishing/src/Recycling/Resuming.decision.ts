@@ -1,0 +1,61 @@
+import * as Domain from "@alchemy.run/domain";
+import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
+import { RecyclingChanged } from "./ChangeRecycling.command.ts";
+import { isWithinEnding, later, nextDueAfter } from "./Interval.ts";
+import { PostNotRecyclable } from "./PostNotRecyclable.rejection.ts";
+import { RecyclingEndsTooSoon } from "./RecyclingEndsTooSoon.rejection.ts";
+import { RecyclingRule } from "./RecyclingRule.aggregate.ts";
+import { RecyclingRuleEnded } from "./RecyclingRuleEnded.rejection.ts";
+import { RecyclingRuleNotFound } from "./RecyclingRuleNotFound.rejection.ts";
+import { hasRoomFor, maxRulesPerWorkspace, RecyclingRules, RecyclingRuleCounted } from "./RecyclingRules.aggregate.ts";
+import { RecyclingResumed, ResumeRecycling } from "./ResumeRecycling.command.ts";
+import { replyOf } from "./RuleReply.ts";
+import { resumableReasons } from "./RuleState.ts";
+import { Repeated, SourceTaken } from "./Repeated.aggregate.ts";
+import { TooManyRecyclingRules } from "./TooManyRecyclingRules.rejection.ts";
+import { mayChange } from "./Who.ts";
+
+/**
+ * Resume a rule as one decision across the rule, its source's one rule and
+ * the workspace's count: an ended rule let both go, so it takes them again,
+ * unless another rule repeats its source now or the workspace is full. The
+ * next occurrence is due at the time a paused rule had planned, when that
+ * is still to come, else at the first due time after now and after its
+ * latest one.
+ */
+export class Resuming extends Domain.Decision(ResumeRecycling, {
+  reads: { rule: RecyclingRule, source: Repeated, rules: RecyclingRules },
+  keyOf: (cmd) => ({ rule: cmd.ruleId, source: cmd.postId, rules: cmd.workspaceId }),
+  decide: Effect.fn(function* ({ rule, source, rules }, cmd, { now }) {
+    const s = rule.state;
+    if (s._tag !== "Kept" || s.workspaceId !== cmd.workspaceId || s.sourcePostId !== cmd.postId) {
+      return yield* new RecyclingRuleNotFound({ ruleId: cmd.ruleId });
+    }
+    yield* mayChange(s.workspaceId, s.starter);
+    const status = s.status;
+    const variants = cmd.variants ?? s.variants;
+    // An active rule goes on as it is, with the variants given.
+    if (status._tag === "Active") {
+      return cmd.variants === null ? [] : [rule.record(new RecyclingChanged({ ending: s.ending, variants: cmd.variants }))];
+    }
+    if (status._tag === "Ended" && !resumableReasons.includes(status.reason)) {
+      return yield* new RecyclingRuleEnded({ ruleId: cmd.ruleId, reason: status.reason });
+    }
+    if (source.state._tag === "Repeated" && source.state.ruleId !== cmd.ruleId) {
+      return yield* new PostNotRecyclable({ postId: cmd.postId, reason: "repeating" });
+    }
+    if (!hasRoomFor(rules.state.ruleIds, cmd.ruleId)) return yield* new TooManyRecyclingRules({ maximum: maxRulesPerWorkspace });
+    const next =
+      status._tag === "Paused" && s.nextDueAt !== null && DateTime.isGreaterThan(s.nextDueAt, now)
+        ? s.nextDueAt
+        : nextDueAfter(s.interval, s.anchorAt, s.timeZone, later(s.lastDueAt, now));
+    if (!isWithinEnding(s.ending, s.timeZone, s.made + 1, next)) return yield* new RecyclingEndsTooSoon({ firstDueAt: next });
+    return [
+      rule.record(new RecyclingResumed({ nextDueAt: next, variants })),
+      ...(source.state._tag === "Free" ? [source.record(new SourceTaken({ ruleId: cmd.ruleId }))] : []),
+      ...(rules.state.ruleIds.includes(cmd.ruleId) ? [] : [rules.record(new RecyclingRuleCounted({ ruleId: cmd.ruleId }))]),
+    ];
+  }),
+  reply: ({ rule }) => replyOf(rule),
+}) {}

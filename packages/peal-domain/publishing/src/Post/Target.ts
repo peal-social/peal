@@ -1,6 +1,8 @@
 import * as Schema from "effect/Schema";
 import { ChannelId } from "peal-domain-shared/Channel.id";
 import { PostTargetId } from "peal-domain-shared/PostTarget.id";
+import { Change } from "../Change/Change.ts";
+import { TargetOptionsSchema } from "../Rules/TargetOptions.ts";
 
 /**
  * Why a post did not go out on an account. Stored in events: add a name,
@@ -168,6 +170,8 @@ export const Status = Schema.Union([
     permalink: Schema.NullOr(Schema.String),
     keptPrivate: Schema.Boolean,
     thumbnailNotSet: Schema.Boolean,
+    // A member gave up the parts after the first that did not go out.
+    partsLeftOut: Schema.optionalKey(Schema.Boolean),
   }),
   Schema.TaggedStruct("Failed", {
     failedAt: Schema.DateTimeUtc,
@@ -176,7 +180,8 @@ export const Status = Schema.Union([
   }),
   // It may be live: a member checks the platform, then confirms or retries.
   Schema.TaggedStruct("Unconfirmed", { attemptedAt: Schema.DateTimeUtc, reason: UnconfirmedReason }),
-  Schema.TaggedStruct("Cancelled", { cancelledAt: Schema.DateTimeUtc }),
+  // `dropped`: a member took the account off the post before it went out.
+  Schema.TaggedStruct("Cancelled", { cancelledAt: Schema.DateTimeUtc, dropped: Schema.optionalKey(Schema.Boolean) }),
 ]);
 export type Status = typeof Status.Type;
 
@@ -188,16 +193,32 @@ export type Status = typeof Status.Type;
 export const Target = Schema.Struct({
   targetId: PostTargetId,
   accountId: ChannelId,
+  // What only the account's platform knows: a video's title, a board.
+  options: Schema.optionalKey(TargetOptionsSchema),
   round: Schema.Int,
   liveParts: Schema.Array(LivePart),
   calls: Schema.Array(Call),
   dueAt: Schema.NullOr(Schema.DateTimeUtc),
   status: Status,
+  // Once live: the last change asked of it on its platform, how many were
+  // asked, and when it was deleted or last edited there.
+  change: Schema.optionalKey(Change),
+  changes: Schema.optionalKey(Schema.Int),
+  removedAt: Schema.optionalKey(Schema.DateTimeUtc),
+  editedAt: Schema.optionalKey(Schema.DateTimeUtc),
 });
 export type Target = typeof Target.Type;
 
-/** Which account a post goes to, and the id of its target there. */
-export const Destination = Schema.Struct({ targetId: PostTargetId, accountId: ChannelId });
+/**
+ * Which account a post goes to, the id of its target there, and the options
+ * it has there: what only the account's platform knows (a video's title, a
+ * board), checked by the platform's rules when the post gets its time.
+ */
+export const Destination = Schema.Struct({
+  targetId: PostTargetId,
+  accountId: ChannelId,
+  options: Schema.optionalKey(TargetOptionsSchema),
+});
 export type Destination = typeof Destination.Type;
 
 /** How a target's round ended, as recorded when it settles. */
@@ -208,6 +229,7 @@ export const Settlement = Schema.Union([
     keptPrivate: Schema.Boolean,
     thumbnailNotSet: Schema.Boolean,
     publishedAt: Schema.DateTimeUtc,
+    partsLeftOut: Schema.optionalKey(Schema.Boolean),
   }),
   Schema.TaggedStruct("Failed", { reason: FailureReason, code: Schema.NullOr(Schema.String) }),
   Schema.TaggedStruct("Unconfirmed", { reason: UnconfirmedReason, attemptedAt: Schema.DateTimeUtc }),
@@ -218,6 +240,9 @@ export type Settlement = typeof Settlement.Type;
 /** How a post ended across its accounts. */
 export const Result = Schema.Literals(["published", "partiallyPublished", "unconfirmed", "failed", "cancelled"]);
 export type Result = typeof Result.Type;
+
+/** Whether a member took the account off the post before it went out. */
+export const isDropped = (target: Target): boolean => target.status._tag === "Cancelled" && target.status.dropped === true;
 
 /** Whether a target's round is over, one way or another. */
 export const isSettled = (target: Target): boolean =>
@@ -236,7 +261,10 @@ export const hasCallInFlight = (target: Target): boolean => target.calls.some((c
  * it whole, partially when some do or some parts are live somewhere,
  * cancelled when every target was, failed otherwise.
  */
-export const resultOf = (targets: ReadonlyArray<Target>): Result => {
+export const resultOf = (all: ReadonlyArray<Target>): Result => {
+  // An account taken off the post before it went out counts for nothing.
+  const kept = all.filter((target) => !isDropped(target));
+  const targets = kept.length === 0 ? all : kept;
   const statuses = targets.map((target) => target.status._tag);
   if (statuses.includes("Unconfirmed")) return "unconfirmed";
   const published = statuses.filter((status) => status === "Published").length;

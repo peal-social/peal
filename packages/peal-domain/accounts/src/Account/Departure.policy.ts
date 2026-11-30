@@ -49,7 +49,7 @@ export const DepartureLive = Departure.toLayer(
       } else {
         yield* tokens.discard({ accountId });
         // A refused account never got a place.
-        if (event._tag === "AccountDisconnected") yield* allowance.release({ reservation: reservationOf(accountId) });
+        if (event._tag === "AccountDisconnected") yield* allowance.release({ reservation: reservationOf(accountId), workspaceId: event.workspaceId });
       }
       yield* accounts.schedule(new ForgetAccount({ accountId }), {
         after: forgetAfter,

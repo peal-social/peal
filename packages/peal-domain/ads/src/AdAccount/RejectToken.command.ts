@@ -1,0 +1,21 @@
+import * as Domain from "@alchemy.run/domain";
+import { ConnectionId } from "./Connection.id.ts";
+
+/**
+ * The network refused the connection's token, or the server's keyring no
+ * longer opens it: its accounts are not read, and their boosts not placed,
+ * until the person signs in again. Recorded once, so the person is told
+ * once.
+ */
+export class ReconnectNeeded extends Domain.Event("ReconnectNeeded", {}) {}
+
+/**
+ * The connection's token was refused, from a read, a placement or a
+ * network's deauthorization. It reports a fact, so it never rejects, and
+ * records nothing for a connection already waiting for its person.
+ */
+export class RejectToken extends Domain.Command(
+  "RejectToken",
+  { input: { connectionId: ConnectionId }, events: [ReconnectNeeded] },
+  { description: "Records that an ad network refused a connection's token." },
+) {}

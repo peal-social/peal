@@ -1,0 +1,48 @@
+import * as Effect from "effect/Effect";
+import type { PostId } from "peal-domain-shared/Post.id";
+import type { Written } from "../Post/PostState.ts";
+import { type Anchor, CommentAdded, CommentRejected, ThreadNotFound, ThreadStarted } from "./AddComment.command.ts";
+import { commentText, quotedText } from "./PlainText.ts";
+import type { Reviewer } from "./Reviewer.ts";
+import type { ThreadId } from "./Thread.id.ts";
+import type { ThreadState } from "./Thread.aggregate.ts";
+
+/**
+ * The comment a reviewer writes in a thread of the post, as plain text:
+ * the thread's first, about the whole post or an account it goes to and
+ * some of its words, or an answer in the thread, which is about nothing
+ * else. What anyone types is kept without control characters.
+ */
+export const writing = Effect.fn(function* (
+  thread: ThreadState,
+  threadId: ThreadId,
+  postId: PostId,
+  post: Written,
+  anchor: Anchor | null,
+  typed: string,
+  author: Reviewer,
+) {
+  const text = commentText(typed);
+  if (text === undefined) return yield* new CommentRejected({ problem: "text" });
+  if (thread._tag === "Open") {
+    if (thread.postId !== postId) return yield* new ThreadNotFound({ threadId });
+    if (anchor !== null) return yield* new CommentRejected({ problem: "anchor" });
+    return new CommentAdded({ author, text });
+  }
+  if (anchor === null) return new ThreadStarted({ workspaceId: post.workspaceId, postId, anchor: null, author, text });
+  if (!post.targets.some((target) => target.accountId === anchor.accountId)) {
+    return yield* new CommentRejected({ problem: "anchor" });
+  }
+  if (anchor.selection === null) {
+    return new ThreadStarted({ workspaceId: post.workspaceId, postId, anchor, author, text });
+  }
+  const quote = quotedText(anchor.selection.quote);
+  if (quote === undefined) return yield* new CommentRejected({ problem: "quote" });
+  return new ThreadStarted({
+    workspaceId: post.workspaceId,
+    postId,
+    anchor: { accountId: anchor.accountId, selection: { quote, start: anchor.selection.start } },
+    author,
+    text,
+  });
+});

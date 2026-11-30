@@ -20,6 +20,12 @@ export const deletePosts: Permission = "post:delete";
  */
 export const schedulePosts: Permission = "post:schedule";
 
+/**
+ * Change a post once it is live: delete it from a platform, or replace the
+ * text of one of its parts there. Staff acting as a member never hold it.
+ */
+export const publishPosts: Permission = "post:publish";
+
 /** Approve a post that waits, or reject it back to draft. */
 export const approvePosts: Permission = "post:approve";
 

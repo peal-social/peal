@@ -16,7 +16,7 @@ import { Keys } from "../src/Key/Keys.view.ts";
 import { KeyRevoked, RevokeKey } from "../src/Key/RevokeKey.command.ts";
 import { AddMember, AlreadyMember, MemberAdded } from "../src/Workspace/AddMember.command.ts";
 import { ChangeRole, RoleChanged } from "../src/Workspace/ChangeRole.command.ts";
-import { CreateWorkspace, WorkspaceCreated, WorkspaceExists } from "../src/Workspace/CreateWorkspace.command.ts";
+import { WorkspaceExists } from "../src/Workspace/CreateWorkspace.command.ts";
 import { LastOwner } from "../src/Workspace/LastOwner.rejection.ts";
 import { MemberNotFound } from "../src/Workspace/MemberNotFound.rejection.ts";
 import { Members } from "../src/Workspace/Members.view.ts";
@@ -24,13 +24,19 @@ import { MemberRemoved, RemoveMember } from "../src/Workspace/RemoveMember.comma
 import { RequireTwoStep, SecondFactorRequired, TwoStepRequirementSet } from "../src/Workspace/RequireTwoStep.command.ts";
 import { Standing } from "../src/Workspace/Standing.view.ts";
 import { Workspace } from "../src/Workspace/Workspace.aggregate.ts";
-import { WorkspaceNotFound } from "../src/Workspace/WorkspaceNotFound.rejection.ts";
+import { WorkspaceNotFound } from "peal-domain-shared/WorkspaceNotFound.rejection";
+import { InvitationMail } from "../src/Invitation/InvitationMail.external.ts";
+import { SlugClaim } from "../src/Workspace/SlugClaim.aggregate.ts";
+import { SlugClaimed } from "../src/Workspace/CreateWorkspace.command.ts";
 import {
   admin,
   as,
   at,
   claimed,
+  created,
   createKey,
+  createWorkspace,
+  slug,
   digest,
   editor,
   inDays,
@@ -47,7 +53,7 @@ import {
   ws,
 } from "./fixtures.ts";
 
-const story = Story.make(Access, { layer: AccessHandlers });
+const story = Story.make(Access, { layer: AccessHandlers, stub: [InvitationMail] });
 
 const acting = (actor: Actor) => Story.provide(CurrentActor, actor);
 const workspace = Workspace.ref(ws);
@@ -58,19 +64,26 @@ describe("creating a workspace", () => {
   it.effect("a person in their own session creates one and owns it", () =>
     story(
       acting(someone(owner)),
-      Story.when(new CreateWorkspace({ workspaceId: ws })),
-      Story.then(workspace, new WorkspaceCreated({ owner })),
+      Story.when(createWorkspace()),
+      Story.then(workspace, created),
+      Story.then(SlugClaim.ref(slug), new SlugClaimed({ workspaceId: ws })),
       Story.replied({ members: { [owner]: "owner" as const } }),
-      Story.view(Members, workspace, { members: { [owner]: "owner" }, twoStepRequired: false }),
+      Story.view(Members, workspace, {
+        name: "Studio",
+        slug,
+        members: { [owner]: "owner" },
+        invitations: {},
+        twoStepRequired: false,
+      }),
       Story.view(Standing, workspace, { members: { [owner]: "owner" }, twoStepRequired: false }),
     ),
   );
 
   it.effect("an id another workspace has is refused", () =>
     story(
-      Story.given(workspace, new WorkspaceCreated({ owner })),
+      Story.given(workspace, created),
       acting(someone(admin)),
-      Story.when(new CreateWorkspace({ workspaceId: ws })),
+      Story.when(createWorkspace()),
       Story.rejected(new WorkspaceExists()),
     ),
   );
@@ -78,13 +91,13 @@ describe("creating a workspace", () => {
   it.effect("never through a key, an application or staff acting as the person", () =>
     story(
       acting(as("owner", owner, { _tag: "ApiKey", keyId: "key_synthetic1" }, otherWs)),
-      Story.when(new CreateWorkspace({ workspaceId: ws })),
+      Story.when(createWorkspace()),
       Story.rejected(new PersonRequired()),
       acting(someone(owner, { _tag: "OAuth", clientId: "peal-cli" })),
-      Story.when(new CreateWorkspace({ workspaceId: ws })),
+      Story.when(createWorkspace()),
       Story.rejected(new PersonRequired()),
       acting(someone(owner, { _tag: "Session", secondFactor: false, impersonatedBy: UserId.make("u-staff") })),
-      Story.when(new CreateWorkspace({ workspaceId: ws })),
+      Story.when(createWorkspace()),
       Story.rejected(new PersonRequired()),
       Story.then(workspace),
     ),
@@ -93,7 +106,7 @@ describe("creating a workspace", () => {
   it.effect("staff and the server are not someone signed in", () =>
     story(
       acting(staff("u-staff")),
-      Story.when(new CreateWorkspace({ workspaceId: ws })),
+      Story.when(createWorkspace()),
       Story.rejected(new NotSignedIn()),
     ),
   );
@@ -102,7 +115,7 @@ describe("creating a workspace", () => {
 describe("adding a member", () => {
   it.effect("adds a person in one role", () =>
     story(
-      Story.given(workspace, new WorkspaceCreated({ owner })),
+      Story.given(workspace, created),
       Story.when(new AddMember({ workspaceId: ws, userId: newcomer, role: "editor" })),
       Story.then(workspace, new MemberAdded({ userId: newcomer, role: "editor" })),
       Story.replied({ members: { [owner]: "owner" as const, [newcomer]: "editor" as const } }),
@@ -115,7 +128,7 @@ describe("adding a member", () => {
       Story.when(new AddMember({ workspaceId: ws, userId: viewer, role: "admin" })),
       Story.rejected(new AlreadyMember()),
       Story.when(new AddMember({ workspaceId: otherWs, userId: viewer, role: "admin" })),
-      Story.rejected(new WorkspaceNotFound({ workspaceId: otherWs })),
+      Story.rejected(new WorkspaceNotFound()),
     ),
   );
 });

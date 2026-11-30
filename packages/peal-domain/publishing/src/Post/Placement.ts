@@ -7,11 +7,17 @@ import { admissionOf } from "../Approval/Admission.ts";
 import type { Approvals } from "../Approval/ChooseApprovals.command.ts";
 import { requestIdOf } from "../Approval/Request.id.ts";
 import { subjectOf } from "../Approval/Subject.ts";
-import type { SlotState } from "../Queue/Slot.aggregate.ts";
+import { holderOf, keptIn, nextSlotOf, type QueueState } from "../Queue/Queue.aggregate.ts";
+import { QueueHasNoRoom } from "../Queue/QueueHasNoRoom.rejection.ts";
+import { QueueNotFound } from "../Queue/QueueNotFound.rejection.ts";
 import { type QueueId, type SlotId, slotIdOf } from "../Queue/Slot.id.ts";
 import { SlotHeld } from "../Queue/SlotHeld.event.ts";
-import { instantOf, monthOf, type Month, scheduleOf, type When } from "../Schedule/Schedule.ts";
-import { fromWallClock } from "../Schedule/WallClock.ts";
+import { unknownIn, violationsOf } from "../Rules/Check.ts";
+import { ContentRejected } from "../Rules/ContentRejected.rejection.ts";
+import { Known } from "../Rules/Known.context.ts";
+import { UnknownAccounts } from "../Rules/UnknownAccounts.rejection.ts";
+import { UnknownMedia } from "../Rules/UnknownMedia.rejection.ts";
+import { instantOf, monthOf, type Month, type Schedule, scheduleOf, type When } from "../Schedule/Schedule.ts";
 import { type Content, isEmpty } from "./Content.ts";
 import type { PostState, Status } from "./PostState.ts";
 import {
@@ -25,11 +31,8 @@ import {
 } from "./SchedulePost.command.ts";
 import type { Destination } from "./Target.ts";
 
-/** The slot a command asks for, read before anything is decided: none without a queue, or for now. */
-export const slotsAsked = (queueId: QueueId | null, when: When): ReadonlyArray<SlotId> =>
-  queueId === null || when._tag === "Now"
-    ? []
-    : [slotIdOf(queueId, when._tag === "Instant" ? when.at : fromWallClock(when.date, when.time, when.timeZone))];
+/** The queue a command names, read before anything is decided: none without one. */
+export const queueAsked = (queueId: QueueId | null): ReadonlyArray<QueueId> => (queueId === null ? [] : [queueId]);
 
 /** What giving a post its time reads and decides from. */
 export interface Asked {
@@ -40,7 +43,7 @@ export interface Asked {
   readonly when: When;
   readonly queueId: QueueId | null;
   readonly approvals: Approvals;
-  readonly slot: { readonly id: SlotId; readonly state: SlotState } | undefined;
+  readonly queue: QueueState | undefined;
   // The post as it stands, for one that exists.
   readonly revision: number;
   readonly requests: number;
@@ -55,11 +58,33 @@ const heldBefore = (status: Status): { readonly slot: SlotId | null; readonly mo
     : { slot: null, month: null };
 
 /**
+ * Where the post goes in its queue, if it names one: the queue is the
+ * workspace's, a time is asked (never now), and its next free time for
+ * `NextSlot`, in the queue's zone.
+ */
+const slotIn = Effect.fn(function* (asked: Asked) {
+  if (asked.queueId === null) {
+    if (asked.when._tag === "NextSlot") return yield* new SlotNeedsTime();
+    return undefined;
+  }
+  const queue = asked.queue === undefined ? undefined : keptIn(asked.queue, asked.workspaceId);
+  if (queue === undefined) return yield* new QueueNotFound({ queueId: asked.queueId });
+  if (asked.when._tag === "Now") return yield* new SlotNeedsTime();
+  if (asked.when._tag !== "NextSlot") return { queue, next: undefined };
+  const next = nextSlotOf(queue, asked.postId, asked.now);
+  if (next._tag === "None") return yield* new QueueHasNoRoom({ queueId: asked.queueId, reason: next.reason });
+  const schedule: Schedule = { at: next.at, timeZone: queue.timeZone };
+  return { queue, next: schedule };
+});
+
+/**
  * Give a post its time, as `SchedulePost` and `SendPost` both do: whoever
- * asks may, the post says something in every part, the time has not
- * passed, the month has room, the queue's slot is free; then it is
- * scheduled, or waits for an approval where the workspace holds it. What
- * its time held before and this one does not is freed.
+ * asks may, the post says something in every part, its accounts and files
+ * are the workspace's, every platform takes it as each account receives it
+ * (`Check.ts`), the queue it names is the workspace's and has room, the
+ * time has not passed, the month has room, the queue's time is free; then
+ * it is scheduled, or waits for an approval where the workspace holds it.
+ * What its time held before and this one does not is freed.
  */
 export const place = Effect.fn(function* (asked: Asked) {
   const subject = subjectOf(asked.content, asked.targets);
@@ -71,23 +96,28 @@ export const place = Effect.fn(function* (asked: Asked) {
   );
   const empty = asked.content.parts.findIndex(isEmpty);
   if (empty >= 0) return yield* new EmptyPart({ part: empty + 1 });
-  const schedule = scheduleOf(asked.when, asked.now);
+  const known = yield* Known;
+  const unknown = unknownIn(asked.content, asked.targets, known);
+  if (unknown.accountIds.length > 0) return yield* new UnknownAccounts({ accountIds: unknown.accountIds });
+  if (unknown.assetIds.length > 0) return yield* new UnknownMedia({ assetIds: unknown.assetIds });
+  const violations = violationsOf(asked.content, asked.targets, known);
+  if (violations.length > 0) return yield* new ContentRejected({ violations });
+  const placed = yield* slotIn(asked);
+  const schedule = scheduleOf(asked.when, asked.now, placed?.next);
   if (schedule === undefined) {
     return yield* new ScheduleInPast({ at: instantOf(asked.when, asked.now), now: asked.now });
   }
-  if (asked.queueId !== null && asked.when._tag === "Now") return yield* new SlotNeedsTime();
   const month = monthOf(schedule.at);
   const claim = yield* AllowanceClaim;
   if (claim._tag === "Refused") return yield* new PlanLimitReached({ month: claim.month, reason: claim.reason });
   // The middleware claims for the month of the time asked: another month
   // was never claimed, so nothing holds the post's room.
   if (claim.month !== month) return yield* new PlanLimitReached({ month, reason: "monthFull" });
-  const slot = asked.slot;
-  if (slot !== undefined && slot.state._tag === "Held" && slot.state.postId !== asked.postId) {
-    return yield* new SlotTaken({ slotId: slot.id });
-  }
+  const queueId = asked.queueId;
+  const holder = placed === undefined ? undefined : holderOf(placed.queue, schedule.at);
+  const newSlot = queueId === null ? null : slotIdOf(queueId, schedule.at);
+  if (newSlot !== null && holder !== undefined && holder !== asked.postId) return yield* new SlotTaken({ slotId: newSlot });
   const before = heldBefore(asked.status);
-  const newSlot = slot?.id ?? null;
   const freed = {
     slot: before.slot !== null && before.slot !== newSlot ? before.slot : null,
     month: before.month !== null && before.month !== month ? before.month : null,
@@ -107,10 +137,7 @@ export const place = Effect.fn(function* (asked: Asked) {
           month,
           freed,
         });
-  const slotEvent =
-    slot !== undefined && !(slot.state._tag === "Held" && slot.state.postId === asked.postId)
-      ? new SlotHeld({ postId: asked.postId })
-      : undefined;
+  const slotEvent = newSlot !== null && holder === undefined ? new SlotHeld({ postId: asked.postId, at: schedule.at }) : undefined;
   return { postEvent, slotEvent, schedule, actor };
 });
 

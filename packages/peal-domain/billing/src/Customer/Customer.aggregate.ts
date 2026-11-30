@@ -15,6 +15,10 @@ import { DuplicateSubscriptionFound, RecordSubscription, SubscriptionChanged } f
 import { PaymentMethodRequired, RequirePaymentMethod } from "./RequirePaymentMethod.command.ts";
 import { FreeTierRestored, RestoreFreeTier } from "./RestoreFreeTier.command.ts";
 import { SetSpendCap, SpendCapNotOffered, SpendCapSet } from "./SetSpendCap.command.ts";
+import { PlaceReleased, PlaceTransferred, ReleasePlace, TransferPlace } from "./ReleasePlace.command.ts";
+import { NoPlace, PaymentRequired, PlaceReserved, ReservePlace } from "./ReservePlace.command.ts";
+import { entitlementOf } from "./Entitlements.ts";
+import { limitsOf } from "../Limits/LimitsOf.ts";
 import { type Subscription, billsAt, stageOf } from "./Subscription.ts";
 
 const millis = DateTime.toEpochMillis;
@@ -38,7 +42,17 @@ export class Customer extends Domain.Aggregate(
     state: CustomerState,
     initial: initialCustomer,
     events: [CustomerOpened, WorkspaceAdded],
-    commands: [RecordSubscription, RecordPayment, CarryCharge, SetSpendCap, RequirePaymentMethod, RestoreFreeTier],
+    commands: [
+      RecordSubscription,
+      RecordPayment,
+      CarryCharge,
+      SetSpendCap,
+      RequirePaymentMethod,
+      RestoreFreeTier,
+      ReservePlace,
+      ReleasePlace,
+      TransferPlace,
+    ],
     keyOf: (command) => command.customerId,
     decide: {
       RecordSubscription: (s, cmd) => {
@@ -89,6 +103,21 @@ export class Customer extends Domain.Aggregate(
         if (!s.opened) return yield* new NotBillingWorkspace({ customerId: cmd.customerId });
         return s.freeTier ? [new PaymentMethodRequired({ by: staff.staffId })] : [];
       }),
+      ReservePlace: Effect.fn(function* (s, cmd) {
+        const terms = yield* CurrentTerms;
+        if (terms._tag === "Unmetered" || s.places.includes(cmd.reservation)) return [];
+        const { plan, standing } = entitlementOf(s);
+        if (cmd.billedPerUse && standing !== "payAsYouGo") return yield* new PaymentRequired();
+        const held = s.places.length + 1;
+        const { accounts } = limitsOf(terms.card, plan, s.freeTier, held);
+        // Per-account pricing holds any number, but no more than this until a first invoice is paid.
+        const limit = accounts === null && plan === "payAsYouGo" && !s.paid ? terms.card.accountsUntilPaid : accounts;
+        if (limit !== null && held > limit) return yield* new NoPlace({ limit });
+        return [new PlaceReserved({ reservation: cmd.reservation })];
+      }),
+      ReleasePlace: (s, cmd) => (s.places.includes(cmd.reservation) ? [new PlaceReleased({ reservation: cmd.reservation })] : []),
+      TransferPlace: (s, cmd) =>
+        s.places.includes(cmd.from) && !s.places.includes(cmd.to) ? [new PlaceTransferred({ from: cmd.from, to: cmd.to })] : [],
       RestoreFreeTier: Effect.fn(function* (s, cmd) {
         const staff = yield* staffOnly();
         if (!s.opened) return yield* new NotBillingWorkspace({ customerId: cmd.customerId });
@@ -118,6 +147,9 @@ export class Customer extends Domain.Aggregate(
       SpendCapSet: (s, e) => ({ ...s, spendCaps: { ...s.spendCaps, [e.group]: e.cents } }),
       PaymentMethodRequired: (s) => ({ ...s, freeTier: false }),
       FreeTierRestored: (s) => ({ ...s, freeTier: true }),
+      PlaceReserved: (s, e) => ({ ...s, places: [...s.places, e.reservation] }),
+      PlaceReleased: (s, e) => ({ ...s, places: s.places.filter((place) => place !== e.reservation) }),
+      PlaceTransferred: (s, e) => ({ ...s, places: s.places.map((place) => (place === e.from ? e.to : place)) }),
     },
     reply: {
       SetSpendCap: (s) => s.spendCaps,

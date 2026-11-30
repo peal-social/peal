@@ -28,6 +28,7 @@ export const PeriodState = Schema.Struct({
     outboundMessages: MeterCount,
     managedAds: MeterCount,
     xApi: MeterCount,
+    posts: MeterCount,
   }),
 });
 export type PeriodState = typeof PeriodState.Type;
@@ -35,7 +36,7 @@ export type PeriodState = typeof PeriodState.Type;
 export const initialPeriod: PeriodState = {
   opened: false,
   closed: false,
-  meters: { assistantRequests: zero, assistantImages: zero, outboundMessages: zero, managedAds: zero, xApi: zero },
+  meters: { assistantRequests: zero, assistantImages: zero, outboundMessages: zero, managedAds: zero, xApi: zero, posts: zero },
 };
 
 /** The period with one meter's count replaced. */

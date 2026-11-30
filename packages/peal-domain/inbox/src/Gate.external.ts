@@ -1,0 +1,88 @@
+import * as Domain from "@alchemy.run/domain";
+import * as Schema from "effect/Schema";
+import { ChannelId } from "peal-domain-shared/Channel.id";
+import { CommentId } from "./Comment/Comment.id.ts";
+import { FailureReason } from "./Comment/Reply.ts";
+import { ReplyId } from "./Comment/Reply.id.ts";
+import { ReviewId } from "./Review/Review.id.ts";
+
+/** The platform refused the reply, or the call never reached it: nothing went out. */
+export class ReplyRefused extends Domain.Rejection("ReplyRefused", { reason: FailureReason }) {}
+
+/**
+ * One call about one reply. Ids only: the gate reads the reply's text from
+ * the `Outgoing` view and the comment's platform id from the comments'
+ * store, so neither the reply nor the comment travels in a saga's payload,
+ * the gate's messages or the cluster's tables. Whatever the adapter sends
+ * is derived from `replyId` and `startedAt`, which every run of the call
+ * shares (Mastodon's idempotency key is the reply's id; Bluesky's record
+ * key comes from both).
+ */
+const CallArgs = {
+  accountId: ChannelId,
+  commentId: CommentId,
+  replyId: ReplyId,
+  startedAt: Schema.DateTimeUtc,
+};
+
+/** One call about one reply to a review: ids only, the gate reads the text from `ReviewOutgoing`. */
+const ReviewCallArgs = {
+  accountId: ChannelId,
+  reviewId: ReviewId,
+  replyId: ReplyId,
+  startedAt: Schema.DateTimeUtc,
+};
+
+const Sent = Schema.TaggedStruct("Sent", { platformReplyId: Schema.String, permalink: Schema.NullOr(Schema.String) });
+const Unconfirmed = Schema.TaggedStruct("Unconfirmed", {
+  reason: Schema.Literals(["noResponse", "interrupted", "adapterFailure"]),
+});
+
+/**
+ * The social platforms, reached through the accounts model's gate, one call
+ * at a time per account. The server implements it with the gate and the
+ * platform adapters.
+ *
+ * - `reply` sends a reply under the comment: `Sent`, `Unconfirmed` when the
+ *   request may have left and no answer says what became of it (the gate
+ *   lost the call), or `ReplyRefused` when nothing went out (the gate did
+ *   not take the call: `platformUnavailable`). The gate checks, just before
+ *   the request, that the reply is still `Pending` in `Outgoing`, and makes
+ *   no request for one that is not.
+ * - `findReply` is asked for a call a run began and never saw end. It must
+ *   never send blindly: it looks the reply up (by a key the call was made
+ *   under, or among the account's replies under the comment since
+ *   `startedAt` less a minute, with its text, exactly one, not one another
+ *   reply holds), sends only where the platform keeps the key it was sent
+ *   under and proves the first never landed, and answers `ReplyRefused` only
+ *   on an answer that proves nothing was made. Anything else, the account
+ *   or the store unreadable included, is `Unconfirmed`.
+ * - `replyToReview` puts the location's reply on a review (Google keeps one
+ *   a review, and a new one replaces it, so sending again is safe), only
+ *   for a review still shown and a location Google verified (`refused`
+ *   otherwise).
+ * - `findReviewReply` reads the review back, sending nothing: the
+ *   location's reply is the reply's text, trimmed (`Shown`), is not
+ *   (`NotShown`), or the review could not be read (`Unknown`).
+ */
+export class Gate extends Domain.ExternalSystem(
+  "Gate",
+  {
+    reply: { args: CallArgs, success: Schema.Union([Sent, Unconfirmed]), error: ReplyRefused },
+    findReply: { args: CallArgs, success: Schema.Union([Sent, Unconfirmed]), error: ReplyRefused },
+    replyToReview: {
+      args: ReviewCallArgs,
+      success: Schema.Union([Schema.TaggedStruct("Sent", {}), Unconfirmed]),
+      error: ReplyRefused,
+    },
+    findReviewReply: {
+      args: ReviewCallArgs,
+      success: Schema.Union([
+        Schema.TaggedStruct("Shown", {}),
+        Schema.TaggedStruct("NotShown", {}),
+        Schema.TaggedStruct("Unknown", {}),
+      ]),
+    },
+  },
+  { description: "The social platforms, through the connected accounts' gate: send a reply, or find out what became of one." },
+) {}

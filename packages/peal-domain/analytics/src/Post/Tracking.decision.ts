@@ -1,0 +1,38 @@
+import * as Domain from "@alchemy.run/domain";
+import { firstPostRefresh } from "../Schedule.ts";
+import { Workspace } from "../Workspace/Workspace.aggregate.ts";
+import { Post } from "./Post.aggregate.ts";
+import { PostTracked, TrackPost } from "./TrackPost.command.ts";
+
+/**
+ * Track a post with its workspace: a post whose workspace's erasure began
+ * is never tracked, which is what the old advisory lock between following
+ * and erasing held. A post tracked already records nothing, so publishing's
+ * events may come twice.
+ */
+export class Tracking extends Domain.Decision(TrackPost, {
+  reads: { post: Post, workspace: Workspace },
+  keyOf: (cmd) => ({ post: cmd.targetId, workspace: cmd.workspaceId }),
+  decide: ({ post, workspace }, cmd) =>
+    post.state._tag !== "Absent" || workspace.state._tag === "Erased"
+      ? []
+      : [
+          post.record(
+            new PostTracked({
+              postId: cmd.postId,
+              workspaceId: cmd.workspaceId,
+              accountId: cmd.accountId,
+              platform: cmd.platform,
+              platformPostId: cmd.platformPostId,
+              permalink: cmd.permalink,
+              publishedAt: cmd.publishedAt,
+              next: firstPostRefresh(cmd.publishedAt, cmd.accountId),
+            }),
+          ),
+        ],
+  transitions: {
+    /** Nothing of an erased workspace is tracked. */
+    NothingTrackedAfterErasure: ({ before, after }) =>
+      before.workspace._tag !== "Erased" || after.post._tag === before.post._tag,
+  },
+}) {}

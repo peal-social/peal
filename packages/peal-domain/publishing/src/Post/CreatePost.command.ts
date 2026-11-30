@@ -4,6 +4,7 @@ import { Audited } from "peal-domain-shared/Audit.middleware";
 import { MissingPermission } from "peal-domain-shared/MissingPermission.rejection";
 import { PostId } from "peal-domain-shared/Post.id";
 import { Session } from "peal-domain-shared/Session.middleware";
+import { ContentRejected } from "../Rules/ContentRejected.rejection.ts";
 import { UserId } from "peal-domain-shared/User.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { Content } from "./Content.ts";
@@ -45,7 +46,7 @@ export class CreatePost extends Domain.Command(
     middleware: [Session, Audited],
     input: { postId: PostId, workspaceId: WorkspaceId, content: Content, targets: Destinations },
     events: [PostCreated],
-    rejects: [MissingPermission, PostExists, DuplicateAccount],
+    rejects: [MissingPermission, PostExists, DuplicateAccount, ContentRejected],
     reply: Standing,
   },
   {

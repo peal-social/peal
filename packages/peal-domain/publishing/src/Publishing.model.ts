@@ -1,48 +1,167 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Layer from "effect/Layer";
+import { AccountDay } from "./FollowUps/AccountDay.aggregate.ts";
+import { ChangingFollowUpRule } from "./FollowUps/ChangingFollowUpRule.decision.ts";
+import { Completion, CompletionLive } from "./FollowUps/Completion.policy.ts";
+import { Followed } from "./FollowUps/Followed.aggregate.ts";
+import { FollowUp } from "./FollowUps/FollowUp.aggregate.ts";
+import { FollowUpArming, FollowUpArmingLive } from "./FollowUps/FollowUpArming.policy.ts";
+import { FollowUpDetails, FollowUpDetailsLive } from "./FollowUps/FollowUpDetails.view.ts";
+import { FollowUpRule } from "./FollowUps/FollowUpRule.aggregate.ts";
+import { FollowUpTidying, FollowUpTidyingLive } from "./FollowUps/FollowUpTidying.policy.ts";
+import { FollowUpTiming, FollowUpTimingLive } from "./FollowUps/FollowUpTiming.policy.ts";
+import { FollowUpTriggering, FollowUpTriggeringLive } from "./FollowUps/FollowUpTriggering.policy.ts";
+import { RuleArming, RuleArmingLive } from "./FollowUps/RuleArming.policy.ts";
+import { RuleCount } from "./FollowUps/RuleCount.aggregate.ts";
+import { RuleDetails, RuleDetailsLive } from "./FollowUps/RuleDetails.view.ts";
+import { RuleOutgoing } from "./FollowUps/RuleOutgoing.view.ts";
+import { SendFollowUp, SendFollowUpLive } from "./FollowUps/SendFollowUp.saga.ts";
+import { StartingFollowUpCall } from "./FollowUps/StartingFollowUpCall.decision.ts";
+import { StartingFollowUpRule } from "./FollowUps/StartingFollowUpRule.decision.ts";
+import { Feed } from "./Feeds/Feed.aggregate.ts";
+import { FeedTiming, FeedTimingLive } from "./Feeds/FeedTiming.policy.ts";
+import { Fetching, FetchingLive } from "./Feeds/Fetching.policy.ts";
+import { FeedCard, FeedCardLive } from "./Feeds/FeedCard.view.ts";
+import { Follows } from "./Feeds/Follows.aggregate.ts";
+import { Item } from "./Feeds/Item.aggregate.ts";
+import { Making, MakingLive } from "./Feeds/Making.policy.ts";
+import { MovingFeed } from "./Feeds/MovingFeed.decision.ts";
+import { ResumingFeed } from "./Feeds/ResumingFeed.decision.ts";
+import { StartingFeed } from "./Feeds/StartingFeed.decision.ts";
+import { Recycler, RecyclerLive } from "./Recycling/Recycler.policy.ts";
+import { RecyclingCard, RecyclingCardLive } from "./Recycling/RecyclingCard.view.ts";
+import { RecyclingRule } from "./Recycling/RecyclingRule.aggregate.ts";
+import { RecyclingRules } from "./Recycling/RecyclingRules.aggregate.ts";
+import { RecyclingTidying, RecyclingTidyingLive } from "./Recycling/RecyclingTidying.policy.ts";
+import { RecyclingTiming, RecyclingTimingLive } from "./Recycling/RecyclingTiming.policy.ts";
+import { Resuming } from "./Recycling/Resuming.decision.ts";
+import { Repeated } from "./Recycling/Repeated.aggregate.ts";
+import { Starting } from "./Recycling/Starting.decision.ts";
 import { Approvals, ApprovalsLive } from "./Approval/Approvals.view.ts";
 import { Settings } from "./Approval/Settings.aggregate.ts";
 import { Fingerprints } from "./Duplicates/Fingerprints.aggregate.ts";
 import { Details, DetailsLive } from "./Post/Details.view.ts";
 import { Outgoing } from "./Post/Outgoing.view.ts";
 import { Post } from "./Post/Post.aggregate.ts";
+import { Holding, HoldingLive } from "./Post/Holding.policy.ts";
+import { List, ListLive } from "./Post/List.query.ts";
+import { PostLedger, PostLedgerLive } from "./Post/PostLedger.projection.ts";
 import { Release, ReleaseLive } from "./Post/Release.policy.ts";
 import { Scheduling } from "./Post/Scheduling.decision.ts";
 import { Sending } from "./Post/Sending.decision.ts";
 import { Timing, TimingLive } from "./Post/Timing.policy.ts";
-import { Slot } from "./Queue/Slot.aggregate.ts";
+import { ChangingQueue } from "./Queue/ChangingQueue.decision.ts";
+import { CreatingQueue } from "./Queue/CreatingQueue.decision.ts";
+import { Queue } from "./Queue/Queue.aggregate.ts";
+import { QueueTidying, QueueTidyingLive } from "./Queue/Tidying.policy.ts";
+import { Timetable, TimetableLive } from "./Queue/Timetable.view.ts";
+import { Name } from "./Saved/Name.aggregate.ts";
+import { Saved } from "./Saved/Saved.aggregate.ts";
+import { Defaults } from "./Defaults/Defaults.aggregate.ts";
+import { DefaultOptions, DefaultOptionsLive } from "./Defaults/DefaultOptions.view.ts";
+import { AccountSet } from "./Set/AccountSet.aggregate.ts";
+import { ChangingAccountSet } from "./Set/ChangingAccountSet.decision.ts";
+import { CreatingAccountSet } from "./Set/CreatingAccountSet.decision.ts";
+import { SetCard, SetCardLive } from "./Set/SetCard.view.ts";
+import { AccountSetTidying, AccountSetTidyingLive } from "./Set/Tidying.policy.ts";
+import { ChangingSignature } from "./Signature/ChangingSignature.decision.ts";
+import { CreatingSignature } from "./Signature/CreatingSignature.decision.ts";
+import { Signature } from "./Signature/Signature.aggregate.ts";
+import { SignatureCard, SignatureCardLive } from "./Signature/SignatureCard.view.ts";
+import { SignatureTidying, SignatureTidyingLive } from "./Signature/Tidying.policy.ts";
+import { ChangingTag } from "./Tag/ChangingTag.decision.ts";
+import { CreatingTag } from "./Tag/CreatingTag.decision.ts";
+import { PostTagList, PostTagListLive } from "./Tag/PostTagList.view.ts";
+import { PostTags } from "./Tag/PostTags.aggregate.ts";
+import { Tag } from "./Tag/Tag.aggregate.ts";
+import { TagCard, TagCardLive } from "./Tag/TagCard.view.ts";
+import { Tagging } from "./Tag/Tagging.decision.ts";
+import { TagTidying, TagTidyingLive } from "./Tag/Tidying.policy.ts";
 import { Dispatch, DispatchLive } from "./Send/Dispatch.policy.ts";
 import { SendTarget, SendTargetLive } from "./Send/SendTarget.saga.ts";
+import { Changes, ChangesLive } from "./Change/Changes.policy.ts";
+import { ChangeTarget, ChangeTargetLive } from "./Change/ChangeTarget.saga.ts";
+import { Editing } from "./Change/Editing.decision.ts";
+import { Commenting } from "./Review/Commenting.decision.ts";
+import { Discussion, DiscussionLive } from "./Review/Discussion.view.ts";
+import { Expiry, ExpiryLive } from "./Review/Expiry.policy.ts";
+import { Link } from "./Review/Link.aggregate.ts";
+import { LinkPage, LinkPageLive } from "./Review/LinkPage.view.ts";
+import { MakingLink } from "./Review/MakingLink.decision.ts";
+import { PostLinks } from "./Review/PostLinks.aggregate.ts";
+import { Thread } from "./Review/Thread.aggregate.ts";
+import { VisitorCommenting } from "./Review/VisitorCommenting.decision.ts";
+import { VisitorDeciding } from "./Review/VisitorDeciding.decision.ts";
+import { VisitorWindow } from "./Review/VisitorWindow.aggregate.ts";
 
 /**
  * Peal's publishing: posts and their targets on each connected account,
- * the time each goes out at, the approvals a workspace asks for, and the
- * calls to the platforms that send each post once.
+ * the time each goes out at, the approvals a workspace asks for, the calls
+ * to the platforms that send each post once, and what a workspace saves to
+ * write and file its posts.
  */
 export class Publishing extends Domain.Model(
   "Publishing",
   {
-    aggregates: [Post, Settings, Slot, Fingerprints],
-    decisions: [Scheduling, Sending],
-    views: [Details, Outgoing, Approvals],
-    policies: [Timing, Dispatch, Release],
-    sagas: [SendTarget],
+    aggregates: [Post, FollowUpRule, Followed, RuleCount, FollowUp, AccountDay,Feed, Follows, Item, RecyclingRule, Repeated, RecyclingRules, Settings, Queue, Name, Saved, Fingerprints, Tag, PostTags, Signature, AccountSet, Defaults, Link, PostLinks, Thread, VisitorWindow],
+    decisions: [Scheduling, StartingFollowUpRule, ChangingFollowUpRule, StartingFollowUpCall,StartingFeed, MovingFeed, ResumingFeed, Starting, Resuming, Sending, Editing, CreatingQueue, ChangingQueue, CreatingTag, ChangingTag, Tagging, CreatingSignature, ChangingSignature, CreatingAccountSet, ChangingAccountSet, MakingLink, Commenting, VisitorCommenting, VisitorDeciding],
+    views: [Details, RuleDetails, FollowUpDetails, RuleOutgoing,FeedCard, RecyclingCard, Outgoing, Approvals, Timetable, TagCard, PostTagList, SignatureCard, SetCard, DefaultOptions, LinkPage, Discussion],
+    policies: [Timing, FollowUpArming, RuleArming, FollowUpTiming, FollowUpTriggering, FollowUpTidying, Completion,FeedTiming, Fetching, Making, Recycler, RecyclingTiming, RecyclingTidying, Dispatch, Release, Holding, Changes, QueueTidying, TagTidying, SignatureTidying, AccountSetTidying, Expiry],
+    projections: [PostLedger],
+    queries: [List],
+    sagas: [SendTarget, SendFollowUp,ChangeTarget],
   },
   {
     description:
-      "Posts and their targets on each connected account: their time, their approval, and the calls that send each one once.",
+      "Posts and their targets on each connected account: their time, their approval, and the calls that send each one once; and the queues, tags, signatures and account sets a workspace saves.",
   },
 ) {}
 
 /**
  * The policies, the saga and who may read each guarded view. They require
- * the `Platform` and `Allowance` external systems.
+ * the `Platform`, `Allowance` and `Files` external systems, and the
+ * `PostIndex`.
  */
 export const PublishingHandlers = Layer.mergeAll(
   DetailsLive,
+  RuleDetailsLive,
+  FollowUpDetailsLive,
+  FollowUpArmingLive,
+  RuleArmingLive,
+  FollowUpTimingLive,
+  FollowUpTriggeringLive,
+  FollowUpTidyingLive,
+  CompletionLive,
+  SendFollowUpLive,
+  FeedTimingLive,
+  FetchingLive,
+  MakingLive,
+  FeedCardLive,
+  RecyclerLive,
+  RecyclingTimingLive,
+  RecyclingTidyingLive,
+  RecyclingCardLive,
+  LinkPageLive,
+  DiscussionLive,
+  ExpiryLive,
   ApprovalsLive,
   TimingLive,
   DispatchLive,
   ReleaseLive,
   SendTargetLive,
+  ChangesLive,
+  ChangeTargetLive,
+  HoldingLive,
+  PostLedgerLive,
+  ListLive,
+  TimetableLive,
+  QueueTidyingLive,
+  TagCardLive,
+  PostTagListLive,
+  TagTidyingLive,
+  SignatureCardLive,
+  SignatureTidyingLive,
+  SetCardLive,
+  AccountSetTidyingLive,
+  DefaultOptionsLive,
 );

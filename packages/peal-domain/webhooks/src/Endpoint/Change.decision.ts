@@ -1,0 +1,86 @@
+import * as Domain from "@alchemy.run/domain";
+import * as Effect from "effect/Effect";
+import { memberWith } from "peal-domain-shared/Permission";
+import { manageWebhooks } from "../Permissions.ts";
+import { listingOf, registeredIn, Endpoint } from "./Endpoint.aggregate.ts";
+import { EndpointListed } from "./EndpointListed.event.ts";
+import { areAllowed, type HeaderChange, type Headers } from "./Headers.ts";
+import { HeadersRefused } from "./HeadersRefused.rejection.ts";
+import { InvalidUrl } from "./InvalidUrl.rejection.ts";
+import { once, typesOnce, type Listing, type Status } from "./Listing.ts";
+import { Roster } from "./Roster.aggregate.ts";
+import { EndpointUpdated, HeaderValuesRequired, UpdateEndpoint } from "./UpdateEndpoint.command.ts";
+import { originOf, parseUrl, type Url } from "./Url.ts";
+
+/**
+ * Change an endpoint and its line on the roster together. The rules of a
+ * change:
+ *
+ * - The status changes only when `enabled` is given: an endpoint Peal
+ *   disabled stays disabled through an unrelated edit, and one already
+ *   disabled stays disabled for the reason it was.
+ * - Enabling a disabled endpoint forgets its failures (`failingSince`).
+ * - Headers, given, replace the whole list. A header kept without a new
+ *   value must be one the endpoint has, whatever its case. When the
+ *   address moves to another origin and the endpoint has headers, every
+ *   header must come with a new value, or the list be emptied.
+ */
+export class Change extends Domain.Decision(UpdateEndpoint, {
+  reads: { endpoint: Endpoint, roster: Roster },
+  keyOf: (cmd) => ({ endpoint: cmd.endpointId, roster: cmd.workspaceId }),
+  decide: Effect.fn(function* ({ endpoint, roster }, cmd, { now }) {
+    yield* memberWith(manageWebhooks, cmd.workspaceId);
+    const current = registeredIn(endpoint.state, cmd.endpointId, cmd.workspaceId);
+    if (current._tag !== "Registered") return yield* current;
+
+    let url: Url = current.listing.url;
+    if (cmd.url !== undefined) {
+      const parsed = parseUrl(cmd.url);
+      if (parsed._tag === "Refused") return yield* new InvalidUrl({ problem: parsed.problem });
+      url = parsed.url;
+    }
+    const origin = originOf(url);
+    const moved = origin !== originOf(current.listing.url);
+
+    let headers: Headers | null = current.headers;
+    if (cmd.headers === undefined) {
+      if (moved && current.headers !== null) return yield* new HeaderValuesRequired();
+    } else {
+      const names = cmd.headers.headers.map((header: typeof HeaderChange.Type) => header.name);
+      if (!areAllowed(names) || (names.length > 0) !== (cmd.headers.setId !== null)) return yield* new HeadersRefused();
+      const had = (current.headers?.names ?? []).map((name) => name.toLowerCase());
+      const kept = cmd.headers.headers.filter((header: typeof HeaderChange.Type) => !header.given);
+      if (kept.some((header: typeof HeaderChange.Type) => !had.includes(header.name.toLowerCase()))) return yield* new HeadersRefused();
+      if (moved && kept.length > 0) return yield* new HeaderValuesRequired();
+      headers = cmd.headers.setId === null ? null : { setId: cmd.headers.setId, names, origin };
+    }
+
+    const was = current.listing.status;
+    const status: Status =
+      cmd.enabled === undefined
+        ? was
+        : cmd.enabled
+          ? { _tag: "Enabled" }
+          : was._tag === "Disabled"
+            ? was
+            : { _tag: "Disabled", reason: "manual", at: now };
+    const listing: Listing = {
+      ...current.listing,
+      url,
+      description: cmd.description ?? current.listing.description,
+      eventTypes: cmd.eventTypes === undefined ? current.listing.eventTypes : typesOnce(cmd.eventTypes),
+      accountIds: cmd.accountIds === undefined ? current.listing.accountIds : once(cmd.accountIds),
+      headerNames: headers?.names ?? [],
+      status,
+      updatedAt: now,
+    };
+    const enabledAgain = was._tag === "Disabled" && status._tag === "Enabled";
+    return [
+      endpoint.record(
+        new EndpointUpdated({ listing, headers, failingSince: enabledAgain ? null : current.failingSince }),
+      ),
+      roster.record(new EndpointListed({ endpointId: cmd.endpointId, listing })),
+    ];
+  }),
+  reply: ({ endpoint }) => ({ endpoint: listingOf(endpoint) }),
+}) {}

@@ -1,10 +1,12 @@
 import { Story } from "@alchemy.run/domain/Story";
 import * as DateTime from "effect/DateTime";
+import * as Layer from "effect/Layer";
 import { member, staff } from "peal-domain-shared/Actor";
 import { ChannelId } from "peal-domain-shared/Channel.id";
 import { CurrentActor } from "peal-domain-shared/CurrentActor.context";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { Account } from "../src/Account/Account.aggregate.ts";
+import { MemoryAccountIndex } from "../src/Account/AccountIndex.ts";
 import { AccountConnected } from "../src/Account/AdmitAccount.command.ts";
 import { Claim } from "../src/Account/Claim.aggregate.ts";
 import { ClaimKey } from "../src/Account/Claim.id.ts";
@@ -32,7 +34,10 @@ export const held2 = Claim.ref(claim2);
 export const at = "2026-11-20T10:00:00Z";
 export const time = (iso: string) => DateTime.makeUnsafe(iso);
 
-export const story = Story.make(Accounts, { layer: AccountsHandlers, stub: [Allowance, Tokens] });
+export const story = Story.make(Accounts, {
+  layer: AccountsHandlers.pipe(Layer.provide(MemoryAccountIndex)),
+  stub: [Allowance, Tokens],
+});
 
 /** The member asking: of `workspace`, with these permissions. */
 export const as = (workspace: string, permissions: ReadonlyArray<string>) =>

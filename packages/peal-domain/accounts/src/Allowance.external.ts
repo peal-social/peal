@@ -49,7 +49,7 @@ export class Allowance extends Domain.ExternalSystem(
     },
     /** Give an account's place back once it left. Releasing one never held, or released, does nothing. */
     release: {
-      args: { reservation: Schema.String },
+      args: { reservation: Schema.String, workspaceId: WorkspaceId },
       success: {},
     },
   },

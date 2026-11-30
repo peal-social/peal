@@ -1,0 +1,96 @@
+import { Story } from "@alchemy.run/domain/Story";
+import * as DateTime from "effect/DateTime";
+import * as Layer from "effect/Layer";
+import { member } from "peal-domain-shared/Actor";
+import { ChannelId } from "peal-domain-shared/Channel.id";
+import { CurrentActor } from "peal-domain-shared/CurrentActor.context";
+import { PostId } from "peal-domain-shared/Post.id";
+import { PostTargetId } from "peal-domain-shared/PostTarget.id";
+import { WorkspaceId } from "peal-domain-shared/Workspace.id";
+import { Account } from "../src/Account/Account.aggregate.ts";
+import { Claim } from "../src/Account/Claim.aggregate.ts";
+import { ClaimKey } from "../src/Account/Claim.id.ts";
+import { Analytics, AnalyticsHandlers } from "../src/Analytics.model.ts";
+import type { PostMetrics } from "../src/Metrics.ts";
+import type { Platform } from "../src/Platform.ts";
+import { Post } from "../src/Post/Post.aggregate.ts";
+import { PostTracked, TrackPost } from "../src/Post/TrackPost.command.ts";
+import { Reader } from "../src/Reader.external.ts";
+import { MemorySnapshots } from "../src/Snapshots.ts";
+import { Usage } from "../src/Usage.external.ts";
+import { Workspace } from "../src/Workspace/Workspace.aggregate.ts";
+
+// Synthetic ids only. `acc-21` and `acc-30` have their posts' slot at
+// minute 0 and their own at minute 30; `acc-27` at minutes 2 and 32.
+export const ws = WorkspaceId.make("ws-1");
+export const otherWs = WorkspaceId.make("ws-2");
+export const a1 = ChannelId.make("acc-21");
+export const a2 = ChannelId.make("acc-30");
+export const a3 = ChannelId.make("acc-27");
+export const t1 = PostTargetId.make("target-1");
+export const t2 = PostTargetId.make("target-2");
+export const p1 = PostId.make("post-1");
+export const p2 = PostId.make("post-2");
+export const claim1 = ClaimKey.make("1".repeat(64));
+
+export const post1 = Post.ref(t1);
+export const post2 = Post.ref(t2);
+export const account1 = Account.ref(a1);
+export const account2 = Account.ref(a2);
+export const account3 = Account.ref(a3);
+export const held1 = Claim.ref(claim1);
+export const workspace = Workspace.ref(ws);
+
+export const time = (iso: string) => DateTime.makeUnsafe(iso);
+
+export const story = Story.make(Analytics, {
+  layer: AnalyticsHandlers.pipe(Layer.provide(MemorySnapshots)),
+  stub: [Reader, Usage],
+});
+
+/** A member of `workspace` who reads analytics. */
+export const reader = (workspace: string = ws) => Story.provide(CurrentActor, member(workspace, ["analytics:read"]));
+
+export const metrics = (likes: number, over: Partial<PostMetrics> = {}): PostMetrics => ({
+  likes,
+  comments: 1,
+  shares: 2,
+  quotes: null,
+  impressions: null,
+  clicks: null,
+  reach: null,
+  saves: null,
+  ...over,
+});
+
+interface Live {
+  readonly targetId?: PostTargetId;
+  readonly postId?: PostId;
+  readonly accountId?: ChannelId;
+  readonly workspaceId?: WorkspaceId;
+  readonly platform?: Platform;
+  readonly publishedAt?: string;
+}
+
+const liveOf = (over: Live) => ({
+  postId: over.postId ?? p1,
+  workspaceId: over.workspaceId ?? ws,
+  accountId: over.accountId ?? a1,
+  platform: over.platform ?? "mastodon",
+  platformPostId: `status-${over.targetId ?? t1}`,
+  permalink: null,
+  publishedAt: time(over.publishedAt ?? "2026-11-20T10:15:00Z"),
+});
+
+export const track = (over: Live = {}) => new TrackPost({ targetId: over.targetId ?? t1, ...liveOf(over) });
+
+export const tracked = (next: string, over: Live = {}) => new PostTracked({ ...liveOf(over), next: time(next) });
+
+/** What `Reader.post` is asked for a post. */
+export const asked = (over: Live = {}) => ({
+  accountId: over.accountId ?? a1,
+  workspaceId: over.workspaceId ?? ws,
+  platform: over.platform ?? "mastodon",
+  targetId: over.targetId ?? t1,
+  platformPostId: `status-${over.targetId ?? t1}`,
+});
