@@ -1,0 +1,28 @@
+{
+  "name": "peal-domain-publishing",
+  "private": true,
+  "description": "The publishing model: posts, their targets on each connected account, scheduling, approvals, and sending each post once.",
+  "homepage": "https://peal.social",
+  "bugs": "https://github.com/peal-social/peal/issues",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/peal-social/peal.git",
+    "directory": "packages/peal-domain/publishing"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    "./*": "./src/*.ts"
+  },
+  "dependencies": {
+    "@alchemy.run/domain": "https://pkg.alchemy.run/@alchemy.run/domain/449ba5c",
+    "effect": "4.1.5",
+    "peal-domain-shared": "workspace:*"
+  },
+  "devDependencies": {
+    "@effect/vitest": "4.1.5",
+    "typescript": "7.0.2",
+    "vitest": "5.1.1"
+  }
+}

@@ -1,0 +1,22 @@
+import * as Domain from "@alchemy.run/domain";
+import { Billing } from "./Billing.model.ts";
+
+/**
+ * What the server and the other models reach, in process only: the
+ * workspaces model bills each workspace to its customer, the payment
+ * provider's webhook adapter reports subscriptions and payments, and the
+ * models that spend a meter claim usage and give it back. Its commands
+ * carry no session, only `Pricing`, so it must never be served over the
+ * network.
+ */
+export class InternalApi extends Domain.Api(
+  "billing-internal",
+  {
+    model: Billing,
+    commands: ["AddWorkspace", "RecordSubscription", "RecordPayment", "ClaimUsage", "ReturnUsage", "ForgiveUsage"],
+    views: ["Payer"],
+    streams: [],
+    queries: ["Limits"],
+  },
+  { description: "Billing as the server and the other models reach it, in process." },
+) {}

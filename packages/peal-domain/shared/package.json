@@ -4,7 +4,7 @@
   "description": "What more than one Peal model names: the ids, who is asking, the session and audit middlewares and the shared rejections.",
   "homepage": "https://peal.social",
   "bugs": "https://github.com/peal-social/peal/issues",
-  "license": "FSL-1.1-ALv2",
+  "license": "Apache-2.0",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/peal-social/peal.git",

@@ -1,0 +1,253 @@
+import { Story } from "@alchemy.run/domain/Story";
+import { assert, describe, it } from "@effect/vitest";
+import { MissingPermission } from "peal-domain-shared/MissingPermission.rejection";
+import * as DateTime from "effect/DateTime";
+import { AltTextTooLong } from "../src/Asset/AltTextTooLong.rejection.ts";
+import { AssetNotFound } from "../src/Asset/AssetNotFound.rejection.ts";
+import { CloseUpload, UploadWindowClosed } from "../src/Asset/CloseUpload.command.ts";
+import { AssetDeleted, DeleteAsset, InUse } from "../src/Asset/DeleteAsset.command.ts";
+import { Delivery } from "../src/Asset/Delivery.query.ts";
+import { AssetDescribed, DescribeAsset } from "../src/Asset/DescribeAsset.command.ts";
+import { Details } from "../src/Asset/Details.view.ts";
+import { AssetHeld, HoldAsset, NotPublishable } from "../src/Asset/HoldAsset.command.ts";
+import type { Holder } from "../src/Asset/Holder.ts";
+import { PartsOpened } from "../src/Asset/RecordParts.command.ts";
+import { AssetReleased, ReleaseAsset } from "../src/Asset/ReleaseAsset.command.ts";
+import { RoomReleased } from "../src/Storage/ReleaseRoom.command.ts";
+import { Attachments } from "../src/Systems/Attachments.external.ts";
+import { Bucket, FolderNotOwned } from "../src/Systems/Bucket.external.ts";
+import {
+  a1,
+  a2,
+  allowing,
+  as,
+  asset1,
+  asset2,
+  at,
+  create,
+  created,
+  image,
+  keyFor,
+  mebibyte,
+  onDay,
+  otherWs,
+  readyImage,
+  roomTaken,
+  storage,
+  story,
+  ws,
+} from "./fixtures.ts";
+
+const key = keyFor();
+const post: Holder = { type: "post", id: "post-1" };
+const article: Holder = { type: "article", id: "article-1" };
+const hold = (holder: Holder, assetId = a1, workspaceId = ws) => new HoldAsset({ assetId, workspaceId, holder });
+const release = (holder: Holder, assetId = a1) => new ReleaseAsset({ assetId, holder });
+const remove = (assetId = a1, workspaceId = ws) => new DeleteAsset({ assetId, workspaceId });
+
+/** Deleting a counted file: the bucket clears its key, the drafts forget it, the storage gives its room back. */
+const deletedSteps = (released = 1000, uploadId: string | null = null) =>
+  [
+    Story.then(asset1, new AssetDeleted({ workspaceId: ws, key, uploadId, released })),
+    Story.call(Bucket.remove, { key }),
+    Story.succeed(Bucket.remove, undefined),
+    Story.call(Attachments.forget, { workspaceId: ws, assetId: a1 }),
+    Story.succeed(Attachments.forget, undefined),
+  ] as const;
+
+describe("holds", () => {
+  it.effect("a post on its way holds a ready file: it cannot be deleted until released", () =>
+    story(
+      ...readyImage(),
+      Story.when(hold(post)),
+      Story.then(asset1, new AssetHeld({ holder: post })),
+      // Holding again records nothing.
+      Story.when(hold(post)),
+      Story.then(asset1),
+      Story.when(hold(article)),
+      Story.then(asset1, new AssetHeld({ holder: article })),
+      Story.view(Details, asset1, { holders: [post, article] }),
+      as(),
+      Story.when(remove()),
+      Story.rejected(new InUse({ assetId: a1, holders: [post, article] })),
+      Story.when(release(post)),
+      Story.then(asset1, new AssetReleased({ holder: post })),
+      // Releasing what is not held records nothing.
+      Story.when(release(post)),
+      Story.then(asset1),
+      Story.when(release(article)),
+      Story.then(asset1, new AssetReleased({ holder: article })),
+      Story.when(remove()),
+      ...deletedSteps(),
+      Story.then(storage, new RoomReleased({ assetId: a1, bytes: 1000, usedAfter: 0 })),
+      // A deleted file is never held.
+      Story.when(hold(post)),
+      Story.rejected(new AssetNotFound({ assetId: a1 })),
+      // Releasing it is still no error.
+      Story.when(release(post)),
+      Story.then(asset1),
+    ),
+  );
+
+  it.effect("only a ready file of the holder's workspace, and never audio, is held", () =>
+    story(
+      Story.given(asset2, created({ assetId: a2 })),
+      Story.when(hold(post, a2)),
+      Story.rejected(new NotPublishable({ assetId: a2, reason: "notReady", status: "pending" })),
+      ...readyImage(a1, "audio/mpeg"),
+      Story.when(hold(post)),
+      Story.rejected(new NotPublishable({ assetId: a1, reason: "audio", status: "ready" })),
+      Story.when(hold(post, a1, otherWs)),
+      Story.rejected(new AssetNotFound({ assetId: a1 })),
+    ),
+  );
+});
+
+describe("deleting", () => {
+  it.effect("needs media:delete in the file's workspace; another workspace's file is not found", () =>
+    story(
+      ...readyImage(),
+      as(ws, ["media:read", "media:upload"]),
+      Story.when(remove()),
+      Story.rejected(new MissingPermission({ permission: "media:delete" })),
+      as(otherWs),
+      Story.when(remove(a1, otherWs)),
+      Story.rejected(new AssetNotFound({ assetId: a1 })),
+      as(),
+      Story.when(remove(a2)),
+      Story.rejected(new AssetNotFound({ assetId: a2 })),
+      Story.then(asset1),
+    ),
+  );
+
+  it.effect("a file deleted while pending in parts aborts its upload, and its key is cleared again when the window closes", () => {
+    const video = 20 * mebibyte;
+    const videoKey = keyFor(a1, "video/mp4");
+    return story(
+      Story.clock(at),
+      as(),
+      allowing(null),
+      Story.when(create({ contentType: "video/mp4", byteSize: video })),
+      Story.then(asset1, created({ contentType: "video/mp4", byteSize: video })),
+      Story.then(storage, roomTaken(video)),
+      Story.call(Bucket.open, { key: videoKey }),
+      Story.succeed(Bucket.open, { uploadId: "upload-1" }),
+      Story.then(asset1, new PartsOpened({ uploadId: "upload-1" })),
+      Story.when(remove()),
+      Story.then(asset1, new AssetDeleted({ workspaceId: ws, key: videoKey, uploadId: "upload-1", released: video })),
+      Story.call(Bucket.abort, { key: videoKey, uploadId: "upload-1" }),
+      Story.succeed(Bucket.abort, undefined),
+      Story.call(Bucket.remove, { key: videoKey }),
+      Story.succeed(Bucket.remove, undefined),
+      Story.call(Attachments.forget, { assetId: a1 }),
+      Story.succeed(Attachments.forget, undefined),
+      Story.then(storage, new RoomReleased({ assetId: a1, bytes: video, usedAfter: 0 })),
+      Story.view(Details, asset1, { status: null }),
+      Story.clock("2026-11-20T17:00:00Z"),
+      Story.then(asset1, new UploadWindowClosed({ key: videoKey })),
+      Story.call(Bucket.remove, { key: videoKey }),
+      Story.succeed(Bucket.remove, undefined),
+    );
+  });
+
+  it.effect("a file deleted before the bucket opened its upload: the upload opened late is aborted", () => {
+    const video = 20 * mebibyte;
+    const videoKey = keyFor(a1, "video/mp4");
+    return story(
+      Story.clock(at),
+      as(),
+      allowing(null),
+      Story.when(create({ contentType: "video/mp4", byteSize: video })),
+      Story.then(asset1, created({ contentType: "video/mp4", byteSize: video })),
+      Story.then(storage, roomTaken(video)),
+      Story.call(Bucket.open, { key: videoKey }),
+      Story.when(remove()),
+      Story.then(asset1, new AssetDeleted({ workspaceId: ws, key: videoKey, uploadId: null, released: video })),
+      Story.call(Bucket.remove, { key: videoKey }),
+      Story.succeed(Bucket.remove, undefined),
+      Story.call(Attachments.forget, { assetId: a1 }),
+      Story.succeed(Attachments.forget, undefined),
+      Story.then(storage, new RoomReleased({ assetId: a1, bytes: video, usedAfter: 0 })),
+      Story.succeed(Bucket.open, { uploadId: "upload-late" }),
+      Story.then(asset1),
+      Story.call(Bucket.abort, { key: videoKey, uploadId: "upload-late" }),
+      Story.succeed(Bucket.abort, undefined),
+    );
+  });
+
+  it.effect("a folder this database does not own keeps the bytes, and the file is deleted all the same", () =>
+    story(
+      ...readyImage(),
+      as(),
+      Story.when(remove()),
+      Story.then(asset1, new AssetDeleted({ workspaceId: ws, key, uploadId: null, released: 1000 })),
+      Story.call(Bucket.remove, { key }),
+      Story.fail(Bucket.remove, new FolderNotOwned({ reason: "restored" })),
+      Story.call(Attachments.forget, { assetId: a1 }),
+      Story.succeed(Attachments.forget, undefined),
+      Story.then(storage, new RoomReleased({ assetId: a1, bytes: 1000, usedAfter: 0 })),
+    ),
+  );
+});
+
+describe("describing", () => {
+  it.effect("sets, keeps and clears a file's description, at any status", () =>
+    story(
+      Story.given(asset1, created({ altText: "A cat" })),
+      as(),
+      Story.when(new DescribeAsset({ assetId: a1, workspaceId: ws, altText: "  A cat on a mat " })),
+      Story.then(asset1, new AssetDescribed({ altText: "A cat on a mat" })),
+      Story.replied({ altText: "A cat on a mat" }),
+      Story.when(new DescribeAsset({ assetId: a1, workspaceId: ws, altText: "A cat on a mat" })),
+      Story.then(asset1),
+      Story.when(new DescribeAsset({ assetId: a1, workspaceId: ws, altText: " " })),
+      Story.then(asset1, new AssetDescribed({ altText: null })),
+      Story.replied({ altText: null }),
+      Story.view(Details, asset1, { altText: null }),
+      Story.when(new DescribeAsset({ assetId: a1, workspaceId: ws, altText: "x".repeat(2001) })),
+      Story.rejected(new AltTextTooLong({ length: 2001, maxLength: 2000 })),
+      as(ws, ["media:read"]),
+      Story.when(new DescribeAsset({ assetId: a1, workspaceId: ws, altText: "A dog" })),
+      Story.rejected(new MissingPermission({ permission: "media:upload" })),
+      as(otherWs),
+      Story.when(new DescribeAsset({ assetId: a1, workspaceId: otherWs, altText: "A dog" })),
+      Story.rejected(new AssetNotFound({ assetId: a1 })),
+    ),
+  );
+});
+
+describe("delivery to platforms", () => {
+  it.effect("hands out a ready file of the workspace with a URL that works for the minutes asked", () =>
+    onDay(at)(
+      story(
+        ...readyImage(),
+        Story.given(asset2, created({ assetId: a2 })),
+        Story.query(Delivery, { workspaceId: ws, assetId: a1, minutes: 30 }, (delivered) => {
+          assert.strictEqual(delivered.fileName, `${a1}.png`);
+          assert.strictEqual(delivered.key, key);
+          assert.deepStrictEqual(delivered.metadata, image);
+          assert.strictEqual(delivered.download.method, "GET");
+          assert.isTrue(DateTime.Equivalence(delivered.download.expiresAt, DateTime.makeUnsafe("2026-11-20T10:30:00Z")));
+        }),
+        Story.query(Delivery, { workspaceId: ws, assetId: a2 }),
+        Story.rejected(new NotPublishable({ assetId: a2, reason: "notReady", status: "pending" })),
+        Story.query(Delivery, { workspaceId: otherWs, assetId: a1 }),
+        Story.rejected(new AssetNotFound({ assetId: a1 })),
+      ),
+    ),
+  );
+
+  it.effect("never hands out audio", () =>
+    story(
+      ...readyImage(a1, "audio/wav"),
+      Story.query(Delivery, { workspaceId: ws, assetId: a1 }),
+      Story.rejected(new NotPublishable({ assetId: a1, reason: "audio", status: "ready" })),
+    ),
+  );
+});
+
+describe("the deadline of a stored file", () => {
+  it.effect("records nothing", () =>
+    story(...readyImage(), Story.when(new CloseUpload({ assetId: a1 })), Story.then(asset1)),
+  );
+});

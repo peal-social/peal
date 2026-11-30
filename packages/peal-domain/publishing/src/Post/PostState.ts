@@ -1,0 +1,307 @@
+import * as DateTime from "effect/DateTime";
+import * as Schema from "effect/Schema";
+import type { PostTargetId } from "peal-domain-shared/PostTarget.id";
+import { UserId } from "peal-domain-shared/User.id";
+import { WorkspaceId } from "peal-domain-shared/Workspace.id";
+import type { PostApproved } from "../Approval/ApprovePost.command.ts";
+import type { PostRejected } from "../Approval/RejectPost.command.ts";
+import { RequestId } from "../Approval/Request.id.ts";
+import { SlotId } from "../Queue/Slot.id.ts";
+import { Month, Schedule } from "../Schedule/Schedule.ts";
+import type { CallEnded } from "../Send/EndCall.command.ts";
+import type { CallStarted } from "../Send/StartCall.command.ts";
+import type { PostCancelled } from "./CancelPost.command.ts";
+import { Content } from "./Content.ts";
+import type { PostCreated } from "./CreatePost.command.ts";
+import type { PostDeleted } from "./DeletePost.command.ts";
+import type { PostEdited } from "./EditPost.command.ts";
+import type { PostFinished } from "./PostFinished.event.ts";
+import type { TargetRetried } from "./RetryTarget.command.ts";
+import type { ApprovalRequested, PostScheduled } from "./SchedulePost.command.ts";
+import type { PostMissed, PublishingStarted } from "./StartPublishing.command.ts";
+import { type Destination, type Settlement, type Status as TargetStatus, Target } from "./Target.ts";
+import type { TargetSettled } from "./TargetSettled.event.ts";
+import type { PostUnscheduled } from "./UnschedulePost.command.ts";
+
+/** Where a post stands. What happened on each account is its target's status. */
+export const Status = Schema.Union([
+  Schema.TaggedStruct("Draft", {}),
+  // Waiting for an approval, for its time: no deadline is armed.
+  Schema.TaggedStruct("PendingApproval", {
+    schedule: Schedule,
+    slot: Schema.NullOr(SlotId),
+    month: Month,
+    requestId: RequestId,
+    subjectHash: Schema.String,
+    requestedBy: UserId,
+    asker: Schema.Literals(["person", "application"]),
+  }),
+  Schema.TaggedStruct("Scheduled", { schedule: Schedule, slot: Schema.NullOr(SlotId), month: Month }),
+  Schema.TaggedStruct("Publishing", { schedule: Schedule, startedAt: Schema.DateTimeUtc, month: Month }),
+  Schema.TaggedStruct("Finished", {
+    schedule: Schedule,
+    startedAt: Schema.DateTimeUtc,
+    finishedAt: Schema.DateTimeUtc,
+    month: Month,
+    result: Schema.Literals(["published", "partiallyPublished", "unconfirmed", "failed", "cancelled"]),
+  }),
+  Schema.TaggedStruct("Cancelled", { cancelledAt: Schema.DateTimeUtc, schedule: Schema.NullOr(Schedule) }),
+]);
+export type Status = typeof Status.Type;
+
+const Written = Schema.TaggedStruct("Created", {
+  workspaceId: WorkspaceId,
+  authorId: Schema.NullOr(UserId),
+  content: Content,
+  targets: Schema.Array(Target),
+  // Raised each time the post gets a time or loses one.
+  revision: Schema.Int,
+  // How many approval requests it has had, for the next one's id.
+  requests: Schema.Int,
+  // The subject an approval covers, until the post says something else.
+  approvedSubject: Schema.NullOr(Schema.String),
+  status: Status,
+});
+export type Written = typeof Written.Type;
+
+export const PostState = Schema.Union([
+  Schema.TaggedStruct("Absent", {}),
+  Written,
+  // Deleted from Peal: a late deadline or step finds nothing to act on.
+  Schema.TaggedStruct("Deleted", { workspaceId: WorkspaceId }),
+]);
+export type PostState = typeof PostState.Type;
+
+// Folding the post's events. The aggregate and its views share these, so
+// what members read is what the post decides on. Each covers every state
+// and keeps one its event cannot follow.
+
+const written = (s: PostState, f: (post: Written) => PostState): PostState => (s._tag === "Created" ? f(s) : s);
+
+const pendingTarget = (destination: Destination): Target => ({
+  targetId: destination.targetId,
+  accountId: destination.accountId,
+  round: 1,
+  liveParts: [],
+  calls: [],
+  dueAt: null,
+  status: { _tag: "Pending" },
+});
+
+const withTarget = (post: Written, targetId: PostTargetId, f: (target: Target) => Target): Written => ({
+  ...post,
+  targets: post.targets.map((target) => (target.targetId === targetId ? f(target) : target)),
+});
+
+const scheduleOfStatus = (status: Status) =>
+  status._tag === "Draft" || status._tag === "Cancelled" ? null : status.schedule;
+
+const statusOf = (settlement: Settlement, target: Target, at: DateTime.Utc): TargetStatus => {
+  switch (settlement._tag) {
+    case "Published":
+      return {
+        _tag: "Published",
+        publishedAt: settlement.publishedAt,
+        platformPostId: settlement.platformPostId,
+        permalink: settlement.permalink,
+        keptPrivate: settlement.keptPrivate,
+        thumbnailNotSet: settlement.thumbnailNotSet,
+      };
+    case "Failed":
+      return { _tag: "Failed", failedAt: at, reason: settlement.reason, code: settlement.code };
+    case "Unconfirmed":
+      return { _tag: "Unconfirmed", attemptedAt: settlement.attemptedAt, reason: settlement.reason };
+    case "Cancelled":
+      return target.status._tag === "Cancelled" ? target.status : { _tag: "Cancelled", cancelledAt: at };
+  }
+};
+
+export const fold = {
+  PostCreated: (_: PostState, e: PostCreated): PostState => ({
+    _tag: "Created",
+    workspaceId: e.workspaceId,
+    authorId: e.authorId,
+    content: e.content,
+    targets: e.targets.map(pendingTarget),
+    revision: 0,
+    requests: 0,
+    approvedSubject: null,
+    status: { _tag: "Draft" },
+  }),
+  PostEdited: (s: PostState, e: PostEdited): PostState =>
+    written(s, (post) => ({ ...post, content: e.content, targets: e.targets.map(pendingTarget) })),
+  PostScheduled: (s: PostState, e: PostScheduled): PostState =>
+    written(s, (post) => ({
+      ...post,
+      revision: e.revision,
+      status: { _tag: "Scheduled", schedule: e.schedule, slot: e.slot, month: e.month },
+    })),
+  ApprovalRequested: (s: PostState, e: ApprovalRequested): PostState =>
+    written(s, (post) => ({
+      ...post,
+      revision: e.revision,
+      requests: post.requests + 1,
+      status: {
+        _tag: "PendingApproval",
+        schedule: e.schedule,
+        slot: e.slot,
+        month: e.month,
+        requestId: e.requestId,
+        subjectHash: e.subjectHash,
+        requestedBy: e.requestedBy,
+        asker: e.asker,
+      },
+    })),
+  PostApproved: (s: PostState, e: PostApproved): PostState =>
+    written(s, (post) => ({
+      ...post,
+      revision: e.revision,
+      approvedSubject: e.subjectHash,
+      status:
+        post.status._tag !== "PendingApproval" || e.late
+          ? { _tag: "Draft" }
+          : { _tag: "Scheduled", schedule: post.status.schedule, slot: post.status.slot, month: post.status.month },
+    })),
+  PostRejected: (s: PostState, e: PostRejected): PostState =>
+    written(s, (post) => ({ ...post, revision: e.revision, status: { _tag: "Draft" } })),
+  PostUnscheduled: (s: PostState, e: PostUnscheduled): PostState =>
+    written(s, (post) => ({ ...post, revision: e.revision, status: { _tag: "Draft" } })),
+  PostCancelled: (s: PostState, _: PostCancelled, at: DateTime.Utc): PostState =>
+    written(s, (post) =>
+      post.status._tag === "Publishing"
+        ? {
+            ...post,
+            // Waiting targets settle in the same step (`TargetSettled`);
+            // one sending lets its call end and starts no other.
+            targets: post.targets.map((target) =>
+              target.status._tag === "Publishing" ? { ...target, status: { ...target.status, cancelRequested: true } } : target,
+            ),
+          }
+        : {
+            ...post,
+            targets: post.targets.map((target) => ({ ...target, status: { _tag: "Cancelled" as const, cancelledAt: at } })),
+            status: { _tag: "Cancelled", cancelledAt: at, schedule: scheduleOfStatus(post.status) },
+          },
+    ),
+  PostDeleted: (s: PostState, _: PostDeleted): PostState => (s._tag === "Created" ? { _tag: "Deleted", workspaceId: s.workspaceId } : s),
+  PublishingStarted: (s: PostState, _: PublishingStarted, at: DateTime.Utc): PostState =>
+    written(s, (post) =>
+      post.status._tag !== "Scheduled"
+        ? post
+        : {
+            ...post,
+            targets: post.targets.map((target) =>
+              target.status._tag === "Pending"
+                ? {
+                    ...target,
+                    dueAt: post.status._tag === "Scheduled" ? post.status.schedule.at : at,
+                    status: { _tag: "Publishing" as const, startedAt: at, cancelRequested: false },
+                  }
+                : target,
+            ),
+            status: { _tag: "Publishing", schedule: post.status.schedule, startedAt: at, month: post.status.month },
+          },
+    ),
+  PostMissed: (s: PostState, _: PostMissed, at: DateTime.Utc): PostState =>
+    written(s, (post) =>
+      post.status._tag !== "Scheduled"
+        ? post
+        : {
+            ...post,
+            targets: post.targets.map((target) =>
+              target.status._tag === "Pending"
+                ? { ...target, status: { _tag: "Failed" as const, failedAt: at, reason: "missed" as const, code: null } }
+                : target,
+            ),
+            status: {
+              _tag: "Finished",
+              schedule: post.status.schedule,
+              startedAt: at,
+              finishedAt: at,
+              month: post.status.month,
+              result: "failed",
+            },
+          },
+    ),
+  CallStarted: (s: PostState, e: CallStarted, at: DateTime.Utc): PostState =>
+    written(s, (post) =>
+      withTarget(post, e.targetId, (target) => ({
+        ...target,
+        calls: [
+          ...target.calls,
+          { round: e.round, part: e.part, attempt: e.attempt, startedAt: at, outcome: null, after: null },
+        ],
+      })),
+    ),
+  CallEnded: (s: PostState, e: CallEnded, at: DateTime.Utc): PostState =>
+    written(s, (post) =>
+      withTarget(post, e.targetId, (target) => {
+        const calls = target.calls.map((call) =>
+          call.round === e.round && call.part === e.part && call.attempt === e.attempt ? { ...call, outcome: e.outcome, after: e.after } : call,
+        );
+        if (e.outcome._tag !== "Live") return { ...target, calls };
+        const next = post.content.parts[e.part + 1];
+        return {
+          ...target,
+          calls,
+          liveParts: [
+            ...target.liveParts,
+            {
+              index: e.part,
+              round: e.round,
+              platformPostId: e.outcome.platformPostId,
+              permalink: e.outcome.permalink,
+              publishedAt: at,
+            },
+          ],
+          dueAt: next === undefined ? target.dueAt : DateTime.add(at, { seconds: next.delaySeconds }),
+        };
+      }),
+    ),
+  TargetSettled: (s: PostState, e: TargetSettled, at: DateTime.Utc): PostState =>
+    written(s, (post) => withTarget(post, e.targetId, (target) => ({ ...target, status: statusOf(e.settlement, target, at) }))),
+  PostFinished: (s: PostState, e: PostFinished, at: DateTime.Utc): PostState =>
+    written(s, (post) =>
+      post.status._tag === "Publishing" || post.status._tag === "Finished"
+        ? {
+            ...post,
+            status: {
+              _tag: "Finished",
+              schedule: post.status.schedule,
+              startedAt: post.status.startedAt,
+              finishedAt: post.status._tag === "Finished" ? post.status.finishedAt : at,
+              month: post.status.month,
+              result: e.result,
+            },
+          }
+        : post,
+    ),
+  TargetRetried: (s: PostState, e: TargetRetried, at: DateTime.Utc): PostState =>
+    written(s, (post) => {
+      const reopened = withTarget(post, e.targetId, (target) => ({
+        ...target,
+        round: e.round,
+        calls: [],
+        dueAt: at,
+        status: { _tag: "Publishing" as const, startedAt: at, cancelRequested: false },
+      }));
+      return post.status._tag === "Finished"
+        ? {
+            ...reopened,
+            status: { _tag: "Publishing", schedule: post.status.schedule, startedAt: at, month: post.status.month },
+          }
+        : reopened;
+    }),
+};
+
+type Folded = { readonly [K in keyof typeof fold]: Parameters<(typeof fold)[K]>[1] }[keyof typeof fold];
+
+/** The state after `events`, committed at `at`: what `decide` reads to see where a step leaves the post. */
+export const applyAll = (s: PostState, events: ReadonlyArray<Folded>, at: DateTime.Utc): PostState =>
+  events.reduce<PostState>(
+    (state, event) => (fold[event._tag] as (state: PostState, event: Folded, at: DateTime.Utc) => PostState)(state, event, at),
+    s,
+  );
+
+/** The post's targets, if it exists. */
+export const targetsOf = (s: PostState): ReadonlyArray<Target> => (s._tag === "Created" ? s.targets : []);

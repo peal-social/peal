@@ -1,0 +1,29 @@
+import * as Domain from "@alchemy.run/domain";
+import * as Schema from "effect/Schema";
+import { Session } from "peal-domain-shared/Session.middleware";
+import { StaffOnly } from "peal-domain-shared/StaffOnly.rejection";
+import { WorkspaceId } from "peal-domain-shared/Workspace.id";
+import { NotBillingWorkspace } from "./NotBillingWorkspace.rejection.ts";
+
+/** Staff took the free tier away: nothing is included without a payment method. */
+export class PaymentMethodRequired extends Domain.Event("PaymentMethodRequired", { by: Schema.String }) {}
+
+/**
+ * Take a customer's free tier away after abuse: without a payment method it
+ * connects no account and nothing is included. Staff only. One already
+ * without stays so, and nothing is recorded.
+ */
+export class RequirePaymentMethod extends Domain.Command(
+  "RequirePaymentMethod",
+  {
+    middleware: [Session],
+    input: { customerId: WorkspaceId },
+    events: [PaymentMethodRequired],
+    rejects: [StaffOnly, NotBillingWorkspace],
+    reply: { freeTier: Schema.Boolean },
+  },
+  {
+    description:
+      "Takes a customer's free tier away: without a payment method it connects no account and nothing is included. Staff only.",
+  },
+) {}

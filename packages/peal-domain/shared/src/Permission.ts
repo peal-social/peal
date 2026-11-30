@@ -1,11 +1,18 @@
 import * as Effect from "effect/Effect";
 import { CurrentActor } from "./CurrentActor.context.ts";
 import { MissingPermission } from "./MissingPermission.rejection.ts";
+import { isInPerson } from "./Credential.ts";
+import { NotSignedIn } from "./NotSignedIn.rejection.ts";
+import { PersonRequired } from "./PersonRequired.rejection.ts";
 import { StaffOnly } from "./StaffOnly.rejection.ts";
 import type { WorkspaceId } from "./Workspace.id.ts";
 
-/** The permissions the models check, as a member's role holds them. */
-export type Permission = "post:read" | "organization:update" | "analytics:read" | "audit-logs:read";
+/**
+ * A permission a model checks, as a member's role holds it: the thing and
+ * what is done to it (`audit-logs:read`). Each model names its own, in its
+ * own package, so adding one never touches this file.
+ */
+export type Permission = `${string}:${string}`;
 
 /**
  * The current actor, when it is a member of `workspaceId` whose role holds
@@ -21,6 +28,28 @@ export const memberWith = Effect.fn(function* (permission: Permission, workspace
     return yield* new MissingPermission({ permission });
   }
   return actor;
+});
+
+/**
+ * Like {@link memberWith}, and the member must be the person themself in
+ * their own session (`isInPerson`): PersonRequired for an API key, an
+ * application or staff acting as them.
+ */
+export const memberInPerson = Effect.fn(function* (permission: Permission, workspaceId?: WorkspaceId) {
+  const actor = yield* memberWith(permission, workspaceId);
+  if (actor._tag !== "Member" || !isInPerson(actor.via)) return yield* new PersonRequired();
+  return actor;
+});
+
+/**
+ * The person behind the current actor, a member or someone signed in who
+ * names no workspace: their user id and credential. NotSignedIn for staff
+ * and the system.
+ */
+export const signedIn = Effect.fn(function* () {
+  const actor = yield* CurrentActor;
+  if (actor._tag === "Member" || actor._tag === "Person") return { userId: actor.userId, via: actor.via };
+  return yield* new NotSignedIn();
 });
 
 /** The current actor, when it is one of the server's staff; StaffOnly otherwise. */

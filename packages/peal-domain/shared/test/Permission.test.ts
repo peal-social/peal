@@ -1,12 +1,17 @@
 import { assert, describe, it } from "@effect/vitest";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
-import { member, staff, system } from "../src/Actor.ts";
+import { type Actor, member, person, staff, system } from "../src/Actor.ts";
 import { CalendarDay, calendarDayOf, instantOf } from "../src/CalendarDay.ts";
+import { isInPerson } from "../src/Credential.ts";
 import { CurrentActor } from "../src/CurrentActor.context.ts";
+import { joinGrants, notHeld } from "../src/Grants.ts";
 import { MissingPermission } from "../src/MissingPermission.rejection.ts";
-import { memberWith, staffOnly } from "../src/Permission.ts";
+import { NotSignedIn } from "../src/NotSignedIn.rejection.ts";
+import { memberInPerson, memberWith, signedIn, staffOnly } from "../src/Permission.ts";
+import { PersonRequired } from "../src/PersonRequired.rejection.ts";
 import { StaffOnly } from "../src/StaffOnly.rejection.ts";
+import { UserId } from "../src/User.id.ts";
 import { WorkspaceId } from "../src/Workspace.id.ts";
 
 const ws = WorkspaceId.make("ws-1");
@@ -43,6 +48,78 @@ describe("staffOnly", () => {
       assert.deepStrictEqual(refused, new StaffOnly());
     }),
   );
+});
+
+describe("memberInPerson", () => {
+  const inSession = member("ws-1", ["organization:secure"], "user-1", { _tag: "Session", secondFactor: true });
+
+  it.effect("lets the person in their own session through", () =>
+    Effect.gen(function* () {
+      const actor = yield* memberInPerson("organization:secure", ws).pipe(Effect.provideService(CurrentActor, inSession));
+      assert.strictEqual(actor.userId, "user-1");
+    }),
+  );
+
+  it.effect("refuses an API key, an application, staff acting as the person, and an actor made in process", () =>
+    Effect.gen(function* () {
+      const vias = [
+        { _tag: "ApiKey", keyId: "key-1" },
+        { _tag: "OAuth", clientId: "peal-cli" },
+        { _tag: "Session", secondFactor: true, impersonatedBy: UserId.make("staff-1") },
+        undefined,
+      ] as const;
+      for (const via of vias) {
+        const refused = yield* memberInPerson("organization:secure", ws).pipe(
+          Effect.provideService(CurrentActor, member("ws-1", ["organization:secure"], "user-1", via)),
+          Effect.flip,
+        );
+        assert.deepStrictEqual(refused, new PersonRequired());
+      }
+    }),
+  );
+
+  it.effect("refuses for the missing permission first", () =>
+    Effect.gen(function* () {
+      const refused = yield* memberInPerson("organization:secure", ws).pipe(
+        Effect.provideService(CurrentActor, member("ws-1", [], "user-1", { _tag: "Session", secondFactor: true })),
+        Effect.flip,
+      );
+      assert.deepStrictEqual(refused, new MissingPermission({ permission: "organization:secure" }));
+    }),
+  );
+});
+
+describe("signedIn", () => {
+  it.effect("answers the person behind a member or someone signed in, and refuses staff and the system", () =>
+    Effect.gen(function* () {
+      const of = (actor: Actor) => signedIn().pipe(Effect.provideService(CurrentActor, actor));
+      assert.strictEqual((yield* of(person("user-2"))).userId, "user-2");
+      assert.strictEqual((yield* of(member("ws-1", [], "user-3"))).userId, "user-3");
+      for (const actor of [staff("staff-1"), system("publishing")]) {
+        assert.deepStrictEqual(yield* Effect.flip(of(actor)), new NotSignedIn());
+      }
+    }),
+  );
+});
+
+describe("Grants", () => {
+  it("joins every model's grants into one table, each permission once, sorted", () => {
+    const table = joinGrants(
+      { owner: ["b:read", "a:read"], viewer: ["a:read"] },
+      { owner: ["a:read", "c:manage"] },
+    );
+    assert.deepStrictEqual(table.owner, ["a:read", "b:read", "c:manage"]);
+    assert.deepStrictEqual(table.viewer, ["a:read"]);
+    assert.deepStrictEqual(table.admin, []);
+    assert.deepStrictEqual(notHeld(["a:read", "b:read"], table.viewer), ["b:read"]);
+  });
+
+  it("is in person only in a session no staff member acts in", () => {
+    assert.isTrue(isInPerson({ _tag: "Session", secondFactor: false }));
+    assert.isFalse(isInPerson({ _tag: "Session", secondFactor: false, impersonatedBy: UserId.make("staff-1") }));
+    assert.isFalse(isInPerson({ _tag: "ApiKey", keyId: "key-1" }));
+    assert.isFalse(isInPerson(undefined));
+  });
 });
 
 describe("CalendarDay", () => {

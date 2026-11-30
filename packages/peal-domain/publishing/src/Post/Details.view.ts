@@ -1,0 +1,59 @@
+import * as Domain from "@alchemy.run/domain";
+import * as Effect from "effect/Effect";
+import { MissingPermission } from "peal-domain-shared/MissingPermission.rejection";
+import { memberWith } from "peal-domain-shared/Permission";
+import { Session } from "peal-domain-shared/Session.middleware";
+import { readPosts } from "../Permissions.ts";
+import { Post } from "./Post.aggregate.ts";
+import { fold, PostState } from "./PostState.ts";
+import { PostNotFound } from "./PostNotFound.rejection.ts";
+
+/**
+ * A post as its workspace's members read it: what it says, where it stands,
+ * each target's status and live parts, and the approval it waits for (the
+ * request and the subject a reviewer decides on). It folds the post's
+ * events with the post's own functions, so it says what the post decides on.
+ */
+export class Details extends Domain.View(
+  "Details",
+  {
+    from: [Post],
+    key: Post,
+    middleware: [Session],
+    rejects: [MissingPermission, PostNotFound],
+    state: PostState,
+    initial: { _tag: "Absent" },
+    evolve: {
+      PostCreated: (s, e) => fold.PostCreated(s, e),
+      PostEdited: (s, e) => fold.PostEdited(s, e),
+      PostScheduled: (s, e) => fold.PostScheduled(s, e),
+      ApprovalRequested: (s, e) => fold.ApprovalRequested(s, e),
+      PostApproved: (s, e) => fold.PostApproved(s, e),
+      PostRejected: (s, e) => fold.PostRejected(s, e),
+      PostUnscheduled: (s, e) => fold.PostUnscheduled(s, e),
+      PostCancelled: (s, e, { at }) => fold.PostCancelled(s, e, at),
+      PostDeleted: (s, e) => fold.PostDeleted(s, e),
+      PublishingStarted: (s, e, { at }) => fold.PublishingStarted(s, e, at),
+      PostMissed: (s, e, { at }) => fold.PostMissed(s, e, at),
+      CallStarted: (s, e, { at }) => fold.CallStarted(s, e, at),
+      CallEnded: (s, e, { at }) => fold.CallEnded(s, e, at),
+      TargetSettled: (s, e, { at }) => fold.TargetSettled(s, e, at),
+      PostFinished: (s, e, { at }) => fold.PostFinished(s, e, at),
+      TargetRetried: (s, e, { at }) => fold.TargetRetried(s, e, at),
+    },
+  },
+  {
+    description:
+      "A post: what it says, its time, where it stands on each account, and the approval it waits for (its request id and subject hash, which approving names). Needs post:read.",
+  },
+) {}
+
+/** A member of the post's workspace with post:read; a post deleted or never written is not found. */
+export const DetailsLive = Details.toLayer(
+  Effect.succeed(
+    Effect.fn(function* (request, state) {
+      if (state === null || state._tag !== "Created") return yield* new PostNotFound({ postId: request.key.id });
+      yield* memberWith(readPosts, state.workspaceId);
+    }),
+  ),
+);

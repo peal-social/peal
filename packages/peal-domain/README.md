@@ -1,6 +1,6 @@
 # The domain models
 
-Two of Peal's contexts, short links and audit logs, remodelled with [`@alchemy.run/domain`](https://alchemy.run/domain), and the packages Peal builds on them: the public API's contract, a server, an MCP server and a command line. They replace Peal's former server, contract and command line, which `main` still holds until the migration is done.
+Peal's contexts remodelled with [`@alchemy.run/domain`](https://alchemy.run/domain), one model each, the packages Peal builds on them (the public API's contract, a server, an MCP server and a command line) and the stacks that run them. They replace Peal's former server, contract and command line, which `main` still holds until the migration is done. Three models are hosted by the server: short links, audit logs and access. Billing, accounts, media and publishing are first slices: a model with its stories, not hosted yet.
 
 They follow Alchemy's and Effect's conventions, not Peal's: one `<Noun>.<kind>.ts` file per building block, one id per `<Noun>.id.ts` file, a command file holding its events and rejections, schemas named like their types. The root lint and format checks skip their folders (`alchemyPackages` in the root `oxfmt.config.ts`). Typecheck uses the repository's `tsconfig.base.json`, with Effect's language service.
 
@@ -10,13 +10,21 @@ Each is an Nx project and a member of the root workspace.
 
 | Folder | Package | What it is |
 | --- | --- | --- |
-| `packages/peal-domain/shared/` | `peal-domain-shared` | What more than one model names: the ids (`Workspace.id.ts`, `Channel.id.ts`, `Post.id.ts`, `PostTarget.id.ts`, `User.id.ts`), the calendar day, who is asking (`Actor.ts`, `CurrentActor.context.ts`), the session and audit middlewares, the shared rejections and the permission guards. |
-| `packages/peal-domain/short-links/` | `peal-domain-short-links` | The short links model and its stories. |
-| `packages/peal-domain/audit-logs/` | `peal-domain-audit-logs` | The audit logs model and its stories: each workspace's record of the commands its members sent, kept 90 days. |
-| `packages/peal-contract/` | `peal-contract` | The public HTTP API: its groups, their request, response and error schemas, and its OpenAPI document (`out/openapi.json`). Apache-2.0, as the SDKs will be generated from it. It also carries, unchanged, the former contract's plain value modules that the site, the docs and peal-ui read (`peal-contract/rate-card`, `billing-plans`, `data-processing`, `docs-link`, `platform`, `post-text`, `media-content-type`, `ad-network`), imported by path. |
-| `packages/peal-server/` | `peal-server` | Hosts every model: the platform, the Drizzle stores and their migrations, the session and audit implementations, the public API's handlers, the redirect, the staff routes, the Domain protocol the CLI speaks, `/mcp`, a local entry and the Docker swarm target on Effect Cluster (`alchemy.run.ts`). |
+| `packages/peal-domain/shared/` | `peal-domain-shared` | What more than one model names: the ids (`Workspace.id.ts`, `Channel.id.ts`, `MediaAsset.id.ts`, `Post.id.ts`, `PostTarget.id.ts`, `User.id.ts`), the calendar day, who is asking (`Actor.ts`, `Credential.ts`, `CurrentActor.context.ts`), the roles (`Role.ts`) and how each model grants its permissions to them (`Grants.ts`), the session and audit middlewares, the shared rejections and the permission guards. |
+| `packages/peal-domain/short-links/` | `peal-domain-short-links` | The short links model and its stories. Hosted. |
+| `packages/peal-domain/audit-logs/` | `peal-domain-audit-logs` | The audit logs model and its stories: each workspace's record of the commands its members sent, kept 90 days. Hosted. |
+| `packages/peal-domain/access/` | `peal-domain-access` | The access model: workspaces, their members and roles, two-step required or not, and API keys, issued once and revoked at once. Hosted: the server's session reads it on every request. Invitations, partner accounts, closing an account and erasing a workspace are not built yet. |
+| `packages/peal-domain/billing/` | `peal-domain-billing` | The billing model, first slice: customers and their subscriptions as the payment provider reports them, the usage each workspace claims per month against the rate card, spend caps, the threshold before a first payment, and the reports sent to the provider. Not hosted yet. |
+| `packages/peal-domain/accounts/` | `peal-domain-accounts` | The connected accounts model, first slice: an account's life from sign-in to removal, the facts of its tokens (renewed, rejected, expired), the choice after a sign-in, connect links and moves between workspaces. Never a token itself. Not hosted yet. |
+| `packages/peal-domain/media/` | `peal-domain-media` | The media model, first slice: an upload from declared to ready, rejected or expired, each workspace's storage, holds by the posts that use a file, and deletion. Not hosted yet. |
+| `packages/peal-domain/publishing/` | `peal-domain-publishing` | The publishing model, first slice: posts and their targets, scheduling by instant or wall clock, approvals, queue slots, duplicates, and sending each part once through a saga that never sends twice. Not hosted yet. |
+| `packages/peal-contract/` | `peal-contract` | The public HTTP API: its groups, their request, response and error schemas, and its OpenAPI document (`out/openapi.json`). Apache-2.0 like the rest, with its own `LICENSE`, as the SDKs will be generated from it. It also carries, unchanged, the former contract's plain value modules that the site, the docs and peal-ui read (`peal-contract/rate-card`, `billing-plans`, `data-processing`, `docs-link`, `platform`, `post-text`, `media-content-type`, `ad-network`), imported by path. |
+| `packages/peal-server/` | `peal-server` | Hosts the short links, audit logs and access models: the platform, the Drizzle stores and their migrations, Better Auth and the session over it, the session and audit implementations, the public API's handlers, the redirect, the staff routes, the Domain protocol the CLI speaks, `/mcp`, a local entry, and the runtime classes the App stack deploys (`src/Docker/`). |
 | `packages/peal-mcp/` | `peal-mcp` | The MCP tools of the models' Apis, with its own lists of what an agent gets (`out/tools.json`). |
 | `packages/peal-cli/` | `peal-cli` | The `peal` command, one subcommand per domain, with its own lists of what a person gets (`out/help.txt`). Its bin is `peal`. |
+| `packages/peal-stacks/app/` | `peal-stacks-app` | The App stack: the server on a Docker swarm, with its Postgres, the cluster's runners, the Api service and the telemetry stack. |
+| `packages/peal-stacks/account/` | `peal-stacks-account` | The Account stack: what Peal's Cloudflare account shares, both zones, their rules, Access's policies and Email Routing. Written, not applied: Pulumi still owns it. |
+| `packages/peal-stacks/environment/` | `peal-stacks-environment` | The Environment stack, a stage each for the sandbox and production: the tunnel and its routes, the host names, Access applications, R2 buckets and their keys. Written, not applied: Pulumi still owns it. |
 
 Each package exports its sources by path (`peal-domain-shared/Workspace.id`), and depends on the others with `workspace:*`.
 
@@ -26,7 +34,8 @@ Each package exports its sources by path (`peal-domain-shared/Workspace.id`), an
 - What one model would need of another is a port declared in the model that needs it, and implemented in `peal-server` with the other model's Api. The short links model's `LinkStanding` is such a port.
 - `peal-contract` depends on `peal-domain-shared` and `effect` only. Where the public API promises what a model also says (a page size, a range of days, the surfaces of an audit log), the contract declares its own value, and `peal-server`'s `test/Contract.test.ts` fails when the two part.
 - `peal-mcp` and `peal-cli` depend on the models and shared.
-- `peal-server` depends on everything. The tests that run the CLI against the whole server are its own (`test/Cli.test.ts`).
+- `peal-server` depends on the models it hosts, the contract, MCP and shared. The tests that run the CLI against the whole server are its own (`test/Cli.test.ts`).
+- `peal-stacks-app` depends on `peal-server`, whose `src/Docker/` classes it deploys. `peal-stacks-environment` reads `peal-stacks-account`'s outputs. Neither Cloudflare stack depends on a model.
 
 ## Names
 
@@ -66,7 +75,7 @@ A command a person or an agent sends declares a `reply`, which its aggregate com
 From the repository root:
 
 ```sh
-bun nx run-many -t typecheck,test -p peal-domain-shared,peal-domain-short-links,peal-domain-audit-logs,peal-contract,peal-mcp,peal-cli,peal-server
+bun nx run-many -t typecheck,test -p 'peal-domain-*' 'peal-stacks-app' 'peal-stacks-account' 'peal-stacks-environment' peal-contract peal-mcp peal-cli peal-server
 ```
 
 CI runs them with every other project's, in its `test` and `typecheck` jobs.
@@ -86,30 +95,42 @@ Each model reads its query from a port it owns, `LinkIndex` in `short-links` and
 bun nx run peal-server:dev
 ```
 
-This serves everything on http://localhost:8787, with both models in memory in one Bun process. Docker is not used, and nothing is kept when it stops. A request says who it acts for in its `x-peal-actor` header, as JSON. This stand-in takes the place of a sign-in:
+This serves everything on http://localhost:8787, with the hosted models and Better Auth in memory, in one Bun process. Docker is not used, and nothing is kept when it stops.
+
+## Who is asking
+
+Every request is authenticated by the server's session (`peal-server/src/Auth/`), over Better Auth. Nothing reads an actor from a header.
+
+- **A person** signs up and signs in through Better Auth's routes under `/api/auth/` (`POST /api/auth/sign-up/email`) and gets a session cookie. A command sent with that cookie needs an `Origin` the server trusts: `PUBLIC_URL`, then `TRUSTED_ORIGINS`.
+- **A workspace** is created by its first owner with the access model's `CreateWorkspace`, over `/rpc/access`. A request names the workspace it acts in with the `peal-workspace` header.
+- **An API key** is issued by a member with `POST /api/keys`, which shows its secret once. The key is sent as `Authorization: Bearer <key>` and acts only in its own workspace, with at most what its maker's role allows today.
+
+Membership, role, ban and two-step are read on every request. A revoked key stops at once.
+
+`peal-server/scripts/key.ts` does all three against a served server: it signs a made-up owner up, creates their workspace and issues a key that reads and changes the short links and the audit logs. It writes `PEAL_URL`, `PEAL_WORKSPACE` and `PEAL_API_KEY` to the file you name, with mode 600, and never prints the key:
 
 ```sh
-curl localhost:8787/api/v1/links/status \
-  -H 'x-peal-actor: {"_tag":"Member","userId":"user-1","workspaceId":"ws-1","permissions":["post:read"]}'
+bun packages/peal-server/scripts/key.ts http://localhost:8787 .local/peal.env
 ```
 
-Set `SHORT_LINKS_TEST_ROUTES=on` to have `POST /test/create` create links as publishing would.
+Set `SHORT_LINKS_TEST_ROUTES=on` to have `POST /test/create` create links as publishing would. With it on, `bun nx run peal-server:drive -- http://localhost:8787` checks the local entry end to end.
 
 ## The command line
 
+The `peal` command reads `PEAL_URL` (http://localhost:8787 by default), `PEAL_API_KEY` and `PEAL_WORKSPACE`, as `key.ts` wrote them:
+
 ```sh
-export PEAL_URL=http://localhost:8787
-export PEAL_ACTOR='{"_tag":"Member","userId":"user-1","workspaceId":"ws-1","permissions":["post:read","organization:update","audit-logs:read"]}'
+set -a; . ./.local/peal.env; set +a
 bun packages/peal-cli/src/bin.ts --help
-bun packages/peal-cli/src/bin.ts short-links choose-default --workspace-id ws-1 --by-default true
+bun packages/peal-cli/src/bin.ts short-links choose-default --workspace-id "$PEAL_WORKSPACE" --by-default true
 bun packages/peal-cli/src/bin.ts audit-logs list
 ```
 
-A command prints its receipt as JSON, with the reply in `reply`. A rejection is written to stderr as JSON, and the command exits with code 1.
+A command prints its receipt as JSON, with the reply in `reply`. A rejection is written to stderr as JSON, and the command exits with code 1. The access model is not exposed on the command line yet.
 
 ## MCP
 
-The server answers MCP at `/mcp` (Streamable HTTP). An MCP client opens a session with `initialize`, and signs in with the same header as any other client. A command's tool answers its receipt, with the reply in `reply`. `peal-mcp/out/tools.json` lists the tools.
+The server answers MCP at `/mcp` (Streamable HTTP). An MCP client opens a session with `initialize`, and signs in as any other client: an API key as a bearer token. A command's tool answers its receipt, with the reply in `reply`. `peal-mcp/out/tools.json` lists the tools. OAuth sign-in for MCP clients is not built yet.
 
 ## Regenerate the generated files
 
@@ -121,36 +142,35 @@ This writes `peal-contract/out/openapi.json`, `peal-mcp/out/tools.json` and `pea
 
 ## Deploy on a local Docker swarm
 
-Docker must be in swarm mode. Turn it on once:
+The App stack (`packages/peal-stacks/app`, [its guide](../peal-stacks/app/AGENTS.md)) deploys Postgres, two runners hosting the models, the Api service and the telemetry stack. Docker must be in swarm mode. Turn it on once:
 
 ```sh
 docker swarm init
 ```
 
-Deploy Postgres, two runners hosting both models, and the server's container:
+Deploy this checkout's own stage:
 
 ```sh
-bun nx run peal-server:deploy -- --yes
+bun nx run peal-stacks-app:deploy
 ```
 
-The server listens on http://localhost:8080. Check it end to end:
+The stage is named after the checkout, so worktrees on one machine never share one. No port is fixed: the deploy prints the Api's address as `url` and Grafana's as `grafana`. Check it end to end, with the `url` it printed:
 
 ```sh
-bun nx run peal-server:drive -- http://localhost:8080
+bun nx run peal-server:drive -- <url>
 ```
 
-Tear it down:
+Tear it down before deleting the checkout, since its state is in `packages/peal-stacks/app/.alchemy/`:
 
 ```sh
-bun nx run peal-server:destroy -- --yes
-docker swarm leave --force
+bun nx run peal-stacks-app:destroy
 ```
 
-`destroy` removes the services, the network, the volume and the current images. Runner images from earlier deploys keep their tags: list them with `docker images | grep pealdomain` and remove them with `docker rmi`. It also leaves the `postgres:17-alpine` image it pulled.
+`destroy` leaves the swarm, which every local stage shares, and the images it built or pulled: list them with `docker images` and remove them with `docker rmi`.
 
 ## Observability
 
-The server exports traces, metrics and logs over OTLP to the collector `OTEL_EXPORTER_OTLP_ENDPOINT` names, as `peal-server` (`OTEL_SERVICE_NAME` overrides it), and nothing when it is unset (`peal-server/src/Telemetry.ts`). Peal's development stack runs that collector, with Tempo, Loki, Prometheus and Grafana behind it.
+The server exports traces, metrics and logs over OTLP to the collector `OTEL_EXPORTER_OTLP_ENDPOINT` names, as `peal-server` (`OTEL_SERVICE_NAME` overrides it), and nothing when it is unset (`peal-server/src/Telemetry.ts`). Peal's development stack runs that collector, with Tempo, Loki, Prometheus and Grafana behind it, and so does the App stack, whose Grafana provisions the dashboard below.
 
 - **What is recorded.** The engine's own spans, one per building block (`Domain.send Settings.ChooseDefault`, `Domain.decide`, `Domain.view Default`, `Domain.policy LogDayExpiry`, `Domain.projection EntryLedger`…), each with its `domain.*` attributes, and nothing from a command's input. The metrics are `domain.commands` (Prometheus `domain_commands_total`), `domain.command.duration` (`domain_command_duration_*`, in milliseconds), `domain.events`, `domain.lag` (milliseconds), `domain.runs`, `domain.projection.batch_size` and `domain.queries`. Logs carry the trace and span id they came from.
 - **What is never recorded.** A short link's redirect (`/l/{code}`) has no HTTP span: the span would hold the visitor's browser and address. No handler annotates a destination or anything of a visitor.
@@ -171,4 +191,6 @@ OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:14318 bun nx run peal-server:dev
 ## Left out on purpose
 
 - The API rate limit: a workspace's own limit, the counters and the policies. They belong to a context of their own, and a count per request is not something to event-source.
-- Erasing and exporting a workspace's links and audit logs.
+- Erasing and exporting a workspace's data, in every model.
+- Hosting billing, accounts, media and publishing: each needs the server's adapters for its ports (the payment provider, the platforms, the bucket, the probe) before it runs.
+- OAuth access tokens and partner keys: a request carrying one is refused with 401 until the session knows them.

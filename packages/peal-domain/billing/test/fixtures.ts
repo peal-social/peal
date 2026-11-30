@@ -1,0 +1,95 @@
+import { Story } from "@alchemy.run/domain/Story";
+import * as DateTime from "effect/DateTime";
+import { WorkspaceId } from "peal-domain-shared/Workspace.id";
+import { BillingHandlers, Billing } from "../src/Billing.model.ts";
+import { Customer } from "../src/Customer/Customer.aggregate.ts";
+import { SubscriptionChanged } from "../src/Customer/RecordSubscription.command.ts";
+import type { SubscriptionStatus } from "../src/Customer/Subscription.ts";
+import type { Meter } from "../src/Meter.ts";
+import { Payments } from "../src/Payments.external.ts";
+import { Period } from "../src/Period/Period.aggregate.ts";
+import { CalendarMonth, periodId } from "../src/Period/Period.id.ts";
+import { UsageClaimed } from "../src/Period/ClaimUsage.command.ts";
+import type { PaidPlan } from "../src/Plan.ts";
+import type { RateCard, Terms } from "../src/RateCard.ts";
+import { Workspace } from "../src/Workspace/Workspace.aggregate.ts";
+
+// The figures of Peal Cloud's rate card as of this writing, as data: the
+// model never holds them. Synthetic ids only.
+
+const terms = (included: number, includedWithout: number, cents: number, per: number, spendCap: number | null, confirmed = true) => ({
+  included,
+  includedWithout,
+  price: { cents, per },
+  spendCap,
+  confirmed,
+});
+
+export const card: RateCard = {
+  meters: {
+    assistantRequests: terms(100, 0, 1, 1, 0, false),
+    assistantImages: terms(10, 0, 5, 1, 0, false),
+    outboundMessages: terms(10_000, 10_000, 100, 10_000, null),
+    managedAds: terms(500, 500, 1, 1, null),
+    xApi: terms(0, 0, 1, 10, 2_500),
+  },
+  freeAccounts: 2,
+  accountsUntilPaid: 100,
+  threshold: 10_000,
+  storage: { withoutPaymentMethod: 1_000_000_000, minimum: 5_000_000_000, perAccount: 5_000_000_000 },
+  payingAssistantRequests: 20,
+  legacyPlans: {
+    starter: { accounts: 5, members: 3, scheduledPosts: null, assistantRequests: 10, mediaStorage: 5_000_000_000 },
+    pro: { accounts: 10, members: null, scheduledPosts: null, assistantRequests: 20, mediaStorage: 20_000_000_000 },
+    business: { accounts: 30, members: null, scheduledPosts: null, assistantRequests: 40, mediaStorage: 75_000_000_000 },
+    agency: { accounts: 100, members: null, scheduledPosts: null, assistantRequests: 80, mediaStorage: 250_000_000_000 },
+  },
+};
+
+export const metered: Terms = { _tag: "Metered", card };
+export const unmetered: Terms = { _tag: "Unmetered" };
+
+/** The paying workspace, which is its customer's id, a second workspace it pays for, and a stranger. */
+export const payer = WorkspaceId.make("ws-pays");
+export const second = WorkspaceId.make("ws-second");
+export const stranger = WorkspaceId.make("ws-stranger");
+
+export const november = CalendarMonth.make("2026-11");
+export const december = CalendarMonth.make("2026-12");
+
+export const customer = Customer.ref(payer);
+export const book = Period.ref(periodId(payer, november));
+export const payerWorkspace = Workspace.ref(payer);
+export const secondWorkspace = Workspace.ref(second);
+
+export const at = (iso: string) => DateTime.makeUnsafe(iso);
+
+/** A subscription event as the customer records it. */
+export const subscription = (
+  status: SubscriptionStatus,
+  plan: PaidPlan = "payAsYouGo",
+  id = "sub_synthetic_1",
+  when = "2026-11-01T00:00:00Z",
+) =>
+  new SubscriptionChanged({
+    subscriptionId: id,
+    plan,
+    status,
+    at: at(when),
+    providerCustomerId: "cus_synthetic_1",
+    startedAt: at(when),
+  });
+
+/** Usage already on the book, with nothing billed. */
+export const used = (meter: Meter, units: number) =>
+  new UsageClaimed({
+    workspaceId: payer,
+    meter,
+    units,
+    usedAfter: units,
+    billedAfter: 0,
+    chargeAfter: 0,
+    report: null,
+  });
+
+export const story = Story.make(Billing, { layer: BillingHandlers, stub: [Payments] });

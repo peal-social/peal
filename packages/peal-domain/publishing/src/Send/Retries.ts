@@ -1,0 +1,154 @@
+import * as Duration from "effect/Duration";
+import type { FailureReason, Outcome, Refused, UnconfirmedReason } from "../Post/Target.ts";
+import {
+  isDailyLimit,
+  isOperatorRefusal,
+  ownRefusalCodes,
+  platformRefusalCodes,
+} from "./RefusalCodes.ts";
+
+// What follows a call, from how it ended: the old server's publication
+// policy (packages/peal-server/src/publishing/domain/publication-policy.ts).
+//
+// | Outcome                     | What follows                                          |
+// | --------------------------- | ----------------------------------------------------- |
+// | Live                        | the part is live                                      |
+// | Unknown                     | unconfirmed, never tried again                        |
+// | PlatformUnavailable         | again after 1 min, 5 min, 15 min, 1 h, 1 h; then      |
+// |                             | failed: unavailable                                   |
+// | PlatformUnavailable, a code | again every 30 min until 24 h past the part's time;   |
+// | the operator must fix       | then failed: appBillingLimit                          |
+// | RateLimited                 | again after the platform's wait (1 min if none),      |
+// |                             | 1 s to 6 h; failed after 8 attempts or past 24 h:     |
+// |                             | rateLimited, or quotaExceeded for a daily allowance   |
+// | TokenExpired                | failed: tokenExpired                                  |
+// | MediaRejected               | failed: mediaRejected, or mediaRemoved                |
+// | BadRequest                  | failed: contentRejected, or the code's own reason     |
+//
+// Each kind of refusal counts only the attempts that ended that way. Every
+// new attempt is a new call with a new idempotency key: the platform
+// refused the one before, so nothing went live.
+
+export const unavailableBackoff: ReadonlyArray<Duration.Duration> = [
+  Duration.minutes(1),
+  Duration.minutes(5),
+  Duration.minutes(15),
+  Duration.hours(1),
+  Duration.hours(1),
+];
+
+export const operatorRefusal = { delay: Duration.minutes(30), deadline: Duration.hours(24) };
+
+export const rateLimit = {
+  deadline: Duration.hours(24),
+  fallbackDelay: Duration.minutes(1),
+  maxAttempts: 8,
+  maximumDelay: Duration.hours(6),
+  minimumDelay: Duration.seconds(1),
+};
+
+/** What follows a call. */
+export type Next =
+  | { readonly _tag: "Live" }
+  | { readonly _tag: "Retry"; readonly delay: Duration.Duration }
+  | { readonly _tag: "Failed"; readonly reason: FailureReason; readonly code: string | null }
+  | { readonly _tag: "Unconfirmed"; readonly reason: UnconfirmedReason };
+
+/** Where the attempt stands. */
+export interface Context {
+  /** Earlier attempts at this part, in this round, rate limited. */
+  readonly rateLimited: number;
+  /** Earlier attempts at this part, in this round, unavailable (not for the operator). */
+  readonly unavailable: number;
+  /** From the part's due time to the end of the attempt. */
+  readonly sinceDue: Duration.Duration;
+}
+
+const failed = (reason: FailureReason, code: string | null): Next => ({ _tag: "Failed", reason, code });
+
+const badRequestReason = (code: string | null): FailureReason => {
+  switch (code) {
+    case ownRefusalCodes.channelDisconnected:
+      return "channelDisconnected";
+    case ownRefusalCodes.channelDisabled:
+      return "channelDisabled";
+    case ownRefusalCodes.planLimit:
+      return "planLimit";
+    case ownRefusalCodes.paymentMethodRequired:
+      return "paymentMethodRequired";
+    case ownRefusalCodes.xCeilingReached:
+      return "xCeilingReached";
+    case ownRefusalCodes.paymentFailed:
+      return "paymentFailed";
+    case ownRefusalCodes.perAccountPricingRequired:
+      return "perAccountPricingRequired";
+    case ownRefusalCodes.xThreadCut:
+      return "xThreadCut";
+    case platformRefusalCodes.appNotAudited:
+      return "appNotAudited";
+    case platformRefusalCodes.repliesNotAllowed:
+      return "repliesNotAllowed";
+    case platformRefusalCodes.forumThreadNameRequired:
+      return "forumThreadNameRequired";
+    case platformRefusalCodes.chatMigrated:
+      return "chatMigrated";
+    case platformRefusalCodes.cannotPost:
+      return "cannotPost";
+    case ownRefusalCodes.partsNotSupported:
+    case ownRefusalCodes.replyTargetUnknown:
+    case platformRefusalCodes.replyTargetGone:
+      return "partsNotSent";
+    default:
+      return "contentRejected";
+  }
+};
+
+const afterUnavailable = (refused: Refused, context: Context): Next => {
+  if (isOperatorRefusal(refused.code)) {
+    return Duration.isGreaterThan(Duration.sum(context.sinceDue, operatorRefusal.delay), operatorRefusal.deadline)
+      ? failed("appBillingLimit", refused.code)
+      : { _tag: "Retry", delay: operatorRefusal.delay };
+  }
+  const delay = unavailableBackoff[context.unavailable];
+  return delay === undefined ? failed("unavailable", refused.code) : { _tag: "Retry", delay };
+};
+
+const afterRateLimit = (refused: Refused, context: Context): Next => {
+  const asked = refused.retryAfterMillis === null ? rateLimit.fallbackDelay : Duration.millis(refused.retryAfterMillis);
+  const delay = Duration.clamp(asked, { minimum: rateLimit.minimumDelay, maximum: rateLimit.maximumDelay });
+  return context.rateLimited + 1 >= rateLimit.maxAttempts ||
+    Duration.isGreaterThan(Duration.sum(context.sinceDue, delay), rateLimit.deadline)
+    ? failed(isDailyLimit(refused.code) ? "quotaExceeded" : "rateLimited", refused.code)
+    : { _tag: "Retry", delay };
+};
+
+/** What follows a call that ended with `outcome` (see the table above). */
+export const nextAfter = (outcome: Outcome, context: Context): Next => {
+  switch (outcome._tag) {
+    case "Live":
+      return { _tag: "Live" };
+    case "Unknown":
+      return { _tag: "Unconfirmed", reason: outcome.reason };
+    case "Refused":
+      switch (outcome.refusal) {
+        case "PlatformUnavailable":
+          return afterUnavailable(outcome, context);
+        case "RateLimited":
+          return afterRateLimit(outcome, context);
+        case "TokenExpired":
+          return failed("tokenExpired", outcome.code);
+        case "MediaRejected":
+          return failed(outcome.code === ownRefusalCodes.mediaRemoved ? "mediaRemoved" : "mediaRejected", outcome.code);
+        case "BadRequest":
+          return failed(badRequestReason(outcome.code), outcome.code);
+      }
+  }
+};
+
+/** Whether a refused call counts as an outage's attempt (not the operator's). */
+export const countsAsUnavailable = (outcome: Outcome | null): boolean =>
+  outcome?._tag === "Refused" && outcome.refusal === "PlatformUnavailable" && !isOperatorRefusal(outcome.code);
+
+/** Whether a refused call counts as a rate limit's attempt. */
+export const countsAsRateLimited = (outcome: Outcome | null): boolean =>
+  outcome?._tag === "Refused" && outcome.refusal === "RateLimited";

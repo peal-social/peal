@@ -1,0 +1,13 @@
+import * as Domain from "@alchemy.run/domain";
+import * as Schema from "effect/Schema";
+import { PostId } from "peal-domain-shared/Post.id";
+
+/**
+ * The account receives a post with this digest at `at`. A post has one
+ * entry an account: keeping it again replaces its time and digest.
+ */
+export class FingerprintKept extends Domain.Event("FingerprintKept", {
+  postId: PostId,
+  digest: Schema.String,
+  at: Schema.DateTimeUtc,
+}) {}
