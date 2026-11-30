@@ -7,7 +7,10 @@
 // (src/content.config.ts); release.yml reads them from Git, through this
 // module, for the release's highlights.
 import { Option, Schema } from "effect";
-import { measureText, platformRules } from "peal-contract/post-text";
+import {
+  measureText,
+  platformRules,
+} from "peal-domain-publishing/Rules/PostText";
 import { parse } from "yaml";
 
 import { isDate } from "./versions.ts";

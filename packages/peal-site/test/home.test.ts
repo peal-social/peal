@@ -3,7 +3,10 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
 
-import { measureText, platformRules } from "peal-contract/post-text";
+import {
+  measureText,
+  platformRules,
+} from "peal-domain-publishing/Rules/PostText";
 import { codeBlockParts } from "peal-ui/components/code-block";
 import { describe, expect, it } from "vitest";
 

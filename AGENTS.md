@@ -31,19 +31,21 @@ per model under `packages/peal-domain/`, and the stacks, which have
 one per stack or tool under `packages/peal-stacks/`:
 
 - `peal-domain`: the domain models on `@alchemy.run/domain`, one Nx project
-  each: `peal-domain-short-links`, `peal-domain-audit-logs` and
-  `peal-domain-access` (workspaces, members, roles and API keys), hosted
-  by the server; `peal-domain-billing`, `peal-domain-accounts`,
-  `peal-domain-media` and `peal-domain-publishing`, first slices not
-  hosted yet; and what more than one of them names
-  (`peal-domain-shared`). Its [README](packages/peal-domain/README.md)
+  each. Seven are hosted by the server: `short-links`, `audit-logs`,
+  `access` (workspaces, members, roles, invitations and API keys),
+  `billing`, `accounts`, `media` and `publishing` (which also holds the
+  text rules clients count with, `peal-domain-publishing/Rules/PostText`).
+  Nine are written with their stories and not hosted yet: `inbox`,
+  `analytics`, `ads`, `articles`, `webhooks`, `notifications`, `legal`,
+  `assistant` and `agent`. What more than one of them names is
+  `peal-domain-shared`. Its [README](packages/peal-domain/README.md)
   gives the layout and the dependency rule of every package built on them.
 - `peal-contract`: the public HTTP API over the domain models (Effect
   `HttpApi` groups, their schemas and errors) and its OpenAPI document,
   `out/openapi.json` (`nx run peal-contract:generate`), which the docs
   render. It also carries the former contract's plain value modules the
   site, the docs and peal-ui read, by path (`peal-contract/rate-card`,
-  `peal-contract/post-text`, `peal-contract/platform`).
+  `peal-contract/data-processing`, `peal-contract/platform`).
 - `peal-server`: hosts every domain model on Effect Cluster: the Drizzle
   stores and their migrations, the public API's handlers, the redirect, the
   staff routes, MCP, Better Auth, a local entry and the runtime classes
@@ -80,14 +82,15 @@ one per stack or tool under `packages/peal-stacks/`:
 - `peal-load`: load tests by hand, never in CI: k6 against the server on a
   `…scale` database, publishing to a fake Mastodon instance.
 - `peal-stacks`: Peal's stacks, what runs its own instance, one Nx project
-  per folder. On Alchemy: `app` (`peal-stacks-app`), the server on a
-  Docker swarm with its Postgres and telemetry; `account`
-  (`peal-stacks-account`) and `environment` (`peal-stacks-environment`),
-  what Peal has at Cloudflare, written but not applied yet. Until they
-  replace them: `pulumi` (`peal-stacks-pulumi`), which keeps what Peal has
-  at Cloudflare as code, and `ansible` (`peal-stacks-ansible`), which
-  configures Peal's servers, production and the sandbox, and releases to
-  them (Python, managed with uv).
+  per folder. On Alchemy: `app` (`peal-stacks-app`), the server on Docker
+  with its Postgres and telemetry; `account` (`peal-stacks-account`) and
+  `environment` (`peal-stacks-environment`), what Peal has at Cloudflare,
+  applied; `servers` (`peal-stacks-servers`), Peal's dedicated servers;
+  `providers` (`peal-stacks-providers`), Peal's own providers for Grafana,
+  PostHog and Resend. `pulumi` (`peal-stacks-pulumi`) is frozen: the
+  Cloudflare stacks adopted what it made, and it is never applied again.
+  `ansible` (`peal-stacks-ansible`) configures Peal's servers, production
+  and the sandbox, and releases to them (Python, managed with uv).
 - The SDKs (`peal-sdk`) are gone from this branch until they are generated
   again from the new contract; `main` keeps the former ones.
 
@@ -372,7 +375,7 @@ self-hoster needs only Postgres and an S3-compatible store:
   shared one. DESIGN.md's Docs section says what belongs where. One page is
   one task for one reader, with a one-sentence `description` (its line in
   `llms.txt`). A page that moves leaves a redirect in `blume.config.ts`.
-- What a post may hold on each platform comes from `peal-contract/post-text`
+- What a post may hold on each platform comes from `peal-domain-publishing/Rules/PostText`
   through `platform-variables.ts` (`{{platform-<slug>-<field>-<locale>}}`);
   a new platform needs its entry there and its page in `platforms/`.
 - `theme.css` maps Blume's tokens onto peal-ui's `tokens.css`: give the docs

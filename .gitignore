@@ -45,3 +45,6 @@ vault.yml
 .local/
 # A host's settings that stay on the machine running Ansible (peal-stacks README)
 packages/peal-stacks/ansible/inventory/host_vars/*/local.yml
+
+# Alchemy's local cache and state, per folder it is run from
+.alchemy/

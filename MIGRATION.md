@@ -226,12 +226,12 @@ model; activity splits into the audit logs and a rate-limit store.
 | `shortlinks`                                                       | `ShortLinks` (done)               | 3 tables, 2 crons                                              | The redirect is the hot path: a pool of its own later                                                                                                                                                                                                                  |
 | `activity` (log)                                                   | `AuditLogs` (done)                | 3 tables                                                       | Staff commands, reads and sign-ins are not recorded yet                                                                                                                                                                                                                |
 | `activity` (rate limit)                                            | none: a store behind a middleware | One upsert per request                                         | Needs billing's standing for the free tier                                                                                                                                                                                                                             |
-| `workspace`                                                        | `Access` (first slice)            | 14 lifecycles, 27 tables of which 20 are Better Auth's         | Better Auth owns most transitions on its own pool; membership, bans and two-step are read fresh on every request                                                                                                                                                       |
+| `workspace`                                                        | `Access` (hosted)                 | 14 lifecycles, 27 tables of which 20 are Better Auth's         | Better Auth owns most transitions on its own pool; membership, bans and two-step are read fresh on every request                                                                                                                                                       |
 | `staff`                                                            | none: `StaffApi` on each model    | The console's reads and actions, 1 table                       | Its audit event is written before the action                                                                                                                                                                                                                           |
-| `billing`                                                          | `Billing` (first slice)           | 12 lifecycles, 20 tables, 7 crons                              | Entitlements come only from Stripe's events, ordered by event time; allowances are pooled per billing account                                                                                                                                                          |
-| `channels`                                                         | `Accounts` (first slice)          | 4 lifecycles, 6 tables, 4 crons, the gate (25 calls)           | Rotating refresh tokens work once: renewal cannot be interrupted between the platform's answer and the save. Adding or removing a channel moves billing's count and other models' data                                                                                 |
-| `media`                                                            | `Media` (first slice)             | 1 lifecycle, 4 tables, 4 crons                                 | The bucket is a second store outside any commit; the sweeps delete only while a marker matches the database                                                                                                                                                            |
-| `publishing` with `feeds`, `follow-ups`, `recycling`, and `review` | `Publishing` (core)               | 14 lifecycles, 5 workflows, 6 crons, 23 tables                 | Scheduling is one transaction in a fixed lock order: key, queue slot, approval, allowance, post, fingerprint, job, webhook event. Nothing is ever sent twice: an unanswered call ends unconfirmed, never resent. 24 failure reasons and every stored name are contract |
+| `billing`                                                          | `Billing` (hosted)                | 12 lifecycles, 20 tables, 7 crons                              | Entitlements come only from Stripe's events, ordered by event time; allowances are pooled per billing account                                                                                                                                                          |
+| `channels`                                                         | `Accounts` (hosted)               | 4 lifecycles, 6 tables, 4 crons, the gate (25 calls)           | Rotating refresh tokens work once: renewal cannot be interrupted between the platform's answer and the save. Adding or removing a channel moves billing's count and other models' data                                                                                 |
+| `media`                                                            | `Media` (hosted)                  | 1 lifecycle, 4 tables, 4 crons                                 | The bucket is a second store outside any commit; the sweeps delete only while a marker matches the database                                                                                                                                                            |
+| `publishing` with `feeds`, `follow-ups`, `recycling`, and `review` | `Publishing` (hosted)             | 14 lifecycles, 5 workflows, 6 crons, 23 tables                 | Scheduling is one transaction in a fixed lock order: key, queue slot, approval, allowance, post, fingerprint, job, webhook event. Nothing is ever sent twice: an unanswered call ends unconfirmed, never resent. 24 failure reasons and every stored name are contract |
 | `articles`                                                         | `Articles`                        | 2 lifecycles, 1 workflow, 3 tables                             | Its own call journal and lock; a lost answer is searched for on the site                                                                                                                                                                                               |
 | `engagement`                                                       | `Inbox`                           | 13 lifecycles, 5 workflows, 7 crons, 16 tables                 | Sending once rests on a journal row, a meter claim and a job in one transaction. Retention differs by platform, and only a complete read may delete. Other people's text never enters a job's payload                                                                  |
 | `analytics`                                                        | `Analytics`                       | 2 lifecycles, 3 crons, 6 tables                                | Progress is a column and a cursor in memory; a reading and its snapshot are one statement                                                                                                                                                                              |
@@ -371,120 +371,152 @@ Accepted on 2026-11-30 as where the work starts, to refine as it shows.
 
 ## State of the branch
 
-Hosted by the server, with the public API, the MCP server and the command
-line over them: `ShortLinks`, `AuditLogs` and `Access`. A request is
-authenticated for real: Better Auth for accounts and sessions, the `Access`
-model for workspaces, members, roles and API keys, and no route trusts a
-header that names the actor.
+### Cloudflare
 
-Written as pure domain packages, covered by stories in memory, and not
-hosted yet (no stores, no adapters, no public API, no command line or MCP
-entries):
+Applied on 2026-11-30. The `Account` stack and both stages of the
+`Environment` stack (`sandbox`, `production`) adopted every resource the
+Pulumi project made: Alchemy's state, in Cloudflare's state store, now owns
+them, and each stage plans "no changes". DNS and HTTPS answers were the same
+before and after each deploy.
 
-| Model        | Package                  | What its first slice covers                                                                                                                         | Stories |
-| ------------ | ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
-| `Access`     | `peal-domain/access`     | Workspaces, members and roles, the two-step policy, API keys with their digest and one-time reveal                                                  | 25      |
-| `Billing`    | `peal-domain/billing`    | The customer and its standing from the payment provider's events, the month's book, claims, returns and forgiveness of usage, limits, usage reports | 34      |
-| `Accounts`   | `peal-domain/accounts`   | The connected account and its token outcomes and deadlines, sign-ins and choices, connect links, moves between workspaces                           | 50      |
-| `Media`      | `peal-domain/media`      | The upload lifecycle with storage room and expiry, holds and deletion, folder erasure                                                               | 40      |
-| `Publishing` | `peal-domain/publishing` | The post and its targets, scheduling as one decision, the call journal and the saga that sends once, changing and cancelling, approvals             | 93      |
+- Pulumi's stacks still exist and must never be applied again. Removing them
+  (`stack rm --force`, which deletes nothing at Cloudflare) is the last step.
+- Each bucket has a new key, made at adoption and held only in Alchemy's
+  state. The servers still use the old keys.
+- `drift` reports the tunnel on both stages: the code declares its
+  configuration as held at Cloudflare, and the tunnels are still configured
+  on the servers. It stays until the ingress moves to `Tunnel.Configuration`.
+- The deploy credential is an OAuth grant in the Alchemy profile `peal`. The
+  three secret settings of the account stack are still read from Pulumi's
+  encrypted configuration and need a home of their own.
 
-What each model asks of another is a port it declares; none is implemented
-yet. The wiring to do in the server:
+### The server
 
-- `Accounts` and `Media` ask billing for a place and for the storage
-  allowance; `Publishing` asks for the month's allowance. Billing's internal
-  Api has `ClaimUsage`, `ReturnUsage`, `ForgiveUsage` and the `Limits` query.
-- `Publishing` sends through a `Platform` port, which the accounts' gate and
-  the platform adapters implement; it holds files through `Media`'s
-  `HoldAsset` and `ReleaseAsset`.
-- `Media` needs the bucket, the probe and the signer; `Accounts` needs the
-  token store; `Billing` needs the payment provider and its pricing.
-- The role table in the server must hold the permissions each model names.
+`peal-server` hosts seven models, each wired to the others through ports,
+with sign-in on Better Auth. One flow is proven in memory, on Postgres and
+against the local server: a person signs up, creates a workspace and issues
+a key, connects an account on a fake platform, uploads an image, schedules a
+post with it, the post is published once, the month's usage shows it and
+the audit log shows each command; and with the platform's answer lost, the
+target ends unconfirmed and nothing is sent twice.
 
-Deployed and destroyed on a developer's Docker engine, not on a server: the
-`App` stack (`peal-stacks/app`, with the services it deploys in
-`peal-server/src/Docker`). It declares 31 resources: the swarm, Postgres
-(its image with pgBackRest, a volume, a generated password, an overlay
-network), the cluster's pool of two runners, the Api service, and the
-collector, Tempo, Loki, Prometheus and Grafana on an internal network, with
-no fixed name or port. What was checked on it:
+| Model        | Package                   | What it covers                                                                                                                                                                                                     | Stories |
+| ------------ | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------- |
+| `ShortLinks` | `peal-domain/short-links` | Links, clicks by day, each workspace's default                                                                                                                                                                     | 13      |
+| `AuditLogs`  | `peal-domain/audit-logs`  | Each member command, kept 90 days                                                                                                                                                                                  | 9       |
+| `Access`     | `peal-domain/access`      | Workspaces with a unique slug, members, roles, invitations, the two-step policy, API keys                                                                                                                          | 39      |
+| `Billing`    | `peal-domain/billing`     | The customer and its standing, the month's book, claims of usage, places for connected accounts, limits                                                                                                            | 46      |
+| `Accounts`   | `peal-domain/accounts`    | The connected account and its token outcomes, sign-ins and choices, connect links, moves                                                                                                                           | 50      |
+| `Media`      | `peal-domain/media`       | The upload lifecycle, storage room, holds, deletion                                                                                                                                                                | 40      |
+| `Publishing` | `peal-domain/publishing`  | Posts and targets, scheduling as one decision, sending once, approvals, per-platform rules, queues, tags, signatures and account sets, changes to a live post, feeds, recycling, follow-ups, review links, imports | 312     |
 
-- A first deploy takes about 100 seconds once the images exist; a deploy
-  with no change builds nothing and takes 6 seconds.
-- The drive script, a command of the command line and an MCP tool call pass
-  against it.
-- One command through the public API is one trace in Tempo with the Api's
-  and the runners' spans, its log line is in Loki with the trace id, the
-  domain's metrics are in Prometheus and the dashboard is provisioned in
-  Grafana. Nine runner subtrees of that trace point to a parent span that
-  was never exported.
-- A killed runner is replaced within about 15 seconds. One call caught while
-  its shard moved failed; the next run passed.
-- At rest the stack holds about 1.2 GiB of memory.
+Sign-in: `@alchemy.run/better-auth` on its Drizzle layer, in the Postgres
+schema `auth`; the password with email confirmation and reset, Google, one
+OpenID Connect provider, sign-up by invitation, the captcha, two-step
+verification; OAuth with the device grant, which `peal login` uses, and
+registration of MCP clients. Partner keys are not built.
 
-What building it showed:
+What is real behind each port and what is not: the token store (encrypted
+table), pricing (the rate card), places, allowances and holds are real; the
+bucket is S3's API through the `@distilled.cloud` SDK, or memory; the gate
+runs in one process; the payment provider, the file probe and every
+platform are stand-ins.
 
-- **One database.** A runner is given one database URL, so the cluster's
-  tables, the models' objects and the projections' schemas share one
-  Postgres database, apart by schema. The Api also needs a URL, to read the
-  projections.
-- **Where the code lives.** Alchemy evaluates a service's properties again
-  inside the container, so what the Api and the pool reach (Postgres, the
-  swarm, the network) is declared in `peal-server`; the stack package
-  composes it and adds the telemetry backends.
-- **Runners' telemetry** needs two halves: the binding given to the pool at
-  deploy, and the exporters given to the module the runners load.
-- **What Alchemy's Docker resources lack today:** a service's health check
-  always runs through a shell, so images without one get a static one
-  copied in; there is no resource for Swarm secrets, so a password travels
-  in a service's environment; a service takes no memory limit; a rebuilt
-  image under a fixed tag does not roll its service, so each image is tagged
-  by its content; the plan lists images and services as updates when
-  nothing changes; replaced images are not removed.
-- **Not done:** the runtime image is plain Node, without the libraries and
-  tools media probing needs; the telemetry configuration is development's;
-  `alchemy dev` was not run.
+### Models written, not hosted
 
-Written and tested without reaching Cloudflare, not applied: the `Account`
-and `Environment` stacks (`peal-stacks/account`, `peal-stacks/environment`),
-which declare every resource the Pulumi project makes, pinned by tests that
-run Alchemy's engine against recorded providers.
+Pure domain packages covered by stories in memory, with no store, no
+adapter and no surface yet.
 
-`peal-contract` also carries plain value modules of the former contract,
-unchanged, because the site, the docs and the design system read them:
-`rate-card`, `billing-plans`, `int64`, `data-processing`, `docs-link`,
-`platform`, `target-options`, `x-links` and `post-text`, plus
-`media-content-type` and `ad-network`, each cut out of a group of the old
-API. Each moves to the model that owns it when that model is ported.
+| Model           | Package                     | What its slice covers                                                                                                     | Stories |
+| --------------- | --------------------------- | ------------------------------------------------------------------------------------------------------------------------- | ------- |
+| `Inbox`         | `peal-domain/inbox`         | Comments under published posts, replies sent once, automations, replies to reviews. Not direct messages                   | 96      |
+| `Analytics`     | `peal-domain/analytics`     | Tracked posts and accounts, refreshes by deadline, reconnection within a week, metered reads, three report queries        | 52      |
+| `Ads`           | `peal-domain/ads`           | The ceiling and the boost decided together, placement with every crash point, connections, what is read from the networks | 82      |
+| `Articles`      | `peal-domain/articles`      | The article and its call journal, sending once to a site, update and unpublish                                            | 82      |
+| `Webhooks`      | `peal-domain/webhooks`      | Endpoints, events, deliveries with retries, resends, retention                                                            | 89      |
+| `Notifications` | `peal-domain/notifications` | Notices told once, preferences, email delivery in batches, the weekly digest, the welcome                                 | 60      |
+| `Legal`         | `peal-domain/legal`         | Holds kept after an account closes, the connection journal, requests from authorities                                     | 23      |
+| `Assistant`     | `peal-domain/assistant`     | Requests to a model with their three quota regimes, providers, video and slideshow generations                            | 33      |
+| `Agent`         | `peal-domain/agent`         | Conversations, approvals a session asks of a person, skills                                                               | 26      |
+
+Three of them publish the one command every other model sends them, each
+with an id derived from the event that caused it: `PublishEvent` (webhooks,
+with the public catalogue of 38 event types and the event each comes from),
+`IssueNotice` (notifications, with its 32 kinds) and `PlaceHold` (legal).
+None of the policies that send them is written yet.
+
+### Stacks and outside services
+
+- `peal-stacks/app` declares every container production runs (the tunnel's
+  connector, the site and the docs, the docs server, the blog, the telemetry
+  stack) and development's services (mail, the S3 store, the payment mock),
+  with one typed record of settings per kind of stage. Its base image
+  carries what media probing needs. Its runners now export their spans
+  under the request's trace. Deployed on a developer's Docker engine with
+  all seven models: the drive script passes, a sign-up's confirmation mail
+  reaches the mail catcher, an object written to the S3 store reads back,
+  a trace has one root and no orphan span, a second deploy changes
+  nothing, and a destroy leaves nothing. The end-to-end flow passes 15 of
+  its 21 checks there: the fake platform and the stand-in file probe keep
+  their state in one process, and the stack runs three. Not deployed to a
+  server.
+- `peal-stacks/servers` looks the existing dedicated servers up through the
+  hosting company's SDK and gives the App stack their address. It creates
+  and reinstalls nothing. Not run against the real account.
+- `peal-stacks/providers` holds Peal's own providers over the
+  `@distilled.cloud` SDKs: a Grafana data source (proven against a real
+  Grafana), PostHog's project settings and Resend's domain and key (tested
+  against local fakes, not the real accounts). The server sends mail through
+  Resend's SDK or SMTP behind one port, and product events through PostHog's.
+
+### What the wave showed
+
+- **`@alchemy.run/ai` cannot be installed** at the pinned commit: its
+  packages are not served by the preview registry. The agent and the
+  writing assistant's processes are designed, not built.
+- **The prover does not finish on Peal's decisions.** On the post and on the
+  ads ceiling it ran ten to fifteen minutes without an answer, or could not
+  read the code. The rules "a call that started is never started again" and
+  "a ceiling is never passed" rest on stories and one property test.
+- **Deadlines scale by what is pending.** One expiry deadline per tracked
+  post would leave about 18 million pending at 10,000 workspaces: analytics'
+  retention must become a book per month before it is hosted.
+- **SDK gaps.** The Grafana SDK cannot write dashboards, folders or alert
+  rules, so those stay provisioning files; the PostHog SDK has no capture
+  call, modelled in Peal's code for now.
+- **Stories.** After a compaction or a rewrite in the same step, a story
+  does not see the stream's next event; a view's authorization is not run by
+  a story, so it needs tests at the Api.
+- **`peal-contract` carries fewer borrowed files:** the post text rules moved
+  into the publishing model. The rate card, the platform list and the
+  data-processing registry remain.
 
 ### To confirm
 
-Choices the agents made that are the owner's to confirm. Each is recorded
-with its reasons in the reports kept beside the inventories.
+Choices made while building that are the owner's to confirm. Each is
+recorded with its reasons in the reports kept beside the inventories.
 
-- **Names.** The workspace model is `Access` (so its aggregate can be
-  `Workspace`); "workspace" is kept although most APIs compared say
-  "organization"; who pays is a `Customer`; a spending limit is a "spend
-  cap"; the connected account is an `Account`, and the shared `ChannelId`
-  should become `AccountId`.
-- **Better Auth.** Its organization and API key plugins are dropped: the
-  model owns members, roles and keys. Its tables are in the Postgres schema
-  `auth`, migrated when a process starts.
-- **Things that became asynchronous.** An account is pending until billing
-  reserves its place; an upload is checked and probed after `CompleteUpload`
-  answers; a freed queue slot frees a moment after the move.
-- **Small differences from the old behaviour.** A non-member gets 403, not
-  404; a scheduled post must be unscheduled before it is edited; several
-  accounts picked in one choice are admitted one by one; a pooled storage
-  allowance can be overshot by one upload per workspace uploading at the
-  same instant; a returned claim lowers the month it was counted on.
-- **Legal pages.** Four sentences that named the old licence now name
-  Apache-2.0, in both languages; their dates are unchanged.
-- **The Cloudflare adoption.** The buckets' keys cannot be adopted and are
-  made again; the owner's address and the uptime addresses are plain values
-  in Alchemy's encrypted state; moving the tunnel to remote configuration
-  cannot be undone.
+- **Three words.** A wider comparison (34 scheduling APIs, 17 platforms, 15
+  developer platforms) found no word used by two thirds of the field. The
+  connected account: "account" 53% (bare 35%, "social account" 18%),
+  "profile" 24%, "channel" 9%; the research recommends `SocialAccount`.
+  The container: "workspace" leads at the level that owns accounts and
+  posts; keep it. Who pays: no public word; keep `Customer` inside billing.
+- **Names chosen in the models:** `Access`, `Inbox` with `Thread` and
+  `Automation`, `Notice` inside `Notifications`, `Customer`, "spend cap" for
+  billing's limit and "ceiling" for the ads', `Asset`, track and refresh in
+  analytics.
+- **What became asynchronous:** connecting an account, completing an upload,
+  a reply refused by billing, an article's update, telling webhooks and
+  notifications.
+- **Differences from the old behaviour:** a scheduled post or article is
+  unscheduled before it is edited; several accounts picked together are
+  admitted one by one; a returned claim lowers the month it was counted on;
+  one ads ceiling per account at its network, held by one workspace.
+- **Better Auth** keeps a small connection pool of its own to the same
+  database; confirmation links are posted by the web app, never acted on by
+  a GET.
+- **Legal pages:** four sentences now name Apache-2.0, in both languages.
 
 ### Parked
 

@@ -1,5 +1,8 @@
 import type { ChannelPlatform } from "peal-contract/platform";
-import { measureText, platformRules } from "peal-contract/post-text";
+import {
+  measureText,
+  platformRules,
+} from "peal-domain-publishing/Rules/PostText";
 import type { AppMockProps, ProductSummary } from "peal-ui/components/app-mock";
 import type { CodeBlockContent } from "peal-ui/components/code-block";
 import type { ConnectMenuProps } from "peal-ui/components/connect-menu";

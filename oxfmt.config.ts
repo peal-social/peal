@@ -25,6 +25,8 @@ export const alchemyPackages = [
   "packages/peal-stacks/account/**",
   "packages/peal-stacks/environment/**",
   "packages/peal-stacks/app/**",
+  "packages/peal-stacks/providers/**",
+  "packages/peal-stacks/servers/**",
 ];
 
 // The packages that need the old server, parked until they are ported to

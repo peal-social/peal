@@ -5,12 +5,12 @@ import {
   maxMediaPerPost,
   platformRules,
   textLimitsOf,
-} from "peal-contract/post-text";
+} from "peal-domain-publishing/Rules/PostText";
 import type {
   PlatformRules,
   TextLimit,
   TextUnit,
-} from "peal-contract/post-text";
+} from "peal-domain-publishing/Rules/PostText";
 
 // What each platform takes of a post, as docs variables such as
 // `{{platform-bluesky-text-en}}`, from the contract's rules, which the server
