@@ -19,6 +19,9 @@ const optionalSettings = [
   "PEAL_POSTHOG_KEY",
   "PEAL_POSTHOG_PROJECT_ID",
   "PEAL_POSTHOG_PERSONAL_API_KEY",
+  // What the legal model's keys are wrapped under, on whichever process
+  // holds them.
+  "PEAL_LEGAL_ROOT_KEY",
   // A server's media bucket, from the operator's environment (the
   // Environment stack's bucket and key); a developer's stage has its own
   // store in the typed record.
