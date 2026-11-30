@@ -1,0 +1,17 @@
+{
+  "commit": "449ba5c01d34686a6ecf0c3438007ee238b58ecc",
+  "packages": [
+    {
+      "file": "alchemy.run-ai.tgz",
+      "name": "@alchemy.run/ai",
+      "sha256": "6913e5fa38896af78661d97e18cad9312c9204ba1f1da94903dd4c6647fddd66",
+      "size": 324191
+    },
+    {
+      "file": "alchemy.run-pi.tgz",
+      "name": "@alchemy.run/pi",
+      "sha256": "96eb0a138a06615f3d8efba2483428aebfdc4e124421d725be29ca8bb67f25fd",
+      "size": 102931
+    }
+  ]
+}

@@ -204,7 +204,16 @@ several:
   dependency changes, `packages/peal-stacks/ansible/uv.lock` with Python ones. The
   SDKs' manifests are the exception (see `packages/peal-sdk/AGENTS.md` on `main`).
   Dependabot (`.github/dependabot.yml`) proposes the upgrades weekly, grouped;
-  a new package joins its group there.
+  a new package joins its group there. Alchemy's and distilled's packages are
+  the exception: they follow the newest build of each one's `main`, pinned
+  by commit on their preview registries (`https://pkg.alchemy.run/<package>/<commit>`,
+  `https://pkg.distilled.cloud/<package>/<commit>`, one commit per
+  registry), never `branch:main`. Dependabot cannot read those, so
+  `scripts/upstream-builds.ts` moves them every day
+  (`.github/workflows/upstream-builds.yml`, one pull request; `--check` by
+  hand), and rebuilds `@alchemy.run/ai` and `@alchemy.run/pi`, which the
+  registry does not serve yet, from Alchemy's sources into
+  `vendor/alchemy-ai/`.
 - A change to the contract regenerates the SDKs in the same change:
   `bun run sdk:generate` (Docker), then `bun run sdk:build`. CI's `sdks` job
   fails while they are stale.
@@ -233,7 +242,12 @@ tests and docs there before using an API, and rerun the command after an
 upgrade. Effect also ships agent docs in `.local/references/effect/ai-docs`,
 Next.js ships its docs in `packages/peal-web/node_modules/next/dist/docs`,
 and the AI SDK its own in `packages/peal-server/node_modules/ai/docs` and
-`packages/peal-server/node_modules/@ai-sdk/<provider>/docs`.
+`packages/peal-server/node_modules/@ai-sdk/<provider>/docs`. Alchemy and
+distilled are read in their clones, `.local/alchemy` (its docs under
+`website/src/content/docs/`, its skills, its `CHANGELOG.md`) and
+`.local/distilled`: keep each at the commit the workspace pins
+(`bun scripts/upstream-builds.ts --check` prints both), so what you read is
+what is installed.
 
 ## Design
 

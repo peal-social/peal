@@ -29,6 +29,7 @@ Each is an Nx project and a member of the root workspace.
 | `packages/peal-domain/agent/` | `peal-domain-agent` | The web app's agent: each person's conversations and the messages they send, their saved skills, and the approvals a conversation asks for before a change is made. Not hosted yet. |
 | `packages/peal-contract/` | `peal-contract` | The public HTTP API: its groups, their request, response and error schemas, and its OpenAPI document (`out/openapi.json`). Apache-2.0 like the rest, with its own `LICENSE`, as the SDKs will be generated from it. It also carries, unchanged, the former contract's plain value modules that the site, the docs and peal-ui read (`peal-contract/rate-card`, `billing-plans`, `data-processing`, `docs-link`, `platform`, `media-content-type`, `ad-network`), imported by path. |
 | `packages/peal-server/` | `peal-server` | Hosts the seven hosted models: the platform, the Drizzle stores and their migrations, Better Auth and the session over it, the session and audit implementations, the adapters of the models' ports (the bucket, the probe, the fake platform, the mailer, product analytics), the public API's handlers, the redirect, the staff routes, the Domain protocol the CLI speaks, `/mcp`, a local entry, and the runtime classes the App stack deploys (`src/Docker/`). |
+| `packages/peal-ai/` | `peal-ai` | The AI processes, on `@alchemy.run/ai`. For now only a test that runs a process in memory, which proves the package built in `vendor/alchemy-ai` installs and works. |
 | `packages/peal-mcp/` | `peal-mcp` | The MCP tools of the models' Apis, with its own lists of what an agent gets (`out/tools.json`). |
 | `packages/peal-cli/` | `peal-cli` | The `peal` command, `login` and `logout` and one subcommand per domain, with its own lists of what a person gets (`out/help.txt`). Its bin is `peal`. |
 | `packages/peal-stacks/app/` | `peal-stacks-app` | The App stack: the server on Docker, with its Postgres, the cluster's runners, the Api service and the telemetry stack, on a developer's machine or on one of Peal's servers. |
@@ -38,6 +39,8 @@ Each is an Nx project and a member of the root workspace.
 | `packages/peal-stacks/servers/` | `peal-stacks-servers` | The Servers stack: Peal's dedicated servers at the hosting company, looked up and never created, with their tags and reverse DNS. |
 
 Each package exports its sources by path (`peal-domain-shared/Workspace.id`), and depends on the others with `workspace:*`.
+
+Alchemy's packages and the `@distilled.cloud` SDKs follow the newest build of each one's `main`, installed from their preview registries and pinned by commit (`https://pkg.alchemy.run/@alchemy.run/domain/<commit>`, `https://pkg.distilled.cloud/@distilled.cloud/<name>/<commit>`), the same commit for every package of one registry. `bun scripts/upstream-builds.ts --check` says whether a newer build exists, and the daily workflow `.github/workflows/upstream-builds.yml` moves the pins in one pull request. `@alchemy.run/ai` and `@alchemy.run/pi` are not served by the registry yet: they are built from Alchemy's sources at the same commit into `vendor/alchemy-ai/` (`scripts/alchemy-ai-tarballs.ts`), and a package depends on them by path. Read Alchemy's documentation and distilled's SDKs in `.local/alchemy` and `.local/distilled`, kept at the pinned commits.
 
 ## The dependency rule
 

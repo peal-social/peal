@@ -1,0 +1,28 @@
+{
+  "name": "peal-ai",
+  "private": true,
+  "description": "Peal's AI processes on @alchemy.run/ai: the agent's and the writing assistant's sessions, played in memory by the tests.",
+  "homepage": "https://peal.social",
+  "bugs": "https://github.com/peal-social/peal/issues",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/peal-social/peal.git",
+    "directory": "packages/peal-ai"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    "./*": "./src/*.ts"
+  },
+  "dependencies": {
+    "@alchemy.run/ai": "file:../../vendor/alchemy-ai/alchemy.run-ai.tgz",
+    "alchemy": "https://pkg.alchemy.run/alchemy/449ba5c",
+    "effect": "4.1.7"
+  },
+  "devDependencies": {
+    "@effect/vitest": "4.1.7",
+    "typescript": "7.0.2",
+    "vitest": "5.1.1"
+  }
+}

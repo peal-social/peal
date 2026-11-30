@@ -6,6 +6,9 @@
 # updates only: a security update always gets a pull request of its own.
 #
 # Left to hand updates:
+# - not readable by Dependabot, which updates versions and not URLs: Alchemy's
+#   and distilled's packages, pinned by commit on their preview registries,
+#   which the daily upstream-builds.yml moves (scripts/upstream-builds.ts);
 # - not asked of Dependabot: the dependencies ignored below;
 # - not read by Dependabot: CI's service images and Betterleaks' version and checksum (.github/workflows/ci.yml); each
 #   Dockerfile's `# syntax=` image and the server's `COPY --from` ffmpeg

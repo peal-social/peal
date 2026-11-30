@@ -38,6 +38,7 @@ resources but its options were not read against Peal's need.
 | 2026-11-30 | The proposals of this map are accepted as the starting point, to refine as the work shows: the models of the table below, and the proposals marked in "Starting points".                                                                                                                                                  |
 | 2026-11-30 | Names come from the field: before a model's concepts are named, the public APIs of the established products are compared and the most common word is taken. No product's name is written in the repository.                                                                                                               |
 | 2026-11-30 | Later: SDKs of Peal's own for the social platforms, generated from each platform's API description the way the `@distilled.cloud` SDKs are, to replace the hand-written platform clients.                                                                                                                                 |
+| 2026-12-01 | Alchemy and distilled follow the newest build of their `main`, pinned by commit and moved by a daily workflow (`scripts/upstream-builds.ts`). `@alchemy.run/ai` and `@alchemy.run/pi` are built from Alchemy's sources at that commit (`vendor/alchemy-ai/`) until its registry serves them.                              |
 
 ## The target
 

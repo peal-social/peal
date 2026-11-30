@@ -20,8 +20,8 @@
   },
   "dependencies": {
     "@alchemy.run/domain": "https://pkg.alchemy.run/@alchemy.run/domain/449ba5c",
-    "@effect/platform-bun": "4.1.5",
-    "effect": "4.1.5",
+    "@effect/platform-bun": "4.1.7",
+    "effect": "4.1.7",
     "peal-domain-social-accounts": "workspace:*",
     "peal-domain-audit-logs": "workspace:*",
     "peal-domain-billing": "workspace:*",
@@ -31,8 +31,8 @@
     "peal-domain-short-links": "workspace:*"
   },
   "devDependencies": {
-    "@effect/platform-node": "4.1.5",
-    "@effect/vitest": "4.1.5",
+    "@effect/platform-node": "4.1.7",
+    "@effect/vitest": "4.1.7",
     "@types/node": "26.6.6",
     "typescript": "7.0.2",
     "vitest": "5.1.1"

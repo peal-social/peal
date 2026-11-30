@@ -12,12 +12,16 @@ export const generated = [
   // The Apache License's text, word for word and laid out as the Apache
   // Software Foundation publishes it, so GitHub recognises it.
   "LICENSE.md",
+  // Alchemy's AI packages built from its sources, with their licence and
+  // notices as Alchemy wrote them (scripts/alchemy-ai-tarballs.ts).
+  "vendor/**",
 ];
 
 // The domain models and the packages over them, written to Alchemy's and
 // Effect's conventions, not Peal's: outside our lint and format rules.
 export const alchemyPackages = [
   "packages/peal-domain/**",
+  "packages/peal-ai/**",
   "packages/peal-contract/**",
   "packages/peal-server/**",
   "packages/peal-mcp/**",

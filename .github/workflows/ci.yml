@@ -52,7 +52,9 @@ jobs:
           filter: blob:none
           persist-credentials: false
       - uses: ./.github/actions/setup
-      - run: bun test scripts/ci-plan.test.ts
+      # The root scripts' tests: the plan's, and the daily update's
+      # (upstream-builds.yml).
+      - run: bun test ./scripts/
       - id: plan
         run: bun scripts/ci-plan.ts
         env:
