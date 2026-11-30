@@ -6,7 +6,7 @@ import * as Effect from "effect/Effect";
 import { Forgiveness } from "../src/Period/Forgiveness.decision.ts";
 import { Period } from "../src/Period/Period.aggregate.ts";
 import { Return } from "../src/Period/Return.decision.ts";
-import { holdsFor } from "./proof.ts";
+import { holdsFor, proofLimit } from "./proof.ts";
 
 // The book's counts, proved by the solver for every state and input the
 // schemas allow: a give-back or a forgiveness never takes a count below
@@ -47,7 +47,7 @@ describe("a book's counts never go below zero", () => {
     it.effect.skipIf(slow && process.env["PEAL_PROVE_SLOW"] !== "1")(
       `through ${decision.command.tag}`,
       () => proves(decision, file),
-      slow ? 300_000 : 110_000,
+      proofLimit,
     );
   }
 });

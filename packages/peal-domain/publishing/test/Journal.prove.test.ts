@@ -3,7 +3,7 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import { Journal } from "./Journal.ledger.ts";
-import { holdsFor } from "./proof.ts";
+import { holdsFor, proofLimit } from "./proof.ts";
 
 // The call journal's rules, proved by the solver on one target for every
 // state and input the schemas allow, with the target's calls a list of up
@@ -27,5 +27,5 @@ it.effect(
       expect(report.agreement.differs).toEqual([]);
       expect(report.agreement.compared).toBeGreaterThan(0);
     }).pipe(Effect.provide(NodeServices.layer)),
-  60_000,
+  proofLimit,
 );

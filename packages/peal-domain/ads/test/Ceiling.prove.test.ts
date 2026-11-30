@@ -8,7 +8,7 @@ import { Authorization } from "../src/Ceiling/Authorization.decision.ts";
 import { Ceiling } from "../src/Ceiling/Ceiling.aggregate.ts";
 import { Revocation } from "../src/Ceiling/Revocation.decision.ts";
 import { Ledger } from "./Ceiling.ledger.ts";
-import { holdsFor } from "./proof.ts";
+import { holdsFor, proofLimit } from "./proof.ts";
 
 // The ceiling's rules, proved by the solver for every state and input the
 // schemas allow, with the commitments a list of up to two (the bound the
@@ -26,7 +26,7 @@ describe("the ceiling's rules are proved", () => {
         const report = yield* Prove.report(Ledger, { source: at("test/Ceiling.ledger.ts") });
         expect(holdsFor(report, rules, ["Admit", "Close", "AdjustCommitment"])).toEqual([]);
       }).pipe(Effect.provide(NodeServices.layer)),
-    90_000,
+    proofLimit,
   );
 
   // One report per decision: given several, the prover misses a decision
@@ -47,7 +47,7 @@ describe("the ceiling's rules are proved", () => {
           });
           expect(holdsFor(report, rules, ["AdjustCommitment", decision.command.tag])).toEqual([]);
         }).pipe(Effect.provide(NodeServices.layer)),
-      90_000,
+      proofLimit,
     );
   }
 });

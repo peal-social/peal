@@ -38,3 +38,10 @@ export const holdsFor = (
       problems.push(`${row.command} may leave the state outside its schema: ${JSON.stringify(row.schema)}`);
   return problems;
 };
+
+/**
+ * A proof's time limit. One takes under a minute on a developer's machine
+ * and two to three times that on CI's runners, beside other tasks: the
+ * limit only stops a proof that will not end.
+ */
+export const proofLimit = 600_000;
