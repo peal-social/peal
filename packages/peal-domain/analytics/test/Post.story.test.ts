@@ -240,22 +240,57 @@ describe("a post Peal deleted from its platform", () => {
   );
 });
 
+
 describe("a post no longer refreshed", () => {
-  it.effect("settles a day later: its history becomes one event carrying its state", () =>
+  it.effect("settles a day later: it is dropped, and its metrics stay, one snapshot a day", () =>
     story(
       ...trackedNow,
       Story.clock("2026-11-20T11:00:00Z"),
       Story.then(post1, due("2026-11-20T11:00:00Z")),
       Story.call(Reader.post, asked()),
-      Story.fail(Reader.post, new Unreadable({ reason: "unsupported" })),
-      Story.then(post1, refreshed("2026-11-20T11:00:00Z", "unsupported", null), new PostUntracked({ reason: "unsupported" })),
-      Story.clock("2026-11-21T10:59:00Z"),
-      Story.then(post1),
-      Story.clock("2026-11-21T11:00:00Z"),
-      Story.state(post1, { _tag: "Untracked", reason: "unsupported", socialAccountId: a1 }),
+      Story.succeed(Reader.post, { _tag: "Counted", metrics: metrics(3) }),
+      Story.then(post1, refreshed("2026-11-20T11:00:00Z", "counted", "2026-11-20T12:00:00Z")),
+      Story.clock("2026-11-20T12:00:00Z"),
+      Story.then(post1, due("2026-11-20T12:00:00Z")),
+      Story.call(Reader.post, asked()),
+      Story.succeed(Reader.post, { _tag: "Counted", metrics: metrics(5) }),
+      Story.then(post1, refreshed("2026-11-20T12:00:00Z", "counted", "2026-11-20T13:00:00Z")),
+      Story.when(new UntrackPost({ targetId: t1 })),
+      Story.then(post1, new PostUntracked({ reason: "removed" })),
+      Story.clock("2026-11-21T11:59:00Z"),
+      Story.state(post1, { _tag: "Untracked", reason: "removed" }),
+      Story.clock("2026-11-21T12:00:00Z"),
+      Story.state(post1, { _tag: "Absent" }),
       reader(),
-      Story.query(PostSnapshots, { targetId: t1 }, { untracked: "unsupported" }),
+      Story.query(PostSnapshots, { targetId: t1 }, (history) => {
+        assert.strictEqual(history.untracked, "removed");
+        assert.deepStrictEqual(history.latest, metrics(5));
+        // The day's last snapshot is the one kept.
+        assert.deepStrictEqual(
+          history.snapshots.map((s) => s.metrics.likes),
+          [5],
+        );
+      }),
     ),
+  );
+
+  it.effect("one whose social account left waits a week and a day, for the account to come back", () =>
+    story(
+      ...trackedNow,
+      Story.clock("2026-11-20T11:00:00Z"),
+      Story.then(post1, due("2026-11-20T11:00:00Z")),
+      Story.call(Reader.post, asked()),
+      Story.fail(Reader.post, new Unreadable({ reason: "disconnected" })),
+      Story.then(post1, refreshed("2026-11-20T11:00:00Z", "disconnected", null), new PostUntracked({ reason: "disconnected" })),
+      Story.clock("2026-11-28T10:59:00Z"),
+      Story.state(post1, { _tag: "Untracked", reason: "disconnected" }),
+      Story.clock("2026-11-28T11:00:00Z"),
+      Story.state(post1, { _tag: "Absent" }),
+    ),
+  );
+
+  it.effect("a post told again once its 30 days are over is not tracked again", () =>
+    story(Story.clock("2026-12-20T10:15:00Z"), Story.when(track()), Story.then(post1), Story.state(post1, { _tag: "Absent" })),
   );
 });
 
@@ -291,30 +326,7 @@ describe("a post whose social account came back as another", () => {
   );
 });
 
-describe("retention", () => {
-  it.effect("a post goes with its snapshots when its platform's retention ends", () =>
-    story(
-      Story.clock("2026-11-20T10:15:00Z"),
-      Story.when(track({ platform: "pinterest" })),
-      Story.then(post1, tracked("2026-11-20T11:00:00Z", { platform: "pinterest" })),
-      Story.clock("2026-11-20T11:00:00Z"),
-      Story.then(post1, new PostRefreshDue({ workspaceId: ws, socialAccountId: a1, platform: "pinterest", platformPostId: `status-${t1}`, due: time("2026-11-20T11:00:00Z") })),
-      Story.call(Reader.post, asked({ platform: "pinterest" })),
-      Story.fail(Reader.post, new Unreadable({ reason: "unsupported" })),
-      Story.then(post1, refreshed("2026-11-20T11:00:00Z", "unsupported", null), new PostUntracked({ reason: "unsupported" })),
-      // Pinterest's 90 days after it went live.
-      reader(),
-      Story.clock("2027-02-18T10:14:00Z"),
-      Story.then(post1),
-      Story.query(PostSnapshots, { targetId: t1 }, { untracked: "unsupported" }),
-      // It expires, and is removed with everything built from it at once.
-      Story.clock("2027-02-18T10:15:00Z"),
-      Story.state(post1, { _tag: "Absent" }),
-      Story.query(PostSnapshots, { targetId: t1 }),
-      Story.rejected(new PostNotFound({ targetId: t1 })),
-    ),
-  );
-});
+
 
 describe("reading a post's metrics", () => {
   it.effect("a member of another workspace finds no such post", () =>

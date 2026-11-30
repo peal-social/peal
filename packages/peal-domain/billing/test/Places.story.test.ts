@@ -5,6 +5,9 @@ import { FirstInvoicePaid } from "../src/Customer/RecordPayment.command.ts";
 import { PlaceReleased, PlaceTransferred, ReleasePlace, TransferPlace } from "../src/Customer/ReleasePlace.command.ts";
 import { PaymentMethodRequired } from "../src/Customer/RequirePaymentMethod.command.ts";
 import { NoPlace, PaymentRequired, PlaceReserved, ReservePlace } from "../src/Customer/ReservePlace.command.ts";
+import { CalendarDay } from "../src/Customer/CalendarDay.ts";
+import { PeakRaised } from "../src/Customer/StartDay.command.ts";
+import { Payments } from "../src/Payments.external.ts";
 import { CustomerOpened, WorkspaceAdded } from "../src/Workspace/AddWorkspace.command.ts";
 import { card, customer, metered, payer, story, subscription, unmetered } from "./fixtures.ts";
 
@@ -14,19 +17,30 @@ import { card, customer, metered, payer, story, subscription, unmetered } from "
 const opened = Story.given(customer, new CustomerOpened(), new WorkspaceAdded({ workspaceId: payer }));
 const reserve = (reservation: string, billedPerUse = false) =>
   new ReservePlace({ customerId: payer, reservation, billedPerUse });
+/** The day's peak of social accounts held at once, and the account-days it bills while per-social-account pricing bills. */
+const day = CalendarDay.make("2026-11-20");
+const peak = (n: number, billed = 0) =>
+  new PeakRaised({
+    day,
+    peak: n,
+    report: billed === 0 ? null : { identifier: `acc:ws-pays:${day}:${n}`, providerCustomerId: "cus_synthetic_1", value: billed },
+  });
+const today = Story.clock("2026-11-20T09:00:00Z");
+
 const held = (...reservations: ReadonlyArray<string>) => reservations.map((reservation) => new PlaceReserved({ reservation }));
 
 describe("places for social accounts", () => {
   it.effect("the free tier holds its free social accounts, the same one counted once, and refuses one more", () =>
     story(
       opened,
+      today,
       Story.provide(CurrentTerms, metered),
       Story.when(reserve("social-account:a")),
-      Story.then(customer, ...held("social-account:a")),
+      Story.then(customer, ...held("social-account:a"), peak(1)),
       Story.when(reserve("social-account:a")),
       Story.then(customer),
       Story.when(reserve("social-account:b")),
-      Story.then(customer, ...held("social-account:b")),
+      Story.then(customer, ...held("social-account:b"), peak(2)),
       Story.when(reserve("social-account:c")),
       Story.rejected(new NoPlace({ limit: card.freeSocialAccounts })),
     ),
@@ -41,8 +55,9 @@ describe("places for social accounts", () => {
       Story.then(customer, new PlaceReleased({ reservation: "social-account:a" })),
       Story.when(new ReleasePlace({ customerId: payer, reservation: "social-account:a" })),
       Story.then(customer),
+      today,
       Story.when(reserve("social-account:c")),
-      Story.then(customer, ...held("social-account:c")),
+      Story.then(customer, ...held("social-account:c"), peak(2)),
     ),
   );
 
@@ -76,8 +91,12 @@ describe("places for social accounts", () => {
       Story.when(reserve("social-account:one-more")),
       Story.rejected(new NoPlace({ limit: card.socialAccountsUntilPaid })),
       Story.given(customer, new FirstInvoicePaid({ invoiceId: "in_synthetic_1" })),
+      today,
       Story.when(reserve("social-account:one-more")),
-      Story.then(customer, ...held("social-account:one-more")),
+      // Per-social-account pricing bills the day's peak as account-days.
+      Story.then(customer, ...held("social-account:one-more"), peak(101, 101)),
+      Story.call(Payments.reportAccountDays, { identifier: "acc:ws-pays:2026-11-20:101", value: 101 }),
+      Story.succeed(Payments.reportAccountDays, {}),
     ),
   );
 
@@ -88,8 +107,11 @@ describe("places for social accounts", () => {
       Story.when(reserve("social-account:x", true)),
       Story.rejected(new PaymentRequired()),
       Story.given(customer, subscription("active")),
+      today,
       Story.when(reserve("social-account:x", true)),
-      Story.then(customer, ...held("social-account:x")),
+      Story.then(customer, ...held("social-account:x"), peak(1, 1)),
+      Story.call(Payments.reportAccountDays, { identifier: "acc:ws-pays:2026-11-20:1", value: 1 }),
+      Story.succeed(Payments.reportAccountDays, {}),
     ),
   );
 

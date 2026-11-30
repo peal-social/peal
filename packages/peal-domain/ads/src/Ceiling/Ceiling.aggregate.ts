@@ -3,8 +3,17 @@ import { SpendCommitted } from "../Boost/RequestBoost.command.ts";
 import { NetworkAccountId } from "../Network.ts";
 import { AdjustCommitment } from "./AdjustCommitment.command.ts";
 import { SpendingAllowed } from "./AllowSpending.command.ts";
-import { CeilingState, commitmentOf, withinCeiling } from "./CeilingState.ts";
-import { CommitmentAdjusted } from "./CommitmentAdjusted.event.ts";
+import {
+  adjust,
+  adjusted,
+  allowed,
+  commitmentsOnlyGoDown,
+  committed,
+  nothingIsAddedPastTheCeiling,
+  oneCommitmentPerBoost,
+  stopped,
+} from "./CeilingFold.ts";
+import { CeilingState } from "./CeilingState.ts";
 import { SpendingStopped } from "./SpendingStopped.event.ts";
 
 /**
@@ -24,48 +33,23 @@ export class Ceiling extends Domain.Aggregate(
     events: [SpendingAllowed, SpendingStopped, SpendCommitted],
     keyOf: (cmd) => cmd.networkAccountId,
     decide: {
-      AdjustCommitment: (s, cmd) => {
-        const commitment = commitmentOf(s, cmd.boostId);
-        if (commitment === undefined || commitment.standing === "closed") return [];
-        const committed = Math.min(commitment.committed, cmd.committed);
-        return committed === commitment.committed && cmd.standing === commitment.standing
-          ? []
-          : [new CommitmentAdjusted({ boostId: cmd.boostId, committed, standing: cmd.standing })];
-      },
+      AdjustCommitment: adjust,
     },
     evolve: {
-      SpendingAllowed: (s, e) => ({
-        ...s,
-        spending: { _tag: "On" as const, workspaceId: e.workspaceId, ceiling: e.ceiling, by: e.by },
-      }),
-      SpendingStopped: (s) => ({ ...s, spending: { _tag: "Off" as const } }),
-      SpendCommitted: (s, e) => ({
-        ...s,
-        commitments: [
-          ...s.commitments,
-          { boostId: e.boostId, workspaceId: e.workspaceId, months: e.months, committed: e.committed, standing: "open" as const },
-        ],
-      }),
-      CommitmentAdjusted: (s, e) => ({
-        ...s,
-        commitments: s.commitments.map((each) =>
-          each.boostId === e.boostId ? { ...each, committed: e.committed, standing: e.standing } : each,
-        ),
-      }),
+      SpendingAllowed: allowed,
+      SpendingStopped: stopped,
+      SpendCommitted: committed,
+      CommitmentAdjusted: adjusted,
+    },
+    invariants: {
+      /** A boost is counted once: no two commitments name the same boost. */
+      OneCommitmentPerBoost: oneCommitmentPerBoost,
     },
     transitions: {
       /** A commitment is added only while spending is on, and leaves every month it touches within the ceiling. */
-      NothingIsAddedPastTheCeiling: ({ before, after }) => {
-        if (after.commitments.length === before.commitments.length) return true;
-        const added = after.commitments[after.commitments.length - 1];
-        return added !== undefined && withinCeiling(after, added);
-      },
+      NothingIsAddedPastTheCeiling: nothingIsAddedPastTheCeiling,
       /** What a boost commits never goes up, and a closed boost never reopens. */
-      CommitmentsOnlyGoDown: ({ before, after }) =>
-        before.commitments.every((was) => {
-          const now = commitmentOf(after, was.boostId);
-          return now !== undefined && now.committed <= was.committed && (was.standing !== "closed" || now.standing === "closed");
-        }),
+      CommitmentsOnlyGoDown: commitmentsOnlyGoDown,
     },
   },
   { description: "An ad account's monthly ceiling at its network, and what each boost commits against it." },

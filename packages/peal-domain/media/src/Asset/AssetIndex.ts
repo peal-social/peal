@@ -59,6 +59,11 @@ export class AssetIndex extends Context.Service<
      * for a billing pool's other workspaces.
      */
     readonly bytes: (workspaces: ReadonlyArray<WorkspaceId>) => Effect.Effect<number>;
+    /**
+     * Where each of these files stands, for those the index has: what the
+     * bucket's orphan sweep asks before it deletes a key no file names.
+     */
+    readonly statuses: (assetIds: ReadonlyArray<MediaAssetId>) => Effect.Effect<ReadonlyMap<MediaAssetId, Listed>>;
     /** One page of a workspace's files, newest first, of one status or all. */
     readonly page: (
       workspaceId: WorkspaceId,
@@ -93,6 +98,16 @@ export const memoryAssetIndex = () => {
         [...rows.values()]
           .filter((row) => row.status !== "rejected" && workspaces.includes(row.workspaceId))
           .reduce((sum, row) => sum + row.byteSize, 0),
+      ),
+    statuses: (assetIds) =>
+      Effect.sync(
+        () =>
+          new Map(
+            assetIds.flatMap((assetId) => {
+              const row = rows.get(assetId);
+              return row === undefined ? [] : [[assetId, row.status] as const];
+            }),
+          ),
       ),
     page: (workspaceId, status, page) =>
       Effect.sync(() => {

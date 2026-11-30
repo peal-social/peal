@@ -72,7 +72,7 @@ describe("a social account leaves its workspace", () => {
       Story.then(socialAccount),
       // Nothing of it is followed again.
       Story.when(
-        new FollowThread({ threadId: "target-2" as typeof threadId, workspaceId: ws, socialAccountId: mastodon, postId, platform: "youtube", publishedAt: at(published) }),
+        new FollowThread({ threadId: "target-2" as typeof threadId, workspaceId: ws, socialAccountId: mastodon, postId, platformPostId: "status-post-1", platform: "youtube", publishedAt: at(published) }),
       ),
       Story.replied({ followed: false }),
     ).pipe(Effect.tap(() => Effect.sync(() => expect(rows.get(c1)?.text).toBe(""))));
@@ -131,7 +131,7 @@ describe("a workspace is erased", () => {
       Story.when(new EraseWorkspace({ workspaceId: ws })),
       Story.then(workspace),
       Story.when(
-        new FollowThread({ threadId, workspaceId: ws, socialAccountId: mastodon, postId, platform: "mastodon", publishedAt: at(published) }),
+        new FollowThread({ threadId, workspaceId: ws, socialAccountId: mastodon, postId, platformPostId: "status-post-1", platform: "mastodon", publishedAt: at(published) }),
       ),
       Story.replied({ followed: false }),
       Story.then(thread),

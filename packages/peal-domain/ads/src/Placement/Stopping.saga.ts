@@ -47,7 +47,7 @@ export const StoppingLive = Stopping.toLayer(
           const { reply } = yield* boosts.send(new StartCall({ boostId, step: "pause" }));
           if (reply.call._tag === "Stop") return;
           const account = networkAccountOf(s.order.adAccountId);
-          const pause = network.setRunning({ networkAccountId: account, objectId: campaignId, running: false });
+          const pause = network.setRunning({ networkAccountId: account, adAccountId: s.order.adAccountId, objectId: campaignId, running: false });
           yield* sent(s, reply.call.seq, "pause", pause, () => campaignId);
         }),
       });

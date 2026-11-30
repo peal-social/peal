@@ -4,9 +4,10 @@ import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 
 /**
  * How the connection signed in: the kinds of `Credential` the session
- * accepts. Persisted names: add, never rename.
+ * accepts (`Agent`: the web app's agent, acting in the person's session for
+ * one of their conversations). Persisted names: add, never rename.
  */
-export const SignedInWith = Schema.Literals(["Session", "ApiKey", "OAuth", "PartnerKey"]);
+export const SignedInWith = Schema.Literals(["Session", "ApiKey", "OAuth", "PartnerKey", "Agent"]);
 export type SignedInWith = typeof SignedInWith.Type;
 
 /**

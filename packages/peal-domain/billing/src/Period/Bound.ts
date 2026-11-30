@@ -1,5 +1,5 @@
 import type { CustomerState } from "../Customer/CustomerState.ts";
-import { type Standing, entitlementOf } from "../Customer/Entitlements.ts";
+import { type Standing, planOf } from "../Customer/Entitlements.ts";
 import { limitsOf } from "../Limits/LimitsOf.ts";
 import { type Meter, Meter as MeterSchema, groupOf, isBilled } from "../Meter.ts";
 import { type RateCard, defaultSpendCap, termsOf, unitsWithin } from "../RateCard.ts";
@@ -33,7 +33,7 @@ export const boundOf = (
 ): Bound | undefined => {
   if (!isBilled(meter)) {
     // Posts are bounded by the plan's posts a month alone, never by money.
-    const most = limitsOf(card, entitlementOf(customer).plan, customer.freeTier, 0).scheduledPosts;
+    const most = limitsOf(card, planOf(customer), customer.freeTier, 0).scheduledPosts;
     return most === null ? undefined : { most, by: "included" };
   }
   const included = includedOf(card, meter, standing, customer.freeTier);

@@ -15,6 +15,11 @@ weekly digest and a new account's welcome. It follows Alchemy's conventions
 - A notice is told once, ever: its aggregate outlives every command receipt
   (kept 30 days), so `IssueNotice` on a notice that exists records nothing,
   whatever it says. Never rely on the receipt for it.
+- A notice is kept `keep` (180 days, `ExpireNotice`, a deadline per notice
+  that `Retention` arms), then leaves every list and its history is
+  compacted to one `NoticeExpired` (`Tombstone`): the id alone, so it is
+  still told once. A story reads a compacted notice through `Story.state`,
+  since `Story.then` sees nothing of a history compacted in the same step.
 - A notice holds ids, counts, amounts, instants and reasons (`Kind`), never
   text a person wrote, a name, a handle or an address. The mailer writes the
   email from what the other models hold when it sends. Add a kind or a

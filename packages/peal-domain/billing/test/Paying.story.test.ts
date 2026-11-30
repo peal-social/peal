@@ -13,6 +13,7 @@ import { LimitReached } from "../src/Period/LimitReached.rejection.ts";
 import { CalendarMonth, endOf } from "../src/Period/Period.id.ts";
 import { ReturnUsage, UsageReturned } from "../src/Period/ReturnUsage.command.ts";
 import { ReportRefused, UsageReported } from "../src/Period/SettleReport.command.ts";
+import { SpendCapUsed } from "../src/Period/SpendCapUsed.event.ts";
 import { CustomerOpened, WorkspaceAdded, WorkspaceBilled } from "../src/Workspace/AddWorkspace.command.ts";
 import { book, customer, december, metered, november, payer, payerWorkspace, story, subscription, used } from "./fixtures.ts";
 
@@ -159,7 +160,12 @@ describe("per-social-account pricing", () => {
       Story.rejected(refused("xApi", 25_000, 24_990, "spendCapReached")),
       Story.given(customer, new SpendCapSet({ group: "x", cents: 3_000 })),
       Story.when(claim("xApi", 11)),
-      Story.then(book, counted("xApi", 11, 25_001, 25_001, 2_500, 25_001)),
+      // $25.00 of a $30.00 cap passes 80% of it.
+      Story.then(
+        book,
+        counted("xApi", 11, 25_001, 25_001, 2_500, 25_001),
+        new SpendCapUsed({ group: "x", percent: 80, cap: 3_000, resetsAt: endOf(november) }),
+      ),
       Story.call(Payments.reportUsage, { identifier: "xApi:ws-pays:2026-11:1", value: 25_001 }),
       Story.succeed(Payments.reportUsage, {}),
       Story.then(book, new UsageReported({ identifier: "xApi:ws-pays:2026-11:1" })),

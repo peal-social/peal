@@ -26,8 +26,6 @@ export const PostState = Schema.Union([
   Schema.TaggedStruct("Absent", {}),
   Tracked,
   Untracked,
-  // Its retention ended: removed with its snapshots right after.
-  Schema.TaggedStruct("Expired", {}),
 ]);
 export type PostState = typeof PostState.Type;
 

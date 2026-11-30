@@ -47,6 +47,9 @@ import { Holding, HoldingLive } from "./Post/Holding.policy.ts";
 import { List, ListLive } from "./Post/List.query.ts";
 import { PostLedger, PostLedgerLive } from "./Post/PostLedger.projection.ts";
 import { Release, ReleaseLive } from "./Post/Release.policy.ts";
+import { Noticing, NoticingLive } from "./Post/Noticing.policy.ts";
+import { Telling, TellingLive } from "./Post/Telling.policy.ts";
+import { Watchers, WatchersLive } from "./Post/Watchers.policy.ts";
 import { Scheduling } from "./Post/Scheduling.decision.ts";
 import { Sending } from "./Post/Sending.decision.ts";
 import { Timing, TimingLive } from "./Post/Timing.policy.ts";
@@ -106,7 +109,7 @@ export class Publishing extends Domain.Model(
     aggregates: [Post, FollowUpRule, Followed, RuleCount, FollowUp, SocialAccountDay,Feed, Follows, Item, RecyclingRule, Repeated, RecyclingRules, Settings, Queue, Name, Saved, Fingerprints, Tag, PostTags, Signature, SocialAccountSet, Defaults, Link, PostLinks, Thread, VisitorWindow],
     decisions: [Scheduling, StartingFollowUpRule, ChangingFollowUpRule, StartingFollowUpCall,StartingFeed, MovingFeed, ResumingFeed, Starting, Resuming, Sending, Editing, CreatingQueue, ChangingQueue, CreatingTag, ChangingTag, Tagging, CreatingSignature, ChangingSignature, CreatingSocialAccountSet, ChangingSocialAccountSet, MakingLink, Commenting, VisitorCommenting, VisitorDeciding],
     views: [Details, RuleDetails, FollowUpDetails, RuleOutgoing,FeedCard, RecyclingCard, Outgoing, Approvals, Timetable, TagCard, PostTagList, SignatureCard, SetCard, DefaultOptions, LinkPage, Discussion],
-    policies: [Timing, FollowUpArming, RuleArming, FollowUpTiming, FollowUpTriggering, FollowUpTidying, Completion,FeedTiming, Fetching, Making, Recycler, RecyclingTiming, RecyclingTidying, Dispatch, Release, Holding, Changes, QueueTidying, TagTidying, SignatureTidying, SocialAccountSetTidying, Expiry],
+    policies: [Timing, FollowUpArming, RuleArming, FollowUpTiming, FollowUpTriggering, FollowUpTidying, Completion,FeedTiming, Fetching, Making, Recycler, RecyclingTiming, RecyclingTidying, Dispatch, Release, Holding, Changes, QueueTidying, TagTidying, SignatureTidying, SocialAccountSetTidying, Expiry, Telling, Noticing, Watchers],
     projections: [PostLedger],
     queries: [List],
     sagas: [SendTarget, SendFollowUp,ChangeTarget],
@@ -148,6 +151,9 @@ export const PublishingHandlers = Layer.mergeAll(
   TimingLive,
   DispatchLive,
   ReleaseLive,
+  TellingLive,
+  NoticingLive,
+  WatchersLive,
   SendTargetLive,
   ChangesLive,
   ChangeTargetLive,

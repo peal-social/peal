@@ -9,7 +9,7 @@ export class MemberApi extends Domain.Api(
     commands: ["RequestBoost", "StopBoost", "AllowSpending", "StopSpending", "DisconnectAdAccount"],
     views: ["Account", "Spending", "Details"],
     streams: [],
-    queries: ["Campaigns"],
+    queries: ["Campaigns", "Accounts", "Boosts"],
   },
   {
     description:

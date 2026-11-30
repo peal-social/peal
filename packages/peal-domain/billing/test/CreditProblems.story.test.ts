@@ -1,0 +1,58 @@
+import { Story } from "@alchemy.run/domain/Story";
+import { describe, it } from "@effect/vitest";
+import { member, staff } from "peal-domain-shared/Actor";
+import { CurrentActor } from "peal-domain-shared/CurrentActor.context";
+import { StaffOnly } from "peal-domain-shared/StaffOnly.rejection";
+import { CreditProblem } from "../src/CreditProblem/CreditProblem.aggregate.ts";
+import { CreditProblemRecorded, RecordCreditProblem } from "../src/CreditProblem/RecordCreditProblem.command.ts";
+import { CreditProblemNotFound, CreditProblemSettled, SettleCreditProblem } from "../src/CreditProblem/SettleCreditProblem.command.ts";
+import { payer, story } from "./fixtures.ts";
+
+// Money owed back that the payment provider did not give. Synthetic ids only.
+
+const problem = CreditProblem.ref("refund:re_synthetic_1");
+const failed = new RecordCreditProblem({
+  key: "refund:re_synthetic_1",
+  kind: "refundFailed",
+  amount: 500,
+  currency: "usd",
+  code: "expired_or_canceled_card",
+  reference: "re_synthetic_1",
+});
+const recorded = new CreditProblemRecorded({
+  kind: "refundFailed",
+  amount: 500,
+  currency: "usd",
+  code: "expired_or_canceled_card",
+  reference: "re_synthetic_1",
+});
+const settle = new SettleCreditProblem({ key: "refund:re_synthetic_1", reason: "Refunded by bank transfer", refundId: null });
+
+describe("credit problems", () => {
+  it.effect("a failed refund is recorded once, however often the provider reports it", () =>
+    story(Story.when(failed), Story.then(problem, recorded), Story.when(failed), Story.then(problem)),
+  );
+
+  it.effect("staff settle it once", () =>
+    story(
+      Story.given(problem, recorded),
+      Story.provide(CurrentActor, staff("staff-1")),
+      Story.when(settle),
+      Story.then(problem, new CreditProblemSettled({ by: "staff-1", reason: "Refunded by bank transfer", refundId: null })),
+      Story.replied({ settled: true }),
+      Story.when(settle),
+      Story.then(problem),
+    ),
+  );
+
+  it.effect("only staff settle one, and only one recorded", () =>
+    story(
+      Story.provide(CurrentActor, member(payer, ["billing:manage"])),
+      Story.when(settle),
+      Story.rejected(new StaffOnly()),
+      Story.provide(CurrentActor, staff("staff-1")),
+      Story.when(settle),
+      Story.rejected(new CreditProblemNotFound({ key: "refund:re_synthetic_1" })),
+    ),
+  );
+});

@@ -1,22 +1,30 @@
 import * as Domain from "@alchemy.run/domain";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
-import { memberWith, staffOnly } from "peal-domain-shared/Permission";
+import { memberInPerson, memberWith, staffOnly } from "peal-domain-shared/Permission";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { CurrentTerms } from "../CurrentTerms.context.ts";
 import { capOffered } from "../RateCard.ts";
 import { CustomerOpened, WorkspaceAdded } from "../Workspace/AddWorkspace.command.ts";
+import { AlreadySubscribed } from "./AlreadySubscribed.rejection.ts";
 import { BillingOff } from "./BillingOff.rejection.ts";
+import { dayOf } from "./CalendarDay.ts";
 import { CarryCharge, ChargeCarried } from "./CarryCharge.command.ts";
 import { CustomerState, initialCustomer } from "./CustomerState.ts";
+import { NoProviderCustomer } from "./NoProviderCustomer.rejection.ts";
 import { NotBillingWorkspace } from "./NotBillingWorkspace.rejection.ts";
+import { OpenPortal } from "./OpenPortal.command.ts";
+import { peakOf } from "./Peaks.ts";
+import { OrderPlaced, PlaceOrder } from "./PlaceOrder.command.ts";
 import { FirstInvoicePaid, RecordPayment } from "./RecordPayment.command.ts";
+import { ProviderCustomerRecorded, RecordProviderCustomer } from "./RecordProviderCustomer.command.ts";
 import { DuplicateSubscriptionFound, RecordSubscription, SubscriptionChanged } from "./RecordSubscription.command.ts";
 import { PaymentMethodRequired, RequirePaymentMethod } from "./RequirePaymentMethod.command.ts";
 import { FreeTierRestored, RestoreFreeTier } from "./RestoreFreeTier.command.ts";
 import { SetSpendCap, SpendCapNotOffered, SpendCapSet } from "./SetSpendCap.command.ts";
 import { PlaceReleased, PlaceTransferred, ReleasePlace, TransferPlace } from "./ReleasePlace.command.ts";
 import { NoPlace, PaymentRequired, PlaceReserved, ReservePlace } from "./ReservePlace.command.ts";
+import { StartDay } from "./StartDay.command.ts";
 import { entitlementOf } from "./Entitlements.ts";
 import { limitsOf } from "../Limits/LimitsOf.ts";
 import { type Subscription, billsAt, stageOf } from "./Subscription.ts";
@@ -30,10 +38,62 @@ const behind = (held: Subscription, at: DateTime.Utc, status: Subscription["stat
 /** The order two per-social-account subscriptions started in; the earlier is kept. */
 const startOf = (s: Subscription): number => (s.startedAt === null ? millis(s.at) : millis(s.startedAt));
 
+/** The customer once a subscription changed. */
+const withSubscription = (s: CustomerState, e: SubscriptionChanged): CustomerState => ({
+  ...s,
+  subscriptions: {
+    ...s.subscriptions,
+    [e.subscriptionId]: {
+      plan: e.plan,
+      status: e.status,
+      at: e.at,
+      providerCustomerId: e.providerCustomerId,
+      startedAt: e.startedAt,
+    },
+  },
+  providerCustomerId: s.providerCustomerId ?? e.providerCustomerId,
+});
+
+/** What a subscription event changes: the subscription, and a second per-social-account one found beside the first. */
+const subscriptionChanges = (s: CustomerState, cmd: RecordSubscription): ReadonlyArray<SubscriptionChanged | DuplicateSubscriptionFound> => {
+  const held = s.subscriptions[cmd.subscriptionId];
+  const plan = cmd.plan ?? held?.plan;
+  // A price this server never listed, for a subscription it never
+  // recorded: none of its plans, so nothing follows it.
+  if (plan === undefined) return [];
+  if (held !== undefined && behind(held, cmd.occurredAt, cmd.status)) return [];
+  const changed = new SubscriptionChanged({
+    subscriptionId: cmd.subscriptionId,
+    plan,
+    status: cmd.status,
+    at: cmd.occurredAt,
+    providerCustomerId: cmd.providerCustomerId,
+    startedAt: cmd.startedAt,
+  });
+  if (plan !== "payAsYouGo" || !billsAt(cmd.status)) return [changed];
+  const live = Object.entries(withSubscription(s, changed).subscriptions)
+    .filter(([, sub]) => sub.plan === "payAsYouGo" && billsAt(sub.status))
+    .sort(([a, x], [b, y]) => startOf(x) - startOf(y) || (a < b ? -1 : a > b ? 1 : 0));
+  const kept = live[0]?.[0];
+  if (kept === undefined) return [changed];
+  const found = live
+    .slice(1)
+    .filter(([id]) => !s.duplicates.includes(id))
+    .map(([id]) => new DuplicateSubscriptionFound({ subscriptionId: id, kept }));
+  return [changed, ...found];
+};
+
+/** Whether the customer pays per social account already: a subscription to it the provider may still bill. */
+const subscribed = (s: CustomerState): boolean =>
+  Object.values(s.subscriptions).some((sub) => sub.plan === "payAsYouGo" && billsAt(sub.status));
+
 /**
  * One customer, keyed by the workspace that pays. Its plan and standing
  * come only from the payment provider's events; staff may take its free
- * tier away; its members with billing:manage set its spend caps.
+ * tier away; its members with billing:manage set its spend caps, order
+ * per-social-account pricing and open the provider's portal. It counts the
+ * most social accounts it holds each day, which per-social-account pricing
+ * bills as account-days.
  */
 export class Customer extends Domain.Aggregate(
   "Customer",
@@ -52,38 +112,21 @@ export class Customer extends Domain.Aggregate(
       ReservePlace,
       ReleasePlace,
       TransferPlace,
+      RecordProviderCustomer,
+      PlaceOrder,
+      OpenPortal,
+      StartDay,
     ],
     keyOf: (command) => command.customerId,
     decide: {
-      RecordSubscription: (s, cmd) => {
-        const held = s.subscriptions[cmd.subscriptionId];
-        const plan = cmd.plan ?? held?.plan;
-        // A price this server never listed, for a subscription it never
-        // recorded: none of its plans, so nothing follows it.
-        if (plan === undefined) return [];
-        if (held !== undefined && behind(held, cmd.occurredAt, cmd.status)) return [];
-        const changed = new SubscriptionChanged({
-          subscriptionId: cmd.subscriptionId,
-          plan,
-          status: cmd.status,
-          at: cmd.occurredAt,
-          providerCustomerId: cmd.providerCustomerId,
-          startedAt: cmd.startedAt,
-        });
-        if (plan !== "payAsYouGo" || !billsAt(cmd.status)) return [changed];
-        const live = Object.entries({
-          ...s.subscriptions,
-          [cmd.subscriptionId]: { plan, status: cmd.status, at: cmd.occurredAt, providerCustomerId: cmd.providerCustomerId, startedAt: cmd.startedAt },
-        })
-          .filter(([, sub]) => sub.plan === "payAsYouGo" && billsAt(sub.status))
-          .sort(([a, x], [b, y]) => startOf(x) - startOf(y) || (a < b ? -1 : a > b ? 1 : 0));
-        const kept = live[0]?.[0];
-        if (kept === undefined) return [changed];
-        const found = live
-          .slice(1)
-          .filter(([id]) => !s.duplicates.includes(id))
-          .map(([id]) => new DuplicateSubscriptionFound({ subscriptionId: id, kept }));
-        return [changed, ...found];
+      RecordSubscription: (s, cmd, { now }) => {
+        const changes = subscriptionChanges(s, cmd);
+        const changed = changes[0];
+        if (changed?._tag !== "SubscriptionChanged") return changes;
+        // Once per-social-account pricing bills, the day's account-days held so far are billed too.
+        const after = withSubscription(s, changed);
+        const peak = peakOf(after, cmd.customerId, dayOf(now), after.places.length);
+        return peak === undefined ? changes : [...changes, peak];
       },
       RecordPayment: (s, cmd) => (s.paid || cmd.amount <= 0 ? [] : [new FirstInvoicePaid({ invoiceId: cmd.invoiceId })]),
       CarryCharge: (s, cmd) =>
@@ -103,7 +146,7 @@ export class Customer extends Domain.Aggregate(
         if (!s.opened) return yield* new NotBillingWorkspace({ customerId: cmd.customerId });
         return s.freeTier ? [new PaymentMethodRequired({ by: staff.staffId })] : [];
       }),
-      ReservePlace: Effect.fn(function* (s, cmd) {
+      ReservePlace: Effect.fn(function* (s, cmd, { now }) {
         const terms = yield* CurrentTerms;
         if (terms._tag === "Unmetered" || s.places.includes(cmd.reservation)) return [];
         const { plan, standing } = entitlementOf(s);
@@ -113,7 +156,8 @@ export class Customer extends Domain.Aggregate(
         // Per-social-account pricing holds any number, but no more than this until a first invoice is paid.
         const limit = socialAccounts === null && plan === "payAsYouGo" && !s.paid ? terms.card.socialAccountsUntilPaid : socialAccounts;
         if (limit !== null && held > limit) return yield* new NoPlace({ limit });
-        return [new PlaceReserved({ reservation: cmd.reservation })];
+        const peak = peakOf(s, cmd.customerId, dayOf(now), held);
+        return [new PlaceReserved({ reservation: cmd.reservation }), ...(peak === undefined ? [] : [peak])];
       }),
       ReleasePlace: (s, cmd) => (s.places.includes(cmd.reservation) ? [new PlaceReleased({ reservation: cmd.reservation })] : []),
       TransferPlace: (s, cmd) =>
@@ -123,24 +167,35 @@ export class Customer extends Domain.Aggregate(
         if (!s.opened) return yield* new NotBillingWorkspace({ customerId: cmd.customerId });
         return s.freeTier ? [] : [new FreeTierRestored({ by: staff.staffId })];
       }),
+      RecordProviderCustomer: (s, cmd) =>
+        s.providerCustomerId === null ? [new ProviderCustomerRecorded({ providerCustomerId: cmd.providerCustomerId })] : [],
+      PlaceOrder: Effect.fn(function* (s, cmd) {
+        const member = yield* memberInPerson("billing:manage", cmd.customerId);
+        const terms = yield* CurrentTerms;
+        if (terms._tag === "Unmetered") return yield* new BillingOff();
+        if (!s.opened) return yield* new NotBillingWorkspace({ customerId: cmd.customerId });
+        if (s.lastOrderId === cmd.orderId) return [];
+        if (subscribed(s)) return yield* new AlreadySubscribed();
+        return [new OrderPlaced({ orderId: cmd.orderId, consentVersion: cmd.consentVersion, by: member.userId })];
+      }),
+      OpenPortal: Effect.fn(function* (s, cmd) {
+        yield* memberInPerson("billing:manage", cmd.customerId);
+        if (!s.opened) return yield* new NotBillingWorkspace({ customerId: cmd.customerId });
+        if (s.providerCustomerId === null) return yield* new NoProviderCustomer();
+        return [];
+      }),
+      StartDay: (s, cmd) => {
+        // A day already counted, or one before it, counts nothing again.
+        if (!s.opened || (s.today !== null && s.today.day >= cmd.day)) return [];
+        const peak = peakOf(s, cmd.customerId, cmd.day, s.places.length);
+        return peak === undefined ? [] : [peak];
+      },
     },
     evolve: {
       CustomerOpened: (s) => ({ ...s, opened: true }),
       WorkspaceAdded: (s, e) =>
         s.workspaces.includes(e.workspaceId) ? s : { ...s, workspaces: [...s.workspaces, e.workspaceId] },
-      SubscriptionChanged: (s, e) => ({
-        ...s,
-        subscriptions: {
-          ...s.subscriptions,
-          [e.subscriptionId]: {
-            plan: e.plan,
-            status: e.status,
-            at: e.at,
-            providerCustomerId: e.providerCustomerId,
-            startedAt: e.startedAt,
-          },
-        },
-      }),
+      SubscriptionChanged: withSubscription,
       DuplicateSubscriptionFound: (s, e) => ({ ...s, duplicates: [...s.duplicates, e.subscriptionId] }),
       FirstInvoicePaid: (s) => ({ ...s, paid: true, unpaid: 0 }),
       ChargeCarried: (s, e) => ({ ...s, unpaid: e.unpaidAfter, carriedThrough: e.month }),
@@ -150,16 +205,27 @@ export class Customer extends Domain.Aggregate(
       PlaceReserved: (s, e) => ({ ...s, places: [...s.places, e.reservation] }),
       PlaceReleased: (s, e) => ({ ...s, places: s.places.filter((place) => place !== e.reservation) }),
       PlaceTransferred: (s, e) => ({ ...s, places: s.places.map((place) => (place === e.from ? e.to : place)) }),
+      ProviderCustomerRecorded: (s, e) => ({ ...s, providerCustomerId: s.providerCustomerId ?? e.providerCustomerId }),
+      OrderPlaced: (s, e) => ({ ...s, lastOrderId: e.orderId }),
+      PeakRaised: (s, e) => {
+        const reported = s.today !== null && s.today.day === e.day ? s.today.reported : 0;
+        return { ...s, today: { day: e.day, peak: e.peak, reported: reported + (e.report?.value ?? 0) } };
+      },
     },
     reply: {
       SetSpendCap: (s) => s.spendCaps,
       RequirePaymentMethod: (s) => ({ freeTier: s.freeTier }),
       RestoreFreeTier: (s) => ({ freeTier: s.freeTier }),
+      // `decide` kept one before it replies: the one recorded first.
+      RecordProviderCustomer: (s) => ({ providerCustomerId: s.providerCustomerId ?? "" }),
+      PlaceOrder: (s) => ({ orderId: s.lastOrderId ?? "", providerCustomerId: s.providerCustomerId }),
+      OpenPortal: (s) => ({ providerCustomerId: s.providerCustomerId ?? "" }),
     },
     invariants: {
       NothingUnpaidOncePaid: (s) => !s.paid || s.unpaid === 0,
       UnpaidNeverNegative: (s) => s.unpaid >= 0,
+      PeakNeverBelowReported: (s) => s.today === null || s.today.reported <= s.today.peak,
     },
   },
-  { description: "One customer, keyed by the workspace that pays: its subscriptions, standing, free tier and spend caps." },
+  { description: "One customer, keyed by the workspace that pays: its subscriptions, standing, free tier, spend caps, orders and daily peaks." },
 ) {}

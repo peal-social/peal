@@ -20,6 +20,12 @@ export type Standing = typeof Standing.Type;
  * platform, whether the platform still shows it, whether the social account can
  * reply now (its scopes and this server's switches), and the most
  * characters the platform takes in a reply (null: no limit of its own).
+ *
+ * For a private reply to the comment's author: when the comment was
+ * written (Meta's seven days count from it), whether the social account wrote
+ * it, whether the social account can send one now (`privateReplying`),
+ * whether its messages are turned on in the comment's workspace, and the
+ * applications the workspace allowed to send messages (client ids).
  */
 export const CommentFacts = Schema.Union([
   Schema.TaggedStruct("Unknown", {}),
@@ -31,6 +37,11 @@ export const CommentFacts = Schema.Union([
     shown: Schema.Boolean,
     replying: Standing,
     maxLength: Schema.NullOr(Schema.Int),
+    writtenAt: Schema.DateTimeUtc,
+    fromSocialAccount: Schema.Boolean,
+    privateReplying: Standing,
+    messagesOn: Schema.Boolean,
+    applications: Schema.Array(Schema.String),
   }),
 ]);
 export type CommentFacts = typeof CommentFacts.Type;

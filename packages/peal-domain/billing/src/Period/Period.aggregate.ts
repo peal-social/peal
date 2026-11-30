@@ -1,4 +1,6 @@
 import * as Domain from "@alchemy.run/domain";
+import { AllowanceReached } from "./AllowanceReached.event.ts";
+import { SpendCapUsed } from "./SpendCapUsed.event.ts";
 import { PeriodOpened, UsageClaimed } from "./ClaimUsage.command.ts";
 import { ClosePeriod, PeriodClosed } from "./ClosePeriod.command.ts";
 import { ExpirePeriod, PeriodExpired } from "./ExpirePeriod.command.ts";
@@ -22,7 +24,7 @@ export class Period extends Domain.Aggregate(
     id: PeriodId,
     state: PeriodState,
     initial: initialPeriod,
-    events: [PeriodOpened, UsageClaimed, UsageReturned, UsageForgiven],
+    events: [PeriodOpened, UsageClaimed, UsageReturned, UsageForgiven, AllowanceReached, SpendCapUsed],
     commands: [SettleReport, ClosePeriod, ExpirePeriod],
     keyOf: (command) => periodId(command.customerId, command.month),
     decide: {
@@ -43,8 +45,18 @@ export class Period extends Domain.Aggregate(
       ReportRefused: (s) => s,
       PeriodClosed: (s) => ({ ...s, closed: true }),
       PeriodExpired: (s) => s,
+      // Told to the payers; the counts they follow are the claim's.
+      AllowanceReached: (s) => s,
+      SpendCapUsed: (s) => s,
     },
     invariants: {
+      /**
+       * No count goes below zero: units used, billed and forgiven. The same
+       * as `NeverBelowZero` without the charge, which `chargeOf` computes
+       * by a division the prover does not read: this one is proved for every
+       * return and forgiveness (`test/Period.prove.test.ts`).
+       */
+      CountsNeverBelowZero: (s) => Object.values(s.meters).every((m) => m.used >= 0 && m.billed >= 0 && m.forgiven >= 0),
       NeverBelowZero: (s) =>
         Object.values(s.meters).every((m) => m.used >= 0 && m.billed >= 0 && m.charge >= 0 && m.forgiven >= 0),
     },

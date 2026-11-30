@@ -22,6 +22,7 @@ import { DropTarget, LastTargetLeft, TargetDropped } from "./DropTarget.command.
 import { LeaveOutRest } from "./LeaveOutRest.command.ts";
 import { isPast, isTooLate } from "../Schedule/Schedule.ts";
 import { CallEnded, EndCall } from "../Send/EndCall.command.ts";
+import { mayCall, quietWhileUnconfirmed, startsOnce, staysOn } from "./Journal.ts";
 import { countsAsRateLimited, countsAsUnavailable, nextAfter } from "../Send/Retries.ts";
 import { CallStarted, idempotencyKeyOf, StartCall } from "../Send/StartCall.command.ts";
 import { CancelPost, PostCancelled } from "./CancelPost.command.ts";
@@ -42,7 +43,6 @@ import { AllowanceClaim } from "../Allowance/Claim.context.ts";
 import { PostMissed, PublishingStarted, StartPublishing } from "./StartPublishing.command.ts";
 import {
   type After,
-  type Call,
   callOf,
   hasCallInFlight,
   isRetryable,
@@ -88,13 +88,7 @@ const settling = (
   return done ? [settled, new PostFinished({ result: resultOf(targets) })] : [settled];
 };
 
-/** Whether no two calls share a round, a part and an attempt. */
-export const startsOnce = (calls: ReadonlyArray<Call>): boolean =>
-  calls.every((call, i) =>
-    calls.every(
-      (other, j) => i === j || call.round !== other.round || call.part !== other.part || call.attempt !== other.attempt,
-    ),
-  );
+export { startsOnce } from "./Journal.ts";
 
 /** Whether every call started before is still there after, with its time, for a target still in the same round. */
 export const stays = (before: PostState, after: PostState): boolean =>
@@ -102,19 +96,16 @@ export const stays = (before: PostState, after: PostState): boolean =>
   after._tag !== "Created" ||
   before.targets.every((target) => {
     const later = after.targets.find((each) => each.targetId === target.targetId);
-    return (
-      later === undefined ||
-      later.round !== target.round ||
-      target.calls.every((call) =>
-        later.calls.some(
-          (kept) =>
-            kept.round === call.round &&
-            kept.part === call.part &&
-            kept.attempt === call.attempt &&
-            DateTime.Equivalence(kept.startedAt, call.startedAt),
-        ),
-      )
-    );
+    return later === undefined || staysOn(target, later);
+  });
+
+/** Whether no target that was unconfirmed started a call: only a member's retry, a new round, sends it again. */
+export const quiet = (before: PostState, after: PostState): boolean =>
+  before._tag !== "Created" ||
+  after._tag !== "Created" ||
+  before.targets.every((target) => {
+    const later = after.targets.find((each) => each.targetId === target.targetId);
+    return later === undefined || quietWhileUnconfirmed(target, later);
   });
 
 const replyOf = (s: PostState) => ({
@@ -171,6 +162,8 @@ export class Post extends Domain.Aggregate(
        * recorded.
        */
       AStartedCallStays: ({ before, after }) => stays(before, after),
+      /** An unconfirmed target is never sent again by Peal: a member checks the platform, then confirms or retries. */
+      AnUnconfirmedTargetStaysQuiet: ({ before, after }) => quiet(before, after),
     },
     decide: {
       CreatePost: Effect.fn(function* (s, cmd) {
@@ -269,10 +262,7 @@ export class Post extends Domain.Aggregate(
       StartCall: (s, cmd, { now }) => {
         if (s._tag !== "Created") return [];
         const target = targetIn(s, cmd.targetId);
-        if (target === undefined || target.round !== cmd.round || target.status._tag !== "Publishing") return [];
-        if (callOf(target, cmd.round, cmd.part, cmd.attempt) !== undefined || target.calls.some((call) => call.outcome === null)) {
-          return [];
-        }
+        if (target === undefined || !mayCall(target, cmd) || target.status._tag !== "Publishing") return [];
         if (target.status.cancelRequested) return settling(s, [], target, { _tag: "Cancelled" }, now);
         return [
           new CallStarted({

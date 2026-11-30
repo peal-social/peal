@@ -27,6 +27,8 @@ import { Unread, UnreadLive } from "./Inbox/Unread.query.ts";
 import { Addressing } from "./Notice/Addressing.decision.ts";
 import { Notice } from "./Notice/Notice.aggregate.ts";
 import { Recipients, RecipientsLive } from "./Notice/Recipients.policy.ts";
+import { Retention, RetentionLive } from "./Notice/Retention.policy.ts";
+import { Tombstone, TombstoneLive } from "./Notice/Tombstone.compaction.ts";
 import { Choices, ChoicesLive } from "./Preferences/Choices.view.ts";
 import { Preferences } from "./Preferences/Preferences.aggregate.ts";
 import { Welcome } from "./Welcome/Welcome.aggregate.ts";
@@ -37,7 +39,8 @@ import { WelcomeTiming, WelcomeTimingLive } from "./Welcome/WelcomeTiming.policy
  * Peal's notifications: what a workspace's members are told of the facts
  * other models record, once each, in the app and by email for those who
  * want it, gathered a few minutes into one email; each person's choices;
- * the weekly digest; and a new account's welcome.
+ * the weekly digest; and a new account's welcome. A notice is kept 180
+ * days, then only its id, so it is still told once.
  */
 export class Notifications extends Domain.Model(
   "Notifications",
@@ -47,6 +50,7 @@ export class Notifications extends Domain.Model(
     views: [Choices],
     policies: [
       Recipients,
+      Retention,
       Mailing,
       Window,
       Dispatch,
@@ -61,6 +65,7 @@ export class Notifications extends Domain.Model(
     sagas: [SendEmail, SendDigest, ErasePerson, EraseNotices],
     queries: [List, Unread],
     rewrites: [DropNotice, ClearInbox, DropPreferences, DropOutbox, DropWelcome],
+    compactions: [Tombstone],
   },
   {
     description:
@@ -76,6 +81,8 @@ export class Notifications extends Domain.Model(
 export const NotificationsHandlers = Layer.mergeAll(
   ChoicesLive,
   RecipientsLive,
+  RetentionLive,
+  TombstoneLive,
   MailingLive,
   WindowLive,
   DispatchLive,

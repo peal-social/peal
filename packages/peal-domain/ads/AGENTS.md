@@ -40,5 +40,11 @@ placed twice or a ceiling passed.
   Listing counters are in `ListingPace`.
 - Event, command and saga names, steps, failure reasons and statuses are
   persisted: add, never rename.
-- Every rule has a story in `test/`. The prover (`Verify`, `Prove`) cannot
-  read these decisions yet: see the package's report before relying on it.
+- Every rule has a story in `test/`. The ceiling's rules are also proved
+  (`test/Ceiling.prove.test.ts`, about a minute): on `Ceiling` through
+  `AdjustCommitment`, `Authorization`, `Revocation` and `Disconnection`, and
+  on `test/Ceiling.ledger.ts`, the ceiling with `Booking`'s step on it
+  (`admit`) and `Activation`'s (`closing`). Change the ceiling's arithmetic
+  in `Ceiling/Admission.ts` and `Ceiling/CeilingFold.ts`, never inline in a
+  decision, so the proof keeps reading what runs. The commitments are a
+  list, so "proved" means for every state with up to two of them.

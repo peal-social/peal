@@ -14,9 +14,12 @@ export class PostLedger extends Domain.Projection(
 ) {}
 
 /**
- * Writes each post once (a replay writes the same row), keeps why it is no
- * longer refreshed and which social account it is on, and forgets it when the
- * post is removed: `DropPost` reaches this projection.
+ * Writes each post once (a replay writes the same row), and keeps why it is
+ * no longer refreshed and which social account it is on. When the post is
+ * dropped (`DropPost`), its row is released, not deleted: it is no longer
+ * held by a post in the model, and its metrics stay until the store's
+ * purge. The policies that remove metrics (a social account forgotten, an
+ * erasure) delete them from the store themselves.
  */
 export const PostLedgerLive = PostLedger.toLayer(
   Effect.gen(function* () {
@@ -48,7 +51,7 @@ export const PostLedgerLive = PostLedger.toLayer(
       }),
       rewrite: Effect.fn(function* (batch) {
         const removed = new Set(batch.filter(({ after }) => after === undefined).map(({ key }) => key.id));
-        for (const targetId of removed) yield* snapshots.forgetPost(targetId);
+        for (const targetId of removed) yield* snapshots.releasePost(targetId);
       }),
     };
   }),

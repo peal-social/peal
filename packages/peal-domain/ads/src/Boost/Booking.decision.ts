@@ -5,9 +5,9 @@ import { memberWith } from "peal-domain-shared/Permission";
 import { AdAccount } from "../AdAccount/AdAccount.aggregate.ts";
 import { networkAccountOf, workspaceOf } from "../AdAccount/AdAccount.id.ts";
 import { AdAccountNotFound } from "../AdAccount/AdAccountNotFound.rejection.ts";
-import { HeldElsewhere } from "../Ceiling/AllowSpending.command.ts";
+import { admit } from "../Ceiling/Admission.ts";
 import { Ceiling } from "../Ceiling/Ceiling.aggregate.ts";
-import { committedIn, withinCeiling } from "../Ceiling/CeilingState.ts";
+import { withinCeiling } from "../Ceiling/CeilingState.ts";
 import { CurrencyMismatch } from "../CurrencyMismatch.rejection.ts";
 import { CurrentModes } from "../CurrentModes.context.ts";
 import { spends } from "../Mode.ts";
@@ -22,11 +22,8 @@ import {
   AccountUnusable,
   BoostExists,
   BoostRequested,
-  CeilingExceeded,
   InvalidBoost,
   RequestBoost,
-  SpendCommitted,
-  SpendingOff,
 } from "./RequestBoost.command.ts";
 
 const subjectOf = (actor: { readonly userId: string; readonly via?: { readonly _tag: string } }) =>
@@ -76,18 +73,8 @@ export class Booking extends Domain.Decision(RequestBoost, {
     const months = monthsOf(cmd, a.timeZone, now);
     const amount = committedOf(cmd, a.timeZone, now);
     const startsAt = startOf(cmd, now);
-    const spending = ceiling.state.spending;
-    if (spending._tag === "Off") return yield* new SpendingOff();
-    if (spending.workspaceId !== workspaceId) return yield* new HeldElsewhere();
-    if (spending.ceiling.currency !== cmd.currency) {
-      return yield* new CurrencyMismatch({ expected: spending.ceiling.currency, given: cmd.currency });
-    }
-    for (const month of months) {
-      const committed = committedIn(ceiling.state, month, null);
-      if (committed + amount > spending.ceiling.amount) {
-        return yield* new CeilingExceeded({ ceiling: spending.ceiling, month, committed, requested: amount });
-      }
-    }
+    const admitted = admit(ceiling.state, { boostId: cmd.boostId, workspaceId, currency: cmd.currency, months, committed: amount });
+    if (admitted._tag !== "SpendCommitted") return yield* admitted;
     const order: Order = {
       workspaceId,
       adAccountId: cmd.adAccountId,
@@ -106,9 +93,7 @@ export class Booking extends Domain.Decision(RequestBoost, {
     };
     return [
       boost.record(new BoostRequested({ order, committed: amount })),
-      ceiling.record(
-        new SpendCommitted({ boostId: cmd.boostId, workspaceId, months, committed: amount }),
-      ),
+      ceiling.record(admitted),
     ];
   }),
   reply: (states) => {

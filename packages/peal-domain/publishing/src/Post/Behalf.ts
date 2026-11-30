@@ -6,13 +6,13 @@ import { Credential } from "peal-domain-shared/Credential";
 import { CurrentActor } from "peal-domain-shared/CurrentActor.context";
 import { UserId } from "peal-domain-shared/User.id";
 import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
-import { Allowance, claimIdOf } from "../Allowance/Allowance.external.ts";
+import { Allowance, claimIdOf, monthClaimed } from "../Allowance/Allowance.external.ts";
 import { AllowanceClaim } from "../Allowance/Claim.context.ts";
 import { keptIn, nextSlotOf, Queue } from "../Queue/Queue.aggregate.ts";
 import { namedBy } from "../Rules/Check.ts";
 import { Directory } from "../Rules/Directory.external.ts";
 import { Known } from "../Rules/Known.context.ts";
-import { instantOf, monthOf } from "../Schedule/Schedule.ts";
+import { monthOf } from "../Schedule/Schedule.ts";
 import { Members } from "./Members.external.ts";
 import type { SendPost } from "./SendPost.command.ts";
 import { Sending } from "./Sending.decision.ts";
@@ -51,9 +51,11 @@ export const sendAsCaller = Effect.fn(function* (
   const now = at ?? (yield* DateTime.now);
   const queue = command.queueId === null ? undefined : keptIn(yield* queues.get(Queue.ref(command.queueId)), workspaceId);
   const next = queue === undefined ? undefined : nextSlotOf(queue, command.postId, now);
-  const month = monthOf(instantOf(command.when, now, next?._tag === "Free" ? next.at : now));
-  const claim = { claimId: claimIdOf(command.postId, month), workspaceId, month };
-  const answer = yield* allowance.claim(claim);
+  const month = monthClaimed(command.when, now, next?._tag === "Free" ? next.at : undefined);
+  // A time with no month to claim (past, or a queue with no room) is refused by the decision.
+  const claim = month === undefined ? undefined : { claimId: claimIdOf(command.postId, month), workspaceId, month };
+  const answer =
+    claim === undefined ? { _tag: "Granted" as const, month: monthOf(now), fresh: false } : yield* allowance.claim(claim);
   const facts = yield* directory.lookUp({ workspaceId, ...namedBy(command.content, command.targets) });
   const sent = yield* sending.send(command, { commandId }).pipe(
     Effect.provideService(AllowanceClaim, answer._tag === "Granted" ? { _tag: "Granted", month: answer.month } : answer),
@@ -61,7 +63,7 @@ export const sendAsCaller = Effect.fn(function* (
     Effect.result,
   );
   if (Result.isFailure(sent)) {
-    if (answer._tag === "Granted" && answer.fresh) yield* allowance.release(claim);
+    if (claim !== undefined && answer._tag === "Granted" && answer.fresh) yield* allowance.release(claim);
     return { _tag: "Refused" as const, rejection: sent.failure };
   }
   return { _tag: "Sent" as const, standing: sent.success.reply };

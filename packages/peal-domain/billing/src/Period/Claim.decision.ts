@@ -1,13 +1,16 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Effect from "effect/Effect";
 import { Customer } from "../Customer/Customer.aggregate.ts";
-import { entitlementOf } from "../Customer/Entitlements.ts";
+import { billedAsOf, billsUsage, standingOf } from "../Customer/Entitlements.ts";
 import { CurrentTerms } from "../CurrentTerms.context.ts";
 import { isBilled } from "../Meter.ts";
 import { Workspace } from "../Workspace/Workspace.aggregate.ts";
 import { boundOf, reasonOf } from "./Bound.ts";
 import { ClaimUsage, NotBilledTo, NotCurrentPeriod, PeriodOpened, UsageClaimed } from "./ClaimUsage.command.ts";
+import { AllowanceReached } from "./AllowanceReached.event.ts";
 import { LimitReached } from "./LimitReached.rejection.ts";
+import { SpendCapUsed } from "./SpendCapUsed.event.ts";
+import { allowanceReached, capCrossings } from "./Thresholds.ts";
 import { Period } from "./Period.aggregate.ts";
 import { endOf, monthOf, periodId } from "./Period.id.ts";
 import { countAfter } from "./Report.ts";
@@ -36,7 +39,7 @@ export class Claim extends Domain.Decision(ClaimUsage, {
     // in the month it goes out, which may be a later one.
     const counts = isBilled(cmd.meter) ? cmd.month === month : cmd.month >= month;
     if (!counts || period.state.closed) return yield* new NotCurrentPeriod({ month });
-    const { standing, billedAs } = entitlementOf(customer.state);
+    const standing = standingOf(customer.state);
     const count = period.state.meters[cmd.meter];
     const bound = boundOf(terms.card, cmd.meter, standing, customer.state, period.state);
     if (bound !== undefined && count.used + cmd.units > bound.most) {
@@ -48,16 +51,38 @@ export class Claim extends Domain.Decision(ClaimUsage, {
         resetsAt: endOf(cmd.month),
       });
     }
+    const after = countAfter(terms.card, cmd.meter, count, count.used + cmd.units, billsUsage(customer.state), billedAsOf(customer.state), cmd.customerId, cmd.month);
     const claimed = period.record(
-      new UsageClaimed({
-        workspaceId: cmd.workspaceId,
-        meter: cmd.meter,
-        units: cmd.units,
-        ...countAfter(terms.card, cmd.meter, count, count.used + cmd.units, billedAs, cmd.customerId, cmd.month),
-      }),
+      new UsageClaimed({ workspaceId: cmd.workspaceId, meter: cmd.meter, units: cmd.units, ...after }),
     );
-    return period.state.opened ? [claimed] : [period.record(new PeriodOpened()), claimed];
+    const resetsAt = endOf(cmd.month);
+    const allowed = allowanceReached(terms.card, cmd.meter, standing, customer.state, count.used, after.usedAfter);
+    const crossed = capCrossings(terms.card, cmd.meter, standing, customer.state, period.state, after.chargeAfter);
+    const told = [
+      ...(allowed === undefined ? [] : [period.record(new AllowanceReached({ meter: cmd.meter, allowed, resetsAt }))]),
+      ...(crossed === undefined
+        ? []
+        : crossed.shares.map((percent) =>
+            period.record(new SpendCapUsed({ group: crossed.group, percent, cap: crossed.cap, resetsAt })),
+          )),
+    ];
+    return [...(period.state.opened ? [] : [period.record(new PeriodOpened())]), claimed, ...told];
   }),
+  transitions: {
+    /**
+     * A claim never counts past what the terms allow: a meter whose count
+     * grows ends within the bound the rate card, the customer and the book
+     * gave before the claim.
+     */
+    NeverPastTheBound: Effect.fn(function* ({ before, after, command }) {
+      const terms = yield* CurrentTerms;
+      if (terms._tag === "Unmetered") return true;
+      const used = after.period.meters[command.meter].used;
+      if (used <= before.period.meters[command.meter].used) return true;
+      const bound = boundOf(terms.card, command.meter, standingOf(before.customer), before.customer, before.period);
+      return bound === undefined || used <= bound.most;
+    }),
+  },
   reply: (_, events) => {
     const claimed = events.find((e) => e._tag === "UsageClaimed");
     return claimed?._tag === "UsageClaimed"

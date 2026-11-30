@@ -1,6 +1,9 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Layer from "effect/Layer";
+import { CreditProblem } from "./CreditProblem/CreditProblem.aggregate.ts";
+import { AccountDaysReporting, AccountDaysReportingLive } from "./Customer/AccountDaysReporting.policy.ts";
 import { Customer } from "./Customer/Customer.aggregate.ts";
+import { DayStart, DayStartLive } from "./Customer/DayStart.policy.ts";
 import { DuplicateEnding, DuplicateEndingLive } from "./Customer/DuplicateEnding.policy.ts";
 import { Pool } from "./Customer/Pool.view.ts";
 import { Standing, StandingLive } from "./Customer/Standing.view.ts";
@@ -27,10 +30,10 @@ import { Workspace } from "./Workspace/Workspace.aggregate.ts";
 export class Billing extends Domain.Model(
   "Billing",
   {
-    aggregates: [Customer, Workspace, Period],
+    aggregates: [Customer, Workspace, Period, CreditProblem],
     decisions: [Enrolment, Claim, Return, Forgiveness],
     views: [Payer, Pool, Standing, Usage],
-    policies: [PeriodDeadlines, PeriodRemoval, ChargeCarry, UsageReporting, DuplicateEnding],
+    policies: [PeriodDeadlines, PeriodRemoval, ChargeCarry, UsageReporting, DuplicateEnding, DayStart, AccountDaysReporting],
     queries: [Limits],
     rewrites: [DropPeriod],
   },
@@ -44,6 +47,8 @@ export const BillingHandlers = Layer.mergeAll(
   ChargeCarryLive,
   UsageReportingLive,
   DuplicateEndingLive,
+  DayStartLive,
+  AccountDaysReportingLive,
   StandingLive,
   UsageLive,
   LimitsLive,

@@ -2,6 +2,7 @@ import * as Domain from "@alchemy.run/domain";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import * as Schema from "effect/Schema";
 import { NoticeAddressed, Reader } from "./AddressNotice.command.ts";
+import { ExpireNotice, NoticeExpired } from "./ExpireNotice.command.ts";
 import { Audience } from "./Audience.ts";
 import { IssueNotice, NoticeIssued } from "./IssueNotice.command.ts";
 import { Kind } from "./Kind.ts";
@@ -10,8 +11,9 @@ import { NoticeResolved, ResolveNotice } from "./ResolveNotice.command.ts";
 
 /**
  * Where one notice stands: never asked for; resolved before it was asked
- * for, so never told; or issued, with its readers once they are known and
- * when it was resolved.
+ * for, so never told; issued, with its readers once they are known and
+ * when it was resolved; or expired, a tombstone that keeps only that it was
+ * told, once its retention ended.
  */
 export const NoticeState = Schema.Union([
   Schema.TaggedStruct("Absent", {}),
@@ -24,6 +26,7 @@ export const NoticeState = Schema.Union([
     readers: Schema.NullOr(Schema.Array(Reader)),
     resolvedAt: Schema.NullOr(Schema.DateTimeUtc),
   }),
+  Schema.TaggedStruct("Expired", { expiredAt: Schema.DateTimeUtc }),
 ]);
 export type NoticeState = typeof NoticeState.Type;
 export type Issued = Extract<NoticeState, { _tag: "Issued" }>;
@@ -42,7 +45,7 @@ export class Notice extends Domain.Aggregate("Notice", {
   id: NoticeId,
   state: NoticeState,
   initial: { _tag: "Absent" },
-  commands: [IssueNotice, ResolveNotice],
+  commands: [IssueNotice, ResolveNotice, ExpireNotice],
   events: [NoticeAddressed],
   keyOf: (command) => command.noticeId,
   decide: {
@@ -54,6 +57,7 @@ export class Notice extends Domain.Aggregate("Notice", {
       s._tag === "Absent" || (s._tag === "Issued" && s.resolvedAt === null)
         ? [new NoticeResolved({ resolvedAt: now })]
         : [],
+    ExpireNotice: (s, _, { now }) => (s._tag === "Issued" ? [new NoticeExpired({ expiredAt: now })] : []),
   },
   evolve: {
     NoticeIssued: (_, e) => ({
@@ -72,5 +76,6 @@ export class Notice extends Domain.Aggregate("Notice", {
         : s._tag === "Absent"
           ? { _tag: "Settled" as const, resolvedAt: e.resolvedAt }
           : s,
+    NoticeExpired: (_, e) => ({ _tag: "Expired" as const, expiredAt: e.expiredAt }),
   },
 }) {}

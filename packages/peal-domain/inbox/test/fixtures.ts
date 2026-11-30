@@ -12,22 +12,20 @@ import { SocialAccount } from "../src/SocialAccount/SocialAccount.aggregate.ts";
 import { ThreadAdded } from "../src/SocialAccount/ThreadAdded.event.ts";
 import { Automation } from "../src/Automation/Automation.aggregate.ts";
 import { AutomationId } from "../src/Automation/Automation.id.ts";
-import { memoryMembers } from "../src/Automation/Members.ts";
 import { Allowance } from "../src/Comment/Allowance.external.ts";
 import { Comment } from "../src/Comment/Comment.aggregate.ts";
 import { CommentId } from "../src/Comment/Comment.id.ts";
-import { type CommentFact, memoryCommentStore } from "../src/Comment/CommentStore.ts";
+import type { CommentFact } from "../src/Comment/CommentStore.ts";
+import { memoryInbox } from "../src/Memory.ts";
 import { type CommentFacts, Facts } from "../src/Comment/Facts.context.ts";
 import { Gate } from "../src/Gate.external.ts";
 import { replyIdOf } from "../src/Comment/Reply.id.ts";
 import { Inbox, InboxHandlers } from "../src/Inbox.model.ts";
-import { memoryReviewStore } from "../src/Review/ReviewStore.ts";
 import type { Platform } from "../src/Platform.ts";
 import { windowEndOf } from "../src/Thread/Cadence.ts";
 import { ThreadFollowed } from "../src/Thread/FollowThread.command.ts";
 import { Thread } from "../src/Thread/Thread.aggregate.ts";
 import { ThreadId } from "../src/Thread/Thread.id.ts";
-import { memoryThreadIndex } from "../src/Thread/ThreadIndex.ts";
 import { SocialAccountAdded } from "../src/Workspace/SocialAccountAdded.event.ts";
 import { Workspace } from "../src/Workspace/Workspace.aggregate.ts";
 
@@ -74,6 +72,11 @@ export const known = (overrides: Partial<Extract<CommentFacts, { _tag: "Known" }
   shown: true,
   replying: "available",
   maxLength: 500,
+  writtenAt: at("2026-11-30T12:05:00Z"),
+  fromSocialAccount: false,
+  privateReplying: "available",
+  messagesOn: true,
+  applications: [],
   ...overrides,
 });
 
@@ -102,16 +105,13 @@ export const fact = (commentId: CommentId, text: string, overrides: Partial<Comm
 
 /** A story runner over a fresh store holding `seed`, with the people `gone` names no longer able to answer. */
 export const makeStory = (seed: ReadonlyArray<CommentFact> = [], gone: ReadonlySet<string> = new Set()) => {
-  const store = memoryCommentStore();
-  const reviews = memoryReviewStore();
-  for (const row of seed) store.rows.set(row.commentId, row);
+  const memory = memoryInbox(gone);
+  for (const row of seed) memory.comments.set(row.commentId, row);
   const story = Story.make(Inbox, {
-    layer: InboxHandlers.pipe(
-      Layer.provide(Layer.mergeAll(store.layer, reviews.layer, memoryThreadIndex(), memoryMembers(gone))),
-    ),
+    layer: InboxHandlers.pipe(Layer.provide(memory.layer)),
     stub: [Gate, Allowance],
   });
-  return { story, rows: store.rows, reviewCalls: reviews.calls };
+  return { story, rows: memory.comments, reviewCalls: memory.reviewCalls, memory };
 };
 
 /** The history of a thread followed at `published` on `platform`. */
@@ -122,6 +122,7 @@ export const followed = (platform: Platform = "mastodon", socialAccountId: Socia
       workspaceId: ws,
       socialAccountId,
       postId,
+      platformPostId: "status-post-1",
       platform,
       publishedAt: at(published),
       windowEndsAt: windowEndOf(at(published)),

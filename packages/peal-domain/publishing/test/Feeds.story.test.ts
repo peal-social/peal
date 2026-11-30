@@ -3,7 +3,6 @@ import { describe, it } from "@effect/vitest";
 import { MissingPermission } from "peal-domain-shared/MissingPermission.rejection";
 import { PostTargetId } from "peal-domain-shared/PostTarget.id";
 import { UserId } from "peal-domain-shared/User.id";
-import { Allowance } from "../src/Allowance/Allowance.external.ts";
 import { ChangeFeed, FeedChanged } from "../src/Feeds/ChangeFeed.command.ts";
 import { CreateFeed, FeedExists, FeedStarted, type Mode } from "../src/Feeds/CreateFeed.command.ts";
 import type { Entry } from "../src/Feeds/Entry.ts";
@@ -28,7 +27,6 @@ import { PostCreated } from "../src/Post/CreatePost.command.ts";
 import { Members } from "../src/Post/Members.external.ts";
 import { Post } from "../src/Post/Post.aggregate.ts";
 import { QueueId } from "../src/Queue/Slot.id.ts";
-import { Month } from "../src/Schedule/Schedule.ts";
 import { Directory } from "../src/Rules/Directory.external.ts";
 import { socialAccounts, as, at, author, contributor, mastodon, scheduler, story, ws } from "./fixtures.ts";
 
@@ -418,12 +416,9 @@ describe("a feed on a queue", () => {
       ),
       Story.then(itemOf("g"), new ItemClaimed()),
       ...stillMember,
-      Story.call(Allowance.claim, { workspaceId: ws }),
-      Story.succeed(Allowance.claim, { _tag: "Granted", month: Month.make("2026-11"), fresh: true }),
+      // A queue that is gone gives no time, so no month is claimed of billing.
       Story.call(Directory.lookUp, { workspaceId: ws, socialAccountIds: [mastodon] }),
       Story.succeed(Directory.lookUp, { socialAccounts, files: [] }),
-      Story.call(Allowance.release, { workspaceId: ws }),
-      Story.succeed(Allowance.release, undefined),
       ...stillMember,
       Story.then(Post.ref(postIdOf(feedId, "g")), made(entry("g"))),
       Story.then(itemOf("g"), new ItemRecorded({ outcome: "heldBack", reason: "queueGone", postId: postIdOf(feedId, "g") })),

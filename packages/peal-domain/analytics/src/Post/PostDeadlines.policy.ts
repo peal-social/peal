@@ -1,30 +1,36 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Effect from "effect/Effect";
-import { expiryOf } from "../Retention.ts";
-import { ExpirePost } from "./ExpirePost.command.ts";
 import { PostMoved } from "./MovePost.command.ts";
 import { Post } from "./Post.aggregate.ts";
 import { PostRefreshed } from "./RecordRefresh.command.ts";
 import { RefreshPost } from "./RefreshPost.command.ts";
 import { SettlePost } from "./SettlePost.command.ts";
 import { PostTracked } from "./TrackPost.command.ts";
-import { PostUntracked } from "./UntrackPost.command.ts";
-
-/** How long after a post stops being refreshed its history is compacted. */
-export const settleAfter = "1 day";
+import { PostUntracked, type UntrackReason } from "./UntrackPost.command.ts";
 
 /**
- * Arms each tracked post's next refresh, and its retention when it is
- * tracked: no cron scans for what is due. Each post has one refresh
- * deadline (`refresh:<targetId>`), which every new turn replaces, and one
- * retention deadline (`expire:<targetId>`); a redelivered event arms the
- * same ones again. A post no longer refreshed settles a day later
- * (`settle:<targetId>`), when its history is compacted.
+ * How long after a post stops being refreshed it settles and is dropped:
+ * a day, by when every reader of its events has read them; a week and a
+ * day for a post whose social account left, so the same account connected
+ * again within the week (`leftKeptFor`) finds it and tracks it again.
+ */
+export const settleAfterOf = (reason: UntrackReason): "1 day" | "8 days" =>
+  reason === "disconnected" ? "8 days" : "1 day";
+
+/**
+ * Arms each tracked post's next refresh: no cron scans for what is due.
+ * Each post has one refresh deadline (`refresh:<targetId>`), which every
+ * new turn replaces; a redelivered event arms the same one again. A post
+ * no longer refreshed settles later (`settle:<targetId>`), when it is
+ * dropped. There is no deadline for its retention: its metrics are facts
+ * in the `Snapshots` store, which purges them itself, so what waits in the
+ * cluster grows with the posts refreshed this month, never with the posts
+ * kept.
  */
 export class PostDeadlines extends Domain.Policy(
   "PostDeadlines",
   { from: Post, on: [PostTracked, PostRefreshed, PostMoved, PostUntracked] },
-  { description: "Arms each tracked post's next refresh and the end of its retention." },
+  { description: "Arms each tracked post's next refresh, and the day it settles." },
 ) {}
 
 export const PostDeadlinesLive = PostDeadlines.toLayer(
@@ -33,19 +39,16 @@ export const PostDeadlinesLive = PostDeadlines.toLayer(
     return Effect.fn(function* ({ source, event }) {
       const targetId = source.id;
       if (event._tag === "PostUntracked") {
-        yield* posts.schedule(new SettlePost({ targetId }), { after: settleAfter, commandId: `settle:${targetId}` });
+        yield* posts.schedule(new SettlePost({ targetId }), {
+          after: settleAfterOf(event.reason),
+          commandId: `settle:${targetId}`,
+        });
         return;
       }
       if (event.next !== null) {
         yield* posts.schedule(new RefreshPost({ targetId, due: event.next }), {
           at: event.next,
           commandId: `refresh:${targetId}`,
-        });
-      }
-      if (event._tag === "PostTracked") {
-        yield* posts.schedule(new ExpirePost({ targetId }), {
-          at: expiryOf(event.platform, event.publishedAt),
-          commandId: `expire:${targetId}`,
         });
       }
     });

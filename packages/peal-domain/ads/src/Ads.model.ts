@@ -1,12 +1,16 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Layer from "effect/Layer";
 import { Account, AccountLive } from "./AdAccount/Account.view.ts";
+import { AccountLedger, AccountLedgerLive } from "./AdAccount/AccountLedger.projection.ts";
+import { Accounts, AccountsLive } from "./AdAccount/Accounts.query.ts";
 import { AdAccount } from "./AdAccount/AdAccount.aggregate.ts";
 import { Connection } from "./AdAccount/Connection.aggregate.ts";
 import { Disconnection } from "./AdAccount/Disconnection.decision.ts";
 import { Reconnection, ReconnectionLive } from "./AdAccount/Reconnection.policy.ts";
 import { Boost } from "./Boost/Boost.aggregate.ts";
 import { Booking } from "./Boost/Booking.decision.ts";
+import { BoostLedger, BoostLedgerLive } from "./Boost/BoostLedger.projection.ts";
+import { Boosts, BoostsLive } from "./Boost/Boosts.query.ts";
 import { Details, DetailsLive } from "./Boost/Details.view.ts";
 import { Ending, EndingLive } from "./Boost/Ending.policy.ts";
 import { Placing } from "./Boost/Placing.view.ts";
@@ -23,6 +27,7 @@ import { Stopping, StoppingLive } from "./Placement/Stopping.saga.ts";
 import { Stops, StopsLive } from "./Placement/Stops.policy.ts";
 import { Campaigns, CampaignsLive } from "./Reads/Campaigns.query.ts";
 import { Forgetting, ForgettingLive } from "./Reads/Forgetting.policy.ts";
+import { Syncing, SyncingLive } from "./Reads/Syncing.policy.ts";
 
 /**
  * Peal's ads: the ad accounts a workspace connects, the monthly ceiling an
@@ -35,9 +40,10 @@ export class Ads extends Domain.Model(
     aggregates: [Connection, AdAccount, Ceiling, Boost],
     decisions: [Booking, Authorization, Revocation, Disconnection, Activation],
     views: [Account, Spending, Details, Placing],
-    policies: [Dispatch, Commitments, Ending, Release, Stops, Forgetting, Reconnection],
+    policies: [Dispatch, Commitments, Ending, Release, Stops, Forgetting, Reconnection, Syncing],
+    projections: [AccountLedger, BoostLedger],
     sagas: [Placement, Stopping],
-    queries: [Campaigns],
+    queries: [Campaigns, Accounts, Boosts],
   },
   {
     description:
@@ -47,8 +53,9 @@ export class Ads extends Domain.Model(
 
 /**
  * The policies, the saga and who may read each guarded view. They require
- * the `Network` and `Posts` external systems, the `Gate`, the `Settings`
- * and the `Insights` store.
+ * the `Network` and `Posts` external systems, the `Gate`, the `Settings`,
+ * the `Insights` store, and the indexes the projections write
+ * (`AccountIndex`, `BoostIndex`).
  */
 export const AdsHandlers = Layer.mergeAll(
   AccountLive,
@@ -64,4 +71,9 @@ export const AdsHandlers = Layer.mergeAll(
   ForgettingLive,
   ReconnectionLive,
   CampaignsLive,
+  SyncingLive,
+  AccountLedgerLive,
+  AccountsLive,
+  BoostLedgerLive,
+  BoostsLive,
 );

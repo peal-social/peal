@@ -65,7 +65,7 @@ export const callsOf = (
     const account = networkAccountOf(s.order.adAccountId);
     const made = creates.find((each) => each.step === call.step);
     if (made !== undefined) {
-      return gate.serial(account, network.find({ networkAccountId: account, boostId, object: made.object })).pipe(
+      return gate.serial(account, network.find({ networkAccountId: account, adAccountId: s.order.adAccountId, boostId, object: made.object })).pipe(
         Effect.map((looked): Outcome => (looked._tag === "Found" ? { _tag: "Found", objectId: looked.objectId } : looked)),
         Effect.orElseSucceed((): Outcome => ({ _tag: "Unknown" })),
         Effect.catchDefect(() => Effect.succeed<Outcome>({ _tag: "Unknown" })),
@@ -75,7 +75,7 @@ export const callsOf = (
       call.step === "activateAd" ? s.objects.adId : call.step === "activateAdSet" ? s.objects.adSetId : s.objects.campaignId;
     if (objectId === null) return Effect.succeed<Outcome>({ _tag: "Unknown" });
     const wanted = call.step !== "pause";
-    return gate.serial(account, network.isRunning({ networkAccountId: account, objectId })).pipe(
+    return gate.serial(account, network.isRunning({ networkAccountId: account, adAccountId: s.order.adAccountId, objectId })).pipe(
       Effect.map((looked): Outcome =>
         looked._tag === "Unknown"
           ? { _tag: "Unknown" }

@@ -1,0 +1,236 @@
+import * as Domain from "@alchemy.run/domain";
+import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
+import { WorkspaceId } from "peal-domain-shared/Workspace.id";
+import { memberActing } from "../Acting.ts";
+import { checkText } from "../Comment/Comment.aggregate.ts";
+import { NotUnconfirmed } from "../Comment/ConfirmReply.command.ts";
+import type { ReplyStatus } from "../Comment/Reply.ts";
+import { readMessages, sendMessages } from "../Permissions.ts";
+import { windowOf, windowOpen } from "../Platform.ts";
+import { conversationsKeptFor } from "./ConversationStore.ts";
+import { ConfirmMessage, MessageConfirmed, MessageNotFound } from "./ConfirmMessage.command.ts";
+import { ConversationId } from "./Conversation.id.ts";
+import { ConversationFacts } from "./ConversationFacts.context.ts";
+import { ConversationNotFound } from "./ConversationNotFound.rejection.ts";
+import { EndMessage, MessageSent, MessageUnconfirmed } from "./EndMessage.command.ts";
+import { HandOverMessage } from "./HandOverMessage.command.ts";
+import { ConversationMarkedRead, MarkConversationRead } from "./MarkConversationRead.command.ts";
+import { blocks, Message } from "./Message.ts";
+import { type MessageId, messageIdOf } from "./Message.id.ts";
+import { MessageFailed } from "./MessageFailed.event.ts";
+import { messagesActing } from "./Messaging.ts";
+import { MessagesOff } from "./MessagesOff.rejection.ts";
+import { MessagesUnavailable } from "../SocialAccount/MessagesUnavailable.rejection.ts";
+import { ConversationRemoved, RemoveConversation } from "./RemoveConversation.command.ts";
+import { MessagePending, MessageWritten, SendMessage, WindowClosed } from "./SendMessage.command.ts";
+import { MessageAttempted, StartMessage } from "./StartMessage.command.ts";
+
+/**
+ * What the workspace did in one conversation: the messages it sent (one on
+ * its way or in doubt at a time, each sent once) and when a member last
+ * read it. A conversation nobody acted in has no history here: what it
+ * says, and who is in it, are in the conversations' store.
+ */
+export const ConversationState = Schema.Union([
+  Schema.TaggedStruct("Absent", {}),
+  Schema.TaggedStruct("Known", {
+    workspaceId: WorkspaceId,
+    socialAccountId: SocialAccountId,
+    messages: Schema.Array(Message),
+    readAt: Schema.NullOr(Schema.DateTimeUtc),
+    /** When anything last happened here: what its 30 days of retention count from. */
+    lastActivityAt: Schema.DateTimeUtc,
+  }),
+]);
+export type ConversationState = typeof ConversationState.Type;
+
+/** The message with this id. */
+export const messageOf = (s: ConversationState, messageId: MessageId): Message | undefined =>
+  s._tag === "Known" ? s.messages.find((message) => message.messageId === messageId) : undefined;
+
+const pendingOf = (s: ConversationState, messageId: MessageId) => {
+  const message = messageOf(s, messageId);
+  return message !== undefined && message.status._tag === "Pending" ? message.status : undefined;
+};
+
+const withStatus = (s: ConversationState, messageId: MessageId, status: ReplyStatus, at: DateTime.Utc): ConversationState =>
+  s._tag === "Known"
+    ? {
+        ...s,
+        lastActivityAt: at,
+        messages: s.messages.map((message) => (message.messageId === messageId ? { ...message, status } : message)),
+      }
+    : s;
+
+/** How each event changes a conversation, shared by the aggregate and its member view. */
+export const fold = {
+  MessageWritten: (s: ConversationState, e: MessageWritten, at: DateTime.Utc): ConversationState => {
+    const message: Message = {
+      messageId: e.messageId,
+      text: e.text,
+      authorId: e.authorId,
+      writtenAt: at,
+      status: { _tag: "Pending", attemptedAt: null },
+    };
+    return s._tag === "Known"
+      ? { ...s, messages: [...s.messages, message], lastActivityAt: at }
+      : {
+          _tag: "Known",
+          workspaceId: e.workspaceId,
+          socialAccountId: e.socialAccountId,
+          messages: [message],
+          readAt: null,
+          lastActivityAt: at,
+        };
+  },
+  MessageAttempted: (s: ConversationState, e: MessageAttempted, at: DateTime.Utc): ConversationState =>
+    withStatus(s, e.messageId, { _tag: "Pending", attemptedAt: at }, at),
+  MessageSent: (s: ConversationState, e: MessageSent, at: DateTime.Utc): ConversationState =>
+    withStatus(s, e.messageId, { _tag: "Sent", at, platformReplyId: e.platformMessageId, permalink: null }, at),
+  MessageFailed: (s: ConversationState, e: MessageFailed, at: DateTime.Utc): ConversationState =>
+    withStatus(s, e.messageId, { _tag: "Failed", at, reason: e.reason }, at),
+  MessageUnconfirmed: (s: ConversationState, e: MessageUnconfirmed, at: DateTime.Utc): ConversationState =>
+    withStatus(s, e.messageId, { _tag: "Unconfirmed", at, reason: e.reason }, at),
+  MessageConfirmed: (s: ConversationState, e: MessageConfirmed, at: DateTime.Utc): ConversationState =>
+    withStatus(
+      s,
+      e.messageId,
+      e.found ? { _tag: "Sent", at, platformReplyId: null, permalink: null } : { _tag: "Failed", at, reason: "notSent" },
+      at,
+    ),
+  ConversationMarkedRead: (s: ConversationState, e: ConversationMarkedRead, at: DateTime.Utc): ConversationState =>
+    s._tag === "Known"
+      ? { ...s, readAt: at, lastActivityAt: at }
+      : { _tag: "Known", workspaceId: e.workspaceId, socialAccountId: e.socialAccountId, messages: [], readAt: at, lastActivityAt: at },
+};
+
+/**
+ * One conversation, as the workspace dealt with it: the messages it sent,
+ * each sent once, and when a member last read it.
+ */
+export class Conversation extends Domain.Aggregate(
+  "Conversation",
+  {
+    id: ConversationId,
+    state: ConversationState,
+    initial: { _tag: "Absent" },
+    commands: [SendMessage, StartMessage, EndMessage, HandOverMessage, ConfirmMessage, MarkConversationRead, RemoveConversation],
+    keyOf: (command) => command.conversationId,
+    decide: {
+      SendMessage: Effect.fn(function* (s, cmd, { now }) {
+        const facts = yield* ConversationFacts;
+        yield* memberActing(sendMessages);
+        if (facts._tag !== "Known") return yield* new ConversationNotFound({ conversationId: cmd.conversationId });
+        const actor = yield* messagesActing(sendMessages, undefined, facts.applications);
+        if (actor._tag !== "Member" || actor.workspaceId !== facts.workspaceId) {
+          return yield* new ConversationNotFound({ conversationId: cmd.conversationId });
+        }
+        if (!facts.messagesOn) return yield* new MessagesOff();
+        if (facts.sending !== "available") return yield* new MessagesUnavailable({ standing: facts.sending });
+        const window = windowOf(facts.platform, facts.lastFromOthersAt);
+        if (!windowOpen(window, now)) return yield* new WindowClosed({ closedAt: window._tag === "Until" ? window.at : null });
+        // A message is held to the inbox's 5,000 characters (`maxMessageLength`, as a reply's) and the platform's.
+        const refused = checkText(cmd.text, facts.maxLength);
+        if (refused !== undefined) return yield* refused;
+        const waiting = s._tag === "Known" ? s.messages.find(blocks) : undefined;
+        if (waiting !== undefined) return yield* new MessagePending({ messageId: waiting.messageId });
+        return [
+          new MessageWritten({
+            messageId: messageIdOf(cmd.conversationId, s._tag === "Known" ? s.messages.length + 1 : 1),
+            workspaceId: facts.workspaceId,
+            socialAccountId: facts.socialAccountId,
+            text: cmd.text,
+            authorId: actor.via?._tag === "ApiKey" ? null : actor.userId,
+          }),
+        ];
+      }),
+      StartMessage: (s, cmd) => {
+        const status = pendingOf(s, cmd.messageId);
+        return status !== undefined && status.attemptedAt === null ? [new MessageAttempted({ messageId: cmd.messageId })] : [];
+      },
+      EndMessage: (s, cmd) => {
+        if (pendingOf(s, cmd.messageId) === undefined) return [];
+        const outcome = cmd.outcome;
+        switch (outcome._tag) {
+          case "Sent":
+            return [new MessageSent({ messageId: cmd.messageId, platformMessageId: outcome.platformReplyId })];
+          case "Failed":
+            return [new MessageFailed({ messageId: cmd.messageId, reason: outcome.reason })];
+          case "Unconfirmed":
+            return [new MessageUnconfirmed({ messageId: cmd.messageId, reason: outcome.reason })];
+        }
+      },
+      HandOverMessage: (s, cmd) => {
+        const status = pendingOf(s, cmd.messageId);
+        return status !== undefined && status.attemptedAt === null
+          ? [new MessageFailed({ messageId: cmd.messageId, reason: "stranded" })]
+          : [];
+      },
+      ConfirmMessage: Effect.fn(function* (s, cmd) {
+        const facts = yield* ConversationFacts;
+        yield* memberActing(sendMessages);
+        if (s._tag !== "Known") return yield* new ConversationNotFound({ conversationId: cmd.conversationId });
+        const actor = yield* messagesActing(sendMessages, undefined, facts._tag === "Known" ? facts.applications : []);
+        if (actor._tag !== "Member" || actor.workspaceId !== s.workspaceId) {
+          return yield* new ConversationNotFound({ conversationId: cmd.conversationId });
+        }
+        const message = messageOf(s, cmd.messageId);
+        if (message === undefined) return yield* new MessageNotFound({ messageId: cmd.messageId });
+        if (message.status._tag !== "Unconfirmed") return yield* new NotUnconfirmed({ status: message.status._tag });
+        return [new MessageConfirmed({ messageId: cmd.messageId, found: cmd.found })];
+      }),
+      MarkConversationRead: Effect.fn(function* (s, cmd) {
+        const facts = yield* ConversationFacts;
+        yield* memberActing(readMessages);
+        if (facts._tag !== "Known") return yield* new ConversationNotFound({ conversationId: cmd.conversationId });
+        const actor = yield* messagesActing(readMessages, undefined, facts.applications);
+        if (actor._tag !== "Member" || actor.workspaceId !== facts.workspaceId) {
+          return yield* new ConversationNotFound({ conversationId: cmd.conversationId });
+        }
+        const readAt = s._tag === "Known" ? s.readAt : null;
+        if (
+          readAt !== null &&
+          (facts.lastFromOthersAt === null || DateTime.toEpochMillis(readAt) >= DateTime.toEpochMillis(facts.lastFromOthersAt))
+        ) {
+          return [];
+        }
+        return [new ConversationMarkedRead({ workspaceId: facts.workspaceId, socialAccountId: facts.socialAccountId })];
+      }),
+      RemoveConversation: (s, _, { now }) =>
+        s._tag === "Known" &&
+        !s.messages.some((message) => message.status._tag === "Pending") &&
+        DateTime.toEpochMillis(DateTime.addDuration(s.lastActivityAt, conversationsKeptFor)) <= DateTime.toEpochMillis(now)
+          ? [new ConversationRemoved({ socialAccountId: s.socialAccountId })]
+          : [],
+    },
+    evolve: {
+      MessageWritten: (s, e, { at }) => fold.MessageWritten(s, e, at),
+      MessageAttempted: (s, e, { at }) => fold.MessageAttempted(s, e, at),
+      MessageSent: (s, e, { at }) => fold.MessageSent(s, e, at),
+      MessageFailed: (s, e, { at }) => fold.MessageFailed(s, e, at),
+      MessageUnconfirmed: (s, e, { at }) => fold.MessageUnconfirmed(s, e, at),
+      MessageConfirmed: (s, e, { at }) => fold.MessageConfirmed(s, e, at),
+      ConversationMarkedRead: (s, e, { at }) => fold.ConversationMarkedRead(s, e, at),
+      ConversationRemoved: () => ({ _tag: "Absent" as const }),
+    },
+    reply: {
+      SendMessage: (s) => ({
+        messageId: s._tag === "Known" ? s.messages[s.messages.length - 1]!.messageId : messageIdOf("", 0),
+      }),
+      StartMessage: (s, events) => {
+        const attempted = events.find((e) => e._tag === "MessageAttempted");
+        const message = attempted === undefined ? undefined : messageOf(s, attempted.messageId);
+        return {
+          call:
+            s._tag === "Known" && message?.status._tag === "Pending" && message.status.attemptedAt !== null
+              ? { _tag: "Send" as const, socialAccountId: s.socialAccountId, startedAt: message.status.attemptedAt }
+              : { _tag: "Stop" as const },
+        };
+      },
+    },
+  },
+  { description: "One conversation as the workspace dealt with it: the messages it sent, each once, and when it was read." },
+) {}

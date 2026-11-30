@@ -69,6 +69,7 @@ describe("the weekly digest", () => {
         userId: author,
         locale: "en",
         week: lastWeek,
+        generation: 1,
         idempotencyKey: `weekly-digest:${author}:${lastWeek}`,
       }),
       Story.succeed(Mailer.digest, "Sent"),

@@ -5,7 +5,9 @@ import * as Layer from "effect/Layer";
 import { MissingPermission } from "peal-domain-shared/MissingPermission.rejection";
 import { AdAccountNotFound } from "../src/AdAccount/AdAccountNotFound.rejection.ts";
 import { AdAccountDisconnected, DisconnectAdAccount } from "../src/AdAccount/DisconnectAdAccount.command.ts";
+import { MemoryAccountIndex } from "../src/AdAccount/AccountIndex.ts";
 import { Ads, AdsHandlers } from "../src/Ads.model.ts";
+import { MemoryBoostIndex } from "../src/Boost/BoostIndex.ts";
 import { MemoryGate } from "../src/Placement/Gate.ts";
 import { Network } from "../src/Placement/Network.external.ts";
 import { Posts } from "../src/Placement/Posts.external.ts";
@@ -41,7 +43,7 @@ const seeded = Layer.effectDiscard(
 ).pipe(Layer.provideMerge(MemoryInsights));
 
 const story = Story.make(Ads, {
-  layer: AdsHandlers.pipe(Layer.provide(Layer.mergeAll(MemoryGate, fixedSettings(spendMeta), seeded))),
+  layer: AdsHandlers.pipe(Layer.provide(Layer.mergeAll(MemoryGate, fixedSettings(spendMeta), seeded, MemoryAccountIndex, MemoryBoostIndex))),
   stub: [Network, Posts],
 });
 

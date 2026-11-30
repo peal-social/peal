@@ -111,7 +111,7 @@ export const PlacementLive = Placement.toLayer(
           }
           const account = networkAccountOf(s.order.adAccountId);
           const parentId = step.step === "createAdSet" ? s.objects.campaignId : step.step === "createAd" ? s.objects.adSetId : null;
-          const create = network.create({ networkAccountId: account, boostId, object: step.object, parentId });
+          const create = network.create({ networkAccountId: account, adAccountId: s.order.adAccountId, boostId, object: step.object, parentId });
           return yield* sent(s, seq, step.step, create, (made) => made.objectId);
         });
 
@@ -131,7 +131,7 @@ export const PlacementLive = Placement.toLayer(
           const { reply } = yield* boosts.send(new StartCall({ boostId, step }));
           if (reply.call._tag === "Stop") return "Stop" as Next;
           const account = networkAccountOf(s.order.adAccountId);
-          const turn = network.setRunning({ networkAccountId: account, objectId, running: true });
+          const turn = network.setRunning({ networkAccountId: account, adAccountId: s.order.adAccountId, objectId, running: true });
           return yield* sent(s, reply.call.seq, step, turn, () => objectId);
         });
 
@@ -151,7 +151,7 @@ export const PlacementLive = Placement.toLayer(
           .pipe(Effect.provideService(CurrentModes, modes));
         if (reply.call._tag === "Stop") return "Stop" as Next;
         const objectId = s.objects.campaignId;
-        const turn = network.setRunning({ networkAccountId: account, objectId, running: true });
+        const turn = network.setRunning({ networkAccountId: account, adAccountId: s.order.adAccountId, objectId, running: true });
         return yield* sent(s, reply.call.seq, "activateCampaign", turn, () => objectId);
       });
 
@@ -174,7 +174,7 @@ export const PlacementLive = Placement.toLayer(
         const s = asked(yield* read);
         if (s === undefined) return "Stop" as Next;
         const account = networkAccountOf(s.order.adAccountId);
-        return yield* gate.serial(account, network.describe({ networkAccountId: account })).pipe(
+        return yield* gate.serial(account, network.describe({ networkAccountId: account, adAccountId: s.order.adAccountId })).pipe(
           Effect.flatMap((facts) =>
             boosts.send(new CheckAccount({ boostId, facts })).pipe(Effect.map(({ reply }) => reply.next)),
           ),
@@ -207,7 +207,7 @@ export const PlacementLive = Placement.toLayer(
         const { reply } = yield* boosts.send(new StartCall({ boostId, step: "pause" }));
         if (reply.call._tag === "Stop") return;
         const account = networkAccountOf(s.order.adAccountId);
-        const pause = network.setRunning({ networkAccountId: account, objectId: campaignId, running: false });
+        const pause = network.setRunning({ networkAccountId: account, adAccountId: s.order.adAccountId, objectId: campaignId, running: false });
         yield* sent(s, reply.call.seq, "pause", pause, () => campaignId);
       });
 

@@ -201,6 +201,19 @@ describe("a boost is counted against its account's ceiling when it is asked", ()
       Story.then(ceiling),
     ),
   );
+
+  it.effect("a ceiling that already counts the id never counts it again, even with no boost recorded under it", () =>
+    story(
+      ...ready,
+      Story.given(ceiling, committed(1, 2_000)),
+      as(adminPermissions),
+      modes(),
+      Story.when(request(1, 6_000)),
+      Story.rejected(new BoostExists({ boostId: boostId(1) })),
+      Story.then(boost(1)),
+      Story.then(ceiling),
+    ),
+  );
 });
 
 describe("a boost is refused before anything is counted", () => {

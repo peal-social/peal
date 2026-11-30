@@ -2,6 +2,8 @@ import * as Domain from "@alchemy.run/domain";
 import * as Schema from "effect/Schema";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { CommentId } from "./Comment/Comment.id.ts";
+import { ConversationId } from "./Conversation/Conversation.id.ts";
+import { MessageId } from "./Conversation/Message.id.ts";
 import { FailureReason } from "./Comment/Reply.ts";
 import { ReplyId } from "./Comment/Reply.id.ts";
 import { ReviewId } from "./Review/Review.id.ts";
@@ -30,6 +32,14 @@ const ReviewCallArgs = {
   socialAccountId: SocialAccountId,
   reviewId: ReviewId,
   replyId: ReplyId,
+  startedAt: Schema.DateTimeUtc,
+};
+
+/** One call about one direct message: ids only, the gate reads the text from `MessageOutgoing`. */
+const MessageCallArgs = {
+  socialAccountId: SocialAccountId,
+  conversationId: ConversationId,
+  messageId: MessageId,
   startedAt: Schema.DateTimeUtc,
 };
 
@@ -64,6 +74,17 @@ const Unconfirmed = Schema.TaggedStruct("Unconfirmed", {
  * - `findReviewReply` reads the review back, sending nothing: the
  *   location's reply is the reply's text, trimmed (`Shown`), is not
  *   (`NotShown`), or the review could not be read (`Unknown`).
+ * - `sendMessage` sends a direct message in a conversation, and
+ *   `findMessage` looks one up after a call a run never saw end, as
+ *   `reply` and `findReply` do. The gate checks, just before the request,
+ *   that the message is still `Pending` in `MessageOutgoing`, that the
+ *   social account's messages are still on in its workspace (`messagesOff`
+ *   otherwise), and that the conversation is still in the store
+ *   (`conversationGone`).
+ * - `replyPrivately` sends the comment's author the one private reply the
+ *   platform allows (Meta's), and `findPrivateReply` looks one up, never
+ *   sending; the gate checks the reply is still pending in `Outgoing`,
+ *   the comment still shown, and the social account's messages still on.
  */
 export class Gate extends Domain.ExternalSystem(
   "Gate",
@@ -83,6 +104,10 @@ export class Gate extends Domain.ExternalSystem(
         Schema.TaggedStruct("Unknown", {}),
       ]),
     },
+    sendMessage: { args: MessageCallArgs, success: Schema.Union([Sent, Unconfirmed]), error: ReplyRefused },
+    findMessage: { args: MessageCallArgs, success: Schema.Union([Sent, Unconfirmed]), error: ReplyRefused },
+    replyPrivately: { args: CallArgs, success: Schema.Union([Sent, Unconfirmed]), error: ReplyRefused },
+    findPrivateReply: { args: CallArgs, success: Schema.Union([Sent, Unconfirmed]), error: ReplyRefused },
   },
   { description: "The social platforms, through the connected social accounts' gate: send a reply, or find out what became of one." },
 ) {}

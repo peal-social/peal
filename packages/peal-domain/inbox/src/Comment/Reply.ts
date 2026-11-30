@@ -26,6 +26,12 @@ export const maxReplyLength = 5_000;
  * - `limitReached`: billing has no room for another outbound message.
  * - `stranded`: an hour after it was written its call had not started; it
  *   never will.
+ * - `messagesOff`: a message or a private reply, and the social account's
+ *   messages were turned off before it set out.
+ * - `windowClosed`: the platform's window to answer the person had shut.
+ * - `conversationGone`: the conversation is no longer on the platform.
+ * - `alreadyAnswered`: the comment had its one private reply already, sent
+ *   from somewhere else.
  *
  * Persisted: add, never rename.
  */
@@ -41,6 +47,10 @@ export const FailureReason = Schema.Literals([
   "notSent",
   "limitReached",
   "stranded",
+  "messagesOff",
+  "windowClosed",
+  "conversationGone",
+  "alreadyAnswered",
 ]);
 export type FailureReason = typeof FailureReason.Type;
 

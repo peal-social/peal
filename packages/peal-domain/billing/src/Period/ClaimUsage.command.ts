@@ -3,7 +3,9 @@ import * as Schema from "effect/Schema";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { ClaimedUnits, Meter, Units } from "../Meter.ts";
 import { Pricing } from "../Pricing.middleware.ts";
+import { AllowanceReached } from "./AllowanceReached.event.ts";
 import { LimitReached } from "./LimitReached.rejection.ts";
+import { SpendCapUsed } from "./SpendCapUsed.event.ts";
 import { CalendarMonth } from "./Period.id.ts";
 import { Counted } from "./Report.ts";
 
@@ -54,7 +56,7 @@ export class ClaimUsage extends Domain.Command(
       meter: Meter,
       units: ClaimedUnits,
     },
-    events: [PeriodOpened, UsageClaimed],
+    events: [PeriodOpened, UsageClaimed, AllowanceReached, SpendCapUsed],
     rejects: [NotBilledTo, NotCurrentPeriod, LimitReached],
     // `metered` false on a server that does not bill: nothing was counted.
     reply: { metered: Schema.Boolean, used: Units },

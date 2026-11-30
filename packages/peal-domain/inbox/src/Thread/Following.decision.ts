@@ -30,6 +30,7 @@ export class Following extends Domain.Decision(FollowThread, {
           workspaceId: cmd.workspaceId,
           socialAccountId: cmd.socialAccountId,
           postId: cmd.postId,
+          platformPostId: cmd.platformPostId,
           platform: cmd.platform,
           publishedAt: cmd.publishedAt,
           windowEndsAt,

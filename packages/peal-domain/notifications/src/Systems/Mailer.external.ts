@@ -42,9 +42,10 @@ export class Mailer extends Domain.ExternalSystem(
     /**
      * A person's weekly digest of `week`, in every workspace whose posts
      * they may read now: `Empty` when none has news, and nothing is sent.
+     * `generation` is the digest's, which its unsubscribe link names.
      */
     digest: {
-      args: { userId: UserId, locale: Locale, week: Week, idempotencyKey: Schema.String },
+      args: { userId: UserId, locale: Locale, week: Week, generation: Schema.Int, idempotencyKey: Schema.String },
       success: Schema.Literals(["Sent", "Empty"]),
       error: [Deferred, Refused],
     },

@@ -16,6 +16,9 @@ import { Analytics } from "./Analytics.model.ts";
  *   `disconnected`);
  * - the workspaces model's erasure: `EraseWorkspace`
  *   (`erase:<workspaceId>`).
+ *
+ * And publishing's follow-up rules read `PostLikes` through their `Likes`
+ * port.
  */
 export class InternalApi extends Domain.Api(
   "analytics-internal",
@@ -24,7 +27,7 @@ export class InternalApi extends Domain.Api(
     commands: ["TrackPost", "UntrackPost", "TrackSocialAccount", "UntrackSocialAccount", "EraseWorkspace"],
     views: [],
     streams: [],
-    queries: [],
+    queries: ["PostLikes"],
   },
   { description: "Analytics as the server reaches it, in process, from the other models' events." },
 ) {}

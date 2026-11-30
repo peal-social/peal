@@ -7,8 +7,8 @@ export const MeterCount = Schema.Struct({
   used: Units,
   /** Units past what is included reported to the payment provider so far. */
   billed: Units,
-  /** What `billed` costs, in cents. */
-  charge: Cents,
+  /** What `billed` costs, in cents: never below zero. */
+  charge: Cents.check(Schema.isGreaterThanOrEqualTo(0)),
   /** How many reports went out for it: each change of `billed` is one, and names the next. */
   reports: Units,
   /** Units of failed requests taken back for free. */

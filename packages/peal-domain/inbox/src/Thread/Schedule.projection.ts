@@ -32,6 +32,9 @@ export const ScheduleLive = Schedule.toLayer(
                 workspaceId: event.workspaceId,
                 socialAccountId: event.socialAccountId,
                 platform: event.platform,
+                postId: event.postId,
+                platformPostId: event.platformPostId,
+                publishedAt: event.publishedAt,
                 nextReadAt: event.nextReadAt,
               });
               break;

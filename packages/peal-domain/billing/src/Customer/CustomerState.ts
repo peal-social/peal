@@ -1,7 +1,8 @@
 import * as Schema from "effect/Schema";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
-import { Cents } from "../Meter.ts";
+import { Cents, Units } from "../Meter.ts";
 import { CalendarMonth } from "../Period/Period.id.ts";
+import { CalendarDay } from "./CalendarDay.ts";
 import { Subscription } from "./Subscription.ts";
 
 /**
@@ -30,6 +31,12 @@ export const CustomerState = Schema.Struct({
   carriedThrough: Schema.NullOr(CalendarMonth),
   /** The places its connected social accounts hold, by reservation (`social-account:<id>`), across the workspaces it pays for. */
   places: Schema.Array(Schema.String),
+  /** Its record at the payment provider, made before its first checkout; null before. */
+  providerCustomerId: Schema.NullOr(Schema.NonEmptyString),
+  /** The last order placed, so the same order sent again records nothing. */
+  lastOrderId: Schema.NullOr(Schema.String),
+  /** The latest day's peak of social accounts held at once, and the account-days reported for it. */
+  today: Schema.NullOr(Schema.Struct({ day: CalendarDay, peak: Units, reported: Units })),
 });
 export type CustomerState = typeof CustomerState.Type;
 
@@ -44,4 +51,7 @@ export const initialCustomer: CustomerState = {
   unpaid: 0,
   carriedThrough: null,
   places: [],
+  providerCustomerId: null,
+  lastOrderId: null,
+  today: null,
 };

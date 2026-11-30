@@ -1,29 +1,61 @@
+import type * as Domain from "@alchemy.run/domain";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+import { PostId } from "peal-domain-shared/Post.id";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
+import { type CommentRows, unanswered } from "../Comment/CommentStore.ts";
+import { afterEnd, cursorOf, newestFirst, type PageEnd } from "../Page.ts";
 import { Platform } from "../Platform.ts";
 import { ThreadId } from "./Thread.id.ts";
 
-/** A thread as the comments sweep finds it: whose it is, and when it is due (null once it ended). */
+/**
+ * A thread as the comments sweep finds it: whose it is, the post on its
+ * platform, and when it is due (null once it ended).
+ */
 export const DueRow = Schema.Struct({
   threadId: ThreadId,
   workspaceId: WorkspaceId,
   socialAccountId: SocialAccountId,
   platform: Platform,
+  postId: PostId,
+  platformPostId: Schema.String,
+  publishedAt: Schema.DateTimeUtc,
   nextReadAt: Schema.NullOr(Schema.DateTimeUtc),
 });
 export type DueRow = typeof DueRow.Type;
 
+/** Whether a thread is still read. */
+export const ThreadStatus = Schema.Literals(["reading", "ended"]);
+export type ThreadStatus = typeof ThreadStatus.Type;
+
+/** A thread on its workspace's list: its post, whether it is read, and how many of its comments wait. */
+export const ThreadRow = Schema.Struct({
+  threadId: ThreadId,
+  socialAccountId: SocialAccountId,
+  platform: Platform,
+  postId: PostId,
+  publishedAt: Schema.DateTimeUtc,
+  status: ThreadStatus,
+  /** The comments others wrote that the platform still shows. */
+  comments: Schema.Int,
+  /** Those of them nobody answered (a reply that went out or may have, or the account's own answer on the platform) or archived. */
+  unanswered: Schema.Int,
+  lastCommentAt: Schema.NullOr(Schema.DateTimeUtc),
+});
+export type ThreadRow = typeof ThreadRow.Type;
+
 /**
  * When each thread is due, outside the model: the `Schedule` projection
- * writes it and the `Due` query reads it, for the server's comments sweep.
- * Production keeps it in Postgres; stories in memory. A row written again
- * converges on the last event's value; a thread ended or removed is never
- * due.
+ * writes it and the `Due` query reads it, for the server's comments sweep;
+ * the `Threads` query lists a workspace's threads from it, with their
+ * comments' counts from the comments' store. Production keeps it in
+ * Postgres; stories in memory. A row written again converges on the last
+ * event's value; a thread ended or removed is never due.
  */
 export class ThreadIndex extends Context.Service<
   ThreadIndex,
@@ -33,13 +65,22 @@ export class ThreadIndex extends Context.Service<
     readonly remove: (threadId: ThreadId) => Effect.Effect<void>;
     /** The threads due at `before`, those that waited longest first, at most `limit`. */
     readonly due: (before: DateTime.Utc, limit: number) => Effect.Effect<ReadonlyArray<DueRow>>;
+    /** One thread's row, to check whose it is. */
+    readonly get: (threadId: ThreadId) => Effect.Effect<Option.Option<DueRow>>;
+    /** One page of a workspace's threads, newest post first, of one status or all. */
+    readonly page: (
+      workspaceId: WorkspaceId,
+      status: Option.Option<ThreadStatus>,
+      page: { readonly after: Option.Option<PageEnd>; readonly take: number },
+    ) => Effect.Effect<Domain.Query.Page<ThreadRow>>;
   }
 >()("Peal/Inbox/ThreadIndex") {}
 
-/** An index in memory, for stories and the local entry. */
-export const memoryThreadIndex = () => {
-  const rows = new Map<string, DueRow>();
-  return Layer.succeed(ThreadIndex, {
+const ms = DateTime.toEpochMillis;
+
+/** An index in memory over `rows`, counting comments in `comments`, for stories and tests. */
+export const memoryThreadIndexOf = (rows: Map<string, DueRow>, comments: CommentRows) =>
+  Layer.succeed(ThreadIndex, {
     follow: (row) => Effect.sync(() => void rows.set(row.threadId, row)),
     reschedule: (threadId, nextReadAt) =>
       Effect.sync(() => {
@@ -50,11 +91,44 @@ export const memoryThreadIndex = () => {
     due: (before, limit) =>
       Effect.sync(() =>
         [...rows.values()]
-          .filter((row) => row.nextReadAt !== null && DateTime.toEpochMillis(row.nextReadAt) <= DateTime.toEpochMillis(before))
-          .sort((a, b) => DateTime.toEpochMillis(a.nextReadAt!) - DateTime.toEpochMillis(b.nextReadAt!))
+          .filter((row) => row.nextReadAt !== null && ms(row.nextReadAt) <= ms(before))
+          .sort((a, b) => ms(a.nextReadAt!) - ms(b.nextReadAt!))
           .slice(0, limit),
       ),
+    get: (threadId) => Effect.sync(() => Option.fromUndefinedOr(rows.get(threadId))),
+    page: (workspaceId, status, page) =>
+      Effect.sync(() => {
+        const all = [...rows.values()]
+          .filter((row) => row.workspaceId === workspaceId)
+          .map((row): ThreadRow => {
+            const own = [...comments.facts.values()].filter((fact) => fact.threadId === row.threadId);
+            const others = own.filter((fact) => fact.shown && fact.expiredAt === null && !fact.fromSocialAccount);
+            let last: DateTime.Utc | null = null;
+            for (const fact of others) if (last === null || ms(fact.writtenAt) > ms(last)) last = fact.writtenAt;
+            return {
+              threadId: row.threadId,
+              socialAccountId: row.socialAccountId,
+              platform: row.platform,
+              postId: row.postId,
+              publishedAt: row.publishedAt,
+              status: row.nextReadAt === null ? "ended" : "reading",
+              comments: others.length,
+              unanswered: others.filter((fact) => unanswered(fact, own, comments.marks.get(fact.commentId))).length,
+              lastCommentAt: last,
+            };
+          })
+          .filter((row) => Option.match(status, { onNone: () => true, onSome: (wanted) => row.status === wanted }))
+          .map((row) => ({ at: row.publishedAt, id: row.threadId, row }))
+          .sort(newestFirst)
+          .filter((entry) => Option.match(page.after, { onNone: () => true, onSome: (end) => afterEnd(end)(entry) }));
+        const entries = all.slice(0, page.take);
+        const last = entries.at(-1);
+        return {
+          entries: entries.map((entry) => entry.row),
+          cursor: all.length > page.take && last !== undefined ? cursorOf(last) : null,
+        };
+      }),
   });
-};
 
-export const MemoryThreadIndex = Layer.suspend(memoryThreadIndex);
+/** An index in memory over no comments, for stories that list nothing. */
+export const memoryThreadIndex = () => memoryThreadIndexOf(new Map(), { facts: new Map(), marks: new Map() });

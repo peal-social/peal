@@ -47,3 +47,21 @@ export const entitlementOf = (customer: CustomerState): Entitlement => {
     billedAs: subscription.providerCustomerId,
   };
 };
+
+// The parts of an entitlement, one value each. `entitlementOf` reads a
+// record of subscriptions the prover cannot see into, so a proof takes each
+// of these as a pure function it does not look inside (each is tested in
+// `test/Entitlements.test.ts`): the code that reads them is proved for
+// every standing, plan and provider id they may give.
+
+/** Where the customer stands for its meters. */
+export const standingOf = (customer: CustomerState): Standing => entitlementOf(customer).standing;
+
+/** The plan the customer's subscriptions give it. */
+export const planOf = (customer: CustomerState): Plan => entitlementOf(customer).plan;
+
+/** Whether per-social-account pricing bills the customer: its usage is reported. */
+export const billsUsage = (customer: CustomerState): boolean => entitlementOf(customer).billedAs !== undefined;
+
+/** The customer's id at the payment provider, for one that `billsUsage`; empty otherwise. */
+export const billedAsOf = (customer: CustomerState): string => entitlementOf(customer).billedAs ?? "";

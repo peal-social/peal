@@ -12,6 +12,10 @@ import { DropAutomation } from "../Automation/DropAutomation.rewrite.ts";
 import { Comment } from "../Comment/Comment.aggregate.ts";
 import { CommentId } from "../Comment/Comment.id.ts";
 import { CommentStore } from "../Comment/CommentStore.ts";
+import { Conversation } from "../Conversation/Conversation.aggregate.ts";
+import { ConversationId } from "../Conversation/Conversation.id.ts";
+import { ConversationStore } from "../Conversation/ConversationStore.ts";
+import { DropConversation } from "../Conversation/DropConversation.rewrite.ts";
 import { ReviewStore } from "../Review/ReviewStore.ts";
 import { DropComment } from "../Comment/DropComment.rewrite.ts";
 import { DropThread } from "../Thread/DropThread.rewrite.ts";
@@ -43,6 +47,8 @@ export const ErasureLive = Erasure.toLayer(
     const comments = yield* Comment;
     const store = yield* CommentStore;
     const reviewStore = yield* ReviewStore;
+    const conversationStore = yield* ConversationStore;
+    const conversations = yield* Conversation;
 
     return Effect.fn(function* ({ key, socialAccounts: socialAccountIds, automations: automationIds }) {
       for (const automationId of automationIds) {
@@ -80,6 +86,19 @@ export const ErasureLive = Erasure.toLayer(
               .pipe(Effect.flatMap((receipt) => threads.rewritten(receipt)), Effect.orDie),
           });
         }
+        const conversationIds = yield* Activity.make({
+          name: `conversations/${socialAccountId}`,
+          success: Schema.Array(ConversationId),
+          execute: socialAccounts.get(socialAccountId).pipe(Effect.map((s) => s.conversations)),
+        });
+        for (const conversationId of conversationIds) {
+          yield* Activity.make({
+            name: `conversation/${conversationId}`,
+            execute: conversations
+              .rewrite(conversationId, new DropConversation(), { rewriteId: `erase:${conversationId}` })
+              .pipe(Effect.flatMap((receipt) => conversations.rewritten(receipt)), Effect.orDie),
+          });
+        }
         yield* Activity.make({
           name: `social-account/${socialAccountId}`,
           execute: socialAccounts
@@ -89,6 +108,7 @@ export const ErasureLive = Erasure.toLayer(
       }
       yield* Activity.make({ name: "store", execute: store.removeWorkspace(key) });
       yield* Activity.make({ name: "reviews", execute: reviewStore.removeWorkspace(key) });
+      yield* Activity.make({ name: "conversations", execute: conversationStore.removeWorkspace(key) });
     });
   }),
 );

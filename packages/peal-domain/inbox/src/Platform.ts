@@ -1,3 +1,5 @@
+import * as DateTime from "effect/DateTime";
+import * as Duration from "effect/Duration";
 import * as Schema from "effect/Schema";
 
 // From packages/peal-server/src/engagement/domain/comment-rule.ts and
@@ -65,3 +67,54 @@ export const automationAllowed = (platform: Platform): boolean => automationSupp
  * a day). A social account of one that leaves has its comments forgotten at once.
  */
 export const boundsKeeping = (platform: Platform): boolean => platform === "youtube" || platform === "linkedin";
+
+/**
+ * The platforms whose direct messages the inbox may read and answer
+ * (`message-abilities.ts` on main): Mastodon's direct statuses, Bluesky's
+ * chat, and Meta's conversations for Facebook Pages and Instagram. Which of
+ * them a server reads is the operator's switch and the social account's
+ * scopes (`AccountFacts.messaging`).
+ */
+export const messagesAllowed = (platform: Platform): boolean =>
+  platform === "mastodon" || platform === "bluesky" || platform === "facebook" || platform === "instagram";
+
+/** Whether the platform takes a private reply to a comment's author: Meta's, on Facebook Pages and Instagram. */
+export const privateRepliesAllowed = (platform: Platform): boolean => platform === "facebook" || platform === "instagram";
+
+/**
+ * Meta lets a Page or an Instagram account answer a person for 24 hours
+ * after that person's last message; ended a minute early, so a message Peal
+ * lets through is never refused for a clock's difference.
+ */
+export const metaWindow = Duration.subtract(Duration.hours(24), Duration.minutes(1));
+
+/** Until when a social account may write in a conversation. */
+export type Window =
+  | { readonly _tag: "Open" }
+  | { readonly _tag: "Until"; readonly at: DateTime.Utc }
+  | { readonly _tag: "Shut" };
+
+/**
+ * Until when the social account may write in a conversation: always on
+ * Mastodon and Bluesky; on Meta's platforms 24 hours after the other
+ * person's last message, less a minute. A conversation nobody else wrote in
+ * is shut: Peal never starts one.
+ */
+export const windowOf = (platform: Platform, lastFromOthersAt: DateTime.Utc | null): Window => {
+  if (lastFromOthersAt === null) return { _tag: "Shut" };
+  if (platform === "facebook" || platform === "instagram") {
+    return { _tag: "Until", at: DateTime.addDuration(lastFromOthersAt, metaWindow) };
+  }
+  return { _tag: "Open" };
+};
+
+/** Whether the window lets the social account write at `now`. */
+export const windowOpen = (window: Window, now: DateTime.Utc): boolean =>
+  window._tag === "Open" || (window._tag === "Until" && DateTime.toEpochMillis(now) < DateTime.toEpochMillis(window.at));
+
+/**
+ * How long after a comment was written Peal offers a private reply:
+ * Meta's seven days, less an hour, so a reply Peal lets through is never
+ * refused for a clock's difference (`private-reply.ts` on main).
+ */
+export const privateReplyWindow = Duration.subtract(Duration.days(7), Duration.hours(1));

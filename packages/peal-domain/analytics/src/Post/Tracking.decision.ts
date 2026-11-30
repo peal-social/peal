@@ -1,5 +1,6 @@
 import * as Domain from "@alchemy.run/domain";
-import { firstPostRefresh } from "../Schedule.ts";
+import * as DateTime from "effect/DateTime";
+import { firstPostRefresh, windowEnd } from "../Schedule.ts";
 import { Workspace } from "../Workspace/Workspace.aggregate.ts";
 import { Post } from "./Post.aggregate.ts";
 import { PostTracked, TrackPost } from "./TrackPost.command.ts";
@@ -8,13 +9,16 @@ import { PostTracked, TrackPost } from "./TrackPost.command.ts";
  * Track a post with its workspace: a post whose workspace's erasure began
  * is never tracked, which is what the old advisory lock between following
  * and erasing held. A post tracked already records nothing, so publishing's
- * events may come twice.
+ * events may come twice; and so does one past its 30 days, which a post
+ * dropped once settled would otherwise be when told again.
  */
 export class Tracking extends Domain.Decision(TrackPost, {
   reads: { post: Post, workspace: Workspace },
   keyOf: (cmd) => ({ post: cmd.targetId, workspace: cmd.workspaceId }),
-  decide: ({ post, workspace }, cmd) =>
-    post.state._tag !== "Absent" || workspace.state._tag === "Erased"
+  decide: ({ post, workspace }, cmd, { now }) =>
+    post.state._tag !== "Absent" ||
+    workspace.state._tag === "Erased" ||
+    !DateTime.isLessThan(now, windowEnd(cmd.publishedAt))
       ? []
       : [
           post.record(

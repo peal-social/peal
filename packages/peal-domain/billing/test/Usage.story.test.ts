@@ -1,3 +1,4 @@
+import { AllowanceReached } from "../src/Period/AllowanceReached.event.ts";
 import { Story } from "@alchemy.run/domain/Story";
 import { describe, it } from "@effect/vitest";
 import { CurrentTerms } from "../src/CurrentTerms.context.ts";
@@ -59,7 +60,11 @@ describe("claiming usage without a payment method", () => {
       Story.clock("2026-11-20T09:00:00Z"),
       Story.provide(CurrentTerms, metered),
       Story.when(claim("outboundMessages", 1)),
-      Story.then(book, claimed("outboundMessages", 1, 10_000)),
+      Story.then(
+        book,
+        claimed("outboundMessages", 1, 10_000),
+        new AllowanceReached({ meter: "outboundMessages", allowed: 10_000, resetsAt: endOf(november) }),
+      ),
       Story.when(claim("outboundMessages", 1)),
       Story.rejected(
         new LimitReached({

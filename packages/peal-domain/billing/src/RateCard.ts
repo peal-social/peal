@@ -12,7 +12,7 @@ export const MeterTerms = Schema.Struct({
   /** Units included each period without one: past them, the meter pauses. */
   includedWithout: Units,
   /** `cents` for every `per` units past what is included. */
-  price: Schema.Struct({ cents: Cents, per: Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)) }),
+  price: Schema.Struct({ cents: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)), per: Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)) }),
   /** The spend cap of its group unless the customer sets one, in cents; null where there is none. */
   spendCap: Schema.NullOr(Cents),
   /** Whether the owner confirmed its price. One not confirmed bills nothing past what is included. */

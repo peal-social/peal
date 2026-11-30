@@ -25,33 +25,36 @@ export type Report = typeof Report.Type;
 export const Counted = {
   usedAfter: Schema.Int,
   billedAfter: Schema.Int,
-  chargeAfter: Schema.Int,
+  // Never below zero: what `chargeOf` gives for a price and a count that are not.
+  chargeAfter: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
   report: Schema.NullOr(Report),
 };
 
 /**
  * A meter's count once `usedAfter` units are used: while per-social-account
- * pricing bills the customer (`billedAs`), the units past what is included
- * are billed and the change reported; otherwise what was billed stands and
- * nothing is reported (after the subscription ended, nothing is given back).
+ * pricing bills the customer (`bills`, reported to it as `billedAs`), the
+ * units past what is included are billed and the change reported;
+ * otherwise what was billed stands and nothing is reported (after the
+ * subscription ended, nothing is given back).
  */
 export const countAfter = (
   card: RateCard,
   meter: Meter,
   count: MeterCount,
   usedAfter: number,
-  billedAs: string | undefined,
+  bills: boolean,
+  billedAs: string,
   customerId: WorkspaceId,
   month: CalendarMonth,
 ): { readonly usedAfter: number; readonly billedAfter: number; readonly chargeAfter: number; readonly report: Report | null } => {
-  const billedAfter = billedAs === undefined ? count.billed : billableOf(card, meter, usedAfter);
+  const billedAfter = bills ? billableOf(card, meter, usedAfter) : count.billed;
   const value = billedAfter - count.billed;
   return {
     usedAfter,
     billedAfter,
     chargeAfter: chargeOf(termsOf(card, meter), billedAfter),
     report:
-      billedAs === undefined || value === 0
+      !bills || value === 0
         ? null
         : { identifier: `${meter}:${customerId}:${month}:${count.reports + 1}`, providerCustomerId: billedAs, meter, value },
   };

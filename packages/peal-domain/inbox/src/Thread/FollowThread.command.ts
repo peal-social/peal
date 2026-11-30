@@ -16,6 +16,8 @@ export class ThreadFollowed extends Domain.Event("ThreadFollowed", {
   workspaceId: WorkspaceId,
   socialAccountId: SocialAccountId,
   postId: PostId,
+  /** The post's id on its platform: what the collector reads the comments under. */
+  platformPostId: Schema.String,
   platform: Platform,
   publishedAt: Schema.DateTimeUtc,
   windowEndsAt: Schema.DateTimeUtc,
@@ -39,6 +41,7 @@ export class FollowThread extends Domain.Command(
       workspaceId: WorkspaceId,
       socialAccountId: SocialAccountId,
       postId: PostId,
+      platformPostId: Schema.String,
       platform: Platform,
       publishedAt: Schema.DateTimeUtc,
     },

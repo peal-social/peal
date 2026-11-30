@@ -1,7 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as DateTime from "effect/DateTime";
 import * as Schema from "effect/Schema";
-import { Post, stays, startsOnce } from "../src/Post/Post.aggregate.ts";
+import { Post, quiet, stays, startsOnce } from "../src/Post/Post.aggregate.ts";
 import { applyAll, type PostState } from "../src/Post/PostState.ts";
 import { TargetRetried } from "../src/Post/RetryTarget.command.ts";
 import { isRetryable, type Outcome } from "../src/Post/Target.ts";
@@ -83,13 +83,14 @@ const holds = (steps: ReadonlyArray<Step>, startCall: StartCallDecide = decide.S
     }
     if (state._tag === "Created" && !state.targets.every((target) => startsOnce(target.calls))) return false;
     if (!stays(before, state)) return false;
+    if (!quiet(before, state)) return false;
   }
   return true;
 };
 
 describe("the call journal", () => {
   it.prop(
-    "a call that started is never started again, and stays started with its time",
+    "a call that started is never started again, stays started with its time, and an unconfirmed target starts none",
     { steps: Schema.Array(Step).check(Schema.isMaxLength(40)) },
     ({ steps }) => holds(steps),
     { timeout: 60_000, arbitrary: { runs: 1000 } },

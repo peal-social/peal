@@ -1,81 +1,26 @@
 import { Story } from "@alchemy.run/domain/Story";
 import { assert, describe, it } from "@effect/vitest";
-import { CalendarDay } from "peal-domain-shared/CalendarDay";
 import { SocialAccountNotFound, SocialAccountSnapshots } from "../src/SocialAccount/SocialAccountSnapshots.query.ts";
-import { SocialAccountRefreshed } from "../src/SocialAccount/RecordSocialAccountRefresh.command.ts";
-import { SocialAccountRefreshDue } from "../src/SocialAccount/RefreshSocialAccount.command.ts";
-import { SocialAccountTracked, ClaimTaken, TrackSocialAccount } from "../src/SocialAccount/TrackSocialAccount.command.ts";
 import { PostNotFound, PostSnapshots } from "../src/Post/PostSnapshots.query.ts";
-import { PostRefreshed } from "../src/Post/RecordRefresh.command.ts";
-import { PostRefreshDue, RefreshPost } from "../src/Post/RefreshPost.command.ts";
+import { RefreshPost } from "../src/Post/RefreshPost.command.ts";
 import { InvalidRange } from "../src/Range.ts";
-import { Reader } from "../src/Reader.external.ts";
 import { EraseWorkspace, WorkspaceErased } from "../src/Workspace/EraseWorkspace.command.ts";
 import { Summary } from "../src/Workspace/Summary.query.ts";
 import {
   a1,
   socialAccount1,
-  asked,
-  claim1,
-  held1,
-  metrics,
-  p2,
   post1,
   post2,
   reader,
   story,
   t1,
-  t2,
   time,
   track,
   tracked,
   workspace,
   ws,
 } from "./fixtures.ts";
-
-const day = (iso: string) => CalendarDay.make(iso);
-
-const refreshDue = (targetId: typeof t1) =>
-  new PostRefreshDue({
-    workspaceId: ws,
-    socialAccountId: a1,
-    platform: "mastodon",
-    platformPostId: `status-${targetId}`,
-    due: time("2026-11-20T11:00:00Z"),
-  });
-const counted = new PostRefreshed({ due: time("2026-11-20T11:00:00Z"), result: "counted", next: time("2026-11-20T12:00:00Z") });
-
-/** A social account and two of its posts, both read once at 11:00; the social account itself at 10:30. */
-const twoPostsRead = [
-  Story.clock("2026-11-20T10:15:00Z"),
-  Story.when(new TrackSocialAccount({ socialAccountId: a1, workspaceId: ws, platform: "mastodon", claim: claim1 })),
-  Story.then(
-    socialAccount1,
-    new SocialAccountTracked({ workspaceId: ws, platform: "mastodon", claim: claim1, next: time("2026-11-20T10:30:00Z"), from: null }),
-  ),
-  Story.then(held1, new ClaimTaken({ socialAccountId: a1 })),
-  Story.when(track()),
-  Story.then(post1, tracked("2026-11-20T11:00:00Z")),
-  Story.when(track({ targetId: t2, postId: p2 })),
-  Story.then(post2, tracked("2026-11-20T11:00:00Z", { targetId: t2, postId: p2 })),
-  Story.clock("2026-11-20T10:30:00Z"),
-  Story.then(socialAccount1, new SocialAccountRefreshDue({ workspaceId: ws, platform: "mastodon", due: time("2026-11-20T10:30:00Z") })),
-  Story.call(Reader.socialAccount, { socialAccountId: a1, workspaceId: ws, platform: "mastodon" }),
-  Story.succeed(Reader.socialAccount, { counters: { followers: 120, following: 5, posts: null }, days: [] }),
-  Story.then(
-    socialAccount1,
-    new SocialAccountRefreshed({ due: time("2026-11-20T10:30:00Z"), result: "counted", next: time("2026-11-21T10:30:00Z") }),
-  ),
-  Story.clock("2026-11-20T11:00:00Z"),
-  Story.then(post1, refreshDue(t1)),
-  Story.then(post2, refreshDue(t2)),
-  Story.call("one", Reader.post, asked()),
-  Story.call("two", Reader.post, asked({ targetId: t2 })),
-  Story.succeed("one", Reader.post, { _tag: "Counted", metrics: metrics(3, { impressions: 40 }) }),
-  Story.succeed("two", Reader.post, { _tag: "Counted", metrics: metrics(5) }),
-  Story.then(post1, counted),
-  Story.then(post2, counted),
-] as const;
+import { day, twoPostsRead } from "./twoPosts.ts";
 
 describe("the workspace's summary", () => {
   it.effect("sums the latest metrics of the posts published in the range, a count no post gives staying null", () =>

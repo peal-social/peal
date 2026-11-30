@@ -2,13 +2,11 @@ import * as Domain from "@alchemy.run/domain";
 import * as DateTime from "effect/DateTime";
 import { PostTargetId } from "peal-domain-shared/PostTarget.id";
 import { isOverdue, nextPostRefresh, postMinuteOf, putOff, same, slotAtOrAfter, windowEnd } from "../Schedule.ts";
-import { ExpirePost, PostExpired } from "./ExpirePost.command.ts";
 import { MovePost, PostMoved } from "./MovePost.command.ts";
 import { PostRefreshed, RecordRefresh } from "./RecordRefresh.command.ts";
 import { PostRefreshDue, RefreshPost } from "./RefreshPost.command.ts";
 import { PostTracked } from "./TrackPost.command.ts";
 import { PostUntracked, UntrackPost } from "./UntrackPost.command.ts";
-import { PostBroughtForward } from "./PostBroughtForward.event.ts";
 import { PostSettled, SettlePost } from "./SettlePost.command.ts";
 import { fieldsOf, isHeld, PostState } from "./PostState.ts";
 
@@ -16,8 +14,11 @@ import { fieldsOf, isHeld, PostState } from "./PostState.ts";
  * One post Peal tracks on one social account, keyed by its target: when it went
  * live, when it is refreshed next, or why it no longer is. Its metrics are
  * facts, kept in the `Snapshots` store, never here. It is a short life:
- * about 48 hourly turns and 28 daily ones, then untracked, then removed
- * when its retention ends.
+ * about 48 hourly turns and 28 daily ones, then untracked, then dropped
+ * when it settles (`Settling`), a day later, or a week and a day for a post
+ * whose social account left and may come back. What it read stays in the
+ * store for its retention, which the store purges itself: nothing about a
+ * post waits in the cluster once it settles.
  */
 export class Post extends Domain.Aggregate(
   "Post",
@@ -25,8 +26,8 @@ export class Post extends Domain.Aggregate(
     id: PostTargetId,
     state: PostState,
     initial: { _tag: "Absent" },
-    events: [PostTracked, PostBroughtForward],
-    commands: [RefreshPost, RecordRefresh, UntrackPost, ExpirePost, MovePost, SettlePost],
+    events: [PostTracked],
+    commands: [RefreshPost, RecordRefresh, UntrackPost, MovePost, SettlePost],
     keyOf: (command) => command.targetId,
     decide: {
       RefreshPost: (s, cmd) => {
@@ -64,7 +65,6 @@ export class Post extends Domain.Aggregate(
         s._tag === "Tracked" || (s._tag === "Untracked" && s.reason !== "removed")
           ? [new PostUntracked({ reason: "removed" })]
           : [],
-      ExpirePost: (s) => (isHeld(s) ? [new PostExpired()] : []),
       SettlePost: (s) => (s._tag === "Untracked" ? [new PostSettled()] : []),
       MovePost: (s, cmd, { now }) => {
         if (!isHeld(s) || s.socialAccountId !== cmd.from) return [];
@@ -96,8 +96,6 @@ export class Post extends Domain.Aggregate(
           ? { ...s, next: e.next ?? s.next, refreshedAt: e.result === "counted" ? e.due : s.refreshedAt }
           : s,
       PostUntracked: (s, e) => (isHeld(s) ? { _tag: "Untracked" as const, ...fieldsOf(s), reason: e.reason } : s),
-      PostExpired: () => ({ _tag: "Expired" as const }),
-      PostBroughtForward: (_, e) => e.state,
       PostSettled: (s) => s,
       PostMoved: (s, e) => {
         if (!isHeld(s)) return s;
@@ -115,8 +113,7 @@ export class Post extends Domain.Aggregate(
       /** A removed post is never tracked again. */
       RemovedStaysRemoved: ({ before, after }) =>
         !(before._tag === "Untracked" && before.reason === "removed") ||
-        (after._tag === "Untracked" && after.reason === "removed") ||
-        after._tag === "Expired",
+        (after._tag === "Untracked" && after.reason === "removed"),
     },
   },
   { description: "One post Peal tracks on one account: when it is refreshed next, or why it no longer is." },

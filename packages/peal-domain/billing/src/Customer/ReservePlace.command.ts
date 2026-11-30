@@ -3,6 +3,7 @@ import * as Schema from "effect/Schema";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { Units } from "../Meter.ts";
 import { Pricing } from "../Pricing.middleware.ts";
+import { PeakRaised } from "./StartDay.command.ts";
 
 /** A connected social account holds one of the customer's places, under its reservation. */
 export class PlaceReserved extends Domain.Event("PlaceReserved", { reservation: Schema.NonEmptyString }) {}
@@ -40,7 +41,7 @@ export class ReservePlace extends Domain.Command(
       /** Whether the social account's platform bills each call (X). */
       billedPerUse: Schema.Boolean,
     },
-    events: [PlaceReserved],
+    events: [PlaceReserved, PeakRaised],
     rejects: [NoPlace, PaymentRequired],
   },
   {

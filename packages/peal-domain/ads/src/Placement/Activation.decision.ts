@@ -8,7 +8,7 @@ import type { BoostId } from "../Boost/Boost.id.ts";
 import { type Asked, callInFlight, type FailureReason } from "../Boost/BoostState.ts";
 import { Ceiling } from "../Ceiling/Ceiling.aggregate.ts";
 import { type CeilingState, committedIn, outstanding } from "../Ceiling/CeilingState.ts";
-import { CommitmentAdjusted } from "../Ceiling/CommitmentAdjusted.event.ts";
+import { closing } from "../Ceiling/CeilingFold.ts";
 import { CurrentModes } from "../CurrentModes.context.ts";
 import { type Modes, spends } from "../Mode.ts";
 import { networkOf } from "../Network.ts";
@@ -83,7 +83,7 @@ export class Activation extends Domain.Decision(StartSpending, {
     if (isRefused(s, ceiling.state, cmd.boostId, modes, now)) {
       return [
         boost.record(new BoostFailed({ reason: reasonOf(s, ceiling.state, cmd.boostId, modes, now), code: null })),
-        ceiling.record(new CommitmentAdjusted({ boostId: cmd.boostId, committed: 0, standing: "closed" })),
+        ceiling.record(closing(cmd.boostId)),
       ];
     }
     return [boost.record(new CallStarted({ seq: s.calls.length + 1, step: "activateCampaign" }))];

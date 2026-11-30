@@ -1,11 +1,33 @@
 import * as Domain from "@alchemy.run/domain";
+import type * as DateTime from "effect/DateTime";
 import * as Schema from "effect/Schema";
 import type { PostId } from "peal-domain-shared/Post.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
-import { Month } from "../Schedule/Schedule.ts";
+import { Month, monthOf, scheduleOf, type When } from "../Schedule/Schedule.ts";
 
 /** The claim a post makes on its month: one per post and month, `<postId>@<month>`. */
 export const claimIdOf = (postId: PostId, month: Month): string => `${postId}@${month}`;
+
+/**
+ * The month a post asked for `when` at `now` claims: that of the time the
+ * decision gives it (`scheduleOf`: a time up to a minute ago is now), or
+ * none when there is none to give: a time already past (the decision
+ * refuses it, `ScheduleInPast`, and billing takes no claim on a month
+ * gone), or the queue's next free time when it has none (`next`, as
+ * `nextSlotOf` gives it).
+ */
+export const monthClaimed = (when: When, now: DateTime.Utc, next: DateTime.Utc | undefined): Month | undefined => {
+  if (when._tag === "NextSlot") return next === undefined ? undefined : monthOf(next);
+  const schedule = scheduleOf(when, now);
+  return schedule === undefined ? undefined : monthOf(schedule.at);
+};
+
+/**
+ * Whether a post waiting for approval in `month` still claims it at `now`:
+ * not once the month is over, since its time passed and its approval is
+ * late, which sends nothing.
+ */
+export const stillClaims = (month: Month, now: DateTime.Utc): boolean => month >= monthOf(now);
 
 const ClaimArgs = { claimId: Schema.String, workspaceId: WorkspaceId, month: Month };
 

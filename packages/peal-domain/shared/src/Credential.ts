@@ -14,6 +14,10 @@ import { UserId } from "./User.id.ts";
  * - `OAuth`: an access token an application holds (the command line, an MCP
  *   client), named by its client id.
  * - `PartnerKey`: a partner account's key, in a workspace the partner owns.
+ * - `Agent`: the web app's agent, in the session of one of the person's
+ *   conversations (`conversationId`), acting as them with what their role
+ *   holds now, never in person: what only the person decides (approving a
+ *   change the agent asked for) refuses it.
  */
 export const Credential = Schema.Union([
   Schema.TaggedStruct("Session", {
@@ -23,6 +27,7 @@ export const Credential = Schema.Union([
   Schema.TaggedStruct("ApiKey", { keyId: Schema.String }),
   Schema.TaggedStruct("OAuth", { clientId: Schema.String }),
   Schema.TaggedStruct("PartnerKey", { keyId: Schema.String, partnerId: Schema.String }),
+  Schema.TaggedStruct("Agent", { conversationId: Schema.String }),
 ]);
 export type Credential = typeof Credential.Type;
 

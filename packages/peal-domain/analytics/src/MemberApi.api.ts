@@ -14,10 +14,10 @@ export class MemberApi extends Domain.Api(
     commands: [],
     views: [],
     streams: [],
-    queries: ["PostSnapshots", "SocialAccountSnapshots", "Summary"],
+    queries: ["PostSnapshots", "SocialAccountSnapshots", "Summary", "Comparison", "BestTimes", "Posts", "Days"],
   },
   {
     description:
-      "The metrics Peal reads back from the platforms: each post's over time, each connected social account's followers and daily views, and the workspace's summary over a range of days.",
+      "The metrics Peal reads back from the platforms: each post's over time, each connected social account's followers and daily views, the workspace's summary over a range of days beside the range before, when each account's posts did best, and the posts and days a report lists.",
   },
 ) {}

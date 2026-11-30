@@ -35,13 +35,14 @@ import {
 const { story } = makeStory();
 
 const follow = (workspaceId = ws) =>
-  new FollowThread({ threadId, workspaceId, socialAccountId: mastodon, postId, platform: "mastodon", publishedAt: at(published) });
+  new FollowThread({ threadId, workspaceId, socialAccountId: mastodon, postId, platformPostId: "status-post-1", platform: "mastodon", publishedAt: at(published) });
 
 const threadFollowed = (nextReadAt = published) =>
   new ThreadFollowed({
     workspaceId: ws,
     socialAccountId: mastodon,
     postId,
+    platformPostId: "status-post-1",
     platform: "mastodon",
     publishedAt: at(published),
     windowEndsAt: windowEndOf(at(published)),
@@ -120,6 +121,7 @@ describe("following a post's comments", () => {
           workspaceId: otherWs,
           socialAccountId: mastodon,
           postId,
+          platformPostId: "status-post-1",
           platform: "mastodon",
           publishedAt: at(published),
         }),

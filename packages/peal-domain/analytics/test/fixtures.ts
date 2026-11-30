@@ -1,5 +1,8 @@
 import { Story } from "@alchemy.run/domain/Story";
+import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
+import * as Duration from "effect/Duration";
+import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { member } from "peal-domain-shared/Actor";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
@@ -85,6 +88,26 @@ const liveOf = (over: Live) => ({
 export const track = (over: Live = {}) => new TrackPost({ targetId: over.targetId ?? t1, ...liveOf(over) });
 
 export const tracked = (next: string, over: Live = {}) => new PostTracked({ ...liveOf(over), next: time(next) });
+
+/**
+ * The time a query reads (`DateTime.now`): the story's clock stamps
+ * commands and fires deadlines, while a query reads Effect's `Clock`, which
+ * `it.effect` otherwise holds at 1970.
+ */
+export const readAt = (iso: string) => {
+  const millis = Date.parse(iso);
+  const nanos = BigInt(millis) * 1_000_000n;
+  return Story.provide(Clock.Clock, {
+    currentTimeMillisUnsafe: () => millis,
+    currentTimeMillis: Effect.succeed(millis),
+    currentTimeNanosUnsafe: () => nanos,
+    currentTimeNanos: Effect.succeed(nanos),
+    monotonicTimeNanosUnsafe: () => nanos,
+    monotonicTimeNanos: Effect.succeed(nanos),
+    sleep: (duration: Duration.Duration) =>
+      Effect.promise(() => new Promise<void>((resolve) => setTimeout(resolve, Duration.toMillis(duration)))),
+  });
+};
 
 /** What `Reader.post` is asked for a post. */
 export const asked = (over: Live = {}) => ({

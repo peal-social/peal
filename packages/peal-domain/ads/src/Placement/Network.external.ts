@@ -1,6 +1,7 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Schema from "effect/Schema";
 import { AccountStatus } from "../AdAccount/AccountStatus.ts";
+import { AdAccountId } from "../AdAccount/AdAccount.id.ts";
 import { BoostId } from "../Boost/Boost.id.ts";
 import { Amount, Currency } from "../Money.ts";
 import { NetworkAccountId } from "../Network.ts";
@@ -40,7 +41,10 @@ const Reads = [NetworkRefused, NetworkUnavailable, TokenRejected];
  * each network's adapter, every call through the account's `Gate`, with the
  * connection's token from its store. Arguments are ids only: the adapter
  * reads what to make (budget, run, targeting, the post) from the `Order`
- * view, so no amount or audience travels in a saga's history.
+ * view, so no amount or audience travels in a saga's history. Each call
+ * names the boost's ad account too (`<network account>@<workspace>`), so
+ * the server uses the token of the workspace that asked, never another
+ * workspace's that connected the same account.
  *
  * - `describe` reads the account as the network has it now.
  * - `create` makes one object, paused, named `Peal boost <id>`.
@@ -56,10 +60,11 @@ const Reads = [NetworkRefused, NetworkUnavailable, TokenRejected];
 export class Network extends Domain.ExternalSystem(
   "Network",
   {
-    describe: { args: { networkAccountId: NetworkAccountId }, success: AccountFacts, error: Reads },
+    describe: { args: { networkAccountId: NetworkAccountId, adAccountId: AdAccountId }, success: AccountFacts, error: Reads },
     create: {
       args: {
         networkAccountId: NetworkAccountId,
+        adAccountId: AdAccountId,
         boostId: BoostId,
         object: ObjectKind,
         parentId: Schema.NullOr(Schema.String),
@@ -68,16 +73,16 @@ export class Network extends Domain.ExternalSystem(
       error: Writes,
     },
     find: {
-      args: { networkAccountId: NetworkAccountId, boostId: BoostId, object: ObjectKind },
+      args: { networkAccountId: NetworkAccountId, adAccountId: AdAccountId, boostId: BoostId, object: ObjectKind },
       success: Looked,
       error: Reads,
     },
     setRunning: {
-      args: { networkAccountId: NetworkAccountId, objectId: Schema.String, running: Schema.Boolean },
+      args: { networkAccountId: NetworkAccountId, adAccountId: AdAccountId, objectId: Schema.String, running: Schema.Boolean },
       error: Writes,
     },
     isRunning: {
-      args: { networkAccountId: NetworkAccountId, objectId: Schema.String },
+      args: { networkAccountId: NetworkAccountId, adAccountId: AdAccountId, objectId: Schema.String },
       success: Running,
       error: Reads,
     },

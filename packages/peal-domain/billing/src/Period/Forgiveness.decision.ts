@@ -1,7 +1,7 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Effect from "effect/Effect";
 import { Customer } from "../Customer/Customer.aggregate.ts";
-import { entitlementOf } from "../Customer/Entitlements.ts";
+import { billedAsOf, billsUsage, standingOf } from "../Customer/Entitlements.ts";
 import { CurrentTerms } from "../CurrentTerms.context.ts";
 import { includedOf } from "./Bound.ts";
 import { ForgiveUsage, UsageForgiven } from "./ForgiveUsage.command.ts";
@@ -18,7 +18,7 @@ export class Forgiveness extends Domain.Decision(ForgiveUsage, {
     if (terms._tag === "Unmetered") return [];
     const count = period.state.meters[cmd.meter];
     const units = Math.min(cmd.units, count.used);
-    const { standing, billedAs } = entitlementOf(customer.state);
+    const standing = standingOf(customer.state);
     const free = includedOf(terms.card, cmd.meter, standing, customer.state.freeTier);
     if (units === 0 || count.forgiven + units > free) return [];
     return [
@@ -28,7 +28,7 @@ export class Forgiveness extends Domain.Decision(ForgiveUsage, {
           meter: cmd.meter,
           units,
           forgivenAfter: count.forgiven + units,
-          ...countAfter(terms.card, cmd.meter, count, count.used - units, billedAs, cmd.customerId, cmd.month),
+          ...countAfter(terms.card, cmd.meter, count, count.used - units, billsUsage(customer.state), billedAsOf(customer.state), cmd.customerId, cmd.month),
         }),
       ),
     ];

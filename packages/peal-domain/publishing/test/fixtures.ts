@@ -1,5 +1,6 @@
 import { Story } from "@alchemy.run/domain/Story";
 import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { member } from "peal-domain-shared/Actor";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
@@ -35,11 +36,21 @@ import { TargetSettled } from "../src/Post/TargetSettled.event.ts";
 import { Reader } from "../src/Feeds/Reader.external.ts";
 import { Likes } from "../src/FollowUps/Likes.external.ts";
 import { Responder } from "../src/FollowUps/Responder.external.ts";
+import { Notices } from "../src/Post/Notices.ts";
+import { Watching } from "../src/Post/Watching.ts";
+import { Webhooks } from "../src/Post/Webhooks.ts";
 
 // Synthetic ids and text only.
 
+/** The models that hear of a post's rounds, answering at once: `Reactions.story.test.ts` records them instead. */
+export const told = Layer.mergeAll(
+  Layer.succeed(Webhooks, Webhooks.of({ settled: () => Effect.void })),
+  Layer.succeed(Notices, Notices.of({ failed: () => Effect.void })),
+  Layer.succeed(Watching, Watching.of({ follow: () => Effect.void, track: () => Effect.void })),
+);
+
 export const story = Story.make(Publishing, {
-  layer: PublishingHandlers.pipe(Layer.provide(MemoryPostIndex)),
+  layer: PublishingHandlers.pipe(Layer.provide(MemoryPostIndex), Layer.provide(told)),
   stub: [Platform, Allowance, Files, Directory, Members, Reader, Likes, Responder],
 });
 

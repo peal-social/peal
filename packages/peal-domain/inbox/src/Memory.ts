@@ -1,0 +1,48 @@
+import * as Layer from "effect/Layer";
+import { type MatchRow, memoryMatchIndexOf } from "./Automation/MatchIndex.ts";
+import { memoryMembers } from "./Automation/Members.ts";
+import { type CommentFact, type Mark, memoryCommentStore } from "./Comment/CommentStore.ts";
+import { memoryConversationStore } from "./Conversation/ConversationStore.ts";
+import { type Doubt, memoryReviewStore, type ReviewFact } from "./Review/ReviewStore.ts";
+import { type MailboxRow, memoryMailboxIndexOf } from "./SocialAccount/MailboxIndex.ts";
+import { type DueRow, memoryThreadIndexOf } from "./Thread/ThreadIndex.ts";
+
+/**
+ * Every store and index the inbox reads and writes, in memory, over shared
+ * rows (so a thread's list counts the comments the store holds), with
+ * those rows to look at. `gone` names the people (`<workspaceId>/<userId>`)
+ * who may no longer reply, for `Members`. What stories, the server's tests
+ * and its local entry run.
+ */
+export const memoryInbox = (gone: ReadonlySet<string> = new Set()) => {
+  const comments = { facts: new Map<string, CommentFact>(), marks: new Map<string, Mark>() };
+  const threads = new Map<string, DueRow>();
+  const mailboxes = new Map<string, MailboxRow>();
+  const matches = new Map<string, MatchRow>();
+  const reviewRows = { reviews: new Map<string, ReviewFact>(), doubts: new Map<string, Doubt>() };
+  const commentStore = memoryCommentStore(comments);
+  const reviewStore = memoryReviewStore(reviewRows);
+  const conversationStore = memoryConversationStore();
+  const stores = Layer.mergeAll(
+    commentStore.layer,
+    reviewStore.layer,
+    conversationStore.layer,
+    memoryThreadIndexOf(threads, comments),
+    memoryMailboxIndexOf(mailboxes),
+    memoryMatchIndexOf(matches),
+  );
+  return {
+    /** The stores and indexes alone. */
+    stores,
+    /** The stores and indexes, with `Members`. */
+    layer: Layer.merge(stores, memoryMembers(gone)),
+    comments: comments.facts,
+    marks: comments.marks,
+    threads,
+    mailboxes,
+    matches,
+    reviews: reviewRows,
+    reviewCalls: reviewStore.calls,
+    conversations: conversationStore.rows,
+  };
+};

@@ -1,4 +1,7 @@
+import type * as Domain from "@alchemy.run/domain";
 import * as Context from "effect/Context";
+import * as Option from "effect/Option";
+import { afterEnd, cursorOf, newestFirst, type PageEnd } from "../Page.ts";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -97,8 +100,50 @@ export class CommentStore extends Context.Service<
     readonly forgetSocialAccount: (socialAccountId: SocialAccountId, boundsKeeping: boolean) => Effect.Effect<void>;
     readonly removeThread: (threadId: ThreadId) => Effect.Effect<void>;
     readonly removeWorkspace: (workspaceId: WorkspaceId) => Effect.Effect<void>;
+    /** How the workspace dealt with a comment, as the `Marking` projection writes it: answered, archived. */
+    readonly mark: (commentId: CommentId, mark: Mark) => Effect.Effect<void>;
+    /** One page of a thread's comments others wrote, newest first, with how the workspace dealt with each. */
+    readonly page: (
+      threadId: ThreadId,
+      page: { readonly after: Option.Option<PageEnd>; readonly take: number },
+    ) => Effect.Effect<Domain.Query.Page<CommentRow>>;
   }
 >()("Peal/Inbox/CommentStore") {}
+
+/** How the workspace dealt with a comment: a reply went out or may have (`answered`), or a member set it aside. */
+export const Mark = Schema.Struct({ answered: Schema.Boolean, archived: Schema.Boolean });
+export type Mark = typeof Mark.Type;
+
+/** A comment on its thread's page: what it says and who wrote it, never the digest of its author. */
+export const CommentRow = Schema.Struct({
+  commentId: CommentId,
+  parentId: Schema.NullOr(Schema.String),
+  author: Schema.NullOr(Author),
+  text: Schema.String,
+  permalink: Schema.NullOr(Schema.String),
+  writtenAt: Schema.DateTimeUtc,
+  shown: Schema.Boolean,
+  expired: Schema.Boolean,
+  answered: Schema.Boolean,
+  archived: Schema.Boolean,
+});
+export type CommentRow = typeof CommentRow.Type;
+
+/** The rows of a store in memory, shared with the thread index that counts them. */
+export interface CommentRows {
+  readonly facts: Map<string, CommentFact>;
+  readonly marks: Map<string, Mark>;
+}
+
+/**
+ * Whether a comment others wrote waits: no reply of the workspace's went
+ * out or may have, nobody archived it, and the social account did not answer it on
+ * the platform itself (one of its comments names it as its parent).
+ */
+export const unanswered = (fact: CommentFact, thread: ReadonlyArray<CommentFact>, mark: Mark | undefined): boolean =>
+  mark?.answered !== true &&
+  mark?.archived !== true &&
+  !thread.some((other) => other.fromSocialAccount && other.parentId === fact.platformCommentId);
 
 const forgotten = (fact: CommentFact, expiredAt: DateTime.Utc | null): CommentFact => ({
   ...fact,
@@ -109,9 +154,41 @@ const forgotten = (fact: CommentFact, expiredAt: DateTime.Utc | null): CommentFa
 });
 
 /** A store in memory, for stories and the local entry. Returns the layer and its rows, to look at. */
-export const memoryCommentStore = () => {
-  const rows = new Map<string, CommentFact>();
+export const memoryCommentStore = (shared: CommentRows = { facts: new Map(), marks: new Map() }) => {
+  const rows = shared.facts;
+  const marks = shared.marks;
   const layer = Layer.succeed(CommentStore, {
+    mark: (commentId, mark) => Effect.sync(() => void marks.set(commentId, mark)),
+    page: (threadId, page) =>
+      Effect.sync(() => {
+        const thread = [...rows.values()].filter((fact) => fact.threadId === threadId);
+        const all = thread
+          .filter((fact) => !fact.fromSocialAccount)
+          .map((fact) => {
+            const mark = marks.get(fact.commentId);
+            const row: CommentRow = {
+              commentId: fact.commentId,
+              parentId: fact.parentId,
+              author: fact.author,
+              text: fact.text,
+              permalink: fact.permalink,
+              writtenAt: fact.writtenAt,
+              shown: fact.shown,
+              expired: fact.expiredAt !== null,
+              answered: !unanswered(fact, thread, mark === undefined ? undefined : { ...mark, archived: false }),
+              archived: mark?.archived ?? false,
+            };
+            return { at: fact.writtenAt, id: fact.commentId as string, row };
+          })
+          .sort(newestFirst)
+          .filter((entry) => Option.match(page.after, { onNone: () => true, onSome: (end) => afterEnd(end)(entry) }));
+        const entries = all.slice(0, page.take);
+        const last = entries.at(-1);
+        return {
+          entries: entries.map((entry) => entry.row),
+          cursor: all.length > page.take && last !== undefined ? cursorOf(last) : null,
+        };
+      }),
     write: (read) =>
       Effect.sync(() => {
         const seen = new Set<string>();
@@ -160,8 +237,13 @@ export const memoryCommentStore = () => {
       }),
     removeWorkspace: (workspaceId) =>
       Effect.sync(() => {
-        for (const [id, row] of rows) if (row.workspaceId === workspaceId) rows.delete(id);
+        for (const [id, row] of rows) {
+          if (row.workspaceId === workspaceId) {
+            rows.delete(id);
+            marks.delete(id);
+          }
+        }
       }),
   });
-  return { layer, rows };
+  return { layer, rows, marks };
 };

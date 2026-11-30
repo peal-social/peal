@@ -20,6 +20,7 @@ import type { CallEnded } from "../Send/EndCall.command.ts";
 import type { CallStarted } from "../Send/StartCall.command.ts";
 import type { PostCancelled } from "./CancelPost.command.ts";
 import { Content } from "./Content.ts";
+import { ended, retried, started } from "./Journal.ts";
 import type { PostCreated } from "./CreatePost.command.ts";
 import type { PostDeleted } from "./DeletePost.command.ts";
 import type { PostEdited } from "./EditPost.command.ts";
@@ -238,20 +239,12 @@ export const fold = {
     ),
   CallStarted: (s: PostState, e: CallStarted, at: DateTime.Utc): PostState =>
     written(s, (post) =>
-      withTarget(post, e.targetId, (target) => ({
-        ...target,
-        calls: [
-          ...target.calls,
-          { round: e.round, part: e.part, attempt: e.attempt, startedAt: at, outcome: null, after: null },
-        ],
-      })),
+      withTarget(post, e.targetId, (target) => started(target, e, at)),
     ),
   CallEnded: (s: PostState, e: CallEnded, at: DateTime.Utc): PostState =>
     written(s, (post) =>
       withTarget(post, e.targetId, (target) => {
-        const calls = target.calls.map((call) =>
-          call.round === e.round && call.part === e.part && call.attempt === e.attempt ? { ...call, outcome: e.outcome, after: e.after } : call,
-        );
+        const calls = ended(target.calls, e);
         if (e.outcome._tag !== "Live") return { ...target, calls };
         const next = post.content.parts[e.part + 1];
         return {
@@ -291,13 +284,7 @@ export const fold = {
     ),
   TargetRetried: (s: PostState, e: TargetRetried, at: DateTime.Utc): PostState =>
     written(s, (post) => {
-      const reopened = withTarget(post, e.targetId, (target) => ({
-        ...target,
-        round: e.round,
-        calls: [],
-        dueAt: at,
-        status: { _tag: "Publishing" as const, startedAt: at, cancelRequested: false },
-      }));
+      const reopened = withTarget(post, e.targetId, (target) => retried(target, e, at));
       return post.status._tag === "Finished"
         ? {
             ...reopened,

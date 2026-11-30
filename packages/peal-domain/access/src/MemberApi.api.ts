@@ -1,7 +1,7 @@
 import * as Domain from "@alchemy.run/domain";
 import { Access } from "./Access.model.ts";
 
-/** What a person and a workspace's members reach: workspaces, members, invitations, keys, security. */
+/** What a person and a workspace's members reach: their workspaces, members, invitations, keys, security. */
 export class MemberApi extends Domain.Api(
   "access",
   {
@@ -20,10 +20,10 @@ export class MemberApi extends Domain.Api(
     ],
     views: ["Members", "Keys"],
     streams: [],
-    queries: [],
+    queries: ["Workspaces", "BySlug"],
   },
   {
     description:
-      "Who may act in a workspace: creating one, its name and slug, inviting people, its members and their roles, its API keys, and whether it requires two-step verification.",
+      "Who may act in a workspace: creating one, the workspaces you are in, finding one by its slug, its name and slug, inviting people, its members and their roles, its API keys, and whether it requires two-step verification.",
   },
 ) {}

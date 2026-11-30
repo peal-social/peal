@@ -36,7 +36,7 @@ const readInbox = "inbox:read";
 const replyInInbox = "inbox:reply";
 const uploadMedia = "media:upload";
 const manageBilling = "billing:manage";
-const manageWebhooks = "webhook:manage";
+const manageWebhooks = "webhooks:manage";
 const authorizeAds = "ads:authorize";
 const manageAds = "ads:manage";
 

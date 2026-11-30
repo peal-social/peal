@@ -9,9 +9,10 @@ export class UsageRefused extends Domain.Rejection("UsageRefused", { code: Schem
  * The payment provider, as billing calls it. The server's adapter speaks
  * to Stripe: a usage report is a meter event under the report's identifier
  * and its time as the idempotency key, so a call made twice counts once;
- * ending a subscription cancels it at once, without proration, under the
- * key given. An outage or an answer it cannot read fails the call, and the
- * policy that made it runs again.
+ * account-days are a meter event of the social accounts' meter, the same
+ * way; ending a subscription cancels it at once, without proration, under
+ * the key given, and one already ended is done. An outage or an answer it
+ * cannot read fails the call, and the policy that made it runs again.
  */
 export class Payments extends Domain.ExternalSystem(
   "Payments",
@@ -21,6 +22,16 @@ export class Payments extends Domain.ExternalSystem(
         identifier: Schema.NonEmptyString,
         providerCustomerId: Schema.NonEmptyString,
         meter: Meter,
+        value: Schema.Int,
+        at: Schema.DateTimeUtc,
+      },
+      success: Schema.Struct({}),
+      error: UsageRefused,
+    },
+    reportAccountDays: {
+      args: {
+        identifier: Schema.NonEmptyString,
+        providerCustomerId: Schema.NonEmptyString,
         value: Schema.Int,
         at: Schema.DateTimeUtc,
       },

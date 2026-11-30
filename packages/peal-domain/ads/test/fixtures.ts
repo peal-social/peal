@@ -12,7 +12,9 @@ import { AdAccount } from "../src/AdAccount/AdAccount.aggregate.ts";
 import { adAccountIdOf } from "../src/AdAccount/AdAccount.id.ts";
 import { AdAccountConnected } from "../src/AdAccount/ConnectAdAccount.command.ts";
 import { ConnectionId } from "../src/AdAccount/Connection.id.ts";
+import { MemoryAccountIndex } from "../src/AdAccount/AccountIndex.ts";
 import { Ads, AdsHandlers } from "../src/Ads.model.ts";
+import { MemoryBoostIndex } from "../src/Boost/BoostIndex.ts";
 import { Boost } from "../src/Boost/Boost.aggregate.ts";
 import { BoostId } from "../src/Boost/Boost.id.ts";
 import type { Order } from "../src/Boost/BoostState.ts";
@@ -39,7 +41,7 @@ export const spendMeta: Modes = { meta: "spend", google: "read" };
 /** The story runner, on a server that spends on Meta, with the network and publishing answered by each story. */
 export const storyWith = (modes: Modes = spendMeta) =>
   Story.make(Ads, {
-    layer: AdsHandlers.pipe(Layer.provide(Layer.mergeAll(MemoryGate, fixedSettings(modes), MemoryInsights))),
+    layer: AdsHandlers.pipe(Layer.provide(Layer.mergeAll(MemoryGate, fixedSettings(modes), MemoryInsights, MemoryAccountIndex, MemoryBoostIndex))),
     stub: [Network, Posts],
   });
 export const story = storyWith();

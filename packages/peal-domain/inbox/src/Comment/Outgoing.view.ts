@@ -31,6 +31,17 @@ export class Outgoing extends Domain.View(
         ...v,
         replies: v.replies.map((r) => (r.replyId === e.replyId ? { ...r, pending: false } : r)),
       }),
+      // A private reply's text and standing, beside the public ones: their ids differ (`#private-<n>`).
+      PrivateReplyWritten: (v, e) => ({
+        socialAccountId: e.socialAccountId,
+        replies: [...v.replies, { replyId: e.replyId, text: e.text, pending: true }],
+      }),
+      PrivateReplySent: (v, e) => ({ ...v, replies: v.replies.map((r) => (r.replyId === e.replyId ? { ...r, pending: false } : r)) }),
+      PrivateReplyFailed: (v, e) => ({ ...v, replies: v.replies.map((r) => (r.replyId === e.replyId ? { ...r, pending: false } : r)) }),
+      PrivateReplyUnconfirmed: (v, e) => ({
+        ...v,
+        replies: v.replies.map((r) => (r.replyId === e.replyId ? { ...r, pending: false } : r)),
+      }),
     },
   },
   { description: "A comment's replies, for the platforms' gate to send, in process only." },

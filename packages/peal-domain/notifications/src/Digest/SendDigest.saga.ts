@@ -43,6 +43,9 @@ export const digestKeyOf = (userId: UserId, week: Week): string => `weekly-diges
  * before `send/<n>` was stored sends again under the same key, which a
  * transport that keeps keys drops.
  */
+/** Whether the person still wants the digest, and its generation, which its unsubscribe link names. */
+const Choice = Schema.Struct({ wanted: Schema.Boolean, generation: Schema.Int });
+
 export class SendDigest extends Domain.Saga(
   "SendDigest",
   { key: DigestId, input: { userId: UserId, week: Week } },
@@ -69,16 +72,25 @@ export const SendDigestLive = SendDigest.toLayer(
           execute: readers.find({ userId }),
         });
         if (standing._tag === "Gone") return yield* record({ _tag: "Skipped", reason: "readerGone" });
-        const wanted = yield* Activity.make({
+        const choice = yield* Activity.make({
           name: `choice/${attempt}`,
-          success: Schema.Boolean,
-          execute: preferences.get(userId).pipe(Effect.map((s) => s.email.weeklyDigest)),
+          success: Choice,
+          execute: preferences
+            .get(userId)
+            .pipe(Effect.map((s) => ({ wanted: s.email.weeklyDigest, generation: s.generation }))),
         });
-        if (!wanted) return yield* record({ _tag: "Skipped", reason: "turnedOff" });
+        if (!choice.wanted) return yield* record({ _tag: "Skipped", reason: "turnedOff" });
         const tried = yield* Activity.make({
           name: `send/${attempt}`,
           success: Attempt,
-          execute: mailer.digest({ userId, locale: standing.locale, week, idempotencyKey: digestKeyOf(userId, week) }).pipe(
+          execute: mailer
+            .digest({
+              userId,
+              locale: standing.locale,
+              week,
+              generation: choice.generation,
+              idempotencyKey: digestKeyOf(userId, week),
+            }).pipe(
             Effect.map((answer) => (answer === "Sent" ? ("sent" as const) : ("empty" as const))),
             Effect.catchTag("Deferred", () => Effect.succeed("deferred" as const)),
             Effect.catchTag("Refused", () => Effect.succeed("refused" as const)),

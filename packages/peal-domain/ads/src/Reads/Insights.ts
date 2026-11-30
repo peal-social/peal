@@ -51,6 +51,9 @@ export const Snapshot = Schema.Struct({
 });
 export type Snapshot = typeof Snapshot.Type;
 
+/** How long a day's numbers are kept: thirteen months and a month, to compare a month with the same month a year before. */
+export const retentionDays = 396;
+
 /** A page of campaigns, by campaign id. */
 export interface CampaignPage {
   readonly entries: ReadonlyArray<Campaign>;
@@ -63,8 +66,9 @@ export interface CampaignPage {
  * a sweep (`Cluster.Cron`) that takes the accounts due from `due`, reads
  * each through the account's `Gate`, and saves what it read with when the
  * account is next due, so where a sweep stopped is in this store, not in
- * one process's memory. The server keeps it on Postgres (one table per
- * kind, days kept 396 days), and the model reads it for its queries.
+ * one process's memory. An account joins the sweep when it is connected
+ * (`Syncing`). The server keeps it on Postgres (one table per kind, days
+ * kept {@link retentionDays} days), and the model reads it for its queries.
  */
 export class Insights extends Context.Service<
   Insights,
@@ -76,6 +80,12 @@ export class Insights extends Context.Service<
       snapshot: Snapshot,
       nextAt: Date,
     ) => Effect.Effect<void>;
+    /**
+     * Puts an account on the sweep, due at `at`, unless it is due sooner
+     * already: a connection is read at once, and a second call moves
+     * nothing later.
+     */
+    readonly schedule: (workspaceId: WorkspaceId, adAccountId: AdAccountId, at: Date) => Effect.Effect<void>;
     /** The accounts due at `now`, earliest first, at most `take`: the sweep's cursor. */
     readonly due: (now: Date, take: number) => Effect.Effect<ReadonlyArray<AdAccountId>>;
     /** One account's campaigns, a page at a time. */
@@ -85,6 +95,8 @@ export class Insights extends Context.Service<
     ) => Effect.Effect<CampaignPage>;
     /** Forget everything read of an account: it was disconnected, or its workspace erased. */
     readonly forget: (adAccountId: AdAccountId) => Effect.Effect<void>;
+    /** Deletes the days before `day` (`YYYY-MM-DD`), of every account: the retention sweep. Answers how many went. */
+    readonly purge: (day: string) => Effect.Effect<number>;
   }
 >()("Peal/Ads/Insights") {}
 
@@ -106,6 +118,12 @@ export const MemoryInsights = Layer.sync(Insights, () => {
         for (const day of snapshot.days) kept.days.set(`${day.objectId}/${day.day}`, day);
         accounts.set(adAccountId, { ...kept, nextAt });
       }),
+    schedule: (_, adAccountId, at) =>
+      Effect.sync(() => {
+        const kept = accounts.get(adAccountId);
+        if (kept === undefined) accounts.set(adAccountId, { campaigns: new Map(), days: new Map(), nextAt: at });
+        else if (at.getTime() < kept.nextAt.getTime()) accounts.set(adAccountId, { ...kept, nextAt: at });
+      }),
     due: (now, take) =>
       Effect.sync(() =>
         [...accounts.entries()]
@@ -124,5 +142,18 @@ export const MemoryInsights = Layer.sync(Insights, () => {
         return { entries, cursor: rest.length > page.take ? (entries.at(-1)?.campaignId ?? null) : null };
       }),
     forget: (adAccountId) => Effect.sync(() => void accounts.delete(adAccountId)),
+    purge: (day) =>
+      Effect.sync(() => {
+        let gone = 0;
+        for (const kept of accounts.values()) {
+          for (const [id, each] of kept.days) {
+            if (each.day < day) {
+              kept.days.delete(id);
+              gone += 1;
+            }
+          }
+        }
+        return gone;
+      }),
   });
 });
