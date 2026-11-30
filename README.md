@@ -27,7 +27,7 @@
 <p align="center">
   <a href="https://github.com/peal-social/peal/actions/workflows/ci.yml"><img src="https://github.com/peal-social/peal/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI" /></a>
   <a href="LICENSE.md"><img src="https://img.shields.io/badge/license-FSL--1.1--ALv2-blue" alt="Licence: FSL-1.1-ALv2" /></a>
-  <a href="packages/peal-sdk"><img src="https://img.shields.io/badge/SDKs-Apache--2.0-green" alt="SDKs: Apache-2.0" /></a>
+  <a href="https://github.com/peal-social/peal/tree/main/packages/peal-sdk"><img src="https://img.shields.io/badge/SDKs-Apache--2.0-green" alt="SDKs: Apache-2.0" /></a>
   <a href="https://www.npmjs.com/package/@peal-social/sdk"><img src="https://img.shields.io/npm/v/@peal-social/sdk?label=@peal-social/sdk" alt="@peal-social/sdk on npm" /></a>
 </p>
 
@@ -217,14 +217,14 @@ language's registry. They're under Apache-2.0, unlike the rest of the
 repository. Pick yours:
 
 <p align="center">
-  <a href="packages/peal-sdk/node"><img src="https://img.shields.io/badge/TypeScript-%40peal--social%2Fsdk-3178C6?style=for-the-badge&logo=typescript&logoColor=white" height="32" alt="TypeScript / JavaScript" /></a>
-  <a href="packages/peal-sdk/python"><img src="https://img.shields.io/badge/Python-peal--sdk-3776AB?style=for-the-badge&logo=python&logoColor=white" height="32" alt="Python" /></a>
-  <a href="packages/peal-sdk/go"><img src="https://img.shields.io/badge/Go-peal--sdk-00ADD8?style=for-the-badge&logo=go&logoColor=white" height="32" alt="Go" /></a>
-  <a href="packages/peal-sdk/ruby"><img src="https://img.shields.io/badge/Ruby-peal-CC342D?style=for-the-badge&logo=ruby&logoColor=white" height="32" alt="Ruby" /></a>
-  <a href="packages/peal-sdk/java"><img src="https://img.shields.io/badge/Java-social.peal-ED8B00?style=for-the-badge&logo=openjdk&logoColor=white" height="32" alt="Java" /></a>
-  <a href="packages/peal-sdk/php"><img src="https://img.shields.io/badge/PHP-peal--social%2Fpeal-777BB4?style=for-the-badge&logo=php&logoColor=white" height="32" alt="PHP" /></a>
-  <a href="packages/peal-sdk/dotnet"><img src="https://img.shields.io/badge/.NET-Peal-512BD4?style=for-the-badge&logo=dotnet&logoColor=white" height="32" alt=".NET" /></a>
-  <a href="packages/peal-sdk/rust"><img src="https://img.shields.io/badge/Rust-peal--sdk-000000?style=for-the-badge&logo=rust&logoColor=white" height="32" alt="Rust" /></a>
+  <a href="https://github.com/peal-social/peal/tree/main/packages/peal-sdk/node"><img src="https://img.shields.io/badge/TypeScript-%40peal--social%2Fsdk-3178C6?style=for-the-badge&logo=typescript&logoColor=white" height="32" alt="TypeScript / JavaScript" /></a>
+  <a href="https://github.com/peal-social/peal/tree/main/packages/peal-sdk/python"><img src="https://img.shields.io/badge/Python-peal--sdk-3776AB?style=for-the-badge&logo=python&logoColor=white" height="32" alt="Python" /></a>
+  <a href="https://github.com/peal-social/peal/tree/main/packages/peal-sdk/go"><img src="https://img.shields.io/badge/Go-peal--sdk-00ADD8?style=for-the-badge&logo=go&logoColor=white" height="32" alt="Go" /></a>
+  <a href="https://github.com/peal-social/peal/tree/main/packages/peal-sdk/ruby"><img src="https://img.shields.io/badge/Ruby-peal-CC342D?style=for-the-badge&logo=ruby&logoColor=white" height="32" alt="Ruby" /></a>
+  <a href="https://github.com/peal-social/peal/tree/main/packages/peal-sdk/java"><img src="https://img.shields.io/badge/Java-social.peal-ED8B00?style=for-the-badge&logo=openjdk&logoColor=white" height="32" alt="Java" /></a>
+  <a href="https://github.com/peal-social/peal/tree/main/packages/peal-sdk/php"><img src="https://img.shields.io/badge/PHP-peal--social%2Fpeal-777BB4?style=for-the-badge&logo=php&logoColor=white" height="32" alt="PHP" /></a>
+  <a href="https://github.com/peal-social/peal/tree/main/packages/peal-sdk/dotnet"><img src="https://img.shields.io/badge/.NET-Peal-512BD4?style=for-the-badge&logo=dotnet&logoColor=white" height="32" alt=".NET" /></a>
+  <a href="https://github.com/peal-social/peal/tree/main/packages/peal-sdk/rust"><img src="https://img.shields.io/badge/Rust-peal--sdk-000000?style=for-the-badge&logo=rust&logoColor=white" height="32" alt="Rust" /></a>
 </p>
 
 Here's the Node.js client asking the API who your key belongs to:
@@ -302,12 +302,12 @@ Here's where to read more, ask for help or report a problem:
 Peal is the licensor. The repository has two licences, and this table says
 which part is under which:
 
-| Part                                                         | Licence                                                                                                  |
-| ------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------- |
-| Everything, unless a folder below has a `LICENSE` of its own | [FSL-1.1-ALv2](LICENSE.md): any use but a competing service, and Apache-2.0 two years after each release |
-| [`peal-contract`](packages/peal-contract), the API contract  | [Apache-2.0](packages/peal-contract/LICENSE)                                                             |
-| [`peal-sdk`](packages/peal-sdk), the SDKs                    | [Apache-2.0](packages/peal-sdk/LICENSE)                                                                  |
-| [`peal-skills`](packages/peal-skills), the plugin and skill  | [Apache-2.0](packages/peal-skills/LICENSE)                                                               |
+| Part                                                                                               | Licence                                                                                                  |
+| -------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| Everything, unless a folder below has a `LICENSE` of its own                                       | [FSL-1.1-ALv2](LICENSE.md): any use but a competing service, and Apache-2.0 two years after each release |
+| [`peal-contract`](packages/peal-contract), the API contract                                        | [Apache-2.0](packages/peal-contract/LICENSE)                                                             |
+| [`peal-sdk`](https://github.com/peal-social/peal/tree/main/packages/peal-sdk), the SDKs, on `main` | [Apache-2.0](https://github.com/peal-social/peal/blob/main/packages/peal-sdk/LICENSE)                    |
+| [`peal-skills`](packages/peal-skills), the plugin and skill                                        | [Apache-2.0](packages/peal-skills/LICENSE)                                                               |
 
 Peal is fair source, not open source. You can use, change and self-host it
 for anything except offering it to others as a competing service. Each

@@ -2,24 +2,35 @@
   "$schema": "../../node_modules/nx/schemas/project-schema.json",
   "name": "peal-cli",
   "projectType": "application",
-  "implicitDependencies": ["peal-skills"],
+  "tags": [
+    "alchemy"
+  ],
   "targets": {
     "typecheck": {
       "command": "tsc --noEmit",
-      "options": { "cwd": "{projectRoot}" }
+      "options": {
+        "cwd": "{projectRoot}"
+      }
     },
     "test": {
       "command": "vitest run",
-      "options": { "cwd": "{projectRoot}" }
+      "options": {
+        "cwd": "{projectRoot}"
+      }
     },
-    "build": {
-      "command": "bun scripts/build.ts",
-      "options": { "cwd": "{projectRoot}" },
-      "outputs": ["{projectRoot}/dist"]
-    },
-    "run": {
-      "command": "bun src/main.ts",
-      "options": { "cwd": "{projectRoot}" }
+    "generate": {
+      "command": "bun scripts/generate.ts",
+      "options": {
+        "cwd": "{projectRoot}"
+      },
+      "cache": true,
+      "inputs": [
+        "default",
+        "^default"
+      ],
+      "outputs": [
+        "{projectRoot}/out/help.txt"
+      ]
     }
   }
 }

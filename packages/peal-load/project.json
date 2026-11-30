@@ -2,6 +2,7 @@
   "$schema": "../../node_modules/nx/schemas/project-schema.json",
   "name": "peal-load",
   "projectType": "application",
+  "tags": ["parked"],
   "implicitDependencies": ["peal-server"],
   "targets": {
     "typecheck": {

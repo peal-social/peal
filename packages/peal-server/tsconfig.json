@@ -1,15 +1,16 @@
 {
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
-    // The emails' templates (peal-emails), whose sources this imports.
-    "jsx": "react-jsx",
-    "types": ["bun"]
+    "types": [
+      "node"
+    ]
   },
   "include": [
     "src/**/*.ts",
     "test/**/*.ts",
     "scripts/**/*.ts",
-    "drizzle.config.ts",
-    "vitest.config.ts"
+    "vitest.config.ts",
+    "alchemy.run.ts",
+    "drizzle.config.ts"
   ]
 }

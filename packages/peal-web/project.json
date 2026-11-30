@@ -2,6 +2,7 @@
   "$schema": "../../node_modules/nx/schemas/project-schema.json",
   "name": "peal-web",
   "projectType": "application",
+  "tags": ["parked"],
   "targets": {
     "typegen": {
       "command": "next typegen",

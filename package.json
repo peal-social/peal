@@ -17,15 +17,11 @@
   "scripts": {
     "prepare": "bun scripts/patch-typescript.ts",
     "references": "bun scripts/references.ts",
-    "check": "nx run-many -t typegen && ultracite check && nx run peal-contract:openapi-lint --output-style=static",
+    "check": "nx run-many -t typegen --exclude=tag:parked && ultracite check",
     "fix": "ultracite fix",
-    "typecheck": "bun scripts/patch-typescript.ts --strict && tsc --noEmit -p . && nx run-many -t typecheck",
-    "test": "nx run-many -t test",
-    "build": "nx run-many -t build",
-    "sdk:generate": "nx run-many -t sdk:generate",
-    "sdk:build": "nx run-many -t sdk:build",
-    "sdk:check": "nx run peal-sdk:check",
-    "sdk:test": "nx run-many -t sdk:test",
+    "typecheck": "bun scripts/patch-typescript.ts --strict && tsc --noEmit -p . && nx run-many -t typecheck --exclude=tag:parked",
+    "test": "nx run-many -t test --exclude=tag:parked",
+    "build": "nx run-many -t build --exclude=tag:parked",
     "nx": "nx"
   },
   "devDependencies": {
@@ -33,7 +29,6 @@
     "@types/bun": "1.4.5",
     "@types/node": "26.6.6",
     "effect": "4.1.5",
-    "fern-api": "5.225.0",
     "nx": "24.0.6",
     "oxfmt": "0.79.0",
     "oxlint": "1.94.0",

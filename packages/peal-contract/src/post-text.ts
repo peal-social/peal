@@ -1,6 +1,6 @@
 import { Schema } from "effect";
 
-import type { MediaContentType } from "./media.ts";
+import type { MediaContentType } from "./media-content-type.ts";
 import type { Platform } from "./platform.ts";
 import type { TargetOptions } from "./target-options.ts";
 import { xLinksIn } from "./x-links.ts";

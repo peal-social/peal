@@ -13,17 +13,9 @@ coverage/
 *.tsbuildinfo
 next-env.d.ts
 
-# Generated from the contract: Nx rebuilds them (peal-contract:openapi, peal-sdk:spec)
-packages/peal-contract/openapi.json
-packages/peal-sdk/openapi.json
 # The releases the site's Changelog page links its entries to, which release.yml
 # writes into the commit it builds the site from
 packages/peal-site/changelog.json
-# Libraries leave their dependencies' versions to the projects that install them
-packages/peal-sdk/php/composer.lock
-packages/peal-sdk/ruby/Gemfile.lock
-# Maven's build of the Java SDK, which Fern's .gitignore (written for Gradle) keeps
-packages/peal-sdk/java/target/
 
 # Tool caches and local state
 .nx/

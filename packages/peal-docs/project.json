@@ -7,12 +7,12 @@
     "typecheck": {
       "command": "tsc --noEmit && blume check --strict --isolated",
       "options": { "cwd": "{projectRoot}" },
-      "dependsOn": ["peal-contract:openapi"]
+      "dependsOn": ["peal-contract:generate"]
     },
     "validate": {
-      "command": "blume validate --strict",
+      "command": "bun scripts/validate.ts",
       "options": { "cwd": "{projectRoot}" },
-      "dependsOn": ["peal-contract:openapi"],
+      "dependsOn": ["peal-contract:generate"],
       "cache": false
     },
     "typography": {
@@ -21,7 +21,7 @@
       "cache": false
     },
     "redirects": {
-      "command": "bun test scripts",
+      "command": "bun scripts/test.ts",
       "options": { "cwd": "{projectRoot}" },
       "cache": false
     },
@@ -32,7 +32,7 @@
     "build": {
       "command": "blume build",
       "options": { "cwd": "{projectRoot}" },
-      "dependsOn": ["...", "peal-contract:openapi"],
+      "dependsOn": ["...", "peal-contract:generate"],
       "inputs": [
         "...",
         { "env": "DOCS_SITE_URL" },
@@ -51,7 +51,7 @@
     "dev": {
       "command": "blume dev --port 4322",
       "options": { "cwd": "{projectRoot}" },
-      "dependsOn": ["peal-contract:openapi"],
+      "dependsOn": ["peal-contract:generate"],
       "continuous": true
     }
   }

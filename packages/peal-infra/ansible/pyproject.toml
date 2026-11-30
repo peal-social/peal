@@ -21,4 +21,19 @@ package = false
 # of tests in one of them (tests/class_scheduling.py).
 [tool.pytest]
 testpaths = ["tests"]
-addopts = ["-p", "no:cacheprovider", "--numprocesses", "auto"]
+addopts = [
+  "-p",
+  "no:cacheprovider",
+  "--numprocesses",
+  "auto",
+  # Parked during the migration to Alchemy (the root AGENTS.md): these read
+  # the former server's scripts, sources and migrations, which `main` keeps.
+  "--deselect",
+  "tests/test_cloudflared.py::test_sandbox_lets_through_every_address_the_platforms_call",
+  "--deselect",
+  "tests/test_short_links.py::test_the_tunnel_takes_the_codes_the_server_issues",
+  "--deselect",
+  "tests/test_release_server_role.py::test_a_new_database_is_migrated_by_the_server_s_role",
+  "--deselect",
+  "tests/test_release_server_role.py::test_an_existing_database_goes_to_the_server_s_role",
+]

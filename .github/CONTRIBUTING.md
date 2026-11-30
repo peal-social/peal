@@ -17,7 +17,7 @@ change, the rules every change follows, and how to run Peal from source.
 - [Develop](#develop): accounts, channels, posts, analytics, the assistant,
   billing, telemetry, the database, the command line, MCP, the docs and site
 - [Settings](#settings)
-- [Verify](#verify): checks, SDKs, end-to-end tests
+- [Verify](#verify): checks, end-to-end tests
 - [Build for production](#build-for-production) and [deploy](#deploy)
 
 ## Values
@@ -73,10 +73,10 @@ you change before you change it. The ones contributors meet first:
 - **No other products by name.** Do not name a competitor or another product
   in code, comments, docs, commits, pull requests or issues. Describe the
   behaviour instead.
-- **The contract and the SDKs change together.** A change to
-  `packages/peal-contract` regenerates the SDKs in the same pull request
-  ([SDKs](#sdks)), and the API stays compatible with the last release
-  (`bun run test` checks it).
+- **The contract's document changes with it.** A change to
+  `packages/peal-contract` regenerates its OpenAPI document in the same pull
+  request (`bun nx run peal-contract:generate`): its tests fail while the
+  document is stale.
 - **The docs change with the code.** Docs pages exist in English and French
   (`packages/peal-docs/docs/` and `docs/fr/`): update both. Every setting a
   package reads is listed on the environment variables page, in both
@@ -91,11 +91,9 @@ you change before you change it. The ones contributors meet first:
   Node image moves `.bun-version` or CI's `node-version` with it, a compose
   image moves CI's service image of the same name, TypeScript moves with
   `@effect/tsgo` (one group), and Effect or Better Auth may need code
-  changes. Upgrade by hand what it is told to leave: the SDKs' generated
-  manifests, `fern-api` (with the generators), Drizzle until 1.0 is npm's
+  changes. Upgrade by hand what it is told to leave: Drizzle until 1.0 is npm's
   `latest`, and the majors of Postgres (its data needs `pg_upgrade`) and
-  Node (kept on LTS). And what it does not read: the SDK generator and
-  toolchain images, CI's service images, Betterleaks, actionlint and zizmor, the Dockerfiles'
+  Node (kept on LTS). And what it does not read: CI's service images, Betterleaks, actionlint and zizmor, the Dockerfiles'
   `# syntax=` and ffmpeg images, pgBackRest's apt pin, the Ansible
   collections and the uptime role's images.
 - **Lint findings are fixed, not suppressed.** `bun run fix` applies what it
@@ -178,21 +176,22 @@ An [Nx](https://nx.dev) monorepo on Bun, written in TypeScript with
 server implements it, and the web app, the command line, the MCP tools and the
 SDKs derive their clients from it.
 
-| Package                                      | What it is                                                                   |
-| -------------------------------------------- | ---------------------------------------------------------------------------- |
-| [`peal-contract`](../packages/peal-contract) | The HTTP API definition (Effect `HttpApi`), shared by the server and clients |
-| [`peal-server`](../packages/peal-server)     | The Effect server on Bun: bounded contexts, Better Auth, MCP, durable jobs   |
-| [`peal-web`](../packages/peal-web)           | The web app: Next.js App Router, next-intl, Tiptap                           |
-| [`peal-ui`](../packages/peal-ui)             | The design system: shadcn/ui's look on ui-sdk, Tailwind CSS v4, as sources   |
-| [`peal-emails`](../packages/peal-emails)     | The emails the server sends, their words and previews, with React Email      |
-| [`peal-cli`](../packages/peal-cli)           | The `peal` command line, signing in with OAuth                               |
-| [`peal-sdk`](../packages/peal-sdk)           | The API's clients in eight languages, generated from the contract            |
-| [`peal-docs`](../packages/peal-docs)         | The documentation, with the API reference from the contract's OpenAPI        |
-| [`peal-site`](../packages/peal-site)         | The marketing site (Astro), with the legal pages                             |
-| [`peal-docker`](../packages/peal-docker)     | The development, production and self-hosting stacks, and the images          |
-| [`peal-e2e`](../packages/peal-e2e)           | End-to-end browser tests against the server and the web app's build          |
-| [`peal-load`](../packages/peal-load)         | Load tests with k6, run by hand: the API's rate and a burst of posts         |
-| [`peal-infra`](../packages/peal-infra)       | Peal's own infrastructure: Pulumi for Cloudflare, Ansible for its servers    |
+| Package                                      | What it is                                                                 |
+| -------------------------------------------- | -------------------------------------------------------------------------- |
+| [`peal-domain`](../packages/peal-domain)     | The domain models on Alchemy's domain library, one package each            |
+| [`peal-contract`](../packages/peal-contract) | The public HTTP API over the models (Effect `HttpApi`) and its OpenAPI     |
+| [`peal-server`](../packages/peal-server)     | Hosts every model on Effect Cluster: stores, public API, MCP, deployment   |
+| [`peal-mcp`](../packages/peal-mcp)           | The MCP tools over the models' Apis                                        |
+| [`peal-web`](../packages/peal-web)           | The web app: Next.js App Router, next-intl, Tiptap                         |
+| [`peal-ui`](../packages/peal-ui)             | The design system: shadcn/ui's look on ui-sdk, Tailwind CSS v4, as sources |
+| [`peal-emails`](../packages/peal-emails)     | The emails the server sends, their words and previews, with React Email    |
+| [`peal-cli`](../packages/peal-cli)           | The `peal` command line over the models' Apis                              |
+| [`peal-docs`](../packages/peal-docs)         | The documentation, with the API reference from the contract's OpenAPI      |
+| [`peal-site`](../packages/peal-site)         | The marketing site (Astro), with the legal pages                           |
+| [`peal-docker`](../packages/peal-docker)     | The development, production and self-hosting stacks, and the images        |
+| [`peal-e2e`](../packages/peal-e2e)           | End-to-end browser tests against the server and the web app's build        |
+| [`peal-load`](../packages/peal-load)         | Load tests with k6, run by hand: the API's rate and a burst of posts       |
+| [`peal-infra`](../packages/peal-infra)       | Peal's own infrastructure: Pulumi for Cloudflare, Ansible for its servers  |
 
 The data lives in Postgres, one schema per bounded context, with Drizzle;
 media in any S3 API; and logs, metrics and traces go out over OpenTelemetry.
@@ -244,7 +243,6 @@ the Ansible toolchain that `bun run test` checks `packages/peal-infra/ansible` w
 bun install --frozen-lockfile
 bun run references                  # clone framework sources into .local/references
 bun nx run peal-docker:up           # start the development stack, wait until healthy
-bun nx run peal-server:media-cors   # let browsers upload to the stack's bucket
 ```
 
 `bun install` also patches the workspace's TypeScript with Effect's language
@@ -259,11 +257,6 @@ from the TypeScript version in the status bar, or put in your
 `.vscode/settings.json` (which Git ignores) what `bunx effect-tsgo setup
 --vscode` proposes: `"js/ts.experimental.useTsgo": true` and
 `"js/ts.tsdk.path": "./node_modules/typescript/bin"`.
-
-`media-cors` puts a CORS rule on the bucket for the web app's origin,
-`http://localhost:3001`, and any origins in `TRUSTED_ORIGINS`, and keeps the
-bucket's other rules. Run it once per bucket; running it again changes
-nothing.
 
 ## Development stack
 
@@ -295,7 +288,7 @@ The apps you run from source listen on these ports:
 
 | App               | Address                 | Command                      |
 | ----------------- | ----------------------- | ---------------------------- |
-| Server (API, MCP) | <http://localhost:3000> | `bun nx run peal-server:dev` |
+| Server (API, MCP) | <http://localhost:8787> | `bun nx run peal-server:dev` |
 | Web app           | <http://localhost:3001> | `bun nx run peal-web:dev`    |
 | Marketing site    | <http://localhost:4321> | `bun nx run peal-site:dev`   |
 | Docs              | <http://localhost:4322> | `bun nx run peal-docs:dev`   |
@@ -303,6 +296,14 @@ The apps you run from source listen on these ports:
 | Emails' previews  | <http://localhost:4325> | `bun nx run peal-emails:dev` |
 
 ## Develop
+
+This branch is migrating Peal to Alchemy (the root `AGENTS.md`, "Migration
+to Alchemy"): `bun nx run peal-server:dev` serves the domain models in
+memory on <http://localhost:8787>, the web app is parked, and how to run,
+test and deploy the new packages is in
+[`packages/peal-domain/README.md`](../packages/peal-domain/README.md). The
+rest of this section, but for the command line and the docs and site,
+describes the former server, which `main` keeps.
 
 Point the server at the stack's Postgres, give it a key for channel tokens,
 then run the API and the web app side by side:
@@ -555,28 +556,12 @@ names itself among the job runners with `HOSTNAME`.
 ### Command line
 
 ```sh
-bun nx run peal-cli:run -- health   # from source, against http://localhost:3000
-bun nx run peal-cli:run -- login    # sign in: approve the code at http://localhost:3001/device
-bun nx run peal-cli:run -- whoami   # who you are signed in as, and your workspaces
-bun nx run peal-cli:run -- doctor   # what a run would use: server, credential, workspace
-bun nx run peal-cli:run -- mcp      # how to connect an MCP client
-bun nx run peal-cli:run -- drafts list --workspace <slug>   # or set PEAL_WORKSPACE
-bun nx run peal-cli:run -- account export                   # your data, in a file only you may read
-bun nx run peal-cli:run -- logout
-bun nx run peal-cli:build           # compile packages/peal-cli/dist/peal
-packages/peal-cli/dist/peal --help
+export PEAL_URL=http://localhost:8787
+bun packages/peal-cli/src/bin.ts --help
 ```
 
-`--api-url`, then `PEAL_API_URL`, sets the server's URL. `peal health` exits
-with 0 when the API answers, and with 1 when it is unreachable (5-second
-timeout) or answers with an error. `peal login` saves the sign-in in
-`credentials.json`, which only you may read, in `PEAL_CONFIG_DIR`, else
-`$XDG_CONFIG_HOME/peal`, `%APPDATA%\peal` or `~/.config/peal`. `peal --help`
-lists the commands that act in a workspace (`channels`, `drafts`, `post`,
-`posts`, `media`, `analytics`, `billing`, `activity`, `members`,
-`invitations`, `webhooks`) and on your account (`account`). For a run nobody
-attends, set `PEAL_API_KEY` to a workspace API key and name the workspace by
-its id; `--json` prints answers, and failures, as JSON.
+`packages/peal-domain/README.md` ("The command line") says how a command
+says who it acts for and what it prints.
 
 ### MCP clients
 
@@ -688,19 +673,6 @@ behind. The usage-snapshot suite also keeps a second database
 beside it, named after it with `_snapshot`, which its role needs `CREATEDB`
 to make: drop that one when you drop the first.
 
-### SDKs
-
-The SDKs in `packages/peal-sdk` are generated from the contract and
-committed. After changing the contract, regenerate them, then build them; both
-need Docker, which runs Fern's generators and every toolchain but uv's:
-
-```sh
-bun run sdk:generate   # rewrite every SDK from the contract
-bun run sdk:build      # build each one as its registry would get it, and load it
-bun run sdk:check      # what CI runs: fails when the committed SDKs are stale
-bun run sdk:test       # each SDK calls a stand-in API, as its users would
-```
-
 ### End-to-end tests
 
 `packages/peal-e2e` drives a new member's first steps in Chromium: signing
@@ -735,8 +707,8 @@ checks.
 
 ## Build for production
 
-`bun run build` writes `packages/peal-cli/dist/peal`, `packages/peal-docs/dist`,
-`packages/peal-site/dist` and the web app's standalone server.
+`bun run build` writes `packages/peal-docs/dist` and `packages/peal-site/dist`
+(the web app, parked on this branch, is left out).
 
 To run the web app, copy `packages/peal-web/.next/static` to
 `packages/peal-web/.next/standalone/packages/peal-web/.next/static`, then, from

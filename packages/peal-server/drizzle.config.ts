@@ -1,15 +1,11 @@
 import { defineConfig } from "drizzle-kit";
 
-// `drizzle-kit generate` reads the tables each context declares in its
-// infrastructure layer, and those a script generates there (Better Auth's,
-// from scripts/auth-schema.ts), and writes the SQL that changes the database
-// to match into ./drizzle, one folder per migration. The server applies them
-// when it starts (src/shared/infrastructure/migrations.ts).
+// `drizzle-kit generate` (`bun run db:generate` here) reads each store's
+// tables and writes the SQL that brings a database to them into ./drizzle,
+// one folder per migration with its SQL and snapshot. Commit both. Every
+// process applies the pending ones when its stores start (src/Migrations.ts).
 export default defineConfig({
   dialect: "postgresql",
   out: "./drizzle",
-  schema: [
-    "./src/*/infrastructure/schema.ts",
-    "./src/*/infrastructure/*.generated.ts",
-  ],
+  schema: ["./src/ShortLinks/schema.ts", "./src/AuditLogs/schema.ts"],
 });

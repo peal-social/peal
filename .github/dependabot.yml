@@ -6,12 +6,8 @@
 # updates only: a security update always gets a pull request of its own.
 #
 # Left to hand updates:
-# - not asked of Dependabot: the SDKs' generated manifests under
-#   packages/peal-sdk, which keep the generator's ranges
-#   (packages/peal-sdk/AGENTS.md), and the dependencies ignored below;
-# - not read by Dependabot: the generator and toolchain images
-#   packages/peal-sdk/scripts/languages.ts pins; CI's service images and
-#   Betterleaks' version and checksum (.github/workflows/ci.yml); each
+# - not asked of Dependabot: the dependencies ignored below;
+# - not read by Dependabot: CI's service images and Betterleaks' version and checksum (.github/workflows/ci.yml); each
 #   Dockerfile's `# syntax=` image and the server's `COPY --from` ffmpeg
 #   image (it reads FROM lines only); pgBackRest's apt pin
 #   (postgres.Dockerfile); the Ansible collections (requirements.yml) and
@@ -26,9 +22,6 @@ updates:
   # versioning-strategy; an exact version stays exact when it moves.
   - package-ecosystem: bun
     directory: /
-    # A guard: no workspace is under packages/peal-sdk today.
-    exclude-paths:
-      - packages/peal-sdk/**
     schedule:
       interval: weekly
       day: monday
@@ -41,10 +34,6 @@ updates:
       prefix: chore
       include: scope
     ignore:
-      # Fern's CLI writes the committed SDKs with the generators
-      # packages/peal-sdk/scripts/languages.ts pins: upgrade it with them,
-      # regenerating the SDKs and reading the diff.
-      - dependency-name: fern-api
       # Drizzle's 1.0 is a prerelease, and Drizzle publishes branch builds
       # (1.0.0-rc.N-<hash>) that sort above the last rc: take its releases
       # by hand until 1.0 is npm's latest.

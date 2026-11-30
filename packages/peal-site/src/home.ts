@@ -1,4 +1,4 @@
-import type { ChannelPlatform } from "peal-contract";
+import type { ChannelPlatform } from "peal-contract/platform";
 import { measureText, platformRules } from "peal-contract/post-text";
 import type { AppMockProps, ProductSummary } from "peal-ui/components/app-mock";
 import type { CodeBlockContent } from "peal-ui/components/code-block";

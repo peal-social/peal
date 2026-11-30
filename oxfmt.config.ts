@@ -2,36 +2,32 @@ import { defineConfig } from "oxfmt";
 import ultracite from "ultracite/oxfmt";
 
 // Generated files and the reference clones in .local stay as their tools wrote
-// them. drizzle-kit reads back the snapshots it writes next to each migration.
-// Each SDK's folder is Fern's (packages/peal-sdk/scripts is ours). Trail-code
-// writes .trail/ (its hook shim and the learnings) and rewrites it on upgrade.
+// them. Trail-code writes .trail/ (its hook shim and the learnings) and
+// rewrites it on upgrade.
 export const generated = [
-  "packages/peal-contract/openapi.json",
-  "packages/peal-sdk/openapi.json",
   "packages/peal-site/changelog.json",
-  "packages/peal-sdk/node/**",
-  "packages/peal-sdk/python/**",
-  "packages/peal-sdk/go/**",
-  "packages/peal-sdk/ruby/**",
-  "packages/peal-sdk/java/**",
-  "packages/peal-sdk/php/**",
-  "packages/peal-sdk/dotnet/**",
-  "packages/peal-sdk/rust/**",
   "packages/peal-blog/emdash-env.d.ts",
-  "packages/peal-server/drizzle/**",
-  "packages/peal-server/src/*/infrastructure/*.generated.ts",
   ".local/**",
   ".trail/**",
 ];
 
-// The domain models and the packages over them, written in Alchemy's own
-// style, not Peal's: outside our lint and format rules.
-export const experiments = [
+// The domain models and the packages over them, written to Alchemy's and
+// Effect's conventions, not Peal's: outside our lint and format rules.
+export const alchemyPackages = [
   "packages/peal-domain/**",
-  "packages/peal-contract-next/**",
-  "packages/peal-server-next/**",
+  "packages/peal-contract/**",
+  "packages/peal-server/**",
   "packages/peal-mcp/**",
-  "packages/peal-cli-next/**",
+  "packages/peal-cli/**",
+];
+
+// The packages that need the old server, parked until they are ported to
+// the new one: tagged `parked` in their project.json too, which the root
+// scripts and CI leave out.
+export const parked = [
+  "packages/peal-web/**",
+  "packages/peal-e2e/**",
+  "packages/peal-load/**",
 ];
 
 export default defineConfig({
@@ -39,7 +35,8 @@ export default defineConfig({
   ignorePatterns: [
     ...(ultracite.ignorePatterns ?? []),
     ...generated,
-    ...experiments,
+    ...alchemyPackages,
+    ...parked,
   ],
   overrides: [
     {

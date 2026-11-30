@@ -37,21 +37,6 @@ const references: readonly Reference[] = [
     tag: (version) => `v${version}`,
   },
   {
-    // The AT Protocol monorepo, tagged per package: the OAuth client's tag
-    // also carries the oauth-client, jwk and identity packages it depends on.
-    name: "atproto",
-    packageName: "@atproto/oauth-client-node",
-    repository: "bluesky-social/atproto",
-    tag: (version) => `@atproto/oauth-client-node@${version}`,
-  },
-  {
-    // The client the Stripe plugin calls, and its webhook signatures.
-    name: "stripe-node",
-    packageName: "stripe",
-    repository: "stripe/stripe-node",
-    tag: (version) => `v${version}`,
-  },
-  {
     // Effect's language service for TypeScript 7: the editor plugin and the
     // diagnostics the checks run on Effect code.
     name: "effect-tsgo",

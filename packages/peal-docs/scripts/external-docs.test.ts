@@ -5,8 +5,12 @@ import { describe, expect, it } from "bun:test";
 import { readdir } from "node:fs/promises";
 import path from "node:path";
 
+import { OpenApi } from "effect/http-api";
 import { docsSite } from "peal-contract/docs-link";
-import { openApiDocument } from "peal-contract/openapi-document";
+import { PublicApi } from "peal-contract/PublicApi";
+
+// The public API's OpenAPI document, which the reference renders.
+const openApiDocument = (): OpenApi.OpenAPISpec => OpenApi.fromApi(PublicApi);
 
 const root = path.join(import.meta.dirname, "..", "docs");
 

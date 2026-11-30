@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 
-import { everything, outsideProjects, plan } from "./ci-plan.ts";
+import { everything, outsideProjects, parked, plan } from "./ci-plan.ts";
 
 const roots = [
   "packages/peal-blog",
@@ -8,12 +8,15 @@ const roots = [
   "packages/peal-contract",
   "packages/peal-docker",
   "packages/peal-docs",
+  "packages/peal-domain/audit-logs",
+  "packages/peal-domain/shared",
+  "packages/peal-domain/short-links",
   "packages/peal-e2e",
   "packages/peal-emails",
   "packages/peal-infra/ansible",
   "packages/peal-infra/pulumi",
-  "packages/peal-sdk",
-  "packages/peal-sdk/node",
+  "packages/peal-load",
+  "packages/peal-mcp",
   "packages/peal-server",
   "packages/peal-site",
   "packages/peal-skills",
@@ -25,12 +28,12 @@ const none = {
   ansible: false,
   blog: false,
   e2e: false,
-  sdks: false,
-  server: false,
 };
 
 describe("the CI plan", () => {
-  it("runs the end-to-end run for a change to the site, which it measures", () => {
+  it("never runs the end-to-end run, which is parked", () => {
+    expect(parked).toEqual(["e2e"]);
+    expect(everything.e2e).toBe(false);
     expect(
       plan({
         // The run serves the site's build: peal-e2e names it as an implicit
@@ -39,75 +42,57 @@ describe("the CI plan", () => {
         files: ["packages/peal-site/src/pages/index.astro"],
         roots,
       })
-    ).toEqual({ ...none, e2e: true });
-  });
-
-  it("runs the end-to-end run for a change to the site's consent and measurement in peal-ui", () => {
-    expect(
-      plan({
-        affected: ["peal-ui", "peal-site", "peal-docs", "peal-web", "peal-e2e"],
-        files: ["packages/peal-ui/src/lib/site/consent/element.ts"],
-        roots,
-      }).e2e
-    ).toBe(true);
+    ).toEqual(none);
   });
 
   it("runs none of the longer jobs for a change to the domain models and the packages over them", () => {
-    // Their tests run in the test job, with a Postgres of their own: neither
-    // the server's job nor the SDKs' read them, whatever their names say.
+    // Their tests run in the test job, with a Postgres of their own.
     expect(
       plan({
         affected: [
           "peal-domain-short-links",
-          "peal-contract-next",
-          "peal-server-next",
+          "peal-contract",
           "peal-mcp",
-          "peal-cli-next",
+          "peal-cli",
         ],
         files: [
           "packages/peal-domain/README.md",
           "packages/peal-domain/short-links/src/ShortLinks.model.ts",
-          "packages/peal-contract-next/src/ShortLinksGroup.ts",
-          "packages/peal-server-next/src/Http.ts",
+          "packages/peal-contract/src/ShortLinksGroup.ts",
         ],
-        roots: [
-          ...roots,
-          "packages/peal-domain/short-links",
-          "packages/peal-contract-next",
-          "packages/peal-server-next",
-        ],
+        roots,
       })
     ).toEqual(none);
   });
 
-  it("runs the server's tests, Ansible's and the end-to-end run for a server change", () => {
+  it("runs Ansible's tests for a server change, which its release tests read", () => {
     expect(
       plan({
         affected: ["peal-server", "peal-e2e"],
-        files: ["packages/peal-server/src/main.ts"],
+        files: ["packages/peal-server/src/Http.ts"],
         roots,
       })
-    ).toEqual({ ...none, ansible: true, e2e: true, server: true });
+    ).toEqual({ ...none, ansible: true });
   });
 
-  it("runs the server's tests and the end-to-end run for a change to the emails, which the server renders", () => {
+  it("runs no long job for a change to the emails' words", () => {
     expect(
       plan({
-        affected: ["peal-emails", "peal-server", "peal-e2e"],
+        affected: ["peal-emails"],
         files: ["packages/peal-emails/src/catalog/english.ts"],
         roots,
       })
-    ).toEqual({ ...none, e2e: true, server: true });
+    ).toEqual(none);
   });
 
-  it("runs Ansible's tests too for a picture the emails show, which the tunnel's test reads", () => {
+  it("runs Ansible's tests for a picture the emails show, which the tunnel's test reads", () => {
     expect(
       plan({
-        affected: ["peal-emails", "peal-server", "peal-e2e"],
+        affected: ["peal-emails"],
         files: ["packages/peal-emails/src/assets/header.png"],
         roots,
       })
-    ).toEqual({ ...none, ansible: true, e2e: true, server: true });
+    ).toEqual({ ...none, ansible: true });
   });
 
   it("runs Ansible's tests for the changelog generator, which the release's tests run", () => {
@@ -117,68 +102,38 @@ describe("the CI plan", () => {
     ]) {
       expect(
         plan({ affected: ["peal-site", "peal-e2e"], files: [file], roots })
-      ).toEqual({ ...none, ansible: true, e2e: true });
+      ).toEqual({ ...none, ansible: true });
     }
   });
 
-  it("runs Ansible's tests too for a legal page, whose company the emails name", () => {
+  it("runs Ansible's tests for a legal page, whose company the emails name", () => {
     expect(
       plan({
         affected: ["peal-site", "peal-e2e"],
         files: ["packages/peal-site/src/content/legal/en/terms.md"],
         roots,
       })
-    ).toEqual({ ...none, ansible: true, e2e: true });
+    ).toEqual({ ...none, ansible: true });
   });
 
-  it("runs the SDKs for a contract change, which the project graph does not link", () => {
-    expect(
-      plan({
-        affected: ["peal-contract", "peal-server", "peal-e2e", "peal-web"],
-        files: ["packages/peal-contract/src/index.ts"],
-        roots,
-      }).sdks
-    ).toBe(true);
-  });
-
-  it("runs the SDKs for a change to one SDK", () => {
-    expect(
-      plan({
-        affected: ["peal-sdk-node"],
-        files: ["packages/peal-sdk/node/src/index.ts"],
-        roots,
-      })
-    ).toEqual({ ...none, sdks: true });
-  });
-
-  it("runs the server's tests for a docs change, since one of them reads the docs", () => {
+  it("runs no long job for a docs change", () => {
     expect(
       plan({
         affected: ["peal-docs"],
         files: ["packages/peal-docs/docs/index.mdx"],
         roots,
       })
-    ).toEqual({ ...none, server: true });
+    ).toEqual(none);
   });
 
-  it("runs the server's tests for a change to the plugin's manifest, whose review cases name tools", () => {
-    expect(
-      plan({
-        affected: ["peal-skills", "peal-cli", "peal-site"],
-        files: ["packages/peal-skills/plugin.json"],
-        roots,
-      })
-    ).toEqual({ ...none, server: true });
-  });
-
-  it("runs the server's tests, the end-to-end run and the blog's smoke test when the compose file changes", () => {
+  it("runs Ansible's tests and the blog's smoke test when the compose file changes", () => {
     expect(
       plan({
         affected: ["peal-docker"],
         files: ["packages/peal-docker/compose.yaml"],
         roots,
       })
-    ).toEqual({ ...none, ansible: true, blog: true, e2e: true, server: true });
+    ).toEqual({ ...none, ansible: true, blog: true });
   });
 
   it("runs the blog's smoke test alone for a blog change", () => {
@@ -242,9 +197,9 @@ describe("the CI plan", () => {
     expect(
       outsideProjects({
         affected: [],
-        files: ["packages/peal-sdk-extra/file.ts"],
+        files: ["packages/peal-site-extra/file.ts"],
         roots,
       })
-    ).toEqual(["packages/peal-sdk-extra/file.ts"]);
+    ).toEqual(["packages/peal-site-extra/file.ts"]);
   });
 });

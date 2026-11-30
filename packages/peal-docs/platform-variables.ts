@@ -1,5 +1,5 @@
-import { PlatformSchema } from "peal-contract";
-import type { Platform } from "peal-contract";
+import { PlatformSchema } from "peal-contract/platform";
+import type { Platform } from "peal-contract/platform";
 import {
   maxFollowUps,
   maxMediaPerPost,

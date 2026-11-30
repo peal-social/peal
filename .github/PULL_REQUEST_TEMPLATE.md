@@ -48,7 +48,6 @@ Closes #
 - [ ] I ran `nx run peal-e2e:e2e`, or this change does not touch the pages it visits
 - [ ] I updated the docs, in English and in French, including new environment variables
 - [ ] If people who use Peal will notice this change, I added a changelog entry in English and French under `packages/peal-site/src/content/changelog/`, or labelled this pull request `no-changelog`
-- [ ] If the contract changed, I regenerated the SDKs (`bun run sdk:generate`, `bun run sdk:build`)
 - [ ] If the database changed, I added a migration (`nx run peal-server:db:generate`)
 - [ ] No secrets, real accounts, personal data or other products' names in the code, tests or screenshots
 

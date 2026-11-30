@@ -17,9 +17,14 @@ import path from "node:path";
 import { $ } from "bun";
 import { Schema } from "effect";
 
-export const jobs = ["server", "ansible", "sdks", "e2e", "blog"] as const;
+export const jobs = ["ansible", "e2e", "blog"] as const;
 
 export type Job = (typeof jobs)[number];
+
+// Jobs that never run on this branch, whatever changed: the end-to-end run
+// needs the web app, parked until it is ported to the new server (the
+// projects tagged `parked`, which the root scripts leave out).
+export const parked: readonly Job[] = ["e2e"];
 
 export type Plan = Readonly<Record<Job, boolean>>;
 
@@ -36,7 +41,7 @@ const named =
     names.includes(name);
 
 // The development stack's compose file, which starts the S3 store the
-// server's tests and the end-to-end run store media in.
+// end-to-end run stores media in, and the blog's smoke test.
 const compose = "packages/peal-docker/compose.yaml";
 
 export const rules: Readonly<Record<Job, Rule>> = {
@@ -62,27 +67,6 @@ export const rules: Readonly<Record<Job, Rule>> = {
   // S3 store the compose file starts.
   blog: { paths: [compose], project: named("peal-blog") },
   e2e: { paths: [compose], project: named("peal-e2e") },
-  // The SDKs are generated from the contract, through a task dependency
-  // that the project graph does not hold.
-  sdks: {
-    paths: [],
-    project: (name) =>
-      name === "peal-contract" ||
-      name === "peal-sdk" ||
-      name.startsWith("peal-sdk-"),
-  },
-  // The error catalogue's test reads the docs, the metric names' test the
-  // Ansible roles' alerts and dashboards, and the plugin's test the tools
-  // its review cases name.
-  server: {
-    paths: [
-      compose,
-      "packages/peal-docs/",
-      "packages/peal-infra/ansible/",
-      "packages/peal-skills/plugin.json",
-    ],
-    project: named("peal-server"),
-  },
 };
 
 export interface Change {
@@ -106,12 +90,13 @@ export const outsideProjects = (change: Change): readonly string[] =>
       !change.roots.some((root) => file.startsWith(`${root}/`))
   );
 
+const unlessParked = (job: Job, needed: boolean): boolean =>
+  needed && !parked.includes(job);
+
 export const everything: Plan = {
-  ansible: true,
-  blog: true,
-  e2e: true,
-  sdks: true,
-  server: true,
+  ansible: unlessParked("ansible", true),
+  blog: unlessParked("blog", true),
+  e2e: unlessParked("e2e", true),
 };
 
 export const plan = (change: Change): Plan => {
@@ -120,19 +105,20 @@ export const plan = (change: Change): Plan => {
   }
 
   const needs = (job: Job): boolean =>
-    change.affected.some(rules[job].project) ||
-    change.files.some((file) =>
-      rules[job].paths.some((entry) =>
-        entry.endsWith("/") ? file.startsWith(entry) : file === entry
-      )
+    unlessParked(
+      job,
+      change.affected.some(rules[job].project) ||
+        change.files.some((file) =>
+          rules[job].paths.some((entry) =>
+            entry.endsWith("/") ? file.startsWith(entry) : file === entry
+          )
+        )
     );
 
   return {
     ansible: needs("ansible"),
     blog: needs("blog"),
     e2e: needs("e2e"),
-    sdks: needs("sdks"),
-    server: needs("server"),
   };
 };
 

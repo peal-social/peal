@@ -9,12 +9,6 @@
 
 # The public API: a change here changes every client and the SDKs.
 /packages/peal-contract/            @maximebrmd
-/packages/peal-sdk/                 @maximebrmd
-
-# Authentication, tokens and billing.
-/packages/peal-server/src/workspace/ @maximebrmd
-/packages/peal-server/src/channels/ @maximebrmd
-/packages/peal-server/src/billing/  @maximebrmd
 
 # Infrastructure, images, releases and CI.
 /packages/peal-infra/               @maximebrmd

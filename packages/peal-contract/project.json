@@ -2,23 +2,35 @@
   "$schema": "../../node_modules/nx/schemas/project-schema.json",
   "name": "peal-contract",
   "projectType": "library",
+  "tags": [
+    "alchemy"
+  ],
   "targets": {
     "typecheck": {
       "command": "tsc --noEmit",
-      "options": { "cwd": "{projectRoot}" }
+      "options": {
+        "cwd": "{projectRoot}"
+      }
     },
-    "openapi": {
-      "command": "bun scripts/openapi.ts",
-      "options": { "cwd": "{projectRoot}" },
+    "test": {
+      "command": "vitest run",
+      "options": {
+        "cwd": "{projectRoot}"
+      }
+    },
+    "generate": {
+      "command": "bun scripts/generate.ts",
+      "options": {
+        "cwd": "{projectRoot}"
+      },
       "cache": true,
-      "inputs": ["default"],
-      "outputs": ["{projectRoot}/openapi.json"]
-    },
-    "openapi-lint": {
-      "command": "bun scripts/openapi-lint.ts",
-      "options": { "cwd": "{projectRoot}" },
-      "dependsOn": ["openapi"],
-      "cache": false
+      "inputs": [
+        "default",
+        "^default"
+      ],
+      "outputs": [
+        "{projectRoot}/out/openapi.json"
+      ]
     }
   }
 }

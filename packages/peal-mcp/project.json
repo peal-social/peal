@@ -3,7 +3,7 @@
   "name": "peal-mcp",
   "projectType": "library",
   "tags": [
-    "domain-next"
+    "alchemy"
   ],
   "targets": {
     "typecheck": {

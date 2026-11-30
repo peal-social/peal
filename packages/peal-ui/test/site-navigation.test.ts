@@ -3,7 +3,8 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 
-import { AdNetworkSchema, ChannelPlatformSchema } from "peal-contract";
+import { AdNetworkSchema } from "peal-contract/ad-network";
+import { ChannelPlatformSchema } from "peal-contract/platform";
 import { describe, expect, it } from "vitest";
 
 import type { SiteHeaderProps } from "../src/components/site-header";

@@ -37,23 +37,6 @@
     },
     "typegen": {
       "cache": false
-    },
-    "sdk:generate": {
-      "dependsOn": [
-        {
-          "projects": ["tag:sdk-spec"],
-          "target": "spec"
-        }
-      ],
-      "cache": false
-    },
-    "sdk:build": {
-      "cache": true,
-      "inputs": ["default", "{workspaceRoot}/packages/peal-sdk/scripts/**/*"]
-    },
-    "sdk:test": {
-      "dependsOn": ["sdk:build"],
-      "cache": false
     }
   },
   "analytics": true

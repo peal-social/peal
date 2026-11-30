@@ -3,7 +3,7 @@
   "name": "peal-domain-shared",
   "projectType": "library",
   "tags": [
-    "domain-next"
+    "alchemy"
   ],
   "targets": {
     "typecheck": {

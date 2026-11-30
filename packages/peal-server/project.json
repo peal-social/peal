@@ -2,81 +2,51 @@
   "$schema": "../../node_modules/nx/schemas/project-schema.json",
   "name": "peal-server",
   "projectType": "application",
+  "tags": [
+    "alchemy"
+  ],
   "targets": {
     "typecheck": {
       "command": "tsc --noEmit",
-      "options": { "cwd": "{projectRoot}" }
+      "options": {
+        "cwd": "{projectRoot}"
+      }
     },
     "test": {
       "command": "vitest run",
-      "options": { "cwd": "{projectRoot}" },
-      "dependsOn": ["auth-schema-check"]
-    },
-    "test-durations": {
-      "command": "bun scripts/test-durations.ts",
-      "options": { "cwd": "{projectRoot}" },
-      "cache": false
+      "options": {
+        "cwd": "{projectRoot}"
+      }
     },
     "dev": {
-      "command": "bun --watch src/main.ts",
-      "options": { "cwd": "{projectRoot}" },
-      "continuous": true
-    },
-    "auth-schema": {
-      "command": "bun scripts/auth-schema.ts",
-      "options": { "cwd": "{projectRoot}" },
-      "cache": false
-    },
-    "auth-schema-check": {
-      "command": "bun scripts/auth-schema.ts --check",
-      "options": { "cwd": "{projectRoot}" },
-      "cache": true,
-      "inputs": ["default", "^default", "{workspaceRoot}/oxfmt.config.ts"]
-    },
-    "bluesky-key": {
-      "command": "bun scripts/bluesky-key.ts",
-      "options": { "cwd": "{projectRoot}" },
-      "cache": false
-    },
-    "platform-addresses": {
-      "command": "bun scripts/platform-addresses.ts",
-      "options": { "cwd": "{projectRoot}" },
-      "cache": false
+      "command": "bun src/Dev.ts",
+      "options": {
+        "cwd": "{projectRoot}"
+      }
     },
     "db:generate": {
-      "command": "drizzle-kit generate",
-      "options": { "cwd": "{projectRoot}" },
-      "cache": false
+      "command": "drizzle-kit generate && bun scripts/embed-migrations.ts",
+      "options": {
+        "cwd": "{projectRoot}"
+      }
     },
-    "media-cors": {
-      "command": "bun scripts/media-cors.ts",
-      "options": { "cwd": "{projectRoot}" },
-      "cache": false
+    "deploy": {
+      "command": "alchemy deploy --stage local",
+      "options": {
+        "cwd": "{projectRoot}"
+      }
     },
-    "stripe-catalogue": {
-      "command": "bun scripts/stripe-catalogue.ts",
-      "options": { "cwd": "{projectRoot}" },
-      "cache": false
+    "destroy": {
+      "command": "alchemy destroy --stage local",
+      "options": {
+        "cwd": "{projectRoot}"
+      }
     },
-    "media:claim": {
-      "command": "bun src/claim-media-folder.ts",
-      "options": { "cwd": "{projectRoot}" },
-      "cache": false
-    },
-    "billing:retire-plans": {
-      "command": "bun src/retire-plans.ts",
-      "options": { "cwd": "{projectRoot}" },
-      "cache": false
-    },
-    "erasures:replay": {
-      "command": "bun src/replay-erasures.ts",
-      "options": { "cwd": "{projectRoot}" },
-      "cache": false
-    },
-    "db:migrate": {
-      "command": "bun src/migrate.ts",
-      "options": { "cwd": "{projectRoot}" },
-      "cache": false
+    "drive": {
+      "command": "bun scripts/drive.ts",
+      "options": {
+        "cwd": "{projectRoot}"
+      }
     }
   }
 }

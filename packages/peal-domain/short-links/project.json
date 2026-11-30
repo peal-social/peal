@@ -3,7 +3,7 @@
   "name": "peal-domain-short-links",
   "projectType": "library",
   "tags": [
-    "domain-next"
+    "alchemy"
   ],
   "targets": {
     "typecheck": {

@@ -1,10 +1,11 @@
+import { AdNetworkSchema } from "peal-contract/ad-network";
+import type { AdNetwork } from "peal-contract/ad-network";
 import {
-  AdNetworkSchema,
   ChannelPlatformSchema,
   ChatPlatformSchema,
   SitePlatformSchema,
-} from "peal-contract";
-import type { AdNetwork, ChannelPlatform } from "peal-contract";
+} from "peal-contract/platform";
+import type { ChannelPlatform } from "peal-contract/platform";
 import {
   siBluesky,
   siDevdotto,

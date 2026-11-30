@@ -13,24 +13,42 @@ Every `package.json` names its licence (SPDX), the repository
 (https://github.com/peal-social/peal, with its folder), its homepage and where
 issues go; README.md's "Licensing" says which part is under which.
 
+## Migration to Alchemy
+
+This branch replaces the server, the contract and the command line with
+packages built on Alchemy (`@alchemy.run/domain` on Effect Cluster, and
+Alchemy's infrastructure as code). [`MIGRATION.md`](MIGRATION.md) is the map
+and the state of the work. `peal-web`, `peal-e2e` and `peal-load` are parked
+until they are ported: tagged `parked`, which the root scripts and CI leave
+out, and listed in `parked` in `oxfmt.config.ts`. The rules in this file
+that describe the old server apply to `main`, which keeps its code to port
+from.
+
 Until its rename, the product carried the placeholder name "acme". That name
 is gone from the repository and must not come back, in any case or form; the
 one `acme` left is Caddy's ACME certificate issuer, a protocol, in the uptime
 role's `Caddyfile.j2`.
 
-Nx projects live directly under `packages/`, but for the SDKs, which have one
-per language under `packages/peal-sdk/`, and the infrastructure, which has
+Nx projects live directly under `packages/`, but for the domain models, one
+per model under `packages/peal-domain/`, and the infrastructure, which has
 one per tool under `packages/peal-infra/`:
 
-- `peal-contract`: the HTTP API definition (`Api`: Effect `HttpApi` groups
-  named by namespace (`inbox.messages`), Schemas and the `Authentication` and `WorkspaceAccess` middlewares),
-  `OAuthApi` for the Better Auth endpoints Peal's clients call, and
-  `peal-contract/post-text`, the text rules clients count with. The server
-  implements `Api`; the web app and the CLI derive typed clients from it, and
-  the MCP tools reuse its schemas. `nx run peal-contract:openapi` writes
-  `openapi.json` for the docs.
-- `peal-server`: the Effect server on Bun: the bounded contexts below, Better
-  Auth, the MCP endpoint, and the cluster that runs durable jobs and crons.
+- `peal-domain`: the domain models on `@alchemy.run/domain`, one Nx project
+  each (`peal-domain-short-links`, `peal-domain-audit-logs`), and what more
+  than one of them names (`peal-domain-shared`). Its
+  [README](packages/peal-domain/README.md) gives the layout and the
+  dependency rule of every package built on them.
+- `peal-contract`: the public HTTP API over the domain models (Effect
+  `HttpApi` groups, their schemas and errors) and its OpenAPI document,
+  `out/openapi.json` (`nx run peal-contract:generate`), which the docs
+  render. It also carries the former contract's plain value modules the
+  site, the docs and peal-ui read, by path (`peal-contract/rate-card`,
+  `peal-contract/post-text`, `peal-contract/platform`). Apache-2.0.
+- `peal-server`: hosts every domain model on Effect Cluster: the Drizzle
+  stores and their migrations, the public API's handlers, the redirect, the
+  staff routes, MCP, a local entry and its deployment (`alchemy.run.ts`).
+- `peal-mcp`: the MCP tools over the domain models' Apis, with its own lists
+  of what an agent gets, which the server serves at `/mcp`.
 - `peal-emails`: the emails the server sends, with React Email: their words
   in both languages, their templates and their previews, shipped as sources.
 - `peal-ui`: the design system, shipped as sources that apps compile:
@@ -38,8 +56,8 @@ one per tool under `packages/peal-infra/`:
   Tailwind CSS v4 theme and the Geist fonts.
 - `peal-web`: the Next.js App Router app, with next-intl, `@effect/atom-react`,
   Better Auth's client and Tiptap.
-- `peal-cli`: the `peal` command line, `effect/cli` on Bun, a client of the API
-  that signs in with OAuth.
+- `peal-cli`: the `peal` command line over the domain models' Apis, one
+  subcommand per domain.
 - `peal-docker`: the development compose stack, the production images (the
   server's, with sharp's C++ runtime and a static ffprobe; the web app's;
   the site and docs on nginx; Postgres with pgBackRest), the production stack
@@ -64,11 +82,8 @@ one per tool under `packages/peal-infra/`:
   `pulumi` (`peal-infra-pulumi`) keeps what Peal has at Cloudflare as code,
   and `ansible` (`peal-infra-ansible`) configures Peal's servers, production
   and the sandbox, and releases to them. Python, managed with uv.
-- `peal-sdk`: the API's clients in eight languages (`node`, `python`, `go`,
-  `ruby`, `java`, `php`, `dotnet`, `rust`), generated from the contract by
-  Fern's open-source generators and committed. Each language's folder is an Nx project
-  (`peal-sdk-<language>`, tagged `sdk`). Apache-2.0, unlike the rest of the
-  repository (see [SDKs](packages/peal-sdk/AGENTS.md)).
+- The SDKs (`peal-sdk`) are gone from this branch until they are generated
+  again from the new contract; `main` keeps the former ones.
 
 Work from the repository root unless a command names another directory.
 
@@ -80,22 +95,17 @@ This file holds what applies everywhere. A package's own rules are in its
 changing its code, its tests included, and each one's when a change crosses
 several:
 
-- [`packages/peal-server/AGENTS.md`](packages/peal-server/AGENTS.md): the
-  server's architecture, the HTTP API and its middlewares, the cluster, the
-  database, and the list of the contexts' guides.
+- [`packages/peal-domain/README.md`](packages/peal-domain/README.md): the
+  domain models, and the contract, server, MCP server and command line over
+  them.
 - [`packages/peal-web/AGENTS.md`](packages/peal-web/AGENTS.md): the web front.
 - [`packages/peal-ui/AGENTS.md`](packages/peal-ui/AGENTS.md): the design
   system, and the consent notice and measurement the site, the docs and
   the blog share.
 - [`packages/peal-emails/AGENTS.md`](packages/peal-emails/AGENTS.md): the
   emails.
-- [`packages/peal-contract/AGENTS.md`](packages/peal-contract/AGENTS.md):
-  the API contract, and how it may change.
-- [`packages/peal-cli/AGENTS.md`](packages/peal-cli/AGENTS.md): the command
-  line.
 - [`packages/peal-skills/AGENTS.md`](packages/peal-skills/AGENTS.md): the
   agent skills.
-- [`packages/peal-sdk/AGENTS.md`](packages/peal-sdk/AGENTS.md): the SDKs.
 - [`packages/peal-e2e/AGENTS.md`](packages/peal-e2e/AGENTS.md): the end-to-end
   tests.
 - [`packages/peal-load/AGENTS.md`](packages/peal-load/AGENTS.md): the load
@@ -183,7 +193,7 @@ several:
   `packages/peal-cli/scripts/build.ts`.
 - Pin every dependency to the exact latest release, and commit `bun.lock` with
   dependency changes, `packages/peal-infra/ansible/uv.lock` with Python ones. The
-  SDKs' manifests are the exception (see [SDKs](packages/peal-sdk/AGENTS.md)).
+  SDKs' manifests are the exception (see `packages/peal-sdk/AGENTS.md` on `main`).
   Dependabot (`.github/dependabot.yml`) proposes the upgrades weekly, grouped;
   a new package joins its group there.
 - A change to the contract regenerates the SDKs in the same change:
@@ -290,7 +300,7 @@ self-hoster needs only Postgres and an S3-compatible store:
 - ads: off until `PEAL_ADS` is `read` or `spend`, with the operator's own
   Meta app holding the ads permissions, and Google Ads, read only, once
   `PEAL_ADS_NETWORKS` names `google` with its own OAuth client (see
-  [`src/ads/AGENTS.md`](packages/peal-server/src/ads/AGENTS.md));
+  `packages/peal-server/src/ads/AGENTS.md` on `main`);
 - captcha: Turnstile, off when no key is set;
 - support chat: Crisp, off until a website's id is set
   (`PEAL_CRISP_WEBSITE_ID` for the app, `SITE_`, `DOCS_` and
@@ -298,7 +308,7 @@ self-hoster needs only Postgres and an S3-compatible store:
   guide, "The support chat");
 - product analytics: PostHog, off until `PEAL_POSTHOG_KEY` is set, events
   from the server only, ids, enums and counts only (see
-  [`packages/peal-server/AGENTS.md`](packages/peal-server/AGENTS.md));
+  `packages/peal-server/AGENTS.md` on `main`);
 - sign-up: anyone, unless `PEAL_SIGN_UP=invitation` (an invitation's link
   with its address, and the first account only);
 - AI: an Anthropic key, or any OpenAI-compatible endpoint that serves
@@ -361,7 +371,7 @@ self-hoster needs only Postgres and an S3-compatible store:
   a new platform needs its entry there and its page in `platforms/`.
 - `theme.css` maps Blume's tokens onto peal-ui's `tokens.css`: give the docs
   no colour of their own.
-- Every docs target depends on `peal-contract:openapi`, so the reference
+- Every docs target depends on `peal-contract:generate`, so the reference
   matches the contract. `nx run peal-docs:test` runs `blume validate --strict`.
 - Do not run `blume build` or `blume check` while `blume dev` runs in the same
   package: they share the generated runtime in `.blume/` (typecheck uses

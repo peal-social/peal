@@ -8,9 +8,13 @@ import { existsSync } from "node:fs";
 import { readdir } from "node:fs/promises";
 import path from "node:path";
 
-import { openApiDocument } from "peal-contract/openapi-document";
+import { OpenApi } from "effect/http-api";
+import { PublicApi } from "peal-contract/PublicApi";
 
 import { redirects } from "../redirects.ts";
+
+// The public API's OpenAPI document, which the reference renders.
+const openApiDocument = (): OpenApi.OpenAPISpec => OpenApi.fromApi(PublicApi);
 
 const root = path.join(import.meta.dirname, "..");
 
