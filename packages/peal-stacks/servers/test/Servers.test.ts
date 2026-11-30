@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { assert, describe, it } from "@effect/vitest";
 import * as ConfigProvider from "effect/ConfigProvider";
 import * as Effect from "effect/Effect";
@@ -71,6 +73,43 @@ describe("the sandbox's Hetzner server", () => {
       assert.isTrue(Redacted.isRedacted(output.address));
       assert.strictEqual(Redacted.value(output.address), "192.0.2.20");
       assert.strictEqual(output.architecture, "amd64");
+    }),
+  );
+});
+
+describe("the sandbox's first boot, once the server runs", () => {
+  // Alchemy's Hetzner provider replaces a server whose `userData` differs
+  // from its state's (`Server.ts`'s diff), and has no way to leave it out.
+  // The sandbox was rebuilt and adopted with the script of 2026-11-30: it
+  // must keep sending exactly that, whatever `first-boot.yaml` becomes.
+
+  it("is pinned to the revision it was built with, byte for byte", () => {
+    assert.strictEqual(serverSettings.sandbox.hosting === "hetzner" && serverSettings.sandbox.firstBoot, "2026-11-30");
+    const built = readFileSync(new URL("../src/Hetzner/first-boot.2026-11-30.yaml", import.meta.url));
+    // Its bytes are what the state compares: editing it replaces the server.
+    assert.strictEqual(
+      createHash("sha256").update(built).digest("hex"),
+      "1a8a816c823066e709b01a7d6bbb209022fbb5e9e1fbdaeb07755d89f7772915",
+    );
+  });
+
+  it.effect("sends the script it was built with, not the next one, so a change to the next plans no replacement", () =>
+    Effect.gen(function* () {
+      const { recorded } = yield* record(serverSettings.sandbox, "sandbox");
+      const server = recorded.find((resource) => resource.type === "Hetzner.Server")?.props as Record<string, unknown>;
+      assert.strictEqual(server["userData"], firstBoot([syntheticKey], "2026-11-30"));
+      assert.notStrictEqual(server["userData"], firstBoot([syntheticKey], "next"));
+      // The sshd limits came after the build; they reached the server by hand.
+      assert.notInclude(String(server["userData"]), "MaxSessions");
+    }),
+  );
+
+  it.effect("is built from the next script once its settings name it: what a rebuild takes", () =>
+    Effect.gen(function* () {
+      const rebuild = { ...serverSettings.sandbox, firstBoot: "next" } as ServerSettings;
+      const { recorded } = yield* record(rebuild, "sandbox");
+      const server = recorded.find((resource) => resource.type === "Hetzner.Server")?.props as Record<string, unknown>;
+      assert.strictEqual(server["userData"], firstBoot([syntheticKey], "next"));
     }),
   );
 });

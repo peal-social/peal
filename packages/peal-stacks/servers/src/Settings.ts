@@ -1,3 +1,5 @@
+import type { FirstBootRevision } from "./Hetzner/FirstBoot.ts";
+
 /** The two servers, each a stage of the Servers stack. */
 export const serverStages = ["sandbox", "production"] as const;
 export type ServerStage = (typeof serverStages)[number];
@@ -52,6 +54,12 @@ export interface HetznerSettings {
   readonly inbound: ReadonlyArray<InboundPort>;
   /** The labels this stack puts on the server. */
   readonly labels: Readonly<Record<string, string>>;
+  /**
+   * The first-boot script the running server was built with
+   * (`src/Hetzner/FirstBoot.ts`): it keeps sending that one, so a change
+   * to `first-boot.yaml` plans no replacement. `next` builds it again.
+   */
+  readonly firstBoot: FirstBootRevision;
 }
 
 export type ServerSettings = DediboxSettings | HetznerSettings;
@@ -73,6 +81,8 @@ export const serverSettings: Readonly<Record<ServerStage, ServerSettings>> = {
       { protocol: "tcp", port: "443", description: "HTTPS: the status page and the heartbeats" },
     ],
     labels: { peal: "sandbox" },
+    // Rebuilt and adopted with this script on 2026-11-30.
+    firstBoot: "2026-11-30",
   },
   production: {
     hosting: "dedibox",

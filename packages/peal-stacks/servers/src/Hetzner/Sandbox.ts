@@ -54,7 +54,9 @@ export const hetznerServer = (settings: HetznerSettings) =>
       location: settings.location,
       sshKeys: [sshKey],
       firewalls: [firewall],
-      userData: firstBoot(keys),
+      // The script it was built with (`settings.firstBoot`): cloud-init runs
+      // once, and a changed script replaces the server.
+      userData: firstBoot(keys, settings.firstBoot),
       bootstrap: false,
       // A replacement deletes the server, its addresses and its backups:
       // refused until a person lifts this (AGENTS.md, "Rebuilding").

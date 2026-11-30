@@ -25,7 +25,7 @@ architecture it was taken on. Both stages answer the same outputs.
   server, and a port Docker publishes cannot pass it;
 - `Server` (`peal-sandbox`): `cx23`, `ubuntu-24.04`, `nbg1`, with
   `deleteProtection` on, Alchemy's own bootstrap off (no Node, no deploy key
-  of Alchemy's), and the first boot `src/Hetzner/first-boot.yaml`.
+  of Alchemy's), and the first boot it was built with (below).
 
 The server was not made by this stack: it existed in the project, and was
 wiped on 2026-11-30 by Hetzner's in-place rebuild (same id, same two
@@ -60,25 +60,44 @@ off (the provider has no such prop; it stays as the console set it).
 cloud-init runs once. A new administrator's key, a removed one, a changed
 package policy, a Docker bump, an sshd change: none reaches a running
 server by deploying this stack. The answer is to rebuild the server from
-the script, not to change the server by hand:
+the script, not to change the server by hand.
 
-1. change `first-boot.yaml` or `PEAL_ADMIN_SSH_PUBLIC_KEYS`;
-2. `alchemy plan --stage sandbox` shows `Server` replaced: Alchemy's
-   Hetzner provider replaces a server whose first boot changed (delete,
-   then create under the same name);
+Alchemy's Hetzner provider replaces a server whose `userData` differs from
+the one its state holds, and has no way to keep a property out of its
+diff. So a running server keeps sending, byte for byte, the script it was
+built with: `first-boot.yaml` is the next build's script, a dated
+`first-boot.<date>.yaml` is the one a running server was built or adopted
+with, and the server's settings name its revision (`firstBoot`, the
+revisions in `src/Hetzner/FirstBoot.ts`). The sandbox's is `2026-11-30`. A
+change to `first-boot.yaml` plans no change to a running server; a dated
+file is never edited (its hash is pinned in the tests).
+
+A rebuild:
+
+1. change `first-boot.yaml` or `PEAL_ADMIN_SSH_PUBLIC_KEYS` (a changed
+   key also changes the built script: that is a rebuild too), and set the
+   stage's `firstBoot` to `next`;
+2. `alchemy plan --stage sandbox` shows `Server` replaced (delete, then
+   create under the same name);
 3. a replacement deletes the server's disk, its backups and its two
    addresses, and gives it new ones: the uptime names' records
    (`PEAL_UPTIME_IPV4`, `PEAL_UPTIME_IPV6`, the Account stack) must follow,
    and the App and Uptime stacks be deployed again. `deleteProtection`
-   refuses it until a person sets it to `false` and deploys.
+   refuses it until a person sets it to `false` and deploys;
+4. once built, copy `first-boot.yaml` to `first-boot.<date>.yaml`, add
+   that revision, point the stage at it, and delete the revision no stage
+   names any more.
 
-One exception was made on 2026-11-30: sshd's `MaxSessions 100` and
-`MaxStartups 100:30:200`, which a deploy's burst of SSH sessions needs,
-were added to the script and copied by hand onto the running server
+sshd's `MaxSessions 100` and `MaxStartups 100:30:200`, which a deploy's
+burst of SSH sessions needs, came after the sandbox's build: they are in
+`first-boot.yaml`, and were copied by hand onto the running server
 (`/etc/ssh/sshd_config.d/000-peal.conf`, checked with `sshd -t`, then a
-reload). The running server matches the script, but the stack's state
-holds the script it adopted, so `plan --stage sandbox` shows `Server`
-replaced until the next rebuild: do not deploy that plan.
+reload) on 2026-11-30. The next rebuild takes them from the script.
+`first-boot.2026-11-30.yaml` is `first-boot.yaml` without them, which is
+what the adopted state should hold: if `plan --stage sandbox` still shows
+`Server` replaced, the state holds other bytes (read them with
+`alchemy state read`, put them in the dated file, and fix its hash in the
+test); never deploy that plan.
 
 Hetzner's own rebuild (`POST /servers/{id}/actions/rebuild` with
 `user_data`) keeps the id, the addresses and the backups; it is what wiped

@@ -38,6 +38,18 @@ publishes the Api on a port of its own (20000 to 29999, from the stage's
 name), and Grafana and the development services on ports Docker picks;
 the deploy prints them.
 
+A developer's stage turns the test routes and the fakes on (the fake
+platform, the fake ads network, the made-up webhook receiver), so
+`peal-server/scripts/drive.ts` and `flow.ts` run against it. The Api and
+the runners are separate processes: the fake platform's and the
+receivers' state is one row each in the index database
+(`peal_test.fakes`), which the Api's test routes read while the runners
+call them. The fake inbox and the fake site still keep theirs in each
+process's memory, so the flow's two checks on them fail on a stage. The
+web app is not part of a developer's stage (no edge reaches it there): run
+it on its own against the stage's Api. The base image installs sharp's
+binary for the engine's architecture, arm64 on an Apple machine.
+
 A server's stage adds, each where its settings want it: the tunnel's
 connector (`src/Tunnel.ts`), the mail catcher (Mailpit, `MailCatcher` in
 `src/DevServices.ts`, while the stage has no `RESEND_API_KEY`), the operators'
