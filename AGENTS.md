@@ -36,7 +36,7 @@ one per stack or tool under `packages/peal-stacks/`:
   `billing`, `accounts`, `media` and `publishing` (which also holds the
   text rules clients count with, `peal-domain-publishing/Rules/PostText`).
   Nine are written with their stories and not hosted yet: `inbox`,
-  `analytics`, `ads`, `articles`, `webhooks`, `notifications`, `legal`,
+  `analytics`, `ads`, `blogs`, `webhooks`, `notifications`, `legal`,
   `assistant` and `agent`. What more than one of them names is
   `peal-domain-shared`. Its [README](packages/peal-domain/README.md)
   gives the layout and the dependency rule of every package built on them.

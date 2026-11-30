@@ -34,6 +34,11 @@
         // each module the code uses, by name, so one it starts to use warns
         // until it is added here.
         "allowedUnstableApis": [
+          "@effect/ai-anthropic/AnthropicClient",
+          "@effect/ai-anthropic/AnthropicLanguageModel",
+          "@effect/ai-openai-compat/OpenAiClient",
+          "@effect/ai-openai-compat/OpenAiLanguageModel",
+          "@effect/ai-openai/Generated",
           "@effect/atom-react/Hooks",
           "@effect/atom-react/ReactHydration",
           "@effect/atom-react/RegistryContext",
@@ -88,6 +93,7 @@
           "effect/cluster/Snowflake",
           "effect/cluster/SqlMessageStorage",
           "effect/cluster/SqlRunnerStorage",
+          "effect/cluster/TestRunner",
           "effect/crypto/Aead",
           "effect/crypto/Cipher",
           "effect/crypto/Digest",
@@ -138,6 +144,7 @@
           "effect/reactivity/Reactivity",
           "effect/rpc/Rpc",
           "effect/rpc/RpcMiddleware",
+          "effect/socket/Socket",
           "effect/sql/SqlClient",
           "effect/sql/SqlError",
           "effect/sql/Statement",
