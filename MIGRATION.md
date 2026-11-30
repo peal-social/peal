@@ -38,7 +38,10 @@ resources but its options were not read against Peal's need.
 | 2026-11-30 | The proposals of this map are accepted as the starting point, to refine as the work shows: the models of the table below, and the proposals marked in "Starting points".                                                                                                                                                  |
 | 2026-11-30 | Names come from the field: before a model's concepts are named, the public APIs of the established products are compared and the most common word is taken. No product's name is written in the repository.                                                                                                               |
 | 2026-11-30 | Later: SDKs of Peal's own for the social platforms, generated from each platform's API description the way the `@distilled.cloud` SDKs are, to replace the hand-written platform clients.                                                                                                                                 |
-| 2026-12-01 | Alchemy and distilled follow the newest build of their `main`, pinned by commit and moved by a daily workflow (`scripts/upstream-builds.ts`). `@alchemy.run/ai` and `@alchemy.run/pi` are built from Alchemy's sources at that commit (`vendor/alchemy-ai/`) until its registry serves them.                              |
+| 2026-11-30 | Alchemy and distilled follow the newest build of their `main`, pinned by commit and moved by a daily workflow (`scripts/upstream-builds.ts`). `@alchemy.run/ai` and `@alchemy.run/pi` are built from Alchemy's sources at that commit (`vendor/alchemy-ai/`) until its registry serves them.                              |
+| 2026-11-30 | The connected account is a `SocialAccount` everywhere (model `SocialAccounts`, `SocialAccountId`, `peal social-accounts`). The container stays `Workspace`; `Customer` is billing's word alone. The model of articles is `Blogs`; `Assistant` and `Agent` keep their names.                                               |
+| 2026-11-30 | The sandbox runs on a server of its own at the second hosting company, wiped for it, which also hosts the uptime monitor for production. Production stays on the dedicated server. The former sandbox host is left.                                                                                                       |
+| 2026-11-30 | Analytics keeps no deadline per tracked post: a post's aggregate is dropped once it settles and its metrics live in a store that purges itself, for the periods the data-processing registry publishes.                                                                                                                   |
 
 ## The target
 
@@ -372,44 +375,78 @@ Accepted on 2026-11-30 as where the work starts, to refine as it shows.
 
 ## State of the branch
 
+As of 2026-11-30, after the third wave.
+
 ### Cloudflare
 
 Applied on 2026-11-30. The `Account` stack and both stages of the
 `Environment` stack (`sandbox`, `production`) adopted every resource the
 Pulumi project made: Alchemy's state, in Cloudflare's state store, now owns
-them, and each stage plans "no changes". DNS and HTTPS answers were the same
-before and after each deploy.
+them. DNS and HTTPS answers were the same before and after each deploy.
 
 - Pulumi's stacks still exist and must never be applied again. Removing them
   (`stack rm --force`, which deletes nothing at Cloudflare) is the last step.
 - Each bucket has a new key, made at adoption and held only in Alchemy's
-  state. The servers still use the old keys.
-- `drift` reports the tunnel on both stages: the code declares its
-  configuration as held at Cloudflare, and the tunnels are still configured
-  on the servers. It stays until the ingress moves to `Tunnel.Configuration`.
+  state. The sandbox stage uses its own; production's server still uses the
+  old one.
+- The sandbox's tunnel is configured in code (`Tunnel.Configuration`) and
+  its `drift` is clean. Production's tunnel is still configured on its
+  server, which `drift` reports until it moves too.
 - The deploy credential is an OAuth grant in the Alchemy profile `peal`. The
   three secret settings of the account stack are still read from Pulumi's
   encrypted configuration and need a home of their own.
 
+### Servers
+
+- **Sandbox:** a server of its own at the second hosting company, wiped by
+  an in-place rebuild and adopted by the `Servers` stack with its SSH key
+  and firewall. The `App` stack's `sandbox` stage runs there (the Api, the
+  runners, Postgres, telemetry, a mail catcher), deployed before the third
+  wave was wired: its database must be recreated for the one migration the
+  branch now has, and the tunnel's connector is not started yet, so the
+  sandbox's host names answer nothing until the next deploy. The web app,
+  the site, the docs and the blog are off there: their images are not
+  built from this branch yet.
+- **Uptime:** a new `Uptime` stack (the monitor, the status page, Caddy) on
+  the same server, apart from production. Alerting is off until it is
+  given its credentials.
+- **Production:** untouched. It still runs the former server through
+  Ansible and compose.
+
 ### The server
 
-`peal-server` hosts seven models, each wired to the others through ports,
-with sign-in on Better Auth. One flow is proven in memory, on Postgres and
-against the local server: a person signs up, creates a workspace and issues
-a key, connects an account on a fake platform, uploads an image, schedules a
-post with it, the post is published once, the month's usage shows it and
-the audit log shows each command; and with the platform's answer lost, the
-target ends unconfirmed and nothing is sent twice.
+`peal-server` hosts all sixteen models, each wired to the others through
+ports, with sign-in on Better Auth. One flow is proven in memory, on
+Postgres and against the local server: a person signs up, creates a
+workspace and issues a key, connects an account on a fake platform, uploads
+an image, schedules a post with it, the post is published once, the month's
+usage shows it and the audit log shows each command; with the platform's
+answer lost, the target ends unconfirmed and nothing is sent twice; a
+webhook endpoint receives `post.published` once, signed; the inbox follows
+the post and a comment is answered once; analytics tracks it; an article
+goes out once to a fake site; a boost over its ceiling is refused.
 
-| Model            | Package                       | What it covers                                                                                                                                                                                                     | Stories |
-| ---------------- | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------- |
-| `ShortLinks`     | `peal-domain/short-links`     | Links, clicks by day, each workspace's default                                                                                                                                                                     | 13      |
-| `AuditLogs`      | `peal-domain/audit-logs`      | Each member command, kept 90 days                                                                                                                                                                                  | 9       |
-| `Access`         | `peal-domain/access`          | Workspaces with a unique slug, members, roles, invitations, the two-step policy, API keys                                                                                                                          | 39      |
-| `Billing`        | `peal-domain/billing`         | The customer and its standing, the month's book, claims of usage, places for connected accounts, limits                                                                                                            | 46      |
-| `SocialAccounts` | `peal-domain/social-accounts` | The connected account and its token outcomes, sign-ins and choices, connect links, moves                                                                                                                           | 50      |
-| `Media`          | `peal-domain/media`           | The upload lifecycle, storage room, holds, deletion                                                                                                                                                                | 40      |
-| `Publishing`     | `peal-domain/publishing`      | Posts and targets, scheduling as one decision, sending once, approvals, per-platform rules, queues, tags, signatures and account sets, changes to a live post, feeds, recycling, follow-ups, review links, imports | 312     |
+| Model            | Package                       | What it covers                                                                                                                                            | Tests |
+| ---------------- | ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | ----- |
+| `ShortLinks`     | `peal-domain/short-links`     | Links, clicks by day, each workspace's default                                                                                                            | 13    |
+| `AuditLogs`      | `peal-domain/audit-logs`      | Each member command, kept 90 days                                                                                                                         | 10    |
+| `Access`         | `peal-domain/access`          | Workspaces with a unique slug, members, roles, invitations, the two-step policy, API keys, a person's workspaces                                          | 51    |
+| `Billing`        | `peal-domain/billing`         | The customer and its standing, the month's book, claims of usage, places for connected accounts, limits, allowance and spend-cap thresholds, account-days | 74    |
+| `SocialAccounts` | `peal-domain/social-accounts` | The connected account and its token outcomes, sign-ins and choices, connect links, moves                                                                  | 50    |
+| `Media`          | `peal-domain/media`           | The upload lifecycle, storage room, holds, deletion                                                                                                       | 40    |
+| `Publishing`     | `peal-domain/publishing`      | Posts and targets, scheduling as one decision, sending once, approvals, per-platform rules, queues, feeds, recycling, follow-ups, review links, imports   | 320   |
+| `Inbox`          | `peal-domain/inbox`           | Comments, replies sent once, automations, reviews, direct messages with their 30-day retention, private replies                                           | 163   |
+| `Analytics`      | `peal-domain/analytics`       | Tracked posts and accounts, refreshes, comparison with the range before, best times, exports                                                              | 65    |
+| `Ads`            | `peal-domain/ads`             | The ceiling and the boost decided together, placement with every crash point, connections, what is read from the networks                                 | 93    |
+| `Blogs`          | `peal-domain/blogs`           | The article and its call journal, sending once to a site, update and unpublish                                                                            | 87    |
+| `Webhooks`       | `peal-domain/webhooks`        | Endpoints, events, deliveries with retries, resends, retention, what staff may see                                                                        | 94    |
+| `Notifications`  | `peal-domain/notifications`   | Notices told once and kept 180 days, preferences, email delivery in batches, the weekly digest, the welcome                                               | 65    |
+| `Legal`          | `peal-domain/legal`           | Holds kept after an account closes, the connection journal, requests from authorities                                                                     | 23    |
+| `Assistant`      | `peal-domain/assistant`       | Requests to a model with their three quota regimes, providers, video and slideshow generations                                                            | 33    |
+| `Agent`          | `peal-domain/agent`           | Conversations, approvals a session asks of a person, skills                                                                                               | 26    |
+
+The server's own suite has 511 tests, on memory and on Postgres. Its
+schema is one migration: 14 Postgres schemas, 62 tables.
 
 Sign-in: `@alchemy.run/better-auth` on its Drizzle layer, in the Postgres
 schema `auth`; the password with email confirmation and reset, Google, one
@@ -417,103 +454,156 @@ OpenID Connect provider, sign-up by invitation, the captcha, two-step
 verification; OAuth with the device grant, which `peal login` uses, and
 registration of MCP clients. Partner keys are not built.
 
-What is real behind each port and what is not: the token store (encrypted
-table), pricing (the rate card), places, allowances and holds are real; the
-bucket is S3's API through the `@distilled.cloud` SDK, or memory; the gate
-runs in one process; the payment provider, the file probe and every
-platform are stand-ins.
+What is real behind each port:
 
-### Models written, not hosted
+- **Storage:** S3's API through the `@distilled.cloud` SDK, proven on the
+  sandbox's bucket (single and multipart uploads, a conditional write, the
+  browser's CORS rule). A marker in the bucket names the one database that
+  may delete from a folder.
+- **The file probe:** sharp, Peal's own PDF reader and ffprobe.
+- **Platforms:** an adapter contract, the gate as a cluster entity with
+  token renewal inside a turn, the connect flow and hosted connect links,
+  and two real platforms, Bluesky (by app password) and Mastodon. The
+  thirteen others, the four blog sites, the inbox's and the metrics'
+  readers and the ad networks answer through fakes only.
+- **Payments:** the provider's SDK for meter events, checkout and the
+  portal; its events verified on a route of the server and turned into the
+  model's commands. Tried against the provider's mock only.
+- **Outbound HTTP:** one guarded client for webhooks, feeds and platforms,
+  which connects to the address it checked.
+- **Mail:** Resend's SDK or SMTP behind one port; notices and the welcome
+  render with `peal-emails`.
+- **Jobs:** nine scheduled jobs (`src/Jobs.ts`), as cluster crons on the
+  stack and as fibers in the local entry.
 
-Pure domain packages covered by stories in memory, with no store, no
-adapter and no surface yet.
+Reactions between models that exist: a settled post tells the webhooks, a
+failed one notifies its author, a published one is followed by the inbox
+and tracked by analytics. The rest is not written: removals,
+disconnections, ads' and billing's notices, `PlaceHold`, and the erasure of
+an account or a workspace across every model.
 
-| Model           | Package                     | What its slice covers                                                                                                     | Stories |
-| --------------- | --------------------------- | ------------------------------------------------------------------------------------------------------------------------- | ------- |
-| `Inbox`         | `peal-domain/inbox`         | Comments under published posts, replies sent once, automations, replies to reviews. Not direct messages                   | 96      |
-| `Analytics`     | `peal-domain/analytics`     | Tracked posts and accounts, refreshes by deadline, reconnection within a week, metered reads, three report queries        | 52      |
-| `Ads`           | `peal-domain/ads`           | The ceiling and the boost decided together, placement with every crash point, connections, what is read from the networks | 82      |
-| `Blogs`         | `peal-domain/blogs`         | The article and its call journal, sending once to a site, update and unpublish                                            | 82      |
-| `Webhooks`      | `peal-domain/webhooks`      | Endpoints, events, deliveries with retries, resends, retention                                                            | 89      |
-| `Notifications` | `peal-domain/notifications` | Notices told once, preferences, email delivery in batches, the weekly digest, the welcome                                 | 60      |
-| `Legal`         | `peal-domain/legal`         | Holds kept after an account closes, the connection journal, requests from authorities                                     | 23      |
-| `Assistant`     | `peal-domain/assistant`     | Requests to a model with their three quota regimes, providers, video and slideshow generations                            | 33      |
-| `Agent`         | `peal-domain/agent`         | Conversations, approvals a session asks of a person, skills                                                               | 26      |
+### The surfaces
 
-Three of them publish the one command every other model sends them, each
-with an id derived from the event that caused it: `PublishEvent` (webhooks,
-with the public catalogue of 38 event types and the event each comes from),
-`IssueNotice` (notifications, with its 32 kinds) and `PlaceHold` (legal).
-None of the policies that send them is written yet.
+- **Public API:** 13 groups and 60 operations under `/api/v1`, each handler
+  calling the models' Apis in process as the caller, with the
+  `Idempotency-Key` as the command's id. Not ported: the rate limit, media
+  import from an address, bulk, search and attempts.
+- **SDK:** `peal-sdk`, TypeScript, generated from the OpenAPI document with
+  hey api (on TypeScript 6, which its generator needs); a test fails when
+  the document changed and the SDK did not.
+- **Command line and MCP:** a group per model; 185 help pages and 77 tools.
+  Spending, secrets, deletions and the agent stay out of MCP.
+- **Web app:** unparked. It calls the models' Apis through their typed
+  clients (live reads over a WebSocket, commands with one id). Ported:
+  sign-up, sign-in and its second step, confirmation, password reset,
+  invitations, the device and OAuth pages, workspaces, settings (members,
+  invitations, API keys, the two-step policy), the audit log and short
+  links. The other 18 areas are listed in `packages/peal-web/MIGRATION.md`
+  and answer "Not available yet".
+- **AI:** `packages/peal-ai` on `@alchemy.run/ai`, built from Alchemy's
+  sources into `vendor/alchemy-ai/` because the preview registry does not
+  serve it: the agent's process (eight tools, approvals in person) and five
+  writing processes. Sessions live in the server's process, since no
+  harness stores them on the cluster yet.
 
 ### Stacks and outside services
 
-- `peal-stacks/app` declares every container production runs (the tunnel's
-  connector, the site and the docs, the docs server, the blog, the telemetry
-  stack) and development's services (mail, the S3 store, the payment mock),
-  with one typed record of settings per kind of stage. Its base image
-  carries what media probing needs. Its runners now export their spans
-  under the request's trace. Deployed on a developer's Docker engine with
-  all seven models: the drive script passes, a sign-up's confirmation mail
-  reaches the mail catcher, an object written to the S3 store reads back,
-  a trace has one root and no orphan span, a second deploy changes
-  nothing, and a destroy leaves nothing. The end-to-end flow passes 15 of
-  its 21 checks there: the fake platform and the stand-in file probe keep
-  their state in one process, and the stack runs three. Not deployed to a
-  server.
-- `peal-stacks/servers` looks the existing dedicated servers up through the
-  hosting company's SDK and gives the App stack their address. It creates
-  and reinstalls nothing. Not run against the real account.
+- `peal-stacks/app` declares every container a stage runs, with one typed
+  record of settings per kind of stage. Proven on a developer's Docker
+  engine with seven models and deployed to the sandbox's server with seven;
+  not proven yet with sixteen, nor its crons and the gate on real runners.
+- `peal-stacks/servers` adopts the sandbox's server; production's dedicated
+  server is looked up, never created or reinstalled.
+- `peal-stacks/uptime` is the monitor and the status page.
+- `peal-stacks/environment` also declares the payment provider's catalogue
+  (products, prices, meters) from the contract's rate card. Not applied.
 - `peal-stacks/providers` holds Peal's own providers over the
-  `@distilled.cloud` SDKs: a Grafana data source (proven against a real
-  Grafana), PostHog's project settings and Resend's domain and key (tested
-  against local fakes, not the real accounts). The server sends mail through
-  Resend's SDK or SMTP behind one port, and product events through PostHog's.
+  `@distilled.cloud` SDKs: a Grafana data source, PostHog's project
+  settings and Resend's domain and key.
+- Alchemy's and distilled's packages follow the newest build of each one's
+  `main`, moved every day by `scripts/upstream-builds.ts`.
 
-### What the wave showed
+### What is proved
 
-- **`@alchemy.run/ai` cannot be installed** at the pinned commit: its
-  packages are not served by the preview registry. The agent and the
-  writing assistant's processes are designed, not built.
-- **The prover does not finish on Peal's decisions.** On the post and on the
-  ads ceiling it ran ten to fifteen minutes without an answer, or could not
-  read the code. The rules "a call that started is never started again" and
-  "a ceiling is never passed" rest on stories and one property test.
-- **Deadlines scale by what is pending.** One expiry deadline per tracked
-  post would leave about 18 million pending at 10,000 workspaces: analytics'
-  retention must become a book per month before it is hosted.
+The prover answers, for every state and input the schemas allow with lists
+of up to two items: nothing is added past an ads ceiling, commitments only
+go down, one commitment per boost; a publishing call starts once, a started
+call stays, an unconfirmed target stays quiet; billing's counts never go
+below zero. Each runs in under two minutes in its package's tests, one
+behind `PEAL_PROVE_SLOW`.
+
+Not proved: the booking decision read whole (paths multiply past ten
+minutes), a boost's own rules (a nullable time compared with null is not
+modelled), "a claim never passes its bound" (no answer in five minutes),
+and "a claim under the same id counts once", which is the runtime's
+command-id rule and outside what the prover reads. The ads and billing
+proofs were not replayed on the real code, because the prover cannot build
+ids that carry a pattern.
+
+### What the waves showed
+
+- **Analytics' retention was redesigned.** One expiry deadline per tracked
+  post would have left about 19 million pending at 10,000 workspaces. A
+  post's aggregate is now dropped a day after it stops being refreshed, its
+  metrics stay in a plain store that purges itself daily: about 0.82
+  million pending deadlines, and 0.57 billion snapshot rows where there
+  were 1.4 billion.
+- **Types at the top of the server.** A generic `hostPeal` cost 48
+  CPU-minutes of type checking; with concrete types it takes seconds.
+- **A Layer value is built once per build, sub-layers included.** A test
+  that hosts its own copy of a model beside the server's shares its
+  pieces; such tests build the server apart.
+- **Alchemy's event consumer for the payment provider** needs a host only
+  Cloudflare Workers provide at this commit, so the server verifies the
+  provider's signature itself.
+- **A deploy opens dozens of SSH sessions at once:** a server's sshd needs
+  its session limits raised for it.
+- **Missing in `@alchemy.run/ai`:** storage for sessions on the cluster,
+  deleting a session or its transcript, queries in a process's prose, a
+  hook per model round, an image model kind.
+- **Three prover defects** are written up with repros, to send upstream.
 - **SDK gaps.** The Grafana SDK cannot write dashboards, folders or alert
   rules, so those stay provisioning files; the PostHog SDK has no capture
   call, modelled in Peal's code for now.
 - **Stories.** After a compaction or a rewrite in the same step, a story
   does not see the stream's next event; a view's authorization is not run by
   a story, so it needs tests at the Api.
-- **`peal-contract` carries fewer borrowed files:** the post text rules moved
-  into the publishing model. The rate card, the platform list and the
-  data-processing registry remain.
 
 ### To confirm
 
 Choices made while building that are the owner's to confirm. Each is
 recorded with its reasons in the reports kept beside the inventories.
 
-- **Three words.** A wider comparison (34 scheduling APIs, 17 platforms, 15
-  developer platforms) found no word used by two thirds of the field. The
-  connected account: "account" 53% (bare 35%, "social account" 18%),
-  "profile" 24%, "channel" 9%; the research recommends `SocialAccount`.
-  The container: "workspace" leads at the level that owns accounts and
-  posts; keep it. Who pays: no public word; keep `Customer` inside billing.
-- **Names chosen in the models:** `Access`, `Inbox` with `Thread` and
-  `Automation`, `Notice` inside `Notifications`, `Customer`, "spend cap" for
-  billing's limit and "ceiling" for the ads', `Asset`, track and refresh in
-  analytics.
+- **Names.** `SocialAccount` for the connected account and `Blogs` for the
+  model of articles are decided. A piece inside a blog is still an
+  `Article`, where the field mostly says "post". Chosen in the models:
+  `Access`, `Inbox` with `Thread` and `Automation`, `Notice` inside
+  `Notifications`, `Customer`, "spend cap" for billing's limit and
+  "ceiling" for the ads', `Asset` (the public API says `mediaId`),
+  `Outbox`, and the permissions `messages:read`, `messages:send` and
+  `messages:manage`.
 - **What became asynchronous:** connecting an account, completing an upload,
   a reply refused by billing, an article's update, telling webhooks and
   notifications.
 - **Differences from the old behaviour:** a scheduled post or article is
   unscheduled before it is edited; several accounts picked together are
   admitted one by one; a returned claim lowers the month it was counted on;
-  one ads ceiling per account at its network, held by one workspace.
+  one ads ceiling per account at its network, held by one workspace; a
+  workspace that is not the caller's answers 404; a conversation missing
+  from two whole listings is deleted even while a message to it is on its
+  way; the messages sweep runs every minute; every member of a workspace
+  reads the others' names and addresses; a live read is judged again every
+  minute.
+- **Retention:** notices 180 days then a tombstone; metrics as the
+  data-processing registry says, with two entries to check against the
+  platforms' terms (how long Pinterest's organic metrics and LinkedIn's
+  per-post statistics may be kept).
+- **Settings a deploy must give:** `PEAL_LEGAL_ROOT_KEY` (the legal
+  model's own key store), `PEAL_MEDIA_SWEEPS=on` in production, the
+  payment provider's webhook secrets and lookup prefix.
+- **The sandbox's rules:** SSH and 443 open at the hosting company's
+  firewall instead of the tunnel as the one entry; the uptime monitor on
+  the sandbox's machine; mail kept in a catcher.
 - **Better Auth** keeps a small connection pool of its own to the same
   database; confirmation links are posted by the web app, never acted on by
   a GET.
@@ -524,18 +614,19 @@ recorded with its reasons in the reports kept beside the inventories.
 A parked check is switched off in one named place and comes back when the
 thing it needs exists again.
 
-| What                                                                                                | Where it is parked                                                                                                                                                           | Why                                                         | What brings it back                                                                           |
-| --------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
-| `peal-web`, `peal-e2e`, `peal-load`: typegen, typecheck, test, build                                | The Nx tag `parked` in each `project.json`; the root scripts and CI's test job pass `--exclude=tag:parked`                                                                   | They call the old server and the old contract               | Porting each, then removing its tag                                                           |
-| Lint and format of those three                                                                      | `parked` in `oxfmt.config.ts` for the format, and `"**"` in each package's own `oxlint.config.ts` for the lint, since a nested lint config does not inherit the root's paths | Same                                                        | Same                                                                                          |
-| CI's end-to-end job                                                                                 | `parked` in `scripts/ci-plan.ts`                                                                                                                                             | Needs the web app and a server that serves it               | `peal-web` and `peal-e2e` ported                                                              |
-| `peal-docker`: the test that `server.Dockerfile` ships every package the server depends on          | `parked` in `packages/peal-docker/vitest.config.ts`                                                                                                                          | The Dockerfile builds the old server                        | The `App` stack replacing the Dockerfile                                                      |
-| Ansible: the test that the sandbox lets through every address the platforms call                    | `--deselect` in `packages/peal-stacks/ansible/pyproject.toml`                                                                                                                | It runs a script of the old server                          | The platforms' callbacks ported                                                               |
-| Ansible: the test that the tunnel takes the codes the server issues                                 | Same file                                                                                                                                                                    | It reads the old server's short-code file                   | Pointing it at `peal-domain/short-links/src/Link/Link.id.ts`, or the release moved to Alchemy |
-| Ansible: the two tests that the release migrates the server's database                              | Same file                                                                                                                                                                    | They apply the old server's migrations                      | The release moved to Alchemy                                                                  |
-| `peal-ui`: two tests of the properties the site sends                                               | `parked` in `packages/peal-ui/vitest.config.ts`                                                                                                                              | They read the old server's list of product events           | Product events ported                                                                         |
-| `peal-site`: `test/snippets.test.ts`                                                                | `parked` in `packages/peal-site/vitest.config.ts`                                                                                                                            | It reads the SDKs' folders                                  | The SDK generated from the new contract                                                       |
-| `peal-docs`: two tests of the reference's redirects and links, and 258 redirects to reference pages | `packages/peal-docs/scripts/parked.ts`, applied by `scripts/validate.ts` and `scripts/test.ts`                                                                               | The docs describe the old API; the new one has 5 operations | The docs rewritten as contexts are ported, then the wrappers removed                          |
+| What                                                                                                  | Where it is parked                                                                                                                                                           | Why                                               | What brings it back                                                                           |
+| ----------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| `peal-e2e`, `peal-load`: typegen, typecheck, test, build                                              | The Nx tag `parked` in each `project.json`; the root scripts and CI's test job pass `--exclude=tag:parked`                                                                   | They call the old server and the old contract     | Porting each, then removing its tag                                                           |
+| `peal-web`: the 18 areas not ported yet                                                               | `packages/peal-web/parked.ts`, which its `tsconfig.json`, lint, format and tests leave out; their routes under `src/app/_parked/`                                            | They call the old contract                        | Porting each screen, which takes its lines off the list                                       |
+| Lint and format of `peal-e2e` and `peal-load`                                                         | `parked` in `oxfmt.config.ts` for the format, and `"**"` in each package's own `oxlint.config.ts` for the lint, since a nested lint config does not inherit the root's paths | Same                                              | Same                                                                                          |
+| CI's end-to-end job                                                                                   | `parked` in `scripts/ci-plan.ts`                                                                                                                                             | Needs the web app and a server that serves it     | `peal-web` and `peal-e2e` ported                                                              |
+| `peal-docker`: the test that `server.Dockerfile` ships every package the server depends on            | `parked` in `packages/peal-docker/vitest.config.ts`                                                                                                                          | The Dockerfile builds the old server              | The `App` stack replacing the Dockerfile                                                      |
+| Ansible: the test that the sandbox lets through every address the platforms call                      | `--deselect` in `packages/peal-stacks/ansible/pyproject.toml`                                                                                                                | It runs a script of the old server                | The platforms' callbacks ported                                                               |
+| Ansible: the test that the tunnel takes the codes the server issues                                   | Same file                                                                                                                                                                    | It reads the old server's short-code file         | Pointing it at `peal-domain/short-links/src/Link/Link.id.ts`, or the release moved to Alchemy |
+| Ansible: the two tests that the release migrates the server's database                                | Same file                                                                                                                                                                    | They apply the old server's migrations            | The release moved to Alchemy                                                                  |
+| `peal-ui`: two tests of the properties the site sends                                                 | `parked` in `packages/peal-ui/vitest.config.ts`                                                                                                                              | They read the old server's list of product events | Product events ported                                                                         |
+| `peal-site`: `test/snippets.test.ts`                                                                  | `parked` in `packages/peal-site/vitest.config.ts`                                                                                                                            | It reads the SDKs' folders                        | The SDK generated from the new contract                                                       |
+| `peal-docs`: the test of the reference's redirects, and the redirects to the former reference's pages | `packages/peal-docs/scripts/parked.ts`, applied by `scripts/validate.ts` and `scripts/test.ts`                                                                               | The redirects name the former API's operations    | The redirects rewritten for the new reference                                                 |
 
 Still describing the old code, untouched: about 40 docs pages (SDK
 samples, the command line's build, self-hosting scripts), the site's code
