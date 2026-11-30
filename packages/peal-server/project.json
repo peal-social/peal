@@ -30,18 +30,6 @@
         "cwd": "{projectRoot}"
       }
     },
-    "deploy": {
-      "command": "alchemy deploy --stage local",
-      "options": {
-        "cwd": "{projectRoot}"
-      }
-    },
-    "destroy": {
-      "command": "alchemy destroy --stage local",
-      "options": {
-        "cwd": "{projectRoot}"
-      }
-    },
     "drive": {
       "command": "bun scripts/drive.ts",
       "options": {

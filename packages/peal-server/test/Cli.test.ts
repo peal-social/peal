@@ -12,29 +12,33 @@ import { servePeal } from "../src/Http.ts";
 import { pealInMemory } from "../src/PealLive.ts";
 import { Ports } from "../src/Ports.ts";
 import { peal } from "peal-cli/Peal";
+import { openWorkspace, secretOf } from "./accounts.ts";
 
-// Synthetic ids only. The actor header is the server's stand-in credential.
-const owner = JSON.stringify({
-  _tag: "Member",
-  userId: "user-owner",
-  workspaceId: "ws-1",
-  permissions: ["post:read", "organization:update", "analytics:read", "audit-logs:read"],
+// Synthetic ids only. The command line signs in with an API key, as a script does.
+const keys = Effect.gen(function* () {
+  const person = yield* openWorkspace("ws-1");
+  return {
+    owner: yield* secretOf(person, "ws-1", ["post:read", "organization:update", "analytics:read", "audit-logs:read"]),
+    viewer: yield* secretOf(person, "ws-1", ["post:read"]),
+  };
 });
-const viewer = JSON.stringify({ _tag: "Member", userId: "user-viewer", workspaceId: "ws-1", permissions: ["post:read"] });
 
-/** The whole server, in memory, on a random port. */
-const served = () => servePeal(pealInMemory()).pipe(
-  Layer.provide(Ports("http://localhost/l/")),
-  Layer.provideMerge(NodeHttpServer.layerTest),
-);
+/** The whole server, in memory, on a random port, with the clients the test signs people in with. */
+const served = () => {
+  const host = pealInMemory();
+  return servePeal(host).pipe(
+    Layer.provideMerge(NodeHttpServer.layerTest),
+    Layer.provideMerge(Layer.mergeAll(host.clients, Ports("http://localhost/l/"))),
+  );
+};
 
-/** Runs `peal <args>` against the server, as `PEAL_URL` and `PEAL_ACTOR` say: its exit, stdout and stderr. */
-const peal$ = (args: ReadonlyArray<string>, actor: string) =>
+/** Runs `peal <args>` against the server, as `PEAL_URL` and `PEAL_API_KEY` say: its exit, stdout and stderr. */
+const peal$ = (args: ReadonlyArray<string>, key: string) =>
   Effect.gen(function* () {
     const server = yield* HttpServer.HttpServer;
     const port = server.address._tag === "UnixPathAddress" ? 0 : server.address.port;
     const exit = yield* Command.runWith(peal, { version: "0.0.0" })(args).pipe(
-      Effect.provide(ConfigProvider.layer(ConfigProvider.fromUnknown({ PEAL_URL: `http://127.0.0.1:${port}`, PEAL_ACTOR: actor }))),
+      Effect.provide(ConfigProvider.layer(ConfigProvider.fromUnknown({ PEAL_URL: `http://127.0.0.1:${port}`, PEAL_API_KEY: key }))),
       Effect.exit,
     );
     const out = (yield* TestConsole.logLines).map(String).join("\n");
@@ -45,6 +49,7 @@ const peal$ = (args: ReadonlyArray<string>, actor: string) =>
 describe("peal", () => {
   it.live("peal short-links and peal audit-logs call each domain's Api on the server", () =>
     Effect.gen(function* () {
+      const { owner } = yield* keys;
       const chose = yield* peal$(["short-links", "choose-default", "--workspace-id", "ws-1", "--by-default", "true"], owner);
       assert.isTrue(Exit.isSuccess(chose.exit), chose.err);
       assert.include(chose.out, '"stream": "Settings/ws-1"');
@@ -76,6 +81,7 @@ describe("peal", () => {
 
   it.live("a rejection fails the run, with the rejection's JSON on stderr", () =>
     Effect.gen(function* () {
+      const { viewer } = yield* keys;
       const refused = yield* peal$(["short-links", "choose-default", "--workspace-id", "ws-1", "--by-default", "false"], viewer);
       assert.isTrue(Exit.isFailure(refused.exit));
       assert.deepStrictEqual(JSON.parse(refused.err), { _tag: "MissingPermission", permission: "organization:update" });
@@ -86,6 +92,7 @@ describe("peal", () => {
 
   it.live("an invalid flag is refused before anything is sent", () =>
     Effect.gen(function* () {
+      const { owner } = yield* keys;
       const bad = yield* peal$(["short-links", "list", "--take", "nope"], owner);
       assert.isTrue(Exit.isFailure(bad.exit));
       assert.include(bad.out + bad.err, 'Invalid value for flag --take: "nope"');

@@ -4,6 +4,7 @@ import { InternalApi as AuditLogsInternalApi } from "peal-domain-audit-logs/Inte
 import { Audited, surfaceHeader } from "peal-domain-shared/Audit.middleware";
 import { calendarDayOf } from "peal-domain-shared/CalendarDay";
 import { CurrentActor } from "peal-domain-shared/CurrentActor.context";
+import { MemberApi as AccessApi } from "peal-domain-access/MemberApi.api";
 import { MemberApi as ShortLinksApi } from "peal-domain-short-links/MemberApi.api";
 import * as Cause from "effect/Cause";
 import * as DateTime from "effect/DateTime";
@@ -25,7 +26,7 @@ import * as Schema from "effect/Schema";
  * model only, so two models may each have a `ChooseDefault`, and each is
  * named after its own Api.
  */
-const audited: ReadonlyArray<Domain.Api.Any> = [ShortLinksApi];
+const audited: ReadonlyArray<Domain.Api.Any> = [ShortLinksApi, AccessApi];
 
 const actions = new Map<unknown, string>(
   audited.flatMap((api) => api.commands.map((command) => [command.rpc, actionOf(api.apiName, command.tag)] as const)),
@@ -82,7 +83,11 @@ export const AuditedLive = Layer.effect(
               result: Exit.isSuccess(exit) ? "success" : "failure",
               reason,
               surface: Option.getOrElse(Option.flatMap(Headers.get(headers, surfaceHeader), decodeSurface), () => "internal" as const),
-              actor: { type: "user", id: actor.userId },
+              // A key is named by its id, anyone else by their user id.
+              actor:
+                actor.via?._tag === "ApiKey"
+                  ? { type: "apiKey", id: actor.via.keyId }
+                  : { type: "user", id: actor.userId },
               targets: Option.match(call, { onNone: () => [], onSome: (p) => targetsOf(p.input ?? {}) }),
               requestId,
             },

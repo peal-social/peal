@@ -5,13 +5,12 @@ import * as Effect from "effect/Effect";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as Layer from "effect/Layer";
-import { type Actor, member } from "peal-domain-shared/Actor";
 import { calendarDayOf } from "peal-domain-shared/CalendarDay";
 import { follow } from "../src/ShortLinks/Follow.ts";
 import { create } from "../src/ShortLinks/Create.ts";
 import { servePeal } from "../src/Http.ts";
 import { pealInMemory } from "../src/PealLive.ts";
-import { headersFor } from "../src/Session.ts";
+import { browser, join, keyOf, openWorkspace } from "./accounts.ts";
 import { channel, code1, destination, post, target, ws } from "./fixtures.ts";
 import { base, eventually, human, ports } from "./support.ts";
 
@@ -26,18 +25,27 @@ const served = () => {
   );
 };
 
-const call = (request: HttpClientRequest.HttpClientRequest, actor?: Actor) =>
-  (actor === undefined ? request : HttpClientRequest.setHeaders(request, headersFor(actor))).pipe(
+const call = (request: HttpClientRequest.HttpClientRequest, headers?: Record<string, string>) =>
+  (headers === undefined ? request : HttpClientRequest.setHeaders(request, headers)).pipe(
     HttpClient.execute,
     Effect.flatMap((response) => Effect.map(response.json, (body) => ({ status: response.status, body }))),
   );
 
-const admin = member(ws, ["post:read", "organization:update", "analytics:read", "audit-logs:read"]);
-const viewer = member(ws, ["post:read"]);
+/**
+ * The workspace's owner, an API key the owner made for a script, and a
+ * viewer in their browser: real credentials, signed in through Better Auth.
+ */
+const people = Effect.gen(function* () {
+  const owner = yield* openWorkspace(ws);
+  const admin = yield* keyOf(owner, ws, ["post:read", "organization:update", "analytics:read", "audit-logs:read"]);
+  const viewer = browser(yield* join(ws, "viewer", "viewer"), ws);
+  return { owner, admin, viewer };
+});
 
 describe("the public API, in the contract's shapes", () => {
   it.live("reads and sets the default, refusing a member without organization:update", () =>
     Effect.gen(function* () {
+      const { admin, viewer } = yield* people;
       const before = yield* call(HttpClientRequest.get("/api/v1/links/status"), viewer);
       assert.deepStrictEqual(before, {
         status: 200,
@@ -67,6 +75,7 @@ describe("the public API, in the contract's shapes", () => {
 
   it.live("lists the links with their clicks, and answers one with its days", () =>
     Effect.gen(function* () {
+      const { admin } = yield* people;
       yield* create({ channelId: channel, destinations: [destination], part: 0, postId: post, targetId: target, workspaceId: ws });
       yield* follow(code1, human);
       const today = calendarDayOf(yield* DateTime.now);
@@ -94,7 +103,9 @@ describe("the public API, in the contract's shapes", () => {
       assert.deepInclude(badRange.body as object, { _tag: "InvalidDateRange" });
       const missing = yield* call(HttpClientRequest.get("/api/v1/links/Zzz0000"), admin);
       assert.strictEqual(missing.status, 404);
-      const stranger = yield* call(HttpClientRequest.get(`/api/v1/links/${code1}`), member("ws-2", ["analytics:read"]));
+      yield* openWorkspace("ws-2");
+      const outsider = browser(yield* join("ws-2", "viewer", "outsider"), "ws-2");
+      const stranger = yield* call(HttpClientRequest.get(`/api/v1/links/${code1}`), outsider);
       assert.strictEqual(stranger.status, 404);
     }).pipe(Effect.provide(served())),
   );

@@ -1,3 +1,4 @@
+import * as Alchemy from "alchemy";
 import { provideProcessTelemetry } from "alchemy/Telemetry";
 import * as ConfigProvider from "effect/ConfigProvider";
 import * as Effect from "effect/Effect";
@@ -8,19 +9,23 @@ import * as Layer from "effect/Layer";
 /** The `service.name` every process of the server exports under, unless `OTEL_SERVICE_NAME` says otherwise. */
 export const serviceName = "peal-server";
 
+/** What Peal's processes reach the OpenTelemetry collector by, on their network. */
+export const collectorAlias = "otel-collector";
+
+/** The collector's OTLP/HTTP address (`/v1/traces`, `/v1/metrics` and `/v1/logs` under it). */
+export const collectorUrl = `http://${collectorAlias}:4318`;
+
 /**
  * Traces, metrics and logs over OTLP, to the collector
- * `OTEL_EXPORTER_OTLP_ENDPOINT` names (`/v1/traces`, `/v1/metrics` and
- * `/v1/logs` under it), and nothing when it is unset, as peal-server does.
+ * `OTEL_EXPORTER_OTLP_ENDPOINT` names, and nothing when it is unset.
  *
- * It is Alchemy's own process telemetry (`provideProcessTelemetry`), the
- * exporter `Docker.Service`'s bootstrap installs in the Api container: one
- * reader for every process, so each reads the same variables, and the
- * destinations a deploy binds with `Alchemy.Telemetry.layerOtlp` too. Built
- * once, it batches on its intervals and flushes when the Layer's scope
- * closes. This Layer gives it to the processes Alchemy's runtime does not:
- * the local entry, and the pool's runners, whose bootstrap runs the program
- * without it. The Api container has it already and must not get it twice.
+ * It is Alchemy's own process telemetry (`provideProcessTelemetry`): it
+ * reads the destinations `Alchemy.Telemetry.layerOtlp` bound at deploy, and
+ * the standard `OTEL_EXPORTER_OTLP_*` variables. Built once, it batches on
+ * its intervals and flushes when the Layer's scope closes. A
+ * `Docker.Service` installs it itself; this Layer gives it to the processes
+ * Alchemy's runtime does not: the local entry (`src/Dev.ts`) and the
+ * cluster's runners (`RunnerTelemetry`).
  */
 export const ProcessTelemetry: Layer.Layer<never> = Layer.effectContext(
   provideProcessTelemetry()(Effect.context<never>()),
@@ -28,6 +33,32 @@ export const ProcessTelemetry: Layer.Layer<never> = Layer.effectContext(
   Layer.provide(FetchHttpClient.layer),
   Layer.provide(ConfigProvider.layerAdd(ConfigProvider.fromEnv({ env: { OTEL_SERVICE_NAME: serviceName } }))),
 );
+
+/**
+ * Export to the stack's collector, as `name`: bound at deploy onto the
+ * runtime whose Construction phase builds it. The Api service's bootstrap
+ * runs the exporters itself.
+ */
+export const ExportToCollector = (name: string): Layer.Layer<never> =>
+  Alchemy.Telemetry.layerOtlp({ url: collectorUrl, serviceName: name });
+
+/**
+ * The runners' telemetry, in two halves, since a runner's bootstrap
+ * installs no exporter.
+ *
+ * - `RunnerTelemetry`, provided to the pool: at deploy, it binds the
+ *   collector onto the entity the pool hosts, so every runner starts with
+ *   it in its environment (`ALCHEMY_OTEL_EXPORTERS`).
+ * - `RunnerExporters`, provided to what a runner loads from `main`: on a
+ *   runner, the process exporters, built once, under everything the runner
+ *   builds from that module, the models' Layers and the object host
+ *   included. Provided to the pool alone they reach the pool's services but
+ *   not the models' spans (`Domain.decide` and the rest), which never left.
+ */
+export const RunnerTelemetry = (name: string): Layer.Layer<never> => ExportToCollector(name);
+
+/** See `RunnerTelemetry`: the exporters themselves, on a runner only. */
+export const RunnerExporters: Layer.Layer<never> = globalThis.__ALCHEMY_RUNTIME__ ? ProcessTelemetry : Layer.empty;
 
 /**
  * Whether the HTTP tracer leaves a request out. A short link's redirect

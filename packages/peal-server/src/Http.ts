@@ -1,5 +1,6 @@
 import type * as Domain from "@alchemy.run/domain";
 import * as DomainHttp from "@alchemy.run/domain/Http";
+import { MemberApi as AccessApi } from "peal-domain-access/MemberApi.api";
 import { MemberApi as AuditLogsApi } from "peal-domain-audit-logs/MemberApi.api";
 import { surfaceHeader } from "peal-domain-shared/Audit.middleware";
 import { ChannelId } from "peal-domain-shared/Channel.id";
@@ -26,6 +27,7 @@ import * as Schema from "effect/Schema";
 import { AuditLogsGroupLive } from "./Public/AuditLogsGroupLive.ts";
 import { PublicApi } from "peal-contract/PublicApi";
 import { ShortLinksGroupLive } from "./Public/ShortLinksGroupLive.ts";
+import { AuthRoutes, KeyRoutes } from "./Auth/Routes.ts";
 import { follow } from "./ShortLinks/Follow.ts";
 import { create } from "./ShortLinks/Create.ts";
 import { LinkStanding } from "./ShortLinks/LinkStanding.ts";
@@ -114,9 +116,10 @@ export class StaffServerApi extends HttpApi.make("PealStaff")
 /**
  * The Domain protocol (`Domain.protocolHttp`) for each member-facing Api,
  * one URL each: a client of an Api speaks only its own RPCs. The CLI points
- * `peal short-links` at `/rpc/short-links` and `peal audit-logs` at `/rpc/audit-logs`.
+ * `peal short-links` at `/rpc/short-links`, `peal audit-logs` at
+ * `/rpc/audit-logs` and `peal access` at `/rpc/access`.
  */
-export const rpcPaths = { "short-links": "/rpc/short-links", "audit-logs": "/rpc/audit-logs" } as const;
+export const rpcPaths = { "short-links": "/rpc/short-links", "audit-logs": "/rpc/audit-logs", access: "/rpc/access" } as const;
 
 /**
  * One NDJSON line of the Domain protocol, with the `rpc` surface set on its
@@ -160,11 +163,13 @@ const atRpc = <E, R>(fetch: Effect.Effect<HttpServerResponse.HttpServerResponse,
 /**
  * Every route the server answers, on one router. Whatever serves a model's
  * Api is given that model's host alone (see `hostPeal`); the public API,
- * the redirect and the test route use the long-lived clients in `clients`.
+ * the redirect, the test route, Better Auth's routes and key issuance use
+ * the long-lived clients in `clients`.
  */
-export const routesOf = <CS, ES, RS, CA, EA, RA, CC, EC, RC>(host: {
+export const routesOf = <CS, ES, RS, CA, EA, RA, CX, EX, RX, CC, EC, RC>(host: {
   readonly shortLinks: Layer.Layer<CS, ES, RS>;
   readonly auditLogs: Layer.Layer<CA, EA, RA>;
+  readonly access: Layer.Layer<CX, EX, RX>;
   readonly clients: Layer.Layer<CC, EC, RC>;
 }) =>
   Layer.mergeAll(
@@ -186,15 +191,21 @@ export const routesOf = <CS, ES, RS, CA, EA, RA, CC, EC, RC>(host: {
     Layer.unwrap(Effect.map(AuditLogsApi, (api) => HttpRouter.add("*", rpcPaths["audit-logs"], atRpc(api.fetch)))).pipe(
       Layer.provide(host.auditLogs),
     ),
+    Layer.unwrap(Effect.map(AccessApi, (api) => HttpRouter.add("*", rpcPaths.access, atRpc(api.fetch)))).pipe(
+      Layer.provide(host.access),
+    ),
+    AuthRoutes,
+    KeyRoutes,
     PealMcp.layerHttp(host, "/mcp"),
   ).pipe(Layer.provide(host.clients));
 
 /**
  * The routes, served, with the long-lived clients they use.
  */
-export const servePeal = <CS, ES, RS, CA, EA, RA, CC, EC, RC>(host: {
+export const servePeal = <CS, ES, RS, CA, EA, RA, CX, EX, RX, CC, EC, RC>(host: {
   readonly shortLinks: Layer.Layer<CS, ES, RS>;
   readonly auditLogs: Layer.Layer<CA, EA, RA>;
+  readonly access: Layer.Layer<CX, EX, RX>;
   readonly clients: Layer.Layer<CC, EC, RC>;
 }) =>
   HttpRouter.serve(routesOf(host)).pipe(

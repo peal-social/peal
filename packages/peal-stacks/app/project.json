@@ -1,0 +1,40 @@
+{
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "name": "peal-stacks-app",
+  "projectType": "application",
+  "tags": [
+    "alchemy"
+  ],
+  "targets": {
+    "typecheck": {
+      "command": "tsc --noEmit",
+      "options": {
+        "cwd": "{projectRoot}"
+      }
+    },
+    "plan": {
+      "command": "sh scripts/stage.sh plan",
+      "options": {
+        "cwd": "{projectRoot}"
+      }
+    },
+    "deploy": {
+      "command": "sh scripts/stage.sh deploy --yes",
+      "options": {
+        "cwd": "{projectRoot}"
+      }
+    },
+    "destroy": {
+      "command": "sh scripts/stage.sh destroy --yes",
+      "options": {
+        "cwd": "{projectRoot}"
+      }
+    },
+    "dev": {
+      "command": "sh scripts/stage.sh dev",
+      "options": {
+        "cwd": "{projectRoot}"
+      }
+    }
+  }
+}

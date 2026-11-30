@@ -1,13 +1,12 @@
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import { assert, describe, it } from "@effect/vitest";
-import { type Actor, member } from "peal-domain-shared/Actor";
 import * as Effect from "effect/Effect";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as Layer from "effect/Layer";
 import { servePeal } from "../src/Http.ts";
 import { pealInMemory } from "../src/PealLive.ts";
-import { headersFor } from "../src/Session.ts";
+import { keyOf, openWorkspace } from "./accounts.ts";
 import { ws } from "./fixtures.ts";
 import { ports } from "./support.ts";
 
@@ -20,11 +19,11 @@ const served = () => {
 };
 
 /** One JSON-RPC message to `/mcp`, its answer read whether it comes as JSON or as Server-Sent Events. */
-const rpc = (body: object, options: { readonly actor?: Actor; readonly session?: string } = {}) =>
+const rpc = (body: object, options: { readonly credential?: Record<string, string>; readonly session?: string } = {}) =>
   HttpClientRequest.post("/mcp").pipe(
     HttpClientRequest.setHeaders({
       accept: "application/json, text/event-stream",
-      ...(options.actor === undefined ? {} : headersFor(options.actor)),
+      ...options.credential,
       ...(options.session === undefined ? {} : { "mcp-session-id": options.session }),
     }),
     HttpClientRequest.bodyJsonUnsafe(body),
@@ -47,9 +46,13 @@ const rpc = (body: object, options: { readonly actor?: Actor; readonly session?:
     ),
   );
 
-const owner = member(ws, ["post:read", "organization:update", "analytics:read", "audit-logs:read"]);
+/** An API key the workspace's owner made for an agent, holding `permissions`. */
+const agentKey = (permissions: ReadonlyArray<string>) =>
+  Effect.flatMap(openWorkspace(ws), (owner) => keyOf(owner, ws, permissions));
 
-const initialize = (actor?: Actor) =>
+const ownerPermissions = ["post:read", "organization:update", "analytics:read", "audit-logs:read"];
+
+const initialize = (credential?: Record<string, string>) =>
   Effect.gen(function* () {
     const init = yield* rpc(
       {
@@ -58,12 +61,12 @@ const initialize = (actor?: Actor) =>
         method: "initialize",
         params: { protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name: "test", version: "0.0.0" } },
       },
-      actor === undefined ? {} : { actor },
+      credential === undefined ? {} : { credential },
     );
     const session = init.session;
     yield* rpc(
       { jsonrpc: "2.0", method: "notifications/initialized" },
-      { ...(actor === undefined ? {} : { actor }), ...(session === undefined ? {} : { session }) },
+      { ...(credential === undefined ? {} : { credential }), ...(session === undefined ? {} : { session }) },
     );
     return { init, session };
   });
@@ -71,10 +74,11 @@ const initialize = (actor?: Actor) =>
 describe("the MCP endpoint", () => {
   it.live("lists both domains' tools, and answers a read and a command of each as the caller", () =>
     Effect.gen(function* () {
+      const owner = yield* agentKey(ownerPermissions);
       const { init, session } = yield* initialize(owner);
       assert.strictEqual(init.status, 200);
       assert.strictEqual(init.message?.["result"]?.serverInfo?.name, "peal");
-      const as = { actor: owner, ...(session === undefined ? {} : { session }) };
+      const as = { credential: owner, ...(session === undefined ? {} : { session }) };
 
       const listed = yield* rpc({ jsonrpc: "2.0", id: 2, method: "tools/list" }, as);
       const names = (listed.message?.["result"]?.tools as ReadonlyArray<{ name: string }>).map((tool) => tool.name).sort();
@@ -119,7 +123,7 @@ describe("the MCP endpoint", () => {
 
       const refused = yield* rpc(
         { jsonrpc: "2.0", id: 7, method: "tools/call", params: { name: "audit-logs_List_ask", arguments: { input: {} } } },
-        { actor: member(ws, ["post:read"]), ...(session === undefined ? {} : { session }) },
+        { credential: yield* keyOf(yield* openWorkspace("ws-reader"), "ws-reader", ["post:read"]), ...(session === undefined ? {} : { session }) },
       );
       assert.strictEqual(refused.message?.["result"]?.isError, true);
       assert.include(JSON.stringify(refused.message?.["result"]?.content), "MissingPermission");

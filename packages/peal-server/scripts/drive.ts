@@ -1,32 +1,34 @@
 /**
- * Drives the deployed stack over HTTP and checks every answer: create links,
- * follow them as a browser and as a crawler, read the clicks and the report,
- * change the default with and without the permission, turn a link off and
- * on as staff. `bun scripts/drive.ts [url]`, default http://localhost:8080.
- * Exits 1 on the first failed check. Synthetic ids only.
+ * Drives the deployed stack over HTTP and checks every answer: sign two
+ * people up and open their workspaces, issue a key, create links, follow
+ * them as a browser and as a crawler, read the clicks and the report,
+ * change the default with and without the permission, read the audit logs,
+ * and turn a link off and on as staff. `bun scripts/drive.ts <url>` (or
+ * `PEAL_URL`): the App stack's `url` output, or `bun run dev`'s
+ * http://localhost:8787 by default. Staff are Better Auth admins, whom no
+ * route makes: the staff checks run when `PEAL_STAFF_COOKIE` holds a staff
+ * session's cookie, and are skipped otherwise. Exits 1 if a check failed.
+ * Synthetic ids and made-up accounts only.
  */
-// Bun runs it; the package carries no Node or Bun types.
-declare const process: { readonly argv: ReadonlyArray<string>; exit(code: number): never };
+import { issueKey, openWorkspace, origin } from "./accounts.ts";
 
-const url = process.argv[2] ?? "http://localhost:8080";
+// Bun runs it; the package carries no Node or Bun types.
+declare const process: {
+  readonly argv: ReadonlyArray<string>;
+  readonly env: Readonly<Record<string, string | undefined>>;
+  exit(code: number): never;
+};
+
+const url = process.argv[2] ?? process.env["PEAL_URL"] ?? "http://localhost:8787";
 const run = `drive-${Date.now()}`;
 const workspaceId = `ws-${run}`;
 
-const actor = (value: object) => ({ "x-peal-actor": JSON.stringify(value) });
-const admin = actor({
-  _tag: "Member",
-  userId: "user-admin",
-  workspaceId,
-  permissions: ["post:read", "organization:update", "analytics:read", "audit-logs:read"],
-});
-const viewer = actor({ _tag: "Member", userId: "user-viewer", workspaceId, permissions: ["post:read"] });
-const stranger = actor({
-  _tag: "Member",
-  userId: "user-stranger",
-  workspaceId: `${workspaceId}-other`,
-  permissions: ["analytics:read", "audit-logs:read"],
-});
-const staff = actor({ _tag: "Staff", staffId: "staff-synthetic" });
+const owner = await openWorkspace(url, `owner-${run}`, workspaceId);
+const admin = owner.headers;
+const stranger = (await openWorkspace(url, `stranger-${run}`, `${workspaceId}-other`)).headers;
+// A key holding post:read alone, as a member who may read but not decide.
+const viewer = { authorization: `Bearer ${await issueKey(url, owner, "Viewer", ["post:read"])}` };
+const staffCookie = process.env["PEAL_STAFF_COOKIE"];
 const browser = { "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 15_0) AppleWebKit/605.1.15 Safari/605.1.15" };
 const crawler = { "user-agent": "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)" };
 
@@ -119,23 +121,30 @@ check("the status reads it back", read.status === 200 && read.json.byDefault ===
 // The audit logs: both settings changes, the refused one and the one that
 // went through, newest first, as having come through the public API; only
 // the owner reads them.
+// The workspace's own creation and its key are in the log too: only the
+// short links' entries are read here.
+const settingsChanges = (json: any): any[] =>
+  (json?.items ?? []).filter((item: any) => typeof item.action === "string" && item.action.startsWith("shortLinks."));
 const logStarted = Date.now();
 const log = await eventually(
   () => call("GET", "/api/v1/audit-logs", admin),
-  (r) => r.json?.items?.length === 2,
+  (r) => settingsChanges(r.json).length === 2,
   300,
 );
 console.log(`     the projection reached the audit logs after ${Date.now() - logStarted} ms`);
+const changes = settingsChanges(log.json);
 check(
   "the audit logs keep both settings changes, newest first",
   log.status === 200 &&
-    log.json.items[0]?.action === "short-links.ChooseDefault" &&
-    log.json.items[0]?.result === "succeeded" &&
-    log.json.items[0]?.surface === "api" &&
-    log.json.items[1]?.result === "MissingPermission",
+    changes.length === 2 &&
+    changes[0]?.action === "shortLinks.chooseDefault" &&
+    changes[0]?.result === "success" &&
+    changes[0]?.surface === "api" &&
+    changes[1]?.result === "failure" &&
+    changes[1]?.reason === "MissingPermission",
   log.json,
 );
-check("the audit log names who did it", log.json?.items?.[0]?.actor?.userId === "user-admin", log.json?.items?.[0]?.actor);
+check("the audit log names who did it", changes[0]?.actor?.type === "user" && changes[0]?.actor?.id === owner.userId, changes[0]?.actor);
 check("a member without audit-logs:read may not read them", (await call("GET", "/api/v1/audit-logs", viewer)).status === 403);
 check(
   "another workspace's owner sees none of them",
@@ -145,18 +154,22 @@ check(
 // Staff turn the link off, then on again.
 const memberTries = await call("POST", "/staff/short-links/DisableLink", admin, { input: { code } });
 check("a member may not turn a link off", memberTries.status === 403 && memberTries.json?._tag === "StaffOnly", memberTries);
-const off = await call("POST", "/staff/short-links/DisableLink", staff, { input: { code }, consistency: "strong" });
-check("staff turn it off", off.status === 200, off);
-check("a link turned off is 410", (await call("GET", `/l/${code}`, browser)).status === 410);
-const on = await call("POST", "/staff/short-links/EnableLink", staff, { input: { code }, consistency: "strong" });
-check("staff turn it on again", on.status === 200, on);
-check("it redirects again", (await call("GET", `/l/${code}`, browser)).status === 302);
-const back = await eventually(
-  () => call("GET", `/api/v1/links/${code}?from=${today}&to=${today}`, admin),
-  (r) => r.json?.days?.[0]?.clicks === 2,
-);
-check("the visit after it is on again counts; the 410 did not", back.json?.days?.[0]?.clicks === 2, back.json);
+if (staffCookie === undefined) {
+  console.log("skip staff turning the link off and on: PEAL_STAFF_COOKIE is unset");
+} else {
+  const staff = { cookie: staffCookie, origin };
+  const off = await call("POST", "/staff/short-links/DisableLink", staff, { input: { code }, consistency: "strong" });
+  check("staff turn it off", off.status === 200, off);
+  check("a link turned off is 410", (await call("GET", `/l/${code}`, browser)).status === 410);
+  const on = await call("POST", "/staff/short-links/EnableLink", staff, { input: { code }, consistency: "strong" });
+  check("staff turn it on again", on.status === 200, on);
+  check("it redirects again", (await call("GET", `/l/${code}`, browser)).status === 302);
+  const back = await eventually(
+    () => call("GET", `/api/v1/links/${code}?from=${today}&to=${today}`, admin),
+    (r) => r.json?.days?.[0]?.clicks === 2,
+  );
+  check("the visit after it is on again counts; the 410 did not", back.json?.days?.[0]?.clicks === 2, back.json);
+}
 
 console.log(failures === 0 ? "all checks passed" : `${failures} checks failed`);
 process.exit(failures === 0 ? 0 : 1);
-export {};

@@ -4,7 +4,7 @@ import * as Effect from "effect/Effect";
 import * as HttpApiError from "effect/http-api/HttpApiError";
 import * as Headers from "effect/http/Headers";
 import * as Option from "effect/Option";
-import { actorFrom } from "../Session.ts";
+import { Authenticator } from "../Auth/Authenticator.ts";
 import { Forbidden, InvalidDateRange, ShortLinkNotFound, Unauthenticated } from "peal-contract/Errors";
 
 /**
@@ -28,15 +28,18 @@ export const RpcClientError = (error: unknown) => Effect.die(error);
 export const ConsistencyTimeout = (error: unknown) => Effect.die(error);
 
 /**
- * The workspace a request acts in: its header, else the credential's (the
- * stand-in actor header). No credential at all is a 401 before anything
- * else, as the contract's Authentication middleware answers.
+ * The workspace a request acts in: its `Peal-Workspace` header, else the
+ * credential's own (an API key's). No credential Peal accepts is a 401
+ * before anything else, as the contract's Authentication middleware
+ * answers. The model's own session judges the call again.
  */
 export const workspaceOf = Effect.fn(function* (headers: Headers.Headers, asked: string | undefined) {
-  const actor = actorFrom(headers);
-  if (Option.isNone(actor)) return yield* new Unauthenticated({ code: "unauthenticated" });
+  const authenticator = yield* Authenticator;
+  const actor = yield* authenticator
+    .authenticate(headers, { write: false })
+    .pipe(Effect.catchTag("Unauthorized", () => Effect.fail(new Unauthenticated({ code: "unauthenticated" }))));
   const workspaceId = Option.fromUndefinedOr(asked).pipe(
-    Option.orElse(() => (actor.value._tag === "Member" ? Option.some(actor.value.workspaceId) : Option.none())),
+    Option.orElse(() => (actor._tag === "Member" ? Option.some(actor.workspaceId) : Option.none())),
   );
   if (Option.isNone(workspaceId)) return yield* new Forbidden({ code: "forbidden", reason: "wrongWorkspace" });
   return WorkspaceId.make(workspaceId.value);

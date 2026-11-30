@@ -10,7 +10,6 @@
     "test/**/*.ts",
     "scripts/**/*.ts",
     "vitest.config.ts",
-    "alchemy.run.ts",
     "drizzle.config.ts"
   ]
 }

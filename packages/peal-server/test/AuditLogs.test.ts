@@ -1,7 +1,6 @@
 import * as Domain from "@alchemy.run/domain";
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import { assert, describe, it } from "@effect/vitest";
-import { type Actor, member } from "peal-domain-shared/Actor";
 import { surfaceHeader } from "peal-domain-shared/Audit.middleware";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { MemberApi as ShortLinksApi } from "peal-domain-short-links/MemberApi.api";
@@ -13,13 +12,17 @@ import * as HttpServer from "effect/http/HttpServer";
 import * as Layer from "effect/Layer";
 import { rpcPaths, servePeal } from "../src/Http.ts";
 import { pealInMemory } from "../src/PealLive.ts";
-import { headersFor } from "../src/Session.ts";
+import { browser, join, keyOf, openWorkspace } from "./accounts.ts";
 import { eventually, ports } from "./support.ts";
 
 // Synthetic ids only. Each test a fresh server, in memory, on a random port.
 const ws = WorkspaceId.make("ws-audit");
-const owner = member(ws, ["post:read", "organization:update", "audit-logs:read"], "user-owner");
-const viewer = member(ws, ["post:read"], "user-viewer");
+/** The owner in their browser, and a viewer in theirs, signed in through Better Auth. */
+const people = Effect.gen(function* () {
+  const owner = yield* openWorkspace(ws);
+  const viewer = yield* join(ws, "viewer", "viewer");
+  return { owner, ownerId: owner.userId, as: browser(owner, ws), viewer: browser(viewer, ws) };
+});
 
 const served = () => {
   const host = pealInMemory();
@@ -29,9 +32,9 @@ const served = () => {
   );
 };
 
-/** A client's headers for `actor`, with a surface of its own choosing: the server must not believe it. */
-const forged = (actor: Actor, requestId: string) => ({
-  ...headersFor(actor),
+/** A client's credential, with a surface of its own choosing: the server must not believe it. */
+const forged = (credential: Record<string, string>, requestId: string) => ({
+  ...credential,
   [surfaceHeader]: "internal",
   "x-request-id": requestId,
 });
@@ -42,7 +45,7 @@ const json = (request: HttpClientRequest.HttpClientRequest) =>
   );
 
 /** The choice of the default, through the public API. */
-const throughApi = (actor: Actor, requestId: string, byDefault: boolean) =>
+const throughApi = (actor: Record<string, string>, requestId: string, byDefault: boolean) =>
   json(
     HttpClientRequest.put("/api/v1/links/settings").pipe(
       HttpClientRequest.setHeaders(forged(actor, requestId)),
@@ -51,7 +54,7 @@ const throughApi = (actor: Actor, requestId: string, byDefault: boolean) =>
   );
 
 /** The same command through the Domain protocol, as `peal short-links` sends it. */
-const throughRpc = (actor: Actor, requestId: string, byDefault: boolean) =>
+const throughRpc = (actor: Record<string, string>, requestId: string, byDefault: boolean) =>
   Effect.gen(function* () {
     const server = yield* HttpServer.HttpServer;
     const port = server.address._tag === "UnixPathAddress" ? 0 : server.address.port;
@@ -82,7 +85,7 @@ const mcp = (body: object, headers: Record<string, string>) =>
   );
 
 /** The same command through an MCP tool call, after the session's handshake. */
-const throughMcp = (actor: Actor, requestId: string, byDefault: boolean) =>
+const throughMcp = (actor: Record<string, string>, requestId: string, byDefault: boolean) =>
   Effect.gen(function* () {
     const headers = forged(actor, requestId);
     const init = yield* mcp(
@@ -107,26 +110,40 @@ const throughMcp = (actor: Actor, requestId: string, byDefault: boolean) =>
     );
   });
 
-const auditLogs = (count: number) =>
+const auditLogs = (owner: Record<string, string>, count: number) =>
   eventually(
-    json(HttpClientRequest.get("/api/v1/audit-logs").pipe(HttpClientRequest.setHeaders(headersFor(owner)))),
+    json(HttpClientRequest.get("/api/v1/audit-logs").pipe(HttpClientRequest.setHeaders(owner))),
     ({ body }) => body?.items?.length === count,
   );
 
 describe("the audit logs, recorded where commands reach the model", () => {
   it.live("one command through the public API, the CLI's protocol and MCP is three audit logs, one per surface", () =>
     Effect.gen(function* () {
-      assert.strictEqual((yield* throughApi(owner, "req-synthetic-api", true)).status, 200);
-      yield* throughRpc(owner, "req-synthetic-rpc", false);
-      const tool = yield* throughMcp(owner, "req-synthetic-mcp", true);
-      assert.strictEqual(tool.message?.result?.isError, false);
+      // A script's key, as the command line and an agent present it.
+      const { owner: person, as: owner } = yield* people;
+      const key = yield* keyOf(person, ws, ["organization:update"]);
+      assert.strictEqual((yield* throughApi(key, "req-synthetic-api", true)).status, 200);
+      yield* throughRpc(key, "req-synthetic-rpc", false);
+      const tool = yield* throughMcp(key, "req-synthetic-mcp", true);
+      assert.strictEqual(tool.message?.result?.isError, false, JSON.stringify(tool));
 
-      const { status, body } = yield* auditLogs(3);
+      // The key's creation, by the owner in their browser, is the fourth.
+      const { status, body } = yield* auditLogs(owner, 4);
       assert.strictEqual(status, 200);
-      const logs = (body.items as ReadonlyArray<Record<string, unknown>>).map(
+      const items = body.items as ReadonlyArray<Record<string, any>>;
+      assert.deepInclude(items.find(({ action }) => action === "access.createKey"), {
+        result: "success",
+        // The test issued it in process, through no entry route.
+        surface: "internal",
+        actor: { type: "user", id: person.userId },
+      });
+      const chosen = items.filter(({ action }) => action === "shortLinks.chooseDefault");
+      const keyId: string | undefined = chosen[0]?.["actor"]?.id;
+      assert.match(keyId ?? "", /^key_/u);
+      const logs = chosen.map(
         ({ action, result, reason, surface, requestId, actor, targets }) => ({ action, result, reason, surface, requestId, actor, targets }),
       );
-      const entry = { action: "shortLinks.chooseDefault", result: "success", reason: null, actor: { type: "user", id: "user-owner" }, targets: [{ type: "workspace", id: ws }] };
+      const entry = { action: "shortLinks.chooseDefault", result: "success", reason: null, actor: { type: "apiKey", id: keyId }, targets: [{ type: "workspace", id: ws }] };
       assert.sameDeepMembers(logs, [
         { ...entry, surface: "api", requestId: "req-synthetic-api" },
         { ...entry, surface: "rpc", requestId: "req-synthetic-rpc" },
@@ -137,13 +154,14 @@ describe("the audit logs, recorded where commands reach the model", () => {
 
   it.live("a refused command is recorded with its rejection; reads, and the recording itself, are not", () =>
     Effect.gen(function* () {
+      const { as: owner, viewer } = yield* people;
       assert.strictEqual((yield* throughApi(viewer, "req-synthetic-refused", true)).status, 403);
       // Reads, through each surface: none of them is recorded.
-      yield* json(HttpClientRequest.get("/api/v1/links/status").pipe(HttpClientRequest.setHeaders(headersFor(owner))));
-      yield* json(HttpClientRequest.get("/api/v1/links").pipe(HttpClientRequest.setHeaders(headersFor(owner))));
+      yield* json(HttpClientRequest.get("/api/v1/links/status").pipe(HttpClientRequest.setHeaders(owner)));
+      yield* json(HttpClientRequest.get("/api/v1/links").pipe(HttpClientRequest.setHeaders(owner)));
       // A second command, so the list is waited for until both are in.
       assert.strictEqual((yield* throughApi(owner, "req-synthetic-ok", true)).status, 200);
-      const { body } = yield* auditLogs(2);
+      const { body } = yield* auditLogs(owner, 2);
       const items = body.items as ReadonlyArray<Record<string, unknown>>;
       assert.deepStrictEqual(
         items.map(({ result, reason, requestId }) => ({ result, reason, requestId })),
@@ -154,9 +172,20 @@ describe("the audit logs, recorded where commands reach the model", () => {
       );
       // Reading the audit logs was not recorded, nor was any RecordEntry.
       yield* Effect.sleep("200 millis");
-      const again = yield* json(HttpClientRequest.get("/api/v1/audit-logs").pipe(HttpClientRequest.setHeaders(headersFor(owner))));
+      const again = yield* json(HttpClientRequest.get("/api/v1/audit-logs").pipe(HttpClientRequest.setHeaders(owner)));
       assert.strictEqual(again.body.items.length, 2);
       assert.isTrue(items.every(({ action }) => action === "shortLinks.chooseDefault"));
+    }).pipe(Effect.provide(served())),
+  );
+
+  it.live("a person's command in their browser is recorded under their user id", () =>
+    Effect.gen(function* () {
+      const { ownerId, as: owner } = yield* people;
+      assert.strictEqual((yield* throughApi(owner, "req-synthetic-session", true)).status, 200);
+      const { body } = yield* auditLogs(owner, 1);
+      const [entry] = body.items as ReadonlyArray<{ actor: { type: string; id: string }; surface: string }>;
+      assert.deepStrictEqual(entry?.actor, { type: "user", id: ownerId });
+      assert.strictEqual(entry?.surface, "api");
     }).pipe(Effect.provide(served())),
   );
 });

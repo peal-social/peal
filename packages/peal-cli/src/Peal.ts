@@ -31,17 +31,25 @@ export const auditLogsCommands = ["List"] as const satisfies ReadonlyArray<Domai
 export const rpcPaths = { "short-links": "/rpc/short-links", "audit-logs": "/rpc/audit-logs" } as const;
 
 /**
- * The credential each call carries: for now the server's stand-in actor
- * header, from `PEAL_ACTOR` (the actor as JSON). None sends none, and the
- * server answers Unauthorized.
+ * The credential each call carries: the API key `PEAL_API_KEY` holds, as a
+ * bearer token. A key acts in its own workspace; `PEAL_WORKSPACE`, when
+ * set, names it too, and the server refuses a key from another. No key
+ * sends none, and the server answers Unauthorized.
  */
-const headers = Config.option(Config.Redacted("PEAL_ACTOR")).pipe(
-  Effect.map(
-    Option.match({
+const headers = Effect.all({
+  key: Config.option(Config.Redacted("PEAL_API_KEY")),
+  workspace: Config.option(Config.String("PEAL_WORKSPACE")),
+}).pipe(
+  Effect.map(({ key, workspace }) => ({
+    ...Option.match(key, {
       onNone: () => ({}),
-      onSome: (actor): Record<string, string> => ({ "x-peal-actor": Redacted.value(actor) }),
+      onSome: (secret): Record<string, string> => ({ authorization: `Bearer ${Redacted.value(secret)}` }),
     }),
-  ),
+    ...Option.match(workspace, {
+      onNone: () => ({}),
+      onSome: (id): Record<string, string> => ({ "peal-workspace": id }),
+    }),
+  })),
 );
 
 /** The server's address, from `PEAL_URL`. */

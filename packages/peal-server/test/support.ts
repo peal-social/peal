@@ -1,3 +1,4 @@
+import * as Domain from "@alchemy.run/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
@@ -9,12 +10,25 @@ import type { ShortCode } from "peal-domain-short-links/Link/Link.id";
 import { StaffApi as ShortLinksStaffApi } from "peal-domain-short-links/StaffApi.api";
 import { MemberApi as ShortLinksApi } from "peal-domain-short-links/MemberApi.api";
 import { pealInMemory } from "../src/PealLive.ts";
-import { actingAs } from "../src/Session.ts";
+import { CurrentActor } from "peal-domain-shared/CurrentActor.context";
+import { Session } from "peal-domain-shared/Session.middleware";
 import { LinkStanding } from "../src/ShortLinks/LinkStanding.ts";
 import { ShortCodes } from "../src/ShortLinks/ShortCodes.ts";
 import { ShortLinkBase } from "../src/ShortLinks/ShortLinkBase.ts";
 
 export const base = new URL("https://peal.test/l/");
+
+/**
+ * A {@link Session} that trusts the actor it is given, for an in-process
+ * client a test calls with no request at all: the documented way to act
+ * without a session (Alchemy's `clientInProcess`, "Calling it in process").
+ * No route serves with it: the server's routes run `SessionLive`. A client
+ * built with it takes a protocol of its own (`Domain.protocolInProcess`):
+ * `clientInProcess`'s is one Layer value, which a world that built the
+ * server's clients already holds, with their session.
+ */
+export const actingAs = (actor: Actor) =>
+  Layer.succeed(Session, (effect) => Effect.provideService(effect, CurrentActor, actor));
 
 /** What the other contexts answer about a link: live and in good standing unless told. */
 export interface Standing {
@@ -63,12 +77,15 @@ export const inWorld =
     effect.pipe(Effect.scoped, Effect.provide(world(codes, standing, withBase)));
 
 export const workspaceClient = (actor: Actor) =>
-  ShortLinksApi.clientInProcess.pipe(Effect.provide(actingAs(actor)));
+  Effect.flatMap(Layer.build(Domain.protocolInProcess(ShortLinksApi)), (protocol) => Effect.provide(ShortLinksApi.client, protocol)).pipe(Effect.provide(actingAs(actor)));
 
 export const asMember = (workspaceId: string, permissions: ReadonlyArray<string>) =>
   workspaceClient(member(workspaceId, permissions));
 
-export const asStaff = (staffId: string) => ShortLinksStaffApi.clientInProcess.pipe(Effect.provide(actingAs(staff(staffId))));
+export const asStaff = (staffId: string) =>
+  Effect.flatMap(Layer.build(Domain.protocolInProcess(ShortLinksStaffApi)), (protocol) =>
+    Effect.provide(ShortLinksStaffApi.client, protocol),
+  ).pipe(Effect.provide(actingAs(staff(staffId))));
 
 /** Reads until `done` holds: views and projections catch up just after a command. */
 export const eventually = <A, E, R>(read: Effect.Effect<A, E, R>, done: (a: A) => boolean) =>
