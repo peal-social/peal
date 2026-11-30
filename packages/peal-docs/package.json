@@ -11,7 +11,7 @@
   },
   "type": "module",
   "dependencies": {
-    "@ai-sdk/anthropic": "4.0.107",
+    "@ai-sdk/anthropic": "4.0.110",
     "blume": "2.2.7",
     "peal-contract": "workspace:*",
     "peal-ui": "workspace:*"
