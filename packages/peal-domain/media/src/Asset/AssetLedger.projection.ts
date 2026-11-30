@@ -56,6 +56,12 @@ export const AssetLedgerLive = AssetLedger.toLayer(
           }
         }
       }),
+      // A file removed by a rewrite (an erased workspace's) leaves the index; no other rewrite touches what it keeps.
+      rewrite: Effect.fn(function* (batch) {
+        for (const input of batch) {
+          if (input.after === undefined) yield* index.remove(input.key.id);
+        }
+      }),
     };
   }),
   { batch: { size: 100, wait: "1 second" } },

@@ -15,6 +15,7 @@ import type { Live } from "../src/Post/Target.ts";
 import { TargetSettled } from "../src/Post/TargetSettled.event.ts";
 import { type WentLive, Watching } from "../src/Post/Watching.ts";
 import { type SettledRound, Webhooks } from "../src/Post/Webhooks.ts";
+import { Announcements, type Fact } from "../src/Announcements.ts";
 import { Publishing, PublishingHandlers } from "../src/Publishing.model.ts";
 import { Directory } from "../src/Rules/Directory.external.ts";
 import { CallEnded } from "../src/Send/EndCall.command.ts";
@@ -33,11 +34,12 @@ interface Told {
   readonly failed: Array<FailedRound>;
   readonly followed: Array<WentLive>;
   readonly tracked: Array<WentLive>;
+  readonly announced: Array<Fact>;
 }
 
 /** A story whose ports record what they were told, in `told`. */
 const recording = () => {
-  const told: Told = { settled: [], failed: [], followed: [], tracked: [] };
+  const told: Told = { settled: [], failed: [], followed: [], tracked: [], announced: [] };
   const ports = Layer.mergeAll(
     Layer.succeed(Webhooks, Webhooks.of({ settled: (each) => Effect.sync(() => void told.settled.push(each)) })),
     Layer.succeed(Notices, Notices.of({ failed: (each) => Effect.sync(() => void told.failed.push(each)) })),
@@ -48,6 +50,7 @@ const recording = () => {
         track: (each) => Effect.sync(() => void told.tracked.push(each)),
       }),
     ),
+    Layer.succeed(Announcements, Announcements.of({ announce: (each) => Effect.sync(() => void told.announced.push(each)) })),
   );
   const story = Story.make(Publishing, {
     layer: PublishingHandlers.pipe(Layer.provide(MemoryPostIndex), Layer.provide(ports)),
@@ -118,6 +121,11 @@ describe("a post's round, told to the models that watch it", () => {
         assert.deepStrictEqual(told.followed, [expected]);
         assert.deepStrictEqual(told.tracked, [expected]);
         assert.deepStrictEqual(told.failed, []);
+        // The author hears it went live, keyed by the settled event.
+        assert.deepStrictEqual(
+          told.announced.map((fact) => [fact._tag, fact.eventId]),
+          [["Live", "Post/post-1:6"]],
+        );
       })),
     );
   });
@@ -156,6 +164,7 @@ describe("a post's round, told to the models that watch it", () => {
         ]);
         assert.deepStrictEqual(told.followed, []);
         assert.deepStrictEqual(told.tracked, []);
+        assert.deepStrictEqual(told.announced, []);
       })),
     );
   });

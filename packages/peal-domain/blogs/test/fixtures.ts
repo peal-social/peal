@@ -1,3 +1,5 @@
+import * as Effect from "effect/Effect";
+import { Announcements, type Fact } from "../src/Announcements.ts";
 import { Story } from "@alchemy.run/domain/Story";
 import * as DateTime from "effect/DateTime";
 import { member } from "peal-domain-shared/Actor";
@@ -28,8 +30,14 @@ import { Site } from "../src/Send/Site.external.ts";
 
 // Synthetic ids and text only.
 
+/** What the articles told the workspace's endpoints, in order: read it right after a story, emptied by none. */
+export const told: Array<Fact> = [];
+
 export const story = Story.make(Blogs, {
-  layer: BlogsHandlers.pipe(Layer.provide(MemoryArticleIndex)),
+  layer: BlogsHandlers.pipe(
+    Layer.provide(MemoryArticleIndex),
+    Layer.provide(Layer.succeed(Announcements, Announcements.of({ announce: (fact) => Effect.sync(() => void told.push(fact)) }))),
+  ),
   stub: [Site, Plan, Media],
 });
 

@@ -1,3 +1,4 @@
+import { Announcements } from "../src/Announcements.ts";
 import { Story } from "@alchemy.run/domain/Story";
 import { member } from "peal-domain-shared/Actor";
 import { CurrentActor } from "peal-domain-shared/CurrentActor.context";
@@ -39,8 +40,11 @@ export const at = "2026-11-20T10:00:00Z";
 export const windowEnd = "2026-11-20T17:00:00Z";
 
 /** The bucket, the probe and the drafts are faked: each story answers their calls. */
+/** The webhooks' port, told nothing in the stories that do not ask what it heard. */
+export const QuietAnnouncements = Layer.succeed(Announcements, Announcements.of({ announce: () => Effect.void }));
+
 export const story = Story.make(Media, {
-  layer: MediaHandlers.pipe(Layer.provide(Layer.mergeAll(MemorySigner, MemoryAssetIndex))),
+  layer: MediaHandlers.pipe(Layer.provide(Layer.mergeAll(MemorySigner, MemoryAssetIndex, QuietAnnouncements))),
   stub: [Bucket, Probe, Attachments],
 });
 

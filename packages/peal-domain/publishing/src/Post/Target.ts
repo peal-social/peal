@@ -150,6 +150,9 @@ export const Call = Schema.Struct({
   part: Schema.Int,
   attempt: Schema.Int,
   startedAt: Schema.DateTimeUtc,
+  // Whether its request took the social account's turn and left (`CallDispatched`):
+  // a call never dispatched sent nothing, whatever stopped it.
+  dispatched: Schema.Boolean,
   outcome: Schema.NullOr(Outcome),
   // What the target did next, decided when the call ended.
   after: Schema.NullOr(After),

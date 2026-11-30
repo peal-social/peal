@@ -1,5 +1,6 @@
+import * as Effect from "effect/Effect";
 import { Story } from "@alchemy.run/domain/Story";
-import { describe, it } from "@effect/vitest";
+import { assert, describe, it } from "@effect/vitest";
 import { MissingPermission } from "peal-domain-shared/MissingPermission.rejection";
 import { Allowance, LimitReached } from "../src/Comment/Allowance.external.ts";
 import { CommentNotFound } from "../src/Comment/CommentNotFound.rejection.ts";
@@ -69,6 +70,32 @@ const reply = [
 const claimed = [Story.call(Allowance.claim, claimOf()), Story.succeed(Allowance.claim, {})] as const;
 
 describe("a member answers a comment", () => {
+  it.effect("a reply that went out is told to the workspace's endpoints once, keyed by its event, without its text", () => {
+    const { story: telling, told } = makeStory();
+    return telling(
+      ...reply,
+      ...claimed,
+      Story.then(comment, new ReplyAttempted({ replyId: r1 })),
+      Story.call(Gate.reply, callOf()),
+      Story.succeed(Gate.reply, sentOut),
+      Story.then(comment, new ReplySent({ replyId: r1, ...sentFields })),
+    ).pipe(
+      Effect.andThen(
+        Effect.sync(() => {
+          assert.deepStrictEqual(
+            told.map((fact) => fact._tag),
+            ["CommentReplied"],
+          );
+          const [replied] = told;
+          assert.strictEqual(replied?._tag === "CommentReplied" && replied.commentId, c1);
+          assert.strictEqual(replied?._tag === "CommentReplied" && replied.replyId, r1);
+          assert.notInclude(JSON.stringify(replied), "Thanks for asking!");
+        }),
+      ),
+    );
+  });
+
+
   it.effect("the reply is written, its message claimed, its attempt recorded before the call, and it is sent", () =>
     story(
       ...reply,

@@ -34,7 +34,7 @@ export class InternalApi extends Domain.Api(
       "StartLink",
       "RecordLinkConnection",
     ],
-    views: ["Access", "Hosted"],
+    views: ["Access", "Hosted", "Holdings"],
     streams: [],
     queries: [],
   },

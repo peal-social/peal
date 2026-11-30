@@ -1,3 +1,4 @@
+import { Thresholding, ThresholdingLive } from "./Period/Thresholding.policy.ts";
 import * as Domain from "@alchemy.run/domain";
 import * as Layer from "effect/Layer";
 import { CreditProblem } from "./CreditProblem/CreditProblem.aggregate.ts";
@@ -33,7 +34,7 @@ export class Billing extends Domain.Model(
     aggregates: [Customer, Workspace, Period, CreditProblem],
     decisions: [Enrolment, Claim, Return, Forgiveness],
     views: [Payer, Pool, Standing, Usage],
-    policies: [PeriodDeadlines, PeriodRemoval, ChargeCarry, UsageReporting, DuplicateEnding, DayStart, AccountDaysReporting],
+    policies: [PeriodDeadlines, PeriodRemoval, ChargeCarry, UsageReporting, DuplicateEnding, DayStart, AccountDaysReporting, Thresholding],
     queries: [Limits],
     rewrites: [DropPeriod],
   },
@@ -42,6 +43,7 @@ export class Billing extends Domain.Model(
 
 /** The policies, the guarded views and the query. They require the Payments external system. */
 export const BillingHandlers = Layer.mergeAll(
+  ThresholdingLive,
   PeriodDeadlinesLive,
   PeriodRemovalLive,
   ChargeCarryLive,

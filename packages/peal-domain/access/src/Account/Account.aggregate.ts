@@ -1,0 +1,61 @@
+import * as Domain from "@alchemy.run/domain";
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
+import { isInPerson } from "peal-domain-shared/Credential";
+import { signedIn } from "peal-domain-shared/Permission";
+import { PersonRequired } from "peal-domain-shared/PersonRequired.rejection";
+import { UserId } from "peal-domain-shared/User.id";
+import {
+  AccountClosed,
+  AccountClosing,
+  ClosureRefused,
+  CloseAccount,
+  EndClosing,
+  NotYourAccount,
+} from "./CloseAccount.command.ts";
+
+/** Where a person's account stands, as access knows it: only its closing. Sign-in is Better Auth's. */
+export const AccountState = Schema.Union([
+  Schema.TaggedStruct("Open", {}),
+  Schema.TaggedStruct("Closing", {}),
+  Schema.TaggedStruct("Closed", {}),
+]);
+export type AccountState = typeof AccountState.Type;
+
+/**
+ * A person's account, keyed by their user id: whether it is being closed.
+ * Closing twice starts one run; a refused closing leaves it open.
+ */
+export class Account extends Domain.Aggregate(
+  "Account",
+  {
+    id: UserId,
+    state: AccountState,
+    initial: { _tag: "Open" },
+    commands: [CloseAccount, EndClosing],
+    keyOf: (command) => command.userId,
+    decide: {
+      CloseAccount: Effect.fn(function* (s, cmd) {
+        const person = yield* signedIn();
+        if (person.userId !== cmd.userId) return yield* new NotYourAccount();
+        if (!isInPerson(person.via)) return yield* new PersonRequired();
+        return s._tag === "Open" ? [new AccountClosing()] : [];
+      }),
+      EndClosing: (s, cmd) =>
+        s._tag !== "Closing"
+          ? []
+          : cmd.outcome === "closed"
+            ? [new AccountClosed()]
+            : [new ClosureRefused({ reason: cmd.outcome })],
+    },
+    evolve: {
+      AccountClosing: () => ({ _tag: "Closing" as const }),
+      AccountClosed: () => ({ _tag: "Closed" as const }),
+      ClosureRefused: () => ({ _tag: "Open" as const }),
+    },
+    reply: {
+      CloseAccount: (s) => ({ closing: s._tag !== "Open" }),
+    },
+  },
+  { description: "A person's account, as access knows it: whether it is being closed." },
+) {}

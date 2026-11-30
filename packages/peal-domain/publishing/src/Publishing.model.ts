@@ -1,3 +1,15 @@
+import { Erasure } from "./Erasure/Erasure.aggregate.ts";
+import { Erasing, ErasingLive } from "./Erasure/Erasing.policy.ts";
+import { ErasureStatus } from "./Erasure/ErasureStatus.view.ts";
+import { WorkspaceErasure, WorkspaceErasureLive } from "./Erasure/WorkspaceErasure.saga.ts";
+import { DropPost } from "./Post/DropPost.rewrite.ts";
+import { DropThread } from "./Review/DropThread.rewrite.ts";
+import { PostThreads } from "./Review/PostThreads.view.ts";
+import { FeedStopping, FeedStoppingLive } from "./Feeds/FeedStopping.policy.ts";
+import { FollowUpEnding, FollowUpEndingLive } from "./FollowUps/FollowUpEnding.policy.ts";
+import { Announcing, AnnouncingLive } from "./Post/Announcing.policy.ts";
+import { RecyclingEnding, RecyclingEndingLive } from "./Recycling/RecyclingEnding.policy.ts";
+import { ReviewTelling, ReviewTellingLive } from "./Review/ReviewTelling.policy.ts";
 import * as Domain from "@alchemy.run/domain";
 import * as Layer from "effect/Layer";
 import { SocialAccountDay } from "./FollowUps/SocialAccountDay.aggregate.ts";
@@ -106,13 +118,14 @@ import { VisitorWindow } from "./Review/VisitorWindow.aggregate.ts";
 export class Publishing extends Domain.Model(
   "Publishing",
   {
-    aggregates: [Post, FollowUpRule, Followed, RuleCount, FollowUp, SocialAccountDay,Feed, Follows, Item, RecyclingRule, Repeated, RecyclingRules, Settings, Queue, Name, Saved, Fingerprints, Tag, PostTags, Signature, SocialAccountSet, Defaults, Link, PostLinks, Thread, VisitorWindow],
+    aggregates: [Post, FollowUpRule, Followed, RuleCount, FollowUp, SocialAccountDay,Feed, Follows, Item, RecyclingRule, Repeated, RecyclingRules, Settings, Queue, Name, Saved, Fingerprints, Tag, PostTags, Signature, SocialAccountSet, Defaults, Link, PostLinks, Thread, VisitorWindow, Erasure],
     decisions: [Scheduling, StartingFollowUpRule, ChangingFollowUpRule, StartingFollowUpCall,StartingFeed, MovingFeed, ResumingFeed, Starting, Resuming, Sending, Editing, CreatingQueue, ChangingQueue, CreatingTag, ChangingTag, Tagging, CreatingSignature, ChangingSignature, CreatingSocialAccountSet, ChangingSocialAccountSet, MakingLink, Commenting, VisitorCommenting, VisitorDeciding],
-    views: [Details, RuleDetails, FollowUpDetails, RuleOutgoing,FeedCard, RecyclingCard, Outgoing, Approvals, Timetable, TagCard, PostTagList, SignatureCard, SetCard, DefaultOptions, LinkPage, Discussion],
-    policies: [Timing, FollowUpArming, RuleArming, FollowUpTiming, FollowUpTriggering, FollowUpTidying, Completion,FeedTiming, Fetching, Making, Recycler, RecyclingTiming, RecyclingTidying, Dispatch, Release, Holding, Changes, QueueTidying, TagTidying, SignatureTidying, SocialAccountSetTidying, Expiry, Telling, Noticing, Watchers],
+    views: [ErasureStatus, PostThreads, Details, RuleDetails, FollowUpDetails, RuleOutgoing,FeedCard, RecyclingCard, Outgoing, Approvals, Timetable, TagCard, PostTagList, SignatureCard, SetCard, DefaultOptions, LinkPage, Discussion],
+    policies: [Timing, FollowUpArming, RuleArming, FollowUpTiming, FollowUpTriggering, FollowUpTidying, Completion,FeedTiming, Fetching, Making, Recycler, RecyclingTiming, RecyclingTidying, Dispatch, Release, Holding, Changes, QueueTidying, TagTidying, SignatureTidying, SocialAccountSetTidying, Expiry, Telling, Noticing, Watchers, Announcing, ReviewTelling, RecyclingEnding, FeedStopping, FollowUpEnding, Erasing],
     projections: [PostLedger],
+    rewrites: [DropPost, DropThread],
     queries: [List],
-    sagas: [SendTarget, SendFollowUp,ChangeTarget],
+    sagas: [SendTarget, SendFollowUp, ChangeTarget, WorkspaceErasure],
   },
   {
     description:
@@ -154,6 +167,13 @@ export const PublishingHandlers = Layer.mergeAll(
   TellingLive,
   NoticingLive,
   WatchersLive,
+  AnnouncingLive,
+  ReviewTellingLive,
+  RecyclingEndingLive,
+  FeedStoppingLive,
+  FollowUpEndingLive,
+  ErasingLive,
+  WorkspaceErasureLive,
   SendTargetLive,
   ChangesLive,
   ChangeTargetLive,

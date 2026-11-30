@@ -1,5 +1,7 @@
+import { DropAsset } from "./Asset/DropAsset.rewrite.ts";
 import * as Domain from "@alchemy.run/domain";
 import * as Layer from "effect/Layer";
+import { Announcing, AnnouncingLive } from "./Asset/Announcing.policy.ts";
 import { Arrival, ArrivalLive } from "./Asset/Arrival.policy.ts";
 import { Asset } from "./Asset/Asset.aggregate.ts";
 import { AssetLedger, AssetLedgerLive } from "./Asset/AssetLedger.projection.ts";
@@ -29,9 +31,10 @@ export class Media extends Domain.Model(
     aggregates: [Asset, Storage],
     decisions: [Creation],
     views: [Details, Usage],
-    policies: [Expiry, Opening, Arrival, Probing, Removal, Detachment, RoomRelease, FolderRemoval],
+    policies: [Expiry, Opening, Arrival, Probing, Removal, Detachment, RoomRelease, FolderRemoval, Announcing],
     projections: [AssetLedger],
     queries: [Target, Delivery, List],
+    rewrites: [DropAsset],
   },
   { description: "A workspace's files: uploads, their checks and probes, descriptions, holds and storage." },
 ) {}
@@ -52,6 +55,7 @@ export const MediaHandlers = Layer.mergeAll(
   DetachmentLive,
   RoomReleaseLive,
   FolderRemovalLive,
+  AnnouncingLive,
   TargetLive,
   DeliveryLive,
   AssetLedgerLive,

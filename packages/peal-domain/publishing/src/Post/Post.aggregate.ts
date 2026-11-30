@@ -21,8 +21,9 @@ import { ChangeRequested, NotChangeable, UnpublishTarget } from "../Change/Unpub
 import { DropTarget, LastTargetLeft, TargetDropped } from "./DropTarget.command.ts";
 import { LeaveOutRest } from "./LeaveOutRest.command.ts";
 import { isPast, isTooLate } from "../Schedule/Schedule.ts";
+import { CallDispatched, DispatchCall } from "../Send/DispatchCall.command.ts";
 import { CallEnded, EndCall } from "../Send/EndCall.command.ts";
-import { mayCall, quietWhileUnconfirmed, startsOnce, staysOn } from "./Journal.ts";
+import { dispatchStays, mayCall, mayDispatch, quietWhileUnconfirmed, startsOnce, staysOn } from "./Journal.ts";
 import { countsAsRateLimited, countsAsUnavailable, nextAfter } from "../Send/Retries.ts";
 import { CallStarted, idempotencyKeyOf, StartCall } from "../Send/StartCall.command.ts";
 import { CancelPost, PostCancelled } from "./CancelPost.command.ts";
@@ -96,7 +97,7 @@ export const stays = (before: PostState, after: PostState): boolean =>
   after._tag !== "Created" ||
   before.targets.every((target) => {
     const later = after.targets.find((each) => each.targetId === target.targetId);
-    return later === undefined || staysOn(target, later);
+    return later === undefined || (staysOn(target, later) && dispatchStays(target, later));
   });
 
 /** Whether no target that was unconfirmed started a call: only a member's retry, a new round, sends it again. */
@@ -137,6 +138,7 @@ export class Post extends Domain.Aggregate(
       DeletePost,
       StartPublishing,
       StartCall,
+      DispatchCall,
       EndCall,
       RetryTarget,
       ConfirmTarget,
@@ -157,9 +159,10 @@ export class Post extends Domain.Aggregate(
     },
     transitions: {
       /**
-       * A call that started stays started, with its time: only a new round
-       * (a retry) clears a target's calls, and nothing starts a call already
-       * recorded.
+       * A call that started stays started, with its time, and one
+       * dispatched stays dispatched (once its request may have left, it
+       * never reads as unsent): only a new round (a retry) clears a
+       * target's calls, and nothing starts a call already recorded.
        */
       AStartedCallStays: ({ before, after }) => stays(before, after),
       /** An unconfirmed target is never sent again by Peal: a member checks the platform, then confirms or retries. */
@@ -273,6 +276,12 @@ export class Post extends Domain.Aggregate(
             idempotencyKey: idempotencyKeyOf(cmd.targetId, cmd.round, cmd.part, cmd.attempt),
           }),
         ];
+      },
+      DispatchCall: (s, cmd) => {
+        if (s._tag !== "Created") return [];
+        const target = targetIn(s, cmd.targetId);
+        if (target === undefined || !mayDispatch(target, cmd)) return [];
+        return [new CallDispatched({ targetId: cmd.targetId, round: cmd.round, part: cmd.part, attempt: cmd.attempt })];
       },
       EndCall: (s, cmd, { now }) => {
         if (s._tag !== "Created") return [];
@@ -481,6 +490,7 @@ export class Post extends Domain.Aggregate(
       PublishingStarted: (s, e, { at }) => fold.PublishingStarted(s, e, at),
       PostMissed: (s, e, { at }) => fold.PostMissed(s, e, at),
       CallStarted: (s, e, { at }) => fold.CallStarted(s, e, at),
+      CallDispatched: (s, e) => fold.CallDispatched(s, e),
       CallEnded: (s, e, { at }) => fold.CallEnded(s, e, at),
       TargetSettled: (s, e, { at }) => fold.TargetSettled(s, e, at),
       PostFinished: (s, e, { at }) => fold.PostFinished(s, e, at),
@@ -532,6 +542,7 @@ export class Post extends Domain.Aggregate(
           ? stop
           : { call: { _tag: "Go" as const, startedAt: call.startedAt, idempotencyKey: started.idempotencyKey } };
       },
+      DispatchCall: (_, events) => ({ go: events.some((event) => event._tag === "CallDispatched") }),
       EndCall: (_, events) => {
         const ended = events.find((event) => event._tag === "CallEnded");
         return { after: ended !== undefined && ended._tag === "CallEnded" ? ended.after : { _tag: "Stop" as const } };

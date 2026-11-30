@@ -1,3 +1,4 @@
+import { Warning, WarningLive } from "./Endpoint/Warning.policy.ts";
 import * as Domain from "@alchemy.run/domain";
 import * as Layer from "effect/Layer";
 import { BulkResending } from "./Delivery/BulkResending.decision.ts";
@@ -43,7 +44,7 @@ export class Webhooks extends Domain.Model(
     aggregates: [Endpoint, Roster, Event, Delivery],
     decisions: [Registration, Change, Removal, Reporting, Publication, Trial, Resending, BulkResending],
     views: [Endpoints, Oversight],
-    policies: [Fanout, Dispatch, Health, Retention, DeliveryRemoval, EventRemoval, Disposal, Erasure],
+    policies: [Fanout, Dispatch, Health, Retention, DeliveryRemoval, EventRemoval, Disposal, Erasure, Warning],
     projections: [DeliveryLog],
     queries: [List, Deliveries],
     sagas: [Deliver, Erase],
@@ -61,6 +62,7 @@ export class Webhooks extends Domain.Model(
  * and the `DeliveryIndex`.
  */
 export const WebhooksHandlers = Layer.mergeAll(
+  WarningLive,
   EndpointsLive,
   OversightLive,
   FanoutLive,

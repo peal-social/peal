@@ -16,7 +16,8 @@ export const forgetAfter = "1 day";
  * Whenever an account leaves its workspace or is turned away, let go of
  * what it held: its claim, so the platform account can be connected again
  * as a new account; its token sets, deleted (and revoked) by the store;
- * its place in the plan, when it had one; then forget it a day later. An
+ * its place in the plan, when it had one; then forget it a day later (at
+ * once when its workspace is erased). An
  * account that moved hands its token sets and its place to the account it
  * became instead.
  * Each step is safe to run again: the claim is released once, the store
@@ -51,8 +52,10 @@ export const DepartureLive = Departure.toLayer(
         // A refused account never got a place.
         if (event._tag === "AccountDisconnected") yield* allowance.release({ reservation: reservationOf(accountId), workspaceId: event.workspaceId });
       }
+      // A workspace's erasure forgets its accounts at once: the other models erase it themselves.
+      const erased = event._tag === "AccountDisconnected" && event.cause === "workspaceErased";
       yield* accounts.schedule(new ForgetAccount({ accountId }), {
-        after: forgetAfter,
+        after: erased ? "0 seconds" : forgetAfter,
         commandId: `forget:${accountId}`,
       });
     });

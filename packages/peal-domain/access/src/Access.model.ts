@@ -1,3 +1,12 @@
+import { Account } from "./Account/Account.aggregate.ts";
+import { Closing, ClosingLive } from "./Account/Closing.policy.ts";
+import { ForgetAccount, ForgetAccountLive } from "./Account/ForgetAccount.saga.ts";
+import { DropDigest } from "./Key/DropDigest.rewrite.ts";
+import { DropKey } from "./Key/DropKey.rewrite.ts";
+import { DropSlug } from "./Workspace/DropSlug.rewrite.ts";
+import { DropWorkspace } from "./Workspace/DropWorkspace.rewrite.ts";
+import { EraseWorkspace, EraseWorkspaceLive } from "./Workspace/EraseWorkspace.saga.ts";
+import { Erasing, ErasingLive } from "./Workspace/Erasing.policy.ts";
 import * as Domain from "@alchemy.run/domain";
 import * as Layer from "effect/Layer";
 import { Invitations } from "./Invitation/Invitations.view.ts";
@@ -27,11 +36,13 @@ import { WorkspacesOf, WorkspacesOfLive } from "./Workspace/WorkspacesOf.query.t
 export class Access extends Domain.Model(
   "Access",
   {
-    aggregates: [Workspace, SlugClaim, Key, Digest],
+    aggregates: [Workspace, SlugClaim, Key, Digest, Account],
     decisions: [Founding, Reslugging, Issuance],
     views: [Members, Standing, Keys, Bearer, Invitations, Memberships],
-    policies: [Inviting],
+    policies: [Inviting, Erasing, Closing],
     queries: [Workspaces, WorkspacesOf, BySlug],
+    sagas: [EraseWorkspace, ForgetAccount],
+    rewrites: [DropWorkspace, DropSlug, DropKey, DropDigest],
   },
   {
     description:
@@ -42,7 +53,8 @@ export class Access extends Domain.Model(
 /**
  * Who may read each guarded view, the queries of a person's workspaces, and
  * the invitations' emails, which need the {@link InvitationMail} the server
- * provides.
+ * provides, and the erasures of a workspace and of a closing account, which
+ * need the {@link Erasure} it provides.
  */
 export const AccessHandlers = Layer.mergeAll(
   MembersLive,
@@ -51,4 +63,8 @@ export const AccessHandlers = Layer.mergeAll(
   WorkspacesLive,
   WorkspacesOfLive,
   BySlugLive,
+  ErasingLive,
+  ClosingLive,
+  EraseWorkspaceLive,
+  ForgetAccountLive,
 );

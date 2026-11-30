@@ -18,6 +18,8 @@ import type { Login, Platform } from "../src/Platform.ts";
 import { TokenIssued } from "../src/Token/TokenIssued.event.ts";
 import type { TokenLifetime } from "../src/Token/TokenLifetime.ts";
 import { Tokens } from "../src/Tokens.external.ts";
+import { Announcements } from "../src/Announcements.ts";
+import * as Effect from "effect/Effect";
 
 // Synthetic ids and names only.
 export const ws = WorkspaceId.make("ws-1");
@@ -35,7 +37,10 @@ export const at = "2026-11-20T10:00:00Z";
 export const time = (iso: string) => DateTime.makeUnsafe(iso);
 
 export const story = Story.make(SocialAccounts, {
-  layer: SocialAccountsHandlers.pipe(Layer.provide(MemoryAccountIndex)),
+  layer: SocialAccountsHandlers.pipe(
+    Layer.provide(MemoryAccountIndex),
+    Layer.provide(Layer.succeed(Announcements, Announcements.of({ announce: () => Effect.void }))),
+  ),
   stub: [Allowance, Tokens],
 });
 

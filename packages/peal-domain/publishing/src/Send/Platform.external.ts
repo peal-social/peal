@@ -20,6 +20,9 @@ const CallArgs = {
   socialAccountId: SocialAccountId,
   postId: PostId,
   targetId: PostTargetId,
+  // The round and the attempt the call belongs to, for `DispatchCall`.
+  round: Schema.Int,
+  attempt: Schema.Int,
   // The part to send: 0 for the post itself.
   part: Schema.Int,
   idempotencyKey: Schema.String,
@@ -52,7 +55,9 @@ const ChangeArgs = {
  * call at a time per social account. The server implements it with that model's
  * Api; the platform adapters live behind the gate.
  *
- * - `publish` makes the call: the post goes live (`Live`, with the
+ * - `publish` makes the call once it holds the social account's turn,
+ *   having first sent `DispatchCall` and been told `go` (otherwise it
+ *   sends nothing and refuses `PlatformUnavailable` `notSent`): the post goes live (`Live`, with the
  *   platform's id and address), may have gone live (`Unknown`), or is
  *   refused, nothing having gone live.
  * - `resume` is asked for a call a run began and never saw end. It must

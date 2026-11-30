@@ -1,3 +1,9 @@
+import { RuleTelling, RuleTellingLive } from "./Automation/Telling.policy.ts";
+import { ReplyTelling, ReplyTellingLive } from "./Comment/Telling.policy.ts";
+import { MessageTelling, MessageTellingLive } from "./Conversation/Telling.policy.ts";
+import { ReviewTelling, ReviewTellingLive } from "./Review/Telling.policy.ts";
+import { SwitchTelling, SwitchTellingLive } from "./SocialAccount/Telling.policy.ts";
+import { Telling, TellingLive } from "./Thread/Telling.policy.ts";
 import * as Domain from "@alchemy.run/domain";
 import * as Layer from "effect/Layer";
 import { Answering } from "./Automation/Answering.decision.ts";
@@ -97,6 +103,12 @@ export class Inbox extends Domain.Model(
       Outbox,
     ],
     policies: [
+      Telling,
+      ReplyTelling,
+      ReviewTelling,
+      MessageTelling,
+      SwitchTelling,
+      RuleTelling,
       Deadlines,
       Forgetting,
       Removal,
@@ -133,6 +145,12 @@ export class Inbox extends Domain.Model(
  * `MailboxIndex`, `MatchIndex` and `Members` ports.
  */
 export const InboxHandlers = Layer.mergeAll(
+  TellingLive,
+  ReplyTellingLive,
+  ReviewTellingLive,
+  MessageTellingLive,
+  SwitchTellingLive,
+  RuleTellingLive,
   HandlingLive,
   DetailsLive,
   PrivateRepliesLive,

@@ -26,6 +26,7 @@ import {
   otherWs,
   spendMeta,
   ws,
+  announcing,
 } from "./fixtures.ts";
 
 const campaign = (n: number, status: Campaign["status"] = "active"): Campaign => ({
@@ -43,7 +44,7 @@ const seeded = Layer.effectDiscard(
 ).pipe(Layer.provideMerge(MemoryInsights));
 
 const story = Story.make(Ads, {
-  layer: AdsHandlers.pipe(Layer.provide(Layer.mergeAll(MemoryGate, fixedSettings(spendMeta), seeded, MemoryAccountIndex, MemoryBoostIndex))),
+  layer: AdsHandlers.pipe(Layer.provide(Layer.mergeAll(MemoryGate, fixedSettings(spendMeta), seeded, MemoryAccountIndex, MemoryBoostIndex, announcing([])))),
   stub: [Network, Posts],
 });
 

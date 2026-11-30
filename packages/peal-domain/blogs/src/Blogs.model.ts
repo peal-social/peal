@@ -1,3 +1,4 @@
+import { Announcing, AnnouncingLive } from "./Article/Announcing.policy.ts";
 import * as Domain from "@alchemy.run/domain";
 import * as Layer from "effect/Layer";
 import { Article } from "./Article/Article.aggregate.ts";
@@ -28,7 +29,7 @@ export class Blogs extends Domain.Model(
     views: [Details, Outgoing],
     projections: [ArticleLedger],
     queries: [List],
-    policies: [Timing, Dispatch, Release],
+    policies: [Timing, Dispatch, Release, Announcing],
     sagas: [SendArticle, ChangeArticle],
     rewrites: [DropArticle, ForgetAuthor],
   },
@@ -44,6 +45,7 @@ export class Blogs extends Domain.Model(
  * systems and the `ArticleIndex` store.
  */
 export const BlogsHandlers = Layer.mergeAll(
+  AnnouncingLive,
   DetailsLive,
   TimingLive,
   DispatchLive,

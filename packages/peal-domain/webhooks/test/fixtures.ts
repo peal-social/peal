@@ -1,3 +1,5 @@
+import * as Effect from "effect/Effect";
+import { Announcements, type Fact } from "../src/Announcements.ts";
 import { Story } from "@alchemy.run/domain/Story";
 import * as DateTime from "effect/DateTime";
 import * as Layer from "effect/Layer";
@@ -29,8 +31,14 @@ import { Webhooks, WebhooksHandlers } from "../src/Webhooks.model.ts";
 
 // Synthetic ids, addresses and handles only: no secret ever reaches the model.
 
+/** What the endpoints' trouble told the members, in order: read it right after a story, emptied by none. */
+export const told: Array<Fact> = [];
+
 export const story = Story.make(Webhooks, {
-  layer: WebhooksHandlers.pipe(Layer.provide(MemoryDeliveryIndex)),
+  layer: WebhooksHandlers.pipe(
+    Layer.provide(MemoryDeliveryIndex),
+    Layer.provide(Layer.succeed(Announcements, Announcements.of({ announce: (fact) => Effect.sync(() => void told.push(fact)) }))),
+  ),
   stub: [Receivers, Secrets],
 });
 

@@ -1,3 +1,5 @@
+import { Holdings } from "./Account/Holdings.view.ts";
+import { Announcing, AnnouncingLive } from "./Account/Announcing.policy.ts";
 import * as Domain from "@alchemy.run/domain";
 import * as Layer from "effect/Layer";
 import { Access } from "./Account/Access.view.ts";
@@ -40,9 +42,10 @@ export class SocialAccounts extends Domain.Model(
   {
     aggregates: [Account, Claim, Attempt, Choice, ConnectLink, LinkSlots],
     decisions: [Connection, Move, LinkCreation],
-    views: [Details, Roster, Access, Offer, LinkStatus, Hosted],
+    views: [Details, Roster, Access, Offer, LinkStatus, Hosted, Holdings],
     policies: [
       Admission,
+      Announcing,
       Departure,
       Forgetting,
       TokenDeadlines,
@@ -59,7 +62,8 @@ export class SocialAccounts extends Domain.Model(
 
 /**
  * Who may read each guarded view, and the policies. They require the
- * `Allowance` and `Tokens` external systems, and the `AccountIndex`.
+ * `Allowance` and `Tokens` external systems, the `AccountIndex`, and the
+ * `Announcements` port.
  */
 export const SocialAccountsHandlers = Layer.mergeAll(
   DetailsLive,
@@ -67,6 +71,7 @@ export const SocialAccountsHandlers = Layer.mergeAll(
   OfferLive,
   LinkStatusLive,
   AdmissionLive,
+  AnnouncingLive,
   DepartureLive,
   ForgettingLive,
   TokenDeadlinesLive,

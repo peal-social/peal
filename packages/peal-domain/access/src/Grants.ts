@@ -24,12 +24,15 @@ export const cancelInvitations: Permission = "invitation:cancel";
 /** Require two-step verification of every member: an owner, in person. */
 export const secureWorkspace: Permission = "organization:secure";
 
+/** Delete the workspace and everything every model holds of it, for good: owners, in person. */
+export const deleteWorkspace: Permission = "organization:delete";
+
 /**
  * Permissions no key ever holds: what only a person in their own session
  * decides. The server's session strips every model's such permissions from
  * a key; this model refuses to put its own on one.
  */
-export const personOnly: ReadonlyArray<string> = [secureWorkspace, manageOwners];
+export const personOnly: ReadonlyArray<string> = [secureWorkspace, manageOwners, deleteWorkspace];
 
 const managers = [
   readMembers,
@@ -45,7 +48,7 @@ const managers = [
 
 /** What each role holds of this model's permissions. */
 export const grants: Grants = {
-  owner: [...managers, manageOwners, secureWorkspace],
+  owner: [...managers, manageOwners, secureWorkspace, deleteWorkspace],
   admin: managers,
   editor: [readMembers],
   contributor: [readMembers],

@@ -163,8 +163,8 @@ describe("an article leaves Peal", () => {
       Story.given(article, created()),
       as(),
       Story.when(new DeleteArticle({ articleId })),
-      Story.then(article, new ArticleDeleted({ released: [] })),
-      standing("Deleted", 0),
+      // Its history is removed at once, its text and its author with it.
+      Story.state(article, { _tag: "Absent" }),
     ),
   );
 

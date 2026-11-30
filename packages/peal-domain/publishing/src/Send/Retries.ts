@@ -14,6 +14,7 @@ import {
 // | --------------------------- | ----------------------------------------------------- |
 // | Live                        | the part is live                                      |
 // | Unknown                     | unconfirmed, never tried again                        |
+// | PlatformUnavailable notSent | again after 1 s: the call never left             |
 // | PlatformUnavailable         | again after 1 min, 5 min, 15 min, 1 h, 1 h; then      |
 // |                             | failed: unavailable                                   |
 // | PlatformUnavailable, a code | again every 30 min until 24 h past the part's time;   |
@@ -103,7 +104,11 @@ const badRequestReason = (code: string | null): FailureReason => {
   }
 };
 
+/** How soon a call that never left is tried again. */
+export const notSentDelay = Duration.seconds(1);
+
 const afterUnavailable = (refused: Refused, context: Context): Next => {
+  if (refused.code === ownRefusalCodes.notSent) return { _tag: "Retry", delay: notSentDelay };
   if (isOperatorRefusal(refused.code)) {
     return Duration.isGreaterThan(Duration.sum(context.sinceDue, operatorRefusal.delay), operatorRefusal.deadline)
       ? failed("appBillingLimit", refused.code)
@@ -147,7 +152,10 @@ export const nextAfter = (outcome: Outcome, context: Context): Next => {
 
 /** Whether a refused call counts as an outage's attempt (not the operator's). */
 export const countsAsUnavailable = (outcome: Outcome | null): boolean =>
-  outcome?._tag === "Refused" && outcome.refusal === "PlatformUnavailable" && !isOperatorRefusal(outcome.code);
+  outcome?._tag === "Refused" &&
+  outcome.refusal === "PlatformUnavailable" &&
+  !isOperatorRefusal(outcome.code) &&
+  outcome.code !== ownRefusalCodes.notSent;
 
 /** Whether a refused call counts as a rate limit's attempt. */
 export const countsAsRateLimited = (outcome: Outcome | null): boolean =>

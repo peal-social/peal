@@ -56,6 +56,8 @@ export class EntryIndex extends Context.Service<
     readonly insert: (rows: ReadonlyArray<EntryRow>) => Effect.Effect<void>;
     /** Deletes every row of a day's book. */
     readonly removeDay: (day: string) => Effect.Effect<void>;
+    /** Deletes every row of a workspace: its erasure. */
+    readonly removeWorkspace: (workspaceId: WorkspaceId) => Effect.Effect<void>;
     /** One page of a workspace's audit logs, newest first. */
     readonly page: (
       workspaceId: WorkspaceId,
@@ -84,6 +86,10 @@ export const memoryEntryIndex = () => {
     removeDay: (day) =>
       Effect.sync(() => {
         for (const [id, row] of rows) if (row.day === day) rows.delete(id);
+      }),
+    removeWorkspace: (workspaceId) =>
+      Effect.sync(() => {
+        for (const [id, row] of rows) if (row.workspaceId === workspaceId) rows.delete(id);
       }),
     page: (workspaceId, filter, page) =>
       Effect.sync(() => {

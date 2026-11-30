@@ -16,11 +16,12 @@ import type { PostRejected } from "../Approval/RejectPost.command.ts";
 import { RequestId } from "../Approval/Request.id.ts";
 import { SlotId } from "../Queue/Slot.id.ts";
 import { Month, Schedule } from "../Schedule/Schedule.ts";
+import type { CallDispatched } from "../Send/DispatchCall.command.ts";
 import type { CallEnded } from "../Send/EndCall.command.ts";
 import type { CallStarted } from "../Send/StartCall.command.ts";
 import type { PostCancelled } from "./CancelPost.command.ts";
 import { Content } from "./Content.ts";
-import { ended, retried, started } from "./Journal.ts";
+import { dispatched, ended, retried, started } from "./Journal.ts";
 import type { PostCreated } from "./CreatePost.command.ts";
 import type { PostDeleted } from "./DeletePost.command.ts";
 import type { PostEdited } from "./EditPost.command.ts";
@@ -241,6 +242,8 @@ export const fold = {
     written(s, (post) =>
       withTarget(post, e.targetId, (target) => started(target, e, at)),
     ),
+  CallDispatched: (s: PostState, e: CallDispatched): PostState =>
+    written(s, (post) => withTarget(post, e.targetId, (target) => ({ ...target, calls: dispatched(target.calls, e) }))),
   CallEnded: (s: PostState, e: CallEnded, at: DateTime.Utc): PostState =>
     written(s, (post) =>
       withTarget(post, e.targetId, (target) => {

@@ -1,3 +1,4 @@
+import { Erasure } from "../src/Erasure/Erasure.external.ts";
 import { Story } from "@alchemy.run/domain/Story";
 import { describe, it } from "@effect/vitest";
 import * as DateTime from "effect/DateTime";
@@ -48,7 +49,7 @@ import {
   ws,
 } from "./fixtures.ts";
 
-const story = Story.make(Access, { layer: AccessHandlers, stub: [InvitationMail] });
+const story = Story.make(Access, { layer: AccessHandlers, stub: [InvitationMail, Erasure] });
 
 const acting = (actor: Actor) => Story.provide(CurrentActor, actor);
 const allowing = (members: number | null) => Story.provide(Allowance, { members });

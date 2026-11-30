@@ -20,6 +20,10 @@ export const ownRefusalCodes = {
   perSocialAccountPricingRequired: "perSocialAccountPricingRequired",
   // BadRequest: the workspace's plan has no room for the post when it is due.
   planLimit: "planLimit",
+  // PlatformUnavailable: a call started that never took its social account's
+  // turn (its run stopped first, or a cancel came while it waited): nothing
+  // left, so it is tried again at once as a new attempt, and counts as no outage.
+  notSent: "notSent",
   // BadRequest: a later part has no post to reply to.
   replyTargetUnknown: "replyTargetUnknown",
   // BadRequest: the customer's monthly ceiling for the platform.

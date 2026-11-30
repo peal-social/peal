@@ -7,7 +7,7 @@ import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { Article } from "../src/Article/Article.aggregate.ts";
 import { ArticleId } from "../src/Article/Article.id.ts";
 import { ArticleCreated, CreateArticle } from "../src/Article/CreateArticle.command.ts";
-import { ArticleDeleted, DeleteArticle } from "../src/Article/DeleteArticle.command.ts";
+import { DeleteArticle } from "../src/Article/DeleteArticle.command.ts";
 import { InvalidCursor, List } from "../src/Article/List.query.ts";
 import { ScheduleArticle } from "../src/Article/ScheduleArticle.command.ts";
 import { as, at, author, blog, cleared, created, hello, otherWs, paris, scheduled, site, story, writer, ws } from "./fixtures.ts";
@@ -71,7 +71,7 @@ describe("a workspace's articles are listed", () => {
       Story.then(Article.ref(idOf(2)), created(titled("Synthetic 2"))),
       Story.query(List, {}, [{ articleId: idOf(2) }], { take: 1 }),
       Story.when(new DeleteArticle({ articleId: idOf(2) })),
-      Story.then(Article.ref(idOf(2)), new ArticleDeleted({ released: [] })),
+      Story.state(Article.ref(idOf(2)), { _tag: "Absent" }),
       Story.query(List, {}, [{ articleId: idOf(1) }]),
     ),
   );

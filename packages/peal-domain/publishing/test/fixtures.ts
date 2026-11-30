@@ -39,6 +39,7 @@ import { Responder } from "../src/FollowUps/Responder.external.ts";
 import { Notices } from "../src/Post/Notices.ts";
 import { Watching } from "../src/Post/Watching.ts";
 import { Webhooks } from "../src/Post/Webhooks.ts";
+import { Announcements } from "../src/Announcements.ts";
 
 // Synthetic ids and text only.
 
@@ -47,6 +48,7 @@ export const told = Layer.mergeAll(
   Layer.succeed(Webhooks, Webhooks.of({ settled: () => Effect.void })),
   Layer.succeed(Notices, Notices.of({ failed: () => Effect.void })),
   Layer.succeed(Watching, Watching.of({ follow: () => Effect.void, track: () => Effect.void })),
+  Layer.succeed(Announcements, Announcements.of({ announce: () => Effect.void })),
 );
 
 export const story = Story.make(Publishing, {

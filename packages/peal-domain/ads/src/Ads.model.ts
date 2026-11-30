@@ -1,3 +1,5 @@
+import { ReconnectTelling, ReconnectTellingLive } from "./AdAccount/ReconnectTelling.policy.ts";
+import { Announcing, AnnouncingLive } from "./Boost/Announcing.policy.ts";
 import * as Domain from "@alchemy.run/domain";
 import * as Layer from "effect/Layer";
 import { Account, AccountLive } from "./AdAccount/Account.view.ts";
@@ -40,7 +42,7 @@ export class Ads extends Domain.Model(
     aggregates: [Connection, AdAccount, Ceiling, Boost],
     decisions: [Booking, Authorization, Revocation, Disconnection, Activation],
     views: [Account, Spending, Details, Placing],
-    policies: [Dispatch, Commitments, Ending, Release, Stops, Forgetting, Reconnection, Syncing],
+    policies: [Dispatch, Commitments, Ending, Release, Stops, Forgetting, Reconnection, Syncing, Announcing, ReconnectTelling],
     projections: [AccountLedger, BoostLedger],
     sagas: [Placement, Stopping],
     queries: [Campaigns, Accounts, Boosts],
@@ -53,11 +55,13 @@ export class Ads extends Domain.Model(
 
 /**
  * The policies, the saga and who may read each guarded view. They require
- * the `Network` and `Posts` external systems, the `Gate`, the `Settings`,
+ * the `Network` and `Posts` external systems, the `Announcements` port, the `Gate`, the `Settings`,
  * the `Insights` store, and the indexes the projections write
  * (`AccountIndex`, `BoostIndex`).
  */
 export const AdsHandlers = Layer.mergeAll(
+  AnnouncingLive,
+  ReconnectTellingLive,
   AccountLive,
   SpendingLive,
   DetailsLive,

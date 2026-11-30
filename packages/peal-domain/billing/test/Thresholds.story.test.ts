@@ -1,5 +1,6 @@
 import { Story } from "@alchemy.run/domain/Story";
-import { describe, it } from "@effect/vitest";
+import { assert, describe, it } from "@effect/vitest";
+import * as Effect from "effect/Effect";
 import { CurrentTerms } from "../src/CurrentTerms.context.ts";
 import { SpendCapSet } from "../src/Customer/SetSpendCap.command.ts";
 import type { Meter } from "../src/Meter.ts";
@@ -11,7 +12,7 @@ import { endOf } from "../src/Period/Period.id.ts";
 import { UsageReported } from "../src/Period/SettleReport.command.ts";
 import { SpendCapUsed } from "../src/Period/SpendCapUsed.event.ts";
 import { CustomerOpened, WorkspaceAdded, WorkspaceBilled } from "../src/Workspace/AddWorkspace.command.ts";
-import { book, customer, metered, november, payer, payerWorkspace, story, subscription, used } from "./fixtures.ts";
+import { book, customer, metered, november, payer, payerWorkspace, story, subscription, told, used } from "./fixtures.ts";
 
 const enrolled = [
   Story.given(customer, new CustomerOpened(), new WorkspaceAdded({ workspaceId: payer })),
@@ -146,6 +147,44 @@ describe("a spend cap, crossed", () => {
       Story.when(claim("xApi", 1)),
       Story.rejected(
         new LimitReached({ meter: "xApi", allowed: 0, used: 0, reason: "spendCapReached", resetsAt: endOf(november) }),
+      ),
+    ),
+  );
+});
+
+describe("a threshold, told to the workspaces the customer pays for", () => {
+  it.effect("an allowance reached is told once to each workspace, keyed by the book's event", () =>
+    Effect.sync(() => void told.splice(0)).pipe(
+      Effect.andThen(
+        story(
+          ...enrolled,
+          Story.given(book, new PeriodOpened(), used("outboundMessages", 9_990)),
+          ...inNovember,
+          Story.when(claim("outboundMessages", 10)),
+          Story.then(
+            book,
+            new UsageClaimed({
+              workspaceId: payer,
+              meter: "outboundMessages",
+              units: 10,
+              usedAfter: 10_000,
+              billedAfter: 0,
+              chargeAfter: 0,
+              report: null,
+            }),
+            new AllowanceReached({ meter: "outboundMessages", allowed: 10_000, resetsAt: endOf(november) }),
+          ),
+        ),
+      ),
+      Effect.andThen(
+        Effect.sync(() => {
+          assert.strictEqual(told.length, 1);
+          const [reached] = told;
+          assert.strictEqual(reached?._tag, "AllowanceReached");
+          assert.strictEqual(reached?.workspaceId, payer);
+          assert.strictEqual(reached?._tag === "AllowanceReached" && reached.meter, "outboundMessages");
+          assert.ok(reached?.eventId.includes("2026-11"));
+        }),
       ),
     ),
   );

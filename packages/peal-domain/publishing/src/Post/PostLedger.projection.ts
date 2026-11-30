@@ -86,6 +86,13 @@ export const PostLedgerLive = PostLedger.toLayer(
           }
         }
       }),
+      // A rewrite of a post: removed (a deleted workspace's erasure), its row goes; otherwise
+      // no field the row keeps is rewritten, so the row stays.
+      rewrite: Effect.fn(function* (batch) {
+        for (const input of batch) {
+          if (input.after === undefined) yield* index.remove(input.key.id);
+        }
+      }),
     };
   }),
   { batch: { size: 100, wait: "1 second" } },

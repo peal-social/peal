@@ -1,15 +1,28 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Schema from "effect/Schema";
 import { PostTargetId } from "peal-domain-shared/PostTarget.id";
-import { ended, mayCall, quietWhileUnconfirmed, retried, started, startsOnce, staysOn } from "../src/Post/Journal.ts";
+import {
+  dispatched,
+  dispatchStays,
+  ended,
+  mayCall,
+  mayDispatch,
+  quietWhileUnconfirmed,
+  retried,
+  started,
+  startsOnce,
+  staysOn,
+} from "../src/Post/Journal.ts";
 import { TargetRetried } from "../src/Post/RetryTarget.command.ts";
 import { After, isRetryable, Outcome, Status, Target } from "../src/Post/Target.ts";
+import { CallDispatched } from "../src/Send/DispatchCall.command.ts";
 import { CallEnded } from "../src/Send/EndCall.command.ts";
 import { CallStarted, idempotencyKeyOf } from "../src/Send/StartCall.command.ts";
 
 // One target's call journal, as its proof reads it: the target's state, and
 // the steps `Post` takes on a target, each through the same functions
 // (`src/Post/Journal.ts`). `Start` is `StartCall` on the target it names,
+// `Dispatch` is `DispatchCall`,
 // `End` is `EndCall`, `Retry` is a member's `RetryTarget`. `Settle` stands
 // for every other change of a target's status (settling, confirming,
 // dropping, cancelling): it may set any status, which is more than `Post`
@@ -21,6 +34,12 @@ import { CallStarted, idempotencyKeyOf } from "../src/Send/StartCall.command.ts"
 const key = { postTargetId: PostTargetId, round: Schema.Int, part: Schema.Int, attempt: Schema.Int };
 
 export class Start extends Domain.Command("Start", { input: key, events: [CallStarted] }, { description: "StartCall on one target." }) {}
+
+export class Dispatch extends Domain.Command(
+  "Dispatch",
+  { input: key, events: [CallDispatched] },
+  { description: "DispatchCall on one target." },
+) {}
 
 export class End extends Domain.Command(
   "End",
@@ -56,13 +75,17 @@ export class Journal extends Domain.Aggregate(
       dueAt: null,
       status: { _tag: "Pending" },
     },
-    commands: [Start, End, Retry, Settle],
+    commands: [Start, Dispatch, End, Retry, Settle],
     events: [],
     keyOf: (cmd) => cmd.postTargetId,
     decide: {
       Start: (t, cmd) =>
         mayCall(t, cmd) && !(t.status._tag === "Publishing" && t.status.cancelRequested)
           ? [new CallStarted({ targetId: t.targetId, round: cmd.round, part: cmd.part, attempt: cmd.attempt, idempotencyKey: idempotencyKeyOf(t.targetId, cmd.round, cmd.part, cmd.attempt) })]
+          : [],
+      Dispatch: (t, cmd) =>
+        mayDispatch(t, cmd)
+          ? [new CallDispatched({ targetId: t.targetId, round: cmd.round, part: cmd.part, attempt: cmd.attempt })]
           : [],
       End: (t, cmd) =>
         t.status._tag === "Publishing" &&
@@ -83,6 +106,7 @@ export class Journal extends Domain.Aggregate(
     },
     evolve: {
       CallStarted: (t, e, { at }) => started(t, e, at),
+      CallDispatched: (t, e) => ({ ...t, calls: dispatched(t.calls, e) }),
       CallEnded: (t, e) => ({ ...t, calls: ended(t.calls, e) }),
       TargetRetried: (t, e, { at }) => retried(t, e, at),
       Settled: (t, e) => ({ ...t, status: e.status }),
@@ -93,6 +117,7 @@ export class Journal extends Domain.Aggregate(
     transitions: {
       AStartedCallStays: ({ before, after }) => staysOn(before, after),
       AnUnconfirmedTargetStaysQuiet: ({ before, after }) => quietWhileUnconfirmed(before, after),
+      ADispatchedCallStays: ({ before, after }) => dispatchStays(before, after),
     },
   },
   { description: "One target's call journal and its rules, for their proof." },

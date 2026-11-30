@@ -10,6 +10,7 @@ import { WorkspaceNotFound } from "peal-domain-shared/WorkspaceNotFound.rejectio
 import {
   cancelInvitations,
   deleteMembers,
+  deleteWorkspace,
   inviteMembers,
   manageOwners,
   secureWorkspace,
@@ -17,6 +18,7 @@ import {
   updateWorkspace,
 } from "../Grants.ts";
 import { AcceptInvitation, InvitationAccepted } from "../Invitation/AcceptInvitation.command.ts";
+import { DeleteWorkspace, NameMismatch, WorkspaceDeleted } from "./DeleteWorkspace.command.ts";
 import { Allowance } from "../Invitation/Allowance.context.ts";
 import { CancelInvitation } from "../Invitation/CancelInvitation.command.ts";
 import { normalized } from "../Invitation/Invitation.id.ts";
@@ -62,7 +64,10 @@ const Active = Schema.TaggedStruct("Active", {
 });
 type Active = typeof Active.Type;
 
-export const WorkspaceState = Schema.Union([Schema.TaggedStruct("Absent", {}), Active]);
+/** Deleted: nobody acts in it any more, and its erasure runs; then its history is removed. */
+const Deleted = Schema.TaggedStruct("Deleted", { slug: Schema.NullOr(Slug) });
+
+export const WorkspaceState = Schema.Union([Schema.TaggedStruct("Absent", {}), Active, Deleted]);
 export type WorkspaceState = typeof WorkspaceState.Type;
 
 const membersOf = (s: WorkspaceState): Membership => (s._tag === "Active" ? s.members : {});
@@ -114,6 +119,7 @@ export class Workspace extends Domain.Aggregate(
       Invite,
       CancelInvitation,
       AcceptInvitation,
+      DeleteWorkspace,
     ],
     events: [WorkspaceCreated, SlugChanged],
     keyOf: (command) => command.workspaceId,
@@ -134,8 +140,10 @@ export class Workspace extends Domain.Aggregate(
       RemoveMember: Effect.fn(function* (s, cmd) {
         const actor = yield* CurrentActor;
         // A member leaving needs nothing; removing someone else does.
+        // The system removes a person whose account closes, as they would leave.
         const leaving =
-          actor._tag === "Member" && actor.workspaceId === cmd.workspaceId && actor.userId === cmd.userId;
+          (actor._tag === "Member" && actor.workspaceId === cmd.workspaceId && actor.userId === cmd.userId) ||
+          actor._tag === "System";
         if (!leaving) yield* memberWith(deleteMembers, cmd.workspaceId);
         const role = yield* roleIn(s, cmd.userId);
         if (!leaving) {
@@ -190,6 +198,16 @@ export class Workspace extends Domain.Aggregate(
         if (s._tag !== "Active" || s.invitations[cmd.invitationId] === undefined) return yield* new InvitationNotFound();
         return [new InvitationCancelled({ invitationId: cmd.invitationId })];
       }),
+      DeleteWorkspace: Effect.fn(function* (s, cmd) {
+        if (s._tag === "Deleted") return [];
+        const w = yield* active(s);
+        const actor = yield* CurrentActor;
+        // A closing account deletes the workspaces it alone belongs to, as the system.
+        if (actor._tag === "System") return [new WorkspaceDeleted({ deletedBy: null })];
+        const owner = yield* memberInPerson(deleteWorkspace, cmd.workspaceId);
+        if (w.name !== cmd.name) return yield* new NameMismatch();
+        return [new WorkspaceDeleted({ deletedBy: owner.userId })];
+      }),
       AcceptInvitation: Effect.fn(function* (s, cmd, { now }) {
         const invitation = s._tag === "Active" ? s.invitations[cmd.invitationId] : undefined;
         if (
@@ -230,6 +248,7 @@ export class Workspace extends Domain.Aggregate(
           },
         })),
       InvitationCancelled: (s, e) => whileActive(s, (w) => ({ ...w, invitations: without(w.invitations, e.invitationId) })),
+      WorkspaceDeleted: (s) => ({ _tag: "Deleted" as const, slug: s._tag === "Active" ? s.slug : null }),
       InvitationAccepted: (s, e) =>
         whileActive(s, (w) => ({
           ...w,
@@ -248,6 +267,7 @@ export class Workspace extends Domain.Aggregate(
         return { invitationId: sent!.invitationId, expiresAt: sent!.expiresAt };
       },
       AcceptInvitation: (s) => ({ members: membersOf(s) }),
+      DeleteWorkspace: (s) => ({ deleted: s._tag === "Deleted" }),
     },
   },
   {

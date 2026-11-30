@@ -33,8 +33,28 @@ export const mayCall = (target: Target, key: CallKey): boolean =>
 /** The target with a call started at `at`, not ended. */
 export const started = (target: Target, e: CallStarted, at: DateTime.Utc): Target => ({
   ...target,
-  calls: [...target.calls, { round: e.round, part: e.part, attempt: e.attempt, startedAt: at, outcome: null, after: null }],
+  calls: [...target.calls, { round: e.round, part: e.part, attempt: e.attempt, startedAt: at, dispatched: false, outcome: null, after: null }],
 });
+
+/**
+ * Whether a started call's request may leave: started in this round, not
+ * ended, never dispatched, on a target still sending and not asked to
+ * cancel.
+ */
+export const mayDispatch = (target: Target, key: CallKey): boolean =>
+  target.round === key.round &&
+  target.status._tag === "Publishing" &&
+  !target.status.cancelRequested &&
+  target.calls.some((call) => sameCall(call, key) && call.outcome === null && !call.dispatched);
+
+/** The target's calls with the one whose request left marked dispatched. */
+export const dispatched = (calls: ReadonlyArray<Call>, key: CallKey): ReadonlyArray<Call> =>
+  calls.map((call) => (sameCall(call, key) ? { ...call, dispatched: true } : call));
+
+/** Whether a call dispatched stays dispatched while the target stays in the same round. */
+export const dispatchStays = (before: Target, after: Target): boolean =>
+  after.round !== before.round ||
+  before.calls.every((call) => !call.dispatched || after.calls.some((kept) => sameCall(kept, call) && kept.dispatched));
 
 /** The target's calls with the one that ended given its outcome and what follows. */
 export const ended = (calls: ReadonlyArray<Call>, e: CallEnded): ReadonlyArray<Call> =>

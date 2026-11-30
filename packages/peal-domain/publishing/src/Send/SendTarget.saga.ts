@@ -11,6 +11,7 @@ import type { PostState } from "../Post/PostState.ts";
 import { After, callOf, type Call, Outcome, type Target } from "../Post/Target.ts";
 import { EndCall } from "./EndCall.command.ts";
 import { Platform } from "./Platform.external.ts";
+import { ownRefusalCodes } from "./RefusalCodes.ts";
 import { RoundId } from "./Round.id.ts";
 import { idempotencyKeyOf, StartCall } from "./StartCall.command.ts";
 
@@ -30,6 +31,14 @@ const Called = Schema.Union([
   Schema.TaggedStruct("Stopped", {}),
 ]);
 type Called = typeof Called.Type;
+
+/** How a call that never took its turn ends: refused before anything left. */
+const notSent: typeof Outcome.Type = {
+  _tag: "Refused",
+  refusal: "PlatformUnavailable",
+  code: ownRefusalCodes.notSent,
+  retryAfterMillis: null,
+};
 
 const targetOf = (s: PostState, targetId: PostTargetId): Target | undefined =>
   s._tag === "Created" ? s.targets.find((target) => target.targetId === targetId) : undefined;
@@ -52,12 +61,16 @@ const planOf = (s: PostState, targetId: PostTargetId, round: number): typeof Pla
  * old server's journal did:
  *
  * 1. `call/<part>/<n>` reads the post. A call of this attempt already
- *    ended answers what followed; one begun and never ended (the run
- *    stopped during it, or the platform's answer was lost) is resumed
- *    through `Platform.resume`, never sent again; otherwise `StartCall`
- *    records the call, committed, and only then is `Platform.publish`
- *    called. A defect of the adapter is an unknown outcome: the request
- *    may have left.
+ *    ended answers what followed; one begun and never dispatched (the run
+ *    stopped while it waited for its social account's turn) sent nothing,
+ *    and ends refused `notSent`, to be tried again as a new attempt; one
+ *    dispatched and never ended (the run stopped during it, or the
+ *    platform's answer was lost) is resumed through `Platform.resume`,
+ *    never sent again; otherwise `StartCall` records the call, committed,
+ *    and only then is `Platform.publish` called, which records
+ *    `DispatchCall` inside the turn just before the request leaves. A
+ *    defect of the adapter is an unknown outcome: the request may have
+ *    left.
  * 2. `record/<part>/<n>` records how it ended (`EndCall`), which decides
  *    what follows: wait `retry/<part>/<n>` and try again, wait
  *    `delay/<part>` and send the next part, or stop.
@@ -88,8 +101,8 @@ export const SendTargetLive = SendTarget.toLayer(
       const socialAccountId = plan.socialAccountId;
       if (socialAccountId === null) return;
 
-      const ask = (part: number, call: Pick<Call, "startedAt">, key: string, resume: boolean) => {
-        const args = { socialAccountId, postId, targetId, part, idempotencyKey: key, startedAt: call.startedAt };
+      const ask = (part: number, attempt: number, call: Pick<Call, "startedAt">, key: string, resume: boolean) => {
+        const args = { socialAccountId, postId, targetId, round, attempt, part, idempotencyKey: key, startedAt: call.startedAt };
         return (resume ? platform.resume(args) : platform.publish(args)).pipe(
           Effect.map((outcome): Called => ({ _tag: "Called", outcome })),
           Effect.catch((refusal) =>
@@ -110,14 +123,18 @@ export const SendTargetLive = SendTarget.toLayer(
         );
       };
 
-      // A call begun by an earlier run: its outcome if it ended, else look it up.
+      // A call begun by an earlier run: its outcome if it ended; never
+      // dispatched, it sent nothing and ends as such (tried again as a new
+      // attempt, or cancelled); dispatched, look it up.
       const found = (target: Target, existing: Call, part: number, attempt: number) =>
         existing.outcome !== null && existing.after !== null
           ? Effect.succeed<Called>({ _tag: "Ended", after: existing.after })
-          : target.status._tag === "Publishing" && target.status.cancelRequested
-            ? // A resume may send the post: once cancelled, what went counts, nothing more.
-              Effect.succeed<Called>({ _tag: "Called", outcome: { _tag: "Unknown", reason: "interrupted" } })
-            : ask(part, existing, idempotencyKeyOf(targetId, round, part, attempt), true);
+          : !existing.dispatched
+            ? Effect.succeed<Called>({ _tag: "Called", outcome: notSent })
+            : target.status._tag === "Publishing" && target.status.cancelRequested
+              ? // A resume may send the post: once cancelled, what went counts, nothing more.
+                Effect.succeed<Called>({ _tag: "Called", outcome: { _tag: "Unknown", reason: "interrupted" } })
+              : ask(part, attempt, existing, idempotencyKeyOf(targetId, round, part, attempt), true);
 
       const call = (part: number, attempt: number) =>
         Effect.gen(function* () {
@@ -127,7 +144,7 @@ export const SendTargetLive = SendTarget.toLayer(
           if (existing !== undefined) return yield* found(before, existing, part, attempt);
           const { reply } = yield* posts.send(new StartCall({ postId, targetId, round, part, attempt }));
           if (reply.call._tag === "Go") {
-            return yield* ask(part, reply.call, reply.call.idempotencyKey, false);
+            return yield* ask(part, attempt, reply.call, reply.call.idempotencyKey, false);
           }
           // Refused to start: unless a run started this very call meanwhile, nothing goes.
           const after = targetOf(yield* posts.get(postId), targetId);

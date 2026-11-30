@@ -9,6 +9,7 @@ import { PostMissed, StartPublishing } from "../src/Post/StartPublishing.command
 import type { Live, Outcome, Settlement } from "../src/Post/Target.ts";
 import { TargetSettled } from "../src/Post/TargetSettled.event.ts";
 import { BadRequest } from "../src/Send/BadRequest.rejection.ts";
+import { CallDispatched, DispatchCall } from "../src/Send/DispatchCall.command.ts";
 import { CallEnded } from "../src/Send/EndCall.command.ts";
 import { Platform } from "../src/Send/Platform.external.ts";
 import { PlatformUnavailable } from "../src/Send/PlatformUnavailable.rejection.ts";
@@ -50,6 +51,11 @@ const keyOf = (part = 0, attempt = 1, targetId = t1, n = 1) => `${targetId}/${n}
 
 const callStarted = (part = 0, attempt = 1, targetId = t1, n = 1) =>
   new CallStarted({ targetId, round: n, part, attempt, idempotencyKey: keyOf(part, attempt, targetId, n) });
+
+const callDispatched = (part = 0, attempt = 1, targetId = t1, n = 1) =>
+  new CallDispatched({ targetId, round: n, part, attempt });
+
+const notSent: Outcome = { _tag: "Refused", refusal: "PlatformUnavailable", code: "notSent", retryAfterMillis: null };
 
 const callEnded = (outcome: Outcome, after: CallEnded["after"], part = 0, attempt = 1, targetId = t1, n = 1) =>
   new CallEnded({ targetId, round: n, part, attempt, outcome, after });
@@ -197,10 +203,10 @@ describe("a run that stops at any point never sends twice", () => {
     ),
   );
 
-  it.effect("stopped after the call was recorded: it is looked up on the platform, never published again", () =>
+  it.effect("stopped after its request left: it is looked up on the platform, never published again", () =>
     story(
       ...due,
-      Story.given(post, callStarted()),
+      Story.given(post, callStarted(), callDispatched()),
       runAgain,
       Story.call(Platform.resume, { idempotencyKey: keyOf(), startedAt: at(noon) }),
       Story.succeed(Platform.resume, live()),
@@ -211,7 +217,7 @@ describe("a run that stops at any point never sends twice", () => {
   it.effect("the platform answered and the answer was lost: found, it is recorded as live", () =>
     story(
       ...due,
-      Story.given(post, callStarted()),
+      Story.given(post, callStarted(), callDispatched()),
       Story.advance("10 minutes"),
       runAgain,
       Story.call(Platform.resume, { idempotencyKey: keyOf() }),
@@ -228,7 +234,7 @@ describe("a run that stops at any point never sends twice", () => {
   it.effect("the platform answered and the answer was lost: not found for sure, it stays unconfirmed for a person", () =>
     story(
       ...due,
-      Story.given(post, callStarted()),
+      Story.given(post, callStarted(), callDispatched()),
       runAgain,
       Story.call(Platform.resume, { idempotencyKey: keyOf() }),
       Story.succeed(Platform.resume, { _tag: "Unknown", reason: "interrupted" }),
@@ -237,6 +243,42 @@ describe("a run that stops at any point never sends twice", () => {
         callEnded({ _tag: "Unknown", reason: "interrupted" }, { _tag: "Stop" }),
         settled({ _tag: "Unconfirmed", reason: "interrupted", attemptedAt: at(noon) }),
         new PostFinished({ result: "unconfirmed" }),
+      ),
+    ),
+  );
+
+  it.effect("stopped while the call waited for its social account's turn: nothing left, so it is tried again as a new attempt", () =>
+    story(
+      ...due,
+      Story.given(post, callStarted()),
+      runAgain,
+      Story.then(post, callEnded(notSent, { _tag: "Retry", delayMillis: 1000 })),
+      Story.advance("1 second"),
+      Story.then(post, callStarted(0, 2)),
+      Story.call(Platform.publish, { idempotencyKey: keyOf(0, 2), round: 1, attempt: 2 }),
+      Story.succeed(Platform.publish, live()),
+      Story.then(
+        post,
+        callEnded(live(), { _tag: "Stop" }, 0, 2),
+        published("2026-11-30T12:00:01Z"),
+        new PostFinished({ result: "published" }),
+      ),
+    ),
+  );
+
+  it.effect("cancelled while its call waited for the turn: nothing left, so it is cancelled, not unconfirmed", () =>
+    story(
+      ...due,
+      Story.given(post, callStarted()),
+      as(scheduler),
+      Story.when(new CancelPost({ postId })),
+      Story.then(post, new PostCancelled({ freed: { slot: null, month: null } })),
+      runAgain,
+      Story.then(
+        post,
+        callEnded(notSent, { _tag: "Stop" }),
+        settled({ _tag: "Cancelled" }),
+        new PostFinished({ result: "cancelled" }),
       ),
     ),
   );
@@ -274,7 +316,7 @@ describe("a run that stops at any point never sends twice", () => {
   it.effect("cancelled while its call was in flight: a resume could send it, so it is left unconfirmed", () =>
     story(
       ...due,
-      Story.given(post, callStarted()),
+      Story.given(post, callStarted(), callDispatched()),
       as(scheduler),
       Story.when(new CancelPost({ postId })),
       Story.then(post, new PostCancelled({ freed: { slot: null, month: null } })),
@@ -285,6 +327,33 @@ describe("a run that stops at any point never sends twice", () => {
         settled({ _tag: "Unconfirmed", reason: "interrupted", attemptedAt: at(noon) }),
         new PostFinished({ result: "unconfirmed" }),
       ),
+    ),
+  );
+});
+
+describe("a call's request leaves once, inside its social account's turn", () => {
+  it.effect("a started call is dispatched once: asked again, it records nothing and must not leave", () =>
+    story(
+      ...due,
+      Story.given(post, callStarted()),
+      Story.when(new DispatchCall({ postId, targetId: t1, round: 1, part: 0, attempt: 1 })),
+      Story.then(post, callDispatched()),
+      Story.when(new DispatchCall({ postId, targetId: t1, round: 1, part: 0, attempt: 1 })),
+      Story.then(post),
+    ),
+  );
+
+  it.effect("a call never started, ended, or on a target asked to cancel is not dispatched", () =>
+    story(
+      ...due,
+      Story.when(new DispatchCall({ postId, targetId: t1, round: 1, part: 0, attempt: 1 })),
+      Story.then(post),
+      Story.given(post, callStarted()),
+      as(scheduler),
+      Story.when(new CancelPost({ postId })),
+      Story.then(post, new PostCancelled({ freed: { slot: null, month: null } })),
+      Story.when(new DispatchCall({ postId, targetId: t1, round: 1, part: 0, attempt: 1 })),
+      Story.then(post),
     ),
   );
 });

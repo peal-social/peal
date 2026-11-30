@@ -52,6 +52,8 @@ export const rosterEvolve = {
     ...v,
     invitations: without(v.invitations, e.invitationId),
   }),
+  // A deleted workspace has nobody in it: the session refuses everyone from the next request.
+  WorkspaceDeleted: (_: Roster): Roster => emptyRoster,
   InvitationAccepted: (v: Roster, e: { readonly invitationId: string; readonly userId: string; readonly role: Role }): Roster => ({
     ...v,
     members: { ...v.members, [e.userId]: e.role },

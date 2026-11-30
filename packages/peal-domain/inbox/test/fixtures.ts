@@ -1,6 +1,8 @@
 import { Story } from "@alchemy.run/domain/Story";
 import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import { Announcements, type Fact } from "../src/Announcements.ts";
 import { member } from "peal-domain-shared/Actor";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import type { Credential } from "peal-domain-shared/Credential";
@@ -107,11 +109,16 @@ export const fact = (commentId: CommentId, text: string, overrides: Partial<Comm
 export const makeStory = (seed: ReadonlyArray<CommentFact> = [], gone: ReadonlySet<string> = new Set()) => {
   const memory = memoryInbox(gone);
   for (const row of seed) memory.comments.set(row.commentId, row);
+  // What the inbox told the other models, in order.
+  const told: Array<Fact> = [];
   const story = Story.make(Inbox, {
-    layer: InboxHandlers.pipe(Layer.provide(memory.layer)),
+    layer: InboxHandlers.pipe(
+      Layer.provide(memory.layer),
+      Layer.provide(Layer.succeed(Announcements, Announcements.of({ announce: (fact) => Effect.sync(() => void told.push(fact)) }))),
+    ),
     stub: [Gate, Allowance],
   });
-  return { story, rows: memory.comments, reviewCalls: memory.reviewCalls, memory };
+  return { story, rows: memory.comments, reviewCalls: memory.reviewCalls, memory, told };
 };
 
 /** The history of a thread followed at `published` on `platform`. */

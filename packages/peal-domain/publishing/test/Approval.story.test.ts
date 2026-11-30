@@ -2,7 +2,19 @@ import { Story } from "@alchemy.run/domain/Story";
 import { assert, describe, it } from "@effect/vitest";
 import { MissingPermission } from "peal-domain-shared/MissingPermission.rejection";
 import { UserId } from "peal-domain-shared/User.id";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
 import { Allowance } from "../src/Allowance/Allowance.external.ts";
+import { Announcements, type Fact } from "../src/Announcements.ts";
+import { Reader } from "../src/Feeds/Reader.external.ts";
+import { Likes } from "../src/FollowUps/Likes.external.ts";
+import { Responder } from "../src/FollowUps/Responder.external.ts";
+import { Files } from "../src/Post/Files.external.ts";
+import { Members } from "../src/Post/Members.external.ts";
+import { MemoryPostIndex } from "../src/Post/PostIndex.ts";
+import { Publishing, PublishingHandlers } from "../src/Publishing.model.ts";
+import { Directory } from "../src/Rules/Directory.external.ts";
+import { Platform } from "../src/Send/Platform.external.ts";
 import { ApprovalChanged } from "../src/Approval/ApprovalChanged.rejection.ts";
 import { Approvals } from "../src/Approval/Approvals.view.ts";
 import { ApprovePost, PostApproved } from "../src/Approval/ApprovePost.command.ts";
@@ -43,6 +55,7 @@ import {
   standing,
   known,
   refused,
+  told,
 } from "./fixtures.ts";
 
 const settings = Settings.ref(ws);
@@ -330,4 +343,47 @@ describe("a post that waits", () => {
       Story.then(post),
     ),
   );
+});
+
+describe("a review, told to the workspace's endpoints and members", () => {
+  it.effect("asked, then approved: each told once, with who asked and who decided, never what the post says", () => {
+    const announced: Array<Fact> = [];
+    const recording = Layer.succeed(
+      Announcements,
+      Announcements.of({ announce: (fact) => Effect.sync(() => void announced.push(fact)) }),
+    );
+    const recorded = Story.make(Publishing, {
+      layer: PublishingHandlers.pipe(Layer.provide(recording), Layer.provide(MemoryPostIndex), Layer.provide(told)),
+      stub: [Platform, Allowance, Files, Directory, Members, Reader, Likes, Responder],
+    });
+    return recorded(
+      ...waiting,
+      asReviewer,
+      Story.when(approve),
+      Story.then(
+        post,
+        new PostApproved({
+          requestId: request1,
+          subjectHash: subject,
+          by: reviewerId,
+          late: false,
+          revision: 2,
+          freed: { slot: null, month: null },
+        }),
+      ),
+    ).pipe(
+      Effect.andThen(
+        Effect.sync(() => {
+          assert.deepStrictEqual(
+            announced.map((fact) => fact._tag),
+            ["ApprovalRequested", "Approved"],
+          );
+          const [asked, approved] = announced;
+          assert.strictEqual(asked?._tag === "ApprovalRequested" && asked.requestedBy, author);
+          assert.strictEqual(approved?._tag === "Approved" && approved.decidedBy, reviewerId);
+          assert.ok(announced.every((fact) => fact.workspaceId === ws && !JSON.stringify(fact).includes("Hello")));
+        }),
+      ),
+    );
+  });
 });

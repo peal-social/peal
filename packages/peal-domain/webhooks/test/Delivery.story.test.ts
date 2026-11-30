@@ -1,5 +1,7 @@
 import { Story } from "@alchemy.run/domain/Story";
-import { describe, it } from "@effect/vitest";
+import { assert, describe, it } from "@effect/vitest";
+import * as Effect from "effect/Effect";
+import { told as warned } from "./fixtures.ts";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import { statusAfter } from "../src/Delivery/Attempt.ts";
@@ -168,17 +170,30 @@ describe("retrying a delivery", () => {
     ),
   );
 
-  it.effect("410 Gone fails the delivery and disables the endpoint at once", () =>
-    story(
-      ...registered(),
-      Story.clock(t0),
-      Story.when(publish()),
-      ...told,
-      ...attempt(1, t0, answered(410)),
-      Story.then(endpoint1, new EndpointDisabled({ workspaceId: ws, reason: "gone", at: at(t0) })),
-      Story.then(
-        roster,
-        new EndpointListed({ endpointId: ep1, listing: listing({ status: { _tag: "Disabled", reason: "gone", at: at(t0) } }) }),
+  it.effect("410 Gone fails the delivery and disables the endpoint at once, and the members are told once", () =>
+    Effect.sync(() => void warned.splice(0)).pipe(
+      Effect.andThen(
+        story(
+          ...registered(),
+          Story.clock(t0),
+          Story.when(publish()),
+          ...told,
+          ...attempt(1, t0, answered(410)),
+          Story.then(endpoint1, new EndpointDisabled({ workspaceId: ws, reason: "gone", at: at(t0) })),
+          Story.then(
+            roster,
+            new EndpointListed({ endpointId: ep1, listing: listing({ status: { _tag: "Disabled", reason: "gone", at: at(t0) } }) }),
+          ),
+        ),
+      ),
+      Effect.andThen(
+        Effect.sync(() => {
+          assert.deepStrictEqual(
+            warned.map((fact) => [fact._tag, fact.endpointId]),
+            [["Disabled", ep1]],
+          );
+          assert.ok(warned[0]?.eventId.startsWith(`Endpoint/${ep1}:`));
+        }),
       ),
     ),
   );

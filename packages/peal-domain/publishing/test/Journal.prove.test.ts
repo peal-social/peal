@@ -12,15 +12,15 @@ import { holdsFor, proofLimit } from "./proof.ts";
 // `CallJournal.prop.test.ts`.
 
 it.effect(
-  "a call that started is never started again, stays started with its time, and an unconfirmed target starts none",
+  "a call that started is never started again, stays started with its time and dispatched once dispatched, and an unconfirmed target starts none",
   () =>
     Effect.gen(function* () {
       const report = yield* Prove.report(Journal, { source: new URL("./Journal.ledger.ts", import.meta.url) });
       expect(
         holdsFor(
           report,
-          ["ACallStartsOnce", "AStartedCallStays", "AnUnconfirmedTargetStaysQuiet"],
-          ["Start", "End", "Retry", "Settle"],
+          ["ACallStartsOnce", "AStartedCallStays", "AnUnconfirmedTargetStaysQuiet", "ADispatchedCallStays"],
+          ["Start", "Dispatch", "End", "Retry", "Settle"],
         ),
       ).toEqual([]);
       // Each path the prover read was run on the real functions, and did the same.

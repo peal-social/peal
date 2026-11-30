@@ -1,0 +1,205 @@
+import { Story } from "@alchemy.run/domain/Story";
+import { describe, it } from "@effect/vitest";
+import type { Actor } from "peal-domain-shared/Actor";
+import { CurrentActor } from "peal-domain-shared/CurrentActor.context";
+import { MissingPermission } from "peal-domain-shared/MissingPermission.rejection";
+import { PersonRequired } from "peal-domain-shared/PersonRequired.rejection";
+import { Account } from "../src/Account/Account.aggregate.ts";
+import {
+  AccountClosed,
+  AccountClosing,
+  ClosureRefused,
+  CloseAccount,
+  NotYourAccount,
+} from "../src/Account/CloseAccount.command.ts";
+import { ForgetAccount } from "../src/Account/ForgetAccount.saga.ts";
+import { Access, AccessHandlers } from "../src/Access.model.ts";
+import { Erasure } from "../src/Erasure/Erasure.external.ts";
+import { personSteps, workspaceSteps } from "../src/Erasure/Step.ts";
+import { InvitationMail } from "../src/Invitation/InvitationMail.external.ts";
+import { Digest } from "../src/Key/Digest.aggregate.ts";
+import { Key } from "../src/Key/Key.aggregate.ts";
+import { Standing } from "../src/Workspace/Standing.view.ts";
+import { AddMember, MemberAdded } from "../src/Workspace/AddMember.command.ts";
+import { DeleteWorkspace, NameMismatch, WorkspaceDeleted } from "../src/Workspace/DeleteWorkspace.command.ts";
+import { EraseWorkspace } from "../src/Workspace/EraseWorkspace.saga.ts";
+import { MemberRemoved } from "../src/Workspace/RemoveMember.command.ts";
+import { SlugClaim } from "../src/Workspace/SlugClaim.aggregate.ts";
+import { SlugClaimed } from "../src/Workspace/CreateWorkspace.command.ts";
+import { Workspace } from "../src/Workspace/Workspace.aggregate.ts";
+import {
+  as,
+  claimed,
+  createKey,
+  created,
+  createWorkspace,
+  digest,
+  editor,
+  inSession,
+  keyCreated,
+  keyId,
+  owner,
+  slug,
+  someone,
+  ws,
+} from "./fixtures.ts";
+
+// A workspace deleted and an account closed, across every model through
+// the `Erasure` external system: what sends first, a model that must wait
+// asked again, access's own history removed last. Synthetic ids only.
+
+const story = Story.make(Access, { layer: AccessHandlers, stub: [InvitationMail, Erasure] });
+const acting = (actor: Actor) => Story.provide(CurrentActor, actor);
+const workspace = Workspace.ref(ws);
+
+/** The workspace made by its owner, with a key: through commands, so every view holds them. */
+const made = [
+  Story.clock("2026-11-30T10:00:00Z"),
+  acting(someone(owner)),
+  Story.when(createWorkspace()),
+  Story.then(workspace, created),
+  Story.then(SlugClaim.ref(slug), new SlugClaimed({ workspaceId: ws })),
+  acting(as("owner", owner)),
+  Story.when(createKey()),
+  Story.then(Key.ref(keyId), keyCreated({ makerId: owner })),
+  Story.then(Digest.ref(digest), claimed),
+] as const;
+
+/** Every model answering at once, from `from` on. */
+const erasedFrom = (from: number) =>
+  workspaceSteps.slice(from).flatMap((step) => [
+    Story.call(Erasure.erase, { step, workspaceId: ws }),
+    Story.succeed(Erasure.erase, "done" as const),
+  ]);
+
+describe("deleting a workspace", () => {
+  it.effect("its owner, in person, typing its name: nobody acts in it, every model forgets it in order, a boost that may spend is waited for, then access forgets it", () =>
+    story(
+      ...made,
+      Story.when(new DeleteWorkspace({ workspaceId: ws, name: "Studio" })),
+      Story.then(workspace, new WorkspaceDeleted({ deletedBy: owner })),
+      Story.replied({ deleted: true }),
+      // From the next request, the session finds nobody in it.
+      Story.view(Standing, workspace, { members: {} }),
+      // Publishing and the articles first: nothing is sent for the workspace any more.
+      ...erasedFrom(0).slice(0, 4),
+      // The ads may still spend: asked again a minute later, and nothing after them starts meanwhile.
+      Story.call(Erasure.erase, { step: "ads", workspaceId: ws }),
+      Story.succeed(Erasure.erase, "wait" as const),
+      Story.advance("1 minute"),
+      Story.call(Erasure.erase, { step: "ads", workspaceId: ws }),
+      Story.succeed(Erasure.erase, "done" as const),
+      ...erasedFrom(3),
+      Story.saga(EraseWorkspace, ws, { _tag: "Completed", result: undefined }),
+      // Its key, its digest, its slug and itself are gone.
+      Story.state(Key.ref(keyId), { _tag: "Absent" }),
+      Story.state(Digest.ref(digest), { _tag: "Free" }),
+      Story.state(SlugClaim.ref(slug), { _tag: "Free" }),
+      Story.state(workspace, { _tag: "Absent" }),
+    ),
+  );
+
+  it.effect("deleting it again records nothing, and starts no second erasure", () =>
+    story(
+      ...made,
+      Story.when(new DeleteWorkspace({ workspaceId: ws, name: "Studio" })),
+      Story.then(workspace, new WorkspaceDeleted({ deletedBy: owner })),
+      Story.when(new DeleteWorkspace({ workspaceId: ws, name: "Studio" })),
+      Story.then(workspace),
+      ...erasedFrom(0),
+      Story.saga(EraseWorkspace, ws, { _tag: "Completed", result: undefined }),
+    ),
+  );
+
+  it.effect("a name typed wrong, an API key, or a member who is not its owner deletes nothing", () =>
+    story(
+      ...made,
+      Story.when(new DeleteWorkspace({ workspaceId: ws, name: "Studi0" })),
+      Story.rejected(new NameMismatch()),
+      acting(as("owner", owner, { _tag: "ApiKey", keyId: "key-1" })),
+      Story.when(new DeleteWorkspace({ workspaceId: ws, name: "Studio" })),
+      Story.rejected(new PersonRequired()),
+      acting(as("admin", editor)),
+      Story.when(new DeleteWorkspace({ workspaceId: ws, name: "Studio" })),
+      Story.rejected(new MissingPermission({ permission: "organization:delete" })),
+      Story.then(workspace),
+    ),
+  );
+});
+
+describe("closing an account", () => {
+  /** The owner's workspace with an editor in it. */
+  const shared = [
+    ...made,
+    Story.when(new AddMember({ workspaceId: ws, userId: editor, role: "editor" })),
+    Story.then(workspace, new MemberAdded({ userId: editor, role: "editor" })),
+  ] as const;
+
+  it.effect("a member of a workspace that stays: held first, leaves it, forgotten by every model there, then by sign-in", () =>
+    story(
+      ...shared,
+      acting(someone(editor)),
+      Story.when(new CloseAccount({ userId: editor })),
+      Story.then(Account.ref(editor), new AccountClosing()),
+      Story.replied({ closing: true }),
+      Story.call(Erasure.hold, { userId: editor }),
+      Story.succeed(Erasure.hold, undefined),
+      Story.then(workspace, new MemberRemoved({ userId: editor })),
+      ...personSteps.flatMap((step) => [
+        Story.call(Erasure.forget, { step, userId: editor, workspaceIds: [ws] }),
+        Story.succeed(Erasure.forget, "done" as const),
+      ]),
+      Story.call(Erasure.close, { userId: editor }),
+      Story.succeed(Erasure.close, undefined),
+      Story.then(Account.ref(editor), new AccountClosed()),
+      Story.saga(ForgetAccount, editor, { _tag: "Completed", result: undefined }),
+    ),
+  );
+
+  it.effect("the only owner of a workspace others use cannot close: nothing is held or forgotten", () =>
+    story(
+      ...shared,
+      acting(someone(owner)),
+      Story.when(new CloseAccount({ userId: owner })),
+      Story.then(Account.ref(owner), new AccountClosing()),
+      Story.then(Account.ref(owner), new ClosureRefused({ reason: "lastOwner" })),
+      Story.state(Account.ref(owner), { _tag: "Open" }),
+      Story.then(workspace),
+    ),
+  );
+
+  it.effect("the only member of a workspace: it is deleted with the account, and erased", () =>
+    story(
+      ...made,
+      acting(someone(owner)),
+      Story.when(new CloseAccount({ userId: owner })),
+      Story.then(Account.ref(owner), new AccountClosing()),
+      Story.call(Erasure.hold, { userId: owner }),
+      Story.succeed(Erasure.hold, undefined),
+      Story.then(workspace, new WorkspaceDeleted({ deletedBy: null })),
+      ...personSteps.flatMap((step) => [
+        Story.call(Erasure.forget, { step, userId: owner, workspaceIds: [] }),
+        Story.succeed(Erasure.forget, "done" as const),
+      ]),
+      Story.call(Erasure.close, { userId: owner }),
+      Story.succeed(Erasure.close, undefined),
+      Story.then(Account.ref(owner), new AccountClosed()),
+      ...erasedFrom(0),
+      Story.saga(EraseWorkspace, ws, { _tag: "Completed", result: undefined }),
+      Story.state(workspace, { _tag: "Absent" }),
+    ),
+  );
+
+  it.effect("a person closes only their own account, in their own session", () =>
+    story(
+      acting(someone(editor)),
+      Story.when(new CloseAccount({ userId: owner })),
+      Story.rejected(new NotYourAccount()),
+      acting(someone(owner, { _tag: "ApiKey", keyId: "key-1" })),
+      Story.when(new CloseAccount({ userId: owner })),
+      Story.rejected(new PersonRequired()),
+      acting(someone(owner, inSession())),
+      Story.then(Account.ref(owner)),
+    ),
+  );
+});

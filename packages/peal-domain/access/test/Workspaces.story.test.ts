@@ -1,3 +1,4 @@
+import { Erasure } from "../src/Erasure/Erasure.external.ts";
 import { Story } from "@alchemy.run/domain/Story";
 import { assert, describe, it } from "@effect/vitest";
 import { type Actor, staff } from "peal-domain-shared/Actor";
@@ -24,7 +25,7 @@ import { Workspaces } from "../src/Workspace/Workspaces.query.ts";
 import { WorkspacesOf } from "../src/Workspace/WorkspacesOf.query.ts";
 import { admin, as, editor, inSession, otherSlug, otherWs, owner, slug, someone, team, viewer, ws } from "./fixtures.ts";
 
-const story = Story.make(Access, { layer: AccessHandlers, stub: [InvitationMail] });
+const story = Story.make(Access, { layer: AccessHandlers, stub: [InvitationMail, Erasure] });
 
 const acting = (actor: Actor) => Story.provide(CurrentActor, actor);
 const workspace = Workspace.ref(ws);

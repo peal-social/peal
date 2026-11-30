@@ -1,3 +1,6 @@
+import * as Layer from "effect/Layer";
+import * as Effect from "effect/Effect";
+import { Announcements, type Fact } from "../src/Announcements.ts";
 import { Story } from "@alchemy.run/domain/Story";
 import * as DateTime from "effect/DateTime";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
@@ -92,4 +95,12 @@ export const used = (meter: Meter, units: number) =>
     report: null,
   });
 
-export const story = Story.make(Billing, { layer: BillingHandlers, stub: [Payments] });
+/** What billing told the workspaces it pays for, in order; emptied by no one, so read it right after a story. */
+export const told: Array<Fact> = [];
+
+export const story = Story.make(Billing, {
+  layer: BillingHandlers.pipe(
+    Layer.provide(Layer.succeed(Announcements, Announcements.of({ announce: (fact) => Effect.sync(() => void told.push(fact)) }))),
+  ),
+  stub: [Payments],
+});

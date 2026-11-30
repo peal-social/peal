@@ -1,7 +1,8 @@
 import { Story } from "@alchemy.run/domain/Story";
-import { describe, it } from "@effect/vitest";
+import { assert, describe, it } from "@effect/vitest";
+import * as Effect from "effect/Effect";
 import { CallInFlight } from "../src/Article/CallInFlight.rejection.ts";
-import { ArticleDeleted, DeleteArticle } from "../src/Article/DeleteArticle.command.ts";
+import { DeleteArticle } from "../src/Article/DeleteArticle.command.ts";
 import { EraseArticle } from "../src/Article/EraseArticle.command.ts";
 import { RetryArticle } from "../src/Article/RetryArticle.command.ts";
 import { ArticleScheduled, ScheduleArticle } from "../src/Article/ScheduleArticle.command.ts";
@@ -38,6 +39,7 @@ import {
   scheduled,
   started,
   story,
+  told,
 } from "./fixtures.ts";
 
 const noon = "2026-11-30T12:00:00Z";
@@ -81,8 +83,8 @@ const runAgain = (n = 0) => Story.start(SendArticle, roundOf(n), { articleId, ro
 const within = [Story.call(Plan.standing, {}), Story.succeed(Plan.standing, { _tag: "Within" })] as const;
 
 describe("one call, recorded before it leaves and when it ends", () => {
-  it.effect("the site takes it: the article is published, and the site's post is its own", () =>
-    story(
+  it.effect("the site takes it: the article is published, and the site's post is its own, told once to the endpoints", () =>
+    Effect.sync(() => void told.splice(0)).pipe(Effect.andThen(story(
       ...due,
       runAgain(),
       ...within,
@@ -92,7 +94,11 @@ describe("one call, recorded before it leaves and when it ends", () => {
       Story.then(article, callEnded(live(), { _tag: "Stop" }), published(noon)),
       claimed(),
       Story.saga(SendArticle, roundOf(), { _tag: "Completed", result: undefined }),
-    ),
+    )), Effect.andThen(Effect.sync(() => {
+      assert.deepStrictEqual(told.map((fact) => fact._tag), ["Published"]);
+      assert.strictEqual(told[0]?.articleId, articleId);
+      assert.ok(told[0]?.eventId.startsWith(`Article/${articleId}:`));
+    }))),
   );
 
   it.effect("an unavailable site is tried again after the policy's wait, under a new attempt and key", () =>
@@ -375,7 +381,8 @@ describe("stale work finds a state that refuses it", () => {
       Story.then(article, callEnded(refused("PlatformUnavailable"), { _tag: "Retry", delayMillis: 60_000 })),
       as(),
       Story.when(new DeleteArticle({ articleId })),
-      Story.then(article, new ArticleDeleted({ released: [] })),
+      // Deleted, its history is removed at once: the round's next step finds nothing to send.
+      Story.state(article, { _tag: "Absent" }),
       Story.advance("1 minute"),
       Story.then(article),
       Story.saga(SendArticle, roundOf(), { _tag: "Completed", result: undefined }),
@@ -535,14 +542,15 @@ describe("a post on a site is one article's", () => {
 });
 
 describe("a workspace's erasure deletes its articles", () => {
-  it.effect("an article waiting for its time is deleted, lets its files go, and its deadline never fires", () =>
+  it.effect("an article waiting for its time is deleted, lets its files go, its history is removed, and its deadline never fires", () =>
     story(
       Story.clock("2026-11-30T10:00:00Z"),
       Story.given(article, created(illustrated), scheduled(noon, 1, 0, [cover])),
       Story.when(new EraseArticle({ articleId })),
-      Story.then(article, new ArticleDeleted({ released: [cover] })),
       Story.call(Media.release, { assetId: cover, holder: holderOf(articleId) }),
       Story.succeed(Media.release, undefined),
+      // Its files let go, its history is removed, text and author with it.
+      Story.state(article, { _tag: "Absent" }),
       Story.clock("2026-11-30T12:00:00Z"),
       Story.then(article),
     ),

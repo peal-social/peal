@@ -1,5 +1,7 @@
+import { Announcements, type Fact } from "../src/Announcements.ts";
 import { Story } from "@alchemy.run/domain/Story";
 import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { member } from "peal-domain-shared/Actor";
 import type { Credential } from "peal-domain-shared/Credential";
@@ -36,12 +38,20 @@ import { TimeZone } from "../src/TimeZone.ts";
 
 // Synthetic ids and amounts only.
 
+/** The ads' port, recording what it is told in `told`. */
+export const announcing = (told: Array<Fact>) =>
+  Layer.succeed(Announcements, Announcements.of({ announce: (fact) => Effect.sync(() => void told.push(fact)) }));
+
 export const spendMeta: Modes = { meta: "spend", google: "read" };
 
 /** The story runner, on a server that spends on Meta, with the network and publishing answered by each story. */
-export const storyWith = (modes: Modes = spendMeta) =>
+export const storyWith = (modes: Modes = spendMeta, told: Array<Fact> = []) =>
   Story.make(Ads, {
-    layer: AdsHandlers.pipe(Layer.provide(Layer.mergeAll(MemoryGate, fixedSettings(modes), MemoryInsights, MemoryAccountIndex, MemoryBoostIndex))),
+    layer: AdsHandlers.pipe(
+      Layer.provide(
+        Layer.mergeAll(MemoryGate, fixedSettings(modes), MemoryInsights, MemoryAccountIndex, MemoryBoostIndex, announcing(told)),
+      ),
+    ),
     stub: [Network, Posts],
   });
 export const story = storyWith();

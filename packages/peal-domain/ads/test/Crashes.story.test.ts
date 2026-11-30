@@ -1,10 +1,12 @@
 import { Story } from "@alchemy.run/domain/Story";
-import { describe, it } from "@effect/vitest";
+import { assert, describe, it } from "@effect/vitest";
+import * as Effect from "effect/Effect";
+import type { Fact } from "../src/Announcements.ts";
 import { BoostStarted, BoostUnconfirmed, type CallEnded } from "../src/Placement/EndCall.command.ts";
 import { Network } from "../src/Placement/Network.external.ts";
 import { OutcomeUnknown } from "../src/Placement/NetworkErrors.ts";
 import { Placement } from "../src/Placement/Placement.saga.ts";
-import { allowed, boostId, ceiling, metaAccount, story } from "./fixtures.ts";
+import { allowed, boostId, ceiling, metaAccount, story, storyWith } from "./fixtures.ts";
 import {
   askedBoost,
   boostFailed,
@@ -234,4 +236,34 @@ describe("a crash around the request that spends never runs it twice, nor unchec
       completed,
     ),
   );
+});
+
+describe("a boost that starts is told once", () => {
+  it.effect("placed after a crash, it is told started once, with its budget and who asked, keyed by its event", () => {
+    const told: Array<Fact> = [];
+    return storyWith(undefined, told)(
+      ...askedBoost,
+      Story.given(one, noCap, started(1, "createCampaign")),
+      place,
+      ...opened(false),
+      Story.call(Network.find, { networkAccountId: metaAccount, boostId: boostId(1), object: "campaign" }),
+      Story.succeed(Network.find, { _tag: "Absent" }),
+      Story.then(one, ended(1, { _tag: "Absent" })),
+      ...made(2, "createCampaign", "campaign", "campaign-1", null),
+      ...restOf(3),
+      completed,
+    ).pipe(
+      Effect.andThen(
+        Effect.sync(() => {
+          assert.deepStrictEqual(
+            told.map((fact) => (fact._tag === "BoostChanged" ? fact.change : fact._tag)),
+            ["started"],
+          );
+          const [started] = told;
+          assert.strictEqual(started?._tag === "BoostChanged" && started.boostId, boostId(1));
+          assert.ok(started?.eventId.startsWith(`Boost/${boostId(1)}:`));
+        }),
+      ),
+    );
+  });
 });
