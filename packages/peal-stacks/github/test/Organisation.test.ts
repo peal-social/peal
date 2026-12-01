@@ -20,6 +20,7 @@ describe("the GitHub stack", () => {
       assert.deepStrictEqual(
         recorded.map(({ type, id }) => `${type} ${id}`).toSorted(),
         [
+          "GitHub.Environment Release",
           "GitHub.Repository HomebrewTap",
           "GitHub.Ruleset HomebrewTapMain",
           "GitHub.Variable CliNpm",
@@ -67,6 +68,21 @@ describe("the GitHub stack", () => {
       assert.isUndefined(props["pullRequest"]);
       assert.isUndefined(props["requiredStatusChecks"]);
       assert.isUndefined(props["update"]);
+    })
+  );
+
+  it.effect("lets only main release, after its reviewer approves", () =>
+    Effect.gen(function* () {
+      const { recorded } = yield* record();
+      const release = byId(recorded, "Release");
+
+      assert.deepInclude(release?.props, {
+        owner: "peal-social",
+        repository: "peal",
+        name: "release",
+        reviewers: { users: ["maximebrmd"] },
+        deploymentBranchPolicy: { customBranchPolicies: ["main"] },
+      });
     })
   );
 

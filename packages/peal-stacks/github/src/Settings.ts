@@ -25,6 +25,15 @@ export interface GitHubSettings {
    * packages), which needs each package's trusted publisher on npm first.
    */
   readonly cliNpm: "on" | "off";
+  /**
+   * The main repository's `release` environment, which the release
+   * workflow's publishing jobs run in: who approves each run, and the one
+   * branch that may release.
+   */
+  readonly release: {
+    readonly reviewers: ReadonlyArray<string>;
+    readonly branches: ReadonlyArray<string>;
+  };
 }
 
 export const gitHubSettings: GitHubSettings = {
@@ -38,4 +47,5 @@ export const gitHubSettings: GitHubSettings = {
     topics: ["homebrew", "homebrew-tap", "scoop", "scoop-bucket", "cli", "peal"],
   },
   cliNpm: "off",
+  release: { reviewers: ["maximebrmd"], branches: ["main"] },
 };

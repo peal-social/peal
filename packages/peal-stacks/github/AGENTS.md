@@ -13,7 +13,15 @@ stage, `peal`:
   with the repository's own token;
 - the main repository's variable `CLI_NPM` (`CliNpm`), read by the release
   workflow's `cli-npm-build`, a job without an environment: `on` publishes
-  the command line to npm (`packages/peal-cli/AGENTS.md`).
+  the command line to npm (`packages/peal-cli/AGENTS.md`);
+- the main repository's `release` environment (`Release`), where the
+  release workflow's publishing jobs wait for the owner's approval, and
+  which only `main` may deploy to.
+
+What no provider holds stays a one-time step by hand, written here: npm's
+packages, their trusted publishers and publishing access (Alchemy has no
+npm provider, and npm asks for the owner's security key on each), and the
+GHCR package's visibility (GitHub's API cannot change it).
 
 The provider manages no file of a repository. The tap's files (formula,
 manifest, scripts, workflows, README, licence) live in the tap itself, and

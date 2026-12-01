@@ -60,5 +60,19 @@ export const organisation = (settings: GitHubSettings) =>
       value: settings.cliNpm,
     });
 
+    // The release workflow's jobs that publish (npm, the GitHub release, the
+    // tap) wait for a reviewer here, and only main may release. No secret
+    // lives in it: npm and GHCR take the run's own identity.
+    yield* GitHub.Environment("Release", {
+      owner,
+      repository: settings.repository,
+      name: "release",
+      reviewers: { users: [...settings.release.reviewers] },
+      preventSelfReview: false,
+      deploymentBranchPolicy: {
+        customBranchPolicies: [...settings.release.branches],
+      },
+    });
+
     return { tapUrl: repository.htmlUrl };
   });
