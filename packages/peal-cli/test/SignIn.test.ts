@@ -33,11 +33,11 @@ describe("the credential a call carries", () => {
         }),
         { mode: 0o600 },
       );
-      const saved = yield* credential.pipe(withSettings({ PEAL_CONFIG_DIR: directory }));
+      const saved = yield* credential.pipe(withSettings({ PEAL_CONFIG_DIR: directory, PEAL_URL: "http://localhost:8787" }));
       assert.strictEqual(Option.map(saved, Redacted.value).pipe(Option.getOrNull), "synthetic-access-token");
-      const key = yield* credential.pipe(withSettings({ PEAL_CONFIG_DIR: directory, PEAL_API_KEY: "peal_synthetic" }));
+      const key = yield* credential.pipe(withSettings({ PEAL_CONFIG_DIR: directory, PEAL_URL: "http://localhost:8787", PEAL_API_KEY: "peal_synthetic" }));
       assert.strictEqual(Option.map(key, Redacted.value).pipe(Option.getOrNull), "peal_synthetic");
-      const none = yield* credential.pipe(withSettings({ PEAL_CONFIG_DIR: `${directory}/elsewhere` }));
+      const none = yield* credential.pipe(withSettings({ PEAL_CONFIG_DIR: `${directory}/elsewhere`, PEAL_URL: "http://localhost:8787" }));
       assert.isTrue(Option.isNone(none));
       const info = yield* fs.stat(file);
       assert.strictEqual(info.mode & 0o777, 0o600);

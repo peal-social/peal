@@ -23,3 +23,19 @@ line").
   print a token or a key, in output or an error.
 - The tests that run the command against the whole server are the server's
   (`packages/peal-server/test/Cli.test.ts`).
+- `bun nx run peal-cli:build` compiles this machine's executable to
+  `dist/peal` (`scripts/build.ts`, which removes the `.bun-build` copy of
+  Bun that compiling leaves); `--target <os>-<arch>` builds a release's
+  (`targets` in the script). `peal --version` prints package.json's
+  version (`src/Version.ts`).
+- Released on its own, with its own version and `CHANGELOG.md`,
+  independent of the app's, as executables on the GitHub release
+  `peal-cli-v<version>`, the repository's latest, which the docs' install
+  links follow. On a branch, `bun scripts/release.ts version peal-cli
+  <patch|minor|major>` (from the root) bumps package.json and starts the
+  changelog's entry: rewrite it for the command's users, then open the
+  pull request. Once it is on main, the Release workflow
+  (`.github/workflows/release.yml`) builds every executable, checks the
+  native ones' `--version`, and publishes them with `SHA256SUMS` and a
+  provenance attestation. A renamed or removed command or flag is a major
+  version once 1.0.0 is out.

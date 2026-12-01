@@ -22,9 +22,12 @@ const deviceGrant = "urn:ietf:params:oauth:grant-type:device_code";
 /** What the command line asks for: renewing its sign-in, and every workspace scope. */
 const scope = "offline_access workspace:read workspace:write workspace:publish workspace:ads";
 
-/** The server's address, from `PEAL_URL`. */
+/** Where Peal Cloud answers. A self-hosted server, or a local one, is named with `PEAL_URL`. */
+export const defaultServerUrl = "https://app.peal.social";
+
+/** The server's address, from `PEAL_URL`, Peal Cloud by default. */
 export const serverUrl = Config.String("PEAL_URL").pipe(
-  Config.withDefault("http://localhost:8787"),
+  Config.withDefault(defaultServerUrl),
   Config.map((url) => new URL(url).origin),
 );
 

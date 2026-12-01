@@ -22,5 +22,21 @@ api. What it is and how to use it is in the [README](README.md).
   `exactOptionalPropertyTypes`), because the generated client does not
   pass the workspace's options; the root lint and format checks skip the
   generated folders.
-- Nothing builds a `dist/` yet: consumers in the workspace run `src/` and
-  type-check against `types/`. Publishing it to npm needs that build first.
+- Consumers in the workspace run `src/` and type-check against `types/`
+  (package.json's `exports`). npm gets `dist/` instead, which
+  `bun nx run peal-sdk:build` writes (`scripts/build.ts`): the JavaScript
+  and declarations `tsconfig.build.json` compiles, the published
+  package.json `scripts/manifest.ts` derives from this one
+  (`test/published.test.ts`), the README, the changelog, the licence and
+  the notice. `bun scripts/smoke.ts <tarball>` installs a packed `dist/`
+  outside the workspace and imports it under Node.js.
+- Released on its own, as `peal-sdk` on npm, with its own version and
+  `CHANGELOG.md`, independent of the app's. On a branch,
+  `bun scripts/release.ts version peal-sdk <patch|minor|major>` (from the
+  root) bumps package.json and starts the changelog's entry from the
+  commits since the last release: rewrite it for the SDK's users, then
+  open the pull request. Once it is on main, the Release workflow
+  (`.github/workflows/release.yml`) builds, smoke-tests and publishes it
+  through npm's trusted publishing, with provenance, then tags
+  `peal-sdk-v<version>`. A change that breaks a caller (a renamed function
+  or type, a field removed) is a major version.

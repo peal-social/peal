@@ -1,8 +1,9 @@
 {
   "name": "peal-cli",
+  "version": "0.1.0",
   "private": true,
   "description": "The peal command over the domain models' Apis, with its own expose lists.",
-  "homepage": "https://peal.social",
+  "homepage": "https://docs.peal.social/developers/cli",
   "bugs": "https://github.com/peal-social/peal/issues",
   "license": "Apache-2.0",
   "repository": {

@@ -1,5 +1,9 @@
 # peal-sdk
 
+```sh
+npm install peal-sdk
+```
+
 Peal's TypeScript SDK: a typed client of the public HTTP API, with one function per operation (`postsCreate`, `mediaCreate`, `socialAccountsList`…) and the types of what each sends and answers.
 
 ```ts
@@ -31,5 +35,7 @@ bun nx run peal-sdk:generate
 This writes the document again first (`peal-contract:generate`), then the SDK, and records the document's SHA-256 in `src/generated/openapi.sha256`. The package's tests, and CI's plan, fail while the document changed and the SDK was not generated again. The generator runs on TypeScript 6, whose compiler API it uses; the rest of the workspace is on TypeScript 7.
 
 `packages/peal-server/test/Sdk.test.ts` calls a server listening on a local port through the SDK.
+
+Its releases and what changed in each are in [`CHANGELOG.md`](CHANGELOG.md); the documentation is at [docs.peal.social](https://docs.peal.social/developers/sdks).
 
 Apache-2.0, in `LICENSE`, with its `NOTICE`. It depends on no other package of the workspace.

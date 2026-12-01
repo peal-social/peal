@@ -19,6 +19,13 @@
       ],
       "outputs": ["{projectRoot}/src/generated", "{projectRoot}/types"]
     },
+    "build": {
+      "command": "bun scripts/build.ts",
+      "options": {
+        "cwd": "{projectRoot}"
+      },
+      "outputs": ["{projectRoot}/dist"]
+    },
     "typecheck": {
       "command": "tsc --noEmit",
       "options": {

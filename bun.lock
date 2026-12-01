@@ -70,6 +70,7 @@
     },
     "packages/peal-cli": {
       "name": "peal-cli",
+      "version": "0.1.0",
       "bin": {
         "peal": "./src/bin.ts",
       },
@@ -442,6 +443,7 @@
       "devDependencies": {
         "@hey-api/openapi-ts": "0.99.0",
         "@types/node": "26.6.6",
+        "effect": "4.1.7",
         "typescript": "6.0.3",
         "vitest": "5.1.1",
       },

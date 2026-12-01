@@ -21,7 +21,7 @@ import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
-import { credential, login, logout } from "./SignIn.ts";
+import { credential, defaultServerUrl, login, logout } from "./SignIn.ts";
 
 /**
  * What a person or a script gets of the short links at a terminal: the
@@ -336,8 +336,8 @@ const headers = Effect.all({
   })),
 );
 
-/** The server's address, from `PEAL_URL`. */
-const url = Config.String("PEAL_URL").pipe(Config.withDefault("http://localhost:8787"));
+/** The server's address, from `PEAL_URL`, Peal Cloud by default. */
+const url = Config.String("PEAL_URL").pipe(Config.withDefault(defaultServerUrl));
 
 /** Each domain's calls over that domain's Domain protocol URL. */
 const over = (path: string) =>

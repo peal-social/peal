@@ -1,0 +1,15 @@
+{
+  // The package npm gets (`nx run peal-sdk:build`, scripts/build.ts): the
+  // SDK compiled to JavaScript, with its declarations, in dist/.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "allowImportingTsExtensions": false,
+    "rewriteRelativeImportExtensions": true,
+    "declaration": true,
+    "rootDir": "src",
+    "outDir": "dist",
+    "types": []
+  },
+  "include": ["src/**/*.ts"]
+}

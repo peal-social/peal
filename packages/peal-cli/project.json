@@ -18,6 +18,15 @@
         "cwd": "{projectRoot}"
       }
     },
+    "build": {
+      "command": "bun scripts/build.ts",
+      "options": {
+        "cwd": "{projectRoot}"
+      },
+      "outputs": [
+        "{projectRoot}/dist"
+      ]
+    },
     "generate": {
       "command": "bun scripts/generate.ts",
       "options": {
