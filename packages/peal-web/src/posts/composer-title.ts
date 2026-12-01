@@ -1,4 +1,4 @@
-import type { Post } from "peal-contract";
+import type { Post } from "#posts/shapes.ts";
 
 /** The composer's names for its post, in `Posts.Composer`. */
 export type ComposerTitle =

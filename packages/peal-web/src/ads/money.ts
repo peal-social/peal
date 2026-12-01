@@ -1,5 +1,5 @@
 import { Option } from "effect";
-import { maxAdAmount } from "peal-contract";
+import { maxAmount as maxAdAmount } from "peal-domain-ads/Money";
 
 // Amounts of ad money are whole numbers of the currency's minor unit, as
 // the ad network counts them: cents for EUR, yen for JPY. Nothing here

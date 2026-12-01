@@ -1,18 +1,15 @@
 "use client";
 
-import { useAtomRefresh, useAtomSet, useAtomValue } from "@effect/atom-react";
-import { DateTime, Exit, Option } from "effect";
-import { AsyncResult } from "effect/reactivity";
+import { useAtomSet } from "@effect/atom-react";
+import { Cause, DateTime, Exit, Option, Schema } from "effect";
 import { ClapperboardIcon } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
-import { forWorkspace } from "peal-contract";
-import type {
-  AssistantStatus,
-  ImageAspect,
-  Media,
-  VideoGeneration,
-} from "peal-contract";
-import type { AiVideoOffer } from "peal-contract/ai-providers";
+import {
+  Aspect,
+  maxPromptLength,
+  perDay,
+} from "peal-domain-assistant/Generation/Brief";
+import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
 import { Alert, AlertTitle } from "peal-ui/components/alert";
 import { Button } from "peal-ui/components/button";
 import {
@@ -34,129 +31,103 @@ import {
 } from "peal-ui/components/select";
 import { Textarea } from "peal-ui/components/textarea";
 import { toast } from "peal-ui/components/toast";
-import { useEffect, useId, useRef, useState, useTransition } from "react";
+import { useId, useState, useTransition } from "react";
 
 import {
-  assistantStatus,
-  generateVideo,
-  videoGenerations,
-  videosKey,
-} from "#assistant/api.ts";
-import {
-  endedSince,
-  isVideoSettingsRefusal,
-  onTheWay,
-  videoAspectsOf,
-  videoDurationsOf,
-  videoFailureKey,
-  videoOfferOf,
-  videoRequestOf,
-} from "#assistant/videos.ts";
-import type { VideoFailure } from "#assistant/videos.ts";
-import { useOfferUpgrade } from "#components/billing/use-offer-upgrade.ts";
+  askedGenerations,
+  generationErrorKey,
+  requestGeneration,
+  videoErrorKey,
+} from "#assistant/generations.ts";
 import { MediaPicker } from "#components/posts/media-picker.tsx";
-import { useWorkspaceHref } from "#components/shell/workspace-addresses.tsx";
-import { Link } from "#i18n/navigation.ts";
-import { libraryChanged } from "#media/atoms.ts";
-import { useRefreshWhileVisible } from "#notices/use-refresh-while-visible.ts";
-import { failureOf } from "#posts/outcome.ts";
+import type { Media } from "#media/media.ts";
 
-import { useMediaName } from "./media-preview.tsx";
-import { VideoJobsView } from "./video-jobs-view.tsx";
+const isAspect = Schema.is(Aspect);
+const aspects = Aspect.literals;
 
-const unexpected = (): VideoFailure => ({ _tag: "Unexpected" });
+/** The lengths offered; none lets the provider choose. */
+const lengths = ["auto", "4", "6", "8"] as const;
 
-// The same empty list while the jobs are read, so effects keep still.
-const noJobs: readonly VideoGeneration[] = [];
+/** A refusal of `RequestGeneration`: its key of the dialogs' `errors`, and when the day's ask resets. */
+export const generationFailureOf = (cause: Cause.Cause<unknown>) =>
+  Option.match(Cause.findErrorOption(cause), {
+    onNone: () => ({ key: generationErrorKey("generic"), resetsAt: null }),
+    onSome: (failure) =>
+      Schema.decodeUnknownOption(
+        Schema.Struct({
+          _tag: Schema.String,
+          problem: Schema.optional(Schema.String),
+          resetsAt: Schema.optional(Schema.DateTimeUtc),
+        })
+      )(failure).pipe(
+        Option.match({
+          onNone: () => ({
+            key: generationErrorKey("generic"),
+            resetsAt: null,
+          }),
+          onSome: ({ _tag, problem, resetsAt }) => ({
+            key: generationErrorKey(_tag, problem),
+            resetsAt: resetsAt === undefined ? null : DateTime.toDate(resetsAt),
+          }),
+        })
+      ),
+  });
 
-// The length select's value when the provider picks the length.
-const auto = "auto";
-
-/** How often the library reads its videos on their way, while it is shown. */
-export const videoPollMillis = 5000;
-
-interface GenerateVideoProps {
-  /**
-   * The member may change the assistant's settings (assistant:configure):
-   * a refusal of the provider's settings links them there.
-   */
-  readonly mayConfigure?: boolean;
-  readonly workspaceId: string;
-}
-
-// The image dialog's words for an aspect, which videos share.
-const useAspectLabel = () => {
-  const t = useTranslations("Assistant.images");
-
-  return (aspect: ImageAspect) => t("aspects", { aspect });
-};
-
-// The dialog's fields: what the video shows, its shape, its length where
-// the provider takes one, and its first frame where it takes one.
-const VideoDialog = ({
-  mayConfigure = false,
-  offer,
-  status,
+/**
+ * "Generate a video": the workspace's own video provider makes a video from
+ * a description, of a shape and a length, optionally from a first frame of
+ * the library, in a job of the assistant model's; the dialog answers at
+ * once and `GenerationJobs` follows it. Render it only for members with
+ * assistant:use and media:upload.
+ */
+export const GenerateVideo = ({
+  disabled = false,
   workspaceId,
-}: GenerateVideoProps & {
-  readonly offer: AiVideoOffer;
-  readonly status: AssistantStatus;
+}: {
+  readonly disabled?: boolean;
+  readonly workspaceId: string;
 }) => {
-  const workspaceHref = useWorkspaceHref();
   const t = useTranslations("Assistant.videos");
-  const format = useFormatter();
-  const nameOf = useMediaName();
-  const aspectLabel = useAspectLabel();
   const promptId = useId();
   const hintId = useId();
   const aspectId = useId();
-  const durationId = useId();
-  const frameId = useId();
-  const generate = useAtomSet(generateVideo, { mode: "promiseExit" });
-  const refreshStatus = useAtomRefresh(assistantStatus(workspaceId));
-  const offerUpgrade = useOfferUpgrade();
-  const aspects = videoAspectsOf(offer);
-  const durations = videoDurationsOf(offer);
-  const { videos } = status;
+  const lengthId = useId();
+  const ask = useAtomSet(requestGeneration, { mode: "promiseExit" });
+  const remember = useAtomSet(askedGenerations(workspaceId));
   const [open, setOpen] = useState(false);
   const [prompt, setPrompt] = useState("");
-
-  const [aspect, setAspect] = useState<ImageAspect>(aspects[0] ?? "landscape");
-
-  const [duration, setDuration] = useState<string>(auto);
+  const [aspect, setAspect] = useState<Aspect>("16:9");
+  const [length, setLength] = useState<(typeof lengths)[number]>("auto");
   const [frame, setFrame] = useState<Media | null>(null);
-  const [failure, setFailure] = useState<VideoFailure | null>(null);
+  const format = useFormatter();
+
+  const [failure, setFailure] = useState<ReturnType<
+    typeof generationFailureOf
+  > | null>(null);
+
   const [sending, startTransition] = useTransition();
+  // One id per ask: a lost answer is sent again under it.
+  const [generationId, setGenerationId] = useState(() => crypto.randomUUID());
   const blank = prompt.trim() === "";
-
-  const handleOpenChange = (next: boolean) => {
-    if (sending) {
-      return;
-    }
-
-    setOpen(next);
-    setFailure(null);
-  };
 
   const run = () => {
     setFailure(null);
-
     startTransition(async () => {
-      const exit = await generate({
-        headers: forWorkspace(workspaceId),
-        payload: videoRequestOf({
+      const exit = await ask({
+        brief: {
+          _tag: "Video",
           aspect,
-          durationSeconds: duration === auto ? null : Number(duration),
-          imageMediaId: frame?.id ?? null,
-          prompt,
-        }),
-        reactivityKeys: [videosKey(workspaceId)],
+          firstFrame: frame === null ? null : MediaAssetId.make(frame.id),
+          prompt: prompt.trim(),
+          seconds: length === "auto" ? null : Number(length),
+        },
+        generationId,
+        workspaceId,
       });
 
-      refreshStatus();
-      offerUpgrade(exit);
-
       if (Exit.isSuccess(exit)) {
+        remember((asked) => [{ generationId, kind: "video" }, ...asked]);
+        setGenerationId(crypto.randomUUID());
         setOpen(false);
         setPrompt("");
         setFrame(null);
@@ -165,13 +136,21 @@ const VideoDialog = ({
         return;
       }
 
-      setFailure(Option.getOrElse(failureOf(exit), unexpected));
+      setFailure(generationFailureOf(exit.cause));
     });
   };
 
   return (
-    <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogTrigger render={<Button variant="outline" />}>
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!sending) {
+          setOpen(next);
+          setFailure(null);
+        }
+      }}
+    >
+      <DialogTrigger render={<Button variant="outline" disabled={disabled} />}>
         <ClapperboardIcon aria-hidden data-icon="inline-start" />
         {t("open")}
       </DialogTrigger>
@@ -196,7 +175,7 @@ const VideoDialog = ({
               id={promptId}
               aria-describedby={hintId}
               disabled={sending}
-              maxLength={videos.maxPromptLength}
+              maxLength={maxPromptLength}
               required
               rows={4}
               value={prompt}
@@ -205,112 +184,108 @@ const VideoDialog = ({
               }}
             />
             <p id={hintId} className="text-muted-foreground text-xs">
-              {t("promptHint", { maxLength: videos.maxPromptLength })}
+              {t("promptHint", { maxLength: maxPromptLength })}
             </p>
           </div>
           <div className="flex flex-wrap gap-4">
             <div className="flex flex-col gap-2">
               <Label htmlFor={aspectId}>{t("aspect")}</Label>
               <Select
+                items={aspects.map((each) => ({ label: each, value: each }))}
                 value={aspect}
                 disabled={sending}
-                onValueChange={(chosen: string | null) => {
-                  const found = aspects.find((each) => each === chosen);
-
-                  if (found !== undefined) {
-                    setAspect(found);
+                onValueChange={(chosen) => {
+                  if (isAspect(chosen)) {
+                    setAspect(chosen);
                   }
                 }}
               >
-                <SelectTrigger id={aspectId} className="w-44">
-                  <SelectValue>{aspectLabel(aspect)}</SelectValue>
+                <SelectTrigger id={aspectId} className="w-32">
+                  <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
                   {aspects.map((each) => (
                     <SelectItem key={each} value={each}>
-                      {aspectLabel(each)}
+                      {each}
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
             </div>
-            {durations.length === 0 ? null : (
-              <div className="flex flex-col gap-2">
-                <Label htmlFor={durationId}>{t("duration")}</Label>
-                <Select
-                  value={duration}
+            <div className="flex flex-col gap-2">
+              <Label htmlFor={lengthId}>{t("duration")}</Label>
+              <Select
+                items={lengths.map((each) => ({
+                  label:
+                    each === "auto"
+                      ? t("durationAuto")
+                      : t("seconds", { seconds: Number(each) }),
+                  value: each,
+                }))}
+                value={length}
+                disabled={sending}
+                onValueChange={(chosen) => {
+                  const found = lengths.find((each) => each === chosen);
+
+                  if (found !== undefined) {
+                    setLength(found);
+                  }
+                }}
+              >
+                <SelectTrigger id={lengthId} className="w-56">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {lengths.map((each) => (
+                    <SelectItem key={each} value={each}>
+                      {each === "auto"
+                        ? t("durationAuto")
+                        : t("seconds", { seconds: Number(each) })}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+          <div className="flex flex-col gap-2">
+            <span className="text-sm font-medium">{t("firstFrame")}</span>
+            <p className="text-muted-foreground text-xs">
+              {frame === null
+                ? t("firstFrameHint")
+                : t("frameChosen", { name: frame.fileName ?? frame.id })}
+            </p>
+            <div className="flex gap-2">
+              <MediaPicker
+                accepts={(media) => media.kind === "image"}
+                attached={frame === null ? [] : [frame.id]}
+                disabled={sending}
+                room={1}
+                texts={{
+                  attach: t("useFrame"),
+                  description: t("pickFrameDescription"),
+                  open: t("pickFrame"),
+                  title: t("pickFrameTitle"),
+                }}
+                workspaceId={workspaceId}
+                onPick={(picked) => {
+                  setFrame(picked[0] ?? null);
+                }}
+              />
+              {frame === null ? null : (
+                <Button
+                  type="button"
+                  variant="ghost"
                   disabled={sending}
-                  onValueChange={(chosen: string | null) => {
-                    if (chosen !== null) {
-                      setDuration(chosen);
-                    }
+                  onClick={() => {
+                    setFrame(null);
                   }}
                 >
-                  <SelectTrigger id={durationId} className="w-full">
-                    <SelectValue>
-                      {duration === auto
-                        ? t("durationAuto")
-                        : t("seconds", { seconds: Number(duration) })}
-                    </SelectValue>
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value={auto}>{t("durationAuto")}</SelectItem>
-                    {durations.map((each) => (
-                      <SelectItem key={each} value={String(each)}>
-                        {t("seconds", { seconds: each })}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-            )}
-          </div>
-          {offer.imageInput ? (
-            <div className="flex flex-col gap-2">
-              <span id={frameId} className="text-sm font-medium">
-                {t("firstFrame")}
-              </span>
-              <p className="text-muted-foreground text-xs">
-                {frame === null
-                  ? t("firstFrameHint")
-                  : t("frameChosen", { name: nameOf(frame) })}
-              </p>
-              <div className="flex flex-wrap gap-2">
-                <MediaPicker
-                  accepts={(media) => media.kind === "image"}
-                  attached={frame === null ? [] : [frame.id]}
-                  disabled={sending}
-                  room={1}
-                  texts={{
-                    attach: t("useFrame"),
-                    description: t("pickFrameDescription"),
-                    open: t("pickFrame"),
-                    title: t("pickFrameTitle"),
-                  }}
-                  workspaceId={workspaceId}
-                  onPick={(picked) => {
-                    setFrame(picked[0] ?? null);
-                  }}
-                />
-                {frame === null ? null : (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    disabled={sending}
-                    onClick={() => {
-                      setFrame(null);
-                    }}
-                  >
-                    {t("clearFrame")}
-                  </Button>
-                )}
-              </div>
+                  {t("clearFrame")}
+                </Button>
+              )}
             </div>
-          ) : null}
-          <p className="text-muted-foreground text-sm">
-            {t("remaining", { remaining: videos.remaining })}
-          </p>
-          <div aria-live="polite" className="flex flex-col gap-2">
+          </div>
+          <div aria-live="polite">
             {sending ? (
               <p className="text-sm" aria-busy="true">
                 {t("sending")}
@@ -319,29 +294,18 @@ const VideoDialog = ({
             {failure === null ? null : (
               <Alert variant="destructive">
                 <AlertTitle>
-                  {t(`errors.${videoFailureKey(failure)}`, {
-                    dailyLimit:
-                      failure._tag === "VideoAllowanceReached"
-                        ? failure.dailyLimit
-                        : 0,
-                    maxLength: videos.maxPromptLength,
+                  {t(`errors.${videoErrorKey(failure.key)}`, {
+                    dailyLimit: perDay,
+                    maxLength: maxPromptLength,
                     resetsAt:
-                      failure._tag === "VideoAllowanceReached"
-                        ? format.dateTime(DateTime.toDate(failure.resetsAt), {
+                      failure.resetsAt === null
+                        ? ""
+                        : format.dateTime(failure.resetsAt, {
                             dateStyle: "medium",
                             timeStyle: "short",
-                          })
-                        : "",
+                          }),
                   })}
                 </AlertTitle>
-                {mayConfigure && isVideoSettingsRefusal(failure) ? (
-                  <Link
-                    className="text-sm underline"
-                    href={workspaceHref(workspaceId, "/settings/assistant")}
-                  >
-                    {t("providerSettings")}
-                  </Link>
-                ) : null}
               </Alert>
             )}
           </div>
@@ -351,7 +315,7 @@ const VideoDialog = ({
               variant="outline"
               disabled={sending}
               onClick={() => {
-                handleOpenChange(false);
+                setOpen(false);
               }}
             >
               {t("cancel")}
@@ -363,92 +327,5 @@ const VideoDialog = ({
         </form>
       </DialogContent>
     </Dialog>
-  );
-};
-
-/**
- * "Generate a video": the provider the workspace chose for videos makes
- * one from a description into the media library, in a job that takes
- * minutes. Shown only while the status answers `videos.available`;
- * render it only for members with both assistant:use and media:upload.
- */
-export const GenerateVideo = (props: GenerateVideoProps) => {
-  const status = AsyncResult.value(
-    useAtomValue(assistantStatus(props.workspaceId))
-  );
-
-  if (Option.isNone(status) || !status.value.videos.available) {
-    return null;
-  }
-
-  const offer = videoOfferOf(status.value.videos);
-
-  return offer === null ? null : (
-    <VideoDialog {...props} offer={offer} status={status.value} />
-  );
-};
-
-// Reads the list again every few seconds while the page is shown.
-const PollWhileOnTheWay = ({ refresh }: { readonly refresh: () => void }) => {
-  useRefreshWhileVisible(refresh, videoPollMillis);
-
-  return null;
-};
-
-/**
- * The workspace's videos on their way, as placeholders in the library,
- * read again while any is and the page is shown; once one ends, a video
- * that came reads the library again, and one that failed says why.
- */
-export const VideoJobs = ({
-  workspaceId,
-}: {
-  readonly workspaceId: string;
-}) => {
-  const t = useTranslations("Assistant.videos");
-  const list = videoGenerations(workspaceId);
-  const result = useAtomValue(list);
-  const refresh = useAtomRefresh(list);
-  const refreshStatus = useAtomRefresh(assistantStatus(workspaceId));
-  const reloadLibrary = useAtomSet(libraryChanged);
-
-  const jobs = AsyncResult.isSuccess(result)
-    ? result.value.generations
-    : noJobs;
-
-  const active = onTheWay(jobs);
-  const before = useRef<ReadonlySet<string>>(new Set());
-
-  useEffect(() => {
-    const ended = endedSince(before.current, jobs);
-
-    for (const job of ended) {
-      if (job.status === "succeeded") {
-        toast.success(t("doneToast"));
-      } else {
-        toast.error(
-          t("failedToast", {
-            reason: t(`reasons.${job.reason ?? "refused"}`),
-          })
-        );
-      }
-    }
-
-    if (ended.some((job) => job.status === "succeeded")) {
-      reloadLibrary(workspaceId);
-    }
-
-    if (ended.length > 0) {
-      refreshStatus();
-    }
-
-    before.current = new Set(onTheWay(jobs).map(({ id }) => id));
-  }, [jobs, t, reloadLibrary, refreshStatus, workspaceId]);
-
-  return (
-    <>
-      {active.length === 0 ? null : <PollWhileOnTheWay refresh={refresh} />}
-      <VideoJobsView jobs={active} />
-    </>
   );
 };

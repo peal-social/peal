@@ -1,7 +1,6 @@
 "use client";
 
 import { useFormatter, useTimeZone, useTranslations } from "next-intl";
-import type { MetricsSnapshot } from "peal-contract";
 import {
   ChartContainer,
   ChartTooltip,
@@ -29,6 +28,7 @@ import { readingTicksOf } from "#analytics/reading-ticks.ts";
 import type { TickLabel } from "#analytics/reading-ticks.ts";
 import { readingRows } from "#analytics/report.ts";
 import type { EngagementKey } from "#analytics/report.ts";
+import type { MetricsSnapshot } from "#analytics/shapes.ts";
 import { useTimeOptions } from "#i18n/hour-cycle.ts";
 
 interface ReadingsChartProps {

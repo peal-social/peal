@@ -1,221 +1,276 @@
-import { DateTime, Effect, Exit, Stream } from "effect";
+import { Effect, Stream } from "effect";
 import { Atom, Reactivity } from "effect/reactivity";
-import { forWorkspace } from "peal-contract";
-import type {
-  AgentEvent,
-  AgentMedia,
-  AgentMessageSkill,
-} from "peal-contract/agent";
+import { ApprovalId } from "peal-domain-agent/Approval/Approval.id";
+import { ConversationId } from "peal-domain-agent/Conversation/Conversation.id";
+import { MessageId } from "peal-domain-agent/Conversation/Message.id";
+import { DeskId } from "peal-domain-agent/Desk.id";
+import { SkillId } from "peal-domain-agent/Skill/Skill";
+import { UserId } from "peal-domain-shared/User.id";
+import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 
-import { changedKeysOf } from "#agent/changed-keys.ts";
-import { PealAgentApi } from "#agent/client.ts";
-import { refusalOf } from "#agent/refusal.ts";
-import { emptyChat, foldChat } from "#agent/run-state.ts";
-import type { ChatAction, ChatState } from "#agent/run-state.ts";
+import { deskOf } from "#agent/ids.ts";
+import { readTranscript } from "#agent/transcript.ts";
+import { domainRuntime, liveView, sendOnce } from "#api/atoms.ts";
+import { AgentApi, inWorkspace } from "#api/domain.ts";
 
-/** What refreshes the person's chats once one changed. */
-export const agentChatsChanged = (workspaceId: string) => [
+// The agent model as its screens read and change it: the person's
+// conversations (`History`), one conversation (`Details`, beside its
+// session's transcript), and the commands that start, write in, name,
+// star and delete one, and answer the changes it asks for. A command
+// passes the keys of what it changes, so the views it touches read again.
+
+/** Refreshes the person's list of conversations in a workspace. */
+export const chatsChanged = (workspaceId: string): readonly string[] => [
   `agent-chats:${workspaceId}`,
 ];
 
-/** Whether the agent answers this person in the workspace, and who. */
-export const agentStatus = Atom.family((workspaceId: string) =>
-  PealAgentApi.query("agent", "status", { headers: forWorkspace(workspaceId) })
-);
+/** Refreshes one conversation: its details and its transcript. */
+export const chatChanged = (
+  workspaceId: string,
+  conversationId: string
+): readonly string[] => [`agent-chat:${workspaceId}:${conversationId}`];
 
-/** The person's latest chats in the workspace: the history's first page. */
-export const agentChats = Atom.family((workspaceId: string) =>
-  PealAgentApi.query("agent", "chats", {
-    headers: forWorkspace(workspaceId),
-    query: {},
-    reactivityKeys: agentChatsChanged(workspaceId),
-  })
-);
+/** The key of a person's list in a workspace: `<workspaceId> <userId>`. */
+export const historyKey = (workspaceId: string, userId: string): string =>
+  `${workspaceId} ${userId}`;
 
-/** A chat with its messages, as the server saved them. */
-export const agentChatDetail = (workspaceId: string, chatId: string) =>
-  PealAgentApi.query("agent", "chat", {
-    headers: forWorkspace(workspaceId),
-    params: { chatId },
-  });
+/** The key of one conversation: `<workspaceId> <conversationId>`. */
+export const chatKey = (workspaceId: string, conversationId: string): string =>
+  `${workspaceId} ${conversationId}`;
 
-export const createAgentChat = PealAgentApi.mutation("agent", "createChat");
+const split = (key: string): readonly [string, string] => {
+  const [first = "", second = ""] = key.split(" ");
 
-export const updateAgentChat = PealAgentApi.mutation("agent", "updateChat");
-
-export const deleteAgentChat = PealAgentApi.mutation("agent", "deleteChat");
-
-export const rateAgentAnswer = PealAgentApi.mutation("agent", "rate");
-
-/** The key of a chat not yet sent, one a workspace. */
-export const newChatKey = (workspaceId: string): string => `new:${workspaceId}`;
-
-/**
- * One chat as the page and the panel show it, by its id (or `newChatKey`):
- * kept while the tab lives, so a run started in one place goes on in the
- * other, and a draft waits where it was left.
- */
-export const agentChat = Atom.family((_key: string) =>
-  Atom.make<ChatState>(emptyChat).pipe(Atom.keepAlive)
-);
-
-const now = () => DateTime.nowUnsafe();
-
-/** What a run asks: a message, or the answer to a change that waits. */
-export interface RunRequest {
-  readonly chatId: string;
-  readonly ask:
-    | {
-        readonly _tag: "send";
-        readonly media: readonly AgentMedia[];
-        readonly skills: readonly AgentMessageSkill[];
-        readonly text: string;
-      }
-    | {
-        readonly _tag: "answer";
-        readonly approved: boolean;
-        readonly callId: string;
-      };
-  readonly workspaceId: string;
-}
-
-// The person's clock, so "tomorrow at 9" is read on it; the server falls
-// back on UTC for a zone it does not know.
-const timeZoneOf = (): { readonly timeZone?: string } => {
-  const { timeZone } = Intl.DateTimeFormat().resolvedOptions();
-
-  return timeZone === "" ? {} : { timeZone };
+  return [first, second];
 };
 
+/** The person's conversations in a workspace, the latest written in first. */
+export const historyAtom = Atom.family((key: string) => {
+  const [workspaceId, userId] = split(key);
+  const desk = DeskId.make(deskOf(workspaceId, userId));
+
+  return liveView({
+    follow: Stream.unwrap(
+      AgentApi.Client.pipe(
+        Effect.map((agent) =>
+          agent.History.watch(desk, inWorkspace(workspaceId))
+        )
+      )
+    ).pipe(Stream.map(({ state }) => state)),
+    keys: chatsChanged(workspaceId),
+    read: AgentApi.Client.pipe(
+      Effect.flatMap((agent) =>
+        agent.History.get(desk, inWorkspace(workspaceId))
+      )
+    ),
+  });
+});
+
+/** One conversation: its title, star, the person's messages and its changes. */
+export const detailsAtom = Atom.family((key: string) => {
+  const [workspaceId, id] = split(key);
+  const conversationId = ConversationId.make(id);
+
+  return liveView({
+    follow: Stream.unwrap(
+      AgentApi.Client.pipe(
+        Effect.map((agent) =>
+          agent.Details.watch(conversationId, inWorkspace(workspaceId))
+        )
+      )
+    ).pipe(Stream.map(({ state }) => state)),
+    keys: chatChanged(workspaceId, id),
+    read: AgentApi.Client.pipe(
+      Effect.flatMap((agent) =>
+        agent.Details.get(conversationId, inWorkspace(workspaceId))
+      )
+    ),
+  });
+});
+
+/** What the agent wrote in one conversation, read again while it works. */
+export const transcriptAtom = Atom.family((key: string) => {
+  const [workspaceId, conversationId] = split(key);
+
+  return domainRuntime
+    .atom(readTranscript(workspaceId, conversationId))
+    .pipe(Atom.withReactivity(chatChanged(workspaceId, conversationId)));
+});
+
+/** What a message sends. */
+export interface Outgoing {
+  readonly workspaceId: string;
+  readonly userId: string;
+  readonly conversationId: string;
+  /** Made once per message, and kept for its retries. */
+  readonly messageId: string;
+  /** Whether the conversation must be started first (a new one). */
+  readonly start: boolean;
+  readonly text: string;
+  readonly skillIds: readonly string[];
+}
+
 /**
- * A chat's run: written a request, it sends it and folds each event the
- * server streams into the chat (`agentChat`); written `Atom.Interrupt`
- * (Stop), it closes the stream, which stops the run on the server, and
- * the chat keeps what was written. Kept while the tab lives, so leaving
- * the page or closing the panel never stops it.
+ * Writes to the agent: starts the conversation first when it is new, then
+ * sends the message. Each command's id comes from the message's, so a
+ * retry of the same message starts and writes nothing twice. The model
+ * answers at once; the agent writes later, in the transcript.
  */
-export const agentRun = Atom.family((chatId: string) =>
-  PealAgentApi.runtime
-    .fn<RunRequest>()(
-      Effect.fnUntraced(function* run(request, get) {
-        const chat = agentChat(chatId);
+export const sendMessage = domainRuntime.fn((message: Outgoing) =>
+  AgentApi.Client.pipe(
+    Effect.flatMap((agent) => {
+      const workspaceId = WorkspaceId.make(message.workspaceId);
+      const conversationId = ConversationId.make(message.conversationId);
+      const options = inWorkspace(message.workspaceId);
 
-        const dispatch = (action: ChatAction) => {
-          get.registry.set(chat, foldChat(get.registry.get(chat), action));
-        };
+      const start = message.start
+        ? sendOnce(
+            (commandId) =>
+              agent.StartConversation(
+                { conversationId, workspaceId },
+                { ...options, commandId }
+              ),
+            `start:${message.conversationId}`
+          ).pipe(Effect.asVoid)
+        : Effect.void;
 
-        const client = yield* PealAgentApi;
-        const { ask, workspaceId } = request;
-        const params = { chatId };
-        const headers = forWorkspace(workspaceId);
-
-        if (ask._tag === "send") {
-          dispatch({
-            _tag: "sent",
-            at: now(),
-            media: ask.media,
-            skills: ask.skills,
-            text: ask.text,
-          });
-        } else {
-          dispatch({
-            _tag: "answered",
-            approved: ask.approved,
-            at: now(),
-            callId: ask.callId,
-          });
-        }
-
-        // Either request opens the same stream of events.
-        const opened: Exit.Exit<
-          Stream.Stream<AgentEvent, unknown>,
-          unknown
-        > = ask._tag === "send"
-          ? yield* Effect.exit(
-              client.agent.send({
-                params,
-                headers,
-                payload: {
-                  mediaIds: ask.media.map(({ id }) => id),
-                  skillIds: ask.skills.map(({ id }) => id),
-                  text: ask.text,
-                  ...timeZoneOf(),
+      return start.pipe(
+        Effect.andThen(
+          sendOnce(
+            (commandId) =>
+              agent.SendMessage(
+                {
+                  conversationId,
+                  files: [],
+                  messageId: MessageId.make(message.messageId),
+                  skillIds: message.skillIds.map((id) => SkillId.make(id)),
+                  text: message.text,
+                  userId: UserId.make(message.userId),
+                  workspaceId,
                 },
-              })
-            )
-          : yield* Effect.exit(
-              client.agent.answer({
-                headers,
-                params: { ...params, callId: ask.callId },
-                payload: { approved: ask.approved, ...timeZoneOf() },
-              })
-            );
-
-        if (Exit.isFailure(opened)) {
-          dispatch({
-            _tag: "refused",
-            refusal: refusalOf(opened),
-            skills: ask._tag === "send" ? ask.skills : null,
-            text: ask._tag === "send" ? ask.text : null,
-          });
-
-          return;
-        }
-
-        // What the run changed elsewhere in the app, read again once it ends.
-        const changed = new Set<string>();
-
-        yield* opened.value.pipe(
-          Stream.runForEach((event) =>
-            Effect.sync(() => {
-              dispatch({ _tag: "event", at: now(), event });
-
-              if (event._tag === "card") {
-                for (const key of changedKeysOf(workspaceId, event.card)) {
-                  changed.add(key);
-                }
-              }
-            })
-          ),
-          // A stream that ends before the run did lost its end; once the
-          // run ended, this changes nothing.
-          Effect.andThen(
-            Effect.sync(() => {
-              dispatch({ _tag: "interrupted", at: now(), reason: "lost" });
-            })
-          ),
-          // The answer stopped coming without the server ending it.
-          Effect.catch(() =>
-            Effect.sync(() => {
-              dispatch({ _tag: "interrupted", at: now(), reason: "lost" });
-            })
-          ),
-          Effect.onInterrupt(() =>
-            Effect.sync(() => {
-              dispatch({ _tag: "interrupted", at: now(), reason: "stopped" });
-            })
-          ),
-          Effect.ensuring(
-            Effect.sync(() => {
-              // The run moved the chat to the top of the history, and may
-              // have named it.
-              get.registry.refresh(agentChats(workspaceId));
-              // The server's copy is the chat as it is: what another tab
-              // added to it too.
-              dispatch({ _tag: "stale" });
-              get.registry.refresh(agentChatDetail(workspaceId, chatId));
-            }).pipe(
-              Effect.andThen(
-                Effect.suspend(() =>
-                  changed.size === 0
-                    ? Effect.void
-                    : Reactivity.invalidate([...changed])
-                )
-              )
-            )
+                { ...options, commandId }
+              ),
+            `send:${message.messageId}`
           )
-        );
-      })
-    )
-    .pipe(Atom.keepAlive)
+        )
+      );
+    })
+  ).pipe(
+    Reactivity.mutation([
+      ...chatsChanged(message.workspaceId),
+      ...chatChanged(message.workspaceId, message.conversationId),
+    ])
+  )
 );
+
+/** A command on one conversation, and the keys it refreshes. */
+interface OnChat {
+  readonly workspaceId: string;
+  readonly conversationId: string;
+  readonly commandId?: string;
+}
+
+const onChat = (input: OnChat) => ({
+  conversationId: ConversationId.make(input.conversationId),
+  keys: [
+    ...chatsChanged(input.workspaceId),
+    ...chatChanged(input.workspaceId, input.conversationId),
+  ],
+  options: inWorkspace(input.workspaceId),
+});
+
+/** Names a conversation. */
+export const renameChat = domainRuntime.fn(
+  (input: OnChat & { readonly title: string }) => {
+    const { conversationId, keys, options } = onChat(input);
+
+    return AgentApi.Client.pipe(
+      Effect.flatMap((agent) =>
+        sendOnce(
+          (commandId) =>
+            agent.RenameConversation(
+              { conversationId, title: input.title },
+              { ...options, commandId }
+            ),
+          input.commandId
+        )
+      )
+    ).pipe(Reactivity.mutation(keys));
+  }
+);
+
+/** Stars a conversation, or takes its star off. */
+export const starChat = domainRuntime.fn(
+  (input: OnChat & { readonly starred: boolean }) => {
+    const { conversationId, keys, options } = onChat(input);
+
+    return AgentApi.Client.pipe(
+      Effect.flatMap((agent) =>
+        sendOnce(
+          (commandId) =>
+            agent.StarConversation(
+              { conversationId, starred: input.starred },
+              { ...options, commandId }
+            ),
+          input.commandId
+        )
+      )
+    ).pipe(Reactivity.mutation(keys));
+  }
+);
+
+/** Deletes a conversation for good. */
+export const deleteChat = domainRuntime.fn((input: OnChat) => {
+  const { conversationId, options } = onChat(input);
+
+  // Only the list: the conversation's own views would be read again, and
+  // answer that it is gone.
+  return AgentApi.Client.pipe(
+    Effect.flatMap((agent) =>
+      sendOnce(
+        (commandId) =>
+          agent.DeleteConversation(
+            { conversationId },
+            { ...options, commandId }
+          ),
+        input.commandId
+      )
+    )
+  ).pipe(Reactivity.mutation(chatsChanged(input.workspaceId)));
+});
+
+/** An answer to a change the agent asked for. */
+export interface ChangeAnswer extends OnChat {
+  readonly approvalId: string;
+  /** Approve it as shown (its digest), or decline it (null). */
+  readonly digest: string | null;
+}
+
+/**
+ * Approves a change exactly as it was shown (its digest), or declines it.
+ * The change is made next, by the server, as the person: the answer says
+ * only where the change stands.
+ */
+export const answerChange = domainRuntime.fn((input: ChangeAnswer) => {
+  const { conversationId, keys, options } = onChat(input);
+  const approvalId = ApprovalId.make(input.approvalId);
+  const { digest } = input;
+
+  return AgentApi.Client.pipe(
+    Effect.flatMap((agent) =>
+      sendOnce(
+        (commandId) =>
+          digest === null
+            ? agent.RejectChange(
+                { approvalId, conversationId },
+                { ...options, commandId }
+              )
+            : agent.ApproveChange(
+                { approvalId, conversationId, digest },
+                { ...options, commandId }
+              ),
+        input.commandId
+      )
+    )
+  ).pipe(Reactivity.mutation(keys));
+});

@@ -3,18 +3,14 @@
 import { useAtomValue } from "@effect/atom-react";
 import { AsyncResult } from "effect/reactivity";
 import { useTranslations } from "next-intl";
-import type {
-  Platform,
-  Post,
-  PostContent,
-  ShortLinkStatus,
-} from "peal-contract";
 import { Checkbox } from "peal-ui/components/checkbox";
 import { Label } from "peal-ui/components/label";
 import { useId, useState } from "react";
 
-import { shortLinkStatus } from "#short-links/atoms.ts";
+import type { Post, PostContent } from "#posts/shapes.ts";
 import { shortenedCount } from "#short-links/count.ts";
+import { shortLinkStatus } from "#short-links/status.ts";
+import type { ShortLinkStatus } from "#short-links/status.ts";
 
 /** Every text of a post: its own, its channels' and its parts'. */
 export const textsOf = (content: PostContent): readonly string[] => [
@@ -86,7 +82,7 @@ export const ShortenLinks = ({
   readonly disabled: boolean;
   readonly linking: ShortLinking;
   /** The chosen channels' platforms. */
-  readonly platforms: readonly Platform[];
+  readonly platforms: readonly string[];
   /** The post's texts: its own, its channels' and its parts'. */
   readonly texts: readonly string[];
 }) => {

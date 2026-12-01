@@ -13,8 +13,9 @@ import { euroAccount, yenAccount } from "./fixtures.ts";
 
 const context: BoostContext = {
   account: euroAccount,
-  channelId: "00000000-0000-7000-8000-0000000000d1",
+  boostId: "bst_synthetic",
   postId: "00000000-0000-7000-8000-000000000001",
+  targetId: "00000000-0000-7000-8000-0000000000d1",
   today: { day: 10, month: 11, year: 2026 },
 };
 
@@ -27,8 +28,10 @@ const ready: BoostDraft = {
   endDate: "2026-11-17",
 };
 
-const iso = (instant: DateTime.Utc | undefined) =>
-  instant === undefined ? undefined : DateTime.formatIso(instant);
+const iso = (instant: DateTime.Utc | null | undefined) =>
+  instant === undefined || instant === null
+    ? undefined
+    : DateTime.formatIso(instant);
 
 const problemsOf = (fields: Partial<BoostDraft>) =>
   checkBoost({ ...ready, ...fields }, context).problems;
@@ -72,7 +75,7 @@ describe(checkBoost, () => {
     const made = Option.getOrUndefined(boost);
 
     expect(problems).toStrictEqual([]);
-    expect(made?.budget).toStrictEqual({ amount: 5000, kind: "total" });
+    expect(made?.budget).toStrictEqual({ _tag: "Lifetime", amount: 5000 });
     expect(made?.currency).toBe("EUR");
     // 23:59 in Paris, an hour ahead of UTC in November.
     expect(iso(made?.endsAt)).toBe("2026-11-17T22:59:00.000Z");
@@ -91,8 +94,8 @@ describe(checkBoost, () => {
     );
 
     expect(now).toBeDefined();
-    expect(now).not.toHaveProperty("startsAt");
-    expect(today).not.toHaveProperty("startsAt");
+    expect(now?.startsAt).toBeNull();
+    expect(today?.startsAt).toBeNull();
     expect(iso(later?.startsAt)).toBe("2026-11-11T23:00:00.000Z");
   });
 
@@ -104,7 +107,7 @@ describe(checkBoost, () => {
 
     const made = Option.getOrUndefined(boost);
 
-    expect(made?.budget).toStrictEqual({ amount: 5000, kind: "daily" });
+    expect(made?.budget).toStrictEqual({ _tag: "Daily", amount: 5000 });
     expect(made?.currency).toBe("JPY");
     expect(iso(made?.endsAt)).toBe("2026-11-17T14:59:00.000Z");
   });
@@ -136,8 +139,8 @@ describe(checkBoost, () => {
     expect(named?.beneficiary).toBe("Synthetic Bakery");
     expect(named?.payer).toBe("Synthetic SARL");
     expect(
-      Option.getOrUndefined(checkBoost(ready, context).boost)
-    ).not.toHaveProperty("beneficiary");
+      Option.getOrUndefined(checkBoost(ready, context).boost)?.beneficiary
+    ).toBeNull();
   });
 
   it("names every field at fault", () => {

@@ -1,6 +1,6 @@
 "use client";
 
-import { maxQuoteLength } from "peal-contract";
+import { maxQuoteLength } from "peal-domain-publishing/Review/PlainText";
 import { useEffect, useState } from "react";
 
 import type { ChosenWords } from "#review/threads.ts";

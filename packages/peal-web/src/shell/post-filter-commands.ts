@@ -1,7 +1,10 @@
-import type { PostOutcome, PostStatus } from "peal-contract";
-
 import { noFilters, postViews, queryOf } from "#posts/post-list-filter.ts";
-import type { PostListFilters, PostView } from "#posts/post-list-filter.ts";
+import type {
+  PostListFilters,
+  PostOutcome,
+  PostView,
+} from "#posts/post-list-filter.ts";
+import type { PostStatus } from "#posts/shapes.ts";
 import { goViewKeys } from "#shell/keys.ts";
 import { workspacePath } from "#shell/workspace-path.ts";
 

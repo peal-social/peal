@@ -1,40 +1,34 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import type {
-  ChannelConnection,
-  ChoosableAccount,
-  Platform,
-} from "peal-contract";
+import type { ChannelPlatform as Platform } from "peal-contract/platform";
 import { Alert, AlertDescription } from "peal-ui/components/alert";
-import { Avatar, AvatarFallback, AvatarImage } from "peal-ui/components/avatar";
-import { Badge } from "peal-ui/components/badge";
+import { Avatar, AvatarFallback } from "peal-ui/components/avatar";
 import { Button } from "peal-ui/components/button";
 import { Checkbox } from "peal-ui/components/checkbox";
 import { Label } from "peal-ui/components/label";
 import type { ReactNode, SubmitEvent } from "react";
 
 import { useChannelErrorText } from "#channels/channel-error-text.ts";
-import type { ChannelErrorKey } from "#channels/channels-api.ts";
+import type { ChannelErrorKey } from "#channels/channel-refusal.ts";
+import type { ConnectOption } from "#channels/connect-api.ts";
 
-const initialOf = (account: ChoosableAccount) =>
+const initialOf = (account: ConnectOption) =>
   (account.displayName ?? account.handle).replace(/^@/u, "").slice(0, 1);
 
 /** The accounts chosen after a toggle, in the order they are listed. */
 export const toggled = (
-  accounts: readonly ChoosableAccount[],
+  accounts: readonly ConnectOption[],
   selected: readonly string[],
   accountId: string,
   checked: boolean
 ): readonly string[] =>
-  accounts.flatMap(({ accountId: id }) =>
+  accounts.flatMap(({ platformAccountId: id }) =>
     (id === accountId ? checked : selected.includes(id)) ? [id] : []
   );
 
 interface AccountPickerViewProps {
-  readonly accounts: readonly ChoosableAccount[];
-  /** The way in the choice came through, which a new sign-in takes. */
-  readonly connection?: ChannelConnection | null;
+  readonly accounts: readonly ConnectOption[];
   readonly error: ChannelErrorKey | null;
   readonly isPending: boolean;
   readonly onSubmit: () => void;
@@ -57,15 +51,14 @@ export const isSpent = (error: ChannelErrorKey | null): boolean =>
 
 /**
  * The accounts a sign-in reached, to tick those the workspace posts to: a
- * Facebook user's Pages, or the Instagram accounts linked to them. Those
- * the workspace has already are marked, and choosing them reconnects them.
+ * Facebook user's Pages, or the Instagram accounts linked to them.
+ * Choosing one the workspace has already connects it again.
  * A failure is shown with a new sign-in beside the button, which stays to
  * try again unless the choice is spent.
  */
 export const AccountPickerView = ({
   accounts,
   cancel,
-  connection = null,
   error,
   isPending,
   onSubmit,
@@ -93,9 +86,7 @@ export const AccountPickerView = ({
           <AlertDescription>
             <p>{errorText(error)}</p>
             {spent ? null : (
-              <p>
-                {t("retry", { connection: connection ?? "none", platform })}
-              </p>
+              <p>{t("retry", { connection: "none", platform })}</p>
             )}
           </AlertDescription>
         </Alert>
@@ -104,26 +95,23 @@ export const AccountPickerView = ({
         <legend className="sr-only">{t("chooseTitle", { platform })}</legend>
         <ul className="flex flex-col gap-2">
           {accounts.map((account) => {
-            const id = `account-${account.accountId}`;
+            const id = `account-${account.platformAccountId}`;
 
             return (
               <li
-                key={account.accountId}
+                key={account.platformAccountId}
                 className="flex items-center gap-3 rounded-lg border p-2"
               >
                 <Checkbox
                   id={id}
                   aria-describedby={`${id}-handle`}
-                  checked={selected.includes(account.accountId)}
+                  checked={selected.includes(account.platformAccountId)}
                   disabled={isPending || spent}
                   onCheckedChange={(checked) => {
-                    onToggle(account.accountId, checked === true);
+                    onToggle(account.platformAccountId, checked === true);
                   }}
                 />
                 <Avatar size="sm">
-                  {account.avatarUrl === null ? null : (
-                    <AvatarImage src={account.avatarUrl} alt="" />
-                  )}
                   <AvatarFallback>{initialOf(account)}</AvatarFallback>
                 </Avatar>
                 <div className="flex min-w-0 flex-1 flex-col">
@@ -137,9 +125,6 @@ export const AccountPickerView = ({
                     {account.handle}
                   </span>
                 </div>
-                {account.connected ? (
-                  <Badge variant="outline">{t("alreadyConnected")}</Badge>
-                ) : null}
               </li>
             );
           })}

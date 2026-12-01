@@ -3,7 +3,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { AsyncResult } from "effect/reactivity";
 import { useFormatter, useTranslations } from "next-intl";
-import type { Post } from "peal-contract";
 import { Checkbox } from "peal-ui/components/checkbox";
 import { Label } from "peal-ui/components/label";
 import { useId, useState } from "react";
@@ -15,29 +14,21 @@ import { defaultSignatures } from "#signatures/draft.ts";
 export interface DefaultSigning {
   /** The names of the default signatures; none when nothing is offered. */
   readonly names: readonly string[];
-  /**
-   * What the request that creates the post adds to its payload: the
-   * defaults, when the member left the box ticked.
-   */
-  readonly payload: { readonly defaultSignatures?: true };
   readonly setWanted: (wanted: boolean) => void;
   /**
-   * The saved post's texts when it was created with the defaults, for the
-   * composer to show what will go out; none when it was not.
+   * Whether the save that creates the post asks the publishing model to
+   * sign it (`CreatePost`'s `defaultSignatures`): the box ticked, and
+   * defaults to add.
    */
-  readonly textsOf: (saved: Post) =>
-    | {
-        readonly overrides: Record<string, string>;
-        readonly text: string;
-      }
-    | undefined;
+  readonly asked: boolean;
   readonly wanted: boolean;
 }
 
 /**
  * The default signatures of a post being written. They are offered for a
- * new post only (`isNew`), in a workspace that has some: the request that
- * first saves the post asks the server for them, and no later one does.
+ * new post only (`isNew`), in a workspace that has some: the save that
+ * first creates the post asks the publishing model to sign it, and no
+ * later save does.
  */
 export const useDefaultSigning = (
   workspaceId: string,
@@ -46,29 +37,17 @@ export const useDefaultSigning = (
   const signatures = useAtomValue(workspaceSignatures(workspaceId));
   const [wanted, setWanted] = useState(true);
 
-  const names =
+  const defaults =
     isNew && AsyncResult.isSuccess(signatures)
-      ? defaultSignatures(signatures.value).map(({ name }) => name)
+      ? defaultSignatures(signatures.value)
       : [];
 
-  const asked = wanted && names.length > 0;
+  const asked = wanted && defaults.length > 0;
 
   return {
-    names,
-    payload: asked ? { defaultSignatures: true } : {},
+    asked,
+    names: defaults.map(({ name }) => name),
     setWanted,
-    textsOf: (saved) =>
-      asked
-        ? {
-            overrides: Object.fromEntries(
-              saved.content.overrides.map(({ channelId, text }) => [
-                channelId,
-                text,
-              ])
-            ),
-            text: saved.content.text,
-          }
-        : undefined,
     wanted,
   };
 };

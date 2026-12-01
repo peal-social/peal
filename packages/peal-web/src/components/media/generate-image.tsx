@@ -1,12 +1,13 @@
 "use client";
 
-import { useAtomRefresh, useAtomSet, useAtomValue } from "@effect/atom-react";
-import { Exit, Option, Schema } from "effect";
-import { AsyncResult } from "effect/reactivity";
+import { useAtomSet } from "@effect/atom-react";
+import { Cause, Exit, Option, Schema } from "effect";
 import { SparklesIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { ImageAspectSchema, forWorkspace } from "peal-contract";
-import type { AssistantStatus, ImageAspect, Media } from "peal-contract";
+import {
+  ImageAspect,
+  maxImagePromptLength,
+} from "peal-domain-assistant/Request/Asks";
 import { Alert, AlertTitle } from "peal-ui/components/alert";
 import { Button } from "peal-ui/components/button";
 import {
@@ -30,105 +31,64 @@ import { Textarea } from "peal-ui/components/textarea";
 import { toast } from "peal-ui/components/toast";
 import { useId, useState, useTransition } from "react";
 
-import { assistantStatus, generateImage } from "#assistant/api.ts";
-import {
-  imageAllowanceHint,
-  imageFailureKey,
-  isImageRetryable,
-  isProviderRefusal,
-} from "#assistant/image-failure.ts";
-import type { ImageFailure } from "#assistant/image-failure.ts";
-import { useOfferUpgrade } from "#components/billing/use-offer-upgrade.ts";
-import { useWorkspaceHref } from "#components/shell/workspace-addresses.tsx";
-import { Link } from "#i18n/navigation.ts";
-import { mediaKey } from "#media/atoms.ts";
-import { failureOf } from "#posts/outcome.ts";
+import { RouteRefused } from "#api/server-route.ts";
+import { makeImage, makingErrorKey } from "#assistant/making.ts";
+import type { MakingKey } from "#assistant/making.ts";
 
-const isAspect = Schema.is(ImageAspectSchema);
+const isAspect = Schema.is(ImageAspect);
+const aspects = ImageAspect.literals;
 
-const unexpected = (): ImageFailure => ({ _tag: "Unexpected" });
+/** Why a call to the server's routes failed, as a key of `Assistant.making.errors`. */
+export const makingFailureKey = (cause: Cause.Cause<unknown>): MakingKey =>
+  Option.match(Cause.findErrorOption(cause), {
+    onNone: () => "generic" as const,
+    onSome: (failure) =>
+      failure instanceof RouteRefused
+        ? makingErrorKey(failure)
+        : ("generic" as const),
+  });
 
-interface GenerateImageProps {
-  readonly disabled?: boolean;
-  /**
-   * The member may change the assistant's settings (assistant:configure):
-   * a refusal of the workspace's own provider links them there.
-   */
-  readonly mayConfigure?: boolean;
-  /** Called with the new image, once it is in the library. */
-  readonly onGenerated?: (media: Media) => void;
-  readonly workspaceId: string;
-}
-
-const GenerateDialog = ({
+/**
+ * "Generate an image": the server's image model, or the workspace's own
+ * provider, makes an image from a description into the media library,
+ * marked as made by AI. Render it only for members with assistant:use and
+ * media:upload; whether a model answers is the server's to say, request
+ * by request.
+ */
+export const GenerateImage = ({
   disabled = false,
-  mayConfigure = false,
-  onGenerated,
-  status,
   workspaceId,
-}: GenerateImageProps & { readonly status: AssistantStatus }) => {
-  const workspaceHref = useWorkspaceHref();
+}: {
+  readonly disabled?: boolean;
+  readonly workspaceId: string;
+}) => {
   const t = useTranslations("Assistant.images");
+  const errors = useTranslations("Assistant.making.errors");
   const promptId = useId();
   const hintId = useId();
   const aspectId = useId();
-  const generate = useAtomSet(generateImage, { mode: "promiseExit" });
-  const refreshStatus = useAtomRefresh(assistantStatus(workspaceId));
-  const offerUpgrade = useOfferUpgrade();
+  const generate = useAtomSet(makeImage, { mode: "promiseExit" });
   const [open, setOpen] = useState(false);
   const [prompt, setPrompt] = useState("");
   const [aspect, setAspect] = useState<ImageAspect>("square");
-  const [failure, setFailure] = useState<ImageFailure | null>(null);
+  const [failure, setFailure] = useState<MakingKey | null>(null);
   const [generating, startTransition] = useTransition();
-
-  const { images, remaining } = status;
-  // The workspace's own provider makes its images, at no request's cost.
-  const own = images.source === "workspace";
-  // Shown, never blocking: a refusal of the quota opens the upgrade dialog.
-  const hint = imageAllowanceHint(status);
   const blank = prompt.trim() === "";
-
-  // What an image costs: nothing from the workspace's own provider, one
-  // of the month's images on a server that bills, today's requests
-  // elsewhere.
-  const costLine = () => {
-    if (own) {
-      return t("ownProvider");
-    }
-
-    return images.month === null
-      ? t("cost", { cost: images.requestCost, remaining })
-      : t("costMonth", {
-          remaining: Math.max(0, images.month.most - images.month.used),
-        });
-  };
 
   const handleOpenChange = (next: boolean) => {
     // An image being made is waited for: closing would lose its answer.
-    if (generating) {
-      return;
+    if (!generating) {
+      setOpen(next);
+      setFailure(null);
     }
-
-    setOpen(next);
-    setFailure(null);
   };
 
   const run = () => {
     setFailure(null);
-
     startTransition(async () => {
-      const exit = await generate({
-        headers: forWorkspace(workspaceId),
-        payload: { aspect, prompt },
-        reactivityKeys: [mediaKey(workspaceId)],
-      });
-
-      // Whatever it ended with, the count of requests left may change.
-      refreshStatus();
-      offerUpgrade(exit);
+      const exit = await generate({ aspect, prompt, workspaceId });
 
       if (Exit.isSuccess(exit)) {
-        onGenerated?.(exit.value);
         setOpen(false);
         setPrompt("");
         toast.success(t("generated"));
@@ -136,7 +96,7 @@ const GenerateDialog = ({
         return;
       }
 
-      setFailure(Option.getOrElse(failureOf(exit), unexpected));
+      setFailure(makingFailureKey(exit.cause));
     });
   };
 
@@ -159,9 +119,7 @@ const GenerateDialog = ({
         >
           <DialogHeader>
             <DialogTitle>{t("title")}</DialogTitle>
-            <DialogDescription>
-              {own ? t("descriptionOwn") : t("description")}
-            </DialogDescription>
+            <DialogDescription>{t("description")}</DialogDescription>
           </DialogHeader>
           <div className="flex flex-col gap-2">
             <Label htmlFor={promptId}>{t("prompt")}</Label>
@@ -169,7 +127,7 @@ const GenerateDialog = ({
               id={promptId}
               aria-describedby={hintId}
               disabled={generating}
-              maxLength={images.maxPromptLength}
+              maxLength={maxImagePromptLength}
               required
               rows={4}
               value={prompt}
@@ -178,13 +136,13 @@ const GenerateDialog = ({
               }}
             />
             <p id={hintId} className="text-muted-foreground text-xs">
-              {t("promptHint", { maxLength: images.maxPromptLength })}
+              {t("promptHint", { maxLength: maxImagePromptLength })}
             </p>
           </div>
           <div className="flex flex-col gap-2">
             <Label htmlFor={aspectId}>{t("aspect")}</Label>
             <Select
-              items={images.aspects.map((each) => ({
+              items={aspects.map((each) => ({
                 label: t("aspects", { aspect: each }),
                 value: each,
               }))}
@@ -200,7 +158,7 @@ const GenerateDialog = ({
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                {images.aspects.map((each) => (
+                {aspects.map((each) => (
                   <SelectItem key={each} value={each}>
                     {t("aspects", { aspect: each })}
                   </SelectItem>
@@ -208,17 +166,7 @@ const GenerateDialog = ({
               </SelectContent>
             </Select>
           </div>
-          <p className="text-muted-foreground text-sm">{costLine()}</p>
           <div aria-live="polite" className="flex flex-col gap-2">
-            {hint === null ? null : (
-              <Alert>
-                <AlertTitle>
-                  {hint === "noImagesOnPlan"
-                    ? t("noImagesOnPlan")
-                    : t("notEnough")}
-                </AlertTitle>
-              </Alert>
-            )}
             {generating ? (
               <p className="text-sm" aria-busy="true">
                 {t("generating")}
@@ -227,22 +175,8 @@ const GenerateDialog = ({
             {failure === null ? null : (
               <Alert variant="destructive">
                 <AlertTitle>
-                  {t(`errors.${imageFailureKey(failure)}`, {
-                    dailyLimit:
-                      failure._tag === "OwnImageLimitReached"
-                        ? failure.dailyLimit
-                        : 0,
-                    maxLength: images.maxPromptLength,
-                  })}
+                  {errors(failure, { maxLength: maxImagePromptLength })}
                 </AlertTitle>
-                {mayConfigure && isProviderRefusal(failure) ? (
-                  <Link
-                    className="text-sm underline"
-                    href={workspaceHref(workspaceId, "/settings/assistant")}
-                  >
-                    {t("providerSettings")}
-                  </Link>
-                ) : null}
               </Alert>
             )}
           </div>
@@ -258,30 +192,11 @@ const GenerateDialog = ({
               {t("cancel")}
             </Button>
             <Button type="submit" disabled={blank || generating}>
-              {failure !== null && isImageRetryable(failure)
-                ? t("retry")
-                : t("generate")}
+              {failure === null ? t("generate") : t("retry")}
             </Button>
           </DialogFooter>
         </form>
       </DialogContent>
     </Dialog>
   );
-};
-
-/**
- * "Generate an image": the assistant makes an image from a description
- * into the workspace's media library, marked as made by AI. Shown only
- * while images can be made (the workspace's own provider, or the server's
- * image model); render it only for members with both assistant:use and
- * media:upload.
- */
-export const GenerateImage = (props: GenerateImageProps) => {
-  const status = AsyncResult.value(
-    useAtomValue(assistantStatus(props.workspaceId))
-  );
-
-  return Option.isSome(status) && status.value.images.available ? (
-    <GenerateDialog {...props} status={status.value} />
-  ) : null;
 };

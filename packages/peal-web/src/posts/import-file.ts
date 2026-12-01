@@ -1,8 +1,13 @@
-import { maxImportLength } from "peal-contract";
+import { maxImportLength } from "peal-domain-publishing/Import/ImportPosts.command";
+
+// The most characters a file may hold: the model's own bound, so a file it
+// would refuse is refused before it is read at all.
+export { maxImportLength } from "peal-domain-publishing/Import/ImportPosts.command";
 
 // The CSV file a member chose for an import, read in the browser as the
-// command line reads one: as text, whole, and never parsed here. The
-// server is the one reader of CSV, so the check and the import agree.
+// command line reads one: as text, whole, and sent as it is. The
+// publishing model is its one reader (`CheckImport`, `ImportPosts`), so
+// the check and the import read it alike.
 
 /** What the browser hands over of a chosen file. */
 export interface ChosenFile {

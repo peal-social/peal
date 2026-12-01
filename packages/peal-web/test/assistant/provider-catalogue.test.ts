@@ -1,24 +1,22 @@
 import { describe, expect, it } from "@effect/vitest";
-import { AiProviderIdSchema, aiProviders } from "peal-contract/ai-providers";
 
 import {
   capabilityOrder,
   connectable,
   defaultAddressOf,
   isAnotherProvider,
+  knownProviders,
   modelsFor,
   offers,
   providerOrder,
   takesModel,
 } from "#assistant/provider-catalogue.ts";
 
-// The settings list every provider of the contract once, at an HTTPS
+// The settings list every provider of the assistant model once, at an HTTPS
 // address the server would take, with models to start from.
 describe("the providers the settings offer", () => {
-  it("lists every provider of the contract once, Anthropic first and another provider last", () => {
-    expect(providerOrder.toSorted()).toStrictEqual(
-      AiProviderIdSchema.literals.toSorted()
-    );
+  it("lists every provider of the model once, Anthropic first and another provider last", () => {
+    expect(providerOrder.toSorted()).toStrictEqual(knownProviders.toSorted());
     expect(providerOrder[0]).toBe("anthropic");
     expect(providerOrder.at(-1)).toBe("openai-compatible");
     expect(isAnotherProvider("openai-compatible")).toBeTruthy();
@@ -51,14 +49,11 @@ describe("the providers the settings offer", () => {
           provider !== "fal" &&
           provider !== "shotstack"
       );
-      expect(offers(provider, "image")).toBe(
-        aiProviders[provider].image !== null
-      );
-      expect(offers(provider, "video")).toBe(
-        aiProviders[provider].video !== null
-      );
     }
 
+    expect(providerOrder.filter((each) => offers(each, "image"))).toStrictEqual(
+      ["openai", "google", "xai", "togetherai", "fal", "openai-compatible"]
+    );
     expect(providerOrder.filter((each) => offers(each, "video"))).toStrictEqual(
       ["google", "xai"]
     );

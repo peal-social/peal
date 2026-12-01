@@ -1,49 +1,32 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Cause, DateTime, Exit, Option } from "effect";
 import { NextIntlClientProvider } from "next-intl";
-import {
-  FeedAddressRefused,
-  FeedReadsLimited,
-  FeedTemplateInvalid,
-} from "peal-contract";
-import type { Feed } from "peal-contract";
+import { FeedAddressRefused } from "peal-domain-publishing/Feeds/FeedAddressRefused.rejection";
+import { FeedTemplateInvalid } from "peal-domain-publishing/Feeds/FeedTemplateInvalid.rejection";
+import { FeedReadsLimited } from "peal-domain-publishing/Feeds/Follows.aggregate";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import {
-  FeedFieldsView,
-  FeedItemsView,
-  FeedItemView,
-  FeedPreviewView,
-} from "#components/feeds/feed-views.tsx";
+import { FeedFieldsView, FeedItemView } from "#components/feeds/feed-views.tsx";
+import type { Feed } from "#feeds/atoms.ts";
 import { feedErrorOf } from "#feeds/feed-error.ts";
 import { loadMessages } from "#i18n/messages.ts";
 
-// Feeds in the web app: how a feed, its items and a preview read, in both
-// languages, and how a refusal is explained.
+// Feeds in the web app: how a feed and its form read, in both languages,
+// and how a refusal is explained.
 
 const at = (iso: string) => DateTime.makeUnsafe(iso);
 
 const feed: Feed = {
-  attachPicture: false,
   channelIds: [],
-  channelSetId: null,
-  createdAt: at("2026-06-15T07:00:00Z"),
-  failingSince: at("2026-06-16T07:00:00Z"),
   id: "0190f3a0-0000-7000-8000-0000000fe001",
-  lastCheckedAt: at("2026-06-16T07:00:00Z"),
   lastFailure: "serverError",
   mode: "queue",
   nextCheckAt: at("2026-06-16T08:04:00Z"),
   queueId: null,
-  since: at("2026-06-15T07:00:00Z"),
-  startedBy: null,
-  startedVia: { id: null, name: null, via: "web" },
   status: "active",
-  statusAt: null,
   stopReason: null,
   template: "{title}\n\n{link}",
   title: "A synthetic blog",
-  updatedAt: at("2026-06-16T07:00:00Z"),
   url: "https://blog.example/feed.xml",
 };
 
@@ -81,69 +64,12 @@ describe("a feed", () => {
     expect(french).not.toContain("Peal réessaie plus tard");
   });
 
-  it("lists what became of its items, never what they said", async () => {
-    const english = await render(
-      "en",
-      <FeedItemsView
-        items={[
-          {
-            digest: "a".repeat(64),
-            itemAt: null,
-            outcome: "heldBack",
-            pictureSkipped: "tooLarge",
-            postId: "0190f3a0-0000-7000-8000-00000000f001",
-            reason: "duplicate",
-            seenAt: at("2026-06-16T07:00:00Z"),
-          },
-        ]}
-      />
-    );
-
-    expect(english).toContain(
-      "a draft was made instead, as the same post already goes out"
-    );
-    expect(english).toContain("Its picture was left out: it is too large.");
-  });
-
-  it("previews each item as its post would say it", async () => {
-    const english = await render(
-      "en",
-      <FeedPreviewView
-        preview={{
-          items: [
-            {
-              link: "https://blog.example/a",
-              picture: null,
-              publishedAt: null,
-              summary: null,
-              text: "New: A",
-              title: "A",
-            },
-            {
-              link: null,
-              picture: null,
-              publishedAt: null,
-              summary: null,
-              text: null,
-              title: null,
-            },
-          ],
-          title: "A synthetic blog",
-        }}
-      />
-    );
-
-    expect(english).toContain("New: A");
-    expect(english).toContain("The template writes nothing from this item.");
-  });
-
   it("names the placeholders its template takes, and warns about a queue", async () => {
     const fields = (
       <FeedFieldsView
         channels={[]}
         disabled={false}
         draft={{
-          attachPicture: false,
           channelIds: [],
           mode: "draft",
           queueId: "",
@@ -170,11 +96,12 @@ describe("a feed", () => {
   });
 });
 
-const refusal = (error: { readonly _tag: string }) =>
-  feedErrorOf(Exit.failCause(Cause.fail(error)));
+const refusal = (
+  error: FeedAddressRefused | FeedTemplateInvalid | FeedReadsLimited
+) => feedErrorOf(Exit.failCause(Cause.fail(error)));
 
 describe("a refused feed", () => {
-  it("is explained from the API's error", () => {
+  it("is explained from the model's refusal", () => {
     expect(
       refusal(new FeedAddressRefused({ reason: "notPublic" }))
     ).toStrictEqual(Option.some({ key: "address", reason: "notPublic" }));

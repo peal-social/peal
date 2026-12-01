@@ -13,21 +13,84 @@ type Permission = string;
 const workspace = "synthetic-studio";
 const base = `/${workspace}`;
 
+// What the server's roles hold (`roleTable` in peal-server's
+// `src/Auth/Roles.ts`): an owner's every permission, an editor's.
 const owner: readonly Permission[] = [
+  "ads:authorize",
+  "ads:manage",
   "ads:read",
+  "ads:spend",
   "analytics:read",
+  "apiKey:create",
+  "apiKey:delete",
   "apiKey:read",
   "assistant:configure",
+  "assistant:use",
+  "audit-logs:read",
+  "billing:manage",
   "billing:read",
-  "channel:read",
-  "engagement:read",
+  "inbox:read",
+  "inbox:reply",
+  "invitation:cancel",
   "invitation:create",
+  "media:delete",
+  "media:read",
+  "media:upload",
+  "member:create",
+  "member:delete",
+  "member:read",
+  "member:update",
+  "messages:manage",
+  "messages:read",
+  "messages:send",
+  "organization:delete",
+  "organization:secure",
+  "organization:update",
+  "owner:manage",
+  "partner:manage",
   "partner:read",
+  "post:approve",
   "post:create",
+  "post:delete",
+  "post:publish",
   "post:read",
   "post:schedule",
-  "webhook:read",
+  "post:update",
+  "social-accounts:connect",
+  "social-accounts:read",
+  "webhooks:manage",
+  "webhooks:read",
 ];
+
+const editor: readonly Permission[] = [
+  "ads:read",
+  "analytics:read",
+  "assistant:use",
+  "inbox:read",
+  "inbox:reply",
+  "media:delete",
+  "media:read",
+  "media:upload",
+  "member:read",
+  "messages:read",
+  "messages:send",
+  "post:approve",
+  "post:create",
+  "post:delete",
+  "post:publish",
+  "post:read",
+  "post:schedule",
+  "post:update",
+  "social-accounts:read",
+  "webhooks:read",
+];
+
+// An owner without the assistant and uploads: neither the agent nor the
+// video editor opens for them.
+const withoutAssistant: readonly Permission[] = owner.filter(
+  (permission) =>
+    permission !== "assistant:use" && permission !== "media:upload"
+);
 
 const pagesOf = (navigation: ReturnType<typeof navigationOf>) =>
   navigation.groups.flatMap(({ links }) => links.map(({ page }) => page));
@@ -43,13 +106,28 @@ const site = "00000000-0000-7000-8000-0000000000d1";
 
 // The navigation on a page of the workspace, for its owner.
 const at = (path: string) =>
-  navigationOf({ pathname: `${base}${path}`, permissions: owner, workspace });
+  navigationOf({
+    pathname: `${base}${path}`,
+    permissions: withoutAssistant,
+    workspace,
+  });
 
 describe(navigationOf, () => {
+  it("opens the posts' import to a member who may schedule, as an editor may", () => {
+    expect(
+      pageLinksOf({ permissions: editor, workspace }).map(({ page }) => page)
+    ).toContain("import");
+    expect(
+      pageLinksOf({ permissions: ["post:read"], workspace }).map(
+        ({ page }) => page
+      )
+    ).not.toContain("import");
+  });
+
   it("puts a PealCreative page in PealCreative, with the pages the member may open", () => {
     const navigation = navigationOf({
       pathname: `${base}/media`,
-      permissions: owner,
+      permissions: withoutAssistant,
       workspace,
     });
 

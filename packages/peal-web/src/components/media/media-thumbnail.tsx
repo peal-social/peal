@@ -7,7 +7,8 @@ import {
   ImageIcon,
 } from "lucide-react";
 import Image from "next/image";
-import type { Media } from "peal-contract";
+
+import type { Media } from "#media/media.ts";
 
 const icons = {
   audio: AudioLinesIcon,

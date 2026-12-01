@@ -1,12 +1,10 @@
 import { RegistryProvider } from "@effect/atom-react";
 import { describe, expect, it } from "@effect/vitest";
-import { DateTime, Option } from "effect";
+import { DateTime, Exit, Option } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { NextIntlClientProvider } from "next-intl";
 import type { Locale } from "next-intl";
-import { PostContentInvalid } from "peal-contract";
-import type { SocialChannel, Media, Platform } from "peal-contract";
-import { maxMediaPerPost } from "peal-contract/post-text";
+import { maxMediaPerPost } from "peal-domain-publishing/Rules/PostText";
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
@@ -15,10 +13,11 @@ import { CharacterCounters } from "#components/posts/character-counters.tsx";
 import { ComposerErrors } from "#components/posts/composer-errors.tsx";
 import { MediaAttachments } from "#components/posts/media-attachments.tsx";
 import { loadMessages } from "#i18n/messages.ts";
-import { mediaItem } from "#posts/attached-media.ts";
+import { detailsKey, mediaDetails } from "#media/atoms.ts";
 import { fitOn } from "#posts/character-count.ts";
 import { mediaFitOn } from "#posts/media-fit.ts";
 import type { AttachedMedia } from "#posts/media-fit.ts";
+import type { Media, Platform, SocialChannel } from "#posts/shapes.ts";
 
 const workspaceId = "00000000-0000-4000-8000-000000000001";
 
@@ -28,7 +27,6 @@ const photo: Media = {
   aiGenerated: false,
   altText: null,
   byteSize: 200_000,
-  codec: null,
   contentType: "image/gif",
   createdAt: created,
   dimensions: { height: 800, width: 1200 },
@@ -37,8 +35,7 @@ const photo: Media = {
   id: "00000000-0000-7000-8000-00000000a001",
   kind: "image",
   pageCount: null,
-  status: { _tag: "ready" },
-  updatedAt: created,
+  status: "ready",
   url: null,
 };
 
@@ -65,14 +62,13 @@ const attached: readonly AttachedMedia[] = [
 
 const channel = (platform: Platform): SocialChannel => ({
   avatarUrl: null,
-  connection: null,
+  login: null,
   displayName: null,
   handle: `@peal_${platform}`,
   id: `channel-${platform}`,
   label: null,
   platform,
-  status: { _tag: "active" },
-  tokenExpiresAt: null,
+  status: "active",
 });
 
 // As many photos as a post holds.
@@ -84,6 +80,29 @@ const album: readonly Media[] = Array.from(
   })
 );
 
+// A file's details, as the media model answers them.
+const detailsOf = (media: Media) => ({
+  altText: media.altText,
+  byteSize: media.byteSize,
+  contentType: media.contentType,
+  createdAt: media.createdAt,
+  fileName: media.fileName,
+  holders: [],
+  kind: media.kind,
+  metadata: {
+    codec: null,
+    durationMs: media.durationMs,
+    height: media.dimensions?.height ?? null,
+    pages: media.pageCount,
+    width: media.dimensions?.width ?? null,
+  },
+  probe: null,
+  probeFinal: false,
+  rejection: null,
+  status: media.status,
+  workspaceId,
+});
+
 // Renders with the media already loaded, so nothing is fetched.
 const render = async (locale: Locale, children: ReactNode) => {
   const messages = await loadMessages(locale);
@@ -91,8 +110,8 @@ const render = async (locale: Locale, children: ReactNode) => {
   return renderToStaticMarkup(
     <RegistryProvider
       initialValues={[photo, clip, ...album].map((media) => [
-        mediaItem(workspaceId, media.id),
-        AsyncResult.success(media),
+        mediaDetails(detailsKey(workspaceId, media.id)),
+        AsyncResult.success(detailsOf(media)),
       ])}
     >
       <NextIntlClientProvider locale={locale} messages={messages}>
@@ -299,29 +318,35 @@ describe("the media violations the API reports", () => {
       <ComposerErrors
         channels={[channel("x")]}
         media={attached}
-        failure={
-          new PostContentInvalid({
+        failure={{
+          _tag: "Refused",
+          exit: Exit.fail({
+            _tag: "ContentRejected",
             violations: [
               {
                 _tag: "videoTooLong",
-                channelId: "channel-x",
+                socialAccountId: "channel-x",
                 durationMs: 150_000,
                 maximumMs: 140_000,
-                mediaId: clip.id,
+                assetId: clip.id,
                 platform: "x",
               },
               {
                 _tag: "mediaTooLarge",
                 byteSize: 6_000_000,
-                channelId: "channel-x",
+                socialAccountId: "channel-x",
                 maximum: 5_242_880,
-                mediaId: "00000000-0000-7000-8000-00000000a0ff",
+                assetId: "00000000-0000-7000-8000-00000000a0ff",
                 platform: "x",
               },
-              { _tag: "mixedMedia", channelId: "channel-x", platform: "x" },
+              {
+                _tag: "mixedMedia",
+                socialAccountId: "channel-x",
+                platform: "x",
+              },
             ],
-          })
-        }
+          }),
+        }}
       />
     );
 
@@ -341,20 +366,22 @@ describe("the media violations the API reports", () => {
       <ComposerErrors
         channels={[channel("linkedin")]}
         media={attached}
-        failure={
-          new PostContentInvalid({
+        failure={{
+          _tag: "Refused",
+          exit: Exit.fail({
+            _tag: "ContentRejected",
             violations: [
               {
                 _tag: "mediaTooSmall",
                 byteSize: 40_960,
-                channelId: "channel-linkedin",
-                mediaId: clip.id,
+                socialAccountId: "channel-linkedin",
+                assetId: clip.id,
                 minimum: 75_000,
                 platform: "linkedin",
               },
             ],
-          })
-        }
+          }),
+        }}
       />
     );
 
@@ -379,7 +406,6 @@ const ownMedia = ({
 }) => (
   <ChannelMediaField
     canBrowse
-    canGenerate={false}
     canUpload={false}
     channel={channel("bluesky")}
     disabled={false}

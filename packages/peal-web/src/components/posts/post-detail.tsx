@@ -1,19 +1,11 @@
 "use client";
 
 import { useAtomRefresh, useAtomSet, useAtomValue } from "@effect/atom-react";
-import { DateTime, Exit, Option } from "effect";
+import { Cause, DateTime, Exit, Option, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { useTranslations } from "next-intl";
-import { forWorkspace } from "peal-contract";
-import type {
-  SocialChannel,
-  Permission,
-  Post,
-  PostTarget,
-  PublicationAttempt,
-  TargetConfirmation,
-} from "peal-contract";
-import { postFormatOf } from "peal-contract/post-text";
+import { Platform as AnalyticsPlatform } from "peal-domain-analytics/Platform";
+import { postFormatOf } from "peal-domain-publishing/Rules/PostText";
 import { Alert, AlertDescription } from "peal-ui/components/alert";
 import {
   AlertDialog,
@@ -65,16 +57,45 @@ import { PostTagsField } from "#components/posts/post-tags-field.tsx";
 import { PostQueueLine } from "#components/posts/queue-choice.tsx";
 import { PageTitle } from "#components/shell/frame-view.tsx";
 import { useRefreshWhileVisible } from "#notices/use-refresh-while-visible.ts";
+import { attemptsOf } from "#posts/attempts.ts";
+import type { Attempt } from "#posts/attempts.ts";
+import { isWebAddress } from "#posts/permalink.ts";
+import type {
+  Permission,
+  Post,
+  PostTarget,
+  SocialChannel,
+} from "#posts/shapes.ts";
 import {
   confirmTarget,
   leaveOutRest,
-  postAttempts,
-  postsKeys,
-  repostTarget,
-  workspacePost,
-} from "#posts/api.ts";
-import { failureOf } from "#posts/outcome.ts";
-import { isWebAddress } from "#posts/permalink.ts";
+  postAtom,
+  postKey,
+  retryTarget,
+} from "#publishing/atoms.ts";
+import { postTagIds } from "#tags/atoms.ts";
+
+/** What a member found on the platform for a target that may be live. */
+export type TargetConfirmation =
+  | { readonly _tag: "published"; readonly permalink: string | null }
+  | { readonly _tag: "notPublished" };
+
+const isAnalyticsPlatform = Schema.is(AnalyticsPlatform);
+
+const Tagged = Schema.Struct({ _tag: Schema.String });
+
+const decodeTagged = Schema.decodeUnknownOption(Tagged);
+
+// The refusal's tag a failed command carries, if any.
+const tagOf = (exit: Exit.Exit<unknown, unknown>): string | undefined =>
+  Exit.isFailure(exit)
+    ? decodeTagged(
+        Option.getOrUndefined(Cause.findErrorOption(exit.cause))
+      ).pipe(
+        Option.map(({ _tag }) => _tag),
+        Option.getOrUndefined
+      )
+    : undefined;
 
 type Translate = ReturnType<typeof useTranslations<"PostDetail">>;
 
@@ -89,7 +110,7 @@ export type TargetRequest =
     };
 
 interface TargetViewProps {
-  readonly attempts: readonly PublicationAttempt[] | undefined;
+  readonly attempts: readonly Attempt[] | undefined;
   /** Whether the member may repost and confirm (post:schedule). */
   readonly canAct: boolean;
   readonly channel: SocialChannel | undefined;
@@ -139,17 +160,13 @@ const statusText = (
   }
 
   if (status === "cancelled") {
-    return target.dropped === true ? t("dropped") : t("cancelled");
+    return target.dropped ? t("dropped") : t("cancelled");
   }
 
   return status === "pending" ? t("pending") : t("sending");
 };
 
-const Attempts = ({
-  attempts,
-}: {
-  readonly attempts: readonly PublicationAttempt[];
-}) => {
+const Attempts = ({ attempts }: { readonly attempts: readonly Attempt[] }) => {
   const t = useTranslations("PostDetail");
 
   if (attempts.length === 0) {
@@ -434,17 +451,17 @@ const PublishedNotes = ({ target }: { readonly target: PostTarget }) => {
           {tFormats("storiesExpire")}
         </p>
       ) : null}
-      {target.keptPrivate === true ? (
+      {target.keptPrivate ? (
         <Alert>
           <AlertDescription>{t("keptPrivate")}</AlertDescription>
         </Alert>
       ) : null}
-      {target.thumbnailNotSet === true ? (
+      {target.thumbnailNotSet ? (
         <Alert>
           <AlertDescription>{t("thumbnailNotSet")}</AlertDescription>
         </Alert>
       ) : null}
-      {target.partsLeftOut === true ? (
+      {target.partsLeftOut ? (
         <p className="text-muted-foreground text-sm">{t("partsLeftOut")}</p>
       ) : null}
     </>
@@ -630,8 +647,8 @@ export const TargetView = ({
 };
 
 interface PostDetailViewProps {
-  /** Every attempt of the post, once loaded. */
-  readonly attempts: readonly PublicationAttempt[] | undefined;
+  /** Every attempt of the post's targets, by target. */
+  readonly attempts: (target: PostTarget) => readonly Attempt[];
   /**
    * What else the member may do on a channel the post is on, such as
    * boosting it there; null where there is nothing.
@@ -659,8 +676,6 @@ interface PostDetailViewProps {
   readonly queue?: ReactNode;
   /** The post's tags, with what changes them for a member who may. */
   readonly tags?: ReactNode;
-  /** The signed-in user, named in how the post came to be. */
-  readonly viewerId: string | null;
 }
 
 /**
@@ -681,7 +696,6 @@ export const PostDetailView = ({
   post,
   queue,
   tags,
-  viewerId,
 }: PostDetailViewProps) => {
   const t = useTranslations("PostDetail");
   const tPosts = useTranslations("Posts");
@@ -705,7 +719,7 @@ export const PostDetailView = ({
             </Badge>
           )}
         </div>
-        <PostOrigins post={post} viewerId={viewerId} />
+        <PostOrigins post={post} viewerId={null} />
         {queue}
         {actions === undefined ? null : <CardAction>{actions}</CardAction>}
       </CardHeader>
@@ -771,9 +785,7 @@ export const PostDetailView = ({
                 return (
                   <TargetView
                     key={target.id}
-                    attempts={attempts?.filter(
-                      ({ targetId }) => targetId === target.id
-                    )}
+                    attempts={attempts(target)}
                     busy={busy === target.id}
                     canAct={canAct}
                     channel={channel}
@@ -795,7 +807,7 @@ export const PostDetailView = ({
 
 // How a request failed, in words.
 const failureText = (t: Translate, tag: string | undefined) => {
-  if (tag === "Forbidden") {
+  if (tag === "MissingPermission") {
     return t("errors.forbidden");
   }
 
@@ -803,7 +815,7 @@ const failureText = (t: Translate, tag: string | undefined) => {
     return t("errors.notFound");
   }
 
-  return tag === "PostStatusConflict" || tag === "TargetStatusConflict"
+  return tag === "InvalidTransition" || tag === "TargetNotRetryable"
     ? t("errors.conflict")
     : t("errors.generic");
 };
@@ -827,7 +839,6 @@ export const PostDetail = ({
   channels,
   permissions,
   post,
-  userId,
   workspaceId,
 }: {
   /** What a member may do with the whole post, such as copying it. */
@@ -840,17 +851,13 @@ export const PostDetail = ({
   readonly channels: readonly SocialChannel[];
   readonly permissions: readonly Permission[];
   readonly post: Post;
-  /** The signed-in user. */
-  readonly userId: string;
   readonly workspaceId: string;
 }) => {
   const t = useTranslations("PostDetail");
   const tPosts = useTranslations("Posts");
-  const attemptsQuery = postAttempts(workspaceId, post.id);
-  const attempts = useAtomValue(attemptsQuery);
-  const refreshAttempts = useAtomRefresh(attemptsQuery);
-  const refreshPost = useAtomRefresh(workspacePost(workspaceId, post.id));
-  const repost = useAtomSet(repostTarget, { mode: "promiseExit" });
+  const refreshPost = useAtomRefresh(postAtom(postKey(workspaceId, post.id)));
+  const tags = useAtomValue(postTagIds(postKey(workspaceId, post.id)));
+  const repost = useAtomSet(retryTarget, { mode: "promiseExit" });
   const confirm = useAtomSet(confirmTarget, { mode: "promiseExit" });
   const leaveOut = useAtomSet(leaveOutRest, { mode: "promiseExit" });
   const [busy, setBusy] = useState<string | null>(null);
@@ -860,9 +867,8 @@ export const PostDetail = ({
   const refresh = useCallback(() => {
     if (publishing) {
       refreshPost();
-      refreshAttempts();
     }
-  }, [publishing, refreshAttempts, refreshPost]);
+  }, [publishing, refreshPost]);
 
   useRefreshWhileVisible(refresh, refreshEvery);
 
@@ -894,9 +900,9 @@ export const PostDetail = ({
       <BoostDialog
         adsLink={adsLink}
         channel={channelNamed(channel.id)}
-        channelId={channel.id}
         postId={post.id}
         postText={post.content.text}
+        targetId={target.id}
         workspaceId={workspaceId}
       />
     ) : null;
@@ -938,27 +944,28 @@ export const PostDetail = ({
   const handleRequest = (request: TargetRequest) => {
     setBusy(request.targetId);
     startTransition(async () => {
-      const params = {
+      const on = {
         postId: post.id,
         targetId: request.targetId,
+        workspaceId,
       };
 
-      const headers = forWorkspace(workspaceId);
-
-      const sent = async () => {
+      const sent = async (): Promise<Exit.Exit<unknown, unknown>> => {
         if (request._tag === "repost") {
-          return await repost({ params, headers, reactivityKeys: postsKeys });
+          return await repost(on);
         }
 
         if (request._tag === "leaveOutRest") {
-          return await leaveOut({ params, headers, reactivityKeys: postsKeys });
+          return await leaveOut(on);
         }
 
         return await confirm({
-          params,
-          headers,
-          payload: request.confirmation,
-          reactivityKeys: postsKeys,
+          ...on,
+          found: request.confirmation._tag === "published",
+          permalink:
+            request.confirmation._tag === "published"
+              ? request.confirmation.permalink
+              : null,
         });
       };
 
@@ -967,12 +974,7 @@ export const PostDetail = ({
       setBusy(null);
 
       if (Exit.isFailure(exit)) {
-        const failure = failureOf(exit).pipe(
-          Option.map(({ _tag }) => _tag),
-          Option.getOrUndefined
-        );
-
-        toast.error(failureText(t, failure));
+        toast.error(failureText(t, tagOf(exit)));
 
         return;
       }
@@ -996,16 +998,31 @@ export const PostDetail = ({
   return (
     <PostDetailView
       actions={actions}
-      attempts={AsyncResult.isSuccess(attempts) ? attempts.value : undefined}
       busy={busy}
       canAct={permissions.includes("post:schedule")}
       channels={channels}
       metrics={
         published && permissions.includes("analytics:read") ? (
           <PostMetrics
-            channelName={channelNamed}
-            channels={channels}
-            post={post}
+            targets={post.targets.flatMap((target) => {
+              const platform = channels.find(
+                ({ id }) => id === target.channelId
+              )?.platform;
+
+              return target.status === "published" &&
+                isAnalyticsPlatform(platform)
+                ? [
+                    {
+                      name: channelNamed(target.channelId),
+                      platform,
+                      publishedAt: target.publishedAt,
+                      removed: target.removedAt !== null,
+                      story: formatOf(target) === "story",
+                      targetId: target.id,
+                    },
+                  ]
+                : [];
+            })}
             workspaceId={workspaceId}
           />
         ) : null
@@ -1013,8 +1030,17 @@ export const PostDetail = ({
       paid={
         published && permissions.includes("ads:read") ? (
           <PostPaid
-            channelName={channelNamed}
             postId={post.id}
+            targets={post.targets.flatMap((target) =>
+              target.status === "published"
+                ? [
+                    {
+                      name: channelNamed(target.channelId),
+                      targetId: target.id,
+                    },
+                  ]
+                : []
+            )}
             workspaceId={workspaceId}
             rights={{
               manage: permissions.includes("ads:manage"),
@@ -1026,16 +1052,18 @@ export const PostDetail = ({
       post={post}
       queue={<PostQueueLine queueId={post.queueId} workspaceId={workspaceId} />}
       tags={
-        <PostTagsField
-          disabled={false}
-          permissions={permissions}
-          savedOn={post.id}
-          tagIds={post.tagIds}
-          workspaceId={workspaceId}
-          onChange={noChange}
-        />
+        AsyncResult.isSuccess(tags) ? (
+          <PostTagsField
+            disabled={false}
+            permissions={permissions}
+            savedOn={post.id}
+            tagIds={tags.value}
+            workspaceId={workspaceId}
+            onChange={noChange}
+          />
+        ) : null
       }
-      viewerId={userId}
+      attempts={(target) => attemptsOf(target.target)}
       actionsFor={actionsOn}
       onRequest={handleRequest}
     />

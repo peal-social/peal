@@ -1,13 +1,16 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { maxChannelSetNameLength, maxChannelsPerSet } from "peal-contract";
-import type { SocialChannel, ChannelSet } from "peal-contract";
+import {
+  maxSetNameLength,
+  maxSocialAccountsPerSet,
+} from "peal-domain-publishing/Set/CreateSocialAccountSet.command";
 import { Checkbox } from "peal-ui/components/checkbox";
 import { Input } from "peal-ui/components/input";
 import { Label } from "peal-ui/components/label";
 import type { ReactNode } from "react";
 
+import type { ChannelSet } from "#channel-sets/selection.ts";
 import {
   connectedChannels,
   missingChannels,
@@ -15,6 +18,7 @@ import {
 } from "#channel-sets/selection.ts";
 import { useChannelLabel } from "#components/channels/channel-label.ts";
 import { SavedItemErrorAlert } from "#components/settings/saved-item-error.tsx";
+import type { SocialChannel } from "#posts/shapes.ts";
 import type { SavedItemError } from "#settings/saved-item-error.ts";
 
 // The views of a workspace's channel sets: what a set and its form look
@@ -63,7 +67,7 @@ export const ChannelSetFieldsView = ({
         <Input
           id={nameId}
           value={draft.name}
-          maxLength={maxChannelSetNameLength}
+          maxLength={maxSetNameLength}
           disabled={disabled}
           required
           onChange={(event) => {
@@ -105,7 +109,7 @@ export const ChannelSetFieldsView = ({
           </ul>
         )}
         <p className="text-muted-foreground text-xs">
-          {t("channelsHint", { max: maxChannelsPerSet })}
+          {t("channelsHint", { max: maxSocialAccountsPerSet })}
         </p>
         {dropped === 0 ? null : (
           <p className="text-sm">{t("editDrops", { count: dropped })}</p>

@@ -1,5 +1,4 @@
 import { describe, expect, it } from "@effect/vitest";
-import type { MediaAttachment, PostContent } from "peal-contract";
 
 import {
   channelMediaOf,
@@ -8,6 +7,7 @@ import {
   overridesFrom,
   withChannelMedia,
 } from "#posts/channel-media.ts";
+import type { MediaAttachment, PostContent } from "#posts/shapes.ts";
 
 const photo = (mediaId: string): MediaAttachment => ({
   altText: "",

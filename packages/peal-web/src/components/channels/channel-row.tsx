@@ -1,11 +1,9 @@
 "use client";
 
 import { useAtomSet } from "@effect/atom-react";
-import { DateTime, Option } from "effect";
+import { Option } from "effect";
 import { RefreshCwIcon, UnplugIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { isSocialChannel, forWorkspace } from "peal-contract";
-import type { Channel, ChannelStatus } from "peal-contract";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -19,79 +17,63 @@ import {
 } from "peal-ui/components/alert-dialog";
 import { Avatar, AvatarFallback, AvatarImage } from "peal-ui/components/avatar";
 import { Badge } from "peal-ui/components/badge";
-import { Button } from "peal-ui/components/button";
+import { Button, buttonVariants } from "peal-ui/components/button";
 import { toast } from "peal-ui/components/toast";
 import { useTransition } from "react";
 
+import { disconnectChannel, reconnectBy } from "#channels/accounts.ts";
+import type { Channel } from "#channels/accounts.ts";
 import { useChannelErrorText } from "#channels/channel-error-text.ts";
 import {
   channelInitial,
   channelName,
   channelTitle,
 } from "#channels/channel-name.ts";
-import {
-  channelsChanged,
-  disconnectChannel,
-  failureOf,
-  reconnectChannel,
-} from "#channels/channels-api.ts";
-import { rememberConnection } from "#channels/pending-connection.ts";
+import { failureOf } from "#channels/channel-refusal.ts";
+import { categoryOf } from "#channels/platform-features.ts";
 import { ChannelPower } from "#components/channels/channel-power.tsx";
 import { ReconnectChat } from "#components/channels/connect-chat.tsx";
 import { ReconnectWebsite } from "#components/channels/connect-website.tsx";
 import { PlatformMark } from "#components/channels/platform-mark.tsx";
 import { RenameChannel } from "#components/channels/rename-channel.tsx";
+import type { LinkComponent } from "#components/shell/sidebar-view.tsx";
+import { useWorkspaceHref } from "#components/shell/workspace-addresses.tsx";
 
 // A channel that posts says nothing of its state; one that does not says
-// why beside its name.
-const badgeVariant = {
-  disabled: "secondary",
-  refreshNeeded: "destructive",
-} as const satisfies Record<Exclude<ChannelStatus["_tag"], "active">, string>;
+// why beside its name, in the catalogue's words for it.
+const badgeOf = {
+  disabled: { key: "disabled", variant: "secondary" },
+  pending: { key: "pending", variant: "secondary" },
+  reconnectNeeded: { key: "refreshNeeded", variant: "destructive" },
+} as const satisfies Record<
+  Exclude<Channel["status"], "active">,
+  { readonly key: string; readonly variant: string }
+>;
 
-// Connecting the channel's account again: a platform's sign-in, or a
-// website's form for a new application password.
+// Connecting the channel's account again: the platform's connect form,
+// which knows how this server signs in there (its page, a server to name
+// first, or a secret) and connects this account again; a chat's and a
+// website's in a dialog on the row, with a new secret.
 const ReconnectControl = ({
   channel,
   handle,
+  link: Link,
   needsReconnect,
   workspaceId,
 }: {
   readonly channel: Channel;
   readonly handle: string;
+  readonly link: LinkComponent;
   readonly needsReconnect: boolean;
   readonly workspaceId: string;
 }) => {
   const t = useTranslations("ChannelsPage");
-  const errorText = useChannelErrorText();
-  const reconnect = useAtomSet(reconnectChannel, { mode: "promiseExit" });
-  const [isReconnecting, startReconnect] = useTransition();
-  const params = { channelId: channel.id };
-  const headers = forWorkspace(workspaceId);
+  const workspaceHref = useWorkspaceHref();
 
-  const handleReconnect = () => {
-    startReconnect(async () => {
-      const exit = await reconnect({ params, headers, query: {} });
-
-      Option.match(failureOf(exit), {
-        onNone: () => {
-          if (exit._tag === "Success" && isSocialChannel(channel)) {
-            rememberConnection({ platform: channel.platform, workspaceId });
-            globalThis.location.assign(exit.value.authorizationUrl);
-          }
-        },
-        onSome: (key) => {
-          toast.error(errorText(key));
-        },
-      });
-    });
-  };
-
-  // A chat has no sign-in: the same form takes a new secret.
   if (channel.platform === "discord" || channel.platform === "telegram") {
     return (
       <ReconnectChat
-        handle={channel.handle}
+        handle={handle}
         id={channel.id}
         needsReconnect={needsReconnect}
         platform={channel.platform}
@@ -100,7 +82,7 @@ const ReconnectControl = ({
     );
   }
 
-  if (!isSocialChannel(channel)) {
+  if (categoryOf(channel.platform) === "website") {
     return (
       <ReconnectWebsite
         handle={channel.handle}
@@ -113,24 +95,23 @@ const ReconnectControl = ({
   }
 
   return (
-    <Button
-      variant={needsReconnect ? "outline" : "ghost"}
-      size="xs"
-      disabled={isReconnecting}
-      focusableWhenDisabled
-      onClick={handleReconnect}
-      aria-label={
-        isReconnecting
-          ? undefined
-          : t("reconnectAccount", {
-              handle,
-              platform: t("platform", { platform: channel.platform }),
-            })
-      }
+    <Link
+      href={workspaceHref(
+        workspaceId,
+        `/channels/new/${channel.platform}?account=${encodeURIComponent(channel.id)}`
+      )}
+      className={buttonVariants({
+        size: "xs",
+        variant: needsReconnect ? "outline" : "ghost",
+      })}
+      aria-label={t("reconnectAccount", {
+        handle,
+        platform: t("platform", { platform: channel.platform }),
+      })}
     >
       <RefreshCwIcon aria-hidden />
-      {isReconnecting ? t("reconnecting") : t("reconnect")}
-    </Button>
+      {t("reconnect")}
+    </Link>
   );
 };
 
@@ -138,6 +119,8 @@ interface ChannelRowProps {
   readonly canConnect: boolean;
   readonly canDisconnect: boolean;
   readonly channel: Channel;
+  /** The app's link, which a view under test takes as a prop. */
+  readonly link: LinkComponent;
   readonly workspaceId: string;
 }
 
@@ -148,14 +131,13 @@ export const ChannelRow = ({
   canConnect,
   canDisconnect,
   channel,
+  link,
   workspaceId,
 }: ChannelRowProps) => {
   const t = useTranslations("ChannelsPage");
   const errorText = useChannelErrorText();
   const disconnect = useAtomSet(disconnectChannel, { mode: "promiseExit" });
   const [isDisconnecting, startDisconnect] = useTransition();
-  const params = { channelId: channel.id };
-  const headers = forWorkspace(workspaceId);
   const name = channelTitle(channel);
   const handle = channelName(channel);
 
@@ -165,24 +147,18 @@ export const ChannelRow = ({
       ? channel.handle
       : `${channel.displayName} · ${channel.handle}`;
 
-  const needsReconnect = channel.status._tag === "refreshNeeded";
-
-  // Instagram's way in tells which sign-in reconnecting opens.
+  // Instagram's and LinkedIn's way in tells which sign-in reconnecting opens.
   const platformName =
-    channel.connection === null
+    channel.login === null
       ? t("platform", { platform: channel.platform })
       : t("platformVia", {
-          connection: channel.connection,
+          connection: channel.login,
           platform: channel.platform,
         });
 
   const handleDisconnect = () => {
     startDisconnect(async () => {
-      const exit = await disconnect({
-        params,
-        headers,
-        reactivityKeys: channelsChanged(workspaceId),
-      });
+      const exit = await disconnect({ channelId: channel.id, workspaceId });
 
       Option.match(failureOf(exit), {
         onNone: () => {
@@ -211,44 +187,48 @@ export const ChannelRow = ({
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <div className="flex min-w-0 items-center gap-2">
           <span className="truncate text-sm font-medium">{name}</span>
-          {channel.status._tag === "active" ? null : (
-            <Badge variant={badgeVariant[channel.status._tag]}>
-              {t(`status.${channel.status._tag}`)}
+          {channel.status === "active" ? null : (
+            <Badge variant={badgeOf[channel.status].variant}>
+              {t(`status.${badgeOf[channel.status].key}`)}
             </Badge>
           )}
         </div>
         <span className="text-muted-foreground truncate text-xs">
           {platformName} · {account}
         </span>
-        {channel.status._tag === "disabled" ? (
+        {channel.status === "disabled" ? (
           <span className="text-muted-foreground text-xs">
             {t("offHint", {
-              reconnect: channel.status.refreshNeeded ? "yes" : "no",
+              reconnect: channel.reconnectNeeded === true ? "yes" : "no",
               who: canConnect ? "you" : "other",
             })}
           </span>
         ) : null}
-        {channel.tokenExpiresAt === null ? null : (
+        {reconnectBy(channel) === null ? null : (
           <span className="text-muted-foreground text-xs">
-            {t("expires", {
-              date: DateTime.toDateUtc(channel.tokenExpiresAt),
-            })}
+            {t("expires", { date: new Date(reconnectBy(channel) ?? 0) })}
           </span>
         )}
+        {channel.status === "pending" ? (
+          <span className="text-muted-foreground text-xs">
+            {t("pendingHint")}
+          </span>
+        ) : null}
       </div>
       {/* On a phone, a line of their own under the text, aligned with it. */}
       <div className="flex w-full flex-wrap gap-1 ps-11 sm:w-auto sm:ps-0">
         {canConnect ? (
           <RenameChannel channel={channel} workspaceId={workspaceId} />
         ) : null}
-        {canConnect ? (
+        {canConnect && channel.status !== "pending" ? (
           <ChannelPower channel={channel} workspaceId={workspaceId} />
         ) : null}
         {canConnect ? (
           <ReconnectControl
             channel={channel}
             handle={handle}
-            needsReconnect={needsReconnect}
+            link={link}
+            needsReconnect={channel.status === "reconnectNeeded"}
             workspaceId={workspaceId}
           />
         ) : null}

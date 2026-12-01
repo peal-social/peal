@@ -4,20 +4,25 @@ import { useTranslations } from "next-intl";
 
 import { Link, usePathname } from "#i18n/navigation.ts";
 
+// What the console reads and does: the server's health, a workspace
+// (members, billing, webhooks, free tier), accounts, short links, money
+// owed back, the requests to cancel or withdraw left open, the staff's
+// audit log, and the API's rate limits.
 const sections = [
   { href: "/admin", key: "system" },
-  { href: "/admin/users", key: "users" },
   { href: "/admin/workspaces", key: "workspaces" },
-  { href: "/admin/contract-requests", key: "requests" },
-  { href: "/admin/billing-accounts", key: "billingAccounts" },
+  { href: "/admin/users", key: "users" },
   { href: "/admin/short-links", key: "shortLinks" },
+  { href: "/admin/billing-accounts", key: "billingAccounts" },
+  { href: "/admin/contract-requests", key: "contractRequests" },
   { href: "/admin/audit", key: "audit" },
+  { href: "/admin/rate-limits", key: "rateLimits" },
 ] as const;
 
 // For staff who hold the legal role only: the page answers 404 to others.
 const legalSection = { href: "/admin/legal", key: "legal" } as const;
 
-// Whether a section holds the page open: the system page alone, the
+// Whether a section holds the page open: the system its page alone, the
 // others with the pages below them.
 const isOpen = (href: string, pathname: string): boolean =>
   href === "/admin"

@@ -1,9 +1,8 @@
 import { Schema } from "effect";
 
-// What the web app reports of an error it ran into, as the former server
-// read it at `POST /api/client-errors`: the server on the domain models has
-// no such route yet (MIGRATION.md in this folder), so reports are sent and
-// refused until it does.
+// What the web app reports of an error it ran into, as the server reads it
+// at `POST /api/client-errors` (peal-server's `ClientErrors.ts`, which
+// holds the same limits and schema).
 
 /** The longest error report the server reads, in bytes. */
 export const maxClientErrorBytes = 16 * 1024;

@@ -2,15 +2,7 @@
 
 import { DateTime } from "effect";
 import { useFormatter, useTranslations } from "next-intl";
-import { maxFeedTemplateLength } from "peal-contract";
-import type {
-  SocialChannel,
-  Feed,
-  FeedItem,
-  FeedMode,
-  FeedPreview,
-  Queue,
-} from "peal-contract";
+import { maxTemplateLength as maxFeedTemplateLength } from "peal-domain-publishing/Feeds/Template";
 import { Badge } from "peal-ui/components/badge";
 import { Checkbox } from "peal-ui/components/checkbox";
 import { Input } from "peal-ui/components/input";
@@ -26,14 +18,109 @@ import { Textarea } from "peal-ui/components/textarea";
 import { useId } from "react";
 import type { ReactNode } from "react";
 
+import type { Channel } from "#channels/accounts.ts";
 import { useChannelLabel } from "#components/channels/channel-label.ts";
+import type { Feed } from "#feeds/atoms.ts";
+import type { Queue } from "#queues/slots.ts";
+
+/** One item a feed met, as `FeedItems` lists it. */
+export interface ListedItem {
+  readonly digest: string;
+  readonly title: string | null;
+  readonly link: string | null;
+  readonly publishedAt: DateTime.Utc | null;
+  readonly outcome: string | null;
+  readonly reason: string | null;
+}
+
+/** A feed's newest items, newest first, and what became of each. */
+export const FeedItemsView = ({
+  items,
+}: {
+  readonly items: readonly ListedItem[];
+}) => {
+  const t = useTranslations("Feeds");
+  const format = useFormatter();
+
+  return (
+    <section className="flex flex-col gap-2">
+      <h3 className="text-sm font-medium">{t("items")}</h3>
+      {items.length === 0 ? (
+        <p className="text-muted-foreground text-sm">{t("noItems")}</p>
+      ) : (
+        <ul className="flex flex-col gap-1 text-sm">
+          {items.map((item) => (
+            <li key={item.digest} className="flex flex-col">
+              {item.title === null ? null : (
+                <span dir="auto" className="break-words">
+                  {item.title}
+                </span>
+              )}
+              <span className="text-muted-foreground text-xs">
+                {item.outcome === null
+                  ? null
+                  : t("item", {
+                      at:
+                        item.publishedAt === null
+                          ? "—"
+                          : format.dateTime(DateTime.toDate(item.publishedAt), {
+                              dateStyle: "medium",
+                            }),
+                      outcome: item.outcome,
+                      reason: item.reason ?? "none",
+                    })}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+};
+
+/** What an address would make, read once: its newest items as the posts the template writes. */
+export const FeedPreviewView = ({
+  items,
+  title,
+}: {
+  readonly items: readonly {
+    readonly link: string | null;
+    readonly text: string | null;
+  }[];
+  readonly title: string | null;
+}) => {
+  const t = useTranslations("Feeds");
+
+  return (
+    <section className="flex flex-col gap-2">
+      <h3 className="text-sm font-medium">{t("previewTitle")}</h3>
+      {items.length === 0 ? (
+        <p className="text-muted-foreground text-sm">{t("noItems")}</p>
+      ) : (
+        <>
+          <p className="text-sm">{t("previewOf", { title: title ?? "—" })}</p>
+          <ul className="flex flex-col gap-2 text-sm">
+            {items.map((item) => (
+              <li
+                key={item.link ?? item.text ?? ""}
+                dir="auto"
+                className="border-l-2 pl-3 whitespace-pre-wrap"
+              >
+                {item.text ?? t("nothingToPost")}
+              </li>
+            ))}
+          </ul>
+          <p className="text-muted-foreground text-xs">{t("othersText")}</p>
+        </>
+      )}
+    </section>
+  );
+};
 
 /** What the form holds while a member writes a feed. */
 export interface FeedDraft {
-  /** Whether each item's picture goes with its post. */
-  readonly attachPicture: boolean;
   readonly channelIds: readonly string[];
-  readonly mode: FeedMode;
+  readonly mode: "draft" | "queue";
   /** The queue's id; empty for the workspace's default. */
   readonly queueId: string;
   readonly template: string;
@@ -90,7 +177,7 @@ export const FeedItemView = ({
               {t("failing", { failure: feed.lastFailure })}
             </p>
           )}
-          {feed.status === "active" ? (
+          {feed.status === "active" && feed.nextCheckAt !== null ? (
             <p className="text-muted-foreground text-sm">
               {t("nextRead", {
                 at: format.dateTime(DateTime.toDate(feed.nextCheckAt), {
@@ -110,71 +197,6 @@ export const FeedItemView = ({
   );
 };
 
-/** A feed's newest items: what became of each, never what it said. */
-export const FeedItemsView = ({
-  items,
-}: {
-  readonly items: readonly FeedItem[];
-}) => {
-  const t = useTranslations("Feeds");
-  const format = useFormatter();
-
-  return items.length === 0 ? (
-    <p className="text-muted-foreground text-sm">{t("noItems")}</p>
-  ) : (
-    <ul aria-label={t("items")} className="flex flex-col gap-1 text-sm">
-      {items.map((item) => (
-        <li key={item.digest} className="text-muted-foreground">
-          {t("item", {
-            at: format.dateTime(DateTime.toDate(item.seenAt), {
-              dateStyle: "medium",
-              timeStyle: "short",
-            }),
-            outcome: item.outcome,
-            reason: item.reason ?? "none",
-          })}
-          {item.pictureSkipped === null
-            ? null
-            : ` ${t("pictureSkipped", { reason: item.pictureSkipped })}`}
-        </li>
-      ))}
-    </ul>
-  );
-};
-
-/** What a preview read: each newest item as its post would say it. */
-export const FeedPreviewView = ({
-  preview,
-}: {
-  readonly preview: FeedPreview;
-}) => {
-  const t = useTranslations("Feeds");
-
-  return (
-    <section className="flex flex-col gap-2" aria-label={t("previewTitle")}>
-      <p className="text-sm font-medium">
-        {t("previewOf", { title: preview.title ?? "" })}
-      </p>
-      <p className="text-muted-foreground text-xs">{t("othersText")}</p>
-      {preview.items.length === 0 ? (
-        <p className="text-muted-foreground text-sm">{t("noItems")}</p>
-      ) : (
-        <ol className="flex flex-col gap-2">
-          {preview.items.map((item, place) => (
-            <li
-              key={item.link ?? `${String(place)}-${item.title ?? ""}`}
-              dir="auto"
-              className="bg-muted/40 rounded-md p-3 text-sm whitespace-pre-wrap"
-            >
-              {item.text ?? t("nothingToPost")}
-            </li>
-          ))}
-        </ol>
-      )}
-    </section>
-  );
-};
-
 /** The fields of a feed: its address, template, mode, queue, channels. */
 export const FeedFieldsView = ({
   channels,
@@ -184,7 +206,7 @@ export const FeedFieldsView = ({
   onChange,
   queues,
 }: {
-  readonly channels: readonly SocialChannel[];
+  readonly channels: readonly Channel[];
   readonly disabled: boolean;
   readonly draft: FeedDraft;
   /** Whether the member may schedule, as a queue needs. */
@@ -199,7 +221,7 @@ export const FeedFieldsView = ({
   const templateId = `${prefix}-template`;
   const modeId = `${prefix}-mode`;
   const queueId = `${prefix}-queue`;
-  const pictureId = `${prefix}-picture`;
+
   const chosenQueue = queues.find(({ id }) => id === draft.queueId);
 
   return (
@@ -291,20 +313,6 @@ export const FeedFieldsView = ({
           </Select>
         </div>
       ) : null}
-      <div className="flex max-w-xl flex-col gap-1">
-        <div className="flex items-center gap-2">
-          <Checkbox
-            id={pictureId}
-            checked={draft.attachPicture}
-            disabled={disabled}
-            onCheckedChange={(checked) => {
-              onChange({ ...draft, attachPicture: checked === true });
-            }}
-          />
-          <Label htmlFor={pictureId}>{t("picture")}</Label>
-        </div>
-        <p className="text-muted-foreground text-xs">{t("pictureHint")}</p>
-      </div>
       <fieldset className="flex flex-col gap-2" disabled={disabled}>
         <legend className="mb-2 text-sm font-medium">{t("channels")}</legend>
         {channels.length === 0 ? (

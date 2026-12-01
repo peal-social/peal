@@ -1,52 +1,23 @@
 import { describe, expect, it } from "@effect/vitest";
-import { DateTime, Option } from "effect";
-import type { InboxComment, InboxReply } from "peal-contract";
+import type { CommentRow } from "peal-domain-inbox/Comment/CommentStore";
 
 import {
-  anySending,
   nestComments,
-  pendingReplyTo,
-  withSentReplies,
+  oldestFirst,
+  pendingReplyOf,
+  stateOf,
 } from "#inbox/thread-tree.ts";
 
-const at = DateTime.makeUnsafe("2026-11-10T09:00:00Z");
+import { at, commentOf, replyOf, threadId } from "./fixtures.ts";
 
-const comment = (id: string, parentId: string | null): InboxComment => ({
-  author: { displayName: null, handle: "ada.example", platformId: id },
-  id,
-  liked: false,
-  parentId,
-  permalink: null,
-  privateReply: null,
-  privateReplyUntil: null,
-  receivedAt: at,
-  state: "new",
-  text: id,
-  threadId: "thread",
-  writtenAt: at,
-});
+// A comment answering the platform's comment `parentId`.
+const comment = (id: string, parentId: string | null) =>
+  commentOf(id, { parentId, text: id });
 
-const reply = (
-  id: string,
-  commentId: string,
-  status: InboxReply["status"]
-): InboxReply => ({
-  authorId: null,
-  commentId,
-  createdAt: at,
-  id,
-  permalink: null,
-  reason: null,
-  settledAt: null,
-  status,
-  text: id,
-  threadId: "thread",
-});
-
-const nested = (comments: readonly InboxComment[]) =>
-  nestComments(comments).map(({ answers, comment: { id } }) => [
-    id,
-    answers.map((answer) => answer.id),
+const nested = (comments: readonly CommentRow[]) =>
+  nestComments(threadId, comments).map(({ answers, comment: { text } }) => [
+    text,
+    answers.map((answer) => answer.text),
   ]);
 
 describe(nestComments, () => {
@@ -65,61 +36,74 @@ describe(nestComments, () => {
     ]);
   });
 
-  it("keeps an answer to an answer under the same comment, one level deep", () => {
+  it("puts an answer to an answer under the same comment, after it", () => {
     expect(
-      nested([comment("a", null), comment("a1", "a"), comment("a1x", "a1")])
-    ).toStrictEqual([["a", ["a1", "a1x"]]]);
+      nested([comment("a", null), comment("a1", "a"), comment("a11", "a1")])
+    ).toStrictEqual([["a", ["a1", "a11"]]]);
   });
 
-  it("leaves a comment whose parent the thread lacks on its own", () => {
-    expect(nested([comment("a", "gone"), comment("a1", "a")])).toStrictEqual([
-      ["a", ["a1"]],
-    ]);
+  it("lets a comment whose parent the page does not hold stand on its own", () => {
+    expect(nested([comment("x", "elsewhere")])).toStrictEqual([["x", []]]);
   });
 
-  it("loses no comment to parents that lead back to it", () => {
-    expect(
-      nested([comment("a", "b"), comment("b", "a"), comment("c", "c")])
-    ).toStrictEqual([
-      ["a", []],
-      ["b", []],
-      ["c", []],
+  it("never loops on parents that lead back to themselves", () => {
+    expect(nested([comment("p", "q"), comment("q", "p")])).toStrictEqual([
+      ["p", []],
+      ["q", []],
     ]);
   });
 });
 
-describe(withSentReplies, () => {
-  it("shows a reply just sent until the thread lists it, then the thread's", () => {
-    const sent = reply("r1", "a", "sending");
-
-    expect(withSentReplies([], [sent])).toStrictEqual([sent]);
-
-    const settled = reply("r1", "a", "sent");
-
-    expect(withSentReplies([settled], [sent])).toStrictEqual([settled]);
-  });
-});
-
-describe(pendingReplyTo, () => {
-  it("finds the reply to settle before another to the same comment", () => {
-    const replies = [
-      reply("r1", "a", "failed"),
-      reply("r2", "a", "unconfirmed"),
-      reply("r3", "b", "sent"),
+describe(oldestFirst, () => {
+  it("turns the pages, newest first, into one list oldest first, each comment once", () => {
+    const [newest, middle, oldest] = [
+      comment("n", null),
+      comment("m", null),
+      comment("o", null),
     ];
 
     expect(
-      pendingReplyTo(replies, "a").pipe(Option.map(({ id }) => id))
-    ).toStrictEqual(Option.some("r2"));
-    expect(pendingReplyTo(replies, "b")).toStrictEqual(Option.none());
+      oldestFirst([
+        [newest, middle],
+        [middle, oldest],
+      ]).map(({ text }) => text)
+    ).toStrictEqual(["o", "m", "n"]);
   });
 });
 
-describe(anySending, () => {
-  it("asks again only while a reply is on its way", () => {
-    expect(anySending([reply("r1", "a", "unconfirmed")])).toBeFalsy();
-    expect(
-      anySending([reply("r1", "a", "sent"), reply("r2", "b", "sending")])
-    ).toBeTruthy();
+describe(stateOf, () => {
+  it("names where a comment stands: gone, set aside, answered or waiting", () => {
+    expect([
+      stateOf(commentOf("a", { shown: false })),
+      stateOf(commentOf("b", { expired: true })),
+      stateOf(commentOf("c", { answered: true, archived: true })),
+      stateOf(commentOf("d", { answered: true })),
+      stateOf(commentOf("e")),
+    ]).toStrictEqual(["deleted", "deleted", "archived", "answered", "new"]);
+  });
+});
+
+describe(pendingReplyOf, () => {
+  it("names the reply that keeps another from starting: on its way, or in doubt", () => {
+    const when = at("2026-11-10T09:00:00Z");
+
+    expect([
+      pendingReplyOf([]),
+      pendingReplyOf([
+        replyOf({ _tag: "Failed", at: when, reason: "refused" }),
+        replyOf({ _tag: "Pending", attemptedAt: null }),
+      ]),
+      pendingReplyOf([
+        replyOf({ _tag: "Unconfirmed", at: when, reason: "noResponse" }),
+      ]),
+      pendingReplyOf([
+        replyOf({
+          _tag: "Sent",
+          at: when,
+          permalink: null,
+          platformReplyId: "1",
+        }),
+      ]),
+    ]).toStrictEqual([null, "sending", "unconfirmed", null]);
   });
 });

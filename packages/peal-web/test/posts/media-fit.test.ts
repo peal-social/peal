@@ -1,10 +1,10 @@
 import { describe, expect, it } from "@effect/vitest";
 import { DateTime, Option } from "effect";
-import { PlatformSchema } from "peal-contract";
-import type { Media } from "peal-contract";
+import { PlatformName } from "peal-domain-publishing/Rules/PlatformName";
 
 import { mediaFitOn, mediaFits, showsAltText } from "#posts/media-fit.ts";
 import type { AttachedMedia } from "#posts/media-fit.ts";
+import type { Media } from "#posts/shapes.ts";
 
 const created = DateTime.makeUnsafe("2026-06-15T07:00:00Z");
 
@@ -30,7 +30,6 @@ const file = (
     aiGenerated: false,
     altText: null,
     byteSize: facts.byteSize ?? 200_000,
-    codec: null,
     contentType,
     createdAt: created,
     dimensions: facts.dimensions ?? { height: 800, width: 1200 },
@@ -39,8 +38,7 @@ const file = (
     id,
     kind: kindOf(contentType),
     pageCount: null,
-    status: { _tag: "ready" },
-    updatedAt: created,
+    status: "ready",
     url: null,
   };
 };
@@ -272,7 +270,7 @@ describe("a document attached to a post", () => {
   });
 
   // Pinterest and Google Business Profile included, as on the server.
-  it.each(PlatformSchema.literals.filter((name) => name !== "linkedin"))(
+  it.each(PlatformName.literals.filter((name) => name !== "linkedin"))(
     "fits no other platform: %s",
     (platform) => {
       expect(

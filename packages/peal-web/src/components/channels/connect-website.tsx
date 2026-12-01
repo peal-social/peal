@@ -1,11 +1,10 @@
 "use client";
 
-import { useAtomSet } from "@effect/atom-react";
-import { Option } from "effect";
+import { useAtomRefresh } from "@effect/atom-react";
+import { Effect, Exit, Option } from "effect";
 import { RefreshCwIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { forWorkspace } from "peal-contract";
-import type { ChannelPlatform, KeySitePlatform } from "peal-contract";
+import type { ChannelPlatform } from "peal-contract/platform";
 import { Alert, AlertDescription } from "peal-ui/components/alert";
 import { Button } from "peal-ui/components/button";
 import {
@@ -26,24 +25,56 @@ import {
 import { Input } from "peal-ui/components/input";
 import { Label } from "peal-ui/components/label";
 import { toast } from "peal-ui/components/toast";
-import { useId, useState, useTransition } from "react";
+import { useEffect, useId, useRef, useState, useTransition } from "react";
 import type { ChangeEvent, SubmitEvent } from "react";
 
+import { rosterAtom } from "#channels/accounts.ts";
 import { useChannelErrorText } from "#channels/channel-error-text.ts";
-import {
-  channelsChanged,
-  connectSite,
-  connectSiteWithKey,
-  failureOf,
-  startSiteSignIn,
-} from "#channels/channels-api.ts";
-import type { ChannelErrorKey } from "#channels/channels-api.ts";
-import { rememberConnection } from "#channels/pending-connection.ts";
+import { failureOf } from "#channels/channel-refusal.ts";
+import type { ChannelErrorKey } from "#channels/channel-refusal.ts";
+import { connectedNames, connectWithSecret } from "#channels/connect-api.ts";
 import { publicationAddressOf } from "#channels/site-handles.ts";
+import { useConnect } from "#channels/use-connect.ts";
+
+/** The sites a member connects with a key made there for Peal. */
+export type KeySitePlatform = "devto" | "hashnode";
+
+/**
+ * Connects a site's account with what the member typed, then names it in
+ * a toast; a refusal is the form's to show.
+ */
+const useSiteSecret = (workspaceId: string) => {
+  const t = useTranslations("ChannelsPage");
+  const refreshChannels = useAtomRefresh(rosterAtom(workspaceId));
+
+  return async (
+    request: Omit<Parameters<typeof connectWithSecret>[0], "workspaceId">
+  ): Promise<ChannelErrorKey | null> => {
+    const exit = await Effect.runPromiseExit(
+      connectWithSecret({ ...request, workspaceId })
+    );
+
+    if (Exit.isFailure(exit)) {
+      return Option.getOrElse(failureOf(exit), () => "unknown" as const);
+    }
+
+    refreshChannels();
+    const [name] = connectedNames(exit.value);
+    toast.success(
+      t("websiteConnected", {
+        site: name ?? t("platform", { platform: request.platform }),
+      })
+    );
+
+    return null;
+  };
+};
 
 interface WebsiteFieldsProps {
   /** The address to start from: the site's, to reconnect it. */
   readonly address?: string;
+  /** The site's channel, to connect it again. */
+  readonly channelId?: string;
   readonly onConnected?: () => void;
   readonly workspaceId: string;
 }
@@ -55,12 +86,13 @@ interface WebsiteFieldsProps {
  */
 export const WebsiteFields = ({
   address: startAddress = "",
+  channelId,
   onConnected,
   workspaceId,
 }: WebsiteFieldsProps) => {
   const t = useTranslations("ChannelsPage");
   const errorText = useChannelErrorText();
-  const connect = useAtomSet(connectSite, { mode: "promiseExit" });
+  const connect = useSiteSecret(workspaceId);
   const [address, setAddress] = useState(startAddress);
   const [userName, setUserName] = useState("");
   const [password, setPassword] = useState("");
@@ -85,31 +117,22 @@ export const WebsiteFields = ({
     setError(null);
 
     startTransition(async () => {
-      const exit = await connect({
-        headers: forWorkspace(workspaceId),
-        payload: {
-          address,
-          applicationPassword: password,
-          platform: "wordpress",
-          userName,
-        },
-        reactivityKeys: channelsChanged(workspaceId),
+      const refused = await connect({
+        identifier: userName.trim(),
+        platform: "wordpress",
+        secret: password,
+        server: address.trim(),
+        socialAccountId: channelId,
       });
 
-      Option.match(failureOf(exit), {
-        onNone: () => {
-          if (exit._tag === "Success") {
-            setPassword("");
-            toast.success(
-              t("websiteConnected", {
-                site: exit.value.displayName ?? exit.value.handle,
-              })
-            );
-            onConnected?.();
-          }
-        },
-        onSome: setError,
-      });
+      if (refused !== null) {
+        setError(refused);
+
+        return;
+      }
+
+      setPassword("");
+      onConnected?.();
     });
   };
 
@@ -200,6 +223,8 @@ export const ConnectWebsite = ({
 };
 
 interface KeySiteFieldsProps {
+  /** The account's channel, to connect it again. */
+  readonly channelId?: string;
   readonly onConnected?: () => void;
   readonly platform: KeySitePlatform;
   /** The publication to start from: the channel's, to reconnect it. */
@@ -214,6 +239,7 @@ interface KeySiteFieldsProps {
  * once, and is never shown again.
  */
 export const KeySiteFields = ({
+  channelId,
   onConnected,
   platform,
   publication: startPublication = "",
@@ -221,7 +247,7 @@ export const KeySiteFields = ({
 }: KeySiteFieldsProps) => {
   const t = useTranslations("ChannelsPage");
   const errorText = useChannelErrorText();
-  const connect = useAtomSet(connectSiteWithKey, { mode: "promiseExit" });
+  const connect = useSiteSecret(workspaceId);
   const [key, setKey] = useState("");
   const [publication, setPublication] = useState(startPublication);
   const [error, setError] = useState<ChannelErrorKey | null>(null);
@@ -242,30 +268,23 @@ export const KeySiteFields = ({
 
     const named = publication.trim();
 
+    // Hashnode's publication names the account beside the key; DEV's key alone does.
     startTransition(async () => {
-      const exit = await connect({
-        headers: forWorkspace(workspaceId),
-        payload:
-          platform === "hashnode" && named !== ""
-            ? { apiKey: key, platform, publication: named }
-            : { apiKey: key, platform },
-        reactivityKeys: channelsChanged(workspaceId),
+      const refused = await connect({
+        identifier: platform === "hashnode" ? named : undefined,
+        platform,
+        secret: key,
+        socialAccountId: channelId,
       });
 
-      Option.match(failureOf(exit), {
-        onNone: () => {
-          if (exit._tag === "Success") {
-            setKey("");
-            toast.success(
-              t("websiteConnected", {
-                site: exit.value.displayName ?? exit.value.handle,
-              })
-            );
-            onConnected?.();
-          }
-        },
-        onSome: setError,
-      });
+      if (refused !== null) {
+        setError(refused);
+
+        return;
+      }
+
+      setKey("");
+      onConnected?.();
     });
   };
 
@@ -352,29 +371,19 @@ export const ConnectKeySite = ({
  */
 const useWordPressComSignIn = (workspaceId: string) => {
   const errorText = useChannelErrorText();
-  const start = useAtomSet(startSiteSignIn, { mode: "promiseExit" });
-  const [isPending, startTransition] = useTransition();
+  const { error, isPending, start } = useConnect(workspaceId, "wordpressCom");
+  const shown = useRef<ChannelErrorKey | null>(null);
+
+  useEffect(() => {
+    if (error !== null && error !== shown.current) {
+      toast.error(errorText(error));
+    }
+
+    shown.current = error;
+  }, [error, errorText]);
 
   const signIn = (channelId?: string) => {
-    startTransition(async () => {
-      const exit = await start({
-        headers: forWorkspace(workspaceId),
-        params: { platform: "wordpressCom" },
-        payload: channelId === undefined ? {} : { channelId },
-      });
-
-      Option.match(failureOf(exit), {
-        onNone: () => {
-          if (exit._tag === "Success") {
-            rememberConnection({ platform: "wordpressCom", workspaceId });
-            globalThis.location.assign(exit.value.authorizationUrl);
-          }
-        },
-        onSome: (key) => {
-          toast.error(errorText(key));
-        },
-      });
-    });
+    start({ socialAccountId: channelId });
   };
 
   return { isPending, signIn };
@@ -496,6 +505,7 @@ export const ReconnectWebsite = ({
         </DialogHeader>
         {keyed ? (
           <KeySiteFields
+            channelId={channelId}
             onConnected={close}
             platform={platform}
             publication={
@@ -506,6 +516,7 @@ export const ReconnectWebsite = ({
         ) : (
           <WebsiteFields
             address={`https://${handle}`}
+            channelId={channelId}
             onConnected={close}
             workspaceId={workspaceId}
           />

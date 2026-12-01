@@ -1,15 +1,16 @@
 "use client";
 
 import { useAtomValue } from "@effect/atom-react";
-import { DateTime } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { useTranslations } from "next-intl";
-import type { Article, Channel } from "peal-contract";
 import { Alert, AlertDescription } from "peal-ui/components/alert";
 import { useEffect } from "react";
 
-import { workspaceArticle, workspaceSites } from "#articles/api.ts";
+import { articleAtom, articleKeyOf } from "#articles/api.ts";
+import type { Article } from "#articles/api.ts";
 import { articlePathOf } from "#articles/blog-paths.ts";
+import { sitesAtom } from "#articles/sites.ts";
+import type { Site } from "#articles/sites.ts";
 import { ArticleEditor } from "#components/articles/article-editor.tsx";
 import { useHydrated } from "#components/media/use-hydrated.ts";
 import { useWorkspaceHref } from "#components/shell/workspace-addresses.tsx";
@@ -18,36 +19,36 @@ import { useRouter } from "#i18n/navigation.ts";
 interface ArticleScreenProps {
   /** The article to edit; none for a new one. */
   readonly articleId: string | undefined;
-  /** The website's channel whose blog the address names. */
-  readonly channelId: string;
+  /** The website whose blog the address names. */
+  readonly site: string;
   readonly permissions: readonly string[];
   readonly workspaceId: string;
 }
 
 interface LoadedProps {
   readonly article: Article | undefined;
-  readonly channelId: string;
+  readonly site: string;
   readonly permissions: readonly string[];
-  readonly sites: readonly Channel[];
+  readonly sites: readonly Site[];
   readonly workspaceId: string;
 }
 
+// A new state of the article starts the editor over on it: where it
+// stands, and the change under way.
+const stateKeyOf = (article: Article): string =>
+  `${article.id}:${article.status._tag}:${article.change?.change ?? 0}`;
+
 const Loaded = ({
   article,
-  channelId,
   permissions,
+  site,
   sites,
   workspaceId,
 }: LoadedProps) => (
   <ArticleEditor
-    // A new answer of the server starts the editor over on it.
-    key={
-      article === undefined
-        ? "new"
-        : `${article.id}:${DateTime.toEpochMillis(article.updatedAt)}`
-    }
+    key={article === undefined ? "new" : stateKeyOf(article)}
     {...(article === undefined ? {} : { article })}
-    channelId={channelId}
+    site={site}
     permissions={permissions}
     sites={sites}
     workspaceId={workspaceId}
@@ -59,7 +60,11 @@ const ExistingArticle = ({
   ...props
 }: Omit<LoadedProps, "article"> & { readonly articleId: string }) => {
   const t = useTranslations("Articles");
-  const article = useAtomValue(workspaceArticle(props.workspaceId, articleId));
+
+  const article = useAtomValue(
+    articleAtom(articleKeyOf(props.workspaceId, articleId))
+  );
+
   const router = useRouter();
   const workspaceHref = useWorkspaceHref();
 
@@ -67,7 +72,8 @@ const ExistingArticle = ({
   // own, so the breadcrumb names its website.
   const elsewhere =
     AsyncResult.isSuccess(article) &&
-    article.value.channelId !== props.channelId
+    article.value !== null &&
+    article.value.socialAccountId !== props.site
       ? articlePathOf(article.value)
       : null;
 
@@ -77,7 +83,10 @@ const ExistingArticle = ({
     }
   }, [elsewhere, props.workspaceId, router, workspaceHref]);
 
-  if (AsyncResult.isFailure(article)) {
+  if (
+    AsyncResult.isFailure(article) ||
+    (AsyncResult.isSuccess(article) && article.value === null)
+  ) {
     return (
       <Alert variant="destructive">
         <AlertDescription>{t("notFound")}</AlertDescription>
@@ -85,19 +94,19 @@ const ExistingArticle = ({
     );
   }
 
-  return AsyncResult.isSuccess(article) ? (
+  return AsyncResult.isSuccess(article) && article.value !== null ? (
     <Loaded article={article.value} {...props} />
   ) : null;
 };
 
 const LoadedArticleScreen = ({
   articleId,
-  channelId,
   permissions,
+  site,
   workspaceId,
 }: ArticleScreenProps) => {
   const t = useTranslations("Articles");
-  const sites = useAtomValue(workspaceSites(workspaceId));
+  const sites = useAtomValue(sitesAtom(workspaceId));
 
   if (!AsyncResult.isSuccess(sites)) {
     return null;
@@ -107,7 +116,7 @@ const LoadedArticleScreen = ({
     return (
       <ExistingArticle
         articleId={articleId}
-        channelId={channelId}
+        site={site}
         permissions={permissions}
         sites={sites.value}
         workspaceId={workspaceId}
@@ -115,10 +124,10 @@ const LoadedArticleScreen = ({
     );
   }
 
-  return sites.value.some(({ id }) => id === channelId) ? (
+  return sites.value.some(({ id }) => id === site) ? (
     <Loaded
       article={undefined}
-      channelId={channelId}
+      site={site}
       permissions={permissions}
       sites={sites.value}
       workspaceId={workspaceId}

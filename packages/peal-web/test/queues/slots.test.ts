@@ -1,9 +1,9 @@
 import { describe, expect, it } from "@effect/vitest";
 import { DateTime, Option } from "effect";
-import type { Queue } from "peal-contract";
 
 import {
   defaultQueueOf,
+  previewOf,
   queueDetailsOf,
   queueDraftOf,
   slotsInWeek,
@@ -11,19 +11,20 @@ import {
   withoutSlot,
   withSlot,
 } from "#queues/slots.ts";
+import type { Queue } from "#queues/slots.ts";
 
 const queue = (fields: Partial<Queue>): Queue => ({
   channelIds: [],
-  channelSetId: null,
-  createdAt: DateTime.makeUnsafe("2026-11-01T09:00:00Z"),
+  held: [],
   id: "q1",
   isDefault: false,
   name: "Weekdays",
   slots: [],
   timeZone: "Europe/Paris",
-  unavailableChannelIds: [],
   ...fields,
 });
+
+const at = (iso: string) => DateTime.makeUnsafe(iso);
 
 describe(slotsInWeek, () => {
   it("orders a week's slots by day from Monday, then by time", () => {
@@ -56,52 +57,48 @@ describe(withSlot, () => {
 });
 
 describe(queueDetailsOf, () => {
-  it("writes a queue as the API takes it, once it may be saved", () => {
+  it("writes a queue as the model takes it, once it may be saved", () => {
     expect(
       queueDetailsOf({
         channelIds: ["c1"],
-        channelSetId: "",
         isDefault: true,
         name: " Weekdays ",
-        slots: [{ day: "monday", time: "09:00" }],
+        slots: [{ day: "monday", time: "09:30" }],
         timeZone: "Europe/Paris",
       })
     ).toStrictEqual(
       Option.some({
-        channelIds: ["c1"],
         isDefault: true,
         name: "Weekdays",
-        slots: [{ day: "monday", time: "09:00" }],
+        socialAccountIds: ["c1"],
         timeZone: "Europe/Paris",
+        week: [{ day: "monday", time: { hour: 9, minute: 30 } }],
       })
     );
   });
 
-  it("refuses a queue without a name", () => {
+  it("refuses a queue without a name, or in a zone that is none", () => {
+    const draft = {
+      channelIds: [],
+      isDefault: false,
+      name: "Weekdays",
+      slots: [],
+      timeZone: "UTC",
+    };
+
+    expect(queueDetailsOf({ ...draft, name: "  " })).toStrictEqual(
+      Option.none()
+    );
     expect(
-      queueDetailsOf({
-        channelIds: [],
-        channelSetId: "s1",
-        isDefault: false,
-        name: "  ",
-        slots: [],
-        timeZone: "UTC",
-      })
+      queueDetailsOf({ ...draft, timeZone: "Mars/Olympus" })
     ).toStrictEqual(Option.none());
   });
 
   it("starts the form from a queue, without its channels disconnected since", () => {
     expect(
-      queueDraftOf(
-        queue({
-          channelIds: ["c1", "gone"],
-          channelSetId: "s1",
-          unavailableChannelIds: ["gone"],
-        })
-      )
+      queueDraftOf(queue({ channelIds: ["c1", "gone"] }), [{ id: "c1" }])
     ).toStrictEqual({
       channelIds: ["c1"],
-      channelSetId: "s1",
       isDefault: false,
       name: "Weekdays",
       slots: [],
@@ -131,37 +128,59 @@ describe(timetableChanged, () => {
     ],
   });
 
-  const saved = (fields: Partial<Queue>) => ({
-    name: "Weekdays",
-    slots: before.slots,
-    timeZone: before.timeZone,
-    ...fields,
-  });
-
-  it("is false for a save that keeps the slots and the zone, whatever their order or the name", () => {
+  it("is false for a save that keeps the slots and the zone, whatever their order", () => {
     expect(
-      timetableChanged(
-        before,
-        saved({
-          name: "Mornings",
-          slots: [
-            { day: "tuesday", time: "09:00" },
-            { day: "monday", time: "09:00" },
-          ],
-        })
-      )
+      timetableChanged(before, {
+        slots: [
+          { day: "tuesday", time: "09:00" },
+          { day: "monday", time: "09:00" },
+        ],
+        timeZone: before.timeZone,
+      })
     ).toBeFalsy();
   });
 
   it("is true for another slot or another zone", () => {
     expect(
-      timetableChanged(
-        before,
-        saved({ slots: [{ day: "monday", time: "09:00" }] })
-      )
+      timetableChanged(before, {
+        slots: [{ day: "monday", time: "09:00" }],
+        timeZone: before.timeZone,
+      })
     ).toBeTruthy();
     expect(
-      timetableChanged(before, saved({ timeZone: "Asia/Tokyo" }))
+      timetableChanged(before, { slots: before.slots, timeZone: "Asia/Tokyo" })
     ).toBeTruthy();
+  });
+});
+
+describe(previewOf, () => {
+  // Monday 16 November 2026, 07:00 in Paris.
+  const now = at("2026-11-16T06:00:00Z");
+
+  const weekdays = queue({
+    held: [{ at: at("2026-11-16T08:00:00Z"), postId: "p1" }],
+    slots: [
+      { day: "monday", time: "09:00" },
+      { day: "tuesday", time: "17:30" },
+    ],
+  });
+
+  it("lists the coming times on the queue's clock, held or free, and the first free one", () => {
+    expect(previewOf(weekdays, now, 2)).toStrictEqual({
+      nextFree: at("2026-11-17T16:30:00Z"),
+      noRoom: null,
+      slots: [
+        { at: at("2026-11-16T08:00:00Z"), postId: "p1" },
+        { at: at("2026-11-17T16:30:00Z"), postId: null },
+      ],
+    });
+  });
+
+  it("says a queue without times has no room", () => {
+    expect(previewOf(queue({}), now, 3)).toStrictEqual({
+      nextFree: null,
+      noRoom: "noSlots",
+      slots: [],
+    });
   });
 });

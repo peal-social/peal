@@ -1,4 +1,4 @@
-import type { SocialChannel, Post } from "peal-contract";
+import type { Post, SocialChannel } from "#posts/shapes.ts";
 
 /**
  * The channels a post goes to that are still connected to the workspace, in
@@ -13,9 +13,7 @@ export const connectedTargets = (
   channels: readonly SocialChannel[]
 ): readonly string[] =>
   (post?.targets ?? []).flatMap(({ channelId, dropped }) =>
-    dropped !== true && channels.some(({ id }) => id === channelId)
-      ? [channelId]
-      : []
+    !dropped && channels.some(({ id }) => id === channelId) ? [channelId] : []
   );
 
 /**
@@ -29,5 +27,5 @@ export const everyChannel = (
   selected: readonly string[]
 ): readonly string[] =>
   channels.flatMap(({ id, status }) =>
-    status._tag === "active" || selected.includes(id) ? [id] : []
+    status === "active" || selected.includes(id) ? [id] : []
   );

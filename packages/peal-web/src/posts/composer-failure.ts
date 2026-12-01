@@ -1,48 +1,16 @@
-import type {
-  ChannelSetNotFound,
-  Forbidden,
-  InvalidTimeZone,
-  PlanLimitReached,
-  PostContentInvalid,
-  PostNotFound,
-  PostStatusConflict,
-  QueueHasNoRoom,
-  QueueNotFound,
-  ScheduleInPast,
-  SignatureNotFound,
-  TooManyRequests,
-  Unauthenticated,
-  UnknownChannels,
-  UnknownMedia,
-  UnknownTags,
-  WorkspaceNotFound,
-  WorkspaceRequired,
-} from "peal-contract";
+import type { Exit } from "effect";
 
-/** Why a request of the composer failed, as the API declares it. */
+/** Why a request of the composer failed. */
 export type ComposerFailure =
-  | ChannelSetNotFound
-  | Forbidden
-  | InvalidTimeZone
-  | PlanLimitReached
-  | PostContentInvalid
-  | PostNotFound
-  | PostStatusConflict
-  | QueueHasNoRoom
-  | QueueNotFound
-  | ScheduleInPast
-  | SignatureNotFound
-  // Answered to keys and applications only: the web app signs in with a
-  // session, whose requests are not counted.
-  | TooManyRequests
-  | Unauthenticated
-  | UnknownChannels
-  | UnknownMedia
-  | UnknownTags
-  | WorkspaceNotFound
-  | WorkspaceRequired
+  // The publishing model, the session or the way there refused a command:
+  // its exit, which `post-words.ts` words and reads the violations of.
+  | {
+      readonly _tag: "Refused";
+      readonly exit: Exit.Exit<unknown, unknown>;
+    }
   // The date and time picked name no instant.
   | { readonly _tag: "InvalidTime" }
-  // The request failed in a way the API does not declare: the network, or
-  // an answer that could not be read.
-  | { readonly _tag: "Unexpected" };
+  // Saving a post that goes nowhere: the model keeps none.
+  | { readonly _tag: "NoChannels" }
+  // Putting a post on a queue while the workspace has none.
+  | { readonly _tag: "NoQueue" };

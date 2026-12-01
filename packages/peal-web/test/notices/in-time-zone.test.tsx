@@ -1,7 +1,8 @@
 import { describe, expect, it } from "@effect/vitest";
 import { DateTime } from "effect";
 import { NextIntlClientProvider, useTranslations } from "next-intl";
-import type { NoticeEvent } from "peal-contract";
+import type { Kind as NoticeEvent } from "peal-domain-notifications/Notice/Kind";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
@@ -22,12 +23,19 @@ const Received = () => {
 };
 
 const ReconnectBy = () => {
-  const write = useNoticeText(new Map([[workspaceId, "Studio Nord"]]));
+  const socialAccountId = SocialAccountId.make("sa_mastodon");
+
+  const write = useNoticeText({
+    accounts: new Map([
+      [socialAccountId, { handle: "@peal_example", platform: "mastodon" }],
+    ]),
+    workspaces: new Map([[workspaceId, "Studio Nord"]]),
+  });
 
   const event: NoticeEvent = {
-    _tag: "ChannelReconnectSoon",
-    channel: { handle: "@peal_example", platform: "mastodon" },
+    _tag: "SocialAccountReconnectSoon",
     expiresAt: lateEvening,
+    socialAccountId,
   };
 
   return <p>{write(event, workspaceId).text}</p>;

@@ -2,7 +2,6 @@
 
 import type { JSONContent } from "@tiptap/core";
 import { useTranslations } from "next-intl";
-import type { Channel, Media } from "peal-contract";
 import { Button } from "peal-ui/components/button";
 import { Input } from "peal-ui/components/input";
 import { Label } from "peal-ui/components/label";
@@ -11,8 +10,10 @@ import { useId } from "react";
 import type { ChangeEvent } from "react";
 
 import type { ArticleDraft } from "#articles/article-draft.ts";
+import { accountTitle } from "#articles/sites.ts";
+import type { Site } from "#articles/sites.ts";
+import { ArticleImagePicker } from "#components/articles/article-image-picker.tsx";
 import { RichTextEditor } from "#components/articles/rich-text-editor.tsx";
-import { MediaPicker } from "#components/posts/media-picker.tsx";
 
 interface ArticleFieldsProps {
   readonly draft: ArticleDraft;
@@ -22,7 +23,7 @@ interface ArticleFieldsProps {
   readonly readOnly: boolean;
   /** Whether the time and the site's status may be chosen. */
   readonly schedules: boolean;
-  readonly sites: readonly Channel[];
+  readonly sites: readonly Site[];
   readonly timeZone: string;
   readonly workspaceId: string;
 }
@@ -56,7 +57,7 @@ export const ArticleFields = ({
     };
 
   const handleSite = (event: ChangeEvent<HTMLSelectElement>) => {
-    onChange({ channelId: event.target.value });
+    onChange({ site: event.target.value });
   };
 
   const handleStatus = (event: ChangeEvent<HTMLSelectElement>) => {
@@ -71,8 +72,8 @@ export const ArticleFields = ({
     onChange({ body });
   };
 
-  const handleCover = (picked: readonly Media[]) => {
-    onChange({ cover: picked[0]?.id ?? null });
+  const handleCover = (assetId: string) => {
+    onChange({ cover: assetId });
   };
 
   const handleRemoveCover = () => {
@@ -87,12 +88,12 @@ export const ArticleFields = ({
           <select
             id={`${id}-site`}
             className={selectClass}
-            value={draft.channelId}
+            value={draft.site}
             onChange={handleSite}
           >
             {sites.map((site) => (
               <option key={site.id} value={site.id}>
-                {site.label ?? site.displayName ?? site.handle}
+                {accountTitle(site)}
               </option>
             ))}
           </select>
@@ -160,17 +161,17 @@ export const ArticleFields = ({
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-sm font-medium">{t("cover")}</span>
-        <MediaPicker
-          accepts={(media) => media.kind === "image"}
-          attached={draft.cover === null ? [] : [draft.cover]}
+        <ArticleImagePicker
           disabled={readOnly}
           onPick={handleCover}
-          room={1}
           workspaceId={workspaceId}
         />
         {draft.cover === null ? (
           <span className="text-muted-foreground text-sm">{t("noCover")}</span>
         ) : (
+          <span className="text-sm">{t("coverChosen")}</span>
+        )}
+        {draft.cover === null ? null : (
           <Button
             type="button"
             variant="ghost"

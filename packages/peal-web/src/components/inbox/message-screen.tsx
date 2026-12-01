@@ -1,43 +1,46 @@
 "use client";
 
 import { useAtomRefresh, useAtomSet, useAtomValue } from "@effect/atom-react";
-import { DateTime, Exit, Option } from "effect";
+import { DateTime, Exit } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { useTranslations } from "next-intl";
 import { useSearchParams } from "next/navigation";
-import {
-  isSocialChannel,
-  maxInboxMessageLength,
-  forWorkspace,
-} from "peal-contract";
-import type {
-  InboxConversationDetail,
-  InboxOutgoingMessage,
-  SocialChannel,
-} from "peal-contract";
+import type { ConversationRow } from "peal-domain-inbox/Conversation/ConversationStore";
+import { maxMessageLength } from "peal-domain-inbox/Conversation/Message";
+import type { Message } from "peal-domain-inbox/Conversation/Message";
+import { windowOf, windowOpen } from "peal-domain-inbox/Platform";
 import { Alert, AlertDescription } from "peal-ui/components/alert";
 import { Button } from "peal-ui/components/button";
 import { Skeleton } from "peal-ui/components/skeleton";
 import { toast } from "peal-ui/components/toast";
 import { useId, useState, useTransition } from "react";
+import type { ReactElement, ReactNode } from "react";
 
-import { channelsOf } from "#channels/channels-api.ts";
+import { newCommandId } from "#api/atoms.ts";
+import { refusalOf } from "#api/refusals.ts";
+import type { Refusal } from "#api/refusals.ts";
 import { useHydrated } from "#components/media/use-hydrated.ts";
+import { RefusalLine } from "#components/refusal-line.tsx";
 import { useWorkspaceHref } from "#components/shell/workspace-addresses.tsx";
 import { Link } from "#i18n/navigation.ts";
-import { answerWindowOf } from "#inbox/answer-window.ts";
-import { inboxErrorOf } from "#inbox/errors.ts";
-import { inboxStateOf, withInboxQuery } from "#inbox/inbox-query.ts";
 import {
+  conversationSegmentOf,
+  inboxStateOf,
+  withInboxQuery,
+} from "#inbox/inbox-query.ts";
+import {
+  accountsAtom,
   confirmMessage,
-  conversationDetail,
-  conversationsChanged,
+  conversationAtom,
+  itemKey,
+  markConversationRead,
+  messagesPage,
+  outboxAtom,
   sendMessage,
-  setConversationRead,
-} from "#inbox/message-atoms.ts";
+} from "#inbox/inbox.ts";
 import { useRefreshWhileVisible } from "#notices/use-refresh-while-visible.ts";
 
-import { useInboxErrorText } from "./inbox-views.tsx";
+import type { InboxAccount } from "./inbox-views.tsx";
 import {
   ConfirmMessageView,
   ConversationSummaryView,
@@ -47,37 +50,15 @@ import {
   ReplyWindowView,
 } from "./message-views.tsx";
 
-// How often the conversation is read again while the tab is visible, so a
-// message on its way shows how it ended.
+// How often the conversation's messages are read again while the tab is
+// visible; what the workspace sent comes live, from its own view.
 const refreshEvery = 30_000;
 
 // Whether a message to the conversation is on its way, or may be out.
-const isPending = (sent: readonly InboxOutgoingMessage[]) =>
-  sent.some(({ status }) => status === "sending" || status === "unconfirmed");
-
-// What a member who may answer can do about a conversation.
-const useActions = (workspaceId: string, conversationId: string) => {
-  const explain = useInboxErrorText();
-  const [error, setError] = useState<string | null>(null);
-
-  const failed = <A, E extends { readonly _tag: string }>(
-    exit: Exit.Exit<A, E>
-  ) => {
-    setError(
-      inboxErrorOf(exit).pipe(
-        Option.map(explain),
-        Option.getOrElse(() => explain({ key: "unknown" }))
-      )
-    );
-  };
-
-  return {
-    error,
-    failed,
-    reactivityKeys: conversationsChanged(workspaceId, conversationId),
-    setError,
-  };
-};
+const isPending = (sent: readonly Message[]) =>
+  sent.some(
+    ({ status }) => status._tag === "Pending" || status._tag === "Unconfirmed"
+  );
 
 // The links between a conversation's pages, above its messages (oldest
 // first): to older messages while some are left, and back to the latest
@@ -118,133 +99,184 @@ const PagesView = ({
   );
 };
 
-const LoadedConversation = ({
-  byHand,
-  channels,
+const LoadFailed = ({ onRetry }: { readonly onRetry: () => void }) => {
+  const t = useTranslations("InboxMessages");
+
+  return (
+    <Alert variant="destructive">
+      <AlertDescription>
+        <span className="flex flex-wrap items-center justify-between gap-2">
+          {t("loadFailed")}
+          <Button variant="outline" size="sm" onClick={onRetry}>
+            {t("retry")}
+          </Button>
+        </span>
+      </AlertDescription>
+    </Alert>
+  );
+};
+
+// One page of the conversation's messages, oldest first, and the links to
+// the others.
+const MessagesPage = ({
+  conversation,
   cursor,
-  detail,
-  mayAnswer,
   workspaceId,
 }: {
-  /** The member's own session, not staff acting as them. */
-  readonly byHand: boolean;
-  readonly channels: readonly SocialChannel[];
+  readonly conversation: ConversationRow;
   readonly cursor: string;
-  readonly detail: InboxConversationDetail;
-  readonly mayAnswer: boolean;
   readonly workspaceId: string;
 }) => {
   const workspaceHref = useWorkspaceHref();
+
+  const atom = messagesPage(
+    workspaceId,
+    conversation.conversationId,
+    cursor === "" ? null : cursor
+  );
+
+  const result = useAtomValue(atom);
+  const reload = useAtomRefresh(atom);
+
+  useRefreshWhileVisible(reload, refreshEvery);
+
+  if (AsyncResult.isFailure(result)) {
+    return <LoadFailed onRetry={reload} />;
+  }
+
+  if (!AsyncResult.isSuccess(result)) {
+    return <Skeleton className="h-24" />;
+  }
+
+  return (
+    <>
+      <PagesView
+        cursor={cursor}
+        href={workspaceHref(
+          workspaceId,
+          `/inbox/messages/${conversationSegmentOf(conversation.conversationId)}`
+        )}
+        nextCursor={result.value.cursor}
+      />
+      <ul className="flex flex-col gap-6">
+        {result.value.entries.toReversed().map((message) => (
+          <DirectMessageView
+            key={message.platformMessageId}
+            conversation={conversation}
+            message={message}
+          />
+        ))}
+      </ul>
+    </>
+  );
+};
+
+const LoadedConversation = ({
+  account,
+  conversation,
+  cursor,
+  mayAnswer,
+  workspaceId,
+}: {
+  readonly account: InboxAccount | undefined;
+  readonly conversation: ConversationRow;
+  readonly cursor: string;
+  readonly mayAnswer: boolean;
+  readonly workspaceId: string;
+}) => {
   const t = useTranslations("InboxMessages");
   const listId = useId();
-  const { conversation } = detail;
 
-  const { error, failed, reactivityKeys, setError } = useActions(
-    workspaceId,
-    conversation.id
+  const outbox = useAtomValue(
+    outboxAtom(`${workspaceId} ${conversation.conversationId}`)
   );
 
   const send = useAtomSet(sendMessage, { mode: "promiseExit" });
-  const mark = useAtomSet(setConversationRead, { mode: "promiseExit" });
+  const mark = useAtomSet(markConversationRead, { mode: "promiseExit" });
   const confirm = useAtomSet(confirmMessage, { mode: "promiseExit" });
   const [text, setText] = useState("");
-  const [attempt, setAttempt] = useState(() => crypto.randomUUID());
+  const [commandId, setCommandId] = useState(newCommandId);
+  const [refusal, setRefusal] = useState<Refusal | null>(null);
   const [isSending, startSending] = useTransition();
   const [isActing, startActing] = useTransition();
 
-  const params = { conversationId: conversation.id };
-  const headers = forWorkspace(workspaceId);
+  const call = {
+    conversationId: conversation.conversationId,
+    workspaceId,
+  };
 
-  // Past Meta's 24 hours, a member answering by hand has until
-  // `personClosesAt`, where the server's Meta app holds the Human Agent
-  // feature: only in their own session, never staff acting as them.
-  const window = answerWindowOf(detail.window, byHand, DateTime.nowUnsafe());
+  const state = AsyncResult.isSuccess(outbox) ? outbox.value : null;
+  const sent = state?._tag === "Known" ? state.messages : [];
 
-  const answers =
-    mayAnswer && detail.abilities.send === "available" && window.answers;
+  const now = DateTime.nowUnsafe();
+  const window = windowOf(conversation.platform, conversation.lastFromOthersAt);
+  const answers = mayAnswer && windowOpen(window, now);
 
   const handleSend = () => {
-    setError(null);
+    setRefusal(null);
     startSending(async () => {
-      // The same key until the message is made: one sent again after a
-      // lost answer is the one the first request made.
-      const exit = await send({
-        headers: { ...headers, "idempotency-key": attempt },
-        params,
-        payload: { text },
-        reactivityKeys,
-      });
+      // The same command id until the message is made: one sent again
+      // after a lost answer is the one the first made.
+      const exit = await send({ ...call, commandId, text });
 
       if (Exit.isSuccess(exit)) {
-        setAttempt(crypto.randomUUID());
+        setCommandId(newCommandId());
         setText("");
         toast.success(t("box.sentToast"));
 
         return;
       }
 
-      failed(exit);
+      setRefusal(refusalOf(exit.cause));
     });
   };
 
   const handleMark = () => {
-    setError(null);
+    setRefusal(null);
     startActing(async () => {
-      const exit = await mark({
-        params,
-        headers,
-        payload: { read: conversation.unread },
-        reactivityKeys,
-      });
+      const exit = await mark(call);
 
       if (Exit.isFailure(exit)) {
-        failed(exit);
+        setRefusal(refusalOf(exit.cause));
       }
     });
   };
 
-  const handleConfirm = (messageId: string, sent: boolean) => {
-    setError(null);
+  const handleConfirm = (messageId: string, found: boolean) => {
+    setRefusal(null);
     startActing(async () => {
-      const exit = await confirm({
-        headers: forWorkspace(workspaceId),
-        params: { messageId },
-        payload: { sent },
-        reactivityKeys,
-      });
+      const exit = await confirm({ ...call, found, messageId });
 
       if (Exit.isFailure(exit)) {
-        failed(exit);
+        setRefusal(refusalOf(exit.cause));
       }
     });
   };
 
-  const mayWrite = mayAnswer && detail.abilities.send === "available";
+  const unsettled = sent.filter(({ status }) => status._tag !== "Sent");
 
-  const unsettled = detail.sent.filter(({ status }) => status !== "sent");
+  let actions: ReactNode = null;
+
+  if (mayAnswer && conversation.unread) {
+    actions = (
+      <Button
+        variant="ghost"
+        size="xs"
+        disabled={isActing}
+        focusableWhenDisabled
+        onClick={handleMark}
+      >
+        {t("thread.markRead")}
+      </Button>
+    );
+  }
 
   return (
     <div className="flex flex-1 flex-col gap-5">
       <ConversationSummaryView
-        channel={channels.find(({ id }) => id === conversation.channelId)}
+        account={account}
         conversation={conversation}
-        {...(mayAnswer
-          ? {
-              actions: (
-                <Button
-                  variant="ghost"
-                  size="xs"
-                  disabled={isActing}
-                  focusableWhenDisabled
-                  onClick={handleMark}
-                >
-                  {conversation.unread
-                    ? t("thread.markRead")
-                    : t("thread.markUnread")}
-                </Button>
-              ),
-            }
-          : {})}
+        {...(actions === null ? {} : { actions })}
       />
       {mayAnswer ? null : (
         <p className="text-muted-foreground text-sm">{t("thread.readOnly")}</p>
@@ -253,36 +285,24 @@ const LoadedConversation = ({
         <h3 id={listId} className="sr-only">
           {t("thread.title")}
         </h3>
-        <PagesView
+        <MessagesPage
+          conversation={conversation}
           cursor={cursor}
-          href={workspaceHref(
-            workspaceId,
-            `/inbox/messages/${conversation.id}`
-          )}
-          nextCursor={detail.nextCursor}
+          workspaceId={workspaceId}
         />
-        <ul className="flex flex-col gap-6">
-          {detail.messages.map((message) => (
-            <DirectMessageView
-              key={message.id}
-              conversation={conversation}
-              message={message}
-            />
-          ))}
-        </ul>
         {unsettled.length === 0 ? null : (
           <ul className="flex flex-col gap-3">
             {unsettled.map((message) => (
               <OutgoingMessageView
-                key={message.id}
+                key={message.messageId}
                 message={message}
-                {...(mayAnswer && message.status === "unconfirmed"
+                {...(mayAnswer && message.status._tag === "Unconfirmed"
                   ? {
                       actions: (
                         <ConfirmMessageView
                           disabled={isActing}
-                          onConfirm={(sent) => {
-                            handleConfirm(message.id, sent);
+                          onConfirm={(found) => {
+                            handleConfirm(message.messageId, found);
                           }}
                         />
                       ),
@@ -293,105 +313,111 @@ const LoadedConversation = ({
           </ul>
         )}
       </section>
-      {mayWrite || error !== null ? (
+      {mayAnswer || refusal !== null ? (
         <div className="bg-card sticky bottom-0 mt-auto flex flex-col gap-2 pt-2">
           {conversation.request && answers ? (
             <p className="text-muted-foreground text-xs">
               {t("thread.request")}
             </p>
           ) : null}
-          {mayWrite ? (
-            <ReplyWindowView
-              personOpen={window.personOpen}
-              window={window.shown}
-            />
-          ) : null}
+          {mayAnswer ? <ReplyWindowView now={now} window={window} /> : null}
           {answers ? (
             <MessageBoxView
-              error={error}
-              maximum={maxInboxMessageLength}
-              pending={isPending(detail.sent)}
+              error={<RefusalLine refusal={refusal} />}
+              maximum={maxMessageLength}
+              pending={isPending(sent)}
               sending={isSending}
               text={text}
               onChange={(changed) => {
-                // Another text is another message, under a key of its own.
+                // Another text is another message, under a command of its own.
                 setText(changed);
-                setAttempt(crypto.randomUUID());
+                setCommandId(newCommandId());
               }}
               onSend={handleSend}
             />
-          ) : null}
-          {!answers && error !== null ? (
-            <Alert variant="destructive">
-              <AlertDescription>{error}</AlertDescription>
-            </Alert>
-          ) : null}
+          ) : (
+            <RefusalLine refusal={refusal} />
+          )}
         </div>
       ) : null}
     </div>
   );
 };
 
+/** Reads the conversation by its id (the model's `Conversations`, filtered to it). */
+const ConversationFinder = ({
+  children,
+  conversationId,
+  workspaceId,
+}: {
+  readonly children: (conversation: ConversationRow) => ReactElement;
+  readonly conversationId: string;
+  readonly workspaceId: string;
+}): ReactElement => {
+  const t = useTranslations("InboxMessages");
+  const atom = conversationAtom(itemKey(workspaceId, conversationId));
+  const result = useAtomValue(atom);
+  const reload = useAtomRefresh(atom);
+
+  if (AsyncResult.isFailure(result)) {
+    return <LoadFailed onRetry={reload} />;
+  }
+
+  if (!AsyncResult.isSuccess(result)) {
+    return <Skeleton className="h-48" />;
+  }
+
+  return result.value === null ? (
+    <p className="text-muted-foreground">{t("thread.notFound")}</p>
+  ) : (
+    children(result.value)
+  );
+};
+
 /**
  * A conversation whole, as one: a summary, its messages oldest first,
  * those sent from Peal and how each ended, and, for a member who may
- * answer and where the channel can, one composer at the pane's foot. Rendered in the browser, where the reader's time zone
- * is known. `cursor` shows the page of older messages it names.
+ * answer while the platform takes an answer, one composer at the pane's
+ * foot. Rendered in the browser, where the reader's time zone is known.
+ * `cursor` shows the page of older messages it names.
  */
 export const MessageScreen = ({
-  byHand,
   conversationId,
   cursor,
   mayAnswer,
   workspaceId,
 }: {
-  /** The member's own session, not staff acting as them. */
-  readonly byHand: boolean;
   readonly conversationId: string;
   readonly cursor: string;
+  /** Whether the reader holds messages:send. */
   readonly mayAnswer: boolean;
   readonly workspaceId: string;
 }) => {
-  const t = useTranslations("InboxMessages");
   const hydrated = useHydrated();
-  const atom = conversationDetail(workspaceId, conversationId, cursor);
-  const result = useAtomValue(atom);
-  const reload = useAtomRefresh(atom);
-  const channels = useAtomValue(channelsOf(workspaceId));
+  const roster = useAtomValue(accountsAtom(workspaceId));
 
-  useRefreshWhileVisible(reload, refreshEvery);
-
-  if (!hydrated || AsyncResult.isInitial(result)) {
+  if (!hydrated) {
     return <Skeleton className="h-48" />;
   }
 
-  if (AsyncResult.isFailure(result)) {
-    return (
-      <Alert variant="destructive">
-        <AlertDescription>
-          <span className="flex flex-wrap items-center justify-between gap-2">
-            {t("loadFailed")}
-            <Button variant="outline" size="sm" onClick={reload}>
-              {t("retry")}
-            </Button>
-          </span>
-        </AlertDescription>
-      </Alert>
-    );
-  }
-
   return (
-    <LoadedConversation
-      byHand={byHand}
-      channels={
-        AsyncResult.isSuccess(channels)
-          ? channels.value.filter(isSocialChannel)
-          : []
-      }
-      cursor={cursor}
-      detail={result.value}
-      mayAnswer={mayAnswer}
+    <ConversationFinder
+      conversationId={conversationId}
       workspaceId={workspaceId}
-    />
+    >
+      {(conversation) => (
+        <LoadedConversation
+          account={
+            AsyncResult.isSuccess(roster)
+              ? roster.value?.accounts[conversation.socialAccountId]
+              : undefined
+          }
+          conversation={conversation}
+          cursor={cursor}
+          mayAnswer={mayAnswer}
+          workspaceId={workspaceId}
+        />
+      )}
+    </ConversationFinder>
   );
 };

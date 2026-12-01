@@ -1,6 +1,5 @@
 import { Match } from "effect";
 import { useTranslations } from "next-intl";
-import type { LivePostRefusal, Platform, TargetOptions } from "peal-contract";
 import { Button } from "peal-ui/components/button";
 import {
   Dialog,
@@ -23,7 +22,8 @@ import { Textarea } from "peal-ui/components/textarea";
 import { useId, useState } from "react";
 
 import { fitOn } from "#posts/character-count.ts";
-import type { EditState } from "#posts/live-post.ts";
+import type { EditState, LivePostRefusal } from "#posts/live-post.ts";
+import type { Platform, TargetOptions } from "#posts/shapes.ts";
 
 /** Why an edit did not go: a refusal by reason, a text refused, or else. */
 export type EditFailure = LivePostRefusal | "forbidden" | "invalid" | "other";

@@ -1,11 +1,10 @@
 import { DateTime, Option } from "effect";
-import { weekdays } from "peal-contract";
-import type { Queue } from "peal-contract";
+import { Weekday } from "peal-domain-publishing/Schedule/Week";
+import type { WeeklyTime } from "peal-domain-publishing/Schedule/Week";
 
 import {
   addDays,
   instantOf,
-  parseTime,
   rangeOf,
   wallClockOf,
   weekdayOf,
@@ -22,8 +21,13 @@ export interface DaySlot {
   readonly queueName: string;
 }
 
-/** What the day view reads of a queue. */
-type DayQueue = Pick<Queue, "id" | "name" | "slots" | "timeZone">;
+/** What the day view reads of a queue: its timetable's week, on its clock. */
+interface DayQueue {
+  readonly id: string;
+  readonly name: string;
+  readonly week: readonly WeeklyTime[];
+  readonly timeZone: string;
+}
 
 const within = (
   instant: DateTime.Utc,
@@ -56,16 +60,12 @@ export const queueSlotsOn = (
           // viewer's day spans the queue's dates two before to two after.
           const instants = [-2, -1, 0, 1, 2].flatMap((offset) => {
             const day = addDays(date, offset);
-            const weekday = weekdays[weekdayOf(day) - 1];
+            const weekday = Weekday.literals[weekdayOf(day) - 1];
 
-            return queue.slots.flatMap((slot) =>
+            return queue.week.flatMap((slot) =>
               slot.day === weekday
                 ? Option.toArray(
-                    parseTime(slot.time).pipe(
-                      Option.flatMap((time) =>
-                        instantOf({ date: day, time }, queue.timeZone)
-                      )
-                    )
+                    instantOf({ date: day, time: slot.time }, queue.timeZone)
                   )
                 : []
             );

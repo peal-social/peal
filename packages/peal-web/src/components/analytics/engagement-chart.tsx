@@ -1,7 +1,6 @@
 "use client";
 
 import { useFormatter, useTranslations } from "next-intl";
-import type { EngagementDay } from "peal-contract";
 import {
   ChartContainer,
   ChartLegend,
@@ -29,6 +28,7 @@ import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts";
 
 import { dayDate } from "#analytics/report.ts";
 import type { EngagementKey } from "#analytics/report.ts";
+import type { EngagementDay } from "#analytics/shapes.ts";
 
 /** Each count's color, from the theme's chart palette. */
 export const engagementColors: Readonly<Record<EngagementKey, string>> = {

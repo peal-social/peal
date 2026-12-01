@@ -1,6 +1,6 @@
 import { useTranslations } from "next-intl";
 
-import type { ChannelErrorKey } from "./channels-api.ts";
+import type { ChannelErrorKey } from "#channels/channel-refusal.ts";
 
 /**
  * Writes why a channel action failed: from the channels page's errors, or

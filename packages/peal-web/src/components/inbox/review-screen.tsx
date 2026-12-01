@@ -1,21 +1,12 @@
 "use client";
 
 import { useAtomRefresh, useAtomSet, useAtomValue } from "@effect/atom-react";
-import { Exit, Option } from "effect";
+import { Exit } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { useTranslations } from "next-intl";
-import {
-  inboxReviewRetentionDays,
-  isSocialChannel,
-  maxInboxReviewReplyBytes,
-  forWorkspace,
-} from "peal-contract";
-import type {
-  InboxReview,
-  InboxReviewReply,
-  InboxReviewThreadDetail,
-  SocialChannel,
-} from "peal-contract";
+import { maxReviewReplyBytes } from "peal-domain-inbox/Review/ReplyToReview.command";
+import type { ReviewRow } from "peal-domain-inbox/Review/Reviews.query";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { Alert, AlertDescription } from "peal-ui/components/alert";
 import {
   AlertDialog,
@@ -33,24 +24,29 @@ import { Skeleton } from "peal-ui/components/skeleton";
 import { toast } from "peal-ui/components/toast";
 import { useId, useState, useTransition } from "react";
 
-import { channelsOf } from "#channels/channels-api.ts";
+import { newCommandId } from "#api/atoms.ts";
 import { useHydrated } from "#components/media/use-hydrated.ts";
+import { useRefusalText } from "#components/refusal-line.tsx";
 import { choiceOnDraft, replyChoice } from "#inbox/composer-choice.ts";
 import type { ComposerChoice } from "#inbox/composer-choice.ts";
-import { inboxErrorOf } from "#inbox/errors.ts";
+import { abilitiesAtom, accountsAtom, itemKey } from "#inbox/inbox.ts";
 import {
+  archiveReview,
+  locationKey,
+  locationReviews,
   replyToReview,
-  reviewLocation,
-  reviewsChanged,
-  setReviewAnswered,
   withdrawReviewReply,
 } from "#inbox/review-atoms.ts";
-import { attemptFor, reviewTargetOf } from "#inbox/review-target.ts";
-import type { ReplyAttempt } from "#inbox/review-target.ts";
+import {
+  hasLocationReply,
+  replyPending,
+  reviewTargetOf,
+} from "#inbox/review-target.ts";
 import { useRefreshWhileVisible } from "#notices/use-refresh-while-visible.ts";
 
-import { useInboxErrorText } from "./inbox-views.tsx";
+import type { InboxAccount } from "./inbox-views.tsx";
 import {
+  reviewKeptDays,
   ReviewReplyBoxView,
   ReviewSummaryView,
   ReviewView,
@@ -60,73 +56,43 @@ import {
 // reply on its way shows how it ended.
 const refreshEvery = 30_000;
 
-const bytesOf = (text: string) => new TextEncoder().encode(text.trim()).length;
-
-// Whether a reply to the review is on its way, or may be out.
-const isPending = (replies: readonly InboxReviewReply[], reviewId: string) =>
-  replies.some(
-    (reply) =>
-      reply.reviewId === reviewId &&
-      (reply.status === "sending" || reply.status === "unconfirmed")
-  );
+const bytesOf = (text: string) => new TextEncoder().encode(text).length;
 
 // The quiet buttons under a review, Reply first: whether it needs an
-// answer, and taking the location's reply back from Google.
+// answer, and taking the location's reply off Google.
 const ReviewActions = ({
   mayAnswer,
-  mayWithdraw,
   onReply,
   review,
   workspaceId,
 }: {
-  /** Whether the member may answer it, and the channel can. */
+  /** Whether the member may answer it, and the location can. */
   readonly mayAnswer: boolean;
-  /** Whether the member may delete its reply, and the channel can. */
-  readonly mayWithdraw: boolean;
   /** Aims the composer at the review. */
   readonly onReply: () => void;
-  readonly review: InboxReview;
+  readonly review: ReviewRow;
   readonly workspaceId: string;
 }) => {
   const t = useTranslations("InboxReviews");
-  const explain = useInboxErrorText();
-  const mark = useAtomSet(setReviewAnswered, { mode: "promiseExit" });
+  const refusalText = useRefusalText();
+  const archive = useAtomSet(archiveReview, { mode: "promiseExit" });
   const withdraw = useAtomSet(withdrawReviewReply, { mode: "promiseExit" });
   const [isActing, startActing] = useTransition();
-
-  const params = { reviewId: review.id };
-  const headers = forWorkspace(workspaceId);
-  const reactivityKeys = reviewsChanged(workspaceId, review.threadId);
-
-  const failed = <A, E extends { readonly _tag: string }>(
-    exit: Exit.Exit<A, E>
-  ) => {
-    toast.error(
-      inboxErrorOf(exit).pipe(
-        Option.map(explain),
-        Option.getOrElse(() => explain({ key: "unknown" }))
-      )
-    );
-  };
+  const call = { reviewId: review.reviewId, workspaceId };
 
   const handleMark = () => {
     startActing(async () => {
-      const exit = await mark({
-        params,
-        headers,
-        payload: { answered: !review.markedAnswered },
-        reactivityKeys,
-      });
+      const exit = await archive({ ...call, archived: !review.archived });
 
       if (Exit.isFailure(exit)) {
-        failed(exit);
+        toast.error(refusalText(exit));
       }
     });
   };
 
   const handleWithdraw = () => {
     startActing(async () => {
-      const exit = await withdraw({ params, headers, reactivityKeys });
+      const exit = await withdraw(call);
 
       if (Exit.isSuccess(exit)) {
         toast.success(t("review.withdrawn"));
@@ -134,38 +100,36 @@ const ReviewActions = ({
         return;
       }
 
-      failed(exit);
+      toast.error(refusalText(exit));
     });
   };
 
+  if (!mayAnswer) {
+    return null;
+  }
+
   return (
     <>
-      {mayAnswer ? (
-        <>
-          <Button variant="ghost" size="xs" onClick={onReply}>
-            {t("review.answer")}
-          </Button>
-          <Button
-            variant="ghost"
-            size="xs"
-            disabled={isActing}
-            focusableWhenDisabled
-            onClick={handleMark}
-          >
-            {review.markedAnswered
-              ? t("review.markWaiting")
-              : t("review.markAnswered")}
-          </Button>
-        </>
-      ) : null}
-      {mayWithdraw && review.reply !== null ? (
+      <Button variant="ghost" size="xs" onClick={onReply}>
+        {t("review.answer")}
+      </Button>
+      <Button
+        variant="ghost"
+        size="xs"
+        disabled={isActing}
+        focusableWhenDisabled
+        onClick={handleMark}
+      >
+        {review.archived ? t("review.markWaiting") : t("review.markAnswered")}
+      </Button>
+      {hasLocationReply(review) ? (
         <AlertDialog>
           <AlertDialogTrigger
             render={
               <Button
                 variant="ghost"
                 size="xs"
-                disabled={isActing}
+                disabled={isActing || review.withdrawal?._tag === "Pending"}
                 focusableWhenDisabled
               />
             }
@@ -192,14 +156,13 @@ const ReviewActions = ({
   );
 };
 
-// The location's one composer: it answers `review`, under a key kept
-// until the reply is made, and made anew for another text or review.
+// The location's one composer: it answers `review`, under a command id
+// kept until the reply is made, and made anew for another text or review.
 const ReviewComposer = ({
   inputId,
   onDraft,
   onSent,
   review,
-  replies,
   workspaceId,
 }: {
   readonly inputId: string;
@@ -207,18 +170,18 @@ const ReviewComposer = ({
   readonly onDraft: (text: string) => void;
   /** Lets the composer move on to the next review waiting. */
   readonly onSent: () => void;
-  readonly review: InboxReview;
-  readonly replies: readonly InboxReviewReply[];
+  readonly review: ReviewRow;
   readonly workspaceId: string;
 }) => {
   const t = useTranslations("InboxReviews");
-  const explain = useInboxErrorText();
+  const refusalText = useRefusalText();
   const send = useAtomSet(replyToReview, { mode: "promiseExit" });
   const [text, setText] = useState("");
 
-  const [attempt, setAttempt] = useState<ReplyAttempt>(() => ({
-    key: crypto.randomUUID(),
-    reviewId: review.id,
+  // One command id per text and review: sent again after a lost answer, the same reply.
+  const [attempt, setAttempt] = useState(() => ({
+    commandId: newCommandId(),
+    reviewId: review.reviewId,
   }));
 
   // A failure tells of the review it was sent to only.
@@ -230,26 +193,18 @@ const ReviewComposer = ({
   const [isSending, startSending] = useTransition();
 
   const handleSend = () => {
-    // The same key until the reply is made: a reply sent again after a
-    // lost answer is the one the first request made. Another review is
-    // another reply, under a key of its own.
-    const current = attemptFor(attempt, review.id, () => crypto.randomUUID());
+    const current =
+      attempt.reviewId === review.reviewId
+        ? attempt
+        : { commandId: newCommandId(), reviewId: review.reviewId };
 
     setAttempt(current);
     setFailure(null);
     startSending(async () => {
-      const exit = await send({
-        headers: {
-          ...forWorkspace(workspaceId),
-          "idempotency-key": current.key,
-        },
-        params: { reviewId: current.reviewId },
-        payload: { text },
-        reactivityKeys: reviewsChanged(workspaceId, review.threadId),
-      });
+      const exit = await send({ ...current, text, workspaceId });
 
       if (Exit.isSuccess(exit)) {
-        setAttempt({ key: crypto.randomUUID(), reviewId: current.reviewId });
+        setAttempt({ commandId: newCommandId(), reviewId: current.reviewId });
         setText("");
         onSent();
         toast.success(t("box.sent"));
@@ -257,30 +212,24 @@ const ReviewComposer = ({
         return;
       }
 
-      setFailure({
-        reviewId: current.reviewId,
-        text: inboxErrorOf(exit).pipe(
-          Option.map(explain),
-          Option.getOrElse(() => explain({ key: "unknown" }))
-        ),
-      });
+      setFailure({ reviewId: current.reviewId, text: refusalText(exit) });
     });
   };
 
   return (
     <ReviewReplyBoxView
       bytes={bytesOf(text)}
-      error={failure?.reviewId === review.id ? failure.text : null}
+      error={failure?.reviewId === review.reviewId ? failure.text : null}
       inputId={inputId}
-      maximum={maxInboxReviewReplyBytes}
-      pending={isPending(replies, review.id)}
-      reviewer={review.reviewerName}
+      maximum={maxReviewReplyBytes}
+      pending={replyPending(review)}
+      reviewer={review.reviewer}
       sending={isSending}
       text={text}
       onChange={(changed) => {
-        // Another text is another reply, under a key of its own.
+        // Another text is another reply, under a command id of its own.
         setText(changed);
-        setAttempt({ key: crypto.randomUUID(), reviewId: review.id });
+        setAttempt({ commandId: newCommandId(), reviewId: review.reviewId });
         onDraft(changed);
       }}
       onSend={handleSend}
@@ -290,14 +239,17 @@ const ReviewComposer = ({
 
 // The reviews once read.
 const LoadedReviews = ({
-  channels,
-  detail,
+  account,
+  mayAnswer,
   mayReply,
+  reviews,
   workspaceId,
 }: {
-  readonly channels: readonly SocialChannel[];
-  readonly detail: InboxReviewThreadDetail;
+  readonly account: InboxAccount | undefined;
+  /** Whether the member may answer and the location can now. */
+  readonly mayAnswer: boolean;
   readonly mayReply: boolean;
+  readonly reviews: readonly ReviewRow[];
   readonly workspaceId: string;
 }) => {
   const t = useTranslations("InboxReviews");
@@ -305,14 +257,10 @@ const LoadedReviews = ({
   const composerId = useId();
   // The review the composer answers, once a member chose one.
   const [chosen, setChosen] = useState<ComposerChoice | null>(null);
-  const mayAnswer = mayReply && detail.abilities.reply === "available";
+  const target = reviewTargetOf(reviews, chosen);
 
-  const mayWithdraw = mayAnswer && detail.abilities.withdraw === "available";
-
-  const target = reviewTargetOf(detail.reviews, chosen);
-
-  const handleReply = (review: InboxReview) => {
-    setChosen(replyChoice(review.id));
+  const handleReply = (review: ReviewRow) => {
+    setChosen(replyChoice(review.reviewId));
     // React's ids hold colons, which a plain `#id` selector cannot.
     globalThis.document
       .querySelector<HTMLTextAreaElement>(`[id="${composerId}"]`)
@@ -321,10 +269,7 @@ const LoadedReviews = ({
 
   return (
     <div className="flex flex-1 flex-col gap-5">
-      <ReviewSummaryView
-        channel={channels.find(({ id }) => id === detail.thread.channelId)}
-        thread={detail.thread}
-      />
+      <ReviewSummaryView account={account} reviews={reviews} />
       {mayReply ? null : (
         <p className="text-muted-foreground text-sm">{t("thread.readOnly")}</p>
       )}
@@ -332,25 +277,21 @@ const LoadedReviews = ({
         <h3 id={listId} className="sr-only">
           {t("thread.title")}
         </h3>
-        {detail.reviews.length === 0 ? (
+        {reviews.length === 0 ? (
           <p className="text-muted-foreground">
-            {t("thread.empty", { days: inboxReviewRetentionDays })}
+            {t("thread.empty", { days: reviewKeptDays })}
           </p>
         ) : (
           <ul className="flex flex-col gap-6">
-            {detail.reviews.map((review) => (
+            {reviews.map((review) => (
               <ReviewView
-                key={review.id}
+                key={review.reviewId}
                 review={review}
-                replies={detail.replies.filter(
-                  ({ reviewId }) => reviewId === review.id
-                )}
-                {...(mayAnswer || mayWithdraw
+                {...(mayAnswer
                   ? {
                       actions: (
                         <ReviewActions
                           mayAnswer={mayAnswer}
-                          mayWithdraw={mayWithdraw}
                           review={review}
                           workspaceId={workspaceId}
                           onReply={() => {
@@ -368,12 +309,12 @@ const LoadedReviews = ({
       {mayAnswer && target !== undefined ? (
         <div className="bg-card sticky bottom-0 mt-auto pt-2">
           <ReviewComposer
+            key={target.reviewId}
             inputId={composerId}
-            replies={detail.replies}
             review={target}
             workspaceId={workspaceId}
             onDraft={(text) => {
-              setChosen(choiceOnDraft(chosen, target.id, text));
+              setChosen(choiceOnDraft(chosen, target.reviewId, text));
             }}
             onSent={() => {
               setChosen(null);
@@ -388,25 +329,30 @@ const LoadedReviews = ({
 /**
  * A location's reviews whole, as one conversation: a summary, each
  * review with the location's reply and the replies sent from Peal under
- * it, and, for a member who may answer and where the channel can, quiet
+ * it, and, for a member who may answer and where the location can, quiet
  * actions under each and one composer at the pane's foot. Rendered in the
- * browser, where the reader's time zone is known.
+ * browser, where the reader's time zone is known. `socialAccountId` is the
+ * location's social account.
  */
 export const ReviewScreen = ({
   mayReply,
-  threadId,
+  socialAccountId,
   workspaceId,
 }: {
   readonly mayReply: boolean;
-  readonly threadId: string;
+  readonly socialAccountId: string;
   readonly workspaceId: string;
 }) => {
   const t = useTranslations("InboxReviews");
   const hydrated = useHydrated();
-  const atom = reviewLocation(workspaceId, threadId);
+  const atom = locationReviews(locationKey(workspaceId, socialAccountId));
   const result = useAtomValue(atom);
   const reload = useAtomRefresh(atom);
-  const channels = useAtomValue(channelsOf(workspaceId));
+  const roster = useAtomValue(accountsAtom(workspaceId));
+
+  const abilities = useAtomValue(
+    abilitiesAtom(itemKey(workspaceId, socialAccountId))
+  );
 
   useRefreshWhileVisible(reload, refreshEvery);
 
@@ -431,13 +377,18 @@ export const ReviewScreen = ({
 
   return (
     <LoadedReviews
-      channels={
-        AsyncResult.isSuccess(channels)
-          ? channels.value.filter(isSocialChannel)
-          : []
+      account={
+        AsyncResult.isSuccess(roster)
+          ? roster.value?.accounts[SocialAccountId.make(socialAccountId)]
+          : undefined
       }
-      detail={result.value}
+      mayAnswer={
+        mayReply &&
+        AsyncResult.isSuccess(abilities) &&
+        abilities.value.reply === "available"
+      }
       mayReply={mayReply}
+      reviews={result.value.entries}
       workspaceId={workspaceId}
     />
   );

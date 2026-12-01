@@ -1,15 +1,96 @@
-import type { PostDraft, PostToValidate } from "peal-contract";
+import { partsOn } from "peal-domain-publishing/Post/Content";
+import type { Verdict } from "peal-domain-publishing/Post/Verdict";
+import { partRulesFor, rulesFor } from "peal-domain-publishing/Rules/PostText";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
+
+import { fitOn } from "#posts/character-count.ts";
+import type { TextCount } from "#posts/character-count.ts";
+import type { Platform } from "#posts/shapes.ts";
+import type { Draft } from "#posts/use-post-requests.ts";
+
+/** One part after the first, as a channel receives it. */
+export interface PartPreview {
+  /** Its place in the post, from 1 for the first after the post. */
+  readonly part: number;
+  readonly text: string;
+  readonly textCounts: readonly TextCount[];
+}
 
 /**
- * What the composer asks `posts.validate` for its previews: the very
- * request a save would send, as a draft (no `when`), but its tags, which
- * change nothing the post would be. So the preview is the post, signatures,
- * options and short links included, not a guess.
+ * What one channel receives: the text, as the model sends it (its own
+ * there, or the post's), its counts, whether its format sends no text,
+ * whether the model's check refuses it, and its parts.
  */
-export const previewRequestOf = ({
-  tagIds: _tags,
-  ...checked
-}: PostDraft): PostToValidate => checked;
+export interface ChannelPreview {
+  readonly channelId: string;
+  readonly platform: Platform;
+  readonly text: string;
+  readonly textNotSent: boolean;
+  readonly textCounts: readonly TextCount[];
+  readonly refused: boolean;
+  readonly parts: readonly PartPreview[];
+}
+
+/** What the previews hold of the check's answer: a channel each. */
+export interface PreviewAnswer {
+  readonly channels: readonly ChannelPreview[];
+}
+
+/**
+ * What each channel of the draft receives, read from the draft itself
+ * (the model sends each part's text as written, its own text where a
+ * channel has one), with the channels the model's check (`Validation`)
+ * refuses marked. A channel the roster no longer names is left out.
+ */
+export const previewAnswerOf = (
+  draft: Draft,
+  platformOf: (channelId: string) => Platform | undefined,
+  verdict: Pick<Verdict, "violations">
+): PreviewAnswer => ({
+  channels: draft.targets.flatMap((target) => {
+    const platform = platformOf(target.socialAccountId);
+
+    if (platform === undefined) {
+      return [];
+    }
+
+    const [first, ...rest] = partsOn(draft.content, target.socialAccountId);
+
+    const fit = fitOn(
+      platform,
+      first?.text ?? "",
+      first?.media.length ?? 0,
+      target.options,
+      rulesFor(platform, target.options)
+    );
+
+    return [
+      {
+        channelId: target.socialAccountId,
+        parts: rest.map((part) => ({
+          part: part.index,
+          text: part.text,
+          textCounts: fitOn(
+            platform,
+            part.text,
+            part.media.length,
+            target.options,
+            partRulesFor(platform, target.options)
+          ).counts,
+        })),
+        platform,
+        refused: verdict.violations.some(
+          (violation) =>
+            violation.socialAccountId ===
+            SocialAccountId.make(target.socialAccountId)
+        ),
+        text: first?.text ?? "",
+        textCounts: fit.counts,
+        textNotSent: fit.textNotSent === true,
+      },
+    ];
+  }),
+});
 
 /**
  * The composer's previews: the last answer shown, none before the first,

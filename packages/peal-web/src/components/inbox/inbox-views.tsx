@@ -1,24 +1,16 @@
 "use client";
 
 import { DateTime, Option } from "effect";
-import { CheckIcon, EyeOffIcon, HeartIcon } from "lucide-react";
+import { CheckIcon, ArchiveIcon } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
-import {
-  inboxOptionalPlatforms,
-  inboxRetentionDays,
-  inboxStandardPlatforms,
-  inboxWindowDays,
-} from "peal-contract";
 import type {
-  SocialChannel,
-  InboxAbilityStanding,
-  InboxAuthor,
-  InboxComment,
-  InboxPrivateReply,
-  InboxReply,
-  InboxThread,
-  Platform,
-} from "peal-contract";
+  Author,
+  CommentRow,
+} from "peal-domain-inbox/Comment/CommentStore";
+import type { Reply } from "peal-domain-inbox/Comment/Reply";
+import type { Platform } from "peal-domain-inbox/Platform";
+import type { ThreadRow } from "peal-domain-inbox/Thread/ThreadIndex";
+import type { Entry } from "peal-domain-social-accounts/Account/Roster.view";
 import { Alert, AlertDescription } from "peal-ui/components/alert";
 import { Avatar, AvatarFallback } from "peal-ui/components/avatar";
 import { Button } from "peal-ui/components/button";
@@ -27,66 +19,42 @@ import { Textarea } from "peal-ui/components/textarea";
 import { useId } from "react";
 import type { ChangeEvent, ReactNode, SubmitEvent } from "react";
 
-import { useWorkspaceHref } from "#components/shell/workspace-addresses.tsx";
-import type { InboxError } from "#inbox/errors.ts";
+import {
+  keptForDays,
+  optionalPlatforms,
+  readForDays,
+  standardPlatforms,
+} from "#inbox/collection.ts";
 import type { ReplyFit } from "#inbox/reply-text.ts";
+import { stateOf } from "#inbox/thread-tree.ts";
+import type { CommentStateName } from "#inbox/thread-tree.ts";
 import { webAddressOf } from "#inbox/web-address.ts";
 
-// The inbox's views: what a thread's row, a comment, a reply and the reply
-// box look like, whatever fetched them. Their state lives in
-// threads-list.tsx and thread-screen.tsx. What people wrote on a platform is
+// The inbox's views: what a thread's heading, a comment, a reply and the
+// reply box look like, whatever fetched them. Their state lives in
+// inbox-list.tsx and thread-screen.tsx. What people wrote on a platform is
 // shown as text, never as markup: React escapes it, and nothing here reads
 // it as HTML or Markdown.
 
 /** Writes a link of the app, which the page makes with its own navigation. */
 export type InboxLink = (href: string, label: string) => ReactNode;
 
-/** Writes why an inbox action failed, in the reader's language. */
-export const useInboxErrorText = () => {
-  const t = useTranslations("Inbox.errors");
+/** A social account as the inbox names it: the social accounts model's entry. */
+export type InboxAccount = Entry;
 
-  return (error: InboxError): string => {
-    if (error.key === "actionFailed") {
-      return t("actionFailed", { reason: error.reason });
-    }
-
-    if (error.key === "replyTooLong") {
-      return t("replyTooLong", {
-        length: error.length,
-        maximum: error.maximum,
-      });
-    }
-
-    if (error.key === "mentionsOutside") {
-      return t("mentionsOutside", { mentions: error.mentions });
-    }
-
-    if (error.key === "statusConflict") {
-      return t("statusConflict", { status: error.status });
-    }
-
-    if (error.key === "unavailable") {
-      return t("unavailable", { standing: error.standing });
-    }
-
-    if (error.key === "privateReplyNotPossible") {
-      return t("privateReplyNotPossible", { reason: error.reason });
-    }
-
-    return t(error.key);
-  };
-};
-
-/** Names a channel as the composer does, or says it was disconnected. */
+/** Names a social account as the composer does, or says it was disconnected. */
 export const useChannelName = () => {
   const t = useTranslations("Posts");
 
-  return (channel: SocialChannel | undefined): string =>
-    channel === undefined
+  return (account: InboxAccount | undefined): string =>
+    account === undefined
       ? t("disconnectedChannel")
       : t("Composer.channelDetail", {
-          handle: channel.handle,
-          platform: t("platform", { platform: channel.platform }),
+          handle:
+            account.label === null
+              ? account.handle
+              : `${account.label} (${account.handle})`,
+          platform: t("platform", { platform: account.platform }),
         });
 };
 
@@ -133,40 +101,37 @@ export const CollectionNote = () => {
     <p className="text-muted-foreground text-sm">
       {t("collected", {
         optionalPlatforms: format.list(
-          inboxOptionalPlatforms.map((platform) =>
-            tPosts("platform", { platform })
-          ),
+          optionalPlatforms.map((platform) => tPosts("platform", { platform })),
           { type: "conjunction" }
         ),
         platforms: format.list(
-          inboxStandardPlatforms.map((platform) =>
-            tPosts("platform", { platform })
-          ),
+          standardPlatforms.map((platform) => tPosts("platform", { platform })),
           { type: "conjunction" }
         ),
-        retentionDays: inboxRetentionDays,
-        windowDays: inboxWindowDays,
+        retentionDays: keptForDays,
+        windowDays: readForDays,
       })}
     </p>
   );
 };
 
 /**
- * A thread's heading on its own page: its channel, since when the post is
- * live, why its comments are no longer read, and the ways out.
+ * A thread's heading on its own page: its social account, since when the
+ * post is live, whether its comments are still read, and the way to the
+ * post.
  */
 export const ThreadSummaryView = ({
-  channel,
+  account,
   link,
+  postHref,
   thread,
-  workspaceId,
 }: {
-  readonly channel: SocialChannel | undefined;
+  readonly account: InboxAccount | undefined;
   readonly link: InboxLink;
-  readonly thread: InboxThread;
-  readonly workspaceId: string;
+  /** The post's page in the app. */
+  readonly postHref: string;
+  readonly thread: ThreadRow;
 }) => {
-  const workspaceHref = useWorkspaceHref();
   const t = useTranslations("Inbox");
   const channelName = useChannelName();
   const instant = useInstant();
@@ -176,7 +141,7 @@ export const ThreadSummaryView = ({
       <p className="text-sm">
         {t("thread.channel", {
           at: instant(thread.publishedAt),
-          channel: channelName(channel),
+          channel: channelName(account),
         })}
       </p>
       <p className="text-muted-foreground flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
@@ -189,70 +154,19 @@ export const ThreadSummaryView = ({
             unanswered: thread.unanswered,
           })}
         </span>
-        {thread.collectionEnded === null ? null : (
-          <span>{t("row.ended", { reason: thread.collectionEnded })}</span>
-        )}
+        {thread.status === "ended" ? (
+          <span>{t("row.ended", { reason: "ended" })}</span>
+        ) : null}
       </p>
       <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs">
-        {link(
-          workspaceHref(workspaceId, `/posts/${thread.postId}`),
-          t("row.openPost")
-        )}
-        <PlatformLink address={thread.permalink}>
-          {t("row.onPlatform")}
-        </PlatformLink>
+        {link(postHref, t("row.openPost"))}
       </div>
     </div>
   );
 };
 
-/**
- * Why nobody can reply in this thread: the account must be connected
- * again (`reconnect`, with `channels`, the way to the channels page), the
- * platform does not offer replies (`unsupported`), or the channel is gone.
- */
-export const ReplyAbilityNotice = ({
-  channels,
-  disconnected,
-  standing,
-}: {
-  readonly channels: ReactNode;
-  /** Whether the thread's channel was disconnected. */
-  readonly disconnected: boolean;
-  readonly standing: InboxAbilityStanding;
-}) => {
-  const t = useTranslations("Inbox.abilities");
-
-  if (disconnected) {
-    return (
-      <Alert>
-        <AlertDescription>{t("disconnected")}</AlertDescription>
-      </Alert>
-    );
-  }
-
-  if (standing === "available") {
-    return null;
-  }
-
-  return (
-    <Alert>
-      <AlertDescription>
-        {standing === "reconnect" ? (
-          <span className="flex flex-col gap-2">
-            {t("reconnect")}
-            <span>{channels}</span>
-          </span>
-        ) : (
-          t("unsupported")
-        )}
-      </AlertDescription>
-    </Alert>
-  );
-};
-
 /** How a comment's author is addressed: with one "@" before the handle. */
-export const handleOf = ({ handle }: InboxAuthor): string =>
+export const handleOf = ({ handle }: Author): string =>
   handle.startsWith("@") ? handle : `@${handle}`;
 
 /**
@@ -262,7 +176,7 @@ export const handleOf = ({ handle }: InboxAuthor): string =>
  * someone.
  */
 export const namelessKey = (
-  author: InboxAuthor | null,
+  author: Author | null,
   platform: Platform | null
 ): "linkedinMember" | "linkedinPage" | "unknownAuthor" => {
   if (platform !== "linkedin" || author === null) {
@@ -275,7 +189,7 @@ export const namelessKey = (
 };
 
 /** Whether the platform gives the author neither a name nor a handle. */
-export const isNameless = (author: InboxAuthor | null): boolean =>
+export const isNameless = (author: Author | null): boolean =>
   author === null ||
   ((author.displayName === null || author.displayName === "") &&
     author.handle === "");
@@ -287,13 +201,11 @@ const AuthorLine = ({
   author,
   platform,
 }: {
-  readonly author: InboxAuthor | null;
+  readonly author: Author | null;
   readonly platform: Platform | null;
 }) => {
   const t = useTranslations("Inbox.comment");
 
-  // A missing author, or one their platform names by neither name nor
-  // handle.
   if (author === null || isNameless(author)) {
     return (
       <span className="font-medium">{t(namelessKey(author, platform))}</span>
@@ -322,7 +234,7 @@ const CommentState = ({
   state,
 }: {
   readonly expired: boolean;
-  readonly state: InboxComment["state"];
+  readonly state: CommentStateName;
 }) => {
   const t = useTranslations("Inbox.comment");
   const label = expired ? t("expiredState") : t("state", { state });
@@ -335,8 +247,8 @@ const CommentState = ({
       {state === "answered" ? (
         <CheckIcon aria-hidden className="size-3" />
       ) : null}
-      {state === "hidden" ? (
-        <EyeOffIcon aria-hidden className="size-3" />
+      {state === "archived" ? (
+        <ArchiveIcon aria-hidden className="size-3" />
       ) : null}
       {label}
     </span>
@@ -351,41 +263,79 @@ export const initialOfName = (name: string): string => {
 };
 
 // The first letter of who wrote, for their avatar.
-const initialOf = (author: InboxAuthor | null): string =>
+const initialOf = (author: Author | null): string =>
   initialOfName(
     author === null ? "" : (author.displayName ?? "") || author.handle
   );
 
+/** A reply's or a message's status, as the catalogues name it. */
+export type SentStatus = "failed" | "sending" | "sent" | "unconfirmed";
+
+/** Where a reply or a message stands, by the catalogues' name. */
+export const sentStatusOf = (status: Reply["status"]): SentStatus => {
+  switch (status._tag) {
+    case "Pending": {
+      return "sending";
+    }
+
+    case "Sent": {
+      return "sent";
+    }
+
+    case "Failed": {
+      return "failed";
+    }
+
+    case "Unconfirmed": {
+      return "unconfirmed";
+    }
+
+    default: {
+      return "sending";
+    }
+  }
+};
+
+/** Why a reply did not go out, or may have: the reason the catalogue words. */
+export const reasonOf = (status: Reply["status"]): string =>
+  status._tag === "Failed" || status._tag === "Unconfirmed"
+    ? status.reason
+    : "unknown";
+
+/** Where a sent reply is on its platform, when it says. */
+const permalinkOf = (status: Reply["status"]): string | null =>
+  status._tag === "Sent" ? status.permalink : null;
+
 /**
- * A reply sent from Peal, as the journal has it: on its way, sent, failed
- * with its reason, to check on the platform, or withdrawn. `actions` are
- * what the reader may do about it.
+ * A reply sent from Peal, as the model has it: on its way, sent, failed
+ * with its reason, or to check on the platform. `actions` are what the
+ * reader may do about it.
  */
 export const ReplyView = ({
   actions,
   reply,
 }: {
   readonly actions?: ReactNode;
-  readonly reply: InboxReply;
+  readonly reply: Reply;
 }) => {
   const t = useTranslations("Inbox.reply");
   const instant = useInstant();
-  const reason = t("reason", { reason: reply.reason ?? "unknown" });
-
-  const troubled = reply.status === "failed" || reply.status === "unconfirmed";
+  const status = sentStatusOf(reply.status);
+  const reason = t("reason", { reason: reasonOf(reply.status) });
+  const troubled = status === "failed" || status === "unconfirmed";
 
   return (
     <li className="flex flex-col gap-1 border-l-2 pl-3">
       <div className="text-muted-foreground flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
-        <span>{t("from", { at: instant(reply.createdAt) })}</span>
+        <span>{t("from", { at: instant(reply.writtenAt) })}</span>
         <span aria-hidden>·</span>
         <span className={troubled ? "text-destructive font-medium" : undefined}>
-          {t("status", { status: reply.status })}
+          {t("status", { status })}
         </span>
-        {reply.status === "sent" ? (
+        {status === "sent" ? (
           <>
             <span aria-hidden>·</span>
-            <PlatformLink address={reply.permalink}>
+            <PlatformLink address={permalinkOf(reply.status)}>
               {t("onPlatform")}
             </PlatformLink>
           </>
@@ -394,14 +344,11 @@ export const ReplyView = ({
       <p dir="auto" className="text-sm break-words whitespace-pre-wrap">
         {reply.text}
       </p>
-      {reply.status === "failed" ? (
+      {status === "failed" ? (
         <p className="text-sm">{t("failed", { reason })}</p>
       ) : null}
-      {reply.status === "unconfirmed" ? (
+      {status === "unconfirmed" ? (
         <p className="text-sm">{t("unconfirmed", { reason })}</p>
-      ) : null}
-      {reply.status === "withdrawn" ? (
-        <p className="text-muted-foreground text-sm">{t("withdrawnNote")}</p>
       ) : null}
       {actions === undefined ? null : (
         <div className="-ml-2 flex flex-wrap gap-1 empty:hidden">{actions}</div>
@@ -427,7 +374,7 @@ export const CommentView = ({
 }: {
   readonly actions?: ReactNode;
   readonly children?: ReactNode;
-  readonly comment: InboxComment;
+  readonly comment: CommentRow;
   /** The thread's platform, which a comment forgotten for its age names. */
   readonly platform?: Platform | null;
   /** The comment's private reply, or what sends one. */
@@ -437,10 +384,11 @@ export const CommentView = ({
   const t = useTranslations("Inbox.comment");
   const tPosts = useTranslations("Posts");
   const instant = useInstant();
-  const deleted = comment.state === "deleted";
+  const state = stateOf(comment);
+  const deleted = state === "deleted";
   // Forgotten because its platform bounds how long Peal keeps a comment
   // without reading it again: not the same as gone from the platform.
-  const expired = deleted && comment.forgotten === "expired";
+  const expired = deleted && comment.expired;
 
   return (
     <li className="flex gap-3">
@@ -453,16 +401,7 @@ export const CommentView = ({
           <span className="text-muted-foreground flex flex-wrap items-center gap-x-2 text-xs">
             <span>{t("writtenAt", { at: instant(comment.writtenAt) })}</span>
             <span aria-hidden>·</span>
-            <CommentState expired={expired} state={comment.state} />
-            {comment.liked && !deleted ? (
-              <>
-                <span aria-hidden>·</span>
-                <span className="flex items-center gap-1">
-                  <HeartIcon aria-hidden className="size-3" />
-                  {t("liked")}
-                </span>
-              </>
-            ) : null}
+            <CommentState expired={expired} state={state} />
           </span>
         </div>
         {deleted ? (
@@ -528,7 +467,7 @@ export const ReplyBoxView = ({
   /** The text field's id, so a comment's Reply can focus it. */
   readonly inputId?: string;
   /** Why the last send failed, already written. */
-  readonly error: string | null;
+  readonly error: ReactNode;
   readonly fit: ReplyFit;
   readonly onChange: (text: string) => void;
   readonly onSend: () => void;
@@ -575,11 +514,7 @@ export const ReplyBoxView = ({
           <span>{t("mention", { mention: fit.mention })}</span>
         )}
       </div>
-      {error === null ? null : (
-        <Alert variant="destructive">
-          <AlertDescription>{error}</AlertDescription>
-        </Alert>
-      )}
+      {error}
       {blocked ? (
         <output className="text-sm">{t("pending", { status: pending })}</output>
       ) : null}
@@ -618,43 +553,44 @@ export const ReplyBoxView = ({
 };
 
 /**
- * The private message sent from Peal to a comment's author, as the
- * journal has it: on its way, sent, failed with its reason, or to check
- * in the person's conversation. `actions` are what the reader may do.
+ * The private message sent from Peal to a comment's author, as the model
+ * has it: on its way, sent, failed with its reason, or to check in the
+ * person's conversation. `actions` are what the reader may do.
  */
 export const PrivateReplyView = ({
   actions,
   reply,
 }: {
   readonly actions?: ReactNode;
-  readonly reply: InboxPrivateReply;
+  readonly reply: Reply;
 }) => {
   const t = useTranslations("Inbox.privateReply");
   const instant = useInstant();
-  const reason = t("reason", { reason: reply.reason ?? "unknown" });
+  const status = sentStatusOf(reply.status);
+  const reason = t("reason", { reason: reasonOf(reply.status) });
 
   return (
     <div className="flex flex-col gap-1 border-l-2 pl-3">
       <div className="text-muted-foreground flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
-        <span>{t("from", { at: instant(reply.createdAt) })}</span>
+        <span>{t("from", { at: instant(reply.writtenAt) })}</span>
         <span aria-hidden>·</span>
         <span
           className={
-            reply.status === "failed" || reply.status === "unconfirmed"
+            status === "failed" || status === "unconfirmed"
               ? "text-destructive font-medium"
               : undefined
           }
         >
-          {t("status", { status: reply.status })}
+          {t("status", { status })}
         </span>
       </div>
       <p dir="auto" className="text-sm break-words whitespace-pre-wrap">
         {reply.text}
       </p>
-      {reply.status === "failed" ? (
+      {status === "failed" ? (
         <p className="text-sm">{t("failed", { reason })}</p>
       ) : null}
-      {reply.status === "unconfirmed" ? (
+      {status === "unconfirmed" ? (
         <p className="text-sm">{t("unconfirmed", { reason })}</p>
       ) : null}
       {actions === undefined ? null : (
@@ -683,7 +619,7 @@ export const PrivateReplyFormView = ({
   /** Who gets the message, as the description names them. */
   readonly author: string;
   /** Why the last send failed, already written. */
-  readonly error: string | null;
+  readonly error: ReactNode;
   readonly fit: ReplyFit;
   readonly onCancel: () => void;
   readonly onChange: (text: string) => void;
@@ -728,11 +664,7 @@ export const PrivateReplyFormView = ({
       <p id={hintId} className="text-muted-foreground text-xs">
         {t("automatic")}
       </p>
-      {error === null ? null : (
-        <Alert variant="destructive">
-          <AlertDescription>{error}</AlertDescription>
-        </Alert>
-      )}
+      {error}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span
           id={countId}
@@ -771,3 +703,11 @@ export const PrivateReplyFormView = ({
     </form>
   );
 };
+
+/** Shows a line that something failed, already written; none for none. */
+export const ErrorLine = ({ text }: { readonly text: string | null }) =>
+  text === null ? null : (
+    <Alert variant="destructive">
+      <AlertDescription>{text}</AlertDescription>
+    </Alert>
+  );

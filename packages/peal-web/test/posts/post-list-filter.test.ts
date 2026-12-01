@@ -6,7 +6,7 @@ import {
   noFilters,
   postViewPath,
   queryOf,
-  searchOf,
+  listInputOf,
   withFilter,
 } from "#posts/post-list-filter.ts";
 
@@ -18,13 +18,12 @@ describe(filtersOf, () => {
     expect(
       filtersOf(
         new URLSearchParams(
-          `status=finished&outcome=failed&channel=${channelId}&tag=${tagId}&sort=scheduledAsc`
+          `status=finished&outcome=failed&channel=${channelId}&tag=${tagId}`
         )
       )
     ).toStrictEqual({
       channelId,
       outcome: "failed",
-      sort: "scheduledAsc",
       status: "finished",
       tagId,
     });
@@ -52,45 +51,37 @@ describe(filtersOf, () => {
 
 describe(queryOf, () => {
   it("writes back what it reads, leaving defaults out", () => {
-    const query = `status=finished&outcome=partiallyPublished&channel=${channelId}&tag=${tagId}&sort=createdAsc`;
+    const query = `status=finished&outcome=partiallyPublished&channel=${channelId}&tag=${tagId}`;
 
     expect(queryOf(filtersOf(new URLSearchParams(query)))).toBe(query);
     expect(queryOf(noFilters)).toBe("");
   });
 });
 
-describe(searchOf, () => {
-  it("asks the API for the filters, with the cursor of the page after", () => {
+describe(listInputOf, () => {
+  it("asks the model for every filter, in its own names", () => {
+    expect(listInputOf(noFilters)).toStrictEqual({});
     expect(
-      searchOf(
-        {
-          channelId,
-          outcome: "failed",
-          sort: "scheduledDesc",
-          status: "finished",
-          tagId,
-        },
-        "cursor-2"
-      )
+      listInputOf({
+        channelId,
+        outcome: "failed",
+        queueId: "queue-1",
+        status: "awaitingApproval",
+        tagId,
+      })
     ).toStrictEqual({
-      channelId,
-      cursor: "cursor-2",
-      outcome: "failed",
-      sort: "scheduledDesc",
-      status: "finished",
-      tagId,
-    });
-    expect(searchOf(noFilters, undefined)).toStrictEqual({
-      sort: "createdDesc",
+      queueIds: ["queue-1"],
+      result: "failed",
+      socialAccountIds: [channelId],
+      status: "pendingApproval",
+      tagIds: [tagId],
     });
   });
 });
 
 describe(isFiltering, () => {
-  it("says whether a filter narrows the list, as ordering by time does", () => {
+  it("says whether a filter narrows the list", () => {
     expect(isFiltering(noFilters)).toBeFalsy();
-    expect(isFiltering({ ...noFilters, sort: "createdAsc" })).toBeFalsy();
-    expect(isFiltering({ ...noFilters, sort: "scheduledAsc" })).toBeTruthy();
     expect(isFiltering({ ...noFilters, tagId })).toBeTruthy();
   });
 });

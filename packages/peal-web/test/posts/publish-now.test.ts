@@ -1,9 +1,9 @@
 import { describe, expect, it } from "@effect/vitest";
 import { DateTime } from "effect";
-import type { SocialChannel, PostSchedule, PostStatus } from "peal-contract";
 
 import { isDue, publishNowOf, whereItGoes } from "#posts/publish-now.ts";
 import type { PublishNowState } from "#posts/publish-now.ts";
+import type { PostSchedule, PostStatus, SocialChannel } from "#posts/shapes.ts";
 
 const draft: PublishNowState = {
   canReschedule: false,
@@ -125,23 +125,22 @@ const channel = (
   status: SocialChannel["status"]
 ): SocialChannel => ({
   avatarUrl: null,
-  connection: null,
+  login: null,
   displayName: null,
   handle,
   id: handle,
   label: null,
   platform: "mastodon",
   status,
-  tokenExpiresAt: null,
 });
 
 describe(whereItGoes, () => {
   it("names the channels that publish apart from those that cannot", () => {
     expect(
       whereItGoes([
-        channel("@on", { _tag: "active" }),
-        channel("@off", { _tag: "disabled", refreshNeeded: false }),
-        channel("@stale", { _tag: "refreshNeeded" }),
+        channel("@on", "active"),
+        channel("@off", "disabled"),
+        channel("@stale", "reconnectNeeded"),
       ])
     ).toStrictEqual({ publishing: ["@on"], skipped: ["@off", "@stale"] });
   });

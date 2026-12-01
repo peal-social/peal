@@ -1,11 +1,10 @@
 "use client";
 
 import { useAtomRefresh, useAtomSet, useAtomValue } from "@effect/atom-react";
-import { Cause, Exit, Option } from "effect";
+import { Exit } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { useTranslations } from "next-intl";
-import { CommentRuleNotPossible, forWorkspace } from "peal-contract";
-import type { CommentRule } from "peal-contract";
+import type { AutomationRow } from "peal-domain-inbox/Automation/Automations.query";
 import {
   SettingsCard,
   SettingsCardBody,
@@ -15,22 +14,25 @@ import {
 import { toast } from "peal-ui/components/toast";
 import { useState, useTransition } from "react";
 
+import { newCommandId } from "#api/atoms.ts";
+import { rosterAtom } from "#channels/accounts.ts";
+import type { Channel } from "#channels/accounts.ts";
 import {
-  commentRulePlatforms,
-  commentRulesChanged,
-  startCommentRule,
-  stopCommentRule,
-  updateCommentRule,
-  workspaceCommentRules,
+  automationsAtom,
+  matchesAtom,
+  matchesKey,
+  pauseAutomation,
+  startAutomation,
+  stopAutomation,
 } from "#comment-rules/atoms.ts";
 import {
   commentRuleRequestOf,
   freshCommentRule,
-  resumeHeld,
-  ruleFormStateOf,
 } from "#comment-rules/rules.ts";
 import type { CommentRuleDraft } from "#comment-rules/rules.ts";
+import { useChannelLabel } from "#components/channels/channel-label.ts";
 import { useHydrated } from "#components/media/use-hydrated.ts";
+import { useRefusalText } from "#components/refusal-line.tsx";
 import { SettingsGroup } from "#components/settings/settings-group.tsx";
 import {
   SettingsLoadFailed,
@@ -38,7 +40,6 @@ import {
 } from "#components/settings/settings-status.tsx";
 import { useWorkspaceHref } from "#components/shell/workspace-addresses.tsx";
 import { Link } from "#i18n/navigation.ts";
-import { workspaceChannels } from "#posts/api.ts";
 
 import {
   CommentRuleFormView,
@@ -46,99 +47,43 @@ import {
   RuleActionsView,
 } from "./comment-rule-views.tsx";
 
-// The error tag a call ended with, or none if it worked.
-const failureOf = (exit: Exit.Exit<unknown, { readonly _tag: string }>) =>
-  Exit.isSuccess(exit)
-    ? Option.none<string>()
-    : Option.some(
-        Cause.findErrorOption(exit.cause).pipe(
-          Option.map(({ _tag }) => _tag),
-          Option.getOrElse(() => "unknown")
-        )
-      );
-
-// Why no channel can send a rule's private message, when that is why it
-// was refused: the first channel's reason, which the member can act on.
-const privateRefusalOf = (exit: Exit.Exit<unknown, unknown>) =>
-  Exit.isSuccess(exit)
-    ? Option.none<string>()
-    : Cause.findErrorOption(exit.cause).pipe(
-        Option.filter(
-          (error): error is CommentRuleNotPossible =>
-            error instanceof CommentRuleNotPossible &&
-            error.reason === "privateReply"
-        ),
-        Option.map(
-          ({ channels }) =>
-            channels.find(({ privateReply }) => privateReply !== "available")
-              ?.privateReply ?? "other"
-        )
-      );
-
 const RuleActions = ({
-  mayMessage,
   rule,
   workspaceId,
 }: {
-  readonly mayMessage: boolean;
-  readonly rule: CommentRule;
+  readonly rule: AutomationRow;
   readonly workspaceId: string;
 }) => {
   const t = useTranslations("CommentRules");
-  const update = useAtomSet(updateCommentRule, { mode: "promiseExit" });
-  const stop = useAtomSet(stopCommentRule, { mode: "promiseExit" });
+  const refusalText = useRefusalText();
+  const pause = useAtomSet(pauseAutomation, { mode: "promiseExit" });
+  const stop = useAtomSet(stopAutomation, { mode: "promiseExit" });
   const [busy, start] = useTransition();
-  const params = { ruleId: rule.id };
-  const headers = forWorkspace(workspaceId);
-  const reactivityKeys = commentRulesChanged(workspaceId);
+  const call = { automationId: rule.automationId, workspaceId };
 
-  const answered = (
-    exit: Exit.Exit<unknown, { readonly _tag: string }>,
-    done: string
-  ) => {
-    Option.match(failureOf(exit), {
-      onNone: () => toast.success(done),
-      onSome: (tag) => toast.error(t("errors.failed", { tag })),
-    });
+  const answered = (exit: Exit.Exit<unknown, unknown>, done: string) => {
+    if (Exit.isSuccess(exit)) {
+      toast.success(done);
+    } else {
+      toast.error(refusalText(exit));
+    }
   };
 
   return (
     <RuleActionsView
       busy={busy}
-      held={resumeHeld(rule, mayMessage)}
       rule={rule}
       onPause={(paused) => {
         start(async () => {
           answered(
-            await update({
-              params,
-              headers,
-              payload: { paused },
-              reactivityKeys,
-            }),
+            await pause({ ...call, paused }),
             paused ? t("paused") : t("resumed")
-          );
-        });
-      }}
-      onRemovePrivate={() => {
-        start(async () => {
-          answered(
-            await update({
-              params,
-              headers,
-              payload: { privateReply: null },
-              reactivityKeys,
-            }),
-            t("removedPrivate")
           );
         });
       }}
       onStop={() => {
         start(async () => {
-          answered(
-            await stop({ params, headers, reactivityKeys }),
-            t("stopped")
-          );
+          answered(await stop(call), t("stopped"));
         });
       }}
     />
@@ -146,99 +91,58 @@ const RuleActions = ({
 };
 
 const NewRule = ({
-  mayMessage,
+  channels,
   workspaceId,
 }: {
-  readonly mayMessage: boolean;
+  readonly channels: readonly Channel[];
   readonly workspaceId: string;
 }) => {
   const t = useTranslations("CommentRules");
-  const channelsQuery = workspaceChannels(workspaceId);
-  const platformsQuery = commentRulePlatforms(workspaceId);
-  const channels = useAtomValue(channelsQuery);
-  const platforms = useAtomValue(platformsQuery);
-  const retryChannels = useAtomRefresh(channelsQuery);
-  const retryPlatforms = useAtomRefresh(platformsQuery);
+  const refusalText = useRefusalText();
   const workspaceHref = useWorkspaceHref();
-  const create = useAtomSet(startCommentRule, { mode: "promiseExit" });
+  const create = useAtomSet(startAutomation, { mode: "promiseExit" });
   const [draft, setDraft] = useState<CommentRuleDraft>(freshCommentRule);
   const [error, setError] = useState<string | null>(null);
+  // The rule's id, drawn once a draft and kept until it starts: sent
+  // again after a lost answer, it names the same rule.
+  const [automationId, setAutomationId] = useState(newCommandId);
   const [busy, start] = useTransition();
 
   const submit = () => {
-    const request = commentRuleRequestOf(draft);
+    const asked = commentRuleRequestOf(draft);
 
-    if (request === "channel") {
-      setError(t("form.missing.channel"));
-
-      return;
-    }
-
-    if (request === "keywords") {
-      setError(t("form.missing.keywords"));
-
-      return;
-    }
-
-    if (request === "reply") {
-      setError(t("form.missing.reply"));
-
-      return;
-    }
-
-    if (request === "privateReply") {
-      setError(t("form.missing.privateReply"));
+    if (asked._tag === "Missing") {
+      setError(t(`form.missing.${asked.field}`));
 
       return;
     }
 
     start(async () => {
       const exit = await create({
-        headers: forWorkspace(workspaceId),
-        payload: request,
-        reactivityKeys: commentRulesChanged(workspaceId),
+        automationId,
+        request: asked.request,
+        workspaceId,
       });
 
-      Option.match(failureOf(exit), {
-        onNone: () => {
-          toast.success(t("started"));
-          setDraft(freshCommentRule);
-          setError(null);
-        },
-        onSome: (tag) => {
-          setError(
-            Option.match(privateRefusalOf(exit), {
-              onNone: () => t("errors.failed", { tag }),
-              onSome: (reason) => t("errors.privateReply", { reason }),
-            })
-          );
-        },
-      });
+      if (Exit.isSuccess(exit)) {
+        toast.success(t("started"));
+        setDraft(freshCommentRule);
+        setAutomationId(newCommandId());
+        setError(null);
+
+        return;
+      }
+
+      setError(refusalText(exit));
     });
   };
-
-  // The form offers channels from both answers: none is drawn before.
-  const state = ruleFormStateOf(channels, platforms);
-
-  if (state._tag === "failed") {
-    return (
-      <SettingsLoadFailed
-        onRetry={() => {
-          retryChannels();
-          retryPlatforms();
-        }}
-      />
-    );
-  }
-
-  if (state._tag === "loading") {
-    return <SettingsLoading />;
-  }
 
   return (
     <CommentRuleFormView
       busy={busy}
-      channels={state.channels}
+      channels={channels}
+      draft={draft}
+      error={error}
       renderChannelsLink={(text) => (
         <Link
           href={workspaceHref(workspaceId, "/channels")}
@@ -247,12 +151,66 @@ const NewRule = ({
           {text}
         </Link>
       )}
-      draft={draft}
-      error={error}
-      mayMessage={mayMessage}
-      platforms={state.platforms}
-      onChange={setDraft}
+      onChange={(changed) => {
+        setDraft(changed);
+        // Another rule is another id: only the same draft is the same rule.
+        setAutomationId(newCommandId());
+      }}
       onSubmit={submit}
+    />
+  );
+};
+
+// A rule's row, with how many of its latest matches it answered.
+const RuleRow = ({
+  channels,
+  mayChange,
+  rule,
+  workspaceId,
+}: {
+  readonly channels: readonly Channel[];
+  readonly mayChange: boolean;
+  readonly rule: AutomationRow;
+  readonly workspaceId: string;
+}) => {
+  const t = useTranslations("CommentRules");
+  const labelOf = useChannelLabel();
+
+  const matches = useAtomValue(
+    matchesAtom(matchesKey(workspaceId, rule.automationId))
+  );
+
+  const { scope } = rule;
+
+  const channel =
+    scope._tag === "SocialAccount"
+      ? channels.find(({ id }) => id === scope.socialAccountId)
+      : undefined;
+
+  const where = (() => {
+    if (scope._tag === "Post") {
+      return "post";
+    }
+
+    return channel === undefined ? "gone" : "channel";
+  })();
+
+  return (
+    <CommentRuleView
+      replied={
+        AsyncResult.isSuccess(matches)
+          ? matches.value.filter(({ outcome }) => outcome._tag === "Replied")
+              .length
+          : null
+      }
+      rule={rule}
+      where={t("where", {
+        channel: channel === undefined ? "" : labelOf(channel),
+        scope: where,
+      })}
+      actions={
+        mayChange ? <RuleActions rule={rule} workspaceId={workspaceId} /> : null
+      }
     />
   );
 };
@@ -260,18 +218,18 @@ const NewRule = ({
 // The rules once read: each in a row of one card, or a line saying there
 // is none.
 const RuleList = ({
+  channels,
   mayChange,
-  mayMessage,
   workspaceId,
 }: {
+  readonly channels: readonly Channel[];
   readonly mayChange: boolean;
-  readonly mayMessage: boolean;
   readonly workspaceId: string;
 }) => {
   const t = useTranslations("CommentRules");
-  const query = workspaceCommentRules(workspaceId);
-  const result = useAtomValue(query);
-  const retry = useAtomRefresh(query);
+  const atom = automationsAtom(workspaceId);
+  const result = useAtomValue(atom);
+  const retry = useAtomRefresh(atom);
 
   if (AsyncResult.isFailure(result)) {
     return <SettingsLoadFailed onRetry={retry} />;
@@ -281,7 +239,7 @@ const RuleList = ({
     return <SettingsLoading />;
   }
 
-  return result.value.items.length === 0 ? (
+  return result.value.length === 0 ? (
     <SettingsCard>
       <SettingsRow>
         <SettingsRowDescription>{t("empty")}</SettingsRowDescription>
@@ -290,19 +248,13 @@ const RuleList = ({
   ) : (
     <SettingsCard>
       <ul className="divide-y">
-        {result.value.items.map((rule) => (
-          <CommentRuleView
-            key={rule.id}
+        {result.value.map((rule) => (
+          <RuleRow
+            key={rule.automationId}
+            channels={channels}
+            mayChange={mayChange}
             rule={rule}
-            actions={
-              mayChange ? (
-                <RuleActions
-                  mayMessage={mayMessage}
-                  rule={rule}
-                  workspaceId={workspaceId}
-                />
-              ) : null
-            }
+            workspaceId={workspaceId}
           />
         ))}
       </ul>
@@ -318,16 +270,40 @@ const RuleList = ({
  */
 export const CommentRulesSettings = ({
   mayChange,
-  mayMessage,
   workspaceId,
 }: {
   readonly mayChange: boolean;
-  /** Whether the member may send private messages: a rule's private one. */
-  readonly mayMessage: boolean;
   readonly workspaceId: string;
 }) => {
   const t = useTranslations("CommentRules");
   const hydrated = useHydrated();
+  const roster = useAtomValue(rosterAtom(workspaceId));
+  const retryRoster = useAtomRefresh(rosterAtom(workspaceId));
+
+  const body = (() => {
+    if (!hydrated || AsyncResult.isInitial(roster)) {
+      return { form: <SettingsLoading />, list: <SettingsLoading /> };
+    }
+
+    if (AsyncResult.isFailure(roster)) {
+      const failed = <SettingsLoadFailed onRetry={retryRoster} />;
+
+      return { form: failed, list: failed };
+    }
+
+    const channels = roster.value;
+
+    return {
+      form: <NewRule channels={channels} workspaceId={workspaceId} />,
+      list: (
+        <RuleList
+          channels={channels}
+          mayChange={mayChange}
+          workspaceId={workspaceId}
+        />
+      ),
+    };
+  })();
 
   return (
     <>
@@ -337,22 +313,12 @@ export const CommentRulesSettings = ({
           mayChange ? t("description") : `${t("description")} ${t("readOnly")}`
         }
       >
-        {hydrated ? (
-          <RuleList
-            mayChange={mayChange}
-            mayMessage={mayMessage}
-            workspaceId={workspaceId}
-          />
-        ) : (
-          <SettingsLoading />
-        )}
+        {body.list}
       </SettingsGroup>
-      {mayChange && hydrated ? (
+      {mayChange ? (
         <SettingsGroup title={t("form.title")}>
           <SettingsCard>
-            <SettingsCardBody>
-              <NewRule mayMessage={mayMessage} workspaceId={workspaceId} />
-            </SettingsCardBody>
+            <SettingsCardBody>{body.form}</SettingsCardBody>
           </SettingsCard>
         </SettingsGroup>
       ) : null}

@@ -1,10 +1,28 @@
-import { Schema } from "effect";
 import type { Option } from "effect";
-import { maxTagsPerPost, TagDetailsSchema } from "peal-contract";
-import type { Tag, TagColour, TagDetails } from "peal-contract";
+import { Schema } from "effect";
+import type { Colour } from "peal-domain-publishing/Tag/CreateTag.command";
+import { TagDetails as TagDetailsFields } from "peal-domain-publishing/Tag/CreateTag.command";
+import { maxTagsPerPost } from "peal-domain-publishing/Tag/TagPost.command";
 
-// What a post's tags are, among the workspace's, and how a member changes
-// them.
+// What a workspace's tag is to its screens, what a post's tags are among
+// the workspace's, and how a member changes them.
+
+export type TagColour = typeof Colour.Type;
+
+/** One of the workspace's tags, as its card shows it. */
+export interface Tag {
+  readonly id: string;
+  readonly name: string;
+  readonly colour: TagColour;
+}
+
+/**
+ * What a tag is saved with, as the model takes it: a name on one line,
+ * and a colour of the palette.
+ */
+export const TagDetailsSchema = Schema.Struct(TagDetailsFields);
+
+export type TagDetails = typeof TagDetailsSchema.Type;
 
 /**
  * The post's tags, in the workspace's order. An id the workspace no longer
@@ -53,6 +71,6 @@ export const emptyTagDraft: TagDraft = { colour: "gray", name: "" };
 
 const decodeDetails = Schema.decodeUnknownOption(TagDetailsSchema);
 
-/** What the form would save, if the API would take it. */
+/** What the form would save, if the model would take it. */
 export const tagDetailsOf = (draft: TagDraft): Option.Option<TagDetails> =>
   decodeDetails({ colour: draft.colour, name: draft.name.trim() });

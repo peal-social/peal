@@ -10,9 +10,7 @@ import { authClient } from "#auth/client.ts";
 import { authErrorKey } from "#auth/errors.ts";
 import type { AuthErrorKey } from "#auth/errors.ts";
 import { useHydrated } from "#components/media/use-hydrated.ts";
-import {
-  SettingsLoading,
-} from "#components/settings/settings-status.tsx";
+import { SettingsLoading } from "#components/settings/settings-status.tsx";
 import { useRouter } from "#i18n/navigation.ts";
 
 import {

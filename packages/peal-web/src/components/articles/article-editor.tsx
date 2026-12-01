@@ -3,8 +3,6 @@
 import { useAtomSet } from "@effect/atom-react";
 import { Exit, Option } from "effect";
 import { useTranslations } from "next-intl";
-import { forWorkspace } from "peal-contract";
-import type { Article, Channel } from "peal-contract";
 import { Alert, AlertDescription } from "peal-ui/components/alert";
 import {
   AlertDialog,
@@ -19,29 +17,29 @@ import {
 } from "peal-ui/components/alert-dialog";
 import { Button } from "peal-ui/components/button";
 import { toast } from "peal-ui/components/toast";
-import { useState, useTransition } from "react";
+import { useMemo, useState, useTransition } from "react";
 
 import {
-  articleListChanged,
-  articlesKeys,
   createArticle,
   deleteArticle,
+  editArticle,
+  newArticleId,
   retryArticle,
   scheduleArticle,
   unpublishArticle,
   unscheduleArticle,
-  updateArticle,
   updateArticleOnSite,
 } from "#articles/api.ts";
+import type { Article } from "#articles/api.ts";
 import {
   articleFailureOf,
+  contentOf,
   draftOf,
-  errorTagOf,
-  inputOf,
-  timeInputOf,
+  whenOf,
 } from "#articles/article-draft.ts";
 import type { ArticleDraft, ArticleFailure } from "#articles/article-draft.ts";
 import { articlePathOf, blogPathOf } from "#articles/blog-paths.ts";
+import type { Site } from "#articles/sites.ts";
 import { ArticleFields } from "#components/articles/article-fields.tsx";
 import { useWorkspaceHref } from "#components/shell/workspace-addresses.tsx";
 import { useRouter } from "#i18n/navigation.ts";
@@ -53,10 +51,10 @@ const FailureAlert = ({ failure }: { readonly failure: ArticleFailure }) => {
   return (
     <Alert variant="destructive">
       <AlertDescription>
-        {failure.violations === undefined
-          ? t(`errors.${errorTagOf(failure)}`, { code: failure.code ?? "" })
+        {failure._tag === "error"
+          ? t(`errors.${failure.key}`, { code: "" })
           : failure.violations
-              .map((violation) => t(`violations.${violation._tag}`))
+              .map((violation) => t(`violations.${violation}`))
               .join(" ")}
       </AlertDescription>
     </Alert>
@@ -97,17 +95,23 @@ const Unpublish = ({
   );
 };
 
-/** Where the article stands, as the editor reads it. */
-const standingOf = (article: Article | undefined) => {
-  const state = article?.state;
-  const tag = state?._tag ?? "draft";
-  const removed = state?._tag === "published" && state.removedAt !== null;
+/**
+ * Where the article stands, as the editor reads it. The blogs model
+ * changes what a draft or a failed article says; a scheduled one goes
+ * back to draft first.
+ */
+export const standingOf = (article: Article | undefined) => {
+  const status = article?.status;
+  const tag = status?._tag ?? "Draft";
+  const removed = status?._tag === "Published" && status.unpublishedAt !== null;
 
   return {
-    editable: tag === "draft" || tag === "scheduled" || tag === "failed",
-    onSite: tag === "published" && !removed,
-    retriable: tag === "failed" || tag === "unconfirmed",
+    editable: tag === "Draft" || tag === "Failed",
+    onSite: tag === "Published" && !removed,
+    retriable: tag === "Failed" || tag === "Unconfirmed",
     tag,
+    /** A change of its post on the site is under way. */
+    changing: article?.change !== null && article?.change !== undefined,
   };
 };
 
@@ -116,9 +120,9 @@ type Done =
   | "deleted"
   | "saved"
   | "scheduled"
-  | "unpublished"
+  | "unpublishRequested"
   | "unscheduled"
-  | "updatedOnSite";
+  | "updateRequested";
 
 // The requests the editor makes, each telling how it ended.
 const useArticleRequests = (workspaceId: string) => {
@@ -128,23 +132,26 @@ const useArticleRequests = (workspaceId: string) => {
   const [failure, setFailure] = useState<ArticleFailure | null>(null);
   const [isPending, startTransition] = useTransition();
 
-  const run = <A, E>(
-    request: () => Promise<Exit.Exit<A, E>>,
+  const run = (
+    request: () => Promise<Exit.Exit<unknown, unknown> | ArticleFailure>,
     done: Done,
-    after?: (value: A) => void
+    after?: () => void
   ) => {
     setFailure(null);
 
     startTransition(async () => {
-      const exit = await request();
+      const ended = await request();
 
-      Option.match(articleFailureOf(exit), {
+      if (!Exit.isExit(ended)) {
+        setFailure(ended);
+
+        return;
+      }
+
+      Option.match(articleFailureOf(ended), {
         onNone: () => {
           toast.success(t(done));
-
-          if (Exit.isSuccess(exit)) {
-            after?.(exit.value);
-          }
+          after?.();
         },
         onSome: setFailure,
       });
@@ -187,10 +194,11 @@ const PealActions = ({
 }) => {
   const t = useTranslations("Articles.editor");
   const schedules = may("post:schedule");
+  const writes = isNew ? may("post:create") : may("post:update");
 
   return (
     <>
-      {standing.editable && may("post:update") ? (
+      {standing.editable && writes ? (
         <Button
           type="button"
           variant="outline"
@@ -205,7 +213,7 @@ const PealActions = ({
           {sendsNow ? t("sendNow") : t("schedule")}
         </Button>
       ) : null}
-      {standing.tag === "scheduled" && schedules ? (
+      {standing.tag === "Scheduled" && schedules ? (
         <Button
           type="button"
           variant="outline"
@@ -224,7 +232,7 @@ const PealActions = ({
           {t("retry")}
         </Button>
       ) : null}
-      {!isNew && standing.tag !== "publishing" && may("post:delete") ? (
+      {!isNew && standing.tag !== "Publishing" && may("post:delete") ? (
         <Button
           type="button"
           variant="ghost"
@@ -238,7 +246,8 @@ const PealActions = ({
   );
 };
 
-// What may be done once the article is on its site.
+// What may be done once the article is on its site, while no change of
+// its post there is under way.
 const SiteActions = ({
   disabled,
   onUnpublish,
@@ -260,25 +269,73 @@ const SiteActions = ({
   );
 };
 
+// Where the article stands, said under the actions.
+const StatusNotes = ({
+  article,
+}: {
+  readonly article: Article | undefined;
+}) => {
+  const t = useTranslations("Articles.editor");
+  const status = article?.status;
+
+  return (
+    <>
+      {status?._tag === "Published" && status.permalink !== null ? (
+        <p className="text-muted-foreground text-sm">
+          {t("permalink")}{" "}
+          <a
+            href={status.permalink}
+            className="underline"
+            target="_blank"
+            rel="noreferrer noopener"
+          >
+            {status.permalink}
+          </a>
+        </p>
+      ) : null}
+      {article?.change === null || article?.change === undefined ? null : (
+        <p className="text-muted-foreground text-sm">
+          {t("changeUnderway", { change: article.change._tag })}
+        </p>
+      )}
+      {status?._tag === "Unconfirmed" ? (
+        <p className="text-sm">
+          {status.reason === "severalOnSite"
+            ? t("toCheckSeveral")
+            : t("toCheckNote")}
+        </p>
+      ) : null}
+      {status?._tag === "Failed" ? (
+        <p className="text-destructive text-sm">
+          {status.code === "sitePlanRequired"
+            ? t("failedPlanRequired")
+            : t("failedNote", { code: status.code ?? status.reason })}
+        </p>
+      ) : null}
+    </>
+  );
+};
+
 interface ArticleEditorProps {
   readonly article?: Article;
   /** The website a new article starts on: the blog it is written from. */
-  readonly channelId: string;
+  readonly site: string;
   readonly permissions: readonly string[];
-  readonly sites: readonly Channel[];
+  readonly sites: readonly Site[];
   readonly workspaceId: string;
 }
 
 /**
  * Writes an article for one of the workspace's websites, then does what
  * follows where it stands: saved and scheduled while it is Peal's, sent
- * again once it failed, updated or moved to the trash on the site once
- * it is there.
+ * again once it failed, updated or taken off its site once it is there.
+ * Every command goes under an id this editor keeps for its retries, so an
+ * answer lost on the way sends nothing twice.
  */
 export const ArticleEditor = ({
   article,
-  channelId,
   permissions,
+  site,
   sites,
   workspaceId,
 }: ArticleEditorProps) => {
@@ -286,19 +343,21 @@ export const ArticleEditor = ({
   const timeZone = browserTimeZone();
 
   const [draft, setDraft] = useState<ArticleDraft>(() =>
-    draftOf(article, channelId, timeZone)
+    draftOf(article, site, timeZone)
   );
 
   const { failure, goTo, isPending, run } = useArticleRequests(workspaceId);
 
-  const keys = articlesKeys(workspaceId);
-  const params = { articleId: article?.id ?? "" };
-  const headers = forWorkspace(workspaceId);
+  // A new article's id, drawn once, so a retry of its creation names it.
+  const drawn = useMemo(() => newArticleId(), []);
+  const articleId = article?.id ?? drawn;
+
   const standing = standingOf(article);
   const may = (permission: string) => permissions.includes(permission);
+  const target = { articleId, workspaceId };
 
   const create = useAtomSet(createArticle, { mode: "promiseExit" });
-  const update = useAtomSet(updateArticle, { mode: "promiseExit" });
+  const edit = useAtomSet(editArticle, { mode: "promiseExit" });
   const remove = useAtomSet(deleteArticle, { mode: "promiseExit" });
   const schedule = useAtomSet(scheduleArticle, { mode: "promiseExit" });
   const unschedule = useAtomSet(unscheduleArticle, { mode: "promiseExit" });
@@ -313,55 +372,55 @@ export const ArticleEditor = ({
     setDraft((current) => ({ ...current, ...change }));
   };
 
+  const bodyRefused: ArticleFailure = {
+    _tag: "violations",
+    violations: ["bodyInvalid"],
+  };
+
   // A new article opens at its own address once made, in its site's blog.
-  const opened = (made: Article) => {
+  const opened = () => {
     if (article === undefined) {
-      goTo(articlePathOf(made));
+      goTo(articlePathOf({ id: articleId, socialAccountId: draft.site }));
     }
   };
 
-  const saved = async () =>
-    article === undefined
-      ? await create({
-          headers: forWorkspace(workspaceId),
-          payload: { ...inputOf(draft), channelId: draft.channelId },
-          reactivityKeys: keys,
-        })
-      : await update({
-          params,
-          headers,
-          payload: inputOf(draft),
-          reactivityKeys: keys,
-        });
+  const saved = async () => {
+    const content = contentOf(draft);
 
-  const handleSave = () => {
-    run(saved, "saved", opened);
+    if (Option.isNone(content)) {
+      return bodyRefused;
+    }
+
+    return article === undefined
+      ? await create({ ...target, content: content.value, site: draft.site })
+      : await edit({ ...target, content: content.value });
+  };
+
+  const updated = async () => {
+    const content = contentOf(draft);
+
+    return Option.isNone(content)
+      ? bodyRefused
+      : await updateOnSite({ ...target, content: content.value });
   };
 
   const handleSend = () => {
     run(
       async () => {
-        if (article === undefined) {
-          return await create({
-            headers: forWorkspace(workspaceId),
-            payload: {
-              ...inputOf(draft),
-              channelId: draft.channelId,
-              schedule: timeInputOf(draft, timeZone),
-            },
-            reactivityKeys: keys,
-          });
+        const when = whenOf(draft, timeZone);
+
+        if (Option.isNone(when)) {
+          return {
+            _tag: "error",
+            key: "InvalidTimeZone",
+          } satisfies ArticleFailure;
         }
 
-        const written = await saved();
+        const written: Exit.Exit<unknown, unknown> | ArticleFailure =
+          await saved();
 
-        return Exit.isSuccess(written)
-          ? await schedule({
-              params,
-              headers,
-              payload: timeInputOf(draft, timeZone),
-              reactivityKeys: keys,
-            })
+        return Exit.isExit(written) && Exit.isSuccess(written)
+          ? await schedule({ ...target, when: when.value })
           : written;
       },
       "scheduled",
@@ -370,8 +429,9 @@ export const ArticleEditor = ({
   };
 
   const readOnly = standing.onSite
-    ? !may("post:publish")
-    : !standing.editable || !may("post:update");
+    ? !may("post:publish") || standing.changing
+    : !standing.editable ||
+      !may(article === undefined ? "post:create" : "post:update");
 
   const sendsNow = draft.time === "" || draft.siteStatus === "future";
 
@@ -388,39 +448,29 @@ export const ArticleEditor = ({
         timeZone={timeZone}
         workspaceId={workspaceId}
       />
+      <p className="text-muted-foreground text-xs">{t("imagesUnavailable")}</p>
       <div className="flex flex-wrap gap-2">
         <PealActions
           disabled={isPending}
           handlers={{
             handleDelete: () => {
               run(
-                async () =>
-                  await remove({
-                    params,
-                    headers,
-                    reactivityKeys: articleListChanged(workspaceId),
-                  }),
+                async () => await remove(target),
                 "deleted",
                 () => {
-                  goTo(blogPathOf(draft.channelId));
+                  goTo(blogPathOf(draft.site));
                 }
               );
             },
             handleRetry: () => {
-              run(
-                async () =>
-                  await retry({ params, headers, reactivityKeys: keys }),
-                "scheduled"
-              );
+              run(async () => await retry(target), "scheduled");
             },
-            handleSave,
+            handleSave: () => {
+              run(saved, "saved", opened);
+            },
             handleSend,
             handleUnschedule: () => {
-              run(
-                async () =>
-                  await unschedule({ params, headers, reactivityKeys: keys }),
-                "unscheduled"
-              );
+              run(async () => await unschedule(target), "unscheduled");
             },
           }}
           isNew={article === undefined}
@@ -428,61 +478,19 @@ export const ArticleEditor = ({
           sendsNow={sendsNow}
           standing={standing}
         />
-        {standing.onSite && may("post:publish") ? (
+        {standing.onSite && !standing.changing && may("post:publish") ? (
           <SiteActions
             disabled={isPending}
             onUnpublish={() => {
-              run(
-                async () =>
-                  await unpublish({ params, headers, reactivityKeys: keys }),
-                "unpublished"
-              );
+              run(async () => await unpublish(target), "unpublishRequested");
             }}
             onUpdate={() => {
-              run(
-                async () =>
-                  await updateOnSite({
-                    params,
-                    headers,
-                    payload: inputOf(draft),
-                    reactivityKeys: keys,
-                  }),
-                "updatedOnSite"
-              );
+              run(updated, "updateRequested");
             }}
           />
         ) : null}
       </div>
-      {article?.state._tag === "published" &&
-      article.state.permalink !== null ? (
-        <p className="text-muted-foreground text-sm">
-          {t("permalink")}{" "}
-          <a
-            href={article.state.permalink}
-            className="underline"
-            target="_blank"
-            rel="noreferrer noopener"
-          >
-            {article.state.permalink}
-          </a>
-        </p>
-      ) : null}
-      {article?.state._tag === "unconfirmed" ? (
-        <p className="text-sm">
-          {article.state.reason === "severalOnSite"
-            ? t("toCheckSeveral")
-            : t("toCheckNote")}
-        </p>
-      ) : null}
-      {article?.state._tag === "failed" ? (
-        <p className="text-destructive text-sm">
-          {article.state.code === "sitePlanRequired"
-            ? t("failedPlanRequired")
-            : t("failedNote", {
-                code: article.state.code ?? article.state.reason,
-              })}
-        </p>
-      ) : null}
+      <StatusNotes article={article} />
     </div>
   );
 };

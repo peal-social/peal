@@ -1,11 +1,13 @@
 "use client";
 
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
-import { Exit, Option } from "effect";
+import { DateTime, Exit, Option } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { useTranslations } from "next-intl";
-import { forWorkspace } from "peal-contract";
-import type { AdAccount, BoostQuoteSchema, NewBoost } from "peal-contract";
+import { calendarDays } from "peal-domain-ads/Boost/Budget";
+import { planOf } from "peal-domain-ads/Boost/Plan";
+import { fullestOf } from "peal-domain-ads/Ceiling/CeilingState";
+import { TimeZone } from "peal-domain-ads/TimeZone";
 import { Button } from "peal-ui/components/button";
 import {
   Dialog,
@@ -19,32 +21,72 @@ import { toast } from "peal-ui/components/toast";
 import { useId, useState, useTransition } from "react";
 import type { ReactNode } from "react";
 
-import {
-  adAccounts,
-  adsChanged,
-  adsStatus,
-  createBoost,
-  quoteBoost,
-} from "#ads/api.ts";
+import { adAccountsAtom, newBoostId, requestBoost } from "#ads/api.ts";
+import type { NewBoost } from "#ads/api.ts";
 import { checkBoost, emptyBoostDraft } from "#ads/boost-draft.ts";
 import type { BoostDraft, BoostProblem } from "#ads/boost-draft.ts";
 import { adsErrorOf } from "#ads/errors.ts";
 import type { AdsError } from "#ads/errors.ts";
+import type { AdAccount } from "#ads/shapes.ts";
 import { todayIn } from "#analytics/report.ts";
+import { useHydrated } from "#components/media/use-hydrated.ts";
 
 import { BoostFormView, BoostSummaryView } from "./boost-views.tsx";
+import type { BoostQuote } from "./boost-views.tsx";
 
-/** A boost checked by the server, ready for the last button. */
+/** A boost checked against Peal's rules, ready for the last button. */
 interface Review {
   readonly account: AdAccount;
+  /** Its id is made once, when the review opens: every press sends it. */
   readonly boost: NewBoost;
-  /**
-   * Made once, when the review opens: every press of the last button sends
-   * it, so a double click or a retry never makes a second boost.
-   */
-  readonly idempotencyKey: string;
-  readonly quote: typeof BoostQuoteSchema.Type;
+  readonly quote: BoostQuote;
 }
+
+/**
+ * What a boost would commit and the room it has, from the model's own
+ * rules (`planOf`) and the account's ceiling: the server decides again,
+ * at once, with the same rules. A boost that breaks one is the refusal
+ * the server would give.
+ */
+export const quoteOf = (
+  account: AdAccount,
+  boost: NewBoost,
+  now: DateTime.Utc
+):
+  | { readonly _tag: "Quote"; readonly quote: BoostQuote }
+  | { readonly _tag: "Refused"; readonly error: AdsError } => {
+  const timeZone = TimeZone.make(account.timeZone);
+  const planned = planOf(boost, timeZone, now);
+
+  if (planned._tag === "Invalid") {
+    return {
+      _tag: "Refused",
+      error: { key: "boostInvalid", violations: planned.violations },
+    };
+  }
+
+  const { plan } = planned;
+  const ceiling = account.monthlyCeiling;
+
+  if (ceiling === null || account.ceiling === null) {
+    return { _tag: "Refused", error: { key: "spendingNotEnabled" } };
+  }
+
+  return {
+    _tag: "Quote",
+    quote: {
+      capRoom: null,
+      ceiling,
+      commitment: plan.committed,
+      committed: fullestOf(account.ceiling, plan.months, null),
+      currency: account.currency,
+      days: calendarDays(plan.startsAt, plan.endsAt, timeZone),
+      endsAt: plan.endsAt,
+      minorUnitDigits: account.minorUnitDigits,
+      startsAt: plan.startsAt,
+    },
+  };
+};
 
 const unknown = (): AdsError => ({ key: "unknown" });
 
@@ -55,28 +97,28 @@ interface BoostDialogProps {
   readonly adsLink: ReactNode;
   /** The channel the post is boosted on, by name. */
   readonly channel: string;
-  readonly channelId: string;
   readonly postId: string;
   readonly postText: string;
+  /** The post's target on that channel. */
+  readonly targetId: string;
   readonly workspaceId: string;
 }
 
-// The form, then the review of what the server says the boost would cost,
-// then the one request that spends.
+// The form, then the review of what the boost would cost, then the one
+// command that spends.
 const BoostSteps = ({
   accounts,
   adsLink,
   channel,
-  channelId,
   onDone,
   postId,
   postText,
+  targetId,
   workspaceId,
 }: BoostDialogProps & { readonly onDone: () => void }) => {
   const t = useTranslations("Ads.boost");
   const idPrefix = useId();
-  const quote = useAtomSet(quoteBoost, { mode: "promiseExit" });
-  const create = useAtomSet(createBoost, { mode: "promiseExit" });
+  const request = useAtomSet(requestBoost, { mode: "promiseExit" });
 
   const [draft, setDraft] = useState<BoostDraft>(() => ({
     ...emptyBoostDraft,
@@ -93,8 +135,9 @@ const BoostSteps = ({
   const check = () =>
     checkBoost(draft, {
       account,
-      channelId,
+      boostId: newBoostId(),
       postId,
+      targetId,
       today: todayIn(account?.timeZone ?? "UTC"),
     });
 
@@ -109,38 +152,21 @@ const BoostSteps = ({
       return;
     }
 
-    startTransition(async () => {
-      const exit = await quote({
-        headers: forWorkspace(workspaceId),
-        payload: boost.value,
-      });
+    const quoted = quoteOf(account, boost.value, DateTime.nowUnsafe());
 
-      if (Exit.isSuccess(exit)) {
-        setError(null);
-        setReview({
-          account,
-          boost: boost.value,
-          idempotencyKey: crypto.randomUUID(),
-          quote: exit.value,
-        });
+    if (quoted._tag === "Refused") {
+      setError(quoted.error);
 
-        return;
-      }
+      return;
+    }
 
-      setError(Option.getOrElse(adsErrorOf(exit), unknown));
-    });
+    setError(null);
+    setReview({ account, boost: boost.value, quote: quoted.quote });
   };
 
   const handleConfirm = (checked: Review) => () => {
     startTransition(async () => {
-      const exit = await create({
-        headers: {
-          ...forWorkspace(workspaceId),
-          "idempotency-key": checked.idempotencyKey,
-        },
-        payload: checked.boost,
-        reactivityKeys: adsChanged(workspaceId),
-      });
+      const exit = await request({ boost: checked.boost, workspaceId });
 
       if (Exit.isSuccess(exit)) {
         toast.success(t("summary.accepted"));
@@ -183,28 +209,17 @@ const BoostSteps = ({
   );
 };
 
-/**
- * Boosts a published post on one of its channels: a button that opens the
- * form, then the review, in a dialog. Shown only on a server that offers
- * spending; the form says so when no ad account may spend yet.
- */
-export const BoostDialog = ({
-  adsLink,
-  channel,
-  channelId,
-  postId,
-  postText,
-  workspaceId,
-}: Omit<BoostDialogProps, "accounts">) => {
+// The button and its dialog, once the workspace's ad accounts are read.
+const LoadedBoostDialog = (props: Omit<BoostDialogProps, "accounts">) => {
   const t = useTranslations("Ads.boost");
-  const status = useAtomValue(adsStatus(workspaceId));
-  const accounts = useAtomValue(adAccounts(workspaceId));
+  const accounts = useAtomValue(adAccountsAtom(props.workspaceId));
   const [open, setOpen] = useState(false);
 
+  // Offered only where the workspace has an ad account on a network that
+  // takes boosts: the model refuses a boost anywhere else.
   if (
-    !AsyncResult.isSuccess(status) ||
-    status.value.mode !== "spend" ||
-    !AsyncResult.isSuccess(accounts)
+    !AsyncResult.isSuccess(accounts) ||
+    !accounts.value.some(({ boosts }) => boosts)
   ) {
     return null;
   }
@@ -219,20 +234,15 @@ export const BoostDialog = ({
         className="max-h-[90vh] overflow-y-auto sm:max-w-xl"
       >
         <DialogHeader>
-          <DialogTitle>{t("title", { channel })}</DialogTitle>
+          <DialogTitle>{t("title", { channel: props.channel })}</DialogTitle>
           <DialogDescription>{t("description")}</DialogDescription>
         </DialogHeader>
         {open ? (
           <BoostSteps
+            {...props}
             accounts={accounts.value.filter(
-              ({ spendingEnabled }) => spendingEnabled
+              ({ boosts, spendingEnabled }) => boosts && spendingEnabled
             )}
-            adsLink={adsLink}
-            channel={channel}
-            channelId={channelId}
-            postId={postId}
-            postText={postText}
-            workspaceId={workspaceId}
             onDone={() => {
               setOpen(false);
             }}
@@ -242,3 +252,13 @@ export const BoostDialog = ({
     </Dialog>
   );
 };
+
+/**
+ * Boosts a published post on one of its channels: a button that opens the
+ * form, then the review, in a dialog. The post's page offers it on a
+ * published Facebook or Instagram channel to members with ads:spend; it
+ * shows only once the browser has read an ad account that takes boosts,
+ * and the form says so when no ad account may spend yet.
+ */
+export const BoostDialog = (props: Omit<BoostDialogProps, "accounts">) =>
+  useHydrated() ? <LoadedBoostDialog {...props} /> : null;

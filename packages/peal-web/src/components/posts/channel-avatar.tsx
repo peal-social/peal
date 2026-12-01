@@ -1,4 +1,3 @@
-import type { SocialChannel } from "peal-contract";
 import {
   Avatar,
   AvatarFallback,
@@ -8,6 +7,7 @@ import {
 
 import { channelInitial } from "#channels/channel-name.ts";
 import { PlatformMark } from "#components/channels/platform-mark.tsx";
+import type { SocialChannel } from "#posts/shapes.ts";
 
 type Pictured = Pick<
   SocialChannel,

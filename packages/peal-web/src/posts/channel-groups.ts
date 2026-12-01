@@ -1,4 +1,4 @@
-import type { Platform, SocialChannel } from "peal-contract";
+import type { Platform, SocialChannel } from "#posts/shapes.ts";
 
 /** The workspace's channels on one platform, in the list's order. */
 export interface PlatformGroup<C extends Pick<SocialChannel, "platform">> {
@@ -47,7 +47,7 @@ export const groupChoiceOf = (
   const chosen = group.filter(({ id }) => selected.includes(id)).length;
 
   const offered = group.filter(
-    ({ id, status }) => status._tag === "active" || selected.includes(id)
+    ({ id, status }) => status === "active" || selected.includes(id)
   ).length;
 
   if (chosen === 0) {
@@ -79,7 +79,7 @@ export const withGroup = (
       return [];
     }
 
-    return status._tag === "active" || selected.includes(id) ? [id] : [];
+    return status === "active" || selected.includes(id) ? [id] : [];
   });
 
 /** A search's words, lower case, without spaces around them. */

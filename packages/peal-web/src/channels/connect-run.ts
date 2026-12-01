@@ -1,12 +1,10 @@
 import { Option, Schema } from "effect";
-import {
-  ChannelConnectionSchema,
-  ConnectFailureReasonSchema,
-  PlatformSchema,
-} from "peal-contract";
-import type { ChannelConnection, Platform } from "peal-contract";
+import { Login, SocialPlatform } from "peal-domain-social-accounts/Platform";
+import type { Login as LoginType } from "peal-domain-social-accounts/Platform";
 
-import type { ChannelErrorKey } from "#channels/channels-api.ts";
+import type { ChannelErrorKey } from "#channels/channel-refusal.ts";
+
+type Platform = SocialPlatform;
 
 // A run of a new workspace's setup step: the platforms the member ticked,
 // signed in to one after the other, a tab of its own going from each
@@ -22,27 +20,33 @@ const changedEvent = "peal:connect-run";
 
 /** One platform's sign-in, with what it starts from. */
 const StepSchema = Schema.Struct({
-  connection: Schema.optionalKey(ChannelConnectionSchema),
-  handle: Schema.optionalKey(Schema.String),
+  /** The way in, where the platform has several (LinkedIn's profile or pages, Instagram's). */
+  login: Schema.optionalKey(Login),
+  /** The server the member named first (a Mastodon instance). */
   instance: Schema.optionalKey(Schema.String),
-  platform: PlatformSchema,
+  platform: SocialPlatform,
 });
 
 export type RunStep = typeof StepSchema.Type;
 
 /** The refusals a sign-in of the run can meet, kept to be shown on the setup step. */
-const RunErrorSchema = Schema.Union([
-  ConnectFailureReasonSchema,
-  Schema.Literals([
-    "forbidden",
-    "planLimit",
-    "tooManyTries",
-    "unknown",
-    "unreachable",
-    "xPaymentFailed",
-    "xPaymentMethod",
-    "xPerAccountPricing",
-  ]),
+const RunErrorSchema = Schema.Literals([
+  "accountMismatch",
+  "appPasswordRefused",
+  "authorizationFailed",
+  "denied",
+  "forbidden",
+  "instanceNotAllowed",
+  "invalidInstance",
+  "invalidState",
+  "noAccounts",
+  "notConfigured",
+  "notFound",
+  "planLimit",
+  "platformNotSupported",
+  "unknown",
+  "unreachable",
+  "xPaymentMethod",
 ]);
 
 export type RunError = typeof RunErrorSchema.Type;
@@ -151,18 +155,17 @@ export const connectedCount = (run: ConnectRun): number =>
 export const failedCount = (run: ConnectRun): number =>
   run.outcomes.filter(({ _tag }) => _tag === "failed").length;
 
-/** What starting a step's sign-in sends. */
-export const startOf = (
-  step: RunStep
-): {
-  readonly connection?: ChannelConnection;
-  readonly handle?: string;
-  readonly instance?: string;
-} => {
-  const { platform: _platform, ...payload } = step;
+/** What a step's sign-in starts from, as the connect route takes it: a server, a way in; left out where it has none. */
+export interface StepStart {
+  readonly server: string | undefined;
+  readonly login: LoginType | undefined;
+}
 
-  return payload;
-};
+/** What starting a step's sign-in sends to the connect route. */
+export const startOf = (step: RunStep): StepStart => ({
+  login: step.login,
+  server: step.instance,
+});
 
 /** The run this browser keeps, or none. */
 export const currentRun = (): ConnectRun | null =>

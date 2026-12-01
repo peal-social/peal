@@ -1,13 +1,10 @@
 import { assert, describe, it } from "@effect/vitest";
 import { DateTime, Effect, Fiber, Latch, Ref } from "effect";
 import { TestClock } from "effect/testing";
-import type {
-  Media,
-  NewUpload,
-  SignedRequest,
-  UploadTarget,
-} from "peal-contract";
+import type { UploadTarget } from "peal-domain-media/Asset/Target.query";
+import type { SignedRequest } from "peal-domain-media/Systems/Signer";
 
+import type { Media } from "#media/media.ts";
 import { TransferFailed } from "#media/transfer-failed.ts";
 import { Transfer } from "#media/transfer.ts";
 import { UploadFailed } from "#media/upload-failed.ts";
@@ -19,11 +16,12 @@ const createdAt = DateTime.makeUnsafe("2026-06-15T07:00:00Z");
 
 const mediaId = "00000000-0000-7000-8000-000000000001";
 
+type NewUpload = Parameters<UploadApi["create"]>[0];
+
 const pending: Media = {
   aiGenerated: false,
   altText: null,
   byteSize: 0,
-  codec: null,
   contentType: "video/mp4",
   createdAt,
   dimensions: null,
@@ -32,14 +30,14 @@ const pending: Media = {
   id: mediaId,
   kind: "video",
   pageCount: null,
-  status: { _tag: "pending" },
-  updatedAt: createdAt,
+  status: "pending",
   url: null,
 };
 
-const ready: Media = { ...pending, status: { _tag: "ready" } };
+const ready: Media = { ...pending, status: "ready" };
 
 const request = (name: string): SignedRequest => ({
+  expiresAt: createdAt,
   headers: { "content-type": "video/mp4" },
   method: "PUT",
   url: `https://store.example.test/${name}`,
@@ -52,16 +50,14 @@ const fileOf = (size: number) =>
   });
 
 const single: UploadTarget = {
-  _tag: "single",
-  expiresAt: createdAt,
+  _tag: "Single",
   request: request("file"),
 };
 
 // Parts of 5 bytes: the store's minimum is larger, but the client only
 // follows the plan.
 const inParts = (size: number): UploadTarget => ({
-  _tag: "multipart",
-  expiresAt: createdAt,
+  _tag: "Multipart",
   partSize: 5,
   parts: Array.from({ length: Math.ceil(size / 5) }, (_, index) => ({
     byteSize: Math.min(5, size - index * 5),

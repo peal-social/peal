@@ -1,22 +1,30 @@
 import type { JSONContent } from "@tiptap/core";
-import { Exit, Option, Schema } from "effect";
+import { Cause, Exit, Option, Schema } from "effect";
 import type { DateTime } from "effect";
-import { ArticleViolationSchema } from "peal-contract";
-import type { Article, ArticleInput, ArticleSiteStatus } from "peal-contract";
+import { Body } from "peal-domain-blogs/Article/Body";
+import type { Content, SiteStatus } from "peal-domain-blogs/Article/Content";
+import { Violation } from "peal-domain-blogs/Article/SiteRules";
+import type { When } from "peal-domain-blogs/Schedule/Schedule";
+import { TimeZone } from "peal-domain-blogs/Schedule/TimeZone";
+import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
 
+import type { Article } from "#articles/api.ts";
 import { instantOf, wallClockOf } from "#posts/zoned-time.ts";
 
-// What the article's editor holds, and how it becomes a request.
+// What the article's editor holds, and how it becomes what the blogs
+// model takes.
 
 /** The editor's fields, as the member fills them. */
 export interface ArticleDraft {
   readonly body: JSONContent;
   /** Names separated by commas. */
   readonly categories: string;
-  readonly channelId: string;
+  /** The website it is written for. */
+  readonly site: string;
+  /** A file of the library, the site's featured image. */
   readonly cover: string | null;
   readonly excerpt: string;
-  readonly siteStatus: ArticleSiteStatus;
+  readonly siteStatus: SiteStatus;
   /** Names separated by commas. */
   readonly tags: string;
   /** The wall-clock time, as a `datetime-local` input holds it, or "". */
@@ -24,14 +32,19 @@ export interface ArticleDraft {
   readonly title: string;
 }
 
+const encodeBody = Schema.encodeSync(Body);
+
 const decodeBlocks = Schema.decodeUnknownOption(
   Schema.Array(Schema.Record(Schema.String, Schema.Json))
 );
 
-// The body the server answered, as the editor's document.
+// The body the model holds, as the editor's document: the model keeps the
+// editor's own JSON, to its allow-list.
 const documentOf = (article: Article | undefined): JSONContent => ({
   content: Option.getOrElse(
-    decodeBlocks(article?.body.content ?? []),
+    decodeBlocks(
+      article === undefined ? [] : encodeBody(article.content.body).content
+    ),
     () => []
   ).map((block) => ({ ...block })),
   type: "doc",
@@ -40,15 +53,15 @@ const documentOf = (article: Article | undefined): JSONContent => ({
 const padded = (value: number, length = 2) =>
   String(value).padStart(length, "0");
 
-// The wall-clock time an article is scheduled at, as the input holds it.
+// The wall-clock time an article goes out at, as the input holds it.
 const timeOf = (article: Article | undefined, timeZone: string): string => {
-  const state = article?.state;
+  const status = article?.status;
 
-  if (state === undefined || state._tag === "draft") {
+  if (status === undefined || status._tag === "Draft") {
     return "";
   }
 
-  return wallClockOf(state.scheduledAt, timeZone).pipe(
+  return wallClockOf(status.schedule.at, timeZone).pipe(
     Option.map(
       ({ date, time }) =>
         `${padded(date.year, 4)}-${padded(date.month)}-${padded(date.day)}T${padded(time.hour)}:${padded(time.minute)}`
@@ -64,14 +77,14 @@ export const draftOf = (
   timeZone: string
 ): ArticleDraft => ({
   body: documentOf(article),
-  categories: article?.categories.join(", ") ?? "",
-  channelId: article?.channelId ?? site,
-  cover: article?.coverMediaId ?? null,
-  excerpt: article?.excerpt ?? "",
-  siteStatus: article?.siteStatus ?? "publish",
-  tags: article?.tags.join(", ") ?? "",
+  categories: article?.content.categories.join(", ") ?? "",
+  cover: article?.content.coverId ?? null,
+  excerpt: article?.content.excerpt ?? "",
+  site: article?.socialAccountId ?? site,
+  siteStatus: article?.content.siteStatus ?? "publish",
+  tags: article?.content.tags.join(", ") ?? "",
   time: timeOf(article, timeZone),
-  title: article?.title ?? "",
+  title: article?.content.title ?? "",
 });
 
 const namesOf = (written: string): string[] =>
@@ -80,16 +93,24 @@ const namesOf = (written: string): string[] =>
     .map((name) => name.trim())
     .filter((name) => name !== "");
 
-/** What the article says, as the API takes it. */
-export const inputOf = (draft: ArticleDraft): ArticleInput => ({
-  body: { content: draft.body.content ?? [], type: "doc" },
-  categories: namesOf(draft.categories),
-  coverMediaId: draft.cover,
-  excerpt: draft.excerpt.trim() === "" ? null : draft.excerpt,
-  siteStatus: draft.siteStatus,
-  tags: namesOf(draft.tags),
-  title: draft.title,
-});
+const decodeBody = Schema.decodeUnknownOption(Body);
+
+/**
+ * What the article says, as the model takes it; none when the body holds
+ * something the model's allow-list refuses.
+ */
+export const contentOf = (draft: ArticleDraft): Option.Option<Content> =>
+  decodeBody({ content: draft.body.content ?? [], type: "doc" }).pipe(
+    Option.map((body) => ({
+      body,
+      categories: namesOf(draft.categories),
+      coverId: draft.cover === null ? null : MediaAssetId.make(draft.cover),
+      excerpt: draft.excerpt.trim() === "" ? null : draft.excerpt,
+      siteStatus: draft.siteStatus,
+      tags: namesOf(draft.tags),
+      title: draft.title,
+    }))
+  );
 
 const localPattern =
   /^(?<year>\d{4})-(?<month>\d{2})-(?<day>\d{2})T(?<hour>\d{2}):(?<minute>\d{2})$/u;
@@ -118,48 +139,74 @@ const instantFrom = (
   );
 };
 
-/** When the article goes out, as the API takes it: at the time, or now. */
-export const timeInputOf = (draft: ArticleDraft, timeZone: string) =>
-  Option.match(instantFrom(draft.time, timeZone), {
-    onNone: () => ({ timeZone }),
-    onSome: (at) => ({ at, timeZone }),
-  });
+const decodeZone = Schema.decodeUnknownOption(TimeZone);
+
+/**
+ * When the article goes out, as the model takes it: at the time, or now,
+ * in the reader's zone; none for a zone the model does not know.
+ */
+export const whenOf = (
+  draft: ArticleDraft,
+  timeZone: string
+): Option.Option<When> =>
+  decodeZone(timeZone).pipe(
+    Option.map((zone): When =>
+      Option.match(instantFrom(draft.time, timeZone), {
+        onNone: (): When => ({ _tag: "Now", timeZone: zone }),
+        onSome: (at): When => ({ _tag: "Instant", at, timeZone: zone }),
+      })
+    )
+  );
 
 /** The errors the editor words, by tag; any other is unknown. */
 export const ArticleErrorTagSchema = Schema.Literals([
-  "ArticleChangeRefused",
+  "ArticleExists",
   "ArticleNotFound",
-  "ArticleStateConflict",
-  "ChannelNotFound",
+  "CallInFlight",
   "Forbidden",
   "InvalidTimeZone",
+  "InvalidTransition",
   "PlanLimitReached",
-  "PlatformUnreachable",
+  "SiteNotFound",
   "UnknownMedia",
+  "UnknownOutcome",
 ]);
 
 export type ArticleErrorTag = typeof ArticleErrorTagSchema.Type;
 
-const FailureSchema = Schema.Struct({
-  _tag: Schema.String,
-  code: Schema.optionalKey(Schema.String),
-  violations: Schema.optionalKey(Schema.Array(ArticleViolationSchema)),
-});
+/**
+ * What keeps an article from going out, by the words the editor gives
+ * it: the site's rules, and a body the model's allow-list refuses.
+ */
+export type ViolationKey = Violation["_tag"] | "bodyInvalid";
 
 /** How a request about an article failed, as the editor tells it. */
-export type ArticleFailure = typeof FailureSchema.Type;
+export type ArticleFailure =
+  | { readonly _tag: "error"; readonly key: ArticleErrorTag | "unknown" }
+  | {
+      readonly _tag: "violations";
+      readonly violations: readonly ViolationKey[];
+    };
 
-const isFailure = Schema.is(FailureSchema);
+const decodeRejected = Schema.decodeUnknownOption(
+  Schema.Struct({
+    _tag: Schema.Literal("ArticleRejected"),
+    violations: Schema.Array(Violation),
+  })
+);
+
+const decodeTag = Schema.decodeUnknownOption(
+  Schema.Struct({ _tag: Schema.String })
+);
 
 const isErrorTag = Schema.is(ArticleErrorTagSchema);
 
-/** The words the editor gives a failure: its tag's, or the unknown one. */
-export const errorTagOf = (
-  failure: ArticleFailure
-): ArticleErrorTag | "unknown" =>
-  isErrorTag(failure._tag) ? failure._tag : "unknown";
+// The model's refusals, by the words the editor gives them.
+const aliases = new Map<string, ArticleErrorTag>([
+  ["MissingPermission", "Forbidden"],
+]);
 
-/** What the request ended with: none when it worked. */
+/** What the request ended with, for the editor to word: none when it worked. */
 export const articleFailureOf = <A, E>(
   exit: Exit.Exit<A, E>
 ): Option.Option<ArticleFailure> => {
@@ -167,8 +214,22 @@ export const articleFailureOf = <A, E>(
     return Option.none();
   }
 
-  return Exit.findErrorOption(exit).pipe(
-    Option.filter(isFailure),
-    Option.orElse(() => Option.some<ArticleFailure>({ _tag: "unknown" }))
+  const failure = Option.getOrUndefined(Cause.findErrorOption(exit.cause));
+
+  return Option.some(
+    Option.match(decodeRejected(failure), {
+      onNone: (): ArticleFailure => {
+        const tag = Option.match(decodeTag(failure), {
+          onNone: () => "unknown",
+          onSome: ({ _tag }) => aliases.get(_tag) ?? _tag,
+        });
+
+        return { _tag: "error", key: isErrorTag(tag) ? tag : "unknown" };
+      },
+      onSome: ({ violations }) => ({
+        _tag: "violations",
+        violations: violations.map(({ _tag }) => _tag),
+      }),
+    })
   );
 };

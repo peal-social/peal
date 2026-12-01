@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { exportUrl } from "#analytics/api.ts";
+import { exportUrl } from "#analytics/atoms.ts";
 import { fileNameOf } from "#analytics/export-download.ts";
 
 describe(exportUrl, () => {
@@ -8,7 +8,6 @@ describe(exportUrl, () => {
     const url = new URL(
       exportUrl("posts", {
         from: "2026-11-01",
-        timeZone: "Europe/Paris",
         to: "2026-11-07",
       }),
       "https://app.peal.example"
@@ -19,7 +18,6 @@ describe(exportUrl, () => {
       format: "csv",
       from: "2026-11-01",
       kind: "posts",
-      timeZone: "Europe/Paris",
       to: "2026-11-07",
     });
   });

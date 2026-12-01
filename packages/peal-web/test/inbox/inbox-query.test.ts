@@ -1,11 +1,14 @@
 import { describe, expect, it } from "@effect/vitest";
 
 import {
+  conversationIdOf,
+  conversationSegmentOf,
   defaultInbox,
   inboxQueryOf,
   inboxStateOf,
   inboxStateOfParams,
   knownThreadFilter,
+  threadsInput,
   withInboxQuery,
 } from "#inbox/inbox-query.ts";
 import type { PageQuery } from "#inbox/inbox-query.ts";
@@ -96,5 +99,34 @@ describe(knownThreadFilter, () => {
       { channelId: null, unanswered: true },
       { channelId: "c1", unanswered: false },
     ]);
+  });
+});
+
+describe(threadsInput, () => {
+  it("asks the model for the account chosen, and those waiting when asked", () => {
+    expect([
+      threadsInput({ channelId: null, unanswered: false }),
+      threadsInput({ channelId: "c1", unanswered: false }),
+      threadsInput({ channelId: null, unanswered: true }),
+      threadsInput({ channelId: "c1", unanswered: true }),
+    ]).toStrictEqual([
+      {},
+      { socialAccountId: "c1" },
+      { waiting: true },
+      { socialAccountId: "c1", waiting: true },
+    ]);
+  });
+});
+
+describe(conversationSegmentOf, () => {
+  it("carries a conversation's id, slash included, in one path segment and back", () => {
+    const id = "00000000-0000-7000-8000-0000000000c1/conversation 1";
+    const segment = conversationSegmentOf(id);
+
+    expect([
+      /^[\w-]+$/u.test(segment),
+      conversationIdOf(segment),
+      conversationIdOf("not base64url!"),
+    ]).toStrictEqual([true, id, "not base64url!"]);
   });
 });

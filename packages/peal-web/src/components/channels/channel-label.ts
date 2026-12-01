@@ -1,6 +1,6 @@
 import { useTranslations } from "next-intl";
-import type { Channel } from "peal-contract";
 
+import type { Channel } from "#channels/accounts.ts";
 import { channelName } from "#channels/channel-name.ts";
 
 /** What a picker reads of a channel to name it. */

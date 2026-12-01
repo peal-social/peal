@@ -1,7 +1,7 @@
 "use client";
 
 import { useFormatter, useTranslations } from "next-intl";
-import type { HostedLink, Platform } from "peal-contract";
+import type { SocialPlatform as Platform } from "peal-domain-social-accounts/Platform";
 import { Alert, AlertDescription, AlertTitle } from "peal-ui/components/alert";
 import { Avatar, AvatarFallback, AvatarImage } from "peal-ui/components/avatar";
 import { Button, buttonVariants } from "peal-ui/components/button";
@@ -10,7 +10,7 @@ import { Label } from "peal-ui/components/label";
 import { useId } from "react";
 import type { ComponentProps, ReactNode, SubmitEvent } from "react";
 
-import type { HostedErrorKey } from "#connect-link/hosted-api.ts";
+import type { HostedErrorKey, HostedLink } from "#connect-link/hosted-api.ts";
 
 // The hosted pages' views, apart from their state, so tests render each
 // one. Everything a visitor reads here comes from the catalogues, but the
@@ -106,6 +106,9 @@ interface WelcomeProps {
   readonly onInput: (value: string) => void;
   readonly onStart: () => void;
   readonly value: string;
+  /** What a secret sign-in takes beside the handle (an app password), typed unseen. */
+  readonly secret?: string;
+  readonly onSecret?: (value: string) => void;
 }
 
 // A link for several platforms: each, connected or to connect, in one
@@ -152,6 +155,46 @@ const PlatformList = ({
   );
 };
 
+/** Whether the sign-in still waits for what it needs typed. */
+const waitsForInput = (
+  input: HostedLink["input"],
+  value: string,
+  secret: string
+): boolean =>
+  (input !== "none" && value.trim() === "") ||
+  (input === "secret" && secret === "");
+
+// The app password a secret sign-in takes beside the handle, typed unseen.
+const SecretInput = ({
+  onSecret,
+  secret,
+}: {
+  readonly onSecret: ((value: string) => void) | undefined;
+  readonly secret: string;
+}) => {
+  const t = useTranslations("ConnectLink");
+  const secretId = useId();
+
+  return (
+    <div className="flex flex-col gap-2">
+      <Label htmlFor={secretId}>{t("input.secret.label")}</Label>
+      <Input
+        id={secretId}
+        type="password"
+        autoComplete="off"
+        aria-describedby={`${secretId}-hint`}
+        value={secret}
+        onChange={(event) => {
+          onSecret?.(event.target.value);
+        }}
+      />
+      <p id={`${secretId}-hint`} className="text-muted-foreground text-sm">
+        {t("input.secret.hint")}
+      </p>
+    </div>
+  );
+};
+
 /**
  * What a link that waits shows: who asks, for which platform, what the
  * visitor is about to do, the server or handle the sign-in needs first,
@@ -164,7 +207,9 @@ export const HostedWelcome = ({
   link,
   onChoose,
   onInput,
+  onSecret,
   onStart,
+  secret = "",
   value,
 }: WelcomeProps) => {
   const t = useTranslations("ConnectLink");
@@ -207,7 +252,9 @@ export const HostedWelcome = ({
       {error === null ? null : <HostedError error={error} />}
       {input === "none" ? null : (
         <div className="flex flex-col gap-2">
-          <Label htmlFor={inputId}>{t(`input.${input}.label`)}</Label>
+          <Label htmlFor={inputId}>
+            {t(`input.${input === "secret" ? "handle" : input}.label`)}
+          </Label>
           <Input
             id={inputId}
             type="text"
@@ -221,14 +268,17 @@ export const HostedWelcome = ({
             }}
           />
           <p id={`${inputId}-hint`} className="text-muted-foreground text-sm">
-            {t(`input.${input}.hint`)}
+            {t(`input.${input === "secret" ? "handle" : input}.hint`)}
           </p>
         </div>
       )}
+      {input === "secret" ? (
+        <SecretInput onSecret={onSecret} secret={secret} />
+      ) : null}
       <div className="flex flex-wrap gap-2">
         <Button
           type="submit"
-          disabled={isPending || (input !== "none" && value.trim() === "")}
+          disabled={isPending || waitsForInput(input, value, secret)}
           focusableWhenDisabled
         >
           {isPending ? t("opening") : t("continue", { platform })}

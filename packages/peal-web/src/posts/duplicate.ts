@@ -1,4 +1,4 @@
-import type { Permission } from "peal-contract";
+import type { Permission } from "#posts/shapes.ts";
 
 /** Whether a member may copy a post into a new draft, as the API asks. */
 export const mayDuplicate = (permissions: readonly Permission[]): boolean =>
@@ -11,7 +11,7 @@ export type DuplicateFailure = "forbidden" | "notFound" | "other";
 export const duplicateFailureOf = (
   tag: string | undefined
 ): DuplicateFailure => {
-  if (tag === "Forbidden") {
+  if (tag === "MissingPermission") {
     return "forbidden";
   }
 

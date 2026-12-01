@@ -1,22 +1,16 @@
 "use client";
 
 import { useAtomRefresh, useAtomSet, useAtomValue } from "@effect/atom-react";
-import { Exit, Option } from "effect";
+import { Duration, Exit, Option } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { useTranslations } from "next-intl";
+import type { SubscribableType } from "peal-domain-webhooks/Event/Catalogue";
 import {
-  maxWebhookBulkRedelivery,
-  webhookBulkRedeliveriesPerHour,
-  webhookDeliveryRetentionDays,
-  webhookSecretOverlapHours,
-  forWorkspace,
-} from "peal-contract";
-import type {
-  SocialChannel,
-  SubscribableWebhookEventType,
-  WebhookDelivery,
-  WebhookEndpoint,
-} from "peal-contract";
+  bulkResendsPerHour,
+  maxResend,
+  retention,
+  secretOverlap,
+} from "peal-domain-webhooks/Limits";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -39,31 +33,27 @@ import { toast } from "peal-ui/components/toast";
 import { useId, useState, useTransition } from "react";
 import type { SubmitEvent } from "react";
 
-import { useChannelLabel } from "#components/channels/channel-label.ts";
+import { accountName, rosterAtom } from "#articles/sites.ts";
 import { useHydrated } from "#components/media/use-hydrated.ts";
-import { InTimeZone } from "#components/notices/in-time-zone.tsx";
 import {
   SettingsLoadFailed,
   SettingsLoading,
 } from "#components/settings/settings-status.tsx";
-import { workspaceChannels } from "#posts/api.ts";
-import { browserTimeZone } from "#posts/zoned-time.ts";
 import {
   anyDelivery,
-  createWebhook,
-  deleteWebhook,
-  deliveriesChanged,
-  deliveryPage,
-  endpointsChanged,
-  redeliverWebhook,
-  redeliverWebhooks,
-  rotateWebhookSecret,
-  searchPage,
-  sendWebhookTest,
-  updateWebhook,
-  workspaceWebhooks,
+  deleteEndpoint,
+  deliveryPageAtom,
+  endpointsAtom,
+  pageKeyOf,
+  resendDeliveries,
+  resendDelivery,
+  sendTest,
+  standingAtom,
+  standingKeyOf,
+  updateEndpoint,
 } from "#webhooks/atoms.ts";
-import type { LogFilter } from "#webhooks/atoms.ts";
+import type { Endpoint, LogFilter } from "#webhooks/atoms.ts";
+import type { Delivery } from "#webhooks/deliveries.ts";
 import {
   changeOf,
   draftOf,
@@ -71,32 +61,37 @@ import {
   newEndpointOf,
 } from "#webhooks/endpoint-draft.ts";
 import type { EndpointDraft } from "#webhooks/endpoint-draft.ts";
-import { webhookErrorOf } from "#webhooks/errors.ts";
+import { webhookErrorOf, webhookErrorOfRefusal } from "#webhooks/errors.ts";
 import type { WebhookError } from "#webhooks/errors.ts";
 import { failedToSendAgain } from "#webhooks/failed-again.ts";
 import { hostOf } from "#webhooks/host.ts";
+import {
+  changeWithHeaders,
+  createEndpoint,
+  rotateSecret,
+} from "#webhooks/issue.ts";
 
 import {
   DeliveryFilterView,
   DeliveryLogView,
   EndpointFieldsView,
   EndpointItemView,
+  isEnabled,
   TestEventPicker,
   useWebhookErrorText,
   WebhookSecretView,
 } from "./webhook-views.tsx";
 import type { ChannelChoice } from "./webhook-views.tsx";
 
-// The workspace's channels, as the endpoint form offers them; none while
-// they load, or for a member who may not read them.
-const useChannelChoices = (workspaceId: string): readonly ChannelChoice[] => {
-  const channelLabel = useChannelLabel();
+const retentionDays = Duration.toDays(retention);
 
-  return Option.getOrElse(
-    AsyncResult.value(useAtomValue(workspaceChannels(workspaceId))),
-    (): readonly SocialChannel[] => []
-  ).map((channel) => ({ id: channel.id, label: channelLabel(channel) }));
-};
+// The workspace's social accounts, as the endpoint form offers them; none
+// while they load, or for a member who may not read them.
+const useChannelChoices = (workspaceId: string): readonly ChannelChoice[] =>
+  Option.getOrElse(
+    AsyncResult.value(useAtomValue(rosterAtom(workspaceId))),
+    () => []
+  ).map((account) => ({ id: account.id, label: accountName(account) }));
 
 const failedOnly: LogFilter = {
   ...anyDelivery,
@@ -109,27 +104,25 @@ interface ShownSecret {
   readonly secret: string;
 }
 
-// Sends one delivery's event to its endpoint again, as a new delivery.
+// Sends one delivery's event to its endpoint again, as a new run.
 const SendAgain = ({
   delivery,
-  endpointId,
   workspaceId,
 }: {
-  readonly delivery: WebhookDelivery;
-  readonly endpointId: string;
+  readonly delivery: Delivery;
   readonly workspaceId: string;
 }) => {
   const t = useTranslations("Webhooks");
   const explain = useWebhookErrorText();
-  const redeliver = useAtomSet(redeliverWebhook, { mode: "promiseExit" });
+  const resend = useAtomSet(resendDelivery, { mode: "promiseExit" });
   const [isSending, startSending] = useTransition();
 
   const handleSend = () => {
     startSending(async () => {
-      const exit = await redeliver({
-        headers: forWorkspace(workspaceId),
-        params: { deliveryId: delivery.id, endpointId },
-        reactivityKeys: deliveriesChanged(endpointId),
+      const exit = await resend({
+        deliveryId: delivery.deliveryId,
+        endpointId: delivery.endpointId,
+        workspaceId,
       });
 
       Option.match(webhookErrorOf(exit), {
@@ -156,19 +149,24 @@ const SendAgain = ({
   );
 };
 
-// A page of an endpoint's deliveries, then the pages after it that "Show
-// more" opened. Each page starts where the one before ends.
+// A page of the log, then the pages after it that "Show more" opened. Each
+// page starts where the one before ends; `endpointOf` names each
+// delivery's endpoint in the log across endpoints.
 const DeliveryPages = ({
-  cursor,
+  after,
+  emptyText,
   endpointId,
+  endpointOf,
   filter,
   mayManage,
   more,
   onMore,
   workspaceId,
 }: {
-  readonly cursor: Option.Option<string>;
-  readonly endpointId: string;
+  readonly after: Option.Option<string>;
+  readonly emptyText: string;
+  readonly endpointId: Option.Option<string>;
+  readonly endpointOf?: (delivery: Delivery) => string;
   readonly filter: LogFilter;
   readonly mayManage: boolean;
   // How many pages to show after this one.
@@ -177,7 +175,11 @@ const DeliveryPages = ({
   readonly workspaceId: string;
 }) => {
   const t = useTranslations("Webhooks");
-  const page = deliveryPage(workspaceId, endpointId, cursor, filter);
+
+  const page = deliveryPageAtom(
+    pageKeyOf(workspaceId, endpointId, after, filter)
+  );
+
   const result = useAtomValue(page);
   const reload = useAtomRefresh(page);
 
@@ -185,36 +187,31 @@ const DeliveryPages = ({
     onFailure: () => <SettingsLoadFailed onRetry={reload} />,
     onInitial: () => <SettingsLoading />,
     onSuccess: ({ value }) => {
-      if (Option.isNone(cursor) && value.items.length === 0) {
-        return (
-          <p className="text-muted-foreground text-sm">
-            {t("deliveriesEmpty", { days: webhookDeliveryRetentionDays })}
-          </p>
-        );
+      if (Option.isNone(after) && value.entries.length === 0) {
+        return <p className="text-muted-foreground text-sm">{emptyText}</p>;
       }
 
-      const next = Option.fromNullOr(value.nextCursor);
+      const next = Option.fromNullOr(value.cursor);
 
       return (
         <>
-          {mayManage ? (
-            <DeliveryLogView
-              deliveries={value.items}
-              actionFor={(delivery) => (
-                <SendAgain
-                  delivery={delivery}
-                  endpointId={endpointId}
-                  workspaceId={workspaceId}
-                />
-              )}
-            />
-          ) : (
-            <DeliveryLogView deliveries={value.items} />
-          )}
+          <DeliveryLogView
+            deliveries={value.entries}
+            {...(endpointOf === undefined ? {} : { endpointOf })}
+            {...(mayManage
+              ? {
+                  actionFor: (delivery: Delivery) => (
+                    <SendAgain delivery={delivery} workspaceId={workspaceId} />
+                  ),
+                }
+              : {})}
+          />
           {Option.isSome(next) && more > 0 ? (
             <DeliveryPages
-              cursor={next}
+              after={next}
+              emptyText={emptyText}
               endpointId={endpointId}
+              {...(endpointOf === undefined ? {} : { endpointOf })}
               filter={filter}
               mayManage={mayManage}
               more={more - 1}
@@ -239,49 +236,56 @@ const SendAllFailed = ({
   endpoint,
   workspaceId,
 }: {
-  readonly endpoint: WebhookEndpoint;
+  readonly endpoint: Endpoint;
   readonly workspaceId: string;
 }) => {
   const t = useTranslations("Webhooks");
   const settings = useTranslations("Settings");
   const explain = useWebhookErrorText();
-  const redeliver = useAtomSet(redeliverWebhooks, { mode: "promiseExit" });
+  const resend = useAtomSet(resendDeliveries, { mode: "promiseExit" });
   const [isSending, startSending] = useTransition();
 
-  // The endpoint's latest deliveries, whatever their status, to name how
-  // many it sends: the events whose last delivery failed, as the server
-  // picks them. Past one page, older ones may be sent too.
-  const latest = Option.getOrUndefined(
+  // The endpoint's failed deliveries, a page of as many as one call sends:
+  // past it, the oldest are sent first and the rest by another call.
+  const failed = Option.getOrUndefined(
     AsyncResult.value(
       useAtomValue(
-        searchPage(
-          workspaceId,
-          Option.some(endpoint.id),
-          Option.none(),
-          anyDelivery,
-          maxWebhookBulkRedelivery
+        deliveryPageAtom(
+          pageKeyOf(
+            workspaceId,
+            Option.some(endpoint.endpointId),
+            Option.none(),
+            failedOnly,
+            maxResend
+          )
         )
       )
     )
   );
 
-  const count = failedToSendAgain(latest?.items ?? []);
-  const more = latest !== undefined && latest.nextCursor !== null;
+  const named = failedToSendAgain(failed?.entries ?? []);
+  const more = failed !== undefined && failed.cursor !== null;
 
   const handleSend = () => {
+    const [first, ...rest] = named;
+
+    if (first === undefined) {
+      return;
+    }
+
     startSending(async () => {
-      const exit = await redeliver({
-        headers: forWorkspace(workspaceId),
-        payload: { endpointId: endpoint.id },
-        reactivityKeys: deliveriesChanged(endpoint.id),
+      const exit = await resend({
+        deliveryIds: [first, ...rest],
+        endpointId: endpoint.endpointId,
+        workspaceId,
       });
 
       if (Exit.isSuccess(exit)) {
         toast.success(
           t("sentAllAgain", {
-            remaining: exit.value.remaining,
-            sent: exit.value.redelivered.length,
-            skipped: exit.value.skipped.length,
+            remaining: 0,
+            sent: exit.value.reply.resent.length,
+            skipped: named.length - exit.value.reply.resent.length,
           })
         );
 
@@ -306,7 +310,7 @@ const SendAllFailed = ({
           <Button
             variant="outline"
             size="sm"
-            disabled={isSending || (count === 0 && !more)}
+            disabled={isSending || named.length === 0}
             focusableWhenDisabled
           />
         }
@@ -320,10 +324,10 @@ const SendAllFailed = ({
           </AlertDialogTitle>
           <AlertDialogDescription>
             {t("sendAllFailedDescription", {
-              count,
-              max: maxWebhookBulkRedelivery,
+              count: named.length,
+              max: maxResend,
               more: more ? "true" : "false",
-              perHour: webhookBulkRedeliveriesPerHour,
+              perHour: bulkResendsPerHour,
             })}
           </AlertDialogDescription>
         </AlertDialogHeader>
@@ -345,7 +349,7 @@ const DeliveryLog = ({
   mayManage,
   workspaceId,
 }: {
-  readonly endpoint: WebhookEndpoint;
+  readonly endpoint: Endpoint;
   readonly mayManage: boolean;
   readonly workspaceId: string;
 }) => {
@@ -353,15 +357,11 @@ const DeliveryLog = ({
   const titleId = useId();
   const [more, setMore] = useState(0);
   const [filter, setFilter] = useState<LogFilter>(anyDelivery);
+  const endpointId = Option.some<string>(endpoint.endpointId);
 
   const refresh = useAtomRefresh(
-    deliveryPage(workspaceId, endpoint.id, Option.none(), filter)
+    deliveryPageAtom(pageKeyOf(workspaceId, endpointId, Option.none(), filter))
   );
-
-  const handleRefresh = () => {
-    setMore(0);
-    refresh();
-  };
 
   return (
     <section aria-labelledby={titleId} className="flex flex-col gap-3">
@@ -370,25 +370,33 @@ const DeliveryLog = ({
           {t("deliveriesTitle", { host: hostOf(endpoint.url) })}
         </h3>
         <span className="flex flex-wrap gap-2">
-          {mayManage && endpoint.enabled ? (
+          {mayManage && isEnabled(endpoint) ? (
             <SendAllFailed endpoint={endpoint} workspaceId={workspaceId} />
           ) : null}
-          <Button variant="outline" size="sm" onClick={handleRefresh}>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              setMore(0);
+              refresh();
+            }}
+          >
             {t("refresh")}
           </Button>
         </span>
       </div>
       <DeliveryFilterView
         filter={filter}
-        idPrefix={endpoint.id}
+        idPrefix={endpoint.endpointId}
         onChange={(next) => {
           setMore(0);
           setFilter(next);
         }}
       />
       <DeliveryPages
-        cursor={Option.none()}
-        endpointId={endpoint.id}
+        after={Option.none()}
+        emptyText={t("deliveriesEmpty", { days: retentionDays })}
+        endpointId={endpointId}
         filter={filter}
         mayManage={mayManage}
         more={more}
@@ -401,24 +409,31 @@ const DeliveryLog = ({
   );
 };
 
-// An endpoint's form: its address, description and events, saved together.
+// An endpoint's form: its address, description, events and headers, saved
+// together; a change of headers through the route that seals them.
 const EditForm = ({
   endpoint,
   onClose,
   workspaceId,
 }: {
-  readonly endpoint: WebhookEndpoint;
+  readonly endpoint: Endpoint;
   readonly onClose: () => void;
   readonly workspaceId: string;
 }) => {
   const t = useTranslations("Webhooks");
   const settings = useTranslations("Settings");
-  const update = useAtomSet(updateWebhook, { mode: "promiseExit" });
+  const update = useAtomSet(updateEndpoint, { mode: "promiseExit" });
+  const reload = useAtomRefresh(endpointsAtom(workspaceId));
   const [draft, setDraft] = useState<EndpointDraft>(() => draftOf(endpoint));
   const [error, setError] = useState<WebhookError | null>(null);
   const [isPending, startTransition] = useTransition();
   const channels = useChannelChoices(workspaceId);
   const change = changeOf(draft);
+
+  const saved = () => {
+    toast.success(t("saved"));
+    onClose();
+  };
 
   const handleSubmit = (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -428,18 +443,31 @@ const EditForm = ({
     }
 
     startTransition(async () => {
+      if (change.value._tag === "WithHeaders") {
+        const issued = await changeWithHeaders(
+          workspaceId,
+          endpoint.endpointId,
+          change.value.change
+        );
+
+        if (issued._tag === "Refused") {
+          setError(webhookErrorOfRefusal(issued));
+        } else {
+          reload();
+          saved();
+        }
+
+        return;
+      }
+
       const exit = await update({
-        headers: forWorkspace(workspaceId),
-        params: { endpointId: endpoint.id },
-        payload: change.value,
-        reactivityKeys: endpointsChanged(workspaceId),
+        change: change.value.change,
+        endpointId: endpoint.endpointId,
+        workspaceId,
       });
 
       Option.match(webhookErrorOf(exit), {
-        onNone: () => {
-          toast.success(t("saved"));
-          onClose();
-        },
+        onNone: saved,
         onSome: setError,
       });
     });
@@ -452,7 +480,7 @@ const EditForm = ({
         draft={draft}
         error={error}
         disabled={isPending}
-        idPrefix={endpoint.id}
+        idPrefix={endpoint.endpointId}
         withEnabled={false}
         onChange={setDraft}
       />
@@ -482,7 +510,7 @@ const EndpointActions = ({
   workspaceId,
 }: {
   readonly describedBy: string;
-  readonly endpoint: WebhookEndpoint;
+  readonly endpoint: Endpoint;
   readonly onEdit: () => void;
   readonly onSecret: (shown: ShownSecret) => void;
   readonly workspaceId: string;
@@ -490,23 +518,23 @@ const EndpointActions = ({
   const t = useTranslations("Webhooks");
   const settings = useTranslations("Settings");
   const explain = useWebhookErrorText();
-  const update = useAtomSet(updateWebhook, { mode: "promiseExit" });
-  const remove = useAtomSet(deleteWebhook, { mode: "promiseExit" });
-  const rotate = useAtomSet(rotateWebhookSecret, { mode: "promiseExit" });
-  const sendTest = useAtomSet(sendWebhookTest, { mode: "promiseExit" });
+  const update = useAtomSet(updateEndpoint, { mode: "promiseExit" });
+  const remove = useAtomSet(deleteEndpoint, { mode: "promiseExit" });
+  const test = useAtomSet(sendTest, { mode: "promiseExit" });
+  const reload = useAtomRefresh(endpointsAtom(workspaceId));
   const [isSwitching, startSwitching] = useTransition();
   const [isTesting, startTesting] = useTransition();
   const [isRotating, startRotating] = useTransition();
   const [isDeleting, startDeleting] = useTransition();
 
-  const [testType, setTestType] = useState<
-    Option.Option<SubscribableWebhookEventType>
-  >(Option.none());
+  const [testType, setTestType] = useState<Option.Option<SubscribableType>>(
+    Option.none()
+  );
 
   const testTypeId = useId();
-  const params = { endpointId: endpoint.id };
-  const headers = forWorkspace(workspaceId);
+  const target = { endpointId: endpoint.endpointId, workspaceId };
   const host = hostOf(endpoint.url);
+  const enabled = isEnabled(endpoint);
 
   const failed = (error: WebhookError) => {
     toast.error(explain(error));
@@ -514,16 +542,11 @@ const EndpointActions = ({
 
   const handleSwitch = () => {
     startSwitching(async () => {
-      const exit = await update({
-        params,
-        headers,
-        payload: { enabled: !endpoint.enabled },
-        reactivityKeys: endpointsChanged(workspaceId),
-      });
+      const exit = await update({ ...target, change: { enabled: !enabled } });
 
       Option.match(webhookErrorOf(exit), {
         onNone: () => {
-          toast.success(endpoint.enabled ? t("turnedOff") : t("turnedOn"));
+          toast.success(enabled ? t("turnedOff") : t("turnedOn"));
         },
         onSome: failed,
       });
@@ -532,15 +555,7 @@ const EndpointActions = ({
 
   const handleTest = () => {
     startTesting(async () => {
-      const exit = await sendTest({
-        params,
-        headers,
-        query: Option.match(testType, {
-          onNone: () => ({}),
-          onSome: (eventType) => ({ eventType }),
-        }),
-        reactivityKeys: deliveriesChanged(endpoint.id),
-      });
+      const exit = await test({ ...target, type: testType });
 
       Option.match(webhookErrorOf(exit), {
         onNone: () => {
@@ -555,32 +570,20 @@ const EndpointActions = ({
 
   const handleRotate = () => {
     startRotating(async () => {
-      const exit = await rotate({
-        params,
-        headers,
-        reactivityKeys: endpointsChanged(workspaceId),
-      });
+      const issued = await rotateSecret(workspaceId, endpoint.endpointId);
 
-      if (Exit.isSuccess(exit)) {
-        onSecret({ rotated: true, secret: exit.value.secret });
-      } else {
-        Option.match(webhookErrorOf(exit), {
-          onNone: () => {
-            // A failure always has a reason.
-          },
-          onSome: failed,
-        });
+      if (issued._tag === "Secret") {
+        reload();
+        onSecret({ rotated: true, secret: issued.secret });
+      } else if (issued._tag === "Refused") {
+        failed(webhookErrorOfRefusal(issued));
       }
     });
   };
 
   const handleDelete = () => {
     startDeleting(async () => {
-      const exit = await remove({
-        params,
-        headers,
-        reactivityKeys: endpointsChanged(workspaceId),
-      });
+      const exit = await remove(target);
 
       Option.match(webhookErrorOf(exit), {
         onNone: () => {
@@ -591,8 +594,8 @@ const EndpointActions = ({
     });
   };
 
-  const switching = endpoint.enabled ? t("turningOff") : t("turningOn");
-  const switchTo = endpoint.enabled ? t("turnOff") : t("turnOn");
+  const switching = enabled ? t("turningOff") : t("turningOn");
+  const switchTo = enabled ? t("turnOff") : t("turnOn");
 
   return (
     <>
@@ -614,7 +617,7 @@ const EndpointActions = ({
       >
         {isSwitching ? switching : switchTo}
       </Button>
-      {endpoint.enabled ? (
+      {enabled ? (
         <span className="flex flex-wrap items-center gap-2">
           <TestEventPicker
             id={testTypeId}
@@ -651,7 +654,9 @@ const EndpointActions = ({
           <AlertDialogHeader>
             <AlertDialogTitle>{t("rotateTitle", { host })}</AlertDialogTitle>
             <AlertDialogDescription>
-              {t("rotateDescription", { hours: webhookSecretOverlapHours })}
+              {t("rotateDescription", {
+                hours: Duration.toHours(secretOverlap),
+              })}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -705,7 +710,7 @@ const EndpointRow = ({
   onSecret,
   workspaceId,
 }: {
-  readonly endpoint: WebhookEndpoint;
+  readonly endpoint: Endpoint;
   readonly mayManage: boolean;
   readonly onSecret: (shown: ShownSecret) => void;
   readonly workspaceId: string;
@@ -714,6 +719,14 @@ const EndpointRow = ({
   const urlId = useId();
   const [panel, setPanel] = useState<Panel>("none");
 
+  const standing = Option.getOrNull(
+    AsyncResult.value(
+      useAtomValue(
+        standingAtom(standingKeyOf(workspaceId, endpoint.endpointId))
+      )
+    )
+  );
+
   const close = () => {
     setPanel("none");
   };
@@ -721,6 +734,7 @@ const EndpointRow = ({
   return (
     <EndpointItemView
       endpoint={endpoint}
+      standing={standing}
       urlId={urlId}
       actions={
         <>
@@ -777,7 +791,7 @@ const LoadedEndpoints = ({
   readonly workspaceId: string;
 }) => {
   const t = useTranslations("Webhooks");
-  const atom = workspaceWebhooks(workspaceId);
+  const atom = endpointsAtom(workspaceId);
   const result = useAtomValue(atom);
   const reload = useAtomRefresh(atom);
 
@@ -791,7 +805,7 @@ const LoadedEndpoints = ({
         <ul className="divide-y">
           {value.map((endpoint) => (
             <EndpointRow
-              key={endpoint.id}
+              key={endpoint.endpointId}
               endpoint={endpoint}
               mayManage={mayManage}
               workspaceId={workspaceId}
@@ -805,81 +819,6 @@ const LoadedEndpoints = ({
 
 // The workspace's failed deliveries across its endpoints, a page at a
 // time, each named by its endpoint's host and sent again on its own.
-const FailedPages = ({
-  cursor,
-  hosts,
-  mayManage,
-  more,
-  onMore,
-  workspaceId,
-}: {
-  readonly cursor: Option.Option<string>;
-  readonly hosts: ReadonlyMap<string, string>;
-  readonly mayManage: boolean;
-  readonly more: number;
-  readonly onMore: () => void;
-  readonly workspaceId: string;
-}) => {
-  const t = useTranslations("Webhooks");
-  const page = searchPage(workspaceId, Option.none(), cursor, failedOnly);
-  const result = useAtomValue(page);
-  const reload = useAtomRefresh(page);
-
-  const endpointOf = (delivery: WebhookDelivery) =>
-    hosts.get(delivery.endpointId) ?? delivery.endpointId;
-
-  return AsyncResult.match(result, {
-    onFailure: () => <SettingsLoadFailed onRetry={reload} />,
-    onInitial: () => <SettingsLoading />,
-    onSuccess: ({ value }) => {
-      if (Option.isNone(cursor) && value.items.length === 0) {
-        return (
-          <p className="text-muted-foreground text-sm">
-            {t("failedEmpty", { days: webhookDeliveryRetentionDays })}
-          </p>
-        );
-      }
-
-      const next = Option.fromNullOr(value.nextCursor);
-
-      return (
-        <>
-          {mayManage ? (
-            <DeliveryLogView
-              deliveries={value.items}
-              endpointOf={endpointOf}
-              actionFor={(delivery) => (
-                <SendAgain
-                  delivery={delivery}
-                  endpointId={delivery.endpointId}
-                  workspaceId={workspaceId}
-                />
-              )}
-            />
-          ) : (
-            <DeliveryLogView deliveries={value.items} endpointOf={endpointOf} />
-          )}
-          {Option.isSome(next) && more > 0 ? (
-            <FailedPages
-              cursor={next}
-              hosts={hosts}
-              mayManage={mayManage}
-              more={more - 1}
-              workspaceId={workspaceId}
-              onMore={onMore}
-            />
-          ) : null}
-          {Option.isSome(next) && more === 0 ? (
-            <Button variant="outline" className="self-center" onClick={onMore}>
-              {t("loadMore")}
-            </Button>
-          ) : null}
-        </>
-      );
-    },
-  });
-};
-
 const FailedDeliveries = ({
   mayManage,
   workspaceId,
@@ -891,16 +830,18 @@ const FailedDeliveries = ({
   const [more, setMore] = useState(0);
 
   const endpoints = Option.getOrElse(
-    AsyncResult.value(useAtomValue(workspaceWebhooks(workspaceId))),
-    (): readonly WebhookEndpoint[] => []
+    AsyncResult.value(useAtomValue(endpointsAtom(workspaceId))),
+    (): readonly Endpoint[] => []
   );
 
-  const hosts = new Map(
-    endpoints.map((endpoint) => [endpoint.id, hostOf(endpoint.url)])
+  const hosts = new Map<string, string>(
+    endpoints.map((endpoint) => [endpoint.endpointId, hostOf(endpoint.url)])
   );
 
   const refresh = useAtomRefresh(
-    searchPage(workspaceId, Option.none(), Option.none(), failedOnly)
+    deliveryPageAtom(
+      pageKeyOf(workspaceId, Option.none(), Option.none(), failedOnly)
+    )
   );
 
   return (
@@ -923,9 +864,14 @@ const FailedDeliveries = ({
           {t("refresh")}
         </Button>
       </div>
-      <FailedPages
-        cursor={Option.none()}
-        hosts={hosts}
+      <DeliveryPages
+        after={Option.none()}
+        emptyText={t("failedEmpty", { days: retentionDays })}
+        endpointId={Option.none()}
+        endpointOf={(delivery) =>
+          hosts.get(delivery.endpointId) ?? delivery.endpointId
+        }
+        filter={failedOnly}
         mayManage={mayManage}
         more={more}
         workspaceId={workspaceId}
@@ -938,7 +884,7 @@ const FailedDeliveries = ({
 };
 
 // A new endpoint: its address, what it is for, its events, and whether it
-// starts on.
+// starts on. Made through the route that draws its secret.
 const CreateForm = ({
   onSecret,
   workspaceId,
@@ -947,7 +893,7 @@ const CreateForm = ({
   readonly workspaceId: string;
 }) => {
   const t = useTranslations("Webhooks");
-  const create = useAtomSet(createWebhook, { mode: "promiseExit" });
+  const reload = useAtomRefresh(endpointsAtom(workspaceId));
   const [draft, setDraft] = useState<EndpointDraft>(emptyDraft);
   const [error, setError] = useState<WebhookError | null>(null);
   const [isPending, startTransition] = useTransition();
@@ -962,22 +908,15 @@ const CreateForm = ({
     }
 
     startTransition(async () => {
-      const exit = await create({
-        headers: forWorkspace(workspaceId),
-        payload: payload.value,
-        reactivityKeys: endpointsChanged(workspaceId),
-      });
+      const issued = await createEndpoint(workspaceId, payload.value);
 
-      if (Exit.isSuccess(exit)) {
+      if (issued._tag === "Secret") {
         setError(null);
         setDraft(emptyDraft);
-        onSecret({ rotated: false, secret: exit.value.secret });
-      } else {
-        setError(
-          Option.getOrElse(webhookErrorOf(exit), (): WebhookError => ({
-            key: "unknown",
-          }))
-        );
+        reload();
+        onSecret({ rotated: false, secret: issued.secret });
+      } else if (issued._tag === "Refused") {
+        setError(webhookErrorOfRefusal(issued));
       }
     });
   };
@@ -1055,13 +994,11 @@ export const WebhooksSettings = ({
               {t("listTitle")}
             </h2>
             {hydrated ? (
-              <InTimeZone timeZone={browserTimeZone()}>
-                <LoadedEndpoints
-                  mayManage={mayManage}
-                  workspaceId={workspaceId}
-                  onSecret={setShown}
-                />
-              </InTimeZone>
+              <LoadedEndpoints
+                mayManage={mayManage}
+                workspaceId={workspaceId}
+                onSecret={setShown}
+              />
             ) : (
               <SettingsLoading />
             )}
@@ -1069,12 +1006,7 @@ export const WebhooksSettings = ({
         </TabsContent>
         <TabsContent value="failed">
           {hydrated ? (
-            <InTimeZone timeZone={browserTimeZone()}>
-              <FailedDeliveries
-                mayManage={mayManage}
-                workspaceId={workspaceId}
-              />
-            </InTimeZone>
+            <FailedDeliveries mayManage={mayManage} workspaceId={workspaceId} />
           ) : (
             <SettingsLoading />
           )}

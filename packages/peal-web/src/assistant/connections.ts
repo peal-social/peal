@@ -1,38 +1,47 @@
-import { Match } from "effect";
-import type {
-  AiCapabilityModel,
-  AiCapabilityNotOffered,
-  AiModelRequired,
-  AiProviderAddressRefused,
-  AiProviderConnection,
-  AiProviderConnectionChange,
-  AiProviderKeyRequired,
-  AiProviderNotConnected,
-  AssistantFailed,
-  AssistantSecretsNotConfigured,
-  Forbidden,
-  OwnTextLimitReached,
-  TextProviderBusy,
-  TextProviderRefused,
-  TooManyRequests,
-  Unauthenticated,
-  WorkspaceNotFound,
-  WorkspaceRequired,
-} from "peal-contract";
-import { aiProviders } from "peal-contract/ai-providers";
-import type { AiProviderId } from "peal-contract/ai-providers";
+import { Cause, Exit, Match, Option, Predicate, Schema } from "effect";
+import { addressOf as modelAddressOf } from "peal-domain-assistant/Provider/Address";
+import type { AddressProblem } from "peal-domain-assistant/Provider/Address";
 
 import {
   defaultAddressOf,
   isAnotherProvider,
-  modelsFor,
+  providerOrder,
+  sandboxAddressOf,
 } from "#assistant/provider-catalogue.ts";
+import type { ProviderId } from "#assistant/provider-catalogue.ts";
+
+export {
+  hasFixedAddress,
+  sandboxAddressOf,
+} from "#assistant/provider-catalogue.ts";
+
+/**
+ * A provider the workspace connected, as the assistant model's `Providers`
+ * view reads it: its address, never its key (the server keeps that,
+ * sealed for the workspace, the provider and that exact address).
+ */
+export interface SavedConnection {
+  readonly baseUrl: string;
+  readonly provider: ProviderId;
+}
+
+/** The workspace's connections, in the settings' order. */
+export const connectionsOf = (
+  connections: Readonly<Record<string, { readonly address: string }>>
+): readonly SavedConnection[] =>
+  providerOrder.flatMap((provider) => {
+    const connection = connections[provider];
+
+    return connection === undefined
+      ? []
+      : [{ baseUrl: connection.address, provider }];
+  });
 
 /** What the provider's form holds: which provider, its address, a key typed or not. */
 export interface ConnectionDraft {
   readonly apiKey: string;
   readonly baseUrl: string;
-  readonly provider: AiProviderId;
+  readonly provider: ProviderId;
 }
 
 /**
@@ -40,8 +49,8 @@ export interface ConnectionDraft {
  * provider, at its own address.
  */
 export const draftOf = (
-  saved: AiProviderConnection | null,
-  provider: AiProviderId
+  saved: SavedConnection | null,
+  provider: ProviderId
 ): ConnectionDraft => ({
   apiKey: "",
   baseUrl: saved?.baseUrl ?? defaultAddressOf(provider) ?? "",
@@ -51,120 +60,66 @@ export const draftOf = (
 /** The form once the member picks another provider: its own address. */
 export const providerChosen = (
   draft: ConnectionDraft,
-  provider: AiProviderId
+  provider: ProviderId
 ): ConnectionDraft => ({
   ...draft,
   baseUrl: defaultAddressOf(provider) ?? "",
   provider,
 });
 
-// The address as the server keeps it: written by URL, without the slashes
-// that end it; none for what is not an address yet.
-const addressOf = (text: string): string | null =>
+// The address as the model keeps it, for comparing two: none for what is
+// not an address yet.
+const keptAddressOf = (text: string): string | null =>
   URL.parse(text.trim())?.href.replace(/\/+$/u, "") ?? null;
 
 /** Whether an address is the provider's own, which a row then leaves unsaid. */
 export const isOwnAddress = (
-  provider: AiProviderId,
+  provider: ProviderId,
   address: string
 ): boolean => {
   const own = defaultAddressOf(provider);
 
-  return own !== null && addressOf(own) === addressOf(address);
+  return own !== null && keptAddressOf(own) === keptAddressOf(address);
 };
 
 /**
  * Why the key must be typed now, or null when the saved one is kept: none
- * is saved, the saved one can no longer be read, or the address changed
- * (its host or its path), where Peal never sends a key given for the
- * first.
+ * is saved, or the address changed (its host or its path), where Peal
+ * never sends a key given for the first.
  */
 export const keyNeeded = (
   draft: ConnectionDraft,
-  saved: AiProviderConnection | null
-): "keyAgain" | "keyUnreadable" | "noKey" | null => {
+  saved: SavedConnection | null
+): "keyAgain" | "noKey" | null => {
   if (saved === null) {
     return "noKey";
   }
 
-  if (saved.keyUnreadable) {
-    return "keyUnreadable";
-  }
-
-  return addressOf(draft.baseUrl) === addressOf(saved.baseUrl)
+  return keptAddressOf(draft.baseUrl) === keptAddressOf(saved.baseUrl)
     ? null
     : "keyAgain";
-};
-
-/**
- * The request a save sends: the address only when it is not the
- * provider's own (so the server keeps following the catalogue's), the
- * key only when it was typed.
- */
-export const changeOf = (
-  draft: ConnectionDraft
-): AiProviderConnectionChange => {
-  const baseUrl = draft.baseUrl.trim();
-  const address = isOwnAddress(draft.provider, baseUrl) ? {} : { baseUrl };
-  // A pasted key comes with spaces, which no key holds.
-  const apiKey = draft.apiKey.trim();
-
-  return apiKey === "" ? address : { ...address, apiKey };
 };
 
 /** Whether the form can be saved: an address, and a key if needed. */
 export const isSavable = (
   draft: ConnectionDraft,
-  saved: AiProviderConnection | null
+  saved: SavedConnection | null
 ): boolean =>
   draft.baseUrl.trim() !== "" &&
   (draft.apiKey.trim() !== "" || keyNeeded(draft, saved) === null);
 
-/**
- * The model a test of the provider asks: the text's when this provider
- * writes it, else the first the catalogue suggests; null for another
- * provider that writes nothing yet, which the form then does not offer
- * to test.
- */
-export const testModelOf = (
-  provider: AiProviderId,
-  models: readonly AiCapabilityModel[]
-): string | null => {
-  const text = models.find(
-    ({ capability, provider: chosen }) =>
-      capability === "text" && chosen === provider
-  );
-
-  return text?.model ?? modelsFor(provider, "text")[0] ?? null;
-};
-
 /** Whether the provider is one the member names by its address alone. */
-export const typesItsAddress = (provider: AiProviderId): boolean =>
+export const typesItsAddress = (provider: ProviderId): boolean =>
   isAnotherProvider(provider);
-
-/**
- * Whether the provider is reached at its own address alone (ElevenLabs,
- * fal, Shotstack): its form shows no address field.
- */
-export const hasFixedAddress = (provider: AiProviderId): boolean =>
-  aiProviders[provider].fixedAddress;
-
-/**
- * The sandbox a service offers beside its production address (Shotstack's
- * `stage`, free and always watermarked), which its form offers under
- * **Advanced**; null for every other provider.
- */
-export const sandboxAddressOf = (provider: AiProviderId): string | null =>
-  aiProviders[provider].composition?.sandboxUrl ?? null;
 
 /** Whether an address is the provider's sandbox. */
 export const isSandboxAddress = (
-  provider: AiProviderId,
+  provider: ProviderId,
   address: string
 ): boolean => {
   const sandbox = sandboxAddressOf(provider);
 
-  return sandbox !== null && addressOf(sandbox) === addressOf(address);
+  return sandbox !== null && keptAddressOf(sandbox) === keptAddressOf(address);
 };
 
 /**
@@ -182,92 +137,144 @@ export const sandboxChosen = (
       : defaultAddressOf(draft.provider)) ?? draft.baseUrl,
 });
 
-/** Why a save failed, as the API declares it. */
-export type ConnectionFailure =
-  | AiProviderAddressRefused
-  | AiProviderKeyRequired
-  | AssistantSecretsNotConfigured
-  | Forbidden
-  | TooManyRequests
-  | Unauthenticated
-  | WorkspaceNotFound
-  | WorkspaceRequired
-  | { readonly _tag: "Unexpected" };
+/** What a save sends: the address as the model keeps it, and the key when typed. */
+export interface ConnectionRequest {
+  /** The address, as the model's own rules write it. */
+  readonly address: string;
+  /** The key typed, trimmed; null keeps the saved one. */
+  readonly key: string | null;
+  readonly provider: ProviderId;
+}
 
 /** The message of `Assistant.connections.errors` that says why. */
 export type ConnectionErrorKey =
-  | AiProviderAddressRefused["reason"]
+  | "credentials"
+  | "fixedAddress"
   | "forbidden"
   | "generic"
   | "keyRequired"
-  | "notConfigured";
+  | "malformed"
+  | "notConfigured"
+  | "notHttps"
+  | "notPublic"
+  | "queryOrFragment"
+  | "tooLong"
+  | "unknownHost";
 
-export const connectionErrorKey = (
-  failure: ConnectionFailure
-): ConnectionErrorKey =>
-  Match.valueTags(failure, {
-    AiProviderAddressRefused: ({ reason }): ConnectionErrorKey => reason,
-    AiProviderKeyRequired: (): ConnectionErrorKey => "keyRequired",
-    AssistantSecretsNotConfigured: (): ConnectionErrorKey => "notConfigured",
-    Forbidden: (): ConnectionErrorKey => "forbidden",
-    TooManyRequests: (): ConnectionErrorKey => "generic",
-    Unauthenticated: (): ConnectionErrorKey => "generic",
-    Unexpected: (): ConnectionErrorKey => "generic",
-    WorkspaceNotFound: (): ConnectionErrorKey => "generic",
-    WorkspaceRequired: (): ConnectionErrorKey => "generic",
+const problemKeys: Readonly<Record<AddressProblem, ConnectionErrorKey>> = {
+  credentials: "credentials",
+  fixedAddress: "fixedAddress",
+  invalid: "malformed",
+  missing: "malformed",
+  notHttps: "notHttps",
+  port: "notHttps",
+  query: "queryOrFragment",
+  tooLong: "tooLong",
+};
+
+/**
+ * The request a save sends, by the model's own address rules (so the
+ * member hears before anything is sent), or why the address is refused.
+ */
+export const connectionRequestOf = (
+  draft: ConnectionDraft
+):
+  | { readonly _tag: "Refused"; readonly key: ConnectionErrorKey }
+  | { readonly _tag: "Request"; readonly request: ConnectionRequest } => {
+  const typed = draft.baseUrl.trim();
+
+  const address = modelAddressOf(
+    draft.provider,
+    isOwnAddress(draft.provider, typed) ? null : typed
+  );
+
+  if (address._tag === "Problem") {
+    return { _tag: "Refused", key: problemKeys[address.problem] };
+  }
+
+  // A pasted key comes with spaces, which no key holds.
+  const key = draft.apiKey.trim();
+
+  return {
+    _tag: "Request",
+    request: {
+      address: address.address,
+      key: key === "" ? null : key,
+      provider: draft.provider,
+    },
+  };
+};
+
+const ConnectionFailureSchema = Schema.Union([
+  Schema.Struct({
+    _tag: Schema.Literal("AddressRejected"),
+    problem: Schema.Literals([
+      "missing",
+      "invalid",
+      "notHttps",
+      "port",
+      "credentials",
+      "query",
+      "tooLong",
+      "fixedAddress",
+    ]),
+  }),
+  // The server's outbound guard, before the key is sealed.
+  Schema.Struct({
+    _tag: Schema.Literal("AddressRefused"),
+    reason: Schema.Literals(["notPublic", "unknownHost"]),
+  }),
+  Schema.Struct({
+    _tag: Schema.Literals([
+      "KeyRequired",
+      "KeysNotConfigured",
+      "MissingPermission",
+      "ImpersonationRefused",
+    ]),
+  }),
+]);
+
+/** A refusal of the model or of the key route that the form words. */
+export type ConnectionFailure = typeof ConnectionFailureSchema.Type;
+
+const decodeFailure = Schema.decodeUnknownOption(ConnectionFailureSchema);
+
+/**
+ * The refusal a failed save or removal ended with: the model's, or the
+ * key route's answer (`KeyRefused`); none for anything else.
+ */
+export const connectionFailureOf = <A, E>(
+  exit: Exit.Exit<A, E>
+): Option.Option<ConnectionFailure> => {
+  if (Exit.isSuccess(exit)) {
+    return Option.none();
+  }
+
+  const failure = Option.getOrNull(Cause.findErrorOption(exit.cause));
+
+  return decodeFailure(
+    Predicate.isTagged(failure, "KeyRefused") &&
+      Predicate.hasProperty(failure, "answer")
+      ? failure.answer
+      : failure
+  );
+};
+
+const keyOf = (known: ConnectionFailure): ConnectionErrorKey =>
+  Match.valueTags(known, {
+    AddressRefused: ({ reason }): ConnectionErrorKey => reason,
+    AddressRejected: ({ problem }) => problemKeys[problem],
+    ImpersonationRefused: (): ConnectionErrorKey => "forbidden",
+    KeyRequired: (): ConnectionErrorKey => "keyRequired",
+    KeysNotConfigured: (): ConnectionErrorKey => "notConfigured",
+    MissingPermission: (): ConnectionErrorKey => "forbidden",
   });
 
-/** Why the test failed, as the API declares it. */
-export type ConnectionTestFailure =
-  | AiCapabilityNotOffered
-  | AiModelRequired
-  | AiProviderNotConnected
-  | AssistantFailed
-  | Forbidden
-  | OwnTextLimitReached
-  | TextProviderBusy
-  | TextProviderRefused
-  | TooManyRequests
-  | Unauthenticated
-  | WorkspaceNotFound
-  | WorkspaceRequired
-  | { readonly _tag: "Unexpected" };
-
-// The provider's own refusals: its settings are to fix.
-const refusalKeys = {
-  addressRefused: "providerAddress",
-  keyUnreadable: "providerKey",
-  redirected: "providerRedirected",
-  settingsRefused: "providerRefused",
-} as const;
-
-/** The message of `Assistant.connections.testErrors` that says why. */
-export type ConnectionTestKey =
-  | AssistantFailed["reason"]
-  | (typeof refusalKeys)[keyof typeof refusalKeys]
-  | "forbidden"
-  | "generic"
-  | "modelRequired"
-  | "ownBusy"
-  | "ownLimit";
-
-export const testFailureKey = (
-  failure: ConnectionTestFailure
-): ConnectionTestKey =>
-  Match.valueTags(failure, {
-    // Offered only for a provider that writes, and one connected: another
-    // tab changed it meanwhile.
-    AiCapabilityNotOffered: (): ConnectionTestKey => "generic",
-    AiModelRequired: (): ConnectionTestKey => "modelRequired",
-    AiProviderNotConnected: (): ConnectionTestKey => "generic",
-    AssistantFailed: ({ reason }): ConnectionTestKey => reason,
-    Forbidden: (): ConnectionTestKey => "forbidden",
-    OwnTextLimitReached: (): ConnectionTestKey => "ownLimit",
-    TextProviderBusy: (): ConnectionTestKey => "ownBusy",
-    TextProviderRefused: ({ reason }): ConnectionTestKey => refusalKeys[reason],
-    TooManyRequests: (): ConnectionTestKey => "generic",
-    Unauthenticated: (): ConnectionTestKey => "generic",
-    Unexpected: (): ConnectionTestKey => "generic",
-    WorkspaceNotFound: (): ConnectionTestKey => "generic",
-    WorkspaceRequired: (): ConnectionTestKey => "generic",
+/** Why a save or a removal failed, in `Assistant.connections.errors`. */
+export const connectionErrorKey = (
+  failure: Option.Option<ConnectionFailure>
+): ConnectionErrorKey =>
+  Option.match(failure, {
+    onNone: (): ConnectionErrorKey => "generic",
+    onSome: keyOf,
   });

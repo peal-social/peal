@@ -1,13 +1,11 @@
 import { describe, expect, it } from "@effect/vitest";
-import { Exit } from "effect";
-import {
-  Forbidden,
-  ImportUnreadable,
-  ScheduleInPast,
-  UnknownChannels,
-} from "peal-contract";
-import type { ImportResult, ImportRowResult } from "peal-contract";
+import { DateTime, Exit } from "effect";
+import { ScheduleInPast } from "peal-domain-publishing/Post/SchedulePost.command";
+import { UnknownSocialAccounts } from "peal-domain-publishing/Rules/UnknownSocialAccounts.rejection";
+import { MissingPermission } from "peal-domain-shared/MissingPermission.rejection";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 
+import type { ImportResult, ImportRowResult } from "#posts/import-result.ts";
 import {
   answerOf,
   canImport,
@@ -18,22 +16,25 @@ import {
 } from "#posts/import-state.ts";
 import type { ImportEvent, ImportState } from "#posts/import-state.ts";
 
-const csv = "text,channels,at\nHello,c1,2027-01-05 09:00\n";
-const message = "A synthetic refusal";
+const csv = "text,social_accounts,at\nHello,c1,2027-01-05 09:00\n";
 
 const valid = (row: number): ImportRowResult => ({ _tag: "valid", row });
 
 const refused = (row: number): ImportRowResult => ({
   _tag: "refused",
-  refusal: new UnknownChannels({ channelIds: ["c9"], message }),
+  refusal: {
+    _tag: "Rejected",
+    rejection: new UnknownSocialAccounts({
+      socialAccountIds: [SocialAccountId.make("c9")],
+    }),
+  },
   row,
 });
 
 const answer = (
   rows: readonly ImportRowResult[],
-  dryRun = true,
   created = 0
-): ImportResult => ({ created, dryRun, rows });
+): ImportResult => ({ created, rows });
 
 // The events, one after the other, from the screen's first state.
 const after = (...events: readonly ImportEvent[]): ImportState => {
@@ -89,7 +90,7 @@ describe(nextImport, () => {
     });
   });
 
-  it("says when the server cannot read the file at all", () => {
+  it("says when the model cannot read the file at all", () => {
     expect(
       after(chosen, {
         _tag: "unreadable",
@@ -145,7 +146,7 @@ describe(nextImport, () => {
         { _tag: "confirmed" },
         {
           _tag: "imported",
-          result: answer(rows, false, 0),
+          result: answer(rows, 0),
         }
       )
     ).toStrictEqual({ _tag: "imported", created: 0, retried: false, rows });
@@ -211,7 +212,7 @@ describe("a retried import", () => {
       { _tag: "confirmed" },
       { _tag: "failed", reason: "unknown" },
       { _tag: "retried" },
-      { _tag: "imported", result: answer([refused(1)], false, 0) }
+      { _tag: "imported", result: answer([refused(1)], 0) }
     );
 
     expect(retried).toMatchObject({ _tag: "imported", retried: true });
@@ -252,9 +253,14 @@ describe(canImport, () => {
 
 describe(refusedMeanwhile, () => {
   it("lists the rows refused after others were made", () => {
-    const late = {
-      _tag: "refused" as const,
-      refusal: new ScheduleInPast({ message }),
+    const at = DateTime.makeUnsafe("2026-11-09T11:00:00Z");
+
+    const late: ImportRowResult = {
+      _tag: "refused",
+      refusal: {
+        _tag: "Rejected",
+        rejection: new ScheduleInPast({ at, now: at }),
+      },
       row: 2,
     };
 
@@ -279,16 +285,14 @@ describe(answerOf, () => {
     ).toStrictEqual({ _tag: "imported", result });
   });
 
-  it("reads a file the server cannot read", () => {
+  it("reads a file the model cannot read", () => {
     expect(
       answerOf(
-        Exit.fail(
-          new ImportUnreadable({
-            column: null,
-            message,
-            problem: "strayQuote",
-          })
-        ),
+        Exit.fail({
+          _tag: "ImportUnreadable",
+          column: null,
+          problem: "strayQuote",
+        }),
         "check",
         () => "unused"
       )
@@ -302,13 +306,7 @@ describe(answerOf, () => {
   it("tells a role that changed from any other failure", () => {
     expect(
       answerOf(
-        Exit.fail(
-          new Forbidden({
-            message,
-            permission: "post:schedule",
-            reason: "missingPermission",
-          })
-        ),
+        Exit.fail(new MissingPermission({ permission: "post:schedule" })),
         "import",
         () => "unused"
       )

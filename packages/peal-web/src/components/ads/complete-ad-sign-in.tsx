@@ -1,11 +1,11 @@
 "use client";
 
 import { useAtomSet } from "@effect/atom-react";
-import { Exit, Option } from "effect";
+import { Cause, Effect, Exit, Option } from "effect";
 import { constVoid } from "effect/Function";
+import { Reactivity } from "effect/reactivity";
 import { useTranslations } from "next-intl";
-import { forWorkspace } from "peal-contract";
-import type { AdNetwork, ReachableAdAccount } from "peal-contract";
+import type { Network } from "peal-domain-ads/Network";
 import { Button } from "peal-ui/components/button";
 import { toast } from "peal-ui/components/toast";
 import {
@@ -16,11 +16,18 @@ import {
   useTransition,
 } from "react";
 
-import { adsChanged, completeAdSignIn, connectAdAccounts } from "#ads/api.ts";
-import { adsErrorOf } from "#ads/errors.ts";
+import { adsChanged } from "#ads/api.ts";
 import type { AdsError } from "#ads/errors.ts";
-import { forgetAdSignIn, pendingAdWorkspace } from "#ads/pending-sign-in.ts";
-import type { AdSignInCallback } from "#ads/sign-in-callback.ts";
+import {
+  completeAdSignIn,
+  connectAdAccounts,
+  explainSignIn,
+  forgetAdSignIn,
+  pendingAdWorkspace,
+} from "#ads/sign-in.ts";
+import type { AdListing, AdSignInCallback } from "#ads/sign-in.ts";
+import { domainRuntime } from "#api/atoms.ts";
+import type { RouteRefused } from "#api/server-route.ts";
 import { useWorkspaceHref } from "#components/shell/workspace-addresses.tsx";
 import { Link, useRouter } from "#i18n/navigation.ts";
 
@@ -36,19 +43,36 @@ const notYetKnown = "";
 
 const unknownOnServer = () => notYetKnown;
 
-const unknown = (): AdsError => ({ key: "unknown" });
+/** Why a step failed, explained. */
+const failureOf = <A, E extends RouteRefused>(
+  exit: Exit.Exit<A, E>
+): AdsError =>
+  Exit.isSuccess(exit)
+    ? { key: "unknown" }
+    : explainSignIn(Option.getOrUndefined(Cause.findErrorOption(exit.cause)));
+
+/** Connects the accounts picked, then reads the workspace's ads again. */
+const connectPicked = domainRuntime.fn(
+  (input: {
+    readonly network: Network;
+    readonly picked: readonly string[];
+    readonly selection: string;
+    readonly workspaceId: string;
+  }) =>
+    connectAdAccounts(input.workspaceId, input.network, input).pipe(
+      Reactivity.mutation(adsChanged(input.workspaceId))
+    )
+);
 
 /** What the server answered a sign-in with, kept with its workspace. */
-interface Reached {
-  readonly accounts: readonly ReachableAdAccount[];
-  readonly connectionId: string;
+interface Reached extends AdListing {
   readonly workspaceId: string;
 }
 
 interface CompleteAdSignInProps {
   /** What the network added to the page's address; null if unreadable. */
   readonly callback: AdSignInCallback | null;
-  readonly network: AdNetwork;
+  readonly network: Network;
 }
 
 // Hands what the ad network sent back to the server, for the workspace
@@ -61,8 +85,7 @@ export const CompleteAdSignIn = ({
   const workspaceHref = useWorkspaceHref();
   const t = useTranslations("Ads.callback");
   const router = useRouter();
-  const complete = useAtomSet(completeAdSignIn, { mode: "promiseExit" });
-  const connect = useAtomSet(connectAdAccounts, { mode: "promiseExit" });
+  const connect = useAtomSet(connectPicked, { mode: "promiseExit" });
   const [isPending, startTransition] = useTransition();
 
   // Kept with its workspace: the tab forgets the sign-in once it is back.
@@ -96,33 +119,24 @@ export const CompleteAdSignIn = ({
 
     started.current = true;
 
-    const finish = async (workspace: string, payload: AdSignInCallback) => {
-      const exit = await complete({
-        headers: forWorkspace(workspace),
-        params: { network },
-        payload,
-      });
+    const finish = async (workspace: string, returned: AdSignInCallback) => {
+      const exit = await Effect.runPromiseExit(
+        completeAdSignIn(workspace, network, returned)
+      );
 
       forgetAdSignIn();
 
       if (Exit.isSuccess(exit)) {
-        setReached({
-          accounts: exit.value.accounts,
-          connectionId: exit.value.connection.id,
-          workspaceId: workspace,
-        });
+        setReached({ ...exit.value, workspaceId: workspace });
 
         return;
       }
 
-      setFailure({
-        error: Option.getOrElse(adsErrorOf(exit), unknown),
-        workspaceId: workspace,
-      });
+      setFailure({ error: failureOf(exit), workspaceId: workspace });
     };
 
     void finish(workspaceId, callback);
-  }, [callback, complete, network, workspaceId]);
+  }, [callback, network, workspaceId]);
 
   const handleSubmit = () => {
     if (reached === null || selected.length === 0) {
@@ -131,22 +145,22 @@ export const CompleteAdSignIn = ({
 
     startTransition(async () => {
       const exit = await connect({
-        headers: forWorkspace(reached.workspaceId),
-        params: {
-          connectionId: reached.connectionId,
-        },
-        payload: { externalIds: [...selected] },
-        reactivityKeys: adsChanged(reached.workspaceId),
+        network,
+        picked: selected,
+        selection: reached.selection,
+        workspaceId: reached.workspaceId,
       });
 
       if (Exit.isSuccess(exit)) {
-        toast.success(t("connected", { count: exit.value.length }));
+        toast.success(
+          t("connected", { count: exit.value.adAccountIds.length })
+        );
         router.replace(workspaceHref(reached.workspaceId, "/ads"));
 
         return;
       }
 
-      setError(Option.getOrElse(adsErrorOf(exit), unknown));
+      setError(failureOf(exit));
     });
   };
 
@@ -198,11 +212,16 @@ export const CompleteAdSignIn = ({
         )
       }
       onSubmit={handleSubmit}
-      onToggle={(externalId, checked) => {
+      onToggle={(networkAccountId, checked) => {
         setSelected((before) =>
           reached === null
             ? before
-            : toggledAccounts(reached.accounts, before, externalId, checked)
+            : toggledAccounts(
+                reached.accounts,
+                before,
+                networkAccountId,
+                checked
+              )
         );
       }}
     />

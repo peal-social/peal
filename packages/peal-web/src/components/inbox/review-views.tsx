@@ -1,15 +1,10 @@
 "use client";
 
-import { DateTime } from "effect";
+import { DateTime, Duration } from "effect";
 import { CheckIcon, StarIcon } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
-import { inboxReviewRetentionDays } from "peal-contract";
-import type {
-  InboxReview,
-  InboxReviewReply,
-  InboxReviewThread,
-  SocialChannel,
-} from "peal-contract";
+import type { ReviewRow } from "peal-domain-inbox/Review/Reviews.query";
+import { reviewsKeptFor } from "peal-domain-inbox/Review/ReviewStore";
 import { Alert, AlertDescription } from "peal-ui/components/alert";
 import { Avatar, AvatarFallback } from "peal-ui/components/avatar";
 import { Button } from "peal-ui/components/button";
@@ -18,7 +13,10 @@ import { Textarea } from "peal-ui/components/textarea";
 import { useId } from "react";
 import type { ChangeEvent, ReactNode, SubmitEvent } from "react";
 
+import { replyStatusOf } from "#inbox/review-target.ts";
+
 import { initialOfName, useChannelName } from "./inbox-views.tsx";
+import type { InboxAccount } from "./inbox-views.tsx";
 
 // The views of the inbox's reviews: a location's summary, a review, its
 // replies and the reply box, whatever fetched them. Their state lives in
@@ -38,74 +36,62 @@ const useInstant = () => {
     });
 };
 
+/** How many days Peal keeps a review, as Google bounds it. */
+export const reviewKeptDays = Duration.toDays(reviewsKeptFor);
+
 /**
  * A location's heading on its own page: which location, how many reviews
- * wait, what Google says of it as a whole, and how long Peal keeps a
- * review, which is why older ones are not there.
+ * wait among those Peal keeps, and how long it keeps a review, which is
+ * why older ones are not there.
  */
 export const ReviewSummaryView = ({
-  channel,
-  thread,
+  account,
+  reviews,
 }: {
-  /** The location's channel, unless it was disconnected since. */
-  readonly channel: SocialChannel | undefined;
-  readonly thread: InboxReviewThread;
+  /** The location's social account, unless it was disconnected since. */
+  readonly account: InboxAccount | undefined;
+  readonly reviews: readonly ReviewRow[];
 }) => {
   const t = useTranslations("InboxReviews");
-  const format = useFormatter();
   const channelName = useChannelName();
   const instant = useInstant();
-
-  const figures = t("row.figures", {
-    average:
-      thread.averageRating === null
-        ? "none"
-        : format.number(thread.averageRating, { maximumFractionDigits: 1 }),
-    total:
-      thread.totalReviewCount === null
-        ? "none"
-        : format.number(thread.totalReviewCount),
-  });
+  const waiting = reviews.filter((review) => review.waiting).length;
+  const [latest] = reviews;
 
   return (
     <div className="flex flex-col gap-2 border-b pb-4">
       <p className="text-sm">
-        {t("row.location", { channel: channelName(channel) })}
+        {t("row.location", { channel: channelName(account) })}
       </p>
       <p className="text-muted-foreground flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
         <span className="flex items-center gap-1.5 tabular-nums">
-          {thread.unanswered > 0 ? (
+          {waiting > 0 ? (
             <span aria-hidden className="bg-brand size-1.5 rounded-full" />
           ) : null}
-          {t("row.counts", {
-            reviews: thread.reviews,
-            unanswered: thread.unanswered,
-          })}
+          {t("row.counts", { reviews: reviews.length, unanswered: waiting })}
         </span>
-        {figures === "" ? null : (
-          <span className="tabular-nums">{figures}</span>
-        )}
-        {thread.lastReviewAt === null ? null : (
-          <span>
-            {t("row.lastReview", { at: instant(thread.lastReviewAt) })}
-          </span>
+        {latest === undefined ? null : (
+          <span>{t("row.lastReview", { at: instant(latest.updatedAt) })}</span>
         )}
       </p>
       <p className="text-muted-foreground text-xs">
-        {t("thread.kept", { days: inboxReviewRetentionDays })}
+        {t("thread.kept", { days: reviewKeptDays })}
       </p>
     </div>
   );
 };
 
-/** A reply sent from Peal to a review, and how it ended, in a muted line. */
+/** A reply sent from Peal to a review, and where it stands, in a muted line. */
 export const ReviewReplyView = ({
   reply,
+  review,
 }: {
-  readonly reply: InboxReviewReply;
+  readonly reply: ReviewRow["replies"][number];
+  readonly review: ReviewRow;
 }) => {
   const t = useTranslations("InboxReviews.review");
-  const troubled = reply.status === "failed" || reply.status === "unconfirmed";
+  const status = replyStatusOf(review, reply);
+  const troubled = status === "failed" || status === "unconfirmed";
 
   return (
     <p
@@ -115,79 +101,70 @@ export const ReviewReplyView = ({
           : "text-muted-foreground text-xs"
       }
     >
-      {t("reply", { status: reply.status })}
+      {t("reply", { status })}
     </p>
   );
 };
 
 // Where a review stands, in its meta line: the brand's dot while it
-// waits, as its location's row has, and a check once answered.
-const ReviewState = ({ state }: { readonly state: InboxReview["state"] }) => {
+// waits, and a check once answered or set aside.
+const ReviewState = ({ waiting }: { readonly waiting: boolean }) => {
   const t = useTranslations("InboxReviews.review");
 
   return (
     <span className="flex items-center gap-1">
-      {state === "new" ? (
+      {waiting ? (
         <span aria-hidden className="bg-brand size-1.5 rounded-full" />
       ) : (
         <CheckIcon aria-hidden className="size-3" />
       )}
-      {t("state", { state })}
+      {t("state", { state: waiting ? "new" : "answered" })}
     </span>
   );
 };
 
 /**
  * One review, flat: its author's avatar and name (as they show
- * themselves), a muted line with its stars, when it was written or
- * changed, where it stands and how many photos it holds (never the
- * photos), its text, what a member may do about it (`actions`, Reply
- * first), and, behind a line at its start, the location's reply with
- * Google's moderation and the replies sent from Peal.
+ * themselves), a muted line with its stars, when Google last dated it,
+ * where it stands and how many photos it holds (never the photos), its
+ * text, what a member may do about it (`actions`, Reply first), and,
+ * behind a line at its start, the location's reply and Peal's replies.
  */
 export const ReviewView = ({
   actions,
-  replies,
   review,
 }: {
   /** What the member may do, already wired; none when they only read. */
   readonly actions?: ReactNode;
-  readonly replies: readonly InboxReviewReply[];
-  readonly review: InboxReview;
+  readonly review: ReviewRow;
 }) => {
   const t = useTranslations("InboxReviews.review");
   const instant = useInstant();
-  const name = review.reviewerName ?? t("anonymous");
-
-  const changed =
-    DateTime.toEpochMillis(review.updatedAt) !==
-    DateTime.toEpochMillis(review.writtenAt);
+  const name = review.reviewer ?? t("anonymous");
 
   return (
     <li className="flex gap-3">
       <Avatar size="sm">
         <AvatarFallback>
-          {review.reviewerName === null
-            ? "?"
-            : initialOfName(review.reviewerName)}
+          {review.reviewer === null ? "?" : initialOfName(review.reviewer)}
         </AvatarFallback>
       </Avatar>
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-sm">
           <bdi className="font-medium break-words">{name}</bdi>
           <span className="text-muted-foreground flex flex-wrap items-center gap-x-2 text-xs">
-            <span className="flex items-center gap-1 tabular-nums">
-              <StarIcon aria-hidden className="size-3" />
-              {t("stars", { rating: review.rating })}
-            </span>
+            {review.stars === null ? null : (
+              <>
+                <span className="flex items-center gap-1 tabular-nums">
+                  <StarIcon aria-hidden className="size-3" />
+                  {t("stars", { rating: review.stars })}
+                </span>
+                <span aria-hidden>·</span>
+              </>
+            )}
+            <span>{t("changed", { at: instant(review.updatedAt) })}</span>
             <span aria-hidden>·</span>
-            <span>
-              {changed
-                ? t("changed", { at: instant(review.updatedAt) })
-                : t("written", { at: instant(review.writtenAt) })}
-            </span>
-            <span aria-hidden>·</span>
-            <ReviewState state={review.state} />
+            <ReviewState waiting={review.waiting} />
             {review.photos > 0 ? (
               <>
                 <span aria-hidden>·</span>
@@ -204,41 +181,27 @@ export const ReviewView = ({
             {actions}
           </div>
         )}
-        {review.reply === null && replies.length === 0 ? null : (
+        {review.locationReply === null && review.replies.length === 0 ? null : (
           <div className="mt-2 flex flex-col gap-2 border-l-2 pl-3">
-            {review.reply === null ? null : (
+            {review.locationReply === null ? null : (
               <div className="flex flex-col gap-1">
-                <p className="text-muted-foreground flex flex-wrap items-center gap-x-2 text-xs">
-                  <span className="text-foreground font-medium">
-                    {t("ownerReply")}
-                  </span>
-                  {review.reply.moderation === null ? null : (
-                    <>
-                      <span aria-hidden>·</span>
-                      <span
-                        className={
-                          review.reply.moderation === "rejected"
-                            ? "text-destructive font-medium"
-                            : undefined
-                        }
-                      >
-                        {t("moderation", {
-                          moderation: review.reply.moderation,
-                        })}
-                      </span>
-                    </>
-                  )}
+                <p className="text-foreground text-xs font-medium">
+                  {t("ownerReply")}
                 </p>
                 <p
                   dir="auto"
                   className="text-sm break-words whitespace-pre-wrap"
                 >
-                  {review.reply.text}
+                  {review.locationReply}
                 </p>
               </div>
             )}
-            {replies.map((reply) => (
-              <ReviewReplyView key={reply.id} reply={reply} />
+            {review.replies.map((reply) => (
+              <ReviewReplyView
+                key={reply.replyId}
+                reply={reply}
+                review={review}
+              />
             ))}
           </div>
         )}

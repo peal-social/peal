@@ -1,44 +1,48 @@
 import { describe, expect, it } from "@effect/vitest";
 import { DateTime, Option } from "effect";
-import { SubscribableWebhookEventTypeSchema } from "peal-contract";
-import type { WebhookEndpoint } from "peal-contract";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
+import { EndpointId } from "peal-domain-webhooks/Endpoint/Endpoint.id";
+import { Url } from "peal-domain-webhooks/Endpoint/Url";
+import { SubscribableType } from "peal-domain-webhooks/Event/Catalogue";
 
+import type { Endpoint } from "#webhooks/atoms.ts";
 import {
   changeOf,
   draftOf,
   emptyDraft,
   everyTypeChosen,
-  goneChannelIds,
-  newEndpointOf,
-  withChannel,
-  withEveryType,
+  goneAccountIds,
   headersNeedValues,
+  newEndpointOf,
+  withAccount,
+  withEveryType,
   withHeader,
   withNewHeader,
   withoutHeader,
   withType,
-  workspaceIdsOf,
 } from "#webhooks/endpoint-draft.ts";
+import type { EndpointChange } from "#webhooks/endpoint-draft.ts";
 
 const at = DateTime.makeUnsafe("2026-11-10T09:00:00Z");
 
-const endpoint: WebhookEndpoint = {
-  channelIds: [],
+const endpoint: Endpoint = {
   createdAt: at,
   description: "Synthetic receiver",
-  disabledAt: null,
-  disabledReason: null,
-  enabled: true,
+  endpointId: EndpointId.make("ep_synthetic_1"),
   eventTypes: ["post.published", "post.failed"],
-  failingSince: null,
   headerNames: [],
-  id: "00000000-0000-7000-8000-000000000001",
-  previousSecretExpiresAt: null,
-  scope: "workspace",
+  socialAccountIds: [],
+  status: { _tag: "Enabled" },
   updatedAt: at,
-  url: "https://hooks.example.com/peal",
-  workspaceIds: [],
+  url: Url.make("https://hooks.example.com/peal"),
 };
+
+// What a change sends, whichever way it goes.
+const fieldsOf = (change: EndpointChange) => change.change;
+
+// The headers a change sends through the route, or none.
+const headersOf = (change: EndpointChange) =>
+  change._tag === "WithHeaders" ? change.change.headers : null;
 
 describe(newEndpointOf, () => {
   it("is nothing without an address or an event", () => {
@@ -51,7 +55,7 @@ describe(newEndpointOf, () => {
     ).toStrictEqual(Option.none());
   });
 
-  it("lists the chosen events in the vocabulary's order, the address trimmed", () => {
+  it("lists the chosen events in the catalogue's order, the address trimmed", () => {
     const draft = withType(
       withType(
         {
@@ -82,7 +86,7 @@ describe(withEveryType, () => {
     const all = withEveryType(emptyDraft, true);
 
     expect([...all.eventTypes].toSorted()).toStrictEqual(
-      SubscribableWebhookEventTypeSchema.literals.toSorted()
+      SubscribableType.literals.toSorted()
     );
     expect(everyTypeChosen(all)).toBeTruthy();
     expect(everyTypeChosen(withType(all, "media.ready", false))).toBeFalsy();
@@ -91,13 +95,16 @@ describe(withEveryType, () => {
 });
 
 describe(changeOf, () => {
-  it("starts from the endpoint as it is", () => {
+  it("starts from the endpoint as it is, through the model when no header changes", () => {
     expect(changeOf(draftOf(endpoint))).toStrictEqual(
       Option.some({
-        channelIds: [],
-        description: "Synthetic receiver",
-        eventTypes: ["post.published", "post.failed"],
-        url: "https://hooks.example.com/peal",
+        _tag: "Plain",
+        change: {
+          description: "Synthetic receiver",
+          eventTypes: ["post.published", "post.failed"],
+          socialAccountIds: [],
+          url: "https://hooks.example.com/peal",
+        },
       })
     );
   });
@@ -107,13 +114,21 @@ describe(changeOf, () => {
       Option.none()
     );
   });
+
+  it("starts a turned-off endpoint's form as off", () => {
+    expect(
+      draftOf({
+        ...endpoint,
+        status: { _tag: "Disabled", at, reason: "failing" },
+      }).enabled
+    ).toBeFalsy();
+  });
 });
 
-describe("an endpoint's filters", () => {
-  const channel = "00000000-0000-7000-8000-0000000000c1";
-  const tenant = "5b1c5f7e-3d2a-4c1b-9e8f-7a6b5c4d3e2f";
+describe("an endpoint's social accounts", () => {
+  const account = "sa_synthetic_1";
 
-  it("sends the channels chosen, and none to hear every channel", () => {
+  it("sends the accounts chosen, and none to hear every account", () => {
     const draft = withType(
       { ...emptyDraft, url: "https://hooks.example.com/peal" },
       "post.published",
@@ -121,63 +136,48 @@ describe("an endpoint's filters", () => {
     );
 
     expect(
-      Option.map(newEndpointOf(withChannel(draft, channel, true)), (made) =>
-        "channelIds" in made ? made.channelIds : []
+      Option.map(newEndpointOf(withAccount(draft, account, true)), (made) =>
+        "socialAccountIds" in made ? made.socialAccountIds : []
       )
-    ).toStrictEqual(Option.some([channel]));
+    ).toStrictEqual(Option.some([account]));
     expect(
-      Option.map(newEndpointOf(draft), (made) => "channelIds" in made)
+      Option.map(newEndpointOf(draft), (made) => "socialAccountIds" in made)
     ).toStrictEqual(Option.some(false));
     expect(
       Option.map(
         changeOf(
-          withChannel(
-            withChannel(draftOf(endpoint), channel, true),
-            channel,
+          withAccount(
+            withAccount(draftOf(endpoint), account, true),
+            account,
             false
           )
         ),
-        (change) => change.channelIds
+        (change) => fieldsOf(change).socialAccountIds
       )
     ).toStrictEqual(Option.some([]));
   });
 
-  it("names the channels it hears that are no longer connected, which can be taken off", () => {
-    const gone = "00000000-0000-7000-8000-0000000000c2";
-    const filtered = draftOf({ ...endpoint, channelIds: [channel, gone] });
-    const connected = [{ id: channel, label: "@peal_example" }];
+  it("names the accounts it hears that are no longer connected, which can be taken off", () => {
+    const gone = "sa_synthetic_gone";
 
-    expect(goneChannelIds(filtered, connected)).toStrictEqual([gone]);
-    expect(
-      Option.map(
-        changeOf(withChannel(filtered, gone, false)),
-        (change) => change.channelIds
-      )
-    ).toStrictEqual(Option.some([channel]));
-    expect(goneChannelIds(draftOf(endpoint), connected)).toStrictEqual([]);
-  });
-
-  it("sends the workspaces of a partner endpoint only, one a line", () => {
-    const partner = draftOf({
+    const filtered = draftOf({
       ...endpoint,
-      scope: "partner",
-      workspaceIds: [tenant],
+      socialAccountIds: [
+        SocialAccountId.make(account),
+        SocialAccountId.make(gone),
+      ],
     });
 
-    expect(partner.workspaceIds).toBe(tenant);
+    const connected = [{ id: account, label: "@peal_example" }];
+
+    expect(goneAccountIds(filtered, connected)).toStrictEqual([gone]);
     expect(
       Option.map(
-        changeOf({ ...partner, workspaceIds: `${tenant}\n\n ${tenant} ` }),
-        (change) => change.workspaceIds
+        changeOf(withAccount(filtered, gone, false)),
+        (change) => fieldsOf(change).socialAccountIds
       )
-    ).toStrictEqual(Option.some([tenant]));
-    expect(
-      Option.map(
-        changeOf(draftOf(endpoint)),
-        (change) => "workspaceIds" in change
-      )
-    ).toStrictEqual(Option.some(false));
-    expect(workspaceIdsOf("")).toStrictEqual([]);
+    ).toStrictEqual(Option.some([account]));
+    expect(goneAccountIds(draftOf(endpoint), connected)).toStrictEqual([]);
   });
 });
 
@@ -220,9 +220,9 @@ describe("an endpoint's headers", () => {
     expect(saved.headers).toStrictEqual([
       { name: "Authorization", saved: true, value: "" },
     ]);
-    expect(
-      Option.map(changeOf(saved), (change) => "headers" in change)
-    ).toStrictEqual(Option.some(false));
+    expect(Option.map(changeOf(saved), headersOf)).toStrictEqual(
+      Option.some(null)
+    );
   });
 
   it("keeps a saved value unless it is typed again, and sends the whole list once one changes", () => {
@@ -231,24 +231,22 @@ describe("an endpoint's headers", () => {
       value: "synthetic-route",
     });
 
-    expect(
-      Option.map(changeOf(added), (change) => change.headers)
-    ).toStrictEqual(
+    expect(Option.map(changeOf(added), headersOf)).toStrictEqual(
       Option.some([
-        { name: "Authorization" },
+        { name: "Authorization", value: null },
         { name: "X-Route", value: "synthetic-route" },
       ])
     );
     expect(
       Option.map(
         changeOf(withHeader(saved, 0, { value: "Bearer synthetic-new" })),
-        (change) => change.headers
+        headersOf
       )
     ).toStrictEqual(
       Option.some([{ name: "Authorization", value: "Bearer synthetic-new" }])
     );
     expect(
-      Option.map(changeOf(withoutHeader(saved, 0)), (change) => change.headers)
+      Option.map(changeOf(withoutHeader(saved, 0)), headersOf)
     ).toStrictEqual(Option.some([]));
   });
 
@@ -261,13 +259,13 @@ describe("an endpoint's headers", () => {
     expect(
       Option.map(
         changeOf(withHeader(moved, 0, { value: "Bearer synthetic-moved" })),
-        (change) => change.headers
+        headersOf
       )
     ).toStrictEqual(
       Option.some([{ name: "Authorization", value: "Bearer synthetic-moved" }])
     );
     expect(
-      Option.map(changeOf(withoutHeader(moved, 0)), (change) => change.headers)
+      Option.map(changeOf(withoutHeader(moved, 0)), headersOf)
     ).toStrictEqual(Option.some([]));
   });
 
@@ -276,8 +274,8 @@ describe("an endpoint's headers", () => {
 
     expect(headersNeedValues(saved)).toBeFalsy();
     expect(headersNeedValues(samePlace)).toBeFalsy();
-    expect(
-      Option.map(changeOf(samePlace), (change) => "headers" in change)
-    ).toStrictEqual(Option.some(false));
+    expect(Option.map(changeOf(samePlace), headersOf)).toStrictEqual(
+      Option.some(null)
+    );
   });
 });

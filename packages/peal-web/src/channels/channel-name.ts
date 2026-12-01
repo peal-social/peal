@@ -1,4 +1,4 @@
-import type { Channel } from "peal-contract";
+import type { Channel } from "#channels/accounts.ts";
 
 /** What names a channel: the workspace's own name for it, and the platform's. */
 type Named = Pick<Channel, "displayName" | "handle" | "label">;

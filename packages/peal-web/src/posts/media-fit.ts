@@ -1,7 +1,16 @@
 import { Option } from "effect";
-import type { Media, MediaKind, Platform, TargetOptions } from "peal-contract";
-import { measureText, rulesFor } from "peal-contract/post-text";
-import type { FormatLimits, MediaRules } from "peal-contract/post-text";
+import { measureText, rulesFor } from "peal-domain-publishing/Rules/PostText";
+import type {
+  FormatLimits,
+  MediaRules,
+} from "peal-domain-publishing/Rules/PostText";
+
+import type {
+  Media,
+  MediaKind,
+  Platform,
+  TargetOptions,
+} from "#posts/shapes.ts";
 
 // What each platform would refuse in the post's images and videos, checked
 // as the server checks them (src/publishing/domain/content-rules.ts in

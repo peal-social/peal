@@ -14,10 +14,6 @@ export const useFeedErrorText = () => {
         return t("errors.address", { reason: error.reason });
       }
 
-      case "unreadable": {
-        return t("errors.unreadable", { reason: error.reason });
-      }
-
       case "template": {
         return t("errors.template", {
           placeholder: error.placeholder,
@@ -37,12 +33,20 @@ export const useFeedErrorText = () => {
         return t("failed");
       }
 
-      case "forbidden":
-      case "noChannelSet":
-      case "noQueue":
-      case "notFound":
+      case "forbidden": {
+        return t("errors.forbidden");
+      }
+
+      case "noQueue": {
+        return t("errors.noQueue");
+      }
+
+      case "notFound": {
+        return t("errors.notFound");
+      }
+
       case "unknownChannels": {
-        return t(`errors.${error.key}`);
+        return t("errors.unknownChannels");
       }
 
       default: {

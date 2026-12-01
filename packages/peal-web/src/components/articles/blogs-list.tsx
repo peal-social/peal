@@ -2,8 +2,9 @@
 
 import { useAtomRefresh, useAtomValue } from "@effect/atom-react";
 
-import { workspaceArticles, workspaceSites } from "#articles/api.ts";
+import { articlesAtom, articlesKeyOf } from "#articles/api.ts";
 import { blogPathOf } from "#articles/blog-paths.ts";
+import { rosterAtom, sitesAtom } from "#articles/sites.ts";
 import {
   BlogsListView,
   BlogsLoading,
@@ -14,18 +15,17 @@ import { Link } from "#i18n/navigation.ts";
 
 const LoadedBlogs = ({ workspaceId }: { readonly workspaceId: string }) => {
   const workspaceHref = useWorkspaceHref();
-  const sitesQuery = workspaceSites(workspaceId);
-  const articlesQuery = workspaceArticles(workspaceId);
-  const sites = useAtomValue(sitesQuery);
+  const articlesQuery = articlesAtom(articlesKeyOf(workspaceId));
+  const sites = useAtomValue(sitesAtom(workspaceId));
   const articles = useAtomValue(articlesQuery);
-  const refreshSites = useAtomRefresh(sitesQuery);
+  const refreshSites = useAtomRefresh(rosterAtom(workspaceId));
   const refreshArticles = useAtomRefresh(articlesQuery);
 
   return (
     <BlogsListView
       articles={articles}
       hrefs={{
-        blog: (channelId) => workspaceHref(workspaceId, blogPathOf(channelId)),
+        blog: (site) => workspaceHref(workspaceId, blogPathOf(site)),
         connect: workspaceHref(workspaceId, "/channels"),
       }}
       link={Link}

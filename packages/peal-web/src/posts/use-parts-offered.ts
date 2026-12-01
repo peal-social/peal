@@ -1,29 +1,42 @@
-"use client";
-
 import { useAtomValue } from "@effect/atom-react";
+import { Option } from "effect";
 import { AsyncResult } from "effect/reactivity";
-import type { SocialChannel } from "peal-contract";
 
-import { platformCapabilities } from "#analytics/api.ts";
+import {
+  abilitiesAtom,
+  abilitiesKey,
+  abilityOf,
+  takesParts,
+} from "#posts/abilities.ts";
+import type { SocialChannel } from "#posts/shapes.ts";
+
+// Until the model answers, as the platform's rules say: never on a
+// LinkedIn profile, which takes no comment.
+const byRules = ({
+  login,
+  platform,
+}: Pick<SocialChannel, "login" | "platform">): boolean =>
+  platform !== "linkedin" || login === "linkedinPage";
 
 /**
- * Whether this server sends the parts after a post's first on a platform,
- * as its capabilities say (`followUps` null where it sends none: a first
- * comment where it does not read the platform's comments, X where its
- * operator turned threads off), and never on a LinkedIn profile, which
- * takes no comment. Until they are read, the platform's own rules stand,
- * and the server checks again when the post is scheduled.
+ * Whether the parts after a post's first go out on a channel, as the
+ * publishing model answers it (`Abilities`: the platform's rules, by the
+ * way the account came in, and what this server sends); by the rules alone
+ * while it has not answered. Scheduling checks them again.
  */
 export const usePartsOffered = (
-  workspaceId: string
-): ((channel: Pick<SocialChannel, "connection" | "platform">) => boolean) => {
-  const capabilities = useAtomValue(platformCapabilities(workspaceId));
+  workspaceId: string,
+  channelIds: readonly string[]
+): ((channel: Pick<SocialChannel, "id" | "login" | "platform">) => boolean) => {
+  const abilities = useAtomValue(
+    abilitiesAtom(abilitiesKey(workspaceId, channelIds))
+  );
 
-  return ({ connection, platform }) =>
-    (platform !== "linkedin" || connection === "linkedinPage") &&
-    (!AsyncResult.isSuccess(capabilities) ||
-      capabilities.value.some(
-        (described) =>
-          described.platform === platform && described.followUps !== null
-      ));
+  return (channel) =>
+    AsyncResult.isSuccess(abilities)
+      ? Option.getOrElse(
+          takesParts(abilityOf(abilities.value, channel.id)),
+          () => byRules(channel)
+        )
+      : byRules(channel);
 };

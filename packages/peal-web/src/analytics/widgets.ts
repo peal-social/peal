@@ -1,18 +1,18 @@
 import { Option, Schema } from "effect";
-import type {
-  AnalyticsDashboard,
-  ChannelSeries,
-  DashboardTotals,
-  FollowerChange,
-  Platform,
-} from "peal-contract";
 
 import { personKeyOf } from "#auth/person-storage.ts";
 import type { KeptFor } from "#auth/person-storage.ts";
 import { addDays, dateKey } from "#posts/zoned-time.ts";
 import type { CalendarDate } from "#posts/zoned-time.ts";
 
-import type { SummaryRange } from "./api.ts";
+import type { SummaryRange } from "./report.ts";
+import type {
+  AnalyticsDashboard,
+  ChannelSeries,
+  DashboardTotals,
+  FollowerChange,
+  Platform,
+} from "./shapes.ts";
 
 // The analytics page is a board of widgets (DESIGN.md, "Analytics"): each
 // one a card of a kind, with a period and, where its kind has one, a

@@ -1,102 +1,106 @@
 "use client";
 
-import { useAtomSet } from "@effect/atom-react";
-import { Option } from "effect";
+import { Exit, Option } from "effect";
 import { useTranslations } from "next-intl";
 import { Alert, AlertDescription } from "peal-ui/components/alert";
 import { Button } from "peal-ui/components/button";
-import { Label } from "peal-ui/components/label";
-import { Textarea } from "peal-ui/components/textarea";
 import { toast } from "peal-ui/components/toast";
-import { useId, useState, useTransition } from "react";
-import type { SubmitEvent } from "react";
+import { useState, useTransition } from "react";
 
-import { useRouter } from "#i18n/navigation.ts";
-import { disableShortLink, enableShortLink } from "#staff/atoms.ts";
+import { Instant } from "#components/staff/instant.tsx";
+import { isReason, ReasonField } from "#components/staff/reason-field.tsx";
+import { switchShortLink } from "#staff/actions.ts";
+import type { LinkStatus } from "#staff/actions.ts";
 import { staffErrorKey } from "#staff/errors.ts";
 import type { StaffErrorKey } from "#staff/errors.ts";
 
+/** How a short link stands. */
+export const ShortLinkStateView = ({
+  status,
+}: {
+  readonly status: LinkStatus;
+}) => {
+  const t = useTranslations("Staff.shortLinks");
+
+  return (
+    <p className="text-sm">
+      {status.disabledAt === null ? (
+        t("on")
+      ) : (
+        <>
+          {t("off")} <Instant value={status.disabledAt} />
+        </>
+      )}
+    </p>
+  );
+};
+
 /**
- * Turns a short link off, or back on, with the reason the audit log keeps,
- * then shows the page as it now stands.
+ * Turns the short link with this code off, so it answers 410 Gone and
+ * counts nothing, or back on, for a reason the staff's audit log keeps.
+ * `status` is how the link stood when the page read it.
  */
 export const ShortLinkSwitch = ({
   code,
-  disabled,
+  status: read,
 }: {
   readonly code: string;
-  readonly disabled: boolean;
+  readonly status: LinkStatus;
 }) => {
   const t = useTranslations("Staff.shortLinks");
-  const actions = useTranslations("Staff.actions");
   const errors = useTranslations("Staff.errors");
-  const router = useRouter();
-  const reasonId = useId();
-  const disable = useAtomSet(disableShortLink, { mode: "promiseExit" });
-  const enable = useAtomSet(enableShortLink, { mode: "promiseExit" });
+  const [status, setStatus] = useState<LinkStatus>(read);
   const [reason, setReason] = useState("");
   const [error, setError] = useState<StaffErrorKey | null>(null);
   const [isPending, startTransition] = useTransition();
+  const ready = isReason(reason) && !isPending;
 
-  const handleSubmit = (event: SubmitEvent<HTMLFormElement>) => {
-    event.preventDefault();
-
+  const turn = (on: boolean) => {
     startTransition(async () => {
-      const request = {
-        params: { code },
-        payload: { reason: reason.trim() },
-      };
+      const exit = await switchShortLink(code, on, reason.trim());
 
-      const exit = disabled ? await enable(request) : await disable(request);
+      setError(Option.getOrNull(staffErrorKey(exit)));
 
-      Option.match(staffErrorKey(exit), {
-        onNone: () => {
-          setError(null);
-          setReason("");
-          toast.success(disabled ? t("enabled") : t("disabled"));
-          router.refresh();
-        },
-        onSome: setError,
-      });
+      if (Exit.isSuccess(exit)) {
+        setStatus(exit.value);
+        setReason("");
+        toast.success(on ? t("enabled") : t("disabled"));
+      }
     });
   };
 
-  const working = disabled ? t("enabling") : t("disabling");
-  const label = disabled ? t("enable") : t("disable");
-
   return (
-    <form onSubmit={handleSubmit} className="flex max-w-lg flex-col gap-3">
+    <div className="flex max-w-lg flex-col gap-3">
+      <ShortLinkStateView status={status} />
       {error === null ? null : (
         <Alert variant="destructive">
           <AlertDescription>{errors(error)}</AlertDescription>
         </Alert>
       )}
-      <div className="flex flex-col gap-2">
-        <Label htmlFor={reasonId}>{actions("reason")}</Label>
-        <Textarea
-          id={reasonId}
-          aria-describedby={`${reasonId}-hint`}
-          value={reason}
-          maxLength={500}
-          required
-          onChange={(event) => {
-            setReason(event.target.value);
-          }}
-        />
-        <p id={`${reasonId}-hint`} className="text-muted-foreground text-sm">
-          {t("hint")}
-        </p>
-      </div>
-      <div>
+      <p className="text-muted-foreground text-sm">{t("hint")}</p>
+      <ReasonField value={reason} onChange={setReason} />
+      <div className="flex flex-wrap gap-2">
         <Button
-          type="submit"
-          variant={disabled ? "default" : "destructive"}
-          disabled={reason.trim() === "" || isPending}
+          variant="destructive"
+          disabled={!ready || status.disabled}
           focusableWhenDisabled
+          onClick={() => {
+            turn(false);
+          }}
         >
-          {isPending ? working : label}
+          {isPending ? t("disabling") : t("disable")}
+        </Button>
+        <Button
+          variant="outline"
+          disabled={!ready || !status.disabled}
+          focusableWhenDisabled
+          onClick={() => {
+            turn(true);
+          }}
+        >
+          {isPending ? t("enabling") : t("enable")}
         </Button>
       </div>
-    </form>
+    </div>
   );
 };

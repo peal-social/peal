@@ -1,7 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import type { InstagramConnection } from "peal-contract";
+import type { Login } from "peal-domain-social-accounts/Platform";
 import { Alert, AlertDescription } from "peal-ui/components/alert";
 import { Button } from "peal-ui/components/button";
 import {
@@ -13,14 +13,14 @@ import {
 } from "peal-ui/components/card";
 
 import { useChannelErrorText } from "#channels/channel-error-text.ts";
-import type { ChannelErrorKey } from "#channels/channels-api.ts";
+import type { ChannelErrorKey } from "#channels/channel-refusal.ts";
 
 interface ConnectInstagramProps {
   /** The ways in the server has, the one it prefers first. */
-  readonly connections: readonly InstagramConnection[];
+  readonly connections: readonly Login[];
   readonly error: ChannelErrorKey | null;
   readonly isPending: boolean;
-  readonly onConnect: (connection: InstagramConnection) => void;
+  readonly onConnect: (connection: Login) => void;
 }
 
 // Where a member starts connecting an Instagram account: straight on

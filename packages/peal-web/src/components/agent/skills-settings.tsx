@@ -1,7 +1,7 @@
 "use client";
 
 import { useAtomRefresh, useAtomSet, useAtomValue } from "@effect/atom-react";
-import { DateTime, Exit } from "effect";
+import { Exit } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import {
   EllipsisIcon,
@@ -10,8 +10,6 @@ import {
   Trash2Icon,
 } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { forWorkspace } from "peal-contract";
-import type { AgentSkill } from "peal-contract/agent";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -37,35 +35,33 @@ import {
   SettingsRowDescription,
 } from "peal-ui/components/settings";
 import { toast } from "peal-ui/components/toast";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
-import {
-  draftOf,
-  emptySkillDraft,
-  isSavable,
-  skillRequestOf,
-  skillUpdateOf,
-} from "#agent/skill-draft.ts";
+import { newSkillId } from "#agent/ids.ts";
+import { draftOf, emptySkillDraft, isSavable } from "#agent/skill-draft.ts";
 import type { SkillDraft } from "#agent/skill-draft.ts";
 import { skillProblemOf } from "#agent/skill-refusal.ts";
 import type { SkillProblem } from "#agent/skill-refusal.ts";
 import {
-  agentSkills,
-  agentSkillsChanged,
-  createAgentSkill,
-  deleteAgentSkill,
-  updateAgentSkill,
+  createSkill,
+  deleteSkill as deleteSkillAtom,
+  personalSkillsAtom,
+  saveSkill,
+  skillsKey,
+  usableSkillsOf,
+  workspaceSkillsAtom,
 } from "#agent/skills.ts";
+import type { UsableSkill } from "#agent/skills.ts";
 import {
   SkillFormView,
   SkillListView,
   skillProblemText,
 } from "#components/agent/skill-views.tsx";
+import { useHydrated } from "#components/media/use-hydrated.ts";
 import { AppLink } from "#components/shell/app-link.tsx";
 import { PageActions, PageTitle } from "#components/shell/frame-view.tsx";
 import { useWorkspaceHref } from "#components/shell/workspace-addresses.tsx";
 import { useRouter } from "#i18n/navigation.ts";
-import { useMounted } from "#posts/use-mounted.ts";
 
 /** Where the agent's settings and a skill's page are, in the workspace. */
 const useSkillHrefs = (workspaceId: string) => {
@@ -84,14 +80,38 @@ const useSkillHrefs = (workspaceId: string) => {
   };
 };
 
-/** The skills, once read in the browser, which has the person's cookies. */
-const useSkillList = (workspaceId: string) => {
-  const query = agentSkills(workspaceId);
-  const result = useAtomValue(query);
-  const refresh = useAtomRefresh(query);
-  const mounted = useMounted();
+/**
+ * The skills, the person's and the workspace's, once read in the browser,
+ * which has the person's cookies: failed when either list failed, read
+ * once both are.
+ */
+const useSkillList = (workspaceId: string, userId: string) => {
+  const personalAtom = personalSkillsAtom(skillsKey(workspaceId, userId));
+  const sharedAtom = workspaceSkillsAtom(workspaceId);
+  const personal = useAtomValue(personalAtom);
+  const shared = useAtomValue(sharedAtom);
+  const refreshPersonal = useAtomRefresh(personalAtom);
+  const refreshShared = useAtomRefresh(sharedAtom);
+  const mounted = useHydrated();
 
-  return { mounted, refresh, result };
+  const refresh = () => {
+    refreshPersonal();
+    refreshShared();
+  };
+
+  if (AsyncResult.isFailure(personal) || AsyncResult.isFailure(shared)) {
+    return { mounted, refresh, skills: "failed" as const };
+  }
+
+  if (!AsyncResult.isSuccess(personal) || !AsyncResult.isSuccess(shared)) {
+    return { mounted, refresh, skills: null };
+  }
+
+  return {
+    mounted,
+    refresh,
+    skills: usableSkillsOf(personal.value, shared.value),
+  };
 };
 
 const ListFailed = ({ onRetry }: { readonly onRetry: () => void }) => {
@@ -112,13 +132,15 @@ const ListFailed = ({ onRetry }: { readonly onRetry: () => void }) => {
  * use, theirs and the workspace's, with **New skill** in the header.
  */
 export const AgentSettingsScreen = ({
+  userId,
   workspaceId,
 }: {
+  readonly userId: string;
   readonly workspaceId: string;
 }) => {
   const t = useTranslations("AgentSkills");
   const hrefs = useSkillHrefs(workspaceId);
-  const { mounted, refresh, result } = useSkillList(workspaceId);
+  const { mounted, refresh, skills } = useSkillList(workspaceId, userId);
 
   const newSkill = (
     <AppLink href={hrefs.newSkill} className={buttonVariants()}>
@@ -137,15 +159,13 @@ export const AgentSettingsScreen = ({
           {t("new")}
         </AppLink>
       </PageActions>
-      {mounted && AsyncResult.isFailure(result) ? (
-        <ListFailed onRetry={refresh} />
-      ) : null}
-      {mounted && AsyncResult.isSuccess(result) ? (
+      {mounted && skills === "failed" ? <ListFailed onRetry={refresh} /> : null}
+      {mounted && skills !== null && skills !== "failed" ? (
         <SkillListView
           hrefOf={hrefs.skill}
           link={AppLink}
           newSkill={newSkill}
-          skills={result.value.skills}
+          skills={skills}
         />
       ) : null}
     </>
@@ -157,9 +177,12 @@ const SkillMenu = ({
   onDelete,
   skill,
   chatHref,
+  editable,
 }: {
+  /** The person may change the skill: theirs, or the workspace's for its managers. */
+  readonly editable: boolean;
   readonly onDelete: () => Promise<void>;
-  readonly skill: AgentSkill;
+  readonly skill: UsableSkill;
   readonly chatHref: string;
 }) => {
   const t = useTranslations("AgentSkills");
@@ -189,7 +212,7 @@ const SkillMenu = ({
             <MessageSquarePlusIcon aria-hidden />
             {t("menu.useInChat")}
           </DropdownMenuItem>
-          {skill.editable ? (
+          {editable ? (
             <>
               <DropdownMenuSeparator />
               <DropdownMenuItem
@@ -234,19 +257,23 @@ const SkillMenu = ({
 const SkillForm = ({
   mayShare,
   skill,
+  userId,
   workspaceId,
 }: {
   readonly mayShare: boolean;
   /** The skill to change; none for a new one. */
-  readonly skill: AgentSkill | null;
+  readonly skill: UsableSkill | null;
+  readonly userId: string;
   readonly workspaceId: string;
 }) => {
   const t = useTranslations("AgentSkills");
   const router = useRouter();
   const hrefs = useSkillHrefs(workspaceId);
-  const create = useAtomSet(createAgentSkill, { mode: "promiseExit" });
-  const update = useAtomSet(updateAgentSkill, { mode: "promiseExit" });
-  const remove = useAtomSet(deleteAgentSkill, { mode: "promiseExit" });
+  const create = useAtomSet(createSkill, { mode: "promiseExit" });
+  const update = useAtomSet(saveSkill, { mode: "promiseExit" });
+  const remove = useAtomSet(deleteSkillAtom, { mode: "promiseExit" });
+  // A new skill's id, made once for the form, so a retry makes one.
+  const newId = useRef<string | null>(null);
 
   const [draft, setDraft] = useState<SkillDraft>(() =>
     skill === null ? emptySkillDraft : draftOf(skill)
@@ -255,8 +282,9 @@ const SkillForm = ({
   const [busy, setBusy] = useState(false);
   const [tried, setTried] = useState(false);
   const [problem, setProblem] = useState<SkillProblem | null>(null);
-  const reactivityKeys = agentSkillsChanged(workspaceId);
-  const editable = skill?.editable ?? true;
+  // Theirs, or the workspace's for those who manage the assistant.
+  const editable = skill === null || skill.scope === "personal" || mayShare;
+  const owner = { userId, workspaceId };
 
   const save = async () => {
     setTried(true);
@@ -267,7 +295,9 @@ const SkillForm = ({
 
     if (
       skill !== null &&
-      Object.keys(skillUpdateOf(skill, draft)).length === 0
+      draft.name.trim() === skill.name &&
+      draft.instructions === skill.instructions &&
+      draft.scope === skill.scope
     ) {
       router.push(hrefs.list);
 
@@ -276,19 +306,14 @@ const SkillForm = ({
 
     setBusy(true);
 
-    const exit =
+    const exit: Exit.Exit<unknown, unknown> =
       skill === null
         ? await create({
-            headers: forWorkspace(workspaceId),
-            payload: skillRequestOf(draft),
-            reactivityKeys,
+            ...owner,
+            draft,
+            skillId: (newId.current ??= newSkillId()),
           })
-        : await update({
-            headers: forWorkspace(workspaceId),
-            params: { skillId: skill.id },
-            payload: skillUpdateOf(skill, draft),
-            reactivityKeys,
-          });
+        : await update({ ...owner, draft, skill });
 
     setBusy(false);
     setProblem(skillProblemOf(exit));
@@ -304,11 +329,7 @@ const SkillForm = ({
       return;
     }
 
-    const exit = await remove({
-      headers: forWorkspace(workspaceId),
-      params: { skillId: skill.id },
-      reactivityKeys,
-    });
+    const exit = await remove({ ...owner, skillId: skill.skillId });
 
     const failed = skillProblemOf(exit);
 
@@ -332,7 +353,8 @@ const SkillForm = ({
           <PageActions>
             <SkillMenu
               skill={skill}
-              chatHref={hrefs.chatWith(skill.id)}
+              chatHref={hrefs.chatWith(skill.skillId)}
+              editable={editable}
               onDelete={deleteSkill}
             />
           </PageActions>
@@ -376,32 +398,39 @@ const SkillForm = ({
 export const SkillScreen = ({
   mayShare,
   skillId,
+  userId,
   workspaceId,
 }: {
   readonly mayShare: boolean;
   /** The skill to open; null for a new one. */
   readonly skillId: string | null;
+  readonly userId: string;
   readonly workspaceId: string;
 }) => {
   const t = useTranslations("AgentSkills");
   const hrefs = useSkillHrefs(workspaceId);
-  const { mounted, refresh, result } = useSkillList(workspaceId);
+  const { mounted, refresh, skills } = useSkillList(workspaceId, userId);
 
   if (skillId === null) {
     return (
-      <SkillForm mayShare={mayShare} skill={null} workspaceId={workspaceId} />
+      <SkillForm
+        mayShare={mayShare}
+        skill={null}
+        userId={userId}
+        workspaceId={workspaceId}
+      />
     );
   }
 
-  if (!mounted || AsyncResult.isInitial(result)) {
+  if (!mounted || skills === null) {
     return null;
   }
 
-  if (AsyncResult.isFailure(result)) {
+  if (skills === "failed") {
     return <ListFailed onRetry={refresh} />;
   }
 
-  const skill = result.value.skills.find(({ id }) => id === skillId);
+  const skill = skills.find((each) => each.skillId === skillId);
 
   if (skill === undefined) {
     return (
@@ -424,9 +453,10 @@ export const SkillScreen = ({
   return (
     <SkillForm
       // A skill changed elsewhere starts the form again from it.
-      key={`${skill.id}:${String(DateTime.toEpochMillis(skill.updatedAt))}`}
+      key={`${skill.skillId}:${skill.scope}:${skill.name}:${skill.instructions}`}
       mayShare={mayShare}
       skill={skill}
+      userId={userId}
       workspaceId={workspaceId}
     />
   );

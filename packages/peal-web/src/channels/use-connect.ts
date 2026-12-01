@@ -1,48 +1,43 @@
 "use client";
 
-import { useAtomSet } from "@effect/atom-react";
-import { Option } from "effect";
-import { forWorkspace } from "peal-contract";
-import type { ChannelConnection, Platform } from "peal-contract";
+import { Effect, Exit, Option } from "effect";
+import type { ChannelPlatform } from "peal-contract/platform";
+import type { Login } from "peal-domain-social-accounts/Platform";
 import { useState, useTransition } from "react";
 
-import { connectChannel, failureOf } from "#channels/channels-api.ts";
-import type { ChannelErrorKey } from "#channels/channels-api.ts";
+import { failureOf } from "#channels/channel-refusal.ts";
+import type { ChannelErrorKey } from "#channels/channel-refusal.ts";
+import { startConnect } from "#channels/connect-api.ts";
 import { rememberConnection } from "#channels/pending-connection.ts";
-import { useOfferUpgrade } from "#components/billing/use-offer-upgrade.ts";
 
 /**
- * Starts a connection, then leaves for the platform's sign-in page: from
- * the channels page, or from an account picker whose choice is spent.
+ * Starts a sign-in on the platform's page, then leaves for it: from the
+ * channels page, for a new account (or one of the workspace's again,
+ * `socialAccountId`), or from an account picker whose choice is spent.
  */
-export const useConnect = (workspaceId: string, platform: Platform) => {
-  const connect = useAtomSet(connectChannel, { mode: "promiseExit" });
+export const useConnect = (workspaceId: string, platform: ChannelPlatform) => {
   const [error, setError] = useState<ChannelErrorKey | null>(null);
-  const offerUpgrade = useOfferUpgrade();
   const [isPending, startTransition] = useTransition();
 
-  const start = (payload: {
-    readonly connection?: ChannelConnection;
-    readonly handle?: string;
-    readonly instance?: string;
+  const start = (options: {
+    readonly server?: string | undefined;
+    readonly socialAccountId?: string | undefined;
+    readonly login?: Login | undefined;
   }) => {
     startTransition(async () => {
-      const exit = await connect({
-        headers: forWorkspace(workspaceId),
-        params: { platform },
-        payload,
-      });
+      const exit = await Effect.runPromiseExit(
+        startConnect({ platform, workspaceId, ...options })
+      );
 
-      if (exit._tag === "Success") {
+      if (Exit.isSuccess(exit)) {
         setError(null);
         rememberConnection({ platform, workspaceId });
-        globalThis.location.assign(exit.value.authorizationUrl);
+        globalThis.location.assign(exit.value);
 
         return;
       }
 
       setError(Option.getOrElse(failureOf(exit), () => "unknown" as const));
-      offerUpgrade(exit, workspaceId);
     });
   };
 

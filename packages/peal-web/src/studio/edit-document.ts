@@ -1,7 +1,8 @@
 import type { components } from "@shotstack/schemas";
 import { Schema } from "effect";
-import type { ImageAspect, Media } from "peal-contract";
+import type { ImageAspect } from "peal-domain-assistant/Request/Asks";
 
+import type { Media } from "#media/media.ts";
 import { relayedAddressOf, upstreamAddressOf } from "#studio/asset-relay.ts";
 
 // The editor's document is Shotstack's Edit, as the Studio SDK keeps it

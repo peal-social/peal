@@ -1,18 +1,18 @@
 import { describe, expect, it } from "@effect/vitest";
-import { DateTime } from "effect";
+import { Cause, Exit } from "effect";
 import { constVoid } from "effect/Function";
 import { NextIntlClientProvider } from "next-intl";
-import type {
-  SocialChannel,
-  InboxConversation,
-  InboxDirectMessage,
-} from "peal-contract";
+import { MessageId } from "peal-domain-inbox/Conversation/Message.id";
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { ConversationRowView } from "#components/inbox/inbox-rows.tsx";
 import type { InboxRowLink } from "#components/inbox/inbox-rows.tsx";
-import { ChannelMessagesView } from "#components/inbox/message-settings.tsx";
+import {
+  ApplicationsView,
+  ChannelMessagesView,
+  unavailableStandingOf,
+} from "#components/inbox/message-settings.tsx";
 import {
   ConfirmMessageView,
   ConversationSummaryView,
@@ -22,7 +22,8 @@ import {
   ReplyWindowView,
 } from "#components/inbox/message-views.tsx";
 import { loadMessages } from "#i18n/messages.ts";
-import { readsNoMessages } from "#inbox/message-channels.ts";
+
+import { account, at, conversation } from "./fixtures.ts";
 
 const render = async (locale: "en" | "fr", view: ReactNode) =>
   renderToStaticMarkup(
@@ -35,142 +36,103 @@ const render = async (locale: "en" | "fr", view: ReactNode) =>
     </NextIntlClientProvider>
   );
 
-const at = (iso: string) => DateTime.makeUnsafe(iso);
+const missingFrom = (html: string, expected: readonly string[]) =>
+  expected.filter((text) => !html.includes(text));
 
 const RowLink: InboxRowLink = ({ children, ...props }) => (
   <a {...props}>{children}</a>
 );
 
-const workspaceId = "5b1c5f7e-3d2a-4c1b-9e8f-7a6b5c4d3e2f";
-
-const channel: SocialChannel = {
-  avatarUrl: null,
-  connection: null,
-  displayName: "Synthetic studio",
-  handle: "@studio@social.example",
-  id: "00000000-0000-7000-8000-0000000000c3",
-  label: null,
-  platform: "mastodon",
-  status: { _tag: "active" },
-  tokenExpiresAt: null,
+const message = {
+  files: 0,
+  fromSocialAccount: false,
+  platformMessageId: "m1",
+  sentAt: at("2026-11-10T08:00:00Z"),
+  senderId: "grace-1",
+  text: "Is the shop open on Sunday?",
 };
 
-const conversation: InboxConversation = {
-  channelId: channel.id,
-  id: "00000000-0000-7000-8000-0000000000f1",
-  lastIncomingAt: at("2026-11-14T09:00:00Z"),
-  lastMessageAt: at("2026-11-14T09:00:00Z"),
-  messages: 2,
-  participants: [
-    {
-      displayName: "A synthetic reader",
-      handle: "reader@social.example",
-      platformId: "7001",
-    },
-  ],
-  readAt: null,
-  request: false,
-  unread: true,
-};
-
-const message: InboxDirectMessage = {
-  attachments: 1,
-  conversationId: conversation.id,
-  fromAccount: false,
-  id: "00000000-0000-7000-8000-0000000000f2",
-  senderPlatformId: "7001",
-  sentAt: at("2026-11-14T09:00:00Z"),
-  text: "<b>Open</b> today?",
-};
+const now = at("2026-11-10T10:00:00Z");
 
 describe("the direct messages' views", () => {
   it("show a conversation's row, unread, in both languages", async () => {
-    const view = (
-      <ConversationRowView
-        channel={channel}
-        conversation={conversation}
-        current={false}
-        href={`/${workspaceId}/inbox/messages/${conversation.id}`}
-        link={RowLink}
-      />
+    const [english, french] = await Promise.all(
+      (["en", "fr"] as const).map(
+        async (locale) =>
+          await render(
+            locale,
+            <ul>
+              <ConversationRowView
+                account={account}
+                conversation={conversation}
+                current={false}
+                href="/w/inbox/messages/x"
+                link={RowLink}
+              />
+            </ul>
+          )
+      )
     );
 
-    const english = await render("en", view);
-    const french = await render("fr", view);
-
-    expect(english).toContain(
-      `href="/${workspaceId}/inbox/messages/${conversation.id}"`
-    );
-    expect(english).toContain("With A synthetic reader");
-    expect(english).toMatch(/Unread[\s\S]*2 messages/u);
-    expect(french).toContain("Avec A synthetic reader");
-    expect(french).toContain("Non lue");
+    expect(
+      missingFrom(english ?? "", ["With Grace Example", "Unread", "bg-brand"])
+    ).toStrictEqual([]);
+    expect(french).toContain("Grace Example");
   });
 
   it("show what someone wrote as text, never as markup, without the files", async () => {
     const html = await render(
       "en",
-      <DirectMessageView conversation={conversation} message={message} />
+      <ul>
+        <DirectMessageView
+          conversation={conversation}
+          message={{ ...message, files: 2, text: "<b>hi</b>" }}
+        />
+      </ul>
     );
 
-    expect(html).toContain("&lt;b&gt;Open&lt;/b&gt; today?");
-    expect(html).not.toContain("<b>Open</b>");
-    expect(html).toContain("A synthetic reader");
-    expect(html).toContain("reader@social.example");
-    expect(html).toContain("1 file, not shown");
+    expect(
+      missingFrom(html, [
+        "&lt;b&gt;hi&lt;/b&gt;",
+        "Grace Example",
+        "2 files, not shown",
+      ])
+    ).toStrictEqual([]);
   });
 
-  it("lay each message out flat, with an avatar, the account's own as the account", async () => {
-    const theirs = await render(
+  it("name the account's own message as the account", async () => {
+    const html = await render(
       "en",
-      <DirectMessageView conversation={conversation} message={message} />
+      <ul>
+        <DirectMessageView
+          conversation={conversation}
+          message={{ ...message, fromSocialAccount: true, senderId: null }}
+        />
+      </ul>
     );
 
-    const own = await render(
-      "fr",
-      <DirectMessageView
-        conversation={conversation}
-        message={{ ...message, attachments: 0, fromAccount: true }}
-      />
-    );
-
-    expect(theirs).toContain(">A<");
-    expect(theirs).not.toContain("rounded-md border");
-    expect(theirs).not.toContain("bg-muted ml-8");
-    expect(own).toContain("Le compte");
-    expect(own).not.toContain("fichier");
+    expect(html).toContain("The account");
   });
 
-  it("sum a conversation up: who, on which channel, unread, private, and the quiet ways out", async () => {
+  it("sum a conversation up: who, on which account, unread, private, and the quiet ways out", async () => {
     const html = await render(
       "en",
       <ConversationSummaryView
+        account={account}
         actions={<button type="button">Mark as read</button>}
-        channel={channel}
         conversation={conversation}
-      />
-    );
-
-    const read = await render(
-      "fr",
-      <ConversationSummaryView
-        channel={undefined}
-        conversation={{ ...conversation, unread: false }}
       />
     );
 
     expect(
-      [
-        "With A synthetic reader",
-        "bg-brand",
+      missingFrom(html, [
+        "With Grace Example",
         "Unread",
-        "2 messages",
+        "@peal@social.example on Mastodon",
         "These messages are private",
-        ">Mark as read<",
-      ].filter((text) => !html.includes(text))
+        "Mark as read",
+      ])
     ).toStrictEqual([]);
-    expect(read).toContain("Lue");
-    expect(read).not.toContain("bg-brand");
   });
 
   it("hang a message sent from Peal behind a line, with its text, how it ended and quiet answers", async () => {
@@ -178,285 +140,217 @@ describe("the direct messages' views", () => {
       "en",
       <ul>
         <OutgoingMessageView
+          message={{
+            authorId: null,
+            messageId: MessageId.make("x#1"),
+            status: { _tag: "Unconfirmed", at: now, reason: "noResponse" },
+            text: "We open at ten.",
+            writtenAt: now,
+          }}
           actions={
             <ConfirmMessageView disabled={false} onConfirm={constVoid} />
           }
-          message={{
-            authorId: null,
-            conversationId: conversation.id,
-            createdAt: at("2026-11-14T09:30:00Z"),
-            id: "00000000-0000-7000-8000-0000000000f3",
-            platformMessageId: null,
-            reason: "noResponse",
-            settledAt: at("2026-11-14T09:31:00Z"),
-            status: "unconfirmed",
-            text: "<i>Yes</i>, until six.",
-          }}
         />
       </ul>
     );
 
     expect(
-      [
-        "border-l-2",
-        "Sent from Peal on Nov 14, 2026",
-        "Message not confirmed yet",
-        "&lt;i&gt;Yes&lt;/i&gt;, until six.",
+      missingFrom(html, [
+        "We open at ten.",
+        "Message not confirmed yet: check the platform",
         "It went out",
-        // Quiet: ghost and extra small, never an outlined button.
-        "h-6 gap-1 px-2 text-xs",
-      ].filter((text) => !html.includes(text))
+        "It never went out",
+      ])
     ).toStrictEqual([]);
-    expect(html).not.toContain("border-border bg-background");
   });
 
   it("say a message is private, and keep the box shut while one is on its way", async () => {
     const html = await render(
-      "fr",
+      "en",
       <MessageBoxView
         error={null}
         maximum={5000}
         pending
         sending={false}
-        text="Bonjour"
+        text="Hello"
         onChange={constVoid}
         onSend={constVoid}
       />
     );
 
-    expect(html).toContain("ne peut pas être repris");
-    expect(html).toMatch(/7 sur 5\s000 caractères/u);
-    expect(html).toContain("disabled");
-  });
-
-  it("show a channel's messages read or not as a switch named by the channel", async () => {
-    const off = await render(
-      "en",
-      <ChannelMessagesView
-        channel={channel}
-        disabled={false}
-        on={false}
-        onSwitch={constVoid}
-      />
-    );
-
-    const on = await render(
-      "fr",
-      <ChannelMessagesView channel={channel} disabled on onSwitch={constVoid} />
-    );
-
-    expect(off).toContain('role="switch"');
-    expect(off).toContain('aria-checked="false"');
-    expect(off).toMatch(
-      /<label for="(?<id>[^"]+)"[^>]*>@studio@social\.example on Mastodon<\/label>.*id="\k<id>"[^>]*role="switch"/u
-    );
-    expect(on).toContain('aria-checked="true"');
-    expect(on).toContain("data-disabled");
-  });
-
-  it("offer to allow Bluesky's direct messages where the account must allow them first", async () => {
-    const html = await render(
-      "en",
-      <ChannelMessagesView
-        channel={{ ...channel, platform: "bluesky" }}
-        disabled={false}
-        on={false}
-        onGrant={constVoid}
-        onSwitch={constVoid}
-      />
-    );
-
-    expect(html).toContain("Allow, on Bluesky");
-    expect(html).not.toContain('role="switch"');
+    expect(
+      missingFrom(html, [
+        "The message goes to the people in this conversation only",
+        "A message to this conversation is on its way.",
+      ])
+    ).toStrictEqual([]);
+    expect(html).toMatch(/<textarea[^>]*disabled/u);
   });
 
   it("say until when Messenger and Instagram take an answer, and why the box is gone once they do not", async () => {
-    const open = await render(
-      "en",
-      <ReplyWindowView
-        window={{
-          closesAt: at("2026-11-15T08:59:00Z"),
-          open: true,
-          personClosesAt: null,
-        }}
-      />
-    );
+    const until = at("2026-11-11T07:59:00Z");
 
-    const shut = await render(
-      "fr",
-      <ReplyWindowView
-        window={{
-          closesAt: at("2026-11-15T08:59:00Z"),
-          open: false,
-          personClosesAt: null,
-        }}
-      />
-    );
+    const [open, closed, shut, mastodon] = await Promise.all([
+      render(
+        "en",
+        <ReplyWindowView now={now} window={{ _tag: "Until", at: until }} />
+      ),
+      render(
+        "en",
+        <ReplyWindowView
+          now={at("2026-11-12T00:00:00Z")}
+          window={{ _tag: "Until", at: until }}
+        />
+      ),
+      render("en", <ReplyWindowView now={now} window={{ _tag: "Shut" }} />),
+      render("en", <ReplyWindowView now={now} window={{ _tag: "Open" }} />),
+    ]);
 
-    const first = await render(
-      "en",
-      <ReplyWindowView
-        window={{ closesAt: null, open: false, personClosesAt: null }}
-      />
-    );
-
-    expect(open).toContain("You can answer until Nov 15, 2026, 8:59");
-    expect(shut).toContain("24 heures");
-    expect(first).toContain("never writes first");
+    expect([
+      open.includes("You can answer until Nov 11, 2026, 7:59 AM"),
+      closed.includes("this conversation’s time ended Nov 11, 2026, 7:59 AM"),
+      shut.includes("Nobody else wrote in this conversation yet"),
+      mastodon,
+    ]).toStrictEqual([true, true, true, ""]);
   });
+});
 
-  it("say until when a person may answer by hand past the 24 hours, with Meta's Human Agent tag", async () => {
-    const window = {
-      closesAt: at("2026-11-15T08:59:00Z"),
-      personClosesAt: at("2026-11-21T08:59:00Z"),
-    };
-
-    const within = await render(
-      "en",
-      <ReplyWindowView personOpen window={{ ...window, open: true }} />
-    );
-
-    const byHand = await render(
-      "en",
-      <ReplyWindowView personOpen window={{ ...window, open: false }} />
-    );
-
-    const byHandFr = await render(
-      "fr",
-      <ReplyWindowView personOpen window={{ ...window, open: false }} />
-    );
-
-    expect(within).toContain("You can answer until Nov 15, 2026, 8:59");
-    expect(within).toContain("yourself until Nov 21, 2026, 8:59");
-    expect(byHand).toContain(
-      "you can still answer yourself until Nov 21, 2026, 8:59"
-    );
-    expect(byHand).toContain("Human Agent");
-    expect(byHandFr).toContain("7 jours");
-  });
-
-  it("say when the time a person may answer by hand ended", async () => {
-    const ended = await render(
-      "en",
-      <ReplyWindowView
-        personOpen={false}
-        window={{
-          closesAt: at("2026-11-15T08:59:00Z"),
-          open: false,
-          personClosesAt: at("2026-11-21T08:59:00Z"),
-        }}
-      />
-    );
-
-    expect(ended).toContain("7 days");
-    expect(ended).toContain("ended Nov 21, 2026, 8:59");
-  });
-
-  it("offer to allow Meta's direct messages, and say who may write before Meta's review", async () => {
-    const page = await render(
-      "en",
-      <ChannelMessagesView
-        channel={{ ...channel, platform: "facebook" }}
-        disabled={false}
-        on={false}
-        onGrant={constVoid}
-        onSwitch={constVoid}
-      />
-    );
-
-    const instagram = await render(
-      "fr",
-      <ChannelMessagesView
-        channel={{ ...channel, platform: "instagram" }}
-        disabled={false}
-        on={false}
-        onSwitch={constVoid}
-      />
-    );
-
-    expect(page).toContain("Allow, on Facebook");
-    expect(page).toContain("App Review");
-    expect(instagram).toContain("Outils connectés");
-  });
-
-  it("offer no switch where Peal reads none of the channel's messages, and say why", async () => {
-    const unified = {
-      ...channel,
-      connection: "unifiedLogin",
-      platform: "instagram",
-    } as const;
-
-    const english = await render(
-      "en",
-      <ChannelMessagesView
-        channel={unified}
-        disabled={false}
-        on={false}
-        onSwitch={constVoid}
-        unsupported
-      />
-    );
-
-    const french = await render(
-      "fr",
-      <ChannelMessagesView
-        channel={unified}
-        disabled={false}
-        on={false}
-        onSwitch={constVoid}
-        unsupported
-      />
-    );
-
-    expect(english).toContain(
-      "Peal doesn’t read the messages of an account connected through a business portfolio."
-    );
-    expect(english).not.toContain('role="switch"');
-    expect(english).not.toContain("<button");
-    expect(english).not.toContain("App Review");
-    expect(french).toContain("via un portefeuille business");
-  });
-
-  it("still lets a channel whose messages are read turn them off", async () => {
+describe(ChannelMessagesView, () => {
+  it("shows an account's messages read or not as a switch named by the account", async () => {
     const html = await render(
       "en",
       <ChannelMessagesView
-        channel={{ ...channel, platform: "instagram" }}
+        account={account}
         disabled={false}
         on
         onSwitch={constVoid}
-        unsupported
+      />
+    );
+
+    expect(html).toContain("@peal@social.example on Mastodon");
+    expect(html).toContain('role="switch"');
+  });
+
+  it("says a Meta account's messages wait for its review, and an Instagram one's setting", async () => {
+    const html = await render(
+      "en",
+      <ChannelMessagesView
+        account={{ ...account, platform: "instagram" }}
+        disabled={false}
+        on={false}
+        onSwitch={constVoid}
+      />
+    );
+
+    expect(
+      missingFrom(html, ["Until Meta reviews Peal’s app", "Connected tools"])
+    ).toStrictEqual([]);
+  });
+
+  it("asks the account to allow its messages first where the inbox said so", async () => {
+    const [bluesky, meta] = await Promise.all([
+      render(
+        "en",
+        <ChannelMessagesView
+          account={{ ...account, platform: "bluesky" }}
+          disabled={false}
+          on={false}
+          standing="reconnect"
+          onSwitch={constVoid}
+        />
+      ),
+      render(
+        "en",
+        <ChannelMessagesView
+          account={{ ...account, platform: "facebook" }}
+          disabled={false}
+          on={false}
+          standing="reconnect"
+          onSwitch={constVoid}
+        />
+      ),
+    ]);
+
+    expect(bluesky).toContain(
+      "Bluesky asks the account to allow Peal its direct messages first."
+    );
+    expect(meta).toContain(
+      "Meta asks the account to allow Peal its direct messages first."
+    );
+    expect(bluesky).not.toContain('role="switch"');
+  });
+
+  it("offers no switch where Peal reads none of the account's messages, and says why", async () => {
+    const html = await render(
+      "en",
+      <ChannelMessagesView
+        account={{ ...account, login: "unifiedLogin", platform: "instagram" }}
+        disabled={false}
+        on={false}
+        onSwitch={constVoid}
+      />
+    );
+
+    expect(html).toContain("connected through a business portfolio");
+    expect(html).not.toContain('role="switch"');
+  });
+
+  it("still lets an account whose messages are read turn them off", async () => {
+    const html = await render(
+      "en",
+      <ChannelMessagesView
+        account={account}
+        disabled={false}
+        on
+        standing="unsupported"
+        onSwitch={constVoid}
       />
     );
 
     expect(html).toContain('role="switch"');
-    expect(html).toContain('aria-checked="true"');
   });
 });
 
-describe(readsNoMessages, () => {
-  it("names the channels whose messages Peal cannot read", () => {
+describe(ApplicationsView, () => {
+  it("lists the applications let in, each with its way back, then the form", async () => {
+    const [none, some] = await Promise.all([
+      render(
+        "en",
+        <ApplicationsView
+          applications={[]}
+          disabled={false}
+          onAllow={constVoid}
+        />
+      ),
+      render(
+        "en",
+        <ApplicationsView
+          applications={["client-synthetic-1"]}
+          disabled={false}
+          onAllow={constVoid}
+        />
+      ),
+    ]);
+
+    expect(none).toContain("No application may read them.");
     expect(
-      readsNoMessages({
-        ...channel,
-        connection: "unifiedLogin",
-        platform: "instagram",
-      })
-    ).toBeTruthy();
-    expect(
-      readsNoMessages({
-        ...channel,
-        connection: "facebookLogin",
-        platform: "instagram",
-      })
-    ).toBeFalsy();
-    expect(
-      readsNoMessages({
-        ...channel,
-        connection: "instagramLogin",
-        platform: "instagram",
-      })
-    ).toBeFalsy();
-    expect(readsNoMessages(channel)).toBeFalsy();
+      missingFrom(some, ["client-synthetic-1", "Take back", "Client id"])
+    ).toStrictEqual([]);
+  });
+});
+
+describe(unavailableStandingOf, () => {
+  it("reads why the inbox could not turn the messages on, and nothing else", () => {
+    expect([
+      unavailableStandingOf(
+        Exit.fail({ _tag: "MessagesUnavailable", standing: "reconnect" })
+      ),
+      unavailableStandingOf(
+        Exit.fail({ _tag: "MessagesUnavailable", standing: "unsupported" })
+      ),
+      unavailableStandingOf(Exit.fail({ _tag: "PersonRequired" })),
+      unavailableStandingOf(Exit.failCause(Cause.die("lost"))),
+      unavailableStandingOf(Exit.void),
+    ]).toStrictEqual(["reconnect", "unsupported", null, null, null]);
   });
 });

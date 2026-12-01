@@ -1,27 +1,30 @@
 "use client";
 
-import { useAtomRefresh, useAtomSet, useAtomValue } from "@effect/atom-react";
-import { Exit, Option } from "effect";
+import { useAtomRefresh, useAtomValue } from "@effect/atom-react";
+import { Effect, Exit, Option } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { useTranslations } from "next-intl";
-import type { HostedLink, Platform } from "peal-contract";
+import type { SocialPlatform as Platform } from "peal-domain-social-accounts/Platform";
 import { Button } from "peal-ui/components/button";
 import { useState, useSyncExternalStore, useTransition } from "react";
 
+import { connectedNames } from "#channels/connect-api.ts";
+import type { Ended } from "#channels/connect-api.ts";
 import { forgetConnection } from "#channels/pending-connection.ts";
 import { useHydrated } from "#components/media/use-hydrated.ts";
 import {
+  connectHostedSecret,
   hostedFailureOf,
   hostedLinkOf,
   startHostedLink,
-  tokenHeaders,
 } from "#connect-link/hosted-api.ts";
-import type { HostedErrorKey } from "#connect-link/hosted-api.ts";
+import type { HostedErrorKey, HostedLink } from "#connect-link/hosted-api.ts";
 import { rememberLink } from "#connect-link/pending-link.ts";
 import { tokenOfFragment } from "#review/link-token.ts";
 
 import {
   HostedCard,
+  HostedConnected,
   HostedError,
   HostedOver,
   HostedWelcome,
@@ -42,26 +45,9 @@ const tokenInAddress = () => tokenOfFragment(window.location.hash);
 // Before the page runs in the browser, the token is not known yet.
 const noToken = () => null;
 
-// What the sign-in starts from: the server or the handle the visitor
-// gave, under the name the platform's sign-in takes it by.
-const given = (input: HostedLink["input"], value: string) => {
-  if (input === "handle") {
-    return { handle: value };
-  }
-
-  return input === "instance" ? { instance: value } : {};
-};
-
-// The sign-in at the platform chosen: named, for a link of several.
-const startPayload = (link: HostedLink, platform: Platform, value: string) => {
-  const input =
-    link.platforms.find((offered) => offered.platform === platform)?.input ??
-    link.input;
-
-  return link.platforms.length > 1
-    ? { ...given(input, value), platform }
-    : given(input, value);
-};
+// What the platform chosen asks first, and its first way in.
+const offeredOf = (link: HostedLink, platform: Platform) =>
+  link.platforms.find((offered) => offered.platform === platform);
 
 // A link that waits: asks what the sign-in needs, then leaves for the
 // platform, the tab remembering which link it came from.
@@ -72,25 +58,57 @@ const Welcome = ({
   readonly link: HostedLink;
   readonly token: string;
 }) => {
-  const start = useAtomSet(startHostedLink, { mode: "promiseExit" });
   const [chosen, setChosen] = useState<Platform>(link.platform);
   const [value, setValue] = useState("");
+  const [secret, setSecret] = useState("");
   const [error, setError] = useState<HostedErrorKey | null>(null);
+  const [connected, setConnected] = useState<Ended | null>(null);
   const [isPending, startTransition] = useTransition();
+  const offered = offeredOf(link, chosen);
 
   const handleStart = () => {
     startTransition(async () => {
-      const exit = await start({
-        headers: tokenHeaders(token),
-        payload: startPayload(link, chosen, value.trim()),
-      });
+      // A secret is tried on this page; any other sign-in leaves for the platform's.
+      if (offered?.input === "secret") {
+        const tried = await Effect.runPromiseExit(
+          connectHostedSecret(token, {
+            identifier: value.trim(),
+            platform: chosen,
+            secret,
+          })
+        );
+
+        if (Exit.isSuccess(tried)) {
+          setSecret("");
+          setConnected(tried.value);
+
+          return;
+        }
+
+        setError(
+          Option.match(hostedFailureOf(tried), {
+            onNone: (): HostedErrorKey => "unknown",
+            onSome: ({ error: why }) => why,
+          })
+        );
+
+        return;
+      }
+
+      const exit = await Effect.runPromiseExit(
+        startHostedLink(token, {
+          login: offered?.logins[0],
+          platform: chosen,
+          server: offered?.input === "instance" ? value.trim() : undefined,
+        })
+      );
 
       if (exit._tag === "Success") {
         setError(null);
         // This tab is on a link's sign-in now, whatever it started before.
         forgetConnection();
         rememberLink({ platform: chosen, token });
-        globalThis.location.assign(exit.value.authorizationUrl);
+        globalThis.location.assign(exit.value);
 
         return;
       }
@@ -104,19 +122,37 @@ const Welcome = ({
     });
   };
 
+  if (connected !== null) {
+    const remaining = link.platforms
+      .filter((each) => !each.connected && each.platform !== chosen)
+      .map((each) => each.platform);
+
+    return (
+      <HostedConnected
+        handles={connectedNames(connected)}
+        platform={chosen}
+        remaining={remaining}
+        returnTo={remaining.length > 0 ? null : link.returnTo}
+      />
+    );
+  }
+
   return (
     <HostedWelcome
       chosen={chosen}
       error={error}
       isPending={isPending}
       link={link}
+      secret={secret}
       value={value}
       onChoose={(platform) => {
         setChosen(platform);
         setValue("");
+        setSecret("");
         setError(null);
       }}
       onInput={setValue}
+      onSecret={setSecret}
       onStart={handleStart}
     />
   );

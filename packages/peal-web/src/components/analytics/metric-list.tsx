@@ -1,7 +1,8 @@
 "use client";
 
 import { useFormatter, useTranslations } from "next-intl";
-import type { PostMetrics } from "peal-contract";
+
+import type { PostMetrics } from "#analytics/shapes.ts";
 
 type Metric = keyof PostMetrics;
 

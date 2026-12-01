@@ -1,13 +1,13 @@
 "use client";
 
-import { DateTime, Match } from "effect";
-import { useFormatter, useTranslations } from "next-intl";
+import { Match } from "effect";
+import { useTranslations } from "next-intl";
 import {
-  maxAgentSkillInstructionsLength,
-  maxAgentSkillNameLength,
-  maxAgentSkills,
-} from "peal-contract/agent";
-import type { AgentSkill, AgentSkillScope } from "peal-contract/agent";
+  maxInstructions,
+  maxSkillName,
+  maxSkills,
+} from "peal-domain-agent/Limits";
+import type { Scope } from "peal-domain-agent/Skill/Skill";
 import { Alert, AlertDescription } from "peal-ui/components/alert";
 import { Badge } from "peal-ui/components/badge";
 import { Button } from "peal-ui/components/button";
@@ -29,6 +29,7 @@ import type { ReactNode } from "react";
 import { problemsOf } from "#agent/skill-draft.ts";
 import type { SkillDraft } from "#agent/skill-draft.ts";
 import type { SkillProblem } from "#agent/skill-refusal.ts";
+import type { UsableSkill } from "#agent/skills.ts";
 import type { LinkComponent } from "#components/shell/sidebar-view.tsx";
 
 // The views of the agent's settings: the person's skills, and a skill's
@@ -37,19 +38,15 @@ import type { LinkComponent } from "#components/shell/sidebar-view.tsx";
 type Translate = ReturnType<typeof useTranslations<"AgentSkills">>;
 
 /** Whose a skill is: "Personal" or "Workspace". */
-export const SkillScopeBadge = ({
-  scope,
-}: {
-  readonly scope: AgentSkillScope;
-}) => {
+export const SkillScopeBadge = ({ scope }: { readonly scope: Scope }) => {
   const t = useTranslations("AgentSkills");
 
   return <Badge variant="outline">{t("scope", { scope })}</Badge>;
 };
 
 /**
- * The person's skills in one settings card, each row its name, whose it
- * is and when it last changed, opening its page; or, with none, one row
+ * The person's skills in one settings card, each row its name and whose
+ * it is, opening its page; or, with none, one row
  * saying what a skill is, with **New skill** at its end.
  */
 export const SkillListView = ({
@@ -62,10 +59,9 @@ export const SkillListView = ({
   readonly link: LinkComponent;
   /** The way to make one, as the empty state's next step. */
   readonly newSkill: ReactNode;
-  readonly skills: readonly AgentSkill[];
+  readonly skills: readonly UsableSkill[];
 }) => {
   const t = useTranslations("AgentSkills");
-  const format = useFormatter();
 
   if (skills.length === 0) {
     return (
@@ -87,20 +83,13 @@ export const SkillListView = ({
     <SettingsCard className="overflow-hidden">
       <ul className="divide-border divide-y">
         {skills.map((skill) => (
-          <li key={skill.id}>
+          <li key={skill.skillId}>
             <AppLink
-              href={hrefOf(skill.id)}
+              href={hrefOf(skill.skillId)}
               className="hover:bg-muted focus-visible:ring-ring/50 flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 text-sm outline-none focus-visible:ring-3 focus-visible:ring-inset"
             >
               <span className="min-w-0 truncate font-medium">{skill.name}</span>
               <SkillScopeBadge scope={skill.scope} />
-              <span className="text-muted-foreground ms-auto text-xs">
-                {t("updated", {
-                  at: format.dateTime(DateTime.toDate(skill.updatedAt), {
-                    dateStyle: "medium",
-                  }),
-                })}
-              </span>
             </AppLink>
           </li>
         ))}
@@ -113,8 +102,7 @@ export const SkillListView = ({
 export const skillProblemText = (t: Translate, problem: SkillProblem): string =>
   Match.value(problem).pipe(
     Match.when("nameTaken", () => t("errors.nameTaken")),
-    Match.when("tooMany", () => t("errors.tooMany", { max: maxAgentSkills })),
-    Match.when("notEditable", () => t("errors.notEditable")),
+    Match.when("tooMany", () => t("errors.tooMany", { max: maxSkills })),
     Match.when("notFound", () => t("errors.notFound")),
     Match.when("forbidden", () => t("errors.forbidden")),
     Match.when("unexpected", () => t("errors.unexpected")),
@@ -130,10 +118,7 @@ const fieldProblem = (
     return null;
   }
 
-  const max =
-    field === "name"
-      ? maxAgentSkillNameLength
-      : maxAgentSkillInstructionsLength;
+  const max = field === "name" ? maxSkillName : maxInstructions;
 
   return problem === "empty"
     ? t(field === "name" ? "form.nameEmpty" : "form.instructionsEmpty")
@@ -142,7 +127,7 @@ const fieldProblem = (
       });
 };
 
-const scopes: readonly AgentSkillScope[] = ["personal", "workspace"];
+const scopes: readonly Scope[] = ["personal", "workspace"];
 
 /**
  * A skill's form: its name, its instructions counted against the limit,
@@ -218,7 +203,7 @@ export const SkillFormView = ({
             <Input
               id={nameId}
               value={draft.name}
-              maxLength={maxAgentSkillNameLength}
+              maxLength={maxSkillName}
               disabled={disabled}
               required
               aria-invalid={nameProblem !== null}
@@ -235,8 +220,7 @@ export const SkillFormView = ({
                   : "text-destructive-text text-xs"
               }
             >
-              {nameProblem ??
-                t("form.nameHint", { max: maxAgentSkillNameLength })}
+              {nameProblem ?? t("form.nameHint", { max: maxSkillName })}
             </p>
           </div>
           <div className="flex flex-col gap-2">
@@ -277,7 +261,7 @@ export const SkillFormView = ({
               >
                 {t("form.instructionsCount", {
                   count: draft.instructions.length,
-                  max: maxAgentSkillInstructionsLength,
+                  max: maxInstructions,
                 })}
               </p>
             </div>

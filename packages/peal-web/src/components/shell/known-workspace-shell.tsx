@@ -39,6 +39,7 @@ export const KnownWorkspaceShell = ({
       permissions={permissions}
       supportChat={supportChat}
       supportUrl={supportUrl}
+      userId={userId}
       workspaceId={current.id}
       workspaceSlug={current.id}
       workspaces={known.map(({ id, name }) => ({ id, name, slug: id }))}

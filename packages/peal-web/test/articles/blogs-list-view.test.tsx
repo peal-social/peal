@@ -2,9 +2,13 @@ import { describe, expect, it } from "@effect/vitest";
 import { DateTime } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { NextIntlClientProvider } from "next-intl";
-import type { Article, Channel } from "peal-contract";
+import { ArticleId } from "peal-domain-blogs/Article/Article.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
+import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { renderToStaticMarkup } from "react-dom/server";
 
+import type { ArticleItem } from "#articles/api.ts";
+import type { Site } from "#articles/sites.ts";
 import type { ArticlesLink } from "#components/articles/articles-list-view.tsx";
 import { BlogsListView } from "#components/articles/blogs-list-view.tsx";
 import { loadMessages } from "#i18n/messages.ts";
@@ -15,22 +19,19 @@ const Anchor: ArticlesLink = ({ children, className, href }) => (
   </a>
 );
 
-const wordpress: Channel = {
-  avatarUrl: null,
-  connection: null,
+const wordpress: Site = {
   displayName: null,
   handle: "notes.example",
-  id: "00000000-0000-7000-8000-0000000000d1",
+  id: "sa_synthetic_d1",
   label: "Field notes",
   platform: "wordpress",
-  status: { _tag: "active" },
-  tokenExpiresAt: null,
+  status: "active",
 };
 
-const hashnode: Channel = {
+const hashnode: Site = {
   ...wordpress,
   handle: "synthetic.hashnode.example",
-  id: "00000000-0000-7000-8000-0000000000d2",
+  id: "sa_synthetic_d2",
   label: null,
   platform: "hashnode",
 };
@@ -41,32 +42,28 @@ const hrefs = {
 };
 
 // A website disconnected since, which only its articles still name.
-const gone = "00000000-0000-7000-8000-0000000000d9";
+const gone = "sa_synthetic_d9";
 
-const articleOn = (channelId: string, id: string): Article => ({
-  authorId: null,
-  body: { content: [], type: "doc" },
-  categories: [],
-  channelId,
-  coverMediaId: null,
+const articleOn = (site: string, id: string): ArticleItem => ({
+  articleId: ArticleId.make(id),
   createdAt: DateTime.makeUnsafe("2026-11-13T09:00:00Z"),
-  excerpt: null,
-  id,
-  siteStatus: "publish",
-  state: { _tag: "draft" },
-  tags: [],
+  platform: "wordpress",
+  scheduledAt: null,
+  socialAccountId: SocialAccountId.make(site),
+  status: "draft",
   title: "Spring sowing",
-  updatedAt: DateTime.makeUnsafe("2026-11-13T09:00:00Z"),
+  unpublished: false,
+  workspaceId: WorkspaceId.make("ws_synthetic"),
 });
 
-const none = { items: [] } satisfies { readonly items: readonly Article[] };
+const none = { items: [] } satisfies { readonly items: readonly ArticleItem[] };
 
 const noArticles = AsyncResult.success(none);
 
 const render = async (
-  sites: AsyncResult.AsyncResult<readonly Channel[], unknown>,
+  sites: AsyncResult.AsyncResult<readonly Site[], unknown>,
   articles: AsyncResult.AsyncResult<
-    { readonly items: readonly Article[] },
+    { readonly items: readonly ArticleItem[] },
     unknown
   > = noArticles
 ) => {

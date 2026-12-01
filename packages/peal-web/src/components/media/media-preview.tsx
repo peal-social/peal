@@ -9,13 +9,14 @@ import {
 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import Image from "next/image";
-import type { Media } from "peal-contract";
 import {
   Dialog,
   DialogContent,
   DialogHeader,
   DialogTitle,
 } from "peal-ui/components/dialog";
+
+import type { Media } from "#media/media.ts";
 
 import { useMediaFacts } from "./use-media-facts.ts";
 

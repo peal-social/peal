@@ -1,19 +1,16 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Exit, Option } from "effect";
-import {
-  ChannelSetNameTaken,
-  Forbidden,
-  SignatureNotFound,
-  TagNameTaken,
-  TooManyChannelSets,
-  TooManySignatures,
-  TooManyTags,
-  UnknownChannels,
-} from "peal-contract";
+import { UnknownSocialAccounts } from "peal-domain-publishing/Rules/UnknownSocialAccounts.rejection";
+import { NameInUse } from "peal-domain-publishing/Saved/Name.aggregate";
+import { LimitReached } from "peal-domain-publishing/Saved/Saved.aggregate";
+import { SignatureId } from "peal-domain-publishing/Signature/Signature.id";
+import { SignatureNotFound } from "peal-domain-publishing/Signature/SignatureNotFound.rejection";
+import { TagId } from "peal-domain-publishing/Tag/Tag.id";
+import { TagNotFound } from "peal-domain-publishing/Tag/TagNotFound.rejection";
+import { MissingPermission } from "peal-domain-shared/MissingPermission.rejection";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 
 import { savedItemErrorOf } from "#settings/saved-item-error.ts";
-
-const message = "A synthetic refusal";
 
 describe(savedItemErrorOf, () => {
   it("has nothing to say of a call that worked", () => {
@@ -21,14 +18,24 @@ describe(savedItemErrorOf, () => {
   });
 
   it.each([
-    ["a name already taken", new TagNameTaken({ message }), "nameTaken"],
-    ["a set's name too", new ChannelSetNameTaken({ message }), "nameTaken"],
-    ["something gone", new SignatureNotFound({ message }), "notFound"],
-    ["a role that may not", new Forbidden({ message }), "forbidden"],
+    ["a name already taken", new NameInUse({ name: "Launch" }), "nameTaken"],
+    [
+      "something gone",
+      new SignatureNotFound({ signatureId: SignatureId.make("gone") }),
+      "notFound",
+    ],
+    ["a tag gone", new TagNotFound({ tagId: TagId.make("gone") }), "notFound"],
     [
       "channels disconnected",
-      new UnknownChannels({ channelIds: ["gone"], message }),
+      new UnknownSocialAccounts({
+        socialAccountIds: [SocialAccountId.make("gone")],
+      }),
       "unknownChannels",
+    ],
+    [
+      "a role that may not",
+      new MissingPermission({ permission: "post:update" }),
+      "forbidden",
     ],
   ])("explains %s", (_, refusal, key) => {
     expect(savedItemErrorOf(Exit.fail(refusal))).toStrictEqual(
@@ -36,21 +43,18 @@ describe(savedItemErrorOf, () => {
     );
   });
 
-  it.each([
-    new TooManyTags({ allowed: 100, message }),
-    new TooManySignatures({ allowed: 100, message }),
-    new TooManyChannelSets({ allowed: 100, message }),
-  ])("says how many the workspace may keep: $_tag", (refusal) => {
-    expect(savedItemErrorOf(Exit.fail(refusal))).toStrictEqual(
-      Option.some({ allowed: 100, key: "tooMany" })
-    );
+  it("says how many the workspace may keep", () => {
+    expect(
+      savedItemErrorOf(
+        Exit.fail(new LimitReached({ kind: "tag", maximum: 100 }))
+      )
+    ).toStrictEqual(Option.some({ allowed: 100, key: "tooMany" }));
   });
 
   it("calls anything else unknown: another error, or a defect", () => {
     expect(savedItemErrorOf(Exit.fail({ _tag: "SomethingNew" }))).toStrictEqual(
       Option.some({ key: "unknown" })
     );
-
     expect(savedItemErrorOf(Exit.die("the server is down"))).toStrictEqual(
       Option.some({ key: "unknown" })
     );

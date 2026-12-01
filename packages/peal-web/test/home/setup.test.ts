@@ -1,8 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
-import { DateTime } from "effect";
-import type { Billing, PlanAllowances } from "peal-contract";
-import { accountsMonthly, rateCard } from "peal-contract/rate-card";
+import { accountsMonthly } from "peal-contract/rate-card";
 
+import type { Connectable } from "#channels/connect-api.ts";
 import {
   amended,
   connectedCount,
@@ -15,7 +14,6 @@ import {
   startOf,
   stepAfterNext,
 } from "#channels/connect-run.ts";
-import type { Connectable } from "#components/channels/connect-forms.tsx";
 import { platformsNamed } from "#home/setup-config.ts";
 import {
   isReady,
@@ -24,67 +22,39 @@ import {
   stepsOf,
   xNeedsPayment,
 } from "#home/setup.ts";
+import type { SetupBilling } from "#home/setup.ts";
 
-const connectable: Connectable = {
-  chats: ["discord", "telegram"],
-  instagramConnections: ["unifiedLogin", "facebookLogin"],
-  linkedinConnections: ["linkedinProfile", "linkedinPage"],
-  platforms: ["x", "linkedin", "bluesky", "mastodon", "instagram", "youtube"],
-  sites: ["wordpressCom"],
-};
+// What the server's connect routes list: its own page for most, a server
+// first for Mastodon, a secret for Bluesky, the websites and the chats.
+const page = (
+  platform: Connectable["platform"],
+  logins: Connectable["logins"] = []
+): Connectable => ({
+  logins,
+  platform,
+  server: false,
+  signIn: "page",
+});
 
-const freeTier: PlanAllowances = {
-  assistantRequests: 0,
-  channels: 2,
-  mediaStorage: 1_000_000_000,
-  members: null,
-  scheduledPosts: null,
-};
+const connectable: readonly Connectable[] = [
+  page("x"),
+  page("linkedin", ["linkedinProfile", "linkedinPage"]),
+  { logins: [], platform: "bluesky", server: false, signIn: "secret" },
+  { logins: [], platform: "mastodon", server: true, signIn: "page" },
+  page("instagram", ["unifiedLogin", "facebookLogin"]),
+  page("youtube"),
+  { logins: [], platform: "discord", server: false, signIn: "secret" },
+  page("wordpressCom"),
+];
 
 // A new workspace on the free tier: nothing connected yet.
-const onFree: Billing = {
-  accounts: {
-    accountDays: 0,
-    connected: 0,
-    estimate: { amount: 0, currency: "usd" },
-    nextAccount: { amount: 0, currency: "usd" },
-    pooled: 0,
-  },
-  allowances: freeTier,
-  currency: "eur",
-  enabled: true,
-  estimate: { amount: 0, currency: "usd" },
-  meters: null,
-  paymentMethod: false,
-  plan: "free",
-  plans: [],
-  rateCard,
-  subscription: null,
-  trial: null,
-  upcomingInvoice: null,
-  usage: {
-    assistantRequests: {
-      resetsAt: DateTime.makeUnsafe("2026-11-23T00:00:00Z"),
-      used: 0,
-    },
-    channels: 0,
-    mediaStorage: 0,
-    members: 1,
-    scheduledPosts: {
-      resetsAt: DateTime.makeUnsafe("2026-12-01T00:00:00Z"),
-      used: 0,
-    },
-  },
-  vatRate: 20,
-  withdrawableUntil: null,
-};
+const onFree: SetupBilling = { bills: true, free: 2, held: 0, plan: "free" };
 
 describe(setupOptionsOf, () => {
-  it("offers the sign-ins in New channel's order, LinkedIn's two ways apart, no website or chat", () => {
+  it("offers the sign-ins in New channel's order, LinkedIn's two ways apart, no website, chat or secret", () => {
     expect(setupOptionsOf(connectable, []).map(({ key }) => key)).toStrictEqual(
       [
         "mastodon",
-        "bluesky",
         "linkedin:linkedinProfile",
         "linkedin:linkedinPage",
         "x",
@@ -94,26 +64,36 @@ describe(setupOptionsOf, () => {
     );
   });
 
-  it("asks Mastodon for its server and Bluesky for a handle", () => {
-    const inputs = new Map(
-      setupOptionsOf(connectable, []).map(({ input, key }) => [key, input])
-    );
+  it("asks Mastodon for its server, and signs Instagram in its first way", () => {
+    const options = setupOptionsOf(connectable, []);
+    const inputs = new Map(options.map(({ input, key }) => [key, input]));
 
     expect(inputs.get("mastodon")).toBe("instance");
-    expect(inputs.get("bluesky")).toBe("handle");
     expect(inputs.get("youtube")).toBeNull();
+    expect(
+      options.find(({ platform }) => platform === "instagram")?.login
+    ).toBe("unifiedLogin");
   });
 
   it("keeps LinkedIn to one row where the server connects profiles alone", () => {
     const options = setupOptionsOf(
-      { ...connectable, linkedinConnections: ["linkedinProfile"] },
+      connectable.map((each) =>
+        each.platform === "linkedin"
+          ? page("linkedin", ["linkedinProfile"])
+          : each
+      ),
       []
     );
 
     expect(
       options.filter(({ platform }) => platform === "linkedin")
     ).toStrictEqual([
-      { connection: null, input: null, key: "linkedin", platform: "linkedin" },
+      {
+        input: null,
+        key: "linkedin",
+        login: "linkedinProfile",
+        platform: "linkedin",
+      },
     ]);
   });
 
@@ -133,18 +113,12 @@ describe("stepsOf and isReady", () => {
 
   it("makes a step of each row ticked, in the card's order, with what was typed", () => {
     expect(
-      stepsOf(
-        options,
-        ["youtube", "linkedin:linkedinPage", "mastodon", "bluesky"],
-        {
-          bluesky: "  ",
-          mastodon: " mastodon.social ",
-        }
-      )
+      stepsOf(options, ["youtube", "linkedin:linkedinPage", "mastodon"], {
+        mastodon: " mastodon.social ",
+      })
     ).toStrictEqual([
       { instance: "mastodon.social", platform: "mastodon" },
-      { platform: "bluesky" },
-      { connection: "linkedinPage", platform: "linkedin" },
+      { login: "linkedinPage", platform: "linkedin" },
       { platform: "youtube" },
     ]);
   });
@@ -155,7 +129,7 @@ describe("stepsOf and isReady", () => {
     expect(
       isReady(options, ["mastodon"], { mastodon: "mastodon.social" })
     ).toBeTruthy();
-    expect(isReady(options, ["bluesky"], {})).toBeTruthy();
+    expect(isReady(options, ["youtube"], {})).toBeTruthy();
   });
 });
 
@@ -169,18 +143,14 @@ describe(setupCostOf, () => {
       _tag: "needsPayment",
       free: 2,
     });
-    expect(
-      setupCostOf({ ...onFree, accounts: { ...onFree.accounts, pooled: 2 } }, 1)
-    ).toStrictEqual({ _tag: "needsPayment", free: 2 });
+    expect(setupCostOf({ ...onFree, held: 2 }, 1)).toStrictEqual({
+      _tag: "needsPayment",
+      free: 2,
+    });
   });
 
   it("says what the accounts add with a payment method, from the rate card", () => {
-    const paying: Billing = {
-      ...onFree,
-      accounts: { ...onFree.accounts, pooled: 2 },
-      paymentMethod: true,
-      plan: "payAsYouGo",
-    };
+    const paying: SetupBilling = { ...onFree, held: 2, plan: "payAsYouGo" };
 
     const cost = setupCostOf(paying, 3);
 
@@ -190,15 +160,16 @@ describe(setupCostOf, () => {
     );
   });
 
-  it("says nothing where the server does not bill, or nothing is ticked", () => {
-    expect(setupCostOf({ ...onFree, enabled: false }, 3)).toBeNull();
+  it("says nothing where the server does not bill, on a legacy plan, or nothing is ticked", () => {
+    expect(setupCostOf({ ...onFree, bills: false }, 3)).toBeNull();
+    expect(setupCostOf({ ...onFree, plan: "pro" }, 3)).toBeNull();
     expect(setupCostOf(onFree, 0)).toBeNull();
   });
 
   it("closes X without a payment method, only where the server bills", () => {
     expect(xNeedsPayment(onFree)).toBeTruthy();
-    expect(xNeedsPayment({ ...onFree, paymentMethod: true })).toBeFalsy();
-    expect(xNeedsPayment({ ...onFree, enabled: false })).toBeFalsy();
+    expect(xNeedsPayment({ ...onFree, plan: "payAsYouGo" })).toBeFalsy();
+    expect(xNeedsPayment({ ...onFree, bills: false })).toBeFalsy();
     expect(xNeedsPayment(null)).toBeFalsy();
   });
 });
@@ -249,19 +220,22 @@ describe("a run", () => {
     expect(recorded(run, "youtube", { _tag: "skipped" })).toBe(run);
   });
 
-  it("starts each step with what it holds but its platform", () => {
+  it("starts each step with its server and its way in, as the connect route takes them", () => {
     expect(
       startOf({ instance: "mastodon.social", platform: "mastodon" })
-    ).toStrictEqual({ instance: "mastodon.social" });
+    ).toStrictEqual({ login: undefined, server: "mastodon.social" });
     expect(
-      startOf({ connection: "linkedinPage", platform: "linkedin" })
-    ).toStrictEqual({ connection: "linkedinPage" });
+      startOf({ login: "linkedinPage", platform: "linkedin" })
+    ).toStrictEqual({ login: "linkedinPage", server: undefined });
+    expect(startOf({ platform: "youtube" })).toStrictEqual({
+      login: undefined,
+      server: undefined,
+    });
   });
 
   it("keeps the refusals it expects, any other as unknown", () => {
     expect(runErrorOf("planLimit")).toBe("planLimit");
     expect(runErrorOf("invalidInstance")).toBe("invalidInstance");
-    expect(runErrorOf("chat.credentialsRefused")).toBe("unknown");
   });
 });
 

@@ -1,6 +1,6 @@
 import { Config, Option, Schema } from "effect";
-import { PlatformSchema } from "peal-contract";
-import type { Platform } from "peal-contract";
+import { Platform as PlatformSchema } from "peal-domain-social-accounts/Platform";
+import type { Platform } from "peal-domain-social-accounts/Platform";
 
 const isPlatform = Schema.is(PlatformSchema);
 

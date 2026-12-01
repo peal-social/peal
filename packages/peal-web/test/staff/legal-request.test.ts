@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
-import { DateTime, Option } from "effect";
+import { Option } from "effect";
 
 import { legalRequestOf } from "#staff/legal-request.ts";
 import type { LegalRequestFields } from "#staff/legal-request.ts";
@@ -51,10 +51,10 @@ describe(legalRequestOf, () => {
     });
 
     expect(request.pipe(Option.map(({ since }) => since))).toStrictEqual(
-      Option.some(DateTime.makeUnsafe("2026-03-01T00:00:00.000Z"))
+      Option.some("2026-03-01T00:00:00.000Z")
     );
     expect(request.pipe(Option.map(({ until }) => until))).toStrictEqual(
-      Option.some(DateTime.makeUnsafe("2026-03-31T23:59:59.999Z"))
+      Option.some("2026-03-31T23:59:59.999Z")
     );
   });
 
@@ -66,6 +66,7 @@ describe(legalRequestOf, () => {
       { identifier: "" },
       { covers: [] },
       { since: "not a day" },
+      { covers: ["identity", "identity"] },
     ] satisfies Partial<LegalRequestFields>[]) {
       expect(legalRequestOf({ ...fields, ...missing })).toStrictEqual(
         Option.none()

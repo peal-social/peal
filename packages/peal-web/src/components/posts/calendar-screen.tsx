@@ -13,32 +13,25 @@ import {
 } from "lucide-react";
 import { useFormatter, useLocale, useTranslations } from "next-intl";
 import { useSearchParams } from "next/navigation";
-import type {
-  SocialChannel,
-  Permission,
-  Post,
-  Queue,
-  Tag,
-} from "peal-contract";
 import { Button } from "peal-ui/components/button";
 import { Skeleton } from "peal-ui/components/skeleton";
 import { cn } from "peal-ui/lib/utils";
 import { useState } from "react";
 import type { ReactNode } from "react";
 
+import { rosterAtom } from "#channels/accounts.ts";
+import type { Channel } from "#channels/accounts.ts";
 import { TimeZoneLine } from "#components/lists/time-zone-line.tsx";
 import { CalendarDayView } from "#components/posts/calendar-day-view.tsx";
 import { CalendarToolbar } from "#components/posts/calendar-toolbar.tsx";
 import type { ViewLink } from "#components/posts/calendar-toolbar.tsx";
 import { ChipTags } from "#components/posts/chip-tags.tsx";
 import { usePostsLayouts } from "#components/posts/posts-layouts.ts";
-import { useQueueName } from "#components/posts/queue-choice.tsx";
 import { useMovePost } from "#components/posts/use-move-post.ts";
 import { useWorkspaceHref } from "#components/shell/workspace-addresses.tsx";
 import { useTimeOptions } from "#i18n/hour-cycle.ts";
 import { Link, usePathname, useRouter } from "#i18n/navigation.ts";
-import { scheduledPosts, workspaceChannels } from "#posts/api.ts";
-import { filtered, knownFilter } from "#posts/calendar-filter.ts";
+import { knownFilter } from "#posts/calendar-filter.ts";
 import type { CalendarFilter } from "#posts/calendar-filter.ts";
 import { calendarQueryOf, calendarStateOf } from "#posts/calendar-query.ts";
 import type {
@@ -51,7 +44,6 @@ import {
   slotHolders,
   slotStartOf,
 } from "#posts/day-rows.ts";
-import { isRemovedEverywhere } from "#posts/live-post.ts";
 import { calendarLayoutQuery } from "#posts/posts-layout.ts";
 import { isAhead, startAtOf, startTimeOn } from "#posts/start-time.ts";
 import { useMounted } from "#posts/use-mounted.ts";
@@ -68,9 +60,19 @@ import {
   weekOf,
 } from "#posts/zoned-time.ts";
 import type { CalendarDate, TimeOfDay } from "#posts/zoned-time.ts";
-import { workspaceQueues } from "#queues/atoms.ts";
-import { workspaceTags } from "#tags/atoms.ts";
+import {
+  everyPlaced,
+  isRemovedEverywhere,
+  nothingSaved,
+  savedAtom,
+  spanAtom,
+  spanKey,
+} from "#publishing/listing.ts";
+import type { ListedPost, ListedQueue, SpanRead } from "#publishing/listing.ts";
 import { tagsOf } from "#tags/post-tags.ts";
+import type { Tag } from "#tags/post-tags.ts";
+
+type Post = ListedPost;
 
 const hours = Array.from({ length: 24 }, (_, hour) => hour);
 
@@ -138,19 +140,19 @@ const chipTone: Record<Post["status"], string> = {
 // A queued post's mark on the calendar, named by its queue.
 const ChipQueue = ({
   queueId,
-  workspaceId,
+  queues,
 }: {
   readonly queueId: string;
-  readonly workspaceId: string;
+  readonly queues: readonly ListedQueue[];
 }) => {
   const t = useTranslations("Posts.Calendar");
-  const name = useQueueName(workspaceId, queueId);
+  const name = queues.find(({ id }) => id === queueId)?.name;
 
-  if (Option.isNone(name)) {
+  if (name === undefined) {
     return null;
   }
 
-  const label = t("queueMark", { name: name.value });
+  const label = t("queueMark", { name });
 
   return (
     <span title={label} className="text-muted-foreground shrink-0">
@@ -163,6 +165,8 @@ const ChipQueue = ({
 interface PostChipProps {
   readonly movable: boolean;
   readonly placed: Placed;
+  /** The workspace's queues, which name a queued post's. */
+  readonly queues: readonly ListedQueue[];
   /** The workspace's tags, which name the post's. */
   readonly tags: readonly Tag[];
   readonly timeZone: string;
@@ -175,6 +179,7 @@ interface PostChipProps {
 const PostChip = ({
   movable,
   placed,
+  queues,
   tags,
   timeZone,
   workspaceId,
@@ -249,7 +254,7 @@ const PostChip = ({
       </Link>
       <ChipTags tags={filed} title={tagNames} />
       {placed.post.queueId === null ? null : (
-        <ChipQueue queueId={placed.post.queueId} workspaceId={workspaceId} />
+        <ChipQueue queueId={placed.post.queueId} queues={queues} />
       )}
       {media === 0 ? null : (
         <span
@@ -344,6 +349,7 @@ interface GridProps {
   readonly days: readonly CalendarDate[];
   readonly movable: boolean;
   readonly placed: readonly Placed[];
+  readonly queues: readonly ListedQueue[];
   /**
    * The time a new post would start at on a day, or in one of its hours:
    * none for a time that has passed, or a member who may not write posts.
@@ -382,6 +388,7 @@ const WeekGrid = ({
   days,
   movable,
   placed,
+  queues,
   startOf,
   tags,
   timeZone,
@@ -458,6 +465,7 @@ const WeekGrid = ({
                           key={item.post.id}
                           movable={movable && hasMovableTime(item.post)}
                           placed={item}
+                          queues={queues}
                           tags={tags}
                           timeZone={timeZone}
                           workspaceId={workspaceId}
@@ -488,6 +496,7 @@ const MonthGrid = ({
   movable,
   onOpenDay,
   placed,
+  queues,
   startOf,
   tags,
   timeZone,
@@ -563,6 +572,7 @@ const MonthGrid = ({
                           key={item.post.id}
                           movable={movable && hasMovableTime(item.post)}
                           placed={item}
+                          queues={queues}
                           tags={tags}
                           timeZone={timeZone}
                           workspaceId={workspaceId}
@@ -606,7 +616,7 @@ const ViewTabLink: ViewLink = ({ children, ...props }) => (
 
 interface CalendarViewProps {
   readonly initialDate: CalendarDate | undefined;
-  readonly permissions: readonly Permission[];
+  readonly permissions: readonly string[];
   readonly timeZone: string;
   readonly workspaceId: string;
 }
@@ -674,30 +684,18 @@ const CalendarView = ({
     return { from: now, to: DateTime.add(now, { days: 1 }) };
   });
 
-  const query = scheduledPosts(workspaceId, range.from, range.to);
-  const result = useAtomValue(query);
-  const retry = useAtomRefresh(query);
-
-  const posts = Option.getOrElse(
-    AsyncResult.value(result),
-    (): readonly Post[] => []
+  // The workspace's tags, queues and channels, for the filters and the
+  // chips; none while they load, or for a member who may not read them.
+  const saved = Option.getOrElse(
+    AsyncResult.value(useAtomValue(savedAtom(workspaceId))),
+    () => nothingSaved
   );
 
-  // The workspace's tags and channels, for the filters and the chips; none
-  // while they load, or for a member who may not read them.
-  const tags = Option.getOrElse(
-    AsyncResult.value(useAtomValue(workspaceTags(workspaceId))),
-    (): readonly Tag[] => []
-  );
+  const { queues, tags } = saved;
 
   const channels = Option.getOrElse(
-    AsyncResult.value(useAtomValue(workspaceChannels(workspaceId))),
-    (): readonly SocialChannel[] => []
-  );
-
-  const queues = Option.getOrElse(
-    AsyncResult.value(useAtomValue(workspaceQueues(workspaceId))),
-    (): readonly Queue[] => []
+    AsyncResult.value(useAtomValue(rosterAtom(workspaceId))),
+    (): readonly Channel[] => []
   );
 
   const filter = knownFilter(chosen, {
@@ -706,8 +704,22 @@ const CalendarView = ({
     tagIds: tags.map(({ id }) => id),
   });
 
-  const loaded = placedIn(posts, timeZone);
-  const { hidden, shown: placed } = filtered(filter, loaded);
+  // The model's list reads the span through the filter: what it answers
+  // is what shows, and how many the filter hides.
+  const query = spanAtom(spanKey(workspaceId, range.from, range.to, filter));
+  const result = useAtomValue(query);
+  const retry = useAtomRefresh(query);
+
+  const { everyRow, posts } = Option.getOrElse(
+    AsyncResult.value(result),
+    (): SpanRead => ({ everyRow: [], posts: [] })
+  );
+
+  const placed = placedIn(posts, timeZone);
+  // Every post the span places, the filter's hidden ones too: a slot one
+  // holds is never shown free.
+  const loaded = everyPlaced(everyRow);
+  const hidden = Math.max(0, loaded.length - placed.length);
 
   const mayCreate = permissions.includes("post:create");
   const now = DateTime.nowUnsafe();
@@ -756,7 +768,6 @@ const CalendarView = ({
       at: at.value,
       from: schedule.at,
       postId: post.id,
-      queueId: post.queueId,
       scheduleZone: schedule.timeZone,
     });
   };
@@ -851,6 +862,7 @@ const CalendarView = ({
       days,
       movable,
       placed,
+      queues,
       startOf,
       tags,
       timeZone,
@@ -876,6 +888,7 @@ const CalendarView = ({
             <PostChip
               movable={false}
               placed={item}
+              queues={queues}
               tags={tags}
               timeZone={timeZone}
               workspaceId={workspaceId}
@@ -951,7 +964,7 @@ const CalendarView = ({
 
 interface CalendarScreenProps {
   readonly initialDate: CalendarDate | undefined;
-  readonly permissions: readonly Permission[];
+  readonly permissions: readonly string[];
   readonly workspaceId: string;
 }
 

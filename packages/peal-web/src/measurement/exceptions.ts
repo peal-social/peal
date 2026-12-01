@@ -1,4 +1,4 @@
-import type { ClientErrorReport } from "peal-contract";
+import type { ClientErrorReport } from "#errors/client-error.ts";
 
 /**
  * The error the SDK is handed for a report the intake was sent: its

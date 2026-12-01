@@ -1,24 +1,28 @@
 import { Cause, Exit, Option, Schema } from "effect";
-import { Forbidden } from "peal-contract";
-import { AgentSkillNotFound, AgentSkillRefused } from "peal-contract/agent";
-import type { AgentSkillRefusal } from "peal-contract/agent";
 
-/**
- * Why a skill could not be saved or deleted, as the settings page says
- * it: the contract's reasons, a skill that is gone, a role that may not
- * use the agent, or anything else (the network, an answer not read).
- */
+// Why a skill could not be saved or deleted, as the settings page says it:
+// the agent model's refusals by their tag, a role that may not, or
+// anything else (the network, an answer lost: `UnknownOutcome`).
+
+/** What the settings page says of a failed save or delete. */
 export type SkillProblem =
-  | AgentSkillRefusal
   | "forbidden"
+  | "nameTaken"
   | "notFound"
+  | "tooMany"
   | "unexpected";
 
-const isRefused = Schema.is(AgentSkillRefused);
+const byTag = new Map<string, SkillProblem>([
+  ["MissingPermission", "forbidden"],
+  ["NameTaken", "nameTaken"],
+  ["PersonRequired", "forbidden"],
+  ["SkillNotFound", "notFound"],
+  ["TooManySkills", "tooMany"],
+]);
 
-const isNotFound = Schema.is(AgentSkillNotFound);
-
-const isForbidden = Schema.is(Forbidden);
+const decodeTagged = Schema.decodeUnknownOption(
+  Schema.Struct({ _tag: Schema.String })
+);
 
 /** What an exit that failed says to the person; null for a success. */
 export const skillProblemOf = <A, E>(
@@ -28,21 +32,9 @@ export const skillProblemOf = <A, E>(
     return null;
   }
 
-  const found = Cause.findErrorOption(exit.cause);
-
-  if (Option.isNone(found)) {
-    return "unexpected";
-  }
-
-  const error = found.value;
-
-  if (isRefused(error)) {
-    return error.reason;
-  }
-
-  if (isNotFound(error)) {
-    return "notFound";
-  }
-
-  return isForbidden(error) ? "forbidden" : "unexpected";
+  return Cause.findErrorOption(exit.cause).pipe(
+    Option.flatMap(decodeTagged),
+    Option.flatMap(({ _tag }) => Option.fromUndefinedOr(byTag.get(_tag))),
+    Option.getOrElse((): SkillProblem => "unexpected")
+  );
 };

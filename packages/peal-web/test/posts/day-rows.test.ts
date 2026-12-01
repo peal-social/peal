@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import { DateTime, Option } from "effect";
-import type { QueueSlot } from "peal-contract";
+import type { Weekday } from "peal-domain-publishing/Schedule/Week";
 
 import {
   dayRows,
@@ -19,11 +19,19 @@ const on = (year: number, month: number, day: number): CalendarDate => ({
   year,
 });
 
-const queue = (id: string, timeZone: string, slots: readonly QueueSlot[]) => ({
+// A queue's week as its timetable keeps it, written as "HH:mm".
+const queue = (
+  id: string,
+  timeZone: string,
+  slots: readonly { readonly day: Weekday; readonly time: string }[]
+) => ({
   id,
   name: `Queue ${id}`,
-  slots,
   timeZone,
+  week: slots.map(({ day, time }) => ({
+    day,
+    time: { hour: Number(time.slice(0, 2)), minute: Number(time.slice(3)) },
+  })),
 });
 
 const isoOf = (slots: readonly { readonly at: DateTime.Utc }[]) =>

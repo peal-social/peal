@@ -1,7 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
-import { DateTime, Option } from "effect";
-import type { SocialChannel, ChannelSet, Platform } from "peal-contract";
+import { Option } from "effect";
 
+import type { ChannelSet } from "#channel-sets/selection.ts";
 import {
   appliedSet,
   channelSetDetailsOf,
@@ -10,6 +10,7 @@ import {
   missingChannels,
   withChannel,
 } from "#channel-sets/selection.ts";
+import type { Platform, SocialChannel } from "#posts/shapes.ts";
 import { initialValues } from "#posts/target-options.ts";
 
 const channel = (
@@ -17,23 +18,20 @@ const channel = (
   platform: Platform = "mastodon"
 ): SocialChannel => ({
   avatarUrl: null,
-  connection: null,
   displayName: null,
   handle: `@peal_${id}`,
   id,
   label: null,
+  login: null,
   platform,
-  status: { _tag: "active" },
-  tokenExpiresAt: null,
+  status: "active",
 });
 
 const set = (fields: Partial<ChannelSet>): ChannelSet => ({
   channelIds: [],
-  createdAt: DateTime.makeUnsafe("2026-11-01T09:00:00Z"),
   id: "s1",
   name: "Launch",
   options: [],
-  unavailableChannelIds: [],
   ...fields,
 });
 
@@ -43,7 +41,6 @@ describe(connectedChannels, () => {
   it("keeps the set's channels that are connected, in the workspace's order", () => {
     const kept = set({
       channelIds: ["b", "gone", "a"],
-      unavailableChannelIds: ["gone"],
     });
 
     expect(connectedChannels(kept, channels).map(({ id }) => id)).toStrictEqual(
@@ -51,12 +48,6 @@ describe(connectedChannels, () => {
     );
     expect(missingChannels(kept, channels)).toStrictEqual(["gone"]);
     expect(editableChannelIds(kept, channels)).toStrictEqual(["a", "b"]);
-  });
-
-  it("counts as missing a channel the server calls unavailable, listed or not", () => {
-    const kept = set({ channelIds: ["a", "b"], unavailableChannelIds: ["b"] });
-
-    expect(missingChannels(kept, channels)).toStrictEqual(["b"]);
   });
 });
 
@@ -66,7 +57,6 @@ describe(appliedSet, () => {
       appliedSet(
         set({
           channelIds: ["a", "gone", "other"],
-          unavailableChannelIds: ["gone", "other"],
         }),
         channels
       )

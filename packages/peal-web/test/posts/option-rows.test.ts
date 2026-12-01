@@ -1,5 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
-import { PostContentInvalid } from "peal-contract";
+import type { Violation } from "peal-domain-publishing/Rules/Violation";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 
 import {
   chosenOptionsCount,
@@ -7,7 +8,6 @@ import {
   copiesOptions,
   missingRequired,
   refusedChannelsOf,
-  violationsOf,
 } from "#posts/option-rows.ts";
 import { initialValues } from "#posts/target-options.ts";
 
@@ -106,42 +106,43 @@ describe(missingRequired, () => {
 });
 
 describe(refusedChannelsOf, () => {
-  const refusal = new PostContentInvalid({
-    message: "Synthetic refusal",
-    violations: [
-      {
-        _tag: "optionMissing",
-        channelId: "youtube-1",
-        field: "title",
-        platform: "youtube",
-      },
-      {
-        _tag: "optionMissing",
-        channelId: "youtube-1",
-        field: "madeForKids",
-        platform: "youtube",
-      },
-      {
-        _tag: "optionInvalid",
-        channelId: "pinterest-1",
-        field: "link",
-        platform: "pinterest",
-      },
-      { _tag: "noChannels" },
-    ],
-  });
+  const youtube = SocialAccountId.make("youtube-1");
+  const pinterest = SocialAccountId.make("pinterest-1");
+
+  const violations: readonly Violation[] = [
+    {
+      _tag: "optionMissing",
+      field: "title",
+      platform: "youtube",
+      socialAccountId: youtube,
+    },
+    {
+      _tag: "optionMissing",
+      field: "madeForKids",
+      platform: "youtube",
+      socialAccountId: youtube,
+    },
+    {
+      _tag: "optionInvalid",
+      field: "link",
+      platform: "pinterest",
+      socialAccountId: pinterest,
+    },
+    {
+      _tag: "empty",
+      platform: "x",
+      socialAccountId: SocialAccountId.make("x-1"),
+    },
+  ];
 
   it("names each channel whose options were refused, once", () => {
-    expect(refusedChannelsOf(refusal)).toStrictEqual([
+    expect(refusedChannelsOf(violations)).toStrictEqual([
       "youtube-1",
       "pinterest-1",
     ]);
-    expect(violationsOf(refusal)).toHaveLength(4);
   });
 
-  it("names none without a refusal of the content", () => {
-    expect(refusedChannelsOf(null)).toStrictEqual([]);
-    expect(refusedChannelsOf({ _tag: "Unexpected" })).toStrictEqual([]);
-    expect(violationsOf(null)).toStrictEqual([]);
+  it("names none without a violation of an option", () => {
+    expect(refusedChannelsOf([])).toStrictEqual([]);
   });
 });

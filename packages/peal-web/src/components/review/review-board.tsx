@@ -1,13 +1,16 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import type { NewComment, Poll, ReviewComment } from "peal-contract";
+import type { Poll } from "peal-domain-publishing/Post/Content";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { Alert, AlertDescription } from "peal-ui/components/alert";
 import { Button } from "peal-ui/components/button";
+import type { ReactNode } from "react";
 import { useState, useTransition } from "react";
 
-import { threadsOf } from "#review/threads.ts";
-import type { ChosenWords } from "#review/threads.ts";
+import type { DescribeOption } from "#review/shown-options.ts";
+import { stillSays } from "#review/threads.ts";
+import type { ChosenWords, NewComment, ShownThread } from "#review/threads.ts";
 import { useChosenWords } from "#review/use-chosen-words.ts";
 
 import { ChannelPreviewsView } from "./channel-previews-view.tsx";
@@ -17,12 +20,14 @@ import type {
 } from "./channel-previews-view.tsx";
 import { CommentForm } from "./comment-form.tsx";
 import { ThreadView } from "./comment-threads-view.tsx";
+import type { MemberName } from "./comment-threads-view.tsx";
 
-interface ReviewBoardProps {
+export interface ReviewBoardProps {
   /** Whether the reader may comment and answer. */
   readonly canComment: boolean;
   readonly channels: readonly PreviewedChannel[];
-  readonly comments: readonly ReviewComment[];
+  /** The composer's names for each platform's options, where known. */
+  readonly describe?: DescribeOption | undefined;
   /** What went wrong with the last request, in words. */
   readonly failure: string | null;
   /**
@@ -31,14 +36,19 @@ interface ReviewBoardProps {
    */
   readonly identityComplete?: boolean | undefined;
   readonly media: readonly PreviewedMedia[];
+  /** A member's name by their id, where the page knows it. */
+  readonly memberName?: MemberName | undefined;
+  /** What the board says under the threads: those it cannot list. */
+  readonly note?: ReactNode;
   /** Sends a comment, and says whether it was taken. */
   readonly onComment: (comment: NewComment) => Promise<boolean>;
   /** Resolves or reopens a thread; none where the reader may not. */
   readonly onResolve?:
-    | ((commentId: string, resolved: boolean) => Promise<void>)
+    | ((threadId: string, resolved: boolean) => Promise<void>)
     | undefined;
   /** The poll the post asks, which an approval covers. */
   readonly poll?: Poll | undefined;
+  readonly threads: readonly ShownThread[];
 }
 
 // What the answer form and the resolve button of one thread do.
@@ -47,14 +57,15 @@ const ThreadActions = ({
   identityComplete,
   onComment,
   onResolve,
-  root,
+  shown,
 }: Pick<
   ReviewBoardProps,
   "canComment" | "identityComplete" | "onComment" | "onResolve"
-> & { readonly root: ReviewComment }) => {
+> & { readonly shown: ShownThread }) => {
   const t = useTranslations("Review");
   const [answering, setAnswering] = useState(false);
   const [isPending, startTransition] = useTransition();
+  const { resolved } = shown;
 
   if (!canComment && onResolve === undefined) {
     return null;
@@ -82,11 +93,11 @@ const ThreadActions = ({
             focusableWhenDisabled
             onClick={() => {
               startTransition(async () => {
-                await onResolve(root.id, root.resolved === null);
+                await onResolve(shown.id, !resolved);
               });
             }}
           >
-            {t(root.resolved === null ? "thread.resolve" : "thread.reopen")}
+            {t(resolved ? "thread.reopen" : "thread.resolve")}
           </Button>
         )}
       </div>
@@ -97,7 +108,11 @@ const ThreadActions = ({
           submitLabel={t("form.answer")}
           submittingLabel={t("form.sending")}
           onSubmit={async (text) => {
-            const taken = await onComment({ parentId: root.id, text });
+            const taken = await onComment({
+              anchor: null,
+              text,
+              threadId: shown.id,
+            });
 
             if (taken) {
               setAnswering(false);
@@ -113,12 +128,10 @@ const ThreadActions = ({
 
 const anchorOf = (chosen: ChosenWords | null) =>
   chosen === null
-    ? {}
+    ? null
     : {
-        anchor: {
-          channelId: chosen.channelId,
-          selection: { quote: chosen.quote, start: chosen.start },
-        },
+        selection: { quote: chosen.quote, start: chosen.start },
+        socialAccountId: SocialAccountId.make(chosen.channelId),
       };
 
 /**
@@ -129,13 +142,16 @@ const anchorOf = (chosen: ChosenWords | null) =>
 export const ReviewBoard = ({
   canComment,
   channels,
-  comments,
+  describe,
   failure,
   identityComplete,
   media,
+  memberName,
+  note,
   onComment,
   onResolve,
   poll,
+  threads,
 }: ReviewBoardProps) => {
   const t = useTranslations("Review");
   const [chosen, forget] = useChosenWords();
@@ -146,6 +162,9 @@ export const ReviewBoard = ({
       handle ?? t("preview.disconnected"),
     ])
   );
+
+  const textOf = (channelId: string) =>
+    channels.find((channel) => channel.channelId === channelId)?.text;
 
   return (
     <div className="flex flex-col gap-6">
@@ -159,7 +178,12 @@ export const ReviewBoard = ({
         <p className="text-muted-foreground text-sm">
           {t(canComment ? "preview.hintSelect" : "preview.hint")}
         </p>
-        <ChannelPreviewsView channels={channels} media={media} poll={poll} />
+        <ChannelPreviewsView
+          channels={channels}
+          describe={describe}
+          media={media}
+          poll={poll}
+        />
       </section>
       <section
         aria-labelledby="review-comments-title"
@@ -168,20 +192,24 @@ export const ReviewBoard = ({
         <h2 id="review-comments-title" className="text-lg font-semibold">
           {t("thread.title")}
         </h2>
-        {comments.length === 0 ? (
+        {threads.length === 0 ? (
           <p className="text-muted-foreground text-sm">{t("thread.empty")}</p>
         ) : (
           <ul className="flex flex-col gap-4">
-            {threadsOf(comments).map((thread) => (
+            {threads.map((shown) => (
               <ThreadView
-                key={thread.root.id}
+                key={shown.id}
                 channelNames={channelNames}
-                thread={thread}
+                located={
+                  shown.anchor === null || stillSays(shown.anchor, textOf)
+                }
+                memberName={memberName}
+                shown={shown}
               >
                 <ThreadActions
                   canComment={canComment}
                   identityComplete={identityComplete}
-                  root={thread.root}
+                  shown={shown}
                   onComment={onComment}
                   onResolve={onResolve}
                 />
@@ -189,6 +217,7 @@ export const ReviewBoard = ({
             ))}
           </ul>
         )}
+        {note}
         {failure === null ? null : (
           <Alert variant="destructive">
             <AlertDescription>{failure}</AlertDescription>
@@ -224,7 +253,11 @@ export const ReviewBoard = ({
               submitLabel={t("form.comment")}
               submittingLabel={t("form.sending")}
               onSubmit={async (text) => {
-                const taken = await onComment({ ...anchorOf(chosen), text });
+                const taken = await onComment({
+                  anchor: anchorOf(chosen),
+                  text,
+                  threadId: null,
+                });
 
                 if (taken) {
                   forget();

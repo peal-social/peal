@@ -1,100 +1,93 @@
 "use client";
 
-import { LoaderCircleIcon } from "lucide-react";
+import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import { AsyncResult } from "effect/reactivity";
 import { useTranslations } from "next-intl";
-import type { Slideshow, VideoGeneration } from "peal-contract";
+import { toast } from "peal-ui/components/toast";
+import { useEffect, useRef } from "react";
 
-/** A video on its way, as the library shows it in its place. */
-export const VideoJobTileView = ({
-  job,
+import {
+  askedGenerations,
+  generationProgress,
+  progressKey,
+} from "#assistant/generations.ts";
+import type { Asked } from "#assistant/generations.ts";
+import { libraryChanged } from "#media/atoms.ts";
+
+const namespaceOf = (kind: Asked["kind"]) =>
+  kind === "video"
+    ? ("Assistant.videos" as const)
+    : ("Assistant.slideshows" as const);
+
+/** One generation on its way: where it stands, followed live, and a toast once it ended. */
+const GenerationRow = ({
+  asked,
+  workspaceId,
 }: {
-  readonly job: Pick<VideoGeneration, "aspect" | "status">;
+  readonly asked: Asked;
+  readonly workspaceId: string;
 }) => {
-  const t = useTranslations("Assistant.videos");
-  const images = useTranslations("Assistant.images");
+  const t = useTranslations(namespaceOf(asked.kind));
+
+  const progress = useAtomValue(
+    generationProgress(progressKey(workspaceId, asked.generationId))
+  );
+
+  const refresh = useAtomSet(libraryChanged);
+  const told = useRef(false);
+  const state = AsyncResult.isSuccess(progress) ? progress.value : null;
+
+  useEffect(() => {
+    if (state?.status !== "ended" || told.current) {
+      return;
+    }
+
+    told.current = true;
+
+    if (state.ending?._tag === "Succeeded") {
+      toast.success(t("doneToast"));
+      refresh(workspaceId);
+    } else if (state.ending?._tag === "Failed") {
+      toast.error(
+        t("failedToast", { reason: t(`reasons.${state.ending.reason}`) })
+      );
+    }
+  }, [refresh, state, t, workspaceId]);
+
+  if (state === null || state.status === "ended" || state.status === "absent") {
+    return null;
+  }
 
   return (
-    <li className="flex flex-col gap-2">
-      <div className="bg-muted text-muted-foreground flex aspect-square flex-col items-center justify-center gap-2 rounded-lg border border-dashed">
-        <LoaderCircleIcon aria-hidden className="size-6 animate-spin" />
-        <span className="text-sm">{t("state", { status: job.status })}</span>
-      </div>
-      <p className="text-muted-foreground text-xs">
-        {images("aspects", { aspect: job.aspect })}
-      </p>
+    <li className="text-sm" aria-busy="true">
+      {t("state", { status: state.status })}
     </li>
   );
 };
 
-/** The library's videos on their way, as placeholders; nothing without one. */
-export const VideoJobsView = ({
-  jobs,
+/**
+ * The videos and slide videos this tab asked for, while each is on its
+ * way, each followed live through the assistant model's `Progress`; a toast
+ * says how each ended, a failure with its reason, the new file landing in
+ * the library.
+ */
+export const GenerationJobs = ({
+  workspaceId,
 }: {
-  readonly jobs: readonly VideoGeneration[];
+  readonly workspaceId: string;
 }) => {
   const t = useTranslations("Assistant.videos");
+  const asked = useAtomValue(askedGenerations(workspaceId));
 
-  return jobs.length === 0 ? null : (
-    <section className="flex flex-col gap-2" aria-labelledby="video-jobs">
-      <h3 id="video-jobs" className="text-sm font-medium">
-        {t("jobs")}
-      </h3>
-      <ul
-        aria-live="polite"
-        className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-4"
-      >
-        {jobs.map((job) => (
-          <VideoJobTileView key={job.id} job={job} />
-        ))}
-      </ul>
-    </section>
-  );
-};
-
-/** A slide video on its way, as the library shows it in its place. */
-export const SlideshowJobTileView = ({
-  job,
-}: {
-  readonly job: Pick<Slideshow, "aspect" | "imageMediaIds" | "status">;
-}) => {
-  const t = useTranslations("Assistant.slideshows");
-  const images = useTranslations("Assistant.images");
-
-  return (
-    <li className="flex flex-col gap-2">
-      <div className="bg-muted text-muted-foreground flex aspect-square flex-col items-center justify-center gap-2 rounded-lg border border-dashed">
-        <LoaderCircleIcon aria-hidden className="size-6 animate-spin" />
-        <span className="text-sm">{t("state", { status: job.status })}</span>
-      </div>
-      <p className="text-muted-foreground text-xs">
-        {t("tile", {
-          aspect: images("aspects", { aspect: job.aspect }),
-          slides: job.imageMediaIds.length,
-        })}
-      </p>
-    </li>
-  );
-};
-
-/** The library's slide videos on their way, as placeholders; nothing without one. */
-export const SlideshowJobsView = ({
-  jobs,
-}: {
-  readonly jobs: readonly Slideshow[];
-}) => {
-  const t = useTranslations("Assistant.slideshows");
-
-  return jobs.length === 0 ? null : (
-    <section className="flex flex-col gap-2" aria-labelledby="slideshow-jobs">
-      <h3 id="slideshow-jobs" className="text-sm font-medium">
-        {t("jobs")}
-      </h3>
-      <ul
-        aria-live="polite"
-        className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-4"
-      >
-        {jobs.map((job) => (
-          <SlideshowJobTileView key={job.id} job={job} />
+  return asked.length === 0 ? null : (
+    <section aria-label={t("jobs")} className="flex flex-col gap-2">
+      <ul className="flex flex-col gap-1">
+        {asked.map((each) => (
+          <GenerationRow
+            key={each.generationId}
+            asked={each}
+            workspaceId={workspaceId}
+          />
         ))}
       </ul>
     </section>

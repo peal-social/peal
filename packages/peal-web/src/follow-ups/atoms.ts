@@ -1,75 +1,146 @@
 import { Effect } from "effect";
 import { Atom } from "effect/reactivity";
-import { maxFollowUpPageSize, forWorkspace } from "peal-contract";
-import type { FollowUpRule, FollowUpRulePage } from "peal-contract";
+import { FollowUpRuleId } from "peal-domain-publishing/FollowUps/FollowUpRule.id";
+import { PostId } from "peal-domain-shared/Post.id";
+import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 
-import { PealApi } from "#api/client.ts";
+import { domainRuntime } from "#api/atoms.ts";
+import { inWorkspace, PublishingApi } from "#api/domain.ts";
+import { postsChanged } from "#publishing/atoms.ts";
+import { publishingCommand } from "#settings/publishing-command.ts";
+import type { Sent } from "#settings/publishing-command.ts";
 
-// The queries and mutations of a workspace's follow-up rules. A change
-// passes `reactivityKeys: followUpsChanged(workspaceId)`, which lists them
-// again; what a rule sends goes later, by the server's run.
+import { ruleOf, rulesOnShelf } from "./rules.ts";
+import type { FollowUpRequest, FollowUpRule, Reached } from "./rules.ts";
 
-/** What refreshes a workspace's rules once a change lands. */
-export const followUpsChanged = (workspaceId: string) => [
+// A workspace's follow-up rules as the publishing model keeps them: the
+// ids of its rules on the workspace's shelf (`Shelf`), ended ones last,
+// each read from its details (`RuleDetails`), and the commands that start,
+// pause, resume, approve and stop one. A change reads them and the shelf
+// again (`tags:` is the shelf's key); what a rule sends goes later.
+
+/** What reads a workspace's rules again once a change lands. */
+export const followUpsChanged = (workspaceId: string): readonly string[] => [
   `follow-ups:${workspaceId}`,
+  `tags:${workspaceId}`,
 ];
 
-/** Every rule of the workspace, oldest first, read page after page. */
-export const everyFollowUpRule = <E, R>(
-  read: (cursor: string | undefined) => Effect.Effect<FollowUpRulePage, E, R>
-): Effect.Effect<{ readonly items: readonly FollowUpRule[] }, E, R> =>
-  Effect.gen(function* everyPage() {
-    const items: FollowUpRule[] = [];
-    let cursor: string | undefined;
+/** The workspace's rules, oldest first, those that ended after the others. */
+export const workspaceFollowUps = Atom.family((workspaceId: string) => {
+  const options = inWorkspace(workspaceId);
 
-    do {
-      const page: FollowUpRulePage = yield* read(cursor);
-
-      items.push(...page.items);
-      cursor = page.nextCursor ?? undefined;
-    } while (cursor !== undefined);
-
-    return { items };
-  });
-
-/** The workspace's rules, every page of them, read again once one changes. */
-export const workspaceFollowUps = Atom.family((workspaceId: string) =>
-  Atom.withReactivity([...followUpsChanged(workspaceId), "posts"])(
-    PealApi.runtime.atom(
-      PealApi.use((client) =>
-        everyFollowUpRule((cursor) =>
-          client["automations.followUps"].list({
-            headers: forWorkspace(workspaceId),
-            query:
-              cursor === undefined
-                ? { limit: maxFollowUpPageSize }
-                : { cursor, limit: maxFollowUpPageSize },
-          })
+  return domainRuntime
+    .atom(
+      PublishingApi.Client.pipe(
+        Effect.flatMap((publishing) =>
+          publishing.Shelf.get(WorkspaceId.make(workspaceId), options).pipe(
+            Effect.flatMap((shelf) =>
+              Effect.forEach(
+                rulesOnShelf(shelf),
+                (id) =>
+                  publishing.RuleDetails.get(id, options).pipe(
+                    Effect.map((state): readonly FollowUpRule[] =>
+                      state?._tag === "Kept" ? [ruleOf(id, state)] : []
+                    ),
+                    Effect.catchTag("FollowUpRuleNotFound", () =>
+                      Effect.succeed<readonly FollowUpRule[]>([])
+                    )
+                  ),
+                { concurrency: 6 }
+              )
+            ),
+            Effect.map((found) => ({ items: found.flat() }))
+          )
         )
       )
     )
+    .pipe(
+      Atom.withReactivity([
+        ...followUpsChanged(workspaceId),
+        ...postsChanged(workspaceId),
+      ])
+    );
+});
+
+const ruleCommand = publishingCommand(followUpsChanged);
+
+interface OnRule extends Sent {
+  readonly ruleId: string;
+}
+
+/** Starts following a post up, under a rule id of the caller's, so a retry is the same rule. */
+export const startFollowUp = ruleCommand(
+  (
+    publishing,
+    input: OnRule & FollowUpRequest & { readonly postId: string },
+    options
+  ) =>
+    publishing.StartFollowUpRule(
+      {
+        comment: input.comment,
+        repost: input.repost,
+        ruleId: FollowUpRuleId.make(input.ruleId),
+        scope: { _tag: "Post", postId: PostId.make(input.postId) },
+        trigger: input.trigger,
+        workspaceId: WorkspaceId.make(input.workspaceId),
+      },
+      options
+    )
+);
+
+/** Pauses a rule: it arms nothing more until it is resumed. */
+export const pauseFollowUp = ruleCommand((publishing, input: OnRule, options) =>
+  publishing.PauseFollowUpRule(
+    { ruleId: FollowUpRuleId.make(input.ruleId) },
+    options
   )
 );
 
-/** Where rules act on this server, for every platform, kind by kind. */
-export const followUpPlatforms = (workspaceId: string) =>
-  PealApi.query("automations.followUps", "platforms", {
-    headers: forWorkspace(workspaceId),
-  });
-
-export const startFollowUp = PealApi.mutation(
-  "automations.followUps",
-  "create"
+/** Sets a paused rule going again. */
+export const resumeFollowUp = ruleCommand(
+  (publishing, input: OnRule, options) =>
+    publishing.ResumeFollowUpRule(
+      { ruleId: FollowUpRuleId.make(input.ruleId) },
+      options
+    )
 );
 
-export const updateFollowUp = PealApi.mutation(
-  "automations.followUps",
-  "update"
+/** Approves what a rule sends, where the workspace holds its starter's posts. */
+export const approveFollowUp = ruleCommand(
+  (publishing, input: OnRule, options) =>
+    publishing.ApproveFollowUpRule(
+      { ruleId: FollowUpRuleId.make(input.ruleId) },
+      options
+    )
 );
 
-export const approveFollowUp = PealApi.mutation(
-  "automations.followUps",
-  "approve"
-);
+/**
+ * Where a rule acts: each account it reaches, with whether its comment and
+ * its repost go out there (the model's `RuleReach`), keyed
+ * `<workspaceId> <ruleId>`.
+ */
+export const ruleReach = Atom.family((key: string) => {
+  const [workspaceId = "", ruleId = ""] = key.split(" ");
 
-export const stopFollowUp = PealApi.mutation("automations.followUps", "delete");
+  return domainRuntime
+    .atom(
+      PublishingApi.Client.pipe(
+        Effect.flatMap((publishing) =>
+          publishing.RuleReach(
+            { ruleId: FollowUpRuleId.make(ruleId) },
+            inWorkspace(workspaceId)
+          )
+        ),
+        Effect.map((answer): readonly Reached[] => answer.accounts)
+      )
+    )
+    .pipe(Atom.withReactivity(followUpsChanged(workspaceId)));
+});
+
+/** Stops a rule for good: what it is waiting to send is given up. */
+export const stopFollowUp = ruleCommand((publishing, input: OnRule, options) =>
+  publishing.StopFollowUpRule(
+    { ruleId: FollowUpRuleId.make(input.ruleId) },
+    options
+  )
+);

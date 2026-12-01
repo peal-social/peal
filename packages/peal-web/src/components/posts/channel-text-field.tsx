@@ -2,12 +2,12 @@
 
 import type { Editor } from "@tiptap/core";
 import { useTranslations } from "next-intl";
-import type { SocialChannel } from "peal-contract";
 import { Button } from "peal-ui/components/button";
 import { PropertyRow } from "peal-ui/components/property";
 import { useRef, useState } from "react";
 
 import { PlainTextEditor } from "#components/posts/plain-text-editor.tsx";
+import type { SocialChannel } from "#posts/shapes.ts";
 
 interface ChannelTextFieldProps {
   readonly channel: SocialChannel;

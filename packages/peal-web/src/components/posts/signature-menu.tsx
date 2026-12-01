@@ -4,7 +4,6 @@ import { useAtomValue } from "@effect/atom-react";
 import { AsyncResult } from "effect/reactivity";
 import { SignatureIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
-import type { SocialChannel, Signature } from "peal-contract";
 import { Button } from "peal-ui/components/button";
 import {
   DropdownMenu,
@@ -24,12 +23,15 @@ import {
   TooltipTrigger,
 } from "peal-ui/components/tooltip";
 
+import type { Channel } from "#channels/accounts.ts";
 import { useChannelLabel } from "#components/channels/channel-label.ts";
 import { workspaceSignatures } from "#signatures/atoms.ts";
+import type { Signature } from "#signatures/draft.ts";
 
 interface SignatureMenuViewProps {
   /** The channels the post goes to, each of which can have its own text. */
-  readonly channels: readonly SocialChannel[];
+  readonly channels: readonly Channel[];
+
   /** Whether the text can be changed now. */
   readonly disabled: boolean;
   /**

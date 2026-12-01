@@ -1,5 +1,5 @@
 import { useTranslations } from "next-intl";
-import { Button } from "peal-ui/components/button";
+import { buttonVariants } from "peal-ui/components/button";
 import {
   SettingsRow,
   SettingsRowControl,
@@ -8,12 +8,18 @@ import {
   SettingsRowText,
 } from "peal-ui/components/settings";
 
-// The right of access: a JSON file of everything Peal keeps about the user,
-// which the server answers as a download, with the visitor's session.
+/** Where the server hands the person a copy of their data, through the app's own origin. */
+export const exportPath = "/api/me/export";
+
+// The right of access: a JSON file of what this server keeps of the
+// person's account (`GET /api/me/export`), saved by the browser. Only the
+// person in their own session gets one: staff acting as them are refused
+// by the server, so the row offers nothing to them.
 export const ExportDataRow = ({
-  description,
+  inPerson,
 }: {
-  readonly description: string;
+  /** Whether the session is the person's own, not staff acting as them. */
+  readonly inPerson: boolean;
 }) => {
   const t = useTranslations("AccountSettings.export");
 
@@ -21,18 +27,19 @@ export const ExportDataRow = ({
     <SettingsRow>
       <SettingsRowText>
         <SettingsRowLabel>{t("label")}</SettingsRowLabel>
-        <SettingsRowDescription>{description}</SettingsRowDescription>
+        <SettingsRowDescription>{t("description")}</SettingsRowDescription>
       </SettingsRowText>
-      <SettingsRowControl>
-        <Button
-          variant="outline"
-          render={
-            <a href="/api/me/export" download>
-              {t("download")}
-            </a>
-          }
-        />
-      </SettingsRowControl>
+      {inPerson ? (
+        <SettingsRowControl>
+          <a
+            href={exportPath}
+            download
+            className={buttonVariants({ variant: "outline" })}
+          >
+            {t("download")}
+          </a>
+        </SettingsRowControl>
+      ) : null}
     </SettingsRow>
   );
 };

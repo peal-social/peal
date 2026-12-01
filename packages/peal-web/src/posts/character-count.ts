@@ -1,5 +1,3 @@
-import { countedText } from "peal-contract";
-import type { Platform, TargetOptions } from "peal-contract";
 import {
   countHashtags,
   countLinks,
@@ -7,8 +5,14 @@ import {
   measureText,
   rulesFor,
   textLimitsOf,
-} from "peal-contract/post-text";
-import type { PlatformRules, TextUnit } from "peal-contract/post-text";
+} from "peal-domain-publishing/Rules/PostText";
+import type {
+  PlatformRules,
+  TextUnit,
+} from "peal-domain-publishing/Rules/PostText";
+import { countedText } from "peal-domain-publishing/Rules/TargetOptions";
+
+import type { Platform, TargetOptions } from "#posts/shapes.ts";
 
 // What the composer tells about the text on each channel, counted as the
 // server counts it: the contract carries the server's rules.

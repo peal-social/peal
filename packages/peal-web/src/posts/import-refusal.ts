@@ -1,134 +1,177 @@
-import { Match } from "effect";
-import {
-  duplicateWindowHours,
-  idempotencyKeyLifetimeHours,
-} from "peal-contract";
+import { Duration, Match } from "effect";
+import { duplicateWindow } from "peal-domain-publishing/Duplicates/Digest";
+import type { Verdict } from "peal-domain-publishing/Post/Verdict";
+import { horizonDays } from "peal-domain-publishing/Queue/Queue.aggregate";
+import type { Violation } from "peal-domain-publishing/Rules/Violation";
+
 import type {
-  ContentViolation,
-  ImportCellProblem,
+  CellProblem,
   ImportProblem,
-  PlanLimitReached,
-  PostRefusal,
-  QueueNoRoom,
-} from "peal-contract";
+  RowRefusal,
+  SendRejection,
+} from "./import-result.ts";
 
 // Why a row of a CSV import was refused, or why the file or a row could
 // not be read, as message keys of the catalogues and their arguments: the
 // composer's words where the refusal is the same as in the composer, the
-// import's own where a row of a file says it otherwise. Never the server's
-// English `message`, which a French page would show as it is.
+// import's own where a row of a file says it otherwise. A check can find
+// several problems in one row: each is said.
+
+/** The hours within which the same content twice is a duplicate. */
+export const duplicateHours = Duration.toHours(duplicateWindow);
 
 export type ImportRefusalWords =
   | {
       readonly key: "Posts.Composer.errors.content";
-      readonly violations: readonly ContentViolation[];
-    }
-  | {
-      readonly key: "Billing.limitReached";
-      readonly limit: PlanLimitReached["limit"];
-      readonly refusal: PlanLimitReached;
+      readonly violations: readonly Violation[];
     }
   | {
       readonly key: "Posts.Composer.errors.queueNoRoom";
-      readonly reason: QueueNoRoom;
+      readonly reason: "noSlots" | "full";
+      readonly days: number;
     }
   | {
       readonly key:
+        | "Posts.Composer.errors.emptyPart"
+        | "Posts.Composer.errors.generic"
         | "Posts.Composer.errors.inPast"
+        | "Posts.Composer.errors.planLimit"
         | "Posts.Composer.errors.queueNotFound"
         | "Posts.Import.refusal.duplicateInFile"
-        | "Posts.Import.refusal.forbidden"
-        | "Posts.Import.refusal.postGone"
-        | "Posts.Import.refusal.unknownSet"
-        | "Posts.Import.refusal.unknownSignature";
+        | "Posts.Import.refusal.keyTaken"
+        | "Posts.Import.refusal.repeatedChannel";
     }
   | {
-      readonly key:
-        | "Posts.Import.refusal.duplicate"
-        | "Posts.Import.refusal.keyReused";
+      readonly key: "Posts.Import.refusal.duplicate";
       readonly hours: number;
     }
   | {
       readonly key:
         | "Posts.Import.refusal.unknownChannels"
-        | "Posts.Import.refusal.unknownMedia"
-        | "Posts.Import.refusal.unknownTags";
+        | "Posts.Import.refusal.unknownMedia";
       readonly ids: string;
-    }
-  | { readonly key: "Posts.Import.refusal.timeZone"; readonly zone: string };
+    };
 
 // Contextual typing keeps each key a literal.
 const words = (chosen: ImportRefusalWords): ImportRefusalWords => chosen;
 
 const listed = (ids: readonly string[]): string => ids.join(", ");
 
+const noRoom = (reason: "noSlots" | "full") =>
+  words({
+    days: horizonDays,
+    key: "Posts.Composer.errors.queueNoRoom",
+    reason,
+  });
+
+// What the check found, each problem once, in the order a member fixes them.
+const verdictWords = (verdict: Verdict): readonly ImportRefusalWords[] => [
+  ...(verdict.status === null
+    ? []
+    : [words({ key: "Posts.Import.refusal.keyTaken" })]),
+  ...(verdict.repeats
+    ? [words({ key: "Posts.Import.refusal.repeatedChannel" })]
+    : []),
+  ...(verdict.unknownSocialAccounts.length === 0
+    ? []
+    : [
+        words({
+          ids: listed(verdict.unknownSocialAccounts),
+          key: "Posts.Import.refusal.unknownChannels",
+        }),
+      ]),
+  ...(verdict.unknownMedia.length === 0
+    ? []
+    : [
+        words({
+          ids: listed(verdict.unknownMedia),
+          key: "Posts.Import.refusal.unknownMedia",
+        }),
+      ]),
+  ...(verdict.emptyParts.length === 0
+    ? []
+    : [words({ key: "Posts.Composer.errors.emptyPart" })]),
+  ...(verdict.violations.length === 0
+    ? []
+    : [
+        words({
+          key: "Posts.Composer.errors.content",
+          violations: verdict.violations,
+        }),
+      ]),
+  ...(verdict.time?._tag === "InPast"
+    ? [words({ key: "Posts.Composer.errors.inPast" })]
+    : []),
+  ...(verdict.queue === null
+    ? []
+    : Match.valueTags(verdict.queue, {
+        NeedsTime: () => [words({ key: "Posts.Composer.errors.generic" })],
+        NoRoom: ({ reason }) => [noRoom(reason)],
+        NotFound: () => [words({ key: "Posts.Composer.errors.queueNotFound" })],
+        Slot: () => [],
+        Taken: () => [words({ key: "Posts.Composer.errors.generic" })],
+      })),
+  ...(verdict.duplicates.length === 0
+    ? []
+    : [
+        words({ hours: duplicateHours, key: "Posts.Import.refusal.duplicate" }),
+      ]),
+];
+
 /**
- * The words for a row's refusal. The match is exhaustive: a refusal the
- * contract adds does not compile until it has words.
+ * The words for what the model refused a row for when it was sent. The
+ * match is exhaustive: a refusal `SendPost` adds does not compile until it
+ * has words.
  */
-export const importRefusalWords = (refusal: PostRefusal): ImportRefusalWords =>
-  Match.valueTags(refusal, {
-    ChannelSetNotFound: () => words({ key: "Posts.Import.refusal.unknownSet" }),
-    // Against another row of the file, `duplicates` is empty and only the
-    // server's English message names the row: a sentence of its own.
-    DuplicatePost: ({ duplicates }) =>
-      duplicates.length === 0
-        ? words({ key: "Posts.Import.refusal.duplicateInFile" })
-        : words({
-            hours: duplicateWindowHours,
-            key: "Posts.Import.refusal.duplicate",
-          }),
-    // A row with media needs media:read, which the others do not.
-    Forbidden: () => words({ key: "Posts.Import.refusal.forbidden" }),
-    IdempotencyKeyReused: () =>
-      words({
-        hours: idempotencyKeyLifetimeHours,
-        key: "Posts.Import.refusal.keyReused",
-      }),
-    InvalidTimeZone: ({ timeZone }) =>
-      words({
-        key: "Posts.Import.refusal.timeZone",
-        zone: timeZone,
-      }),
-    PlanLimitReached: (reached) =>
-      words({
-        key: "Billing.limitReached",
-        limit: reached.limit,
-        refusal: reached,
-      }),
-    PostContentInvalid: ({ violations }) =>
-      words({
-        key: "Posts.Composer.errors.content",
-        violations,
-      }),
-    PostNotFound: () => words({ key: "Posts.Import.refusal.postGone" }),
-    QueueHasNoRoom: ({ reason }) =>
-      words({
-        key: "Posts.Composer.errors.queueNoRoom",
-        reason,
-      }),
+const rejectionWords = (rejection: SendRejection): ImportRefusalWords =>
+  Match.valueTags(rejection, {
+    ContentRejected: ({ violations }) =>
+      words({ key: "Posts.Composer.errors.content", violations }),
+    DuplicatePost: () =>
+      words({ hours: duplicateHours, key: "Posts.Import.refusal.duplicate" }),
+    DuplicateSocialAccount: () =>
+      words({ key: "Posts.Import.refusal.repeatedChannel" }),
+    EmptyPart: () => words({ key: "Posts.Composer.errors.emptyPart" }),
+    // A row always names a social account; one that names none is refused as unreadable first.
+    NoSocialAccounts: () => words({ key: "Posts.Composer.errors.generic" }),
+    PlanLimitReached: () => words({ key: "Posts.Composer.errors.planLimit" }),
+    PostExists: () => words({ key: "Posts.Import.refusal.keyTaken" }),
+    QueueHasNoRoom: ({ reason }) => noRoom(reason),
     QueueNotFound: () => words({ key: "Posts.Composer.errors.queueNotFound" }),
     ScheduleInPast: () => words({ key: "Posts.Composer.errors.inPast" }),
-    SignatureNotFound: () =>
-      words({ key: "Posts.Import.refusal.unknownSignature" }),
-    UnknownChannels: ({ channelIds }) =>
+    SlotNeedsTime: () => words({ key: "Posts.Composer.errors.generic" }),
+    SlotTaken: () => words({ key: "Posts.Composer.errors.generic" }),
+    UnknownMedia: ({ assetIds }) =>
       words({
-        ids: listed(channelIds),
-        key: "Posts.Import.refusal.unknownChannels",
-      }),
-    UnknownMedia: ({ mediaIds }) =>
-      words({
-        ids: listed(mediaIds),
+        ids: listed(assetIds),
         key: "Posts.Import.refusal.unknownMedia",
       }),
-    UnknownTags: ({ tagIds }) =>
+    UnknownSocialAccounts: ({ socialAccountIds }) =>
       words({
-        ids: listed(tagIds),
-        key: "Posts.Import.refusal.unknownTags",
+        ids: listed(socialAccountIds),
+        key: "Posts.Import.refusal.unknownChannels",
       }),
   });
 
-/** The words for a file the server cannot read as posts at all. */
+/** The words for why a row cannot be made: each problem it has. */
+export const importRefusalWords = (
+  refusal: RowRefusal
+): readonly ImportRefusalWords[] =>
+  Match.valueTags(refusal, {
+    Checked: ({ verdict }) => {
+      const found = verdictWords(verdict);
+
+      // A verdict that is not sendable says why; one it cannot name reads
+      // as the generic words rather than as nothing.
+      return found.length === 0
+        ? [words({ key: "Posts.Composer.errors.generic" })]
+        : found;
+    },
+    Rejected: ({ rejection }) => [rejectionWords(rejection)],
+    RepeatsRow: () => [words({ key: "Posts.Import.refusal.duplicateInFile" })],
+  });
+
+/** The words for a file the model cannot read as posts at all. */
 export interface UnreadableWords {
   // The column the problem is about, or "" with `named` "no".
   readonly column: string;
@@ -174,7 +217,7 @@ export type CellWords =
 // not compile until it has words.
 const cellKeys: Readonly<
   Record<
-    ImportCellProblem["problem"],
+    CellProblem["problem"],
     "Posts.Import.cell.invalid" | "Posts.Import.cell.missing"
   >
 > = {
@@ -183,9 +226,7 @@ const cellKeys: Readonly<
 };
 
 export const cellWords = (
-  problem:
-    | ImportCellProblem
-    | { readonly expected: number; readonly found: number }
+  problem: CellProblem | { readonly expected: number; readonly found: number }
 ): CellWords =>
   "column" in problem
     ? { column: problem.column, key: cellKeys[problem.problem] }

@@ -4,7 +4,6 @@ import { DateTime } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { NewspaperIcon, PlusIcon } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
-import type { Article, Channel } from "peal-contract";
 import { Alert, AlertDescription } from "peal-ui/components/alert";
 import { Badge } from "peal-ui/components/badge";
 import { Button, buttonVariants } from "peal-ui/components/button";
@@ -17,7 +16,9 @@ import {
 import { Skeleton } from "peal-ui/components/skeleton";
 import type { ComponentType, ReactNode } from "react";
 
-import { channelTitle } from "#channels/channel-name.ts";
+import type { ArticleItem } from "#articles/api.ts";
+import { accountTitle } from "#articles/sites.ts";
+import type { Site } from "#articles/sites.ts";
 import { PageActions, PageTitle } from "#components/shell/frame-view.tsx";
 
 /** A link of the page, given by the screen, so tests render the view. */
@@ -47,36 +48,34 @@ const ArticleRow = ({
   hrefs,
   link: Link,
 }: {
-  readonly article: Article;
+  readonly article: ArticleItem;
   readonly hrefs: ArticlesHrefs;
   readonly link: ArticlesLink;
 }) => {
   const t = useTranslations("Articles.list");
   const format = useFormatter();
-
-  const removed =
-    article.state._tag === "published" && article.state.removedAt !== null;
+  const removed = article.status === "published" && article.unpublished;
 
   return (
     <li className="flex flex-wrap items-center gap-4 py-4">
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         <Link
-          href={hrefs.article(article.id)}
+          href={hrefs.article(article.articleId)}
           className="truncate font-medium hover:underline"
         >
           {article.title.trim() === "" ? t("untitled") : article.title}
         </Link>
         <span className="text-muted-foreground truncate text-sm">
-          {t("meta", {
-            updated: format.dateTime(DateTime.toDateUtc(article.updatedAt), {
+          {t("written", {
+            written: format.dateTime(DateTime.toDateUtc(article.createdAt), {
               dateStyle: "medium",
               timeStyle: "short",
             }),
           })}
         </span>
       </div>
-      <Badge variant={badgeVariant[article.state._tag]}>
-        {removed ? t("removed") : t(`state.${article.state._tag}`)}
+      <Badge variant={badgeVariant[article.status]}>
+        {removed ? t("removed") : t(`state.${article.status}`)}
       </Badge>
     </li>
   );
@@ -98,17 +97,17 @@ export const ArticlesLoading = () => {
 export interface ArticlesListViewProps {
   /** Every article of the workspace, whose blog's the page keeps. */
   readonly articles: AsyncResult.AsyncResult<
-    { readonly items: readonly Article[] },
+    { readonly items: readonly ArticleItem[] },
     unknown
   >;
   readonly canCreate: boolean;
-  /** The website's channel whose blog this is. */
-  readonly channelId: string;
+  /** The website whose blog this is. */
+  readonly site: string;
   readonly hrefs: ArticlesHrefs;
   readonly link: ArticlesLink;
   /** Reads the articles and the websites again. */
   readonly onRetry: () => void;
-  readonly sites: AsyncResult.AsyncResult<readonly Channel[], unknown>;
+  readonly sites: AsyncResult.AsyncResult<readonly Site[], unknown>;
 }
 
 /**
@@ -121,10 +120,10 @@ export interface ArticlesListViewProps {
 export const ArticlesListView = ({
   articles,
   canCreate,
-  channelId,
   hrefs,
   link: Link,
   onRetry,
+  site: siteId,
   sites,
 }: ArticlesListViewProps) => {
   const t = useTranslations("Articles.list");
@@ -147,10 +146,10 @@ export const ArticlesListView = ({
     return <ArticlesLoading />;
   }
 
-  const site = sites.value.find(({ id }) => id === channelId);
+  const site = sites.value.find(({ id }) => id === siteId);
 
   const items = articles.value.items.filter(
-    (article) => article.channelId === channelId
+    (article) => article.socialAccountId === siteId
   );
 
   // A website disconnected since keeps its articles here, to read and
@@ -170,7 +169,7 @@ export const ArticlesListView = ({
       <PageTitle>
         {site === undefined
           ? tPosts("disconnectedChannel")
-          : channelTitle(site)}
+          : accountTitle(site)}
       </PageTitle>
       {creates && items.length > 0 ? (
         <PageActions>
@@ -200,7 +199,7 @@ export const ArticlesListView = ({
         <ul className="bg-card divide-y rounded-xl border px-4">
           {items.map((article) => (
             <ArticleRow
-              key={article.id}
+              key={article.articleId}
               article={article}
               hrefs={hrefs}
               link={Link}

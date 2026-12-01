@@ -13,8 +13,6 @@ import {
   XIcon,
 } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { forWorkspace } from "peal-contract";
-import type { Permission, Post, Tag } from "peal-contract";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -44,7 +42,6 @@ import {
 } from "#components/shell/command-scope.tsx";
 import type { PageCommand } from "#components/shell/command-scope.tsx";
 import { useOfferUndo } from "#components/undo.tsx";
-import { cancelPost, postsKeys, unschedulePost } from "#posts/api.ts";
 import {
   mayCancel,
   mayUnschedule,
@@ -52,8 +49,13 @@ import {
   withoutTag,
   withTag,
 } from "#posts/bulk.ts";
+import { cancelPost, unschedulePost } from "#publishing/atoms.ts";
+import { setPostTags } from "#publishing/listing.ts";
+import type { ListedPost } from "#publishing/listing.ts";
 import { commandMenuKey, selectionKeys } from "#shell/keys.ts";
-import { tagPost } from "#tags/atoms.ts";
+import type { Tag } from "#tags/post-tags.ts";
+
+type Post = ListedPost;
 
 // The keys that act on the chosen posts, as in the command menu.
 const addTagKey = selectionKeys.tag;
@@ -114,14 +116,14 @@ export const PostSelectionBar = ({
   workspaceId,
 }: {
   readonly onClear: () => void;
-  readonly permissions: readonly Permission[];
+  readonly permissions: readonly string[];
   /** The posts chosen, in the list's order. */
   readonly posts: readonly Post[];
   readonly tags: readonly Tag[];
   readonly workspaceId: string;
 }) => {
   const t = useTranslations("Posts.Selection");
-  const file = useAtomSet(tagPost, { mode: "promiseExit" });
+  const file = useAtomSet(setPostTags, { mode: "promiseExit" });
   const unschedule = useAtomSet(unschedulePost, { mode: "promiseExit" });
   const cancel = useAtomSet(cancelPost, { mode: "promiseExit" });
   const offerUndo = useOfferUndo();
@@ -154,14 +156,7 @@ export const PostSelectionBar = ({
   };
 
   const setTags = async (post: Post, tagIds: readonly string[]) =>
-    Exit.isSuccess(
-      await file({
-        headers: forWorkspace(workspaceId),
-        params: { postId: post.id },
-        payload: { tagIds: [...tagIds] },
-        reactivityKeys: postsKeys,
-      })
-    );
+    Exit.isSuccess(await file({ postId: post.id, tagIds, workspaceId }));
 
   // Changes the chosen posts' tags as `next` says for each (null: this one
   // stays), then offers Undo, which puts back each post's own tags.
@@ -264,13 +259,7 @@ export const PostSelectionBar = ({
     setBusy(true);
 
     const outcome = await eachOf(unschedulable, async (post) =>
-      Exit.isSuccess(
-        await unschedule({
-          headers: forWorkspace(workspaceId),
-          params: { postId: post.id },
-          reactivityKeys: postsKeys,
-        })
-      )
+      Exit.isSuccess(await unschedule({ postId: post.id, workspaceId }))
         ? "done"
         : "failed"
     );
@@ -283,13 +272,7 @@ export const PostSelectionBar = ({
     setBusy(true);
 
     const outcome = await eachOf(cancellable, async (post) =>
-      Exit.isSuccess(
-        await cancel({
-          headers: forWorkspace(workspaceId),
-          params: { postId: post.id },
-          reactivityKeys: postsKeys,
-        })
-      )
+      Exit.isSuccess(await cancel({ postId: post.id, workspaceId }))
         ? "done"
         : "failed"
     );
@@ -312,24 +295,19 @@ export const PostSelectionBar = ({
     return {
       done: outcomes.filter(({ kind }) => kind !== "refused").length,
       failed: outcomes.filter(({ kind }) => kind === "refused").length,
-      late: outcomes.filter(
-        (outcome) => outcome.kind === "approved" && outcome.late
-      ).length,
     };
   };
 
   const approveAll = async () => {
     setBusy(true);
 
-    const { done, failed, late } = await decideEach(decide.approve);
+    const { done, failed } = await decideEach(decide.approve);
 
     setBusy(false);
     setApproving(false);
 
     if (failed > 0) {
       toast.error(t("partly", { done, failed }));
-    } else if (late > 0) {
-      toast.success(t("done.approvedLate", { count: done, late }));
     } else {
       toast.success(t("done.approved", { count: done }));
     }

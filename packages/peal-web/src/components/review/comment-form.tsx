@@ -1,7 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { maxCommentLength } from "peal-contract";
+import { maxCommentLength } from "peal-domain-publishing/Review/PlainText";
 import { Button } from "peal-ui/components/button";
 import { Label } from "peal-ui/components/label";
 import { Textarea } from "peal-ui/components/textarea";

@@ -3,15 +3,14 @@
 import { useAtomSet } from "@effect/atom-react";
 import { Exit } from "effect";
 import { useTranslations } from "next-intl";
-import { forWorkspace } from "peal-contract";
-import type { SocialChannel, Post } from "peal-contract";
 import { Button } from "peal-ui/components/button";
 import { toast } from "peal-ui/components/toast";
 import { useState } from "react";
 
-import { postsKeys, removePostTarget } from "#posts/api.ts";
 import { capabilitiesOf } from "#posts/composer-capabilities.ts";
 import type { ComposerSubject } from "#posts/composer-capabilities.ts";
+import type { Post, SocialChannel } from "#posts/shapes.ts";
+import { dropTarget } from "#publishing/atoms.ts";
 
 interface PostChannelsViewProps {
   /** The target being taken off, while the request runs. */
@@ -76,7 +75,7 @@ export const PostChannelsView = ({
             ) : null}
             {target.status === "pending" ? null : (
               <span className="text-muted-foreground text-xs">
-                {target.dropped === true ? t("removed") : t("notGoing")}
+                {target.dropped ? t("removed") : t("notGoing")}
               </span>
             )}
           </li>
@@ -104,7 +103,7 @@ export const PostChannels = ({
   readonly workspaceId: string;
 }) => {
   const t = useTranslations("Posts.Channels");
-  const remove = useAtomSet(removePostTarget, { mode: "promiseExit" });
+  const remove = useAtomSet(dropTarget, { mode: "promiseExit" });
   const [busy, setBusy] = useState<string | null>(null);
   const { canCancel } = capabilitiesOf({ ...subject, post, saved: true });
 
@@ -115,17 +114,14 @@ export const PostChannels = ({
   const handleRemove = async (targetId: string) => {
     setBusy(targetId);
 
-    const exit = await remove({
-      headers: forWorkspace(workspaceId),
-      params: { postId: post.id, targetId },
-      reactivityKeys: postsKeys,
-    });
+    const exit = await remove({ postId: post.id, targetId, workspaceId });
 
     setBusy(null);
 
     if (Exit.isSuccess(exit)) {
       toast.success(
-        exit.value.status === "awaitingApproval" && post.status === "scheduled"
+        exit.value.reply.status === "PendingApproval" &&
+          post.status === "scheduled"
           ? t("removedWaits")
           : t("removedDone")
       );

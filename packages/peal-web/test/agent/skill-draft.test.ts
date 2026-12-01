@@ -1,33 +1,24 @@
 import { describe, expect, it } from "@effect/vitest";
-import { DateTime, Exit } from "effect";
-import { Forbidden } from "peal-contract";
-import {
-  AgentSkillNotFound,
-  AgentSkillRefused,
-  maxAgentSkillNameLength,
-} from "peal-contract/agent";
-import type { AgentSkill } from "peal-contract/agent";
+import { Exit } from "effect";
+import { maxSkillName } from "peal-domain-agent/Limits";
+import { SkillId } from "peal-domain-agent/Skill/Skill";
 
 import {
   draftOf,
   emptySkillDraft,
   isSavable,
   problemsOf,
-  skillRequestOf,
-  skillUpdateOf,
 } from "#agent/skill-draft.ts";
 import { skillProblemOf } from "#agent/skill-refusal.ts";
+import type { UsableSkill } from "#agent/skills.ts";
+import { usableSkillsOf } from "#agent/skills.ts";
 
-const at = DateTime.makeUnsafe("2026-11-22T08:51:00Z");
-
-const skill: AgentSkill = {
-  createdAt: at,
-  editable: true,
-  id: "skill-1",
+const skill: UsableSkill = {
+  authorId: null,
   instructions: "Look at next week, then draft for the empty days.",
   name: "Plan next week",
   scope: "personal",
-  updatedAt: at,
+  skillId: SkillId.make("skill-1"),
 };
 
 describe(problemsOf, () => {
@@ -42,8 +33,8 @@ describe(problemsOf, () => {
     ).toStrictEqual({ instructions: "empty", name: "empty" });
   });
 
-  it("refuses a name longer than the contract takes, once trimmed", () => {
-    const name = "a".repeat(maxAgentSkillNameLength);
+  it("refuses a name longer than the model takes, once trimmed", () => {
+    const name = "a".repeat(maxSkillName);
 
     expect(
       problemsOf({ ...draftOf(skill), name: ` ${name} ` }).name
@@ -58,59 +49,49 @@ describe(problemsOf, () => {
   });
 });
 
-describe(skillRequestOf, () => {
-  it("sends the name trimmed and the instructions as written", () => {
-    expect(
-      skillRequestOf({
-        instructions: " Keep it short. ",
-        name: "  Short replies ",
-        scope: "workspace",
-      })
-    ).toStrictEqual({
-      instructions: " Keep it short. ",
-      name: "Short replies",
-      scope: "workspace",
-    });
-  });
+const named = (id: string, name: string) => ({
+  ...skill,
+  name,
+  skillId: SkillId.make(id),
 });
 
-describe(skillUpdateOf, () => {
-  it("sends only what changed", () => {
-    expect(skillUpdateOf(skill, draftOf(skill))).toStrictEqual({});
+describe(usableSkillsOf, () => {
+  it("lists the person's skills first, then the workspace's, each by name", () => {
     expect(
-      skillUpdateOf(skill, { ...draftOf(skill), name: " Plan next week " })
-    ).toStrictEqual({});
-    expect(
-      skillUpdateOf(skill, {
-        ...draftOf(skill),
-        name: "Plan the week",
-        scope: "workspace",
-      })
-    ).toStrictEqual({ name: "Plan the week", scope: "workspace" });
+      usableSkillsOf(
+        { skills: [named("b", "Zeta"), named("a", "Alpha")] },
+        { skills: [named("c", "Beta")] }
+      ).map(({ name, scope }) => [name, scope])
+    ).toStrictEqual([
+      ["Alpha", "personal"],
+      ["Zeta", "personal"],
+      ["Beta", "workspace"],
+    ]);
+    expect(usableSkillsOf(null, null)).toStrictEqual([]);
   });
 });
 
 describe(skillProblemOf, () => {
-  it("reads the contract's refusals", () => {
+  it("reads the model's refusals by their tag", () => {
     expect(skillProblemOf(Exit.succeed(skill))).toBeNull();
     expect(
-      skillProblemOf(Exit.fail(new AgentSkillRefused({ reason: "nameTaken" })))
-    ).toBe("nameTaken");
-    expect(
-      skillProblemOf(Exit.fail(new AgentSkillRefused({ reason: "tooMany" })))
-    ).toBe("tooMany");
-    expect(
-      skillProblemOf(
-        Exit.fail(new AgentSkillRefused({ reason: "notEditable" }))
-      )
-    ).toBe("notEditable");
+      [
+        "NameTaken",
+        "TooManySkills",
+        "SkillNotFound",
+        "MissingPermission",
+        "PersonRequired",
+      ].map((tag) => skillProblemOf(Exit.fail({ _tag: tag })))
+    ).toStrictEqual([
+      "nameTaken",
+      "tooMany",
+      "notFound",
+      "forbidden",
+      "forbidden",
+    ]);
   });
 
-  it("reads a skill that is gone, a role refused, and anything else", () => {
-    expect(
-      skillProblemOf(Exit.fail(new AgentSkillNotFound({ skillId: "gone" })))
-    ).toBe("notFound");
-    expect(skillProblemOf(Exit.fail(new Forbidden({})))).toBe("forbidden");
+  it("reads anything else as unexpected", () => {
     expect(skillProblemOf(Exit.fail({ _tag: "Offline" }))).toBe("unexpected");
     expect(skillProblemOf(Exit.die("boom"))).toBe("unexpected");
   });

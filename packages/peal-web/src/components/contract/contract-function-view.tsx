@@ -5,13 +5,6 @@ import { Alert, AlertDescription, AlertTitle } from "peal-ui/components/alert";
 import { Button } from "peal-ui/components/button";
 import { Input } from "peal-ui/components/input";
 import { Label } from "peal-ui/components/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "peal-ui/components/select";
 import { useId } from "react";
 import type { ReactNode, SubmitEvent } from "react";
 
@@ -21,7 +14,7 @@ import type {
   FunctionStep,
   FunctionValues,
   InvalidField,
-  OwnContract,
+  Money,
 } from "#contract/form.ts";
 
 export interface ContractFunctionViewProps {
@@ -29,13 +22,15 @@ export interface ContractFunctionViewProps {
   readonly captcha: ReactNode;
   readonly error: FunctionError | null;
   readonly invalid: readonly InvalidField[];
+  /** Whether the request goes in the member's session, for the workspace named: then no contract is written. */
+  readonly inSession: boolean;
   readonly kind: FunctionKind;
+  /** The latest day a cancellation may ask for, as `2027-12-15`. */
+  readonly latest: string;
   readonly onBack: () => void;
   readonly onChange: (values: FunctionValues) => void;
   readonly onContinue: () => void;
   readonly onNotify: () => void;
-  /** The contracts the signed-in member manages: none when signed out. */
-  readonly own: readonly OwnContract[];
   readonly pending: boolean;
   /** Whether the final step may be sent: the captcha passed, if any. */
   readonly ready: boolean;
@@ -43,13 +38,9 @@ export interface ContractFunctionViewProps {
   readonly signedInAs: string | null;
   readonly step: FunctionStep;
   /** Today, as `2026-11-10`: the first day that can be asked for. */
-  /** The latest day a cancellation may ask for, as YYYY-MM-DD. */
-  readonly latest: string;
   readonly today: string;
   readonly values: FunctionValues;
 }
-
-const other = "other";
 
 const functionOf = (kind: FunctionKind) =>
   kind === "cancellation" ? "cancel" : "withdraw";
@@ -58,13 +49,7 @@ const functionOf = (kind: FunctionKind) =>
 const useMoney = () => {
   const format = useFormatter();
 
-  return ({
-    amount,
-    currency,
-  }: {
-    readonly amount: number;
-    readonly currency: string;
-  }) =>
+  return ({ amount, currency }: Money) =>
     format.number(amount / 100, {
       currency: currency.toUpperCase(),
       style: "currency",
@@ -132,85 +117,14 @@ const Field = ({
   );
 };
 
-// The contract: one of the member's own, picked from a list, or any other,
-// written by its number or its workspace's name.
-const ContractRubric = ({
-  invalid,
-  onChange,
-  own,
-  values,
-}: Pick<
-  ContractFunctionViewProps,
-  "invalid" | "onChange" | "own" | "values"
->) => {
-  const t = useTranslations("Contract");
-  const labelId = useId();
-  const chosen = own.find(({ id }) => id === values.workspaceId);
-
-  const written = (
-    <Field
-      type="text"
-      autoComplete="off"
-      required={false}
-      label={t("fields.contract")}
-      hint={t("fields.contractHint")}
-      value={values.contract}
-      {...(invalid.includes("contract")
-        ? { invalid: t("invalid.contract") }
-        : {})}
-      onChange={(contract) => {
-        onChange({ ...values, contract });
-      }}
-    />
-  );
-
-  if (own.length === 0) {
-    return written;
-  }
-
-  return (
-    <>
-      <div className="flex flex-col gap-2">
-        <Label id={labelId}>{t("fields.contractChoice")}</Label>
-        <Select
-          value={values.workspaceId ?? other}
-          onValueChange={(value) => {
-            onChange({
-              ...values,
-              workspaceId: value === other ? null : value,
-            });
-          }}
-        >
-          <SelectTrigger aria-labelledby={labelId}>
-            <SelectValue>
-              {chosen === undefined
-                ? t("fields.contractOther")
-                : t("fields.contractOf", { workspace: chosen.name })}
-            </SelectValue>
-          </SelectTrigger>
-          <SelectContent>
-            {own.map(({ id, name }) => (
-              <SelectItem key={id} value={id}>
-                {t("fields.contractOf", { workspace: name })}
-              </SelectItem>
-            ))}
-            <SelectItem value={other}>{t("fields.contractOther")}</SelectItem>
-          </SelectContent>
-        </Select>
-      </div>
-      {chosen === undefined ? written : null}
-    </>
-  );
-};
-
 const Rubrics = ({
+  inSession,
   invalid,
   kind,
+  latest,
   onChange,
   onContinue,
-  own,
   signedInAs,
-  latest,
   today,
   values,
 }: ContractFunctionViewProps) => {
@@ -251,12 +165,22 @@ const Rubrics = ({
           onChange({ ...values, email });
         }}
       />
-      <ContractRubric
-        invalid={invalid}
-        own={own}
-        values={values}
-        onChange={onChange}
-      />
+      {inSession ? null : (
+        <Field
+          type="text"
+          autoComplete="off"
+          required={false}
+          label={t("fields.contract")}
+          hint={t("fields.contractHint")}
+          value={values.contract}
+          {...(invalid.includes("contract")
+            ? { invalid: t("invalid.contract") }
+            : {})}
+          onChange={(contract) => {
+            onChange({ ...values, contract });
+          }}
+        />
+      )}
       {kind === "cancellation" ? (
         <Field
           type="date"
@@ -285,23 +209,18 @@ const Summary = ({
   kind,
   onBack,
   onNotify,
-  own,
   pending,
   ready,
-  refund,
   values,
-}: ContractFunctionViewProps & { readonly refund: FunctionStepRefund }) => {
+}: ContractFunctionViewProps) => {
   const t = useTranslations("Contract");
   const format = useFormatter();
-  const money = useMoney();
   const name = functionOf(kind);
-  const chosen = own.find(({ id }) => id === values.workspaceId);
 
   const contract =
-    chosen?.name ??
-    (values.contract.trim() === ""
+    values.contract.trim() === ""
       ? t("summary.contractNotGiven")
-      : values.contract.trim());
+      : values.contract.trim();
 
   const rows: [string, string][] = [
     [t("summary.name"), values.name.trim()],
@@ -319,10 +238,6 @@ const Summary = ({
             timeZone: "UTC",
           }),
     ]);
-  }
-
-  if (refund !== null) {
-    rows.push([t("summary.refund"), money(refund)]);
   }
 
   return (
@@ -359,11 +274,6 @@ const Summary = ({
   );
 };
 
-type FunctionStepRefund = Extract<
-  FunctionStep,
-  { readonly _tag: "summary" }
->["refund"];
-
 const Done = ({
   kind,
   step,
@@ -376,23 +286,47 @@ const Done = ({
     return null;
   }
 
+  const said = () => {
+    switch (step._tag) {
+      case "received": {
+        return t("done.received", {
+          email: values.email.trim(),
+          receivedAt: step.receivedAt,
+        });
+      }
+
+      case "pending": {
+        return t("done.pending", { receivedAt: step.receivedAt });
+      }
+
+      case "cancelled": {
+        return t("done.cancelled", { endsAt: step.endsAt });
+      }
+
+      case "withdrawn": {
+        // Nothing paid ahead (per-account pricing bills the month past): nothing goes back.
+        return step.refunded === null
+          ? t("confirmation.applied", { effectiveAt: new Date(), kind })
+          : t("done.withdrawn", { refund: money(step.refunded) });
+      }
+
+      case "refused": {
+        return t("done.refused", { refusal: step.refusal });
+      }
+
+      default: {
+        return null;
+      }
+    }
+  };
+
   return (
-    <Alert aria-live="polite">
+    <Alert
+      variant={step._tag === "refused" ? "destructive" : "default"}
+      aria-live="polite"
+    >
       <AlertTitle>{t(`${functionOf(kind)}.doneTitle`)}</AlertTitle>
-      <AlertDescription>
-        {step._tag === "received"
-          ? t("done.received", {
-              email: values.email.trim(),
-              receivedAt: step.receivedAt,
-            })
-          : null}
-        {step._tag === "cancelled"
-          ? t("done.cancelled", { endsAt: step.endsAt })
-          : null}
-        {step._tag === "withdrawn"
-          ? t("done.withdrawn", { refund: money(step.refunded) })
-          : null}
-      </AlertDescription>
+      <AlertDescription>{said()}</AlertDescription>
     </Alert>
   );
 };
@@ -415,9 +349,7 @@ export const ContractFunctionView = (props: ContractFunctionViewProps) => {
         </Alert>
       )}
       {step._tag === "form" ? <Rubrics {...props} /> : null}
-      {step._tag === "summary" ? (
-        <Summary {...props} refund={step.refund} />
-      ) : null}
+      {step._tag === "summary" ? <Summary {...props} /> : null}
       <Done {...props} />
     </div>
   );

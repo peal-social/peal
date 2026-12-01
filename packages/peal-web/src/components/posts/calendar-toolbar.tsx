@@ -9,7 +9,6 @@ import {
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
-import type { Queue, SocialChannel, Tag } from "peal-contract";
 import { Button } from "peal-ui/components/button";
 import {
   FilterChip,
@@ -23,6 +22,7 @@ import {
 import { TagDot } from "peal-ui/components/tag";
 import type { ComponentType, ReactNode } from "react";
 
+import type { Channel } from "#channels/accounts.ts";
 import { useChannelLabel } from "#components/channels/channel-label.ts";
 import { PlatformMark } from "#components/channels/platform-mark.tsx";
 import { DisplayMenu } from "#components/lists/display-menu.tsx";
@@ -32,6 +32,8 @@ import type { FilterProperty } from "#components/lists/filter-menu.tsx";
 import { isFiltering, noFilter } from "#posts/calendar-filter.ts";
 import type { CalendarFilter } from "#posts/calendar-filter.ts";
 import type { CalendarView } from "#posts/calendar-query.ts";
+import type { ListedQueue } from "#publishing/listing.ts";
+import type { Tag } from "#tags/post-tags.ts";
 
 // The calendar's properties, by the address's names.
 type CalendarProperty = "channel" | "queue" | "tag";
@@ -81,7 +83,7 @@ export const CalendarToolbar = ({
   tags,
   view,
 }: {
-  readonly channels: readonly SocialChannel[];
+  readonly channels: readonly Channel[];
   readonly filter: CalendarFilter;
   /** How many of the posts on screen the filter hides. */
   readonly hidden: number;
@@ -96,7 +98,7 @@ export const CalendarToolbar = ({
   readonly onFilter: (filter: CalendarFilter) => void;
   readonly onStep: (direction: -1 | 1) => void;
   readonly onToday: () => void;
-  readonly queues: readonly Queue[];
+  readonly queues: readonly Pick<ListedQueue, "id" | "name">[];
   readonly tags: readonly Tag[];
   readonly view: CalendarView;
 }) => {

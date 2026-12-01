@@ -1,6 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
-import { DateTime } from "effect";
-import type { AgentSkill } from "peal-contract/agent";
+import { SkillId } from "peal-domain-agent/Skill/Skill";
 
 import {
   matchingSkills,
@@ -10,17 +9,14 @@ import {
   slashSkillsOf,
   writtenTextOf,
 } from "#agent/skill-picker.ts";
+import type { UsableSkill } from "#agent/skills.ts";
 
-const at = DateTime.makeUnsafe("2026-11-22T08:51:00Z");
-
-const skill = (id: string, name: string): AgentSkill => ({
-  createdAt: at,
-  editable: true,
-  id,
+const skill = (id: string, name: string): UsableSkill => ({
+  authorId: null,
   instructions: "Synthetic instructions.",
   name,
   scope: "personal",
-  updatedAt: at,
+  skillId: SkillId.make(id),
 });
 
 const plan = skill("s1", "Plan next week");
@@ -38,10 +34,9 @@ describe(matchingSkills, () => {
 
 describe(offeredSkills, () => {
   it("leaves out the skills already picked", () => {
-    expect(offeredSkills(skills, [{ id: "s1", name: "Plan" }])).toStrictEqual([
-      review,
-      report,
-    ]);
+    expect(
+      offeredSkills(skills, [{ name: "Plan", skillId: "s1" }])
+    ).toStrictEqual([review, report]);
   });
 
   it("offers none once three are picked", () => {
@@ -49,9 +44,9 @@ describe(offeredSkills, () => {
       offeredSkills(
         [...skills, skill("s4", "Fourth")],
         [
-          { id: "s1", name: "a" },
-          { id: "s2", name: "b" },
-          { id: "s3", name: "c" },
+          { name: "a", skillId: "s1" },
+          { name: "b", skillId: "s2" },
+          { name: "c", skillId: "s3" },
         ]
       )
     ).toStrictEqual([]);
@@ -78,7 +73,7 @@ describe(pickSkill, () => {
   it("adds a skill once, three at most", () => {
     const one = pickSkill([], plan);
 
-    expect(one).toStrictEqual([{ id: "s1", name: "Plan next week" }]);
+    expect(one).toStrictEqual([{ name: "Plan next week", skillId: "s1" }]);
     expect(pickSkill(one, plan)).toBe(one);
 
     const three = pickSkill(pickSkill(one, review), report);
@@ -90,7 +85,7 @@ describe(pickSkill, () => {
 
 describe(sentTextOf, () => {
   it("sends the text written, trimmed", () => {
-    expect(sentTextOf("  Plan it ", [{ id: "s1", name: "Plan" }])).toBe(
+    expect(sentTextOf("  Plan it ", [{ name: "Plan", skillId: "s1" }])).toBe(
       "Plan it"
     );
   });
@@ -98,8 +93,8 @@ describe(sentTextOf, () => {
   it("sends the skills' names when nothing is written", () => {
     expect(
       sentTextOf(" ", [
-        { id: "s1", name: "Plan next week" },
-        { id: "s3", name: "Monthly report" },
+        { name: "Plan next week", skillId: "s1" },
+        { name: "Monthly report", skillId: "s3" },
       ])
     ).toBe("Plan next week, Monthly report");
   });
@@ -107,8 +102,8 @@ describe(sentTextOf, () => {
 
 describe(writtenTextOf, () => {
   const sentWith = [
-    { id: "s1", name: "Plan next week" },
-    { id: "s3", name: "Monthly report" },
+    { name: "Plan next week", skillId: "s1" },
+    { name: "Monthly report", skillId: "s3" },
   ];
 
   it("shows no text when the message is only its skills' names", () => {

@@ -2,17 +2,11 @@ import { describe, expect, it } from "@effect/vitest";
 import { DateTime, Option } from "effect";
 import { NextIntlClientProvider } from "next-intl";
 import type { Locale } from "next-intl";
-import { PostContentInvalid } from "peal-contract";
-import type {
-  AccountStanding,
-  SocialChannel,
-  ContentViolation,
-  Media,
-  TikTokCreator,
-} from "peal-contract";
+import type { Violation } from "peal-domain-publishing/Rules/Violation";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { ComposerErrors } from "#components/posts/composer-errors.tsx";
+import type { Channel } from "#channels/accounts.ts";
 import {
   BlueskyOptionsFields,
   MediaOptionView,
@@ -27,23 +21,25 @@ import type {
   TikTokAccountState,
 } from "#components/posts/target-options-panel.tsx";
 import { loadMessages } from "#i18n/messages.ts";
+import type { Media } from "#media/media.ts";
+import { gatesNeedingReconnect } from "#posts/bluesky-account.ts";
 import { fieldOf, initialValues } from "#posts/target-options.ts";
 import type { OptionValues, PostMediaKinds } from "#posts/target-options.ts";
+import type { TikTokCreator } from "#posts/tiktok-account.ts";
 
 const channel = (
   id: string,
-  platform: SocialChannel["platform"],
+  platform: Channel["platform"],
   handle: string
-): SocialChannel => ({
+): Channel => ({
   avatarUrl: null,
-  connection: null,
   displayName: null,
   handle,
   id,
   label: null,
+  login: null,
   platform,
-  status: { _tag: "active" },
-  tokenExpiresAt: null,
+  status: "active",
 });
 
 const youtube = channel(
@@ -82,7 +78,7 @@ const renderLocation = async (locale: Locale, values: OptionValues) => {
         violations={[
           {
             _tag: "optionInvalid",
-            channelId: location.id,
+            socialAccountId: SocialAccountId.make(location.id),
             field: "endsAt",
             platform: "googleBusiness",
           },
@@ -95,16 +91,16 @@ const renderLocation = async (locale: Locale, values: OptionValues) => {
   );
 };
 
-const violations: readonly ContentViolation[] = [
+const violations: readonly Violation[] = [
   {
     _tag: "optionMissing",
-    channelId: youtube.id,
+    socialAccountId: SocialAccountId.make(youtube.id),
     field: "madeForKids",
     platform: "youtube",
   },
   {
     _tag: "optionTooLong",
-    channelId: youtube.id,
+    socialAccountId: SocialAccountId.make(youtube.id),
     field: "title",
     length: 120,
     maximum: 100,
@@ -112,7 +108,7 @@ const violations: readonly ContentViolation[] = [
   },
   {
     _tag: "optionInvalid",
-    channelId: tiktok.id,
+    socialAccountId: SocialAccountId.make(tiktok.id),
     field: "brandContent",
     platform: "tiktok",
   },
@@ -195,7 +191,7 @@ describe(TargetOptionsPanel, () => {
             violations={[
               {
                 _tag: "optionInvalid",
-                channelId: snapchat.id,
+                socialAccountId: SocialAccountId.make(snapchat.id),
                 field: "locale",
                 platform: "snapchat",
               },
@@ -464,7 +460,7 @@ describe(TargetOptionsPanel, () => {
       "peal.bsky"
     );
 
-    const shown = async (locale: Locale, standing: AccountStanding) => {
+    const shown = async (locale: Locale, scopes: readonly string[]) => {
       const messages = await loadMessages(locale);
 
       return renderToStaticMarkup(
@@ -472,7 +468,7 @@ describe(TargetOptionsPanel, () => {
           <BlueskyOptionsFields
             channel={bluesky}
             disabled={false}
-            standing={Option.some(standing)}
+            reconnect={Option.some(gatesNeedingReconnect(scopes))}
             values={initialValues("bluesky")}
             violations={[]}
             onChange={() => {
@@ -483,14 +479,8 @@ describe(TargetOptionsPanel, () => {
       );
     };
 
-    const ungated: AccountStanding = {
-      _tag: "read",
-      blocked: null,
-      restrictions: [
-        { _tag: "optionNeedsReconnect", field: "replies" },
-        { _tag: "optionNeedsReconnect", field: "disableQuotes" },
-      ],
-    };
+    // Connected before Peal asked for the gates' scopes.
+    const ungated = ["atproto", "repo:app.bsky.feed.post"];
 
     const english = await shown("en", ungated);
 
@@ -503,9 +493,9 @@ describe(TargetOptionsPanel, () => {
     await expect(shown("fr", ungated)).resolves.toContain(
       "reconnectez-le sur la page Canaux"
     );
-    await expect(
-      shown("en", { _tag: "read", blocked: null, restrictions: [] })
-    ).resolves.not.toContain(reconnect);
+    await expect(shown("en", ["transition:generic"])).resolves.not.toContain(
+      reconnect
+    );
   });
 
   it("shows only for platforms that take options on the post's media", () => {
@@ -639,6 +629,18 @@ describe(TikTokOptionsFields, () => {
     );
   });
 
+  it("says this server cannot read the creator yet, and still asks for consent", async () => {
+    const html = await renderTikTok("en", {
+      _tag: "failed",
+      reason: "unavailable",
+    });
+
+    expect(html).toContain(
+      "This server can’t read the account’s settings on TikTok yet"
+    );
+    expect(html).toContain("Music Usage Confirmation");
+  });
+
   it("speaks the reader's language", async () => {
     const html = await renderTikTok("fr", loaded);
 
@@ -675,7 +677,7 @@ const renderPinterest = async (
     readonly sections?: LookupSource;
   },
   values: OptionValues = {},
-  refused: readonly ContentViolation[] = []
+  refused: readonly Violation[] = []
 ) => {
   const messages = await loadMessages(locale);
 
@@ -707,6 +709,22 @@ const boardsFailed = async (
       },
     },
   });
+
+describe("a lookup this server does not read", () => {
+  it("takes the board's id typed, and keeps the one the post holds", async () => {
+    const html = await renderPinterest(
+      "en",
+      { boards: { choices: { _tag: "failed", reason: "unavailable" } } },
+      { boardId: "549755885001" }
+    );
+
+    expect(html).toContain('value="549755885001"');
+    expect(html).toContain(
+      "This server can’t read the list from the platform yet: type the id as the platform shows it."
+    );
+    expect(html).not.toContain("Try again");
+  });
+});
 
 describe(PinterestOptionsFields, () => {
   it("says the boards are being read", async () => {
@@ -801,13 +819,13 @@ describe(PinterestOptionsFields, () => {
       [
         {
           _tag: "optionMissing",
-          channelId: pinterest.id,
+          socialAccountId: SocialAccountId.make(pinterest.id),
           field: "boardId",
           platform: "pinterest",
         },
         {
           _tag: "optionInvalid",
-          channelId: pinterest.id,
+          socialAccountId: SocialAccountId.make(pinterest.id),
           field: "link",
           platform: "pinterest",
         },
@@ -822,46 +840,6 @@ describe(PinterestOptionsFields, () => {
   });
 });
 
-describe("the composer's errors about options", () => {
-  it("name the option, channel by channel", async () => {
-    const messages = await loadMessages("en");
-
-    const html = renderToStaticMarkup(
-      <NextIntlClientProvider locale="en" messages={messages}>
-        <ComposerErrors
-          channels={[youtube, tiktok, facebookPage]}
-          failure={
-            new PostContentInvalid({
-              violations: [
-                ...violations,
-                {
-                  _tag: "optionsForOtherPlatform",
-                  channelId: facebookPage.id,
-                  optionsPlatform: "tiktok",
-                  platform: "facebook",
-                },
-              ],
-            })
-          }
-        />
-      </NextIntlClientProvider>
-    );
-
-    expect(html).toContain(
-      "@peal_videos on YouTube: Made for kids is required."
-    );
-    expect(html).toContain(
-      "@peal_videos on YouTube: Title, 120 of 100 characters."
-    );
-    expect(html).toContain(
-      "@peal_clips on TikTok: Branded content cannot be visible to you only"
-    );
-    expect(html).toContain(
-      "Synthetic Bakery on Facebook: these options are for TikTok."
-    );
-  });
-});
-
 const instagram = channel(
   "00000000-0000-7000-8000-000000000007",
   "instagram",
@@ -870,7 +848,7 @@ const instagram = channel(
 
 const renderChannels = async (
   locale: Locale,
-  channels: readonly SocialChannel[],
+  channels: readonly Channel[],
   media: PostMediaKinds,
   values: OptionValues = {}
 ) =>
@@ -1016,7 +994,6 @@ const cover: Media = {
   aiGenerated: false,
   altText: "A synthetic cover",
   byteSize: 200_000,
-  codec: null,
   contentType: "image/jpeg",
   createdAt: created,
   dimensions: { height: 720, width: 1280 },
@@ -1025,8 +1002,7 @@ const cover: Media = {
   id: "019a0000-0000-7000-8000-00000000000c",
   kind: "image",
   pageCount: null,
-  status: { _tag: "ready" },
-  updatedAt: created,
+  status: "ready",
   url: "https://media.example.test/synthetic-cover.jpg",
 };
 

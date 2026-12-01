@@ -9,7 +9,7 @@ import {
   SparklesIcon,
 } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { PlatformSchema } from "peal-contract";
+import { PlatformSchema } from "peal-contract/platform";
 import { Button, buttonVariants } from "peal-ui/components/button";
 import {
   Select,

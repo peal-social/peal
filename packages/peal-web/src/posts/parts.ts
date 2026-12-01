@@ -1,3 +1,11 @@
+import {
+  maxFollowUps,
+  partRulesFor,
+  rulesFor,
+} from "peal-domain-publishing/Rules/PostText";
+import type { FollowUpKind } from "peal-domain-publishing/Rules/PostText";
+
+import { fitOn, fits } from "#posts/character-count.ts";
 import type {
   MediaAttachment,
   Platform,
@@ -5,11 +13,7 @@ import type {
   PostPart,
   TargetOptions,
   TextOverride,
-} from "peal-contract";
-import { maxFollowUps, partRulesFor, rulesFor } from "peal-contract/post-text";
-import type { FollowUpKind } from "peal-contract/post-text";
-
-import { fitOn, fits } from "#posts/character-count.ts";
+} from "#posts/shapes.ts";
 
 // The parts that follow a post's first, as the composer edits them: a
 // thread on the platforms that have threads. Each function returns a new

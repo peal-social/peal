@@ -1,11 +1,13 @@
-import { Option, Schema } from "effect";
-import { TargetConfirmationSchema } from "peal-contract";
-
-const decodeConfirmation = Schema.decodeUnknownOption(TargetConfirmationSchema);
-
 /**
- * Whether the API takes `address` as the address of a post a member found
- * on its platform: an http or https URL, as the contract checks it.
+ * Whether `address` reads as the address of a post a member found on its
+ * platform: an http or https URL.
  */
-export const isWebAddress = (address: string): boolean =>
-  Option.isSome(decodeConfirmation({ _tag: "published", permalink: address }));
+export const isWebAddress = (address: string): boolean => {
+  if (!URL.canParse(address)) {
+    return false;
+  }
+
+  const { protocol } = new URL(address);
+
+  return protocol === "https:" || protocol === "http:";
+};

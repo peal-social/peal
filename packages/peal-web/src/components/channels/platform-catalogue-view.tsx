@@ -2,7 +2,7 @@
 
 import { LayoutGridIcon, SearchIcon, SparklesIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
-import type { ChannelPlatform } from "peal-contract";
+import type { ChannelPlatform } from "peal-contract/platform";
 import { Badge } from "peal-ui/components/badge";
 import {
   EmptyState,

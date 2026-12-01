@@ -12,6 +12,7 @@ import type { SignOutRequest } from "#auth/sign-out.ts";
 import { keepSignedOutNotice, tabStorage } from "#auth/signed-out-notice.ts";
 import { loadAnew } from "#auth/use-load-anew.ts";
 import type { AppHref } from "#auth/use-load-anew.ts";
+import { useMeasurementSignOut } from "#components/measurement/measurement.tsx";
 import { getPathname } from "#i18n/navigation.ts";
 
 /** A way out of the app: where it goes, and what a refusal does. */
@@ -42,11 +43,8 @@ export interface SignOut {
 export const useSignOut = (): SignOut => {
   const locale = useLocale();
 
-  // The web app's measurement comes back with product analytics
-  // (parked.ts): until then there is nothing of the person to forget.
-  const forgetMeasurement = useCallback(() => {
-    // Nothing measured.
-  }, []);
+  // The measurement forgets the person, where it runs.
+  const forgetMeasurement = useMeasurementSignOut();
 
   const [leaving, setLeaving] = useState(false);
 

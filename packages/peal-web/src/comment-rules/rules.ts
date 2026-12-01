@@ -1,57 +1,65 @@
-import { AsyncResult } from "effect/reactivity";
-import { maxKeywords } from "peal-contract";
-import type {
-  Channel,
-  CommentRule,
-  NewCommentRule,
-  Platform,
-  PlatformCommentRule,
-} from "peal-contract";
+import { Schema } from "effect";
+import { maxKeywords } from "peal-domain-inbox/Automation/Keywords";
+import type { Scope } from "peal-domain-inbox/Automation/Trigger";
+import {
+  automationSupport,
+  Platform as InboxPlatform,
+} from "peal-domain-inbox/Platform";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
+
+import type { Channel } from "#channels/accounts.ts";
+
+// A comment rule, as the form writes it and the inbox model takes it: an
+// automation on one channel's posts (`Scope`'s `SocialAccount`), its
+// keywords and its public reply. The model has no private message in a
+// rule.
 
 /** What the form holds while a member writes a rule. */
 export interface CommentRuleDraft {
   readonly channelId: string;
   /** Comma-separated, as a member types them. */
   readonly keywords: string;
-  /** The private message to send too; null when none is asked for. */
-  readonly privateReply: string | null;
   readonly reply: string;
 }
 
 export const freshCommentRule: CommentRuleDraft = {
   channelId: "",
   keywords: "",
-  privateReply: null,
   reply: "",
 };
 
-/**
- * The platforms where a rule answers, as the server says
- * (`automations.commentRules.platforms`), in its order.
- */
-export const answeringPlatforms = (
-  platforms: readonly PlatformCommentRule[]
-): readonly Platform[] =>
-  platforms.flatMap(({ platform, reply }) =>
-    reply === "available" ? [platform] : []
+/** What `StartAutomation` is sent, but for its ids. */
+export interface AutomationRequest {
+  readonly scope: Scope;
+  readonly keywords: readonly string[];
+  readonly reply: string;
+}
+
+const isInboxPlatform = Schema.is(InboxPlatform);
+
+/** What the inbox model says of rules on a platform: they answer, the platform has no comments Peal reads, or its rules forbid it. */
+export const ruleSupportOn = (
+  platform: string
+): "available" | "noApi" | "notAllowed" =>
+  isInboxPlatform(platform) ? automationSupport[platform] : "noApi";
+
+/** The platforms where rules answer, in the model's order. */
+export const answeringPlatforms = (): readonly InboxPlatform[] =>
+  InboxPlatform.literals.filter(
+    (platform) => automationSupport[platform] === "available"
   );
 
 /**
  * The channels a rule may start on: those that are on and connected, on
- * a platform where the server says rules answer. The server still says
- * when one must be connected again for its comments.
+ * a platform where rules answer. The model still says when one cannot.
  */
 export const ruleChannelsOf = <C extends Pick<Channel, "platform" | "status">>(
-  channels: readonly C[],
-  platforms: readonly PlatformCommentRule[]
-): readonly C[] => {
-  const answering = new Set<Channel["platform"]>(answeringPlatforms(platforms));
-
-  return channels.filter(
+  channels: readonly C[]
+): readonly C[] =>
+  channels.filter(
     ({ platform, status }) =>
-      status._tag === "active" && answering.has(platform)
+      status === "active" && ruleSupportOn(platform) === "available"
   );
-};
 
 /** A channel a rule could answer on but for its state, and its fix. */
 export interface HeldChannel<C> {
@@ -65,72 +73,24 @@ export interface HeldChannel<C> {
  * leaves out for their state alone, each with what brings it back.
  */
 export const heldChannelsOf = <C extends Pick<Channel, "platform" | "status">>(
-  channels: readonly C[],
-  platforms: readonly PlatformCommentRule[]
-): readonly HeldChannel<C>[] => {
-  const answering = new Set<Channel["platform"]>(answeringPlatforms(platforms));
-
-  return channels.flatMap((channel) => {
-    if (!answering.has(channel.platform) || channel.status._tag === "active") {
+  channels: readonly C[]
+): readonly HeldChannel<C>[] =>
+  channels.flatMap((channel) => {
+    if (
+      ruleSupportOn(channel.platform) !== "available" ||
+      channel.status === "active" ||
+      channel.status === "pending"
+    ) {
       return [];
     }
 
     return [
       {
         channel,
-        fix: channel.status._tag === "disabled" ? "off" : "reconnect",
+        fix: channel.status === "disabled" ? "off" : "reconnect",
       } as const,
     ];
   });
-};
-
-/** What the rule form can draw from its two answers. */
-export type RuleFormState<C> =
-  | { readonly _tag: "failed" }
-  | { readonly _tag: "loading" }
-  | {
-      readonly _tag: "ready";
-      readonly channels: readonly C[];
-      readonly platforms: readonly PlatformCommentRule[];
-    };
-
-/**
- * The rule form's state from the workspace's channels and where rules
- * answer: it fails when either failed, and waits for both.
- */
-export const ruleFormStateOf = <C, E1, E2>(
-  channels: AsyncResult.AsyncResult<readonly C[], E1>,
-  platforms: AsyncResult.AsyncResult<readonly PlatformCommentRule[], E2>
-): RuleFormState<C> => {
-  if (AsyncResult.isFailure(channels) || AsyncResult.isFailure(platforms)) {
-    return { _tag: "failed" };
-  }
-
-  return AsyncResult.isSuccess(channels) && AsyncResult.isSuccess(platforms)
-    ? { _tag: "ready", channels: channels.value, platforms: platforms.value }
-    : { _tag: "loading" };
-};
-
-/**
- * Whether a rule may send a private reply on the platform, as the server
- * says: Instagram and Facebook Pages, where it reads their messages. The
- * channel's own messages must be on too, which the server checks.
- */
-export const carriesPrivately = (
-  platforms: readonly PlatformCommentRule[],
-  platform: Channel["platform"] | undefined
-): boolean =>
-  platforms.some(
-    (each) => each.platform === platform && each.privateReply === "available"
-  );
-
-/**
- * Whether setting a paused rule going again is held back from the member:
- * a rule that sends private messages resumes only for one who may send
- * them, as the server refuses it otherwise.
- */
-export const resumeHeld = (rule: CommentRule, mayMessage: boolean): boolean =>
-  rule.holdsPrivateReply && !mayMessage;
 
 /** The keywords a member typed, comma-separated, each trimmed. */
 export const keywordsTyped = (typed: string): readonly string[] =>
@@ -140,41 +100,43 @@ export const keywordsTyped = (typed: string): readonly string[] =>
     return kept.length > 0 ? [kept] : [];
   });
 
+/** The request the form sends, or what it still lacks. */
+export type RuleRequest =
+  | { readonly _tag: "Ready"; readonly request: AutomationRequest }
+  | {
+      readonly _tag: "Missing";
+      readonly field: "channel" | "keywords" | "reply";
+    };
+
 /**
  * The request the form sends, or why not: no channel (`channel`), no
- * keyword or too many (`keywords`), no reply (`reply`), a private message
- * asked for but not written (`privateReply`). The server checks the rest.
+ * keyword or too many (`keywords`), no reply (`reply`). The model checks
+ * the rest.
  */
-export const commentRuleRequestOf = (
-  draft: CommentRuleDraft
-): NewCommentRule | "channel" | "keywords" | "privateReply" | "reply" => {
+export const commentRuleRequestOf = (draft: CommentRuleDraft): RuleRequest => {
   const keywords = keywordsTyped(draft.keywords);
 
   if (draft.channelId.length === 0) {
-    return "channel";
+    return { _tag: "Missing", field: "channel" };
   }
 
   if (keywords.length === 0 || keywords.length > maxKeywords) {
-    return "keywords";
+    return { _tag: "Missing", field: "keywords" };
   }
 
   if (draft.reply.trim().length === 0) {
-    return "reply";
+    return { _tag: "Missing", field: "reply" };
   }
 
-  const request = {
-    channelId: draft.channelId,
-    keywords,
-    reply: draft.reply.trim(),
+  return {
+    _tag: "Ready",
+    request: {
+      keywords,
+      reply: draft.reply.trim(),
+      scope: {
+        _tag: "SocialAccount",
+        socialAccountId: SocialAccountId.make(draft.channelId),
+      },
+    },
   };
-
-  if (draft.privateReply === null) {
-    return request;
-  }
-
-  const privateReply = draft.privateReply.trim();
-
-  return privateReply.length === 0
-    ? "privateReply"
-    : { ...request, privateReply };
 };

@@ -14,7 +14,7 @@ import { InTimeZone } from "#components/notices/in-time-zone.tsx";
 import { SettingsLoading } from "#components/settings/settings-status.tsx";
 import { usePathname } from "#i18n/navigation.ts";
 import { browserTimeZone } from "#posts/zoned-time.ts";
-import { accountSessions, currentSession } from "#settings/atoms.ts";
+import { accountSessions, currentSession } from "#settings/sessions.ts";
 
 // Signs this session out, as the account menu does (`useSignOut`), then
 // loads the sign-in page, which comes back here once signed in: the new

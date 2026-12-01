@@ -1,16 +1,18 @@
 import { describe, expect, it } from "@effect/vitest";
+import { DateTime } from "effect";
 import { NextIntlClientProvider } from "next-intl";
 import type { Locale } from "next-intl";
-import {
-  DuplicatePost,
-  PlanLimitReached,
-  PostContentInvalid,
-  UnknownChannels,
-} from "peal-contract";
-import type { SocialChannel, ImportRowResult, Post } from "peal-contract";
+import { PlanLimitReached } from "peal-domain-publishing/Post/SchedulePost.command";
+import { DuplicatePost } from "peal-domain-publishing/Post/SendPost.command";
+import type { Verdict } from "peal-domain-publishing/Post/Verdict";
+import { UnknownSocialAccounts } from "peal-domain-publishing/Rules/UnknownSocialAccounts.rejection";
+import { Month } from "peal-domain-publishing/Schedule/Schedule";
+import { PostId } from "peal-domain-shared/Post.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
+import type { Channel } from "#channels/accounts.ts";
 import {
   ImportChannelsView,
   ImportFileField,
@@ -18,45 +20,51 @@ import {
   ImportStateView,
 } from "#components/posts/post-import-views.tsx";
 import { loadMessages } from "#i18n/messages.ts";
+import type { ImportRowResult } from "#posts/import-result.ts";
 import type { ImportState } from "#posts/import-state.ts";
 
-const message = "A synthetic refusal from the server";
-
-const channel: SocialChannel = {
+const channel: Channel = {
   avatarUrl: null,
-  connection: null,
   displayName: null,
   handle: "@notes@social.example",
   id: "00000000-0000-7000-8000-00000000c001",
   label: "Field Notes",
+  login: null,
   platform: "mastodon",
-  status: { _tag: "active" },
-  tokenExpiresAt: null,
+  status: "active",
 };
-
-const post = (id: string): Post => ({
-  authorId: null,
-  content: { media: [], overrides: [], text: "Launch day" },
-  createdVia: null,
-  id,
-  occurrence: null,
-  outcome: null,
-  queueId: null,
-  recyclingId: null,
-  schedule: null,
-  scheduledBy: null,
-  scheduledVia: null,
-  shortenLinks: false,
-  status: "scheduled",
-  tagIds: [],
-  targets: [],
-});
 
 const refusedRow: ImportRowResult = {
   _tag: "refused",
-  refusal: new UnknownChannels({ channelIds: ["c9"], message }),
+  refusal: {
+    _tag: "Rejected",
+    rejection: new UnknownSocialAccounts({
+      socialAccountIds: [SocialAccountId.make("c9")],
+    }),
+  },
   row: 2,
 };
+
+const verdict = (more: Partial<Verdict> = {}): Verdict => ({
+  awaitsApproval: false,
+  duplicates: [],
+  emptyParts: [],
+  queue: null,
+  repeats: false,
+  sendable: false,
+  status: null,
+  time: null,
+  unknownMedia: [],
+  unknownSocialAccounts: [],
+  violations: [],
+  ...more,
+});
+
+const created = (id: string, row: number): ImportRowResult => ({
+  _tag: "created",
+  postId: id,
+  row,
+});
 
 const render = async (locale: Locale, node: ReactNode) => {
   const messages = await loadMessages(locale);
@@ -184,7 +192,6 @@ describe(ImportStateView, () => {
     expect(html).not.toContain("Import ");
     expect(html).toContain("1 row cannot be made, so nothing will be made.");
     expect(html).toContain("These channels are not the workspace’s: c9.");
-    expect(html).not.toContain(message);
   });
 
   it.each([
@@ -217,10 +224,18 @@ describe(ImportStateView, () => {
         rows: [
           {
             _tag: "refused",
-            refusal: new PostContentInvalid({
-              message,
-              violations: [{ _tag: "noChannels" }],
-            }),
+            refusal: {
+              _tag: "Checked",
+              verdict: verdict({
+                violations: [
+                  {
+                    _tag: "empty",
+                    platform: "mastodon",
+                    socialAccountId: SocialAccountId.make("c9"),
+                  },
+                ],
+              }),
+            },
             row: 1,
           },
         ],
@@ -231,7 +246,7 @@ describe(ImportStateView, () => {
     expect(html).toContain("<li>");
   });
 
-  it("says a row repeats another of the file without the server's words", async () => {
+  it("says a row repeats another of the file", async () => {
     const html = await render(
       "fr",
       view({
@@ -241,7 +256,7 @@ describe(ImportStateView, () => {
         rows: [
           {
             _tag: "refused",
-            refusal: new DuplicatePost({ duplicates: [], message }),
+            refusal: { _tag: "RepeatsRow", earlier: 1 },
             row: 3,
           },
         ],
@@ -249,7 +264,62 @@ describe(ImportStateView, () => {
     );
 
     expect(html).toContain("Une ligne plus haut dans le fichier");
-    expect(html).not.toContain(message);
+  });
+
+  it("says each problem the check found on a row", async () => {
+    const html = await render(
+      "en",
+      view({
+        _tag: "checked",
+        csv: "text",
+        key: null,
+        rows: [
+          {
+            _tag: "refused",
+            refusal: {
+              _tag: "Checked",
+              verdict: verdict({
+                time: {
+                  _tag: "InPast",
+                  at: DateTime.makeUnsafe("2026-01-01T00:00:00Z"),
+                },
+                unknownSocialAccounts: [SocialAccountId.make("c9")],
+              }),
+            },
+            row: 1,
+          },
+        ],
+      })
+    );
+
+    expect(html).toContain("These channels are not the workspace’s: c9.");
+    expect(html).toContain("This time has passed.");
+  });
+
+  it("says another post already sends the same content near its time", async () => {
+    const html = await render(
+      "en",
+      view({
+        _tag: "imported",
+        created: 0,
+        retried: false,
+        rows: [
+          {
+            _tag: "refused",
+            refusal: {
+              _tag: "Rejected",
+              rejection: new DuplicatePost({
+                postId: PostId.make("post-1"),
+                socialAccountId: SocialAccountId.make("c9"),
+              }),
+            },
+            row: 1,
+          },
+        ],
+      })
+    );
+
+    expect(html).toContain("less than 23 hours from its time");
   });
 
   it("explains the plan's limit on a row", async () => {
@@ -262,22 +332,22 @@ describe(ImportStateView, () => {
         rows: [
           {
             _tag: "refused",
-            refusal: new PlanLimitReached({
-              allowed: 30,
-              billingUrl: "https://peal.example/app/w/billing",
-              limit: "scheduledPosts",
-              message,
-              plan: "free",
-              planWithRoom: "starter",
-              used: 30,
-            }),
+            refusal: {
+              _tag: "Rejected",
+              rejection: new PlanLimitReached({
+                month: Month.make("2026-12"),
+                reason: "monthFull",
+              }),
+            },
             row: 1,
           },
         ],
       })
     );
 
-    expect(html).toContain("allows no more posts going out that month");
+    expect(html).toContain(
+      "The workspace’s plan has no room for another post this month."
+    );
   });
 
   it.each([
@@ -366,7 +436,7 @@ describe(ImportStateView, () => {
           _tag: "imported",
           created: 1,
           retried: false,
-          rows: [{ _tag: "created", post: post(id), replayed: false, row: 1 }],
+          rows: [created(id, 1)],
         },
         new Map([
           [
@@ -384,36 +454,6 @@ describe(ImportStateView, () => {
     expect(html).toContain(`<a href="/posts/${id}">open</a>`);
   });
 
-  it("says which rows were made before, under the same key", async () => {
-    const html = await render(
-      "en",
-      view({
-        _tag: "imported",
-        created: 2,
-        retried: false,
-        rows: [
-          {
-            _tag: "created",
-            post: post("00000000-0000-7000-8000-000000000001"),
-            replayed: true,
-            row: 1,
-          },
-          {
-            _tag: "created",
-            post: post("00000000-0000-7000-8000-000000000002"),
-            replayed: false,
-            row: 2,
-          },
-        ],
-      })
-    );
-
-    expect(html).toContain(
-      "1 post was made. 1 other was made before, under this import’s key, and not twice."
-    );
-    expect(html).toContain("Made before");
-  });
-
   it.each([
     ["en", "importing this file again would make the others twice"],
     ["fr", "importer ce fichier à nouveau créerait les autres deux fois"],
@@ -427,12 +467,7 @@ describe(ImportStateView, () => {
           created: 1,
           retried: false,
           rows: [
-            {
-              _tag: "created",
-              post: post("00000000-0000-7000-8000-000000000001"),
-              replayed: false,
-              row: 1,
-            },
+            created("00000000-0000-7000-8000-000000000001", 1),
             refusedRow,
           ],
         })
@@ -504,7 +539,7 @@ describe("a retried import the server then refused", () => {
 
 describe(ImportHelpView, () => {
   it.each([
-    ["en", "Download a sample", "Channel ids, or a channel set’s name"],
+    ["en", "Download a sample", "Channel ids, separated by spaces"],
     ["fr", "Télécharger un exemple", "Des identifiants de canaux"],
   ] as const)(
     "lists every column and offers a sample, in %s",
@@ -516,7 +551,7 @@ describe(ImportHelpView, () => {
 
       for (const column of [
         "text",
-        "channels",
+        "social_accounts",
         "at",
         "time_zone",
         "media",
@@ -534,14 +569,10 @@ describe(ImportHelpView, () => {
 });
 
 describe(ImportChannelsView, () => {
-  it("lists each channel with its id to copy, and the sets", async () => {
+  it("lists each channel with its id to copy", async () => {
     const html = await render(
       "en",
-      <ImportChannelsView
-        channels={[channel]}
-        sets={["Launch"]}
-        onCopy={ignore}
-      />
+      <ImportChannelsView channels={[channel]} onCopy={ignore} />
     );
 
     expect(html).toContain("Field Notes (@notes@social.example)");
@@ -549,17 +580,11 @@ describe(ImportChannelsView, () => {
     expect(html).toContain(
       "Copy the id of Field Notes (@notes@social.example)"
     );
-    expect(html).toContain(
-      "Channel sets, which a row may name instead: Launch."
-    );
   });
 
   it("says when no channel is connected, in French", async () => {
     await expect(
-      render(
-        "fr",
-        <ImportChannelsView channels={[]} sets={[]} onCopy={ignore} />
-      )
+      render("fr", <ImportChannelsView channels={[]} onCopy={ignore} />)
     ).resolves.toContain("Aucun canal n’est encore connecté");
   });
 });

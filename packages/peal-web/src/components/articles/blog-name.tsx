@@ -3,10 +3,9 @@
 import { useAtomValue } from "@effect/atom-react";
 import { AsyncResult } from "effect/reactivity";
 import { useTranslations } from "next-intl";
-import type { Channel } from "peal-contract";
 
-import { workspaceSites } from "#articles/api.ts";
-import { channelTitle } from "#channels/channel-name.ts";
+import { accountTitle, sitesAtom } from "#articles/sites.ts";
+import type { Site } from "#articles/sites.ts";
 import { useHydrated } from "#components/media/use-hydrated.ts";
 
 /**
@@ -14,30 +13,30 @@ import { useHydrated } from "#components/media/use-hydrated.ts";
  * none once it is not (a website disconnected since, whose articles stay).
  */
 export const blogNameOf = (
-  sites: readonly Channel[],
-  channelId: string
+  sites: readonly Site[],
+  siteId: string
 ): string | null => {
-  const site = sites.find(({ id }) => id === channelId);
+  const site = sites.find(({ id }) => id === siteId);
 
-  return site === undefined ? null : channelTitle(site);
+  return site === undefined ? null : accountTitle(site);
 };
 
 const LoadedBlogName = ({
-  channelId,
+  site,
   workspaceId,
 }: {
-  readonly channelId: string;
+  readonly site: string;
   readonly workspaceId: string;
 }) => {
   const t = useTranslations("WorkspaceShell.pages");
   const tPosts = useTranslations("Posts");
-  const sites = useAtomValue(workspaceSites(workspaceId));
+  const sites = useAtomValue(sitesAtom(workspaceId));
 
   if (!AsyncResult.isSuccess(sites)) {
     return t("blog");
   }
 
-  return blogNameOf(sites.value, channelId) ?? tPosts("disconnectedChannel");
+  return blogNameOf(sites.value, site) ?? tPosts("disconnectedChannel");
 };
 
 /**
@@ -45,17 +44,17 @@ const LoadedBlogName = ({
  * visitor's cookies once the page has hydrated, and "Blog" until then.
  */
 export const BlogName = ({
-  channelId,
+  site,
   workspaceId,
 }: {
-  readonly channelId: string;
+  readonly site: string;
   readonly workspaceId: string;
 }) => {
   const t = useTranslations("WorkspaceShell.pages");
   const hydrated = useHydrated();
 
   return hydrated ? (
-    <LoadedBlogName channelId={channelId} workspaceId={workspaceId} />
+    <LoadedBlogName site={site} workspaceId={workspaceId} />
   ) : (
     t("blog")
   );

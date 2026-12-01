@@ -1,32 +1,41 @@
-import { Schema } from "effect";
-import type { Option } from "effect";
-import { ChannelSetDetailsSchema } from "peal-contract";
-import type {
-  SocialChannel,
-  ChannelOptions,
-  ChannelSet,
-  ChannelSetDetails,
-} from "peal-contract";
+import { Option, Schema } from "effect";
+import { SetDetails } from "peal-domain-publishing/Set/CreateSocialAccountSet.command";
 
+import type { ChannelOptions, SocialChannel } from "#posts/shapes.ts";
 import { fieldsOf, valuesOf } from "#posts/target-options.ts";
 import type { ValuesByChannel } from "#posts/target-options.ts";
 
 // What a channel set selects in the composer, and what a selection saves
 // as a set.
 
-/** A set's channels that are still connected, in the workspace's order. */
+/** A channel set as its card reads it: its channels, and their options. */
+export interface ChannelSet {
+  readonly id: string;
+  readonly name: string;
+  readonly channelIds: readonly string[];
+  readonly options: readonly ChannelOptions[];
+}
+
+/** What a set is saved with. */
+export interface ChannelSetDetails {
+  readonly name: string;
+  readonly channelIds: readonly string[];
+  readonly options: readonly ChannelOptions[];
+}
+
+/**
+ * A set's channels that are still connected, in the workspace's order: a
+ * channel the roster no longer holds is not.
+ */
 export const connectedChannels = (
-  set: Pick<ChannelSet, "channelIds" | "unavailableChannelIds">,
+  set: Pick<ChannelSet, "channelIds">,
   channels: readonly SocialChannel[]
 ): readonly SocialChannel[] =>
-  channels.filter(
-    ({ id }) =>
-      set.channelIds.includes(id) && !set.unavailableChannelIds.includes(id)
-  );
+  channels.filter(({ id }) => set.channelIds.includes(id));
 
 /** A set's channels that are no longer connected. */
 export const missingChannels = (
-  set: Pick<ChannelSet, "channelIds" | "unavailableChannelIds">,
+  set: Pick<ChannelSet, "channelIds">,
   channels: readonly SocialChannel[]
 ): readonly string[] => {
   const connected = new Set(
@@ -72,22 +81,39 @@ export const appliedSet = (
   };
 };
 
-const decodeDetails = Schema.decodeUnknownOption(ChannelSetDetailsSchema);
+const decodeDetails = Schema.decodeUnknownOption(Schema.Struct(SetDetails));
 
 /**
- * What saving a selection under a name sends, if the API would take it:
+ * What saving a selection under a name sends, if the model would take it:
  * a name, one channel at least, and the options of the channels chosen.
  */
 export const channelSetDetailsOf = (
   name: string,
   channelIds: readonly string[],
   options: readonly ChannelOptions[]
-): Option.Option<ChannelSetDetails> =>
-  decodeDetails({
-    channelIds,
+): Option.Option<ChannelSetDetails> => {
+  const kept = options.filter(({ channelId }) =>
+    channelIds.includes(channelId)
+  );
+
+  return decodeDetails({
     name: name.trim(),
-    options: options.filter(({ channelId }) => channelIds.includes(channelId)),
-  });
+    options: kept.map((chosen) => ({
+      options: chosen.options,
+      socialAccountId: chosen.channelId,
+    })),
+    socialAccountIds: channelIds,
+  }).pipe(
+    Option.map((details) => ({
+      channelIds: details.socialAccountIds,
+      name: details.name,
+      options: details.options.map((saved) => ({
+        channelId: saved.socialAccountId,
+        options: saved.options,
+      })),
+    }))
+  );
+};
 
 /** The channels a set's form starts with: those still connected. */
 export const editableChannelIds = (

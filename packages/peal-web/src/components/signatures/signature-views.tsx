@@ -2,8 +2,11 @@
 
 import { Option } from "effect";
 import { useTranslations } from "next-intl";
-import { maxSignatureLength, maxSignatureNameLength } from "peal-contract";
-import type { SocialChannel, Platform, Signature } from "peal-contract";
+import type { PlatformName as Platform } from "peal-domain-publishing/Rules/PlatformName";
+import {
+  maxSignatureLength,
+  maxSignatureNameLength,
+} from "peal-domain-publishing/Signature/CreateSignature.command";
 import { Badge } from "peal-ui/components/badge";
 import { Checkbox } from "peal-ui/components/checkbox";
 import { Input } from "peal-ui/components/input";
@@ -18,19 +21,20 @@ import {
 import { Textarea } from "peal-ui/components/textarea";
 import type { ReactNode } from "react";
 
+import type { Channel } from "#channels/accounts.ts";
 import { channelName } from "#channels/channel-name.ts";
 import { useChannelLabel } from "#components/channels/channel-label.ts";
 import { SavedItemErrorAlert } from "#components/settings/saved-item-error.tsx";
 import type { SavedItemError } from "#settings/saved-item-error.ts";
 import { platformOf, ScopeKindSchema } from "#signatures/draft.ts";
-import type { SignatureDraft } from "#signatures/draft.ts";
+import type { Signature, SignatureDraft } from "#signatures/draft.ts";
 
 // The views of a workspace's signatures: what a signature and its form
 // look like, whatever fetched them. The settings page's state lives in
 // signatures-settings.tsx.
 
 /** Writes what a signature is for: the workspace, a platform, a channel. */
-export const useScopeText = (channels: readonly SocialChannel[]) => {
+export const useScopeText = (channels: readonly Channel[]) => {
   const t = useTranslations("Signatures");
   const tPosts = useTranslations("Posts");
 
@@ -59,11 +63,11 @@ export const useScopeText = (channels: readonly SocialChannel[]) => {
 // The platforms a signature can be for: those of the connected channels,
 // and the one the form already holds.
 const platformsOf = (
-  channels: readonly SocialChannel[],
+  channels: readonly Channel[],
   held: Platform | undefined
 ): readonly Platform[] => [
   ...new Set([
-    ...channels.map(({ platform }) => platform),
+    ...channels.flatMap(({ platform }) => Option.toArray(platformOf(platform))),
     ...(held === undefined ? [] : [held]),
   ]),
 ];
@@ -81,7 +85,7 @@ export const SignatureFieldsView = ({
   onChange,
 }: {
   /** The workspace's connected channels. */
-  readonly channels: readonly SocialChannel[];
+  readonly channels: readonly Channel[];
   readonly disabled: boolean;
   readonly draft: SignatureDraft;
   readonly error: SavedItemError | null;
@@ -274,7 +278,8 @@ export const SignatureItemView = ({
   signature,
 }: {
   readonly actions?: ReactNode;
-  readonly channels: readonly SocialChannel[];
+  readonly channels: readonly Channel[];
+
   readonly children?: ReactNode;
   /** The id of the signature's name, which names its actions. */
   readonly nameId?: string;

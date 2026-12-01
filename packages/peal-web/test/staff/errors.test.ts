@@ -1,51 +1,49 @@
 import { describe, expect, it } from "@effect/vitest";
-import { Exit } from "effect";
-import { HttpApiError } from "effect/http-api";
-import {
-  AccountsNotMerged,
-  BillingAccountNotFound,
-  StaffActionRefused,
-  UserNotFound,
-} from "peal-contract";
+import { Exit, Option } from "effect";
 
+import { StaffRefused, StaffUnreachable } from "#api/staff.ts";
 import { staffErrorKey } from "#staff/errors.ts";
+
+const refused = (tag: string, status = 409) =>
+  staffErrorKey(Exit.fail(new StaffRefused({ status, tag })));
 
 describe(staffErrorKey, () => {
   it("names nothing when the action worked", () => {
-    expect(staffErrorKey(Exit.void)).toStrictEqual(
-      staffErrorKey(Exit.succeed(undefined))
-    );
-    expect(staffErrorKey(Exit.void)._tag).toBe("None");
+    expect(staffErrorKey(Exit.void)).toStrictEqual(Option.none());
   });
 
-  it("explains why the server refused", () => {
-    const keys = [
-      new StaffActionRefused({ reason: "self" }),
-      new StaffActionRefused({ reason: "verified" }),
-      new UserNotFound(),
-      new HttpApiError.NotFound(),
-    ].map((error) => staffErrorKey(Exit.fail(error)));
-
+  it("explains each model's refusal by its tag", () => {
     expect(
-      keys.map((key) => (key._tag === "Some" ? key.value : null))
-    ).toStrictEqual(["self", "verified", "gone", "notStaff"]);
+      [
+        "StaffOnly",
+        "Unauthorized",
+        "SecondStepRequired",
+        "NotOfficer",
+        "LinkNotFound",
+        "NotBillingWorkspace",
+        "CreditProblemNotFound",
+        "RequestAlreadyAnswered",
+        "InvalidPeriod",
+      ].map((tag) => Option.getOrNull(refused(tag)))
+    ).toStrictEqual([
+      "notStaff",
+      "notStaff",
+      "twoStepRequired",
+      "notOfficer",
+      "linkGone",
+      "notBillingWorkspace",
+      "creditProblemGone",
+      "answeredAlready",
+      "invalidPeriod",
+    ]);
   });
 
-  it("explains why billing accounts were not merged", () => {
-    const keys = [
-      new AccountsNotMerged({ reason: "subscribed" }),
-      new AccountsNotMerged({ reason: "standalone" }),
-      new BillingAccountNotFound(),
-    ].map((error) => staffErrorKey(Exit.fail(error)));
-
+  it("reads anything else as unknown: a refusal it does not word, or no answer", () => {
+    expect(Option.getOrNull(refused("SomethingNew"))).toBe("unknown");
     expect(
-      keys.map((key) => (key._tag === "Some" ? key.value : null))
-    ).toStrictEqual(["mergeSubscribed", "mergeStandalone", "accountGone"]);
-  });
-
-  it("calls anything else unknown", () => {
-    const key = staffErrorKey(Exit.fail({ _tag: "HttpClientError" }));
-
-    expect(key._tag === "Some" ? key.value : null).toBe("unknown");
+      Option.getOrNull(
+        staffErrorKey(Exit.fail(new StaffUnreachable({ cause: null })))
+      )
+    ).toBe("unknown");
   });
 });

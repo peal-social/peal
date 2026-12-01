@@ -1,11 +1,8 @@
 "use client";
 
-import { useAtomValue } from "@effect/atom-react";
 import { useShortcut, useShortcutHint } from "@ui-sdk/react/shortcuts";
 import { BotIcon, HistoryIcon, XIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
-import type { Permission } from "peal-contract";
-import type { AgentMedia, AgentMessageSkill } from "peal-contract/agent";
 import { Button } from "peal-ui/components/button";
 import {
   Popover,
@@ -23,7 +20,6 @@ import { useEffect, useRef, useState } from "react";
 import type { RefObject } from "react";
 
 import { followAgentSurface } from "#agent/agent-surface.ts";
-import { agentChat } from "#agent/atoms.ts";
 import {
   adoptChat,
   closeChat,
@@ -33,12 +29,10 @@ import {
   pressTab,
   toggleAgent,
 } from "#agent/panel-state.ts";
+import type { PickedSkill } from "#agent/timeline.ts";
 import {
   ChatBody,
-  useAvailability,
   useCopyTranscript,
-  useNow,
-  useProblemText,
   useRecentChats,
 } from "#components/agent/agent-chat.tsx";
 import { AgentComposer } from "#components/agent/agent-composer.tsx";
@@ -54,7 +48,9 @@ import { ChatMoreMenu } from "#components/agent/chat-menus.tsx";
 import {
   useAgentChat,
   useNewAgentChat,
+  useNow,
 } from "#components/agent/use-agent-chat.ts";
+import { RefusalLine } from "#components/refusal-line.tsx";
 import { useWorkspaceHref } from "#components/shell/workspace-addresses.tsx";
 import { useRouter } from "#i18n/navigation.ts";
 import { agentPanelKey } from "#shell/keys.ts";
@@ -76,33 +72,24 @@ const NewChatPanel = ({
   onClose,
   onFullPage,
   onMinimize,
-  permissions,
-  workspaceId,
 }: {
   readonly onClose: () => void;
   readonly onFullPage: () => void;
   readonly onMinimize: () => void;
-  readonly permissions: readonly Permission[];
-  readonly workspaceId: string;
 }) => {
   const t = useTranslations("Agent");
   const panel = useAgentPanel();
-  const availability = useAvailability(workspaceId, permissions);
-  const problemText = useProblemText();
+  const { userId, workspaceId } = panel;
   const input = useRef<HTMLTextAreaElement>(null);
 
-  useFocusOnOpen(input, availability.ready);
+  useFocusOnOpen(input, true);
 
-  const chat = useNewAgentChat(workspaceId, (chatId) => {
+  const chat = useNewAgentChat({ userId, workspaceId }, (chatId) => {
     panel.update((state) => adoptChat(state, chatId));
   });
 
-  const send = (
-    text: string,
-    media: readonly AgentMedia[] = [],
-    skills: readonly AgentMessageSkill[] = []
-  ) => {
-    void chat.send(text, media, skills);
+  const send = (text: string, skills: readonly PickedSkill[] = []) => {
+    void chat.send(text, skills);
   };
 
   return (
@@ -114,24 +101,24 @@ const NewChatPanel = ({
       onMinimize={onMinimize}
     >
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-        <PanelEmptyView disabled={!availability.ready} onPick={send} />
+        <PanelEmptyView
+          disabled={chat.draft.sending}
+          onPick={(prompt) => {
+            send(prompt);
+          }}
+        />
       </div>
       <div className="flex flex-col gap-2 p-3">
-        {availability.notice}
-        {chat.state.problem === null ? null : (
-          <p role="alert" className="text-destructive-text text-sm">
-            {problemText(chat.state.problem)}
-          </p>
-        )}
+        <RefusalLine refusal={chat.draft.refusal} />
         <AgentComposer
-          disabled={!availability.ready}
+          disabled={false}
           inputRef={input}
-          keys="panel"
           label={t("composerLabel")}
           placeholder={t("panelPlaceholder")}
-          running={false}
-          skills={chat.state.skills}
-          value={chat.state.draft}
+          sending={chat.draft.sending}
+          skills={chat.draft.skills}
+          userId={userId}
+          value={chat.draft.text}
           workspaceId={workspaceId}
           onSkills={(skills) => {
             chat.pick(skills);
@@ -143,9 +130,6 @@ const NewChatPanel = ({
             input.current?.blur();
           }}
           onSend={send}
-          onStop={() => {
-            // A new chat has no run to stop.
-          }}
         />
       </div>
     </PanelView>
@@ -158,25 +142,21 @@ const ChatPanel = ({
   onDeleted,
   onFullPage,
   onMinimize,
-  permissions,
-  workspaceId,
 }: {
   readonly chatId: string;
   readonly onClose: () => void;
   readonly onDeleted: () => void;
   readonly onFullPage: () => void;
   readonly onMinimize: () => void;
-  readonly permissions: readonly Permission[];
-  readonly workspaceId: string;
 }) => {
   const t = useTranslations("Agent");
-  const availability = useAvailability(workspaceId, permissions);
-  const chat = useAgentChat(workspaceId, chatId);
+  const { userId, workspaceId } = useAgentPanel();
+  const chat = useAgentChat({ userId, workspaceId }, chatId);
   const copyTranscript = useCopyTranscript(chat);
   const input = useRef<HTMLTextAreaElement>(null);
-  const title = chatTitle(t, chat.state.title);
+  const title = chatTitle(t, chat.title);
 
-  useFocusOnOpen(input, availability.ready);
+  useFocusOnOpen(input, true);
 
   const removeAndClose = async () => {
     if (await chat.remove()) {
@@ -184,11 +164,7 @@ const ChatPanel = ({
     }
   };
 
-  const empty =
-    chat.state.loaded &&
-    chat.state.messages.length === 0 &&
-    chat.state.run === null &&
-    chat.state.problem === null;
+  const empty = chat.timeline.entries.length === 0 && !chat.missing;
 
   return (
     <PanelView
@@ -216,19 +192,18 @@ const ChatPanel = ({
         ) : null}
         {empty ? (
           <PanelEmptyView
-            disabled={!availability.ready}
+            disabled={chat.draft.sending}
             onPick={(text) => {
-              chat.send(text);
+              void chat.send(text, []);
             }}
           />
         ) : null}
         {chat.missing ? null : (
           <ChatBody
-            availability={availability}
             chat={chat}
             inputRef={input}
-            keys="panel"
             placeholder={t("panelPlaceholder")}
+            userId={userId}
             workspaceId={workspaceId}
             onEscape={() => {
               input.current?.blur();
@@ -246,24 +221,21 @@ const PanelTab = ({
   onClose,
   onPress,
   shown,
-  workspaceId,
 }: {
   readonly chatId: string;
   readonly onClose: () => void;
   readonly onPress: () => void;
   readonly shown: boolean;
-  readonly workspaceId: string;
 }) => {
   const t = useTranslations("Agent");
-  const { title } = useAtomValue(agentChat(chatId));
-  // A chat minimized before a reload is not read until it shows: its
-  // title is the history's meanwhile.
-  const saved = useRecentChats(workspaceId).find(({ id }) => id === chatId);
+  const { userId, workspaceId } = useAgentPanel();
 
-  const name = chatTitle(
-    t,
-    chatId === newChat ? null : (title ?? saved?.title ?? null)
+  // The title the person's list holds.
+  const saved = useRecentChats(workspaceId, userId).find(
+    ({ conversationId }) => conversationId === chatId
   );
+
+  const name = chatTitle(t, chatId === newChat ? null : (saved?.title ?? null));
 
   return (
     <li
@@ -294,14 +266,13 @@ const PanelTab = ({
 
 const HistoryMenu = ({
   onChoose,
-  workspaceId,
 }: {
   readonly onChoose: (chatId: string) => void;
-  readonly workspaceId: string;
 }) => {
   const t = useTranslations("Agent");
+  const { userId, workspaceId } = useAgentPanel();
   const [open, setOpen] = useState(false);
-  const chats = useRecentChats(workspaceId);
+  const chats = useRecentChats(workspaceId, userId);
   const now = useNow();
 
   return (
@@ -326,13 +297,13 @@ const HistoryMenu = ({
         ) : (
           <ul className="max-h-96 overflow-y-auto">
             {chats.map((chat) => (
-              <li key={chat.id}>
+              <li key={chat.conversationId}>
                 <button
                   type="button"
                   className={cn(chatRowClass, "rounded-md px-3 py-2")}
                   onClick={() => {
                     setOpen(false);
-                    onChoose(chat.id);
+                    onChoose(chat.conversationId);
                   }}
                 >
                   <ChatRowContent chat={chat} now={now} />
@@ -352,11 +323,7 @@ const HistoryMenu = ({
  * panel, or hides it while it shows; ⌘J), **History**, and the floating
  * panel over the page, open across the workspace's pages.
  */
-export const AgentDock = ({
-  permissions,
-}: {
-  readonly permissions: readonly Permission[];
-}) => {
+export const AgentDock = () => {
   const t = useTranslations("Agent");
   const router = useRouter();
   const workspaceHref = useWorkspaceHref();
@@ -411,7 +378,6 @@ export const AgentDock = ({
               key={tab}
               chatId={tab}
               shown={tab === shown}
-              workspaceId={workspaceId}
               onClose={() => {
                 close(tab);
               }}
@@ -444,15 +410,12 @@ export const AgentDock = ({
         </TooltipContent>
       </Tooltip>
       <HistoryMenu
-        workspaceId={workspaceId}
         onChoose={(chatId) => {
           update((current) => openChat(current, chatId));
         }}
       />
       {shown === newChat ? (
         <NewChatPanel
-          permissions={permissions}
-          workspaceId={workspaceId}
           onClose={() => {
             close(newChat);
           }}
@@ -466,8 +429,6 @@ export const AgentDock = ({
         <ChatPanel
           key={shown}
           chatId={shown}
-          permissions={permissions}
-          workspaceId={workspaceId}
           onClose={() => {
             close(shown);
           }}

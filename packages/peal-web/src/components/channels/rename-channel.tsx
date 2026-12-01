@@ -4,8 +4,6 @@ import { useAtomSet } from "@effect/atom-react";
 import { Option } from "effect";
 import { PencilIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { maxChannelLabelLength, forWorkspace } from "peal-contract";
-import type { Channel } from "peal-contract";
 import { Button } from "peal-ui/components/button";
 import {
   Dialog,
@@ -23,14 +21,15 @@ import { toast } from "peal-ui/components/toast";
 import { useId, useState, useTransition } from "react";
 import type { SubmitEvent } from "react";
 
+import { renameChannel } from "#channels/accounts.ts";
+import type { Channel } from "#channels/accounts.ts";
 import { useChannelErrorText } from "#channels/channel-error-text.ts";
-import { labelUpdateOf } from "#channels/channel-label.ts";
-import { channelName } from "#channels/channel-name.ts";
 import {
-  channelsChanged,
-  failureOf,
-  renameChannel,
-} from "#channels/channels-api.ts";
+  labelUpdateOf,
+  maxChannelLabelLength,
+} from "#channels/channel-label.ts";
+import { channelName } from "#channels/channel-name.ts";
+import { failureOf } from "#channels/channel-refusal.ts";
 
 /**
  * The one field of a channel's name in Peal, with what the name is for:
@@ -96,10 +95,9 @@ export const RenameChannel = ({ channel, workspaceId }: RenameChannelProps) => {
   const save = (label: string | null) => {
     startSaving(async () => {
       const exit = await rename({
-        headers: forWorkspace(workspaceId),
-        params: { channelId: channel.id },
-        payload: { label },
-        reactivityKeys: channelsChanged(workspaceId),
+        channelId: channel.id,
+        label,
+        workspaceId,
       });
 
       Option.match(failureOf(exit), {

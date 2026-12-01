@@ -1,10 +1,10 @@
 import { RegistryProvider } from "@effect/atom-react";
 import { describe, expect, it } from "@effect/vitest";
 import { NextIntlClientProvider } from "next-intl";
-import type { Channel } from "peal-contract";
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
+import type { Channel } from "#channels/accounts.ts";
 import { noChannelFilter } from "#channels/channel-filter.ts";
 import type { ChannelFilter } from "#channels/channel-filter.ts";
 import { ChannelListView } from "#components/channels/channel-list-view.tsx";
@@ -28,14 +28,13 @@ const render = async (locale: "en" | "fr", node: ReactNode) => {
 
 const mastodon: Channel = {
   avatarUrl: null,
-  connection: null,
+  login: null,
   displayName: null,
   handle: "@synthetic@social.example",
   id: "00000000-0000-7000-8000-000000000001",
   label: null,
   platform: "mastodon",
-  status: { _tag: "active" },
-  tokenExpiresAt: null,
+  status: "active",
 };
 
 const facebook: Channel = {
@@ -43,7 +42,7 @@ const facebook: Channel = {
   handle: "Synthetic Page",
   id: "00000000-0000-7000-8000-000000000002",
   platform: "facebook",
-  status: { _tag: "refreshNeeded" },
+  status: "reconnectNeeded",
 };
 
 const ignore = (_filter: ChannelFilter | CatalogueFilter) => {
@@ -65,6 +64,7 @@ const list = async (
       channels={channels}
       docsHref={docsHref}
       filter={filter}
+      link={TestLink}
       newChannel={<button type="button">Synthetic way in</button>}
       workspaceId={workspaceId}
       onFilter={ignore}
@@ -154,13 +154,15 @@ describe(ChannelListView, () => {
 });
 
 describe(PlatformCatalogueView, () => {
-  const platforms = connectablesOf({
-    chats: ["telegram"],
-    instagramConnections: [],
-    linkedinConnections: ["linkedinProfile"],
-    platforms: ["mastodon", "instagram", "x", "facebook"],
-    sites: ["wordpress", "devto", "hashnode"],
-  });
+  const platforms = connectablesOf([
+    { platform: "x", server: false, signIn: "page" },
+    { platform: "mastodon", server: true, signIn: "page" },
+    { platform: "telegram", server: false, signIn: "secret" },
+    { platform: "facebook", server: false, signIn: "page" },
+    { platform: "hashnode", server: false, signIn: "secret" },
+    { platform: "devto", server: false, signIn: "secret" },
+    { platform: "wordpress", server: false, signIn: "secret" },
+  ]);
 
   const catalogue = async (
     filter: CatalogueFilter,
@@ -178,7 +180,7 @@ describe(PlatformCatalogueView, () => {
       />
     );
 
-  it("offers what the server connects, websites by key everywhere, no Instagram without a way in", () => {
+  it("offers what the server's connect routes name, in Peal's order", () => {
     expect(platforms).toStrictEqual([
       "mastodon",
       "x",

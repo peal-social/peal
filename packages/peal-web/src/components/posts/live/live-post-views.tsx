@@ -1,6 +1,5 @@
 import { Match } from "effect";
 import { useTranslations } from "next-intl";
-import type { LivePostRefusal } from "peal-contract";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -15,7 +14,7 @@ import {
 import { Button } from "peal-ui/components/button";
 import { useState } from "react";
 
-import type { LiveState } from "#posts/live-post.ts";
+import type { LivePostRefusal, LiveState } from "#posts/live-post.ts";
 
 /** A refusal of the server, by reason, or another failure. */
 export type UnpublishFailure = LivePostRefusal | "forbidden" | "other";

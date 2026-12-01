@@ -14,7 +14,6 @@ import {
   useTimeZone,
   useTranslations,
 } from "next-intl";
-import type { Permission, Post, SocialChannel } from "peal-contract";
 import { toast } from "peal-ui/components/toast";
 
 import { channelName } from "#channels/channel-name.ts";
@@ -26,6 +25,7 @@ import { usePageCommands } from "#components/shell/command-scope.tsx";
 import { useWorkspaceHref } from "#components/shell/workspace-addresses.tsx";
 import { useTimeOptions } from "#i18n/hour-cycle.ts";
 import { mayDuplicate } from "#posts/duplicate.ts";
+import type { Permission, Post, SocialChannel } from "#posts/shapes.ts";
 import { dateKey, timeKey, wallClockOf } from "#posts/zoned-time.ts";
 
 /** How much of a post's text names it in the command menu's chip. */
@@ -123,7 +123,6 @@ export const usePostCommands = ({
                         at: read.at,
                         from: schedule.at,
                         postId: post.id,
-                        queueId: post.queueId,
                         scheduleZone: schedule.timeZone,
                       });
                     },

@@ -1,25 +1,20 @@
 "use client";
 
-import { DateTime, Option } from "effect";
+import { DateTime, Duration, Option } from "effect";
 import { useTranslations } from "next-intl";
+import { LogStatus } from "peal-domain-webhooks/Delivery/DeliveryIndex";
+import { maxHeaderNameLength } from "peal-domain-webhooks/Endpoint/Headers";
+import { maxUrlLength } from "peal-domain-webhooks/Endpoint/Url";
 import {
-  maxWebhookAttempts,
-  maxWebhookDescriptionLength,
-  maxWebhookFilterWorkspaces,
-  maxWebhookHeaderNameLength,
-  maxWebhookHeaders,
-  maxWebhookHeaderValueLength,
-  maxWebhookUrlLength,
-  SubscribableWebhookEventTypeSchema,
-  WebhookDeliveryStatusSchema,
-  WebhookEventTypeSchema,
-  webhookFailingDays,
-} from "peal-contract";
-import type {
-  SubscribableWebhookEventType,
-  WebhookDelivery,
-  WebhookEndpoint,
-} from "peal-contract";
+  EventType,
+  SubscribableType,
+} from "peal-domain-webhooks/Event/Catalogue";
+import {
+  disableAfterFailingFor,
+  maxAttempts,
+  maxDescriptionLength,
+  maxHeaders,
+} from "peal-domain-webhooks/Limits";
 import { Alert, AlertDescription, AlertTitle } from "peal-ui/components/alert";
 import { Badge } from "peal-ui/components/badge";
 import { Button } from "peal-ui/components/button";
@@ -41,17 +36,19 @@ import {
   TableHeader,
   TableRow,
 } from "peal-ui/components/table";
-import { Textarea } from "peal-ui/components/textarea";
 import { useId } from "react";
 import type { ChangeEvent, ReactNode } from "react";
 
-import type { LogFilter } from "#webhooks/atoms.ts";
+import type { Endpoint, LogFilter, Standing } from "#webhooks/atoms.ts";
+import { attemptsOfRun, lastAnswerOf } from "#webhooks/deliveries.ts";
+import type { Delivery } from "#webhooks/deliveries.ts";
 import {
   everyTypeChosen,
-  goneChannelIds,
-  withChannel,
-  withEveryType,
+  goneAccountIds,
   headersNeedValues,
+  maxHeaderValueLength,
+  withAccount,
+  withEveryType,
   withHeader,
   withNewHeader,
   withoutHeader,
@@ -148,16 +145,23 @@ export const WebhookSecretView = ({
 };
 
 // Why an endpoint is off, and since when.
-const OffNotice = ({ endpoint }: { readonly endpoint: WebhookEndpoint }) => {
-  const t = useTranslations("Webhooks");
-  const { disabledAt, disabledReason } = endpoint;
+/** How long an endpoint may fail every delivery before Peal turns it off. */
+const failingDays = Duration.toDays(disableAfterFailingFor);
 
-  return endpoint.enabled || disabledAt === null ? null : (
+/** Whether an endpoint is on. */
+export const isEnabled = (endpoint: Endpoint): boolean =>
+  endpoint.status._tag === "Enabled";
+
+const OffNotice = ({ endpoint }: { readonly endpoint: Endpoint }) => {
+  const t = useTranslations("Webhooks");
+  const { status } = endpoint;
+
+  return status._tag === "Enabled" ? null : (
     <span className="text-muted-foreground text-sm">
       {t("offBecause", {
-        date: DateTime.toDate(disabledAt),
-        days: webhookFailingDays,
-        reason: disabledReason ?? "manual",
+        date: DateTime.toDate(status.at),
+        days: failingDays,
+        reason: status.reason,
       })}
     </span>
   );
@@ -172,16 +176,21 @@ export const EndpointItemView = ({
   actions,
   children,
   endpoint,
+  standing = null,
   urlId,
 }: {
   readonly actions?: ReactNode;
   readonly children?: ReactNode;
-  readonly endpoint: WebhookEndpoint;
+  readonly endpoint: Endpoint;
+  /** Since when its deliveries fail, and until when its previous secret signs. */
+  readonly standing?: Standing | null;
   /** The id of the address, which the actions are described by. */
   readonly urlId?: string;
 }) => {
   const t = useTranslations("Webhooks");
-  const { failingSince, previousSecretExpiresAt } = endpoint;
+  const enabled = isEnabled(endpoint);
+  const failingSince = standing?.failingSince ?? null;
+  const previousSecretExpiresAt = standing?.previousSecretExpiresAt ?? null;
 
   return (
     <li className="flex flex-col gap-3 py-4">
@@ -190,19 +199,19 @@ export const EndpointItemView = ({
           <code id={urlId} className="font-mono text-sm break-all">
             {endpoint.url}
           </code>
-          <Badge variant={endpoint.enabled ? "secondary" : "outline"}>
-            {t("status", { enabled: endpoint.enabled ? "true" : "false" })}
+          <Badge variant={enabled ? "secondary" : "outline"}>
+            {t("status", { enabled: enabled ? "true" : "false" })}
           </Badge>
         </span>
         {endpoint.description === "" ? null : (
           <span className="text-sm">{endpoint.description}</span>
         )}
         <OffNotice endpoint={endpoint} />
-        {endpoint.enabled && failingSince !== null ? (
+        {enabled && failingSince !== null ? (
           <span className="text-destructive text-sm">
             {t("failingSince", {
               date: DateTime.toDate(failingSince),
-              days: webhookFailingDays,
+              days: failingDays,
             })}
           </span>
         ) : null}
@@ -224,14 +233,9 @@ export const EndpointItemView = ({
             </li>
           ))}
         </ul>
-        {endpoint.channelIds.length === 0 ? null : (
+        {endpoint.socialAccountIds.length === 0 ? null : (
           <span className="text-muted-foreground text-sm">
-            {t("channelsFilter", { count: endpoint.channelIds.length })}
-          </span>
-        )}
-        {endpoint.workspaceIds.length === 0 ? null : (
-          <span className="text-muted-foreground text-sm">
-            {t("workspacesFilter", { count: endpoint.workspaceIds.length })}
+            {t("channelsFilter", { count: endpoint.socialAccountIds.length })}
           </span>
         )}
         {endpoint.headerNames.length === 0 ? null : (
@@ -259,7 +263,7 @@ const EventChoice = ({
   readonly checked: boolean;
   readonly disabled: boolean;
   readonly onChange: (checked: boolean) => void;
-  readonly type: SubscribableWebhookEventType;
+  readonly type: SubscribableType;
 }) => {
   const t = useTranslations("Webhooks");
   const id = useId();
@@ -282,7 +286,7 @@ const EventChoice = ({
   );
 };
 
-/** A channel an endpoint may listen to, by the name members know it by. */
+/** A social account an endpoint may listen to, by the name members know it by. */
 export interface ChannelChoice {
   readonly id: string;
   readonly label: string;
@@ -304,16 +308,16 @@ const ChannelsFieldset = ({
 }) => {
   const t = useTranslations("Webhooks");
   const hintId = `${idPrefix}-webhook-channels-hint`;
-  const gone = goneChannelIds(draft, channels);
+  const gone = goneAccountIds(draft, channels);
 
   const choice = (id: string, label: string) => (
     <div key={id} className="flex items-center gap-3">
       <Checkbox
         id={`${idPrefix}-webhook-channel-${id}`}
-        checked={draft.channelIds.has(id)}
+        checked={draft.socialAccountIds.has(id)}
         disabled={disabled}
         onCheckedChange={(checked) => {
-          onChange(withChannel(draft, id, checked === true));
+          onChange(withAccount(draft, id, checked === true));
         }}
       />
       <Label htmlFor={`${idPrefix}-webhook-channel-${id}`}>{label}</Label>
@@ -370,7 +374,7 @@ const HeadersFieldset = ({
     >
       <legend className="mb-2 font-medium">{t("headersLegend")}</legend>
       <p id={hintId} className="text-muted-foreground text-sm">
-        {t("headersHint", { max: maxWebhookHeaders })}
+        {t("headersHint", { max: maxHeaders })}
       </p>
       {moving ? (
         <p id={movedId} className="text-destructive text-sm">
@@ -394,7 +398,7 @@ const HeadersFieldset = ({
                 type="text"
                 autoComplete="off"
                 spellCheck={false}
-                maxLength={maxWebhookHeaderNameLength}
+                maxLength={maxHeaderNameLength}
                 value={row.name}
                 readOnly={row.saved}
                 disabled={disabled}
@@ -414,7 +418,7 @@ const HeadersFieldset = ({
                 type="password"
                 autoComplete="new-password"
                 spellCheck={false}
-                maxLength={maxWebhookHeaderValueLength}
+                maxLength={maxHeaderValueLength}
                 value={row.value}
                 placeholder={row.saved && !moving ? t("headerSet") : undefined}
                 required={moving && row.saved}
@@ -466,7 +470,7 @@ const HeadersFieldset = ({
           type="button"
           variant="outline"
           size="sm"
-          disabled={disabled || draft.headers.length >= maxWebhookHeaders}
+          disabled={disabled || draft.headers.length >= maxHeaders}
           onClick={() => {
             onChange(withNewHeader(draft));
           }}
@@ -510,7 +514,6 @@ export const EndpointFieldsView = ({
   const allId = `${idPrefix}-webhook-all-events`;
   const enabledId = `${idPrefix}-webhook-enabled`;
   const eventsHintId = `${idPrefix}-webhook-events-hint`;
-  const workspacesId = `${idPrefix}-webhook-workspaces`;
 
   const handleUrl = (event: ChangeEvent<HTMLInputElement>) => {
     onChange({ ...draft, url: event.target.value });
@@ -532,7 +535,7 @@ export const EndpointFieldsView = ({
           inputMode="url"
           autoComplete="off"
           placeholder="https://"
-          maxLength={maxWebhookUrlLength}
+          maxLength={maxUrlLength}
           value={draft.url}
           disabled={disabled}
           aria-describedby={`${urlId}-hint`}
@@ -551,7 +554,7 @@ export const EndpointFieldsView = ({
           name={descriptionId}
           type="text"
           autoComplete="off"
-          maxLength={maxWebhookDescriptionLength}
+          maxLength={maxDescriptionLength}
           value={draft.description}
           disabled={disabled}
           aria-describedby={`${descriptionId}-hint`}
@@ -561,7 +564,7 @@ export const EndpointFieldsView = ({
           id={`${descriptionId}-hint`}
           className="text-muted-foreground text-xs"
         >
-          {t("descriptionHint", { max: maxWebhookDescriptionLength })}
+          {t("descriptionHint", { max: maxDescriptionLength })}
         </p>
       </div>
       <fieldset className="flex flex-col gap-3" aria-describedby={eventsHintId}>
@@ -581,7 +584,7 @@ export const EndpointFieldsView = ({
           <Label htmlFor={allId}>{t("allEvents")}</Label>
         </div>
         <div className="grid gap-3 sm:grid-cols-2">
-          {SubscribableWebhookEventTypeSchema.literals.map((type) => (
+          {SubscribableType.literals.map((type) => (
             <EventChoice
               key={type}
               type={type}
@@ -601,29 +604,6 @@ export const EndpointFieldsView = ({
         idPrefix={idPrefix}
         onChange={onChange}
       />
-      {draft.scope === "partner" ? (
-        <div className="flex max-w-xl flex-col gap-2">
-          <Label htmlFor={workspacesId}>{t("workspacesLabel")}</Label>
-          <Textarea
-            id={workspacesId}
-            name={workspacesId}
-            rows={4}
-            value={draft.workspaceIds}
-            disabled={disabled}
-            aria-describedby={`${workspacesId}-hint`}
-            aria-invalid={error?.key === "filterRefused" ? true : undefined}
-            onChange={(event) => {
-              onChange({ ...draft, workspaceIds: event.target.value });
-            }}
-          />
-          <p
-            id={`${workspacesId}-hint`}
-            className="text-muted-foreground text-xs"
-          >
-            {t("workspacesHint", { max: maxWebhookFilterWorkspaces })}
-          </p>
-        </div>
-      ) : null}
       <HeadersFieldset
         disabled={disabled}
         draft={draft}
@@ -659,15 +639,15 @@ const statusVariants = {
 
 // How the last attempt ended: the receiver's status, or why none came, how
 // long it took, and the start of what it said when that was not a success.
-const LastAnswer = ({ delivery }: { readonly delivery: WebhookDelivery }) => {
+const LastAnswer = ({ delivery }: { readonly delivery: Delivery }) => {
   const t = useTranslations("Webhooks");
-  const { durationMs, error, responseExcerpt, responseStatus } = delivery;
+  const answer = lastAnswerOf(delivery);
 
-  if (delivery.lastAttemptAt === null) {
+  if (answer === null) {
     return (
       <span className="text-muted-foreground">
-        {delivery.status === "failed" && delivery.failureReason !== null
-          ? t("deliveryFailure", { reason: delivery.failureReason })
+        {delivery.status === "failed" && delivery.reason !== null
+          ? t("deliveryFailure", { reason: delivery.reason })
           : t("notAttempted")}
       </span>
     );
@@ -676,34 +656,29 @@ const LastAnswer = ({ delivery }: { readonly delivery: WebhookDelivery }) => {
   return (
     <span className="flex flex-col gap-1">
       <span className="flex flex-wrap gap-x-2">
-        {responseStatus === null ? null : (
-          <span>{t("answerStatus", { status: String(responseStatus) })}</span>
+        {answer._tag === "Answered" ? (
+          <span>{t("answerStatus", { status: String(answer.status) })}</span>
+        ) : (
+          <span>{t("attemptError", { error: answer.reason })}</span>
         )}
-        {error === null ? null : <span>{t("attemptError", { error })}</span>}
-        {durationMs === null ? null : (
-          <span className="text-muted-foreground">
-            {t("duration", { ms: durationMs })}
-          </span>
-        )}
+        <span className="text-muted-foreground">
+          {t("duration", { ms: answer.durationMs })}
+        </span>
       </span>
-      {responseExcerpt === null ? null : (
+      {answer._tag === "Answered" && answer.excerpt !== null ? (
         <code className="text-muted-foreground max-w-md font-mono text-xs break-all whitespace-normal">
-          {responseExcerpt}
+          {answer.excerpt}
         </code>
-      )}
+      ) : null}
     </span>
   );
 };
 
 // Where the delivery is, and what follows: its next attempt, or why it was
 // given up.
-const DeliveryStatus = ({
-  delivery,
-}: {
-  readonly delivery: WebhookDelivery;
-}) => {
+const DeliveryStatus = ({ delivery }: { readonly delivery: Delivery }) => {
   const t = useTranslations("Webhooks");
-  const { failureReason, nextAttemptAt, status } = delivery;
+  const { nextAttemptAt, reason, status } = delivery;
 
   return (
     <span className="flex flex-col items-start gap-1">
@@ -716,10 +691,10 @@ const DeliveryStatus = ({
         </span>
       ) : null}
       {status === "failed" &&
-      failureReason !== null &&
-      delivery.lastAttemptAt !== null ? (
+      reason !== null &&
+      lastAnswerOf(delivery) !== null ? (
         <span className="text-muted-foreground text-xs">
-          {t("deliveryFailure", { reason: failureReason })}
+          {t("deliveryFailure", { reason })}
         </span>
       ) : null}
     </span>
@@ -736,10 +711,10 @@ export const DeliveryLogView = ({
   deliveries,
   endpointOf,
 }: {
-  readonly actionFor?: (delivery: WebhookDelivery) => ReactNode;
-  readonly deliveries: readonly WebhookDelivery[];
+  readonly actionFor?: (delivery: Delivery) => ReactNode;
+  readonly deliveries: readonly Delivery[];
   /** The endpoint each went to, in a log across endpoints. */
-  readonly endpointOf?: (delivery: WebhookDelivery) => string;
+  readonly endpointOf?: (delivery: Delivery) => string;
 }) => {
   const t = useTranslations("Webhooks");
 
@@ -764,7 +739,7 @@ export const DeliveryLogView = ({
       </TableHeader>
       <TableBody>
         {deliveries.map((delivery) => (
-          <TableRow key={delivery.id}>
+          <TableRow key={delivery.deliveryId}>
             {endpointOf === undefined ? null : (
               <TableCell>
                 <code className="font-mono text-xs break-all">
@@ -774,9 +749,9 @@ export const DeliveryLogView = ({
             )}
             <TableCell>
               <span className="flex flex-col gap-0.5">
-                {t(`events.${delivery.eventType}`)}
+                {t(`events.${delivery.type}`)}
                 <code className="text-muted-foreground font-mono text-xs">
-                  {delivery.eventType}
+                  {delivery.type}
                 </code>
               </span>
             </TableCell>
@@ -788,8 +763,8 @@ export const DeliveryLogView = ({
             </TableCell>
             <TableCell>
               {t("attempts", {
-                made: delivery.attempts,
-                max: maxWebhookAttempts,
+                made: attemptsOfRun(delivery).length,
+                max: maxAttempts,
               })}
             </TableCell>
             <TableCell>
@@ -833,9 +808,7 @@ export const DeliveryFilterView = ({
             onChange({
               ...filter,
               status: Option.fromUndefinedOr(
-                WebhookDeliveryStatusSchema.literals.find(
-                  (literal) => literal === value
-                )
+                LogStatus.literals.find((literal) => literal === value)
               ),
             });
           }}
@@ -849,7 +822,7 @@ export const DeliveryFilterView = ({
           </SelectTrigger>
           <SelectContent>
             <SelectItem value={anyValue}>{t("anyStatus")}</SelectItem>
-            {WebhookDeliveryStatusSchema.literals.map((literal) => (
+            {LogStatus.literals.map((literal) => (
               <SelectItem key={literal} value={literal}>
                 {t("deliveryStatus", { status: literal })}
               </SelectItem>
@@ -865,9 +838,7 @@ export const DeliveryFilterView = ({
             onChange({
               ...filter,
               eventType: Option.fromUndefinedOr(
-                WebhookEventTypeSchema.literals.find(
-                  (literal) => literal === value
-                )
+                EventType.literals.find((literal) => literal === value)
               ),
             });
           }}
@@ -881,7 +852,7 @@ export const DeliveryFilterView = ({
           </SelectTrigger>
           <SelectContent>
             <SelectItem value={anyValue}>{t("anyEvent")}</SelectItem>
-            {WebhookEventTypeSchema.literals.map((literal) => (
+            {EventType.literals.map((literal) => (
               <SelectItem key={literal} value={literal}>
                 {t(`events.${literal}`)}
               </SelectItem>
@@ -900,10 +871,8 @@ export const TestEventPicker = ({
   value,
 }: {
   readonly id: string;
-  readonly onChange: (
-    value: Option.Option<SubscribableWebhookEventType>
-  ) => void;
-  readonly value: Option.Option<SubscribableWebhookEventType>;
+  readonly onChange: (value: Option.Option<SubscribableType>) => void;
+  readonly value: Option.Option<SubscribableType>;
 }) => {
   const t = useTranslations("Webhooks");
   const chosen = Option.getOrUndefined(value);
@@ -918,9 +887,7 @@ export const TestEventPicker = ({
         onValueChange={(picked) => {
           onChange(
             Option.fromUndefinedOr(
-              SubscribableWebhookEventTypeSchema.literals.find(
-                (literal) => literal === picked
-              )
+              SubscribableType.literals.find((literal) => literal === picked)
             )
           );
         }}
@@ -932,7 +899,7 @@ export const TestEventPicker = ({
         </SelectTrigger>
         <SelectContent>
           <SelectItem value={anyValue}>{t("testEventPlain")}</SelectItem>
-          {SubscribableWebhookEventTypeSchema.literals.map((literal) => (
+          {SubscribableType.literals.map((literal) => (
             <SelectItem key={literal} value={literal}>
               {t(`events.${literal}`)}
             </SelectItem>

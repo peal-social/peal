@@ -12,9 +12,9 @@ describe(mayDuplicate, () => {
 
 describe(duplicateFailureOf, () => {
   it("tells a refusal and a post that is gone from anything else", () => {
-    expect(duplicateFailureOf("Forbidden")).toBe("forbidden");
+    expect(duplicateFailureOf("MissingPermission")).toBe("forbidden");
     expect(duplicateFailureOf("PostNotFound")).toBe("notFound");
-    expect(duplicateFailureOf("PostContentInvalid")).toBe("other");
+    expect(duplicateFailureOf("ContentRejected")).toBe("other");
     expect(duplicateFailureOf(undefined)).toBe("other");
   });
 });

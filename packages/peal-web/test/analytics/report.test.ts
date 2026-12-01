@@ -1,6 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
 import { DateTime } from "effect";
-import type { AnalyticsSummary } from "peal-contract";
 
 import {
   dayDate,
@@ -12,6 +11,7 @@ import {
   summaryTimeZone,
   trendOf,
 } from "#analytics/report.ts";
+import type { AnalyticsSummary } from "#analytics/shapes.ts";
 
 const summaryWith = (quotes: number | null, posts = 1): AnalyticsSummary => ({
   channels: [],

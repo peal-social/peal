@@ -1,7 +1,9 @@
 import { describe, expect, it } from "@effect/vitest";
 import { DateTime } from "effect";
 import { createTranslator, NextIntlClientProvider } from "next-intl";
-import type { NoticeEvent } from "peal-contract";
+import type { Kind as NoticeEvent } from "peal-domain-notifications/Notice/Kind";
+import { PostId } from "peal-domain-shared/Post.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { loadMessages } from "#i18n/messages.ts";
@@ -9,13 +11,21 @@ import { useNoticeText } from "#notices/notice-text.ts";
 
 const workspaceId = "5b1c5f7e-3d2a-4c1b-9e8f-7a6b5c4d3e2f";
 
-const postId = "00000000-0000-7000-8000-000000000001";
+const postId = PostId.make("00000000-0000-7000-8000-000000000001");
 
 const workspaces: ReadonlyMap<string, string> = new Map([
   [workspaceId, "Studio Nord"],
 ]);
 
-const channel = { handle: "@peal_example", platform: "mastodon" } as const;
+// The workspace's social accounts, as their list names them.
+const socialAccountId = SocialAccountId.make("sa_mastodon");
+
+const blueskyAccount = SocialAccountId.make("sa_bluesky");
+
+const accounts = new Map([
+  [socialAccountId, { handle: "@peal_example", platform: "mastodon" }],
+  [blueskyAccount, { handle: "@peal.example", platform: "bluesky" }],
+]);
 
 const Written = ({
   event,
@@ -24,7 +34,7 @@ const Written = ({
   readonly event: NoticeEvent;
   readonly inWorkspace: string;
 }) => {
-  const write = useNoticeText(workspaces);
+  const write = useNoticeText({ accounts, workspaces });
   const { href, open, text } = write(event, inWorkspace);
 
   return (
@@ -60,8 +70,8 @@ describe(useNoticeText, () => {
   it("says why a post failed, in English and in French", async () => {
     const event: NoticeEvent = {
       _tag: "PostFailed",
-      channel,
       postId,
+      socialAccountId,
       reason: "mediaRejected",
     };
 
@@ -79,14 +89,14 @@ describe(useNoticeText, () => {
         "its channel was disconnected from the workspace before it went out.",
       french:
         "son canal a été déconnecté de l’espace de travail avant son départ.",
-      reason: "channelDisconnected",
+      reason: "socialAccountDisconnected",
     },
     {
       english:
         "its channel was turned off before it went out. Turn the channel back on, on the Channels page, then schedule it in a new post.",
       french:
         "son canal a été désactivé avant son départ. Réactivez le canal, sur la page Canaux, puis programmez-la dans une nouvelle publication.",
-      reason: "channelDisabled",
+      reason: "socialAccountDisabled",
     },
     {
       english:
@@ -100,8 +110,8 @@ describe(useNoticeText, () => {
     async ({ english, french, reason }) => {
       const event: NoticeEvent = {
         _tag: "PostFailed",
-        channel,
         postId,
+        socialAccountId,
         reason,
       };
 
@@ -119,7 +129,7 @@ describe(useNoticeText, () => {
   it("asks to check an unconfirmed post before reposting it", async () => {
     const event: NoticeEvent = {
       _tag: "PostUnconfirmed",
-      channel: null,
+      socialAccountId: null,
       postId,
     };
 
@@ -134,8 +144,7 @@ describe(useNoticeText, () => {
   it("tells a published post", async () => {
     const html = await render("en", {
       _tag: "PostPublished",
-      channel: { handle: "@peal.example", platform: "bluesky" },
-      permalink: null,
+      socialAccountId: blueskyAccount,
       postId,
     });
 
@@ -146,8 +155,8 @@ describe(useNoticeText, () => {
 
   it("dates the end of a channel's authorization in the reader's language", async () => {
     const event: NoticeEvent = {
-      _tag: "ChannelReconnectSoon",
-      channel,
+      _tag: "SocialAccountReconnectSoon",
+      socialAccountId,
       expiresAt: DateTime.makeUnsafe("2026-12-01T09:30:00Z"),
     };
 
@@ -231,7 +240,7 @@ describe(useNoticeText, () => {
     await expect(
       render("en", {
         _tag: "FollowUpRuleStopped",
-        reason: "channelGone",
+        reason: "socialAccountGone",
         ruleId,
       })
     ).resolves.toContain(
@@ -258,7 +267,7 @@ describe(useNoticeText, () => {
     await expect(
       render("fr", {
         _tag: "CommentRuleStopped",
-        reason: "channelGone",
+        reason: "socialAccountGone",
         ruleId,
       })
     ).resolves.toContain(
@@ -335,20 +344,25 @@ describe(useNoticeText, () => {
     const failing: NoticeEvent = {
       _tag: "WebhookEndpointDisabled",
       endpointId: "00000000-0000-7000-8000-000000000002",
-      host: "hooks.example.com",
       reason: "failing",
     };
 
     await expect(render("en", failing)).resolves.toContain(
-      `The webhook endpoint at hooks.example.com in Studio Nord was turned off: every delivery had failed for 5 days. Fix the receiver, then turn it back on. | Open the webhooks | /${workspaceId}/settings/webhooks`
+      `The webhook endpoint at 00000000-0000-7000-8000-000000000002 in Studio Nord was turned off: every delivery had failed for 5 days. Fix the receiver, then turn it back on. | Open the webhooks | /${workspaceId}/settings/webhooks`
     );
     await expect(render("fr", failing)).resolves.toContain(
-      "Le point de terminaison de webhook de hooks.example.com dans Studio Nord a été désactivé : toutes les livraisons échouaient depuis 5 jours. Corrigez le destinataire, puis réactivez-le. | Ouvrir les webhooks"
+      "Le point de terminaison de webhook de 00000000-0000-7000-8000-000000000002 dans Studio Nord a été désactivé : toutes les livraisons échouaient depuis 5 jours. Corrigez le destinataire, puis réactivez-le. | Ouvrir les webhooks"
     );
     await expect(
       render("en", { ...failing, reason: "gone" })
     ).resolves.toContain(
       "was turned off: it answered 410 Gone, which asks for no more deliveries."
+    );
+    // By its host when the model still knows it.
+    await expect(
+      render("en", { ...failing, host: "receiver.example" })
+    ).resolves.toContain(
+      "The webhook endpoint at receiver.example in Studio Nord"
     );
   });
 
@@ -356,21 +370,20 @@ describe(useNoticeText, () => {
     const failing: NoticeEvent = {
       _tag: "WebhookDeliveriesFailing",
       endpointId: "00000000-0000-7000-8000-000000000002",
-      host: "hooks.example.com",
     };
 
     await expect(render("en", failing)).resolves.toContain(
-      `A delivery to the webhook endpoint at hooks.example.com in Studio Nord failed for good: the system behind it missed an event. The endpoint is still on. Fix the receiver, then send the failed deliveries again from the delivery log. After 5 days of failures, Peal turns the endpoint off. | Open the webhooks | /${workspaceId}/settings/webhooks`
+      `A delivery to the webhook endpoint at 00000000-0000-7000-8000-000000000002 in Studio Nord failed for good: the system behind it missed an event. The endpoint is still on. Fix the receiver, then send the failed deliveries again from the delivery log. After 5 days of failures, Peal turns the endpoint off. | Open the webhooks | /${workspaceId}/settings/webhooks`
     );
     await expect(render("fr", failing)).resolves.toContain(
-      "Une livraison vers le point de terminaison de webhook de hooks.example.com dans Studio Nord a échoué pour de bon"
+      "Une livraison vers le point de terminaison de webhook de 00000000-0000-7000-8000-000000000002 dans Studio Nord a échoué pour de bon"
     );
   });
 
   it("asks to reconnect a channel, in a workspace the reader left", async () => {
     const html = await render(
       "fr",
-      { _tag: "ChannelReconnectRequired", channel },
+      { _tag: "SocialAccountReconnectRequired", socialAccountId },
       "0b1c5f7e-3d2a-4c1b-9e8f-7a6b5c4d3e2f"
     );
 

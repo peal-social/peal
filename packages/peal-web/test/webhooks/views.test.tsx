@@ -1,7 +1,12 @@
 import { describe, expect, it } from "@effect/vitest";
 import { DateTime } from "effect";
 import { NextIntlClientProvider } from "next-intl";
-import type { WebhookDelivery, WebhookEndpoint } from "peal-contract";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
+import { WorkspaceId } from "peal-domain-shared/Workspace.id";
+import { DeliveryId } from "peal-domain-webhooks/Delivery/Delivery.id";
+import { EndpointId } from "peal-domain-webhooks/Endpoint/Endpoint.id";
+import { Url } from "peal-domain-webhooks/Endpoint/Url";
+import { EventId } from "peal-domain-webhooks/Event/Event.id";
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
@@ -12,6 +17,8 @@ import {
   WebhookSecretView,
 } from "#components/webhooks/webhook-views.tsx";
 import { loadMessages } from "#i18n/messages.ts";
+import type { Endpoint } from "#webhooks/atoms.ts";
+import type { Delivery } from "#webhooks/deliveries.ts";
 import {
   draftOf,
   emptyDraft,
@@ -39,55 +46,52 @@ const noop = () => {
   // Nothing changes while rendering to markup.
 };
 
-const on: WebhookEndpoint = {
-  channelIds: [],
+const on: Endpoint = {
   createdAt: at("2026-11-01T09:00:00Z"),
   description: "Synthetic receiver",
-  disabledAt: null,
-  disabledReason: null,
-  enabled: true,
+  endpointId: EndpointId.make("ep_synthetic_1"),
   eventTypes: ["post.published", "post.failed"],
-  failingSince: null,
   headerNames: [],
-  id: "00000000-0000-7000-8000-000000000001",
-  previousSecretExpiresAt: null,
-  scope: "workspace",
+  socialAccountIds: [],
+  status: { _tag: "Enabled" },
   updatedAt: at("2026-11-01T09:00:00Z"),
-  url: "https://hooks.example.com/peal?source=test",
-  workspaceIds: [],
+  url: Url.make("https://hooks.example.com/peal?source=test"),
 };
 
-const failing: WebhookEndpoint = {
+const failing: Endpoint = {
   ...on,
   description: "",
-  disabledAt: at("2026-11-08T10:30:00Z"),
-  disabledReason: "failing",
-  enabled: false,
-  eventTypes: ["channel.reconnect_needed"],
-  failingSince: at("2026-11-03T10:30:00Z"),
-  id: "00000000-0000-7000-8000-000000000002",
-  url: "https://receiver.example.org/hooks",
+  endpointId: EndpointId.make("ep_synthetic_2"),
+  eventTypes: ["social_account.reconnect_needed"],
+  status: {
+    _tag: "Disabled",
+    at: at("2026-11-08T10:30:00Z"),
+    reason: "failing",
+  },
+  url: Url.make("https://receiver.example.org/hooks"),
 };
 
-const delivery: WebhookDelivery = {
-  attempts: 1,
-  completedAt: at("2026-11-10T09:00:01Z"),
+const delivery: Delivery = {
+  attempts: [
+    {
+      at: at("2026-11-10T09:00:01Z"),
+      durationMs: 182,
+      number: 1,
+      outcome: { _tag: "Answered", excerpt: null, status: 204 },
+      run: 1,
+    },
+  ],
   createdAt: at("2026-11-10T09:00:00Z"),
-  durationMs: 182,
-  endpointId: "00000000-0000-7000-8000-000000000001",
-  error: null,
-  eventId: "00000000-0000-7000-8000-00000000000a",
-  eventType: "post.published",
-  failureReason: null,
-  id: "00000000-0000-7000-8000-00000000000b",
-  lastAttemptAt: at("2026-11-10T09:00:01Z"),
+  deliveryId: DeliveryId.make("evt_synthetic_a~ep_synthetic_1"),
+  endpointId: EndpointId.make("ep_synthetic_1"),
+  eventId: EventId.make("evt_synthetic_a"),
   nextAttemptAt: null,
-  redeliveryOf: null,
-  responseExcerpt: null,
-  responseStatus: 204,
+  reason: null,
+  resourceId: "post_synthetic",
+  run: 1,
   status: "succeeded",
-  workspaceExternalId: null,
-  workspaceId: "5b1c5f7e-3d2a-4c1b-9e8f-7a6b5c4d3e2f",
+  type: "post.published",
+  workspaceId: WorkspaceId.make("ws_synthetic"),
 };
 
 describe(EndpointItemView, () => {
@@ -124,31 +128,57 @@ describe(EndpointItemView, () => {
     expect(english).toContain(
       "Peal turned it off on Nov 8, 2026: every delivery had failed for 5 days. Fix the receiver, then turn it back on."
     );
-    expect(english).toContain("A channel must be reconnected");
+    expect(
+      missingFrom(english, [
+        "A channel must be reconnected",
+        "social_account.reconnect_needed",
+      ])
+    ).toStrictEqual([]);
     expect(french).toContain(">Désactivé<");
     expect(french).toContain(
       "Peal l’a désactivé le 8 nov. 2026 : toutes les livraisons échouaient depuis 5 jours."
     );
   });
 
-  it("warns while every delivery fails, and while two secrets sign", async () => {
-    const html = await render(
+  it("warns that every delivery fails, and until when the previous secret signs", async () => {
+    const standing = {
+      failingSince: at("2026-11-30T09:00:00Z"),
+      previousSecretExpiresAt: at("2026-12-02T09:00:00Z"),
+    };
+
+    const [english, french] = await Promise.all([
+      render("en", <EndpointItemView endpoint={on} standing={standing} />),
+      render("fr", <EndpointItemView endpoint={on} standing={standing} />),
+    ]);
+
+    expect(
+      missingFrom(english, [
+        "Every delivery has failed since Nov 30, 2026 at 9:00",
+        "Peal turns the endpoint off.",
+        "still signs deliveries until Dec 2, 2026 at 9:00",
+      ])
+    ).toStrictEqual([]);
+    expect(french).toContain(
+      "Toutes les livraisons échouent depuis le 30 nov. 2026"
+    );
+  });
+
+  it("says nothing of failures once an endpoint is off, nor without a standing", async () => {
+    const standing = {
+      failingSince: at("2026-11-30T09:00:00Z"),
+      previousSecretExpiresAt: null,
+    };
+
+    const off = await render(
       "en",
-      <EndpointItemView
-        endpoint={{
-          ...on,
-          failingSince: at("2026-11-09T08:15:00Z"),
-          previousSecretExpiresAt: at("2026-11-11T09:00:00Z"),
-        }}
-      />
+      <EndpointItemView endpoint={failing} standing={standing} />
     );
 
-    expect(html).toContain(
-      "Every delivery has failed since Nov 9, 2026 at 8:15 AM. After 5 days of failures, Peal turns the endpoint off."
-    );
-    expect(html).toContain(
-      "The secret before the last rotation still signs deliveries until Nov 11, 2026 at 9:00 AM."
-    );
+    const unknown = await render("en", <EndpointItemView endpoint={on} />);
+
+    expect(off).not.toContain("Every delivery has failed since");
+    expect(unknown).not.toContain("Every delivery has failed since");
+    expect(unknown).not.toContain("still signs deliveries");
   });
 });
 
@@ -158,13 +188,13 @@ describe(WebhookSecretView, () => {
       "en",
       <WebhookSecretView
         rotated={false}
-        secret="whsec_c3ludGhldGljLXNlY3JldC1mb3ItdGVzdHM="
+        secret="whsec_synthetic_1"
         onDone={noop}
       />
     );
 
     expect(html).toContain(
-      'value="whsec_c3ludGhldGljLXNlY3JldC1mb3ItdGVzdHM="'
+      'value="whsec_synthetic_1"'
     );
     expect(html).toContain("it is not shown again");
     expect(html).toContain("Copy");
@@ -174,7 +204,7 @@ describe(WebhookSecretView, () => {
   it("names a rotated secret as the new one, in French", async () => {
     const html = await render(
       "fr",
-      <WebhookSecretView rotated secret="whsec_c3ludGhldGlj" onDone={noop} />
+      <WebhookSecretView rotated secret="whsec_synthetic_2" onDone={noop} />
     );
 
     expect(html).toContain("Le nouveau secret de signature");
@@ -183,27 +213,41 @@ describe(WebhookSecretView, () => {
 });
 
 describe(DeliveryLogView, () => {
-  const pending: WebhookDelivery = {
+  const attempt = (
+    number: number,
+    durationMs: number,
+    outcome: Delivery["attempts"][number]["outcome"]
+  ): Delivery["attempts"][number] => ({
+    at: at("2026-11-10T09:00:05Z"),
+    durationMs,
+    number,
+    outcome,
+    run: 1,
+  });
+
+  const pending: Delivery = {
     ...delivery,
-    attempts: 2,
-    completedAt: null,
-    durationMs: 15_000,
-    error: "timeout",
-    id: "00000000-0000-7000-8000-00000000000c",
+    attempts: [1, 2].map((number) =>
+      attempt(number, 15_000, { _tag: "Unanswered", reason: "timeout" })
+    ),
+    deliveryId: DeliveryId.make("evt_synthetic_c~ep_synthetic_1"),
     nextAttemptAt: at("2026-11-10T09:05:05Z"),
-    responseStatus: null,
     status: "pending",
   };
 
-  const failed: WebhookDelivery = {
+  const failed: Delivery = {
     ...delivery,
-    attempts: 8,
-    eventType: "webhook.test",
-    failureReason: "exhausted",
-    id: "00000000-0000-7000-8000-00000000000d",
-    responseExcerpt: '{"error": "signature mismatch"}',
-    responseStatus: 401,
+    attempts: [1, 2, 3, 4, 5, 6, 7, 8].map((number) =>
+      attempt(number, 90, {
+        _tag: "Answered",
+        excerpt: '{"error": "signature mismatch"}',
+        status: 401,
+      })
+    ),
+    deliveryId: DeliveryId.make("evt_synthetic_d~ep_synthetic_1"),
+    reason: "exhausted",
     status: "failed",
+    type: "webhook.test",
   };
 
   it("shows a row for each delivery, whatever its status", async () => {
@@ -211,8 +255,8 @@ describe(DeliveryLogView, () => {
       "en",
       <DeliveryLogView
         deliveries={[delivery, pending, failed]}
-        actionFor={({ id }) => (
-          <button type="button" data-delivery={id}>
+        actionFor={({ deliveryId }) => (
+          <button type="button" data-delivery={deliveryId}>
             Send again
           </button>
         )}
@@ -233,7 +277,7 @@ describe(DeliveryLogView, () => {
         "HTTP 401",
         "{&quot;error&quot;: &quot;signature mismatch&quot;}",
         "Test event",
-        'data-delivery="00000000-0000-7000-8000-00000000000d"',
+        'data-delivery="evt_synthetic_d~ep_synthetic_1"',
       ])
     ).toStrictEqual([]);
   });
@@ -312,7 +356,7 @@ describe(EndpointFieldsView, () => {
 });
 
 describe("an endpoint's filters, in the views", () => {
-  it("offers the channels, and the workspaces of a partner endpoint", async () => {
+  it("offers the channels", async () => {
     const [english, french] = await Promise.all(
       (["en", "fr"] as const).map(
         async (locale) =>
@@ -325,7 +369,7 @@ describe("an endpoint's filters, in the views", () => {
                   label: "@peal_example",
                 },
               ]}
-              draft={{ ...emptyDraft, scope: "partner" }}
+              draft={emptyDraft}
               error={null}
               disabled={false}
               idPrefix="edit"
@@ -337,18 +381,11 @@ describe("an endpoint's filters, in the views", () => {
     );
 
     expect(
-      missingFrom(english ?? "", [
-        "Only these channels",
-        "@peal_example",
-        "Only these workspaces",
-      ])
+      missingFrom(english ?? "", ["Only these channels", "@peal_example"])
     ).toStrictEqual([]);
-    expect(
-      missingFrom(french ?? "", [
-        "Seulement ces chaînes",
-        "Seulement ces espaces de travail",
-      ])
-    ).toStrictEqual([]);
+    expect(missingFrom(french ?? "", ["Seulement ces chaînes"])).toStrictEqual(
+      []
+    );
   });
 
   it("shows the channels it hears that are no longer connected, ticked, to take off", async () => {
@@ -361,7 +398,7 @@ describe("an endpoint's filters, in the views", () => {
               channels={[]}
               draft={{
                 ...emptyDraft,
-                channelIds: new Set(["00000000-0000-7000-8000-0000000000c2"]),
+                socialAccountIds: new Set(["sa_synthetic_gone"]),
               }}
               error={null}
               disabled={false}
@@ -375,14 +412,14 @@ describe("an endpoint's filters, in the views", () => {
 
     expect(
       missingFrom(english ?? "", [
-        "A channel no longer connected (00000000-0000-7000-8000-0000000000c2)",
-        "edit-webhook-channel-00000000-0000-7000-8000-0000000000c2",
+        "A channel no longer connected (sa_synthetic_gone)",
+        "edit-webhook-channel-sa_synthetic_gone",
         "Untick a channel no longer connected to stop filtering on it.",
       ])
     ).toStrictEqual([]);
     expect(
       missingFrom(french ?? "", [
-        "Une chaîne qui n’est plus connectée (00000000-0000-7000-8000-0000000000c2)",
+        "Une chaîne qui n’est plus connectée (sa_synthetic_gone)",
       ])
     ).toStrictEqual([]);
   });
@@ -393,9 +430,7 @@ describe("an endpoint's filters, in the views", () => {
       <EndpointItemView
         endpoint={{
           ...on,
-          channelIds: ["00000000-0000-7000-8000-0000000000c1"],
-          scope: "partner",
-          workspaceIds: ["5b1c5f7e-3d2a-4c1b-9e8f-7a6b5c4d3e2f"],
+          socialAccountIds: [SocialAccountId.make("sa_synthetic_1")],
         }}
       />
     );
@@ -403,7 +438,6 @@ describe("an endpoint's filters, in the views", () => {
     expect(
       missingFrom(html, [
         "Only events about 1 channel, and those about no channel",
-        "Only 1 workspace",
       ])
     ).toStrictEqual([]);
   });

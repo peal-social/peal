@@ -1,8 +1,21 @@
-import { accountsMonthly, rateCard } from "peal-contract/rate-card";
+import {
+  accountsMonthly,
+  rateCard,
+  withDisplayVat,
+} from "peal-contract/rate-card";
 import type { RateCard } from "peal-contract/rate-card";
 
-import { priced } from "#billing/upgrade.ts";
-import type { OfferPrice } from "#billing/upgrade.ts";
+/** A price excluding VAT, with France's VAT beside it, in cents. */
+export interface OfferPrice {
+  readonly excluded: number;
+  readonly included: number;
+}
+
+/** `cents` excluding VAT, with the VAT pages show beside (France's). */
+export const priced = (cents: number): OfferPrice => ({
+  excluded: cents,
+  included: withDisplayVat(cents),
+});
 
 /** A band of the account ladder, as the billing page lists it. */
 export interface LadderRow {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import { NextIntlClientProvider } from "next-intl";
-import type { Platform } from "peal-contract";
+import type { SocialPlatform as Platform } from "peal-domain-social-accounts/Platform";
 import { linkedin } from "peal-ui/lib/brand-marks";
 import { renderToStaticMarkup } from "react-dom/server";
 

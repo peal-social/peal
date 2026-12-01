@@ -1,31 +1,39 @@
 import { describe, expect, it } from "@effect/vitest";
 import { NextIntlClientProvider } from "next-intl";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { SignaturePause } from "#components/posts/signature-pause.tsx";
 import { loadMessages } from "#i18n/messages.ts";
 import { pausesToCheck, textsChanged } from "#signatures/signing-pause.ts";
 
-const channelId = "00000000-0000-7000-8000-000000000001";
+const accountId = SocialAccountId.make("00000000-0000-7000-8000-000000000001");
 
-const sent = {
-  overrides: [{ channelId, text: "On this channel" }],
-  text: "Hello",
-};
+// A part, with a text of its own on the account when `own` is given.
+const part = (text: string, own?: string) =>
+  own === undefined
+    ? { delaySeconds: 0, media: [], text }
+    : {
+        delaySeconds: 0,
+        media: [],
+        overrides: [{ socialAccountId: accountId, text: own }],
+        text,
+      };
+
+const sent = { parts: [part("Hello", "On this channel")] };
 
 const savedAs = (text: string, own: string) => ({
-  content: { media: [], overrides: [{ channelId, text: own }], text },
+  parts: [part(text, own)],
 });
 
-const signed = savedAs("Hello\n\nThe studio", "On this channel\n\nThe studio");
 const unsigned = savedAs("Hello", "On this channel");
 
 describe(textsChanged, () => {
-  it("is false when the server saved what was sent", () => {
+  it("is false when what was saved is what was shown", () => {
     expect(textsChanged(sent, unsigned)).toBeFalsy();
   });
 
-  it("sees a signature under the common text or under a channel's own", () => {
+  it("sees a signature under the common text or under an account's own", () => {
     expect(
       textsChanged(sent, savedAs("Hello\n\nThe studio", "On this channel"))
     ).toBeTruthy();
@@ -34,69 +42,33 @@ describe(textsChanged, () => {
     ).toBeTruthy();
   });
 
-  it("sees a text of its own a signature gave a channel", () => {
-    expect(
-      textsChanged({ overrides: [], text: "Hello" }, unsigned)
-    ).toBeTruthy();
+  it("sees a text of its own a signature gave an account", () => {
+    expect(textsChanged({ parts: [part("Hello")] }, unsigned)).toBeTruthy();
   });
-});
 
-// A part after the first.
-const part = (text: string) => ({
-  delaySeconds: 0,
-  media: [],
-  overrides: [],
-  text,
-});
+  it("sees a signature under a thread's last part", () => {
+    const thread = { parts: [part("First"), part("Last")] };
 
-describe("a thread's texts", () => {
-  it("sees a signature the server put under a thread's last part", () => {
     expect(
-      textsChanged(
-        { ...sent, followUps: [part("Second"), part("Last")] },
-        {
-          content: {
-            ...unsigned.content,
-            followUps: [part("Second"), part("Last\n\nThe studio")],
-          },
-        }
-      )
+      textsChanged(thread, {
+        parts: [part("First"), part("Last\n\nThe studio")],
+      })
     ).toBeTruthy();
-    expect(
-      textsChanged(
-        { ...sent, followUps: [part("Second")] },
-        { content: { ...unsigned.content, followUps: [part("Second")] } }
-      )
-    ).toBeFalsy();
+    expect(textsChanged(thread, thread)).toBeFalsy();
   });
 });
 
 describe(pausesToCheck, () => {
-  it("stops a schedule whose save created the post with signatures", () => {
-    expect(
-      pausesToCheck({ asked: true, created: true, saved: signed, sent })
-    ).toBeTruthy();
+  it("stops a schedule whose save created the post and the model signed a text", () => {
+    expect(pausesToCheck({ created: true, signed: true })).toBeTruthy();
   });
 
-  it("goes on when the signatures changed nothing", () => {
-    expect(
-      pausesToCheck({ asked: true, created: true, saved: unsigned, sent })
-    ).toBeFalsy();
-  });
-
-  it("goes on when the box was unticked", () => {
-    expect(
-      pausesToCheck({ asked: false, created: true, saved: signed, sent })
-    ).toBeFalsy();
+  it("goes on when the signatures changed nothing, or none was asked", () => {
+    expect(pausesToCheck({ created: true, signed: false })).toBeFalsy();
   });
 
   it("goes on for a post that existed: the second Schedule, or a draft", () => {
-    expect(
-      pausesToCheck({ asked: false, created: false, saved: signed, sent })
-    ).toBeFalsy();
-    expect(
-      pausesToCheck({ asked: true, created: false, saved: signed, sent })
-    ).toBeFalsy();
+    expect(pausesToCheck({ created: false, signed: false })).toBeFalsy();
   });
 });
 

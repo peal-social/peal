@@ -1,32 +1,24 @@
 "use client";
 
-import { DateTime, Option } from "effect";
+import { useAtomSet } from "@effect/atom-react";
+import { DateTime, Exit, Option, Schema } from "effect";
 import { CopyIcon } from "lucide-react";
 import { useFormatter, useLocale, useTranslations } from "next-intl";
-import { PostContentInvalid } from "peal-contract";
-import type {
-  ApprovalPolicy,
-  ChannelSet,
-  SocialChannel,
-  MediaAttachment,
-  Permission,
-  Post,
-  PostContent,
-  PostDraft,
-  PostSchedule,
-  PostStatus,
-} from "peal-contract";
+import { PlatformName } from "peal-domain-publishing/Rules/PlatformName";
+import type { TargetOptions } from "peal-domain-publishing/Rules/TargetOptions";
+import type { When } from "peal-domain-publishing/Schedule/Schedule";
+import { PostTargetId } from "peal-domain-shared/PostTarget.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { Button } from "peal-ui/components/button";
 import { toast } from "peal-ui/components/toast";
 import { useMemo, useRef, useState, useTransition } from "react";
 
-import { canGenerateImages } from "#assistant/permissions.ts";
 import { appliedSet } from "#channel-sets/selection.ts";
-import { OfferUpgrade } from "#components/billing/offer-upgrade.tsx";
+import type { ChannelSet } from "#channel-sets/selection.ts";
+import { AssistantMenu } from "#components/assistant/assistant-menu.tsx";
 import type { MediaUploaderHandle } from "#components/media/media-uploader.tsx";
 import { AddToPost } from "#components/posts/add-to-post.tsx";
 import { AiLabelsNotice } from "#components/posts/ai-labels-notice.tsx";
-import { AssistantMenu } from "#components/posts/assistant-menu.tsx";
 import { ChannelCustomizations } from "#components/posts/channel-customizations.tsx";
 import type { ChannelEntry } from "#components/posts/channel-customizations.tsx";
 import { ChannelMediaField } from "#components/posts/channel-media-field.tsx";
@@ -38,7 +30,10 @@ import {
 import { ChannelTextField } from "#components/posts/channel-text-field.tsx";
 import { ComposerActions } from "#components/posts/composer-actions.tsx";
 import type { ComposerAction } from "#components/posts/composer-actions.tsx";
-import { ComposerErrors } from "#components/posts/composer-errors.tsx";
+import {
+  ComposerErrors,
+  violationsOfFailure,
+} from "#components/posts/composer-errors.tsx";
 import {
   DefaultSignatures,
   useDefaultSigning,
@@ -48,7 +43,9 @@ import { EmojiMenu, useEmojiTarget } from "#components/posts/emoji-menu.tsx";
 import { FollowUpParts } from "#components/posts/follow-up-parts.tsx";
 import { LinkWarnings } from "#components/posts/link-warnings.tsx";
 import { MediaAttachments } from "#components/posts/media-attachments.tsx";
+import { MediaPicker } from "#components/posts/media-picker.tsx";
 import { PlainTextEditor } from "#components/posts/plain-text-editor.tsx";
+import { PostOrigins } from "#components/posts/post-origins.tsx";
 import { PostPoll } from "#components/posts/post-poll.tsx";
 import {
   PostPreviews,
@@ -58,7 +55,6 @@ import { PostStateLine } from "#components/posts/post-state-line.tsx";
 import { PostTagsField } from "#components/posts/post-tags-field.tsx";
 import { useChosenQueue } from "#components/posts/queue-choice.tsx";
 import type { Placement } from "#components/posts/queue-choice.tsx";
-import { instantOfChoice } from "#components/posts/schedule-fields.tsx";
 import type { ScheduleChoice } from "#components/posts/schedule-fields.tsx";
 import {
   savableWith,
@@ -107,15 +103,25 @@ import {
   copiesOptions,
   missingRequired,
   refusedChannelsOf,
-  violationsOf,
 } from "#posts/option-rows.ts";
 import { addPart, followUpsOf, partsFitOn, partsOf } from "#posts/parts.ts";
 import type { PartDraft } from "#posts/parts.ts";
 import { newPoll, pollContentOf, pollFitsOn, pollOf } from "#posts/poll.ts";
 import type { PollDraft } from "#posts/poll.ts";
-import { postViewPath } from "#posts/post-list-filter.ts";
 import { publishNowOf, whereItGoes } from "#posts/publish-now.ts";
 import { queuedSlotFormat, queuedSlotWeek } from "#posts/queued-slot.ts";
+import { contentOfPost } from "#posts/shapes.ts";
+import type {
+  ApprovalPolicy,
+  ChannelOptions,
+  MediaAttachment,
+  Permission,
+  Post,
+  PostContent,
+  PostSchedule,
+  PostStatus,
+  SocialChannel,
+} from "#posts/shapes.ts";
 import { startChoiceOf } from "#posts/start-time.ts";
 import {
   channelOptionsOf,
@@ -126,16 +132,22 @@ import {
 import type { OptionValues, ValuesByChannel } from "#posts/target-options.ts";
 import { usePartsOffered } from "#posts/use-parts-offered.ts";
 import { usePostRequests } from "#posts/use-post-requests.ts";
+import type { Draft } from "#posts/use-post-requests.ts";
 import {
   browserTimeZone,
   dateKey,
   timeKey,
   wallClockOf,
 } from "#posts/zoned-time.ts";
+import { nowIn, whenOf } from "#publishing/draft.ts";
+import { postViewPath } from "#publishing/standing.ts";
 import { withSignatureUnderLastPart } from "#signatures/insert.ts";
 import { pausesToCheck } from "#signatures/signing-pause.ts";
+import { tagPost } from "#tags/atoms.ts";
 
 const utcZone = "UTC";
+
+const isPlatform = Schema.is(PlatformName);
 
 // The next full hour on the zone's clock: where a new post starts.
 const nextHour = (timeZone: string): ScheduleChoice =>
@@ -203,13 +215,12 @@ const contentOf = (
 
 type Translate = ReturnType<typeof useTranslations<"Posts.Composer">>;
 
-// Whether the post may be saved: the server's short links known, no
-// option it would refuse, and no channel's media waiting for a text.
+// Whether the post may be saved: no option it would refuse, and no
+// channel's media waiting for a text.
 const savableUnless = (
-  linking: Parameters<typeof savableWith>[0],
   problems: readonly unknown[],
   blocked: string | undefined
-) => savableWith(linking, problems.length === 0 && blocked === undefined);
+) => problems.length === 0 && blocked === undefined;
 
 // Why the post is neither saved nor scheduled while channels have media
 // of their own and no text to go out with; none otherwise.
@@ -272,9 +283,31 @@ const calendarOf = (
 const startOf = (post: Post | undefined) => ({
   media: post?.content.media ?? [],
   schedule: post?.schedule ?? null,
-  tagIds: post?.tagIds ?? [],
   text: post?.content.text ?? "",
 });
+
+/**
+ * Where the post goes, as the model takes it: each channel's target, its
+ * id kept from the post or made once (`targetIdOf`), with the options the
+ * member chose there.
+ */
+export const destinationsOf = (
+  channelIds: readonly string[],
+  options: Readonly<Record<string, TargetOptions>>,
+  targetIdOf: (channelId: string) => string
+): Draft["targets"] =>
+  channelIds.map((channelId) => {
+    const destination = {
+      socialAccountId: SocialAccountId.make(channelId),
+      targetId: PostTargetId.make(targetIdOf(channelId)),
+    };
+
+    const chosen = options[channelId];
+
+    return chosen === undefined
+      ? destination
+      : { ...destination, options: chosen };
+  });
 
 interface ComposerProps {
   /** Which of the workspace's posts wait for an approval; none while unknown. */
@@ -283,6 +316,10 @@ interface ComposerProps {
   readonly permissions: readonly Permission[];
   /** None for a new post. */
   readonly post: Post | undefined;
+  /** The post's id: its own, or the one a new post is written under, made once by the page. */
+  readonly newPostId: string;
+  /** The tags the post is filed under. */
+  readonly tagIds: readonly string[];
   /** Where a new post's schedule starts, as `?at=` wrote it; none otherwise. */
   readonly startAt?: string | undefined;
   /** The signed-in user. */
@@ -301,9 +338,11 @@ interface ComposerProps {
 export const Composer = ({
   approvalPolicy,
   channels,
+  newPostId,
   permissions,
   post,
   startAt,
+  tagIds: startTagIds,
   userId,
   workspaceId,
 }: ComposerProps) => {
@@ -317,6 +356,7 @@ export const Composer = ({
   const router = useRouter();
   const locale = useLocale();
   const requests = usePostRequests(workspaceId);
+  const tagThePost = useAtomSet(tagPost, { mode: "promiseExit" });
   const [isPending, startTransition] = useTransition();
   const [action, setAction] = useState<ComposerAction | null>(null);
   const guard = useMemo(() => oneAtATime(), []);
@@ -354,13 +394,19 @@ export const Composer = ({
   // The poll it asks with its first part, if any.
   const [poll, setPoll] = useState<PollDraft | undefined>(() => pollOf(post));
 
-  const partsOffered = usePartsOffered(workspaceId);
+  const partsOffered = usePartsOffered(
+    workspaceId,
+    channels.map(({ id }) => id)
+  );
 
   const [channelIds, setChannelIds] = useState<readonly string[]>(() =>
     connectedTargets(post, channels)
   );
 
-  const [tagIds, setTagIds] = useState<readonly string[]>(start.tagIds);
+  const [tagIds, setTagIds] = useState<readonly string[]>(startTagIds);
+  // The tags the model holds for the post, which a save sends again once
+  // they differ.
+  const savedTags = useRef<readonly string[]>(startTagIds);
 
   // A time chosen, or a queue's next free slot.
   const [placement, setPlacement] = useState<Placement>({ _tag: "time" });
@@ -377,9 +423,17 @@ export const Composer = ({
     )
   );
 
-  // A new post is saved once, then updated. It gets its own address, without
-  // leaving the page, so what the composer shows, errors included, stays.
-  const [postId, setPostId] = useState(post?.id);
+  // A new post is written once under the page's id, then edited. It gets
+  // its own address, without leaving the page, so what the composer shows,
+  // errors included, stays.
+  const postId = newPostId;
+  const [saved, setSaved] = useState(post !== undefined);
+
+  // Each channel's target: the post's, or one named after the post and
+  // the channel, so a save sent again names the same targets.
+  const targetIdOf = (channelId: string): string =>
+    post?.targets.find((target) => target.channelId === channelId)?.id ??
+    `${postId}/${channelId}`;
 
   const {
     canCancel,
@@ -394,15 +448,14 @@ export const Composer = ({
     approvalPolicy,
     permissions,
     post,
-    saved: postId !== undefined,
+    saved,
     userId,
   });
 
   const busy = isPending ? action : null;
   const channelSets = useChannelSets(workspaceId, canWrite);
   const locked = !canWrite || busy !== null;
-  const signing = useDefaultSigning(workspaceId, postId === undefined);
-  const linking = useShortLinking(workspaceId, post);
+  const signing = useDefaultSigning(workspaceId, !saved);
   // Whether scheduling stopped for the person to read the signed text.
   const [signedPause, setSignedPause] = useState(false);
 
@@ -475,29 +528,42 @@ export const Composer = ({
     aiLabels.labelled
   );
 
-  // Nothing is saved before the server says whether it shortens links, so
-  // a new post takes the workspace's default.
+  // Whether the post's links go out shortened: nothing is saved before the
+  // server says whether it shortens links, so a new post takes the
+  // workspace's default.
+  const linking = useShortLinking(workspaceId, post);
   // A channel's own media with no text to go out with: nothing is saved,
   // so they are never lost silently, and the actions say why.
   const blocked = ownMediaBlock(t, format.list, selected, waitingForText);
 
-  const optionsTaken = savableUnless(linking, optionProblems, blocked);
+  const optionsTaken = savableWith(
+    linking,
+    savableUnless(optionProblems, blocked)
+  );
 
   // What a save sends, which the previews check too.
-  const draft: PostDraft = {
-    channelIds,
-    content,
-    options,
-    tagIds,
-    ...signing.payload,
+  const draft: Draft = {
+    content: contentOfPost(content),
+    targets: destinationsOf(channelIds, options, targetIdOf),
     ...linking.payload,
   };
 
-  const optionsOfChannel = (channelId: string) =>
-    options.find((chosen) => chosen.channelId === channelId)?.options;
+  const optionsOfChannel = (channelId: string): TargetOptions | undefined =>
+    options[channelId];
 
-  const valuesOn = (channel: SocialChannel): OptionValues =>
-    optionValues[channel.id] ?? initialValues(channel.platform);
+  // The options as a list, channel by channel, as sets and parts take them.
+  const optionList: readonly ChannelOptions[] = Object.entries(options).map(
+    ([channelId, chosen]) => ({ channelId, options: chosen })
+  );
+
+  // A channel's values; one the panel names by the roster's platform
+  // takes its platform's when it has none yet.
+  const valuesOn = (channel: {
+    readonly id: string;
+    readonly platform: string;
+  }): OptionValues =>
+    optionValues[channel.id] ??
+    (isPlatform(channel.platform) ? initialValues(channel.platform) : {});
 
   const channelFits = selected.map((channel) => {
     const own = content.overrides.find(
@@ -568,40 +634,81 @@ export const Composer = ({
     );
   };
 
-  const opened = (saved: Post) => {
-    if (postId === undefined) {
-      const signed = signing.textsOf(saved);
-
-      // A new draft takes the defaults of the channels it was sent no
-      // options for: the fields show them, and the next save keeps them.
-      setOptionValues((current) => ({
-        ...current,
-        ...valuesOfPost(saved, (channelId) =>
-          Option.fromUndefinedOr(
-            channels.find(({ id }) => id === channelId)?.platform
-          )
-        ),
-      }));
-
-      // Saved with the default signatures: the texts are now the server's.
-      if (signed !== undefined) {
-        setText(signed.text);
-        setOverrides(signed.overrides);
-        // A post of several parts is signed under its last.
-        setParts(partsOf(saved.content));
-        setAccepted((count) => count + 1);
-      }
-
-      setPostId(saved.id);
+  // A new post, written: it keeps its address, and its next save edits it.
+  const opened = () => {
+    if (!saved) {
+      setSaved(true);
       window.history.replaceState(
         null,
         "",
         getPathname({
-          href: workspaceHref(workspaceId, `/posts/${saved.id}`),
+          href: workspaceHref(workspaceId, `/posts/${postId}`),
           locale,
         })
       );
     }
+  };
+
+  // Files the post under the tags chosen while it was written, where they
+  // changed: the model keeps a post's tags apart from what it says.
+  const fileTags = async (): Promise<boolean> => {
+    if (tagIds.join(",") === savedTags.current.join(",")) {
+      return true;
+    }
+
+    const exit = await tagThePost({ postId, tagIds, workspaceId });
+
+    if (Exit.isFailure(exit)) {
+      requests.fail({ _tag: "Refused", exit });
+
+      return false;
+    }
+
+    savedTags.current = tagIds;
+
+    return true;
+  };
+
+  // The texts the composer shows, from content the model now holds: the
+  // signed texts once the default signatures changed them.
+  const takeTexts = (signed: PostContent) => {
+    setText(signed.text);
+    setOverrides(channelTextsOf(signed));
+    setParts(partsOf(signed));
+    setAccepted((count) => count + 1);
+  };
+
+  // Writes the post, or saves it, then its tags. A draft may go nowhere yet;
+  // it gets its channels before its time. The save that creates the post
+  // asks the model for the default signatures, as the member asked;
+  // `paused` says they changed a text, which the counters did not count.
+  const write = async (): Promise<
+    Option.Option<{ readonly post: Post; readonly paused: boolean }>
+  > => {
+    const created = !saved;
+
+    const written = await requests.save(
+      postId,
+      saved,
+      draft,
+      created && signing.asked
+    );
+
+    if (Option.isNone(written)) {
+      return Option.none();
+    }
+
+    opened();
+
+    const paused = pausesToCheck({ created, signed: written.value.signed });
+
+    if (paused) {
+      takeTexts(written.value.post.content);
+    }
+
+    return (await fileTags())
+      ? Option.some({ paused, post: written.value.post })
+      : Option.none();
   };
 
   // A post sent out now, or held for an approval after all: its page shows
@@ -615,29 +722,60 @@ export const Composer = ({
     router.push(workspaceHref(workspaceId, `/posts/${sent.id}`));
   };
 
+  // The time a schedule asks for: now on the viewer's clock, the chosen
+  // queue's next free slot, or the date and time chosen; none for a time
+  // that names none.
+  const whenAsked = (
+    now: DateTime.Utc | undefined
+  ): Option.Option<{
+    readonly when: When;
+    readonly queueId: string | null;
+  }> => {
+    if (now !== undefined) {
+      return nowIn(browserTimeZone()).pipe(
+        Option.map((when) => ({ queueId: null, when }))
+      );
+    }
+
+    if (placement._tag === "queue") {
+      return queueId.pipe(
+        Option.map((chosen) => ({
+          queueId: chosen,
+          when: { _tag: "NextSlot" } as const,
+        }))
+      );
+    }
+
+    return whenOf(choice).pipe(Option.map((when) => ({ queueId: null, when })));
+  };
+
+  // Why a schedule names no time: no queue chosen, or no time.
+  const failWhen = () => {
+    requests.fail(
+      placement._tag === "queue" ? { _tag: "NoQueue" } : { _tag: "InvalidTime" }
+    );
+  };
+
   const saveDraft = async () => {
     if (!optionsTaken) {
       return;
     }
 
-    const saved = await requests.save(postId, draft);
+    const written = await write();
 
-    if (Option.isSome(saved)) {
+    if (Option.isSome(written)) {
       toast.success(t("saved"));
-      opened(saved.value);
     }
   };
 
   // Schedules the draft at the time chosen, on the queue chosen, or, for
-  // "Publish now", at `now` on the viewer's clock: the same save, signature
-  // pause and request either way.
+  // "Publish now", at `now` on the viewer's clock: the same save and
+  // request either way. A draft whose schedule is refused stays saved.
   const scheduleDraft = async (now?: DateTime.Utc) => {
-    const at = now === undefined ? instantOfChoice(choice) : Option.some(now);
-    const timeZone = now === undefined ? choice.timeZone : browserTimeZone();
-    const queued = now === undefined && placement._tag === "queue";
+    const asked = whenAsked(now);
 
-    if (!queued && Option.isNone(at)) {
-      requests.fail({ _tag: "InvalidTime" });
+    if (Option.isNone(asked)) {
+      failWhen();
 
       return;
     }
@@ -646,71 +784,34 @@ export const Composer = ({
       return;
     }
 
-    const saved = await requests.save(postId, draft);
+    // A draft may go nowhere yet; a post with a time goes somewhere.
+    if (channelIds.length === 0) {
+      requests.fail({ _tag: "NoChannels" });
 
-    const [first, ...rest] = channelIds;
-
-    if (Option.isNone(saved)) {
       return;
     }
 
-    // Just created with the default signatures, which no counter counted:
-    // the person reads the text as saved, then chooses Schedule again.
-    if (
-      pausesToCheck({
-        asked: signing.payload.defaultSignatures === true,
-        created: postId === undefined,
-        saved: saved.value,
-        sent: content,
-      })
-    ) {
-      opened(saved.value);
+    const written = await write();
+
+    if (Option.isNone(written)) {
+      return;
+    }
+
+    // Saved with the default signatures, which no counter counted: the
+    // person reads the texts as saved, then chooses Schedule again.
+    if (written.value.paused) {
       setSignedPause(true);
 
       return;
     }
 
-    // On a queue, a draft for no channel takes the queue's.
-    if (queued) {
-      // No queue read yet: the server takes the default.
-      const enqueued = await requests.enqueue(
-        saved.value.id,
-        Option.match(queueId, {
-          onNone: () => ({}),
-          onSome: (id) => ({ queueId: id }),
-        })
-      );
-
-      if (Option.isNone(enqueued)) {
-        opened(saved.value);
-
-        return;
-      }
-
-      placed(enqueued.value);
-      toSlotWeek(enqueued.value);
-
-      return;
-    }
-
-    if (first === undefined || Option.isNone(at)) {
-      requests.fail(
-        new PostContentInvalid({ violations: [{ _tag: "noChannels" }] })
-      );
-      opened(saved.value);
-
-      return;
-    }
-
-    const scheduled = await requests.schedule(saved.value.id, {
-      at: at.value,
-      channelIds: [first, ...rest],
-      timeZone,
-    });
+    const scheduled = await requests.schedule(
+      postId,
+      asked.value.when,
+      asked.value.queueId
+    );
 
     if (Option.isNone(scheduled)) {
-      opened(saved.value);
-
       return;
     }
 
@@ -720,12 +821,21 @@ export const Composer = ({
       return;
     }
 
+    if (asked.value.queueId !== null) {
+      placed(scheduled.value);
+      toSlotWeek(scheduled.value);
+
+      return;
+    }
+
+    const at = scheduled.value.schedule?.at;
+
     toast.success(
       t(
         scheduled.value.status === "awaitingApproval"
           ? "sentForApproval"
           : "scheduled",
-        { at: formatted(at.value) }
+        { at: at === undefined ? "" : formatted(at) }
       )
     );
     router.push(calendarOf(workspaceHref, workspaceId, choice.date));
@@ -734,52 +844,41 @@ export const Composer = ({
   // Moves the post to the time chosen, to its queue's next free slot, or,
   // for "Publish now", to `now` on the viewer's clock.
   const move = async (id: string, now?: DateTime.Utc) => {
+    const asked = whenAsked(now);
+
+    if (Option.isNone(asked)) {
+      failWhen();
+
+      return;
+    }
+
+    const moved = await requests.schedule(
+      id,
+      asked.value.when,
+      asked.value.queueId
+    );
+
+    if (Option.isNone(moved)) {
+      return;
+    }
+
     if (now !== undefined) {
-      const moved = await requests.reschedule(id, {
-        at: now,
-        timeZone: browserTimeZone(),
-      });
-
-      if (Option.isSome(moved)) {
-        wentOut(moved.value, now);
-      }
+      wentOut(moved.value, now);
 
       return;
     }
 
-    if (placement._tag === "queue") {
-      const queued = await requests.enqueue(
-        id,
-        Option.match(queueId, {
-          onNone: () => ({}),
-          onSome: (chosen) => ({ queueId: chosen }),
-        })
-      );
-
-      if (Option.isSome(queued)) {
-        placed(queued.value);
-        opened(queued.value);
-      }
+    if (asked.value.queueId !== null) {
+      placed(moved.value);
 
       return;
     }
 
-    const at = instantOfChoice(choice);
+    const at = moved.value.schedule?.at;
 
-    if (Option.isNone(at)) {
-      requests.fail({ _tag: "InvalidTime" });
-
-      return;
-    }
-
-    const moved = await requests.reschedule(id, {
-      at: at.value,
-      timeZone: choice.timeZone,
-    });
-
-    if (Option.isSome(moved)) {
-      toast.success(t("rescheduled", { at: formatted(at.value) }));
-    }
+    toast.success(
+      t("rescheduled", { at: at === undefined ? "" : formatted(at) })
+    );
   };
 
   const cancel = async (id: string) => {
@@ -813,7 +912,7 @@ export const Composer = ({
       }
     },
     discard: async () => {
-      if (postId !== undefined) {
+      if (saved) {
         await discard(postId);
       }
     },
@@ -867,8 +966,9 @@ export const Composer = ({
     optionsTaken;
 
   // The channels whose options the last request refused: their rows open.
-  const refused = refusedChannelsOf(requests.failure);
-  const violations = violationsOf(requests.failure);
+  const violations = violationsOfFailure(requests.failure);
+
+  const refused = refusedChannelsOf(violations);
 
   const entries: readonly ChannelEntry[] = channelFits.map(
     ({ channel, fit, media: mediaFit }) => {
@@ -983,7 +1083,6 @@ export const Composer = ({
         />
         <ChannelMediaField
           canBrowse={permissions.includes("media:read")}
-          canGenerate={canGenerateImages(permissions)}
           canUpload={permissions.includes("media:upload")}
           channel={channel}
           disabled={locked}
@@ -1015,6 +1114,23 @@ export const Composer = ({
             media={mediaKinds}
             photos={showsPhotosOnly(attached)}
             workspaceId={workspaceId}
+            renderMediaPicker={(picker) => (
+              <MediaPicker
+                accepts={picker.accepts}
+                attached={[]}
+                disabled={picker.disabled}
+                room={1}
+                texts={picker.texts}
+                workspaceId={picker.workspaceId}
+                onPick={(picked) => {
+                  const [first] = picked;
+
+                  if (first !== undefined) {
+                    picker.onPick(first.id);
+                  }
+                }}
+              />
+            )}
             valuesOf={valuesOn}
             violations={violations}
             onChange={(channelId, values) => {
@@ -1051,7 +1167,7 @@ export const Composer = ({
 
   return (
     <div className="flex flex-col">
-      <PageTitle>{t(composerTitleOf(post, postId !== undefined))}</PageTitle>
+      <PageTitle>{t(composerTitleOf(post, saved))}</PageTitle>
       <PageActions>
         <PreviewToggle
           pressed={previewing}
@@ -1071,6 +1187,7 @@ export const Composer = ({
               media={media}
               optionsTaken={optionsTaken}
               parts={parts}
+              postId={postId}
               workspaceId={workspaceId}
               onClose={() => {
                 setPreviewing(false);
@@ -1122,11 +1239,13 @@ export const Composer = ({
           <PostStateLine
             post={post}
             status={status}
-            viewerId={userId}
             workspaceId={workspaceId}
           />
           {notice === null ? null : (
             <p className="text-muted-foreground text-sm">{notice}</p>
+          )}
+          {post === undefined ? null : (
+            <PostOrigins post={post} viewerId={userId} />
           )}
           <section aria-labelledby="text-title" className="flex flex-col gap-2">
             <h2 id="text-title" className="sr-only">
@@ -1155,7 +1274,6 @@ export const Composer = ({
             <MediaAttachments
               attached={attached}
               canBrowse={permissions.includes("media:read")}
-              canGenerate={canGenerateImages(permissions)}
               canUpload={permissions.includes("media:upload")}
               disabled={locked}
               editable={canWrite}
@@ -1233,7 +1351,7 @@ export const Composer = ({
               disabled={locked}
               editable={canWrite}
               offered={partsOffered}
-              options={options}
+              options={optionList}
               parts={parts}
               permissions={permissions}
               selected={selected}
@@ -1278,13 +1396,12 @@ export const Composer = ({
             failure={requests.failure}
             media={attached}
           />
-          <OfferUpgrade failure={requests.failure} />
         </div>
       </div>
       <SaveSelectionDialog
         channelIds={channelIds}
         open={savingSet}
-        options={options}
+        options={optionList}
         workspaceId={workspaceId}
         onOpenChange={setSavingSet}
       />
@@ -1317,7 +1434,7 @@ export const Composer = ({
             <DuplicatePost
               disabled={busy !== null}
               permissions={permissions}
-              postId={postId}
+              postId={saved ? postId : undefined}
               workspaceId={workspaceId}
             />
           }

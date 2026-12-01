@@ -3,7 +3,6 @@
 import { AsyncResult } from "effect/reactivity";
 import { NewspaperIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
-import type { Article, Channel } from "peal-contract";
 import { Alert, AlertDescription } from "peal-ui/components/alert";
 import { Button, buttonVariants } from "peal-ui/components/button";
 import {
@@ -15,14 +14,16 @@ import {
 } from "peal-ui/components/empty-state";
 import { Skeleton } from "peal-ui/components/skeleton";
 
-import { channelTitle } from "#channels/channel-name.ts";
+import type { ArticleItem } from "#articles/api.ts";
+import { accountTitle } from "#articles/sites.ts";
+import type { Site } from "#articles/sites.ts";
 import type { ArticlesLink } from "#components/articles/articles-list-view.tsx";
-import { PlatformMark } from "#components/channels/platform-mark.tsx";
+import { SiteMark } from "#components/articles/site-mark.tsx";
 
 /** Where the page's links go. */
 export interface BlogsHrefs {
   /** A website's blog: its articles. */
-  readonly blog: (channelId: string) => string;
+  readonly blog: (site: string) => string;
   /** The Channels page, where a website is connected. */
   readonly connect: string;
 }
@@ -56,14 +57,14 @@ export const BlogsListView = ({
 }: {
   /** Every article of the workspace, for the websites disconnected since. */
   readonly articles: AsyncResult.AsyncResult<
-    { readonly items: readonly Article[] },
+    { readonly items: readonly ArticleItem[] },
     unknown
   >;
   readonly hrefs: BlogsHrefs;
   readonly link: ArticlesLink;
   /** Reads the websites and the articles again. */
   readonly onRetry: () => void;
-  readonly sites: AsyncResult.AsyncResult<readonly Channel[], unknown>;
+  readonly sites: AsyncResult.AsyncResult<readonly Site[], unknown>;
 }) => {
   const t = useTranslations("Articles.blogs");
   const tPosts = useTranslations("Posts");
@@ -85,14 +86,14 @@ export const BlogsListView = ({
     return <BlogsLoading />;
   }
 
-  // The websites disconnected since (or connected again, under a new
-  // channel) whose articles stay: one row each, with how many.
+  // The websites disconnected since whose articles stay: one row each,
+  // with how many.
   const connected = new Set(sites.value.map(({ id }) => id));
   const kept = new Map<string, number>();
 
-  for (const { channelId } of articles.value.items) {
-    if (!connected.has(channelId)) {
-      kept.set(channelId, (kept.get(channelId) ?? 0) + 1);
+  for (const { socialAccountId } of articles.value.items) {
+    if (!connected.has(socialAccountId)) {
+      kept.set(socialAccountId, (kept.get(socialAccountId) ?? 0) + 1);
     }
   }
 
@@ -113,10 +114,10 @@ export const BlogsListView = ({
 
   return (
     <ul className="bg-card divide-y rounded-xl border">
-      {[...kept].map(([channelId, count]) => (
-        <li key={channelId}>
+      {[...kept].map(([site, count]) => (
+        <li key={site}>
           <Link
-            href={hrefs.blog(channelId)}
+            href={hrefs.blog(site)}
             className="hover:bg-accent flex min-w-0 items-center gap-3 px-4 py-3"
           >
             <span className="text-muted-foreground truncate text-sm font-medium">
@@ -134,9 +135,9 @@ export const BlogsListView = ({
             href={hrefs.blog(site.id)}
             className="hover:bg-accent flex min-w-0 items-center gap-3 px-4 py-3"
           >
-            <PlatformMark platform={site.platform} />
+            <SiteMark platform={site.platform} />
             <span className="truncate text-sm font-medium">
-              {channelTitle(site)}
+              {accountTitle(site)}
             </span>
             <span className="text-muted-foreground truncate text-sm">
               {site.handle}

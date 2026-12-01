@@ -12,6 +12,8 @@ interface AgentPanel {
   readonly allowed: boolean;
   readonly state: PanelState;
   readonly update: (change: (state: PanelState) => PanelState) => void;
+  /** The signed-in person, whose conversations the panel shows. */
+  readonly userId: string;
   readonly workspaceId: string;
 }
 
@@ -21,6 +23,7 @@ const PanelContext = createContext<AgentPanel>({
   update: () => {
     // Outside a workspace, there is no panel.
   },
+  userId: "",
   workspaceId: "",
 });
 
@@ -58,9 +61,10 @@ export const AgentPanelProvider = ({
       allowed,
       state: panelStateOf(stored),
       update: store.update,
+      userId,
       workspaceId,
     }),
-    [allowed, store, stored, workspaceId]
+    [allowed, store, stored, userId, workspaceId]
   );
 
   return <PanelContext value={value}>{children}</PanelContext>;

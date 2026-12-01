@@ -1,16 +1,18 @@
 "use client";
 
+import { Exit } from "effect";
 import { useTranslations } from "next-intl";
 import { Button } from "peal-ui/components/button";
 import { toast } from "peal-ui/components/toast";
 import { useState, useTransition } from "react";
 
-import { authClient } from "#auth/client.ts";
 import { tellOtherTabs } from "#auth/session-news.ts";
 import { useLoadAnew } from "#auth/use-load-anew.ts";
+import { stopActing } from "#staff/accounts.ts";
 
-// Ends the impersonation: Better Auth deletes its session and signs the
-// staff member's own back in, then the console opens the account's page,
+// Ends the impersonation through the server's staff route, which keeps the
+// end in the staff's audit log: Better Auth deletes the session and signs
+// the staff member's own back in, then the console opens the account's page,
 // loaded anew (`useLoadAnew`), so nothing the tab held while acting as
 // the account stays; the other tabs are told the staff member is back.
 export const StopImpersonating = ({
@@ -30,9 +32,9 @@ export const StopImpersonating = ({
 
   const handleStop = () => {
     startTransition(async () => {
-      const result = await authClient.admin.stopImpersonating();
+      const exit = await stopActing();
 
-      if (result.error === null) {
+      if (Exit.isSuccess(exit)) {
         tellOtherTabs({ kind: "signedIn", userId: staffId });
         setLeaving(true);
         loadAnew(`/admin/users/${userId}`);

@@ -1,15 +1,15 @@
 import { describe, expect, it } from "@effect/vitest";
 import { NextIntlClientProvider } from "next-intl";
-import type {
-  AnalyticsDashboard,
-  AnalyticsSummary,
-  SocialChannel,
-  DashboardTotals,
-} from "peal-contract";
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
+import type {
+  AnalyticsDashboard,
+  AnalyticsSummary,
+  DashboardTotals,
+} from "#analytics/shapes.ts";
 import { workspaceFigures } from "#analytics/widgets.ts";
+import type { Channel } from "#channels/accounts.ts";
 import { EngagementChart } from "#components/analytics/engagement-chart.tsx";
 import {
   ChannelsBody,
@@ -40,16 +40,15 @@ const render = async (
   );
 };
 
-const channel: SocialChannel = {
+const channel: Channel = {
   avatarUrl: null,
-  connection: null,
   displayName: null,
   handle: "@alice@mastodon.test",
   id: "01900000-0000-7000-8000-0000000000c1",
   label: null,
+  login: null,
   platform: "mastodon",
-  status: { _tag: "active" },
-  tokenExpiresAt: null,
+  status: "active",
 };
 
 const summary: AnalyticsSummary = {

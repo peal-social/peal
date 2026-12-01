@@ -2,74 +2,53 @@ import { describe, expect, it } from "@effect/vitest";
 import { DateTime } from "effect";
 import { NextIntlClientProvider } from "next-intl";
 import type { Locale } from "next-intl";
-import type { SocialChannel, Post } from "peal-contract";
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
+import type { Channel } from "#channels/accounts.ts";
 import { PostListToolbar } from "#components/posts/post-list-toolbar.tsx";
 import {
   PostItemView,
   PostListEmpty,
   usePostTitle,
-} from "#components/posts/post-list-views.tsx";
+} from "#components/publishing/post-list-view.tsx";
 import { loadMessages } from "#i18n/messages.ts";
 import { noFilters } from "#posts/post-list-filter.ts";
+import type { Post } from "#posts/shapes.ts";
 
-const channel: SocialChannel = {
+const channel: Channel = {
   avatarUrl: null,
-  connection: null,
   displayName: null,
   handle: "@notes@social.example",
   id: "00000000-0000-7000-8000-00000000c001",
   label: "Field Notes",
+  login: null,
   platform: "mastodon",
-  status: { _tag: "active" },
-  tokenExpiresAt: null,
+  status: "active",
 };
 
-const post = (changes: Partial<Post>): Post => ({
-  authorId: null,
-  content: { media: [], overrides: [], text: "Launch day, the notes" },
-  createdVia: null,
+/** What a row reads of a post. */
+type Shown = Pick<Post, "id" | "outcome" | "schedule" | "status"> & {
+  readonly content: { readonly text: string };
+  readonly targets: readonly {
+    readonly channelId: string;
+    readonly dropped: boolean;
+    readonly status: string;
+  }[];
+};
+
+const post = (changes: Partial<Shown>): Shown => ({
+  content: { text: "Launch day, the notes" },
   id: "00000000-0000-7000-8000-000000000001",
-  occurrence: null,
   outcome: null,
-  queueId: null,
-  recyclingId: null,
   schedule: null,
-  scheduledBy: null,
-  scheduledVia: null,
-  shortenLinks: false,
   status: "draft",
-  tagIds: [],
   targets: [
-    {
-      channelId: channel.id,
-      editedAt: null,
-      failureReason: null,
-      id: "00000000-0000-7000-8000-00000000f001",
-      options: null,
-      parts: { count: 1, live: [] },
-      permalink: null,
-      publishedAt: null,
-      removedAt: null,
-      round: 1,
-      status: "pending",
-      unconfirmedReason: null,
-    },
+    { channelId: channel.id, dropped: false, status: "pending" },
     {
       channelId: "00000000-0000-7000-8000-00000000c0ff",
-      editedAt: null,
-      failureReason: null,
-      id: "00000000-0000-7000-8000-00000000f002",
-      options: null,
-      parts: { count: 1, live: [] },
-      permalink: null,
-      publishedAt: null,
-      removedAt: null,
-      round: 1,
+      dropped: false,
       status: "pending",
-      unconfirmedReason: null,
     },
   ],
   ...changes,
@@ -89,7 +68,7 @@ const render = async (locale: Locale, node: ReactNode) => {
   );
 };
 
-const Item = ({ item }: { readonly item: Post }) => (
+const Item = ({ item }: { readonly item: Shown }) => (
   <PostItemView channels={[channel]} post={item}>
     <a dir="auto" href={`/posts/${item.id}`}>
       {usePostTitle(item)}
@@ -124,7 +103,7 @@ describe(PostItemView, () => {
             ...(kept === undefined ? [] : [kept]),
             ...(removed === undefined
               ? []
-              : [{ ...removed, dropped: true, status: "cancelled" as const }]),
+              : [{ ...removed, dropped: true, status: "cancelled" }]),
           ],
         }}
       />
@@ -157,7 +136,7 @@ describe(PostItemView, () => {
   it("names a post without text, in the reader's language", async () => {
     const html = await render(
       "fr",
-      <Item item={post({ content: { media: [], overrides: [], text: " " } })} />
+      <Item item={post({ content: { text: " " } })} />
     );
 
     expect(html).toContain("Pas encore de texte");
@@ -217,7 +196,7 @@ describe(PostListEmpty, () => {
 });
 
 // The same account on Instagram and on Facebook, of one name on both.
-const twins: readonly SocialChannel[] = [
+const twins: readonly Channel[] = [
   {
     ...channel,
     handle: "fieldnotes",
@@ -236,7 +215,7 @@ const twins: readonly SocialChannel[] = [
 
 const renderFilters = async (
   shown: Parameters<typeof PostListToolbar>[0]["filters"],
-  channels: readonly SocialChannel[] = [channel]
+  channels: readonly Channel[] = [channel]
 ) =>
   await render(
     "en",
@@ -293,12 +272,9 @@ describe(PostListToolbar, () => {
     ]).toStrictEqual([true, true]);
   });
 
-  it("says that ordering by time leaves out the posts without one", async () => {
-    await expect(renderFilters(noFilters)).resolves.not.toContain(
-      "only the posts that have one"
-    );
+  it("never says filters apply to the posts read so far: the model filters", async () => {
     await expect(
-      renderFilters({ ...noFilters, sort: "scheduledAsc" })
-    ).resolves.toContain("only the posts that have one");
+      renderFilters({ ...noFilters, tagId: "tag-1" })
+    ).resolves.not.toContain("read so far");
   });
 });

@@ -4,16 +4,15 @@ import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import { Option } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { useTranslations } from "next-intl";
-import { forWorkspace } from "peal-contract";
-import type { Permission, Post } from "peal-contract";
 import { Button } from "peal-ui/components/button";
 import { toast } from "peal-ui/components/toast";
 import { useState, useTransition } from "react";
 
+import { newCommandId } from "#api/atoms.ts";
 import { useWorkspaceHref } from "#components/shell/workspace-addresses.tsx";
 import { Link } from "#i18n/navigation.ts";
 import { workspaceQueues } from "#queues/atoms.ts";
-import { rulesChanged, startRule, workspaceRules } from "#recycling/atoms.ts";
+import { startRule, workspaceRules } from "#recycling/atoms.ts";
 import { ruleErrorOf } from "#recycling/rule-error.ts";
 import { freshRepeat, ruleOfSource, ruleRequestOf } from "#recycling/rules.ts";
 import type { RepeatDraft } from "#recycling/rules.ts";
@@ -21,19 +20,26 @@ import type { RepeatDraft } from "#recycling/rules.ts";
 import { RepeatFormView, RepeatsLineView } from "./recycling-views.tsx";
 import { useRuleErrorText } from "./rule-error-text.ts";
 
+/** Where a post stands, as the publishing model tags it. */
+export type PostStage =
+  | "Draft"
+  | "PendingApproval"
+  | "Scheduled"
+  | "Publishing"
+  | "Finished"
+  | "Cancelled";
+
 // Whether a post can be a rule's source: on its way, or out.
-const repeatable = (post: Post) =>
-  post.status === "scheduled" ||
-  post.status === "publishing" ||
-  post.status === "finished";
+const repeatable = (stage: PostStage) =>
+  stage === "Scheduled" || stage === "Publishing" || stage === "Finished";
 
 const RepeatForm = ({
   onClose,
-  post,
+  postId,
   workspaceId,
 }: {
   readonly onClose: () => void;
-  readonly post: Post;
+  readonly postId: string;
   readonly workspaceId: string;
 }) => {
   const t = useTranslations("Recycling");
@@ -43,9 +49,11 @@ const RepeatForm = ({
   const [draft, setDraft] = useState<RepeatDraft>(freshRepeat);
   const [error, setError] = useState<string | null>(null);
   const [busy, startTransition] = useTransition();
+  // One rule per start: a retry after a lost answer is the same rule.
+  const [ruleId, setRuleId] = useState(newCommandId);
 
   const submit = () => {
-    const request = ruleRequestOf(post.id, draft);
+    const request = ruleRequestOf(draft);
 
     if (Option.isNone(request)) {
       setError(t("form.untilRequired"));
@@ -55,14 +63,16 @@ const RepeatForm = ({
 
     startTransition(async () => {
       const exit = await start({
-        headers: forWorkspace(workspaceId),
-        payload: request.value,
-        reactivityKeys: rulesChanged(workspaceId),
+        ...request.value,
+        postId,
+        ruleId,
+        workspaceId,
       });
 
       Option.match(ruleErrorOf(exit), {
         onNone: () => {
           toast.success(t("started"));
+          setRuleId(newCommandId());
           onClose();
         },
         onSome: (refused) => {
@@ -86,17 +96,21 @@ const RepeatForm = ({
 };
 
 /**
- * A post's repeating: the rule that repeats it, or that made it, with a
- * link to the rules; or, for a member who may schedule, the form that
- * makes it repeat. Nothing while the rules load.
+ * A post's repeating: the rule that repeats it, with a link to the rules;
+ * or, for a member who may schedule, the form that makes it repeat.
+ * Nothing while the rules load. A post a rule made does not say which
+ * rule made it: the model keeps no link from an occurrence to its rule.
  */
 export const PostRepeat = ({
   permissions,
-  post,
+  postId,
+  stage,
   workspaceId,
 }: {
-  readonly permissions: readonly Permission[];
-  readonly post: Post;
+  readonly permissions: readonly string[];
+  readonly postId: string;
+  /** Where the post stands (`Written["status"]["_tag"]`). */
+  readonly stage: PostStage;
   readonly workspaceId: string;
 }) => {
   const workspaceHref = useWorkspaceHref();
@@ -108,12 +122,7 @@ export const PostRepeat = ({
     return null;
   }
 
-  const all = rules.value.items;
-
-  const rule =
-    post.recyclingId === null
-      ? ruleOfSource(all, post.id)
-      : all.find(({ id }) => id === post.recyclingId);
+  const rule = ruleOfSource(rules.value.items, postId);
 
   if (rule !== undefined) {
     return (
@@ -134,11 +143,7 @@ export const PostRepeat = ({
     );
   }
 
-  if (
-    !repeatable(post) ||
-    post.recyclingId !== null ||
-    !permissions.includes("post:schedule")
-  ) {
+  if (!repeatable(stage) || !permissions.includes("post:schedule")) {
     return null;
   }
 
@@ -147,7 +152,7 @@ export const PostRepeat = ({
       onClose={() => {
         setOpen(false);
       }}
-      post={post}
+      postId={postId}
       workspaceId={workspaceId}
     />
   ) : (

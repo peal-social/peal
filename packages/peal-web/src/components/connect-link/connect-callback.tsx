@@ -1,7 +1,7 @@
 "use client";
 
 import { constVoid } from "effect/Function";
-import type { ConnectCallback, Platform } from "peal-contract";
+import type { SocialPlatform } from "peal-domain-social-accounts/Platform";
 import { useSyncExternalStore } from "react";
 import type { ReactElement } from "react";
 
@@ -29,9 +29,13 @@ export const ConnectCallbackView = ({
   member,
   platform,
 }: {
-  readonly callback: ConnectCallback | null;
+  readonly callback: {
+    readonly state: string;
+    readonly code: string | null;
+    readonly error: string | null;
+  } | null;
   readonly member: ReactElement;
-  readonly platform: Platform;
+  readonly platform: SocialPlatform;
 }) => {
   const token = useSyncExternalStore(
     ignoreChanges,

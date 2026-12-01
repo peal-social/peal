@@ -1,38 +1,107 @@
 "use client";
 
-import { Match, Option } from "effect";
+import { Cause, Exit, Option, Schema } from "effect";
 import { useTranslations } from "next-intl";
-import { queueHorizonDays } from "peal-contract";
-import type { SocialChannel, ContentViolation, Platform } from "peal-contract";
+import { horizonDays } from "peal-domain-publishing/Queue/Queue.aggregate";
+import type { Violation } from "peal-domain-publishing/Rules/Violation";
 import { Alert, AlertDescription, AlertTitle } from "peal-ui/components/alert";
 
 import { channelName as nameOfChannel } from "#channels/channel-name.ts";
-import { useMediaViolationTexts } from "#components/posts/media-text.ts";
+import { useMediaViolationText } from "#components/posts/media-text.ts";
+import {
+  usePostFailureText,
+  useViolationText,
+  violationsOfExit,
+} from "#components/publishing/post-words.ts";
 import type { ComposerFailure } from "#posts/composer-failure.ts";
 import type { AttachedMedia } from "#posts/media-fit.ts";
-import { fieldOf } from "#posts/target-options.ts";
+import type { SocialChannel } from "#posts/shapes.ts";
 
 /**
- * What tells a violation from the others in the list: its kind and channel,
- * and for a text too long the unit, since a platform with two limits, such
- * as Bluesky's graphemes and bytes, can see both broken at once.
+ * What tells a violation from the others in the list: its kind, account,
+ * file, field and part, and for a text too long the unit, since a platform
+ * with two limits, such as Bluesky's graphemes and bytes, can see both
+ * broken at once.
  */
-export const violationKey = (violation: ContentViolation): string => {
-  if (violation._tag === "noChannels") {
-    return violation._tag;
-  }
-
-  const unit = violation._tag === "textTooLong" ? `-${violation.unit}` : "";
-  const media = "mediaId" in violation ? `-${violation.mediaId}` : "";
-  const field = "field" in violation ? `-${violation.field}` : "";
-
-  const part =
+export const violationKey = (violation: Violation): string =>
+  [
+    violation._tag,
+    violation.socialAccountId,
+    "unit" in violation ? violation.unit : "",
+    "assetId" in violation ? violation.assetId : "",
+    "field" in violation ? violation.field : "",
     "part" in violation && violation.part !== undefined
-      ? `-part${String(violation.part)}`
-      : "";
+      ? `part${String(violation.part)}`
+      : "",
+  ].join("-");
 
-  return `${violation._tag}-${violation.channelId}${unit}${media}${field}${part}`;
+const QueueFull = Schema.Struct({
+  _tag: Schema.Literal("QueueHasNoRoom"),
+  reason: Schema.Literals(["noSlots", "full"]),
+});
+
+const decodeQueueFull = Schema.decodeUnknownOption(QueueFull);
+
+const Tagged = Schema.Struct({ _tag: Schema.String });
+
+const decodeTagged = Schema.decodeUnknownOption(Tagged);
+
+const tagOf = (exit: Exit.Exit<unknown, unknown>): string =>
+  Exit.isFailure(exit)
+    ? Option.match(
+        decodeTagged(Option.getOrUndefined(Cause.findErrorOption(exit.cause))),
+        { onNone: () => "", onSome: ({ _tag }) => _tag }
+      )
+    : "";
+
+/** The words for a failure of the composer, its violations listed apart. */
+export const useComposerFailureText = (): ((
+  failure: ComposerFailure
+) => string) => {
+  const t = useTranslations("Posts.Composer");
+  const failureText = usePostFailureText();
+
+  return (failure) => {
+    if (failure._tag === "InvalidTime") {
+      return t("invalidTime");
+    }
+
+    if (failure._tag === "NoChannels") {
+      return t("violation.noChannels");
+    }
+
+    if (failure._tag === "NoQueue") {
+      return t("queueNone");
+    }
+
+    const { exit } = failure;
+
+    const full = Exit.isFailure(exit)
+      ? decodeQueueFull(
+          Option.getOrUndefined(Cause.findErrorOption(exit.cause))
+        )
+      : Option.none();
+
+    if (Option.isSome(full)) {
+      return t("errors.queueNoRoom", {
+        days: horizonDays,
+        reason: full.value.reason,
+      });
+    }
+
+    if (tagOf(exit) === "SlotTaken") {
+      return t("errors.slotTaken");
+    }
+
+    return failureText(exit);
+  };
 };
+
+/** The rules a failure says the content broke; none for any other. */
+export const violationsOfFailure = (
+  failure: ComposerFailure | null
+): readonly Violation[] =>
+  failure?._tag === "Refused" ? violationsOfExit(failure.exit) : [];
 
 interface ComposerErrorsProps {
   readonly channels: readonly SocialChannel[];
@@ -43,36 +112,20 @@ interface ComposerErrorsProps {
 
 const noMedia: readonly AttachedMedia[] = [];
 
-/**
- * Each of the platforms' rules a post's content breaks, in words: by
- * channel, image by image, and by part after the first. The composer
- * shows them under a refused save; the CSV import under a refused row.
- */
-export const useViolationText = (
-  channels: readonly SocialChannel[],
-  media: readonly AttachedMedia[] = noMedia
-): ((violation: ContentViolation) => string) => {
-  const t = useTranslations("Posts.Composer");
+// Why the last save or schedule failed, with each of the platforms' rules
+// the content breaks, channel by channel, and file by file.
+export const ComposerErrors = ({
+  channels,
+  failure,
+  media = noMedia,
+}: ComposerErrorsProps) => {
   const tPosts = useTranslations("Posts");
-  const tOptions = useTranslations("Posts.Options");
+  const t = useTranslations("Posts.Composer");
+  const message = useComposerFailureText();
+  const violationText = useViolationText();
 
-  // An option's label, as its platform's fields name it.
-  const fieldName = (violation: { platform: Platform; field: string }) =>
-    Option.match(fieldOf(violation.platform, violation.field), {
-      onNone: () => tOptions("unknownField"),
-      onSome: ({ label }) => tOptions(label),
-    });
-
-  // Why the platform refuses an option's value, as its field says.
-  const fieldReason = (violation: { platform: Platform; field: string }) =>
-    Option.match(fieldOf(violation.platform, violation.field), {
-      onNone: () => tOptions("invalid"),
-      onSome: ({ invalid }) =>
-        invalid === undefined ? tOptions("invalid") : tOptions(invalid),
-    });
-
-  const channelName = (channelId: string) => {
-    const channel = channels.find(({ id }) => id === channelId);
+  const nameOf = (socialAccountId: string) => {
+    const channel = channels.find(({ id }) => id === socialAccountId);
 
     return channel === undefined
       ? tPosts("disconnectedChannel")
@@ -82,187 +135,36 @@ export const useViolationText = (
         });
   };
 
-  const mediaTexts = useMediaViolationTexts(media, channelName);
-
-  const violationText = (violation: ContentViolation) =>
-    Match.valueTags(violation, {
-      ...mediaTexts,
-      empty: ({ channelId }) =>
-        t("violation.empty", { channel: channelName(channelId) }),
-      forbiddenCharacters: ({ channelId, characters }) =>
-        t("violation.forbiddenCharacters", {
-          channel: channelName(channelId),
-          characters: characters.join(" "),
-        }),
-      mediaRequired: ({ channelId }) =>
-        t("violation.mediaRequired", { channel: channelName(channelId) }),
-      noChannels: () => t("violation.noChannels"),
-      optionInvalid: (option) =>
-        t("violation.optionInvalid", {
-          channel: channelName(option.channelId),
-          reason: fieldReason(option),
-        }),
-      optionMissing: (option) =>
-        t("violation.optionMissing", {
-          channel: channelName(option.channelId),
-          field: fieldName(option),
-        }),
-      optionTooLong: (option) =>
-        t("violation.optionTooLong", {
-          channel: channelName(option.channelId),
-          field: fieldName(option),
-          length: option.length,
-          maximum: option.maximum,
-        }),
-      optionsForOtherPlatform: ({ channelId, optionsPlatform }) =>
-        t("violation.optionsForOtherPlatform", {
-          channel: channelName(channelId),
-          platform: tPosts("platform", { platform: optionsPlatform }),
-        }),
-      optionsWithoutChannel: () => t("violation.optionsWithoutChannel"),
-      overrideWithoutChannel: () => t("violation.overrideWithoutChannel"),
-      textTooLong: ({ channelId, length, maximum, unit }) =>
-        t("violation.textTooLong", {
-          channel: channelName(channelId),
-          length,
-          maximum,
-          unit,
-        }),
-      tooManyHashtags: ({ channelId, count, maximum }) =>
-        t("violation.tooManyHashtags", {
-          channel: channelName(channelId),
-          count,
-          maximum,
-        }),
-      tooManyLinks: ({ channelId, count, maximum }) =>
-        t("violation.tooManyLinks", {
-          channel: channelName(channelId),
-          count,
-          maximum,
-        }),
-      tooManyMedia: ({ channelId, count, maximum }) =>
-        t("violation.tooManyMedia", {
-          channel: channelName(channelId),
-          count,
-          maximum,
-        }),
-      tooManyMentions: ({ channelId, count, maximum }) =>
-        t("violation.tooManyMentions", {
-          channel: channelName(channelId),
-          count,
-          maximum,
-        }),
-      tooManyParts: ({ channelId, count, maximum }) =>
-        t("violation.tooManyParts", {
-          channel: channelName(channelId),
-          count,
-          maximum,
-        }),
-      commentsTurnedOff: ({ channelId }) =>
-        t("violation.commentsTurnedOff", { channel: channelName(channelId) }),
-      partsNeedReconnect: ({ channelId }) =>
-        t("violation.partsNeedReconnect", { channel: channelName(channelId) }),
-      pollChoiceCount: ({ channelId, count, maximum, minimum }) =>
-        t("violation.pollChoiceCount", {
-          channel: channelName(channelId),
-          count,
-          maximum,
-          minimum,
-        }),
-      pollChoiceLength: ({ channelId, choice, length, maximum }) =>
-        t("violation.pollChoiceLength", {
-          channel: channelName(channelId),
-          choice,
-          length,
-          maximum,
-        }),
-      pollChoiceRepeated: ({ channelId, choice }) =>
-        t("violation.pollChoiceRepeated", {
-          channel: channelName(channelId),
-          choice,
-        }),
-      pollDurationOutOfRange: ({
-        channelId,
-        durationMinutes,
-        maximumMinutes,
-        minimumMinutes,
-      }) =>
-        t("violation.pollDurationOutOfRange", {
-          channel: channelName(channelId),
-          durationMinutes,
-          maximumMinutes,
-          minimumMinutes,
-        }),
-      pollMultipleChoice: ({ channelId }) =>
-        t("violation.pollMultipleChoice", { channel: channelName(channelId) }),
-      pollNotSupported: ({ channelId }) =>
-        t("violation.pollNotSupported", { channel: channelName(channelId) }),
-      pollWithMedia: ({ channelId }) =>
-        t("violation.pollWithMedia", { channel: channelName(channelId) }),
-    });
-
-  // A violation of a part after the first says which: parts are numbered
-  // as the composer shows them, the post itself being the first.
-  const placed = (violation: ContentViolation) =>
-    "part" in violation && violation.part !== undefined
-      ? t("violation.inPart", {
-          part: violation.part + 1,
-          text: violationText(violation),
-        })
-      : violationText(violation);
-
-  return placed;
-};
-
-// Why the last save or schedule failed, with each of the platforms' rules
-// the content breaks, channel by channel, and image by image.
-export const ComposerErrors = ({
-  channels,
-  failure,
-  media = noMedia,
-}: ComposerErrorsProps) => {
-  const t = useTranslations("Posts.Composer");
-  const billing = useTranslations("Billing");
-  const placed = useViolationText(channels, media);
+  const mediaText = useMediaViolationText(media, nameOf);
 
   if (failure === null) {
     return null;
   }
 
-  const generic = () => t("errors.generic");
+  const violations =
+    failure._tag === "Refused" ? violationsOfExit(failure.exit) : [];
 
-  const message = Match.valueTags(failure, {
-    ChannelSetNotFound: () => t("errors.unknownChannelSet"),
-    Forbidden: () => t("errors.forbidden"),
-    InvalidTime: () => t("invalidTime"),
-    InvalidTimeZone: () => t("errors.timeZone"),
-    PlanLimitReached: ({ limit }) => billing("limitReached", { limit }),
-    PostContentInvalid: () => t("errors.content"),
-    PostNotFound: () => t("errors.notFound"),
-    PostStatusConflict: ({ status }) => t("errors.conflict", { status }),
-    QueueHasNoRoom: ({ reason }) =>
-      t("errors.queueNoRoom", { days: queueHorizonDays, reason }),
-    QueueNotFound: () => t("errors.queueNotFound"),
-    ScheduleInPast: () => t("errors.inPast"),
-    SignatureNotFound: () => t("errors.unknownSignature"),
-    TooManyRequests: generic,
-    Unauthenticated: generic,
-    Unexpected: generic,
-    UnknownChannels: () => t("errors.unknownChannels"),
-    UnknownMedia: () => t("errors.unknownMedia"),
-    UnknownTags: () => t("errors.unknownTags"),
-    WorkspaceNotFound: generic,
-    WorkspaceRequired: generic,
-  });
+  // A file's violation names the file; the others, what the platform refuses.
+  const textOf = (violation: Violation): string => {
+    const aboutFile = mediaText(violation);
+
+    if (aboutFile === null) {
+      return violationText(violation, nameOf);
+    }
+
+    return !("part" in violation) || violation.part === undefined
+      ? aboutFile
+      : t("violation.inPart", { part: violation.part + 1, text: aboutFile });
+  };
 
   return (
     <Alert variant="destructive" aria-live="assertive">
-      <AlertTitle>{message}</AlertTitle>
-      {failure._tag === "PostContentInvalid" ? (
+      <AlertTitle>{message(failure)}</AlertTitle>
+      {violations.length > 0 ? (
         <AlertDescription>
           <ul className="list-disc pl-4">
-            {failure.violations.map((violation) => (
-              <li key={violationKey(violation)}>{placed(violation)}</li>
+            {violations.map((violation) => (
+              <li key={violationKey(violation)}>{textOf(violation)}</li>
             ))}
           </ul>
         </AlertDescription>

@@ -4,8 +4,6 @@ import { useAtomSet } from "@effect/atom-react";
 import { Option } from "effect";
 import { PowerIcon, PowerOffIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { forWorkspace } from "peal-contract";
-import type { Channel } from "peal-contract";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -21,14 +19,11 @@ import { Button } from "peal-ui/components/button";
 import { toast } from "peal-ui/components/toast";
 import { useTransition } from "react";
 
+import { disableChannel, enableChannel } from "#channels/accounts.ts";
+import type { Channel } from "#channels/accounts.ts";
 import { useChannelErrorText } from "#channels/channel-error-text.ts";
 import { channelName } from "#channels/channel-name.ts";
-import {
-  channelsChanged,
-  disableChannel,
-  enableChannel,
-  failureOf,
-} from "#channels/channels-api.ts";
+import { failureOf } from "#channels/channel-refusal.ts";
 
 interface ChannelPowerProps {
   readonly channel: Channel;
@@ -36,7 +31,7 @@ interface ChannelPowerProps {
 }
 
 // Turns a channel off, once the member read what that does, or back on.
-// The channel the server answers says how turning it on ended: it posts
+// The model's answer says how turning it on ended: it posts
 // again, or its account must be reconnected first.
 export const ChannelPower = ({ channel, workspaceId }: ChannelPowerProps) => {
   const t = useTranslations("ChannelsPage");
@@ -45,13 +40,8 @@ export const ChannelPower = ({ channel, workspaceId }: ChannelPowerProps) => {
   const enable = useAtomSet(enableChannel, { mode: "promiseExit" });
   const [isChanging, startChange] = useTransition();
   const handle = channelName(channel);
-  const isOff = channel.status._tag === "disabled";
-
-  const request = {
-    headers: forWorkspace(workspaceId),
-    params: { channelId: channel.id },
-    reactivityKeys: channelsChanged(workspaceId),
-  };
+  const isOff = channel.status === "disabled";
+  const request = { channelId: channel.id, workspaceId };
 
   const handleTurnOn = () => {
     startChange(async () => {
@@ -63,7 +53,10 @@ export const ChannelPower = ({ channel, workspaceId }: ChannelPowerProps) => {
             toast.success(
               t("power.turnedOn", {
                 handle,
-                status: exit.value.status._tag,
+                status:
+                  exit.value.reply.status === "reconnectNeeded"
+                    ? "refreshNeeded"
+                    : "active",
               })
             );
           }

@@ -177,10 +177,10 @@ describe("a label the member settled", () => {
       preset.labelled
     );
 
-    expect(options.map(({ channelId }) => channelId)).toStrictEqual([x.id]);
+    expect(Object.keys(options)).toStrictEqual([x.id]);
 
     const reopened = labelledIn({
-      targets: options.map(({ channelId, options: stored }) => ({
+      targets: Object.entries(options).map(([channelId, stored]) => ({
         channelId,
         options: stored,
       })),

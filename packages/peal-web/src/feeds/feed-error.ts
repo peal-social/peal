@@ -1,92 +1,112 @@
 import { Cause, Exit, Option, Schema } from "effect";
-import {
-  FeedAddressRefused,
-  FeedReadsLimited,
-  FeedTemplateInvalid,
-  FeedUnreadable,
-  TooManyFeeds,
-} from "peal-contract";
 
 // Why a change to a feed failed, as the Feeds.errors catalogue explains
-// it, from the API's errors.
+// it, from the publishing model's refusals.
 
 export type FeedError =
   | {
       readonly key:
         | "forbidden"
-        | "noChannelSet"
         | "noQueue"
         | "notFound"
         | "unknown"
         | "unknownChannels";
     }
-  | { readonly key: "address"; readonly reason: FeedAddressRefused["reason"] }
-  | { readonly key: "unreadable"; readonly reason: FeedUnreadable["reason"] }
+  | {
+      readonly key: "address";
+      readonly reason: "credentials" | "malformed" | "notHttps" | "notPublic";
+    }
   | {
       readonly key: "template";
       readonly placeholder: string;
-      readonly reason: FeedTemplateInvalid["reason"];
+      readonly reason: "empty" | "tooLong" | "unknownPlaceholder";
     }
   | { readonly key: "readsLimited"; readonly minutes: number }
   | { readonly allowed: number; readonly key: "tooMany" };
 
-const isAddress = Schema.is(FeedAddressRefused);
-const isUnreadable = Schema.is(FeedUnreadable);
-const isTemplate = Schema.is(FeedTemplateInvalid);
-const isLimited = Schema.is(FeedReadsLimited);
-const isTooMany = Schema.is(TooManyFeeds);
+const Address = Schema.Struct({
+  _tag: Schema.Literal("FeedAddressRefused"),
+  reason: Schema.Literals([
+    "credentials",
+    "malformed",
+    "notHttps",
+    "notPublic",
+  ]),
+});
+
+const Template = Schema.Struct({
+  _tag: Schema.Literal("FeedTemplateInvalid"),
+  placeholder: Schema.NullOr(Schema.String),
+  reason: Schema.Literals(["empty", "tooLong", "unknownPlaceholder"]),
+});
+
+const Limited = Schema.Struct({
+  _tag: Schema.Literal("FeedReadsLimited"),
+  retryAfterSeconds: Schema.Number,
+});
+
+const TooMany = Schema.Struct({
+  _tag: Schema.Literal("TooManyFeeds"),
+  allowed: Schema.Number,
+});
+
+const Tagged = Schema.Struct({ _tag: Schema.String });
 
 const keys = new Map<
   string,
-  "forbidden" | "noChannelSet" | "noQueue" | "notFound" | "unknownChannels"
+  "forbidden" | "noQueue" | "notFound" | "unknownChannels"
 >([
-  ["ChannelSetNotFound", "noChannelSet"],
   ["FeedNotFound", "notFound"],
-  ["Forbidden", "forbidden"],
+  ["MissingPermission", "forbidden"],
   ["QueueNotFound", "noQueue"],
-  ["UnknownChannels", "unknownChannels"],
+  ["UnknownSocialAccounts", "unknownChannels"],
 ]);
 
-const explain = (error: { readonly _tag: string }): FeedError => {
-  if (isAddress(error)) {
-    return { key: "address", reason: error.reason };
-  }
+// The model's refusals the catalogue has words for, in the order they are
+// tried, any other by its tag.
+const Refusal = Schema.Union([Template, Address, Limited, TooMany, Tagged]);
 
-  if (isUnreadable(error)) {
-    return { key: "unreadable", reason: error.reason };
-  }
+const decodeRefusal = Schema.decodeUnknownOption(Refusal);
 
-  if (isTemplate(error)) {
+// The refusal in the catalogue's terms.
+const explain = (refusal: typeof Refusal.Type): FeedError => {
+  if ("placeholder" in refusal) {
     return {
       key: "template",
-      placeholder: error.placeholder ?? "",
-      reason: error.reason,
+      placeholder: refusal.placeholder ?? "",
+      reason: refusal.reason,
     };
   }
 
-  if (isLimited(error)) {
+  if ("reason" in refusal) {
+    return { key: "address", reason: refusal.reason };
+  }
+
+  if ("retryAfterSeconds" in refusal) {
     return {
       key: "readsLimited",
-      minutes: Math.max(1, Math.ceil(error.retryAfterSeconds / 60)),
+      minutes: Math.max(1, Math.ceil(refusal.retryAfterSeconds / 60)),
     };
   }
 
-  if (isTooMany(error)) {
-    return { allowed: error.allowed, key: "tooMany" };
+  if ("allowed" in refusal) {
+    return { allowed: refusal.allowed, key: "tooMany" };
   }
 
-  return { key: keys.get(error._tag) ?? "unknown" };
+  return { key: keys.get(refusal._tag) ?? "unknown" };
 };
 
 /** How a call ended, for the catalogue to explain, or none if it worked. */
-export const feedErrorOf = <A, E extends { readonly _tag: string }>(
+export const feedErrorOf = <A, E>(
   exit: Exit.Exit<A, E>
 ): Option.Option<FeedError> =>
   Exit.isSuccess(exit)
     ? Option.none()
     : Option.some(
         Cause.findErrorOption(exit.cause).pipe(
+          Option.flatMap(decodeRefusal),
           Option.map(explain),
+
           Option.getOrElse((): FeedError => ({ key: "unknown" }))
         )
       );

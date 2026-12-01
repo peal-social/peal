@@ -1,42 +1,30 @@
 import { assert, describe, it } from "@effect/vitest";
-import { DateTime, Effect } from "effect";
-import type { Article, ArticlePage } from "peal-contract";
+import { Effect } from "effect";
 
 import { everyArticle } from "#articles/api.ts";
 
-const article: Article = {
-  authorId: null,
-  body: { content: [], type: "doc" },
-  categories: [],
-  channelId: "00000000-0000-7000-8000-0000000000d1",
-  coverMediaId: null,
-  createdAt: DateTime.makeUnsafe("2026-11-13T09:00:00Z"),
-  excerpt: null,
-  id: "first",
-  siteStatus: "publish",
-  state: { _tag: "draft" },
-  tags: [],
-  title: "Spring sowing",
-  updatedAt: DateTime.makeUnsafe("2026-11-13T09:00:00Z"),
-};
+interface Page {
+  readonly entries: readonly { readonly id: string }[];
+  readonly cursor: string | null;
+}
 
-// The API has no filter by website, so a blog reads every page and keeps
-// its own articles.
+// A blog reads every page of its website's articles, and the blogs'
+// list every page of the workspace's.
 describe("the workspace's articles", () => {
   it.effect("are read page after page, every one of them", () =>
     Effect.gen(function* paged() {
       const asked: (string | undefined)[] = [];
 
-      const pages = new Map<string | undefined, ArticlePage>([
-        [undefined, { items: [article], nextCursor: "a" }],
-        ["a", { items: [{ ...article, id: "second" }], nextCursor: null }],
+      const pages = new Map<string | undefined, Page>([
+        [undefined, { cursor: "a", entries: [{ id: "first" }] }],
+        ["a", { cursor: null, entries: [{ id: "second" }] }],
       ]);
 
       const all = yield* everyArticle((cursor) => {
         asked.push(cursor);
 
         return Effect.succeed(
-          pages.get(cursor) ?? { items: [], nextCursor: null }
+          pages.get(cursor) ?? { cursor: null, entries: [] }
         );
       });
 

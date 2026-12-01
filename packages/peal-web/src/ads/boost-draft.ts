@@ -1,12 +1,11 @@
 import { Option, Schema } from "effect";
 import type { DateTime } from "effect";
 import {
-  maxBoostAge,
-  maxBoostCountries,
-  maxBoostPartyLength,
-  minBoostAge,
-} from "peal-contract";
-import type { AdAccount, NewBoost } from "peal-contract";
+  maxAge as maxBoostAge,
+  maxCountries as maxBoostCountries,
+  euCountries as modelEuCountries,
+  minAge as minBoostAge,
+} from "peal-domain-ads/Boost/Targeting";
 
 import {
   dateKey,
@@ -16,7 +15,12 @@ import {
 } from "#posts/zoned-time.ts";
 import type { CalendarDate } from "#posts/zoned-time.ts";
 
+import type { NewBoost } from "./api.ts";
 import { parseAmount } from "./money.ts";
+import type { AdAccount } from "./shapes.ts";
+
+/** The longest name of who benefits from an ad or pays for it. */
+const maxBoostPartyLength = 512;
 
 // The boost form's fields as a person types them, and the boost they make
 // once nothing is missing. The server checks everything again, and more
@@ -79,37 +83,10 @@ export const BoostProblemSchema = Schema.Literals([
 
 export type BoostProblem = typeof BoostProblemSchema.Type;
 
-// The 27 member states of the European Union, where an ad says who
-// benefits from it and who pays for it.
-const euCountries: ReadonlySet<string> = new Set([
-  "AT",
-  "BE",
-  "BG",
-  "CY",
-  "CZ",
-  "DE",
-  "DK",
-  "EE",
-  "ES",
-  "FI",
-  "FR",
-  "GR",
-  "HR",
-  "HU",
-  "IE",
-  "IT",
-  "LT",
-  "LU",
-  "LV",
-  "MT",
-  "NL",
-  "PL",
-  "PT",
-  "RO",
-  "SE",
-  "SI",
-  "SK",
-]);
+// The member states of the European Union, where an ad says who benefits
+// from it and who pays for it: the model's own list, so the form asks
+// exactly where the model would refuse without them.
+const euCountries: ReadonlySet<string> = new Set(modelEuCountries);
 
 const countryCode = /^[A-Z]{2}$/u;
 
@@ -161,8 +138,11 @@ const isParty = (text: string): boolean =>
 export interface BoostContext {
   /** The ad account chosen, when the draft's id is one of the workspace's. */
   readonly account: AdAccount | undefined;
-  readonly channelId: string;
+  /** The boost's id, made when the review opens. */
+  readonly boostId: string;
   readonly postId: string;
+  /** The post's target on the channel boosted. */
+  readonly targetId: string;
   /** The day it is on the account's calendar. */
   readonly today: CalendarDate;
 }
@@ -265,7 +245,7 @@ const audienceProblems = (draft: BoostDraft): readonly BoostProblem[] => {
  */
 export const checkBoost = (
   draft: BoostDraft,
-  { account, channelId, postId, today }: BoostContext
+  { account, boostId, postId, targetId, today }: BoostContext
 ): CheckedBoost => {
   if (account === undefined) {
     return { boost: Option.none(), problems: ["account"] };
@@ -291,12 +271,7 @@ export const checkBoost = (
 
   const parties = targetsEu(draft.countries)
     ? { beneficiary: draft.beneficiary.trim(), payer: draft.payer.trim() }
-    : {};
-
-  const starts = Option.match(run.startsAt, {
-    onNone: () => ({}),
-    onSome: (startsAt) => ({ startsAt }),
-  });
+    : { beneficiary: null, payer: null };
 
   const boost = Option.all({
     ageMax: parseAge(draft.ageMax),
@@ -308,19 +283,23 @@ export const checkBoost = (
     Option.filter(() => problems.length === 0),
     Option.map((fields): NewBoost => ({
       accountId: account.id,
-      audience: {
-        ageMax: fields.ageMax,
-        ageMin: fields.ageMin,
-        countries: fields.countries,
-      },
-      budget: { amount: fields.amount, kind: draft.kind },
-      channelId,
+      boostId,
+      budget:
+        draft.kind === "daily"
+          ? { _tag: "Daily", amount: fields.amount }
+          : { _tag: "Lifetime", amount: fields.amount },
       currency: account.currency,
       endsAt: fields.endsAt,
       postId,
       specialAdCategory: "none",
+      startsAt: Option.getOrNull(run.startsAt),
+      targetId,
+      targeting: {
+        ageMax: fields.ageMax,
+        ageMin: fields.ageMin,
+        countries: fields.countries,
+      },
       ...parties,
-      ...starts,
     }))
   );
 

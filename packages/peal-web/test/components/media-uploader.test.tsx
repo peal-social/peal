@@ -1,7 +1,7 @@
 import { RegistryProvider } from "@effect/atom-react";
 import { describe, expect, it } from "@effect/vitest";
 import { NextIntlClientProvider } from "next-intl";
-import { MediaContentTypeSchema } from "peal-contract";
+import { ContentType } from "peal-domain-media/Asset/Format";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { MediaUploader } from "#components/media/media-uploader.tsx";
@@ -27,7 +27,7 @@ describe(MediaUploader, () => {
 
     expect(html).toContain(`accept="${pickerAccept}"`);
 
-    for (const type of MediaContentTypeSchema.literals) {
+    for (const type of ContentType.literals) {
       expect(pickerAccept.split(",")).toContain(type);
     }
 

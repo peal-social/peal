@@ -5,8 +5,6 @@ import { Option } from "effect";
 import type { Exit } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { useTranslations } from "next-intl";
-import { forWorkspace } from "peal-contract";
-import type { RecyclingRule } from "peal-contract";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -35,14 +33,14 @@ import {
 import { useWorkspaceHref } from "#components/shell/workspace-addresses.tsx";
 import { Link } from "#i18n/navigation.ts";
 import {
+  pauseRule,
   resumeRule,
-  rulesChanged,
   stopRule,
-  updateRule,
   workspaceRules,
 } from "#recycling/atoms.ts";
 import { ruleErrorOf } from "#recycling/rule-error.ts";
 import { isResumable } from "#recycling/rules.ts";
+import type { RecyclingRule } from "#recycling/rules.ts";
 
 import { RuleItemView } from "./recycling-views.tsx";
 import { useRuleErrorText } from "./rule-error-text.ts";
@@ -51,10 +49,7 @@ import { useRuleErrorText } from "./rule-error-text.ts";
 const useAnswered = () => {
   const explain = useRuleErrorText();
 
-  return (
-    exit: Exit.Exit<unknown, { readonly _tag: string }>,
-    done: string
-  ) => {
+  return (exit: Exit.Exit<unknown, unknown>, done: string) => {
     Option.match(ruleErrorOf(exit), {
       onNone: () => {
         toast.success(done);
@@ -75,14 +70,12 @@ const RuleActions = ({
   readonly workspaceId: string;
 }) => {
   const t = useTranslations("Recycling");
-  const update = useAtomSet(updateRule, { mode: "promiseExit" });
+  const pause = useAtomSet(pauseRule, { mode: "promiseExit" });
   const resume = useAtomSet(resumeRule, { mode: "promiseExit" });
   const stop = useAtomSet(stopRule, { mode: "promiseExit" });
   const answered = useAnswered();
   const [busy, start] = useTransition();
-  const params = { ruleId: rule.id };
-  const headers = forWorkspace(workspaceId);
-  const reactivityKeys = rulesChanged(workspaceId);
+  const on = { ruleId: rule.id, workspaceId };
 
   return (
     <>
@@ -93,15 +86,7 @@ const RuleActions = ({
           disabled={busy}
           onClick={() => {
             start(async () => {
-              answered(
-                await update({
-                  params,
-                  headers,
-                  payload: { paused: true },
-                  reactivityKeys,
-                }),
-                t("paused")
-              );
+              answered(await pause(on), t("paused"));
             });
           }}
         >
@@ -116,7 +101,11 @@ const RuleActions = ({
           onClick={() => {
             start(async () => {
               answered(
-                await resume({ params, headers, payload: {}, reactivityKeys }),
+                await resume({
+                  ...on,
+                  postId: rule.sourcePostId,
+                  variants: null,
+                }),
                 t("resumed")
               );
             });
@@ -145,7 +134,8 @@ const RuleActions = ({
                 onClick={() => {
                   start(async () => {
                     answered(
-                      await stop({ params, headers, reactivityKeys }),
+                      await stop(on),
+
                       t("stopped")
                     );
                   });

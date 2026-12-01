@@ -2,7 +2,6 @@
 
 import { ChevronRightIcon } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
-import type { SocialChannel } from "peal-contract";
 import { useId, useState } from "react";
 import type { ReactNode } from "react";
 
@@ -13,6 +12,7 @@ import { FitSummary } from "#components/posts/character-counters.tsx";
 import { platformGroupsOf } from "#posts/channel-groups.ts";
 import type { ChannelFit } from "#posts/character-count.ts";
 import type { MediaFit } from "#posts/media-fit.ts";
+import type { SocialChannel } from "#posts/shapes.ts";
 import type { OptionsText } from "#posts/target-options.ts";
 
 /** What the composer knows of one channel the post goes to. */

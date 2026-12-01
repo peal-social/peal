@@ -1,29 +1,23 @@
 "use client";
 
-import { useAtomSet } from "@effect/atom-react";
-import { Option } from "effect";
+import { useAtomRefresh } from "@effect/atom-react";
+import { Effect, Exit, Option } from "effect";
 import { useLocale, useTranslations } from "next-intl";
-import { forWorkspace } from "peal-contract";
-import type {
-  ChannelConnection,
-  ChoosableAccount,
-  Platform,
-} from "peal-contract";
+import type { ChannelPlatform } from "peal-contract/platform";
+import { isSocial } from "peal-domain-social-accounts/Platform";
+import type { Login } from "peal-domain-social-accounts/Platform";
 import { Button } from "peal-ui/components/button";
 import { toast } from "peal-ui/components/toast";
 import { useState, useTransition } from "react";
 
-import {
-  channelsChanged,
-  chooseAccounts,
-  failureOf,
-} from "#channels/channels-api.ts";
-import type { ChannelErrorKey } from "#channels/channels-api.ts";
-import { choiceStart } from "#channels/choice-connection.ts";
+import { rosterAtom } from "#channels/accounts.ts";
+import { failureOf } from "#channels/channel-refusal.ts";
+import type { ChannelErrorKey } from "#channels/channel-refusal.ts";
+import { chooseAccounts, connectedNames } from "#channels/connect-api.ts";
+import type { ConnectOption } from "#channels/connect-api.ts";
 import { nextStep, recordStep, runAt } from "#channels/connect-run.ts";
 import { useConnect } from "#channels/use-connect.ts";
 import { leaveSignInTab, useRunStep } from "#channels/use-run-step.ts";
-import { useOfferUpgrade } from "#components/billing/use-offer-upgrade.ts";
 import {
   AccountPickerView,
   toggled,
@@ -36,10 +30,11 @@ import {
 import { getPathname, Link, useRouter } from "#i18n/navigation.ts";
 
 interface AccountPickerProps {
-  readonly accounts: readonly ChoosableAccount[];
-  /** The way in the choice came through, which starting over takes. */
-  readonly connection: ChannelConnection | null;
-  readonly platform: Platform;
+  readonly accounts: readonly ConnectOption[];
+  /** The way in the sign-in came through, which starting over takes; none where the platform has one. */
+  readonly login?: Login | null;
+  readonly platform: ChannelPlatform;
+  /** What the server answered the sign-in with, sent back with the pick. */
   readonly selection: string;
   readonly workspaceId: string;
 }
@@ -47,11 +42,11 @@ interface AccountPickerProps {
 // Sends the member's choice, then returns to the channels. After a
 // failure, the member tries again, or signs in again for a new choice. In
 // a run of a new workspace's setup step, the choice is the step's outcome,
-// and the tab goes on to the next platform, or back to the setup step; leaving
-// without choosing skips the platform.
+// and the tab goes on to the next platform, or back to the setup step;
+// leaving without choosing skips the platform.
 export const AccountPicker = ({
   accounts,
-  connection,
+  login = null,
   platform,
   selection,
   workspaceId,
@@ -59,12 +54,11 @@ export const AccountPicker = ({
   const workspaceHref = useWorkspaceHref();
   const t = useTranslations("MetaChannels");
   const router = useRouter();
-  const choose = useAtomSet(chooseAccounts, { mode: "promiseExit" });
+  const refreshChannels = useAtomRefresh(rosterAtom(workspaceId));
   const [selected, setSelected] = useState<readonly string[]>([]);
   const [error, setError] = useState<ChannelErrorKey | null>(null);
   const [isPending, startTransition] = useTransition();
   const signIn = useConnect(workspaceId, platform);
-  const offerUpgrade = useOfferUpgrade();
   const nameOf = useSetupName();
   const [continuing, setContinuing] = useState<string | null>(null);
 
@@ -76,7 +70,11 @@ export const AccountPicker = ({
     leaveSignInTab(getPathname({ href: setupHref(workspaceId), locale }));
   };
 
-  const runStep = useRunStep({ offerUpgrade: false, onRefused: toSetup });
+  const runStep = useRunStep({ onRefused: toSetup });
+
+  // The setup run whose next step is this platform's sign-in, if any.
+  const runNow = () =>
+    isSocial(platform) ? runAt(workspaceId, platform) : null;
 
   const handleToggle = (accountId: string, checked: boolean) => {
     setSelected((before) => toggled(accounts, before, accountId, checked));
@@ -84,42 +82,44 @@ export const AccountPicker = ({
 
   const handleSubmit = () => {
     startTransition(async () => {
-      const exit = await choose({
-        headers: forWorkspace(workspaceId),
-        params: { platform },
-        payload: { accountIds: [...selected], selection },
-        reactivityKeys: channelsChanged(workspaceId),
-      });
+      const exit = await Effect.runPromiseExit(
+        chooseAccounts({
+          picked: [...selected],
+          platform,
+          selection,
+          workspaceId,
+        })
+      );
 
-      if (exit._tag === "Success") {
-        const run = runAt(workspaceId, platform);
+      if (Exit.isSuccess(exit) && exit.value._tag === "Connected") {
+        refreshChannels();
+        const count = exit.value.socialAccountIds.length;
+        const run = runNow();
+        const step = run === null ? null : nextStep(run);
 
-        if (run === null) {
-          toast.success(t("connected", { count: exit.value.length }));
+        if (run === null || step === null) {
+          toast.success(t("connected", { count }));
           router.replace(workspaceHref(workspaceId, "/channels"));
 
           return;
         }
 
-        const after = recordStep(run, platform, {
+        const after = recordStep(run, step.platform, {
           _tag: "connected",
-          handles: exit.value.map(({ handle }) => handle),
+          handles: connectedNames(exit.value),
         });
 
         const next = nextStep(after);
 
         if (next === null) {
-          toast.success(t("connected", { count: exit.value.length }));
+          toast.success(t("connected", { count }));
           toSetup();
 
           return;
         }
 
         setContinuing(
-          t("continuing", {
-            count: exit.value.length,
-            name: nameOf(next.platform, next.connection),
-          })
+          t("continuing", { count, name: nameOf(next.platform, next.login) })
         );
         runStep.start(after);
 
@@ -127,7 +127,6 @@ export const AccountPicker = ({
       }
 
       setError(Option.getOrElse(failureOf(exit), () => "unknown" as const));
-      offerUpgrade(exit, workspaceId);
     });
   };
 
@@ -139,14 +138,14 @@ export const AccountPicker = ({
     );
   }
 
-  const run = runAt(workspaceId, platform);
+  const run = runNow();
+  const step = run === null ? null : nextStep(run);
 
   return (
     <AccountPickerView
       accounts={accounts}
-      connection={connection}
       cancel={
-        run === null ? (
+        run === null || step === null ? (
           <Button
             variant="outline"
             render={<Link href={workspaceHref(workspaceId, "/channels")} />}
@@ -158,7 +157,7 @@ export const AccountPicker = ({
             type="button"
             variant="outline"
             onClick={() => {
-              recordStep(run, platform, { _tag: "skipped" });
+              recordStep(run, step.platform, { _tag: "skipped" });
               toSetup();
             }}
           >
@@ -179,12 +178,12 @@ export const AccountPicker = ({
           disabled={signIn.isPending}
           focusableWhenDisabled
           onClick={() => {
-            signIn.start(choiceStart(connection));
+            signIn.start(login === null ? {} : { login });
           }}
         >
           {signIn.isPending
             ? t("connecting")
-            : t("startOver", { connection: connection ?? "none", platform })}
+            : t("startOver", { connection: login ?? "none", platform })}
         </Button>
       }
     />

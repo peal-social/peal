@@ -1,8 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
-import { DateTime } from "effect";
 import { NextIntlClientProvider } from "next-intl";
-import { maxTagsPerPost } from "peal-contract";
-import type { Tag } from "peal-contract";
+import { maxTagsPerPost } from "peal-domain-publishing/Tag/TagPost.command";
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
@@ -19,6 +17,7 @@ import {
   TagList,
 } from "#components/tags/tag-views.tsx";
 import { loadMessages } from "#i18n/messages.ts";
+import type { Tag } from "#tags/post-tags.ts";
 
 const render = async (locale: "en" | "fr", view: ReactNode) =>
   renderToStaticMarkup(
@@ -41,7 +40,6 @@ const noop = () => {
 
 const tag = (id: string, name: string, colour: Tag["colour"]): Tag => ({
   colour,
-  createdAt: DateTime.makeUnsafe("2026-11-01T09:00:00Z"),
   id,
   name,
 });
@@ -314,14 +312,13 @@ const toolbar = (
 describe(CalendarToolbar, () => {
   const channel = {
     avatarUrl: null,
-    connection: null,
+    login: null,
     displayName: null,
     handle: "@peal@mastodon.example",
     id: "c1",
     label: null,
     platform: "mastodon",
-    status: { _tag: "active" },
-    tokenExpiresAt: null,
+    status: "active",
   } as const;
 
   it("shows its views and Filter, and no chip while nothing is chosen", async () => {

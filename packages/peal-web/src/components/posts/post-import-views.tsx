@@ -3,16 +3,9 @@
 import { useTranslations } from "next-intl";
 import {
   importColumns,
-  maxImportLength,
   maxImportRows,
-  queueHorizonDays,
-} from "peal-contract";
-import type {
-  SocialChannel,
-  ImportColumn,
-  ImportRowResult,
-  PostRefusal,
-} from "peal-contract";
+} from "peal-domain-publishing/Import/Rows";
+import type { ImportColumn } from "peal-domain-publishing/Import/Rows";
 import { Alert, AlertDescription, AlertTitle } from "peal-ui/components/alert";
 import { Badge } from "peal-ui/components/badge";
 import { Button } from "peal-ui/components/button";
@@ -39,30 +32,32 @@ import {
 import type { ReactNode, Ref } from "react";
 import { useId, useState } from "react";
 
+import type { Channel } from "#channels/accounts.ts";
 import { channelName } from "#channels/channel-name.ts";
-import { useViolationText } from "#components/posts/composer-errors.tsx";
+import { useViolationText } from "#components/publishing/post-words.ts";
+import { maxImportLength } from "#posts/import-file.ts";
 import {
   cellWords,
   importRefusalWords,
   unreadableWords,
 } from "#posts/import-refusal.ts";
-import type { CellWords } from "#posts/import-refusal.ts";
+import type { CellWords, ImportRefusalWords } from "#posts/import-refusal.ts";
+import type { ImportRowResult, RowRefusal } from "#posts/import-result.ts";
 import { canImport, isBusy, refusedMeanwhile } from "#posts/import-state.ts";
 import type { ImportState } from "#posts/import-state.ts";
 
 // The CSV import screen's views: each state of `#posts/import-state.ts`
 // drawn from props alone, links passed in, so tests render every one.
 
-// The columns a row cannot do without, as the server reads them.
+// The columns a row cannot do without, as the model reads them.
 const requiredColumns: ReadonlySet<ImportColumn> = new Set([
   "text",
-  "channels",
+  "social_accounts",
   "at",
 ]);
 
-// A row's state as the catalogue names it, a row made before apart.
-const stateOf = (row: ImportRowResult) =>
-  row._tag === "created" && row.replayed ? "replayed" : row._tag;
+// A row's state as the catalogue names it.
+const stateOf = (row: ImportRowResult) => row._tag;
 
 /** A refused row's reason, in words, and its content's violations. */
 interface RefusalText {
@@ -70,55 +65,50 @@ interface RefusalText {
   readonly title: string;
 }
 
-/** A refused row's reason, and the content's violations when it has some. */
-const useRefusalText = (channels: readonly SocialChannel[]) => {
+/** A refused row's reasons, each with the content's violations when it has some. */
+const useRefusalText = (channels: readonly Channel[]) => {
   const t = useTranslations();
-  const violation = useViolationText(channels);
+  const violation = useViolationText();
 
-  return (refusal: PostRefusal): RefusalText => {
-    const words = importRefusalWords(refusal);
+  const nameOf = (socialAccountId: string) => {
+    const channel = channels.find(({ id }) => id === socialAccountId);
 
+    return channel === undefined ? socialAccountId : channelName(channel);
+  };
+
+  const textOf = (words: ImportRefusalWords): RefusalText => {
     switch (words.key) {
       case "Posts.Composer.errors.content": {
         return {
-          lines: words.violations.map(violation),
+          lines: words.violations.map((each) => violation(each, nameOf)),
           title: t(words.key),
         };
-      }
-
-      case "Billing.limitReached": {
-        return { lines: [], title: t(words.key, { limit: words.limit }) };
       }
 
       case "Posts.Composer.errors.queueNoRoom": {
         return {
           lines: [],
-          title: t(words.key, { days: queueHorizonDays, reason: words.reason }),
+          title: t(words.key, { days: words.days, reason: words.reason }),
         };
       }
 
-      case "Posts.Import.refusal.duplicate":
-      case "Posts.Import.refusal.keyReused": {
+      case "Posts.Import.refusal.duplicate": {
         return { lines: [], title: t(words.key, { hours: words.hours }) };
       }
 
       case "Posts.Import.refusal.unknownChannels":
-      case "Posts.Import.refusal.unknownMedia":
-      case "Posts.Import.refusal.unknownTags": {
+      case "Posts.Import.refusal.unknownMedia": {
         return { lines: [], title: t(words.key, { ids: words.ids }) };
       }
 
-      case "Posts.Import.refusal.timeZone": {
-        return { lines: [], title: t(words.key, { zone: words.zone }) };
-      }
-
+      case "Posts.Composer.errors.emptyPart":
+      case "Posts.Composer.errors.generic":
       case "Posts.Composer.errors.inPast":
+      case "Posts.Composer.errors.planLimit":
       case "Posts.Composer.errors.queueNotFound":
       case "Posts.Import.refusal.duplicateInFile":
-      case "Posts.Import.refusal.forbidden":
-      case "Posts.Import.refusal.postGone":
-      case "Posts.Import.refusal.unknownSet":
-      case "Posts.Import.refusal.unknownSignature": {
+      case "Posts.Import.refusal.keyTaken":
+      case "Posts.Import.refusal.repeatedChannel": {
         return { lines: [], title: t(words.key) };
       }
 
@@ -127,6 +117,9 @@ const useRefusalText = (channels: readonly SocialChannel[]) => {
       }
     }
   };
+
+  return (refusal: RowRefusal): readonly RefusalText[] =>
+    importRefusalWords(refusal).map(textOf);
 };
 
 /** A row's cells that could not be read, in words. */
@@ -192,7 +185,7 @@ export const ImportRowsTable = ({
   postLinks,
   rows,
 }: {
-  readonly channels: readonly SocialChannel[];
+  readonly channels: readonly Channel[];
   /** A link to each post the import made, by the post's id. */
   readonly postLinks: ReadonlyMap<string, ReactNode>;
   readonly rows: readonly ImportRowResult[];
@@ -208,22 +201,24 @@ export const ImportRowsTable = ({
       }
 
       case "created": {
-        return postLinks.get(row.post.id) ?? null;
+        return postLinks.get(row.postId) ?? null;
       }
 
       case "refused": {
-        const { lines, title } = refusalText(row.refusal);
-
         return (
-          <div className="flex flex-col gap-1">
-            <p>{title}</p>
-            {lines.length === 0 ? null : (
-              <ul className="list-disc pl-4">
-                {lines.map((line) => (
-                  <li key={line}>{line}</li>
-                ))}
-              </ul>
-            )}
+          <div className="flex flex-col gap-2">
+            {refusalText(row.refusal).map(({ lines, title }) => (
+              <div key={title} className="flex flex-col gap-1">
+                <p>{title}</p>
+                {lines.length === 0 ? null : (
+                  <ul className="list-disc pl-4">
+                    {lines.map((line) => (
+                      <li key={line}>{line}</li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            ))}
           </div>
         );
       }
@@ -335,7 +330,7 @@ export const ImportConfirm = ({
 };
 
 interface ImportStateViewProps {
-  readonly channels: readonly SocialChannel[];
+  readonly channels: readonly Channel[];
   readonly onChooseAgain: () => void;
   readonly onConfirm: () => void;
   readonly onRetry: () => void;
@@ -345,8 +340,8 @@ interface ImportStateViewProps {
 
 // What a finished import came to: every row made, or some refused since
 // the check, with what to do about the others. After a retry, a row the
-// lost attempt made may answer `valid` when the server refuses another:
-// nothing made by this try does not mean nothing made.
+// lost attempt made answers the post it made: each row is sent under its
+// own command id.
 const ImportedSummary = ({
   onChooseAgain,
   retried,
@@ -359,18 +354,14 @@ const ImportedSummary = ({
   const t = useTranslations("Posts.Import");
   const refused = refusedMeanwhile(rows).length;
 
-  const made = rows.filter(
-    (row) => row._tag === "created" && !row.replayed
-  ).length;
-
-  const before = rows.filter(
-    (row) => row._tag === "created" && row.replayed
-  ).length;
+  // A row sent again answers the post it made: the model does not say
+  // whether it was made before, so none is counted apart.
+  const made = rows.filter((row) => row._tag === "created").length;
 
   if (refused === 0) {
     return (
       <Alert>
-        <AlertTitle>{t("done", { before, made })}</AlertTitle>
+        <AlertTitle>{t("done", { before: 0, made })}</AlertTitle>
       </Alert>
     );
   }
@@ -378,9 +369,9 @@ const ImportedSummary = ({
   return (
     <Alert variant="destructive">
       <AlertTitle>
-        {made + before === 0
+        {made === 0
           ? t(retried ? "noneMadeOnRetry" : "noneMade", { refused })
-          : t("meanwhile", { created: made + before, refused })}
+          : t("meanwhile", { created: made, refused })}
       </AlertTitle>
       <AlertDescription>
         <Button variant="outline" size="sm" onClick={onChooseAgain}>
@@ -521,12 +512,9 @@ export const ImportStateView = ({
 export const ImportChannelsView = ({
   channels,
   onCopy,
-  sets,
 }: {
-  readonly channels: readonly SocialChannel[];
-  readonly onCopy: (channel: SocialChannel) => void;
-  /** The names of the workspace's channel sets. */
-  readonly sets: readonly string[];
+  readonly channels: readonly Channel[];
+  readonly onCopy: (channel: Channel) => void;
 }) => {
   const t = useTranslations("Posts.Import.channels");
 
@@ -569,11 +557,6 @@ export const ImportChannelsView = ({
             ))}
           </TableBody>
         </Table>
-      )}
-      {sets.length === 0 ? null : (
-        <p className="text-muted-foreground text-sm">
-          {t("sets", { names: sets.join(", ") })}
-        </p>
       )}
     </section>
   );

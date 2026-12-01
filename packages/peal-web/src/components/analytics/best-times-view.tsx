@@ -1,5 +1,4 @@
 import { useTranslations } from "next-intl";
-import type { BestTimes, BestTimesHour } from "peal-contract";
 import { Badge } from "peal-ui/components/badge";
 import {
   Table,
@@ -10,6 +9,8 @@ import {
   TableHeader,
   TableRow,
 } from "peal-ui/components/table";
+
+import type { BestTimes, BestTimesHour } from "#analytics/shapes.ts";
 
 const weekdays = [
   "monday",
@@ -83,8 +84,7 @@ export const BestTimesTable = ({ found }: { readonly found: BestTimes }) => {
  * grid of how many posts went live in each (drawn for the eye alone), and
  * the hours to read: `BestTimesTable` gives the same figures as a table,
  * which the page puts where screen readers read it. Nothing is
- * ranked where the platform gives no counts or the channel has too few
- * posts, and it says so.
+ * ranked where the channel has too few posts, and it says so.
  */
 export const BestTimesView = ({
   compact = false,
@@ -95,20 +95,9 @@ export const BestTimesView = ({
   readonly found: BestTimes;
 }) => {
   const t = useTranslations("Analytics.bestTimes");
-  const channels = useTranslations("ChannelsPage");
   const best = new Set(found.best.map(keyOf));
   const byKey = new Map(found.buckets.map((bucket) => [keyOf(bucket), bucket]));
   const busiest = Math.max(0, ...found.buckets.map(({ posts }) => posts));
-
-  if (!found.counted) {
-    return (
-      <p className="text-muted-foreground text-sm">
-        {t("notCounted", {
-          platform: channels("platform", { platform: found.platform }),
-        })}
-      </p>
-    );
-  }
 
   return (
     <div className="flex flex-col gap-4">
@@ -168,15 +157,6 @@ export const BestTimesView = ({
           ))}
         </div>
       </div>
-      {compact ? null : (
-        <p className="text-muted-foreground text-xs">
-          {t("footnote", {
-            from: found.from,
-            recent: found.recent,
-            to: found.to,
-          })}
-        </p>
-      )}
     </div>
   );
 };

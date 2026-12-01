@@ -5,7 +5,6 @@ import shadcn from "ultracite/oxlint/shadcn";
 import vitest from "ultracite/oxlint/vitest";
 
 import root from "../../oxlint.config.ts";
-import { parkedGlobs } from "./parked.ts";
 
 // Every way out of the app signs out through `useSignOut`, which forgets
 // the person and loads the next page anew (AGENTS.md): nothing else ends
@@ -18,10 +17,7 @@ const signOutMessage =
 export default defineConfig({
   env: root.env ?? {},
   extends: [root, react, next, shadcn, vitest],
-  // The screens not yet ported (parked.ts, MIGRATION.md): a nested config
-  // reads patterns from its own folder, so the root's list does not reach
-  // these files.
-  ignorePatterns: [...(root.ignorePatterns ?? []), ...parkedGlobs()],
+  ignorePatterns: [...(root.ignorePatterns ?? [])],
   jsPlugins: shadcn.jsPlugins ?? [],
   overrides: [
     {

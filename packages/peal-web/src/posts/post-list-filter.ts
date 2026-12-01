@@ -1,26 +1,57 @@
 import { Option, Schema } from "effect";
-import {
-  PostOutcomeSchema,
-  PostSortSchema,
-  PostStatusSchema,
-} from "peal-contract";
-import type { PostOutcome, PostSort, PostStatus } from "peal-contract";
+import type { DateTime } from "effect";
+import type { PostRow, Sort } from "peal-domain-publishing/Post/PostIndex";
+import { Result } from "peal-domain-publishing/Post/PostIndex";
+import { QueueId } from "peal-domain-publishing/Queue/Slot.id";
+import { TagId } from "peal-domain-publishing/Tag/Tag.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
+
+import type { PostStatus } from "#posts/shapes.ts";
+
+/** How a finished post ended. */
+export type PostOutcome = typeof Result.Type;
+
+/**
+ * What the publishing model's `List` is asked: its filters (a list of ids
+ * matches a post that has one of them), a range of the posts' time and
+ * the order.
+ */
+export interface ListInput {
+  readonly status?: PostRow["status"];
+  readonly result?: PostOutcome;
+  readonly socialAccountIds?: readonly SocialAccountId[];
+  readonly tagIds?: readonly TagId[];
+  readonly queueIds?: readonly QueueId[];
+  readonly from?: DateTime.Utc;
+  readonly before?: DateTime.Utc;
+  readonly sort?: Sort;
+}
+
+/** A post's status, by the catalogues' words, as the address writes it. */
+export const PostStatusSchema = Schema.Literals([
+  "draft",
+  "awaitingApproval",
+  "scheduled",
+  "publishing",
+  "finished",
+  "cancelled",
+]);
 
 /**
  * What the posts list shows, kept in the page's query string so a link
- * shows the same list. An outcome is a filter on finished posts only.
+ * shows the same list. An outcome is a filter on finished posts only. The
+ * model's list applies every one of them (`listInputOf`).
  */
 export interface PostListFilters {
   readonly channelId?: string;
   readonly outcome?: PostOutcome;
   readonly queueId?: string;
-  readonly sort: PostSort;
   readonly status?: PostStatus;
   readonly tagId?: string;
 }
 
 /** Every post, newest first. */
-export const noFilters: PostListFilters = { sort: "createdDesc" };
+export const noFilters: PostListFilters = {};
 
 /** What the query string holds, as `URLSearchParams` reads it. */
 interface QueryString {
@@ -44,17 +75,12 @@ type Writable<T> = { -readonly [K in keyof T]: T[K] };
  */
 export const filtersOf = (query: QueryString): PostListFilters => {
   const status = read(PostStatusSchema, query.get("status"));
-  const outcome = read(PostOutcomeSchema, query.get("outcome"));
+  const outcome = read(Result, query.get("outcome"));
   const channelId = read(Schema.String, query.get("channel"));
   const tagId = read(Schema.String, query.get("tag"));
   const queueId = read(Schema.String, query.get("queue"));
 
-  const filters: Writable<PostListFilters> = {
-    sort: Option.getOrElse(
-      read(PostSortSchema, query.get("sort")),
-      () => noFilters.sort
-    ),
-  };
+  const filters: Writable<PostListFilters> = {};
 
   if (Option.isSome(status)) {
     filters.status = status.value;
@@ -89,73 +115,54 @@ export const queryOf = (filters: PostListFilters): string =>
       : [["channel", filters.channelId]]),
     ...(filters.tagId === undefined ? [] : [["tag", filters.tagId]]),
     ...(filters.queueId === undefined ? [] : [["queue", filters.queueId]]),
-    ...(filters.sort === noFilters.sort ? [] : [["sort", filters.sort]]),
   ]).toString();
 
+/** The status the model's list is asked for, by its own names. */
+export const listedOf = (
+  status: PostStatus | undefined
+): PostRow["status"] | undefined =>
+  status === "awaitingApproval" ? "pendingApproval" : status;
+
 /**
- * What `posts.list` is asked for one page: the filters, and the cursor
- * the page before gave, which holds only with the same filters and sort.
+ * What the model's list is asked for: every filter, which the model
+ * applies (a channel taken off a post no longer lists it), newest first.
  */
-export const searchOf = (
-  filters: PostListFilters,
-  cursor: string | undefined
-): PostListFilters & { readonly cursor?: string } => {
-  if (cursor === undefined) {
-    return filters;
+export const listInputOf = (filters: PostListFilters): ListInput => {
+  const input: Writable<ListInput> = {};
+  const status = listedOf(filters.status);
+
+  if (status !== undefined) {
+    input.status = status;
   }
 
-  return { ...filters, cursor };
+  if (filters.outcome !== undefined) {
+    input.result = filters.outcome;
+  }
+
+  if (filters.channelId !== undefined) {
+    input.socialAccountIds = [SocialAccountId.make(filters.channelId)];
+  }
+
+  if (filters.tagId !== undefined) {
+    input.tagIds = [TagId.make(filters.tagId)];
+  }
+
+  if (filters.queueId !== undefined) {
+    input.queueIds = [QueueId.make(filters.queueId)];
+  }
+
+  return input;
 };
 
-/** Whether the sort lists only posts with a time. */
-export const byTime = (sort: PostSort): boolean =>
-  sort === "scheduledAsc" || sort === "scheduledDesc";
-
-/**
- * Whether the filters narrow the list: a filter, or an order by time,
- * which leaves out the posts without one.
- */
+/** Whether the filters narrow the list. */
 export const isFiltering = (filters: PostListFilters): boolean =>
   filters.status !== undefined ||
   filters.channelId !== undefined ||
   filters.tagId !== undefined ||
-  filters.queueId !== undefined ||
-  byTime(filters.sort);
+  filters.queueId !== undefined;
 
 /** A filter of the query string, by its name there. */
-export type FilterName =
-  | "channel"
-  | "outcome"
-  | "queue"
-  | "sort"
-  | "status"
-  | "tag";
-
-/** What the posts list can be ordered by, in the Display panel. */
-export type PostOrdering = "created" | "scheduled";
-
-/** A sort as the Display panel shows it: what it orders by, which way. */
-export interface Ordering {
-  readonly field: PostOrdering;
-  readonly direction: "asc" | "desc";
-}
-
-export const orderingOf = (sort: PostSort): Ordering => ({
-  direction: sort === "createdAsc" || sort === "scheduledAsc" ? "asc" : "desc",
-  field: byTime(sort) ? "scheduled" : "created",
-});
-
-/** The sort the Display panel's ordering and direction make. */
-export const sortOf = (
-  field: PostOrdering,
-  direction: "asc" | "desc"
-): PostSort => {
-  if (field === "scheduled") {
-    return direction === "asc" ? "scheduledAsc" : "scheduledDesc";
-  }
-
-  return direction === "asc" ? "createdAsc" : "createdDesc";
-};
+export type FilterName = "channel" | "outcome" | "queue" | "status" | "tag";
 
 /**
  * The filters with one changed, or taken off with `undefined`: read back

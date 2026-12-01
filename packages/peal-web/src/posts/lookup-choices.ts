@@ -1,9 +1,9 @@
-import { Cause, Option, Schema } from "effect";
+import { Cause, Match, Option, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 
 // What a field filled by a lookup offers on a channel: the values its
 // platform answers for the account, read when the composer opens the
-// channel's options (`POST …/channels/:id/lookups/:name`).
+// channel's options (`#posts/lookups.ts`).
 
 /** A value the account has, as the field's list shows it. */
 export interface LookupChoice {
@@ -11,11 +11,17 @@ export interface LookupChoice {
   readonly value: string;
 }
 
-/** Why the platform's answer could not be had. */
+/**
+ * Why the platform's answer could not be had: the channel is turned off
+ * or must be reconnected, the platform asked to slow down or could not be
+ * reached, or this server reads no such list (`unavailable`), where the
+ * field takes the value typed.
+ */
 export type LookupFailure =
   | "disabled"
   | "rateLimited"
   | "reconnect"
+  | "unavailable"
   | "unreachable";
 
 /** The values a lookup field offers, or why it has none yet. */
@@ -36,23 +42,56 @@ export interface LookupItems<Item> {
   readonly truncated: boolean;
 }
 
+// The refusals the model's `Lookup` answers with, by their tags: the
+// platform's (`LookupFailed`), or an account the workspace has that takes
+// no posts now (`UnknownSocialAccounts`: one turned off, or waiting).
 const decodeRefusal = Schema.decodeUnknownOption(
   Schema.Union([
     Schema.Struct({
-      _tag: Schema.Literal("ChannelCannotPost"),
+      _tag: Schema.Literal("LookupFailed"),
+      reason: Schema.Literals([
+        "notSupported",
+        "unavailable",
+        "rateLimited",
+        "reconnectNeeded",
+        "notFound",
+      ]),
+    }),
+    Schema.Struct({ _tag: Schema.Literal("UnknownSocialAccounts") }),
+    // The server's own routes (a TikTok creator): an account off or to
+    // reconnect, the platform's wait, a platform this server has no
+    // adapter for.
+    Schema.Struct({
+      _tag: Schema.Literal("CannotPost"),
       reason: Schema.Literals(["disabled", "reconnect"]),
     }),
-    Schema.Struct({ _tag: Schema.Literal("PlatformRateLimited") }),
+    Schema.Struct({ _tag: Schema.Literal("RateLimited") }),
+    Schema.Struct({ _tag: Schema.Literal("NotOffered") }),
   ])
 );
 
-const failureOf = (cause: Cause.Cause<unknown>): LookupFailure =>
+const byReason = {
+  notFound: "unreachable",
+  notSupported: "unavailable",
+  rateLimited: "rateLimited",
+  reconnectNeeded: "reconnect",
+  unavailable: "unreachable",
+} as const satisfies Record<string, LookupFailure>;
+
+/** Why a lookup failed, from its failure. */
+export const lookupFailureOf = (cause: Cause.Cause<unknown>): LookupFailure =>
   Cause.findErrorOption(cause).pipe(
     Option.flatMap(decodeRefusal),
     Option.match({
       onNone: (): LookupFailure => "unreachable",
-      onSome: (refusal) =>
-        refusal._tag === "ChannelCannotPost" ? refusal.reason : "rateLimited",
+      onSome: (refusal): LookupFailure =>
+        Match.valueTags(refusal, {
+          CannotPost: ({ reason }): LookupFailure => reason,
+          LookupFailed: ({ reason }): LookupFailure => byReason[reason],
+          NotOffered: (): LookupFailure => "unavailable",
+          RateLimited: (): LookupFailure => "rateLimited",
+          UnknownSocialAccounts: (): LookupFailure => "disabled",
+        }),
     })
   );
 
@@ -70,6 +109,6 @@ export const choicesOf = <Item>(
   }
 
   return AsyncResult.isFailure(result)
-    ? { _tag: "failed", reason: failureOf(result.cause) }
+    ? { _tag: "failed", reason: lookupFailureOf(result.cause) }
     : { _tag: "loading" };
 };

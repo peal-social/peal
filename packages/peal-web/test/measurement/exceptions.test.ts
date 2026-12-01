@@ -1,8 +1,8 @@
 // Errors reach the measurement only as the intake was sent them: the same
 // reports, once each, ten a page, already redacted.
 import { describe, expect, it } from "@effect/vitest";
-import type { ClientErrorReport } from "peal-contract";
 
+import type { ClientErrorReport } from "#errors/client-error.ts";
 import { reportOf } from "#errors/report.ts";
 import { makeReportChannel, maxReportsPerPage } from "#errors/reporter.ts";
 import {

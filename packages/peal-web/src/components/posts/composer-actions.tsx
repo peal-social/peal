@@ -1,7 +1,6 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import type { SocialChannel } from "peal-contract";
 import { Button } from "peal-ui/components/button";
 import {
   Dialog,
@@ -17,6 +16,7 @@ import type { ReactNode } from "react";
 
 import { PublishNowButton } from "#components/posts/publish-now.tsx";
 import type { PublishNow } from "#posts/publish-now.ts";
+import type { SocialChannel } from "#posts/shapes.ts";
 
 /** What the composer is doing. */
 export type ComposerAction =

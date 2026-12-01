@@ -25,13 +25,8 @@ const pagesIn = (folder: string, prefix = ""): string[] =>
   readdirSync(folder, { withFileTypes: true }).flatMap((entry) => {
     const path = `${prefix}${entry.name}`;
 
-    // The screens not yet ported (parked.ts), routed by nothing; and the
-    // catch-all pages that say so, named by the frame's page.
-    if (
-      entry.name === "_parked" ||
-      entry.name.startsWith("[[...") ||
-      entry.name === "[...rest]"
-    ) {
+    // The catch-all pages, which answer not found.
+    if (entry.name.startsWith("[[...") || entry.name === "[...rest]") {
       return [];
     }
 

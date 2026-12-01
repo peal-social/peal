@@ -18,10 +18,6 @@ export const useRuleErrorText = () => {
         return t("errors.tooMany", { allowed: error.allowed });
       }
 
-      case "variantsInvalid": {
-        return t("errors.variantsInvalid", { count: error.count });
-      }
-
       case "unknown": {
         return t("failed");
       }

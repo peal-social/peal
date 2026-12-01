@@ -1,11 +1,11 @@
-import { Option } from "effect";
 import type { Locale } from "next-intl";
-import { notFound } from "next/navigation";
-import type { Membership } from "peal-contract";
 
-import { currentUser } from "#auth/session.ts";
-import { redirect } from "#i18n/navigation.ts";
-import { workspaceAt } from "#shell/workspace-path.ts";
+import { viewerOf as workspaceViewerOf } from "#workspaces/membership.ts";
+import type { Membership } from "#workspaces/membership.ts";
+
+// The former helpers of the workspace's pages, kept under their names for
+// the pages that still call them: each reads the access model's roster
+// through `#workspaces/membership.ts`, which new pages call directly.
 
 /** A signed-in user in one of their workspaces. */
 export interface Viewer {
@@ -15,28 +15,17 @@ export interface Viewer {
 
 /**
  * For the workspace's pages: the signed-in user, and their membership of
- * the workspace the address names (`workspace`: its slug, or its id in an
- * older link). Anyone signed out is sent to sign in, and a workspace they
- * do not belong to is not found. Pages call the API with the
- * membership's `id`, never the address's segment.
+ * the workspace the address names. Anyone signed out is sent to sign in,
+ * and a workspace they do not belong to is not found. Pages call the
+ * models with the membership's `id`, never the address's segment.
  */
 export const viewerOf = async (
   locale: Locale,
   workspace: string
 ): Promise<Viewer> => {
-  const me = await currentUser();
+  const { me, membership } = await workspaceViewerOf(locale, workspace);
 
-  if (Option.isNone(me)) {
-    return redirect({ href: "/login", locale });
-  }
-
-  const membership = workspaceAt(me.value.workspaces, workspace);
-
-  if (membership === undefined) {
-    notFound();
-  }
-
-  return { membership, userId: me.value.user.id };
+  return { membership, userId: me.user.id };
 };
 
 /** The signed-in user's membership of the workspace (see `viewerOf`). */

@@ -49,6 +49,20 @@ describe("forwarding /api/* to the server", () => {
     })
   );
 
+  it.effect("forwards the staff's calls to the server's /staff", () =>
+    Effect.gen(function* staff() {
+      const response = yield* forward(
+        "http://localhost:3001/api/staff/short-links/DisableLink",
+        { PEAL_API_URL: "http://api.test:8787" }
+      );
+
+      assert.strictEqual(
+        rewriteOf(response),
+        "http://api.test:8787/staff/short-links/DisableLink"
+      );
+    })
+  );
+
   it.effect("marks the request it forwards", () =>
     Effect.gen(function* marks() {
       const response = yield* forward("http://localhost:3001/api/me", {

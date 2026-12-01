@@ -3,7 +3,6 @@ import { describe, expect, it } from "@effect/vitest";
 import { Option } from "effect";
 
 import { answerNews, consentNow, tabNewsOf } from "#measurement/tabs.ts";
-import type { ConsentNow } from "#measurement/tabs.ts";
 
 const undecided = { consent: "undecided", decidedAt: null } as const;
 
@@ -59,34 +58,21 @@ describe(tabNewsOf, () => {
   });
 });
 
-// GET /api/me's answer, as far as the measurement reads it.
-const answer = (browserAnalytics: ConsentNow | null, id = "synthetic") =>
-  JSON.stringify({ browserAnalytics, user: { id } });
+// Better Auth's session answer, as far as the measurement reads it.
+const answer = (id: string | null) =>
+  JSON.stringify(id === null ? null : { session: {}, user: { id } });
 
 describe(answerNews, () => {
-  it("says nothing changed while the server holds the same choice", () => {
-    expect(
-      answerNews(answer(granted), { ...granted, userId: "synthetic" })
-    ).toBe("same");
-    expect(answerNews("not json", { ...granted, userId: "synthetic" })).toBe(
-      "same"
-    );
+  it("says nothing changed while the same person is signed in", () => {
+    expect(answerNews(answer("synthetic"), "synthetic")).toBe("same");
+    expect(answerNews("not json", "synthetic")).toBe("same");
   });
 
-  it("says it changed for another choice, an expired one, or none measured", () => {
-    for (const now of [refused, undecided, null]) {
-      expect(answerNews(answer(now), { ...granted, userId: "synthetic" })).toBe(
-        "changed"
-      );
-    }
+  it("says it changed once nobody is signed in", () => {
+    expect(answerNews(answer(null), "synthetic")).toBe("changed");
   });
 
-  it("says another person signed in, whatever their choice", () => {
-    expect(
-      answerNews(answer(granted, "someone-else"), {
-        ...granted,
-        userId: "synthetic",
-      })
-    ).toBe("otherPerson");
+  it("says another person signed in", () => {
+    expect(answerNews(answer("someone-else"), "synthetic")).toBe("otherPerson");
   });
 });

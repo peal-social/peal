@@ -1,6 +1,11 @@
-import type { Platform } from "peal-contract";
-import { keepsLinksAsWritten, linksToShorten } from "peal-contract/post-text";
-import type { ShortAddresses } from "peal-contract/post-text";
+import {
+  keepsLinksAsWritten,
+  linksToShorten,
+} from "peal-domain-publishing/Rules/ShortLinks";
+import type { ShortAddresses } from "peal-domain-publishing/Rules/ShortLinks";
+
+/** A platform, by the publishing model's name. */
+type Platform = string;
 
 /** What the composer says under a post that asks for short links. */
 export interface ShortenedCount {
@@ -18,7 +23,7 @@ const anyShortening: Platform = "mastodon";
 
 /**
  * How many distinct links of the post's texts go out shortened, as the
- * server decides it (`linksToShorten`, the contract's copy of its rule),
+ * server decides it (the publishing model's `linksToShorten`, which it sends with),
  * on the platforms chosen.
  */
 export const shortenedCount = (

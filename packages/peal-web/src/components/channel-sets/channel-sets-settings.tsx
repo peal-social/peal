@@ -4,8 +4,7 @@ import { useAtomRefresh, useAtomSet, useAtomValue } from "@effect/atom-react";
 import { Exit, Option } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { useTranslations } from "next-intl";
-import { maxChannelSetsPerWorkspace, forWorkspace } from "peal-contract";
-import type { SocialChannel, ChannelSet } from "peal-contract";
+import { limits } from "peal-domain-publishing/Saved/Saved.aggregate";
 import { Button } from "peal-ui/components/button";
 import {
   SettingsCard,
@@ -22,7 +21,6 @@ import { useId, useState, useTransition } from "react";
 import type { SubmitEvent } from "react";
 
 import {
-  channelSetsChanged,
   createChannelSet,
   deleteChannelSet,
   updateChannelSet,
@@ -33,13 +31,16 @@ import {
   editableChannelIds,
   missingChannels,
 } from "#channel-sets/selection.ts";
+import type { ChannelSet } from "#channel-sets/selection.ts";
+import { rosterAtom } from "#channels/accounts.ts";
 import { useHydrated } from "#components/media/use-hydrated.ts";
 import { DeleteSavedItem } from "#components/settings/delete-saved-item.tsx";
 import {
   SettingsLoadFailed,
   SettingsLoading,
 } from "#components/settings/settings-status.tsx";
-import { workspaceChannels } from "#posts/api.ts";
+import { socialChannelsOf } from "#posts/shapes.ts";
+import type { SocialChannel } from "#posts/shapes.ts";
 import { savedItemErrorOf } from "#settings/saved-item-error.ts";
 import type { SavedItemError } from "#settings/saved-item-error.ts";
 
@@ -88,10 +89,9 @@ const EditForm = ({
 
     startTransition(async () => {
       const exit = await update({
-        headers: forWorkspace(workspaceId),
-        params: { channelSetId: set.id },
-        payload: details.value,
-        reactivityKeys: channelSetsChanged(workspaceId),
+        details: details.value,
+        setId: set.id,
+        workspaceId,
       });
 
       Option.match(savedItemErrorOf(exit), {
@@ -176,9 +176,8 @@ const SetRow = ({
                   deleted={t("deleted")}
                   remove={async () =>
                     await remove({
-                      headers: forWorkspace(workspaceId),
-                      params: { channelSetId: set.id },
-                      reactivityKeys: channelSetsChanged(workspaceId),
+                      setId: set.id,
+                      workspaceId,
                     })
                   }
                 />
@@ -221,6 +220,11 @@ const CreateForm = ({
 
   const details = channelSetDetailsOf(draft.name, draft.channelIds, []);
 
+  // The set's id, made once per save, so a retry is the same set.
+  const [newSetId, setNewSetId] = useState(() =>
+    globalThis.crypto.randomUUID()
+  );
+
   const handleSubmit = (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
 
@@ -230,12 +234,13 @@ const CreateForm = ({
 
     startTransition(async () => {
       const exit = await create({
-        headers: forWorkspace(workspaceId),
-        payload: details.value,
-        reactivityKeys: channelSetsChanged(workspaceId),
+        details: details.value,
+        setId: newSetId,
+        workspaceId,
       });
 
       if (Exit.isSuccess(exit)) {
+        setNewSetId(globalThis.crypto.randomUUID());
         setError(null);
         setDraft({ channelIds: [], name: "" });
         toast.success(t("created"));
@@ -283,7 +288,7 @@ const Loaded = ({
 }) => {
   const t = useTranslations("ChannelSets");
   const setsAtom = workspaceChannelSets(workspaceId);
-  const channelsAtom = workspaceChannels(workspaceId);
+  const channelsAtom = rosterAtom(workspaceId);
   const sets = useAtomValue(setsAtom);
   const channels = useAtomValue(channelsAtom);
   const reloadSets = useAtomRefresh(setsAtom);
@@ -313,8 +318,7 @@ const Loaded = ({
               {t("listTitle")}
             </SettingsSectionTitle>
             <SettingsSectionDescription>
-              {t("description")}{" "}
-              {t("rules", { max: maxChannelSetsPerWorkspace })}
+              {t("description")} {t("rules", { max: limits.set })}
               {mayManage ? null : <> {t("readOnly")}</>}
             </SettingsSectionDescription>
           </div>
@@ -329,7 +333,7 @@ const Loaded = ({
               {sets.value.map((set) => (
                 <SetRow
                   key={set.id}
-                  channels={channels.value}
+                  channels={socialChannelsOf(channels.value)}
                   mayManage={mayManage}
                   set={set}
                   workspaceId={workspaceId}
@@ -348,7 +352,10 @@ const Loaded = ({
           </SettingsSectionHeader>
           <SettingsCard>
             <SettingsCardBody>
-              <CreateForm channels={channels.value} workspaceId={workspaceId} />
+              <CreateForm
+                channels={socialChannelsOf(channels.value)}
+                workspaceId={workspaceId}
+              />
             </SettingsCardBody>
           </SettingsCard>
         </SettingsSection>

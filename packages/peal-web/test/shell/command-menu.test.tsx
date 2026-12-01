@@ -1,7 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import { NextIntlClientProvider } from "next-intl";
 import type { Locale } from "next-intl";
-import type { Permission } from "peal-contract";
 import { registrationsOf } from "peal-ui/hooks/use-key-map";
 import { renderToStaticMarkup } from "react-dom/server";
 
@@ -18,7 +17,7 @@ const PlainLink: MenuLink = ({ children, ...props }) => (
   <a {...props}>{children}</a>
 );
 
-const owner: readonly Permission[] = [
+const owner: readonly string[] = [
   "ads:read",
   "analytics:read",
   "apiKey:read",
@@ -26,11 +25,13 @@ const owner: readonly Permission[] = [
   "billing:read",
   "channel:read",
   "engagement:read",
+  "inbox:read",
   "invitation:create",
   "partner:read",
   "post:create",
   "post:read",
   "post:schedule",
+  "social-accounts:read",
   "webhook:read",
 ];
 
@@ -64,7 +65,7 @@ describe(pageLinksOf, () => {
 
   it("gives each page its address in the workspace", () => {
     const links = pageLinksOf({
-      permissions: ["post:read", "channel:read"],
+      permissions: ["post:read", "channel:read", "social-accounts:read"],
       workspace,
     });
 

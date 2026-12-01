@@ -1,10 +1,10 @@
 "use client";
 
-import type { BrowserAnalyticsChoice } from "peal-contract";
 import { useState } from "react";
 
 import { useHydrated } from "#components/media/use-hydrated.ts";
 import { asksConsent } from "#measurement/asks.ts";
+import type { MeasurementChoice } from "#measurement/settings.ts";
 
 import { ConsentCardView, ConsentSettingView } from "./consent-views.tsx";
 import { useMeasurementConsent } from "./measurement.tsx";
@@ -12,10 +12,10 @@ import type { MeasurementConsent } from "./measurement.tsx";
 
 // A choice being saved, and whether the last one failed.
 const useChoosing = (measurement: MeasurementConsent | null) => {
-  const [pending, setPending] = useState<BrowserAnalyticsChoice | null>(null);
+  const [pending, setPending] = useState<MeasurementChoice | null>(null);
   const [failed, setFailed] = useState(false);
 
-  const onChoose = (choice: BrowserAnalyticsChoice) => {
+  const onChoose = (choice: MeasurementChoice) => {
     if (measurement === null || pending !== null) {
       return;
     }

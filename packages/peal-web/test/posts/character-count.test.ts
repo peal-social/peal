@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
-import { partRulesFor } from "peal-contract/post-text";
+import { partRulesFor } from "peal-domain-publishing/Rules/PostText";
 
 import { fitOn, fits } from "#posts/character-count.ts";
 

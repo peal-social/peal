@@ -1,58 +1,52 @@
 "use client";
 
+import { DateTime } from "effect";
 import { useTranslations } from "next-intl";
-import { queueHorizonDays } from "peal-contract";
-import type { QueueReshuffle } from "peal-contract";
 import type { ReactNode } from "react";
 
-/** Where moving a queue's waiting posts onto its slots stands. */
+import type { Queue } from "#queues/slots.ts";
+
+/** Where moving a queue's waiting posts onto its times stands. */
 export type ReshuffleState =
-  | { readonly _tag: "done"; readonly result: QueueReshuffle }
+  | { readonly _tag: "done"; readonly moved: number; readonly waiting: number }
   | { readonly _tag: "failed" }
   | { readonly _tag: "moving" }
   | { readonly _tag: "offered" };
 
+/** How many posts wait in the queue: those holding one of its times after `now`. */
+export const waitingIn = (queue: Queue, now: DateTime.Utc): number =>
+  queue.held.filter(({ at }) => DateTime.isGreaterThan(at, now)).length;
+
 /**
- * The offer, once a queue's slots changed while posts wait in it, to move
- * them onto its new slots: how many wait (`more` when there are more than
- * `count`), the button that asks to confirm (`action`), and what the move
- * did once it is done.
+ * The offer, once a queue's times changed while posts wait in it, to move
+ * them onto its new times (`ReshuffleQueue`): how many wait, the button
+ * that asks to confirm (`action`), and how many the move moved once it is
+ * done. The others were on their times already; the model moves each post
+ * just after it answers.
  */
 export const QueueReshuffleView = ({
   action,
   count,
-  more,
   state,
 }: {
   readonly action: ReactNode;
   readonly count: number;
-  readonly more: boolean;
   readonly state: ReshuffleState;
 }) => {
   const t = useTranslations("Queues.reshuffle");
 
   return (
     <div className="flex flex-col gap-2 rounded-md border p-3 text-sm">
-      <p>{t("waiting", { count, more: String(more) })}</p>
+      <p>{t("waiting", { count, more: "false" })}</p>
       <output className="flex flex-col gap-1">
         {state._tag === "done" ? (
-          <>
-            <p>
-              {t("result", {
-                moved: state.result.moved,
-                remaining: state.result.remaining,
-                unchanged: state.result.unchanged,
-              })}
-            </p>
-            {state.result.stoppedBy === null ? null : (
-              <p>
-                {t("stopped", {
-                  days: queueHorizonDays,
-                  reason: state.result.stoppedBy,
-                })}
-              </p>
-            )}
-          </>
+          <p>
+            {t("result", {
+              moved: state.moved,
+              remaining: 0,
+              unchanged: Math.max(0, state.waiting - state.moved),
+            })}
+          </p>
         ) : null}
         {state._tag === "failed" ? <p>{t("failed")}</p> : null}
       </output>

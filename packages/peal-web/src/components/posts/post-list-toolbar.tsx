@@ -9,8 +9,7 @@ import {
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { PostOutcomeSchema, PostStatusSchema } from "peal-contract";
-import type { Queue, SocialChannel, Tag } from "peal-contract";
+import { Result } from "peal-domain-publishing/Post/PostIndex";
 import {
   FilterChip,
   FilterChips,
@@ -21,6 +20,7 @@ import {
 import { TagDot } from "peal-ui/components/tag";
 import type { ReactNode } from "react";
 
+import type { Channel } from "#channels/accounts.ts";
 import { useChannelLabel } from "#components/channels/channel-label.ts";
 import { PlatformMark } from "#components/channels/platform-mark.tsx";
 import { DisplayMenu } from "#components/lists/display-menu.tsx";
@@ -28,24 +28,20 @@ import type { Layouts } from "#components/lists/display-menu.tsx";
 import { FilterMenu, useFilterMenu } from "#components/lists/filter-menu.tsx";
 import type { FilterProperty } from "#components/lists/filter-menu.tsx";
 import {
-  byTime,
   isViewStatus,
   noFilters,
-  orderingOf,
-  sortOf,
+  PostStatusSchema,
   withFilter,
 } from "#posts/post-list-filter.ts";
-import type {
-  FilterName,
-  PostListFilters,
-  PostOrdering,
-} from "#posts/post-list-filter.ts";
+import type { FilterName, PostListFilters } from "#posts/post-list-filter.ts";
+import type { ListedQueue } from "#publishing/listing.ts";
+import type { Tag } from "#tags/post-tags.ts";
 
 const statuses = PostStatusSchema.literals;
-const outcomes = PostOutcomeSchema.literals;
+const outcomes = Result.literals;
 
 // The menu's properties, by the query string's names.
-type PostProperty = Exclude<FilterName, "sort">;
+type PostProperty = FilterName;
 
 const valueOf = (
   filters: PostListFilters,
@@ -69,8 +65,9 @@ const valueOf = (
 /**
  * The posts list's toolbar (DESIGN.md, "Filters and display"): `views`
  * at its start, then Filter (F) over status, outcome, channel, tag and
- * queue, Display (the order), and the page's `actions`; under it, a chip
- * for each filter and Clear. A chip for a channel, tag or queue the
+ * queue, Display (the layouts), and the page's `actions`; under it, a chip
+ * for each filter and Clear, and, while filters the model's list does not
+ * apply narrow it, a line saying they apply to the posts read so far. A chip for a channel, tag or queue the
  * workspace no longer has says so, never "every". An outcome goes with
  * finished posts only, so choosing one chooses them too.
  */
@@ -89,12 +86,12 @@ export const PostListToolbar = ({
   views = null,
 }: {
   readonly actions: ReactNode;
-  readonly channels: readonly SocialChannel[];
+  readonly channels: readonly Channel[];
   readonly filters: PostListFilters;
   /** The posts page's layouts, which Display offers first. */
   readonly layouts?: Layouts;
   readonly onChange: (filters: PostListFilters) => void;
-  readonly queues: readonly Queue[];
+  readonly queues: readonly Pick<ListedQueue, "id" | "name">[];
   readonly tags: readonly Tag[];
   readonly views?: ReactNode;
 }) => {
@@ -239,8 +236,6 @@ export const PostListToolbar = ({
     return value === undefined || shownByView ? [] : [{ property, value }];
   });
 
-  const ordering = orderingOf(filters.sort);
-
   const chosen = {
     channel: valuesOf(filters.channelId),
     outcome: valuesOf(filters.outcome),
@@ -267,26 +262,9 @@ export const PostListToolbar = ({
               }
             }}
           />
-          <DisplayMenu
-            active={filters.sort !== noFilters.sort}
-            layouts={layouts}
-            ordering={{
-              direction: ordering.direction,
-              field: ordering.field,
-              fields: [
-                { id: "created", label: t("orderCreated") },
-                { id: "scheduled", label: t("orderScheduled") },
-              ],
-              onChange: (field, direction) => {
-                const ordered: PostOrdering =
-                  field === "scheduled" ? "scheduled" : "created";
-
-                onChange(
-                  withFilter(filters, "sort", sortOf(ordered, direction))
-                );
-              },
-            }}
-          />
+          {layouts === undefined ? null : (
+            <DisplayMenu active={false} layouts={layouts} />
+          )}
           {actions}
         </ListToolbarEnd>
       </ListToolbar>
@@ -314,16 +292,13 @@ export const PostListToolbar = ({
           })}
           <FilterChipsClear
             onClick={() => {
-              onChange({ sort: filters.sort });
+              onChange(noFilters);
             }}
           >
             {lists("clear")}
           </FilterChipsClear>
         </FilterChips>
       )}
-      {byTime(filters.sort) ? (
-        <p className="text-muted-foreground text-sm">{t("byTimeNote")}</p>
-      ) : null}
     </div>
   );
 };

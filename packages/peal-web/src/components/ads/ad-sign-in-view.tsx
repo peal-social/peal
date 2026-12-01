@@ -1,15 +1,14 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import type { ReachableAdAccount } from "peal-contract";
 import { Alert, AlertDescription, AlertTitle } from "peal-ui/components/alert";
-import { Badge } from "peal-ui/components/badge";
 import { Button } from "peal-ui/components/button";
 import { Checkbox } from "peal-ui/components/checkbox";
 import { Label } from "peal-ui/components/label";
 import type { ReactNode, SubmitEvent } from "react";
 
 import type { AdsError } from "#ads/errors.ts";
+import type { OfferedAdAccount } from "#ads/sign-in.ts";
 
 import { AdsErrorAlert, useAdsErrorLines } from "./ads-error.tsx";
 
@@ -24,7 +23,7 @@ export type AdSignInStep =
   | { readonly _tag: "failed"; readonly error: AdsError }
   | {
       readonly _tag: "choose";
-      readonly accounts: readonly ReachableAdAccount[];
+      readonly accounts: readonly OfferedAdAccount[];
       /** Why connecting the chosen accounts failed last. */
       readonly error: AdsError | null;
       readonly pending: boolean;
@@ -32,23 +31,19 @@ export type AdSignInStep =
       readonly selected: readonly string[];
     };
 
-/** Whether the member may tick an account: new to the workspace, and one Peal can connect. */
-export const isChoosable = (account: ReachableAdAccount): boolean =>
-  !account.connected && account.unsupported === null;
-
-/** The accounts chosen after a toggle, in the order they are listed. */
+/** The accounts chosen after a toggle, in the order they are listed: never one Peal cannot connect. */
 export const toggledAccounts = (
-  accounts: readonly ReachableAdAccount[],
+  accounts: readonly OfferedAdAccount[],
   selected: readonly string[],
-  externalId: string,
+  networkAccountId: string,
   checked: boolean
 ): readonly string[] =>
   accounts.flatMap((account) =>
-    isChoosable(account) &&
-    (account.externalId === externalId
+    account.connectable &&
+    (account.networkAccountId === networkAccountId
       ? checked
-      : selected.includes(account.externalId))
-      ? [account.externalId]
+      : selected.includes(account.networkAccountId))
+      ? [account.networkAccountId]
       : []
   );
 
@@ -56,7 +51,7 @@ interface AdSignInViewProps {
   /** A way back to the ads page, or to the workspaces when it is unknown. */
   readonly back: ReactNode;
   readonly onSubmit: () => void;
-  readonly onToggle: (externalId: string, checked: boolean) => void;
+  readonly onToggle: (networkAccountId: string, checked: boolean) => void;
   readonly step: AdSignInStep;
 }
 
@@ -90,13 +85,13 @@ const Account = ({
   disabled,
   onToggle,
 }: {
-  readonly account: ReachableAdAccount;
+  readonly account: OfferedAdAccount;
   readonly checked: boolean;
   readonly disabled: boolean;
   readonly onToggle: (checked: boolean) => void;
 }) => {
   const t = useTranslations("Ads");
-  const id = `ad-account-${account.externalId}`;
+  const id = `ad-account-${account.networkAccountId.replace(":", "-")}`;
 
   return (
     <li className="flex items-start gap-3 rounded-lg border p-2">
@@ -105,7 +100,7 @@ const Account = ({
         className="mt-0.5"
         aria-describedby={`${id}-detail`}
         checked={checked}
-        disabled={disabled || !isChoosable(account)}
+        disabled={disabled || !account.connectable}
         onCheckedChange={(next) => {
           onToggle(next === true);
         }}
@@ -122,15 +117,12 @@ const Account = ({
                 : account.timeZone.replaceAll("_", " "),
           })}
         </span>
-        {account.unsupported === null ? null : (
+        {account.connectable ? null : (
           <span className="text-xs">
-            {t("callback.unsupported", { reason: account.unsupported })}
+            {t("callback.unsupported", { reason: "timeZoneUnknown" })}
           </span>
         )}
       </div>
-      {account.connected ? (
-        <Badge variant="outline">{t("callback.alreadyConnected")}</Badge>
-      ) : null}
     </li>
   );
 };
@@ -138,8 +130,7 @@ const Account = ({
 /**
  * The page an ad network sends the browser back to: the sign-in being
  * completed, why it failed, or the ad accounts it reaches, to tick those
- * the workspace connects. Those it connects already are marked, and those
- * Peal cannot connect say why.
+ * the workspace connects. Those Peal cannot connect say why.
  */
 export const AdSignInView = ({
   back,
@@ -193,12 +184,12 @@ export const AdSignInView = ({
         <ul className="flex flex-col gap-2">
           {step.accounts.map((account) => (
             <Account
-              key={account.externalId}
+              key={account.networkAccountId}
               account={account}
-              checked={step.selected.includes(account.externalId)}
+              checked={step.selected.includes(account.networkAccountId)}
               disabled={step.pending}
               onToggle={(checked) => {
-                onToggle(account.externalId, checked);
+                onToggle(account.networkAccountId, checked);
               }}
             />
           ))}

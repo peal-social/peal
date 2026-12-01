@@ -1,9 +1,7 @@
 "use client";
 
-import { useAtomSet } from "@effect/atom-react";
 import { Exit, Option, Schema } from "effect";
 import { useTranslations } from "next-intl";
-import type { LegalAnswer, LegalCover } from "peal-contract";
 import { Alert, AlertDescription } from "peal-ui/components/alert";
 import { Button } from "peal-ui/components/button";
 import { Checkbox } from "peal-ui/components/checkbox";
@@ -16,12 +14,11 @@ import {
   SelectTrigger,
   SelectValue,
 } from "peal-ui/components/select";
-import { useId, useState, useTransition } from "react";
+import { useId, useRef, useState, useTransition } from "react";
 import type { ChangeEvent, SubmitEvent } from "react";
 
-import { LegalAnswerView } from "#components/staff/legal-answer-view.tsx";
 import { useRouter } from "#i18n/navigation.ts";
-import { answerLegalRequest } from "#staff/atoms.ts";
+import { answerLegalRequest, newCommandId } from "#staff/actions.ts";
 import { staffErrorKey } from "#staff/errors.ts";
 import type { StaffErrorKey } from "#staff/errors.ts";
 import {
@@ -29,7 +26,11 @@ import {
   legalRequestOf,
   subjectKinds,
 } from "#staff/legal-request.ts";
-import type { LegalRequestFields, SubjectKind } from "#staff/legal-request.ts";
+import type {
+  LegalCover,
+  LegalRequestFields,
+  SubjectKind,
+} from "#staff/legal-request.ts";
 
 const isSubjectKind = Schema.is(Schema.Literals(subjectKinds));
 
@@ -133,8 +134,9 @@ const Cover = ({
 /**
  * A legal request, as the authority's document makes it: whom it names,
  * who asks, under which reference and legal basis, and what for. Sending
- * it records it under the staff member's name, then shows what it covers
- * and nothing else; the page's list of past answers is read again after.
+ * it records it under the staff member's name (`AnswerRequest`), then
+ * opens the page on its answer (`?answer=<id>`), which reads what it
+ * covers and nothing else, with the list of past answers read again.
  */
 export const LegalRequestForm = () => {
   const t = useTranslations("Staff.legal.form");
@@ -142,13 +144,11 @@ export const LegalRequestForm = () => {
   const router = useRouter();
   const kindId = useId();
   const coversId = useId();
-  const answer = useAtomSet(answerLegalRequest, { mode: "promiseExit" });
   const [fields, setFields] = useState(blank);
   const [error, setError] = useState<StaffErrorKey | null>(null);
-
-  const [answered, setAnswered] = useState<Option.Option<LegalAnswer>>(
-    Option.none()
-  );
+  // The request's id, made once per request and kept for its retries: a
+  // request sent twice is recorded once.
+  const requestId = useRef(newCommandId());
 
   const [isPending, startTransition] = useTransition();
   const request = legalRequestOf(fields);
@@ -180,20 +180,19 @@ export const LegalRequestForm = () => {
     }
 
     startTransition(async () => {
-      const exit = await answer({ payload: request.value });
+      const id = requestId.current;
+      const exit = await answerLegalRequest(id, request.value);
 
       setError(Option.getOrNull(staffErrorKey(exit)));
-      setAnswered(
-        Exit.isSuccess(exit) ? Option.some(exit.value) : Option.none()
-      );
-      // The answer was recorded: the list of past answers shows it.
-      router.refresh();
-    });
-  };
 
-  const handleClear = () => {
-    setAnswered(Option.none());
-    setFields(blank);
+      if (Exit.isSuccess(exit)) {
+        requestId.current = newCommandId();
+        setFields(blank);
+        // The answer was recorded: the page reads what it covers, and the
+        // list of past answers shows it.
+        router.push(`/admin/legal?answer=${encodeURIComponent(id)}`);
+      }
+    });
   };
 
   return (
@@ -305,16 +304,6 @@ export const LegalRequestForm = () => {
           ) : null}
         </div>
       </form>
-      {Option.isSome(answered) ? (
-        <div className="flex flex-col gap-4 border-t pt-6">
-          <LegalAnswerView answer={answered.value} />
-          <div>
-            <Button variant="outline" onClick={handleClear}>
-              {t("clear")}
-            </Button>
-          </div>
-        </div>
-      ) : null}
     </div>
   );
 };

@@ -7,7 +7,7 @@ import {
   Trash2Icon,
 } from "lucide-react";
 import { useTranslations } from "next-intl";
-import type { Platform } from "peal-contract";
+import type { SocialPlatform as Platform } from "peal-domain-social-accounts/Platform";
 import { Badge } from "peal-ui/components/badge";
 import { Input } from "peal-ui/components/input";
 import {
@@ -101,7 +101,7 @@ export const PlatformsView = ({
   const capabilitiesOf = (row: PlatformRow): readonly string[] => [
     ...(row.followUps === null ? [] : [t(`followUps.${row.followUps}`)]),
     ...(row.analytics ? [t("analytics")] : []),
-    ...(row.unpublish ? [t("unpublish")] : []),
+    ...(row.unpublish === true ? [t("unpublish")] : []),
   ];
 
   const shown = rows.filter((row) =>
@@ -192,7 +192,7 @@ export const PlatformsView = ({
                           {t("analytics")}
                         </Capability>
                       ) : null}
-                      {row.unpublish ? (
+                      {row.unpublish === true ? (
                         <Capability icon={<Trash2Icon aria-hidden />}>
                           {t("unpublish")}
                         </Capability>

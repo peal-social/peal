@@ -1,11 +1,8 @@
 "use client";
 
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
-import { Exit } from "effect";
-import { AsyncResult } from "effect/reactivity";
+import { useAtomSet } from "@effect/atom-react";
+import { DateTime, Exit } from "effect";
 import { useTranslations } from "next-intl";
-import { forWorkspace } from "peal-contract";
-import type { Queue } from "peal-contract";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -20,15 +17,17 @@ import {
 import { Button } from "peal-ui/components/button";
 import { useState, useTransition } from "react";
 
-import { queuedPosts, queuesChanged, reshuffleQueue } from "#queues/atoms.ts";
+import { reshuffleQueue } from "#queues/atoms.ts";
+import type { Queue } from "#queues/slots.ts";
 
-import { QueueReshuffleView } from "./queue-reshuffle-view.tsx";
+import { QueueReshuffleView, waitingIn } from "./queue-reshuffle-view.tsx";
 import type { ReshuffleState } from "./queue-reshuffle-view.tsx";
 
 /**
- * Offers, once a queue's slots changed, to move the posts that wait in it
- * onto its new slots, with a confirmation that says posts moved by hand
- * move too. Nothing shows while none waits.
+ * Offers, once a queue's times changed, to move the posts that wait in it
+ * onto its new times (the publishing model's `ReshuffleQueue`), after a
+ * confirmation that says posts moved by hand move too. Nothing shows
+ * while none waits.
  */
 export const QueueReshuffle = ({
   queue,
@@ -39,27 +38,10 @@ export const QueueReshuffle = ({
 }) => {
   const t = useTranslations("Queues.reshuffle");
   const settings = useTranslations("Settings");
-
-  const scheduled = useAtomValue(
-    queuedPosts(workspaceId, queue.id, "scheduled")
-  );
-
-  const held = useAtomValue(
-    queuedPosts(workspaceId, queue.id, "awaitingApproval")
-  );
-
   const reshuffle = useAtomSet(reshuffleQueue, { mode: "promiseExit" });
   const [state, setState] = useState<ReshuffleState>({ _tag: "offered" });
   const [isMoving, startMoving] = useTransition();
-
-  if (!(AsyncResult.isSuccess(scheduled) && AsyncResult.isSuccess(held))) {
-    return null;
-  }
-
-  const count = scheduled.value.items.length + held.value.items.length;
-
-  const more =
-    scheduled.value.nextCursor !== null || held.value.nextCursor !== null;
+  const count = waitingIn(queue, DateTime.nowUnsafe());
 
   if (count === 0 && state._tag === "offered") {
     return null;
@@ -68,15 +50,11 @@ export const QueueReshuffle = ({
   const handleMove = () => {
     setState({ _tag: "moving" });
     startMoving(async () => {
-      const exit = await reshuffle({
-        headers: forWorkspace(workspaceId),
-        params: { queueId: queue.id },
-        reactivityKeys: [...queuesChanged(workspaceId), "posts"],
-      });
+      const exit = await reshuffle({ queueId: queue.id, workspaceId });
 
       setState(
         Exit.isSuccess(exit)
-          ? { _tag: "done", result: exit.value }
+          ? { _tag: "done", moved: exit.value.reply.moved, waiting: count }
           : { _tag: "failed" }
       );
     });
@@ -113,12 +91,5 @@ export const QueueReshuffle = ({
     </AlertDialog>
   );
 
-  return (
-    <QueueReshuffleView
-      action={action}
-      count={count}
-      more={more}
-      state={state}
-    />
-  );
+  return <QueueReshuffleView action={action} count={count} state={state} />;
 };

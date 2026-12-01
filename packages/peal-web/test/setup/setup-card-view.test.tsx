@@ -17,11 +17,17 @@ const PlainLink: LinkComponent = ({ children, className, href }) => (
 );
 
 const options = setupOptionsOf(
-  {
-    instagramConnections: ["facebookLogin"],
-    linkedinConnections: ["linkedinProfile", "linkedinPage"],
-    platforms: ["x", "linkedin", "mastodon", "youtube"],
-  },
+  [
+    { logins: [], platform: "x", server: false, signIn: "page" },
+    {
+      logins: ["linkedinProfile", "linkedinPage"],
+      platform: "linkedin",
+      server: false,
+      signIn: "page",
+    },
+    { logins: [], platform: "mastodon", server: true, signIn: "page" },
+    { logins: [], platform: "youtube", server: false, signIn: "page" },
+  ],
   []
 );
 
@@ -62,7 +68,7 @@ const render = async (locale: "en" | "fr", state: SetupCardState) =>
 
 const run = runOf("workspace-1", [
   { instance: "mastodon.social", platform: "mastodon" },
-  { connection: "linkedinPage", platform: "linkedin" },
+  { login: "linkedinPage", platform: "linkedin" },
   { platform: "youtube" },
 ]);
 

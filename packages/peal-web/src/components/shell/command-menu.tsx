@@ -3,7 +3,6 @@
 import { useShortcut, useShortcutHint } from "@ui-sdk/react/shortcuts";
 import { SquarePenIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
-import type { Permission } from "peal-contract";
 import { Button } from "peal-ui/components/button";
 import {
   Tooltip,
@@ -26,10 +25,12 @@ import { ShortcutSheet } from "#components/shell/shortcut-sheet.tsx";
 import { Link, useRouter } from "#i18n/navigation.ts";
 import {
   goKeys,
+  goViewKeys,
   newPostKey,
   shortcutSheetKey,
   shortcutSheetShiftedKey,
 } from "#shell/keys.ts";
+import type { PostStatus } from "#shell/keys.ts";
 import { pageLinksOf } from "#shell/navigation.ts";
 import {
   postFilterCommands,
@@ -41,6 +42,14 @@ import type { PostFilterCommand } from "#shell/post-filter-commands.ts";
 import { shortcutGroupsOf } from "#shell/shortcut-sheet.ts";
 import { workspacePath } from "#shell/workspace-path.ts";
 
+// The posts list's tabs a status opens, by the list's own names.
+const viewNames: Readonly<Partial<Record<PostStatus, string>>> = {
+  awaitingApproval: "approval",
+  draft: "drafts",
+};
+
+const tabStatuses: readonly PostStatus[] = ["draft", "awaitingApproval"];
+
 const AppLink: MenuLink = ({ children, href, ...props }) => (
   <Link href={href} {...props}>
     {children}
@@ -49,8 +58,9 @@ const AppLink: MenuLink = ({ children, href, ...props }) => (
 
 /**
  * The workspace's command menu, and the keys that work on every one of its
- * pages: C for a new post, G then a letter for the pages people open most
- * and for the posts list's Drafts and Needs approval tabs.
+ * pages: C for a new post, G then a letter for the pages people open most.
+ * The posts list's states (its Drafts and Needs approval tabs, a status,
+ * an outcome) open the list filtered (`postFilterCommands`).
  */
 export const CommandMenu = ({
   docsUrl,
@@ -61,7 +71,7 @@ export const CommandMenu = ({
   workspaces,
 }: {
   readonly docsUrl: string | null;
-  readonly permissions: readonly Permission[];
+  readonly permissions: readonly string[];
   readonly supportUrl: string | null;
   readonly workspaceId: string;
   /** The workspace's slug, which its addresses hold. */
@@ -110,6 +120,27 @@ export const CommandMenu = ({
   const newPostHref = permissions.includes("post:create")
     ? workspacePath(workspaceSlug, "/posts/new")
     : null;
+
+  // The posts list's tabs G then a letter opens, where the member may open
+  // the list: its status in the query, as the list's own tabs write it.
+  const tabs = pages.some(({ page }) => page === "posts")
+    ? tabStatuses.flatMap((status) => {
+        const key = goViewKeys[status];
+        const view = viewNames[status];
+
+        return key === undefined || view === undefined
+          ? []
+          : [
+              {
+                href: workspacePath(workspaceSlug, `/posts?status=${status}`),
+                key,
+                label: t("postsWith", {
+                  state: posts("List.view", { view }),
+                }),
+              },
+            ];
+      })
+    : [];
 
   // What a state of the posts list is called: a tab by its own name
   // ("Drafts"), any other state as the list's filter names it.
@@ -162,19 +193,13 @@ export const CommandMenu = ({
             },
           ];
     }),
-    ...postFilters.flatMap(({ href, key, label }) =>
-      key === null
-        ? []
-        : [
-            {
-              description: t("goTo", { page: label }),
-              keys: ["g", key] as const,
-              run: () => {
-                router.push(href);
-              },
-            },
-          ]
-    ),
+    ...tabs.map(({ href, key, label }) => ({
+      description: t("goTo", { page: label }),
+      keys: ["g", key] as const,
+      run: () => {
+        router.push(href);
+      },
+    })),
   ];
 
   useKeyMap(bindings);
@@ -233,7 +258,9 @@ export const CommandMenu = ({
         open={sheetOpen}
         pageName={(page) => shell(`pages.${page}`)}
         viewName={(status) =>
-          t("postsWith", { state: stateOf({ kind: "status", status }) })
+          t("postsWith", {
+            state: posts("List.view", { view: viewNames[status] ?? "all" }),
+          })
         }
         onOpenChange={setSheetOpen}
       />

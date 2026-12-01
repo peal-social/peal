@@ -1,26 +1,20 @@
 "use client";
 
-import { useAtomValue } from "@effect/atom-react";
-import { AsyncResult } from "effect/reactivity";
 import { PanelBottomOpenIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
-import type { Permission } from "peal-contract";
-import type { AgentMedia, AgentMessageSkill } from "peal-contract/agent";
 import { Button } from "peal-ui/components/button";
 import { useEffect, useRef, useSyncExternalStore } from "react";
 
 import { openChat } from "#agent/panel-state.ts";
 import { pickSkill } from "#agent/skill-picker.ts";
-import { agentSkills } from "#agent/skills.ts";
+import type { UsableSkill } from "#agent/skills.ts";
+import type { PickedSkill } from "#agent/timeline.ts";
 import {
   ChatBody,
-  useAvailability,
   useCopyTranscript,
-  useNow,
-  useProblemText,
   useRecentChats,
 } from "#components/agent/agent-chat.tsx";
-import { AgentComposer } from "#components/agent/agent-composer.tsx";
+import { AgentComposer, useSkills } from "#components/agent/agent-composer.tsx";
 import { useAgentPanel } from "#components/agent/agent-panel-context.tsx";
 import {
   AgentHomeView,
@@ -36,7 +30,9 @@ import {
 import {
   useAgentChat,
   useNewAgentChat,
+  useNow,
 } from "#components/agent/use-agent-chat.ts";
+import { RefusalLine } from "#components/refusal-line.tsx";
 import { AppLink } from "#components/shell/app-link.tsx";
 import { PageActions, PageTitle } from "#components/shell/frame-view.tsx";
 import { useWorkspaceHref } from "#components/shell/workspace-addresses.tsx";
@@ -86,26 +82,24 @@ const usePickFromAddress = ({
   onPick,
   picked,
   skillId,
-  workspaceId,
+  skills,
 }: {
-  readonly onPick: (skills: readonly AgentMessageSkill[]) => void;
-  readonly picked: readonly AgentMessageSkill[];
+  readonly onPick: (skills: readonly PickedSkill[]) => void;
+  readonly picked: readonly PickedSkill[];
   readonly skillId: string | null;
-  readonly workspaceId: string;
+  readonly skills: readonly UsableSkill[];
 }) => {
-  const skills = useAtomValue(agentSkills(workspaceId));
   const done = useRef(false);
 
   useEffect(() => {
-    if (done.current || skillId === null || AsyncResult.isInitial(skills)) {
+    // Once the skills are read: an address may name one not read yet.
+    if (done.current || skillId === null || skills.length === 0) {
       return;
     }
 
     done.current = true;
 
-    const skill = AsyncResult.isSuccess(skills)
-      ? skills.value.skills.find(({ id }) => id === skillId)
-      : undefined;
+    const skill = skills.find((each) => each.skillId === skillId);
 
     if (skill !== undefined) {
       onPick(pickSkill(picked, skill));
@@ -123,22 +117,21 @@ const usePickFromAddress = ({
  * examples, and the person's latest chats. Sending opens the chat's page.
  */
 export const AgentHomeScreen = ({
-  permissions,
   skillId,
+  userId,
   workspaceId,
 }: {
-  readonly permissions: readonly Permission[];
   /** The skill the address asks to pick, if any. */
   readonly skillId: string | null;
+  readonly userId: string;
   readonly workspaceId: string;
 }) => {
   const t = useTranslations("Agent");
   const router = useRouter();
   const workspaceHref = useWorkspaceHref();
-  const availability = useAvailability(workspaceId, permissions);
-  const problemText = useProblemText();
   const now = useNow();
-  const recent = useRecentChats(workspaceId).slice(0, recentCount);
+  const recent = useRecentChats(workspaceId, userId).slice(0, recentCount);
+  const skills = useSkills(workspaceId, userId);
 
   const hidden = useSyncExternalStore(
     subscribeExamples,
@@ -148,69 +141,55 @@ export const AgentHomeScreen = ({
 
   const input = useRef<HTMLTextAreaElement>(null);
 
-  const chat = useNewAgentChat(workspaceId, (chatId) => {
+  const chat = useNewAgentChat({ userId, workspaceId }, (chatId) => {
     router.push(workspaceHref(workspaceId, `/agent/${chatId}`));
   });
 
   usePickFromAddress({
     onPick: chat.pick,
-    picked: chat.state.skills,
+    picked: chat.draft.skills,
     skillId,
-    workspaceId,
+    skills,
   });
 
-  const send = (
-    text: string,
-    media: readonly AgentMedia[] = [],
-    skills: readonly AgentMessageSkill[] = []
-  ) => {
-    void chat.send(text, media, skills);
+  const send = (text: string, picked: readonly PickedSkill[] = []) => {
+    void chat.send(text, picked);
   };
 
   return (
     <AgentHomeView
       composer={
         <AgentComposer
-          disabled={!availability.ready}
+          disabled={false}
           inputRef={input}
-          keys="page"
           label={t("composerLabel")}
           placeholder={t("placeholder")}
-          running={false}
-          skills={chat.state.skills}
-          value={chat.state.draft}
+          sending={chat.draft.sending}
+          skills={chat.draft.skills}
+          userId={userId}
+          value={chat.draft.text}
           workspaceId={workspaceId}
-          onSkills={(skills) => {
-            chat.pick(skills);
+          onSkills={(picked) => {
+            chat.pick(picked);
           }}
           onChange={(text) => {
             chat.type(text);
           }}
           onSend={send}
-          onStop={() => {
-            // A new chat has no run to stop.
-          }}
         />
       }
       examples={
         hidden ? null : (
           <ExampleCardsView
-            disabled={!availability.ready}
+            disabled={chat.draft.sending}
             onDismiss={hideExamples}
-            onPick={send}
+            onPick={(prompt) => {
+              send(prompt);
+            }}
           />
         )
       }
-      notice={
-        <>
-          {availability.notice}
-          {chat.state.problem === null ? null : (
-            <p role="alert" className="text-destructive-text text-sm">
-              {problemText(chat.state.problem)}
-            </p>
-          )}
-        </>
-      }
+      notice={<RefusalLine refusal={chat.draft.refusal} />}
       recent={
         <RecentChatsView
           chats={recent}
@@ -230,23 +209,22 @@ export const AgentHomeScreen = ({
  */
 export const AgentChatScreen = ({
   chatId,
-  permissions,
+  userId,
   workspaceId,
 }: {
   readonly chatId: string;
-  readonly permissions: readonly Permission[];
+  readonly userId: string;
   readonly workspaceId: string;
 }) => {
   const t = useTranslations("Agent");
   const router = useRouter();
   const workspaceHref = useWorkspaceHref();
   const panel = useAgentPanel();
-  const availability = useAvailability(workspaceId, permissions);
-  const chat = useAgentChat(workspaceId, chatId);
+  const chat = useAgentChat({ userId, workspaceId }, chatId);
   const copyTranscript = useCopyTranscript(chat);
   const now = useNow();
-  const chats = useRecentChats(workspaceId);
-  const title = chatTitle(t, chat.state.title);
+  const chats = useRecentChats(workspaceId, userId);
+  const title = chatTitle(t, chat.title);
   const home = workspaceHref(workspaceId, "/agent");
 
   const removeAndLeave = async () => {
@@ -271,7 +249,7 @@ export const AgentChatScreen = ({
           }}
         />
         <StarButton
-          starred={chat.state.starred}
+          starred={chat.starred}
           onStar={(starred) => {
             void chat.star(starred);
           }}
@@ -311,10 +289,9 @@ export const AgentChatScreen = ({
         </div>
       ) : (
         <ChatBody
-          availability={availability}
           chat={chat}
-          keys="page"
           placeholder={t("placeholder")}
+          userId={userId}
           workspaceId={workspaceId}
         />
       )}

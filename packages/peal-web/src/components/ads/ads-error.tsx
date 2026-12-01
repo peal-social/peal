@@ -2,7 +2,10 @@
 
 import { Schema } from "effect";
 import { useTranslations } from "next-intl";
-import { maxBoostRunDays, maxBoostStartAheadDays } from "peal-contract";
+import {
+  maxRunDays as maxBoostRunDays,
+  maxStartAheadDays as maxBoostStartAheadDays,
+} from "peal-domain-ads/Boost/Plan";
 import { Alert, AlertDescription } from "peal-ui/components/alert";
 
 import { AdsErrorKeySchema } from "#ads/errors.ts";
@@ -31,10 +34,6 @@ export const useAdsErrorLines = () => {
     }
 
     switch (error.key) {
-      case "accountBusy": {
-        return [t("accountBusy", { boosts: error.boosts })];
-      }
-
       case "accountUnusable": {
         return [t("accountUnusable", { reason: error.reason })];
       }
@@ -63,34 +62,12 @@ export const useAdsErrorLines = () => {
         return [t("currencyMismatch", { currency: error.accountCurrency })];
       }
 
-      case "networkUnavailable": {
-        return [
-          t("networkUnavailable", {
-            seconds: error.retryAfterSeconds ?? 0,
-            wait: error.retryAfterSeconds === null ? "unknown" : "known",
-          }),
-        ];
-      }
-
-      case "notPromotable": {
-        return [t("notPromotable", { reason: error.reason })];
-      }
-
       case "signInFailed": {
         return [t("signInFailed", { reason: error.reason })];
       }
 
-      case "spendCapExceeded": {
-        return [
-          t("spendCapExceeded", {
-            requested: money(error.requested, error.currency, digits),
-            room: money(error.room, error.currency, digits),
-          }),
-        ];
-      }
-
-      case "stateConflict": {
-        return [t("stateConflict", { state: error.state })];
+      case "networkUnavailable": {
+        return [t("networkUnavailable", { seconds: 0, wait: "other" })];
       }
 
       default: {

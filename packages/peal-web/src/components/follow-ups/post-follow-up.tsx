@@ -1,24 +1,18 @@
 "use client";
 
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
-import { Exit, Option } from "effect";
+import { Option } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { useTranslations } from "next-intl";
-import { forWorkspace } from "peal-contract";
-import type { Channel, Permission, Platform, Post } from "peal-contract";
+import type { Target } from "peal-domain-publishing/Post/Target";
 import { Button } from "peal-ui/components/button";
 import { toast } from "peal-ui/components/toast";
 import { useState, useTransition } from "react";
 
-import { reconnectChannel } from "#channels/channels-api.ts";
-import { rememberConnection } from "#channels/pending-connection.ts";
+import { newCommandId } from "#api/atoms.ts";
+import type { PostStage } from "#components/recycling/post-repeat.tsx";
 import { useWorkspaceHref } from "#components/shell/workspace-addresses.tsx";
-import {
-  followUpPlatforms,
-  followUpsChanged,
-  startFollowUp,
-  workspaceFollowUps,
-} from "#follow-ups/atoms.ts";
+import { startFollowUp, workspaceFollowUps } from "#follow-ups/atoms.ts";
 import { followUpErrorOf } from "#follow-ups/follow-up-error.ts";
 import {
   followUpOfferOn,
@@ -33,21 +27,21 @@ import { useFollowUpErrorText } from "./follow-up-error-text.ts";
 import { FollowUpFormView, FollowsUpLineView } from "./follow-up-views.tsx";
 
 // Whether a post can be followed up: on its way, or out.
-const followable = (post: Post) =>
-  post.status === "scheduled" ||
-  post.status === "awaitingApproval" ||
-  post.status === "publishing" ||
-  post.status === "finished";
+const followable = (stage: PostStage) =>
+  stage === "Scheduled" ||
+  stage === "PendingApproval" ||
+  stage === "Publishing" ||
+  stage === "Finished";
 
 const FollowUpForm = ({
   offer,
   onClose,
-  post,
+  postId,
   workspaceId,
 }: {
   readonly offer: Exclude<FollowUpOffer, "none">;
   readonly onClose: () => void;
-  readonly post: Post;
+  readonly postId: string;
   readonly workspaceId: string;
 }) => {
   const t = useTranslations("FollowUps");
@@ -55,40 +49,12 @@ const FollowUpForm = ({
   const explain = useFollowUpErrorText();
   const [draft, setDraft] = useState<FollowUpDraft>(freshFollowUp);
   const [error, setError] = useState<string | null>(null);
-
-  // The channels that would repost once connected again, as the refusal
-  // said: Bluesky asks for reposts when a rule first needs them.
-  const [reconnectable, setReconnectable] = useState<
-    readonly { readonly channelId: string; readonly platform: Platform }[]
-  >([]);
-
-  const reconnect = useAtomSet(reconnectChannel, { mode: "promiseExit" });
   const [busy, startTransition] = useTransition();
-
-  const allowReposts = (channel: {
-    readonly channelId: string;
-    readonly platform: Platform;
-  }) => {
-    startTransition(async () => {
-      const exit = await reconnect({
-        headers: forWorkspace(workspaceId),
-        params: { channelId: channel.channelId },
-        query: { reposts: "true" },
-      });
-
-      if (Exit.isSuccess(exit)) {
-        rememberConnection({ platform: channel.platform, workspaceId });
-        globalThis.location.assign(exit.value.authorizationUrl);
-
-        return;
-      }
-
-      toast.error(t("allowRepostsFailed"));
-    });
-  };
+  // One rule per start: a retry after a lost answer is the same rule.
+  const [ruleId, setRuleId] = useState(newCommandId);
 
   const submit = () => {
-    const request = followUpRequestOf(post.id, draft);
+    const request = followUpRequestOf(draft);
 
     if (request === "likes" || request === "nothing") {
       setError(
@@ -106,90 +72,76 @@ const FollowUpForm = ({
 
     startTransition(async () => {
       const exit = await start({
-        headers: forWorkspace(workspaceId),
-        payload: request.value,
-        reactivityKeys: followUpsChanged(workspaceId),
+        ...request.value,
+        postId,
+        ruleId,
+        workspaceId,
       });
 
       Option.match(followUpErrorOf(exit), {
         onNone: () => {
           toast.success(t("started"));
+          setRuleId(newCommandId());
           onClose();
         },
         onSome: (refused) => {
           setError(explain(refused));
-          setReconnectable(
-            refused.key === "notPossible" ? refused.reconnect : []
-          );
         },
       });
     });
   };
 
   return (
-    <>
-      <FollowUpFormView
-        busy={busy}
-        draft={draft}
-        error={error}
-        offer={offer}
-        onCancel={onClose}
-        onChange={setDraft}
-        onSubmit={submit}
-      />
-      {reconnectable.length === 0 ? null : (
-        <div className="flex flex-wrap items-center gap-2 text-sm">
-          <span className="text-muted-foreground">
-            {t("repostsNeedReconnect")}
-          </span>
-          {reconnectable.map((channel) => (
-            <Button
-              key={channel.channelId}
-              variant="outline"
-              size="sm"
-              disabled={busy}
-              onClick={() => {
-                allowReposts(channel);
-              }}
-            >
-              {t("allowReposts")}
-            </Button>
-          ))}
-        </div>
-      )}
-    </>
+    <FollowUpFormView
+      busy={busy}
+      draft={draft}
+      error={error}
+      offer={offer}
+      onCancel={onClose}
+      onChange={setDraft}
+      onSubmit={submit}
+    />
   );
 };
 
 /**
  * A post's follow-up: the rule that follows it up, with a link to the
  * rules; or, for a member who may schedule, the form that starts one,
- * where a channel of the post is on a platform the server says rules act
- * on (`followUpOfferOn`). Nothing while the rules load.
+ * while a target of the post is on its way or live, with what its
+ * platforms carry (`followUpOfferOn`).
+ * Nothing while the rules load.
  */
 export const PostFollowUp = ({
-  channels,
   permissions,
-  post,
+  platformOf,
+  postId,
+  stage,
+  targets,
   workspaceId,
 }: {
-  /** The workspace's channels, which name each target's platform. */
-  readonly channels: readonly Pick<Channel, "id" | "platform">[];
-  readonly permissions: readonly Permission[];
-  readonly post: Post;
+  /** A social account's platform, where the page knows it: what the form offers follows. */
+  readonly platformOf: (socialAccountId: string) => string | undefined;
+  readonly permissions: readonly string[];
+  readonly postId: string;
+  /** Where the post stands (`Written["status"]["_tag"]`). */
+  readonly stage: PostStage;
+  /** The post's targets, as its details hold them. */
+  readonly targets: readonly Pick<
+    Target,
+    "status" | "removedAt" | "socialAccountId"
+  >[];
   readonly workspaceId: string;
 }) => {
   const workspaceHref = useWorkspaceHref();
   const t = useTranslations("FollowUps");
   const rules = useAtomValue(workspaceFollowUps(workspaceId));
-  const platforms = useAtomValue(followUpPlatforms(workspaceId));
   const [open, setOpen] = useState(false);
 
   if (!AsyncResult.isSuccess(rules)) {
     return null;
   }
 
-  const rule = ruleOfPost(rules.value.items, post.id);
+  const rule = ruleOfPost(rules.value.items, postId);
 
   if (rule !== undefined) {
     return (
@@ -210,17 +162,13 @@ export const PostFollowUp = ({
     );
   }
 
+  const offer = followUpOfferOn({ targets }, platformOf);
+
   if (
-    !followable(post) ||
+    !followable(stage) ||
     !permissions.includes("post:schedule") ||
-    !AsyncResult.isSuccess(platforms)
+    offer === "none"
   ) {
-    return null;
-  }
-
-  const offer = followUpOfferOn(post, channels, platforms.value);
-
-  if (offer === "none") {
     return null;
   }
 
@@ -230,7 +178,7 @@ export const PostFollowUp = ({
       onClose={() => {
         setOpen(false);
       }}
-      post={post}
+      postId={postId}
       workspaceId={workspaceId}
     />
   ) : (

@@ -1,55 +1,32 @@
 import { describe, expect, it } from "@effect/vitest";
-import type { SocialChannel, Post } from "peal-contract";
 
 import { connectedTargets, everyChannel } from "#posts/channel-selection.ts";
+import type { Post, SocialChannel } from "#posts/shapes.ts";
 
-const active: SocialChannel["status"] = { _tag: "active" };
+import { postFixture, targetFixture } from "./fixtures.ts";
+
+const active: SocialChannel["status"] = "active";
 
 const channel = (
   id: string,
   status: SocialChannel["status"] = active
 ): SocialChannel => ({
   avatarUrl: null,
-  connection: null,
+  login: null,
   displayName: null,
   handle: `@peal_${id}`,
   id,
   label: null,
   platform: "mastodon",
   status,
-  tokenExpiresAt: null,
 });
 
-const draftFor = (...channelIds: readonly string[]): Post => ({
-  authorId: null,
-  content: { media: [], overrides: [], text: "A synthetic draft" },
-  createdVia: null,
-  id: "00000000-0000-7000-8000-000000000001",
-  occurrence: null,
-  outcome: null,
-  queueId: null,
-  recyclingId: null,
-  schedule: null,
-  scheduledBy: null,
-  scheduledVia: null,
-  shortenLinks: false,
-  status: "draft",
-  tagIds: [],
-  targets: channelIds.map((channelId, index) => ({
-    channelId,
-    editedAt: null,
-    failureReason: null,
-    id: `00000000-0000-7000-8000-00000000010${index}`,
-    options: null,
-    parts: { count: 1, live: [] },
-    permalink: null,
-    publishedAt: null,
-    removedAt: null,
-    round: 1,
-    status: "pending",
-    unconfirmedReason: null,
-  })),
-});
+const draftFor = (...channelIds: readonly string[]): Post =>
+  postFixture({
+    targets: channelIds.map((channelId, index) =>
+      targetFixture(`00000000-0000-7000-8000-00000000010${index}`, channelId)
+    ),
+  });
 
 describe(connectedTargets, () => {
   it("keeps the post's channels, in its order", () => {
@@ -102,9 +79,9 @@ describe(everyChannel, () => {
       everyChannel(
         [
           channel("a"),
-          channel("off", { _tag: "disabled", refreshNeeded: false }),
+          channel("off", "disabled"),
           channel("b"),
-          channel("stale", { _tag: "refreshNeeded" }),
+          channel("stale", "reconnectNeeded"),
         ],
         []
       )
@@ -113,13 +90,7 @@ describe(everyChannel, () => {
 
   it("keeps such a channel when the post already goes to it", () => {
     expect(
-      everyChannel(
-        [
-          channel("off", { _tag: "disabled", refreshNeeded: false }),
-          channel("a"),
-        ],
-        ["off"]
-      )
+      everyChannel([channel("off", "disabled"), channel("a")], ["off"])
     ).toStrictEqual(["off", "a"]);
   });
 });

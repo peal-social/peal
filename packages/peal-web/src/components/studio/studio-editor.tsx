@@ -9,7 +9,7 @@ import {
   MinimizeIcon,
 } from "lucide-react";
 import { useTranslations } from "next-intl";
-import type { AssistantStatus, Media } from "peal-contract";
+import { perDay } from "peal-domain-assistant/Generation/Brief";
 import { Alert, AlertTitle } from "peal-ui/components/alert";
 import { Button } from "peal-ui/components/button";
 import { Skeleton } from "peal-ui/components/skeleton";
@@ -17,13 +17,13 @@ import { toast } from "peal-ui/components/toast";
 import { cn } from "peal-ui/lib/utils";
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 
-import { isSlideshowSettingsRefusal } from "#assistant/slideshows.ts";
 import { isLeaving } from "#auth/tab-person.ts";
-import { SlideshowJobs } from "#components/media/generate-slideshow.tsx";
+import { GenerationJobs } from "#components/media/video-jobs-view.tsx";
 import { MediaPicker } from "#components/posts/media-picker.tsx";
 import { PageActions, useFullWindow } from "#components/shell/frame-view.tsx";
 import { useWorkspaceHref } from "#components/shell/workspace-addresses.tsx";
 import { Link } from "#i18n/navigation.ts";
+import type { Media } from "#media/media.ts";
 import { captionsLackSource } from "#studio/captions.ts";
 import { clearDraft, readDraft, writeDraft } from "#studio/draft.ts";
 import {
@@ -64,7 +64,6 @@ import "./studio.css";
 
 interface EditorProps {
   readonly mayConfigure: boolean;
-  readonly status: AssistantStatus;
   /** The signed-in person, whose draft of the workspace the browser keeps. */
   readonly userId: string;
   readonly workspaceId: string;
@@ -79,7 +78,7 @@ const saveDelayMs = 800;
 // What the editor may add from the library: pictures, films and sounds
 // that are ready.
 const isEditable = (media: Media): boolean =>
-  media.status._tag === "ready" &&
+  media.status === "ready" &&
   (media.kind === "video" ||
     media.kind === "audio" ||
     media.contentType === "image/jpeg" ||
@@ -121,12 +120,10 @@ export const StudioEditor = (props: EditorProps) => {
 const ExportNotice = ({
   exporting,
   mayConfigure,
-  remaining,
   workspaceId,
 }: {
   readonly exporting: StudioExport;
   readonly mayConfigure: boolean;
-  readonly remaining: number;
   readonly workspaceId: string;
 }) => {
   const t = useTranslations("Studio");
@@ -139,7 +136,7 @@ const ExportNotice = ({
       {failure === null ? null : (
         <Alert variant="destructive">
           <AlertTitle>{exporting.failureText(failure)}</AlertTitle>
-          {mayConfigure && isSlideshowSettingsRefusal(failure) ? (
+          {mayConfigure && exporting.settingsRefused ? (
             <Link
               className="text-sm underline"
               href={workspaceHref(workspaceId, "/settings/assistant")}
@@ -150,48 +147,9 @@ const ExportNotice = ({
         </Alert>
       )}
       <p className="text-muted-foreground text-xs">
-        {t("exportHint", { remaining })}
+        {t("exportHint", { remaining: perDay })}
       </p>
     </div>
-  );
-};
-
-// What generating in the editor costs, and how much is left.
-const AiNotice = ({ status }: { readonly status: AssistantStatus }) => {
-  const images = useTranslations("Assistant.images");
-  const videos = useTranslations("Assistant.videos");
-  const audio = useTranslations("Assistant.audio");
-
-  const imageLine = () => {
-    if (status.images.source === "workspace") {
-      return images("ownProvider");
-    }
-
-    return status.images.month === null
-      ? images("cost", {
-          cost: status.images.requestCost,
-          remaining: status.remaining,
-        })
-      : images("costMonth", {
-          remaining: Math.max(
-            0,
-            status.images.month.most - status.images.month.used
-          ),
-        });
-  };
-
-  const lines = [
-    ...(status.images.available ? [imageLine()] : []),
-    ...(status.videos.available
-      ? [videos("remaining", { remaining: status.videos.remaining })]
-      : []),
-    ...(status.voiceovers.available
-      ? [audio("remaining", { remaining: status.voiceovers.remaining })]
-      : []),
-  ];
-
-  return lines.length === 0 ? null : (
-    <p className="text-muted-foreground text-xs">{lines.join(" ")}</p>
   );
 };
 
@@ -199,7 +157,6 @@ const LoadedStudio = ({
   files: initialFiles,
   initial,
   mayConfigure,
-  status,
   userId,
   workspaceId,
 }: EditorProps & {
@@ -207,7 +164,6 @@ const LoadedStudio = ({
   readonly initial: StudioEdit;
 }) => {
   const t = useTranslations("Studio");
-  const slideshows = useTranslations("Assistant.slideshows");
   const timelineBox = useRef<HTMLDivElement>(null);
   // The library's files the editor knows, to show and send each one.
   const files = useRef(new Map(initialFiles));
@@ -219,7 +175,7 @@ const LoadedStudio = ({
 
   const exporting = useStudioExport(workspaceId);
   const frame = useStudioFrame(workspaceId);
-  const generator = useStudioGenerator(workspaceId, status);
+  const generator = useStudioGenerator(workspaceId);
   useFullWindow(full);
 
   const handleGeneration = useEffectEvent(
@@ -245,15 +201,9 @@ const LoadedStudio = ({
     textTool(t("addText"), t("newText")),
     figureTool("rectangle", t("addRectangle")),
     figureTool("circle", t("addCircle")),
-    ...(status.images.available
-      ? [imageTool(t("generateImage"), t("imagePrompt"))]
-      : []),
-    ...(status.videos.available
-      ? [filmTool(t("generateVideo"), t("videoPrompt"))]
-      : []),
-    ...(status.voiceovers.available
-      ? [voiceTool(t("generateVoice"), t("voiceWords"))]
-      : []),
+    imageTool(t("generateImage"), t("imagePrompt")),
+    filmTool(t("generateVideo"), t("videoPrompt")),
+    voiceTool(t("generateVoice"), t("voiceWords")),
     captionsTool(t("addCaptions"), () => {
       toast.info(t("captionsNeedVoice"));
     }),
@@ -455,11 +405,6 @@ const LoadedStudio = ({
           </span>
         </Button>
       </PageActions>
-      {status.slideshows.sandbox ? (
-        <Alert>
-          <AlertTitle>{slideshows("sandbox")}</AlertTitle>
-        </Alert>
-      ) : null}
       {broken ? (
         <Alert variant="destructive">
           <AlertTitle>{t("engineFailed")}</AlertTitle>
@@ -482,11 +427,9 @@ const LoadedStudio = ({
       <ExportNotice
         exporting={exporting}
         mayConfigure={mayConfigure}
-        remaining={status.slideshows.remaining}
         workspaceId={workspaceId}
       />
-      <AiNotice status={status} />
-      <SlideshowJobs workspaceId={workspaceId} />
+      <GenerationJobs workspaceId={workspaceId} />
     </div>
   );
 };

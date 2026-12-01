@@ -4,8 +4,7 @@ import { useAtomRefresh, useAtomSet, useAtomValue } from "@effect/atom-react";
 import { Exit, Option } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { useTranslations } from "next-intl";
-import { maxSignaturesPerWorkspace, forWorkspace } from "peal-contract";
-import type { SocialChannel, Signature } from "peal-contract";
+import { limits } from "peal-domain-publishing/Saved/Saved.aggregate";
 import { Button } from "peal-ui/components/button";
 import {
   SettingsCard,
@@ -21,19 +20,20 @@ import { toast } from "peal-ui/components/toast";
 import { useId, useState, useTransition } from "react";
 import type { SubmitEvent } from "react";
 
+import { newCommandId } from "#api/atoms.ts";
+import { rosterAtom } from "#channels/accounts.ts";
+import type { Channel } from "#channels/accounts.ts";
 import { useHydrated } from "#components/media/use-hydrated.ts";
 import { DeleteSavedItem } from "#components/settings/delete-saved-item.tsx";
 import {
   SettingsLoadFailed,
   SettingsLoading,
 } from "#components/settings/settings-status.tsx";
-import { workspaceChannels } from "#posts/api.ts";
 import { savedItemErrorOf } from "#settings/saved-item-error.ts";
 import type { SavedItemError } from "#settings/saved-item-error.ts";
 import {
   createSignature,
   deleteSignature,
-  signaturesChanged,
   updateSignature,
   workspaceSignatures,
 } from "#signatures/atoms.ts";
@@ -42,14 +42,14 @@ import {
   signatureDetailsOf,
   signatureDraftOf,
 } from "#signatures/draft.ts";
-import type { SignatureDraft } from "#signatures/draft.ts";
+import type { Signature, SignatureDraft } from "#signatures/draft.ts";
 
 import { SignatureFieldsView, SignatureItemView } from "./signature-views.tsx";
 
 // The workspace's connected channels, which a signature may be for; none
 // while they load, or for a member who may not read them.
-const useChannels = (workspaceId: string): readonly SocialChannel[] => {
-  const channels = useAtomValue(workspaceChannels(workspaceId));
+const useChannels = (workspaceId: string): readonly Channel[] => {
+  const channels = useAtomValue(rosterAtom(workspaceId));
 
   return AsyncResult.isSuccess(channels) ? channels.value : [];
 };
@@ -61,7 +61,7 @@ const EditForm = ({
   signature,
   workspaceId,
 }: {
-  readonly channels: readonly SocialChannel[];
+  readonly channels: readonly Channel[];
   readonly onClose: () => void;
   readonly signature: Signature;
   readonly workspaceId: string;
@@ -87,10 +87,9 @@ const EditForm = ({
 
     startTransition(async () => {
       const exit = await update({
-        headers: forWorkspace(workspaceId),
-        params: { signatureId: signature.id },
-        payload: details.value,
-        reactivityKeys: signaturesChanged(workspaceId),
+        ...details.value,
+        signatureId: signature.id,
+        workspaceId,
       });
 
       Option.match(savedItemErrorOf(exit), {
@@ -136,7 +135,7 @@ const SignatureRow = ({
   signature,
   workspaceId,
 }: {
-  readonly channels: readonly SocialChannel[];
+  readonly channels: readonly Channel[];
   readonly mayManage: boolean;
   readonly signature: Signature;
   readonly workspaceId: string;
@@ -173,11 +172,7 @@ const SignatureRow = ({
                   description={t("deleteDescription")}
                   deleted={t("deleted")}
                   remove={async () =>
-                    await remove({
-                      headers: forWorkspace(workspaceId),
-                      params: { signatureId: signature.id },
-                      reactivityKeys: signaturesChanged(workspaceId),
-                    })
+                    await remove({ signatureId: signature.id, workspaceId })
                   }
                 />
               </>
@@ -204,7 +199,7 @@ const LoadedSignatures = ({
   mayManage,
   workspaceId,
 }: {
-  readonly channels: readonly SocialChannel[];
+  readonly channels: readonly Channel[];
   readonly mayManage: boolean;
   readonly workspaceId: string;
 }) => {
@@ -226,7 +221,7 @@ const LoadedSignatures = ({
       ) : (
         <SettingsCard>
           <ul className="divide-y">
-            {value.map((signature) => (
+            {value.map((signature: Signature) => (
               <SignatureRow
                 key={signature.id}
                 channels={channels}
@@ -246,11 +241,12 @@ const CreateForm = ({
   channels,
   workspaceId,
 }: {
-  readonly channels: readonly SocialChannel[];
+  readonly channels: readonly Channel[];
   readonly workspaceId: string;
 }) => {
   const t = useTranslations("Signatures");
   const create = useAtomSet(createSignature, { mode: "promiseExit" });
+  const [signatureId, setSignatureId] = useState(newCommandId);
   const [draft, setDraft] = useState<SignatureDraft>(emptySignatureDraft);
   const [error, setError] = useState<SavedItemError | null>(null);
   const [isPending, startTransition] = useTransition();
@@ -265,13 +261,14 @@ const CreateForm = ({
 
     startTransition(async () => {
       const exit = await create({
-        headers: forWorkspace(workspaceId),
-        payload: details.value,
-        reactivityKeys: signaturesChanged(workspaceId),
+        ...details.value,
+        signatureId,
+        workspaceId,
       });
 
       if (Exit.isSuccess(exit)) {
         setError(null);
+        setSignatureId(newCommandId());
         setDraft(emptySignatureDraft);
         toast.success(t("created"));
       } else {
@@ -328,8 +325,7 @@ const Loaded = ({
               {t("listTitle")}
             </SettingsSectionTitle>
             <SettingsSectionDescription>
-              {t("description")}{" "}
-              {t("rules", { max: maxSignaturesPerWorkspace })}
+              {t("description")} {t("rules", { max: limits.signature })}
               {mayManage ? null : <> {t("readOnly")}</>}
             </SettingsSectionDescription>
           </div>

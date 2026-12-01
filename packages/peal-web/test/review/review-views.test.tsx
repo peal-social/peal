@@ -1,17 +1,21 @@
 import { describe, expect, it } from "@effect/vitest";
 import { DateTime } from "effect";
 import { NextIntlClientProvider } from "next-intl";
-import { PlatformSchema } from "peal-contract";
-import type { ApprovalRequest, ReviewComment } from "peal-contract";
+import { LinkId } from "peal-domain-publishing/Review/Link.id";
+import { PlatformName } from "peal-domain-publishing/Rules/PlatformName";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
+import { UserId } from "peal-domain-shared/User.id";
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { ApprovalHistoryView } from "#components/review/approval-history-view.tsx";
 import { ChannelPreviewsView } from "#components/review/channel-previews-view.tsx";
 import { CommentThreadsView } from "#components/review/comment-threads-view.tsx";
-import { PolicyFields } from "#components/settings/approval-policy-form.tsx";
+import {
+  LinksListView,
+  linkStatusOf,
+} from "#components/review/review-links-panel.tsx";
 import { loadMessages } from "#i18n/messages.ts";
-import { threadsOf } from "#review/threads.ts";
+import type { ShownThread } from "#review/threads.ts";
 
 // What reviews show, rendered to markup: what people typed stays text, and
 // every view says what it shows in the reader's language and time zone.
@@ -20,25 +24,15 @@ const at = (iso: string) => DateTime.makeUnsafe(iso);
 
 const channelId = "0190f3a0-0000-7000-8000-00000000c001";
 
-const visitor = {
-  kind: "visitor" as const,
-  linkId: null,
-  name: "Ada <b>Lovelace</b>",
-  userId: null,
-};
+const visitor = { _tag: "Visitor" as const, name: "Ada <b>Lovelace</b>" };
 
-const comment = (
-  id: string,
-  more: Partial<ReviewComment> = {}
-): ReviewComment => ({
+const thread = (id: string, more: Partial<ShownThread> = {}): ShownThread => ({
   anchor: null,
-  author: visitor,
-  createdAt: at("2026-11-09T11:00:00Z"),
+  comments: [
+    { at: at("2026-11-09T11:00:00Z"), author: visitor, text: "Plain words." },
+  ],
   id,
-  parentId: null,
-  postId: "0190f3a0-0000-7000-8000-00000000d004",
-  resolved: null,
-  text: "Plain words.",
+  resolved: false,
   ...more,
 });
 
@@ -62,13 +56,12 @@ const render = async (
 
 const channelNames = new Map([[channelId, "@studio@social.example.test"]]);
 
-const quoted = (located: { end: number; start: number } | null) =>
-  comment("a", {
-    anchor: {
-      channelId,
-      selection: { located, quote: "Friday", start: 30 },
-    },
-  });
+const quoted = thread("a", {
+  anchor: {
+    selection: { quote: "Friday", start: 30 },
+    socialAccountId: SocialAccountId.make(channelId),
+  },
+});
 
 describe(CommentThreadsView, () => {
   it("renders what people typed as text, never as markup", async () => {
@@ -76,9 +69,15 @@ describe(CommentThreadsView, () => {
       "en",
       <CommentThreadsView
         channelNames={channelNames}
-        comments={[
-          comment("a", {
-            text: '<script>alert("x")</script>\n<img src=x onerror=alert(1)>',
+        threads={[
+          thread("a", {
+            comments: [
+              {
+                at: at("2026-11-09T11:00:00Z"),
+                author: visitor,
+                text: '<script>alert("x")</script>\n<img src=x onerror=alert(1)>',
+              },
+            ],
           }),
         ]}
       />
@@ -91,41 +90,70 @@ describe(CommentThreadsView, () => {
     expect(html).toContain("Ada &lt;b&gt;Lovelace&lt;/b&gt;");
   });
 
-  it("groups answers under the comment that started their thread", () => {
-    const root = comment("a");
-    const answer = comment("b", { parentId: "a" });
-    const other = comment("c");
-
-    expect(threadsOf([root, answer, other])).toStrictEqual([
-      { answers: [answer], root },
-      { answers: [], root: other },
-    ]);
-  });
-
-  it("says what a comment is about, and when the text no longer says it", async () => {
-    const found = await render(
+  it("shows answers under the comment that started their thread", async () => {
+    const html = await render(
       "en",
       <CommentThreadsView
         channelNames={channelNames}
-        comments={[quoted({ end: 36, start: 30 })]}
+        threads={[
+          thread("a", {
+            comments: [
+              {
+                at: at("2026-11-09T11:00:00Z"),
+                author: visitor,
+                text: "First.",
+              },
+              {
+                at: at("2026-11-09T12:00:00Z"),
+                author: { _tag: "Member", userId: "user-1" },
+                text: "An answer.",
+              },
+            ],
+          }),
+        ]}
+        memberName={(userId) =>
+          userId === "user-1" ? "Synthetic Member" : null
+        }
       />
     );
 
-    const gone = await render(
-      "fr",
+    expect(html.indexOf("First.")).toBeLessThan(html.indexOf("An answer."));
+    expect(html).toContain("Synthetic Member");
+    expect(html).toMatch(/<ul class="[^"]*border-l[^"]*"><li>/u);
+  });
+
+  it("names a member it does not know, and a visitor as a reviewer", async () => {
+    const html = await render(
+      "en",
       <CommentThreadsView
         channelNames={channelNames}
-        comments={[quoted(null)]}
+        threads={[
+          thread("a", {
+            comments: [
+              {
+                at: at("2026-11-09T11:00:00Z"),
+                author: { _tag: "Member" },
+                text: "Hi.",
+              },
+            ],
+          }),
+        ]}
       />
     );
 
-    expect(found).toContain(
+    expect(html).toContain("A former member");
+  });
+
+  it("says what a comment is about", async () => {
+    const html = await render(
+      "en",
+      <CommentThreadsView channelNames={channelNames} threads={[quoted]} />
+    );
+
+    expect(html).toContain(
       "About these words, on @studio@social.example.test:"
     );
-    expect(found).toContain("Friday</blockquote>");
-    expect(gone).toContain(
-      "À propos de ces mots, que le texte sur @studio@social.example.test ne dit plus :"
-    );
+    expect(html).toContain("Friday</blockquote>");
   });
 
   it("shows instants in the reader's time zone, and who is a reviewer", async () => {
@@ -133,11 +161,7 @@ describe(CommentThreadsView, () => {
       "en",
       <CommentThreadsView
         channelNames={channelNames}
-        comments={[
-          comment("a", {
-            resolved: { at: at("2026-11-10T09:00:00Z"), by: visitor },
-          }),
-        ]}
+        threads={[thread("a", { resolved: true })]}
       />,
       "Europe/Paris"
     );
@@ -145,6 +169,15 @@ describe(CommentThreadsView, () => {
     expect(html).toContain("Nov 9, 2026, 12:00 PM");
     expect(html).toContain("Reviewer");
     expect(html).toContain("Resolved");
+  });
+
+  it("says when nobody commented yet", async () => {
+    await expect(
+      render(
+        "fr",
+        <CommentThreadsView channelNames={channelNames} threads={[]} />
+      )
+    ).resolves.toContain("Personne n’a encore commenté.");
   });
 });
 
@@ -359,11 +392,50 @@ describe(ChannelPreviewsView, () => {
     expect(html).toContain("field notes, launch");
   });
 
+  it("names options as the composer does, where it knows their fields", async () => {
+    const html = await render(
+      "en",
+      <ChannelPreviewsView
+        channels={[
+          {
+            channelId,
+            followUps: [],
+            handle: "synthetic-videos",
+            options: {
+              madeForKids: false,
+              platform: "youtube",
+              privacy: "unlisted",
+              title: "A synthetic launch video",
+            },
+            platform: "youtube",
+            text: "Launch day",
+          },
+        ]}
+        describe={(platform, name) =>
+          platform === "youtube" && name === "privacy"
+            ? {
+                choice: (value) =>
+                  value === "unlisted" ? "Unlisted" : undefined,
+                inverted: false,
+                label: "Who can watch",
+              }
+            : undefined
+        }
+        media={[]}
+      />
+    );
+
+    expect(html).toContain("Who can watch");
+    expect(html).toContain("Unlisted");
+    expect(html).toContain("madeForKids");
+    expect(html).toContain(">No<");
+  });
+
   it("names every platform a post goes to", async () => {
     const html = await render(
       "en",
       <ChannelPreviewsView
-        channels={PlatformSchema.literals.map((platform, index) => ({
+        channels={PlatformName.literals.map((platform, index) => ({
           channelId: `0190f3a0-0000-7000-8000-00000000c1${String(index).padStart(2, "0")}`,
           followUps: [],
           handle: `synthetic-${platform}`,
@@ -391,67 +463,61 @@ describe(ChannelPreviewsView, () => {
   });
 });
 
-const approval = (more: Partial<ApprovalRequest> = {}): ApprovalRequest => ({
-  decision: null,
-  id: "0190f3a0-0000-7000-8000-00000000b001",
-  postId: "0190f3a0-0000-7000-8000-00000000d004",
-  requestedAt: at("2026-11-09T10:00:00Z"),
-  requestedBy: "8d0f7780-8536-41ef-a55c-f18fd2a01bf8",
-  requestedByName: "Synthetic Contributor",
-  requestedVia: "member",
-  schedule: { at: at("2026-11-21T09:00:00Z"), timeZone: "Europe/Paris" },
-  status: "pending",
-  subjectHash: "5a".repeat(32),
+const link = (
+  more: Partial<Parameters<typeof linkStatusOf>[0]> = {}
+): Parameters<typeof linkStatusOf>[0] => ({
+  access: "comment",
+  closed: null,
+  expiresAt: at("2026-11-20T09:00:00Z"),
+  linkId: LinkId.make("a".repeat(64)),
+  madeBy: UserId.make("user-1"),
   ...more,
 });
 
-describe(ApprovalHistoryView, () => {
-  it("says who asked, and who decided through a link", async () => {
-    const html = await render(
-      "en",
-      <ApprovalHistoryView
-        approvals={[
-          approval({
-            decision: { at: at("2026-11-10T08:00:00Z"), by: visitor },
-            status: "approved",
-          }),
-          approval({
-            id: "second",
-            requestedBy: null,
-            requestedByName: null,
-            requestedVia: "apiKey",
-          }),
-        ]}
-      />
-    );
+describe(LinksListView, () => {
+  const now = at("2026-11-10T09:00:00Z");
 
-    expect(html).toContain("Approved");
-    expect(html).toContain("Asked by Synthetic Contributor on Nov 9, 2026");
-    expect(html).toContain(
-      "Decided by Ada &lt;b&gt;Lovelace&lt;/b&gt;, through a review link, on Nov 10, 2026"
-    );
-    expect(html).toContain("Asked with an API key");
-    expect(html).toContain("Awaiting approval");
+  it("says where each link stands", () => {
+    expect(linkStatusOf(link(), now)).toBe("active");
+    expect(
+      linkStatusOf(link({ expiresAt: at("2026-11-01T09:00:00Z") }), now)
+    ).toBe("expired");
+    expect(linkStatusOf(link({ closed: "revoked" }), now)).toBe("revoked");
   });
-});
 
-describe(PolicyFields, () => {
-  it("offers the three policies, each with what it means, and checks the current one", async () => {
+  it("offers to revoke the working links only", async () => {
     const html = await render(
       "en",
-      <PolicyFields
-        disabled={false}
-        value="contributorsAndApplications"
-        onChange={() => {
-          // Nothing changes while rendering to markup.
+      <LinksListView
+        canManage
+        links={[link(), link({ closed: "revoked", linkId: link().linkId })]}
+        now={now}
+        pending={false}
+        onRevoke={() => {
+          // Nothing is revoked while rendering to markup.
         }}
       />
     );
 
-    expect(html).toContain("Posts wait for an approval");
-    expect(html.match(/type="radio"/gu)).toHaveLength(3);
-    expect(html.match(/checked=""/gu)).toHaveLength(1);
-    expect(html).toContain("When a contributor or an application asks");
-    expect(html).toContain("Whoever may approve may approve their own.");
+    expect(html).toContain("Working");
+    expect(html).toContain("Revoked");
+    expect(html.match(/>Revoke</gu)).toHaveLength(1);
+  });
+
+  it("says when the post has no link", async () => {
+    await expect(
+      render(
+        "en",
+        <LinksListView
+          canManage
+          links={[]}
+          now={at("2026-11-10T09:00:00Z")}
+          pending={false}
+          onRevoke={() => {
+            // Nothing to revoke.
+          }}
+        />
+      )
+    ).resolves.toContain("No link was made for this post.");
   });
 });

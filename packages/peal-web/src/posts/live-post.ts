@@ -1,13 +1,56 @@
 import { DateTime, Option } from "effect";
-import type {
-  Platform,
-  LivePostBlocker,
-  LivePostChange,
-  PlatformCapabilities,
-  Post,
-  PostContent,
-  PostTarget,
-} from "peal-contract";
+import type { ChangeRefusal } from "peal-domain-publishing/Change/Change";
+import type { Target } from "peal-domain-publishing/Post/Target";
+
+import type { Platform, Post, PostContent, PostTarget } from "#posts/shapes.ts";
+
+/**
+ * Why a platform does not let Peal change a live post, where Peal knows it
+ * before asking; the model reads none yet, so a change is asked and ends
+ * with the platform's code.
+ */
+export type LivePostBlocker = string;
+
+/** Why the model refuses a change, and the reasons the catalogue words besides. */
+export type LivePostRefusal =
+  | ChangeRefusal
+  | "notSupported"
+  | "channelUnavailable"
+  | "deletionWindowPassed";
+
+/** A change asked of a live target, as its page follows it. */
+export interface LivePostChange {
+  readonly id: string;
+  readonly targetId: string;
+  readonly kind: "unpublish" | "edit";
+  readonly status: "pending" | "done" | "failed";
+  readonly code: string | null;
+}
+
+/** What a platform lets Peal do with a live post. */
+export interface LiveAbility {
+  readonly unpublish: boolean;
+  readonly edit: boolean;
+  readonly unpublishBlockedBy?: LivePostBlocker | null;
+  readonly editBlockedBy?: LivePostBlocker | null;
+}
+
+/**
+ * The changes asked of a target that the model keeps: its last one. An
+ * earlier change ended before it, so the last says where things stand.
+ */
+export const changesOf = (target: Target): readonly LivePostChange[] =>
+  target.change === undefined
+    ? []
+    : [
+        {
+          code: target.change.failureCode,
+          id: target.change.changeId,
+          kind: target.change.kind,
+          status: target.change.status,
+          targetId: target.targetId,
+        },
+      ];
 
 /**
  * Where a channel of a post stands for a member who may remove it from
@@ -73,7 +116,7 @@ export const latestChangeOf = (
 export const liveStateOf = (
   target: PostTarget,
   changes: readonly LivePostChange[],
-  ability: Option.Option<PlatformCapabilities["livePost"]>,
+  ability: Option.Option<LiveAbility>,
   windowPassed = false
 ): LiveState => {
   if (target.status !== "published") {
@@ -127,7 +170,7 @@ export const liveStateOf = (
 export const editStateOf = (
   target: PostTarget,
   changes: readonly LivePostChange[],
-  ability: Option.Option<PlatformCapabilities["livePost"]>
+  ability: Option.Option<LiveAbility>
 ): EditState => {
   if (target.status !== "published" || target.removedAt !== null) {
     return { _tag: "none" };

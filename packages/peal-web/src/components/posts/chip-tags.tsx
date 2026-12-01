@@ -1,5 +1,6 @@
-import type { Tag } from "peal-contract";
 import { TagDot } from "peal-ui/components/tag";
+
+import type { Tag } from "#tags/post-tags.ts";
 
 const shownTags = 3;
 

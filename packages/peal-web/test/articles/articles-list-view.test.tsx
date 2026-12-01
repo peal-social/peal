@@ -2,10 +2,14 @@ import { describe, expect, it } from "@effect/vitest";
 import { DateTime } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { NextIntlClientProvider } from "next-intl";
-import type { Article, Channel } from "peal-contract";
+import { ArticleId } from "peal-domain-blogs/Article/Article.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
+import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
+import type { ArticleItem } from "#articles/api.ts";
+import type { Site } from "#articles/sites.ts";
 import { ArticlesListView } from "#components/articles/articles-list-view.tsx";
 import type { ArticlesLink } from "#components/articles/articles-list-view.tsx";
 import { loadMessages } from "#i18n/messages.ts";
@@ -16,38 +20,31 @@ const Anchor: ArticlesLink = ({ children, className, href }) => (
   </a>
 );
 
-const site: Channel = {
-  avatarUrl: null,
-  connection: null,
+const site: Site = {
   displayName: null,
   handle: "notes.example",
-  id: "00000000-0000-7000-8000-0000000000d1",
+  id: "sa_synthetic_d1",
   label: null,
   platform: "wordpress",
-  status: { _tag: "active" },
-  tokenExpiresAt: null,
+  status: "active",
 };
 
-const other: Channel = {
+const other: Site = {
   ...site,
   handle: "other.example",
-  id: "00000000-0000-7000-8000-0000000000d2",
+  id: "sa_synthetic_d2",
 };
 
-const articleOn = (channel: Channel, id: string, title: string): Article => ({
-  authorId: null,
-  body: { content: [], type: "doc" },
-  categories: [],
-  channelId: channel.id,
-  coverMediaId: null,
+const articleOn = (channel: Site, id: string, title: string): ArticleItem => ({
+  articleId: ArticleId.make(id),
   createdAt: DateTime.makeUnsafe("2026-11-13T09:00:00Z"),
-  excerpt: null,
-  id,
-  siteStatus: "publish",
-  state: { _tag: "draft" },
-  tags: [],
+  platform: "wordpress",
+  scheduledAt: null,
+  socialAccountId: SocialAccountId.make(channel.id),
+  status: "draft",
   title,
-  updatedAt: DateTime.makeUnsafe("2026-11-13T09:00:00Z"),
+  unpublished: false,
+  workspaceId: WorkspaceId.make("ws_synthetic"),
 });
 
 const hrefs = {
@@ -55,7 +52,7 @@ const hrefs = {
   newArticle: `/north-studio/blogs/${site.id}/new`,
 };
 
-const none = { items: [] } satisfies { readonly items: readonly Article[] };
+const none = { items: [] } satisfies { readonly items: readonly ArticleItem[] };
 
 const render = async (node: ReactNode) => {
   const messages = await loadMessages("en");
@@ -72,15 +69,15 @@ const render = async (node: ReactNode) => {
 
 const listOf = (
   articles: AsyncResult.AsyncResult<
-    { readonly items: readonly Article[] },
+    { readonly items: readonly ArticleItem[] },
     unknown
   >,
-  sites: AsyncResult.AsyncResult<readonly Channel[], unknown>
+  sites: AsyncResult.AsyncResult<readonly Site[], unknown>
 ) => (
   <ArticlesListView
     articles={articles}
     canCreate
-    channelId={site.id}
+    site={site.id}
     hrefs={hrefs}
     link={Anchor}
     onRetry={() => {

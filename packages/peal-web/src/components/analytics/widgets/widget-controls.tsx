@@ -2,7 +2,6 @@
 
 import { CalendarIcon, EllipsisIcon, RadioTowerIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
-import type { SocialChannel } from "peal-contract";
 import { Button } from "peal-ui/components/button";
 import {
   Dialog,
@@ -26,6 +25,7 @@ import { useId, useState } from "react";
 
 import { kinds, maxTitleLength } from "#analytics/widgets.ts";
 import type { Period, WidgetKind } from "#analytics/widgets.ts";
+import type { Channel } from "#channels/accounts.ts";
 import { useChannelLabel } from "#components/channels/channel-label.ts";
 import { PlatformMark } from "#components/channels/platform-mark.tsx";
 import { FilterMenu, useFilterMenu } from "#components/lists/filter-menu.tsx";
@@ -50,7 +50,7 @@ export const WidgetFilter = ({
   period,
 }: {
   readonly channelId: string | null;
-  readonly channels: readonly SocialChannel[];
+  readonly channels: readonly Channel[];
   readonly kind: WidgetKind;
   readonly name: string;
   readonly onChannel: (channelId: string | null) => void;

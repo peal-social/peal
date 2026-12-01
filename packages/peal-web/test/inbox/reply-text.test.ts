@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
-import { maxInboxReplyLength } from "peal-contract";
+import { maxReplyLength } from "peal-domain-inbox/Comment/Reply";
 
 import {
   mentionFor,
@@ -110,10 +110,10 @@ describe(replyFit, () => {
 
   it("holds a reply to the longest the API takes, as written", () => {
     // A platform whose own limit is above the API's: the API's is closer.
-    const fit = replyFit("facebook", null, "a".repeat(maxInboxReplyLength + 1));
+    const fit = replyFit("facebook", null, "a".repeat(maxReplyLength + 1));
 
     expect(fit).toMatchObject({
-      maximum: maxInboxReplyLength,
+      maximum: maxReplyLength,
       remaining: -1,
       unit: "utf16Units",
     });

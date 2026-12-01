@@ -1,4 +1,4 @@
-import type { ApprovalPolicy, Permission, Post } from "peal-contract";
+import type { ApprovalPolicy, Permission, Post } from "#posts/shapes.ts";
 
 /** The post as the composer has it, and who looks at it. */
 export interface ComposerSubject {

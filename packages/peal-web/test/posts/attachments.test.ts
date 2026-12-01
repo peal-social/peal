@@ -1,7 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import { DateTime } from "effect";
-import type { Media, MediaAttachment } from "peal-contract";
-import { maxMediaPerPost } from "peal-contract/post-text";
+import { maxMediaPerPost } from "peal-domain-publishing/Rules/PostText";
 
 import {
   attach,
@@ -11,6 +10,7 @@ import {
   move,
   roomLeft,
 } from "#posts/attachments.ts";
+import type { Media, MediaAttachment } from "#posts/shapes.ts";
 
 const created = DateTime.makeUnsafe("2026-06-15T07:00:00Z");
 
@@ -19,7 +19,6 @@ const media = (id: string, altText: string | null = null): Media => ({
   aiGenerated: false,
   altText,
   byteSize: 200_000,
-  codec: null,
   contentType: "image/jpeg",
   createdAt: created,
   dimensions: { height: 800, width: 1200 },
@@ -28,8 +27,7 @@ const media = (id: string, altText: string | null = null): Media => ({
   id,
   kind: "image",
   pageCount: null,
-  status: { _tag: "ready" },
-  updatedAt: created,
+  status: "ready",
   url: null,
 });
 

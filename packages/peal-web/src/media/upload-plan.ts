@@ -1,5 +1,6 @@
 import { Option } from "effect";
-import type { SignedRequest, UploadTarget } from "peal-contract";
+import type { UploadTarget } from "peal-domain-media/Asset/Target.query";
+import type { SignedRequest } from "peal-domain-media/Systems/Signer";
 
 /** One request of an upload, and the bytes of the file it sends. */
 export interface FileSlice {
@@ -12,7 +13,7 @@ export interface FileSlice {
 }
 
 const slicesOfParts = (
-  target: Extract<UploadTarget, { readonly _tag: "multipart" }>,
+  target: Extract<UploadTarget, { readonly _tag: "Multipart" }>,
   byteSize: number
 ): Option.Option<readonly FileSlice[]> => {
   const parts = target.parts.toSorted(
@@ -50,7 +51,7 @@ export const slicesOf = (
   target: UploadTarget,
   byteSize: number
 ): Option.Option<readonly FileSlice[]> =>
-  target._tag === "single"
+  target._tag === "Single"
     ? Option.some([
         { end: byteSize, partNumber: 1, request: target.request, start: 0 },
       ])

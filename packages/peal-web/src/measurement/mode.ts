@@ -1,6 +1,5 @@
-import type { BrowserAnalytics } from "peal-contract";
-
 import type { Place } from "./place.ts";
+import type { MeasurementSettings } from "./settings.ts";
 
 /**
  * How the web app measures the page it shows:
@@ -23,7 +22,7 @@ export interface PrivacySignals {
 
 /**
  * The mode of a page: `off` where the server measures nothing for this
- * person (`settings` null or absent: no key, PEAL_POSTHOG_WEB off, staff
+ * person (`settings` null or absent: PEAL_POSTHOG_WEB off, staff
  * acting as them, an excluded person), outside the signed-in app, in an
  * excluded workspace, and wherever the browser asks not to be tracked;
  * `identified` once the person allowed it, `anonymous` otherwise.
@@ -35,7 +34,7 @@ export const modeOf = ({
 }: {
   readonly place: Place | null;
   readonly settings:
-    | Pick<BrowserAnalytics, "consent" | "excludedWorkspaceIds">
+    | Pick<MeasurementSettings, "consent" | "excludedWorkspaceIds">
     | null
     | undefined;
   readonly signals: PrivacySignals;

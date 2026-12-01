@@ -1,16 +1,14 @@
 "use client";
 
 import { useAtomSet } from "@effect/atom-react";
-import { Exit, Option } from "effect";
+import { Cause, Exit, Option } from "effect";
 import { useTranslations } from "next-intl";
 import { toast } from "peal-ui/components/toast";
 import { useTransition } from "react";
 
-import { useOfferUpgrade } from "#components/billing/use-offer-upgrade.ts";
 import { useUploadErrorMessage } from "#components/media/media-uploader.tsx";
 import { upload } from "#media/atoms.ts";
 import { UploadFailed } from "#media/upload-failed.ts";
-import { failureOf } from "#posts/outcome.ts";
 
 import type { Studio } from "./studio-engine.ts";
 
@@ -22,7 +20,6 @@ export const useStudioFrame = (workspaceId: string) => {
   const t = useTranslations("Studio");
   const send = useAtomSet(upload("studio-frame"), { mode: "promiseExit" });
   const errorMessage = useUploadErrorMessage();
-  const offerUpgrade = useOfferUpgrade();
   const [saving, startSaving] = useTransition();
 
   const saveFrame = (studio: Studio) => {
@@ -45,16 +42,14 @@ export const useStudioFrame = (workspaceId: string) => {
         return;
       }
 
-      offerUpgrade(exit);
-
-      toast.error(
-        errorMessage(
-          Option.getOrElse(
-            failureOf(exit),
-            () => new UploadFailed({ reason: "unexpected" })
-          )
-        )
+      const failure = Cause.findErrorOption(exit.cause).pipe(
+        Option.filter(
+          (error): error is UploadFailed => error instanceof UploadFailed
+        ),
+        Option.getOrElse(() => new UploadFailed({ reason: "unexpected" }))
       );
+
+      toast.error(errorMessage(failure));
     });
   };
 

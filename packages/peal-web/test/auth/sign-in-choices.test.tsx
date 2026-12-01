@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 import { describe, expect, it } from "@effect/vitest";
+import { Option } from "effect";
 
 import { lastSignInOf, methodsOf } from "#auth/last-sign-in.ts";
 import { needsPassword } from "#auth/password-state.ts";
@@ -116,7 +117,11 @@ describe("an account without a password", () => {
     [undefined, false],
   ])("hasPassword %s asks to set one: %s", (hasPassword, expected) => {
     expect(
-      needsPassword(hasPassword === undefined ? {} : { hasPassword })
+      needsPassword(
+        hasPassword === undefined
+          ? Option.none()
+          : Option.some({ hasPassword, measurement: null })
+      )
     ).toBe(expected);
   });
 

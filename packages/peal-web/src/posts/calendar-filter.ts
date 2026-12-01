@@ -1,8 +1,11 @@
-import type { Post } from "peal-contract";
+import { QueueId } from "peal-domain-publishing/Queue/Slot.id";
+import { TagId } from "peal-domain-publishing/Tag/Tag.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 
-// What the calendar shows of the posts it loaded, once the viewer chose
-// tags, channels or queues. Filtering happens in the browser: nothing is asked of
-// the server again.
+import type { ListInput } from "#posts/post-list-filter.ts";
+
+// What the calendar shows once the viewer chose tags, channels or queues:
+// the model's list filters, the calendar reads only what they hold.
 
 /**
  * The tags, channels and queues the viewer chose; none of a kind is all
@@ -29,44 +32,31 @@ export const isFiltering = ({
   channelIds.length > 0 || queueIds.length > 0 || tagIds.length > 0;
 
 /**
- * What the filter reads of a post: its tags, the channels it goes to and
- * the queue that placed it.
+ * What the model's list is asked for the filter: a post with one of the
+ * chosen tags, when some are chosen, going to one of the chosen channels
+ * (one taken off it no longer counts), when some are, and given its time
+ * by one of the chosen queues, when some are.
  */
-interface Filtered {
-  readonly queueId: Post["queueId"];
-  readonly tagIds: Post["tagIds"];
-  readonly targets: readonly Pick<
-    Post["targets"][number],
-    "channelId" | "dropped"
-  >[];
-}
+export const listFilterOf = ({
+  channelIds,
+  queueIds,
+  tagIds,
+}: CalendarFilter): ListInput => {
+  const input: { -readonly [K in keyof ListInput]: ListInput[K] } = {};
 
-/**
- * Whether a post shows: it has one of the chosen tags, when some are
- * chosen, goes to one of the chosen channels, when some are, and was
- * placed by one of the chosen queues, when some are.
- */
-export const matchesFilter = (
-  { channelIds, queueIds, tagIds }: CalendarFilter,
-  post: Filtered
-): boolean =>
-  (tagIds.length === 0 || post.tagIds.some((id) => tagIds.includes(id))) &&
-  (channelIds.length === 0 ||
-    post.targets.some(
-      ({ channelId, dropped }) =>
-        dropped !== true && channelIds.includes(channelId)
-    )) &&
-  (queueIds.length === 0 ||
-    (post.queueId !== null && queueIds.includes(post.queueId)));
+  if (channelIds.length > 0) {
+    input.socialAccountIds = channelIds.map((id) => SocialAccountId.make(id));
+  }
 
-/** What shows of some posts, and how many of them the filter hides. */
-export const filtered = <Item extends { readonly post: Filtered }>(
-  filter: CalendarFilter,
-  items: readonly Item[]
-) => {
-  const shown = items.filter(({ post }) => matchesFilter(filter, post));
+  if (queueIds.length > 0) {
+    input.queueIds = queueIds.map((id) => QueueId.make(id));
+  }
 
-  return { hidden: items.length - shown.length, shown };
+  if (tagIds.length > 0) {
+    input.tagIds = tagIds.map((id) => TagId.make(id));
+  }
+
+  return input;
 };
 
 /** The ids with one chosen or not, each once. */

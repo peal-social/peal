@@ -20,7 +20,7 @@ import { FormField } from "#components/auth/form-field.tsx";
 import { RefusalLine, refusalOfExit } from "#components/refusal-line.tsx";
 import { useRouter } from "#i18n/navigation.ts";
 import { useMounted } from "#posts/use-mounted.ts";
-import { workspacePath } from "#shell/workspace-path.ts";
+import { setupChannelsPath } from "#shell/workspace-path.ts";
 import { createWorkspace, newWorkspaceId } from "#workspaces/atoms.ts";
 import {
   createRefusalOf,
@@ -135,7 +135,9 @@ export const CreateWorkspaceForm = ({
         // The session keeps it active, so `/` opens it next.
         chooseWorkspace(workspaceId);
         setError(null);
-        router.push(workspacePath(workspaceId));
+        // Its second setup step, connecting its channels: a member who may
+        // not connect any is sent on to the workspace's home from there.
+        router.push(setupChannelsPath(workspaceId));
         router.refresh();
       } else if (refusalOf(tagOf(result), tried).kind === "form") {
         setError(refusalOfExit(result));

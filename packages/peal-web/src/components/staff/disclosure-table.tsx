@@ -1,6 +1,6 @@
 import { DateTime } from "effect";
-import { getFormatter, getTranslations } from "next-intl/server";
-import type { LegalDisclosure } from "peal-contract";
+import { useFormatter, useTranslations } from "next-intl";
+import type { RequestRow } from "peal-domain-legal/Request/RequestIndex";
 import {
   Table,
   TableBody,
@@ -11,15 +11,10 @@ import {
 } from "peal-ui/components/table";
 
 import { Instant } from "#components/staff/instant.tsx";
-import { Link } from "#i18n/navigation.ts";
 
 // What a request asked about: the kind of identifier, and the identifier.
-const Subject = async ({
-  subject,
-}: {
-  readonly subject: LegalDisclosure["subject"];
-}) => {
-  const t = await getTranslations("Staff.legal.past");
+const Subject = ({ subject }: { readonly subject: RequestRow["subject"] }) => {
+  const t = useTranslations("Staff.legal.past");
   const [named] = Object.entries(subject);
 
   if (named === undefined) {
@@ -40,15 +35,11 @@ const Subject = async ({
 
 // The period of the connections a request named, if it named one, in the
 // UTC days it was entered in.
-const Period = async ({
-  disclosure,
-}: {
-  readonly disclosure: LegalDisclosure;
-}) => {
-  const t = await getTranslations("Staff.legal.past");
-  const format = await getFormatter();
+const Period = ({ row }: { readonly row: RequestRow }) => {
+  const t = useTranslations("Staff.legal.past");
+  const format = useFormatter();
 
-  if (disclosure.since === null && disclosure.until === null) {
+  if (row.since === null && row.until === null) {
     return null;
   }
 
@@ -61,23 +52,40 @@ const Period = async ({
   return (
     <span className="text-muted-foreground block text-sm">
       {t("period", {
-        since: disclosure.since === null ? t("open") : day(disclosure.since),
-        until: disclosure.until === null ? t("now") : day(disclosure.until),
+        since: row.since === null ? t("open") : day(row.since),
+        until: row.until === null ? t("now") : day(row.until),
       })}
     </span>
   );
 };
 
-// The answers given to legal requests, newest first: what was asked, by
-// whom and on what grounds, and how much it returned, never the data.
-export const DisclosureTable = async ({
-  disclosures,
-}: {
-  readonly disclosures: readonly LegalDisclosure[];
-}) => {
-  const t = await getTranslations("Staff.legal.past");
+// How much an answer returned, once the model counted it.
+const Returned = ({ row }: { readonly row: RequestRow }) => {
+  const t = useTranslations("Staff.legal.past");
 
-  if (disclosures.length === 0) {
+  return row.accounts === null ? (
+    <span className="text-muted-foreground">{t("notCounted")}</span>
+  ) : (
+    t("returned", {
+      connections: row.connections ?? 0,
+      held: row.accounts,
+    })
+  );
+};
+
+/**
+ * The answers given to legal requests, newest first, as the legal model's
+ * `Requests` lists them: what was asked, by whom and on what grounds, and
+ * how much it returned, never the data.
+ */
+export const DisclosureTable = ({
+  rows,
+}: {
+  readonly rows: readonly RequestRow[];
+}) => {
+  const t = useTranslations("Staff.legal.past");
+
+  if (rows.length === 0) {
     return <p className="text-muted-foreground text-sm">{t("empty")}</p>;
   }
 
@@ -95,39 +103,32 @@ export const DisclosureTable = async ({
         </TableRow>
       </TableHeader>
       <TableBody>
-        {disclosures.map((disclosure) => (
-          <TableRow key={disclosure.id}>
+        {rows.map((row) => (
+          <TableRow key={row.requestId}>
             <TableCell>
-              <Instant value={DateTime.formatIso(disclosure.at)} />
+              <Instant value={DateTime.formatIso(row.answeredAt)} />
             </TableCell>
             <TableCell>
-              <Link href={`/admin/users/${disclosure.staffId}`}>
-                <code className="font-mono">{disclosure.staffId}</code>
-              </Link>
+              <code className="font-mono">{row.staffId}</code>
             </TableCell>
             <TableCell className="whitespace-normal">
-              {disclosure.authority}
+              {row.authority}
               <span className="text-muted-foreground block text-sm">
-                {disclosure.reference}
+                {row.reference}
               </span>
             </TableCell>
             <TableCell className="whitespace-normal">
-              {disclosure.legalBasis}
+              {row.legalBasis}
             </TableCell>
             <TableCell>
-              <Subject subject={disclosure.subject} />
+              <Subject subject={row.subject} />
             </TableCell>
             <TableCell className="whitespace-normal">
-              {disclosure.covers
-                .map((cover) => t("cover", { cover }))
-                .join(", ")}
-              <Period disclosure={disclosure} />
+              {row.covers.map((cover) => t("cover", { cover })).join(", ")}
+              <Period row={row} />
             </TableCell>
             <TableCell className="whitespace-normal">
-              {t("returned", {
-                connections: disclosure.connections,
-                held: disclosure.held,
-              })}
+              <Returned row={row} />
             </TableCell>
           </TableRow>
         ))}

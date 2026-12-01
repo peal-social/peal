@@ -1,6 +1,6 @@
-import type { ContentViolation, Platform } from "peal-contract";
+import type { Violation } from "peal-domain-publishing/Rules/Violation";
+import type { Platform } from "peal-domain-social-accounts/Platform";
 
-import type { ComposerFailure } from "#posts/composer-failure.ts";
 import { fieldsOf, initialValues, isShown } from "#posts/target-options.ts";
 import type {
   OptionField,
@@ -66,27 +66,20 @@ export const chosenOptionsCount = (
 const isRequired = (field: OptionField): boolean =>
   "required" in field && field.required;
 
-const noViolations: readonly ContentViolation[] = [];
-
-/** What the request refused in the post's content, if it refused it. */
-export const violationsOf = (
-  failure: ComposerFailure | null
-): readonly ContentViolation[] =>
-  failure?._tag === "PostContentInvalid" ? failure.violations : noViolations;
-
 /**
- * The channels whose options the request refused, each once, in the
- * order the refusal names them: the composer opens their rows.
+ * The channels whose options the violations name (what the last command
+ * refused, `violationsOfExit`), each once, in the
+ * order they name them: the composer opens their rows.
  */
 export const refusedChannelsOf = (
-  failure: ComposerFailure | null
+  violations: readonly Violation[]
 ): readonly string[] => [
   ...new Set(
-    violationsOf(failure).flatMap((violation) =>
+    violations.flatMap((violation) =>
       violation._tag === "optionInvalid" ||
       violation._tag === "optionMissing" ||
       violation._tag === "optionTooLong"
-        ? [violation.channelId]
+        ? [violation.socialAccountId]
         : []
     )
   ),

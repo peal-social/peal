@@ -1,10 +1,10 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import type { SocialChannel, Post } from "peal-contract";
 import { Badge } from "peal-ui/components/badge";
 
 import { channelName } from "#channels/channel-name.ts";
+import type { Post, SocialChannel } from "#posts/shapes.ts";
 
 interface TargetStatusesProps {
   readonly channels: readonly SocialChannel[];

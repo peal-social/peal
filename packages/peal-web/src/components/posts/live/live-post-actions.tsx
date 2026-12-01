@@ -1,20 +1,18 @@
 "use client";
 
 import { useAtomRefresh, useAtomSet, useAtomValue } from "@effect/atom-react";
-import { DateTime, Exit, Option, Schema } from "effect";
-import { AsyncResult } from "effect/reactivity";
+import { Cause, DateTime, Effect, Exit, Option, Schema } from "effect";
+import { AsyncResult, Reactivity } from "effect/reactivity";
 import { useNow, useTranslations } from "next-intl";
-import { LivePostRefusalSchema, forWorkspace } from "peal-contract";
-import type {
-  SocialChannel,
-  LivePostChange,
-  PostContent,
-  PostTarget,
-} from "peal-contract";
+import { ChangeRefusal } from "peal-domain-publishing/Change/Change";
+import { PostId } from "peal-domain-shared/Post.id";
+import { PostTargetId } from "peal-domain-shared/PostTarget.id";
+import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { toast } from "peal-ui/components/toast";
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 
-import { platformCapabilities } from "#analytics/api.ts";
+import { domainRuntime, newCommandId, sendOnce } from "#api/atoms.ts";
+import { inWorkspace, PublishingApi } from "#api/domain.ts";
 import {
   LivePostEditView,
   useEditFailureText,
@@ -27,13 +25,13 @@ import {
 import type { UnpublishFailure } from "#components/posts/live/live-post-views.tsx";
 import { useRefreshWhileVisible } from "#notices/use-refresh-while-visible.ts";
 import {
-  editTarget,
-  postChanges,
-  postsKeys,
-  unpublishTarget,
-  workspacePost,
-} from "#posts/api.ts";
+  abilitiesAtom,
+  abilitiesKey,
+  abilityOf,
+  liveAbilityOf,
+} from "#posts/abilities.ts";
 import {
+  changesOf,
   deletionWindowOf,
   deletionWindowPassed,
   editStateOf,
@@ -42,29 +40,40 @@ import {
   liveStateOf,
   partTextOn,
 } from "#posts/live-post.ts";
-import { failureOf } from "#posts/outcome.ts";
+import type { LiveAbility, LivePostChange } from "#posts/live-post.ts";
+import type { PostContent, PostTarget, SocialChannel } from "#posts/shapes.ts";
+import { postAtom, postKey, postsChanged } from "#publishing/atoms.ts";
 
 // While a removal runs, how often the page asks how it is going.
 const refreshEvery = 5000;
 
-const isRefusal = Schema.is(LivePostRefusalSchema);
+const Refused = Schema.Struct({
+  _tag: Schema.String,
+  reason: Schema.optional(Schema.Unknown),
+});
 
-const noChanges: readonly LivePostChange[] = [];
+const decodeRefused = Schema.decodeUnknownOption(Refused);
 
-// Why the request did not go, from the server's refusal.
+const isRefusal = Schema.is(ChangeRefusal);
+
+// The refusal a failed command carries, if any.
+const failureOf = (exit: Exit.Exit<unknown, unknown>) =>
+  Exit.isFailure(exit)
+    ? decodeRefused(Option.getOrUndefined(Cause.findErrorOption(exit.cause)))
+    : Option.none();
+
+// Why the request did not go, from the model's refusal.
 const failureFrom = (
   failure: Option.Option<{ readonly _tag: string; readonly reason?: unknown }>
 ): UnpublishFailure =>
   Option.match(failure, {
     onNone: () => "other",
     onSome: ({ _tag, reason }) => {
-      if (_tag === "Forbidden") {
+      if (_tag === "MissingPermission") {
         return "forbidden";
       }
 
-      return _tag === "LivePostNotChangeable" && isRefusal(reason)
-        ? reason
-        : "other";
+      return _tag === "NotChangeable" && isRefusal(reason) ? reason : "other";
     },
   });
 
@@ -73,9 +82,66 @@ const failureFrom = (
 const editFailureFrom = (
   failure: Option.Option<{ readonly _tag: string; readonly reason?: unknown }>
 ): EditFailure =>
-  Option.exists(failure, ({ _tag }) => _tag === "PostContentInvalid")
+  Option.exists(failure, ({ _tag }) => _tag === "ContentRejected")
     ? "invalid"
     : failureFrom(failure);
+
+// Until the model answers what the platform lets Peal do, nothing is offered.
+const unknownAbility = Option.none<LiveAbility>();
+
+interface OnTarget {
+  readonly workspaceId: string;
+  readonly postId: string;
+  readonly targetId: string;
+}
+
+/** Deletes a post from one platform, every part of it. */
+const unpublishTarget = domainRuntime.fn((input: OnTarget) =>
+  PublishingApi.Client.pipe(
+    Effect.flatMap((publishing) =>
+      sendOnce(
+        (commandId) =>
+          publishing.UnpublishTarget(
+            {
+              postId: PostId.make(input.postId),
+              targetId: PostTargetId.make(input.targetId),
+            },
+            {
+              ...inWorkspace(input.workspaceId),
+              commandId,
+              consistency: "strong",
+            }
+          ),
+        newCommandId()
+      )
+    )
+  ).pipe(Reactivity.mutation(postsChanged(input.workspaceId)))
+);
+
+/** Replaces the text of one live part on one platform. */
+const editTarget = domainRuntime.fn(
+  (input: OnTarget & { readonly part: number; readonly text: string }) =>
+    PublishingApi.Client.pipe(
+      Effect.flatMap((publishing) =>
+        sendOnce((commandId) =>
+          publishing.EditTarget(
+            {
+              part: input.part,
+              postId: PostId.make(input.postId),
+              targetId: PostTargetId.make(input.targetId),
+              text: input.text,
+              workspaceId: WorkspaceId.make(input.workspaceId),
+            },
+            {
+              ...inWorkspace(input.workspaceId),
+              commandId,
+              consistency: "strong",
+            }
+          )
+        )
+      )
+    ).pipe(Reactivity.mutation(postsChanged(input.workspaceId)))
+);
 
 /**
  * Unpublishing and editing a published post on one channel, for a member
@@ -104,54 +170,46 @@ export const LivePostActions = ({
   const now = useNow({ updateInterval: 60_000 });
   const failureText = useUnpublishFailureText();
   const editFailureText = useEditFailureText();
-  const changesQuery = postChanges(workspaceId, postId);
-  const changes = useAtomValue(changesQuery);
-  const refreshChanges = useAtomRefresh(changesQuery);
-  const refreshPost = useAtomRefresh(workspacePost(workspaceId, postId));
-  const capabilities = useAtomValue(platformCapabilities(workspaceId));
+  const refreshPost = useAtomRefresh(postAtom(postKey(workspaceId, postId)));
   const unpublish = useAtomSet(unpublishTarget, { mode: "promiseExit" });
   const edit = useAtomSet(editTarget, { mode: "promiseExit" });
   const [busy, setBusy] = useState(false);
   const [, startTransition] = useTransition();
 
-  const listed = AsyncResult.isSuccess(changes)
-    ? changes.value.items
-    : noChanges;
-
+  // The target's change, as the post's live read holds it.
+  const listed = changesOf(target.target);
   const removing = isRemoving(listed);
 
   // Once a change ends, the post says something new (an edit's text, the
   // channel removed): read it again, so an editor opens on the new text.
-  const loaded = AsyncResult.isSuccess(changes);
   const lastListed = useRef(Option.none<readonly LivePostChange[]>());
 
   useEffect(() => {
-    if (!loaded) {
-      return;
-    }
-
     if (endedSince(lastListed.current, listed, target.id)) {
       refreshPost();
     }
 
     lastListed.current = Option.some(listed);
-  }, [listed, loaded, refreshPost, target.id]);
+  }, [listed, refreshPost, target.id]);
 
+  // While a change runs, the post is read again: its live read may be
+  // refused (MIGRATION.md).
   const refresh = useCallback(() => {
     if (removing) {
-      refreshChanges();
+      refreshPost();
     }
-  }, [refreshChanges, removing]);
+  }, [refreshPost, removing]);
 
   useRefreshWhileVisible(refresh, refreshEvery);
 
-  const ability = AsyncResult.isSuccess(capabilities)
-    ? Option.fromUndefinedOr(
-        capabilities.value.find(
-          ({ platform }) => platform === channel?.platform
-        )
-      ).pipe(Option.map(({ livePost }) => livePost))
-    : Option.none();
+  // What the channel's platform lets Peal change on a live post (`Abilities`).
+  const abilities = useAtomValue(
+    abilitiesAtom(abilitiesKey(workspaceId, [target.channelId]))
+  );
+
+  const ability = AsyncResult.isSuccess(abilities)
+    ? liveAbilityOf(abilityOf(abilities.value, target.channelId))
+    : unknownAbility;
 
   const platform =
     channel === undefined
@@ -162,14 +220,12 @@ export const LivePostActions = ({
     setBusy(true);
     startTransition(async () => {
       const exit = await unpublish({
-        headers: forWorkspace(workspaceId),
-        params: { postId, targetId: target.id },
-        query: {},
-        reactivityKeys: postsKeys,
+        postId,
+        targetId: target.id,
+        workspaceId,
       });
 
       setBusy(false);
-      refreshChanges();
 
       if (Exit.isFailure(exit)) {
         toast.error(failureText(failureFrom(failureOf(exit))));
@@ -185,15 +241,14 @@ export const LivePostActions = ({
     setBusy(true);
     startTransition(async () => {
       const exit = await edit({
-        headers: forWorkspace(workspaceId),
-        params: { postId, targetId: target.id },
-        payload: { part, text },
-        query: {},
-        reactivityKeys: postsKeys,
+        part,
+        postId,
+        targetId: target.id,
+        text,
+        workspaceId,
       });
 
       setBusy(false);
-      refreshChanges();
 
       if (Exit.isFailure(exit)) {
         toast.error(editFailureText(editFailureFrom(failureOf(exit))));

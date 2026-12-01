@@ -1,9 +1,7 @@
 "use client";
 
-import { useAtomSet } from "@effect/atom-react";
-import { DateTime, Exit, Option, Schema } from "effect";
+import { Option, Schema } from "effect";
 import { usePathname, useRouter } from "next/navigation";
-import type { BrowserAnalyticsChoice } from "peal-contract";
 import {
   createContext,
   use,
@@ -17,7 +15,6 @@ import type { ReactNode } from "react";
 
 import { useWorkspaceAddresses } from "#components/shell/workspace-addresses.tsx";
 import { onReported } from "#errors/browser.ts";
-import { setBrowserAnalyticsConsent } from "#measurement/atoms.ts";
 import { makeController } from "#measurement/controller.ts";
 import {
   errorOfReport,
@@ -28,6 +25,10 @@ import type { PrivacySignals } from "#measurement/mode.ts";
 import { placeOf } from "#measurement/place.ts";
 import { loadSdk } from "#measurement/sdk.ts";
 import { nameSessionWith } from "#measurement/session-header.ts";
+import type {
+  MeasurementChoice,
+  MeasurementSettings,
+} from "#measurement/settings.ts";
 import {
   answerNews,
   consentNow,
@@ -37,15 +38,11 @@ import {
 } from "#measurement/tabs.ts";
 import type { Chosen } from "#measurement/tabs.ts";
 
-/** What GET /api/me says of the measurement, as the layout hands it over. */
-export interface MeasurementSettings {
-  readonly token: string;
-  readonly environment: string;
-  readonly consent: "granted" | "refused" | "undecided";
-  /** When the choice was made, an ISO instant; none while undecided. */
-  readonly decidedAt: string | null;
-  readonly excludedWorkspaceIds: readonly string[];
-}
+/** What keeps the person's choice: when it was kept, or null when it failed. */
+export type KeepChoice = (choice: MeasurementChoice) => Promise<{
+  readonly consent: MeasurementChoice;
+  readonly decidedAt: string;
+} | null>;
 
 /** What the consent controls read and do. */
 export interface MeasurementConsent {
@@ -54,7 +51,7 @@ export interface MeasurementConsent {
   /** Whether the browser asks not to be tracked: nothing is measured. */
   readonly untracked: boolean;
   /** Keeps the choice, then applies it in place; false when it failed. */
-  readonly choose: (choice: BrowserAnalyticsChoice) => Promise<boolean>;
+  readonly choose: (choice: MeasurementChoice) => Promise<boolean>;
 }
 
 const ConsentContext = createContext<MeasurementConsent | null>(null);
@@ -112,20 +109,24 @@ const controller = makeController(loadSdk);
  * page is measured and applies each change in place. It hands errors the
  * intake was sent to the SDK, follows the choices and sign-outs of the
  * browser's other tabs and the server's answer when the tab is shown
- * again, and gives the consent controls their state.
+ * again, and gives the consent controls their state where something
+ * keeps the person's choice (`keep`): nothing does on the server on the
+ * domain models yet, so no control asks, and pages are measured
+ * anonymously.
  */
 export const Measurement = ({
   children,
+  keep = null,
   settings,
   userId,
 }: {
   readonly children: ReactNode;
+  readonly keep?: KeepChoice | null;
   readonly settings: MeasurementSettings;
   readonly userId: string;
 }) => {
   const pathname = usePathname();
   const router = useRouter();
-  const save = useAtomSet(setBrowserAnalyticsConsent, { mode: "promiseExit" });
   const untracked = useUntracked();
   const [chosen, setChosen] = useState<Chosen | null>(null);
   const { environment, token } = settings;
@@ -215,20 +216,18 @@ export const Measurement = ({
       });
     };
 
-    // Shown again: GET /api/me alone, and the page refreshed only when
-    // it says something else; never in a browser that is not measured.
+    // Shown again: the session alone, and the page refreshed only when
+    // it names someone else; never in a browser that is not measured.
     const reread = async () => {
-      const answer = await fetch("/api/me", { credentials: "same-origin" });
+      const answer = await fetch("/api/auth/get-session", {
+        credentials: "same-origin",
+      });
 
       if (!answer.ok) {
         return;
       }
 
-      const news = answerNews(await answer.text(), {
-        consent,
-        decidedAt,
-        userId,
-      });
+      const news = answerNews(await answer.text(), userId);
 
       // Someone else signed in in another tab: this page names nobody's
       // session until it is read again.
@@ -258,20 +257,15 @@ export const Measurement = ({
       window.removeEventListener("storage", heard);
       document.removeEventListener("visibilitychange", shown);
     };
-  }, [consent, decidedAt, router, untracked, userId]);
+  }, [router, untracked, userId]);
 
   const choose = useCallback(
-    async (choice: BrowserAnalyticsChoice) => {
-      const exit = await save({ payload: { choice } });
+    async (choice: MeasurementChoice) => {
+      const made = keep === null ? null : await keep(choice);
 
-      if (Exit.isFailure(exit)) {
+      if (made === null) {
         return false;
       }
-
-      const made = {
-        consent: exit.value.consent,
-        decidedAt: DateTime.formatIso(exit.value.decidedAt),
-      };
 
       setChosen({ ...made, over: { consent, decidedAt } });
       tellTabs({ ...made, kind: "chosen" });
@@ -279,7 +273,7 @@ export const Measurement = ({
 
       return true;
     },
-    [consent, decidedAt, router, save]
+    [consent, decidedAt, keep, router]
   );
 
   const forget = useCallback(() => {
@@ -288,13 +282,16 @@ export const Measurement = ({
   }, []);
 
   const measured = useMemo(
-    () => ({
-      choose,
-      consent,
-      decidedAt: decidedAt === null ? null : new Date(decidedAt),
-      untracked,
-    }),
-    [choose, consent, decidedAt, untracked]
+    () =>
+      keep === null
+        ? null
+        : {
+            choose,
+            consent,
+            decidedAt: decidedAt === null ? null : new Date(decidedAt),
+            untracked,
+          },
+    [choose, consent, decidedAt, keep, untracked]
   );
 
   return (

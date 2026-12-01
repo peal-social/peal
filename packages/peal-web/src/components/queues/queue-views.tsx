@@ -4,20 +4,11 @@ import { DateTime } from "effect";
 import { XIcon } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import {
-  maxChannelsPerQueue,
   maxQueueNameLength,
-  maxSlotsPerQueue,
-  queueHorizonDays,
-  weekdays,
-} from "peal-contract";
-import type {
-  SocialChannel,
-  ChannelSet,
-  Queue,
-  QueuePreview,
-  QueueSlot,
-  Weekday,
-} from "peal-contract";
+  maxSocialAccountsPerQueue as maxChannelsPerQueue,
+  maxTimesPerQueue as maxSlotsPerQueue,
+} from "peal-domain-publishing/Queue/CreateQueue.command";
+import type { Weekday } from "peal-domain-publishing/Schedule/Week";
 import { Badge } from "peal-ui/components/badge";
 import { Button } from "peal-ui/components/button";
 import { Checkbox } from "peal-ui/components/checkbox";
@@ -33,12 +24,24 @@ import {
 import { useState } from "react";
 import type { ReactNode } from "react";
 
-import { withChannel } from "#channel-sets/selection.ts";
+import type { Channel } from "#channels/accounts.ts";
 import { useChannelLabel } from "#components/channels/channel-label.ts";
 import { SavedItemErrorAlert } from "#components/settings/saved-item-error.tsx";
 import { useTimeOptions } from "#i18n/hour-cycle.ts";
-import { slotsInWeek, withoutSlot, withSlot } from "#queues/slots.ts";
-import type { QueueDraft } from "#queues/slots.ts";
+import {
+  queueHorizonDays,
+  slotsInWeek,
+  unavailableOf,
+  weekdays,
+  withoutSlot,
+  withSlot,
+} from "#queues/slots.ts";
+import type {
+  Queue,
+  QueueDraft,
+  QueuePreview,
+  QueueSlot,
+} from "#queues/slots.ts";
 import type { SavedItemError } from "#settings/saved-item-error.ts";
 
 // The views of a workspace's queues: what a queue, its form and its
@@ -50,8 +53,15 @@ const zoneLabel = (zone: string) => zone.replaceAll("_", " ");
 // The slots of a week, as one line.
 const weekLine = (slots: readonly string[]): string => slots.join(" · ");
 
-// The channel set picker's value for none.
-const noSet = "none";
+// The channels with one more, or one fewer.
+const withChannel = (
+  channelIds: readonly string[],
+  channelId: string,
+  chosen: boolean
+): readonly string[] =>
+  chosen
+    ? [...channelIds.filter((id) => id !== channelId), channelId]
+    : channelIds.filter((id) => id !== channelId);
 
 /** A slot's day and time, in the reader's words and hour format. */
 export const useSlotText = () => {
@@ -142,12 +152,11 @@ const NewSlot = ({
 
 /**
  * A queue's form: its name, its zone, its week of slots, the workspace's
- * connected channels and channel sets, and whether it is the default.
+ * connected channels, and whether it is the default.
  * `dropped` says how many channels of the queue being changed are no
  * longer connected: saving leaves them out.
  */
 export const QueueFieldsView = ({
-  channelSets,
   channels,
   disabled,
   draft,
@@ -157,9 +166,8 @@ export const QueueFieldsView = ({
   onChange,
   zones,
 }: {
-  readonly channelSets: readonly ChannelSet[];
   /** The workspace's connected channels. */
-  readonly channels: readonly SocialChannel[];
+  readonly channels: readonly Channel[];
   readonly disabled: boolean;
   readonly draft: QueueDraft;
   readonly dropped: number;
@@ -175,9 +183,7 @@ export const QueueFieldsView = ({
   const slotText = useSlotText();
   const nameId = `${idPrefix}-queue-name`;
   const zoneId = `${idPrefix}-queue-zone`;
-  const setId = `${idPrefix}-queue-set`;
   const defaultId = `${idPrefix}-queue-default`;
-  const chosenSet = channelSets.find(({ id }) => id === draft.channelSetId);
 
   return (
     <div className="flex flex-col gap-4">
@@ -285,7 +291,6 @@ export const QueueFieldsView = ({
                         ...draft,
                         channelIds: withChannel(
                           draft.channelIds,
-                          channels,
                           channel.id,
                           checked === true
                         ),
@@ -305,33 +310,6 @@ export const QueueFieldsView = ({
           <p className="text-sm">{t("editDrops", { count: dropped })}</p>
         )}
       </fieldset>
-      {channelSets.length === 0 ? null : (
-        <div className="flex max-w-sm flex-col gap-2">
-          <Label id={setId}>{t("channelSet")}</Label>
-          <Select
-            value={draft.channelSetId === "" ? noSet : draft.channelSetId}
-            disabled={disabled}
-            onValueChange={(picked) => {
-              onChange({
-                ...draft,
-                channelSetId: picked === null || picked === noSet ? "" : picked,
-              });
-            }}
-          >
-            <SelectTrigger aria-labelledby={setId}>
-              <SelectValue>{chosenSet?.name ?? t("noChannelSet")}</SelectValue>
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={noSet}>{t("noChannelSet")}</SelectItem>
-              {channelSets.map((set) => (
-                <SelectItem key={set.id} value={set.id}>
-                  {set.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-      )}
       <div className="flex items-center gap-2">
         <Checkbox
           id={defaultId}
@@ -432,7 +410,7 @@ export const QueueItemView = ({
 }: {
   readonly actions?: ReactNode;
   /** The workspace's connected channels. */
-  readonly channels: readonly SocialChannel[];
+  readonly channels: readonly Channel[];
   readonly children?: ReactNode;
   /** The id of the queue's name, which names its actions. */
   readonly nameId?: string;
@@ -444,7 +422,7 @@ export const QueueItemView = ({
   const slotText = useSlotText();
 
   const connected = channels.filter(({ id }) => queue.channelIds.includes(id));
-  const missing = queue.unavailableChannelIds.length;
+  const missing = unavailableOf(queue, channels).length;
 
   return (
     <li className="flex flex-col gap-4 px-4 py-3">

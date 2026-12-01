@@ -1,13 +1,10 @@
 "use client";
 
-import { DateTime } from "effect";
 import { useFormatter, useTranslations } from "next-intl";
-import type {
-  ContractRequestOutcome,
-  ContractRequestPreview,
-} from "peal-contract";
 import { Alert, AlertDescription } from "peal-ui/components/alert";
 import { Button } from "peal-ui/components/button";
+
+import type { Outcome, Preview } from "#contract/api.ts";
 
 /** Where the person who followed a link is. */
 export type ConfirmationState =
@@ -15,28 +12,40 @@ export type ConfirmationState =
   | { readonly _tag: "missing" }
   | { readonly _tag: "notFound" }
   | { readonly _tag: "failed" }
-  | { readonly _tag: "choosing"; readonly preview: ContractRequestPreview }
-  | { readonly _tag: "done"; readonly outcome: ContractRequestOutcome };
+  | { readonly _tag: "choosing"; readonly preview: Preview }
+  | { readonly _tag: "done"; readonly outcome: Outcome };
 
 export interface ContractConfirmationViewProps {
   readonly onApply: (workspaceId: string) => void;
   /** The contract being applied to, while it is. */
   readonly pending: string | null;
-  /** Whether the last try could not reach Stripe. */
+  /** Whether the last try could not reach the server. */
   readonly unavailable: boolean;
   readonly state: ConfirmationState;
 }
 
-const Outcome = ({ outcome }: { readonly outcome: ContractRequestOutcome }) => {
+const OutcomeView = ({ outcome }: { readonly outcome: Outcome }) => {
   const t = useTranslations("Contract.confirmation");
   const format = useFormatter();
 
-  if (outcome.status !== "applied") {
+  if (
+    outcome.status === "refused" ||
+    outcome.status === "leftToStaff" ||
+    outcome.status === "closed"
+  ) {
     return (
       <Alert variant="destructive" aria-live="polite">
         <AlertDescription>
           {t("refused", { refusal: outcome.refusal ?? "other" })}
         </AlertDescription>
+      </Alert>
+    );
+  }
+
+  if (outcome.status !== "applied") {
+    return (
+      <Alert aria-live="polite">
+        <AlertDescription>{t("pending")}</AlertDescription>
       </Alert>
     );
   }
@@ -55,10 +64,7 @@ const Outcome = ({ outcome }: { readonly outcome: ContractRequestOutcome }) => {
     <Alert aria-live="polite">
       <AlertDescription>
         {t("applied", {
-          // A request that was applied says when its contract ends.
-          effectiveAt: DateTime.toDate(
-            outcome.effectiveAt ?? outcome.receivedAt
-          ),
+          effectiveAt: new Date(outcome.effectiveAt ?? outcome.receivedAt),
           kind: outcome.kind,
         })}
         {refunded === null ? null : ` ${refunded}`}
@@ -72,20 +78,20 @@ const Choice = ({
   pending,
   preview,
 }: Pick<ContractConfirmationViewProps, "onApply" | "pending"> & {
-  readonly preview: ContractRequestPreview;
+  readonly preview: Preview;
 }) => {
   const t = useTranslations("Contract.confirmation");
   const plans = useTranslations("Billing");
-  const { contracts, desiredOn, kind, receivedAt } = preview;
+  const { contracts, desiredAt, kind, receivedAt } = preview;
 
   return (
     <div className="flex flex-col gap-4">
       <p className="text-sm">
-        {t("request", { kind, receivedAt: DateTime.toDate(receivedAt) })}
+        {t("request", { kind, receivedAt: new Date(receivedAt) })}
       </p>
-      {desiredOn === null ? null : (
+      {desiredAt === null ? null : (
         <p className="text-sm">
-          {t("desiredOn", { date: DateTime.toDate(desiredOn) })}
+          {t("desiredOn", { date: new Date(desiredAt) })}
         </p>
       )}
       {contracts.length === 0 ? (
@@ -102,7 +108,7 @@ const Choice = ({
               <span className="text-sm font-medium">
                 {t("contract", {
                   plan: plans("plan", { plan: contract.plan }),
-                  trial: String(contract.trial),
+                  trial: "false",
                   workspace: contract.workspaceName,
                 })}
               </span>
@@ -144,7 +150,7 @@ export const ContractConfirmationView = ({
   }
 
   if (state._tag === "done") {
-    return <Outcome outcome={state.outcome} />;
+    return <OutcomeView outcome={state.outcome} />;
   }
 
   if (state._tag === "choosing") {

@@ -1,11 +1,10 @@
 "use client";
 
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
-import { Exit, Option } from "effect";
+import { useAtomRefresh, useAtomSet, useAtomValue } from "@effect/atom-react";
+import { Cause, Exit, Option, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { useTranslations } from "next-intl";
-import { isSocialChannel, forWorkspace } from "peal-contract";
-import type { InboxMessageSettings, SocialChannel } from "peal-contract";
+import { messagesAllowed, Platform } from "peal-domain-inbox/Platform";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -34,65 +33,79 @@ import { toast } from "peal-ui/components/toast";
 import { useId, useState, useTransition } from "react";
 import type { SubmitEvent } from "react";
 
-import { channelsOf, reconnectChannel } from "#channels/channels-api.ts";
-import { rememberConnection } from "#channels/pending-connection.ts";
-import { messagePlatforms } from "#channels/platform-features.ts";
 import { useHydrated } from "#components/media/use-hydrated.ts";
+import { useRefusalText } from "#components/refusal-line.tsx";
 import { SettingsGroup } from "#components/settings/settings-group.tsx";
-import { inboxErrorOf } from "#inbox/errors.ts";
 import {
-  messageSettings,
-  messageSettingsChanged,
-  setChannelMessages,
-  setMessageApplication,
-} from "#inbox/message-atoms.ts";
-import { readsNoMessages } from "#inbox/message-channels.ts";
+  SettingsLoadFailed,
+  SettingsLoading,
+} from "#components/settings/settings-status.tsx";
+import {
+  accountsAtom,
+  allowApplication,
+  applicationsAtom,
+  messagingAtom,
+  switchMessages,
+} from "#inbox/inbox.ts";
 
 import { useChannelName } from "./inbox-views.tsx";
+import type { InboxAccount } from "./inbox-views.tsx";
 
-// Whether the channel is Meta's, whose messages its review gates.
-const isMeta = (channel: SocialChannel) =>
-  channel.platform === "facebook" || channel.platform === "instagram";
+/** Why the inbox refused to turn an account's messages on, when it said. */
+export type MessagesStanding = "reconnect" | "unsupported";
 
-// Whether the switch was refused for the standing given: `reconnect`
-// until the account allows its messages, `unsupported` where Peal reads
-// none of them.
-const refusedAs = <A, E extends { readonly _tag: string }>(
-  exit: Exit.Exit<A, E>,
-  standing: "reconnect" | "unsupported"
-) =>
-  inboxErrorOf(exit).pipe(
-    Option.exists(
-      (explained) =>
-        explained.key === "unavailable" && explained.standing === standing
-    )
-  );
+const decodeUnavailable = Schema.decodeUnknownOption(
+  Schema.Struct({
+    _tag: Schema.Literal("MessagesUnavailable"),
+    standing: Schema.Literals(["available", "reconnect", "unsupported"]),
+  })
+);
+
+/** The standing a `MessagesUnavailable` refusal names; none for any other failure. */
+export const unavailableStandingOf = (
+  exit: Exit.Exit<unknown, unknown>
+): MessagesStanding | null =>
+  Exit.isSuccess(exit)
+    ? null
+    : Cause.findErrorOption(exit.cause).pipe(
+        Option.flatMap(decodeUnavailable),
+        Option.map(({ standing }) =>
+          standing === "reconnect" ? "reconnect" : "unsupported"
+        ),
+        Option.getOrNull
+      );
+
+// Whether a social account's platform is one the inbox knows.
+const isInboxPlatform = Schema.is(Platform);
+
+// Whether the account is Meta's, whose messages its review gates.
+const isMeta = (account: InboxAccount) =>
+  account.platform === "facebook" || account.platform === "instagram";
 
 /**
- * One channel's row: its name, and its switch at the end, messages read
- * or not. `onGrant`, for an account that must allow its messages first
- * (Bluesky's chat, Meta's messaging permissions), puts the sign-in that
- * asks for them in place of the switch. A Meta channel says who may write
- * before Meta's review, and an Instagram one the setting its owner turns
- * on in Instagram. Where Peal reads none of the channel's messages
- * (`unsupported`), it says so in place of the switch, which stays only to
- * turn off messages read before. Turning a channel's messages off deletes
- * what Peal kept of them, which cannot be undone: the switch asks first.
+ * One social account's row: its name, and its switch at the end, messages
+ * read or not. Where the account must allow its messages first (Bluesky's
+ * chat, Meta's messaging permissions: `standing` "reconnect"), the row
+ * says so in place of the switch; where Peal reads none of its messages
+ * (`unsupported`, an Instagram account through a business portfolio
+ * among them), it says that, and the switch stays only to turn off
+ * messages read before. A Meta account says who may write before Meta's
+ * review, and an Instagram one the setting its owner turns on in
+ * Instagram. Turning an account's messages off deletes what Peal kept of
+ * them, which cannot be undone: the switch asks first.
  */
 export const ChannelMessagesView = ({
-  channel,
+  account,
   disabled,
   on,
-  onGrant,
   onSwitch,
-  unsupported = false,
+  standing = null,
 }: {
-  readonly channel: SocialChannel;
+  readonly account: InboxAccount;
   readonly disabled: boolean;
   readonly on: boolean;
-  readonly onGrant?: () => void;
   readonly onSwitch: (on: boolean) => void;
-  readonly unsupported?: boolean;
+  readonly standing?: MessagesStanding | null;
 }) => {
   const t = useTranslations("InboxMessages.settings");
   const settings = useTranslations("Settings");
@@ -100,15 +113,21 @@ export const ChannelMessagesView = ({
   const [confirming, setConfirming] = useState(false);
   const switchId = useId();
   const hintId = useId();
-  const meta = isMeta(channel);
+  const meta = isMeta(account);
+
+  const unsupported =
+    standing === "unsupported" || account.login === "unifiedLogin";
 
   if (unsupported && !on) {
     return (
       <SettingsRow>
         <SettingsRowText>
-          <SettingsRowLabel>{channelName(channel)}</SettingsRowLabel>
+          <SettingsRowLabel>{channelName(account)}</SettingsRowLabel>
           <SettingsRowDescription>
-            {t("unsupported", { connection: channel.connection ?? "none" })}
+            {t("unsupported", {
+              connection:
+                account.login === "unifiedLogin" ? "unifiedLogin" : "none",
+            })}
           </SettingsRowDescription>
         </SettingsRowText>
         <SettingsRowControl>
@@ -120,18 +139,18 @@ export const ChannelMessagesView = ({
 
   const hints = [
     ...(meta ? [t("metaReview")] : []),
-    ...(channel.platform === "instagram" ? [t("instagramConnectedTools")] : []),
+    ...(account.platform === "instagram" ? [t("instagramConnectedTools")] : []),
   ];
 
   return (
     <SettingsRow>
       <SettingsRowText>
-        {onGrant === undefined ? (
-          <SettingsRowLabel htmlFor={switchId}>
-            {channelName(channel)}
-          </SettingsRowLabel>
+        {standing === "reconnect" ? (
+          <SettingsRowLabel>{channelName(account)}</SettingsRowLabel>
         ) : (
-          <SettingsRowLabel>{channelName(channel)}</SettingsRowLabel>
+          <SettingsRowLabel htmlFor={switchId}>
+            {channelName(account)}
+          </SettingsRowLabel>
         )}
         {hints.length === 0 ? null : (
           <div id={hintId} className="flex flex-col gap-0.5">
@@ -142,7 +161,11 @@ export const ChannelMessagesView = ({
         )}
       </SettingsRowText>
       <SettingsRowControl>
-        {onGrant === undefined ? (
+        {standing === "reconnect" ? (
+          <span className="text-muted-foreground text-sm">
+            {meta ? t("metaGrantNeeded") : t("grantNeeded")}
+          </span>
+        ) : (
           <Switch
             id={switchId}
             checked={on}
@@ -156,29 +179,13 @@ export const ChannelMessagesView = ({
               }
             }}
           />
-        ) : (
-          <>
-            <span className="text-muted-foreground text-sm">
-              {meta ? t("metaGrantNeeded") : t("grantNeeded")}
-            </span>
-            <Button size="sm" disabled={disabled} onClick={onGrant}>
-              {meta
-                ? t("metaGrant", {
-                    app:
-                      channel.connection === "instagramLogin"
-                        ? "instagram"
-                        : "facebook",
-                  })
-                : t("grant")}
-            </Button>
-          </>
         )}
       </SettingsRowControl>
       <AlertDialog open={confirming} onOpenChange={setConfirming}>
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>
-              {t("turnOffTitle", { channel: channelName(channel) })}
+              {t("turnOffTitle", { channel: channelName(account) })}
             </AlertDialogTitle>
             <AlertDialogDescription>
               {t("turnOffDescription")}
@@ -201,16 +208,67 @@ export const ChannelMessagesView = ({
   );
 };
 
-// The applications let read the messages, each with its way to take that
-// back, then the form that lets another by its client id.
-const Applications = ({
+// One account's row with its live switch: an account the inbox never knew
+// reads as off.
+const AccountMessages = ({
+  account,
+  socialAccountId,
+  workspaceId,
+}: {
+  readonly account: InboxAccount;
+  readonly socialAccountId: string;
+  readonly workspaceId: string;
+}) => {
+  const t = useTranslations("InboxMessages.settings");
+  const refusalText = useRefusalText();
+  const key = `${workspaceId} ${socialAccountId}`;
+  const state = useAtomValue(messagingAtom(key));
+  const switchOne = useAtomSet(switchMessages, { mode: "promiseExit" });
+  const [standing, setStanding] = useState<MessagesStanding | null>(null);
+  const [pending, start] = useTransition();
+
+  const on = AsyncResult.isSuccess(state) && state.value?._tag === "On";
+
+  return (
+    <ChannelMessagesView
+      account={account}
+      disabled={pending || AsyncResult.isInitial(state)}
+      on={on}
+      standing={standing}
+      onSwitch={(enabled) => {
+        start(async () => {
+          const exit = await switchOne({
+            on: enabled,
+            socialAccountId,
+            workspaceId,
+          });
+
+          const refused = unavailableStandingOf(exit);
+
+          if (refused !== null) {
+            setStanding(refused);
+
+            return;
+          }
+
+          if (Exit.isFailure(exit)) {
+            toast.error(`${t("failed")} ${refusalText(exit)}`);
+          }
+        });
+      }}
+    />
+  );
+};
+
+/** The view of the applications let read the messages, and the form that lets another. */
+export const ApplicationsView = ({
+  applications,
   disabled,
   onAllow,
-  settings,
 }: {
+  readonly applications: readonly string[];
   readonly disabled: boolean;
   readonly onAllow: (clientId: string, allowed: boolean) => void;
-  readonly settings: InboxMessageSettings;
 }) => {
   const t = useTranslations("InboxMessages.settings");
   const [clientId, setClientId] = useState("");
@@ -223,133 +281,131 @@ const Applications = ({
   };
 
   return (
+    <SettingsCard>
+      {applications.length === 0 ? (
+        <SettingsRow>
+          <SettingsRowDescription>{t("noApplications")}</SettingsRowDescription>
+        </SettingsRow>
+      ) : (
+        <ul className="divide-y">
+          {applications.map((application) => (
+            <li
+              key={application}
+              className="flex flex-wrap items-center justify-between gap-2 px-4 py-3"
+            >
+              <code className="text-sm">{application}</code>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={disabled}
+                onClick={() => {
+                  onAllow(application, false);
+                }}
+              >
+                {t("revoke")}
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <SettingsCardBody>
+        <form
+          onSubmit={handleSubmit}
+          className="flex flex-wrap items-end gap-2"
+        >
+          <span className="flex min-w-0 flex-1 flex-col gap-2">
+            <Label htmlFor={id}>{t("clientId")}</Label>
+            <Input
+              id={id}
+              value={clientId}
+              onChange={(event) => {
+                setClientId(event.target.value);
+              }}
+            />
+          </span>
+          <Button
+            type="submit"
+            disabled={disabled || clientId.trim() === ""}
+            focusableWhenDisabled
+          >
+            {t("allow")}
+          </Button>
+        </form>
+      </SettingsCardBody>
+    </SettingsCard>
+  );
+};
+
+// The applications let read the messages, live.
+const Applications = ({ workspaceId }: { readonly workspaceId: string }) => {
+  const t = useTranslations("InboxMessages.settings");
+  const refusalText = useRefusalText();
+  const result = useAtomValue(applicationsAtom(workspaceId));
+  const allowOne = useAtomSet(allowApplication, { mode: "promiseExit" });
+  const [pending, start] = useTransition();
+
+  return (
     <SettingsGroup
       title={t("applications")}
       description={t("applicationsDescription")}
     >
-      <SettingsCard>
-        {settings.applications.length === 0 ? (
-          <SettingsRow>
-            <SettingsRowDescription>
-              {t("noApplications")}
-            </SettingsRowDescription>
-          </SettingsRow>
-        ) : (
-          <ul className="divide-y">
-            {settings.applications.map((application) => (
-              <li
-                key={application.clientId}
-                className="flex flex-wrap items-center justify-between gap-2 px-4 py-3"
-              >
-                <code className="text-sm">{application.clientId}</code>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={disabled}
-                  onClick={() => {
-                    onAllow(application.clientId, false);
-                  }}
-                >
-                  {t("revoke")}
-                </Button>
-              </li>
-            ))}
-          </ul>
-        )}
-        <SettingsCardBody>
-          <form
-            onSubmit={handleSubmit}
-            className="flex flex-wrap items-end gap-2"
-          >
-            <span className="flex min-w-0 flex-1 flex-col gap-2">
-              <Label htmlFor={id}>{t("clientId")}</Label>
-              <Input
-                id={id}
-                value={clientId}
-                onChange={(event) => {
-                  setClientId(event.target.value);
-                }}
-              />
-            </span>
-            <Button
-              type="submit"
-              disabled={disabled || clientId.trim() === ""}
-              focusableWhenDisabled
-            >
-              {t("allow")}
-            </Button>
-          </form>
-        </SettingsCardBody>
-      </SettingsCard>
+      {AsyncResult.isSuccess(result) ? (
+        <ApplicationsView
+          applications={result.value?.applications ?? []}
+          disabled={pending}
+          onAllow={(clientId, allowed) => {
+            start(async () => {
+              const exit = await allowOne({ allowed, clientId, workspaceId });
+
+              if (Exit.isFailure(exit)) {
+                toast.error(`${t("failed")} ${refusalText(exit)}`);
+              }
+            });
+          }}
+        />
+      ) : (
+        <SettingsLoading />
+      )}
     </SettingsGroup>
   );
 };
 
 /**
  * What the workspace decided about its direct messages, for a member who
- * connects channels: which channels' messages Peal reads, each switched
- * in person; and, for an owner, which applications may read them.
+ * manages them (messages:manage): which social accounts' messages Peal
+ * reads, each switched in person, and which applications may read them.
  */
 export const MessageSettingsPanel = ({
-  mayAllowApplications,
   workspaceId,
 }: {
-  readonly mayAllowApplications: boolean;
   readonly workspaceId: string;
 }) => {
   const t = useTranslations("InboxMessages.settings");
   const hydrated = useHydrated();
-  const settings = useAtomValue(messageSettings(workspaceId));
-  const channels = useAtomValue(channelsOf(workspaceId));
-  const switchOne = useAtomSet(setChannelMessages, { mode: "promiseExit" });
-  const allowOne = useAtomSet(setMessageApplication, { mode: "promiseExit" });
-  const reconnect = useAtomSet(reconnectChannel, { mode: "promiseExit" });
-  // The channels whose accounts must allow their messages first.
-  const [ungranted, setUngranted] = useState<ReadonlySet<string>>(new Set());
-  // The channels the server refused as reading none of their messages.
-  const [unread, setUnread] = useState<ReadonlySet<string>>(new Set());
-  const [pending, start] = useTransition();
+  const rosterAtom = accountsAtom(workspaceId);
+  const roster = useAtomValue(rosterAtom);
+  const reload = useAtomRefresh(rosterAtom);
 
-  if (
-    !hydrated ||
-    !AsyncResult.isSuccess(settings) ||
-    !AsyncResult.isSuccess(channels)
-  ) {
-    return null;
+  if (!hydrated || AsyncResult.isInitial(roster)) {
+    return (
+      <SettingsGroup title={t("title")} description={t("description")}>
+        <SettingsLoading />
+      </SettingsGroup>
+    );
   }
 
-  const reactivityKeys = messageSettingsChanged(workspaceId);
+  if (AsyncResult.isFailure(roster)) {
+    return (
+      <SettingsGroup title={t("title")} description={t("description")}>
+        <SettingsLoadFailed onRetry={reload} />
+      </SettingsGroup>
+    );
+  }
 
-  const eligible = channels.value
-    .filter(isSocialChannel)
-    .filter(({ platform }) => messagePlatforms.has(platform));
-
-  const on = new Set(settings.value.channels.map(({ channelId }) => channelId));
-
-  const done = <A, E>(exit: Exit.Exit<A, E>) => {
-    if (Exit.isFailure(exit)) {
-      toast.error(t("failed"));
-    }
-  };
-
-  const grant = (channel: SocialChannel) => {
-    start(async () => {
-      const exit = await reconnect({
-        headers: forWorkspace(workspaceId),
-        params: { channelId: channel.id },
-        query: { messages: "true" },
-      });
-
-      if (Exit.isSuccess(exit)) {
-        rememberConnection({ platform: channel.platform, workspaceId });
-        globalThis.location.assign(exit.value.authorizationUrl);
-
-        return;
-      }
-
-      toast.error(t("failed"));
-    });
-  };
+  const eligible = Object.entries(roster.value?.accounts ?? {}).filter(
+    ([, account]) =>
+      isInboxPlatform(account.platform) && messagesAllowed(account.platform)
+  );
 
   return (
     <>
@@ -360,66 +416,18 @@ export const MessageSettingsPanel = ({
               <SettingsRowDescription>{t("none")}</SettingsRowDescription>
             </SettingsRow>
           ) : (
-            eligible.map((channel) => (
-              <ChannelMessagesView
-                key={channel.id}
-                channel={channel}
-                disabled={pending}
-                on={on.has(channel.id)}
-                unsupported={readsNoMessages(channel) || unread.has(channel.id)}
-                {...(ungranted.has(channel.id)
-                  ? {
-                      onGrant: () => {
-                        grant(channel);
-                      },
-                    }
-                  : {})}
-                onSwitch={(enabled) => {
-                  start(async () => {
-                    const exit = await switchOne({
-                      headers: forWorkspace(workspaceId),
-                      params: { channelId: channel.id },
-                      payload: { enabled },
-                      reactivityKeys,
-                    });
-
-                    if (refusedAs(exit, "reconnect")) {
-                      setUngranted((now) => new Set([...now, channel.id]));
-
-                      return;
-                    }
-
-                    if (refusedAs(exit, "unsupported")) {
-                      setUnread((now) => new Set([...now, channel.id]));
-
-                      return;
-                    }
-
-                    done(exit);
-                  });
-                }}
+            eligible.map(([socialAccountId, account]) => (
+              <AccountMessages
+                key={socialAccountId}
+                account={account}
+                socialAccountId={socialAccountId}
+                workspaceId={workspaceId}
               />
             ))
           )}
         </SettingsCard>
       </SettingsGroup>
-      {mayAllowApplications ? (
-        <Applications
-          disabled={pending}
-          settings={settings.value}
-          onAllow={(clientId, allowed) => {
-            start(async () => {
-              done(
-                await allowOne({
-                  headers: forWorkspace(workspaceId),
-                  payload: { allowed, clientId },
-                  reactivityKeys,
-                })
-              );
-            });
-          }}
-        />
-      ) : null}
+      <Applications workspaceId={workspaceId} />
     </>
   );
 };

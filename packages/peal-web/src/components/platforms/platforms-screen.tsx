@@ -6,11 +6,12 @@ import { useTranslations } from "next-intl";
 import { Button } from "peal-ui/components/button";
 import { Skeleton } from "peal-ui/components/skeleton";
 
-import { platformCapabilities } from "#analytics/api.ts";
+import { rosterAtom } from "#channels/accounts.ts";
+import { connectablesAtom } from "#channels/connect-api.ts";
+import { defaultCounted } from "#channels/platform-features.ts";
 import { useHydrated } from "#components/media/use-hydrated.ts";
 import { PlatformsView } from "#components/platforms/platforms-view.tsx";
 import { platformRowsOf } from "#platforms/rows.ts";
-import { workspaceChannels } from "#posts/api.ts";
 
 const Loading = () => {
   const t = useTranslations("Platforms");
@@ -25,8 +26,8 @@ const Loading = () => {
 
 const LoadedPlatforms = ({ workspaceId }: { readonly workspaceId: string }) => {
   const t = useTranslations("Platforms");
-  const capabilitiesQuery = platformCapabilities(workspaceId);
-  const channelsQuery = workspaceChannels(workspaceId);
+  const capabilitiesQuery = connectablesAtom;
+  const channelsQuery = rosterAtom(workspaceId);
   const capabilities = useAtomValue(capabilitiesQuery);
   const channels = useAtomValue(channelsQuery);
   const retryCapabilities = useAtomRefresh(capabilitiesQuery);
@@ -58,13 +59,20 @@ const LoadedPlatforms = ({ workspaceId }: { readonly workspaceId: string }) => {
   }
 
   return (
-    <PlatformsView rows={platformRowsOf(capabilities.value, channels.value)} />
+    <PlatformsView
+      rows={platformRowsOf(
+        capabilities.value.map(({ platform }) => platform),
+        channels.value,
+        defaultCounted
+      )}
+    />
   );
 };
 
 /**
- * PealAPI's Platforms page: what this server says a post may hold on
- * each platform, beside the workspace's channels there. Both are read
+ * PealAPI's Platforms page: the platforms this server connects, what
+ * the publishing model lets a post hold on each, beside the workspace's
+ * channels there. Both are read
  * with the visitor's cookies, which only the browser sends, so they load
  * once the page has hydrated: the server renders the loading state, as
  * the browser's first render does.

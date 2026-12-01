@@ -1,17 +1,13 @@
 "use client";
 
-import { useAtomSet } from "@effect/atom-react";
-import { Option } from "effect";
+import { Effect, Exit, Option } from "effect";
 import { useTranslations } from "next-intl";
-import type {
-  ChoosableAccount,
-  ConnectCallback,
-  HostedOutcome,
-  Platform,
-} from "peal-contract";
+import type { SocialPlatform as Platform } from "peal-domain-social-accounts/Platform";
 import { Button } from "peal-ui/components/button";
 import { useEffect, useRef, useState, useTransition } from "react";
 
+import { connectedNames } from "#channels/connect-api.ts";
+import type { Ended } from "#channels/connect-api.ts";
 import {
   AccountPickerView,
   toggled,
@@ -21,17 +17,24 @@ import {
   chooseHostedAccounts,
   completeHostedLink,
   hostedFailureOf,
-  tokenHeaders,
+  readHostedLink,
 } from "#connect-link/hosted-api.ts";
-import type { HostedFailure } from "#connect-link/hosted-api.ts";
+import type { HostedFailure, HostedLink } from "#connect-link/hosted-api.ts";
 import { forgetLink } from "#connect-link/pending-link.ts";
 import { Link } from "#i18n/navigation.ts";
 
 import { HostedConnected, HostedError, ReturnLink } from "./hosted-views.tsx";
 
-type Connected = Extract<HostedOutcome, { readonly _tag: "connected" }>;
+type Connected = Extract<Ended, { readonly _tag: "Connected" }>;
 
-type Choice = Extract<HostedOutcome, { readonly _tag: "choose" }>;
+type Choice = Extract<Ended, { readonly _tag: "Choose" }>;
+
+/** What the platform added to the callback page's address. */
+interface ConnectCallback {
+  readonly state: string;
+  readonly code: string | null;
+  readonly error: string | null;
+}
 
 // How long the page says what was connected before it goes back.
 const returnDelayMs = 2000;
@@ -83,21 +86,23 @@ const Picker = ({
   readonly token: string;
 }) => {
   const t = useTranslations("ConnectLink");
-  const choose = useAtomSet(chooseHostedAccounts, { mode: "promiseExit" });
   const [selected, setSelected] = useState<readonly string[]>([]);
   const [failure, setFailure] = useState<HostedFailure | null>(null);
   const [isPending, startTransition] = useTransition();
 
-  const accounts: readonly ChoosableAccount[] = choice.accounts;
+  const accounts = choice.options;
 
   const handleSubmit = () => {
     startTransition(async () => {
-      const exit = await choose({
-        headers: tokenHeaders(token),
-        payload: { accountIds: [...selected], selection: choice.selection },
-      });
+      const exit = await Effect.runPromiseExit(
+        chooseHostedAccounts(token, {
+          picked: [...selected],
+          platform,
+          selection: choice.selection,
+        })
+      );
 
-      if (exit._tag === "Success" && exit.value._tag === "connected") {
+      if (Exit.isSuccess(exit) && exit.value._tag === "Connected") {
         onConnected(exit.value);
 
         return;
@@ -157,7 +162,6 @@ export const CompleteHostedConnection = ({
   token,
 }: CompleteHostedConnectionProps) => {
   const t = useTranslations("ConnectLink");
-  const complete = useAtomSet(completeHostedLink, { mode: "promiseExit" });
   const [connected, setConnected] = useState<Connected | null>(null);
   const [choice, setChoice] = useState<Choice | null>(null);
   const [failure, setFailure] = useState<HostedFailure | null>(null);
@@ -173,10 +177,12 @@ export const CompleteHostedConnection = ({
     started.current = true;
 
     const finish = async (payload: ConnectCallback) => {
-      const exit = await complete({ headers: tokenHeaders(token), payload });
+      const exit = await Effect.runPromiseExit(
+        completeHostedLink(token, { ...payload, platform })
+      );
 
-      if (exit._tag === "Success") {
-        if (exit.value._tag === "connected") {
+      if (Exit.isSuccess(exit)) {
+        if (exit.value._tag === "Connected") {
           setConnected(exit.value);
         } else {
           setChoice(exit.value);
@@ -189,21 +195,35 @@ export const CompleteHostedConnection = ({
     };
 
     void finish(callback);
-  }, [callback, complete, token]);
+  }, [callback, platform, token]);
 
-  // Once connected, the tab is done with the link.
+  // What the link waits on still, read once the sign-in connected.
+  const [after, setAfter] = useState<HostedLink | null>(null);
+
+  // Once connected, the tab is done with the sign-in, and reads the link again.
   useEffect(() => {
-    if (connected !== null) {
-      forgetLink();
+    if (connected === null) {
+      return;
     }
-  }, [connected]);
+
+    forgetLink();
+    void Effect.runPromiseExit(readHostedLink(token)).then((read) => {
+      if (Exit.isSuccess(read)) {
+        setAfter(read.value);
+      }
+
+      return read;
+    });
+  }, [connected, token]);
+
+  const remaining = (after?.platforms ?? [])
+    .filter((each) => !each.connected)
+    .map((each) => each.platform);
 
   // It then goes back, after a moment to read what happened, where the
   // link says, unless the link waits on other platforms still.
   const returnTo =
-    connected === null || connected.remaining.length > 0
-      ? null
-      : connected.returnTo;
+    after === null || remaining.length > 0 ? null : after.returnTo;
 
   useEffect(() => {
     const timer =
@@ -222,10 +242,10 @@ export const CompleteHostedConnection = ({
     return (
       <HostedConnected
         again={<Link href={`/connect/link#${encodeURIComponent(token)}`} />}
-        handles={connected.channels.map(({ handle }) => handle)}
+        handles={connectedNames(connected)}
         platform={platform}
-        remaining={connected.remaining}
-        returnTo={connected.returnTo}
+        remaining={remaining}
+        returnTo={after?.returnTo ?? null}
       />
     );
   }

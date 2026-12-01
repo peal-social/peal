@@ -3,7 +3,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { AsyncResult } from "effect/reactivity";
 import { useTranslations } from "next-intl";
-import type { SocialChannel, ShortLink } from "peal-contract";
 import { Badge } from "peal-ui/components/badge";
 import {
   Card,
@@ -22,7 +21,9 @@ import {
 } from "peal-ui/components/table";
 
 import { channelName } from "#channels/channel-name.ts";
-import { postShortLinks } from "#short-links/atoms.ts";
+import type { SocialChannel } from "#posts/shapes.ts";
+import { postShortLinks, postShortLinksKey } from "#short-links/status.ts";
+import type { PostShortLink } from "#short-links/status.ts";
 
 /** The links a post went out with, as a table: what it shows, no state. */
 export const PostLinksView = ({
@@ -30,7 +31,7 @@ export const PostLinksView = ({
   links,
 }: {
   readonly channels: readonly SocialChannel[];
-  readonly links: readonly ShortLink[];
+  readonly links: readonly PostShortLink[];
 }) => {
   const t = useTranslations("ShortLinks.post");
 
@@ -53,7 +54,7 @@ export const PostLinksView = ({
       </TableHeader>
       <TableBody>
         {links.map((link) => (
-          <TableRow key={link.id}>
+          <TableRow key={link.code}>
             <TableCell className="max-w-xs whitespace-normal">
               <span className="block break-all">{link.destination}</span>
               <span className="text-muted-foreground block text-xs break-all">
@@ -64,7 +65,7 @@ export const PostLinksView = ({
               ) : null}
             </TableCell>
             <TableCell>
-              {nameOf(link.channelId)}
+              {nameOf(link.socialAccountId)}
               {link.part === 0 ? null : (
                 <span className="text-muted-foreground">
                   {" "}
@@ -94,7 +95,10 @@ export const PostLinks = ({
   readonly workspaceId: string;
 }) => {
   const t = useTranslations("ShortLinks.post");
-  const links = useAtomValue(postShortLinks({ postId, workspaceId }));
+
+  const links = useAtomValue(
+    postShortLinks(postShortLinksKey(workspaceId, postId))
+  );
 
   return (
     <Card>
@@ -106,7 +110,7 @@ export const PostLinks = ({
       </CardHeader>
       <CardContent>
         {AsyncResult.isSuccess(links) ? (
-          <PostLinksView channels={channels} links={links.value.items} />
+          <PostLinksView channels={channels} links={links.value} />
         ) : (
           <p className="text-muted-foreground text-sm" aria-live="polite">
             {AsyncResult.isFailure(links) ? t("loadFailed") : t("loading")}

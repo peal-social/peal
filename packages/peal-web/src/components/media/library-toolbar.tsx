@@ -2,8 +2,8 @@
 
 import { FileImageIcon, SearchIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { maxMediaQueryLength, MediaKindSchema } from "peal-contract";
-import type { MediaKind } from "peal-contract";
+import { Kind as MediaKindSchema } from "peal-domain-media/Asset/Format";
+import type { Kind as MediaKind } from "peal-domain-media/Asset/Format";
 import { Input } from "peal-ui/components/input";
 import {
   FilterChip,
@@ -16,6 +16,7 @@ import { useId } from "react";
 import type { Ref } from "react";
 
 import { FilterMenu, useFilterMenu } from "#components/lists/filter-menu.tsx";
+import { maxMediaQueryLength } from "#media/library-search.ts";
 import type { LibrarySearch } from "#media/library-search.ts";
 
 const kinds = MediaKindSchema.literals;

@@ -8,8 +8,8 @@ import {
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
-import { ChannelPlatformSchema } from "peal-contract";
-import type { Channel, ChannelPlatform } from "peal-contract";
+import { ChannelPlatformSchema } from "peal-contract/platform";
+import type { ChannelPlatform } from "peal-contract/platform";
 import { Button, buttonVariants } from "peal-ui/components/button";
 import {
   EmptyState,
@@ -30,6 +30,7 @@ import {
 } from "peal-ui/components/list-toolbar";
 import type { ReactNode } from "react";
 
+import type { Channel } from "#channels/accounts.ts";
 import {
   channelMatches,
   channelOrders,
@@ -53,6 +54,7 @@ import { PlatformMark } from "#components/channels/platform-mark.tsx";
 import { DisplayMenu } from "#components/lists/display-menu.tsx";
 import { FilterMenu, useFilterMenu } from "#components/lists/filter-menu.tsx";
 import type { FilterProperty } from "#components/lists/filter-menu.tsx";
+import type { LinkComponent } from "#components/shell/sidebar-view.tsx";
 
 // The count the strip sets in bold.
 const strong = (chunks: ReactNode) => <strong>{chunks}</strong>;
@@ -302,6 +304,7 @@ export const ChannelListView = ({
   counted,
   docsHref = null,
   filter,
+  link,
   newChannel,
   onFilter,
   workspaceId,
@@ -313,6 +316,8 @@ export const ChannelListView = ({
   /** The docs' guide to channels, when the operator publishes the docs. */
   readonly docsHref?: string | null;
   readonly filter: ChannelFilter;
+  /** The app's link, for each row's Reconnect. */
+  readonly link: LinkComponent;
   /** The way to New channel, for a member who may connect. */
   readonly newChannel: ReactNode;
   readonly onFilter: (filter: ChannelFilter) => void;
@@ -406,6 +411,7 @@ export const ChannelListView = ({
             <ChannelRow
               key={channel.id}
               channel={channel}
+              link={link}
               workspaceId={workspaceId}
               canConnect={canConnect}
               canDisconnect={canDisconnect}

@@ -1,37 +1,34 @@
 import { describe, expect, it } from "@effect/vitest";
+import { DateTime } from "effect";
+import { maxResend } from "peal-domain-webhooks/Limits";
 
 import { failedToSendAgain } from "#webhooks/failed-again.ts";
 
-// Deliveries newest first, as the log lists them: an id that sorts later
-// is newer.
-const delivery = (id: string, eventId: string, status: string) => ({
-  eventId,
-  id: `0190000${id}`,
+const delivery = (deliveryId: string, minute: number, status: string) => ({
+  createdAt: DateTime.makeUnsafe(
+    `2026-11-10T09:${String(minute).padStart(2, "0")}:00Z`
+  ),
+  deliveryId,
   status,
 });
 
 describe(failedToSendAgain, () => {
-  it("counts each event whose last delivery to the endpoint failed, once", () => {
+  it("names the failed deliveries, oldest first, as the log lists them newest first", () => {
     expect(
       failedToSendAgain([
-        // Event a: failed, then sent again and failed again.
-        delivery("4", "a", "failed"),
-        // Event b: failed, then sent again, which succeeded.
-        delivery("3", "b", "succeeded"),
-        delivery("2", "a", "failed"),
-        delivery("1", "b", "failed"),
-        // Event c: failed once.
-        delivery("0", "c", "failed"),
+        delivery("c~ep", 3, "failed"),
+        delivery("b~ep", 2, "succeeded"),
+        delivery("a~ep", 1, "failed"),
+        delivery("d~ep", 0, "pending"),
       ])
-    ).toBe(2);
+    ).toStrictEqual(["a~ep", "c~ep"]);
   });
 
-  it("leaves out an event sent again that waits for its attempt", () => {
-    expect(
-      failedToSendAgain([
-        delivery("2", "a", "pending"),
-        delivery("1", "a", "failed"),
-      ])
-    ).toBe(0);
+  it("names as many as one call resends at most", () => {
+    const many = Array.from({ length: maxResend + 5 }, (_, index) =>
+      delivery(`e${String(index).padStart(3, "0")}~ep`, index % 60, "failed")
+    );
+
+    expect(failedToSendAgain(many)).toHaveLength(maxResend);
   });
 });

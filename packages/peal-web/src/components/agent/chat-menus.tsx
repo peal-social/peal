@@ -12,8 +12,7 @@ import {
   Trash2Icon,
 } from "lucide-react";
 import { useFormatter, useTimeZone, useTranslations } from "next-intl";
-import type { AgentChat } from "peal-contract/agent";
-import { maxAgentChatTitleLength } from "peal-contract/agent";
+import { maxTitle } from "peal-domain-agent/Limits";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -48,6 +47,7 @@ import { useId, useState } from "react";
 
 import { panelWasLast } from "#agent/agent-surface.ts";
 import { dayGroupsOf } from "#agent/history.ts";
+import type { ListedChat } from "#agent/history.ts";
 import { AgeText, chatTitle } from "#components/agent/agent-views.tsx";
 import { agentChatKeys } from "#shell/keys.ts";
 
@@ -62,7 +62,7 @@ export const ChatSwitcher = ({
   onChoose,
   onNewChat,
 }: {
-  readonly chats: readonly AgentChat[];
+  readonly chats: readonly ListedChat[];
   readonly current: string | null;
   readonly now: DateTime.Utc | null;
   readonly onChoose: (chatId: string) => void;
@@ -101,17 +101,19 @@ export const ChatSwitcher = ({
             </DropdownMenuLabel>
             {those.map((chat) => (
               <DropdownMenuItem
-                key={chat.id}
-                aria-current={chat.id === current ? "true" : undefined}
+                key={chat.conversationId}
+                aria-current={
+                  chat.conversationId === current ? "true" : undefined
+                }
                 onClick={() => {
-                  onChoose(chat.id);
+                  onChoose(chat.conversationId);
                 }}
               >
                 <span className="min-w-0 flex-1 truncate">
                   {chatTitle(t, chat.title)}
                 </span>
                 {now === null ? null : (
-                  <AgeText at={chat.updatedAt} now={now} />
+                  <AgeText at={chat.lastMessageAt} now={now} />
                 )}
               </DropdownMenuItem>
             ))}
@@ -211,7 +213,7 @@ const RenameDialog = ({
             <Input
               id={fieldId}
               value={value}
-              maxLength={maxAgentChatTitleLength}
+              maxLength={maxTitle}
               aria-invalid={failed}
               onChange={(event) => {
                 setValue(event.target.value);

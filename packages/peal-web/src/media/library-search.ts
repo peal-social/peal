@@ -1,8 +1,11 @@
 import { Option, Schema } from "effect";
-import { maxMediaQueryLength, MediaKindSchema } from "peal-contract";
-import type { MediaKind } from "peal-contract";
+import { Kind as MediaKindSchema } from "peal-domain-media/Asset/Format";
+import type { Kind as MediaKind } from "peal-domain-media/Asset/Format";
 
-/** What the library is narrowed to: text in a name or description, a kind. */
+/** The longest name the media model's `List` searches for. */
+export const maxMediaQueryLength = 200;
+
+/** What the library is narrowed to: text in a file's name, a kind. */
 export interface LibrarySearch {
   readonly kind: MediaKind | null;
   /** As the person typed it. */
@@ -38,31 +41,23 @@ const textOf = (text: string): string => {
 export const isNarrowed = (search: LibrarySearch): boolean =>
   search.kind !== null || textOf(search.text) !== "";
 
-/** What the media list asks for one page of a search. */
+/** What the media model's `List` takes for a search. */
 export interface LibraryQuery {
-  cursor?: string;
   kind?: MediaKind;
-  q?: string;
+  name?: string;
 }
 
-/** The query of a page of the library, narrowed as the search says. */
-export const queryOf = (
-  search: LibrarySearch,
-  cursor: Option.Option<string>
-): LibraryQuery => {
+/** The input of the media model's `List`, narrowed as the search says. */
+export const queryOf = (search: LibrarySearch): LibraryQuery => {
   const query: LibraryQuery = {};
   const text = textOf(search.text);
-
-  if (Option.isSome(cursor)) {
-    query.cursor = cursor.value;
-  }
 
   if (search.kind !== null) {
     query.kind = search.kind;
   }
 
   if (text !== "") {
-    query.q = text;
+    query.name = text;
   }
 
   return query;

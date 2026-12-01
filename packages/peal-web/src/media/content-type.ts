@@ -1,4 +1,4 @@
-import { MediaContentTypeSchema } from "peal-contract";
+import { ContentType } from "peal-domain-media/Asset/Format";
 
 // Browsers name some formats by older or vendor types: Chrome on macOS
 // gives a WAV file `audio/x-wav`, others `audio/wave`, an M4A
@@ -24,7 +24,6 @@ export const declaredTypeOf = (browserType: string): string => {
 };
 
 /** What the file picker offers: the types the API takes, and their aliases. */
-export const pickerAccept = [
-  ...MediaContentTypeSchema.literals,
-  ...aliases.keys(),
-].join(",");
+export const pickerAccept = [...ContentType.literals, ...aliases.keys()].join(
+  ","
+);

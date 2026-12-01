@@ -1,33 +1,27 @@
 import { describe, expect, it } from "@effect/vitest";
 import { constVoid } from "effect/Function";
 import { NextIntlClientProvider } from "next-intl";
-import type { ChoosableAccount } from "peal-contract";
 import type { ComponentProps } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { choiceStart } from "#channels/choice-connection.ts";
+import type { ConnectOption } from "#channels/connect-api.ts";
 import {
   AccountPickerView,
   toggled,
 } from "#components/channels/account-picker-view.tsx";
 import { ConnectMeta } from "#components/channels/connect-meta.tsx";
-import { DataDeletionStatusView } from "#components/channels/data-deletion-status.tsx";
 import { loadMessages } from "#i18n/messages.ts";
 
-const accounts: readonly ChoosableAccount[] = [
+const accounts: readonly ConnectOption[] = [
   {
-    accountId: "101",
-    avatarUrl: null,
-    connected: false,
     displayName: "Synthetic Bakery",
     handle: "@syntheticbakery",
+    platformAccountId: "101",
   },
   {
-    accountId: "102",
-    avatarUrl: "https://cdn.facebook.example/102.jpg",
-    connected: true,
     displayName: null,
     handle: "Synthetic Studio",
+    platformAccountId: "102",
   },
 ];
 
@@ -83,12 +77,9 @@ describe(toggled, () => {
 });
 
 describe(AccountPickerView, () => {
-  it("lists each account, marks those connected, and waits for a choice", async () => {
+  it("lists each account, and waits for a choice", async () => {
     const html = await picker("en");
 
-    expect(html.match(/Connected: choosing it reconnects it/gu)).toHaveLength(
-      1
-    );
     expect(submitText(html)).toBe("Connect");
     expect(html).toMatch(/type="submit"[^>]*aria-disabled="true"/u);
   });
@@ -216,39 +207,6 @@ describe(AccountPickerView, () => {
     }
   );
 
-  it("names no Facebook sign-in for a choice made through a business portfolio", async () => {
-    const english = await picker("en", {
-      connection: "unifiedLogin",
-      error: "unreachable",
-      platform: "instagram",
-    });
-
-    const french = await picker("fr", {
-      connection: "unifiedLogin",
-      error: "unreachable",
-      platform: "instagram",
-    });
-
-    expect(english).toContain("Choose again, or sign in again for a new list.");
-    expect(english).not.toContain("Facebook");
-    expect(french).toContain(
-      "Choisissez à nouveau, ou reconnectez-vous pour une nouvelle liste."
-    );
-  });
-
-  it("signs in again the way the choice came through", () => {
-    expect(choiceStart("linkedinPage")).toStrictEqual({
-      connection: "linkedinPage",
-    });
-    expect(choiceStart("unifiedLogin")).toStrictEqual({
-      connection: "unifiedLogin",
-    });
-    expect(choiceStart("facebookLogin")).toStrictEqual({
-      connection: "facebookLogin",
-    });
-    expect(choiceStart(null)).toStrictEqual({});
-  });
-
   it("names LinkedIn's pages as those the member administers", async () => {
     const html = await picker("en", { platform: "linkedin" });
 
@@ -294,41 +252,5 @@ describe(ConnectMeta, () => {
     );
 
     expect(html).toContain("aucun compte à connecter");
-  });
-});
-
-describe(DataDeletionStatusView, () => {
-  it("tells a request carried out, without a date before it runs in a browser", async () => {
-    const html = await inMessages(
-      "en",
-      <DataDeletionStatusView
-        lookup={{
-          _tag: "found",
-          app: "facebook",
-          channelsDeleted: 2,
-          completedAt: Date.UTC(2026, 10, 9),
-          confirmationCode: "0123456789abcdef0123456789abcdef",
-        }}
-      />
-    );
-
-    expect(html).toContain(
-      "Confirmation code: 0123456789abcdef0123456789abcdef"
-    );
-    expect(html).toContain(
-      "Done: Peal deleted the accounts it had connected through Facebook"
-    );
-  });
-
-  it("says when no request has the code, or the status is out of reach", async () => {
-    await expect(
-      inMessages("fr", <DataDeletionStatusView lookup={{ _tag: "notFound" }} />)
-    ).resolves.toContain("Aucune demande n’a ce code de confirmation.");
-    await expect(
-      inMessages(
-        "en",
-        <DataDeletionStatusView lookup={{ _tag: "unavailable" }} />
-      )
-    ).resolves.toContain("The status could not be read.");
   });
 });

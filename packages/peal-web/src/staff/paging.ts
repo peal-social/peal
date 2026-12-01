@@ -1,20 +1,9 @@
 import { Option, Schema } from "effect";
 
-const decodePage = Schema.decodeUnknownOption(
-  Schema.NumberFromString.check(
-    Schema.isInt(),
-    Schema.isBetween({ maximum: 10_000, minimum: 1 })
-  )
-);
-
 const decodeText = Schema.decodeUnknownOption(Schema.String);
 
 /** A search parameter, as Next hands it to pages. */
 export type SearchParameter = string | readonly string[] | undefined;
-
-/** The page a console list shows, from its `page` parameter: 1 unless told. */
-export const pageOf = (value: SearchParameter): number =>
-  Option.getOrElse(decodePage(value), () => 1);
 
 /** A search's text, from its `query` parameter, if one was typed. */
 export const queryOf = (value: SearchParameter): string | undefined =>
@@ -24,29 +13,32 @@ export const queryOf = (value: SearchParameter): string | undefined =>
     Option.getOrUndefined
   );
 
-/** How many pages a list of `total` rows fills, one at least. */
-export const pageCount = (total: number, pageSize: number): number =>
-  Math.max(1, Math.ceil(total / Math.max(pageSize, 1)));
+/**
+ * Where a console list's page starts, from its `after` parameter: the
+ * cursor the previous page ended with, which the model reads (a cursor it
+ * does not know is its `InvalidCursor`); none for the first page.
+ */
+export const afterOf = (value: SearchParameter): string | undefined =>
+  decodeText(value).pipe(
+    Option.filter((text) => /^[\w-]{1,512}$/u.test(text)),
+    Option.getOrUndefined
+  );
 
-/** A console page's address, with its search and page. */
-export const pagedHref = (
+/** The address of the page after this one, keeping the page's other parameters. */
+export const nextPageHref = (
   pathname: string,
-  {
-    page,
-    query,
-  }: { readonly page: number; readonly query?: string | undefined }
+  cursor: string,
+  kept: Readonly<Record<string, string | undefined>> = {}
 ): string => {
-  const params = new URLSearchParams();
+  const query = new URLSearchParams();
 
-  if (query !== undefined) {
-    params.set("query", query);
+  for (const [key, value] of Object.entries(kept)) {
+    if (value !== undefined) {
+      query.set(key, value);
+    }
   }
 
-  if (page > 1) {
-    params.set("page", String(page));
-  }
+  query.set("after", cursor);
 
-  const search = params.toString();
-
-  return search === "" ? pathname : `${pathname}?${search}`;
+  return `${pathname}?${query.toString()}`;
 };

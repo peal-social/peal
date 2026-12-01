@@ -7,8 +7,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { RevokeOthersRow } from "#components/account/revoke-others.tsx";
 import { SessionsView } from "#components/account/sessions-view.tsx";
 import { loadMessages } from "#i18n/messages.ts";
-import type { AccountSession } from "#settings/atoms.ts";
 import { AuthCallFailed } from "#settings/auth-call.ts";
+import type { AccountSession } from "#settings/sessions.ts";
 
 const render = async (locale: "en" | "fr", view: ReactNode) =>
   renderToStaticMarkup(

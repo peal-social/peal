@@ -126,7 +126,7 @@ export const english: EmailCatalog = {
       cancelledLater:
         "It is applied. The contract ends on {effectiveAt}, the day you asked for: it renews until then, and its last period is charged only up to that day. The workspace keeps its plan until then; it then moves to the free plan, with its content.",
       confirm:
-        "This address manages a contract’s billing on Peal, but the request does not give the contract number, so we must make sure it comes from you: follow the link below, within 30 days, and choose the contract. The request is then applied as of {receivedAt}, the date that counts. Nothing changes until then.",
+        "This address manages a contract’s billing on Peal, so we must make sure the request comes from you: follow the link below, within 30 days, and choose the contract. The request is then applied as of {receivedAt}, the date that counts. Nothing changes until then.",
       expired:
         "It could not be applied: the 14 days to withdraw were over when your statement came. The contract can be cancelled instead, with Cancel your contract, on the workspace's billing page in Peal.",
       notSubscribed:
@@ -134,7 +134,7 @@ export const english: EmailCatalog = {
       nothingToCancel:
         "There was nothing to cancel: the contract’s subscription is already set to end, or has ended.",
       review:
-        "We could not find the contract from what the request says, so a person will look at it and write to you at this address. If it is applied, it is as of {receivedAt}, the date that counts. To have it applied at once, send it again with the contract number, which is in the email that confirmed your subscription.",
+        "We could not find the contract from what the request says, so a person will look at it and write to you at this address. If it is applied, it is as of {receivedAt}, the date that counts.",
       withdrawn:
         "It is applied. The contract ended on {effectiveAt}, and {refunded} is refunded to the payment method used, within 14 days of your statement.",
       withdrawnUnpaid:

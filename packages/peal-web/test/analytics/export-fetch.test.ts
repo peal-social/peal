@@ -3,7 +3,6 @@ import { Effect } from "effect";
 import { FetchHttpClient } from "effect/http";
 
 import { fetchExport } from "#analytics/export-download.ts";
-import { onTwoStepRefusal } from "#two-step/refusals.ts";
 
 // The answer the API's fetch gives, and the requests it was asked.
 const answering = (response: () => Response) => {
@@ -73,7 +72,7 @@ describe(fetchExport, () => {
   it.effect("tells a session that ended apart from a failure", () =>
     Effect.gen(function* signedOut() {
       const { answer } = yield* fetched(() =>
-        Response.json({ _tag: "Unauthenticated" }, { status: 401 })
+        Response.json({ code: "NotSignedIn" }, { status: 400 })
       );
 
       assert.strictEqual(answer._tag, "SignedOut");
@@ -85,32 +84,17 @@ describe(fetchExport, () => {
   );
 
   it.effect(
-    "raises the notice of a workspace that requires two-step verification, as every call does",
+    "tells a workspace that requires two-step verification, and a refusal, apart",
     () =>
       Effect.gen(function* twoStep() {
-        let told = 0;
-
-        const stop = onTwoStepRefusal(() => {
-          told += 1;
-        });
-
         const { answer } = yield* fetched(() =>
-          Response.json(
-            { _tag: "Forbidden", reason: "twoStepRequired" },
-            { status: 403 }
-          )
+          Response.json({ code: "SecondStepRequired" }, { status: 400 })
         );
 
-        stop();
-
-        assert.strictEqual(told, 1);
         assert.strictEqual(answer._tag, "TwoStepRequired");
 
         const refused = yield* fetched(() =>
-          Response.json(
-            { _tag: "Forbidden", reason: "missingPermission" },
-            { status: 403 }
-          )
+          Response.json({ code: "MissingPermission" }, { status: 403 })
         );
 
         assert.strictEqual(refused.answer._tag, "Refused");

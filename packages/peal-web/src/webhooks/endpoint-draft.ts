@@ -1,14 +1,11 @@
 import { Option } from "effect";
-import { SubscribableWebhookEventTypeSchema } from "peal-contract";
-import type {
-  NewWebhookEndpoint,
-  SubscribableWebhookEventType,
-  WebhookEndpoint,
-  WebhookEndpointChange,
-  WebhookEndpointScope,
-  WebhookHeader,
-  WebhookHeaderChange,
-} from "peal-contract";
+import { SubscribableType } from "peal-domain-webhooks/Event/Catalogue";
+
+import type { Endpoint } from "#webhooks/atoms.ts";
+import type { HeadersChange, NewEndpoint } from "#webhooks/issue.ts";
+
+/** The longest value a header takes in the form. */
+export const maxHeaderValueLength = 1024;
 
 /**
  * A header in an endpoint's form: one the endpoint has (`saved`), whose
@@ -23,43 +20,36 @@ export interface HeaderRow {
 
 /** An endpoint as its form holds it, while a member writes it. */
 export interface EndpointDraft {
-  /** The channels it hears about; none for every channel. */
-  readonly channelIds: ReadonlySet<string>;
+  /** The social accounts it hears about; none for every one. */
+  readonly socialAccountIds: ReadonlySet<string>;
   readonly description: string;
   readonly enabled: boolean;
-  readonly eventTypes: ReadonlySet<SubscribableWebhookEventType>;
+  readonly eventTypes: ReadonlySet<SubscribableType>;
   /** Its headers, as the form lists them. */
   readonly headers: readonly HeaderRow[];
   /** The names of the headers it has, to tell whether they changed. */
   readonly savedHeaderNames: readonly string[];
   /** The address it has, whose origin its saved values go to; "" if new. */
   readonly savedUrl: string;
-  /** Whether it hears a partner's every workspace: the workspaces field. */
-  readonly scope: WebhookEndpointScope;
   readonly url: string;
-  /** The workspaces a partner endpoint hears, one id a line; none for all. */
-  readonly workspaceIds: string;
 }
 
 /** A new endpoint's form: on, with nothing chosen yet. */
 export const emptyDraft: EndpointDraft = {
-  channelIds: new Set(),
   description: "",
   enabled: true,
   eventTypes: new Set(),
   headers: [],
   savedHeaderNames: [],
   savedUrl: "",
-  scope: "workspace",
+  socialAccountIds: new Set(),
   url: "",
-  workspaceIds: "",
 };
 
 /** The form of an endpoint the workspace has. */
-export const draftOf = (endpoint: WebhookEndpoint): EndpointDraft => ({
-  channelIds: new Set(endpoint.channelIds),
+export const draftOf = (endpoint: Endpoint): EndpointDraft => ({
   description: endpoint.description,
-  enabled: endpoint.enabled,
+  enabled: endpoint.status._tag === "Enabled",
   eventTypes: new Set(endpoint.eventTypes),
   headers: endpoint.headerNames.map((name) => ({
     name,
@@ -68,51 +58,40 @@ export const draftOf = (endpoint: WebhookEndpoint): EndpointDraft => ({
   })),
   savedHeaderNames: endpoint.headerNames,
   savedUrl: endpoint.url,
-  scope: endpoint.scope,
+  socialAccountIds: new Set(endpoint.socialAccountIds),
   url: endpoint.url,
-  workspaceIds: endpoint.workspaceIds.join("\n"),
 });
 
-/** The draft with one channel listened to, or left out. */
-export const withChannel = (
+/** The draft with one social account listened to, or left out. */
+export const withAccount = (
   draft: EndpointDraft,
-  channelId: string,
+  socialAccountId: string,
   chosen: boolean
 ): EndpointDraft => {
-  const channelIds = new Set(draft.channelIds);
+  const socialAccountIds = new Set(draft.socialAccountIds);
 
   if (chosen) {
-    channelIds.add(channelId);
+    socialAccountIds.add(socialAccountId);
   } else {
-    channelIds.delete(channelId);
+    socialAccountIds.delete(socialAccountId);
   }
 
-  return { ...draft, channelIds };
+  return { ...draft, socialAccountIds };
 };
 
 /**
- * The channels a draft hears that are not among those the form offers, as
- * a channel disconnected since: shown apart, so a member can take them
+ * The accounts a draft hears that are not among those the form offers, as
+ * an account disconnected since: shown apart, so a member can take them
  * off, as each save sends them back otherwise.
  */
-export const goneChannelIds = (
+export const goneAccountIds = (
   draft: EndpointDraft,
-  channels: readonly { readonly id: string }[]
+  accounts: readonly { readonly id: string }[]
 ): string[] => {
-  const offered = new Set(channels.map(({ id }) => id));
+  const offered = new Set(accounts.map(({ id }) => id));
 
-  return [...draft.channelIds].filter((id) => !offered.has(id));
+  return [...draft.socialAccountIds].filter((id) => !offered.has(id));
 };
-
-/** The ids a workspaces field lists, one a line, each once. */
-export const workspaceIdsOf = (written: string): string[] => [
-  ...new Set(
-    written
-      .split(/[\s,]+/u)
-      .map((id) => id.trim())
-      .filter((id) => id !== "")
-  ),
-];
 
 /** The draft with a header row more, empty, for a new header. */
 export const withNewHeader = (draft: EndpointDraft): EndpointDraft => ({
@@ -156,7 +135,7 @@ const filledRows = (draft: EndpointDraft) =>
 // A new endpoint's headers, once each row has a name and a value.
 const newHeadersOf = (
   draft: EndpointDraft
-): Option.Option<readonly WebhookHeader[]> => {
+): Option.Option<readonly { name: string; value: string }[]> => {
   const rows = filledRows(draft);
 
   return rows.every(({ name, value }) => name !== "" && value !== "")
@@ -187,11 +166,13 @@ export const headersNeedValues = (draft: EndpointDraft): boolean => {
 
 // A change's headers: none while the form lists what the endpoint has,
 // untouched; the whole list otherwise, a saved row without a new value
-// keeping its own. A new row needs a name and a value, and so does a saved
-// one once the address moves to another origin.
+// keeping its own (null). A new row needs a name and a value, and so does
+// a saved one once the address moves to another origin.
 const changedHeadersOf = (
   draft: EndpointDraft
-): Option.Option<Option.Option<readonly WebhookHeaderChange[]>> => {
+): Option.Option<
+  Option.Option<readonly { name: string; value: string | null }[]>
+> => {
   const rows = filledRows(draft);
   const moving = headersNeedValues(draft);
 
@@ -215,9 +196,10 @@ const changedHeadersOf = (
     untouched
       ? Option.none()
       : Option.some(
-          rows.map(({ name, value }) =>
-            value === "" ? { name } : { name, value }
-          )
+          rows.map(({ name, value }) => ({
+            name,
+            value: value === "" ? null : value,
+          }))
         )
   );
 };
@@ -225,7 +207,7 @@ const changedHeadersOf = (
 /** The draft with one event chosen, or left out. */
 export const withType = (
   draft: EndpointDraft,
-  type: SubscribableWebhookEventType,
+  type: SubscribableType,
   chosen: boolean
 ): EndpointDraft => {
   const eventTypes = new Set(draft.eventTypes);
@@ -245,23 +227,19 @@ export const withEveryType = (
   chosen: boolean
 ): EndpointDraft => ({
   ...draft,
-  eventTypes: new Set(
-    chosen ? SubscribableWebhookEventTypeSchema.literals : []
-  ),
+  eventTypes: new Set(chosen ? SubscribableType.literals : []),
 });
 
 export const everyTypeChosen = (draft: EndpointDraft): boolean =>
-  SubscribableWebhookEventTypeSchema.literals.every((type) =>
-    draft.eventTypes.has(type)
-  );
+  SubscribableType.literals.every((type) => draft.eventTypes.has(type));
 
 // What a draft says once it can be sent: an address, and one event at
-// least, in the vocabulary's order.
+// least, in the catalogue's order.
 const written = (draft: EndpointDraft) => {
   const url = draft.url.trim();
 
-  const [first, ...rest] = SubscribableWebhookEventTypeSchema.literals.filter(
-    (type) => draft.eventTypes.has(type)
+  const [first, ...rest] = SubscribableType.literals.filter((type) =>
+    draft.eventTypes.has(type)
   );
 
   return url === "" || first === undefined
@@ -279,47 +257,52 @@ const written = (draft: EndpointDraft) => {
  */
 export const newEndpointOf = (
   draft: EndpointDraft
-): Option.Option<NewWebhookEndpoint> =>
+): Option.Option<NewEndpoint> =>
   Option.all([written(draft), newHeadersOf(draft)]).pipe(
-    Option.map(([fields, headers]): NewWebhookEndpoint => {
-      const made: NewWebhookEndpoint = { ...fields, enabled: draft.enabled };
-      const channelIds = [...draft.channelIds];
+    Option.map(([fields, headers]): NewEndpoint => {
+      const socialAccountIds = [...draft.socialAccountIds];
+      const made: NewEndpoint = { ...fields, enabled: draft.enabled };
 
-      if (channelIds.length > 0 && headers.length > 0) {
-        return { ...made, channelIds, headers };
-      }
+      const listening: NewEndpoint =
+        socialAccountIds.length > 0 ? { ...made, socialAccountIds } : made;
 
-      if (channelIds.length > 0) {
-        return { ...made, channelIds };
-      }
-
-      return headers.length > 0 ? { ...made, headers } : made;
+      return headers.length > 0 ? { ...listening, headers } : listening;
     })
   );
 
+/** What to save of an endpoint's form, and whether its headers change. */
+export type EndpointChange =
+  | {
+      readonly _tag: "Plain";
+      readonly change: {
+        readonly url: string;
+        readonly description: string;
+        readonly eventTypes: readonly [SubscribableType, ...SubscribableType[]];
+        readonly socialAccountIds: readonly string[];
+      };
+    }
+  | { readonly _tag: "WithHeaders"; readonly change: HeadersChange };
+
 /**
  * What to save of an endpoint's form: its address, description, events and
- * filters, an empty filter hearing everything again; the workspaces only of
- * a partner endpoint. Whether it is on changes on its own.
+ * accounts, an empty list hearing every account again, and its headers
+ * when a row changed, through the route that seals them. Whether it is on
+ * changes on its own.
  */
-export const changeOf = (
-  draft: EndpointDraft
-): Option.Option<WebhookEndpointChange> =>
+export const changeOf = (draft: EndpointDraft): Option.Option<EndpointChange> =>
   Option.all([written(draft), changedHeadersOf(draft)]).pipe(
-    Option.map(([fields, headers]): WebhookEndpointChange => {
-      const change: WebhookEndpointChange = {
+    Option.map(([fields, headers]): EndpointChange => {
+      const change = {
         ...fields,
-        channelIds: [...draft.channelIds],
+        socialAccountIds: [...draft.socialAccountIds],
       };
 
-      const filtered: WebhookEndpointChange =
-        draft.scope === "partner"
-          ? { ...change, workspaceIds: workspaceIdsOf(draft.workspaceIds) }
-          : change;
-
       return Option.match(headers, {
-        onNone: () => filtered,
-        onSome: (given) => ({ ...filtered, headers: given }),
+        onNone: (): EndpointChange => ({ _tag: "Plain", change }),
+        onSome: (given): EndpointChange => ({
+          _tag: "WithHeaders",
+          change: { ...change, headers: given },
+        }),
       });
     })
   );

@@ -1,28 +1,26 @@
+import { DateTime } from "effect";
+import { maxResend } from "peal-domain-webhooks/Limits";
+
 /**
- * How many events "send all failed again" sends again to an endpoint, of
- * the deliveries it lists: those whose last delivery failed, once each, as
- * the server picks them. A delivery sent again since, whatever became of
- * it, stands for the ones before.
+ * The deliveries "send all failed again" names, of those a page of an
+ * endpoint's failed deliveries lists: oldest first, `maxResend` at most.
+ * A resend is a new run of the same delivery, so each event's delivery is
+ * listed once, whatever was sent again before.
  */
 export const failedToSendAgain = (
   deliveries: readonly {
-    readonly eventId: string;
-    readonly id: string;
+    readonly createdAt: DateTime.Utc;
+    readonly deliveryId: string;
     readonly status: string;
   }[]
-): number => {
-  const last = new Map<
-    string,
-    { readonly id: string; readonly status: string }
-  >();
-
-  for (const delivery of deliveries) {
-    const known = last.get(delivery.eventId);
-
-    if (known === undefined || known.id < delivery.id) {
-      last.set(delivery.eventId, delivery);
-    }
-  }
-
-  return [...last.values()].filter(({ status }) => status === "failed").length;
-};
+): readonly string[] =>
+  deliveries
+    .filter(({ status }) => status === "failed")
+    .toSorted(
+      (a, b) =>
+        DateTime.toEpochMillis(a.createdAt) -
+          DateTime.toEpochMillis(b.createdAt) ||
+        a.deliveryId.localeCompare(b.deliveryId)
+    )
+    .slice(0, maxResend)
+    .map(({ deliveryId }) => deliveryId);

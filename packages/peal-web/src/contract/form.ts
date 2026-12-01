@@ -1,38 +1,39 @@
-import type { Money } from "peal-contract";
-import {
-  contractRequestTextPattern,
-  maxContractRequestEmail,
-  maxContractRequestText,
-} from "peal-contract";
+import { Schema } from "effect";
+import { RequestEmail, RequestText } from "peal-domain-billing/Contract/Sender";
+
+/** Which contract function a page is. */
+export type FunctionKind = "cancellation" | "withdrawal";
 
 /** What the person wrote, or confirmed, in the function's rubrics. */
 export interface FunctionValues {
-  /** The contract's number, or the workspace's name; empty when not given. */
+  /** The workspace's name, as they named the contract; empty when not given. */
   readonly contract: string;
   /** The day wanted for a cancellation, as `2026-12-31`; empty for none. */
   readonly desiredOn: string;
   readonly email: string;
   readonly name: string;
-  /** The workspace whose contract a signed-in member picked, or null. */
-  readonly workspaceId: string | null;
 }
 
 /** A rubric whose value the server would refuse. */
 export type InvalidField = "contract" | "email" | "name";
 
-/** A workspace whose billing the signed-in member manages. */
-export interface OwnContract {
-  readonly id: string;
-  readonly name: string;
+/** An amount, in the currency's minor units. */
+export interface Money {
+  readonly amount: number;
+  readonly currency: string;
 }
 
 /** Where the person is: the rubrics, the summary, then what was done. */
 export type FunctionStep =
   | { readonly _tag: "form" }
-  | { readonly _tag: "summary"; readonly refund: Money | null }
+  | { readonly _tag: "summary" }
+  // A form's request, received: its acknowledgement says what follows.
   | { readonly _tag: "received"; readonly receivedAt: Date }
+  // A member's, received and being applied.
+  | { readonly _tag: "pending"; readonly receivedAt: Date }
   | { readonly _tag: "cancelled"; readonly endsAt: Date }
-  | { readonly _tag: "withdrawn"; readonly refunded: Money };
+  | { readonly _tag: "withdrawn"; readonly refunded: Money | null }
+  | { readonly _tag: "refused"; readonly refusal: string };
 
 /** Why the last try failed. */
 export type FunctionError =
@@ -41,45 +42,64 @@ export type FunctionError =
   | "forbidden"
   | "generic"
   | "notEnabled"
-  | "nothingToCancel"
   | "tooMany"
-  | "unavailable"
-  | "withdrawalBusiness"
-  | "withdrawalExpired"
-  | "withdrawalNotSubscribed";
+  | "unavailable";
 
-export type { ContractRequestKind as FunctionKind } from "peal-contract";
-
-const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/u;
-
-const writable = (text: string): boolean =>
-  text.length <= maxContractRequestText &&
-  contractRequestTextPattern.test(text);
+const isText = Schema.is(RequestText);
+const isEmail = Schema.is(RequestEmail);
 
 /**
- * The rubrics the server would refuse, by the contract's own rules, so the
- * person hears before the summary. A member who picked one of their
- * contracts names it by that choice.
+ * The rubrics the server would refuse, by the billing model's own rules,
+ * so the person hears before the summary. A member acting in their
+ * session names the contract by their workspace, and writes none.
  */
 export const invalidFields = (
-  values: FunctionValues
+  values: FunctionValues,
+  inSession: boolean
 ): readonly InvalidField[] => {
-  const name = values.name.trim();
-  const email = values.email.trim();
   const contract = values.contract.trim();
-  const invalid: InvalidField[] = [];
 
-  if (name === "" || !writable(name)) {
-    invalid.push("name");
+  return [
+    ...(isText(values.name.trim()) ? [] : ["name" as const]),
+    ...(isEmail(values.email.trim()) ? [] : ["email" as const]),
+    ...(inSession || contract === "" || isText(contract)
+      ? []
+      : ["contract" as const]),
+  ];
+};
+
+/** What a request answered or became, for the page to say; a `FunctionError` for a refusal of the route or the model. */
+export const errorOfTag = (tag: string): FunctionError => {
+  switch (tag) {
+    case "BillingOff": {
+      return "notEnabled";
+    }
+
+    case "CaptchaRefused": {
+      return "captcha";
+    }
+
+    case "DesiredDayTooFar": {
+      return "desiredDayTooFar";
+    }
+
+    case "MissingPermission":
+    case "PersonRequired":
+    case "SecondStepRequired": {
+      return "forbidden";
+    }
+
+    case "TooManyRequests": {
+      return "tooMany";
+    }
+
+    case "UnknownOutcome":
+    case "Unavailable": {
+      return "unavailable";
+    }
+
+    default: {
+      return "generic";
+    }
   }
-
-  if (email.length > maxContractRequestEmail || !emailPattern.test(email)) {
-    invalid.push("email");
-  }
-
-  if (values.workspaceId === null && contract !== "" && !writable(contract)) {
-    invalid.push("contract");
-  }
-
-  return invalid;
 };

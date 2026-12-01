@@ -5,19 +5,17 @@ import { AsyncResult } from "effect/reactivity";
 import { PlusIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useSearchParams } from "next/navigation";
-import type { ChannelPlatform } from "peal-contract";
 import { Alert, AlertDescription } from "peal-ui/components/alert";
 import { Button, buttonVariants } from "peal-ui/components/button";
 import { Skeleton } from "peal-ui/components/skeleton";
 
-import { platformCapabilities } from "#analytics/api.ts";
+import { rosterAtom } from "#channels/accounts.ts";
 import { channelFilterOf, channelQueryOf } from "#channels/channel-filter.ts";
 import type { ChannelFilter } from "#channels/channel-filter.ts";
-import { channelsOf } from "#channels/channels-api.ts";
 import { defaultCounted } from "#channels/platform-features.ts";
-import { countedOn } from "#components/analytics/post-metrics.tsx";
 import { ChannelListView } from "#components/channels/channel-list-view.tsx";
 import { useHydrated } from "#components/media/use-hydrated.ts";
+import { AppLink } from "#components/shell/app-link.tsx";
 import { PageActions } from "#components/shell/frame-view.tsx";
 import { useWorkspaceHref } from "#components/shell/workspace-addresses.tsx";
 import { Link, usePathname, useRouter } from "#i18n/navigation.ts";
@@ -50,17 +48,6 @@ export const Loading = () => (
   </div>
 );
 
-// The platforms this server reads counts on, from its capabilities; every
-// platform Peal has a reader for until they are known, or when they cannot
-// be read.
-const useCounted = (workspaceId: string): ReadonlySet<ChannelPlatform> => {
-  const capabilities = useAtomValue(platformCapabilities(workspaceId));
-
-  return AsyncResult.isSuccess(capabilities)
-    ? new Set<ChannelPlatform>(countedOn(capabilities.value))
-    : defaultCounted;
-};
-
 interface LoadedChannelsProps {
   readonly canConnect: boolean;
   readonly canDisconnect: boolean;
@@ -82,9 +69,11 @@ const LoadedChannels = ({
   const router = useRouter();
   const pathname = usePathname();
   const filter = channelFilterOf(useSearchParams());
-  const channels = useAtomValue(channelsOf(workspaceId));
-  const handleRetry = useAtomRefresh(channelsOf(workspaceId));
-  const counted = useCounted(workspaceId);
+  const channels = useAtomValue(rosterAtom(workspaceId));
+  const handleRetry = useAtomRefresh(rosterAtom(workspaceId));
+  // Every platform the analytics model reads counts on, until the server
+  // answers which it reads on.
+  const counted = defaultCounted;
 
   const onFilter = (next: ChannelFilter) => {
     const query = channelQueryOf(next);
@@ -103,6 +92,7 @@ const LoadedChannels = ({
         counted={counted}
         docsHref={docsHref}
         filter={filter}
+        link={AppLink}
         newChannel={
           <Link
             href={workspaceHref(workspaceId, "/channels/new")}

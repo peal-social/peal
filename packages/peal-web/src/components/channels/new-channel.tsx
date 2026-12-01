@@ -4,17 +4,17 @@ import { useAtomRefresh, useAtomValue } from "@effect/atom-react";
 import { AsyncResult } from "effect/reactivity";
 import { useTranslations } from "next-intl";
 import { useSearchParams } from "next/navigation";
-import type { ChannelPlatform } from "peal-contract";
+import type { ChannelPlatform } from "peal-contract/platform";
 import { useState } from "react";
 
-import { platformCapabilities } from "#analytics/api.ts";
-import { channelsOf, connectablePlatformsOf } from "#channels/channels-api.ts";
+import { rosterAtom } from "#channels/accounts.ts";
+import { connectablesAtom } from "#channels/connect-api.ts";
+import type { Connectable } from "#channels/connect-api.ts";
 import {
   channelCategories,
   channelFeatures,
   defaultCounted,
 } from "#channels/platform-features.ts";
-import { countedOn } from "#components/analytics/post-metrics.tsx";
 import {
   LoadFailed,
   Loading,
@@ -23,7 +23,6 @@ import {
   ConnectForm,
   connectablesOf,
 } from "#components/channels/connect-forms.tsx";
-import type { Connectable } from "#components/channels/connect-forms.tsx";
 import { PlatformCatalogueView } from "#components/channels/platform-catalogue-view.tsx";
 import type { CatalogueFilter } from "#components/channels/platform-catalogue-view.tsx";
 import { useHydrated } from "#components/media/use-hydrated.ts";
@@ -68,7 +67,7 @@ const catalogueQueryOf = (filter: CatalogueFilter): string => {
 const useConnectedCounts = (
   workspaceId: string
 ): ReadonlyMap<ChannelPlatform, number> => {
-  const channels = useAtomValue(channelsOf(workspaceId));
+  const channels = useAtomValue(rosterAtom(workspaceId));
   const counts = new Map<ChannelPlatform, number>();
 
   if (AsyncResult.isSuccess(channels)) {
@@ -84,7 +83,7 @@ const Catalogue = ({
   connectable,
   workspaceId,
 }: {
-  readonly connectable: Connectable;
+  readonly connectable: readonly Connectable[];
   readonly workspaceId: string;
 }) => {
   const workspaceHref = useWorkspaceHref();
@@ -93,12 +92,7 @@ const Catalogue = ({
   const params = useSearchParams();
   const asked = catalogueOf(params);
   const [query, setQuery] = useState("");
-  const capabilities = useAtomValue(platformCapabilities(workspaceId));
   const connected = useConnectedCounts(workspaceId);
-
-  const counted = AsyncResult.isSuccess(capabilities)
-    ? new Set<ChannelPlatform>(countedOn(capabilities.value))
-    : defaultCounted;
 
   const onFilter = (next: CatalogueFilter) => {
     setQuery(next.query);
@@ -115,7 +109,7 @@ const Catalogue = ({
   return (
     <PlatformCatalogueView
       connected={connected}
-      counted={counted}
+      counted={defaultCounted}
       filter={{ ...asked, query }}
       platforms={connectablesOf(connectable)}
       hrefOf={(platform) =>
@@ -128,36 +122,42 @@ const Catalogue = ({
 };
 
 // One platform's form, the platform named in the header's breadcrumb
-// (Channels › New channel › Mastodon), whose steps lead back.
+// (Channels › New channel › Mastodon), whose steps lead back. With
+// `?account=` (a channel's Reconnect), it connects that channel again.
 const PlatformForm = ({
   connectable,
-  docsUrl,
   platform,
   workspaceId,
 }: {
-  readonly connectable: Connectable;
-  readonly docsUrl: string | null;
+  readonly connectable: readonly Connectable[];
   readonly platform: ChannelPlatform;
   readonly workspaceId: string;
 }) => {
   const t = useTranslations("ChannelsPage");
-  const offered = connectablesOf(connectable).includes(platform);
+  const workspaceHref = useWorkspaceHref();
+  const router = useRouter();
+  const account = useSearchParams().get("account");
+  const offered = connectable.find((each) => each.platform === platform);
 
   return (
     <div className="flex max-w-3xl flex-col gap-4">
       <PageTitle>{t("platform", { platform })}</PageTitle>
-      {offered ? (
+      {offered === undefined ? null : (
         <ConnectForm
-          connectable={connectable}
-          docsUrl={docsUrl}
+          account={account}
+          connectable={offered}
           platform={platform}
+          onConnected={() => {
+            router.replace(workspaceHref(workspaceId, "/channels"));
+          }}
           workspaceId={workspaceId}
         />
-      ) : (
+      )}
+      {offered === undefined ? (
         <p className="text-muted-foreground text-sm">
           {t("catalogue.unknown")}
         </p>
-      )}
+      ) : null}
     </div>
   );
 };
@@ -165,17 +165,15 @@ const PlatformForm = ({
 // What the server connects, read by the browser with the member's session:
 // the catalogue, or one platform's form.
 const LoadedNewChannel = ({
-  docsUrl,
   platform,
   workspaceId,
 }: {
-  readonly docsUrl: string | null;
   readonly platform: ChannelPlatform | null;
   readonly workspaceId: string;
 }) => {
   const t = useTranslations("PlatformConnect");
-  const platforms = useAtomValue(connectablePlatformsOf(workspaceId));
-  const handleRetry = useAtomRefresh(connectablePlatformsOf(workspaceId));
+  const platforms = useAtomValue(connectablesAtom);
+  const handleRetry = useAtomRefresh(connectablesAtom);
 
   if (AsyncResult.isFailure(platforms)) {
     return <LoadFailed message={t("loadFailed")} onRetry={handleRetry} />;
@@ -190,7 +188,6 @@ const LoadedNewChannel = ({
   ) : (
     <PlatformForm
       connectable={platforms.value}
-      docsUrl={docsUrl}
       platform={platform}
       workspaceId={workspaceId}
     />
@@ -205,12 +202,10 @@ const LoadedNewChannel = ({
  */
 export const NewChannel = ({
   canConnect,
-  docsUrl,
   platform = null,
   workspaceId,
 }: {
   readonly canConnect: boolean;
-  readonly docsUrl: string | null;
   readonly platform?: ChannelPlatform | null;
   readonly workspaceId: string;
 }) => {
@@ -222,11 +217,7 @@ export const NewChannel = ({
   }
 
   return hydrated ? (
-    <LoadedNewChannel
-      docsUrl={docsUrl}
-      platform={platform}
-      workspaceId={workspaceId}
-    />
+    <LoadedNewChannel platform={platform} workspaceId={workspaceId} />
   ) : (
     <Loading />
   );

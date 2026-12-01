@@ -2,9 +2,9 @@
 
 import { Match } from "effect";
 import { useFormatter, useTranslations } from "next-intl";
-import type { Platform } from "peal-contract";
 
 import type { AiLabels } from "#components/posts/use-ai-labels.ts";
+import type { Platform } from "#posts/shapes.ts";
 
 /**
  * Says the post shows media made by AI, on which platforms its AI label is

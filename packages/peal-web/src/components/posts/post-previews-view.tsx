@@ -2,13 +2,6 @@
 
 import { Option } from "effect";
 import { useTranslations } from "next-intl";
-import type {
-  AllowanceReason,
-  SocialChannel,
-  ChannelPreview,
-  PostWarning,
-  TextCount,
-} from "peal-contract";
 import { Alert, AlertDescription } from "peal-ui/components/alert";
 import { Button } from "peal-ui/components/button";
 import { Skeleton } from "peal-ui/components/skeleton";
@@ -17,28 +10,14 @@ import { channelTitle } from "#channels/channel-name.ts";
 import { MediaThumbnail } from "#components/media/media-thumbnail.tsx";
 import { ChannelAvatar } from "#components/posts/channel-avatar.tsx";
 import { PreviewedText } from "#components/review/previewed-text.tsx";
+import type { TextCount } from "#posts/character-count.ts";
 import type { AttachedMedia } from "#posts/media-fit.ts";
-import type { PreviewState } from "#posts/post-preview.ts";
-
-/** What the previews hold of the check's answer: a channel each. */
-export interface PreviewAnswer {
-  readonly channels: readonly ChannelPreview[];
-  readonly warnings?: readonly PostWarning[] | undefined;
-}
-
-// What the billing account lacks to pay for X's posts, by the meter's
-// reason: the words of the warning.
-const unbilledKey = (reason: AllowanceReason) => {
-  if (reason === "ceilingReached" || reason === "spendCapReached") {
-    return "xCeiling";
-  }
-
-  if (reason === "paymentFailed") {
-    return "xPaymentFailed";
-  }
-
-  return reason === "planAllowance" ? "xPerAccountPricing" : "xPaymentMethod";
-};
+import type {
+  ChannelPreview,
+  PreviewAnswer,
+  PreviewState,
+} from "#posts/post-preview.ts";
+import type { SocialChannel } from "#posts/shapes.ts";
 
 const Counts = ({ counts }: { readonly counts: readonly TextCount[] }) => {
   const t = useTranslations("Posts.Composer");
@@ -115,11 +94,11 @@ const ChannelPanel = ({
           {tPosts("platform", { platform: preview.platform })}
         </span>
       </p>
-      {preview.violations.length === 0 ? null : (
+      {preview.refused ? (
         <p className="text-destructive-text text-xs">{t("refused")}</p>
-      )}
+      ) : null}
       <PreviewedText empty={t("noText")} text={preview.text} />
-      {preview.textNotSent === true ? (
+      {preview.textNotSent ? (
         <p className="text-muted-foreground text-sm">{t("textNotSent")}</p>
       ) : null}
       <Counts counts={preview.textCounts} />
@@ -165,7 +144,6 @@ export const PostPreviewsView = ({
   onRetry,
   parts,
   selected,
-  shortenLinks,
   state,
   waitingForOptions,
 }: {
@@ -182,8 +160,6 @@ export const PostPreviewsView = ({
   readonly parts: readonly (readonly AttachedMedia[])[];
   /** How many channels the post goes to. */
   readonly selected: number;
-  /** Whether its links go out shortened. */
-  readonly shortenLinks: boolean;
   readonly state: PreviewState<PreviewAnswer>;
   /** Whether an option is one the API would refuse: nothing is asked then. */
   readonly waitingForOptions: boolean;
@@ -248,9 +224,6 @@ export const PostPreviewsView = ({
           </h2>
         ) : null}
         <p className="text-muted-foreground text-xs">{t("description")}</p>
-        {shortenLinks ? (
-          <p className="text-muted-foreground text-xs">{t("shortLinks")}</p>
-        ) : null}
       </div>
       {selected > 0 && waitingForOptions ? (
         <p className="text-muted-foreground text-sm">
@@ -269,17 +242,6 @@ export const PostPreviewsView = ({
           </AlertDescription>
         </Alert>
       ) : null}
-      {(state.shown?.warnings ?? []).flatMap((warning) =>
-        warning._tag === "xNotBilled"
-          ? [
-              <Alert key="xNotBilled">
-                <AlertDescription>
-                  {t(`unbilled.${unbilledKey(warning.reason)}`)}
-                </AlertDescription>
-              </Alert>,
-            ]
-          : []
-      )}
       {body()}
     </section>
   );

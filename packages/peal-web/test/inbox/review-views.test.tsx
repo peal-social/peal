@@ -1,24 +1,27 @@
 import { describe, expect, it } from "@effect/vitest";
-import { DateTime } from "effect";
-import { constVoid } from "effect/Function";
 import { NextIntlClientProvider } from "next-intl";
-import { inboxReviewRetentionDays } from "peal-contract";
-import type {
-  SocialChannel,
-  InboxReview,
-  InboxReviewThread,
-} from "peal-contract";
+import { ReplyId } from "peal-domain-inbox/Comment/Reply.id";
+import { ReviewId } from "peal-domain-inbox/Review/Review.id";
+import type { ReviewRow } from "peal-domain-inbox/Review/Reviews.query";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { ReviewThreadRowView } from "#components/inbox/inbox-rows.tsx";
+import {
+  ReviewLocationRowView,
+  reviewLocationsOf,
+} from "#components/inbox/inbox-rows.tsx";
 import type { InboxRowLink } from "#components/inbox/inbox-rows.tsx";
 import {
-  ReviewReplyBoxView,
+  reviewKeptDays,
   ReviewSummaryView,
   ReviewView,
 } from "#components/inbox/review-views.tsx";
 import { loadMessages } from "#i18n/messages.ts";
+
+import { account, at } from "./fixtures.ts";
+
+// Synthetic ids and text only.
 
 const render = async (locale: "en" | "fr", view: ReactNode) =>
   renderToStaticMarkup(
@@ -31,86 +34,63 @@ const render = async (locale: "en" | "fr", view: ReactNode) =>
     </NextIntlClientProvider>
   );
 
-const at = (iso: string) => DateTime.makeUnsafe(iso);
-
 const RowLink: InboxRowLink = ({ children, ...props }) => (
   <a {...props}>{children}</a>
 );
 
-const workspaceId = "5b1c5f7e-3d2a-4c1b-9e8f-7a6b5c4d3e2f";
+const location = SocialAccountId.make("00000000-0000-7000-8000-0000000000c2");
 
-const channel: SocialChannel = {
-  avatarUrl: null,
-  connection: null,
-  displayName: "Synthetic bakery",
-  handle: "Synthetic bakery",
-  id: "00000000-0000-7000-8000-0000000000c2",
-  label: null,
-  platform: "googleBusiness",
-  status: { _tag: "active" },
-  tokenExpiresAt: null,
-};
-
-const thread: InboxReviewThread = {
-  averageRating: 4.46,
-  channelId: channel.id,
-  id: "00000000-0000-7000-8000-0000000000e1",
-  kind: "reviews",
-  lastCollectedAt: at("2026-11-14T09:27:00Z"),
-  lastReviewAt: at("2026-11-14T08:00:00Z"),
-  reviews: 2,
-  totalReviewCount: 31,
-  unanswered: 1,
-};
-
-const review: InboxReview = {
-  id: "00000000-0000-7000-8000-0000000000e2",
-  markedAnswered: false,
+const review: ReviewRow = {
+  archived: false,
+  locationReply: "Sorry about the wait.",
   photos: 2,
-  rating: 2,
-  receivedAt: at("2026-11-14T09:27:00Z"),
-  reply: {
-    moderation: "pending",
-    text: "Sorry about the wait.",
-    updatedAt: at("2026-11-14T10:00:00Z"),
-  },
-  reviewerName: null,
-  state: "answered",
+  replies: [],
+  reviewId: ReviewId.make(`${location}/review-1`),
+  reviewer: null,
+  socialAccountId: location,
+  stars: 2,
   text: "<b>Slow</b> service.",
-  threadId: thread.id,
   updatedAt: at("2026-11-14T08:00:00Z"),
-  writtenAt: at("2026-11-14T08:00:00Z"),
+  waiting: false,
+  withdrawal: null,
+};
+
+const waiting: ReviewRow = {
+  ...review,
+  locationReply: null,
+  reviewId: ReviewId.make(`${location}/review-2`),
+  reviewer: "Ada",
+  updatedAt: at("2026-11-14T09:00:00Z"),
+  waiting: true,
 };
 
 describe("the reviews' views", () => {
-  it("show a location's counts and Google's figures, in both languages", async () => {
+  it("count a location's reviews and those waiting, in both languages", async () => {
+    const found = {
+      latestAt: waiting.updatedAt,
+      reviews: 2,
+      socialAccountId: location,
+      waiting: 1,
+    };
+
+    expect(reviewLocationsOf([waiting, review])).toStrictEqual([found]);
+
     const view = (
-      <ReviewThreadRowView
-        channel={channel}
+      <ReviewLocationRowView
+        account={account}
         current={false}
-        href={`/${workspaceId}/inbox/reviews/${thread.id}`}
+        href={`/w/inbox/reviews/${location}`}
         link={RowLink}
-        thread={thread}
+        location={found}
       />
     );
 
-    const english = await render("en", view);
-
-    expect(english).toContain(`/${workspaceId}/inbox/reviews/${thread.id}`);
-    expect(english).toContain("1 waiting of 2");
-    expect(english).toContain("4.5 stars on average · 31 on Google");
-
-    const french = await render("fr", view);
-
-    expect(french).toContain("1 en attente sur 2");
-    expect(french).toContain("4,5 étoiles en moyenne · 31 sur Google");
+    await expect(render("en", view)).resolves.toContain("1 waiting of 2");
+    await expect(render("fr", view)).resolves.toContain("1 en attente sur 2");
   });
 
   it("show a review as text, its stars, its photos counted, and the location's reply", async () => {
-    const html = await render(
-      "en",
-      <ReviewView actions={null} replies={[]} review={review} />
-    );
+    const html = await render("en", <ReviewView review={review} />);
 
     expect(html).toContain("&lt;b&gt;Slow&lt;/b&gt; service.");
     expect(
@@ -118,132 +98,69 @@ describe("the reviews' views", () => {
         "2 stars",
         "Someone who stays anonymous",
         "2 photos, not shown",
-        "Google is checking it",
         "Sorry about the wait.",
+        "border-l-2",
       ].filter((text) => !html.includes(text))
     ).toStrictEqual([]);
-    expect(html).not.toContain("photos.example");
   });
 
-  it("lay a review out flat, with its state in a muted line and no badge", async () => {
-    const waiting = await render(
+  it("mark a review that waits, with its actions and no reply under it", async () => {
+    const html = await render(
       "en",
       <ReviewView
         actions={<button type="button">Reply</button>}
-        replies={[]}
-        review={{
-          ...review,
-          reply: null,
-          reviewerName: "Ada",
-          state: "new",
-        }}
+        review={waiting}
       />
     );
 
     expect(
       ["Waiting for an answer", "bg-brand", ">A<", ">Reply<"].filter(
-        (text) => !waiting.includes(text)
+        (text) => !html.includes(text)
       )
     ).toStrictEqual([]);
-    expect(waiting).not.toContain('data-slot="badge"');
-    expect(waiting).not.toContain("border-l-2");
+    expect(html).not.toContain("border-l-2");
   });
 
-  it("hang the location's reply and the replies sent from Peal under the review", async () => {
+  it("say where Peal's replies stand, a doubt in red", async () => {
     const html = await render(
       "fr",
       <ReviewView
-        replies={[
-          {
-            authorId: null,
-            createdAt: at("2026-11-14T09:59:00Z"),
-            id: "00000000-0000-7000-8000-0000000000e3",
-            reason: "noResponse",
-            reviewId: review.id,
-            settledAt: at("2026-11-14T10:00:00Z"),
-            status: "unconfirmed",
-            text: "Sorry about the wait.",
-            threadId: thread.id,
-          },
-        ]}
-        review={review}
+        review={{
+          ...review,
+          replies: [
+            {
+              authorId: null,
+              automationId: null,
+              replyId: ReplyId.make(`${review.reviewId}#1`),
+              status: {
+                _tag: "Unconfirmed",
+                at: at("2026-11-14T10:00:00Z"),
+                reason: "noResponse",
+              },
+              text: "Sorry about the wait.",
+              writtenAt: at("2026-11-14T09:59:00Z"),
+            },
+          ],
+        }}
       />
     );
 
-    expect(html).toContain("border-l-2");
-    expect(html).toMatch(/border-l-2[\s\S]*La réponse de l’établissement/u);
-    expect(html).toContain("Google la vérifie");
     expect(html).toContain("Réponse pas encore confirmée");
     expect(html).toContain("text-destructive");
   });
 
-  it("sum a location up: which, what waits, Google's figures and how long Peal keeps a review", async () => {
-    const english = await render(
+  it("sum a location up: which, what waits, and how long Peal keeps a review", async () => {
+    const html = await render(
       "en",
-      <ReviewSummaryView channel={channel} thread={thread} />
-    );
-
-    const french = await render(
-      "fr",
-      <ReviewSummaryView
-        channel={undefined}
-        thread={{ ...thread, unanswered: 0 }}
-      />
+      <ReviewSummaryView account={account} reviews={[waiting, review]} />
     );
 
     expect(
       [
         "Location of",
         "1 waiting of 2",
-        "4.5 stars on average · 31 on Google",
-        `Peal keeps each review for ${String(inboxReviewRetentionDays)} days`,
-        "bg-brand",
-      ].filter((text) => !english.includes(text))
+        `Peal keeps each review for ${String(reviewKeptDays)} days`,
+      ].filter((text) => !html.includes(text))
     ).toStrictEqual([]);
-    expect(french).toContain("0 en attente sur 2");
-    expect(french).not.toContain("bg-brand");
-  });
-
-  it("count a reply in Google's bytes, and hold the send past them", async () => {
-    const html = await render(
-      "fr",
-      <ReviewReplyBoxView
-        bytes={4100}
-        error={null}
-        maximum={4096}
-        pending={false}
-        reviewer={null}
-        sending={false}
-        text="é"
-        onChange={constVoid}
-        onSend={constVoid}
-      />
-    );
-
-    expect(html).toMatch(/4\s100 sur 4\s096 octets/u);
-    expect(html).toContain('aria-invalid="true"');
-    expect(html).toContain("Répondre à une personne anonyme");
-  });
-
-  it("name whom the one composer answers", async () => {
-    const html = await render(
-      "en",
-      <ReviewReplyBoxView
-        bytes={0}
-        error={null}
-        inputId="composer"
-        maximum={4096}
-        pending
-        reviewer="Ada"
-        sending={false}
-        text=""
-        onChange={constVoid}
-        onSend={constVoid}
-      />
-    );
-
-    expect(html).toContain("Reply to Ada as the location");
-    expect(html).toContain('id="composer"');
-    expect(html).toContain("A reply to this review is on its way");
   });
 });

@@ -1,8 +1,8 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Option } from "effect";
-import { maxMediaQueryLength } from "peal-contract";
 
 import {
+  maxMediaQueryLength,
   isNarrowed,
   libraryQueryStringOf,
   librarySearchOf,
@@ -41,31 +41,30 @@ describe(libraryQueryStringOf, () => {
 
 describe(queryOf, () => {
   it("asks for the whole library when nothing narrows it", () => {
-    expect(queryOf({ kind: null, text: "   " }, Option.none())).toStrictEqual(
-      {}
-    );
+    expect(queryOf({ kind: null, text: "   " })).toStrictEqual({});
   });
 
-  it("asks for the text trimmed, the kind and the cursor", () => {
-    expect(
-      queryOf({ kind: "video", text: "  launch day " }, Option.some("c1"))
-    ).toStrictEqual({ cursor: "c1", kind: "video", q: "launch day" });
+  it("asks for the name trimmed and the kind", () => {
+    expect(queryOf({ kind: "video", text: "  launch day " })).toStrictEqual({
+      kind: "video",
+      name: "launch day",
+    });
   });
 
   it("asks for the text composed, as the server keeps names", () => {
-    expect(
-      queryOf({ kind: null, text: "e\u0301te\u0301" }, Option.none()).q
-    ).toBe("\u00E9t\u00E9");
+    expect(queryOf({ kind: null, text: "e\u0301te\u0301" }).name).toBe(
+      "\u00E9t\u00E9"
+    );
   });
 
   it("cuts a text longer than the API takes, never inside a character", () => {
-    const query = queryOf(
-      { kind: null, text: "👍".repeat(maxMediaQueryLength + 5) },
-      Option.none()
-    );
+    const query = queryOf({
+      kind: null,
+      text: "👍".repeat(maxMediaQueryLength + 5),
+    });
 
-    expect(query.q?.length).toBe(maxMediaQueryLength);
-    expect(query.q?.isWellFormed()).toBeTruthy();
+    expect(query.name?.length).toBe(maxMediaQueryLength);
+    expect(query.name?.isWellFormed()).toBeTruthy();
   });
 });
 

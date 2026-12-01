@@ -7,10 +7,9 @@ import { Button } from "peal-ui/components/button";
 import { Skeleton } from "peal-ui/components/skeleton";
 
 import { summaryTimeZone } from "#analytics/report.ts";
+import { rosterAtom } from "#channels/accounts.ts";
 import { AnalyticsBoard } from "#components/analytics/widgets/analytics-board.tsx";
-import { InTimeZone } from "#components/notices/in-time-zone.tsx";
-import { workspaceChannels } from "#posts/api.ts";
-import { useMounted } from "#posts/use-mounted.ts";
+import { useHydrated } from "#components/media/use-hydrated.ts";
 import { browserTimeZone } from "#posts/zoned-time.ts";
 
 const Loading = ({ label }: { readonly label: string }) => (
@@ -40,7 +39,7 @@ const BoardOfChannels = ({
   workspaceId,
 }: AnalyticsViewProps) => {
   const t = useTranslations("Analytics");
-  const channelsQuery = workspaceChannels(workspaceId);
+  const channelsQuery = rosterAtom(workspaceId);
   const channels = useAtomValue(channelsQuery);
   const retryChannels = useAtomRefresh(channelsQuery);
 
@@ -55,14 +54,12 @@ const BoardOfChannels = ({
     ),
     onInitial: () => <Loading label={t("page.loading")} />,
     onSuccess: ({ value }) => (
-      <InTimeZone timeZone={timeZone}>
-        <AnalyticsBoard
-          channels={value}
-          timeZone={timeZone}
-          userId={userId}
-          workspaceId={workspaceId}
-        />
-      </InTimeZone>
+      <AnalyticsBoard
+        channels={value}
+        timeZone={timeZone}
+        userId={userId}
+        workspaceId={workspaceId}
+      />
     ),
   });
 };
@@ -77,12 +74,13 @@ interface AnalyticsScreenProps {
   readonly workspaceId: string;
 }
 
-// The analytics render in the browser, where the reader's time zone, and
-// so the days of each widget's period, are known: UTC's when the browser
-// cannot tell. The board itself is the browser's too.
+// The analytics render in the browser, where the board is kept. The
+// analytics model counts UTC days, so each widget's period runs in UTC;
+// best times reads its hours in the reader's time zone, UTC's when the
+// browser cannot tell.
 export const AnalyticsScreen = (props: AnalyticsScreenProps) => {
   const t = useTranslations("Analytics");
-  const mounted = useMounted();
+  const mounted = useHydrated();
 
   if (!mounted) {
     return <Loading label={t("page.loading")} />;

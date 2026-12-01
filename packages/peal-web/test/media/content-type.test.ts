@@ -1,4 +1,4 @@
-import { MediaContentTypeSchema } from "peal-contract";
+import { ContentType } from "peal-domain-media/Asset/Format";
 import { describe, expect, it } from "vitest";
 
 import { declaredTypeOf, pickerAccept } from "#media/content-type.ts";
@@ -16,7 +16,7 @@ describe(declaredTypeOf, () => {
   });
 
   it("keeps every type the API takes, and any other, as it is", () => {
-    for (const type of MediaContentTypeSchema.literals) {
+    for (const type of ContentType.literals) {
       expect(declaredTypeOf(type)).toBe(type);
     }
 
@@ -24,7 +24,7 @@ describe(declaredTypeOf, () => {
   });
 
   it("declares only types the API takes for the aliases it offers", () => {
-    const taken = new Set<string>(MediaContentTypeSchema.literals);
+    const taken = new Set<string>(ContentType.literals);
 
     for (const type of pickerAccept.split(",")) {
       expect(taken.has(declaredTypeOf(type))).toBeTruthy();

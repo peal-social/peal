@@ -1,6 +1,5 @@
 import { Cause, Exit, Option, Schema } from "effect";
 import type { DateTime } from "effect";
-import { WorkspaceSubscribed } from "peal-contract";
 
 import type { AuthClientError } from "#auth/errors.ts";
 
@@ -118,28 +117,3 @@ export interface SubscriptionToCancel {
   readonly plan: Option.Option<string>;
   readonly workspaceId: string;
 }
-
-const isSubscribed = Schema.is(WorkspaceSubscribed);
-
-/**
- * The subscriptions a deletion refused for, every one it would cancel, so
- * the person reads what cancelling ends before they agree; none for any
- * other ending.
- */
-export const subscriptionsToCancel = <A, E>(
-  exit: Exit.Exit<A, E>
-): Option.Option<readonly SubscriptionToCancel[]> =>
-  Exit.isSuccess(exit)
-    ? Option.none()
-    : Cause.findErrorOption(exit.cause).pipe(
-        Option.filter(isSubscribed),
-        Option.map(({ subscriptions }) =>
-          subscriptions.map(
-            ({ paidUntil, plan, workspaceId }): SubscriptionToCancel => ({
-              paidUntil: Option.fromNullOr(paidUntil),
-              plan: Option.fromNullOr(plan),
-              workspaceId,
-            })
-          )
-        )
-      );

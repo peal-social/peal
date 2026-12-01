@@ -11,13 +11,6 @@ import {
 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useSearchParams } from "next/navigation";
-import {
-  inboxMessageRetentionDays,
-  inboxPlatforms,
-  inboxReviewRetentionDays,
-  isSocialChannel,
-} from "peal-contract";
-import type { SocialChannel } from "peal-contract";
 import { Alert, AlertDescription } from "peal-ui/components/alert";
 import { Button } from "peal-ui/components/button";
 import {
@@ -38,34 +31,42 @@ import { Skeleton } from "peal-ui/components/skeleton";
 import { useState } from "react";
 import type { ReactNode } from "react";
 
-import { channelsOf } from "#channels/channels-api.ts";
-import { useChannelLabel } from "#components/channels/channel-label.ts";
-import { PlatformMark } from "#components/channels/platform-mark.tsx";
 import { FilterMenu, useFilterMenu } from "#components/lists/filter-menu.tsx";
 import { useHydrated } from "#components/media/use-hydrated.ts";
 import { PageActions } from "#components/shell/frame-view.tsx";
 import { useWorkspaceHref } from "#components/shell/workspace-addresses.tsx";
 import { Link, usePathname, useRouter } from "#i18n/navigation.ts";
-import { threadPage } from "#inbox/atoms.ts";
-import type { ThreadFilter } from "#inbox/atoms.ts";
 import {
+  messagesKeptForDays,
+  optionalPlatforms,
+  standardPlatforms,
+} from "#inbox/collection.ts";
+import {
+  conversationSegmentOf,
   everyThread,
   inboxStateOf,
   knownThreadFilter,
   withInboxQuery,
 } from "#inbox/inbox-query.ts";
-import type { InboxState, InboxView } from "#inbox/inbox-query.ts";
-import { conversationList } from "#inbox/message-atoms.ts";
-import { reviewLocations } from "#inbox/review-atoms.ts";
+import type {
+  InboxState,
+  InboxView,
+  ThreadFilter,
+} from "#inbox/inbox-query.ts";
+import { accountsAtom, conversationsPage, threadsPage } from "#inbox/inbox.ts";
+import { latestReviews } from "#inbox/review-atoms.ts";
 import { useRefreshWhileVisible } from "#notices/use-refresh-while-visible.ts";
 
 import {
   ConversationRowView,
-  ReviewThreadRowView,
+  ReviewLocationRowView,
+  reviewLocationsOf,
   ThreadRowView,
 } from "./inbox-rows.tsx";
 import type { InboxRowLink } from "./inbox-rows.tsx";
-import { CollectionNote } from "./inbox-views.tsx";
+import { CollectionNote, useChannelName } from "./inbox-views.tsx";
+import type { InboxAccount } from "./inbox-views.tsx";
+import { reviewKeptDays } from "./review-views.tsx";
 
 // How often a list is read again while its tab is visible.
 const refreshEvery = 60_000;
@@ -113,18 +114,20 @@ const Rows = ({ children }: { readonly children: ReactNode }) => (
   <ul className="divide-y">{children}</ul>
 );
 
-// What the rows need of the list: where each opens, and the one open.
+// What the rows need of the list: the accounts that name them, where each
+// opens, and the one open.
 interface RowPlace {
-  readonly channels: readonly SocialChannel[];
+  readonly accounts: Readonly<Record<string, InboxAccount>>;
   readonly hrefOf: (rest: string) => string;
   readonly isOpen: (href: string) => boolean;
 }
 
-// A page of comments, then the pages after it that "Show more" opened.
-// Each page starts where the one before ends, and reads itself again
-// while the tab is visible.
+// A page of threads, then the pages after it that "Show more" opened.
+// Each page starts where the one before ends, holds the threads the
+// filter keeps (the model filters them), and reads itself again while the
+// tab is visible.
 const ThreadPages = ({
-  cursor,
+  after,
   filter,
   more,
   onClear,
@@ -132,7 +135,7 @@ const ThreadPages = ({
   place,
   workspaceId,
 }: {
-  readonly cursor: string | null;
+  readonly after: string | null;
   readonly filter: ThreadFilter;
   // How many pages to show after this one.
   readonly more: number;
@@ -143,7 +146,7 @@ const ThreadPages = ({
 }) => {
   const t = useTranslations("InboxList");
   const lists = useTranslations("Lists");
-  const page = threadPage(workspaceId, filter, cursor);
+  const page = threadsPage(workspaceId, filter, after);
   const result = useAtomValue(page);
   const reload = useAtomRefresh(page);
 
@@ -153,7 +156,11 @@ const ThreadPages = ({
     onFailure: () => <LoadFailed onRetry={reload} />,
     onInitial: () => <Loading />,
     onSuccess: ({ value }) => {
-      if (cursor === null && value.items.length === 0) {
+      const shown = value.entries;
+
+      const next = value.cursor;
+
+      if (after === null && shown.length === 0 && next === null) {
         const filtered = filter.unanswered || filter.channelId !== null;
 
         return (
@@ -175,20 +182,16 @@ const ThreadPages = ({
         );
       }
 
-      const next = value.nextCursor;
-
       return (
         <>
           <Rows>
-            {value.items.map((thread) => {
-              const href = place.hrefOf(`/inbox/${thread.id}`);
+            {shown.map((thread) => {
+              const href = place.hrefOf(`/inbox/${thread.threadId}`);
 
               return (
                 <ThreadRowView
-                  key={thread.id}
-                  channel={place.channels.find(
-                    ({ id }) => id === thread.channelId
-                  )}
+                  key={thread.threadId}
+                  account={place.accounts[thread.socialAccountId]}
                   current={place.isOpen(href)}
                   href={href}
                   link={RowLink}
@@ -199,7 +202,7 @@ const ThreadPages = ({
           </Rows>
           {next !== null && more > 0 ? (
             <ThreadPages
-              cursor={next}
+              after={next}
               filter={filter}
               more={more - 1}
               place={place}
@@ -237,7 +240,7 @@ const Comments = ({
 
   return (
     <ThreadPages
-      cursor={null}
+      after={null}
       filter={filter}
       more={more}
       place={place}
@@ -250,6 +253,8 @@ const Comments = ({
   );
 };
 
+// The locations with reviews, from the workspace's latest reviews: one
+// row each, which opens its reviews.
 const Reviews = ({
   place,
   workspaceId,
@@ -258,7 +263,73 @@ const Reviews = ({
   readonly workspaceId: string;
 }) => {
   const t = useTranslations("InboxList");
-  const page = reviewLocations(workspaceId);
+  const atom = latestReviews(workspaceId);
+  const result = useAtomValue(atom);
+  const reload = useAtomRefresh(atom);
+
+  useRefreshWhileVisible(reload, refreshEvery);
+
+  return AsyncResult.match(result, {
+    onFailure: () => <LoadFailed onRetry={reload} />,
+    onInitial: () => <Loading />,
+    onSuccess: ({ value }) => {
+      const locations = reviewLocationsOf(value.entries);
+
+      if (locations.length === 0) {
+        return (
+          <EmptyState>
+            <EmptyStateIcon icon={<StarIcon />} />
+            <EmptyStateTitle>{t("noReviews")}</EmptyStateTitle>
+            <EmptyStateDescription>
+              {t("reviewsKept", { days: reviewKeptDays })}
+            </EmptyStateDescription>
+          </EmptyState>
+        );
+      }
+
+      return (
+        <Rows>
+          {locations.map((location) => {
+            const href = place.hrefOf(
+              `/inbox/reviews/${location.socialAccountId}`
+            );
+
+            return (
+              <ReviewLocationRowView
+                key={location.socialAccountId}
+                account={place.accounts[location.socialAccountId]}
+                current={place.isOpen(href)}
+                href={href}
+                link={RowLink}
+                location={location}
+              />
+            );
+          })}
+        </Rows>
+      );
+    },
+  });
+};
+
+// A page of conversations, then the pages "Show more" opened.
+const ConversationPages = ({
+  after,
+  mayChooseChannels,
+  more,
+  onMore,
+  place,
+  workspaceId,
+}: {
+  readonly after: string | null;
+  readonly mayChooseChannels: boolean;
+  readonly more: number;
+  readonly onMore: () => void;
+  readonly place: RowPlace;
+  readonly workspaceId: string;
+}) => {
+  const t = useTranslations("InboxList");
+  const workspaceHref = useWorkspaceHref();
+  const page = conversationsPage(workspaceId, after);
   const result = useAtomValue(page);
   const reload = useAtomRefresh(page);
 
@@ -267,35 +338,76 @@ const Reviews = ({
   return AsyncResult.match(result, {
     onFailure: () => <LoadFailed onRetry={reload} />,
     onInitial: () => <Loading />,
-    onSuccess: ({ value }) =>
-      value.items.length === 0 ? (
-        <EmptyState>
-          <EmptyStateIcon icon={<StarIcon />} />
-          <EmptyStateTitle>{t("noReviews")}</EmptyStateTitle>
-          <EmptyStateDescription>
-            {t("reviewsKept", { days: inboxReviewRetentionDays })}
-          </EmptyStateDescription>
-        </EmptyState>
-      ) : (
-        <Rows>
-          {value.items.map((thread) => {
-            const href = place.hrefOf(`/inbox/reviews/${thread.id}`);
+    onSuccess: ({ value }) => {
+      const next = value.cursor;
 
-            return (
-              <ReviewThreadRowView
-                key={thread.id}
-                channel={place.channels.find(
-                  ({ id }) => id === thread.channelId
-                )}
-                current={place.isOpen(href)}
-                href={href}
-                link={RowLink}
-                thread={thread}
-              />
-            );
-          })}
-        </Rows>
-      ),
+      if (after === null && value.entries.length === 0) {
+        return (
+          <EmptyState>
+            <EmptyStateIcon icon={<MessagesSquareIcon />} />
+            <EmptyStateTitle>{t("noMessages")}</EmptyStateTitle>
+            <EmptyStateDescription>
+              {t("messagesKept", { days: messagesKeptForDays })}
+            </EmptyStateDescription>
+            {mayChooseChannels ? (
+              <EmptyStateActions>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  render={
+                    <Link
+                      href={workspaceHref(workspaceId, "/settings/messages")}
+                    />
+                  }
+                >
+                  {t("messageSettings")}
+                </Button>
+              </EmptyStateActions>
+            ) : null}
+          </EmptyState>
+        );
+      }
+
+      return (
+        <>
+          <Rows>
+            {value.entries.map((conversation) => {
+              const href = place.hrefOf(
+                `/inbox/messages/${conversationSegmentOf(conversation.conversationId)}`
+              );
+
+              return (
+                <ConversationRowView
+                  key={conversation.conversationId}
+                  account={place.accounts[conversation.socialAccountId]}
+                  conversation={conversation}
+                  current={place.isOpen(href)}
+                  href={href}
+                  link={RowLink}
+                />
+              );
+            })}
+          </Rows>
+          {next !== null && more > 0 ? (
+            <ConversationPages
+              after={next}
+              mayChooseChannels={mayChooseChannels}
+              more={more - 1}
+              place={place}
+              workspaceId={workspaceId}
+              onMore={onMore}
+            />
+          ) : null}
+          {next !== null && more === 0 ? (
+            <div className="flex justify-center p-3">
+              <Button variant="ghost" size="sm" onClick={onMore}>
+                {t("showMore")}
+              </Button>
+            </div>
+          ) : null}
+        </>
+      );
+    },
   });
 };
 
@@ -308,62 +420,20 @@ const Messages = ({
   readonly place: RowPlace;
   readonly workspaceId: string;
 }) => {
-  const t = useTranslations("InboxList");
-  const workspaceHref = useWorkspaceHref();
-  const page = conversationList(workspaceId);
-  const result = useAtomValue(page);
-  const reload = useAtomRefresh(page);
+  const [more, setMore] = useState(0);
 
-  useRefreshWhileVisible(reload, refreshEvery);
-
-  return AsyncResult.match(result, {
-    onFailure: () => <LoadFailed onRetry={reload} />,
-    onInitial: () => <Loading />,
-    onSuccess: ({ value }) =>
-      value.items.length === 0 ? (
-        <EmptyState>
-          <EmptyStateIcon icon={<MessagesSquareIcon />} />
-          <EmptyStateTitle>{t("noMessages")}</EmptyStateTitle>
-          <EmptyStateDescription>
-            {t("messagesKept", { days: inboxMessageRetentionDays })}
-          </EmptyStateDescription>
-          {mayChooseChannels ? (
-            <EmptyStateActions>
-              <Button
-                variant="outline"
-                size="sm"
-                render={
-                  <Link
-                    href={workspaceHref(workspaceId, "/settings/messages")}
-                  />
-                }
-              >
-                {t("messageSettings")}
-              </Button>
-            </EmptyStateActions>
-          ) : null}
-        </EmptyState>
-      ) : (
-        <Rows>
-          {value.items.map((conversation) => {
-            const href = place.hrefOf(`/inbox/messages/${conversation.id}`);
-
-            return (
-              <ConversationRowView
-                key={conversation.id}
-                channel={place.channels.find(
-                  ({ id }) => id === conversation.channelId
-                )}
-                conversation={conversation}
-                current={place.isOpen(href)}
-                href={href}
-                link={RowLink}
-              />
-            );
-          })}
-        </Rows>
-      ),
-  });
+  return (
+    <ConversationPages
+      after={null}
+      mayChooseChannels={mayChooseChannels}
+      more={more}
+      place={place}
+      workspaceId={workspaceId}
+      onMore={() => {
+        setMore((shown) => shown + 1);
+      }}
+    />
+  );
 };
 
 const viewIcons = {
@@ -372,64 +442,68 @@ const viewIcons = {
   reviews: StarIcon,
 } as const;
 
+// The platforms whose comments a server may read.
+const commentPlatforms: ReadonlySet<string> = new Set([
+  ...standardPlatforms,
+  ...optionalPlatforms,
+]);
+
 /**
  * The inbox's list pane (DESIGN.md, "Split view"): its tabs (comments,
- * the locations' reviews where the workspace has some, and the direct
- * messages for members who may read them), the comments' Filter in the
- * pane's header with its chips, and the rows, each opening its item
- * beside the list. What it shows lives in the address. It renders in the
- * browser, where the reader's time zone is known.
+ * and the direct messages for members who may read them; reviews only
+ * when the address asks, as the model lists none yet), the comments'
+ * Filter in the pane's header with its chips, and the rows, each opening
+ * its item beside the list. What it shows lives in the address. It
+ * renders in the browser, where the reader's time zone is known.
  */
 export const InboxList = ({
   mayChooseChannels,
   mayReadMessages,
   workspaceId,
 }: {
-  /** The member may choose whose messages Peal reads (channel:connect). */
+  /** The member may choose whose messages Peal reads (messages:manage). */
   readonly mayChooseChannels: boolean;
   readonly mayReadMessages: boolean;
   readonly workspaceId: string;
 }) => {
   const t = useTranslations("InboxList");
   const lists = useTranslations("Lists");
-  const channelLabel = useChannelLabel();
+  const channelName = useChannelName();
   const hydrated = useHydrated();
   const workspaceHref = useWorkspaceHref();
   const router = useRouter();
   const pathname = usePathname();
   const asked = inboxStateOf(useSearchParams());
-  const channels = useAtomValue(channelsOf(workspaceId));
-  const reviews = useAtomValue(reviewLocations(workspaceId));
+  const roster = useAtomValue(accountsAtom(workspaceId));
   const menu = useFilterMenu();
 
-  // The inbox reads social channels only, never a website.
-  const known = AsyncResult.isSuccess(channels)
-    ? channels.value.filter(isSocialChannel)
-    : [];
+  const accounts: Readonly<Record<string, InboxAccount>> =
+    AsyncResult.isSuccess(roster) ? (roster.value?.accounts ?? {}) : {};
 
-  // Only the channels whose platform Peal reads comments on.
-  const readable = known.filter(({ platform }) =>
-    inboxPlatforms.some((read) => read === platform)
+  // Only the accounts on a platform whose comments Peal reads.
+  const readable = Object.entries(accounts).filter(([, account]) =>
+    commentPlatforms.has(account.platform)
   );
-
-  const hasReviews =
-    AsyncResult.isSuccess(reviews) && reviews.value.items.length > 0;
 
   const views = (["comments", "reviews", "messages"] as const).filter(
     (view) =>
       view === "comments" ||
       view === asked.view ||
-      (view === "reviews" && hasReviews) ||
+      // Reviews while the workspace has a location connected.
+      (view === "reviews" &&
+        Object.values(accounts).some(
+          (account) => account.platform === "googleBusiness"
+        )) ||
       (view === "messages" && mayReadMessages)
   );
 
-  // A channel the address names that the inbox does not read is left
-  // out once the channels are known.
+  // An account the address names that the inbox does not read is left
+  // out once the accounts are known.
   const state: InboxState = {
-    filter: AsyncResult.isSuccess(channels)
+    filter: AsyncResult.isSuccess(roster)
       ? knownThreadFilter(
           asked.filter,
-          readable.map(({ id }) => id)
+          readable.map(([id]) => id)
         )
       : asked.filter,
     view: asked.view,
@@ -445,13 +519,13 @@ export const InboxList = ({
   };
 
   const place: RowPlace = {
-    channels: known,
+    accounts,
     hrefOf: (rest) => withInboxQuery(workspaceHref(workspaceId, rest), state),
     isOpen: (href) => href.split("?")[0] === pathname,
   };
 
   const { filter } = state;
-  const chosen = readable.find(({ id }) => id === filter.channelId);
+  const chosen = readable.find(([id]) => id === filter.channelId)?.[1];
   const comments = state.view === "comments";
 
   const properties = [
@@ -467,10 +541,9 @@ export const InboxList = ({
             icon: RadioTowerIcon,
             id: "channel",
             label: t("channel"),
-            values: readable.map((channel) => ({
-              id: channel.id,
-              label: channelLabel(channel),
-              mark: <PlatformMark platform={channel.platform} />,
+            values: readable.map(([id, account]) => ({
+              id,
+              label: channelName(account),
             })),
           },
         ]
@@ -579,7 +652,7 @@ export const InboxList = ({
                   join={lists("is")}
                   property={t("channel")}
                   removeLabel={lists("remove", { property: t("channel") })}
-                  value={channelLabel(chosen)}
+                  value={channelName(chosen)}
                   onEdit={() => {
                     menu.openAt("channel");
                   }}

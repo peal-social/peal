@@ -1,22 +1,19 @@
 import { describe, expect, it } from "@effect/vitest";
-import { Option } from "effect";
+import { Option, Schema } from "effect";
 import { constVoid } from "effect/Function";
 import { NextIntlClientProvider } from "next-intl";
-import type { Boost, ReachableAdAccount } from "peal-contract";
+import { BoostTotals } from "peal-domain-ads/Reads/PostInsights.query";
 import type { ComponentProps, ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { checkBoost, emptyBoostDraft } from "#ads/boost-draft.ts";
 import type { BoostDraft } from "#ads/boost-draft.ts";
-import {
-  AdSignInView,
-  toggledAccounts,
-} from "#components/ads/ad-sign-in-view.tsx";
-import type { AdSignInStep } from "#components/ads/ad-sign-in-view.tsx";
+import type { Boost } from "#ads/shapes.ts";
+import { toggledAccounts } from "#components/ads/ad-sign-in-view.tsx";
 import {
   AdAccountView,
   CampaignsTableView,
-  GoogleAdsDisclosureView,
+  InsightDaysTableView,
   SpendingFormView,
 } from "#components/ads/ads-views.tsx";
 import {
@@ -40,12 +37,12 @@ const render = async (locale: "en" | "fr", view: ReactNode) => {
   );
 
   // Formats put narrow and non-breaking spaces in amounts and dates.
-  return html.replaceAll(/[  ]/gu, " ").replaceAll("&#x27;", "'");
+  return html.replaceAll(/[\u202F\u00A0]/gu, " ").replaceAll("&#x27;", "'");
 };
 
 const postId = "00000000-0000-7000-8000-000000000001";
 
-const channelId = "00000000-0000-7000-8000-0000000000d1";
+const targetId = "00000000-0000-7000-8000-0000000000d1";
 
 const ready: BoostDraft = {
   ...emptyBoostDraft,
@@ -174,8 +171,9 @@ const boostOf = (draft: BoostDraft, account = euroAccount) =>
   Option.getOrThrow(
     checkBoost(draft, {
       account,
-      channelId,
+      boostId: "bst_synthetic",
       postId,
+      targetId,
       today: { day: 10, month: 11, year: 2026 },
     }).boost
   );
@@ -311,206 +309,38 @@ describe(BoostSummaryView, () => {
   });
 });
 
-const reachable = (
-  fields: Partial<ReachableAdAccount>
-): ReachableAdAccount => ({
-  connected: false,
-  currency: "EUR",
-  externalId: "act_1001",
-  name: "Synthetic Bakery Ads",
-  spendCap: null,
-  status: "active",
-  timeZone: "Europe/Paris",
-  unsupported: null,
-  ...fields,
-});
-
-const reached = [
-  reachable({}),
-  reachable({
-    connected: true,
-    externalId: "act_1002",
-    name: "Synthetic Studio Ads",
-  }),
-  reachable({
-    currency: "USD",
-    externalId: "act_1003",
-    name: "Synthetic Atelier Ads",
-    status: "unsettled",
-    timeZone: null,
-    unsupported: "timeZoneUnknown",
-  }),
-];
-
-const signIn = async (locale: "en" | "fr", step: AdSignInStep) =>
-  await render(
-    locale,
-    <AdSignInView
-      back={<button type="button">Back to the ads</button>}
-      step={step}
-      onSubmit={constVoid}
-      onToggle={constVoid}
-    />
-  );
-
-describe(AdSignInView, () => {
-  it("waits while the sign-in is completed", async () => {
-    const html = await signIn("en", { _tag: "completing" });
-
-    expect(html).toContain("Finishing the sign-in…");
-    expect(html).not.toContain("Back to the ads");
-  });
-
-  it("says when the tab lost the workspace, or the address cannot be read", async () => {
-    const lost = await signIn("en", { _tag: "lost" });
-    const unreadable = await signIn("en", { _tag: "unreadable" });
-
-    expect(lost).toContain(
-      "This tab does not know which workspace the sign-in was for."
-    );
-    expect(unreadable).toContain(
-      "The ad network sent back something Peal cannot read."
-    );
-    expect(lost).toContain("Back to the ads");
-  });
-
-  it("explains a refused sign-in, in English and in French", async () => {
-    const step: AdSignInStep = {
-      _tag: "failed",
-      error: { key: "signInFailed", reason: "denied" },
-    };
-
-    await expect(signIn("en", step)).resolves.toContain(
-      "You refused the sign-in, or left out a permission that reading ad accounts needs."
-    );
-    await expect(signIn("fr", step)).resolves.toContain(
-      "Vous avez refusé la connexion, ou écarté une autorisation nécessaire pour lire les comptes publicitaires."
-    );
-  });
-
-  it("lists the accounts reached: those connected marked, those unsupported closed with why", async () => {
-    const html = await signIn("en", {
-      _tag: "choose",
-      accounts: reached,
-      error: null,
-      pending: false,
-      selected: ["act_1001"],
-    });
-
-    expect(html).toContain("EUR · Europe/Paris · Active");
-    expect(html).toContain("USD · time zone unknown · Payment failed");
-    expect(html).toContain("Already connected");
-    expect(html).toContain(
-      "Peal cannot connect it: the ad network gives it a time zone Peal does not know."
-    );
-    expect(html).toMatch(/<button[^>]*>Connect 1 ad account</u);
-  });
-
-  it("ticks only what the member chose, and closes what cannot be chosen", async () => {
-    const html = await signIn("en", {
-      _tag: "choose",
-      accounts: reached,
-      error: { key: "accountNotFound" },
-      pending: false,
-      selected: [],
-    });
-
-    expect(html.match(/role="checkbox"/gu)).toHaveLength(3);
-    expect(html.match(/aria-checked="true"/gu)).toBeNull();
-    expect(html.match(/data-disabled=""/gu)?.length).toBeGreaterThanOrEqual(2);
-    expect(html).toMatch(/<button[^>]*aria-disabled="true"[^>]*>Connect</u);
-    expect(html).toContain(
-      "This ad account is not connected to the workspace, or the sign-in no longer reaches it."
-    );
-  });
-
-  it("says when the sign-in reaches no ad account", async () => {
-    const html = await signIn("en", {
-      _tag: "choose",
-      accounts: [],
-      error: null,
-      pending: false,
-      selected: [],
-    });
-
-    expect(html).toContain("Your sign-in reaches no ad account.");
-    expect(html).not.toContain("<form");
-  });
-});
-
-describe(toggledAccounts, () => {
-  it("keeps the listed order, and never takes an account that cannot be chosen", () => {
-    expect(toggledAccounts(reached, [], "act_1001", true)).toStrictEqual([
-      "act_1001",
-    ]);
-    expect(
-      toggledAccounts(reached, ["act_1001"], "act_1002", true)
-    ).toStrictEqual(["act_1001"]);
-    expect(
-      toggledAccounts(reached, ["act_1001"], "act_1003", true)
-    ).toStrictEqual(["act_1001"]);
-    expect(
-      toggledAccounts(reached, ["act_1001"], "act_1001", false)
-    ).toStrictEqual([]);
-  });
-});
-
 describe(AdAccountView, () => {
-  it("shows an account that may spend: its ceiling, its cap and what is committed", async () => {
+  it("shows an account that may spend: its ceiling and what is committed", async () => {
     const html = await render(
       "en",
       <ul>
-        <AdAccountView account={euroAccount} committedThisMonth={12_000} />
+        <AdAccountView account={euroAccount} />
       </ul>
     );
 
     expect(html).toContain("Synthetic Bakery Ads");
     expect(html).toContain("On, up to €500.00 each calendar month");
-    expect(html).toMatch(/own spend cap<\/dt><dd[^>]*>€1,000.00/u);
     expect(html).toMatch(/Committed this month<\/dt><dd[^>]*>€120.00/u);
-    expect(html).toContain("Nov 10, 2026 at 8:00 AM");
   });
 
-  it("says when an account is to reconnect, has no cap and does not spend", async () => {
+  it("says when an account does not spend, and its network's status", async () => {
     const html = await render(
       "en",
       <ul>
-        <AdAccountView account={yenAccount} committedThisMonth={null} />
+        <AdAccountView account={yenAccount} />
       </ul>
     );
 
-    expect(html).toContain(
-      "Reconnect needed: the ad network refused the sign-in this ad account is read through."
-    );
-    expect(html).toContain("None set at the ad network");
     expect(html).toMatch(/Spending through Peal<\/dt><dd[^>]*>Off/u);
     expect(html).toContain("Payment failed");
-    expect(html).toContain("Not synced yet");
+    expect(html).not.toContain("Committed this month");
   });
 
-  it("shows an older server's account, which says nothing of its network, as Meta's", async () => {
-    const {
-      capabilities: _capabilities,
-      reachedThrough: _reachedThrough,
-      ...asBefore
-    } = euroAccount;
-
+  it("shows a Google Ads account read only", async () => {
     const html = await render(
       "en",
       <ul>
-        <AdAccountView account={asBefore} committedThisMonth={12_000} />
-      </ul>
-    );
-
-    expect(html).toContain("On, up to €500.00 each calendar month");
-    expect(html).not.toContain("Read through the manager account");
-  });
-
-  it("shows a Google Ads account read only, through its manager, read every six hours", async () => {
-    const html = await render(
-      "en",
-      <ul>
-        <AdAccountView account={googleAccount} committedThisMonth={null} />
+        <AdAccountView account={googleAccount} />
       </ul>
     );
 
@@ -518,84 +348,103 @@ describe(AdAccountView, () => {
     expect(html).toMatch(
       /Spending through Peal<\/dt><dd[^>]*>Never: Peal only reads Google Ads accounts/u
     );
-    expect(html).toMatch(
-      /Read through the manager account<\/dt><dd[^>]*>2222222222/u
-    );
-    expect(html).toContain("Read every six hours");
-    expect(html).not.toContain("Read every hour");
   });
 });
 
-const googleTotals = {
-  clicks: 8,
-  impressions: 600,
-  reach: 0,
-  results: null,
-  spend: 351,
-};
+const range = { since: "2026-11-01", until: "2026-11-30" };
 
 describe(CampaignsTableView, () => {
-  it("shows a Google Ads campaign's type, and no results column", async () => {
+  it("lists each campaign by its name and status, with what it did over the range", async () => {
     const html = await render(
       "en",
       <CampaignsTableView
-        report={{
-          account: googleAccount,
-          from: "2026-11-01",
-          rows: [
-            {
-              dailyBudget: 1000,
-              endsAt: null,
-              externalId: "901",
-              kind: "SEARCH",
-              name: "Winter search",
-              objective: "other",
-              rawStatus: "ENABLED",
-              startsAt: null,
-              status: "active",
-              syncedAt: at("2026-11-10T06:00:00Z"),
-              totalBudget: null,
-              totals: googleTotals,
-            },
-          ],
-          to: "2026-11-10",
-        }}
+        account={googleAccount}
+        campaigns={[
+          { campaignId: "901", name: "Winter search", status: "active" },
+          { campaignId: "902", name: "Autumn search", status: "completed" },
+        ]}
+        range={range}
+        totals={
+          new Map([
+            [
+              "901",
+              {
+                campaignId: "901",
+                clicks: 12,
+                impressions: 340,
+                name: "Winter search",
+                results: null,
+                spend: 0,
+                status: "active",
+              },
+            ],
+          ])
+        }
       />
     );
 
-    expect(html).toContain("with what each did from");
-    expect(html).toMatch(/<th[^>]*>Type<\/th>/u);
-    expect(html).toContain("SEARCH");
-    expect(html).not.toContain("Results");
-    expect(html).not.toContain("Not reported");
+    expect(html).toContain(
+      "Campaigns of Synthetic Search Ads, with what each did from 2026-11-01 to 2026-11-30"
+    );
+    expect(html).toContain("Winter search");
+    expect(html).toContain("Active");
+    expect(html).toContain("Completed");
+    expect(html).toMatch(/340.*Not reported/u);
+  });
+
+  it("says when the account has none, in French too", async () => {
+    await expect(
+      render(
+        "en",
+        <CampaignsTableView
+          account={euroAccount}
+          campaigns={[]}
+          range={range}
+          totals={new Map()}
+        />
+      )
+    ).resolves.toContain("This ad account has no campaign.");
+    await expect(
+      render(
+        "fr",
+        <CampaignsTableView
+          account={euroAccount}
+          campaigns={[{ campaignId: "1", name: "Été", status: "other" }]}
+          range={range}
+          totals={new Map()}
+        />
+      )
+    ).resolves.toContain("Inconnu");
   });
 });
 
-describe(GoogleAdsDisclosureView, () => {
-  it("says what Peal reads, that it changes nothing, how often, and how to remove it", async () => {
+describe(InsightDaysTableView, () => {
+  it("writes each day's spend in the account's currency, and results not reported", async () => {
     const html = await render(
       "en",
-      <GoogleAdsDisclosureView docsUrl="https://docs.peal.example/guides/engage/ads#google" />
+      <InsightDaysTableView
+        account={euroAccount}
+        days={[
+          {
+            clicks: 4,
+            day: "2026-11-02",
+            impressions: 120,
+            results: null,
+            spend: 1250,
+          },
+        ]}
+      />
     );
 
-    expect(html).toContain(
-      "its campaigns, and each campaign's daily cost, impressions and clicks"
-    );
-    expect(html).toContain("Peal never changes anything there");
-    expect(html).toMatch(
-      /every six hours.*passkey.*Remove the sign-in here at any time/su
-    );
-    expect(html).toContain(
-      'href="https://docs.peal.example/guides/engage/ads#google"'
-    );
+    expect(html).toContain("2026-11-02");
+    expect(html).toContain("€12.50");
+    expect(html).toContain("Not reported");
   });
 
-  it("is written in French, and links nowhere without docs", async () => {
-    const html = await render("fr", <GoogleAdsDisclosureView docsUrl={null} />);
-
-    expect(html).toContain("Peal n’y change jamais rien");
-    expect(html).toContain("toutes les six heures");
-    expect(html).not.toContain("href");
+  it("says when nothing was read", async () => {
+    await expect(
+      render("en", <InsightDaysTableView account={euroAccount} days={[]} />)
+    ).resolves.toContain("Nothing was read for these days yet.");
   });
 });
 
@@ -655,41 +504,34 @@ describe(SpendingFormView, () => {
 
 const boost = (fields: Partial<Boost>): Boost => ({
   accountId: euroAccount.id,
-  audience: { ageMax: 65, ageMin: 18, countries: ["US"] },
-  beneficiary: null,
   budget: { amount: 5000, kind: "total" },
-  channelId,
   committed: 5000,
-  createdAt: at("2026-11-10T09:30:00Z"),
   currency: "EUR",
   endsAt: at("2026-11-17T22:59:00Z"),
   failureReason: null,
-  id: "00000000-0000-7000-8000-0000000000b1",
+  id: "bst_synthetic_1",
   networkCode: null,
-  objective: "engagement",
-  payer: null,
-  platform: "facebook",
-  postId,
-  startsAt: at("2026-11-10T09:30:00Z"),
   state: "active",
-  stateAt: at("2026-11-10T09:31:00Z"),
-  updatedAt: at("2026-11-10T09:31:00Z"),
+  stopping: false,
+  targetId,
   ...fields,
 });
 
 const paid = async (
   locale: "en" | "fr",
-  props: Partial<ComponentProps<typeof PaidSectionView>["performance"]>
+  props: Partial<ComponentProps<typeof PaidSectionView>>
 ) =>
   await render(
     locale,
     <PaidSectionView
       accounts={[euroAccount]}
-      renderActions={({ state }) => (
-        <span>actions:{controlsOf(state).join(",")}</span>
+      boosts={[]}
+      organic={[]}
+      renderActions={(shown) => (
+        <span>actions:{controlsOf(shown).join(",")}</span>
       )}
       channelName={() => "Facebook (Synthetic Bakery)"}
-      performance={{ boosts: [], organic: [], paid: [], ...props }}
+      {...props}
     />
   );
 
@@ -702,7 +544,7 @@ describe(PaidSectionView, () => {
     expect(html).toContain(
       "Budget of €50.00 for the whole run, on Synthetic Bakery Ads. It can cost €50.00 at most, and ends on Nov 17, 2026 at 10:59 PM."
     );
-    expect(html).toContain("actions:pause,stop");
+    expect(html).toContain("actions:stop");
   });
 
   it("warns that an unconfirmed boost may be spending, and offers to stop it", async () => {
@@ -713,7 +555,16 @@ describe(PaidSectionView, () => {
     expect(html).toContain(
       "Peal told the ad network to run this boost and could not read back whether it does. It may be spending."
     );
-    expect(html).toContain("actions:pause,stop");
+    expect(html).toContain("actions:stop");
+  });
+
+  it("says a stop is on its way, and offers nothing more", async () => {
+    const html = await paid("en", {
+      boosts: [boost({ stopping: true })],
+    });
+
+    expect(html).toContain("Stopping: Peal asked the ad network to pause it");
+    expect(html).toContain("actions:<");
   });
 
   it("says in words why a boost failed, in English and in French", async () => {
@@ -738,29 +589,16 @@ describe(PaidSectionView, () => {
     );
   });
 
-  it("puts organic and paid numbers in two labelled columns, never added up", async () => {
+  it("puts organic counts beside the paid column, never added up", async () => {
     const html = await paid("en", {
       organic: [
         {
-          channelId,
           impressions: null,
           likes: 40,
           readAt: at("2026-11-10T10:00:00Z"),
           replies: 3,
           reposts: 5,
-        },
-      ],
-      paid: [
-        {
-          account: euroAccount,
-          ads: 1,
-          totals: {
-            clicks: 12,
-            impressions: 2400,
-            reach: 1800,
-            results: null,
-            spend: 1234,
-          },
+          targetId,
         },
       ],
     });
@@ -772,25 +610,93 @@ describe(PaidSectionView, () => {
     expect(html).toMatch(
       /Impressions<\/dt><dd[^>]*>Not given by the platform/u
     );
-    expect(html).toMatch(/Paid<\/h3>.*Spend<\/dt><dd[^>]*>€12.34/u);
-    expect(html).toMatch(/Results<\/dt><dd[^>]*>Not reported/u);
+    expect(html).toContain("No ad has promoted this post yet.");
   });
 
-  it("says when there is nothing yet on either side", async () => {
+  it("shows what the post's ads did, by ad account, in its currency", async () => {
+    const html = await paid("en", {
+      paid: Schema.decodeUnknownSync(Schema.Array(BoostTotals))([
+        {
+          adAccountId: euroAccount.id,
+          boostId: "boost-synthetic-1",
+          campaignId: "c-1",
+          clicks: 9,
+          currency: "EUR",
+          impressions: 800,
+          results: 2,
+          spend: 3000,
+          status: "Active",
+        },
+        {
+          adAccountId: euroAccount.id,
+          boostId: "boost-synthetic-2",
+          campaignId: null,
+          clicks: 0,
+          currency: "EUR",
+          impressions: 0,
+          results: null,
+          spend: 0,
+          status: "Requested",
+        },
+      ]),
+    });
+
+    expect(html).toContain("Synthetic Bakery Ads, 1 ad");
+    expect(html).toContain("€30.00");
+    expect(html).toMatch(/Results<\/dt><dd[^>]*>2/u);
+  });
+
+  it("says when there is nothing yet", async () => {
     const html = await paid("en", {});
 
     expect(html).toContain("This post has no boost.");
     expect(html).toContain("No organic count to show.");
-    expect(html).toContain("No ad has promoted this post yet.");
   });
 });
 
 describe(controlsOf, () => {
-  it("pauses what runs or may run, resumes what is paused, and stops what is not over", () => {
-    expect(controlsOf("requested")).toStrictEqual(["stop"]);
-    expect(controlsOf("paused")).toStrictEqual(["resume", "stop"]);
-    expect(controlsOf("ended")).toStrictEqual([]);
-    expect(controlsOf("stopped")).toStrictEqual([]);
-    expect(controlsOf("failed")).toStrictEqual([]);
+  it("stops what is not over, and nothing while a stop is on its way", () => {
+    expect(controlsOf({ state: "requested", stopping: false })).toStrictEqual([
+      "stop",
+    ]);
+    expect(controlsOf({ state: "paused", stopping: false })).toStrictEqual([
+      "stop",
+    ]);
+    expect(controlsOf({ state: "active", stopping: true })).toStrictEqual([]);
+  });
+
+  it("stops nothing that is over", () => {
+    expect(controlsOf({ state: "ended", stopping: false })).toStrictEqual([]);
+    expect(controlsOf({ state: "stopped", stopping: false })).toStrictEqual([]);
+    expect(controlsOf({ state: "failed", stopping: false })).toStrictEqual([]);
+  });
+});
+
+const offered = (networkAccountId: string, connectable = true) => ({
+  connectable,
+  currency: "EUR",
+  name: networkAccountId,
+  networkAccountId,
+  status: "active" as const,
+  timeZone: connectable ? "Europe/Paris" : null,
+});
+
+describe(toggledAccounts, () => {
+  it("keeps the list's order, and never ticks an account Peal cannot connect", () => {
+    const accounts = [
+      offered("meta:1"),
+      offered("meta:2", false),
+      offered("meta:3"),
+    ];
+
+    expect(toggledAccounts(accounts, ["meta:3"], "meta:1", true)).toStrictEqual(
+      ["meta:1", "meta:3"]
+    );
+    expect(toggledAccounts(accounts, ["meta:1"], "meta:2", true)).toStrictEqual(
+      ["meta:1"]
+    );
+    expect(
+      toggledAccounts(accounts, ["meta:1", "meta:3"], "meta:1", false)
+    ).toStrictEqual(["meta:3"]);
   });
 });

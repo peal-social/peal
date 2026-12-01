@@ -1,9 +1,8 @@
 "use client";
 
 import { useAtomSet } from "@effect/atom-react";
-import { Option } from "effect";
+import { Exit } from "effect";
 import { useTranslations } from "next-intl";
-import { forWorkspace } from "peal-contract";
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -21,22 +20,20 @@ import { toast } from "peal-ui/components/toast";
 import { useId, useState, useTransition } from "react";
 import type { ChangeEvent } from "react";
 
-import { useWorkspaceHref } from "#components/shell/workspace-addresses.tsx";
-import { Link, useRouter } from "#i18n/navigation.ts";
-import { deleteWorkspace } from "#settings/atoms.ts";
-import { apiErrorKey, subscriptionsToCancel } from "#settings/errors.ts";
-import type {
-  SettingsErrorKey,
-  SubscriptionToCancel,
-} from "#settings/errors.ts";
+import { refusalOf } from "#api/refusals.ts";
+import type { Refusal } from "#api/refusals.ts";
+import { RefusalLine } from "#components/refusal-line.tsx";
+import { useRouter } from "#i18n/navigation.ts";
+import { deleteWorkspace } from "#workspaces/atoms.ts";
 
-import { SettingsError } from "./settings-error.tsx";
-import { SubscriptionCancellation } from "./subscription-cancellation.tsx";
-
-// Deletes the workspace, for good, once its name is typed again: the
-// confirmation stays open while it runs, and tells why it failed. A
-// workspace Stripe may still bill is refused first with what cancelling
-// ends; the owner then agrees, and the deletion cancels it.
+/**
+ * Deletes the workspace, for good, once its name is typed again (the
+ * access model's `DeleteWorkspace`, owners only, in their own session):
+ * the confirmation stays open while it runs, and says why it was refused.
+ * Its subscription ends with it, which the dialog says: the model no
+ * longer asks to cancel it first. What every model holds of it is erased
+ * afterwards.
+ */
 export const DeleteWorkspace = ({
   name,
   workspaceId,
@@ -44,24 +41,15 @@ export const DeleteWorkspace = ({
   readonly name: string;
   readonly workspaceId: string;
 }) => {
-  const workspaceHref = useWorkspaceHref();
   const t = useTranslations("WorkspaceSettings.delete");
   const settings = useTranslations("Settings");
   const router = useRouter();
   const inputId = useId();
   const remove = useAtomSet(deleteWorkspace, { mode: "promiseExit" });
   const [typed, setTyped] = useState("");
-  const [error, setError] = useState<SettingsErrorKey | null>(null);
-
-  const [subscriptions, setSubscriptions] = useState<
-    Option.Option<readonly SubscriptionToCancel[]>
-  >(Option.none());
-
-  const [agreed, setAgreed] = useState(false);
+  const [refusal, setRefusal] = useState<Refusal | null>(null);
   const [isPending, startTransition] = useTransition();
-
-  const confirmed =
-    typed.trim() === name.trim() && (Option.isNone(subscriptions) || agreed);
+  const confirmed = typed.trim() === name.trim();
 
   const handleTyped = (event: ChangeEvent<HTMLInputElement>) => {
     setTyped(event.target.value);
@@ -70,36 +58,23 @@ export const DeleteWorkspace = ({
   const handleOpenChange = (open: boolean) => {
     if (!open) {
       setTyped("");
-      setError(null);
-      setSubscriptions(Option.none());
-      setAgreed(false);
+      setRefusal(null);
     }
   };
 
   const handleDelete = () => {
     startTransition(async () => {
-      const exit = await remove({
-        headers: forWorkspace(workspaceId),
-        payload: { cancelSubscriptions: agreed, name: typed },
-      });
+      const exit = await remove({ name: typed.trim(), workspaceId });
 
-      const toCancel = subscriptionsToCancel(exit);
-
-      if (Option.isSome(toCancel)) {
-        setSubscriptions(toCancel);
-        setError(null);
+      if (Exit.isFailure(exit)) {
+        setRefusal(refusalOf(exit.cause));
 
         return;
       }
 
-      Option.match(apiErrorKey(exit), {
-        onNone: () => {
-          toast.success(t("deleted", { name }));
-          router.push("/");
-          router.refresh();
-        },
-        onSome: setError,
-      });
+      toast.success(t("deleted", { name }));
+      router.push("/");
+      router.refresh();
     });
   };
 
@@ -115,26 +90,7 @@ export const DeleteWorkspace = ({
             {t("confirmDescription")}
           </AlertDialogDescription>
         </AlertDialogHeader>
-        <SettingsError error={error} />
-        {Option.isSome(subscriptions) ? (
-          <SubscriptionCancellation
-            agreed={agreed}
-            onAgreedChange={setAgreed}
-            subscriptions={subscriptions.value}
-            billingLinks={Object.fromEntries(
-              subscriptions.value.map(({ workspaceId: billed }) => [
-                billed,
-                <Link
-                  key={billed}
-                  href={workspaceHref(billed, "/billing")}
-                  className="underline underline-offset-4"
-                >
-                  {t("billingPage")}
-                </Link>,
-              ])
-            )}
-          />
-        ) : null}
+        <RefusalLine refusal={refusal} />
         <div className="flex flex-col gap-2">
           <Label htmlFor={inputId}>{t("typeName", { name })}</Label>
           <Input

@@ -18,7 +18,6 @@ import {
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
-import type { Media } from "peal-contract";
 import { Button } from "peal-ui/components/button";
 import { Input } from "peal-ui/components/input";
 import {
@@ -26,18 +25,18 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "peal-ui/components/popover";
-import { useId, useMemo, useState } from "react";
+import { useId, useState } from "react";
 import type { ChangeEvent, SubmitEvent } from "react";
 
 import { ArticleImage, textAttribute } from "#articles/article-image.tsx";
-import { MediaPicker } from "#components/posts/media-picker.tsx";
+import { ArticleImagePicker } from "#components/articles/article-image-picker.tsx";
 
 // The article's editor: the nodes and marks the server takes and nothing
 // else (headings 2 to 4, paragraphs, bold, italic, struck and code text,
 // links, lists, quotes, rules, code blocks and the library's images).
 // What a member pastes is read into those, and anything else dropped.
 
-const extensionsFor = (workspaceId: string) => [
+const extensions = [
   StarterKit.configure({
     dropcursor: false,
     heading: { levels: [2, 3, 4] },
@@ -49,7 +48,7 @@ const extensionsFor = (workspaceId: string) => [
     },
     underline: false,
   }),
-  ArticleImage.configure({ workspaceId }),
+  ArticleImage,
 ];
 
 type ToolName =
@@ -260,17 +259,12 @@ const Toolbar = ({
 }) => {
   const t = useTranslations("Articles.editor");
 
-  const insertImages = (picked: readonly Media[]) => {
-    for (const media of picked) {
-      editor
-        .chain()
-        .focus()
-        .insertContent({
-          attrs: { alt: media.altText ?? "", mediaId: media.id },
-          type: "image",
-        })
-        .run();
-    }
+  const insertImage = (assetId: string) => {
+    editor
+      .chain()
+      .focus()
+      .insertContent({ attrs: { alt: "", assetId }, type: "image" })
+      .run();
   };
 
   return (
@@ -283,12 +277,9 @@ const Toolbar = ({
         <Tool key={spec.name} editor={editor} readOnly={readOnly} spec={spec} />
       ))}
       <LinkTool editor={editor} readOnly={readOnly} />
-      <MediaPicker
-        accepts={(media) => media.kind === "image"}
-        attached={[]}
+      <ArticleImagePicker
         disabled={readOnly}
-        onPick={insertImages}
-        room={10}
+        onPick={insertImage}
         workspaceId={workspaceId}
       />
     </div>
@@ -312,8 +303,6 @@ export const RichTextEditor = ({
   value,
   workspaceId,
 }: RichTextEditorProps) => {
-  const extensions = useMemo(() => extensionsFor(workspaceId), [workspaceId]);
-
   const editor = useEditor({
     content: value,
     editable: !readOnly,

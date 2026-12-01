@@ -1,89 +1,148 @@
-import { Atom } from "effect/reactivity";
-import { forWorkspace } from "peal-contract";
-import type { CalendarDay } from "peal-contract";
+import { Effect, Stream } from "effect";
+import { Atom, Reactivity } from "effect/reactivity";
+import { KeyId } from "peal-domain-access/Key/Key.id";
+import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 
-import { PealApi } from "#api/client.ts";
+import { domainRuntime, liveView, sendOnce } from "#api/atoms.ts";
+import { AccessApi, inWorkspace } from "#api/domain.ts";
 
-// A workspace's partner account, as its people read and run it: the
-// account and what it holds, its keys, and the workspaces it owns.
+// A workspace's partner account, on the access model: the account and the
+// workspaces it owns (`Partnership`), its keys (`PartnerKeys`), each a live
+// view, whether this server lets its people open one (`SelfService`), and
+// every command its people send, each once with its own command id. A key
+// is issued by the server, which shows its secret once (`issue-key.ts`).
 
-const partnerKey = (workspaceId: string) => `partner:${workspaceId}`;
-
-const keysKey = (workspaceId: string) => `partner-keys:${workspaceId}`;
-
-/** What refreshes the account once a change lands. */
-export const partnerChanged = (workspaceId: string) => [
-  partnerKey(workspaceId),
+/** What reads the account's views again once a change lands. */
+export const partnerChanged = (workspaceId: string): readonly string[] => [
+  `partner:${workspaceId}`,
 ];
 
-/** What refreshes its keys once one is created or revoked. */
-export const partnerKeysChanged = (workspaceId: string) => [
-  keysKey(workspaceId),
-];
+const workspace = (workspaceId: string) => WorkspaceId.make(workspaceId);
 
-export const partnerOf = Atom.family((workspaceId: string) =>
-  PealApi.query("partner.account", "get", {
-    headers: forWorkspace(workspaceId),
-    reactivityKeys: partnerChanged(workspaceId),
+/** The workspace's partner account, and the workspaces it owns. */
+export const partnershipAtom = Atom.family((workspaceId: string) =>
+  liveView({
+    follow: Stream.unwrap(
+      AccessApi.Client.pipe(
+        Effect.map((access) =>
+          access.Partnership.watch(
+            workspace(workspaceId),
+            inWorkspace(workspaceId)
+          )
+        )
+      )
+    ).pipe(Stream.map(({ state }) => state)),
+    keys: partnerChanged(workspaceId),
+    read: AccessApi.Client.pipe(
+      Effect.flatMap((access) =>
+        access.Partnership.get(workspace(workspaceId), inWorkspace(workspaceId))
+      )
+    ),
   })
 );
 
-export const partnerKeysOf = Atom.family((workspaceId: string) =>
-  PealApi.query("partner.account", "listKeys", {
-    headers: forWorkspace(workspaceId),
-    reactivityKeys: partnerKeysChanged(workspaceId),
+/** The account's keys, never their secrets. */
+export const partnerKeysAtom = Atom.family((workspaceId: string) =>
+  liveView({
+    follow: Stream.unwrap(
+      AccessApi.Client.pipe(
+        Effect.map((access) =>
+          access.PartnerKeys.watch(
+            workspace(workspaceId),
+            inWorkspace(workspaceId)
+          )
+        )
+      )
+    ).pipe(Stream.map(({ state }) => state)),
+    keys: partnerChanged(workspaceId),
+    read: AccessApi.Client.pipe(
+      Effect.flatMap((access) =>
+        access.PartnerKeys.get(workspace(workspaceId), inWorkspace(workspaceId))
+      )
+    ),
   })
 );
 
-/** The workspaces the account owns, the newest of them. */
-export const partnerWorkspacesOf = Atom.family((workspaceId: string) =>
-  PealApi.query("partner.account", "listWorkspaces", {
-    headers: forWorkspace(workspaceId),
-    query: {},
-  })
+/** Whether this server lets the workspace's people open an account themselves. */
+export const selfServiceAtom = Atom.family((workspaceId: string) =>
+  domainRuntime.atom(
+    AccessApi.Client.pipe(
+      Effect.flatMap((access) =>
+        access.SelfService({}, inWorkspace(workspaceId))
+      ),
+      Effect.map(({ canOpen }) => canOpen)
+    )
+  )
 );
 
-/**
- * What needs attention in the newest workspaces the account owns, as
- * `partnerWorkspacesOf` lists them: the same page, in the same order.
- */
-export const partnerHealthOf = Atom.family((workspaceId: string) =>
-  PealApi.query("partner.account", "overview", {
-    headers: forWorkspace(workspaceId),
-    query: {},
-  })
-);
+/** What every command takes: its workspace, and the id of an earlier try whose outcome is unknown. */
+interface Sent {
+  readonly workspaceId: string;
+  readonly commandId?: string;
+}
 
-/**
- * What the account and its workspaces used over a period, a page of its
- * workspaces at a time: `before` names the page after the first.
- */
-export const partnerUsageOf = (
-  workspaceId: string,
-  query: {
-    readonly before?: string;
-    readonly from: CalendarDay;
-    readonly to: CalendarDay;
-  }
+type Access = typeof AccessApi.Client.Service;
+
+interface SendOptions {
+  readonly headers: Readonly<Record<string, string>>;
+  readonly consistency: "strong";
+  readonly commandId: string;
+}
+
+const partnerCommand = <I extends Sent, A, E>(
+  send: (access: Access, input: I, options: SendOptions) => Effect.Effect<A, E>
 ) =>
-  PealApi.query("workspace.usage", "partner", {
-    headers: forWorkspace(workspaceId),
-    query,
-    reactivityKeys: [`billing:${workspaceId}`],
-  });
+  domainRuntime.fn((input: I) =>
+    AccessApi.Client.pipe(
+      Effect.flatMap((access) =>
+        sendOnce(
+          (commandId) =>
+            send(access, input, {
+              ...inWorkspace(input.workspaceId),
+              commandId,
+              consistency: "strong",
+            }),
+          input.commandId
+        )
+      )
+    ).pipe(Reactivity.mutation(partnerChanged(input.workspaceId)))
+  );
 
-export const openPartner = PealApi.mutation("partner.account", "open");
-
-export const updatePartner = PealApi.mutation("partner.account", "update");
-
-export const closePartner = PealApi.mutation("partner.account", "close");
-
-export const createPartnerKey = PealApi.mutation(
-  "partner.account",
-  "createKey"
+export const openPartner = partnerCommand(
+  (access, input: Sent & { readonly name: string }, options) =>
+    access.OpenPartner(
+      { name: input.name, workspaceId: workspace(input.workspaceId) },
+      options
+    )
 );
 
-export const revokePartnerKey = PealApi.mutation(
-  "partner.account",
-  "revokeKey"
+/** What a change sets: the name, the logo and the colour (null removes them), the origins (the whole list). */
+export interface PartnerChange {
+  readonly name: string;
+  readonly logoUrl: string | null;
+  readonly accentColor: string | null;
+  readonly returnOrigins: readonly string[];
+}
+
+export const updatePartner = partnerCommand(
+  (access, input: Sent & PartnerChange, options) =>
+    access.UpdatePartner(
+      {
+        accentColor: input.accentColor,
+        logoUrl: input.logoUrl,
+        name: input.name,
+        returnOrigins: input.returnOrigins,
+        workspaceId: workspace(input.workspaceId),
+      },
+      options
+    )
+);
+
+export const closePartner = partnerCommand((access, input: Sent, options) =>
+  access.ClosePartner({ workspaceId: workspace(input.workspaceId) }, options)
+);
+
+export const revokePartnerKey = partnerCommand(
+  (access, input: Sent & { readonly keyId: string }, options) =>
+    access.RevokePartnerKey({ keyId: KeyId.make(input.keyId) }, options)
 );

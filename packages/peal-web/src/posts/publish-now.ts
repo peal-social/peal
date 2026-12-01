@@ -1,7 +1,7 @@
 import { DateTime } from "effect";
-import type { SocialChannel, Post, PostStatus } from "peal-contract";
 
 import { channelName } from "#channels/channel-name.ts";
+import type { Post, PostStatus, SocialChannel } from "#posts/shapes.ts";
 
 /** What the composer knows when it decides whether to offer "Publish now". */
 export interface PublishNowState {
@@ -98,9 +98,9 @@ export const whereItGoes = (
   channels: readonly SocialChannel[]
 ): WhereItGoes => ({
   publishing: channels.flatMap((channel) =>
-    channel.status._tag === "active" ? [channelName(channel)] : []
+    channel.status === "active" ? [channelName(channel)] : []
   ),
   skipped: channels.flatMap((channel) =>
-    channel.status._tag === "active" ? [] : [channelName(channel)]
+    channel.status === "active" ? [] : [channelName(channel)]
   ),
 });

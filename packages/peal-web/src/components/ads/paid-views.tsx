@@ -2,43 +2,37 @@
 
 import { DateTime } from "effect";
 import { useFormatter, useTranslations } from "next-intl";
-import type {
-  AdAccount,
-  Boost,
-  BoostState,
-  PostAdPerformanceSchema,
-} from "peal-contract";
+import type { BoostTotals } from "peal-domain-ads/Reads/PostInsights.query";
 import { Alert, AlertDescription } from "peal-ui/components/alert";
 import { Badge } from "peal-ui/components/badge";
 import type { ReactNode } from "react";
 
 import { digitsOfCurrency } from "#ads/money.ts";
+import type { AdAccount, Boost, BoostState } from "#ads/shapes.ts";
 import { useMoney } from "#ads/use-money.ts";
 
 // The paid section of a post's page: its boosts, and what the platform
 // counted beside what its ads did. Its state lives in post-paid.tsx.
 
-type PostAdPerformance = typeof PostAdPerformanceSchema.Type;
-
 /** What a member may ask of a boost. */
-export type BoostControl = "pause" | "resume" | "stop";
+export type BoostControl = "stop";
 
 const controls: Readonly<Record<BoostState, readonly BoostControl[]>> = {
-  active: ["pause", "stop"],
+  active: ["stop"],
   ended: [],
   failed: [],
-  paused: ["resume", "stop"],
+  paused: ["stop"],
   requested: ["stop"],
   stopped: [],
-  unconfirmed: ["pause", "stop"],
+  unconfirmed: ["stop"],
 };
 
 /**
- * What can be asked of a boost where it stands: one that runs or may run
- * pauses, a paused one resumes, and any that is not over stops.
+ * What can be asked of a boost where it stands: any that is not over
+ * stops. The ads model pauses and resumes nothing yet.
  */
-export const controlsOf = (state: BoostState): readonly BoostControl[] =>
-  controls[state];
+export const controlsOf = (boost: Pick<Boost, "state" | "stopping">) =>
+  boost.stopping ? [] : controls[boost.state];
 
 const stateVariants = {
   active: "secondary",
@@ -87,17 +81,22 @@ const BoostItem = ({
           {t("state", { state: boost.state })}
         </Badge>
       </div>
-      <p className="text-sm">
-        {t("boostLine", {
-          account: account?.name ?? t("unknownAccount"),
-          budget: amount(boost.budget.amount),
-          committed: amount(boost.committed),
-          endsAt: DateTime.toDate(boost.endsAt),
-          kind: boost.budget.kind,
-        })}
-      </p>
+      {boost.budget === null ? null : (
+        <p className="text-sm">
+          {t("boostLine", {
+            account: account?.name ?? t("unknownAccount"),
+            budget: amount(boost.budget.amount),
+            committed: amount(boost.committed),
+            endsAt: DateTime.toDate(boost.endsAt),
+            kind: boost.budget.kind,
+          })}
+        </p>
+      )}
       {boost.state === "requested" ? (
         <p className="text-muted-foreground text-sm">{t("requested")}</p>
+      ) : null}
+      {boost.stopping ? (
+        <p className="text-muted-foreground text-sm">{t("stopping")}</p>
       ) : null}
       {boost.state === "failed" ? (
         <p className="text-sm">
@@ -123,30 +122,89 @@ const BoostItem = ({
   );
 };
 
+/** What the platform counted on the post on one channel, as last read. */
+export interface OrganicCounts {
+  readonly targetId: string;
+  /** Null while analytics has read nothing of it. */
+  readonly readAt: DateTime.Utc | null;
+  readonly impressions: number | null;
+  readonly likes: number | null;
+  readonly replies: number | null;
+  readonly reposts: number | null;
+}
+
 interface PaidSectionViewProps {
   /** The workspace's ad accounts, which name a boost's and give its digits. */
   readonly accounts: readonly AdAccount[];
+  /** The post's boosts, newest first. */
+  readonly boosts: readonly Boost[];
+  /** A channel of the post, by its target. */
+  readonly channelName: (targetId: string | null) => string;
+  /** The post's counts on each channel, from analytics. */
+  readonly organic: readonly OrganicCounts[];
+  /** What the post's boosts' campaigns did, as last read from the ad networks. */
+  readonly paid?: readonly BoostTotals[];
   /** What the member may do to a boost, where it stands. */
   readonly renderActions?: (boost: Boost) => ReactNode;
-  /** A channel of the post, by name. */
-  readonly channelName: (channelId: string) => string;
-  readonly performance: PostAdPerformance;
 }
+
+const noPaid: readonly BoostTotals[] = [];
+
+/** What the post's ads did on one ad account: its boosts' totals, added up. */
+export interface PaidOnAccount {
+  readonly adAccountId: string;
+  readonly ads: number;
+  readonly currency: string;
+  readonly spend: number;
+  readonly impressions: number;
+  readonly clicks: number;
+  readonly results: number | null;
+}
+
+/** The post's paid numbers by ad account, in the order its boosts come: each account's amounts in its own currency. */
+export const paidByAccount = (
+  paid: readonly BoostTotals[]
+): readonly PaidOnAccount[] => {
+  const byAccount = new Map<string, PaidOnAccount>();
+
+  for (const boost of paid) {
+    const before = byAccount.get(boost.adAccountId);
+
+    byAccount.set(boost.adAccountId, {
+      adAccountId: boost.adAccountId,
+      ads: (before?.ads ?? 0) + (boost.campaignId === null ? 0 : 1),
+      clicks: (before?.clicks ?? 0) + boost.clicks,
+      currency: boost.currency,
+      impressions: (before?.impressions ?? 0) + boost.impressions,
+      results:
+        boost.results === null
+          ? (before?.results ?? null)
+          : (before?.results ?? 0) + boost.results,
+      spend: (before?.spend ?? 0) + boost.spend,
+    });
+  }
+
+  return [...byAccount.values()];
+};
 
 /**
  * A post's boosts, each with its state, budget, the most it can cost, its
  * end and why it failed, then the post's organic counts beside what its
- * ads did, in two labelled columns that are never added up.
+ * ads did (`paid`, by ad account), in two labelled columns that are never
+ * added up.
  */
 export const PaidSectionView = ({
   accounts,
-  renderActions,
+  boosts,
   channelName,
-  performance,
+  organic,
+  paid = noPaid,
+  renderActions,
 }: PaidSectionViewProps) => {
   const t = useTranslations("Ads.paid");
   const format = useFormatter();
   const money = useMoney();
+  const onAccounts = paidByAccount(paid).filter(({ ads }) => ads > 0);
 
   const count = (value: number | null) =>
     value === null ? t("notGiven") : format.number(value);
@@ -155,17 +213,17 @@ export const PaidSectionView = ({
     <div className="flex flex-col gap-4">
       <div className="flex flex-col gap-2">
         <h3 className="text-sm font-medium">{t("boostsTitle")}</h3>
-        {performance.boosts.length === 0 ? (
+        {boosts.length === 0 ? (
           <p className="text-muted-foreground text-sm">{t("noBoosts")}</p>
         ) : (
           <ul className="flex flex-col gap-2">
-            {performance.boosts.map((boost) => (
+            {boosts.map((boost) => (
               <BoostItem
                 key={boost.id}
                 account={accounts.find(({ id }) => id === boost.accountId)}
                 actions={renderActions?.(boost)}
                 boost={boost}
-                channel={channelName(boost.channelId)}
+                channel={channelName(boost.targetId)}
               />
             ))}
           </ul>
@@ -176,12 +234,12 @@ export const PaidSectionView = ({
         <section className="flex flex-col gap-2">
           <h3 className="text-sm font-medium">{t("organic")}</h3>
           <p className="text-muted-foreground text-xs">{t("organicHint")}</p>
-          {performance.organic.length === 0 ? (
+          {organic.length === 0 ? (
             <p className="text-muted-foreground text-sm">{t("noOrganic")}</p>
           ) : (
-            performance.organic.map((counts) => (
-              <div key={counts.channelId} className="flex flex-col gap-1">
-                <h4 className="text-sm">{channelName(counts.channelId)}</h4>
+            organic.map((counts) => (
+              <div key={counts.targetId} className="flex flex-col gap-1">
+                <h4 className="text-sm">{channelName(counts.targetId)}</h4>
                 {counts.readAt === null ? (
                   <p className="text-muted-foreground text-sm">
                     {t("notRead")}
@@ -209,39 +267,44 @@ export const PaidSectionView = ({
         <section className="flex flex-col gap-2">
           <h3 className="text-sm font-medium">{t("paidColumn")}</h3>
           <p className="text-muted-foreground text-xs">{t("paidHint")}</p>
-          {performance.paid.length === 0 ? (
+          {onAccounts.length === 0 ? (
             <p className="text-muted-foreground text-sm">{t("noPaid")}</p>
           ) : (
-            performance.paid.map(({ account, ads, totals }) => (
-              <div key={account.id} className="flex flex-col gap-1">
-                <h4 className="text-sm">
-                  {t("paidAccount", { ads, name: account.name })}
-                </h4>
-                <dl className="flex flex-col gap-1">
-                  <Figure label={t("metric", { metric: "spend" })}>
-                    {money(
-                      totals.spend,
-                      account.currency,
-                      account.minorUnitDigits
-                    )}
-                  </Figure>
-                  <Figure label={t("metric", { metric: "impressions" })}>
-                    {format.number(totals.impressions)}
-                  </Figure>
-                  <Figure label={t("metric", { metric: "reach" })}>
-                    {format.number(totals.reach)}
-                  </Figure>
-                  <Figure label={t("metric", { metric: "clicks" })}>
-                    {format.number(totals.clicks)}
-                  </Figure>
-                  <Figure label={t("metric", { metric: "results" })}>
-                    {totals.results === null
-                      ? t("noResults")
-                      : format.number(totals.results)}
-                  </Figure>
-                </dl>
-              </div>
-            ))
+            onAccounts.map((sum) => {
+              const account = accounts.find(({ id }) => id === sum.adAccountId);
+
+              return (
+                <div key={sum.adAccountId} className="flex flex-col gap-1">
+                  <h4 className="text-sm">
+                    {t("paidAccount", {
+                      ads: sum.ads,
+                      name: account?.name ?? t("unknownAccount"),
+                    })}
+                  </h4>
+                  <dl className="flex flex-col gap-1">
+                    <Figure label={t("metric", { metric: "spend" })}>
+                      {money(
+                        sum.spend,
+                        sum.currency,
+                        account?.minorUnitDigits ??
+                          digitsOfCurrency(sum.currency)
+                      )}
+                    </Figure>
+                    <Figure label={t("metric", { metric: "impressions" })}>
+                      {format.number(sum.impressions)}
+                    </Figure>
+                    <Figure label={t("metric", { metric: "clicks" })}>
+                      {format.number(sum.clicks)}
+                    </Figure>
+                    <Figure label={t("metric", { metric: "results" })}>
+                      {sum.results === null
+                        ? t("noResults")
+                        : format.number(sum.results)}
+                    </Figure>
+                  </dl>
+                </div>
+              );
+            })
           )}
         </section>
       </div>

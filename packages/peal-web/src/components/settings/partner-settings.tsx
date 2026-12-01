@@ -1,22 +1,15 @@
 "use client";
 
 import { useAtomRefresh, useAtomSet, useAtomValue } from "@effect/atom-react";
-import { DateTime, Exit, Option } from "effect";
+import { DateTime, Exit } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { useFormatter, useTranslations } from "next-intl";
+import type { ListedPartnerKey } from "peal-domain-access/Partner/PartnerKeys.view";
+import type { Customer } from "peal-domain-access/Partner/Partnership.view";
 import {
-  partnerKeyPermissions,
-  PartnerScopeSchema,
-  forWorkspace,
-} from "peal-contract";
-import type {
-  CustomerHealth,
-  Partner,
-  PartnerKey,
   PartnerScope,
-  PartnerUsage,
-  Permission,
-} from "peal-contract";
+  partnerKeyPermissions,
+} from "peal-domain-access/Partner/Scope";
 import { Button } from "peal-ui/components/button";
 import { Checkbox } from "peal-ui/components/checkbox";
 import { Label } from "peal-ui/components/label";
@@ -25,50 +18,85 @@ import { toast } from "peal-ui/components/toast";
 import { useId, useState, useTransition } from "react";
 import type { SubmitEvent } from "react";
 
+import type { Refusal } from "#api/refusals.ts";
 import { FormField } from "#components/auth/form-field.tsx";
 import { useHydrated } from "#components/media/use-hydrated.ts";
 import { InTimeZone } from "#components/notices/in-time-zone.tsx";
+import { RefusalLine, useRefusalText } from "#components/refusal-line.tsx";
 import {
   closePartner,
-  createPartnerKey,
   openPartner,
-  partnerChanged,
-  partnerKeysChanged,
-  partnerKeysOf,
-  partnerOf,
-  partnerHealthOf,
-  partnerWorkspacesOf,
+  partnerKeysAtom,
+  partnershipAtom,
   revokePartnerKey,
+  selfServiceAtom,
   updatePartner,
 } from "#partner/atoms.ts";
+import { issuePartnerKey } from "#partner/issue-key.ts";
 import { originsOf, originsText } from "#partner/origins.ts";
+import { partnerRefusalKey } from "#partner/refusal.ts";
 import { browserTimeZone } from "#posts/zoned-time.ts";
-import { apiErrorKey } from "#settings/errors.ts";
-import type { SettingsErrorKey } from "#settings/errors.ts";
 
 import { CreatedKey } from "./api-keys.tsx";
-import { CustomerHealthLine } from "./partner-health.tsx";
-import { UsagePerCustomer } from "./partner-usage.tsx";
-import { SettingsError } from "./settings-error.tsx";
 import { SettingsLoadFailed, SettingsLoading } from "./settings-status.tsx";
 
-const unknown = (): SettingsErrorKey => "unknown";
+const scopes = PartnerScope.literals;
+
+/** A partner key as listed, with its id. */
+export type PartnerKeyRow = ListedPartnerKey & { readonly id: string };
+
+/** The keys still in force, newest first. */
+export const keysInForce = (
+  keys: Readonly<Record<string, ListedPartnerKey>>
+): readonly PartnerKeyRow[] =>
+  Object.entries(keys)
+    .filter(([, key]) => key.revokedAt === null)
+    .map(([id, key]) => ({ ...key, id }))
+    .toSorted(
+      (a, b) =>
+        DateTime.toEpochMillis(b.createdAt) -
+        DateTime.toEpochMillis(a.createdAt)
+    );
+
+/** A refusal's words: the partner's own where it has them, else the `Refusals` catalogue's. */
+const usePartnerRefusal = () => {
+  const t = useTranslations("WorkspaceSettings.partner.refusals");
+  const refusalText = useRefusalText();
+
+  return (exit: Exit.Exit<unknown, unknown>): string => {
+    const key = Exit.isFailure(exit) ? partnerRefusalKey(exit.cause) : null;
+
+    return key === null ? refusalText(exit) : t(key);
+  };
+};
+
+const PartnerError = ({ message }: { readonly message: string | null }) =>
+  message === null ? null : (
+    <p role="alert" className="text-destructive text-sm">
+      {message}
+    </p>
+  );
 
 // A workspace without an account: the form that opens one, where the
 // server lets its people, or who to ask.
 const OpenAccount = ({
-  canOpen,
   mayManage,
   workspaceId,
 }: {
-  readonly canOpen: boolean;
   readonly mayManage: boolean;
   readonly workspaceId: string;
 }) => {
   const t = useTranslations("WorkspaceSettings.partner");
+
+  const canOpen = AsyncResult.getOrElse(
+    useAtomValue(selfServiceAtom(workspaceId)),
+    () => false
+  );
+
   const open = useAtomSet(openPartner, { mode: "promiseExit" });
+  const refusal = usePartnerRefusal();
   const [name, setName] = useState("");
-  const [error, setError] = useState<SettingsErrorKey | null>(null);
+  const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
 
   if (!canOpen || !mayManage) {
@@ -77,22 +105,16 @@ const OpenAccount = ({
 
   const handleSubmit = (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
-
     startTransition(async () => {
-      const exit = await open({
-        headers: forWorkspace(workspaceId),
-        payload: { name: name.trim() },
-        reactivityKeys: partnerChanged(workspaceId),
-      });
-
-      setError(Option.getOrNull(apiErrorKey(exit)));
+      const exit = await open({ name: name.trim(), workspaceId });
+      setError(Exit.isSuccess(exit) ? null : refusal(exit));
     });
   };
 
   return (
     <form onSubmit={handleSubmit} className="flex max-w-sm flex-col gap-4">
       <p>{t("openIntro")}</p>
-      <SettingsError error={error} />
+      <PartnerError message={error} />
       <FormField
         id="partner-name"
         type="text"
@@ -115,42 +137,46 @@ const OpenAccount = ({
   );
 };
 
-// What the account's customers see, and where hosted pages may send them
-// back.
+/** What the account shows its customers, as the form edits it. */
+export interface PartnerDetails {
+  readonly name: string;
+  readonly logoUrl: string | null;
+  readonly accentColor: string | null;
+  readonly returnOrigins: readonly string[];
+}
+
+// What the account's customers see, and where hosted pages may send them back.
 const AccountForm = ({
   partner,
   workspaceId,
 }: {
-  readonly partner: Partner;
+  readonly partner: PartnerDetails;
   readonly workspaceId: string;
 }) => {
   const t = useTranslations("WorkspaceSettings.partner");
   const settings = useTranslations("Settings");
   const originsId = useId();
   const update = useAtomSet(updatePartner, { mode: "promiseExit" });
+  const refusal = usePartnerRefusal();
   const [name, setName] = useState(partner.name);
   const [logoUrl, setLogoUrl] = useState(partner.logoUrl ?? "");
   const [accentColor, setAccentColor] = useState(partner.accentColor ?? "");
   const [origins, setOrigins] = useState(originsText(partner.returnOrigins));
-  const [error, setError] = useState<SettingsErrorKey | null>(null);
+  const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
 
   const handleSubmit = (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
-
     startTransition(async () => {
       const exit = await update({
-        headers: forWorkspace(workspaceId),
-        payload: {
-          accentColor: accentColor.trim() === "" ? null : accentColor.trim(),
-          logoUrl: logoUrl.trim() === "" ? null : logoUrl.trim(),
-          name: name.trim(),
-          returnOrigins: originsOf(origins),
-        },
-        reactivityKeys: partnerChanged(workspaceId),
+        accentColor: accentColor.trim() === "" ? null : accentColor.trim(),
+        logoUrl: logoUrl.trim() === "" ? null : logoUrl.trim(),
+        name: name.trim(),
+        returnOrigins: originsOf(origins),
+        workspaceId,
       });
 
-      setError(Option.getOrNull(apiErrorKey(exit)));
+      setError(Exit.isSuccess(exit) ? null : refusal(exit));
 
       if (Exit.isSuccess(exit)) {
         toast.success(t("saved"));
@@ -160,7 +186,7 @@ const AccountForm = ({
 
   return (
     <form onSubmit={handleSubmit} className="flex max-w-lg flex-col gap-4">
-      <SettingsError error={error} />
+      <PartnerError message={error} />
       <FormField
         id="partner-name"
         type="text"
@@ -248,11 +274,11 @@ const Choice = ({
   );
 };
 
-const toggledIn = <A,>(
-  chosen: ReadonlySet<A>,
-  value: A,
+const toggledIn = (
+  chosen: ReadonlySet<string>,
+  value: string,
   checked: boolean
-): ReadonlySet<A> => {
+): ReadonlySet<string> => {
   const next = new Set(chosen);
 
   if (checked) {
@@ -265,60 +291,61 @@ const toggledIn = <A,>(
 };
 
 // A new key: its name, what it may do with the account's workspaces, and
-// what it may do inside each.
+// what it may do inside each, out of what its maker holds.
 const CreateKeyForm = ({
+  held,
   onCreated,
   workspaceId,
 }: {
+  readonly held: readonly string[];
   readonly onCreated: (key: string) => void;
   readonly workspaceId: string;
 }) => {
   const t = useTranslations("WorkspaceSettings.partner");
-  const create = useAtomSet(createPartnerKey, { mode: "promiseExit" });
+
+  const offered = partnerKeyPermissions.filter((permission) =>
+    held.includes(permission)
+  );
+
   const [name, setName] = useState("");
 
-  const [scopes, setScopes] = useState<ReadonlySet<PartnerScope>>(
-    new Set(PartnerScopeSchema.literals)
+  const [chosenScopes, setChosenScopes] = useState<ReadonlySet<string>>(
+    new Set(scopes)
   );
 
-  const [permissions, setPermissions] = useState<ReadonlySet<Permission>>(
-    new Set(partnerKeyPermissions)
+  const [permissions, setPermissions] = useState<ReadonlySet<string>>(
+    new Set(offered)
   );
 
-  const [error, setError] = useState<SettingsErrorKey | null>(null);
+  const [refusal, setRefusal] = useState<Refusal | null>(null);
   const [isPending, startTransition] = useTransition();
+  const refreshKeys = useAtomRefresh(partnerKeysAtom(workspaceId));
 
   const handleSubmit = (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
-
     startTransition(async () => {
-      const exit = await create({
-        headers: forWorkspace(workspaceId),
-        payload: {
-          name: name.trim(),
-          permissions: partnerKeyPermissions.filter((permission) =>
-            permissions.has(permission)
-          ),
-          scopes: PartnerScopeSchema.literals.filter((scope) =>
-            scopes.has(scope)
-          ),
-        },
-        reactivityKeys: partnerKeysChanged(workspaceId),
+      const issued = await issuePartnerKey(workspaceId, {
+        name: name.trim(),
+        permissions: offered.filter((permission) =>
+          permissions.has(permission)
+        ),
+        scopes: scopes.filter((scope) => chosenScopes.has(scope)),
       });
 
-      if (Exit.isSuccess(exit)) {
-        setError(null);
+      if (issued._tag === "Issued") {
+        setRefusal(null);
         setName("");
-        onCreated(exit.value.key);
+        refreshKeys();
+        onCreated(issued.key);
       } else {
-        setError(Option.getOrElse(apiErrorKey(exit), unknown));
+        setRefusal(issued.refusal);
       }
     });
   };
 
   return (
     <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-      <SettingsError error={error} />
+      <RefusalLine refusal={refusal} />
       <div className="max-w-sm">
         <FormField
           id="partner-key-name"
@@ -334,14 +361,14 @@ const CreateKeyForm = ({
         <legend className="mb-2 font-medium">{t("scopes")}</legend>
         <p className="text-muted-foreground text-sm">{t("scopesHint")}</p>
         <div className="grid gap-2 sm:grid-cols-2">
-          {PartnerScopeSchema.literals.map((scope) => (
+          {scopes.map((scope) => (
             <Choice
               key={scope}
-              checked={scopes.has(scope)}
+              checked={chosenScopes.has(scope)}
               disabled={isPending}
               label={scope}
               onChange={(checked) => {
-                setScopes((before) => toggledIn(before, scope, checked));
+                setChosenScopes((before) => toggledIn(before, scope, checked));
               }}
             />
           ))}
@@ -351,7 +378,7 @@ const CreateKeyForm = ({
         <legend className="mb-2 font-medium">{t("permissions")}</legend>
         <p className="text-muted-foreground text-sm">{t("permissionsHint")}</p>
         <div className="grid gap-2 sm:grid-cols-2">
-          {partnerKeyPermissions.map((permission) => (
+          {offered.map((permission) => (
             <Choice
               key={permission}
               checked={permissions.has(permission)}
@@ -386,31 +413,24 @@ export const KeyRow = ({
   workspaceId,
 }: {
   readonly mayManage: boolean;
-  readonly partnerKey: PartnerKey;
+  readonly partnerKey: PartnerKeyRow;
   readonly workspaceId: string;
 }) => {
   const t = useTranslations("WorkspaceSettings.partner");
-  const errors = useTranslations("Settings.errors");
   const format = useFormatter();
   const revoke = useAtomSet(revokePartnerKey, { mode: "promiseExit" });
+  const refusal = usePartnerRefusal();
   const [isRevoking, startRevoke] = useTransition();
 
   const handleRevoke = () => {
     startRevoke(async () => {
-      const exit = await revoke({
-        headers: forWorkspace(workspaceId),
-        params: { partnerKeyId: partnerKey.id },
-        reactivityKeys: partnerKeysChanged(workspaceId),
-      });
+      const exit = await revoke({ keyId: partnerKey.id, workspaceId });
 
-      Option.match(apiErrorKey(exit), {
-        onNone: () => {
-          toast.success(t("keyRevoked", { name: partnerKey.name }));
-        },
-        onSome: (key) => {
-          toast.error(errors(key));
-        },
-      });
+      if (Exit.isSuccess(exit)) {
+        toast.success(t("keyRevoked", { name: partnerKey.name }));
+      } else {
+        toast.error(refusal(exit));
+      }
     });
   };
 
@@ -422,9 +442,7 @@ export const KeyRow = ({
           {t("keyStartsWith", { start: partnerKey.start })}
         </span>
         <span className="text-muted-foreground text-sm">
-          {partnerKey.createdBy === null
-            ? t("keyMakerGone")
-            : t("keyMadeBy", { name: partnerKey.createdBy.name })}
+          {t("keyMadeBy", { name: partnerKey.makerId })}
         </span>
         <span className="text-muted-foreground text-sm">
           {t("keyCreated", {
@@ -461,19 +479,21 @@ const Keys = ({
   readonly workspaceId: string;
 }) => {
   const t = useTranslations("WorkspaceSettings.partner");
-  const atom = partnerKeysOf(workspaceId);
+  const atom = partnerKeysAtom(workspaceId);
   const result = useAtomValue(atom);
   const reload = useAtomRefresh(atom);
 
   return AsyncResult.match(result, {
     onFailure: () => <SettingsLoadFailed onRetry={reload} />,
     onInitial: () => <SettingsLoading />,
-    onSuccess: ({ value }) =>
-      value.length === 0 ? (
+    onSuccess: ({ value }) => {
+      const keys = keysInForce(value?.keys ?? {});
+
+      return keys.length === 0 ? (
         <p className="text-muted-foreground">{t("noKeys")}</p>
       ) : (
         <ul className="divide-y">
-          {value.map((partnerKey) => (
+          {keys.map((partnerKey) => (
             <KeyRow
               key={partnerKey.id}
               mayManage={mayManage}
@@ -482,86 +502,60 @@ const Keys = ({
             />
           ))}
         </ul>
-      ),
+      );
+    },
   });
 };
 
-// The newest workspaces the account owns, each with its channels.
-const Workspaces = ({ workspaceId }: { readonly workspaceId: string }) => {
+/** The workspaces the account owns, newest first: each with its name, the partner's own id for it and its id. */
+export const CustomersView = ({
+  customers,
+}: {
+  readonly customers: Readonly<Record<string, Customer>>;
+}) => {
   const t = useTranslations("WorkspaceSettings.partner");
-  const atom = partnerWorkspacesOf(workspaceId);
-  const result = useAtomValue(atom);
-  const reload = useAtomRefresh(atom);
 
-  // What needs attention in each, when it can be read: the list shows
-  // without it otherwise.
-  const health = AsyncResult.match(useAtomValue(partnerHealthOf(workspaceId)), {
-    onFailure: () => new Map<string, CustomerHealth>(),
-    onInitial: () => new Map<string, CustomerHealth>(),
-    onSuccess: ({ value }) =>
-      new Map(value.workspaces.map((customer) => [customer.id, customer])),
-  });
+  const rows = Object.entries(customers).toSorted(
+    ([, a], [, b]) =>
+      DateTime.toEpochMillis(b.addedAt) - DateTime.toEpochMillis(a.addedAt)
+  );
 
-  return AsyncResult.match(result, {
-    onFailure: () => <SettingsLoadFailed onRetry={reload} />,
-    onInitial: () => <SettingsLoading />,
-    onSuccess: ({ value }) =>
-      value.workspaces.length === 0 ? (
-        <p className="text-muted-foreground">{t("noWorkspaces")}</p>
-      ) : (
-        <div className="flex flex-col gap-2">
-          <ul className="divide-y">
-            {value.workspaces.map((owned) => (
-              <li key={owned.id} className="flex flex-col gap-1 py-3">
-                <span className="font-medium">{owned.name}</span>
-                <span className="text-muted-foreground text-sm">
-                  {t("workspaceLine", {
-                    channels: owned.channels,
-                    externalId: owned.externalId ?? "none",
-                  })}
-                </span>
-                <CustomerHealthLine health={health.get(owned.id)} />
-                <span className="text-muted-foreground font-mono text-xs">
-                  {owned.id}
-                </span>
-              </li>
-            ))}
-          </ul>
-          {value.total > value.workspaces.length ? (
-            <p className="text-muted-foreground text-sm">
-              {t("moreWorkspaces", {
-                shown: value.workspaces.length,
-                total: value.total,
-              })}
-            </p>
-          ) : null}
-        </div>
-      ),
-  });
+  return rows.length === 0 ? (
+    <p className="text-muted-foreground">{t("noWorkspaces")}</p>
+  ) : (
+    <ul className="divide-y">
+      {rows.map(([id, owned]) => (
+        <li key={id} className="flex flex-col gap-1 py-3">
+          <span className="font-medium">{owned.name}</span>
+          <span className="text-muted-foreground text-sm">
+            {t("customerLine", { externalId: owned.externalId ?? "none" })}
+          </span>
+          <span className="text-muted-foreground font-mono text-xs">{id}</span>
+        </li>
+      ))}
+    </ul>
+  );
 };
 
 // Closing the account, which its keys do not survive.
 const CloseAccount = ({ workspaceId }: { readonly workspaceId: string }) => {
   const t = useTranslations("WorkspaceSettings.partner");
   const close = useAtomSet(closePartner, { mode: "promiseExit" });
-  const [error, setError] = useState<SettingsErrorKey | null>(null);
+  const refusal = usePartnerRefusal();
+  const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
 
   const handleClose = () => {
     startTransition(async () => {
-      const exit = await close({
-        headers: forWorkspace(workspaceId),
-        reactivityKeys: partnerChanged(workspaceId),
-      });
-
-      setError(Option.getOrNull(apiErrorKey(exit)));
+      const exit = await close({ workspaceId });
+      setError(Exit.isSuccess(exit) ? null : refusal(exit));
     });
   };
 
   return (
     <div className="flex flex-col gap-3">
       <p className="text-muted-foreground text-sm">{t("closeHint")}</p>
-      <SettingsError error={error} />
+      <PartnerError message={error} />
       <div>
         <Button
           variant="destructive"
@@ -597,14 +591,16 @@ const Section = ({
 
 // An account, with everything its people do with it.
 const Account = ({
+  customers,
+  held,
   mayManage,
   partner,
-  usage,
   workspaceId,
 }: {
+  readonly customers: Readonly<Record<string, Customer>>;
+  readonly held: readonly string[];
   readonly mayManage: boolean;
-  readonly partner: Partner;
-  readonly usage: PartnerUsage | null;
+  readonly partner: PartnerDetails;
   readonly workspaceId: string;
 }) => {
   const t = useTranslations("WorkspaceSettings.partner");
@@ -612,14 +608,6 @@ const Account = ({
 
   return (
     <div className="flex flex-col gap-8">
-      {usage === null ? null : (
-        <p>
-          {t("usage", {
-            channels: usage.channels,
-            workspaces: usage.workspaces,
-          })}
-        </p>
-      )}
       <Section title={t("accountTitle")}>
         {mayManage ? (
           <AccountForm partner={partner} workspaceId={workspaceId} />
@@ -639,14 +627,15 @@ const Account = ({
         )}
         <Keys mayManage={mayManage} workspaceId={workspaceId} />
         {mayManage ? (
-          <CreateKeyForm workspaceId={workspaceId} onCreated={setCreated} />
+          <CreateKeyForm
+            held={held}
+            workspaceId={workspaceId}
+            onCreated={setCreated}
+          />
         ) : null}
       </Section>
       <Section title={t("workspacesTitle")}>
-        <Workspaces workspaceId={workspaceId} />
-      </Section>
-      <Section title={t("usageReport.title")}>
-        <UsagePerCustomer workspaceId={workspaceId} />
+        <CustomersView customers={customers} />
       </Section>
       {mayManage ? (
         <Section title={t("closeTitle")}>
@@ -658,13 +647,15 @@ const Account = ({
 };
 
 const Loaded = ({
+  held,
   mayManage,
   workspaceId,
 }: {
+  readonly held: readonly string[];
   readonly mayManage: boolean;
   readonly workspaceId: string;
 }) => {
-  const atom = partnerOf(workspaceId);
+  const atom = partnershipAtom(workspaceId);
   const result = useAtomValue(atom);
   const reload = useAtomRefresh(atom);
 
@@ -672,20 +663,17 @@ const Loaded = ({
     onFailure: () => <SettingsLoadFailed onRetry={reload} />,
     onInitial: () => <SettingsLoading />,
     onSuccess: ({ value }) =>
-      value.partner === null ? (
-        <OpenAccount
-          canOpen={value.canOpen}
+      value?._tag === "Open" ? (
+        <Account
+          key={workspaceId}
+          customers={value.customers}
+          held={held}
           mayManage={mayManage}
+          partner={value}
           workspaceId={workspaceId}
         />
       ) : (
-        <Account
-          key={value.partner.id}
-          mayManage={mayManage}
-          partner={value.partner}
-          usage={value.usage}
-          workspaceId={workspaceId}
-        />
+        <OpenAccount mayManage={mayManage} workspaceId={workspaceId} />
       ),
   });
 };
@@ -693,12 +681,15 @@ const Loaded = ({
 /**
  * A workspace's partner account: opening it where the server lets its
  * people, what its customers see of it, where hosted pages send them
- * back, its keys, the workspaces it owns, and what each used.
+ * back, its keys and the workspaces it owns. `held` is what the member
+ * holds here, which a key they make never exceeds.
  */
 export const PartnerSettings = ({
+  held,
   mayManage,
   workspaceId,
 }: {
+  readonly held: readonly string[];
   readonly mayManage: boolean;
   readonly workspaceId: string;
 }) => {
@@ -706,7 +697,7 @@ export const PartnerSettings = ({
 
   return hydrated ? (
     <InTimeZone timeZone={browserTimeZone()}>
-      <Loaded mayManage={mayManage} workspaceId={workspaceId} />
+      <Loaded held={held} mayManage={mayManage} workspaceId={workspaceId} />
     </InTimeZone>
   ) : (
     <SettingsLoading />

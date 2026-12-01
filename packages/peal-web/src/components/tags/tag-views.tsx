@@ -1,8 +1,10 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { maxTagNameLength, TagColourSchema } from "peal-contract";
-import type { Tag as WorkspaceTag } from "peal-contract";
+import {
+  Colour,
+  maxTagNameLength,
+} from "peal-domain-publishing/Tag/CreateTag.command";
 import { Input } from "peal-ui/components/input";
 import { Label } from "peal-ui/components/label";
 import { Tag, TagDot } from "peal-ui/components/tag";
@@ -10,7 +12,7 @@ import type { ReactNode } from "react";
 
 import { SavedItemErrorAlert } from "#components/settings/saved-item-error.tsx";
 import type { SavedItemError } from "#settings/saved-item-error.ts";
-import type { TagDraft } from "#tags/post-tags.ts";
+import type { Tag as WorkspaceTag, TagDraft } from "#tags/post-tags.ts";
 
 // The views of a workspace's tags: what a tag, a list of them and a tag's
 // form look like, whatever fetched them. The settings page's state lives
@@ -79,7 +81,7 @@ export const TagFieldsView = ({
       <fieldset disabled={disabled}>
         <legend className="mb-2 text-sm font-medium">{t("colour")}</legend>
         <div className="flex flex-wrap gap-x-4 gap-y-2">
-          {TagColourSchema.literals.map((colour) => {
+          {Colour.literals.map((colour) => {
             const id = `${idPrefix}-tag-colour-${colour}`;
 
             return (

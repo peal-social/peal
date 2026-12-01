@@ -22,9 +22,17 @@ const discoveryDocuments = [
  */
 export const browserRpcPrefix = "/api/rpc/";
 
+/**
+ * The staff's calls, each model's `StaffApi` over plain HTTP, which the
+ * browser calls under `/api/staff/<model>/` and the server serves at
+ * `/staff/<model>/` (peal-server's `StaffServerApi`).
+ */
+export const browserStaffPrefix = "/api/staff/";
+
 /** The path the server answers a forwarded path at. */
 export const serverPathOf = (pathname: string): string =>
-  pathname.startsWith(browserRpcPrefix)
+  pathname.startsWith(browserRpcPrefix) ||
+  pathname.startsWith(browserStaffPrefix)
     ? pathname.slice("/api".length)
     : pathname;
 

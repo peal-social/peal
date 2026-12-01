@@ -4,53 +4,59 @@ import { useAtomRefresh, useAtomSet, useAtomValue } from "@effect/atom-react";
 import { DateTime, Exit, Option } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { useTranslations } from "next-intl";
-import type { Notice } from "peal-contract";
+import type { Row } from "peal-domain-notifications/Inbox/NoticeIndex";
 import { Alert, AlertDescription } from "peal-ui/components/alert";
 import { Badge } from "peal-ui/components/badge";
 import { Button } from "peal-ui/components/button";
 import { Skeleton } from "peal-ui/components/skeleton";
 import { toast } from "peal-ui/components/toast";
 import { useId, useState, useTransition } from "react";
+import type { ComponentType } from "react";
 
 import { useHydrated } from "#components/media/use-hydrated.ts";
 import { Link } from "#i18n/navigation.ts";
 import {
-  markAllNoticesRead,
-  markNoticesRead,
-  noticePage,
-  noticesKeys,
-  unreadNotices,
+  markAllRead,
+  markRead,
+  noticeNamesAtom,
+  noticePageAtom,
+  noticePageKey,
+  unreadAtom,
 } from "#notices/atoms.ts";
+import type { NoticeNames } from "#notices/atoms.ts";
 import { useNoticeText } from "#notices/notice-text.ts";
 
-/** One notice: what happened, when, and where to act on it. */
-export const NoticeItem = ({
+const noNames: NoticeNames = { accounts: new Map(), workspaces: new Map() };
+
+/** The link where a notice is acted on: its address, its words, and the text it is about. */
+export type NoticeLink = ComponentType<{
+  readonly href: string;
+  readonly open: string;
+  readonly describedBy: string;
+}>;
+
+/**
+ * One notice, as text: what happened, when, the link where to act on it
+ * (`link`), and Mark as read while unread.
+ */
+export const NoticeItemView = ({
+  link: OpenLink,
+  marking,
+  names,
   notice,
-  workspaces,
+  onMarkRead,
 }: {
-  readonly notice: Notice;
-  readonly workspaces: ReadonlyMap<string, string>;
+  readonly link: NoticeLink;
+  readonly marking: boolean;
+  readonly names: NoticeNames;
+  readonly notice: Row;
+  readonly onMarkRead: () => void;
 }) => {
   const t = useTranslations("Notices.page");
-  const write = useNoticeText(workspaces);
-  const markRead = useAtomSet(markNoticesRead, { mode: "promiseExit" });
-  const [marking, startMarking] = useTransition();
+  const write = useNoticeText(names);
   const textId = useId();
-  const { href, open, text } = write(notice.event, notice.workspaceId);
-  const unread = notice.readAt === null;
-
-  const handleMarkRead = () => {
-    startMarking(async () => {
-      const exit = await markRead({
-        payload: { ids: [notice.id] },
-        reactivityKeys: noticesKeys,
-      });
-
-      if (Exit.isFailure(exit)) {
-        toast.error(t("markFailed"));
-      }
-    });
-  };
+  const { href, open, text } = write(notice.kind, notice.workspaceId);
+  const unread = !notice.read;
 
   return (
     <li className="flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-start sm:justify-between">
@@ -60,18 +66,11 @@ export const NoticeItem = ({
         </p>
         <p className="text-muted-foreground flex items-center gap-2 text-sm">
           {unread ? <Badge variant="secondary">{t("unread")}</Badge> : null}
-          {t("received", { date: DateTime.toDate(notice.createdAt) })}
+          {t("received", { date: DateTime.toDate(notice.issuedAt) })}
         </p>
       </div>
       <div className="flex shrink-0 gap-2">
-        <Button
-          variant="outline"
-          size="sm"
-          render={<Link href={href} />}
-          aria-describedby={textId}
-        >
-          {open}
-        </Button>
+        <OpenLink href={href} open={open} describedBy={textId} />
         {unread ? (
           <Button
             variant="ghost"
@@ -79,7 +78,7 @@ export const NoticeItem = ({
             disabled={marking}
             focusableWhenDisabled
             aria-describedby={textId}
-            onClick={handleMarkRead}
+            onClick={onMarkRead}
           >
             {marking ? t("marking") : t("markRead")}
           </Button>
@@ -88,6 +87,52 @@ export const NoticeItem = ({
     </li>
   );
 };
+
+const NoticeItem = ({
+  names,
+  notice,
+  userId,
+}: {
+  readonly names: NoticeNames;
+  readonly notice: Row;
+  readonly userId: string;
+}) => {
+  const t = useTranslations("Notices.page");
+  const mark = useAtomSet(markRead, { mode: "promiseExit" });
+  const [marking, startMarking] = useTransition();
+
+  const handleMarkRead = () => {
+    startMarking(async () => {
+      const exit = await mark({ noticeId: notice.noticeId, userId });
+
+      if (Exit.isFailure(exit)) {
+        toast.error(t("markFailed"));
+      }
+    });
+  };
+
+  return (
+    <NoticeItemView
+      notice={notice}
+      names={names}
+      marking={marking}
+      onMarkRead={handleMarkRead}
+      link={OpenNotice}
+    />
+  );
+};
+
+// A notice's link, as a button to the page where it is acted on.
+const OpenNotice: NoticeLink = ({ describedBy, href, open }) => (
+  <Button
+    variant="outline"
+    size="sm"
+    render={<Link href={href} />}
+    aria-describedby={describedBy}
+  >
+    {open}
+  </Button>
+);
 
 const LoadingList = () => {
   const t = useTranslations("Notices.page");
@@ -106,19 +151,21 @@ const LoadingList = () => {
 // page starts where the one before ends, so notices arriving meanwhile
 // never show twice.
 const NoticePages = ({
-  cursor,
+  after,
   more,
+  names,
   onMore,
-  workspaces,
+  userId,
 }: {
-  readonly cursor: Option.Option<string>;
+  readonly after: string | null;
   // How many pages to show after this one.
   readonly more: number;
+  readonly names: NoticeNames;
   readonly onMore: () => void;
-  readonly workspaces: ReadonlyMap<string, string>;
+  readonly userId: string;
 }) => {
   const t = useTranslations("Notices.page");
-  const page = noticePage(cursor);
+  const page = noticePageAtom(noticePageKey(userId, after));
   const result = useAtomValue(page);
   const reload = useAtomRefresh(page);
 
@@ -137,32 +184,34 @@ const NoticePages = ({
     ),
     onInitial: () => <LoadingList />,
     onSuccess: ({ value }) => {
-      if (Option.isNone(cursor) && value.items.length === 0) {
+      if (after === null && value.entries.length === 0) {
         return <p className="text-muted-foreground">{t("empty")}</p>;
       }
 
-      const next = Option.fromNullOr(value.nextCursor);
+      const next = value.cursor;
 
       return (
         <>
           <ul className="bg-card divide-y overflow-hidden rounded-md border">
-            {value.items.map((notice) => (
+            {value.entries.map((notice) => (
               <NoticeItem
-                key={notice.id}
+                key={notice.noticeId}
                 notice={notice}
-                workspaces={workspaces}
+                names={names}
+                userId={userId}
               />
             ))}
           </ul>
-          {Option.isSome(next) && more > 0 ? (
+          {next !== null && more > 0 ? (
             <NoticePages
-              cursor={next}
+              after={next}
               more={more - 1}
-              workspaces={workspaces}
+              names={names}
+              userId={userId}
               onMore={onMore}
             />
           ) : null}
-          {Option.isSome(next) && more === 0 ? (
+          {next !== null && more === 0 ? (
             <Button variant="outline" className="self-center" onClick={onMore}>
               {t("loadMore")}
             </Button>
@@ -173,19 +222,15 @@ const NoticePages = ({
   });
 };
 
-const MarkAllRead = () => {
+const MarkAllRead = ({ userId }: { readonly userId: string }) => {
   const t = useTranslations("Notices.page");
-
-  const unread = AsyncResult.value(useAtomValue(unreadNotices)).pipe(
-    Option.map(({ unread: count }) => count)
-  );
-
-  const markAll = useAtomSet(markAllNoticesRead, { mode: "promiseExit" });
+  const unread = AsyncResult.value(useAtomValue(unreadAtom(userId)));
+  const markAll = useAtomSet(markAllRead, { mode: "promiseExit" });
   const [marking, startMarking] = useTransition();
 
   const handleMarkAll = () => {
     startMarking(async () => {
-      const exit = await markAll({ reactivityKeys: noticesKeys });
+      const exit = await markAll(userId);
 
       if (Exit.isFailure(exit)) {
         toast.error(t("markFailed"));
@@ -206,25 +251,37 @@ const MarkAllRead = () => {
   );
 };
 
-/**
- * The user's notices across their workspaces, newest first, a page at a
- * time. `workspaces` names the workspaces by id.
- */
-export const NoticeList = ({
-  workspaces,
-}: {
-  readonly workspaces: Readonly<Record<string, string>>;
-}) => {
-  const t = useTranslations("Notices.page");
+// The list once the names are read, or without them when that fails: a
+// notice then names "a workspace you left" rather than nothing at all.
+const Notices = ({ userId }: { readonly userId: string }) => {
   const [more, setMore] = useState(0);
-  const names = new Map(Object.entries(workspaces));
-  // The notices are fetched with the visitor's cookies, which only the
-  // browser sends.
-  const hydrated = useHydrated();
+  const names = useAtomValue(noticeNamesAtom(userId));
 
-  const handleMore = () => {
-    setMore((current) => current + 1);
-  };
+  if (AsyncResult.isInitial(names)) {
+    return <LoadingList />;
+  }
+
+  return (
+    <NoticePages
+      after={null}
+      more={more}
+      names={AsyncResult.isSuccess(names) ? names.value : noNames}
+      userId={userId}
+      onMore={() => {
+        setMore((current) => current + 1);
+      }}
+    />
+  );
+};
+
+/**
+ * The person's notices across their workspaces, newest first, a page at a
+ * time, read once the page has hydrated: every call is theirs, with their
+ * cookie.
+ */
+export const NoticeList = ({ userId }: { readonly userId: string }) => {
+  const t = useTranslations("Notices.page");
+  const hydrated = useHydrated();
 
   return (
     <section className="flex flex-col gap-4" aria-labelledby="notice-list">
@@ -232,18 +289,9 @@ export const NoticeList = ({
         <h2 id="notice-list" className="text-xl font-semibold">
           {t("listTitle")}
         </h2>
-        {hydrated ? <MarkAllRead /> : null}
+        {hydrated ? <MarkAllRead userId={userId} /> : null}
       </div>
-      {hydrated ? (
-        <NoticePages
-          cursor={Option.none()}
-          more={more}
-          workspaces={names}
-          onMore={handleMore}
-        />
-      ) : (
-        <LoadingList />
-      )}
+      {hydrated ? <Notices userId={userId} /> : <LoadingList />}
     </section>
   );
 };

@@ -1,9 +1,14 @@
 import { describe, expect, it } from "@effect/vitest";
-import { DateTime, Option, Result } from "effect";
-import { optionsPlatforms, TargetOptionsSchema } from "peal-contract";
-import type { ContentViolation, MediaKind, Platform } from "peal-contract";
+import { Option, Result } from "effect";
+import {
+  optionsPlatforms,
+  TargetOptionsSchema,
+} from "peal-domain-publishing/Rules/TargetOptions";
+import type { Violation } from "peal-domain-publishing/Rules/Violation";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
+import type { Platform } from "peal-domain-social-accounts/Platform";
 
-import type { AttachedMedia } from "#posts/media-fit.ts";
+import type { AttachedKind, MediaKind } from "#posts/target-options.ts";
 import {
   channelOptionsOf,
   fieldOf,
@@ -18,7 +23,7 @@ import {
   withValue,
 } from "#posts/target-options.ts";
 
-const channelId = "00000000-0000-7000-8000-000000000001";
+const channelId = SocialAccountId.make("00000000-0000-7000-8000-000000000001");
 
 describe("the options fields", () => {
   it("describe every platform that takes options, field by field", () => {
@@ -501,33 +506,9 @@ describe(valuesOfPost, () => {
 
     const values = valuesOfPost(
       {
-        authorId: null,
-        content: { media: [], overrides: [], text: "A synthetic video" },
-        createdVia: null,
-        id: "00000000-0000-7000-8000-000000000009",
-        occurrence: null,
-        outcome: null,
-        queueId: null,
-        recyclingId: null,
-        schedule: null,
-        scheduledBy: null,
-        scheduledVia: null,
-        shortenLinks: false,
-        status: "draft",
-        tagIds: [],
         targets: ["c1", "c2", "gone"].map((id) => ({
           channelId: id,
-          editedAt: null,
-          failureReason: null,
-          id: `target-${id}`,
           options: id === "c1" ? { platform: "youtube", title: "Hi" } : null,
-          parts: { count: 1, live: [] },
-          permalink: null,
-          publishedAt: null,
-          removedAt: null,
-          round: 1,
-          status: "pending",
-          unconfirmedReason: null,
         })),
       },
       (id) => Option.fromUndefinedOr(platforms.get(id))
@@ -577,22 +558,19 @@ describe(channelOptionsOf, () => {
         ["video"]
       )
     ).toStrictEqual({
-      options: [
-        {
-          channelId: "c1",
-          options: {
-            aiGenerated: false,
-            brandContent: false,
-            brandOrganic: false,
-            commercialContent: false,
-            disableComment: true,
-            disableDuet: true,
-            disableStitch: true,
-            platform: "tiktok",
-            privacyLevel: "SELF_ONLY",
-          },
+      options: {
+        c1: {
+          aiGenerated: false,
+          brandContent: false,
+          brandOrganic: false,
+          commercialContent: false,
+          disableComment: true,
+          disableDuet: true,
+          disableStitch: true,
+          platform: "tiktok",
+          privacyLevel: "SELF_ONLY",
         },
-      ],
+      },
       problems: [],
     });
   });
@@ -607,7 +585,7 @@ describe(channelOptionsOf, () => {
     ] as const;
 
     expect(channelOptionsOf(channels, {})).toStrictEqual({
-      options: [],
+      options: {},
       problems: [],
     });
     // A box ticked then unticked, a text typed then erased: nothing chosen.
@@ -616,15 +594,10 @@ describe(channelOptionsOf, () => {
         c1: { contentWarning: "" },
         c3: { ...initialValues("x"), paidPartnership: false },
       })
-    ).toStrictEqual({ options: [], problems: [] });
+    ).toStrictEqual({ options: {}, problems: [] });
     expect(
       channelOptionsOf(channels, { c1: { visibility: "private" } }).options
-    ).toStrictEqual([
-      {
-        channelId: "c1",
-        options: { platform: "mastodon", visibility: "private" },
-      },
-    ]);
+    ).toStrictEqual({ c1: { platform: "mastodon", visibility: "private" } });
   });
 
   it("keeps the defaults a new draft took on its next save", () => {
@@ -633,34 +606,10 @@ describe(channelOptionsOf, () => {
     // The draft the server made, which took the channel's defaults.
     const values = valuesOfPost(
       {
-        authorId: null,
-        content: { media: [], overrides: [], text: "A synthetic toot" },
-        createdVia: null,
-        id: "00000000-0000-7000-8000-000000000009",
-        occurrence: null,
-        outcome: null,
-        queueId: null,
-        recyclingId: null,
-        schedule: null,
-        scheduledBy: null,
-        scheduledVia: null,
-        shortenLinks: false,
-        status: "draft",
-        tagIds: [],
         targets: [
           {
             channelId: "c1",
-            editedAt: null,
-            failureReason: null,
-            id: "target-c1",
             options: { platform: "mastodon", visibility: "private" },
-            parts: { count: 1, live: [] },
-            permalink: null,
-            publishedAt: null,
-            removedAt: null,
-            round: 1,
-            status: "pending",
-            unconfirmedReason: null,
           },
         ],
       },
@@ -669,26 +618,26 @@ describe(channelOptionsOf, () => {
 
     expect(
       channelOptionsOf([{ id: "c1", platform: "mastodon" }], values).options
-    ).toStrictEqual([
-      {
-        channelId: "c1",
-        options: { platform: "mastodon", visibility: "private" },
-      },
-    ]);
+    ).toStrictEqual({ c1: { platform: "mastodon", visibility: "private" } });
   });
 });
 
 describe(violationsByField, () => {
   it("keeps the channel's option violations, by field", () => {
-    const violations: readonly ContentViolation[] = [
-      { _tag: "optionMissing", channelId, field: "title", platform: "youtube" },
+    const violations: readonly Violation[] = [
       {
         _tag: "optionMissing",
-        channelId: "another",
+        field: "title",
+        platform: "youtube",
+        socialAccountId: channelId,
+      },
+      {
+        _tag: "optionMissing",
         field: "privacyLevel",
         platform: "tiktok",
+        socialAccountId: SocialAccountId.make("another"),
       },
-      { _tag: "empty", channelId, platform: "youtube" },
+      { _tag: "empty", platform: "youtube", socialAccountId: channelId },
     ];
 
     expect([...violationsByField(violations, channelId).keys()]).toStrictEqual([
@@ -776,7 +725,7 @@ describe("options the contract would refuse as filled in", () => {
         [bluesky]: gated,
       })
     ).toStrictEqual({
-      options: [],
+      options: {},
       problems: [
         {
           _tag: "tooMany",
@@ -857,11 +806,16 @@ describe("fields that name a file of the library", () => {
     );
   });
 
-  it("refuse what is not a file's id, as the contract does", () => {
+  it("take a file's id as the model does: scheduling finds it in the library or refuses it", () => {
     expect(
-      optionsOf("youtube", { thumbnailMediaId: "not-a-media-id" })
+      optionsOf("youtube", { thumbnailMediaId: "asset-synthetic-1" })
     ).toStrictEqual(
-      Result.fail([{ _tag: "invalid", field: "thumbnailMediaId" }])
+      Result.succeed(
+        Option.some({
+          platform: "youtube",
+          thumbnailMediaId: "asset-synthetic-1",
+        })
+      )
     );
   });
 });
@@ -970,19 +924,16 @@ describe("fields that follow the post's media", () => {
         { c1: { videoTitle: "A synthetic video" } },
         ["image"]
       )
-    ).toStrictEqual({ options: [], problems: [] });
+    ).toStrictEqual({ options: {}, problems: [] });
     expect(
       channelOptionsOf(
         [{ id: "c1", platform: "facebook" }],
         { c1: { videoTitle: "A synthetic video" } },
         ["image", "video"]
       ).options
-    ).toStrictEqual([
-      {
-        channelId: "c1",
-        options: { platform: "facebook", videoTitle: "A synthetic video" },
-      },
-    ]);
+    ).toStrictEqual({
+      c1: { platform: "facebook", videoTitle: "A synthetic video" },
+    });
   });
 
   it("send no options on Instagram, Facebook or TikTok where nothing was chosen", () => {
@@ -999,7 +950,7 @@ describe("fields that follow the post's media", () => {
       ["image", "image"],
     ] as const) {
       expect(channelOptionsOf(channels, {}, media)).toStrictEqual({
-        options: [],
+        options: {},
         problems: [],
       });
     }
@@ -1060,42 +1011,18 @@ describe("Instagram's collaborators", () => {
   });
 });
 
-const created = DateTime.makeUnsafe("2026-06-15T07:00:00Z");
-
-const libraryFile = (id: string, kind: MediaKind): AttachedMedia => ({
-  altText: "",
-  media: Option.some({
-    aiGenerated: false,
-    altText: null,
-    byteSize: 200_000,
-    codec: null,
-    contentType: kind === "video" ? "video/mp4" : "image/jpeg",
-    createdAt: created,
-    dimensions: null,
-    durationMs: null,
-    fileName: null,
-    id,
-    kind,
-    pageCount: null,
-    status: { _tag: "ready" },
-    updatedAt: created,
-    url: null,
-  }),
-  mediaId: id,
+const libraryFile = (kind: MediaKind): AttachedKind => ({
+  media: Option.some({ kind }),
 });
 
 describe(mediaKindsOf, () => {
   it("gives the attachments' kinds once each is read, and nothing until then", () => {
-    const pending: AttachedMedia = {
-      altText: "",
-      media: Option.none(),
-      mediaId: "b",
-    };
+    const pending: AttachedKind = { media: Option.none() };
 
     expect(mediaKindsOf([])).toStrictEqual([]);
     expect(
-      mediaKindsOf([libraryFile("a", "image"), libraryFile("c", "video")])
+      mediaKindsOf([libraryFile("image"), libraryFile("video")])
     ).toStrictEqual(["image", "video"]);
-    expect(mediaKindsOf([libraryFile("a", "image"), pending])).toBeUndefined();
+    expect(mediaKindsOf([libraryFile("image"), pending])).toBeUndefined();
   });
 });

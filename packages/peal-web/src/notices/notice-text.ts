@@ -1,18 +1,16 @@
-import { DateTime, Match } from "effect";
+import { DateTime, Duration, Match } from "effect";
 import { useFormatter, useLocale, useTranslations } from "next-intl";
-import { webhookFailingDays } from "peal-contract";
-import type {
-  NoticeChannel,
-  NoticeEvent,
-  SlideshowFailureReason,
-  VideoFailureReason,
-} from "peal-contract";
+import type { Kind } from "peal-domain-notifications/Notice/Kind";
+import { disableAfterFailingFor } from "peal-domain-webhooks/Limits";
 
-import { formatMoney } from "#ads/money.ts";
-import { useSize } from "#billing/size.ts";
 import { useWorkspaceHref } from "#components/shell/workspace-addresses.tsx";
+import type { NoticeNames } from "#notices/atoms.ts";
 
-/** What a notice says, and where the reader acts on it. */
+// What a notice says, and where the reader acts on it, written in the
+// reader's language from what the notifications model keeps: ids, counts,
+// amounts, instants and reasons. The names come from the reader's own
+// lists when the page reads them (`NoticeNames`): their workspaces, and
+// the social accounts of each.
 
 // A failed post's notice, by what did not go out: the post, or only what
 // followed it there.
@@ -21,6 +19,55 @@ const failedKeys = {
   laterParts: "event.LaterPartsFailed",
   none: "event.PostFailed",
 } as const;
+
+// The days an endpoint may fail before Peal turns it off, as the model says.
+const webhookFailingDays = Math.round(
+  Duration.toHours(disableAfterFailingFor) / 24
+);
+
+// The model's words for a reason, where the catalogue kept an older one.
+const reasonWords = new Map([
+  ["noSocialAccounts", "noChannels"],
+  ["perSocialAccountPricingRequired", "perAccountPricingRequired"],
+  ["socialAccountDisabled", "channelDisabled"],
+  ["socialAccountDisconnected", "channelDisconnected"],
+  ["socialAccountGone", "channelGone"],
+]);
+
+const wordOf = (reason: string): string => reasonWords.get(reason) ?? reason;
+
+type Failure = NonNullable<
+  Extract<Kind, { readonly _tag: "VideoGenerationEnded" }>["reason"]
+>;
+
+// A generation's failure, as each catalogue names it: the source it
+// lacked is the video's first image, or the slides' media.
+const generationReasons = {
+  addressRefused: "addressRefused",
+  interrupted: "interrupted",
+  keyUnreadable: "keyUnreadable",
+  notStored: "notStored",
+  redirected: "redirected",
+  refused: "refused",
+  settingsRefused: "settingsRefused",
+  storageFull: "storageFull",
+  timedOut: "timedOut",
+  unavailable: "unavailable",
+  unreachable: "unreachable",
+  unusableAnswer: "unusableAnswer",
+} as const;
+
+const videoReasons = {
+  ...generationReasons,
+  sourceUnavailable: "imageUnavailable",
+} as const satisfies Record<Failure, string>;
+
+const slideshowReasons = {
+  ...generationReasons,
+  sourceUnavailable: "mediaUnavailable",
+} as const satisfies Record<Failure, string>;
+
+const gigabyte = 1_000_000_000;
 
 export interface NoticeText {
   /** The page the notice links to, under the locale's prefix. */
@@ -31,101 +78,80 @@ export interface NoticeText {
 }
 
 /**
- * Writes notices in the reader's language, from the event they hold. The
- * workspace is named as `workspaces` has it, the user's own list; one they
- * left since is named as such.
+ * Writes notices in the reader's language. A workspace the reader's list
+ * no longer holds is one they left; a social account the workspace's list
+ * no longer holds, or none, is a disconnected one.
  */
-export const useNoticeText = (workspaces: ReadonlyMap<string, string>) => {
+export const useNoticeText = (names: NoticeNames) => {
   const t = useTranslations("Notices");
   const videos = useTranslations("Assistant.videos");
   const slideshows = useTranslations("Assistant.slideshows");
-
-  const videoReason = (reason: VideoFailureReason) =>
-    videos(`reasons.${reason}`);
-
-  const slideshowReason = (reason: SlideshowFailureReason) =>
-    slideshows(`reasons.${reason}`);
-
   const workspaceHref = useWorkspaceHref();
   const format = useFormatter();
-  const size = useSize();
   const locale = useLocale();
 
-  const channelName = (channel: NoticeChannel | null) =>
-    channel === null
+  const channelName = (socialAccountId: string | null) => {
+    const account =
+      socialAccountId === null
+        ? undefined
+        : names.accounts.get(socialAccountId);
+
+    return account === undefined
       ? t("unknownChannel")
       : t("channel", {
-          handle: channel.handle,
-          platform: t("platform", { platform: channel.platform }),
+          handle: account.handle,
+          platform: t("platform", { platform: account.platform }),
         });
+  };
 
-  const money = (amount: number, currency: string) =>
-    format.number(amount / 100, {
+  const money = (amount: number, currency: string, digits = 2) =>
+    format.number(amount / 10 ** digits, {
       currency: currency.toUpperCase(),
+      maximumFractionDigits: digits,
+      minimumFractionDigits: digits,
       style: "currency",
     });
 
-  return (event: NoticeEvent, workspaceId: string): NoticeText => {
-    const workspace = workspaces.get(workspaceId) ?? t("unknownWorkspace");
-    const channel = "channel" in event ? channelName(event.channel) : "";
+  const size = (bytes: number) =>
+    bytes >= gigabyte
+      ? format.number(bytes / gigabyte, {
+          maximumFractionDigits: 1,
+          style: "unit",
+          unit: "gigabyte",
+        })
+      : format.number(bytes / 1_000_000, {
+          maximumFractionDigits: 0,
+          style: "unit",
+          unit: "megabyte",
+        });
 
-    const post = (postId: string, text: string): NoticeText => ({
-      href: workspaceHref(workspaceId, `/posts/${postId}`),
-      open: t("open", { page: "post" }),
+  // A calendar day the model counts in UTC, as the server's emails write it.
+  const utcDay = (instant: DateTime.Utc) =>
+    DateTime.format(instant, { dateStyle: "long", locale, timeZone: "UTC" });
+
+  return (kind: Kind, workspaceId: string): NoticeText => {
+    const workspace =
+      names.workspaces.get(workspaceId) ?? t("unknownWorkspace");
+
+    const page = (rest: string, name: string, text: string): NoticeText => ({
+      href: workspaceHref(workspaceId, rest),
+      open: t("open", { page: name }),
       text,
     });
 
-    const channels = (text: string): NoticeText => ({
-      href: workspaceHref(workspaceId, "/channels"),
-      open: t("open", { page: "channels" }),
-      text,
-    });
+    const post = (postId: string, text: string) =>
+      page(`/posts/${postId}`, "post", text);
 
-    const billing = (text: string): NoticeText => ({
-      href: workspaceHref(workspaceId, "/billing"),
-      open: t("open", { page: "billing" }),
-      text,
-    });
+    const channels = (text: string) => page("/channels", "channels", text);
 
-    const webhooks = (text: string): NoticeText => ({
-      href: workspaceHref(workspaceId, "/settings/webhooks"),
-      open: t("open", { page: "webhooks" }),
-      text,
-    });
+    const billing = (text: string) => page("/billing", "billing", text);
 
-    const inbox = (threadId: string, text: string): NoticeText => ({
-      href: workspaceHref(workspaceId, `/inbox/${threadId}`),
-      open: t("open", { page: "inbox" }),
-      text,
-    });
-
-    const ads = (text: string): NoticeText => ({
-      href: workspaceHref(workspaceId, "/ads"),
-      open: t("open", { page: "ads" }),
-      text,
-    });
-
-    const recycling = (ruleId: string, text: string): NoticeText => ({
-      href: workspaceHref(workspaceId, `/settings/recycling?rule=${ruleId}`),
-      open: t("open", { page: "recycling" }),
-      text,
-    });
-
-    const feed = (feedId: string, text: string): NoticeText => ({
-      href: workspaceHref(workspaceId, `/settings/feeds?feed=${feedId}`),
-      open: t("open", { page: "feeds" }),
-      text,
-    });
-
-    const followUps = (ruleId: string, text: string): NoticeText => ({
-      href: workspaceHref(workspaceId, `/settings/follow-ups?rule=${ruleId}`),
-      open: t("open", { page: "followUps" }),
-      text,
-    });
+    const webhooks = (text: string) =>
+      page("/settings/webhooks", "webhooks", text);
 
     const plan = (name: string) => t("plan", { plan: name });
 
-    return Match.valueTags(event, {
+    return Match.valueTags(kind, {
       AdBoostChanged: ({
         budget,
         budgetDigits,
@@ -137,12 +163,7 @@ export const useNoticeText = (workspaces: ReadonlyMap<string, string>) => {
         post(
           postId,
           t("event.AdBoostChanged", {
-            budget: formatMoney(
-              locale,
-              budget.amount,
-              budget.currency.toUpperCase(),
-              budgetDigits
-            ),
+            budget: money(budget.amount, budget.currency, budgetDigits),
             change,
             endsAt: DateTime.toDate(endsAt),
             reason: t("boostReason", { reason: reason ?? "refused" }),
@@ -150,29 +171,52 @@ export const useNoticeText = (workspaces: ReadonlyMap<string, string>) => {
           })
         ),
       AdConnectionReconnectRequired: ({ network }) =>
-        ads(
+        page(
+          "/ads",
+          "ads",
           t("event.AdConnectionReconnectRequired", {
             network: t("adNetwork", { network }),
             workspace,
           })
         ),
-      ChannelReconnectRequired: () =>
-        channels(t("event.ChannelReconnectRequired", { channel, workspace })),
-      ChannelReconnectSoon: ({ expiresAt }) =>
-        channels(
-          t("event.ChannelReconnectSoon", {
-            channel,
-            expiresAt: DateTime.toDate(expiresAt),
+      AllowanceReached: ({ allowed, meter, resetsAt }) =>
+        billing(
+          t("event.AllowanceReached", {
+            allowed,
+            meter,
+            // The first of next month, in UTC.
+            resetsAt: utcDay(resetsAt),
             workspace,
           })
         ),
+      CommentRuleStopped: ({ reason }) =>
+        page(
+          "/settings/comment-rules",
+          "commentRules",
+          t("event.CommentRuleStopped", { reason: wordOf(reason), workspace })
+        ),
       CommentsReceived: ({ count, threadId }) =>
-        inbox(threadId, t("event.CommentsReceived", { count, workspace })),
+        page(
+          `/inbox/${threadId}`,
+          "inbox",
+          t("event.CommentsReceived", { count, workspace })
+        ),
       FeedStopped: ({ feedId, reason }) =>
-        feed(feedId, t("event.FeedStopped", { reason, workspace })),
+        page(
+          `/settings/feeds?feed=${feedId}`,
+          "feeds",
+          t("event.FeedStopped", { reason, workspace })
+        ),
+      FollowUpRuleStopped: ({ reason, ruleId }) =>
+        page(
+          `/settings/follow-ups?rule=${ruleId}`,
+          "followUps",
+          t("event.FollowUpRuleStopped", { reason: wordOf(reason), workspace })
+        ),
       FollowUpsNotSent: ({ count, reasons, ruleId }) =>
-        followUps(
-          ruleId,
+        page(
+          `/settings/follow-ups?rule=${ruleId}`,
+          "followUps",
           t("event.FollowUpsNotSent", {
             count,
             reasons: reasons
@@ -181,26 +225,49 @@ export const useNoticeText = (workspaces: ReadonlyMap<string, string>) => {
             workspace,
           })
         ),
-      FollowUpRuleStopped: ({ reason, ruleId }) =>
-        followUps(
-          ruleId,
-          t("event.FollowUpRuleStopped", { reason, workspace })
+      MessagesReceived: ({ conversationId, count, socialAccountId }) =>
+        page(
+          `/inbox/messages/${conversationId}`,
+          "inbox",
+          t("event.MessagesReceived", {
+            channel: channelName(socialAccountId),
+            count,
+            workspace,
+          })
         ),
-      CommentRuleStopped: ({ reason }) => ({
-        href: workspaceHref(workspaceId, "/settings/comment-rules"),
-        open: t("open", { page: "commentRules" }),
-        text: t("event.CommentRuleStopped", { reason, workspace }),
-      }),
-      MessagesReceived: ({ conversationId, count }) =>
-        inbox(
-          `messages/${conversationId}`,
-          t("event.MessagesReceived", { channel, count, workspace })
+      MessagesTurnedOff: ({ socialAccountId }) =>
+        page(
+          "/inbox",
+          "inbox",
+          t("event.MessagesTurnedOff", {
+            channel: channelName(socialAccountId),
+            workspace,
+          })
         ),
-      MessagesTurnedOff: () => ({
-        href: workspaceHref(workspaceId, "/inbox"),
-        open: t("open", { page: "inbox" }),
-        text: t("event.MessagesTurnedOff", { channel, workspace }),
-      }),
+      PaymentMethodNeeded: ({ allowed, graceUntil, socialAccounts }) =>
+        billing(
+          t("event.PaymentMethodNeeded", {
+            accounts: socialAccounts,
+            allowed,
+            // The exact instant, in UTC: a day alone reads as included,
+            // and shifts west of UTC.
+            graceUntil: DateTime.format(graceUntil, {
+              dateStyle: "long",
+              locale,
+              timeStyle: "short",
+              timeZone: "UTC",
+            }),
+            workspace,
+          })
+        ),
+      PlansRetiring: ({ endsAt, plan: name }) =>
+        billing(
+          t("event.PlansRetiring", {
+            endsAt: DateTime.toDate(endsAt),
+            plan: plan(name),
+            workspace,
+          })
+        ),
       PostApprovalRequested: ({ postId, scheduledAt }) =>
         post(
           postId,
@@ -217,25 +284,83 @@ export const useNoticeText = (workspaces: ReadonlyMap<string, string>) => {
             workspace,
           })
         ),
-      PostChangesRequested: ({ by, postId }) =>
-        post(postId, t("event.PostChangesRequested", { by, workspace })),
       PostCommented: ({ by, postId }) =>
         post(postId, t("event.PostCommented", { by, workspace })),
-      PostFailed: ({ notSent, postId, reason }) =>
+      PostFailed: ({ notSent, postId, reason, socialAccountId }) =>
         post(
           postId,
           t(failedKeys[notSent ?? "none"], {
-            channel,
-            reason: t("reason", { reason }),
+            channel: channelName(socialAccountId),
+            reason: t("reason", { reason: wordOf(reason) }),
             workspace,
           })
         ),
-      PostPublished: ({ postId }) =>
-        post(postId, t("event.PostPublished", { channel, workspace })),
-      PostUnconfirmed: ({ postId }) =>
-        post(postId, t("event.PostUnconfirmed", { channel, workspace })),
+      PostPublished: ({ postId, socialAccountId }) =>
+        post(
+          postId,
+          t("event.PostPublished", {
+            channel: channelName(socialAccountId),
+            workspace,
+          })
+        ),
+      PostRejected: ({ by, postId }) =>
+        post(postId, t("event.PostChangesRequested", { by, workspace })),
+      PostUnconfirmed: ({ postId, socialAccountId }) =>
+        post(
+          postId,
+          t("event.PostUnconfirmed", {
+            channel: channelName(socialAccountId),
+            workspace,
+          })
+        ),
       RecyclingEnded: ({ reason, ruleId }) =>
-        recycling(ruleId, t("event.RecyclingEnded", { reason, workspace })),
+        page(
+          `/settings/recycling?rule=${ruleId}`,
+          "recycling",
+          t("event.RecyclingEnded", { reason: wordOf(reason), workspace })
+        ),
+      SlideshowEnded: ({ outcome, reason }) =>
+        page(
+          "/media",
+          "media",
+          t("event.SlideshowEnded", {
+            outcome,
+            reason: slideshows(
+              `reasons.${slideshowReasons[reason ?? "refused"]}`
+            ),
+            workspace,
+          })
+        ),
+      SocialAccountReconnectRequired: ({ socialAccountId }) =>
+        channels(
+          t("event.ChannelReconnectRequired", {
+            channel: channelName(socialAccountId),
+            workspace,
+          })
+        ),
+      SocialAccountReconnectSoon: ({ expiresAt, socialAccountId }) =>
+        channels(
+          t("event.ChannelReconnectSoon", {
+            channel: channelName(socialAccountId),
+            expiresAt: DateTime.toDate(expiresAt),
+            workspace,
+          })
+        ),
+      SpendCapUsed: ({ cap, group, percent, resetsAt }) =>
+        billing(
+          t(
+            group === "x"
+              ? "event.XSpendCeiling"
+              : "event.AssistantSpendCeiling",
+            {
+              ceiling: money(cap, "usd"),
+              percent,
+              // The first of next month, in UTC.
+              resetsAt: utcDay(resetsAt),
+              workspace,
+            }
+          )
+        ),
       SubscriptionCancelled: ({ endsAt, plan: name }) =>
         billing(
           t("event.SubscriptionCancelled", {
@@ -284,58 +409,6 @@ export const useNoticeText = (workspaces: ReadonlyMap<string, string>) => {
             workspace,
           })
         ),
-      PaymentMethodNeeded: ({ accounts, allowed, graceUntil }) =>
-        billing(
-          t("event.PaymentMethodNeeded", {
-            accounts,
-            allowed,
-            // The exact instant, in UTC: a day alone reads as included,
-            // and shifts west of UTC.
-            graceUntil: DateTime.format(graceUntil, {
-              dateStyle: "long",
-              locale,
-              timeStyle: "short",
-              timeZone: "UTC",
-            }),
-            workspace,
-          })
-        ),
-      PlansRetiring: ({ endsAt, plan: name }) =>
-        billing(
-          t("event.PlansRetiring", {
-            endsAt: DateTime.toDate(endsAt),
-            plan: plan(name),
-            workspace,
-          })
-        ),
-      AllowanceReached: ({ allowed, meter, resetsAt }) =>
-        billing(
-          t("event.AllowanceReached", {
-            allowed,
-            meter,
-            // The first of next month, in UTC.
-            resetsAt: DateTime.format(resetsAt, {
-              dateStyle: "long",
-              locale,
-              timeZone: "UTC",
-            }),
-            workspace,
-          })
-        ),
-      XSpendCeiling: ({ ceiling, percent, resetsAt }) =>
-        billing(
-          t("event.XSpendCeiling", {
-            ceiling: money(ceiling, "usd"),
-            percent,
-            // The first of next month, in UTC.
-            resetsAt: DateTime.format(resetsAt, {
-              dateStyle: "long",
-              locale,
-              timeZone: "UTC",
-            }),
-            workspace,
-          })
-        ),
       TrialEnding: ({ endsAt, over, plan: name }) =>
         billing(
           over.length === 0
@@ -353,46 +426,44 @@ export const useNoticeText = (workspaces: ReadonlyMap<string, string>) => {
                           allowed: size(allowed),
                           used: size(used),
                         })
-                      : t("excess", { allowed, limit, used })
+                      : t("excess", {
+                          allowed,
+                          limit:
+                            limit === "socialAccounts" ? "channels" : limit,
+                          used,
+                        })
                   )
                   .join(", "),
                 plan: plan(name),
                 workspace,
               })
         ),
-      WebhookDeliveriesFailing: ({ host }) =>
-        webhooks(
-          t("event.WebhookDeliveriesFailing", {
-            days: webhookFailingDays,
-            host,
+      // Only the member who asked for the video hears of it.
+      VideoGenerationEnded: ({ outcome, reason }) =>
+        page(
+          "/media",
+          "media",
+          t("event.VideoGenerationEnded", {
+            outcome,
+            reason: videos(`reasons.${videoReasons[reason ?? "refused"]}`),
             workspace,
           })
         ),
-      // Only the member who asked for the video hears of it.
-      VideoGenerationEnded: ({ outcome, reason }) => ({
-        href: workspaceHref(workspaceId, "/media"),
-        open: t("open", { page: "media" }),
-        text: t("event.VideoGenerationEnded", {
-          outcome,
-          reason: videoReason(reason ?? "refused"),
-          workspace,
-        }),
-      }),
-      // Only the member who asked for the slide video hears of it.
-      SlideshowEnded: ({ outcome, reason }) => ({
-        href: workspaceHref(workspaceId, "/media"),
-        open: t("open", { page: "media" }),
-        text: t("event.SlideshowEnded", {
-          outcome,
-          reason: slideshowReason(reason ?? "refused"),
-          workspace,
-        }),
-      }),
-      WebhookEndpointDisabled: ({ host, reason }) =>
+      // The endpoint by its host, else its id: its address may hold a
+      // secret, so the notice carries none of it.
+      WebhookDeliveriesFailing: ({ endpointId, host }) =>
+        webhooks(
+          t("event.WebhookDeliveriesFailing", {
+            days: webhookFailingDays,
+            host: host ?? endpointId,
+            workspace,
+          })
+        ),
+      WebhookEndpointDisabled: ({ endpointId, host, reason }) =>
         webhooks(
           t("event.WebhookEndpointDisabled", {
             days: webhookFailingDays,
-            host,
+            host: host ?? endpointId,
             reason,
             workspace,
           })

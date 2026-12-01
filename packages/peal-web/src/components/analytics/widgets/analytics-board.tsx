@@ -9,7 +9,6 @@ import { Effect, Option } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { GripVerticalIcon, LayoutGridIcon, PlusIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
-import type { AnalyticsDashboard, SocialChannel } from "peal-contract";
 import { Button } from "peal-ui/components/button";
 import {
   EmptyState,
@@ -25,17 +24,21 @@ import type { ComponentProps, KeyboardEvent, JSX, PointerEvent } from "react";
 import { flushSync } from "react-dom";
 
 import {
-  analyticsChannel,
-  analyticsDashboard,
-  bestTimes,
+  bestTimesAtom,
+  bestTimesKey,
+  channelSeriesAtom,
+  dashboardAtom,
   exportUrl,
-} from "#analytics/api.ts";
-import type { SummaryRange } from "#analytics/api.ts";
+  rangeKey,
+  seriesKey,
+} from "#analytics/atoms.ts";
 import { useBoard } from "#analytics/board-store.ts";
 import { downloadExport } from "#analytics/export-download.ts";
 import type { ExportOutcome } from "#analytics/export-download.ts";
 import { notFollowed } from "#analytics/not-followed.ts";
+import type { SummaryRange } from "#analytics/report.ts";
 import { todayIn } from "#analytics/report.ts";
+import type { AnalyticsDashboard } from "#analytics/shapes.ts";
 import {
   addWidget,
   bestTimesDays,
@@ -67,6 +70,7 @@ import type {
   WidgetKind,
   WidgetWidth,
 } from "#analytics/widgets.ts";
+import type { Channel } from "#channels/accounts.ts";
 import { channelName } from "#channels/channel-name.ts";
 import {
   BestTimesTable,
@@ -76,7 +80,6 @@ import { PageActions } from "#components/shell/frame-view.tsx";
 import { useWorkspaceHref } from "#components/shell/workspace-addresses.tsx";
 import { useOfferUndo } from "#components/undo.tsx";
 import { Link } from "#i18n/navigation.ts";
-import { workspacePost } from "#posts/api.ts";
 
 import { AddWidgets } from "./add-widgets.tsx";
 import {
@@ -219,25 +222,15 @@ const WidgetFailed = ({
   );
 };
 
-// The first line of a post's text, once it is read; where it went out
-// until then, or if it cannot be.
+// Where a top post went out: the posts' texts are the publishing model's,
+// which this page does not read, so the line names its channel.
 const PostFirstLine = ({
   fallback,
-  postId,
-  workspaceId,
 }: {
   readonly fallback: string;
   readonly postId: string;
   readonly workspaceId: string;
-}) => {
-  const result = useAtomValue(workspacePost(workspaceId, postId));
-
-  return AsyncResult.value(result).pipe(
-    Option.map((post) => post.content.text.split("\n")[0]?.trim() ?? ""),
-    Option.filter((line) => line !== ""),
-    Option.getOrElse(() => fallback)
-  );
-};
+}) => fallback;
 
 // A top post's line, as a link to its page.
 const PostLink = ({ children, postId, workspaceId }: PostLinkProps) => {
@@ -255,7 +248,7 @@ const PostLink = ({ children, postId, workspaceId }: PostLinkProps) => {
 
 interface BodyProps {
   readonly channelId: string | null;
-  readonly channels: readonly SocialChannel[];
+  readonly channels: readonly Channel[];
   readonly kind: WidgetKind;
   readonly name: string;
   readonly range: SummaryRange;
@@ -333,7 +326,7 @@ const ChannelBody = ({
   readonly workspaceId: string;
 }) => {
   const t = useTranslations("Analytics.widgets");
-  const query = analyticsChannel(workspaceId, channelId, range);
+  const query = channelSeriesAtom(seriesKey(workspaceId, channelId, range));
   const result = useAtomValue(query);
   const retry = useAtomRefresh(query);
 
@@ -426,7 +419,7 @@ const DashboardBody = ({
 };
 
 const DashboardData = (props: BodyProps) => {
-  const query = analyticsDashboard(props.workspaceId, props.range);
+  const query = dashboardAtom(rangeKey(props.workspaceId, props.range));
   const result = useAtomValue(query);
   const retry = useAtomRefresh(query);
 
@@ -454,11 +447,8 @@ const BestTimesData = ({
 }) => {
   const t = useTranslations("Analytics.bestTimes");
 
-  const query = bestTimes(
-    workspaceId,
-    channelId,
-    bestTimesDays(period),
-    timeZone
+  const query = bestTimesAtom(
+    bestTimesKey(workspaceId, channelId, bestTimesDays(period), timeZone)
   );
 
   const result = useAtomValue(query);
@@ -728,7 +718,7 @@ export const AnalyticsBoard = ({
   userId,
   workspaceId,
 }: {
-  readonly channels: readonly SocialChannel[];
+  readonly channels: readonly Channel[];
   readonly timeZone: string;
   /** The signed-in person: the browser keeps each person's board apart. */
   readonly userId: string;
@@ -765,7 +755,8 @@ export const AnalyticsBoard = ({
     }
   };
 
-  const today = todayIn(timeZone);
+  // The analytics model counts UTC days.
+  const today = todayIn("UTC");
   const channelIds = channels.map(({ id }) => id);
 
   // A change the toast offers to take back: the board as it was.

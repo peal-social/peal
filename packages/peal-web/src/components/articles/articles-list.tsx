@@ -2,8 +2,9 @@
 
 import { useAtomRefresh, useAtomValue } from "@effect/atom-react";
 
-import { workspaceArticles, workspaceSites } from "#articles/api.ts";
+import { articlesAtom, articlesKeyOf } from "#articles/api.ts";
 import { articlePathOf, blogPathOf } from "#articles/blog-paths.ts";
+import { rosterAtom, sitesAtom } from "#articles/sites.ts";
 import {
   ArticlesListView,
   ArticlesLoading,
@@ -14,36 +15,35 @@ import { Link } from "#i18n/navigation.ts";
 
 interface ArticlesListProps {
   readonly canCreate: boolean;
-  /** The website's channel whose blog this is. */
-  readonly channelId: string;
+  /** The website whose blog this is. */
+  readonly site: string;
   readonly workspaceId: string;
 }
 
 const LoadedArticles = ({
   canCreate,
-  channelId,
+  site,
   workspaceId,
 }: ArticlesListProps) => {
   const workspaceHref = useWorkspaceHref();
-  const articlesQuery = workspaceArticles(workspaceId);
-  const sitesQuery = workspaceSites(workspaceId);
+  const articlesQuery = articlesAtom(articlesKeyOf(workspaceId, site));
   const articles = useAtomValue(articlesQuery);
-  const sites = useAtomValue(sitesQuery);
+  const sites = useAtomValue(sitesAtom(workspaceId));
   const refreshArticles = useAtomRefresh(articlesQuery);
-  const refreshSites = useAtomRefresh(sitesQuery);
+  const refreshSites = useAtomRefresh(rosterAtom(workspaceId));
 
   return (
     <ArticlesListView
       articles={articles}
       canCreate={canCreate}
-      channelId={channelId}
+      site={site}
       hrefs={{
         article: (articleId) =>
           workspaceHref(
             workspaceId,
-            articlePathOf({ channelId, id: articleId })
+            articlePathOf({ id: articleId, socialAccountId: site })
           ),
-        newArticle: workspaceHref(workspaceId, `${blogPathOf(channelId)}/new`),
+        newArticle: workspaceHref(workspaceId, `${blogPathOf(site)}/new`),
       }}
       link={Link}
       onRetry={() => {

@@ -2,48 +2,25 @@
 
 import { useTranslations } from "next-intl";
 import Image from "next/image";
-import type { Poll, TargetOptions } from "peal-contract";
+import type { Poll } from "peal-domain-publishing/Post/Content";
+import type { TargetOptions } from "peal-domain-publishing/Rules/TargetOptions";
 
 import { PollView } from "#components/posts/poll-view.tsx";
 import { PreviewedText } from "#components/review/previewed-text.tsx";
+import type {
+  PreviewedChannel,
+  PreviewedMedia,
+  PreviewedPart,
+} from "#review/previewed.ts";
 import { shownOptionsOf } from "#review/shown-options.ts";
-import type { ShownOption } from "#review/shown-options.ts";
+import type { DescribeOption, ShownOption } from "#review/shown-options.ts";
 import { channelText } from "#review/use-chosen-words.ts";
 
-/** An image, a video or a document the post shows. */
-export interface PreviewedMedia {
-  readonly altText: string;
-  readonly kind: "audio" | "document" | "image" | "video" | null;
-  readonly mediaId: string;
-  /** Where the file is read from; none for a file that cannot be shown. */
-  readonly url: string | null;
-}
-
-/** A part that follows the post on a channel, as it will receive it. */
-export interface PreviewedPart {
-  /** The seconds it waits after the part before it went out. */
-  readonly delaySeconds: number;
-  readonly media: readonly PreviewedMedia[];
-  readonly text: string;
-}
-
-/** A post on one channel, as the channel will receive it. */
-export interface PreviewedChannel {
-  readonly channelId: string;
-  /** The parts that follow the post there, in order. */
-  readonly followUps: readonly PreviewedPart[];
-  /** The account's name; none once it was disconnected. */
-  readonly handle: string | null;
-  /**
-   * The files the post shows there instead of its own, when the channel
-   * has some of its own; left out where it shows the post's.
-   */
-  readonly media?: readonly PreviewedMedia[] | undefined;
-  /** What the post has there that only its platform knows; none if none. */
-  readonly options: TargetOptions | null;
-  readonly platform: string | null;
-  readonly text: string;
-}
+export type {
+  PreviewedChannel,
+  PreviewedMedia,
+  PreviewedPart,
+} from "#review/previewed.ts";
 
 // A file, with the text that describes it to people who cannot see it,
 // written out: reviewers check it as they check the post's text.
@@ -110,23 +87,24 @@ const MediaView = ({ media }: { readonly media: PreviewedMedia }) => {
 };
 
 // What the post has on a channel besides its text (where a Pin leads, what
-// a video is called and who sees it), under the composer's own names: an
-// approval covers it, so reviewers read it with the text.
-const OptionsView = ({ options }: { readonly options: TargetOptions }) => {
+// a video is called and who sees it), under the composer's own names where
+// `describe` knows them: an approval covers it, so reviewers read it with
+// the text.
+const OptionsView = ({
+  describe,
+  options,
+}: {
+  readonly describe?: DescribeOption | undefined;
+  readonly options: TargetOptions;
+}) => {
   const t = useTranslations("Review");
-  const name = useTranslations("Posts.Options");
 
-  const written = ({ value }: ShownOption) => {
-    if (value.kind === "text") {
-      return value.text;
-    }
-
-    return value.kind === "label"
-      ? name(value.label)
+  const written = ({ value }: ShownOption) =>
+    value.kind === "text"
+      ? value.text
       : t(value.kind === "yes" ? "preview.optionYes" : "preview.optionNo");
-  };
 
-  const shown = shownOptionsOf(options);
+  const shown = shownOptionsOf(options, describe);
 
   return shown.length === 0 ? null : (
     <div className="flex flex-col gap-2">
@@ -135,7 +113,7 @@ const OptionsView = ({ options }: { readonly options: TargetOptions }) => {
         {shown.map((option) => (
           <div key={option.name} className="contents">
             <dt className="text-muted-foreground">
-              {option.label === null ? option.name : name(option.label)}
+              {option.label ?? option.name}
             </dt>
             <dd dir="auto" className="break-words whitespace-pre-wrap">
               {written(option)}
@@ -200,10 +178,13 @@ const PartsView = ({ parts }: { readonly parts: readonly PreviewedPart[] }) => {
  */
 export const ChannelPreviewsView = ({
   channels,
+  describe,
   media,
   poll,
 }: {
   readonly channels: readonly PreviewedChannel[];
+  /** The composer's names for each platform's options, where known. */
+  readonly describe?: DescribeOption | undefined;
   readonly media: readonly PreviewedMedia[];
   /** The poll the post asks with its first part, which an approval covers. */
   readonly poll?: Poll | undefined;
@@ -252,7 +233,7 @@ export const ChannelPreviewsView = ({
               </section>
             )}
             {channel.options === null ? null : (
-              <OptionsView options={channel.options} />
+              <OptionsView describe={describe} options={channel.options} />
             )}
             {channel.followUps.length === 0 ? null : (
               <PartsView parts={channel.followUps} />

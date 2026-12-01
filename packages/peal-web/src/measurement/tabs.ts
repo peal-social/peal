@@ -67,48 +67,34 @@ export const consentNow = (
     ? { consent: chosen.consent, decidedAt: chosen.decidedAt }
     : server;
 
-const AnswerSchema = Schema.Struct({
-  browserAnalytics: Schema.optionalKey(
-    Schema.NullOr(
-      Schema.Struct({
-        consent: Schema.Literals(["granted", "refused", "undecided"]),
-        decidedAt: Schema.NullOr(Schema.String),
-      })
-    )
-  ),
-  user: Schema.Struct({ id: Schema.String }),
-});
-
-/** What the page holds of the measurement, and for whom. */
-export interface Held extends ConsentNow {
-  readonly userId: string;
-}
+// Better Auth's `GET /api/auth/get-session`, as far as the measurement
+// reads it: the person, or null for nobody.
+const AnswerSchema = Schema.NullOr(
+  Schema.Struct({ user: Schema.Struct({ id: Schema.String }) })
+);
 
 /**
- * What GET /api/me's answer says against what the page holds: `same`;
- * `changed` for another choice, one that expired, or none measured any
- * more; `otherPerson` once someone else signed in, in another tab. An
- * answer it cannot read says nothing changed.
+ * What the session's answer says against the person the page measures:
+ * `same`; `changed` once nobody is signed in any more; `otherPerson` once
+ * someone else signed in, in another tab. An answer it cannot read says
+ * nothing changed.
  */
 export const answerNews = (
   answer: string,
-  held: Held
+  userId: string
 ): "changed" | "otherPerson" | "same" =>
   Option.match(
     Schema.decodeUnknownOption(Schema.fromJsonString(AnswerSchema))(answer),
     {
       onNone: () => "same" as const,
-      onSome: ({ browserAnalytics, user }) => {
-        if (user.id !== held.userId) {
-          return "otherPerson" as const;
+      onSome: (session) => {
+        if (session === null) {
+          return "changed" as const;
         }
 
-        return browserAnalytics === undefined ||
-          browserAnalytics === null ||
-          browserAnalytics.consent !== held.consent ||
-          browserAnalytics.decidedAt !== held.decidedAt
-          ? ("changed" as const)
-          : ("same" as const);
+        return session.user.id === userId
+          ? ("same" as const)
+          : ("otherPerson" as const);
       },
     }
   );

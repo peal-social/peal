@@ -11,8 +11,10 @@ import {
   XIcon,
 } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
-import type { Media, MediaAttachment, Platform } from "peal-contract";
-import { maxAltTextLength, maxMediaPerPost } from "peal-contract/post-text";
+import {
+  maxAltTextLength,
+  maxMediaPerPost,
+} from "peal-domain-publishing/Rules/PostText";
 import { Button } from "peal-ui/components/button";
 import { Label } from "peal-ui/components/label";
 import { Skeleton } from "peal-ui/components/skeleton";
@@ -27,12 +29,13 @@ import { useId, useRef, useState } from "react";
 import type { ReactNode, RefObject } from "react";
 import { flushSync } from "react-dom";
 
-import { MediaThumbnail } from "#components/media/media-thumbnail.tsx";
+import { AddressedThumbnail } from "#components/media/addressed-thumbnail.tsx";
 import { MediaUploader } from "#components/media/media-uploader.tsx";
 import type { MediaUploaderHandle } from "#components/media/media-uploader.tsx";
 import { useFileSize } from "#components/media/use-file-size.ts";
 import { MediaPicker } from "#components/posts/media-picker.tsx";
-import { mediaItem } from "#posts/attached-media.ts";
+import { detailsKey, mediaDetails } from "#media/atoms.ts";
+import { mediaOfDetails } from "#posts/attached-media.ts";
 import {
   attach,
   describe,
@@ -43,6 +46,7 @@ import {
 } from "#posts/attachments.ts";
 import { showsAltText } from "#posts/media-fit.ts";
 import type { AttachedMedia } from "#posts/media-fit.ts";
+import type { Media, MediaAttachment, Platform } from "#posts/shapes.ts";
 
 type Kind = Media["kind"] | "other";
 
@@ -98,8 +102,15 @@ const AttachmentRow = ({
   const t = useTranslations("PostMedia");
   const format = useFormatter();
   const facts = useFacts();
-  const result = useAtomValue(mediaItem(workspaceId, item.mediaId));
-  const media = AsyncResult.value(result);
+
+  const result = useAtomValue(
+    mediaDetails(detailsKey(workspaceId, item.mediaId))
+  );
+
+  const media = AsyncResult.isSuccess(result)
+    ? mediaOfDetails(item.mediaId, result.value)
+    : Option.none<Media>();
+
   const altId = useId();
   const named = { kind: kindOf(media), position };
 
@@ -132,7 +143,11 @@ const AttachmentRow = ({
         className="bg-muted relative size-20 shrink-0 overflow-hidden rounded-md"
       >
         {Option.isSome(media) ? (
-          <MediaThumbnail media={media.value} sizes="5rem" />
+          <AddressedThumbnail
+            media={media.value}
+            sizes="5rem"
+            workspaceId={workspaceId}
+          />
         ) : (
           <Skeleton className="size-full" />
         )}
@@ -214,7 +229,6 @@ const AttachmentRow = ({
 const AttachmentsToolbar = ({
   attached,
   canBrowse,
-  canGenerate,
   canUpload,
   disabled,
   files,
@@ -226,7 +240,6 @@ const AttachmentsToolbar = ({
 }: {
   readonly attached: readonly AttachedMedia[];
   readonly canBrowse: boolean;
-  readonly canGenerate: boolean;
   readonly canUpload: boolean;
   readonly disabled: boolean;
   readonly files: RefObject<MediaUploaderHandle | null>;
@@ -256,7 +269,6 @@ const AttachmentsToolbar = ({
           <MediaPicker
             compact
             attached={attached.map(({ mediaId }) => mediaId)}
-            canGenerate={canGenerate}
             disabled={disabled}
             room={room}
             workspaceId={workspaceId}
@@ -294,11 +306,6 @@ interface MediaAttachmentsProps {
   readonly attached: readonly AttachedMedia[];
   /** The member may pick from the library (media:read). */
   readonly canBrowse: boolean;
-  /**
-   * The member may have the assistant make an image into the library
-   * (assistant:use and media:upload), from the library's picker.
-   */
-  readonly canGenerate?: boolean;
   /** The member may upload (media:upload). */
   readonly canUpload: boolean;
   /** Nothing changes for now, as while the post is being saved. */
@@ -354,7 +361,6 @@ interface MediaAttachmentsProps {
 export const MediaAttachments = ({
   attached,
   canBrowse,
-  canGenerate = false,
   canUpload,
   disabled,
   editable = !disabled,
@@ -404,16 +410,14 @@ export const MediaAttachments = ({
 
   // An upload that ended without ready media stays in the library only.
   const handleUploaded = (media: Media) => {
-    if (media.status._tag === "ready") {
+    if (media.status === "ready") {
       add([media]);
 
       return;
     }
 
     toast.warning(
-      media.status._tag === "uploaded"
-        ? tMedia(`probe.${media.status.probe}`)
-        : t("notReady")
+      media.status === "uploaded" ? tMedia("probe.pending") : t("notReady")
     );
   };
 
@@ -493,7 +497,6 @@ export const MediaAttachments = ({
         <AttachmentsToolbar
           attached={attached}
           canBrowse={editable && canBrowse}
-          canGenerate={canGenerate}
           canUpload={editable && canUpload}
           disabled={disabled}
           files={files}
@@ -510,7 +513,6 @@ export const MediaAttachments = ({
             <div>
               <MediaPicker
                 attached={attached.map(({ mediaId }) => mediaId)}
-                canGenerate={canGenerate}
                 disabled={disabled}
                 room={room}
                 workspaceId={workspaceId}

@@ -1,7 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import type { Platform } from "peal-contract";
+import type { ChannelPlatform as Platform } from "peal-contract/platform";
 import { Alert, AlertDescription } from "peal-ui/components/alert";
 import { Button } from "peal-ui/components/button";
 import {
@@ -13,7 +13,7 @@ import {
 } from "peal-ui/components/card";
 
 import { useChannelErrorText } from "#channels/channel-error-text.ts";
-import type { ChannelErrorKey } from "#channels/channels-api.ts";
+import type { ChannelErrorKey } from "#channels/channel-refusal.ts";
 
 /** The platforms Meta's apps connect, in the order the page offers them. */
 export const metaPlatforms = ["facebook", "instagram", "threads"] as const;

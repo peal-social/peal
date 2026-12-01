@@ -1,7 +1,8 @@
 import { Cause, Effect, Option } from "effect";
-import type { Media, NewUpload, PreparedUpload } from "peal-contract";
+import type { UploadTarget } from "peal-domain-media/Asset/Target.query";
 
 import { declaredTypeOf } from "#media/content-type.ts";
+import type { Media } from "#media/media.ts";
 import { completeRetrySchedule, withRetry } from "#media/retry.ts";
 import type { TransferFailed } from "#media/transfer-failed.ts";
 import { Transfer } from "#media/transfer.ts";
@@ -9,11 +10,21 @@ import { UploadFailed } from "#media/upload-failed.ts";
 import { partConcurrency, progressOf, slicesOf } from "#media/upload-plan.ts";
 import type { FileSlice } from "#media/upload-plan.ts";
 
-/** What an upload asks of the API, in one workspace. */
+/** A file the media model declared, and where its bytes go. */
+export interface PreparedUpload {
+  readonly media: Media;
+  readonly upload: UploadTarget;
+}
+
+/** What an upload asks of the media model, in one workspace. */
 export interface UploadApi {
-  readonly create: (
-    upload: NewUpload
-  ) => Effect.Effect<PreparedUpload, UploadFailed>;
+  readonly create: (upload: {
+    readonly altText: string | null;
+    readonly byteSize: number;
+    readonly contentType: string;
+    readonly fileName: string | null;
+  }) => Effect.Effect<PreparedUpload, UploadFailed>;
+  /** Says the bytes are sent, then follows the file until it is checked and probed. */
   readonly complete: (mediaId: string) => Effect.Effect<Media, UploadFailed>;
   /** Deletes media whose upload failed or was canceled. */
   readonly discard: (mediaId: string) => Effect.Effect<void>;
@@ -90,7 +101,7 @@ export const uploadFile = Effect.fn("uploadFile")(function* uploadFile(
     ).pipe(
       Effect.catchIf(
         (failure) =>
-          prepared.upload._tag === "single" && failure.status === 412,
+          prepared.upload._tag === "Single" && failure.status === 412,
         () => Effect.void
       ),
       Effect.tap(() =>

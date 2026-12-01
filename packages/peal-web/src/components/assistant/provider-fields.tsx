@@ -2,8 +2,6 @@
 
 import { PlugIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { aiProviders } from "peal-contract/ai-providers";
-import type { AiProviderId } from "peal-contract/ai-providers";
 import { Label } from "peal-ui/components/label";
 import {
   Select,
@@ -22,12 +20,16 @@ import {
   siOpenrouter,
 } from "simple-icons";
 
-import { isAnotherProvider } from "#assistant/provider-catalogue.ts";
+import {
+  isAnotherProvider,
+  providerNames,
+} from "#assistant/provider-catalogue.ts";
+import type { ProviderId } from "#assistant/provider-catalogue.ts";
 import { BrandMark } from "#components/shell/brand-mark.tsx";
 
 // The marks simple-icons holds; a provider without one shows its initial
 // (DESIGN.md, "Icons": never a mark drawn from memory).
-const marks: Partial<Record<AiProviderId, SimpleIcon>> = {
+const marks: Partial<Record<ProviderId, SimpleIcon>> = {
   anthropic: siAnthropic,
   deepseek: siDeepseek,
   google: siGooglegemini,
@@ -39,7 +41,7 @@ const marks: Partial<Record<AiProviderId, SimpleIcon>> = {
 export const ProviderMark = ({
   provider,
 }: {
-  readonly provider: AiProviderId;
+  readonly provider: ProviderId;
 }) => {
   if (isAnotherProvider(provider)) {
     return <PlugIcon aria-hidden />;
@@ -49,7 +51,7 @@ export const ProviderMark = ({
 
   return mark === undefined ? (
     <span aria-hidden className="text-xs font-semibold">
-      {aiProviders[provider].name.slice(0, 1)}
+      {providerNames[provider].slice(0, 1)}
     </span>
   ) : (
     <BrandMark icon={mark} />
@@ -60,7 +62,7 @@ export const ProviderMark = ({
 export const ProviderTile = ({
   provider,
 }: {
-  readonly provider: AiProviderId;
+  readonly provider: ProviderId;
 }) => (
   <span
     aria-hidden
@@ -77,8 +79,8 @@ export const ProviderTile = ({
 export const useProviderName = () => {
   const t = useTranslations("Assistant.providers");
 
-  return (provider: AiProviderId) =>
-    isAnotherProvider(provider) ? t("other") : aiProviders[provider].name;
+  return (provider: ProviderId) =>
+    isAnotherProvider(provider) ? t("other") : providerNames[provider];
 };
 
 /**
@@ -94,9 +96,9 @@ export const ProviderPicker = ({
 }: {
   readonly disabled: boolean;
   readonly id: string;
-  readonly onChoose: (provider: AiProviderId) => void;
-  readonly options: readonly AiProviderId[];
-  readonly value: AiProviderId;
+  readonly onChoose: (provider: ProviderId) => void;
+  readonly options: readonly ProviderId[];
+  readonly value: ProviderId;
 }) => {
   const t = useTranslations("Assistant.providers");
   const nameOf = useProviderName();

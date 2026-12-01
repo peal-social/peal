@@ -199,19 +199,19 @@ const pages: Readonly<Record<Page, PageRule>> = {
   },
   // The workspace's websites, each opening its articles.
   blogs: {
-    may: needs("post:read", "channel:read"),
+    may: needs("post:read", "social-accounts:read"),
     mode: "studio",
     path: "/blogs",
   },
   // The posts page in its calendar layout: no line in the sidebar, but a
   // page of the command menu and of its key.
   calendar: {
-    may: needs("post:read", "channel:read"),
+    may: needs("post:read", "social-accounts:read"),
     mode: "studio",
     path: "/posts?layout=calendar",
   },
   channelSets: {
-    may: needs("post:read", "channel:read"),
+    may: needs("post:read", "social-accounts:read"),
     mode: "studio",
     path: "/settings/channel-sets",
     section: "settings",
@@ -238,13 +238,13 @@ const pages: Readonly<Record<Page, PageRule>> = {
   },
   home: { may: anyone, mode: "studio", path: "" },
   import: {
-    may: needs("post:read", "post:schedule", "channel:read"),
+    may: needs("post:read", "post:schedule", "social-accounts:read"),
     mode: "studio",
     path: "/posts/import",
     section: "posts",
   },
   inbox: {
-    may: needs("engagement:read"),
+    may: needs("inbox:read"),
     mode: "studio",
     path: "/inbox",
     split: true,
@@ -257,7 +257,7 @@ const pages: Readonly<Record<Page, PageRule>> = {
     section: "settings",
   },
   messages: {
-    may: needs("channel:connect"),
+    may: needs("messages:manage"),
     mode: "studio",
     path: "/settings/messages",
     section: "settings",
@@ -280,12 +280,12 @@ const pages: Readonly<Record<Page, PageRule>> = {
     path: "/settings/partner",
   },
   platforms: {
-    may: needs("channel:read"),
+    may: needs("social-accounts:read"),
     mode: "api",
     path: "/platforms",
   },
   posts: {
-    may: needs("post:read", "channel:read"),
+    may: needs("post:read", "social-accounts:read"),
     mode: "studio",
     path: "/posts",
     section: "posts",
@@ -297,7 +297,7 @@ const pages: Readonly<Record<Page, PageRule>> = {
     section: "settings",
   },
   queues: {
-    may: needs("post:read", "channel:read"),
+    may: needs("post:read", "social-accounts:read"),
     mode: "studio",
     path: "/settings/queues",
     section: "settings",
@@ -309,7 +309,7 @@ const pages: Readonly<Record<Page, PageRule>> = {
     section: "settings",
   },
   commentRules: {
-    may: needs("engagement:read"),
+    may: needs("inbox:read"),
     mode: "studio",
     path: "/settings/comment-rules",
     section: "settings",
@@ -346,7 +346,7 @@ const pages: Readonly<Record<Page, PageRule>> = {
     section: "settings",
   },
   webhooks: {
-    may: needs("webhook:read"),
+    may: needs("webhooks:read"),
     mode: "api",
     path: "/settings/webhooks",
   },

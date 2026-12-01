@@ -1,7 +1,6 @@
 "use client";
 
 import { Option } from "effect";
-import type { Platform } from "peal-contract";
 import { useState } from "react";
 
 import {
@@ -11,7 +10,9 @@ import {
   presetAiLabels,
 } from "#posts/ai-labels.ts";
 import type { AiLabelsNotice } from "#posts/ai-labels.ts";
+import { isMadeByAi } from "#posts/attached-media.ts";
 import type { AttachedMedia } from "#posts/media-fit.ts";
+import type { Platform } from "#posts/shapes.ts";
 import type { OptionValues, ValuesByChannel } from "#posts/target-options.ts";
 
 interface AiLabelsInput {
@@ -70,7 +71,7 @@ export const useAiLabels = ({
   );
 
   const madeByAi = attached.some(({ media }) =>
-    Option.exists(media, ({ aiGenerated }) => aiGenerated)
+    Option.exists(media, isMadeByAi)
   );
 
   const preset = presetAiLabels({

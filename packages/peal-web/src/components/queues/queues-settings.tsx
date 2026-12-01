@@ -1,11 +1,10 @@
 "use client";
 
 import { useAtomRefresh, useAtomSet, useAtomValue } from "@effect/atom-react";
-import { Exit, Option } from "effect";
+import { DateTime, Exit, Option } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { useTranslations } from "next-intl";
-import { maxQueuesPerWorkspace, forWorkspace } from "peal-contract";
-import type { SocialChannel, ChannelSet, Queue } from "peal-contract";
+import { limits } from "peal-domain-publishing/Saved/Saved.aggregate";
 import { Button } from "peal-ui/components/button";
 import {
   SettingsCard,
@@ -17,7 +16,9 @@ import { toast } from "peal-ui/components/toast";
 import { useId, useMemo, useState, useTransition } from "react";
 import type { SubmitEvent } from "react";
 
-import { workspaceChannelSets } from "#channel-sets/atoms.ts";
+import { newCommandId } from "#api/atoms.ts";
+import { rosterAtom } from "#channels/accounts.ts";
+import type { Channel } from "#channels/accounts.ts";
 import { useHydrated } from "#components/media/use-hydrated.ts";
 import { DeleteSavedItem } from "#components/settings/delete-saved-item.tsx";
 import { SettingsGroup } from "#components/settings/settings-group.tsx";
@@ -25,23 +26,21 @@ import {
   SettingsLoadFailed,
   SettingsLoading,
 } from "#components/settings/settings-status.tsx";
-import { workspaceChannels } from "#posts/api.ts";
 import { browserTimeZone, timeZoneChoices } from "#posts/zoned-time.ts";
 import {
   createQueue,
   deleteQueue,
-  queueSlots,
-  queueListChanged,
-  queuesChanged,
   updateQueue,
   workspaceQueues,
 } from "#queues/atoms.ts";
 import {
+  previewOf,
   queueDetailsOf,
   queueDraftOf,
   timetableChanged,
+  unavailableOf,
 } from "#queues/slots.ts";
-import type { QueueDraft } from "#queues/slots.ts";
+import type { Queue, QueueDraft } from "#queues/slots.ts";
 import { savedItemErrorOf } from "#settings/saved-item-error.ts";
 import type { SavedItemError } from "#settings/saved-item-error.ts";
 
@@ -51,48 +50,36 @@ import {
   QueueItemView,
   UpcomingSlotsView,
 } from "./queue-views.tsx";
-import type { UpcomingSlots } from "./queue-views.tsx";
+
+/** How many coming slots a queue shows where it is listed. */
+const shownSlots = 3;
 
 // Every zone to choose from, the browser's and the queue's first.
 const useZones = (zone: string) =>
   useMemo(() => timeZoneChoices(browserTimeZone(), zone), [zone]);
 
-// A queue's coming slots, read once the page has hydrated.
-const Upcoming = ({
-  queue,
-  workspaceId,
-}: {
-  readonly queue: Queue;
-  readonly workspaceId: string;
-}) => {
-  const result = useAtomValue(queueSlots(workspaceId, queue.id));
-
-  const upcoming = ((): UpcomingSlots => {
-    if (AsyncResult.isSuccess(result)) {
-      return { _tag: "loaded", preview: result.value };
-    }
-
-    return AsyncResult.isFailure(result)
-      ? { _tag: "failed" }
-      : { _tag: "loading" };
-  })();
-
-  return <UpcomingSlotsView timeZone={queue.timeZone} upcoming={upcoming} />;
-};
+// A queue's coming slots, worked out from the times its posts hold.
+const Upcoming = ({ queue }: { readonly queue: Queue }) => (
+  <UpcomingSlotsView
+    timeZone={queue.timeZone}
+    upcoming={{
+      _tag: "loaded",
+      preview: previewOf(queue, DateTime.nowUnsafe(), shownSlots),
+    }}
+  />
+);
 
 // A queue's form: everything it holds, saved together.
 const EditForm = ({
-  channelSets,
   channels,
   onClose,
   onSaved,
   queue,
   workspaceId,
 }: {
-  readonly channelSets: readonly ChannelSet[];
-  readonly channels: readonly SocialChannel[];
+  readonly channels: readonly Channel[];
   readonly onClose: () => void;
-  /** Saved, with whether its slots or its zone changed. */
+  /** Saved: whether the save gave the queue other times or another zone. */
   readonly onSaved: (retimed: boolean) => void;
   readonly queue: Queue;
   readonly workspaceId: string;
@@ -102,7 +89,11 @@ const EditForm = ({
   const update = useAtomSet(updateQueue, { mode: "promiseExit" });
   const [error, setError] = useState<SavedItemError | null>(null);
   const [isPending, startTransition] = useTransition();
-  const [draft, setDraft] = useState<QueueDraft>(() => queueDraftOf(queue));
+
+  const [draft, setDraft] = useState<QueueDraft>(() =>
+    queueDraftOf(queue, channels)
+  );
+
   const zones = useZones(queue.timeZone);
   const details = queueDetailsOf(draft);
 
@@ -115,16 +106,15 @@ const EditForm = ({
 
     startTransition(async () => {
       const exit = await update({
-        headers: forWorkspace(workspaceId),
-        params: { queueId: queue.id },
-        payload: details.value,
-        reactivityKeys: queuesChanged(workspaceId),
+        ...details.value,
+        queueId: queue.id,
+        workspaceId,
       });
 
       Option.match(savedItemErrorOf(exit, true), {
         onNone: () => {
           toast.success(t("saved"));
-          onSaved(timetableChanged(queue, details.value));
+          onSaved(timetableChanged(queue, draft));
         },
         onSome: setError,
       });
@@ -134,10 +124,9 @@ const EditForm = ({
   return (
     <form onSubmit={handleSubmit} className="flex flex-col gap-4">
       <QueueFieldsView
-        channelSets={channelSets}
         channels={channels}
         draft={draft}
-        dropped={queue.unavailableChannelIds.length}
+        dropped={unavailableOf(queue, channels).length}
         error={error}
         disabled={isPending}
         idPrefix={queue.id}
@@ -162,15 +151,13 @@ const EditForm = ({
 
 // One queue, with its form once the member opened it.
 const QueueRow = ({
-  channelSets,
   channels,
   mayManage,
   mayReshuffle,
   queue,
   workspaceId,
 }: {
-  readonly channelSets: readonly ChannelSet[];
-  readonly channels: readonly SocialChannel[];
+  readonly channels: readonly Channel[];
   readonly mayManage: boolean;
   readonly mayReshuffle: boolean;
   readonly queue: Queue;
@@ -180,7 +167,7 @@ const QueueRow = ({
   const nameId = useId();
   const remove = useAtomSet(deleteQueue, { mode: "promiseExit" });
   const [editing, setEditing] = useState(false);
-  // Its slots changed at a save: its waiting posts may be moved onto them.
+  // Its times changed at a save: its waiting posts may be moved onto them.
   const [retimed, setRetimed] = useState(false);
 
   const actions = mayManage ? (
@@ -202,13 +189,7 @@ const QueueRow = ({
         title={t("deleteTitle", { name: queue.name })}
         description={t("deleteDescription")}
         deleted={t("deleted")}
-        remove={async () =>
-          await remove({
-            headers: forWorkspace(workspaceId),
-            params: { queueId: queue.id },
-            reactivityKeys: queueListChanged(workspaceId),
-          })
-        }
+        remove={async () => await remove({ queueId: queue.id, workspaceId })}
       />
     </>
   ) : undefined;
@@ -218,12 +199,11 @@ const QueueRow = ({
       channels={channels}
       queue={queue}
       nameId={nameId}
-      upcoming={<Upcoming queue={queue} workspaceId={workspaceId} />}
+      upcoming={<Upcoming queue={queue} />}
       actions={actions}
     >
       {editing ? (
         <EditForm
-          channelSets={channelSets}
           channels={channels}
           queue={queue}
           workspaceId={workspaceId}
@@ -245,7 +225,6 @@ const QueueRow = ({
 
 const emptyDraft = (timeZone: string): QueueDraft => ({
   channelIds: [],
-  channelSetId: "",
   isDefault: false,
   name: "",
   slots: [],
@@ -253,20 +232,19 @@ const emptyDraft = (timeZone: string): QueueDraft => ({
 });
 
 // A new queue: a name, a zone (the browser's to start with), its slots and
-// channels.
+// channels. Its id is made once per queue, so a retry is the same queue.
 const CreateForm = ({
-  channelSets,
   channels,
   workspaceId,
 }: {
-  readonly channelSets: readonly ChannelSet[];
-  readonly channels: readonly SocialChannel[];
+  readonly channels: readonly Channel[];
   readonly workspaceId: string;
 }) => {
   const t = useTranslations("Queues");
   const create = useAtomSet(createQueue, { mode: "promiseExit" });
   const [error, setError] = useState<SavedItemError | null>(null);
   const [isPending, startTransition] = useTransition();
+  const [queueId, setQueueId] = useState(newCommandId);
 
   const [draft, setDraft] = useState<QueueDraft>(() =>
     emptyDraft(browserTimeZone())
@@ -283,23 +261,18 @@ const CreateForm = ({
     }
 
     startTransition(async () => {
-      const exit = await create({
-        headers: forWorkspace(workspaceId),
-        payload: details.value,
-        reactivityKeys: queuesChanged(workspaceId),
-      });
+      const exit = await create({ ...details.value, queueId, workspaceId });
 
       if (Exit.isSuccess(exit)) {
         setError(null);
+        setQueueId(newCommandId());
         setDraft(emptyDraft(draft.timeZone));
         toast.success(t("created"));
       } else {
         setError(
           Option.getOrElse(
             savedItemErrorOf(exit, true),
-            (): SavedItemError => ({
-              key: "unknown",
-            })
+            (): SavedItemError => ({ key: "unknown" })
           )
         );
       }
@@ -309,7 +282,6 @@ const CreateForm = ({
   return (
     <form onSubmit={handleSubmit} className="flex flex-col gap-4">
       <QueueFieldsView
-        channelSets={channelSets}
         channels={channels}
         draft={draft}
         dropped={0}
@@ -332,7 +304,7 @@ const CreateForm = ({
   );
 };
 
-// The page once the workspace's queues, channels and sets are known.
+// The page once the workspace's queues and channels are known.
 const Loaded = ({
   mayManage,
   mayReshuffle,
@@ -344,17 +316,11 @@ const Loaded = ({
 }) => {
   const t = useTranslations("Queues");
   const queuesAtom = workspaceQueues(workspaceId);
-  const channelsAtom = workspaceChannels(workspaceId);
+  const channelsAtom = rosterAtom(workspaceId);
   const queues = useAtomValue(queuesAtom);
   const channels = useAtomValue(channelsAtom);
   const reloadQueues = useAtomRefresh(queuesAtom);
   const reloadChannels = useAtomRefresh(channelsAtom);
-
-  // A set is a choice, not a need: none while they load or cannot be read.
-  const channelSets = Option.getOrElse(
-    AsyncResult.value(useAtomValue(workspaceChannelSets(workspaceId))),
-    (): readonly ChannelSet[] => []
-  );
 
   if (AsyncResult.isFailure(queues) || AsyncResult.isFailure(channels)) {
     return (
@@ -380,7 +346,7 @@ const Loaded = ({
           // may only read, why they cannot change one.
           [
             t("description"),
-            t("rules", { max: maxQueuesPerWorkspace }),
+            t("rules", { max: limits.queue }),
             ...(mayManage ? [] : [t("readOnly")]),
           ].join(" ")
         }
@@ -395,7 +361,6 @@ const Loaded = ({
               {queues.value.map((queue) => (
                 <QueueRow
                   key={queue.id}
-                  channelSets={channelSets}
                   channels={channels.value}
                   mayManage={mayManage}
                   mayReshuffle={mayReshuffle}
@@ -411,11 +376,7 @@ const Loaded = ({
         <SettingsGroup title={t("createTitle")}>
           <SettingsCard>
             <SettingsCardBody>
-              <CreateForm
-                channelSets={channelSets}
-                channels={channels.value}
-                workspaceId={workspaceId}
-              />
+              <CreateForm channels={channels.value} workspaceId={workspaceId} />
             </SettingsCardBody>
           </SettingsCard>
         </SettingsGroup>
@@ -427,8 +388,9 @@ const Loaded = ({
 /**
  * The workspace's queues: the list with each queue's coming slots, and
  * for those who may change posts a form to add one, and to change or
- * delete each; for those who may schedule, once a queue's slots changed,
- * the offer to move its waiting posts onto them.
+ * delete each. Saving a queue moves none of its posts: once its times
+ * changed, those who may schedule are offered to move its waiting posts
+ * onto them (`QueueReshuffle`).
  */
 export const QueuesSettings = ({
   mayManage,
@@ -436,6 +398,7 @@ export const QueuesSettings = ({
   workspaceId,
 }: {
   readonly mayManage: boolean;
+  /** Whether the member may move the posts a queue placed (post:schedule). */
   readonly mayReshuffle: boolean;
   readonly workspaceId: string;
 }) => {

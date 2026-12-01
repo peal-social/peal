@@ -1,11 +1,10 @@
 "use client";
 
-import { useAtomSet } from "@effect/atom-react";
-import { Option } from "effect";
+import { useAtomRefresh } from "@effect/atom-react";
+import { Effect, Exit, Option } from "effect";
 import { RefreshCwIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { forWorkspace } from "peal-contract";
-import type { ChatPlatform } from "peal-contract";
+import type { ChatPlatform } from "peal-domain-social-accounts/Platform";
 import { Alert, AlertDescription } from "peal-ui/components/alert";
 import { Button } from "peal-ui/components/button";
 import {
@@ -29,13 +28,11 @@ import { toast } from "peal-ui/components/toast";
 import { useId, useState, useTransition } from "react";
 import type { ChangeEvent, SubmitEvent } from "react";
 
+import { rosterAtom } from "#channels/accounts.ts";
 import { useChannelErrorText } from "#channels/channel-error-text.ts";
-import {
-  channelsChanged,
-  connectChat,
-  failureOf,
-} from "#channels/channels-api.ts";
-import type { ChannelErrorKey } from "#channels/channels-api.ts";
+import { failureOf } from "#channels/channel-refusal.ts";
+import type { ChannelErrorKey } from "#channels/channel-refusal.ts";
+import { connectedNames, connectWithSecret } from "#channels/connect-api.ts";
 
 interface ChatFieldsProps {
   /** The channel to reconnect: the secret must reach its chat again. */
@@ -102,7 +99,7 @@ export const ChatFields = ({
   const t = useTranslations("ChannelsPage.chat");
   const pending = useTranslations("ChannelsPage");
   const errorText = useChannelErrorText();
-  const connect = useAtomSet(connectChat, { mode: "promiseExit" });
+  const refreshChannels = useAtomRefresh(rosterAtom(workspaceId));
   const [secret, setSecret] = useState("");
   const [chat, setChat] = useState("");
   const [error, setError] = useState<ChannelErrorKey | null>(null);
@@ -113,37 +110,29 @@ export const ChatFields = ({
     event.preventDefault();
     setError(null);
 
-    const reconnecting = channelId === undefined ? {} : { channelId };
-
+    // A Discord channel is its webhook alone; a Telegram chat is named beside its bot's token.
     startTransition(async () => {
-      const exit = await connect({
-        headers: forWorkspace(workspaceId),
-        payload:
-          platform === "discord"
-            ? { ...reconnecting, platform, webhookUrl: secret.trim() }
-            : {
-                ...reconnecting,
-                botToken: secret.trim(),
-                chat: chat.trim(),
-                platform,
-              },
-        reactivityKeys: channelsChanged(workspaceId),
-      });
+      const exit = await Effect.runPromiseExit(
+        connectWithSecret({
+          identifier: platform === "telegram" ? chat.trim() : undefined,
+          platform,
+          secret: secret.trim(),
+          socialAccountId: channelId,
+          workspaceId,
+        })
+      );
 
-      Option.match(failureOf(exit), {
-        onNone: () => {
-          if (exit._tag === "Success") {
-            setSecret("");
-            toast.success(
-              t("connected", {
-                chat: exit.value.displayName ?? exit.value.handle,
-              })
-            );
-            onConnected?.();
-          }
-        },
-        onSome: setError,
-      });
+      if (Exit.isFailure(exit)) {
+        setError(Option.getOrElse(failureOf(exit), () => "unknown" as const));
+
+        return;
+      }
+
+      setSecret("");
+      refreshChannels();
+      const [name] = connectedNames(exit.value);
+      toast.success(t("connected", { chat: name ?? t(`${platform}.title`) }));
+      onConnected?.();
     });
   };
 

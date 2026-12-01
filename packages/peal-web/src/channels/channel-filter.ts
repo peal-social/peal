@@ -1,6 +1,7 @@
-import { ChannelPlatformSchema } from "peal-contract";
-import type { Channel, ChannelPlatform, ChannelStatus } from "peal-contract";
+import { ChannelPlatformSchema } from "peal-contract/platform";
+import type { ChannelPlatform } from "peal-contract/platform";
 
+import type { Channel } from "#channels/accounts.ts";
 import {
   categoryOf,
   channelCategories,
@@ -130,18 +131,21 @@ export const isNarrowed = (filter: ChannelFilter): boolean =>
   filter.categories.length > 0 ||
   filter.features.length > 0;
 
+// A channel waiting for room in the plan needs a hand as one to
+// reconnect does: nothing goes out on it until then.
 const viewOfStatus = {
   active: null,
   disabled: "off",
-  refreshNeeded: "attention",
+  pending: "attention",
+  reconnectNeeded: "attention",
 } as const satisfies Record<
-  ChannelStatus["_tag"],
+  Channel["status"],
   Exclude<ChannelView, "all"> | null
 >;
 
 /** The view a channel belongs to, besides All. */
 export const viewOfChannel = (channel: Channel): "attention" | "off" | null =>
-  viewOfStatus[channel.status._tag];
+  viewOfStatus[channel.status];
 
 /**
  * Whether a channel is shown: in the view, and, for each property chosen,
@@ -167,25 +171,18 @@ export const channelMatches = (
 
 // Those that need a hand first: to reconnect, then turned off.
 const statusRank = {
-  active: 2,
-  disabled: 1,
-  refreshNeeded: 0,
-} as const satisfies Record<ChannelStatus["_tag"], number>;
-
-// Oldest first: a channel's id grows with the time it was connected.
-const byAdded = (one: Channel, other: Channel) => {
-  if (one.id === other.id) {
-    return 0;
-  }
-
-  return one.id < other.id ? -1 : 1;
-};
+  active: 3,
+  disabled: 2,
+  pending: 1,
+  reconnectNeeded: 0,
+} as const satisfies Record<Channel["status"], number>;
 
 /**
  * The channels in the filter's order: by when each was connected, its
  * name or its platform's name as the reader's language sorts them
  * (`nameOf`, `platformNameOf`), or its state; ties keep the order they
- * were connected in. Descending turns the whole list.
+ * were connected in (`connectedAt`, those waiting for room last, then the
+ * order the list comes in). Descending turns the whole list.
  */
 export const orderedChannels = (
   channels: readonly Channel[],
@@ -197,6 +194,13 @@ export const orderedChannels = (
   }
 ): readonly Channel[] => {
   const collator = new Intl.Collator(words.locale, { sensitivity: "base" });
+  const joined = new Map(channels.map((channel, index) => [channel.id, index]));
+
+  // When each was let in, those still waiting last; then as the list came.
+  const byAdded = (one: Channel, other: Channel) =>
+    (one.connectedAt ?? Number.MAX_SAFE_INTEGER) -
+      (other.connectedAt ?? Number.MAX_SAFE_INTEGER) ||
+    (joined.get(one.id) ?? 0) - (joined.get(other.id) ?? 0);
 
   const by: Readonly<
     Record<ChannelOrder, (one: Channel, other: Channel) => number>
@@ -209,8 +213,7 @@ export const orderedChannels = (
         words.platformNameOf(one.platform),
         words.platformNameOf(other.platform)
       ),
-    status: (one, other) =>
-      statusRank[one.status._tag] - statusRank[other.status._tag],
+    status: (one, other) => statusRank[one.status] - statusRank[other.status],
   };
 
   const sorted = channels.toSorted(

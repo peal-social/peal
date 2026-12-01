@@ -1,7 +1,6 @@
 "use client";
 
 import { useFormatter, useTranslations } from "next-intl";
-import type { SocialChannel } from "peal-contract";
 import { Button } from "peal-ui/components/button";
 import {
   Dialog,
@@ -16,6 +15,7 @@ import {
 import { useState } from "react";
 
 import { whereItGoes } from "#posts/publish-now.ts";
+import type { SocialChannel } from "#posts/shapes.ts";
 
 /**
  * What "Publish now" asks before it sends: that the post goes out at once,

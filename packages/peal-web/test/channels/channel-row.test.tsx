@@ -1,30 +1,36 @@
 import { RegistryProvider } from "@effect/atom-react";
 import { describe, expect, it } from "@effect/vitest";
-import { DateTime } from "effect";
 import { NextIntlClientProvider } from "next-intl";
-import type { Channel } from "peal-contract";
 import { renderToStaticMarkup } from "react-dom/server";
 
+import type { Channel } from "#channels/accounts.ts";
 import { ChannelRow } from "#components/channels/channel-row.tsx";
 import { RenameChannelFields } from "#components/channels/rename-channel.tsx";
+import type { LinkComponent } from "#components/shell/sidebar-view.tsx";
 import { loadMessages } from "#i18n/messages.ts";
 
 const channel: Channel = {
   avatarUrl: null,
-  connection: null,
+  login: null,
   displayName: "Peal Example",
   handle: "@peal_example@social.example",
   id: "00000000-0000-7000-8000-000000000001",
   label: null,
   platform: "mastodon",
-  status: { _tag: "refreshNeeded" },
-  tokenExpiresAt: null,
+  status: "reconnectNeeded",
 };
 
 const off: Channel = {
   ...channel,
-  status: { _tag: "disabled", refreshNeeded: false },
+  status: "disabled",
 };
+
+// The app's link, as a plain anchor: a view under test runs without Next.
+const link: LinkComponent = ({ children, href, ...props }) => (
+  <a href={href} {...props}>
+    {children}
+  </a>
+);
 
 const render = async (
   locale: "en" | "fr",
@@ -40,6 +46,7 @@ const render = async (
           workspaceId="5b1c5f7e-3d2a-4c1b-9e8f-7a6b5c4d3e2f"
           canConnect
           canDisconnect
+          link={link}
           {...props}
         />
       </RegistryProvider>
@@ -49,12 +56,12 @@ const render = async (
 
 // An Instagram channel through the way in given, in English.
 const instagram = async (
-  connection: "facebookLogin" | "instagramLogin" | "unifiedLogin"
+  login: "facebookLogin" | "instagramLogin" | "unifiedLogin"
 ) =>
   await render("en", {
     channel: {
       ...channel,
-      connection,
+      login,
       handle: "@studio_example",
       platform: "instagram",
     },
@@ -68,6 +75,49 @@ describe(ChannelRow, () => {
     expect(html).toContain("Mastodon · @peal_example@social.example");
     expect(html).toContain(">Reconnect<");
     expect(html).toContain(">Disconnect<");
+  });
+
+  it("reconnects through the platform's form, naming the channel", async () => {
+    const html = await render("en");
+
+    expect(html).toContain(
+      'href="/5b1c5f7e-3d2a-4c1b-9e8f-7a6b5c4d3e2f/channels/new/mastodon?account=00000000-0000-7000-8000-000000000001"'
+    );
+  });
+
+  it("reconnects a website with a new application password, in a dialog on its row", async () => {
+    const html = await render("en", {
+      channel: { ...channel, handle: "blog.example", platform: "wordpress" },
+    });
+
+    expect(html).toContain(">Reconnect<");
+    expect(html).toContain(">Disconnect<");
+  });
+
+  it("says by when a token Peal cannot renew must be connected again", async () => {
+    const html = await render("en", {
+      channel: {
+        ...channel,
+        status: "active",
+        tokenExpiresAt: Date.UTC(2027, 0, 19, 10),
+        tokenRenews: false,
+      },
+    });
+
+    expect(html).toContain("Must be reconnected by January 19, 2027");
+  });
+
+  it("says nothing of a token Peal renews by itself", async () => {
+    const html = await render("en", {
+      channel: {
+        ...channel,
+        status: "active",
+        tokenExpiresAt: Date.UTC(2027, 0, 19, 10),
+        tokenRenews: true,
+      },
+    });
+
+    expect(html).not.toContain("Must be reconnected by");
   });
 
   it("names the account in each button, for rows read out of order", async () => {
@@ -87,18 +137,27 @@ describe(ChannelRow, () => {
     );
   });
 
-  it("gives the date by which a token must be renewed, in French", async () => {
+  it("wears no state while it posts", async () => {
     const html = await render("fr", {
-      channel: {
-        ...channel,
-        status: { _tag: "active" },
-        tokenExpiresAt: DateTime.makeUnsafe("2026-12-01T09:30:00Z"),
-      },
+      channel: { ...channel, status: "active" },
     });
 
-    // A channel that posts wears no state: only one that does not says why.
     expect(html).not.toContain("Connecté");
-    expect(html).toContain("À reconnecter avant le 1 décembre 2026");
+    expect(html).not.toContain("À reconnecter");
+  });
+
+  it("says a channel waits for room in the plan, and offers no power switch", async () => {
+    const [english, french] = await Promise.all([
+      render("en", { channel: { ...channel, status: "pending" } }),
+      render("fr", { channel: { ...channel, status: "pending" } }),
+    ]);
+
+    expect(english).toContain("Waiting for room");
+    expect(english).toContain(
+      "it waits for room in the billing account’s plan"
+    );
+    expect(english).not.toContain(">Turn off<");
+    expect(french).toContain("En attente de place");
   });
 
   it("offers nothing a member may not do", async () => {
@@ -113,7 +172,7 @@ describe(ChannelRow, () => {
 
   it("puts the workspace's name first, and keeps the platform's beside it", async () => {
     const html = await render("en", {
-      channel: { ...channel, label: "Client A", status: { _tag: "active" } },
+      channel: { ...channel, label: "Client A", status: "active" },
     });
 
     expect(html).toContain(">Client A<");
@@ -130,8 +189,8 @@ describe(ChannelRow, () => {
 
   it("offers to rename and to turn off a channel that is on", async () => {
     const [english, french] = await Promise.all([
-      render("en", { channel: { ...channel, status: { _tag: "active" } } }),
-      render("fr", { channel: { ...channel, status: { _tag: "active" } } }),
+      render("en", { channel: { ...channel, status: "active" } }),
+      render("fr", { channel: { ...channel, status: "active" } }),
     ]);
 
     expect(english).toContain(">Rename<");
@@ -172,17 +231,6 @@ describe(ChannelRow, () => {
     );
     expect(html).not.toContain(">Turn on<");
     expect(html).not.toContain(">Rename<");
-  });
-
-  it("warns that a channel turned off will need reconnecting", async () => {
-    const html = await render("en", {
-      channel: {
-        ...channel,
-        status: { _tag: "disabled", refreshNeeded: true },
-      },
-    });
-
-    expect(html).toContain("it will need reconnecting once the channel is on.");
   });
 
   it("says which way in an Instagram channel came through", async () => {

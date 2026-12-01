@@ -1,24 +1,13 @@
 import { describe, expect, it } from "@effect/vitest";
-import { DateTime } from "effect";
-import {
-  NextIntlClientProvider,
-  createFormatter,
-  createTranslator,
-} from "next-intl";
+import { NextIntlClientProvider } from "next-intl";
 import type { Locale } from "next-intl";
-import type { AgentMessage, AgentSkill } from "peal-contract/agent";
-import { AgentSkillNotFound } from "peal-contract/agent";
+import { SkillId } from "peal-domain-agent/Skill/Skill";
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { emptyChat } from "#agent/run-state.ts";
 import { draftOf, emptySkillDraft } from "#agent/skill-draft.ts";
-import {
-  ComposerView,
-  TranscriptView,
-  refusalMessage,
-  stepLine,
-} from "#components/agent/chat-views.tsx";
+import type { UsableSkill } from "#agent/skills.ts";
+import { ComposerView } from "#components/agent/chat-views.tsx";
 import { SkillChipsView } from "#components/agent/skill-picker-views.tsx";
 import {
   SkillFormView,
@@ -48,37 +37,26 @@ const nothing = () => {
   // Not pressed in a render.
 };
 
-const at = DateTime.makeUnsafe("2026-11-22T08:51:00Z");
-
-const skill = (fields: Partial<AgentSkill>): AgentSkill => ({
-  createdAt: at,
-  editable: true,
-  id: "skill-1",
+const skill = (fields: Partial<UsableSkill>): UsableSkill => ({
+  authorId: null,
   instructions: "Look at next week, then write a draft for each empty day.",
   name: "Plan next week",
   scope: "personal",
-  updatedAt: at,
+  skillId: SkillId.make("skill-1"),
   ...fields,
 });
 
 const shared = skill({
-  id: "skill-2",
   name: "Answer a review",
   scope: "workspace",
+  skillId: SkillId.make("skill-2"),
 });
-
-const translator = async (locale: Locale) =>
-  createTranslator({
-    locale,
-    messages: await loadMessages(locale),
-    namespace: "Agent",
-  });
 
 describe(SkillChipsView, () => {
   it("shows each picked skill with a way to take it off", async () => {
     const html = await render(
       <SkillChipsView
-        skills={[{ id: "skill-1", name: "Plan next week" }]}
+        skills={[{ name: "Plan next week", skillId: "skill-1" }]}
         onRemove={nothing}
       />
     );
@@ -111,10 +89,9 @@ const composer = async (fields: {
       disabled={false}
       label="Message to Peal"
       placeholder="Ask Peal…"
-      running={false}
+      sending={false}
       onChange={nothing}
       onSend={nothing}
-      onStop={nothing}
       {...fields}
     />
   );
@@ -131,75 +108,8 @@ describe(ComposerView, () => {
   });
 });
 
-describe(TranscriptView, () => {
-  it("shows the skills the person's message picked beside it", async () => {
-    const asked: AgentMessage = {
-      approvals: [],
-      cards: [],
-      createdAt: at,
-      durationMs: null,
-      id: "m1",
-      media: [],
-      outcome: null,
-      rating: null,
-      role: "user",
-      skills: [{ id: "skill-1", name: "Plan next week" }],
-      steps: [],
-      text: "Plan next week",
-    };
-
-    const html = await render(
-      <TranscriptView
-        actions={{ onCopy: nothing, onRate: nothing }}
-        links={{
-          link: PlainLink,
-          post: (postId) => `/synthetic-studio/posts/${postId}`,
-          thread: (threadId) => `/synthetic-studio/inbox/${threadId}`,
-        }}
-        nameOf={() => null}
-        now={null}
-        state={{ ...emptyChat, loaded: true, messages: [asked] }}
-        onAnswer={nothing}
-      />
-    );
-
-    expect(html).toContain('aria-label="Picked skills"');
-  });
-});
-
-describe(stepLine, () => {
-  it.each([
-    ["en", "Reading a skill…", "Read a skill"],
-    ["fr", "Lecture d’une compétence…", "Compétence lue"],
-  ] as const)("names reading a skill (%s)", async (locale, running, done) => {
-    const t = await translator(locale);
-    const step = { at: 0, callId: "c1", tool: "read_skill" } as const;
-
-    expect([
-      stepLine(t, { ...step, state: "running" }),
-      stepLine(t, { ...step, state: "done" }),
-    ]).toStrictEqual([running, done]);
-  });
-});
-
-describe(refusalMessage, () => {
-  it("says a picked skill is gone, never the server's English", async () => {
-    const t = await translator("en");
-
-    expect(
-      refusalMessage(
-        t,
-        createFormatter({ locale: "en", timeZone: "Europe/Paris" }),
-        new AgentSkillNotFound({ message: "Server words", skillId: "s1" })
-      )
-    ).toBe(
-      "A skill you picked was deleted or is no longer shared. Take it off and send again."
-    );
-  });
-});
-
 describe(SkillListView, () => {
-  it("lists each skill with whose it is and when it changed, opening its page", async () => {
+  it("lists each skill with whose it is, opening its page", async () => {
     const html = await render(
       <SkillListView
         hrefOf={(id) => `/synthetic-studio/settings/agent/skills/${id}`}
@@ -213,8 +123,7 @@ describe(SkillListView, () => {
       html.includes('href="/synthetic-studio/settings/agent/skills/skill-1"'),
       html.includes("Personal"),
       html.includes("Workspace"),
-      html.includes("Updated Nov 22, 2026"),
-    ]).toStrictEqual([true, true, true, true]);
+    ]).toStrictEqual([true, true, true]);
   });
 
   it("says what a skill is when there is none, with the way to make one", async () => {

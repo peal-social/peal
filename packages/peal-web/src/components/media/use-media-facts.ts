@@ -1,5 +1,6 @@
 import { useTranslations } from "next-intl";
-import type { Media } from "peal-contract";
+
+import type { Media } from "#media/media.ts";
 
 import { useFileSize } from "./use-file-size.ts";
 

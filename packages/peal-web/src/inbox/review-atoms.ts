@@ -1,62 +1,117 @@
-import { Atom } from "effect/reactivity";
-import { maxInboxPageSize, forWorkspace } from "peal-contract";
+import { Effect } from "effect";
+import { Atom, Reactivity } from "effect/reactivity";
+import { ReviewId } from "peal-domain-inbox/Review/Review.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 
-import { PealApi } from "#api/client.ts";
+import { domainRuntime, sendOnce } from "#api/atoms.ts";
+import { InboxApi, inWorkspace } from "#api/domain.ts";
 
-// The queries and mutations of the inbox's reviews. A change to a review
-// or a reply passes `reactivityKeys: reviewsChanged(workspaceId, threadId)`,
-// which reads the location and the workspace's list again.
+// The inbox model's reviews as the screens read and change them: a
+// workspace's latest reviews, one location's, and the commands about one
+// review, each sent once with its own command id. A change reads the
+// location and the workspace's list again.
 
-/** What refreshes a workspace's list of locations. */
-export const locationsChanged = (workspaceId: string) => [
+/** What reads a workspace's reviews again. */
+export const reviewsChanged = (workspaceId: string): readonly string[] => [
   `inbox-reviews:${workspaceId}`,
 ];
 
-/** What refreshes one location's reviews. */
-export const locationChanged = (threadId: string) => [
-  `inbox-reviews-thread:${threadId}`,
-];
+/** The most reviews a page holds: the model's own bound. */
+const pageSize = 100;
 
-/** What refreshes a location and its workspace's list once a change lands. */
-export const reviewsChanged = (workspaceId: string, threadId: string) => [
-  ...locationsChanged(workspaceId),
-  ...locationChanged(threadId),
-];
+/** The workspace's latest reviews, of every location, latest first. */
+export const latestReviews = Atom.family((workspaceId: string) =>
+  domainRuntime
+    .atom(
+      InboxApi.Client.pipe(
+        Effect.flatMap((inbox) =>
+          inbox.Reviews({}, { ...inWorkspace(workspaceId), take: pageSize })
+        )
+      )
+    )
+    .pipe(Atom.withReactivity(reviewsChanged(workspaceId)))
+);
 
 /**
- * The workspace's locations with reviews, those with a review waiting
- * first: one page of the most, as a workspace has few locations.
+ * One location's reviews, latest first: one page of the most, as Google
+ * lets Peal keep a review 29 days.
  */
-export const reviewLocations = Atom.family((workspaceId: string) =>
-  PealApi.query("inbox.reviews", "listThreads", {
-    headers: forWorkspace(workspaceId),
-    query: { limit: maxInboxPageSize },
-    reactivityKeys: locationsChanged(workspaceId),
-  })
-);
+export const locationReviews = Atom.family((key: string) => {
+  const [workspaceId = "", socialAccountId = ""] = key.split(" ");
 
-const locations = Atom.family((key: string) => {
-  const [workspaceId = "", threadId = ""] = key.split("/");
-
-  return PealApi.query("inbox.reviews", "getThread", {
-    headers: forWorkspace(workspaceId),
-    params: { threadId },
-    reactivityKeys: locationChanged(threadId),
-  });
+  return domainRuntime
+    .atom(
+      InboxApi.Client.pipe(
+        Effect.flatMap((inbox) =>
+          inbox.Reviews(
+            { socialAccountId: SocialAccountId.make(socialAccountId) },
+            { ...inWorkspace(workspaceId), take: pageSize }
+          )
+        )
+      )
+    )
+    .pipe(Atom.withReactivity(reviewsChanged(workspaceId)));
 });
 
-/** A location's reviews whole, the replies sent from Peal, its abilities. */
-export const reviewLocation = (workspaceId: string, threadId: string) =>
-  locations(`${workspaceId}/${threadId}`);
+/** The key of a location's reviews. */
+export const locationKey = (
+  workspaceId: string,
+  socialAccountId: string
+): string => `${workspaceId} ${socialAccountId}`;
 
-export const replyToReview = PealApi.mutation("inbox.reviews", "reply");
+/** What every command about a review names. */
+interface ReviewCall {
+  readonly workspaceId: string;
+  readonly reviewId: string;
+  readonly commandId?: string;
+}
 
-export const setReviewAnswered = PealApi.mutation(
-  "inbox.reviews",
-  "setAnswered"
+/** Answers a review as its location, in person, sent once. */
+export const replyToReview = domainRuntime.fn(
+  (input: ReviewCall & { readonly text: string }) =>
+    InboxApi.Client.pipe(
+      Effect.flatMap((inbox) =>
+        sendOnce(
+          (commandId) =>
+            inbox.ReplyToReview(
+              { reviewId: ReviewId.make(input.reviewId), text: input.text },
+              { ...inWorkspace(input.workspaceId), commandId }
+            ),
+          input.commandId
+        )
+      )
+    ).pipe(Reactivity.mutation(reviewsChanged(input.workspaceId)))
 );
 
-export const withdrawReviewReply = PealApi.mutation(
-  "inbox.reviews",
-  "withdrawReply"
+/** Takes the location's reply off a review, in person. */
+export const withdrawReviewReply = domainRuntime.fn((input: ReviewCall) =>
+  InboxApi.Client.pipe(
+    Effect.flatMap((inbox) =>
+      sendOnce(
+        (commandId) =>
+          inbox.WithdrawReviewReply(
+            { reviewId: ReviewId.make(input.reviewId) },
+            { ...inWorkspace(input.workspaceId), commandId }
+          ),
+        input.commandId
+      )
+    )
+  ).pipe(Reactivity.mutation(reviewsChanged(input.workspaceId)))
+);
+
+/** Sets a review aside (`archived`: it needs no answer), or brings it back. */
+export const archiveReview = domainRuntime.fn(
+  (input: ReviewCall & { readonly archived: boolean }) =>
+    InboxApi.Client.pipe(
+      Effect.flatMap((inbox) =>
+        sendOnce((commandId) => {
+          const options = { ...inWorkspace(input.workspaceId), commandId };
+          const reviewId = ReviewId.make(input.reviewId);
+
+          return input.archived
+            ? inbox.ArchiveReview({ reviewId }, options)
+            : inbox.OpenReview({ reviewId }, options);
+        }, input.commandId)
+      )
+    ).pipe(Reactivity.mutation(reviewsChanged(input.workspaceId)))
 );

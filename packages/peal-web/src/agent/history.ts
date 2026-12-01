@@ -1,5 +1,15 @@
 import { DateTime } from "effect";
-import type { AgentChat, AgentMessage } from "peal-contract/agent";
+
+/**
+ * One of the person's conversations, as the agent model's `History` lists
+ * it: only those with a message, the latest written in first.
+ */
+export interface ListedChat {
+  readonly conversationId: string;
+  readonly title: string | null;
+  readonly starred: boolean;
+  readonly lastMessageAt: DateTime.Utc;
+}
 
 /**
  * How long ago a chat moved, in the largest whole unit: `now` under a
@@ -69,7 +79,7 @@ export interface DayGroup {
   /** `today`, `yesterday`, or the day's first chat's time, to name it. */
   readonly day: "today" | "yesterday" | DateTime.Utc;
   readonly key: string;
-  readonly chats: readonly AgentChat[];
+  readonly chats: readonly ListedChat[];
 }
 
 const dayOf = (
@@ -89,23 +99,24 @@ const dayOf = (
  * first, as the chat switcher lists them.
  */
 export const dayGroupsOf = (
-  chats: readonly AgentChat[],
+  chats: readonly ListedChat[],
   now: DateTime.Utc,
   timeZone: string
 ): readonly DayGroup[] => {
   const today = dayKey(now, timeZone);
   const yesterday = dayKey(DateTime.subtract(now, { days: 1 }), timeZone);
 
-  const groups: { key: string; day: DayGroup["day"]; chats: AgentChat[] }[] =
+  const groups: { key: string; day: DayGroup["day"]; chats: ListedChat[] }[] =
     [];
 
   const sorted = chats.toSorted(
     (a, b) =>
-      DateTime.toEpochMillis(b.updatedAt) - DateTime.toEpochMillis(a.updatedAt)
+      DateTime.toEpochMillis(b.lastMessageAt) -
+      DateTime.toEpochMillis(a.lastMessageAt)
   );
 
   for (const chat of sorted) {
-    const key = dayKey(chat.updatedAt, timeZone);
+    const key = dayKey(chat.lastMessageAt, timeZone);
     const last = groups.at(-1);
 
     if (last?.key === key) {
@@ -113,7 +124,7 @@ export const dayGroupsOf = (
     } else {
       groups.push({
         chats: [chat],
-        day: dayOf(key, { today, yesterday }, chat.updatedAt),
+        day: dayOf(key, { today, yesterday }, chat.lastMessageAt),
         key,
       });
     }
@@ -121,30 +132,3 @@ export const dayGroupsOf = (
 
   return groups;
 };
-
-/** What a transcript calls each side, in the reader's language. */
-export interface TranscriptNames {
-  readonly agent: string;
-  readonly person: string;
-  readonly title: string;
-}
-
-/**
- * The chat as markdown, for **Copy as markdown**: its title, then each
- * message under who wrote it. The agent's text is markdown already; the
- * person's is copied as they wrote it.
- */
-export const transcriptOf = (
-  messages: readonly Pick<AgentMessage, "role" | "text">[],
-  names: TranscriptNames
-): string =>
-  [
-    `# ${names.title}`,
-    ...messages.flatMap(({ role, text }) =>
-      text.trim() === ""
-        ? []
-        : [
-            `**${role === "user" ? names.person : names.agent}**\n\n${text.trim()}`,
-          ]
-    ),
-  ].join("\n\n");

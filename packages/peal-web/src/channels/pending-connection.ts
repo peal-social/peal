@@ -1,6 +1,6 @@
 import { Option, Schema } from "effect";
-import { ChannelPlatformSchema } from "peal-contract";
-import type { ChannelPlatform } from "peal-contract";
+import { ChannelPlatformSchema } from "peal-contract/platform";
+import type { ChannelPlatform } from "peal-contract/platform";
 
 import { forgetLink } from "#connect-link/pending-link.ts";
 

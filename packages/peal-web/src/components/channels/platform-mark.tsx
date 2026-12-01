@@ -1,4 +1,4 @@
-import type { ChannelPlatform } from "peal-contract";
+import type { ChannelPlatform } from "peal-contract/platform";
 import {
   siBluesky,
   siDevdotto,

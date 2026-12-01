@@ -1,10 +1,31 @@
-import {
-  ChatPlatformSchema,
-  countedPlatforms,
-  inboxPlatforms,
-  SitePlatformSchema,
-} from "peal-contract";
-import type { ChannelPlatform } from "peal-contract";
+import { ChatPlatformSchema, SitePlatformSchema } from "peal-contract/platform";
+import type { ChannelPlatform } from "peal-contract/platform";
+
+// The platforms the analytics model reads counts on (its
+// `countedPlatforms`), until the server answers what it counts on.
+const countedPlatforms: readonly ChannelPlatform[] = [
+  "mastodon",
+  "bluesky",
+  "tiktok",
+  "youtube",
+  "instagram",
+  "pinterest",
+  "linkedin",
+  "facebook",
+  "threads",
+  "x",
+];
+
+// The platforms whose comments the inbox reads: Mastodon's and Bluesky's
+// everywhere, the others where the server's operator turned them on.
+const inboxPlatforms: readonly ChannelPlatform[] = [
+  "mastodon",
+  "bluesky",
+  "facebook",
+  "instagram",
+  "youtube",
+  "linkedin",
+];
 
 /**
  * What kind of place a channel posts to: a social network, a chat, or a

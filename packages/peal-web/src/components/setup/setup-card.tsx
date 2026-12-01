@@ -2,11 +2,16 @@
 
 import { useAtomValue } from "@effect/atom-react";
 import { AsyncResult } from "effect/reactivity";
-import type { Billing, Platform } from "peal-contract";
 import { useMemo, useState, useSyncExternalStore } from "react";
 
-import { billingOf } from "#billing/api.ts";
-import { connectablePlatformsOf } from "#channels/channels-api.ts";
+import {
+  billedAtom,
+  payerOf,
+  pricesAtom,
+  standingAtom,
+} from "#billing/payments.ts";
+import { connectablesAtom } from "#channels/connect-api.ts";
+import type { Connectable } from "#channels/connect-api.ts";
 import {
   connectedCount,
   failedCount,
@@ -25,7 +30,6 @@ import {
   useRunStep,
   useStepOpen,
 } from "#channels/use-run-step.ts";
-import type { Connectable } from "#components/channels/connect-forms.tsx";
 import { useHydrated } from "#components/media/use-hydrated.ts";
 import { AppLink } from "#components/shell/app-link.tsx";
 import { useWorkspaceHref } from "#components/shell/workspace-addresses.tsx";
@@ -36,6 +40,7 @@ import {
   stepsOf,
   xNeedsPayment,
 } from "#home/setup.ts";
+import type { SetupBilling } from "#home/setup.ts";
 import { useRouter } from "#i18n/navigation.ts";
 
 import { SetupCardView } from "./setup-card-view.tsx";
@@ -47,9 +52,9 @@ const noRun = () => null;
 type RunStepper = ReturnType<typeof useRunStep>;
 
 interface ChooseProps {
-  readonly billing: Billing | null;
-  readonly connectable: Connectable;
-  readonly hidden: readonly Platform[];
+  readonly billing: SetupBilling | null;
+  readonly connectable: readonly Connectable[];
+  readonly hidden: readonly string[];
   readonly step: RunStepper;
   readonly workspaceId: string;
 }
@@ -108,15 +113,61 @@ const Choose = ({
   );
 };
 
-// The billing answer, for a member who may read it; none otherwise, and
-// the card then says nothing of the cost.
+// What the card reads of the billing model, for a member who may read
+// it: whether this server bills and its free accounts, then where the
+// customer that pays for the workspace stands. Until each answers, and
+// for anyone else, the card says nothing of the cost.
 const ChooseWithBilling = (props: Omit<ChooseProps, "billing">) => {
-  const billing = useAtomValue(billingOf(props.workspaceId));
+  const prices = useAtomValue(pricesAtom(props.workspaceId));
+  const billed = useAtomValue(billedAtom(props.workspaceId));
+
+  const payer = AsyncResult.isSuccess(billed)
+    ? payerOf(props.workspaceId, billed.value)
+    : null;
+
+  const terms = AsyncResult.isSuccess(prices) ? prices.value : null;
+
+  if (terms === null || payer === null) {
+    return <Choose {...props} billing={null} />;
+  }
+
+  if (terms._tag === "Unmetered") {
+    return (
+      <Choose
+        {...props}
+        billing={{ bills: false, free: 0, held: 0, plan: "free" }}
+      />
+    );
+  }
+
+  return (
+    <ChooseWithStanding
+      {...props}
+      free={terms.card.freeSocialAccounts}
+      payer={payer}
+    />
+  );
+};
+
+const ChooseWithStanding = ({
+  free,
+  payer,
+  ...props
+}: Omit<ChooseProps, "billing"> & {
+  readonly free: number;
+  readonly payer: string;
+}) => {
+  const standing = useAtomValue(standingAtom(payer));
+  const state = AsyncResult.isSuccess(standing) ? standing.value : null;
 
   return (
     <Choose
       {...props}
-      billing={AsyncResult.isSuccess(billing) ? billing.value : null}
+      billing={
+        state === null
+          ? null
+          : { bills: true, free, held: state.connected, plan: state.plan }
+      }
     />
   );
 };
@@ -181,7 +232,7 @@ export const SetupCard = ({
   workspaceId,
 }: {
   /** The platforms the operator keeps off the card. */
-  readonly hidden: readonly Platform[];
+  readonly hidden: readonly string[];
   readonly mayReadBilling: boolean;
   readonly workspaceId: string;
 }) => {
@@ -191,7 +242,7 @@ export const SetupCard = ({
   useStepOpen();
   const snapshot = useSyncExternalStore(subscribeToRun, runSnapshot, noRun);
   const run = useMemo(() => runOfSnapshot(snapshot), [snapshot]);
-  const connectable = useAtomValue(connectablePlatformsOf(workspaceId));
+  const connectable = useAtomValue(connectablesAtom);
 
   if (!hydrated) {
     return null;

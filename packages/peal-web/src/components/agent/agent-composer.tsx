@@ -7,31 +7,23 @@ import type {
   TriggerDefinition,
 } from "@ui-sdk/react/trigger-menu";
 import { AsyncResult } from "effect/reactivity";
-import {
-  LoaderCircleIcon,
-  PaperclipIcon,
-  TriangleAlertIcon,
-  XIcon,
-} from "lucide-react";
-import { useTranslations } from "next-intl";
-import { maxAgentSkillNameLength } from "peal-contract/agent";
-import type {
-  AgentMedia,
-  AgentMessageSkill,
-  AgentSkill,
-} from "peal-contract/agent";
-import { Button } from "peal-ui/components/button";
-import { cn } from "peal-ui/lib/utils";
+import { maxSkillName } from "peal-domain-agent/Limits";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ComponentProps, RefObject } from "react";
 
 import {
   offeredSkills,
   pickSkill,
-  sentTextOf,
   slashSkillsOf,
 } from "#agent/skill-picker.ts";
-import { agentSkills } from "#agent/skills.ts";
+import {
+  personalSkillsAtom,
+  skillsKey,
+  usableSkillsOf,
+  workspaceSkillsAtom,
+} from "#agent/skills.ts";
+import type { UsableSkill } from "#agent/skills.ts";
+import type { PickedSkill } from "#agent/timeline.ts";
 import { ComposerView } from "#components/agent/chat-views.tsx";
 import { ComposerAddMenu } from "#components/agent/composer-add-menu.tsx";
 import {
@@ -39,92 +31,26 @@ import {
   SlashMenuView,
   createSkillValue,
 } from "#components/agent/skill-picker-views.tsx";
-import { useAttachments } from "#components/agent/use-attachments.ts";
-import type { Attachment } from "#components/agent/use-attachments.ts";
 import { useWorkspaceHref } from "#components/shell/workspace-addresses.tsx";
 import { useRouter } from "#i18n/navigation.ts";
 
-// A chip's mark: a spinner on its way, a warning when it failed, a clip
-// once in the library.
-const AttachmentIcon = ({ item }: { readonly item: Attachment }) => {
-  const t = useTranslations("Agent");
+const noSkills: readonly UsableSkill[] = [];
 
-  if (item.state === "uploading") {
-    return (
-      <LoaderCircleIcon
-        aria-label={t("add.uploading", { name: item.name })}
-        className="size-3.5 shrink-0 animate-spin"
-      />
-    );
-  }
-
-  if (item.state === "failed") {
-    return (
-      <TriangleAlertIcon
-        aria-label={t("add.failed", { name: item.name })}
-        className="size-3.5 shrink-0"
-      />
-    );
-  }
-
-  return <PaperclipIcon aria-hidden className="size-3.5 shrink-0" />;
-};
-
-/**
- * The files attached to a message, as chips above its text: each one's
- * name, a spinner while it goes to the library, and a way to take it off.
- */
-export const AttachmentsView = ({
-  items,
-  onRemove,
-}: {
-  readonly items: readonly Attachment[];
-  readonly onRemove: (key: string) => void;
-}) => {
-  const t = useTranslations("Agent");
-
-  if (items.length === 0) {
-    return null;
-  }
-
-  return (
-    <ul
-      aria-label={t("add.attachments")}
-      className="flex flex-wrap gap-1.5 px-1"
-    >
-      {items.map((item) => (
-        <li
-          key={item.key}
-          className={cn(
-            "bg-muted flex h-7 max-w-56 items-center gap-1.5 rounded-md ps-2 text-xs",
-            item.state === "failed" && "text-destructive-text"
-          )}
-        >
-          <AttachmentIcon item={item} />
-          <span className="truncate">{item.name}</span>
-          <Button
-            variant="ghost"
-            size="icon-xs"
-            aria-label={t("add.remove", { name: item.name })}
-            onClick={() => {
-              onRemove(item.key);
-            }}
-          >
-            <XIcon aria-hidden />
-          </Button>
-        </li>
-      ))}
-    </ul>
+/** The skills the person may use in the workspace, or none while read. */
+export const useSkills = (
+  workspaceId: string,
+  userId: string
+): readonly UsableSkill[] => {
+  const personal = useAtomValue(
+    personalSkillsAtom(skillsKey(workspaceId, userId))
   );
-};
 
-const noSkills: readonly AgentSkill[] = [];
+  const shared = useAtomValue(workspaceSkillsAtom(workspaceId));
 
-/** The person's skills in the workspace, or none while they are read. */
-const useSkills = (workspaceId: string): readonly AgentSkill[] => {
-  const skills = useAtomValue(agentSkills(workspaceId));
-
-  return AsyncResult.isSuccess(skills) ? skills.value.skills : noSkills;
+  return usableSkillsOf(
+    AsyncResult.getOrElse(personal, () => null),
+    AsyncResult.getOrElse(shared, () => null)
+  );
 };
 
 // "/" at the start of the text or of a word, followed by a skill's name
@@ -133,7 +59,7 @@ const slashTrigger: TriggerDefinition = {
   boundary: "word",
   char: "/",
   filter: false,
-  maxLength: maxAgentSkillNameLength,
+  maxLength: maxSkillName,
   pattern: /\S/u,
   spaces: true,
 };
@@ -184,12 +110,12 @@ const SlashSkillMenu = ({
   readonly disabled: boolean;
   readonly editor: TextEditorAdapter | undefined;
   /** The skills the message may still pick. */
-  readonly offered: readonly AgentSkill[];
+  readonly offered: readonly UsableSkill[];
   readonly onCreate: () => void;
-  readonly onPick: (skill: AgentSkill) => void;
+  readonly onPick: (skill: UsableSkill) => void;
   readonly openRef: RefObject<boolean>;
   /** Every skill the person may use. */
-  readonly skills: readonly AgentSkill[];
+  readonly skills: readonly UsableSkill[];
 }) => {
   const [wanted, setWanted] = useState(false);
   const [query, setQuery] = useState("");
@@ -229,7 +155,7 @@ const SlashSkillMenu = ({
         // The "/" and what follows it leave the text: the skill is a chip.
         details.insert("");
 
-        const skill = skills.find(({ id }) => id === value);
+        const skill = skills.find(({ skillId }) => skillId === value);
 
         if (skill !== undefined) {
           onPick(skill);
@@ -244,25 +170,22 @@ const SlashSkillMenu = ({
 };
 
 /**
- * The agent's composer with its **+**, its "/" menu and its chips: files
- * attached to the message, and skills picked for it (three at most).
- * `onSend` gets the text, or the skills' names when only skills are
- * picked, the files as the library names them and the skills; then the
- * files empty, and the chat empties the skills.
+ * The agent's composer with its **+**, its "/" menu and its chips: the
+ * skills picked for the message (three at most). `onSend` gets the text
+ * as written and the skills; the chat empties both.
  */
 export const AgentComposer = ({
   inputRef,
-  keys,
   onSend,
   onSkills,
   skills: picked,
+  userId,
   workspaceId,
   ...composer
 }: Omit<
   ComponentProps<typeof ComposerView>,
   | "addMenu"
   | "attachments"
-  | "blocked"
   | "inputRef"
   | "isMenuOpen"
   | "menu"
@@ -270,27 +193,20 @@ export const AgentComposer = ({
   | "picked"
 > & {
   readonly inputRef?: RefObject<HTMLTextAreaElement | null> | undefined;
-  /** Where ⌘⇧U acts: this chat's page or the panel. */
-  readonly keys?: "page" | "panel" | undefined;
-  readonly onSend: (
-    text: string,
-    media: readonly AgentMedia[],
-    skills: readonly AgentMessageSkill[]
-  ) => void;
+  readonly onSend: (text: string, skills: readonly PickedSkill[]) => void;
   /** The skills picked once one is added or taken off. */
-  readonly onSkills: (skills: readonly AgentMessageSkill[]) => void;
+  readonly onSkills: (skills: readonly PickedSkill[]) => void;
   /** The skills picked for this message. */
-  readonly skills: readonly AgentMessageSkill[];
+  readonly skills: readonly PickedSkill[];
+  readonly userId: string;
   readonly workspaceId: string;
 }) => {
-  const attachments = useAttachments(workspaceId);
-  const { add: handleFiles, remove: handleRemove } = attachments;
   const router = useRouter();
   const workspaceHref = useWorkspaceHref();
   const ownInputRef = useRef<HTMLTextAreaElement>(null);
   const fieldRef = inputRef ?? ownInputRef;
   const { attach, editor } = useFieldEditor(fieldRef);
-  const skills = useSkills(workspaceId);
+  const skills = useSkills(workspaceId, userId);
   const offered = offeredSkills(skills, picked);
   const menuOpenRef = useRef(false);
 
@@ -298,16 +214,10 @@ export const AgentComposer = ({
     router.push(workspaceHref(workspaceId, "/settings/agent/skills/new"));
   };
 
-  const add = (skill: AgentSkill) => {
-    onSkills(pickSkill(picked, skill));
-    fieldRef.current?.focus();
-  };
-
   return (
     <ComposerView
       {...composer}
       inputRef={attach}
-      blocked={attachments.blocked}
       menu={
         <SlashSkillMenu
           disabled={composer.disabled}
@@ -324,34 +234,26 @@ export const AgentComposer = ({
       isMenuOpen={() => menuOpenRef.current}
       picked={picked.length > 0}
       attachments={
-        picked.length === 0 && attachments.items.length === 0 ? null : (
-          <div className="flex flex-col gap-1.5">
-            <SkillChipsView
-              skills={picked}
-              onRemove={(skillId) => {
-                onSkills(picked.filter(({ id }) => id !== skillId));
-              }}
-            />
-            <AttachmentsView
-              items={attachments.items}
-              onRemove={handleRemove}
-            />
-          </div>
-        )
+        <SkillChipsView
+          skills={picked}
+          onRemove={(skillId) => {
+            onSkills(picked.filter((skill) => skill.skillId !== skillId));
+          }}
+        />
       }
       addMenu={
         <ComposerAddMenu
-          disabled={composer.disabled || composer.running}
-          keys={keys}
+          disabled={composer.disabled || composer.sending}
           skills={offered}
           onCreateSkill={createSkill}
-          onFiles={handleFiles}
-          onSkill={add}
+          onSkill={(skill) => {
+            onSkills(pickSkill(picked, skill));
+            fieldRef.current?.focus();
+          }}
         />
       }
       onSend={() => {
-        onSend(sentTextOf(composer.value, picked), attachments.media, picked);
-        attachments.clear();
+        onSend(composer.value, picked);
       }}
     />
   );

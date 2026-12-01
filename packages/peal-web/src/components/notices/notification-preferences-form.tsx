@@ -4,10 +4,8 @@ import { useAtomRefresh, useAtomSet, useAtomValue } from "@effect/atom-react";
 import { Exit } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { useTranslations } from "next-intl";
-import type {
-  NotificationPreferences,
-  NotificationPreferencesChange,
-} from "peal-contract";
+import type { Choice } from "peal-domain-notifications/Preferences/ChoosePreferences.command";
+import type { Email } from "peal-domain-notifications/Preferences/Email";
 import { Alert, AlertDescription } from "peal-ui/components/alert";
 import { Button } from "peal-ui/components/button";
 import {
@@ -28,16 +26,10 @@ import { toast } from "peal-ui/components/toast";
 import { useId, useTransition } from "react";
 
 import { useHydrated } from "#components/media/use-hydrated.ts";
-import {
-  changeNotificationPreferences,
-  notificationPreferences,
-  preferencesKeys,
-} from "#notices/atoms.ts";
+import { choicesAtom, choosePreferences } from "#notices/atoms.ts";
+import type { PreferencesChange } from "#notices/atoms.ts";
 
-type EmailKind = Exclude<
-  keyof NotificationPreferences["email"],
-  "weeklyDigest"
->;
+type EmailKind = Exclude<keyof Email, "weeklyDigest">;
 
 // Most pressing first: what needs the reader, then what went as planned;
 // the weekly digest after them.
@@ -48,11 +40,15 @@ const kinds: readonly EmailKind[] = [
   "recyclingEnded",
   "feedStopped",
   "automations",
-  "channelReconnect",
+  "socialAccountReconnect",
   "comments",
   "webhookFailing",
   "postPublished",
 ];
+
+// The catalogue's word for a category, which kept the older name of one.
+const labelOf = (kind: EmailKind) =>
+  kind === "socialAccountReconnect" ? "channelReconnect" : kind;
 
 // One kind of notice: what it is at the row's start, its switch at the end,
 // saved as soon as it changes.
@@ -98,15 +94,16 @@ const PreferenceRow = ({
 /**
  * The email choices, one switch per kind of notice, then whether the person
  * hears about every post or only theirs. Each change is saved at once,
- * alone, so two changed in quick succession both stay.
+ * alone, naming only what it changes, so two changed in quick succession
+ * both stay.
  */
 export const PreferencesFields = ({
   onChange,
   preferences,
   saving,
 }: {
-  readonly onChange: (change: NotificationPreferencesChange) => void;
-  readonly preferences: NotificationPreferences;
+  readonly onChange: (change: PreferencesChange) => void;
+  readonly preferences: Choice;
   readonly saving: boolean;
 }) => {
   const t = useTranslations("Notices.preferences");
@@ -128,7 +125,7 @@ export const PreferencesFields = ({
           {kinds.map((kind) => (
             <PreferenceRow
               key={kind}
-              label={t(kind)}
+              label={t(labelOf(kind))}
               checked={preferences.email[kind]}
               disabled={saving}
               onChange={(checked) => {
@@ -169,23 +166,17 @@ export const PreferencesFields = ({
   );
 };
 
-const LoadedPreferences = () => {
+const LoadedPreferences = ({ userId }: { readonly userId: string }) => {
   const t = useTranslations("Notices.preferences");
-  const result = useAtomValue(notificationPreferences);
-  const reload = useAtomRefresh(notificationPreferences);
-
-  const change = useAtomSet(changeNotificationPreferences, {
-    mode: "promiseExit",
-  });
-
+  const atom = choicesAtom(userId);
+  const result = useAtomValue(atom);
+  const reload = useAtomRefresh(atom);
+  const change = useAtomSet(choosePreferences, { mode: "promiseExit" });
   const [saving, startSaving] = useTransition();
 
-  const handleChange = (payload: NotificationPreferencesChange) => {
+  const handleChange = (payload: PreferencesChange) => {
     startSaving(async () => {
-      const exit = await change({
-        payload,
-        reactivityKeys: preferencesKeys,
-      });
+      const exit = await change({ change: payload, userId });
 
       if (Exit.isSuccess(exit)) {
         toast.success(t("saved"));
@@ -224,13 +215,20 @@ const LoadedPreferences = () => {
   });
 };
 
-/** The user's email preferences, read and saved with their cookies. */
-export const NotificationPreferencesForm = () => {
+/**
+ * The person's email choices, read live and saved with their cookie: the
+ * model's defaults until they first choose.
+ */
+export const NotificationPreferencesForm = ({
+  userId,
+}: {
+  readonly userId: string;
+}) => {
   const t = useTranslations("Notices.preferences");
   const hydrated = useHydrated();
 
   return hydrated ? (
-    <LoadedPreferences />
+    <LoadedPreferences userId={userId} />
   ) : (
     <div aria-busy>
       <span className="sr-only">{t("loading")}</span>

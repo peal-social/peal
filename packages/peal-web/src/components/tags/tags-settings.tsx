@@ -4,12 +4,8 @@ import { useAtomRefresh, useAtomSet, useAtomValue } from "@effect/atom-react";
 import { Exit, Option } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { useTranslations } from "next-intl";
-import {
-  maxTagsPerPost,
-  maxTagsPerWorkspace,
-  forWorkspace,
-} from "peal-contract";
-import type { Tag } from "peal-contract";
+import { limits } from "peal-domain-publishing/Saved/Saved.aggregate";
+import { maxTagsPerPost } from "peal-domain-publishing/Tag/TagPost.command";
 import { Button } from "peal-ui/components/button";
 import {
   SettingsCard,
@@ -22,9 +18,10 @@ import {
   SettingsSectionTitle,
 } from "peal-ui/components/settings";
 import { toast } from "peal-ui/components/toast";
-import { useId, useState, useTransition } from "react";
+import { useId, useMemo, useState, useTransition } from "react";
 import type { SubmitEvent } from "react";
 
+import { newCommandId } from "#api/atoms.ts";
 import { useHydrated } from "#components/media/use-hydrated.ts";
 import { DeleteSavedItem } from "#components/settings/delete-saved-item.tsx";
 import {
@@ -36,12 +33,13 @@ import type { SavedItemError } from "#settings/saved-item-error.ts";
 import {
   createTag,
   deleteTag,
-  tagsChanged,
+  shelfAtom,
+  tagCardsAtom,
+  tagsKey,
   updateTag,
-  workspaceTags,
 } from "#tags/atoms.ts";
 import { emptyTagDraft, tagDetailsOf } from "#tags/post-tags.ts";
-import type { TagDraft } from "#tags/post-tags.ts";
+import type { Tag, TagDraft } from "#tags/post-tags.ts";
 
 import { TagFieldsView, TagItemView } from "./tag-views.tsx";
 
@@ -77,10 +75,9 @@ const EditForm = ({
 
     startTransition(async () => {
       const exit = await update({
-        headers: forWorkspace(workspaceId),
-        params: { tagId: tag.id },
-        payload: details.value,
-        reactivityKeys: tagsChanged(workspaceId),
+        ...details.value,
+        tagId: tag.id,
+        workspaceId,
       });
 
       Option.match(savedItemErrorOf(exit), {
@@ -159,11 +156,7 @@ const TagRow = ({
                   description={t("deleteDescription")}
                   deleted={t("deleted")}
                   remove={async () =>
-                    await remove({
-                      headers: forWorkspace(workspaceId),
-                      params: { tagId: tag.id },
-                      reactivityKeys: tagsChanged(workspaceId),
-                    })
+                    await remove({ tagId: tag.id, workspaceId })
                   }
                 />
               </>
@@ -191,8 +184,34 @@ const LoadedTags = ({
   readonly mayManage: boolean;
   readonly workspaceId: string;
 }) => {
+  const shelf = useAtomValue(shelfAtom(workspaceId));
+  const reloadShelf = useAtomRefresh(shelfAtom(workspaceId));
+
+  return AsyncResult.match(shelf, {
+    onFailure: () => <SettingsLoadFailed onRetry={reloadShelf} />,
+    onInitial: () => <SettingsLoading />,
+    onSuccess: ({ value }) => (
+      <TagCards
+        mayManage={mayManage}
+        tagIds={value?.tag ?? []}
+        workspaceId={workspaceId}
+      />
+    ),
+  });
+};
+
+// The tags the shelf names, each read from its card.
+const TagCards = ({
+  mayManage,
+  tagIds,
+  workspaceId,
+}: {
+  readonly mayManage: boolean;
+  readonly tagIds: readonly string[];
+  readonly workspaceId: string;
+}) => {
   const t = useTranslations("Tags");
-  const atom = workspaceTags(workspaceId);
+  const atom = tagCardsAtom(tagsKey(workspaceId, tagIds));
   const result = useAtomValue(atom);
   const reload = useAtomRefresh(atom);
 
@@ -241,6 +260,9 @@ export const CreateTagForm = ({
   const [draft, setDraft] = useState<TagDraft>(emptyTagDraft);
   const [error, setError] = useState<SavedItemError | null>(null);
   const [isPending, startTransition] = useTransition();
+  // The new tag's id, kept until it is made: a retry is the same tag.
+  const [round, setRound] = useState(0);
+  const tagId = useMemo(() => `${newCommandId()}-${String(round)}`, [round]);
   const details = tagDetailsOf(draft);
 
   const handleSubmit = (event: SubmitEvent<HTMLFormElement>) => {
@@ -253,17 +275,14 @@ export const CreateTagForm = ({
     }
 
     startTransition(async () => {
-      const exit = await create({
-        headers: forWorkspace(workspaceId),
-        payload: details.value,
-        reactivityKeys: tagsChanged(workspaceId),
-      });
+      const exit = await create({ ...details.value, tagId, workspaceId });
 
       if (Exit.isSuccess(exit)) {
         setError(null);
         setDraft(emptyTagDraft);
+        setRound(round + 1);
         toast.success(t("created"));
-        onCreated?.(exit.value);
+        onCreated?.({ ...details.value, id: tagId });
       } else {
         setError(
           Option.getOrElse(savedItemErrorOf(exit), (): SavedItemError => ({
@@ -323,7 +342,7 @@ export const TagsSettings = ({
             <SettingsSectionDescription>
               {t("description")}{" "}
               {t("rules", {
-                max: maxTagsPerWorkspace,
+                max: limits.tag,
                 perPost: maxTagsPerPost,
               })}
               {mayManage ? null : <> {t("readOnly")}</>}

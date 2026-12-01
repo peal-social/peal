@@ -1,7 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
-import { DateTime, Option } from "effect";
-import { maxSignatureLength } from "peal-contract";
-import type { Signature } from "peal-contract";
+import { Option } from "effect";
+import { maxSignatureLength } from "peal-domain-publishing/Signature/CreateSignature.command";
 
 import {
   defaultSignatures,
@@ -9,7 +8,9 @@ import {
   signatureDetailsOf,
   signatureDraftOf,
 } from "#signatures/draft.ts";
+import type { Signature } from "#signatures/draft.ts";
 import {
+  signedContent,
   withSignature,
   withSignatureUnderLastPart,
 } from "#signatures/insert.ts";
@@ -19,8 +20,8 @@ const signature = (
   scope: Signature["scope"],
   isDefault: boolean
 ): Signature => ({
-  createdAt: DateTime.makeUnsafe("2026-11-01T09:00:00Z"),
   id,
+
   isDefault,
   name: `Signature ${id}`,
   scope,
@@ -229,5 +230,26 @@ describe(withSignatureUnderLastPart, () => {
     ).toStrictEqual(
       part("p2", "Last", { c1: "Last\n\nThe team", c2: "Last, here" })
     );
+  });
+});
+
+describe(signedContent, () => {
+  const content = {
+    parts: [
+      { delaySeconds: 0, media: [], text: "First" },
+      { delaySeconds: 0, media: [], text: "Last" },
+    ],
+  };
+
+  it("signs the last part, for every account or one", () => {
+    expect(
+      signedContent(content, undefined, "The team").parts[1]
+    ).toStrictEqual({ delaySeconds: 0, media: [], text: "Last\n\nThe team" });
+    expect(signedContent(content, "c1", "The team").parts[1]).toStrictEqual({
+      delaySeconds: 0,
+      media: [],
+      overrides: [{ socialAccountId: "c1", text: "Last\n\nThe team" }],
+      text: "Last",
+    });
   });
 });

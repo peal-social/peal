@@ -1,5 +1,12 @@
-import { maxAgentMessageSkills } from "peal-contract/agent";
-import type { AgentMessageSkill, AgentSkill } from "peal-contract/agent";
+import { maxPicked } from "peal-domain-agent/Limits";
+
+import type { PickedSkill } from "#agent/timeline.ts";
+
+/** A skill the menu offers: its id and its name. */
+interface Offered {
+  readonly skillId: string;
+  readonly name: string;
+}
 
 // How the composer picks skills: the "/" menu, which lists the person's
 // skills by what follows the "/", and the chips a message sends with it.
@@ -11,19 +18,21 @@ import type { AgentMessageSkill, AgentSkill } from "peal-contract/agent";
  * The skills a message may still pick: none once it holds the most a
  * message takes, and never one it holds already.
  */
-export const offeredSkills = (
-  skills: readonly AgentSkill[],
-  picked: readonly AgentMessageSkill[]
-): readonly AgentSkill[] =>
-  picked.length >= maxAgentMessageSkills
+export const offeredSkills = <S extends Offered>(
+  skills: readonly S[],
+  picked: readonly PickedSkill[]
+): readonly S[] =>
+  picked.length >= maxPicked
     ? []
-    : skills.filter(({ id }) => !picked.some((each) => each.id === id));
+    : skills.filter(
+        ({ skillId }) => !picked.some((each) => each.skillId === skillId)
+      );
 
 /** The skills whose name holds the query, whatever its case. */
-export const matchingSkills = (
-  skills: readonly AgentSkill[],
+export const matchingSkills = <S extends Offered>(
+  skills: readonly S[],
   query: string
-): readonly AgentSkill[] => {
+): readonly S[] => {
   const wanted = query.toLocaleLowerCase();
 
   return skills.filter(({ name }) => name.toLocaleLowerCase().includes(wanted));
@@ -35,10 +44,10 @@ export const matchingSkills = (
  * keeps it open only while a skill's name holds it, so a sentence that
  * starts with "/" goes on as text, and Enter sends it.
  */
-export const slashSkillsOf = (
+export const slashSkillsOf = <S extends Offered>(
   query: string,
-  offered: readonly AgentSkill[]
-): readonly AgentSkill[] | null => {
+  offered: readonly S[]
+): readonly S[] | null => {
   const listed = matchingSkills(offered, query);
 
   return listed.length === 0 && /\s/u.test(query) ? null : listed;
@@ -46,13 +55,13 @@ export const slashSkillsOf = (
 
 /** The skills picked once this one joins them, never twice, three at most. */
 export const pickSkill = (
-  picked: readonly AgentMessageSkill[],
-  skill: AgentMessageSkill
-): readonly AgentMessageSkill[] =>
-  picked.some(({ id }) => id === skill.id) ||
-  picked.length >= maxAgentMessageSkills
+  picked: readonly PickedSkill[],
+  skill: PickedSkill
+): readonly PickedSkill[] =>
+  picked.some(({ skillId }) => skillId === skill.skillId) ||
+  picked.length >= maxPicked
     ? picked
-    : [...picked, { id: skill.id, name: skill.name }];
+    : [...picked, { name: skill.name, skillId: skill.skillId }];
 
 /**
  * The text a message sends: what was written, or, with only skills
@@ -60,7 +69,7 @@ export const pickSkill = (
  */
 export const sentTextOf = (
   text: string,
-  picked: readonly AgentMessageSkill[]
+  picked: readonly PickedSkill[]
 ): string => {
   const written = text.trim();
 
@@ -73,7 +82,7 @@ export const sentTextOf = (
  * (`sentTextOf`): the chips say it already.
  */
 export const writtenTextOf = (message: {
-  readonly skills: readonly AgentMessageSkill[];
+  readonly skills: readonly PickedSkill[];
   readonly text: string;
 }): string | null =>
   message.skills.length > 0 && message.text === sentTextOf("", message.skills)

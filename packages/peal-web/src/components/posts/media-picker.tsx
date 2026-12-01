@@ -5,7 +5,6 @@ import { DateTime, Option } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { CheckIcon, LibraryIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
-import type { Media } from "peal-contract";
 import { Alert, AlertDescription } from "peal-ui/components/alert";
 import { Badge } from "peal-ui/components/badge";
 import { Button } from "peal-ui/components/button";
@@ -26,9 +25,9 @@ import {
 } from "peal-ui/components/tooltip";
 import { useState } from "react";
 
-import { GenerateImage } from "#components/media/generate-image.tsx";
-import { MediaThumbnail } from "#components/media/media-thumbnail.tsx";
+import { AddressedThumbnail } from "#components/media/addressed-thumbnail.tsx";
 import { mediaPage } from "#media/atoms.ts";
+import type { Media } from "#posts/shapes.ts";
 
 const grid = "grid grid-cols-2 gap-3 sm:grid-cols-3";
 
@@ -41,6 +40,8 @@ interface Choice {
   readonly picked: readonly Media[];
   /** How many more the post can take. */
   readonly room: number;
+  /** The workspace whose files these are, which signs their addresses. */
+  readonly workspaceId: string;
   readonly onToggle: (media: Media) => void;
 }
 
@@ -55,7 +56,7 @@ const MediaChoice = ({
   const t = useTranslations("PostMedia.picker");
   const order = choice.picked.findIndex(({ id }) => id === media.id) + 1;
   const attached = choice.attached.has(media.id);
-  const ready = media.status._tag === "ready";
+  const ready = media.status === "ready";
   const fits = choice.accepts?.(media) ?? true;
   const full = order === 0 && choice.picked.length >= choice.room;
 
@@ -87,7 +88,8 @@ const MediaChoice = ({
         }}
       >
         <span aria-hidden className="relative block aspect-square">
-          <MediaThumbnail
+          <AddressedThumbnail
+            workspaceId={choice.workspaceId}
             media={media}
             sizes="(min-width: 640px) 12rem, 50vw"
           />
@@ -172,16 +174,16 @@ const Pages = ({
     ),
     onInitial: () => <Loading />,
     onSuccess: ({ value }) => {
-      if (Option.isNone(cursor) && value.items.length === 0) {
+      if (Option.isNone(cursor) && value.entries.length === 0) {
         return <p className="text-muted-foreground">{t("empty")}</p>;
       }
 
-      const next = Option.fromNullOr(value.nextCursor);
+      const next = Option.fromNullOr(value.cursor);
 
       return (
         <>
           <ul className={grid}>
-            {value.items.map((media) => (
+            {value.entries.map((media) => (
               <MediaChoice key={media.id} choice={choice} media={media} />
             ))}
           </ul>
@@ -262,11 +264,6 @@ interface MediaPickerProps {
   readonly attached: readonly string[];
   /** A toolbar's icon button, its name in a tooltip. */
   readonly compact?: boolean;
-  /**
-   * Whether the member may have the assistant make an image here (they
-   * hold assistant:use and media:upload): the new image is then picked.
-   */
-  readonly canGenerate?: boolean;
   readonly disabled: boolean;
   readonly onPick: (media: readonly Media[]) => void;
   /** How many more the post can show. */
@@ -284,7 +281,6 @@ export const MediaPicker = ({
   accepts,
   attached,
   compact = false,
-  canGenerate = false,
   disabled,
   onPick,
   room,
@@ -314,6 +310,7 @@ export const MediaPicker = ({
     },
     picked,
     room,
+    workspaceId,
   };
 
   return (
@@ -335,19 +332,6 @@ export const MediaPicker = ({
             <output className="text-muted-foreground text-sm">
               {t("room", { count: Math.max(0, room - picked.length) })}
             </output>
-          ) : null}
-          {open && canGenerate ? (
-            <div>
-              <GenerateImage
-                disabled={picked.length >= room}
-                workspaceId={workspaceId}
-                onGenerated={(made) => {
-                  setPicked((current) =>
-                    current.length < room ? [...current, made] : current
-                  );
-                }}
-              />
-            </div>
           ) : null}
           {open ? (
             <Pages

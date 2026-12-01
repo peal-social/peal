@@ -216,6 +216,18 @@ export const revokeKey = accessCommand(
     access.RevokeKey({ keyId: KeyId.make(input.keyId) }, options)
 );
 
+/**
+ * Deletes the workspace for good, its name typed again: from the answer
+ * on nobody acts in it, and its erasure reaches every model afterwards.
+ */
+export const deleteWorkspace = accessCommand(
+  (access, input: Sent & { readonly name: string }, options) =>
+    access.DeleteWorkspace(
+      { name: input.name, workspaceId: workspace(input.workspaceId) },
+      options
+    )
+);
+
 /** A new invitation's id, as the access model takes it. */
 export const newInvitationId = (): string =>
   `inv_${newCommandId().replaceAll("-", "")}`;

@@ -1,9 +1,10 @@
 "use client";
 
-import { DateTime } from "effect";
-import { useFormatter, useTranslations } from "next-intl";
-import { maxFollowUpCommentLength, maxLikesThreshold } from "peal-contract";
-import type { FollowUp, FollowUpRule } from "peal-contract";
+import { useTranslations } from "next-intl";
+import {
+  maxCommentLength as maxFollowUpCommentLength,
+  maxLikes as maxLikesThreshold,
+} from "peal-domain-publishing/FollowUps/Terms";
 import { Badge } from "peal-ui/components/badge";
 import { Button } from "peal-ui/components/button";
 import { Checkbox } from "peal-ui/components/checkbox";
@@ -13,103 +14,71 @@ import { Textarea } from "peal-ui/components/textarea";
 import { useId } from "react";
 import type { ReactNode } from "react";
 
-import type { FollowUpDraft, FollowUpOffer } from "#follow-ups/rules.ts";
+import { carriedOf } from "#follow-ups/rules.ts";
+import type {
+  FollowUpDraft,
+  FollowUpOffer,
+  FollowUpRule,
+  Reached,
+} from "#follow-ups/rules.ts";
 
-// The views of follow-up rules: a rule with what it did, the line a post
-// shows, and the form that starts one, whatever fetched them. Their state
-// is in follow-ups-settings.tsx and post-follow-up.tsx.
+// The views of follow-up rules: a rule, the line a post shows, and the
+// form that starts one, whatever fetched them. Their state is in
+// follow-ups-settings.tsx and post-follow-up.tsx.
 
 /** What a rule does, in the reader's words. */
 export const useActionText = () => {
   const t = useTranslations("FollowUps");
 
-  return (rule: FollowUpRule): string =>
-    t("does", {
+  return (rule: FollowUpRule): string => {
+    const what = {
       comment: rule.comment === null ? "no" : "yes",
-      likes: rule.likes,
       repost: rule.repost ? "yes" : "no",
-    });
+    };
+
+    return rule.minutes === null
+      ? t("does", { ...what, likes: rule.likes ?? 0 })
+      : t("doesAfter", { ...what, minutes: rule.minutes });
+  };
 };
 
-// One follow-up: on which channel, what, and what became of it.
-const FollowUpLineView = ({
-  followUp,
-  platform,
+/** Where a rule acts: a line per account it reaches, with what goes out there and why the rest does not. */
+export const RuleReachView = ({
+  reached,
+  rule,
 }: {
-  readonly followUp: FollowUp;
-  readonly platform: string;
+  readonly reached: readonly Reached[];
+  readonly rule: Pick<FollowUpRule, "comment" | "repost">;
 }) => {
   const t = useTranslations("FollowUps");
-  const format = useFormatter();
 
-  const when =
-    followUp.sentAt === null
-      ? null
-      : format.dateTime(DateTime.toDate(followUp.sentAt), {
-          dateStyle: "medium",
-          timeStyle: "short",
-        });
-
-  const nextTry =
-    followUp.notBefore === null
-      ? null
-      : format.dateTime(DateTime.toDate(followUp.notBefore), {
-          dateStyle: "medium",
-          timeStyle: "short",
-        });
-
-  return (
-    <li className="flex flex-wrap items-center gap-2 text-sm">
-      <span>{t("kind", { kind: followUp.kind })}</span>
-      <span className="text-muted-foreground">
-        {t("platform", { platform })}
-      </span>
-      <Badge variant="outline">
-        {t("followUpStatus", { status: followUp.status })}
-      </Badge>
-      {followUp.reason === null ? null : (
-        <span className="text-muted-foreground">
-          {t("reason", { reason: followUp.reason })}
-        </span>
-      )}
-      {nextTry === null ? null : (
-        <span className="text-muted-foreground">
-          {t("nextTry", { at: nextTry })}
-        </span>
-      )}
-      {when === null ? null : (
-        <span className="text-muted-foreground">{when}</span>
-      )}
-      {followUp.permalink === null ? null : (
-        <a
-          href={followUp.permalink}
-          target="_blank"
-          rel="noreferrer"
-          className="underline underline-offset-4"
-        >
-          {t("open")}
-        </a>
-      )}
-    </li>
+  return reached.length === 0 ? null : (
+    <ul className="text-muted-foreground flex flex-col gap-0.5 text-xs">
+      {reached.map((account) => (
+        <li key={account.socialAccountId}>
+          {t("carries", {
+            platform: account.platform,
+            ...carriedOf(rule, account),
+          })}
+        </li>
+      ))}
+    </ul>
   );
 };
 
-/** A rule as a list shows it, with what each channel carries and did. */
+/** A rule as a list shows it, with what it sends and where it stands. */
 export const FollowUpRuleView = ({
   actions,
   highlighted = false,
-  onAllowReposts,
+  reach = null,
   rule,
   scope,
 }: {
   readonly actions: ReactNode;
   /** Whether the page was opened for this rule. */
   readonly highlighted?: boolean;
-  /**
-   * Connects a channel again to let it repost, for a channel whose
-   * reposts wait for that; none where the reader may not.
-   */
-  readonly onAllowReposts?: (channelId: string) => void;
+  /** Where it acts (`RuleReachView`), once read. */
+  readonly reach?: ReactNode;
   readonly rule: FollowUpRule;
   /** A link to the post, or the channel's name. */
   readonly scope: ReactNode;
@@ -117,10 +86,6 @@ export const FollowUpRuleView = ({
   const t = useTranslations("FollowUps");
   const actionText = useActionText();
   const titleId = useId();
-
-  const platformOf = (channelId: string) =>
-    rule.channels.find((channel) => channel.channelId === channelId)
-      ?.platform ?? "";
 
   return (
     <li
@@ -142,8 +107,11 @@ export const FollowUpRuleView = ({
             ) : null}
           </div>
           <p className="text-muted-foreground text-sm">{scope}</p>
+          {reach}
           {rule.comment === null ? null : (
-            <p className="text-sm whitespace-pre-wrap">{rule.comment}</p>
+            <p dir="auto" className="text-sm whitespace-pre-wrap">
+              {rule.comment}
+            </p>
           )}
           {rule.status === "ended" ? (
             <p className="text-sm">
@@ -153,42 +121,6 @@ export const FollowUpRuleView = ({
         </div>
         <div className="flex flex-wrap gap-2">{actions}</div>
       </div>
-      <ul className="flex flex-col gap-1">
-        {rule.channels.map(({ channelId, comment, platform, repost }) => (
-          <li
-            key={channelId}
-            className="text-muted-foreground flex flex-wrap items-center gap-2 text-sm"
-          >
-            {t("carries", { comment, platform, repost })}
-            {repost === "reconnect" &&
-            rule.status !== "ended" &&
-            onAllowReposts !== undefined ? (
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => {
-                  onAllowReposts(channelId);
-                }}
-              >
-                {t("allowReposts")}
-              </Button>
-            ) : null}
-          </li>
-        ))}
-      </ul>
-      {rule.followUps.length === 0 ? (
-        <p className="text-muted-foreground text-sm">{t("nothingYet")}</p>
-      ) : (
-        <ul className="flex flex-col gap-1">
-          {rule.followUps.map((followUp) => (
-            <FollowUpLineView
-              key={followUp.id}
-              followUp={followUp}
-              platform={platformOf(followUp.channelId)}
-            />
-          ))}
-        </ul>
-      )}
     </li>
   );
 };
@@ -227,7 +159,7 @@ export const FollowUpFormView = ({
   readonly busy: boolean;
   readonly draft: FollowUpDraft;
   readonly error: string | null;
-  /** What the post's platforms take, as the server says. */
+  /** What the post's platforms take. */
   readonly offer: Exclude<FollowUpOffer, "none">;
   readonly onCancel: () => void;
   readonly onChange: (draft: FollowUpDraft) => void;
@@ -266,6 +198,7 @@ export const FollowUpFormView = ({
           <Label htmlFor={commentId}>{t("form.comment")}</Label>
           <Textarea
             id={commentId}
+            dir="auto"
             value={draft.comment}
             maxLength={maxFollowUpCommentLength}
             onChange={(event) => {

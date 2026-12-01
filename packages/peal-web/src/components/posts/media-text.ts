@@ -2,7 +2,7 @@
 
 import { Match, Option } from "effect";
 import { useFormatter, useTranslations } from "next-intl";
-import type { ContentViolation } from "peal-contract";
+import type { Violation } from "peal-domain-publishing/Rules/Violation";
 
 import { useFileSize } from "#components/media/use-file-size.ts";
 import type { AttachedMedia, MediaProblem } from "#posts/media-fit.ts";
@@ -93,7 +93,7 @@ type MediaViolationTag =
   | "videoTooShort";
 
 type Of<Tag extends MediaViolationTag> = Extract<
-  ContentViolation,
+  Violation,
   { readonly _tag: Tag }
 >;
 
@@ -104,7 +104,7 @@ type Of<Tag extends MediaViolationTag> = Extract<
  */
 export const useMediaViolationTexts = (
   media: readonly AttachedMedia[],
-  channelName: (channelId: string) => string
+  channelName: (socialAccountId: string) => string
 ) => {
   const t = useTranslations("PostMedia");
   const size = useFileSize();
@@ -114,20 +114,24 @@ export const useMediaViolationTexts = (
   // The channel, and the attachment by its kind and place in the post;
   // "other" once the post no longer shows it.
   const named = ({
-    channelId,
-    mediaId,
+    assetId,
+    socialAccountId,
   }: {
-    readonly channelId: string;
-    readonly mediaId: string;
+    readonly socialAccountId: string;
+    readonly assetId: string;
   }) => {
-    const index = media.findIndex((item) => item.mediaId === mediaId);
+    const index = media.findIndex((item) => item.mediaId === assetId);
 
     const kind = Option.fromUndefinedOr(media[index]).pipe(
       Option.flatMap((item) => item.media),
       Option.match({ onNone: () => "other", onSome: (found) => found.kind })
     );
 
-    return { channel: channelName(channelId), kind, position: index + 1 };
+    return {
+      channel: channelName(socialAccountId),
+      kind,
+      position: index + 1,
+    };
   };
 
   const ratio = (value: number) =>
@@ -161,12 +165,12 @@ export const useMediaViolationTexts = (
         size: size(violation.byteSize),
       }),
     mediaTotalTooLarge: ({
-      channelId,
       maximum,
+      socialAccountId,
       total,
     }: Of<"mediaTotalTooLarge">) =>
       t("violation.mediaTotalTooLarge", {
-        channel: channelName(channelId),
+        channel: channelName(socialAccountId),
         maximum: size(maximum),
         size: size(total),
       }),
@@ -175,8 +179,8 @@ export const useMediaViolationTexts = (
         ...named(violation),
         format: t("format", { format: formatOf(violation.contentType) }),
       }),
-    mixedMedia: ({ channelId }: Of<"mixedMedia">) =>
-      t("violation.mixedMedia", { channel: channelName(channelId) }),
+    mixedMedia: ({ socialAccountId }: Of<"mixedMedia">) =>
+      t("violation.mixedMedia", { channel: channelName(socialAccountId) }),
     sideOutOfRange: (violation: Of<"sideOutOfRange">) =>
       t("violation.sideOutOfRange", {
         ...named(violation),
@@ -199,9 +203,9 @@ export const useMediaViolationTexts = (
         maximum: violation.maximum,
         width: violation.width,
       }),
-    tooManyVideos: ({ channelId, count, maximum }: Of<"tooManyVideos">) =>
+    tooManyVideos: ({ count, maximum, socialAccountId }: Of<"tooManyVideos">) =>
       t("violation.tooManyVideos", {
-        channel: channelName(channelId),
+        channel: channelName(socialAccountId),
         count,
         maximum,
       }),
@@ -218,4 +222,33 @@ export const useMediaViolationTexts = (
         minimum: duration(violation.minimumMs),
       }),
   };
+};
+
+/**
+ * The words of a violation about the post's images and videos, naming the
+ * file by its kind and place; null for any other violation.
+ */
+export const useMediaViolationText = (
+  media: readonly AttachedMedia[],
+  channelName: (socialAccountId: string) => string
+): ((violation: Violation) => string | null) => {
+  const texts = useMediaViolationTexts(media, channelName);
+
+  return (violation) =>
+    Match.value(violation).pipe(
+      Match.tag("altTextTooLong", texts.altTextTooLong),
+      Match.tag("aspectRatioUnsupported", texts.aspectRatioUnsupported),
+      Match.tag("mediaTooLarge", texts.mediaTooLarge),
+      Match.tag("mediaTooSmall", texts.mediaTooSmall),
+      Match.tag("mediaTotalTooLarge", texts.mediaTotalTooLarge),
+      Match.tag("mediaTypeUnsupported", texts.mediaTypeUnsupported),
+      Match.tag("mixedMedia", texts.mixedMedia),
+      Match.tag("sideOutOfRange", texts.sideOutOfRange),
+      Match.tag("sideSumTooLarge", texts.sideSumTooLarge),
+      Match.tag("tooManyPixels", texts.tooManyPixels),
+      Match.tag("tooManyVideos", texts.tooManyVideos),
+      Match.tag("videoTooLong", texts.videoTooLong),
+      Match.tag("videoTooShort", texts.videoTooShort),
+      Match.orElse(() => null)
+    );
 };

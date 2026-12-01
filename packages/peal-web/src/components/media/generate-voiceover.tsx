@@ -1,13 +1,13 @@
 "use client";
 
-import { useAtomRefresh, useAtomSet, useAtomValue } from "@effect/atom-react";
-import { DateTime, Exit, Option } from "effect";
-import { AsyncResult } from "effect/reactivity";
+import { useAtomSet } from "@effect/atom-react";
+import { Exit } from "effect";
 import { AudioLinesIcon } from "lucide-react";
-import { useFormatter, useTranslations } from "next-intl";
-import { forWorkspace } from "peal-contract";
-import type { AssistantStatus } from "peal-contract";
-import type { AiSpeechOffer } from "peal-contract/ai-providers";
+import { useTranslations } from "next-intl";
+import {
+  maxVoiceLength,
+  maxVoiceOverTextLength,
+} from "peal-domain-assistant/Request/Asks";
 import { Alert, AlertTitle } from "peal-ui/components/alert";
 import { Button } from "peal-ui/components/button";
 import {
@@ -21,162 +21,59 @@ import {
 } from "peal-ui/components/dialog";
 import { Input } from "peal-ui/components/input";
 import { Label } from "peal-ui/components/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "peal-ui/components/select";
 import { Textarea } from "peal-ui/components/textarea";
 import { toast } from "peal-ui/components/toast";
 import { useId, useState, useTransition } from "react";
 
-import { assistantStatus, createVoiceover } from "#assistant/api.ts";
-import {
-  audioFailureKey,
-  isAudioSettingsRefusal,
-  speechOfferOf,
-  voiceFieldOf,
-  voiceoverRequestOf,
-} from "#assistant/audio.ts";
-import type { AudioFailure } from "#assistant/audio.ts";
-import { useOfferUpgrade } from "#components/billing/use-offer-upgrade.ts";
-import { useWorkspaceHref } from "#components/shell/workspace-addresses.tsx";
-import { Link } from "#i18n/navigation.ts";
-import { mediaKey } from "#media/atoms.ts";
-import { failureOf } from "#posts/outcome.ts";
+import { makeVoiceOver } from "#assistant/making.ts";
+import type { MakingKey } from "#assistant/making.ts";
 
-const unexpected = (): AudioFailure => ({ _tag: "Unexpected" });
+import { makingFailureKey } from "./generate-image.tsx";
 
-// The voice select's value for the provider's own default.
-const defaultVoice = "default-voice";
-
-interface GenerateVoiceoverProps {
-  /**
-   * The member may change the assistant's settings (assistant:configure):
-   * a refusal of the provider's settings links them there.
-   */
-  readonly mayConfigure?: boolean;
-  readonly workspaceId: string;
-}
-
-// The voice, as the provider takes it: a list, a field, or nothing.
-const VoiceChoice = ({
-  disabled,
-  id,
-  offer,
-  onChange,
-  value,
-}: {
-  readonly disabled: boolean;
-  readonly id: string;
-  readonly offer: AiSpeechOffer;
-  readonly onChange: (voice: string) => void;
-  readonly value: string;
-}) => {
-  const t = useTranslations("Assistant.audio");
-  const field = voiceFieldOf(offer);
-
-  if (field._tag === "none") {
-    return null;
-  }
-
-  if (field._tag === "type") {
-    return (
-      <div className="flex flex-col gap-2">
-        <Label htmlFor={id}>{t("voiceId")}</Label>
-        <Input
-          id={id}
-          autoComplete="off"
-          spellCheck={false}
-          disabled={disabled}
-          value={value}
-          onChange={(event) => {
-            onChange(event.target.value);
-          }}
-        />
-        <p className="text-muted-foreground text-xs">{t("voiceIdHint")}</p>
-      </div>
-    );
-  }
-
-  return (
-    <div className="flex flex-col gap-2">
-      <Label htmlFor={id}>{t("voice")}</Label>
-      <Select
-        value={value === "" ? defaultVoice : value}
-        disabled={disabled}
-        onValueChange={(chosen: string | null) => {
-          if (chosen !== null) {
-            onChange(chosen === defaultVoice ? "" : chosen);
-          }
-        }}
-      >
-        <SelectTrigger id={id} className="w-full">
-          <SelectValue>{value === "" ? t("voiceDefault") : value}</SelectValue>
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value={defaultVoice}>{t("voiceDefault")}</SelectItem>
-          {field.voices.map((voice) => (
-            <SelectItem key={voice} value={voice}>
-              {voice}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-    </div>
-  );
-};
-
-// The dialog's fields: what is said, and the voice the provider takes.
-const VoiceoverDialog = ({
-  mayConfigure = false,
-  offer,
-  status,
+/**
+ * "Create a voice-over": the workspace's own speech provider speaks a
+ * text, in a voice of its account when one is named, into the media
+ * library, marked as made by AI. Render it only for members with
+ * assistant:use and media:upload.
+ */
+export const GenerateVoiceover = ({
+  disabled = false,
   workspaceId,
-}: GenerateVoiceoverProps & {
-  readonly offer: AiSpeechOffer;
-  readonly status: AssistantStatus;
+}: {
+  readonly disabled?: boolean;
+  readonly workspaceId: string;
 }) => {
-  const workspaceHref = useWorkspaceHref();
   const t = useTranslations("Assistant.audio");
-  const format = useFormatter();
+  const errors = useTranslations("Assistant.making.errors");
   const textId = useId();
   const hintId = useId();
   const voiceId = useId();
-  const make = useAtomSet(createVoiceover, { mode: "promiseExit" });
-  const refreshStatus = useAtomRefresh(assistantStatus(workspaceId));
-  const offerUpgrade = useOfferUpgrade();
-  const { voiceovers } = status;
+  const voiceHintId = useId();
+  const make = useAtomSet(makeVoiceOver, { mode: "promiseExit" });
   const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
   const [voice, setVoice] = useState("");
-  const [failure, setFailure] = useState<AudioFailure | null>(null);
+  const [failure, setFailure] = useState<MakingKey | null>(null);
   const [sending, startTransition] = useTransition();
   const blank = text.trim() === "";
 
   const handleOpenChange = (next: boolean) => {
-    if (sending) {
-      return;
+    if (!sending) {
+      setOpen(next);
+      setFailure(null);
     }
-
-    setOpen(next);
-    setFailure(null);
   };
 
   const run = () => {
     setFailure(null);
-
     startTransition(async () => {
-      const exit = await make({
-        headers: forWorkspace(workspaceId),
-        payload: voiceoverRequestOf(text, voice),
-        reactivityKeys: [mediaKey(workspaceId)],
-      });
+      const named = voice.trim();
 
-      refreshStatus();
-      offerUpgrade(exit);
+      const exit = await make({
+        text,
+        voice: named === "" ? null : named,
+        workspaceId,
+      });
 
       if (Exit.isSuccess(exit)) {
         setOpen(false);
@@ -186,13 +83,13 @@ const VoiceoverDialog = ({
         return;
       }
 
-      setFailure(Option.getOrElse(failureOf(exit), unexpected));
+      setFailure(makingFailureKey(exit.cause));
     });
   };
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogTrigger render={<Button variant="outline" />}>
+      <DialogTrigger render={<Button variant="outline" disabled={disabled} />}>
         <AudioLinesIcon aria-hidden data-icon="inline-start" />
         {t("open")}
       </DialogTrigger>
@@ -217,7 +114,7 @@ const VoiceoverDialog = ({
               id={textId}
               aria-describedby={hintId}
               disabled={sending}
-              maxLength={voiceovers.maxTextLength}
+              maxLength={maxVoiceOverTextLength}
               required
               rows={6}
               value={text}
@@ -226,19 +123,25 @@ const VoiceoverDialog = ({
               }}
             />
             <p id={hintId} className="text-muted-foreground text-xs">
-              {t("textHint", { maxLength: voiceovers.maxTextLength })}
+              {t("textHint", { maxLength: maxVoiceOverTextLength })}
             </p>
           </div>
-          <VoiceChoice
-            disabled={sending}
-            id={voiceId}
-            offer={offer}
-            value={voice}
-            onChange={setVoice}
-          />
-          <p className="text-muted-foreground text-sm">
-            {t("remaining", { remaining: voiceovers.remaining })}
-          </p>
+          <div className="flex flex-col gap-2">
+            <Label htmlFor={voiceId}>{t("voiceId")}</Label>
+            <Input
+              id={voiceId}
+              aria-describedby={voiceHintId}
+              disabled={sending}
+              maxLength={maxVoiceLength}
+              value={voice}
+              onChange={(event) => {
+                setVoice(event.target.value);
+              }}
+            />
+            <p id={voiceHintId} className="text-muted-foreground text-xs">
+              {t("voiceIdHint")}
+            </p>
+          </div>
           <div aria-live="polite" className="flex flex-col gap-2">
             {sending ? (
               <p className="text-sm" aria-busy="true">
@@ -248,30 +151,8 @@ const VoiceoverDialog = ({
             {failure === null ? null : (
               <Alert variant="destructive">
                 <AlertTitle>
-                  {t(`errors.${audioFailureKey(failure)}`, {
-                    dailyLimit:
-                      failure._tag === "AudioAllowanceReached"
-                        ? failure.dailyLimit
-                        : 0,
-                    maxBytes: status.transcriptions.maxBytes,
-                    maxLength: voiceovers.maxTextLength,
-                    resetsAt:
-                      failure._tag === "AudioAllowanceReached"
-                        ? format.dateTime(DateTime.toDate(failure.resetsAt), {
-                            dateStyle: "medium",
-                            timeStyle: "short",
-                          })
-                        : "",
-                  })}
+                  {errors(failure, { maxLength: maxVoiceOverTextLength })}
                 </AlertTitle>
-                {mayConfigure && isAudioSettingsRefusal(failure) ? (
-                  <Link
-                    className="text-sm underline"
-                    href={workspaceHref(workspaceId, "/settings/assistant")}
-                  >
-                    {t("providerSettings")}
-                  </Link>
-                ) : null}
               </Alert>
             )}
           </div>
@@ -293,27 +174,5 @@ const VoiceoverDialog = ({
         </form>
       </DialogContent>
     </Dialog>
-  );
-};
-
-/**
- * "Create a voice-over": the provider the workspace chose for voice-overs
- * speaks a text into the media library. Shown only while the status
- * answers `voiceovers.available`; render it only for members with both
- * assistant:use and media:upload.
- */
-export const GenerateVoiceover = (props: GenerateVoiceoverProps) => {
-  const status = AsyncResult.value(
-    useAtomValue(assistantStatus(props.workspaceId))
-  );
-
-  if (Option.isNone(status) || !status.value.voiceovers.available) {
-    return null;
-  }
-
-  const offer = speechOfferOf(status.value.voiceovers);
-
-  return offer === null ? null : (
-    <VoiceoverDialog {...props} offer={offer} status={status.value} />
   );
 };

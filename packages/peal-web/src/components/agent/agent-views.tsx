@@ -5,31 +5,33 @@ import type { LucideIcon } from "lucide-react";
 import {
   CalendarDaysIcon,
   MaximizeIcon,
-  MessageSquareReplyIcon,
   MinusIcon,
   SquarePenIcon,
   StarIcon,
   XIcon,
 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
-import type { AgentChat } from "peal-contract/agent";
 import { Button } from "peal-ui/components/button";
 import { EmptyStateTitle } from "peal-ui/components/empty-state";
 import type { ReactNode } from "react";
 
 import { ageOf } from "#agent/history.ts";
+import type { ListedChat } from "#agent/history.ts";
 import { PealMark } from "#components/shell/peal-mark.tsx";
 import type { LinkComponent } from "#components/shell/sidebar-view.tsx";
 
 type Translate = ReturnType<typeof useTranslations<"Agent">>;
 
-/** The examples the agent page and an empty panel offer, in order. */
-export const agentExamples = ["plan", "draft", "comments"] as const;
+/**
+ * The examples the agent page and an empty panel offer, in order: what
+ * its session can do (read the workspace's posts, write drafts, ask to
+ * schedule one).
+ */
+export const agentExamples = ["plan", "draft"] as const;
 
 export type AgentExample = (typeof agentExamples)[number];
 
 const exampleIcons: Readonly<Record<AgentExample, LucideIcon>> = {
-  comments: MessageSquareReplyIcon,
   draft: SquarePenIcon,
   plan: CalendarDaysIcon,
 };
@@ -70,7 +72,7 @@ export const ChatRowContent = ({
   chat,
   now,
 }: {
-  readonly chat: AgentChat;
+  readonly chat: ListedChat;
   readonly now: DateTime.Utc | null;
 }) => {
   const t = useTranslations("Agent");
@@ -86,7 +88,7 @@ export const ChatRowContent = ({
           className="text-muted-foreground size-3.5 shrink-0 fill-current"
         />
       ) : null}
-      {now === null ? null : <AgeText at={chat.updatedAt} now={now} />}
+      {now === null ? null : <AgeText at={chat.lastMessageAt} now={now} />}
     </>
   );
 };
@@ -124,7 +126,7 @@ export const ExampleCardsView = ({
           <XIcon aria-hidden />
         </Button>
       </div>
-      <ul className="grid gap-3 sm:grid-cols-3">
+      <ul className="grid gap-3 sm:grid-cols-2">
         {agentExamples.map((example) => {
           const Icon = exampleIcons[example];
 
@@ -196,7 +198,7 @@ export const RecentChatsView = ({
   link: LinkTo,
   now,
 }: {
-  readonly chats: readonly AgentChat[];
+  readonly chats: readonly ListedChat[];
   readonly hrefOf: (chatId: string) => string;
   readonly link: LinkComponent;
   readonly now: DateTime.Utc | null;
@@ -213,8 +215,8 @@ export const RecentChatsView = ({
       </h2>
       <ul className="bg-card divide-y overflow-hidden rounded-xl border">
         {chats.map((chat) => (
-          <li key={chat.id}>
-            <LinkTo href={hrefOf(chat.id)} className={chatRowClass}>
+          <li key={chat.conversationId}>
+            <LinkTo href={hrefOf(chat.conversationId)} className={chatRowClass}>
               <ChatRowContent chat={chat} now={now} />
             </LinkTo>
           </li>

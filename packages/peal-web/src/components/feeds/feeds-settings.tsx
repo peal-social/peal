@@ -4,15 +4,8 @@ import { useAtomRefresh, useAtomSet, useAtomValue } from "@effect/atom-react";
 import { Exit, Option } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { useTranslations } from "next-intl";
-import { defaultFeedTemplate, forWorkspace } from "peal-contract";
-import type {
-  SocialChannel,
-  Feed,
-  FeedChange,
-  FeedPreview,
-  NewFeed,
-  Queue,
-} from "peal-contract";
+import type { Preview } from "peal-domain-publishing/Feeds/PreviewFeed.query";
+import { defaultTemplate } from "peal-domain-publishing/Feeds/Template";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -35,6 +28,9 @@ import { toast } from "peal-ui/components/toast";
 import { useState, useTransition } from "react";
 import type { ReactNode, SubmitEvent } from "react";
 
+import { newCommandId } from "#api/atoms.ts";
+import { rosterAtom } from "#channels/accounts.ts";
+import type { Channel } from "#channels/accounts.ts";
 import { useHydrated } from "#components/media/use-hydrated.ts";
 import { SettingsGroup } from "#components/settings/settings-group.tsx";
 import {
@@ -42,18 +38,20 @@ import {
   SettingsLoading,
 } from "#components/settings/settings-status.tsx";
 import {
+  changeFeed,
   createFeed,
-  deleteFeed,
   feedItems,
-  feedListChanged,
-  feedsChanged,
+  moveFeed,
+  pauseFeed,
+  removeFeed,
   previewFeed,
-  updateFeed,
+  resumeFeed,
   workspaceFeeds,
 } from "#feeds/atoms.ts";
+import type { Feed, FeedDetails } from "#feeds/atoms.ts";
 import { feedErrorOf } from "#feeds/feed-error.ts";
-import { workspaceChannels } from "#posts/api.ts";
 import { workspaceQueues } from "#queues/atoms.ts";
+import type { Queue } from "#queues/slots.ts";
 
 import { useFeedErrorText } from "./feed-error-text.ts";
 import {
@@ -65,11 +63,10 @@ import {
 import type { FeedDraft } from "./feed-views.tsx";
 
 const emptyDraft: FeedDraft = {
-  attachPicture: false,
   channelIds: [],
   mode: "draft",
   queueId: "",
-  template: defaultFeedTemplate,
+  template: defaultTemplate,
   url: "",
 };
 
@@ -77,10 +74,7 @@ const emptyDraft: FeedDraft = {
 const useAnswered = () => {
   const explain = useFeedErrorText();
 
-  return (
-    exit: Exit.Exit<unknown, { readonly _tag: string }>,
-    done: string
-  ): boolean =>
+  return (exit: Exit.Exit<unknown, unknown>, done: string): boolean =>
     Option.match(feedErrorOf(exit), {
       onNone: () => {
         toast.success(done);
@@ -95,55 +89,41 @@ const useAnswered = () => {
     });
 };
 
-// A feed's newest items, read when asked for.
-const Items = ({
-  feedId,
-  workspaceId,
-}: {
-  readonly feedId: string;
-  readonly workspaceId: string;
-}) => {
-  const query = feedItems(workspaceId, feedId);
-  const result = useAtomValue(query);
-  const retry = useAtomRefresh(query);
-
-  if (AsyncResult.isFailure(result)) {
-    return <SettingsLoadFailed onRetry={retry} />;
-  }
-
-  return AsyncResult.isSuccess(result) ? (
-    <FeedItemsView items={result.value.items} />
-  ) : (
-    <SettingsLoading />
-  );
-};
+// Where a feed's posts go and what they say, as the form holds them.
+const detailsOf = (
+  draft: FeedDraft,
+  channels: readonly Channel[]
+): FeedDetails => ({
+  // Only the channels the workspace still has: one gone is dropped.
+  channelIds: draft.channelIds.filter((id) =>
+    channels.some((channel) => channel.id === id)
+  ),
+  mode: draft.mode,
+  queueId:
+    draft.mode === "queue" && draft.queueId !== "" ? draft.queueId : null,
+  template: draft.template,
+});
 
 // A feed's pause, resume and delete, for those who may change it.
 const FeedActions = ({
   feed,
   onEdit,
-  onItems,
   workspaceId,
 }: {
   readonly feed: Feed;
   readonly onEdit: () => void;
-  readonly onItems: () => void;
   readonly workspaceId: string;
 }) => {
   const t = useTranslations("Feeds");
-  const update = useAtomSet(updateFeed, { mode: "promiseExit" });
-  const remove = useAtomSet(deleteFeed, { mode: "promiseExit" });
+  const pause = useAtomSet(pauseFeed, { mode: "promiseExit" });
+  const resume = useAtomSet(resumeFeed, { mode: "promiseExit" });
+  const remove = useAtomSet(removeFeed, { mode: "promiseExit" });
   const answered = useAnswered();
   const [busy, start] = useTransition();
-  const params = { feedId: feed.id };
-  const headers = forWorkspace(workspaceId);
-  const reactivityKeys = feedsChanged(workspaceId);
+  const on = { feedId: feed.id, workspaceId };
 
   return (
     <>
-      <Button variant="outline" size="sm" onClick={onItems}>
-        {t("showItems")}
-      </Button>
       <Button variant="outline" size="sm" onClick={onEdit}>
         {t("edit")}
       </Button>
@@ -153,16 +133,11 @@ const FeedActions = ({
         disabled={busy}
         onClick={() => {
           start(async () => {
-            const status = feed.status === "active" ? "paused" : "active";
+            const pausing = feed.status === "active";
 
             answered(
-              await update({
-                headers,
-                params,
-                payload: { status },
-                reactivityKeys,
-              }),
-              status === "paused" ? t("paused") : t("resumed")
+              pausing ? await pause(on) : await resume(on),
+              pausing ? t("paused") : t("resumed")
             );
           });
         }}
@@ -187,14 +162,7 @@ const FeedActions = ({
             <AlertDialogAction
               onClick={() => {
                 start(async () => {
-                  answered(
-                    await remove({
-                      headers,
-                      params,
-                      reactivityKeys: feedListChanged(workspaceId),
-                    }),
-                    t("deleted")
-                  );
+                  answered(await remove(on), t("deleted"));
                 });
               }}
             >
@@ -209,7 +177,6 @@ const FeedActions = ({
 
 // What the edit form starts from: the feed as it is.
 const draftOf = (feed: Feed): FeedDraft => ({
-  attachPicture: feed.attachPicture,
   channelIds: feed.channelIds,
   mode: feed.mode,
   queueId: feed.queueId ?? "",
@@ -217,8 +184,9 @@ const draftOf = (feed: Feed): FeedDraft => ({
   url: feed.url,
 });
 
-// The form that changes where a feed's posts go and what they say: the
-// way to put right a channel or a queue gone since.
+// The form that changes where a feed's posts go and what they say, the
+// way to put right a channel or a queue gone since; a new address moves
+// the feed, which is read afresh from there.
 const EditForm = ({
   channels,
   feed,
@@ -227,7 +195,7 @@ const EditForm = ({
   queues,
   workspaceId,
 }: {
-  readonly channels: readonly SocialChannel[];
+  readonly channels: readonly Channel[];
   readonly feed: Feed;
   readonly mayQueue: boolean;
   readonly onDone: () => void;
@@ -235,43 +203,30 @@ const EditForm = ({
   readonly workspaceId: string;
 }) => {
   const t = useTranslations("Feeds");
-  const update = useAtomSet(updateFeed, { mode: "promiseExit" });
+  const change = useAtomSet(changeFeed, { mode: "promiseExit" });
+  const move = useAtomSet(moveFeed, { mode: "promiseExit" });
   const answered = useAnswered();
   const [draft, setDraft] = useState(() => draftOf(feed));
   const [busy, start] = useTransition();
 
-  // Only the channels the workspace still has: one gone is dropped.
-  const connected = new Set(channels.map(({ id }) => id));
-
   const onSubmit = (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
 
-    const payload: FeedChange = {
-      attachPicture: draft.attachPicture,
-      channelIds: draft.channelIds.filter((id) => connected.has(id)),
-      mode: draft.mode,
-      queueId:
-        draft.mode === "queue" && draft.queueId !== "" ? draft.queueId : null,
-      template: draft.template,
-    };
-
-    const asked: FeedChange =
-      draft.url.trim() === feed.url
-        ? payload
-        : { ...payload, url: draft.url.trim() };
+    const url = draft.url.trim();
 
     start(async () => {
-      const saved = answered(
-        await update({
-          headers: forWorkspace(workspaceId),
-          params: { feedId: feed.id },
-          payload: asked,
-          reactivityKeys: feedsChanged(workspaceId),
-        }),
-        t("saved")
-      );
+      const changed = await change({
+        ...detailsOf(draft, channels),
+        feedId: feed.id,
+        workspaceId,
+      });
 
-      if (saved) {
+      const saved =
+        Exit.isSuccess(changed) && url !== feed.url
+          ? await move({ feedId: feed.id, url, workspaceId })
+          : changed;
+
+      if (answered(saved, t("saved"))) {
         onDone();
       }
     });
@@ -304,7 +259,22 @@ const EditForm = ({
   );
 };
 
-// A feed of the list, its items and its edit form shown on demand.
+// A feed's newest items, once read; nothing while they read.
+const FeedItems = ({
+  feedId,
+  workspaceId,
+}: {
+  readonly feedId: string;
+  readonly workspaceId: string;
+}) => {
+  const items = useAtomValue(feedItems(`${workspaceId} ${feedId}`));
+
+  return AsyncResult.isSuccess(items) ? (
+    <FeedItemsView items={items.value} />
+  ) : null;
+};
+
+// A feed of the list, its edit form or its items shown on demand.
 const FeedRow = ({
   channels,
   feed,
@@ -314,7 +284,7 @@ const FeedRow = ({
   queues,
   workspaceId,
 }: {
-  readonly channels: readonly SocialChannel[];
+  readonly channels: readonly Channel[];
   readonly feed: Feed;
   readonly highlighted: boolean;
   readonly mayChange: boolean;
@@ -322,102 +292,129 @@ const FeedRow = ({
   readonly queues: readonly Queue[];
   readonly workspaceId: string;
 }) => {
-  const [showItems, setShowItems] = useState(highlighted);
+  const t = useTranslations("Feeds");
   const [editing, setEditing] = useState(false);
+  const [showing, setShowing] = useState(false);
 
   return (
     <FeedItemView
       feed={feed}
       highlighted={highlighted}
       actions={
-        mayChange ? (
-          <FeedActions
-            feed={feed}
-            workspaceId={workspaceId}
-            onEdit={() => {
-              setEditing((open) => !open);
-            }}
-            onItems={() => {
-              setShowItems((shown) => !shown);
-            }}
-          />
-        ) : null
-      }
-      items={
         <>
-          {editing ? (
-            <EditForm
-              channels={channels}
+          <Button
+            variant="outline"
+            size="sm"
+            aria-pressed={showing}
+            onClick={() => {
+              setShowing((open) => !open);
+            }}
+          >
+            {t("showItems")}
+          </Button>
+          {mayChange ? (
+            <FeedActions
               feed={feed}
-              mayQueue={mayQueue}
-              queues={queues}
               workspaceId={workspaceId}
-              onDone={() => {
-                setEditing(false);
+              onEdit={() => {
+                setEditing((open) => !open);
               }}
             />
           ) : null}
-          {showItems ? (
-            <Items feedId={feed.id} workspaceId={workspaceId} />
-          ) : null}
         </>
+      }
+      items={
+        editing ? (
+          <EditForm
+            channels={channels}
+            feed={feed}
+            mayQueue={mayQueue}
+            queues={queues}
+            workspaceId={workspaceId}
+            onDone={() => {
+              setEditing(false);
+            }}
+          />
+        ) : (
+          showing && <FeedItems feedId={feed.id} workspaceId={workspaceId} />
+        )
       }
     />
   );
 };
 
-// The form that previews an address and adds it as a feed.
+// The last preview's answer, none before one is asked.
+type Previewed = Exit.Exit<Preview, unknown> | null;
+
+// What a preview answered: the posts the address would make, or why it
+// could not be read or was refused.
+const PreviewAnswer = ({
+  exit,
+}: {
+  readonly exit: Exit.Exit<Preview, unknown>;
+}) => {
+  const t = useTranslations("Feeds");
+  const explain = useFeedErrorText();
+
+  if (Exit.isFailure(exit)) {
+    return (
+      <p role="alert" className="text-sm">
+        {Option.match(feedErrorOf(exit), {
+          onNone: () => t("failed"),
+          onSome: explain,
+        })}
+      </p>
+    );
+  }
+
+  return exit.value._tag === "Read" ? (
+    <FeedPreviewView items={exit.value.items} title={exit.value.title} />
+  ) : (
+    <p role="alert" className="text-sm">
+      {t("errors.unreadable", { reason: exit.value.failure })}
+    </p>
+  );
+};
+
+// The form that adds an address as a feed, under an id made once per
+// feed, so a retry is the same feed.
 const CreateForm = ({
   channels,
   mayQueue,
   queues,
   workspaceId,
 }: {
-  readonly channels: readonly SocialChannel[];
+  readonly channels: readonly Channel[];
   readonly mayQueue: boolean;
   readonly queues: readonly Queue[];
   readonly workspaceId: string;
 }) => {
   const t = useTranslations("Feeds");
   const create = useAtomSet(createFeed, { mode: "promiseExit" });
-  const preview = useAtomSet(previewFeed, { mode: "promiseExit" });
   const answered = useAnswered();
-  const explain = useFeedErrorText();
+  const preview = useAtomSet(previewFeed, { mode: "promiseExit" });
   const [draft, setDraft] = useState(emptyDraft);
-  const [read, setRead] = useState<FeedPreview | null>(null);
+  const [previewed, setPreviewed] = useState<Previewed>(null);
+  const [feedId, setFeedId] = useState(newCommandId);
   const [busy, start] = useTransition();
-  const headers = forWorkspace(workspaceId);
 
   const onSubmit = (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
 
-    const payload: NewFeed = {
-      attachPicture: draft.attachPicture,
-      channelIds: draft.channelIds,
-      mode: draft.mode,
-      template: draft.template,
-      url: draft.url.trim(),
-    };
-
-    // The workspace's default queue is the one a feed names none for.
-    const asked: NewFeed =
-      draft.mode === "queue" && draft.queueId !== ""
-        ? { ...payload, queueId: draft.queueId }
-        : payload;
-
     start(async () => {
       const added = answered(
         await create({
-          headers,
-          payload: asked,
-          reactivityKeys: feedsChanged(workspaceId),
+          ...detailsOf(draft, channels),
+          feedId,
+          url: draft.url.trim(),
+          workspaceId,
         }),
         t("added")
       );
 
       if (added) {
         setDraft(emptyDraft);
-        setRead(null);
+        setFeedId(newCommandId());
       }
     });
   };
@@ -436,6 +433,9 @@ const CreateForm = ({
         <p className="text-sm">{t("queueWarning")}</p>
       ) : null}
       <div className="flex flex-wrap gap-2">
+        <Button type="submit" disabled={busy || draft.url.trim() === ""}>
+          {t("add")}
+        </Button>
         <Button
           type="button"
           variant="outline"
@@ -443,27 +443,19 @@ const CreateForm = ({
           onClick={() => {
             start(async () => {
               const exit = await preview({
-                headers,
-                payload: { template: draft.template, url: draft.url.trim() },
+                template: draft.template,
+                url: draft.url.trim(),
+                workspaceId,
               });
 
-              setRead(Exit.isSuccess(exit) ? exit.value : null);
-
-              const refused = feedErrorOf(exit);
-
-              if (Option.isSome(refused)) {
-                toast.error(explain(refused.value));
-              }
+              setPreviewed(exit);
             });
           }}
         >
           {t("preview")}
         </Button>
-        <Button type="submit" disabled={busy || draft.url.trim() === ""}>
-          {t("add")}
-        </Button>
       </div>
-      {read === null ? null : <FeedPreviewView preview={read} />}
+      {previewed === null ? null : <PreviewAnswer exit={previewed} />}
     </form>
   );
 };
@@ -505,7 +497,7 @@ const Loaded = ({
 }) => {
   const t = useTranslations("Feeds");
   const feedsAtom = workspaceFeeds(workspaceId);
-  const channelsAtom = workspaceChannels(workspaceId);
+  const channelsAtom = rosterAtom(workspaceId);
   const feeds = useAtomValue(feedsAtom);
   const channels = useAtomValue(channelsAtom);
   const reloadFeeds = useAtomRefresh(feedsAtom);
@@ -586,9 +578,10 @@ const Loaded = ({
 
 /**
  * The workspace's feeds: what a feed does, then the list with each
- * feed's state and, on demand, what became of its newest items; for those
- * who may make posts, a form to preview an address and add it, and to
- * pause, resume or delete each.
+ * feed's state; for those who may make posts, a form to add an address,
+ * and to change, pause, resume or delete each. Reading an address before
+ * it is added, and what became of a feed's items, wait for the model's
+ * reads.
  */
 export const FeedsSettings = (props: {
   readonly highlighted: string | null;

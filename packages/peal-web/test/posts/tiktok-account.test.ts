@@ -1,9 +1,9 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Option } from "effect";
-import type { TikTokAccount } from "peal-contract";
 
 import { initialValues } from "#posts/target-options.ts";
 import { creatorLimits, fittedToCreator } from "#posts/tiktok-account.ts";
+import type { TikTokAccount } from "#posts/tiktok-account.ts";
 
 // A private account: no Duets nor Stitches, comments off, no "Everyone".
 const privateAccount: TikTokAccount = {

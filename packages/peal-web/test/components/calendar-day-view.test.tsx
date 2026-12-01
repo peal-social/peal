@@ -19,11 +19,11 @@ const queues = [
     id: "q1",
     name: "Mornings",
     // 02:30 does not exist that day: the slot is at 03:00.
-    slots: [
-      { day: "sunday", time: "02:30" },
-      { day: "sunday", time: "09:00" },
-    ] as const,
     timeZone: "Europe/Paris",
+    week: [
+      { day: "sunday", time: { hour: 2, minute: 30 } },
+      { day: "sunday", time: { hour: 9, minute: 0 } },
+    ] as const,
   },
 ];
 

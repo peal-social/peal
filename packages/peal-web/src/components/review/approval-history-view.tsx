@@ -2,19 +2,37 @@
 
 import { DateTime } from "effect";
 import { useFormatter, useTranslations } from "next-intl";
-import type { ApprovalRequest } from "peal-contract";
 import { Badge } from "peal-ui/components/badge";
 
-import { reviewerName } from "./comment-threads-view.tsx";
+import type { ApprovalRequestShown } from "#review/approval-history.ts";
+
+import type { MemberName } from "./comment-threads-view.tsx";
+
+// The catalogue's way the request was asked: an application, a member
+// named, or one the page cannot name.
+const askedVia = (
+  through: ApprovalRequestShown["through"],
+  asker: string | null
+): "application" | "member" | "unknown" => {
+  if (through === "application") {
+    return "application";
+  }
+
+  return asker === null ? "unknown" : "member";
+};
 
 /**
  * The approvals asked for a post, newest first: when each was asked to go
- * out, who asked, and who decided what, and when.
+ * out, who asked, and who decided what, and when, with what a reviewer
+ * asked to change (plain text). A member the page cannot name reads as a
+ * former member.
  */
 export const ApprovalHistoryView = ({
-  approvals,
+  memberName,
+  requests,
 }: {
-  readonly approvals: readonly ApprovalRequest[];
+  readonly memberName: MemberName;
+  readonly requests: readonly ApprovalRequestShown[];
 }) => {
   const t = useTranslations("Review");
   const format = useFormatter();
@@ -25,49 +43,57 @@ export const ApprovalHistoryView = ({
       timeStyle: "short",
     });
 
-  if (approvals.length === 0) {
+  if (requests.length === 0) {
     return null;
   }
 
   return (
     <ul className="flex flex-col gap-2">
-      {approvals.map((approval) => (
-        <li
-          key={approval.id}
-          className="flex flex-col gap-1 rounded-lg border p-3 text-sm"
-        >
-          <span className="flex flex-wrap items-center gap-2">
-            <Badge
-              variant={approval.status === "pending" ? "default" : "outline"}
-            >
-              {t("approval.status", { status: approval.status })}
-            </Badge>
-            <span>
-              {t("approval.askedFor", { at: instant(approval.schedule.at) })}
+      {requests.map((request) => {
+        const asker = memberName(request.askedBy);
+
+        return (
+          <li
+            key={request.requestId}
+            className="flex flex-col gap-1 rounded-lg border p-3 text-sm"
+          >
+            <span className="flex flex-wrap items-center gap-2">
+              <Badge
+                variant={request.status === "pending" ? "default" : "outline"}
+              >
+                {t("approval.status", { status: request.status })}
+              </Badge>
+              <span>
+                {t("approval.askedFor", { at: instant(request.goesOutAt) })}
+              </span>
             </span>
-          </span>
-          <span className="text-muted-foreground text-xs">
-            {t("approval.askedBy", {
-              at: instant(approval.requestedAt),
-              name: approval.requestedByName ?? "",
-              via:
-                approval.requestedByName === null &&
-                approval.requestedVia === "member"
-                  ? "unknown"
-                  : approval.requestedVia,
-            })}
-          </span>
-          {approval.decision === null ? null : (
             <span className="text-muted-foreground text-xs">
-              {t("approval.decidedBy", {
-                at: instant(approval.decision.at),
-                kind: approval.decision.by.kind,
-                name: reviewerName(t, approval.decision.by),
+              {t("approval.askedBy", {
+                at: instant(request.askedAt),
+                name: asker ?? "",
+                via: askedVia(request.through, asker),
               })}
             </span>
-          )}
-        </li>
-      ))}
+            {request.decision === null ? null : (
+              <span className="text-muted-foreground text-xs">
+                {t("approval.decidedBy", {
+                  at: instant(request.decision.at),
+                  kind: "member",
+                  name:
+                    memberName(request.decision.by) ??
+                    t("reviewer.formerMember"),
+                })}
+              </span>
+            )}
+            {request.decision?.comment === null ||
+            request.decision === null ? null : (
+              <p className="whitespace-pre-wrap" dir="auto">
+                {request.decision.comment}
+              </p>
+            )}
+          </li>
+        );
+      })}
     </ul>
   );
 };

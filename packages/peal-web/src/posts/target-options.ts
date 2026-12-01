@@ -25,19 +25,14 @@ import {
   maxYouTubeTitleLength,
   TargetOptionsSchema,
   youTubeThumbnailTypes,
-} from "peal-contract";
+} from "peal-domain-publishing/Rules/TargetOptions";
 import type {
-  ChannelOptions,
-  ContentViolation,
   LinkedInMention,
-  MediaKind,
   OptionsPlatform,
-  Platform,
-  Post,
   TargetOptions,
-} from "peal-contract";
-
-import type { AttachedMedia } from "#posts/media-fit.ts";
+} from "peal-domain-publishing/Rules/TargetOptions";
+import type { Violation } from "peal-domain-publishing/Rules/Violation";
+import type { Platform } from "peal-domain-social-accounts/Platform";
 
 // The options a post has on a channel whose platform takes some, as the
 // composer shows them: a field description per platform, the values the
@@ -49,6 +44,14 @@ import type { AttachedMedia } from "#posts/media-fit.ts";
  * alone (`reel`, as Instagram makes it).
  */
 export type MediaCondition = "photos" | "reel" | "video";
+
+/** What a file of the post is, as the fields that follow media read it. */
+export type MediaKind = "audio" | "document" | "image" | "video";
+
+/** An attachment of the post, its file once read (`media`). */
+export interface AttachedKind {
+  readonly media: Option.Option<{ readonly kind: MediaKind }>;
+}
 
 /**
  * The kinds of the post's media, in order, as the fields that follow them
@@ -62,7 +65,7 @@ export type PostMediaKinds = readonly MediaKind[] | undefined;
  * one is not, so every field shows until then.
  */
 export const mediaKindsOf = (
-  attached: readonly AttachedMedia[]
+  attached: readonly AttachedKind[]
 ): PostMediaKinds => {
   const kinds = attached.flatMap(({ media }) =>
     Option.match(media, { onNone: () => [], onSome: ({ kind }) => [kind] })
@@ -254,7 +257,7 @@ const repliesLimited = { name: "replies", values: ["limited"] } as const;
 
 /**
  * The fields of each platform that takes options, in the order the composer
- * shows them. A platform's options added to the contract need an entry here.
+ * shows them. A platform's options added to the model need an entry here.
  */
 export const optionFields = {
   bluesky: [
@@ -1200,7 +1203,7 @@ export const isShown = (
  */
 export const valuesOf = (
   platform: Platform,
-  options: TargetOptions | null
+  options: TargetOptions | null | undefined
 ): OptionValues => {
   const stored = decodeStored(options ?? {}).pipe(
     Option.getOrElse((): typeof StoredSchema.Type => ({}))
@@ -1228,9 +1231,15 @@ export const initialValues = (platform: Platform): OptionValues =>
 /** The values of a post's channels' options, by channel id. */
 export type ValuesByChannel = Readonly<Record<string, OptionValues>>;
 
-/** The values each of the post's targets has, by channel. */
+/** A post's target: its channel (social account) and its options there. */
+export interface TargetWithOptions {
+  readonly channelId: string;
+  readonly options: TargetOptions | null | undefined;
+}
+
+/** The values each of the post's targets has, by channel (`#posts/shapes.ts`'s `Post`). */
 export const valuesOfPost = (
-  post: Post | undefined,
+  post: { readonly targets: readonly TargetWithOptions[] } | undefined,
   platformOf: (channelId: string) => Option.Option<Platform>
 ): ValuesByChannel =>
   Object.fromEntries(
@@ -1442,10 +1451,11 @@ export type ChannelOptionProblem = OptionProblem & {
 /** What the composer has of the options of its channels. */
 export interface ChannelOptionsState {
   /**
-   * The options to send, on each channel where the member chose one at
-   * least.
+   * The options to send, by channel (its social account), on each channel
+   * where the member chose one at least: a target's `options`, left out
+   * on the others.
    */
-  readonly options: readonly ChannelOptions[];
+  readonly options: Readonly<Record<string, TargetOptions>>;
   /** What is wrong with what was filled in: nothing is sent until fixed. */
   readonly problems: readonly ChannelOptionProblem[];
 }
@@ -1484,7 +1494,7 @@ export const channelOptionsOf = (
   media?: PostMediaKinds,
   settled: ReadonlySet<string> = new Set()
 ): ChannelOptionsState => {
-  const options: ChannelOptions[] = [];
+  const options: Record<string, TargetOptions> = {};
   const problems: ChannelOptionProblem[] = [];
 
   for (const { id, platform } of channels) {
@@ -1502,7 +1512,7 @@ export const channelOptionsOf = (
       Option.isSome(given.success) &&
       (settled.has(id) || chooses(platform, given.success, media))
     ) {
-      options.push({ channelId: id, options: given.success.value });
+      options[id] = given.success.value;
     }
   }
 
@@ -1511,13 +1521,13 @@ export const channelOptionsOf = (
 
 /** A violation about one option of a channel. */
 export type OptionViolation = Extract<
-  ContentViolation,
+  Violation,
   { readonly _tag: "optionInvalid" | "optionMissing" | "optionTooLong" }
 >;
 
 /** The violations about the channel's options, by field. */
 export const violationsByField = (
-  violations: readonly ContentViolation[],
+  violations: readonly Violation[],
   channelId: string
 ): ReadonlyMap<string, OptionViolation> => {
   const byField = new Map<string, OptionViolation>();
@@ -1527,7 +1537,7 @@ export const violationsByField = (
       (violation._tag === "optionInvalid" ||
         violation._tag === "optionMissing" ||
         violation._tag === "optionTooLong") &&
-      violation.channelId === channelId
+      violation.socialAccountId === channelId
     ) {
       byField.set(violation.field, violation);
     }

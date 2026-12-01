@@ -2,8 +2,8 @@
 
 import { CheckIcon, CircleIcon, XIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
-import type { ChannelConnection, Platform } from "peal-contract";
-import { displayVatRate } from "peal-contract";
+import { displayVatRate } from "peal-contract/billing-plans";
+import type { Login, Platform } from "peal-domain-social-accounts/Platform";
 import { Button, buttonVariants } from "peal-ui/components/button";
 import {
   Card,
@@ -29,10 +29,10 @@ import type { SetupCost, SetupOption } from "#home/setup.ts";
 export const useSetupName = () => {
   const t = useTranslations("SetupCard");
 
-  return (platform: Platform, connection?: ChannelConnection | null): string =>
+  return (platform: Platform, login?: Login | null): string =>
     platform === "linkedin" &&
-    (connection === "linkedinProfile" || connection === "linkedinPage")
-      ? t(connection)
+    (login === "linkedinProfile" || login === "linkedinPage")
+      ? t(login)
       : t("platform", { platform });
 };
 
@@ -139,7 +139,7 @@ const Choose = ({
                       <PlatformMark platform={option.platform} />
                       <div className="flex min-w-0 flex-1 flex-col">
                         <Label htmlFor={id}>
-                          {nameOf(option.platform, option.connection)}
+                          {nameOf(option.platform, option.login)}
                         </Label>
                         {closed ? (
                           <span
@@ -369,13 +369,13 @@ const RunRows = ({ run }: { readonly run: ConnectRun }) => {
       {run.steps.map((step: RunStep, index) => (
         <li
           // A run holds a platform's way in once.
-          key={`${step.platform}:${step.connection ?? ""}`}
+          key={`${step.platform}:${step.login ?? ""}`}
           className="flex items-center gap-3 px-4 py-3"
         >
           <PlatformMark platform={step.platform} />
           <div className="flex min-w-0 flex-1 flex-col">
             <span className="font-medium">
-              {nameOf(step.platform, step.connection)}
+              {nameOf(step.platform, step.login)}
             </span>
             <OutcomeLine outcome={run.outcomes[index]} />
           </div>
@@ -477,7 +477,7 @@ export const SetupCardView = ({
                 <RunningActions
                   {...state}
                   isPending={isPending}
-                  name={nameOf(state.next.platform, state.next.connection)}
+                  name={nameOf(state.next.platform, state.next.login)}
                 />
               ) : (
                 <DoneActions

@@ -1,17 +1,10 @@
 "use client";
 
 import { useAtomRefresh, useAtomValue } from "@effect/atom-react";
-import { Cause, Match, Option, Schema } from "effect";
+import { Match, Option, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { useTranslations } from "next-intl";
-import type {
-  AccountStanding,
-  SocialChannel,
-  ContentViolation,
-  Media,
-  TikTokAccount,
-  TikTokCreator,
-} from "peal-contract";
+import type { Violation } from "peal-domain-publishing/Rules/Violation";
 import { Button } from "peal-ui/components/button";
 import { Checkbox } from "peal-ui/components/checkbox";
 import { Input } from "peal-ui/components/input";
@@ -26,21 +19,25 @@ import {
 } from "peal-ui/components/select";
 import { Skeleton } from "peal-ui/components/skeleton";
 import { createContext, use, useEffect } from "react";
-import type { ChangeEvent, ReactNode } from "react";
+import type { ChangeEvent, ReactElement, ReactNode } from "react";
 
+import type { Channel } from "#channels/accounts.ts";
 import { channelName } from "#channels/channel-name.ts";
+import { AddressedThumbnail } from "#components/media/addressed-thumbnail.tsx";
 import { MediaThumbnail } from "#components/media/media-thumbnail.tsx";
-import { MediaPicker } from "#components/posts/media-picker.tsx";
+import type { Media } from "#media/media.ts";
+import { blueskyLimits } from "#posts/bluesky-account.ts";
+import { choicesOf, lookupFailureOf } from "#posts/lookup-choices.ts";
+import type { LookupChoices, LookupFailure } from "#posts/lookup-choices.ts";
 import {
-  channelCapabilities,
+  blueskyReconnect,
+  fileKey,
+  lookupKey,
+  optionFile,
   pinterestBoards,
   pinterestBoardSections,
   tiktokCreator,
-} from "#posts/api.ts";
-import { mediaItem } from "#posts/attached-media.ts";
-import { blueskyLimits } from "#posts/bluesky-account.ts";
-import { choicesOf } from "#posts/lookup-choices.ts";
-import type { LookupChoices } from "#posts/lookup-choices.ts";
+} from "#posts/lookups.ts";
 import {
   fieldsOf,
   matchesMedia,
@@ -67,7 +64,12 @@ import type {
   YesNoField,
 } from "#posts/target-options.ts";
 import { fittedToCreator, creatorLimits } from "#posts/tiktok-account.ts";
-import type { FieldLimits, CreatorLimits } from "#posts/tiktok-account.ts";
+import type {
+  CreatorLimits,
+  FieldLimits,
+  TikTokAccount,
+  TikTokCreator,
+} from "#posts/tiktok-account.ts";
 
 type Translate = ReturnType<typeof useTranslations<"Posts.Options">>;
 
@@ -78,6 +80,29 @@ const decodeText = Schema.decodeUnknownOption(Schema.String);
 // A text field's value; nothing typed yet is the empty string.
 const textOf = (value: Value): string =>
   decodeText(value).pipe(Option.getOrElse(() => ""));
+
+/**
+ * What a media option asks of the library's picker: the files it takes,
+ * its words, and the file picked. The composer passes the picker it has
+ * (`MediaPicker`, one file, `room` 1) as `renderMediaPicker`.
+ */
+export interface OptionMediaPickerProps {
+  readonly accepts: (media: Media) => boolean;
+  readonly disabled: boolean;
+  readonly texts: {
+    readonly attach: string;
+    readonly description: string;
+    readonly open: string;
+    readonly title: string;
+  };
+  readonly workspaceId: string;
+  readonly onPick: (mediaId: string) => void;
+}
+
+/** Draws the library's picker for a media option. */
+export type RenderMediaPicker = (
+  props: OptionMediaPickerProps
+) => ReactElement | null;
 
 /** What a lookup field offers on a channel, and how to ask again. */
 export interface LookupSource {
@@ -100,6 +125,8 @@ interface FieldProps<F extends OptionField> {
   readonly problem: string | undefined;
   /** The workspace whose library a media field picks from. */
   readonly workspaceId: string | undefined;
+  /** The library's picker; none shows what the field holds, with nothing to pick. */
+  readonly renderMediaPicker: RenderMediaPicker | undefined;
 }
 
 const invalidOf = (t: Translate, field: OptionField) =>
@@ -574,6 +601,18 @@ const LookupInput = (props: FieldProps<LookupField>) => {
     return <LoadedLookup {...props} loaded={state} />;
   }
 
+  // This server reads no such list: the id is typed, and the value held
+  // stays.
+  if (state._tag === "failed" && state.reason === "unavailable") {
+    return (
+      <TextInput
+        {...props}
+        field={{ ...field, kind: "text" }}
+        limits={{ ...limits, note: "lookupTyped" }}
+      />
+    );
+  }
+
   return (
     <FieldFrame
       label={
@@ -610,8 +649,15 @@ export type ChosenMedia =
   | { readonly _tag: "failed" }
   | { readonly _tag: "loaded"; readonly media: Media };
 
-// The file chosen, small, or what stands in for it.
-const ChosenPreview = ({ chosen }: { readonly chosen: ChosenMedia }) => {
+// The file chosen, small, or what stands in for it: from the address the
+// workspace's member reads, where a workspace is known.
+const ChosenPreview = ({
+  chosen,
+  workspaceId,
+}: {
+  readonly chosen: ChosenMedia;
+  readonly workspaceId: string | undefined;
+}) => {
   const t = useTranslations("Posts.Options");
 
   return Match.valueTags(chosen, {
@@ -620,7 +666,15 @@ const ChosenPreview = ({ chosen }: { readonly chosen: ChosenMedia }) => {
     ),
     loaded: ({ media }) => (
       <span className="relative block size-20 shrink-0 overflow-hidden rounded-md border">
-        <MediaThumbnail media={media} sizes="5rem" />
+        {workspaceId === undefined ? (
+          <MediaThumbnail media={media} sizes="5rem" />
+        ) : (
+          <AddressedThumbnail
+            media={media}
+            sizes="5rem"
+            workspaceId={workspaceId}
+          />
+        )}
       </span>
     ),
     loading: () => (
@@ -648,6 +702,7 @@ export const MediaOptionView = ({
   onRemove,
   picker,
   problem,
+  workspaceId,
 }: {
   readonly chosen: ChosenMedia;
   readonly disabled: boolean;
@@ -657,6 +712,8 @@ export const MediaOptionView = ({
   readonly onRemove: () => void;
   readonly picker: ReactNode;
   readonly problem: string | undefined;
+  /** The workspace whose file it shows, which signs its address; none in a view alone. */
+  readonly workspaceId?: string | undefined;
 }) => {
   const t = useTranslations("Posts.Options");
 
@@ -678,7 +735,7 @@ export const MediaOptionView = ({
       </p>
       <div className="flex min-w-0 flex-col gap-1.5">
         <div className="flex flex-wrap items-center gap-3">
-          <ChosenPreview chosen={chosen} />
+          <ChosenPreview chosen={chosen} workspaceId={workspaceId} />
           <div className="flex flex-wrap gap-2">
             {picker}
             {chosen._tag === "none" ? null : (
@@ -713,23 +770,26 @@ const OptionMediaPicker = ({
   disabled,
   field,
   onValue,
+  render,
   workspaceId,
 }: {
   readonly chosen: boolean;
   readonly disabled: boolean;
   readonly field: MediaField;
   readonly onValue: (value: Value) => void;
+  readonly render: RenderMediaPicker | undefined;
   readonly workspaceId: string;
 }) => {
   const t = useTranslations("Posts.Options");
 
   return (
-    <MediaPicker
-      accepts={acceptsOf(field)}
-      attached={[]}
-      disabled={disabled}
-      room={1}
-      texts={{
+    render?.({
+      accepts: acceptsOf(field),
+      disabled,
+      onPick: (mediaId) => {
+        onValue(mediaId);
+      },
+      texts: {
         attach: t("mediaUse"),
         description: t("mediaPickerDescription"),
         // Named after the field: the attachments' picker is "Choose from
@@ -738,16 +798,9 @@ const OptionMediaPicker = ({
           ? t("mediaReplace", { label: t(field.label) })
           : t("mediaChoose", { label: t(field.label) }),
         title: t("mediaPickerTitle", { label: t(field.label) }),
-      }}
-      workspaceId={workspaceId}
-      onPick={(picked) => {
-        const [first] = picked;
-
-        if (first !== undefined) {
-          onValue(first.id);
-        }
-      }}
-    />
+      },
+      workspaceId,
+    }) ?? null
   );
 };
 
@@ -760,7 +813,7 @@ const HeldMedia = ({
   readonly mediaId: string;
   readonly workspaceId: string;
 }) => {
-  const result = useAtomValue(mediaItem(workspaceId, mediaId));
+  const result = useAtomValue(optionFile(fileKey(workspaceId, mediaId)));
 
   const chosen: ChosenMedia = AsyncResult.match(result, {
     onFailure: (): ChosenMedia => ({ _tag: "failed" }),
@@ -772,11 +825,13 @@ const HeldMedia = ({
     <MediaOptionView
       {...props}
       chosen={chosen}
+      workspaceId={workspaceId}
       picker={
         <OptionMediaPicker
           chosen
           disabled={props.disabled}
           field={props.field}
+          render={props.renderMediaPicker}
           workspaceId={workspaceId}
           onValue={props.onValue}
         />
@@ -822,6 +877,7 @@ const MediaInput = (props: FieldProps<MediaField>) => {
           chosen={false}
           disabled={props.disabled}
           field={props.field}
+          render={props.renderMediaPicker}
           workspaceId={workspaceId}
           onValue={props.onValue}
         />
@@ -853,15 +909,17 @@ interface ChannelOptionsProps {
    * place that already names the channel (the composer's row of it).
    */
   readonly bare?: boolean | undefined;
-  readonly channel: SocialChannel;
+  readonly channel: Channel;
   readonly disabled: boolean;
   /** The kinds of the post's media, which some fields follow. */
   readonly media?: PostMediaKinds;
   readonly onChange: (values: OptionValues) => void;
   readonly values: OptionValues;
-  readonly violations: readonly ContentViolation[];
+  readonly violations: readonly Violation[];
   /** The workspace, whose library a media field picks from. */
   readonly workspaceId?: string | undefined;
+  /** The library's picker for a media field (`RenderMediaPicker`). */
+  readonly renderMediaPicker?: RenderMediaPicker | undefined;
 }
 
 const unlimited: FieldLimits = {};
@@ -911,6 +969,7 @@ const ChannelOptionsFields = ({
   onChange,
   limits,
   lookups,
+  renderMediaPicker,
   values,
   violations,
   workspaceId,
@@ -984,6 +1043,7 @@ const ChannelOptionsFields = ({
                 Option.getOrUndefined
               )}
               workspaceId={workspaceId}
+              renderMediaPicker={renderMediaPicker}
               onValue={(value) => {
                 onChange(
                   withValue(channel.platform, values, field.name, value)
@@ -1004,8 +1064,16 @@ export type TikTokAccountState =
   | { readonly _tag: "failed"; readonly reason: TikTokFailure }
   | { readonly _tag: "loaded"; readonly account: TikTokAccount };
 
-/** Why a creator's settings could not be read. */
-export type TikTokFailure = "disabled" | "reconnect" | "unreachable";
+/**
+ * Why a creator's settings could not be read: the channel is off or must
+ * be reconnected, TikTok did not answer, or this server reads no
+ * creator's settings yet (`unavailable`).
+ */
+export type TikTokFailure =
+  | "disabled"
+  | "reconnect"
+  | "unavailable"
+  | "unreachable";
 
 // Who posts: their nickname, with their username when TikTok gives one.
 const postingAs = (t: Translate, { nickname, username }: TikTokCreator) =>
@@ -1124,21 +1192,9 @@ export const TikTokOptionsFields = ({
   );
 };
 
-const decodeCannotPost = Schema.decodeUnknownOption(
-  Schema.Struct({
-    _tag: Schema.Literal("ChannelCannotPost"),
-    reason: Schema.Literals(["disabled", "reconnect"]),
-  })
-);
-
-const failureOf = (cause: Cause.Cause<unknown>): TikTokFailure =>
-  Cause.findErrorOption(cause).pipe(
-    Option.flatMap(decodeCannotPost),
-    Option.match({
-      onNone: (): TikTokFailure => "unreachable",
-      onSome: ({ reason }) => reason,
-    })
-  );
+// A lookup's failure as the creator's notice words it.
+const tiktokFailureOf = (reason: LookupFailure): TikTokFailure =>
+  reason === "rateLimited" ? "unreachable" : reason;
 
 // A TikTok channel's fields, with its creator read from the API; the
 // values follow what the creator's settings allow.
@@ -1150,14 +1206,19 @@ const TikTokChannelOptions = ({
   readonly photos: boolean;
   readonly workspaceId: string;
 }) => {
-  const result = useAtomValue(tiktokCreator(workspaceId, props.channel.id));
+  const result = useAtomValue(
+    tiktokCreator(lookupKey(workspaceId, props.channel.id))
+  );
 
   let state: TikTokAccountState = { _tag: "loading" };
 
   if (AsyncResult.isSuccess(result)) {
     state = { _tag: "loaded", account: result.value };
   } else if (AsyncResult.isFailure(result)) {
-    state = { _tag: "failed", reason: failureOf(result.cause) };
+    state = {
+      _tag: "failed",
+      reason: tiktokFailureOf(lookupFailureOf(result.cause)),
+    };
   }
 
   const account =
@@ -1211,12 +1272,11 @@ const PinterestChannelOptions = ({
   workspaceId,
   ...props
 }: ChannelOptionsProps & { readonly workspaceId: string }) => {
-  const boards = pinterestBoards(workspaceId, props.channel.id);
+  const key = lookupKey(workspaceId, props.channel.id);
+  const boards = pinterestBoards(key);
 
   const sections = pinterestBoardSections(
-    workspaceId,
-    props.channel.id,
-    textOf(props.values["boardId"])
+    `${key} ${textOf(props.values["boardId"])}`
   );
 
   return (
@@ -1242,39 +1302,39 @@ const PinterestChannelOptions = ({
 };
 
 /**
- * A Bluesky channel's fields, its gates closed where `standing` says the
+ * A Bluesky channel's fields, its gates closed where `reconnect` says the
  * channel must be reconnected to set them.
  */
 export const BlueskyOptionsFields = ({
-  standing,
+  reconnect,
   ...props
 }: ChannelOptionsProps & {
-  readonly standing: Option.Option<AccountStanding>;
+  readonly reconnect: Option.Option<readonly string[]>;
 }) => (
   <ChannelOptionsFields
     {...props}
-    limits={blueskyLimits(standing, props.values)}
+    limits={blueskyLimits(reconnect, props.values)}
   />
 );
 
-// A Bluesky channel's fields, with its account's standing read from the
-// channel's capabilities; until it is read, nothing is closed, and
-// scheduling checks it.
+// A Bluesky channel's fields, with what its account must be reconnected
+// to set read from the platform (or its scopes); until it is read,
+// nothing is closed.
 const BlueskyChannelOptions = ({
   workspaceId,
   ...props
 }: ChannelOptionsProps & { readonly workspaceId: string }) => {
   const result = useAtomValue(
-    channelCapabilities(workspaceId, props.channel.id)
+    blueskyReconnect(lookupKey(workspaceId, props.channel.id))
   );
 
   return (
     <BlueskyOptionsFields
       {...props}
       workspaceId={workspaceId}
-      standing={
+      reconnect={
         AsyncResult.isSuccess(result)
-          ? Option.some(result.value.account)
+          ? Option.some(result.value)
           : Option.none()
       }
     />
@@ -1287,7 +1347,7 @@ interface TargetOptionsPanelProps {
   /** Each channel's fields drawn without a frame (`ChannelOptionsProps`). */
   readonly bare?: boolean;
   /** The channels the post goes to; those whose platform takes options show. */
-  readonly channels: readonly SocialChannel[];
+  readonly channels: readonly Channel[];
   readonly disabled: boolean;
   /**
    * The kinds of the post's media, which some fields follow (a reel's on
@@ -1303,14 +1363,16 @@ interface TargetOptionsPanelProps {
   readonly workspaceId?: string;
   readonly onChange: (channelId: string, values: OptionValues) => void;
   /** What each channel's fields hold, by channel. */
-  readonly valuesOf: (channel: SocialChannel) => OptionValues;
-  /** What the last schedule refused, which each field shows. */
-  readonly violations: readonly ContentViolation[];
+  readonly valuesOf: (channel: Channel) => OptionValues;
+  /** What the last command refused, which each field shows. */
+  readonly violations: readonly Violation[];
+  /** The library's picker for a media field (`RenderMediaPicker`). */
+  readonly renderMediaPicker?: RenderMediaPicker;
 }
 
 // Whether the platform has fields for a post of these media.
 const hasFieldsFor = (
-  { platform }: SocialChannel,
+  { platform }: Pick<Channel, "platform">,
   media: PostMediaKinds
 ): boolean =>
   fieldsOf(platform).some(
@@ -1325,7 +1387,7 @@ const hasFieldsFor = (
  * media (any, while they are unknown).
  */
 export const takesOptions = (
-  channels: readonly SocialChannel[],
+  channels: readonly Pick<Channel, "platform">[],
   media?: PostMediaKinds
 ): boolean => channels.some((channel) => hasFieldsFor(channel, media));
 
@@ -1339,6 +1401,7 @@ export const TargetOptionsPanel = ({
   media,
   onChange,
   photos = false,
+  renderMediaPicker,
   valuesOf,
   violations,
   workspaceId,
@@ -1355,6 +1418,7 @@ export const TargetOptionsPanel = ({
           onChange: (values) => {
             onChange(channel.id, values);
           },
+          renderMediaPicker,
           values: valuesOf(channel),
           violations,
           workspaceId,

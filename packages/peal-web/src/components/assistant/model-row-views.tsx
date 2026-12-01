@@ -1,5 +1,6 @@
 "use client";
 
+import { Schema } from "effect";
 import {
   AudioLinesIcon,
   CaptionsIcon,
@@ -9,8 +10,7 @@ import {
   TypeIcon,
 } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { maxImageProviderModelLength } from "peal-contract";
-import type { AiCapability, AiProviderId } from "peal-contract/ai-providers";
+import { ModelName } from "peal-domain-assistant/Provider/Catalogue";
 import {
   Select,
   SelectContent,
@@ -30,12 +30,13 @@ import { useId, useState } from "react";
 
 import { isSuggested } from "#assistant/models.ts";
 import { modelsFor, takesModel } from "#assistant/provider-catalogue.ts";
+import type { ProviderId, Use } from "#assistant/provider-catalogue.ts";
 import { InlineTextSetting } from "#components/settings/inline-text-setting.tsx";
 
 import { ProviderMark, useProviderName } from "./provider-fields.tsx";
 
 // Each use's icon: a later use gets its own here.
-const icons: Readonly<Record<AiCapability, typeof TypeIcon>> = {
+const icons: Readonly<Record<Use, typeof TypeIcon>> = {
   composition: GalleryHorizontalEndIcon,
   image: ImageIcon,
   speech: AudioLinesIcon,
@@ -43,6 +44,8 @@ const icons: Readonly<Record<AiCapability, typeof TypeIcon>> = {
   transcription: CaptionsIcon,
   video: ClapperboardIcon,
 };
+
+const isModelName = Schema.is(ModelName);
 
 // The provider select's value for none of the workspace's.
 const unset = "none";
@@ -53,19 +56,19 @@ const otherModel = "other-model";
 /** What a use is on: a provider and its model, or neither. */
 export interface ModelChoice {
   readonly model: string | null;
-  readonly provider: AiProviderId | null;
+  readonly provider: ProviderId | null;
 }
 
 export interface ModelRowViewProps {
   readonly busy: boolean;
-  readonly capability: AiCapability;
+  readonly capability: Use;
   readonly chosen: ModelChoice;
   /** The provider was chosen, and a model is to type: its field opens. */
   readonly onModel: (model: string) => Promise<boolean>;
   /** A provider, or null for the server's model or off. */
-  readonly onProvider: (provider: AiProviderId | null) => void;
+  readonly onProvider: (provider: ProviderId | null) => void;
   /** The connected providers that offer the use. */
-  readonly providers: readonly AiProviderId[];
+  readonly providers: readonly ProviderId[];
   /** Whether the server has a model of its own for the use. */
   readonly serverModel: boolean;
 }
@@ -82,10 +85,10 @@ const ModelControl = ({
   use,
 }: {
   readonly busy: boolean;
-  readonly capability: AiCapability;
+  readonly capability: Use;
   readonly model: string | null;
   readonly onModel: (model: string) => Promise<boolean>;
-  readonly provider: AiProviderId;
+  readonly provider: ProviderId;
   readonly use: string;
 }) => {
   const t = useTranslations("Assistant.models");
@@ -140,9 +143,7 @@ const ModelControl = ({
             id={`${ids}-model`}
             autoComplete="off"
             disabled={busy}
-            check={(typedModel) =>
-              typedModel.length <= maxImageProviderModelLength
-            }
+            check={isModelName}
             value={listed ? "" : (model ?? "")}
             save={onModel}
           />

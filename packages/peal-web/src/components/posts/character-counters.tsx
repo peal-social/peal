@@ -1,7 +1,6 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import type { SocialChannel } from "peal-contract";
 
 import { channelName } from "#channels/channel-name.ts";
 import { ChannelFitBadges } from "#components/posts/channel-fit-badges.tsx";
@@ -9,6 +8,7 @@ import { fits as takesPost } from "#posts/character-count.ts";
 import type { ChannelFit } from "#posts/character-count.ts";
 import { mediaFits } from "#posts/media-fit.ts";
 import type { MediaFit } from "#posts/media-fit.ts";
+import type { SocialChannel } from "#posts/shapes.ts";
 
 interface CharacterCountersProps {
   readonly fits: readonly {

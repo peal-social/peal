@@ -1,8 +1,10 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Option } from "effect";
-import { maxChannelLabelLength } from "peal-contract";
 
-import { labelUpdateOf } from "#channels/channel-label.ts";
+import {
+  labelUpdateOf,
+  maxChannelLabelLength,
+} from "#channels/channel-label.ts";
 import {
   channelInitial,
   channelName,

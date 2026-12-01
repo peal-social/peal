@@ -1,15 +1,15 @@
 import { describe, expect, it } from "@effect/vitest";
-import { DateTime } from "effect";
 import { NextIntlClientProvider } from "next-intl";
-import type { SocialChannel, ChannelSet } from "peal-contract";
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
+import type { ChannelSet } from "#channel-sets/selection.ts";
 import {
   ChannelSetFieldsView,
   ChannelSetItemView,
 } from "#components/channel-sets/channel-set-views.tsx";
 import { loadMessages } from "#i18n/messages.ts";
+import type { SocialChannel } from "#posts/shapes.ts";
 
 const render = async (locale: "en" | "fr", view: ReactNode) =>
   renderToStaticMarkup(
@@ -35,25 +35,22 @@ const channel = (
   platform: SocialChannel["platform"]
 ): SocialChannel => ({
   avatarUrl: null,
-  connection: null,
   displayName: null,
   handle: `@peal_${id}`,
   id,
   label: null,
+  login: null,
   platform,
-  status: { _tag: "active" },
-  tokenExpiresAt: null,
+  status: "active",
 });
 
 const channels = [channel("a", "mastodon"), channel("b", "bluesky")];
 
 const set = (fields: Partial<ChannelSet>): ChannelSet => ({
   channelIds: ["a", "b"],
-  createdAt: DateTime.makeUnsafe("2026-11-01T09:00:00Z"),
   id: "s1",
   name: "Launch channels",
   options: [],
-  unavailableChannelIds: [],
   ...fields,
 });
 
@@ -92,7 +89,6 @@ describe(ChannelSetItemView, () => {
           channels={channels}
           set={set({
             channelIds: ["a", "gone", "other"],
-            unavailableChannelIds: ["gone", "other"],
           })}
         />
       </ul>
@@ -110,7 +106,7 @@ describe(ChannelSetItemView, () => {
       <ul>
         <ChannelSetItemView
           channels={channels}
-          set={set({ channelIds: ["gone"], unavailableChannelIds: ["gone"] })}
+          set={set({ channelIds: ["gone"] })}
         />
       </ul>
     );

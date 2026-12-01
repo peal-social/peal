@@ -3,13 +3,12 @@
 import { DateTime, Schema } from "effect";
 import { useFormatter, useTranslations } from "next-intl";
 import {
+  maxInterval as maxRecyclingInterval,
   maxOccurrences,
-  maxRecyclingInterval,
-  maxRecyclingVariants,
   minOccurrences,
-  RecyclingUnitSchema,
-} from "peal-contract";
-import type { Queue, RecyclingRule } from "peal-contract";
+  Unit as RecyclingUnitSchema,
+} from "peal-domain-publishing/Recycling/Interval";
+import { maxVariants as maxRecyclingVariants } from "peal-domain-publishing/Recycling/Variant";
 import { Badge } from "peal-ui/components/badge";
 import { Button } from "peal-ui/components/button";
 import { Input } from "peal-ui/components/input";
@@ -25,12 +24,13 @@ import { Textarea } from "peal-ui/components/textarea";
 import { useId } from "react";
 import type { ReactNode } from "react";
 
+import type { Queue } from "#queues/slots.ts";
 import {
   EndingChoiceSchema,
   keyedTexts,
   nextVariantKey,
 } from "#recycling/rules.ts";
-import type { RepeatDraft } from "#recycling/rules.ts";
+import type { RecyclingRule, RepeatDraft } from "#recycling/rules.ts";
 
 // The views of repeating posts: a rule, the form that starts one, and the
 // line a post made by a rule shows, whatever fetched them. Their state is

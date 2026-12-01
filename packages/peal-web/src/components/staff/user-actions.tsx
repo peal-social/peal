@@ -1,7 +1,7 @@
 "use client";
 
-import { useAtomSet } from "@effect/atom-react";
-import { DateTime, Option, Schema } from "effect";
+import { Exit, Option, Schema } from "effect";
+import type { Exit as ExitType } from "effect";
 import { useTranslations } from "next-intl";
 import { Alert, AlertDescription } from "peal-ui/components/alert";
 import {
@@ -31,51 +31,57 @@ import type { ChangeEvent, ReactNode } from "react";
 import { tellOtherTabs } from "#auth/session-news.ts";
 import { useLoadAnew } from "#auth/use-load-anew.ts";
 import { useHydrated } from "#components/media/use-hydrated.ts";
+import { isReason, maxReasonLength } from "#components/staff/reason-field.tsx";
 import { useRouter } from "#i18n/navigation.ts";
 import {
-  banUser,
-  impersonateUser,
-  resendVerification,
-  resetTwoStep,
-  revokeUserSessions,
-  unbanUser,
-} from "#staff/atoms.ts";
+  actAsAccount,
+  banAccount,
+  BanDurationSchema,
+  unbanAccount,
+} from "#staff/accounts.ts";
+import type { BanDuration } from "#staff/accounts.ts";
 import { staffErrorKey } from "#staff/errors.ts";
 import type { StaffErrorKey } from "#staff/errors.ts";
 
-type ActionName =
-  | "ban"
-  | "impersonate"
-  | "resendVerification"
-  | "resetTwoStep"
-  | "revokeSessions"
-  | "unban";
+/** What staff may do to an account from the console. */
+export type AccountAction = "ban" | "unban" | "impersonate";
 
-// How long a ban lasts, from now; none lasts until staff lift it.
-const DurationSchema = Schema.Literals(["forever", "day", "week", "month"]);
+/** What the actions read of the account. */
+export interface AccountFacts {
+  readonly banned: boolean;
+  /** Whether the account is the staff member's own. */
+  readonly self: boolean;
+  /** Whether the account is other staff's. */
+  readonly staff: boolean;
+}
 
-type Duration = typeof DurationSchema.Type;
+/**
+ * The actions offered on an account: what does not apply is not offered
+ * (the server refuses it anyway). A ban is lifted, or laid on anyone but
+ * oneself; staff act as an account that is neither theirs, nor staff's,
+ * nor banned.
+ */
+export const offeredActions = ({
+  banned,
+  self,
+  staff,
+}: AccountFacts): readonly AccountAction[] => [
+  ...(banned ? (["unban"] as const) : []),
+  ...(banned || self ? [] : (["ban"] as const)),
+  ...(banned || self || staff ? [] : (["impersonate"] as const)),
+];
 
-const isDuration = Schema.is(DurationSchema);
-
-const days: Readonly<Record<Exclude<Duration, "forever">, number>> = {
-  day: 1,
-  month: 30,
-  week: 7,
-};
-
-const endOf = (duration: Duration): DateTime.Utc | null =>
-  duration === "forever"
-    ? null
-    : DateTime.add(DateTime.nowUnsafe(), { days: days[duration] });
+const isDuration = Schema.is(BanDurationSchema);
 
 interface ActionDialogProps {
-  readonly action: ActionName;
+  readonly action: AccountAction;
   readonly children?: ReactNode;
   readonly destructive?: boolean;
   readonly name: string;
   // Carries the action out with the reason given, and tells how it ended.
-  readonly onConfirm: (reason: string) => Promise<Option.Option<StaffErrorKey>>;
+  readonly onConfirm: (
+    reason: string
+  ) => Promise<ExitType.Exit<unknown, unknown>>;
   readonly onDone: () => void;
 }
 
@@ -89,7 +95,7 @@ const ActionDialog = ({
   onConfirm,
   onDone,
 }: ActionDialogProps) => {
-  const t = useTranslations("Staff.actions");
+  const t = useTranslations("Staff.accountActions");
   const errors = useTranslations("Staff.errors");
   const reasonId = useId();
   const hintId = useId();
@@ -116,7 +122,9 @@ const ActionDialog = ({
 
   const handleConfirm = () => {
     startTransition(async () => {
-      Option.match(await onConfirm(reason.trim()), {
+      const exit = await onConfirm(reason.trim());
+
+      Option.match(staffErrorKey(exit), {
         onNone: () => {
           setOpen(false);
           setReason("");
@@ -156,7 +164,7 @@ const ActionDialog = ({
             id={reasonId}
             aria-describedby={hintId}
             value={reason}
-            maxLength={500}
+            maxLength={maxReasonLength}
             required
             onChange={handleReason}
           />
@@ -170,7 +178,7 @@ const ActionDialog = ({
           </AlertDialogCancel>
           <Button
             variant={destructive ? "destructive" : "default"}
-            disabled={reason.trim() === "" || isPending}
+            disabled={!isReason(reason) || isPending}
             focusableWhenDisabled
             onClick={handleConfirm}
           >
@@ -182,56 +190,34 @@ const ActionDialog = ({
   );
 };
 
-export interface UserActionsProps {
-  readonly banned: boolean;
-  readonly email: string;
-  readonly emailVerified: boolean;
+export interface UserActionsProps extends AccountFacts {
   readonly name: string;
-  // Whether the account is the staff member's own, or other staff's.
-  readonly self: boolean;
-  readonly staff: boolean;
-  // Whether the account's two-step verification is on.
-  readonly twoStepEnabled: boolean;
   readonly userId: string;
 }
 
-// What staff may do to the account: what does not apply to it is not
-// offered, and the server refuses it anyway.
+/**
+ * What staff may do to the account: ban it (for a time, or until lifted)
+ * and lift the ban, and act as it for an hour, each for a reason the
+ * staff's audit log keeps. The page reads the account again after a ban;
+ * acting as it opens its app, loaded anew, under the banner.
+ */
 export const UserActions = ({
   banned,
-  email,
-  emailVerified,
   name,
   self,
   staff,
-  twoStepEnabled,
   userId,
 }: UserActionsProps) => {
-  const t = useTranslations("Staff.actions");
+  const t = useTranslations("Staff.accountActions");
   const router = useRouter();
   const loadAnew = useLoadAnew();
   const durationId = useId();
-  const [duration, setDuration] = useState<Duration>("forever");
-  const params = { userId };
-
-  const ban = useAtomSet(banUser, { mode: "promiseExit" });
-  const unban = useAtomSet(unbanUser, { mode: "promiseExit" });
-  const revoke = useAtomSet(revokeUserSessions, { mode: "promiseExit" });
-  const resend = useAtomSet(resendVerification, { mode: "promiseExit" });
-  const impersonate = useAtomSet(impersonateUser, { mode: "promiseExit" });
-  const reset = useAtomSet(resetTwoStep, { mode: "promiseExit" });
+  const [duration, setDuration] = useState<BanDuration>("forever");
+  const offered = offeredActions({ banned, self, staff });
 
   const refreshWith = (message: string) => () => {
     toast.success(message);
     router.refresh();
-  };
-
-  // Signed in as the account: its own pages, which show the banner,
-  // loaded anew (`useLoadAnew`), so nothing the tab held for the staff
-  // member stays; the other tabs of the app load anew too.
-  const openTheirApp = () => {
-    tellOtherTabs({ kind: "signedIn", userId });
-    loadAnew("/");
   };
 
   const handleDuration = (value: string | null) => {
@@ -242,28 +228,21 @@ export const UserActions = ({
 
   return (
     <div className="flex flex-wrap gap-2">
-      {banned ? (
+      {offered.includes("unban") ? (
         <ActionDialog
           action="unban"
           name={name}
-          onConfirm={async (reason) =>
-            staffErrorKey(await unban({ params, payload: { reason } }))
-          }
+          onConfirm={async (reason) => await unbanAccount(userId, reason)}
           onDone={refreshWith(t("unban.done", { name }))}
         />
       ) : null}
-      {banned || self ? null : (
+      {offered.includes("ban") ? (
         <ActionDialog
           action="ban"
           destructive
           name={name}
           onConfirm={async (reason) =>
-            staffErrorKey(
-              await ban({
-                params,
-                payload: { expiresAt: endOf(duration), reason },
-              })
-            )
+            await banAccount(userId, reason, duration)
           }
           onDone={refreshWith(t("ban.done", { name }))}
         >
@@ -274,7 +253,7 @@ export const UserActions = ({
                 <SelectValue>{t(`ban.${duration}`)}</SelectValue>
               </SelectTrigger>
               <SelectContent>
-                {DurationSchema.literals.map((value) => (
+                {BanDurationSchema.literals.map((value) => (
                   <SelectItem key={value} value={value}>
                     {t(`ban.${value}`)}
                   </SelectItem>
@@ -283,48 +262,25 @@ export const UserActions = ({
             </Select>
           </div>
         </ActionDialog>
-      )}
-      {self ? null : (
-        <ActionDialog
-          action="revokeSessions"
-          name={name}
-          onConfirm={async (reason) =>
-            staffErrorKey(await revoke({ params, payload: { reason } }))
-          }
-          onDone={refreshWith(t("revokeSessions.done", { name }))}
-        />
-      )}
-      {self || !twoStepEnabled ? null : (
-        <ActionDialog
-          action="resetTwoStep"
-          destructive
-          name={name}
-          onConfirm={async (reason) =>
-            staffErrorKey(await reset({ params, payload: { reason } }))
-          }
-          onDone={refreshWith(t("resetTwoStep.done", { name }))}
-        />
-      )}
-      {emailVerified ? null : (
-        <ActionDialog
-          action="resendVerification"
-          name={name}
-          onConfirm={async (reason) =>
-            staffErrorKey(await resend({ params, payload: { reason } }))
-          }
-          onDone={refreshWith(t("resendVerification.done", { email }))}
-        />
-      )}
-      {self || staff || banned ? null : (
+      ) : null}
+      {offered.includes("impersonate") ? (
         <ActionDialog
           action="impersonate"
           name={name}
-          onConfirm={async (reason) =>
-            staffErrorKey(await impersonate({ params, payload: { reason } }))
-          }
-          onDone={openTheirApp}
+          onConfirm={async (reason) => {
+            const exit = await actAsAccount(userId, reason);
+
+            if (Exit.isSuccess(exit)) {
+              tellOtherTabs({ kind: "signedIn", userId });
+            }
+
+            return exit;
+          }}
+          onDone={() => {
+            loadAnew("/");
+          }}
         />
-      )}
+      ) : null}
     </div>
   );
 };

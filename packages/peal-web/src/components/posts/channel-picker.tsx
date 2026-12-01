@@ -7,7 +7,6 @@ import {
   PlusIcon,
 } from "lucide-react";
 import { useTranslations } from "next-intl";
-import type { ChannelSet, SocialChannel } from "peal-contract";
 import { buttonVariants } from "peal-ui/components/button";
 import {
   Command,
@@ -33,6 +32,7 @@ import {
 } from "peal-ui/components/property";
 import { useId, useState } from "react";
 
+import type { ChannelSet } from "#channel-sets/selection.ts";
 import { connectedChannels } from "#channel-sets/selection.ts";
 import { channelTitle } from "#channels/channel-name.ts";
 import { PlatformMark } from "#components/channels/platform-mark.tsx";
@@ -48,6 +48,7 @@ import {
   withGroup,
 } from "#posts/channel-groups.ts";
 import { everyChannel } from "#posts/channel-selection.ts";
+import type { SocialChannel } from "#posts/shapes.ts";
 
 /** What the menu matches a search against: an item's name and keywords. */
 interface Searched {
@@ -251,10 +252,10 @@ export const ChannelChoices = ({
                 // Beside the name: why it does not post, else its handle
                 // where the name is not it.
                 const hint =
-                  channel.status._tag === "active"
+                  channel.status === "active"
                     ? hintOf(channel.handle, title)
                     : t(
-                        channel.status._tag === "disabled"
+                        channel.status === "disabled"
                           ? "Composer.channelDisabled"
                           : "Composer.channelNeedsReconnect"
                       );

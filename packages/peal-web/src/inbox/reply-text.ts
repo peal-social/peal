@@ -1,7 +1,10 @@
-import { maxInboxReplyLength } from "peal-contract";
-import type { Platform } from "peal-contract";
-import { measureText, platformRules } from "peal-contract/post-text";
-import type { TextUnit } from "peal-contract/post-text";
+import { maxReplyLength } from "peal-domain-inbox/Comment/Reply";
+import type { Platform } from "peal-domain-inbox/Platform";
+import {
+  measureText,
+  platformRules,
+} from "peal-domain-publishing/Rules/PostText";
+import type { TextUnit } from "peal-domain-publishing/Rules/PostText";
 
 // What a reply's box tells while a member writes: the text that would go
 // out, counted as its platform counts posts. The server checks again.
@@ -108,7 +111,7 @@ export const replyFit = (
   const mention = mentionFor(platform, handle, written);
   const outgoing = outgoingText(platform, handle, text);
 
-  const own = count(text, maxInboxReplyLength, "utf16Units");
+  const own = count(text, maxReplyLength, "utf16Units");
 
   const [tightest = own] = [
     ...platformRules[platform].textLimits.map(({ maximum, unit }) =>

@@ -1,6 +1,6 @@
 // The sample file the import screen offers: three rows of made-up text,
 // dated next year in the reader's zone, on a placeholder the reader
-// replaces with a channel's id. Written here, never read: the server is
+// replaces with a channel's id. Written here, never read: the model is
 // the one reader of CSV.
 
 /** What the reader replaces with one of the workspace's channel ids. */
@@ -32,7 +32,9 @@ export const sampleCsv = ({
     ].join(",")
   );
 
-  return [["text", "channels", "at", "time_zone"].join(","), ...rows, ""].join(
-    "\r\n"
-  );
+  return [
+    ["text", "social_accounts", "at", "time_zone"].join(","),
+    ...rows,
+    "",
+  ].join("\r\n");
 };

@@ -36,6 +36,7 @@ export const AccountMenu = async ({
         email={user.email}
         image={user.image}
         supportChat={supportChat}
+        userId={user.id}
         workspaceSlug={workspaceSlug ?? activeWorkspaceId}
       />
     ),

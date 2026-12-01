@@ -11,10 +11,13 @@ export const SearchForm = async ({
   label,
   pathname,
   query,
+  submit,
 }: {
   readonly label: string;
   readonly pathname: string;
   readonly query: string | undefined;
+  /** The button's words, Search unless given. */
+  readonly submit?: string;
 }) => {
   const t = await getTranslations("Staff.search");
 
@@ -32,7 +35,7 @@ export const SearchForm = async ({
             autoComplete="off"
           />
         </div>
-        <Button type="submit">{t("submit")}</Button>
+        <Button type="submit">{submit ?? t("submit")}</Button>
         {query === undefined ? null : (
           <Link
             href={pathname}

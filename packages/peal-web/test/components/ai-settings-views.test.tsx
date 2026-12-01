@@ -1,37 +1,30 @@
 import { describe, expect, it } from "@effect/vitest";
-import { DateTime } from "effect";
 import { NextIntlClientProvider } from "next-intl";
-import type { AiProviderConnection } from "peal-contract";
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { draftOf } from "#assistant/connections.ts";
-import type { ConnectionDraft } from "#assistant/connections.ts";
+import type {
+  ConnectionDraft,
+  SavedConnection,
+} from "#assistant/connections.ts";
+import type { ProviderId } from "#assistant/provider-catalogue.ts";
 import {
   ConnectionFormView,
   ConnectionRowView,
 } from "#components/assistant/connection-views.tsx";
-import type { TestState } from "#components/assistant/connection-views.tsx";
 import { ModelRowView } from "#components/assistant/model-row-views.tsx";
 import type { ModelChoice } from "#components/assistant/model-row-views.tsx";
 import { loadMessages } from "#i18n/messages.ts";
 
-const at = DateTime.makeUnsafe("2026-11-22T09:00:00Z");
-
-const anthropic: AiProviderConnection = {
+const anthropic: SavedConnection = {
   baseUrl: "https://api.anthropic.com",
-  keySet: true,
-  keyUnreadable: false,
   provider: "anthropic",
-  updatedAt: at,
 };
 
-const shotstack: AiProviderConnection = {
+const shotstack: SavedConnection = {
   baseUrl: "https://api.shotstack.io/edit/stage",
-  keySet: true,
-  keyUnreadable: false,
   provider: "shotstack",
-  updatedAt: at,
 };
 
 const ignore = () => {
@@ -56,15 +49,11 @@ const form = async ({
   locale = "en",
   options = null,
   saved,
-  test = { _tag: "idle" },
-  testable = true,
 }: {
   readonly draft?: ConnectionDraft;
   readonly locale?: "en" | "fr";
-  readonly options?: readonly AiProviderConnection["provider"][] | null;
-  readonly saved: AiProviderConnection | null;
-  readonly test?: TestState;
-  readonly testable?: boolean;
+  readonly options?: readonly ProviderId[] | null;
+  readonly saved: SavedConnection | null;
 }) =>
   await inLocale(
     locale,
@@ -75,13 +64,9 @@ const form = async ({
       removing={false}
       saved={saved}
       saving={false}
-      test={test}
-      testable={testable}
-      testing={false}
       onChange={ignore}
       onRemove={ignore}
       onSave={ignore}
-      onTest={ignore}
     />
   );
 
@@ -120,22 +105,17 @@ describe("the providers section", () => {
     expect(own).not.toContain("The provider&#x27;s form");
   });
 
-  it("says where a provider is reached when not at its own address, and a key it cannot read", async () => {
+  it("says where a provider is reached when not at its own address", async () => {
     const proxied = await inLocale(
       "fr",
       <ConnectionRowView
-        connection={{
-          ...anthropic,
-          baseUrl: "https://proxy.example.com",
-          keyUnreadable: true,
-        }}
+        connection={{ ...anthropic, baseUrl: "https://proxy.example.com" }}
       >
         {null}
       </ConnectionRowView>
     );
 
     expect(proxied).toContain("À proxy.example.com.");
-    expect(proxied).toContain("Clé illisible");
   });
 
   it("asks for the provider and the key of a new one, its address under Advanced", async () => {
@@ -159,27 +139,12 @@ describe("the providers section", () => {
     expect(html).not.toContain("Advanced");
   });
 
-  it("offers Test and Remove for a saved one, never its key, and says how the test went", async () => {
-    const html = await form({ saved: anthropic, test: { _tag: "passed" } });
+  it("offers Remove for a saved one, never its key, and no test the model does not have", async () => {
+    const html = await form({ saved: anthropic });
 
-    expect(html).toContain(">Test<");
     expect(html).toContain(">Remove<");
     expect(html).toContain("A key is saved");
-    expect(html).toContain("The provider answered");
-  });
-
-  it("offers no Test where Peal knows no model, and says why a test failed", async () => {
-    const untestable = await form({ saved: anthropic, testable: false });
-
-    expect(untestable).not.toContain(">Test<");
-
-    const failed = await form({
-      locale: "fr",
-      saved: anthropic,
-      test: { _tag: "failed", key: "providerRefused" },
-    });
-
-    expect(failed).toContain("Votre fournisseur a refusé ses réglages");
+    expect(html).not.toContain(">Test<");
   });
 });
 
@@ -267,7 +232,6 @@ describe("the models section", () => {
       draft: draftOf(null, "shotstack"),
       options: ["shotstack"],
       saved: null,
-      testable: false,
     });
 
     expect(fresh).toContain("Advanced");
@@ -277,7 +241,7 @@ describe("the models section", () => {
   });
 
   it("names Shotstack's sandbox, and offers it no Test", async () => {
-    const sandbox = await form({ saved: shotstack, testable: false });
+    const sandbox = await form({ saved: shotstack });
 
     expect(sandbox).toContain("Sandbox (watermarked)");
     expect(sandbox).not.toContain(">Test<");

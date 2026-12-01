@@ -1,11 +1,10 @@
 import { describe, expect, it } from "@effect/vitest";
-import { DateTime } from "effect";
-import { AiProviderAddressRefused, TextProviderRefused } from "peal-contract";
-import type { AiCapabilityModel, AiProviderConnection } from "peal-contract";
+import { Option } from "effect";
 
 import {
-  changeOf,
   connectionErrorKey,
+  connectionRequestOf,
+  connectionsOf,
   draftOf,
   isOwnAddress,
   isSandboxAddress,
@@ -14,57 +13,100 @@ import {
   providerChosen,
   sandboxAddressOf,
   sandboxChosen,
-  testFailureKey,
-  testModelOf,
 } from "#assistant/connections.ts";
+import type { SavedConnection } from "#assistant/connections.ts";
 import {
+  choicesOf,
   modelErrorKey,
   providerChoicesFor,
   startingModelOf,
 } from "#assistant/models.ts";
 
-const at = DateTime.makeUnsafe("2026-11-22T09:00:00Z");
-
-const anthropic: AiProviderConnection = {
+const anthropic: SavedConnection = {
   baseUrl: "https://api.anthropic.com",
-  keySet: true,
-  keyUnreadable: false,
   provider: "anthropic",
-  updatedAt: at,
 };
 
-const compatible: AiProviderConnection = {
+const compatible: SavedConnection = {
   baseUrl: "https://ai.example.com/v1",
-  keySet: true,
-  keyUnreadable: false,
   provider: "openai-compatible",
-  updatedAt: at,
 };
 
-const chosen = (
-  capability: "image" | "text",
-  provider: AiCapabilityModel["provider"],
-  model: string | null
-): AiCapabilityModel => ({
-  capability,
-  model,
-  provider,
-  serverModel: true,
-  updatedAt: provider === null ? null : at,
+const requestOf = (draft: Parameters<typeof connectionRequestOf>[0]) => {
+  const checked = connectionRequestOf(draft);
+
+  return checked._tag === "Request" ? checked.request : checked.key;
+};
+
+describe("the providers the model reads", () => {
+  it("lists the connections in the settings' order, with their address", () => {
+    expect(
+      connectionsOf({
+        anthropic: { address: "https://api.anthropic.com" },
+        "openai-compatible": { address: "https://ai.example.com/v1" },
+      })
+    ).toStrictEqual([anthropic, compatible]);
+  });
+
+  it("gives every use a row, the choice where one was made", () => {
+    const rows = choicesOf({ text: { model: "m", provider: "anthropic" } });
+
+    expect(rows.map(({ capability }) => capability)).toStrictEqual([
+      "text",
+      "image",
+      "video",
+      "speech",
+      "transcription",
+      "composition",
+    ]);
+    expect(rows[0]).toStrictEqual({
+      capability: "text",
+      model: "m",
+      provider: "anthropic",
+      serverModel: true,
+    });
+    expect(rows[2]?.serverModel).toBeFalsy();
+  });
 });
 
 describe("a provider's form", () => {
-  it("starts at the provider's own address, and sends it only when another is typed", () => {
+  it("starts at the provider's own address, and sends the model's spelling of it", () => {
     const draft = draftOf(null, "openai");
 
     expect(draft.baseUrl).toBe("https://api.openai.com/v1");
-    expect(changeOf({ ...draft, apiKey: " sk-synthetic " })).toStrictEqual({
-      apiKey: "sk-synthetic",
+    expect(requestOf({ ...draft, apiKey: " sk-synthetic " })).toStrictEqual({
+      address: "https://api.openai.com/v1",
+      key: "sk-synthetic",
+      provider: "openai",
     });
     expect(
-      changeOf({ ...draft, baseUrl: "https://proxy.example.com/v1" })
-    ).toStrictEqual({ baseUrl: "https://proxy.example.com/v1" });
+      requestOf({ ...draft, baseUrl: "https://proxy.example.com/v1/" })
+    ).toStrictEqual({
+      address: "https://proxy.example.com/v1",
+      key: null,
+      provider: "openai",
+    });
     expect(isOwnAddress("openai", "https://api.openai.com/v1/")).toBeTruthy();
+  });
+
+  it("refuses an address before anything is sent, by the model's rules", () => {
+    const draft = draftOf(null, "openai-compatible");
+
+    expect(requestOf({ ...draft, baseUrl: "http://ai.example.com" })).toBe(
+      "notHttps"
+    );
+    expect(
+      requestOf({ ...draft, baseUrl: "https://ai.example.com:8443" })
+    ).toBe("notHttps");
+    expect(
+      requestOf({ ...draft, baseUrl: "https://ai.example.com/?a=1" })
+    ).toBe("queryOrFragment");
+    expect(requestOf({ ...draft, baseUrl: "not an address" })).toBe(
+      "malformed"
+    );
+    expect(
+      requestOf({ ...draftOf(null, "fal"), baseUrl: "https://other.example" })
+    ).toBe("fixedAddress");
   });
 
   it("fills in another provider's address when one is picked, and leaves another provider's to type", () => {
@@ -85,37 +127,33 @@ describe("a provider's form", () => {
     expect(
       keyNeeded({ ...draft, baseUrl: "https://proxy.example.com" }, anthropic)
     ).toBe("keyAgain");
-    expect(keyNeeded(draft, { ...anthropic, keyUnreadable: true })).toBe(
-      "keyUnreadable"
-    );
     expect(keyNeeded(draft, null)).toBe("noKey");
   });
 
-  it("tests with the text's model, else the catalogue's, and not another provider without one", () => {
-    expect(testModelOf("anthropic", [])).toBe("claude-sonnet-5-5");
+  it("says why a save failed, from the model's and the key route's refusals", () => {
     expect(
-      testModelOf("anthropic", [
-        chosen("text", "anthropic", "claude-haiku-5-5"),
-      ])
-    ).toBe("claude-haiku-5-5");
-    expect(testModelOf("openai-compatible", [])).toBeNull();
+      connectionErrorKey(
+        Option.some({ _tag: "AddressRejected", problem: "credentials" })
+      )
+    ).toBe("credentials");
     expect(
-      testModelOf("openai-compatible", [
-        chosen("text", "openai-compatible", "synthetic-model"),
-      ])
-    ).toBe("synthetic-model");
+      connectionErrorKey(
+        Option.some({ _tag: "AddressRefused", reason: "notPublic" })
+      )
+    ).toBe("notPublic");
   });
 
-  it("says why a save or a test failed", () => {
-    expect(
-      connectionErrorKey(new AiProviderAddressRefused({ reason: "notPublic" }))
-    ).toBe("notPublic");
-    expect(connectionErrorKey({ _tag: "Unexpected" })).toBe("generic");
-    expect(
-      testFailureKey(
-        new TextProviderRefused({ reason: "settingsRefused", status: 401 })
-      )
-    ).toBe("providerRefused");
+  it("says why the key route refused, and words anything else generically", () => {
+    expect(connectionErrorKey(Option.some({ _tag: "KeyRequired" }))).toBe(
+      "keyRequired"
+    );
+    expect(connectionErrorKey(Option.some({ _tag: "KeysNotConfigured" }))).toBe(
+      "notConfigured"
+    );
+    expect(connectionErrorKey(Option.some({ _tag: "MissingPermission" }))).toBe(
+      "forbidden"
+    );
+    expect(connectionErrorKey(Option.none())).toBe("generic");
   });
 });
 
@@ -149,12 +187,21 @@ describe("a use's choice", () => {
   });
 
   it("says why a choice failed", () => {
-    expect(modelErrorKey({ _tag: "Unexpected" })).toBe("generic");
+    expect(modelErrorKey(Option.some({ _tag: "ProviderNotConnected" }))).toBe(
+      "notConnected"
+    );
+    expect(modelErrorKey(Option.some({ _tag: "UseNotOffered" }))).toBe(
+      "notOffered"
+    );
+    expect(modelErrorKey(Option.some({ _tag: "ImpersonationRefused" }))).toBe(
+      "forbidden"
+    );
+    expect(modelErrorKey(Option.none())).toBe("generic");
   });
 });
 
 describe("Shotstack's sandbox", () => {
-  it("starts at production, and sends the sandbox's address only when chosen", () => {
+  it("starts at production, and offers the sandbox beside it", () => {
     const fresh = draftOf(null, "shotstack");
 
     expect(fresh.baseUrl).toBe("https://api.shotstack.io/edit/v1");
@@ -162,24 +209,20 @@ describe("Shotstack's sandbox", () => {
       "https://api.shotstack.io/edit/stage"
     );
     expect(sandboxAddressOf("anthropic")).toBeNull();
-    expect(
-      changeOf({ ...fresh, apiKey: "synthetic-shotstack-key" })
-    ).toStrictEqual({ apiKey: "synthetic-shotstack-key" });
+    expect(sandboxAddressOf("fal")).toBeNull();
   });
 
-  it("sends the sandbox's address once chosen, and production's never", () => {
+  it("sends the sandbox's address once chosen", () => {
     const sandbox = sandboxChosen(draftOf(null, "shotstack"), true);
 
     expect(isSandboxAddress("shotstack", sandbox.baseUrl)).toBeTruthy();
-    expect(changeOf(sandbox)).toStrictEqual({
-      baseUrl: "https://api.shotstack.io/edit/stage",
+    expect(requestOf(sandbox)).toStrictEqual({
+      address: "https://api.shotstack.io/edit/stage",
+      key: null,
+      provider: "shotstack",
     });
     expect(sandboxChosen(sandbox, false).baseUrl).toBe(
       "https://api.shotstack.io/edit/v1"
     );
-  });
-
-  it("knows no model to test Shotstack with, which writes no text", () => {
-    expect(testModelOf("shotstack", [])).toBeNull();
   });
 });

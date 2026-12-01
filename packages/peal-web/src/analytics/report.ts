@@ -1,15 +1,21 @@
 import { DateTime, Option, Schema } from "effect";
+
+import { addDays, dateKey, wallClockOf, zoneOf } from "#posts/zoned-time.ts";
+import type { CalendarDate } from "#posts/zoned-time.ts";
+
 import type {
   AnalyticsSummary,
   CalendarDay,
   MetricsSnapshot,
   PostMetrics,
-} from "peal-contract";
+} from "./shapes.ts";
 
-import { addDays, dateKey, wallClockOf, zoneOf } from "#posts/zoned-time.ts";
-import type { CalendarDate } from "#posts/zoned-time.ts";
-
-import type { SummaryRange } from "./api.ts";
+/** The days a range covers, as days run in `timeZone`. */
+export interface SummaryRange {
+  readonly from: CalendarDay;
+  readonly timeZone: string;
+  readonly to: CalendarDay;
+}
 
 /** The ranges the page offers: the last 7, 30 or 90 days, today included. */
 export const RangeSchema = Schema.Literals(["7", "30", "90"]);

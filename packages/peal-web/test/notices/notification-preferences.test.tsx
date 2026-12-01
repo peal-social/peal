@@ -8,7 +8,6 @@ import { loadMessages } from "#i18n/messages.ts";
 const preferences = {
   email: {
     automations: true,
-    channelReconnect: true,
     comments: true,
     feedStopped: true,
     postFailed: true,
@@ -16,6 +15,7 @@ const preferences = {
     postReview: true,
     postUnconfirmed: true,
     recyclingEnded: true,
+    socialAccountReconnect: true,
     webhookFailing: true,
     weeklyDigest: false,
   },

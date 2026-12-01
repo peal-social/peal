@@ -33,7 +33,11 @@ describe("a poll as the composer edits it", () => {
         content: {
           media: [],
           overrides: [],
-          poll: { choices: ["A", "B"], durationMinutes: 60 },
+          poll: {
+            choices: ["A", "B"],
+            durationMinutes: 60,
+            multipleChoice: false,
+          },
           text: "Which?",
         },
       })
@@ -51,7 +55,11 @@ describe("a poll as the composer edits it", () => {
   it("goes in the content only when there is one, several picks only when asked", () => {
     expect(pollContentOf(undefined)).toStrictEqual({});
     expect(pollContentOf(yesNo)).toStrictEqual({
-      poll: { choices: ["Yes", "No"], durationMinutes: 1440 },
+      poll: {
+        choices: ["Yes", "No"],
+        durationMinutes: 1440,
+        multipleChoice: false,
+      },
     });
     expect(
       pollContentOf({ ...yesNo, multipleChoice: true }).poll

@@ -22,9 +22,9 @@ import {
   SettingsLoadFailed,
   SettingsLoading,
 } from "#components/settings/settings-status.tsx";
-import type { AccountSession } from "#settings/atoms.ts";
 import type { AuthCallFailed } from "#settings/auth-call.ts";
 import { settingsErrorKey } from "#settings/errors.ts";
+import type { AccountSession } from "#settings/sessions.ts";
 
 // A value of a session's request, if it had one.
 const known = (value: string | null | undefined): string | undefined =>

@@ -1,6 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
 import { DateTime, Option } from "effect";
-import type { LivePostChange, PostTarget } from "peal-contract";
 
 import {
   deletionWindowPassed,
@@ -11,24 +10,20 @@ import {
   liveStateOf,
   partTextOn,
 } from "#posts/live-post.ts";
+import type { LivePostChange } from "#posts/live-post.ts";
+import type { PostTarget } from "#posts/shapes.ts";
+
+import { targetFixture } from "./fixtures.ts";
 
 const at = DateTime.makeUnsafe("2026-06-15T08:00:00Z");
 
-const target = (fields: Partial<PostTarget> = {}): PostTarget => ({
-  channelId: "c1",
-  editedAt: null,
-  failureReason: null,
-  id: "t1",
-  options: null,
-  parts: { count: 1, live: [] },
-  permalink: "https://social.example/@peal/1",
-  publishedAt: at,
-  removedAt: null,
-  round: 1,
-  status: "published",
-  unconfirmedReason: null,
-  ...fields,
-});
+const target = (fields: Partial<PostTarget> = {}): PostTarget =>
+  targetFixture("t1", "c1", {
+    permalink: "https://social.example/@peal/1",
+    publishedAt: at,
+    status: "published",
+    ...fields,
+  });
 
 const change = (
   id: string,
@@ -37,12 +32,8 @@ const change = (
   kind: LivePostChange["kind"] = "unpublish"
 ): LivePostChange => ({
   code,
-  finishedAt: status === "pending" ? null : at,
   id,
   kind,
-  partsLeft: status === "done" ? 0 : 1,
-  postId: "p1",
-  requestedAt: at,
   status,
   targetId: "t1",
 });
@@ -117,12 +108,19 @@ describe("a post past its platform's deletion window", () => {
       parts: {
         count: 2,
         live: [
-          { index: 0, permalink: null, platformPostId: "t:1", publishedAt: at },
+          {
+            index: 0,
+            permalink: null,
+            platformPostId: "t:1",
+            publishedAt: at,
+            round: 1,
+          },
           {
             index: 1,
             permalink: null,
             platformPostId: "t:2",
             publishedAt: DateTime.makeUnsafe("2026-06-15T14:00:00Z"),
+            round: 1,
           },
         ],
       },

@@ -1,51 +1,89 @@
 "use client";
 
 import { useAtomSet } from "@effect/atom-react";
-import { Exit, Option } from "effect";
+import { Effect, Exit, Option, Schema } from "effect";
 import { PanelRightIcon, XIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { forWorkspace } from "peal-contract";
-import type {
-  SocialChannel,
-  MediaAttachment,
-  PostDraft,
-  PostValidation,
-} from "peal-contract";
+import { PostId } from "peal-domain-shared/Post.id";
+import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { Button } from "peal-ui/components/button";
 import { useEffect, useEffectEvent, useReducer, useRef, useState } from "react";
 
-import { validatePost } from "#posts/api.ts";
+import { domainRuntime } from "#api/atoms.ts";
+import { inWorkspace, PublishingApi } from "#api/domain.ts";
 import { useAttachedMedia } from "#posts/attached-media.ts";
-import { failureOf } from "#posts/outcome.ts";
 import type { PartDraft } from "#posts/parts.ts";
 import {
   noPreview,
   previewed,
+  previewAnswerOf,
   previewOf,
-  previewRequestOf,
   shouldAsk,
 } from "#posts/post-preview.ts";
-import type { PreviewEvent, PreviewState } from "#posts/post-preview.ts";
+import type {
+  PreviewAnswer,
+  PreviewEvent,
+  PreviewState,
+} from "#posts/post-preview.ts";
+import type { MediaAttachment, SocialChannel } from "#posts/shapes.ts";
+import type { Draft } from "#posts/use-post-requests.ts";
+import { browserTimeZone } from "#posts/zoned-time.ts";
+import { nowIn } from "#publishing/draft.ts";
 
 import { PostPreviewsView } from "./post-previews-view.tsx";
+
+const isMissingPermission = Schema.is(
+  Schema.Struct({ _tag: Schema.Literal("MissingPermission") })
+);
 
 // How long the composer waits after the last change before it asks.
 const previewDelayMillis = 1000;
 
 const reducer = (
-  state: PreviewState<PostValidation>,
-  event: PreviewEvent<PostValidation>
+  state: PreviewState<PreviewAnswer>,
+  event: PreviewEvent<PreviewAnswer>
 ) => previewed(state, event);
 
 /**
- * Asks `posts.validate` for the post as it stands, a second after the last
- * change, and only when something changed: one request at a time in
+ * The model's check of a post, without saving it (`Validation`), as if it
+ * went out now, so each platform's rules are applied: nothing is kept,
+ * claimed or held.
+ */
+const validatePost = domainRuntime.fn(
+  (input: {
+    readonly workspaceId: string;
+    readonly postId: string;
+    readonly draft: Draft;
+  }) =>
+    PublishingApi.Client.pipe(
+      Effect.flatMap((publishing) =>
+        publishing.Validation(
+          {
+            allowDuplicate: true,
+            content: input.draft.content,
+            postId: PostId.make(input.postId),
+            queueId: null,
+            targets: input.draft.targets,
+            when: Option.getOrNull(nowIn(browserTimeZone())),
+            workspaceId: WorkspaceId.make(input.workspaceId),
+          },
+          inWorkspace(input.workspaceId)
+        )
+      )
+    )
+);
+
+/**
+ * Asks the model's check for the post as it stands, a second after the
+ * last change, and only when something changed: one request at a time in
  * effect, as an answer to an older request is dropped. Nothing is asked
  * while `request` is none.
  */
 const usePostPreview = (
   workspaceId: string,
-  request: PostDraft | undefined
+  postId: string,
+  channels: readonly SocialChannel[],
+  request: Draft | undefined
 ) => {
   const validate = useAtomSet(validatePost, { mode: "promiseExit" });
   const [state, dispatch] = useReducer(reducer, undefined, noPreview);
@@ -68,19 +106,24 @@ const usePostPreview = (
 
     dispatch({ _tag: "asked", key: asked, request: number });
 
-    const exit = await validate({
-      headers: forWorkspace(workspaceId),
-      payload: previewRequestOf(request),
-    });
+    const exit = await validate({ draft: request, postId, workspaceId });
 
     dispatch(
       Exit.isSuccess(exit)
-        ? { _tag: "answered", request: number, value: exit.value }
+        ? {
+            _tag: "answered",
+            request: number,
+            value: previewAnswerOf(
+              request,
+              (channelId) =>
+                channels.find(({ id }) => id === channelId)?.platform,
+              exit.value
+            ),
+          }
         : {
             _tag: "failed",
-            forbidden: Option.exists(
-              failureOf(exit),
-              ({ _tag }) => _tag === "Forbidden"
+            forbidden: Exit.findErrorOption(exit).pipe(
+              Option.exists(isMissingPermission)
             ),
             request: number,
           }
@@ -128,11 +171,14 @@ export const PostPreviews = ({
   onClose,
   optionsTaken,
   parts,
+  postId,
   workspaceId,
 }: {
   readonly channels: readonly SocialChannel[];
   /** What a save of the post sends now. */
-  readonly draft: PostDraft;
+  readonly draft: Draft;
+  /** The post a save would write or change. */
+  readonly postId: string;
   readonly media: readonly MediaAttachment[];
   /** Takes the panel away, as Preview in the header does. */
   readonly onClose: () => void;
@@ -143,9 +189,9 @@ export const PostPreviews = ({
 }) => {
   const t = useTranslations("Posts.Preview");
 
-  const asked = optionsTaken && draft.channelIds.length > 0 ? draft : undefined;
+  const asked = optionsTaken && draft.targets.length > 0 ? draft : undefined;
 
-  const { retry, state } = usePostPreview(workspaceId, asked);
+  const { retry, state } = usePostPreview(workspaceId, postId, channels, asked);
 
   // The post's media and then each part's, read once, split back in order.
   const attached = useAttachedMedia(workspaceId, [
@@ -183,8 +229,7 @@ export const PostPreviews = ({
         headed={false}
         media={attached.slice(0, media.length)}
         parts={partMedia}
-        selected={draft.channelIds.length}
-        shortenLinks={draft.shortenLinks === true}
+        selected={draft.targets.length}
         state={state}
         waitingForOptions={!optionsTaken}
         onRetry={retry}

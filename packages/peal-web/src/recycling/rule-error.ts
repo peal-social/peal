@@ -1,13 +1,15 @@
 import { Cause, Exit, Option, Schema } from "effect";
-import {
-  PostNotRecyclable,
-  RecyclingVariantsInvalid,
-  TooManyRecyclingRules,
-} from "peal-contract";
-import type { NotRecyclableReason } from "peal-contract";
 
 // Why a change to a recycling rule failed, as the Recycling.errors
-// catalogue explains it, from the API's errors.
+// catalogue explains it, from the publishing model's refusals.
+
+/** Why a post cannot repeat, as the model says it. */
+export type NotRecyclableReason =
+  | "draft"
+  | "awaitingApproval"
+  | "cancelled"
+  | "repeating"
+  | "occurrence";
 
 export type RuleError =
   | {
@@ -19,18 +21,33 @@ export type RuleError =
         | "unknown";
     }
   | { readonly key: "notRecyclable"; readonly reason: NotRecyclableReason }
-  | { readonly allowed: number; readonly key: "tooMany" }
-  | { readonly count: number; readonly key: "variantsInvalid" };
+  | { readonly allowed: number; readonly key: "tooMany" };
 
-const isNotRecyclable = Schema.is(PostNotRecyclable);
-const isTooMany = Schema.is(TooManyRecyclingRules);
-const isVariantsInvalid = Schema.is(RecyclingVariantsInvalid);
+const Refusal = Schema.Union([
+  Schema.Struct({
+    _tag: Schema.Literal("PostNotRecyclable"),
+    reason: Schema.Literals([
+      "draft",
+      "awaitingApproval",
+      "cancelled",
+      "repeating",
+      "occurrence",
+    ]),
+  }),
+  Schema.Struct({
+    _tag: Schema.Literal("TooManyRecyclingRules"),
+    maximum: Schema.Number,
+  }),
+  Schema.Struct({ _tag: Schema.String }),
+]);
+
+const decodeRefusal = Schema.decodeUnknownOption(Refusal);
 
 const keys = new Map<
   string,
   "endsTooSoon" | "ended" | "forbidden" | "notFound"
 >([
-  ["Forbidden", "forbidden"],
+  ["MissingPermission", "forbidden"],
   ["PostNotFound", "notFound"],
   ["QueueNotFound", "notFound"],
   ["RecyclingEndsTooSoon", "endsTooSoon"],
@@ -38,30 +55,27 @@ const keys = new Map<
   ["RecyclingRuleNotFound", "notFound"],
 ]);
 
-const explain = (error: { readonly _tag: string }): RuleError => {
-  if (isNotRecyclable(error)) {
-    return { key: "notRecyclable", reason: error.reason };
+const explain = (refusal: typeof Refusal.Type): RuleError => {
+  if ("reason" in refusal) {
+    return { key: "notRecyclable", reason: refusal.reason };
   }
 
-  if (isTooMany(error)) {
-    return { allowed: error.allowed, key: "tooMany" };
+  if ("maximum" in refusal) {
+    return { allowed: refusal.maximum, key: "tooMany" };
   }
 
-  if (isVariantsInvalid(error)) {
-    return { count: error.variants.length, key: "variantsInvalid" };
-  }
-
-  return { key: keys.get(error._tag) ?? "unknown" };
+  return { key: keys.get(refusal._tag) ?? "unknown" };
 };
 
 /** How a call ended, for the catalogue to explain, or none if it worked. */
-export const ruleErrorOf = <A, E extends { readonly _tag: string }>(
+export const ruleErrorOf = <A, E>(
   exit: Exit.Exit<A, E>
 ): Option.Option<RuleError> =>
   Exit.isSuccess(exit)
     ? Option.none()
     : Option.some(
         Cause.findErrorOption(exit.cause).pipe(
+          Option.flatMap(decodeRefusal),
           Option.map(explain),
           Option.getOrElse((): RuleError => ({ key: "unknown" }))
         )

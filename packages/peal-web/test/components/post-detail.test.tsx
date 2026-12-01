@@ -1,29 +1,26 @@
 import { describe, expect, it } from "@effect/vitest";
 import { DateTime } from "effect";
 import { NextIntlClientProvider } from "next-intl";
-import type {
-  SocialChannel,
-  Post,
-  PostTarget,
-  PublicationAttempt,
-} from "peal-contract";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { PostDetailView } from "#components/posts/post-detail.tsx";
 import { loadMessages } from "#i18n/messages.ts";
+import type { Attempt } from "#posts/attempts.ts";
+import type { Post, PostTarget, SocialChannel } from "#posts/shapes.ts";
+
+import { postFixture, targetFixture } from "../posts/fixtures.ts";
 
 const utc = (iso: string) => DateTime.makeUnsafe(iso);
 
 const channel = (id: string, handle: string): SocialChannel => ({
   avatarUrl: null,
-  connection: null,
+  login: null,
   displayName: null,
   handle,
   id,
   label: null,
   platform: "mastodon",
-  status: { _tag: "active" },
-  tokenExpiresAt: null,
+  status: "active",
 });
 
 const channels = [
@@ -36,37 +33,13 @@ const target = (
   id: string,
   channelId: string,
   fields: Partial<PostTarget>
-): PostTarget => ({
-  channelId,
-  editedAt: null,
-  failureReason: null,
-  id,
-  options: null,
-  parts: { count: 1, live: [] },
-  permalink: null,
-  publishedAt: null,
-  removedAt: null,
-  round: 1,
-  status: "pending",
-  unconfirmedReason: null,
-  ...fields,
-});
+): PostTarget => targetFixture(id, channelId, fields);
 
-const post: Post = {
-  authorId: null,
+const post: Post = postFixture({
   content: { media: [], overrides: [], text: "Our field note." },
-  createdVia: null,
-  id: "00000000-0000-7000-8000-000000000001",
-  occurrence: null,
   outcome: "unconfirmed",
-  queueId: null,
-  recyclingId: null,
   schedule: { at: utc("2026-06-15T08:00:00Z"), timeZone: "Europe/Paris" },
-  scheduledBy: null,
-  scheduledVia: null,
-  shortenLinks: false,
   status: "finished",
-  tagIds: [],
   targets: [
     target("t1", "c1", {
       failureReason: "channelDisconnected",
@@ -83,14 +56,13 @@ const post: Post = {
       status: "published",
     }),
   ],
-};
+});
 
-const attempts: readonly PublicationAttempt[] = [
+// Each attempt, with the target it was made for.
+const attempts: readonly (Attempt & { readonly targetId: string })[] = [
   {
     attempt: 1,
-    finishedAt: utc("2026-06-15T08:00:01Z"),
     part: 0,
-    refusalCode: null,
     result: "rateLimited",
     retryAt: utc("2026-06-15T08:01:01Z"),
     round: 1,
@@ -99,9 +71,7 @@ const attempts: readonly PublicationAttempt[] = [
   },
   {
     attempt: 2,
-    finishedAt: utc("2026-06-15T08:01:02Z"),
     part: 0,
-    refusalCode: "channelDisconnected",
     result: "channelDisconnected",
     retryAt: null,
     round: 1,
@@ -110,9 +80,7 @@ const attempts: readonly PublicationAttempt[] = [
   },
   {
     attempt: 1,
-    finishedAt: utc("2026-06-15T09:00:02Z"),
     part: 0,
-    refusalCode: null,
     result: "published",
     retryAt: null,
     round: 2,
@@ -127,12 +95,13 @@ const render = async (locale: "en" | "fr", canAct: boolean) => {
   return renderToStaticMarkup(
     <NextIntlClientProvider locale={locale} messages={messages} timeZone="UTC">
       <PostDetailView
-        attempts={attempts}
+        attempts={(shown) =>
+          attempts.filter(({ targetId }) => targetId === shown.id)
+        }
         busy={null}
         canAct={canAct}
         channels={channels}
         post={post}
-        viewerId={null}
         onRequest={() => {
           // Nothing is asked while rendering to markup.
         }}
@@ -149,12 +118,11 @@ const renderPost = async (locale: "en" | "fr", shown: Post) =>
       timeZone="UTC"
     >
       <PostDetailView
-        attempts={[]}
+        attempts={() => []}
         busy={null}
         canAct
         channels={[channel("c4", "@pealexample")]}
         post={shown}
-        viewerId={null}
         onRequest={() => {
           // Nothing is asked while rendering to markup.
         }}
@@ -186,12 +154,14 @@ const thread: Post = {
             permalink: "https://social.example/@live/10",
             platformPostId: "10",
             publishedAt: utc("2026-06-15T08:00:02Z"),
+            round: 1,
           },
           {
             index: 1,
             permalink: null,
             platformPostId: null,
             publishedAt: utc("2026-06-15T08:00:04Z"),
+            round: 1,
           },
         ],
       },
@@ -237,7 +207,6 @@ describe(PostDetailView, () => {
   it("tells a video YouTube kept private, and why the quota stopped one", async () => {
     const shown: Post = {
       ...post,
-      tagIds: [],
       targets: [
         target("t4", "c4", {
           keptPrivate: true,
@@ -263,7 +232,6 @@ describe(PostDetailView, () => {
   it("shows a published story's format, with no link to it", async () => {
     const shown: Post = {
       ...post,
-      tagIds: [],
       targets: [
         target("t6", "c3", {
           options: { format: "story", platform: "instagram" },
@@ -286,7 +254,6 @@ describe(PostDetailView, () => {
   it("tells a video YouTube went live with without its thumbnail", async () => {
     const shown: Post = {
       ...post,
-      tagIds: [],
       targets: [
         target("t4", "c4", {
           permalink: "https://www.youtube.com/watch?v=synthetic01",
@@ -299,7 +266,7 @@ describe(PostDetailView, () => {
 
     const english = await renderPost("en", shown);
     const french = await renderPost("fr", shown);
-    const plain = await renderPost("en", { ...post, tagIds: [] });
+    const plain = await renderPost("en", post);
 
     expect(english).toContain(
       "The thumbnail was not set: the channel may not be allowed custom thumbnails, or YouTube refused the image."

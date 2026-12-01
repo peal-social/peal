@@ -5,7 +5,6 @@ import { Cause, Exit, Option } from "effect";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { UploadIcon } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
-import type { Media } from "peal-contract";
 import { Button } from "peal-ui/components/button";
 import {
   Card,
@@ -29,7 +28,6 @@ import {
 } from "react";
 import type { ChangeEvent, Dispatch, Ref, SetStateAction } from "react";
 
-import { OfferUpgrade } from "#components/billing/offer-upgrade.tsx";
 import {
   carriedOver,
   emptyDraft,
@@ -40,6 +38,7 @@ import {
 import type { AltTextDraft, AltTextSaving } from "#media/alt-text-draft.ts";
 import { describeUpload, upload, uploadProgress } from "#media/atoms.ts";
 import { pickerAccept } from "#media/content-type.ts";
+import type { Media } from "#media/media.ts";
 import { UploadFailed } from "#media/upload-failed.ts";
 
 import { useFileSize } from "./use-file-size.ts";
@@ -329,9 +328,6 @@ const UploadItem = ({
           )}
         </div>
       </div>
-      {outcome._tag === "failed" ? (
-        <OfferUpgrade reached={outcome.failure.reached} />
-      ) : null}
       {outcome._tag === "failed" ? (
         <p role="alert" className="text-destructive-text text-sm">
           {errorMessage(outcome.failure)}

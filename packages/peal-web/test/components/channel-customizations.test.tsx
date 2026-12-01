@@ -1,7 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import { NextIntlClientProvider } from "next-intl";
 import type { Locale } from "next-intl";
-import type { SocialChannel } from "peal-contract";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { ChannelCustomizations } from "#components/posts/channel-customizations.tsx";
@@ -9,6 +8,7 @@ import type { ChannelEntry } from "#components/posts/channel-customizations.tsx"
 import { loadMessages } from "#i18n/messages.ts";
 import { fitOn } from "#posts/character-count.ts";
 import { mediaFitOn } from "#posts/media-fit.ts";
+import type { SocialChannel } from "#posts/shapes.ts";
 
 const channel = (
   id: string,
@@ -16,14 +16,13 @@ const channel = (
   displayName: string
 ): SocialChannel => ({
   avatarUrl: null,
-  connection: null,
+  login: null,
   displayName,
   handle: `peal_${id}`,
   id,
   label: null,
   platform,
-  status: { _tag: "active" },
-  tokenExpiresAt: null,
+  status: "active",
 });
 
 const entry = (

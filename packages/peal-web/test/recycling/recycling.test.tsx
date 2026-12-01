@@ -1,7 +1,11 @@
-import { assert, describe, expect, it } from "@effect/vitest";
-import { DateTime, Effect, Option } from "effect";
+import { describe, expect, it } from "@effect/vitest";
+import { DateTime, Option } from "effect";
 import { NextIntlClientProvider } from "next-intl";
-import type { RecyclingRule, RecyclingRulePage } from "peal-contract";
+import type { Kept } from "peal-domain-publishing/Recycling/RuleState";
+import { TimeZone } from "peal-domain-publishing/Schedule/TimeZone";
+import { PostId } from "peal-domain-shared/Post.id";
+import { UserId } from "peal-domain-shared/User.id";
+import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import {
@@ -9,14 +13,15 @@ import {
   RuleItemView,
 } from "#components/recycling/recycling-views.tsx";
 import { loadMessages } from "#i18n/messages.ts";
-import { everyRule } from "#recycling/atoms.ts";
 import {
   freshRepeat,
   isResumable,
   keyedTexts,
+  ruleOf,
   ruleOfSource,
   ruleRequestOf,
 } from "#recycling/rules.ts";
+import type { RecyclingRule } from "#recycling/rules.ts";
 
 // Repeating posts in the web app: the request the form sends, and how a
 // rule reads, in both languages.
@@ -24,27 +29,20 @@ import {
 const at = (iso: string) => DateTime.makeUnsafe(iso);
 
 const rule: RecyclingRule = {
-  anchorAt: at("2026-06-15T07:00:00Z"),
   coming: [
     { at: at("2026-06-29T07:00:00Z"), occurrence: 3, variant: 1 },
     { at: at("2026-07-13T07:00:00Z"), occurrence: 4, variant: null },
   ],
   count: 10,
-  createdAt: at("2026-06-15T07:00:00Z"),
   endedReason: null,
   every: { count: 2, unit: "weeks" },
   id: "0190f3a0-0000-7000-8000-00000000ec01",
-  lastDueAt: at("2026-06-15T07:00:00Z"),
   made: 2,
-  nextDueAt: at("2026-06-29T07:00:00Z"),
   queueId: null,
   sourcePostId: "0190f3a0-0000-7000-8000-00000000d002",
-  startedBy: null,
-  startedVia: { id: null, name: null, via: "web" },
   status: "active",
-  timeZone: "Europe/Paris",
   until: null,
-  variants: [{ overrides: [], text: "Open all summer, as before." }],
+  variants: [{ text: "Open all summer, as before." }],
 };
 
 const render = async (locale: "en" | "fr", node: React.ReactNode) =>
@@ -58,45 +56,18 @@ const render = async (locale: "en" | "fr", node: React.ReactNode) =>
     </NextIntlClientProvider>
   );
 
-describe("the workspace's rules", () => {
-  it.effect("are read page after page, every one of them", () =>
-    Effect.gen(function* paged() {
-      const asked: (string | undefined)[] = [];
-
-      const pages = new Map<string | undefined, RecyclingRulePage>([
-        [undefined, { items: [rule], nextCursor: "a" }],
-        ["a", { items: [{ ...rule, id: "second" }], nextCursor: "b" }],
-        ["b", { items: [{ ...rule, id: "third" }], nextCursor: null }],
-      ]);
-
-      const all = yield* everyRule((cursor) => {
-        asked.push(cursor);
-
-        return Effect.succeed(
-          pages.get(cursor) ?? { items: [], nextCursor: null }
-        );
-      });
-
-      assert.deepStrictEqual(
-        all.items.map(({ id }) => id),
-        [rule.id, "second", "third"]
-      );
-      assert.deepStrictEqual(asked, [undefined, "a", "b"]);
-    })
-  );
-});
-
 describe("the repeat form's request", () => {
   it("asks for what the form holds, and nothing it leaves empty", () => {
-    expect(ruleRequestOf("post", freshRepeat)).toStrictEqual(
+    expect(ruleRequestOf(freshRepeat)).toStrictEqual(
       Option.some({
-        count: 3,
-        every: { count: 1, unit: "weeks" },
-        postId: "post",
+        ending: { count: 3, until: null },
+        interval: { count: 1, unit: "weeks" },
+        queueId: null,
+        variants: [],
       })
     );
     expect(
-      ruleRequestOf("post", {
+      ruleRequestOf({
         ...freshRepeat,
         ending: "until",
         every: 99,
@@ -109,17 +80,17 @@ describe("the repeat form's request", () => {
       })
     ).toStrictEqual(
       Option.some({
-        every: { count: 12, unit: "months" },
-        postId: "post",
-        until: "2026-12-31",
-        variants: [{ text: "Another way" }],
+        ending: { count: null, until: { day: 31, month: 12, year: 2026 } },
+        interval: { count: 12, unit: "months" },
+        queueId: null,
+        variants: [{ overrides: [], text: "Another way" }],
       })
     );
   });
 
   it("asks for nothing when the date it ends on is left empty", () => {
     expect(
-      ruleRequestOf("post", { ...freshRepeat, ending: "until", until: "" })
+      ruleRequestOf({ ...freshRepeat, ending: "until", until: "" })
     ).toStrictEqual(Option.none());
   });
 
@@ -140,6 +111,47 @@ describe("the repeat form's request", () => {
       "0:a",
       "1:a",
     ]);
+  });
+});
+
+describe(ruleOf, () => {
+  const kept: Kept = {
+    _tag: "Kept",
+    anchorAt: at("2026-06-15T07:00:00Z"),
+    due: null,
+    ending: { count: 4, until: null },
+    interval: { count: 2, unit: "weeks" },
+    lastDueAt: at("2026-06-15T07:00:00Z"),
+    made: 2,
+    nextDueAt: at("2026-07-13T07:00:00Z"),
+    queueId: null,
+    resumptions: 0,
+    sourcePostId: PostId.make(rule.sourcePostId),
+    starter: { userId: UserId.make("u1") },
+    status: { _tag: "Active" },
+    timeZone: TimeZone.make("Europe/Paris"),
+    variants: [{ overrides: [], text: "Again" }],
+    workspaceId: WorkspaceId.make("w1"),
+  };
+
+  it("foresees the next posts within the ending, and the variant of each", () => {
+    expect(ruleOf("r1", kept).coming).toStrictEqual([
+      { at: at("2026-07-13T07:00:00Z"), occurrence: 3, variant: null },
+      { at: at("2026-07-27T07:00:00Z"), occurrence: 4, variant: 1 },
+    ]);
+  });
+
+  it("names an ended rule's reason as the catalogue does", () => {
+    expect(
+      ruleOf("r1", {
+        ...kept,
+        status: {
+          _tag: "Ended",
+          endedAt: at("2026-07-01T00:00:00Z"),
+          reason: "noSocialAccounts",
+        },
+      })
+    ).toMatchObject({ coming: [], endedReason: "noChannels", status: "ended" });
   });
 });
 

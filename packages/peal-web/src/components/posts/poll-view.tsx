@@ -1,7 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import type { Poll } from "peal-contract";
+import type { Poll } from "peal-domain-publishing/Post/Content";
 
 /**
  * A poll a post asks, as it reads: its choices in order, how long it
@@ -24,7 +24,7 @@ export const PollView = ({ poll }: { readonly poll: Poll }) => {
       <p className="text-muted-foreground text-xs">
         {t("shown", {
           duration: t("durationValue", { minutes: poll.durationMinutes }),
-          multiple: poll.multipleChoice === true ? "yes" : "no",
+          multiple: poll.multipleChoice ? "yes" : "no",
         })}
       </p>
     </section>

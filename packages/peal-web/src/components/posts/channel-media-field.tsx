@@ -1,17 +1,20 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import type { SocialChannel, MediaAttachment, Platform } from "peal-contract";
 import { Checkbox } from "peal-ui/components/checkbox";
 import { PropertyRow } from "peal-ui/components/property";
 import { useId } from "react";
 
 import { MediaAttachments } from "#components/posts/media-attachments.tsx";
 import type { AttachedMedia } from "#posts/media-fit.ts";
+import type {
+  MediaAttachment,
+  Platform,
+  SocialChannel,
+} from "#posts/shapes.ts";
 
 interface ChannelMediaFieldProps {
   readonly canBrowse: boolean;
-  readonly canGenerate: boolean;
   readonly canUpload: boolean;
   readonly channel: SocialChannel;
   readonly disabled: boolean;
@@ -44,7 +47,6 @@ interface ChannelMediaFieldProps {
  */
 export const ChannelMediaField = ({
   canBrowse,
-  canGenerate,
   canUpload,
   channel,
   disabled,
@@ -96,7 +98,6 @@ export const ChannelMediaField = ({
         <MediaAttachments
           attached={own}
           canBrowse={canBrowse}
-          canGenerate={canGenerate}
           canUpload={canUpload}
           disabled={disabled}
           editable={editable}

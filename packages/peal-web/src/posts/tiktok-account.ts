@@ -1,14 +1,45 @@
 import { Option } from "effect";
-import type { TikTokAccount, TikTokCreator } from "peal-contract";
+import type { TikTokPrivacyLevel } from "peal-domain-publishing/Rules/TargetOptions";
 
 import type { OptionsText, OptionValues } from "./target-options.ts";
 
 // What TikTok's content sharing guidelines ask of the composer, from the
-// creator's settings TikTok gives (`GET …/channels/:id/tiktok-creator`):
-// the audiences the account offers, with none chosen for the creator; the
-// interactions they turned off, unticked and greyed out; no Duets or
-// Stitches on photo posts; "Only me" closed to branded content; the label
-// a disclosure puts on the post; and the consent line before Schedule.
+// creator's settings TikTok gives (`#posts/lookups.ts`): the audiences the
+// account offers, with none chosen for the creator; the interactions they
+// turned off, unticked and greyed out; no Duets or Stitches on photo
+// posts; "Only me" closed to branded content; the label a disclosure puts
+// on the post; and the consent line before Schedule.
+
+/** A TikTok creator, as TikTok's creator info describes them. */
+export interface TikTokCreator {
+  readonly avatarUrl: string | null;
+  /** Comments are off in the creator's settings: the box shows off, greyed. */
+  readonly commentDisabled: boolean;
+  /** Duets are off, as on every private account. */
+  readonly duetDisabled: boolean;
+  /** The longest video the creator may post, in milliseconds, when TikTok says. */
+  readonly maxVideoDurationMs: number | null;
+  readonly nickname: string;
+  readonly privacyLevels: readonly TikTokPrivacyLevel[];
+  readonly stitchDisabled: boolean;
+  readonly username: string;
+}
+
+/**
+ * Why a creator cannot post now: their posts for the day are spent, they
+ * are banned from posting, or this server's app reached its creators for
+ * the day.
+ */
+export type TikTokBlock = "banned" | "clientLimit" | "postLimit";
+
+/** What TikTok says of posting on a channel now. */
+export interface TikTokAccount {
+  readonly posting:
+    | { readonly _tag: "ready"; readonly creator: TikTokCreator }
+    | { readonly _tag: "blocked"; readonly reason: TikTokBlock };
+  /** Whether this server may post photos, which TikTok takes only from a verified address. */
+  readonly takesPhotos: boolean;
+}
 
 /** How one of TikTok's fields shows on a channel. */
 export interface FieldLimits {

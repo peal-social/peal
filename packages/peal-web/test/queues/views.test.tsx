@@ -1,18 +1,22 @@
 import { describe, expect, it } from "@effect/vitest";
 import { DateTime, Option } from "effect";
 import { NextIntlClientProvider } from "next-intl";
-import type { SocialChannel, Queue } from "peal-contract";
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
+import type { Channel } from "#channels/accounts.ts";
 import { QueueChoiceView } from "#components/posts/queue-choice.tsx";
-import { QueueReshuffleView } from "#components/queues/queue-reshuffle-view.tsx";
+import {
+  QueueReshuffleView,
+  waitingIn,
+} from "#components/queues/queue-reshuffle-view.tsx";
 import {
   QueueFieldsView,
   QueueItemView,
   UpcomingSlotsView,
 } from "#components/queues/queue-views.tsx";
 import { loadMessages } from "#i18n/messages.ts";
+import type { Queue } from "#queues/slots.ts";
 
 const render = async (locale: "en" | "fr", view: ReactNode) =>
   renderToStaticMarkup(
@@ -32,22 +36,20 @@ const noop = () => {
   // Nothing changes while rendering to markup.
 };
 
-const channel: SocialChannel = {
+const channel: Channel = {
   avatarUrl: null,
-  connection: null,
   displayName: null,
   handle: "@peal_a",
   id: "a",
   label: null,
+  login: null,
   platform: "mastodon",
-  status: { _tag: "active" },
-  tokenExpiresAt: null,
+  status: "active",
 };
 
 const queue = (fields: Partial<Queue>): Queue => ({
   channelIds: ["a"],
-  channelSetId: null,
-  createdAt: DateTime.makeUnsafe("2026-11-01T09:00:00Z"),
+  held: [],
   id: "q1",
   isDefault: true,
   name: "Weekdays",
@@ -56,11 +58,53 @@ const queue = (fields: Partial<Queue>): Queue => ({
     { day: "monday", time: "09:00" },
   ],
   timeZone: "Europe/Paris",
-  unavailableChannelIds: [],
   ...fields,
 });
 
 const at = (iso: string) => DateTime.makeUnsafe(iso);
+
+describe(QueueReshuffleView, () => {
+  it("says how many posts wait, then how many the move moved", async () => {
+    const offered = await render(
+      "en",
+      <QueueReshuffleView
+        action={<button type="button">Move</button>}
+        count={3}
+        state={{ _tag: "offered" }}
+      />
+    );
+
+    expect(offered).toContain(
+      "3 posts wait in this queue at the times they had."
+    );
+
+    const done = await render(
+      "fr",
+      <QueueReshuffleView
+        action={null}
+        count={3}
+        state={{ _tag: "done", moved: 2, waiting: 3 }}
+      />
+    );
+
+    expect(done).toContain("2 publications déplacées");
+    expect(done).toContain("1 inchangée");
+  });
+
+  it("counts the posts holding a time still to come", () => {
+    const waiting = waitingIn(
+      queue({
+        held: [
+          { at: at("2026-12-01T08:00:00Z"), postId: "p1" },
+          { at: at("2026-12-07T08:00:00Z"), postId: "p2" },
+        ],
+      }),
+      at("2026-12-02T00:00:00Z")
+    );
+
+    expect(waiting).toBe(1);
+  });
+});
 
 describe(QueueItemView, () => {
   it("shows a queue's week in order, its zone, its channels and that it is the default", async () => {
@@ -82,11 +126,7 @@ describe(QueueItemView, () => {
   it("says, in French, how many of its channels are gone", async () => {
     const html = await render(
       "fr",
-      <QueueItemView
-        channels={[]}
-        queue={queue({ unavailableChannelIds: ["a"] })}
-        upcoming={null}
-      />
+      <QueueItemView channels={[]} queue={queue({})} upcoming={null} />
     );
 
     expect(html).toContain("1 canal de cette file n’est plus connecté");
@@ -152,12 +192,10 @@ describe(QueueFieldsView, () => {
     const html = await render(
       "en",
       <QueueFieldsView
-        channelSets={[]}
         channels={[channel]}
         disabled={false}
         draft={{
           channelIds: ["a"],
-          channelSetId: "",
           isDefault: false,
           name: "Weekdays",
           slots: [{ day: "friday", time: "08:15" }],
@@ -274,59 +312,5 @@ describe(QueueChoiceView, () => {
     expect(html).toContain(
       "Tous les créneaux des 366 prochains jours sont pris."
     );
-  });
-});
-
-describe(QueueReshuffleView, () => {
-  it("offers to move the waiting posts, and says what moved and why it stopped, in both languages", async () => {
-    const offered = await render(
-      "en",
-      <QueueReshuffleView
-        action={<button type="button">Move</button>}
-        count={3}
-        more={false}
-        state={{ _tag: "offered" }}
-      />
-    );
-
-    expect(offered).toContain(
-      "3 posts wait in this queue at the times they had."
-    );
-
-    const done = {
-      _tag: "done",
-      result: { moved: 12, remaining: 2, stoppedBy: "planLimit", unchanged: 1 },
-    } as const;
-
-    expect(
-      missingFrom(
-        await render(
-          "en",
-          <QueueReshuffleView action={null} count={100} more state={done} />
-        ),
-        [
-          "More than 100 posts wait in this queue",
-          "12 posts moved, 1 unchanged, 2 remaining.",
-          "It stopped at a month the plan has no room in.",
-        ]
-      )
-    ).toStrictEqual([]);
-    expect(
-      missingFrom(
-        await render(
-          "fr",
-          <QueueReshuffleView
-            action={null}
-            count={1}
-            more={false}
-            state={done}
-          />
-        ),
-        [
-          "1 publication attend dans cette file",
-          "12 publications déplacées, 1 inchangée, 2 restantes.",
-        ]
-      )
-    ).toStrictEqual([]);
   });
 });

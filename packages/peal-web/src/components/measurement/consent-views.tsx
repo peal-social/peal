@@ -1,5 +1,4 @@
 import { useTranslations } from "next-intl";
-import type { BrowserAnalyticsChoice } from "peal-contract";
 import { Button } from "peal-ui/components/button";
 import {
   Card,
@@ -17,10 +16,12 @@ import {
   SettingsRowText,
 } from "peal-ui/components/settings";
 
+import type { MeasurementChoice } from "#measurement/settings.ts";
+
 interface ChoiceButtonsProps {
-  readonly onChoose: (choice: BrowserAnalyticsChoice) => void;
+  readonly onChoose: (choice: MeasurementChoice) => void;
   /** The choice being saved, if one is. */
-  readonly pending: BrowserAnalyticsChoice | null;
+  readonly pending: MeasurementChoice | null;
 }
 
 // The two answers, the same variant and size side by side, so refusing is

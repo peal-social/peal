@@ -4,8 +4,6 @@ import { useAtomValue } from "@effect/atom-react";
 import { DateTime, Option } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { useFormatter, useTranslations } from "next-intl";
-import { queueHorizonDays } from "peal-contract";
-import type { Queue, QueuePreview } from "peal-contract";
 import { Label } from "peal-ui/components/label";
 import {
   Select,
@@ -18,8 +16,9 @@ import type { ReactNode } from "react";
 
 import { useHydrated } from "#components/media/use-hydrated.ts";
 import { useTimeOptions } from "#i18n/hour-cycle.ts";
-import { queueSlots, workspaceQueues } from "#queues/atoms.ts";
-import { defaultQueueOf } from "#queues/slots.ts";
+import { workspaceQueues } from "#queues/atoms.ts";
+import { defaultQueueOf, previewOf, queueHorizonDays } from "#queues/slots.ts";
+import type { Queue, QueuePreview } from "#queues/slots.ts";
 
 // The composer's other way to say when a post goes out: on the next free
 // slot of one of the workspace's queues, which the server decides when
@@ -138,39 +137,31 @@ export const QueueChoiceView = ({
   );
 };
 
-// The picker once a queue is chosen: where a post added now goes, read
-// from the queue's preview.
+// The picker once a queue is chosen: where a post added now goes, worked
+// out from the times its posts hold.
 const ChosenQueue = ({
   disabled,
   onChange,
-  queueId,
+  queue,
   queues,
-  workspaceId,
 }: {
   readonly disabled: boolean;
   readonly onChange: (queueId: string) => void;
-  readonly queueId: string;
+  readonly queue: Queue;
   readonly queues: readonly Queue[];
-  readonly workspaceId: string;
-}) => {
-  const result = useAtomValue(queueSlots(workspaceId, queueId, 1));
-
-  return (
-    <QueueChoiceView
-      disabled={disabled}
-      settingsLink={null}
-      state={{
-        _tag: "ready",
-        next: AsyncResult.isSuccess(result)
-          ? Option.some(result.value)
-          : Option.none(),
-        queueId,
-        queues,
-      }}
-      onChange={onChange}
-    />
-  );
-};
+}) => (
+  <QueueChoiceView
+    disabled={disabled}
+    settingsLink={null}
+    state={{
+      _tag: "ready",
+      next: Option.some(previewOf(queue, DateTime.nowUnsafe(), 1)),
+      queueId: queue.id,
+      queues,
+    }}
+    onChange={onChange}
+  />
+);
 
 /**
  * The queue picker as the composer shows it, after hydration: the default
@@ -217,9 +208,8 @@ export const QueueChoice = ({
   return waiting === undefined && chosen !== undefined ? (
     <ChosenQueue
       disabled={disabled}
-      queueId={chosen.id}
+      queue={chosen}
       queues={kept}
-      workspaceId={workspaceId}
       onChange={onChange}
     />
   ) : (

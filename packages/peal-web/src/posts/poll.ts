@@ -1,6 +1,12 @@
-import { maxPollChoices } from "peal-contract";
-import type { Platform, Poll, PostContent, TargetOptions } from "peal-contract";
-import { measureText, rulesFor } from "peal-contract/post-text";
+import { maxPollChoices } from "peal-domain-publishing/Post/Content";
+import { measureText, rulesFor } from "peal-domain-publishing/Rules/PostText";
+
+import type {
+  Platform,
+  Poll,
+  PostContent,
+  TargetOptions,
+} from "#posts/shapes.ts";
 
 // A poll the post asks with its first part, as the composer edits it: the
 // post's text is its question. Each function returns a new poll and
@@ -34,7 +40,7 @@ export const pollOf = (
     : {
         choices: poll.choices,
         durationMinutes: poll.durationMinutes,
-        multipleChoice: poll.multipleChoice === true,
+        multipleChoice: poll.multipleChoice,
       };
 };
 
@@ -43,24 +49,17 @@ export interface PollContent {
   readonly poll?: Poll;
 }
 
-/**
- * What the content holds of the poll: nothing without one, so a post
- * without stays as it was sent before polls, and several picks only when
- * asked.
- */
-export const pollContentOf = (draft: PollDraft | undefined): PollContent => {
-  if (draft === undefined) {
-    return {};
-  }
-
-  const { choices, durationMinutes, multipleChoice } = draft;
-
-  return {
-    poll: multipleChoice
-      ? { choices, durationMinutes, multipleChoice }
-      : { choices, durationMinutes },
-  };
-};
+/** What the content holds of the poll: nothing without one. */
+export const pollContentOf = (draft: PollDraft | undefined): PollContent =>
+  draft === undefined
+    ? {}
+    : {
+        poll: {
+          choices: draft.choices,
+          durationMinutes: draft.durationMinutes,
+          multipleChoice: draft.multipleChoice,
+        },
+      };
 
 /** The poll with an empty choice at the end, while there is room. */
 export const addChoice = (poll: PollDraft): PollDraft =>

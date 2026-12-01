@@ -1,46 +1,45 @@
 import { describe, expect, it } from "@effect/vitest";
 import { NextIntlClientProvider } from "next-intl";
 import type { Locale } from "next-intl";
-import type { SocialChannel, ChannelPreview } from "peal-contract";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { PostPreviewsView } from "#components/posts/post-previews-view.tsx";
-import type { PreviewAnswer } from "#components/posts/post-previews-view.tsx";
 import { loadMessages } from "#i18n/messages.ts";
-import type { PreviewState } from "#posts/post-preview.ts";
+import type {
+  ChannelPreview,
+  PreviewAnswer,
+  PreviewState,
+} from "#posts/post-preview.ts";
+import type { SocialChannel } from "#posts/shapes.ts";
 
 const channel: SocialChannel = {
   avatarUrl: null,
-  connection: null,
+  login: null,
   displayName: null,
   handle: "@notes@social.example",
   id: "00000000-0000-7000-8000-00000000c001",
   label: null,
   platform: "mastodon",
-  status: { _tag: "active" },
-  tokenExpiresAt: null,
+  status: "active",
 };
-
-const none = { count: 0, maximum: null };
 
 const preview = (changes: Partial<ChannelPreview>): ChannelPreview => ({
   channelId: channel.id,
-  hashtags: none,
-  links: none,
-  media: none,
-  mentions: none,
   parts: [],
   platform: "mastodon",
+  refused: false,
   text: "مرحبا\nLaunch day",
-  textCounts: [{ length: 600, maximum: 500, unit: "codePoints" }],
-  violations: [],
+  textCounts: [
+    { length: 600, maximum: 500, remaining: -100, unit: "codePoints" },
+  ],
+  textNotSent: false,
   ...changes,
 });
 
 const render = async (
   locale: Locale,
   state: PreviewState<PreviewAnswer>,
-  { selected = 1, shortenLinks = false, waiting = false } = {}
+  { selected = 1, waiting = false } = {}
 ) => {
   const messages = await loadMessages(locale);
 
@@ -51,7 +50,6 @@ const render = async (
         media={[]}
         parts={[]}
         selected={selected}
-        shortenLinks={shortenLinks}
         state={state}
         waitingForOptions={waiting}
         onRetry={() => {
@@ -71,18 +69,6 @@ const shown = (
   shown: { channels },
   status,
 });
-
-// The previews of a post X's meter would refuse, for `reason`.
-const warned = async (reason: "ceilingReached" | "paymentFailed") =>
-  await render("en", {
-    asked: "one",
-    latest: 1,
-    shown: {
-      channels: [],
-      warnings: [{ _tag: "xNotBilled", channelIds: ["x-1"], reason }],
-    },
-    status: "shown",
-  });
 
 describe(PostPreviewsView, () => {
   it("asks for a channel while none is chosen", async () => {
@@ -112,10 +98,7 @@ describe(PostPreviewsView, () => {
   });
 
   it("marks a channel that would be refused, and points up", async () => {
-    const html = await render(
-      "en",
-      shown([preview({ violations: [{ _tag: "noChannels" }] })])
-    );
+    const html = await render("en", shown([preview({ refused: true })]));
 
     expect(html).toContain("Would be refused as it is");
   });
@@ -127,10 +110,6 @@ describe(PostPreviewsView, () => {
         preview({
           parts: [
             {
-              hashtags: none,
-              links: none,
-              media: none,
-              mentions: none,
               part: 1,
               text: "La suite",
               textCounts: [],
@@ -177,20 +156,5 @@ describe(PostPreviewsView, () => {
       "The previews wait until the options below are fixed."
     );
     expect(html).toContain("opacity-60");
-  });
-
-  it("says links are shortened only when the post goes out", async () => {
-    await expect(
-      render("en", shown([preview({})]), { shortenLinks: true })
-    ).resolves.toContain("they are shortened when the post goes out");
-  });
-
-  it("warns of X's posts the billing account cannot pay for, in their reason's words", async () => {
-    await expect(warned("ceilingReached")).resolves.toContain(
-      "monthly ceiling for X"
-    );
-    await expect(warned("paymentFailed")).resolves.toContain(
-      "last payment failed"
-    );
   });
 });

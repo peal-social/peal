@@ -207,7 +207,7 @@
       "untracked": "This month's managed ads are used: new ads of this account are not tracked until {date, date, long}. Ads already counted, and boosts made through Peal, keep updating. A payment method on the billing page lifts it.",
       "readOnly": "Never: Peal only reads Google Ads accounts",
       "reachedThrough": "Read through the manager account",
-      "syncedEvery": "{network, select, google {Read every six hours} other {Read every hour}}",
+      "syncedEvery": "Read every six hours",
       "unreachable": "Unreachable since {date, date, medium}: the manager account it was read through no longer holds it, and the sign-in reaches it no other way. Nothing is read of it until someone who reaches it signs in; what was read stays."
     },
     "spending": {
@@ -238,7 +238,7 @@
       "impressions": "Impressions",
       "clicks": "Clicks",
       "results": "Results",
-      "statusValue": "{status, select, active {Active} paused {Paused} inReview {In review} rejected {Rejected} withIssues {With issues} archived {Archived} deleted {Deleted} other {Unknown}}",
+      "statusValue": "{status, select, active {Active} paused {Paused} inReview {In review} rejected {Rejected} withIssues {With issues} archived {Archived} deleted {Deleted} completed {Completed} other {Unknown}}",
       "objectiveValue": "{objective, select, awareness {Awareness} traffic {Traffic} engagement {Engagement} leads {Leads} appPromotion {App promotion} sales {Sales} other {Other}}",
       "budgetValue": "{kind, select, daily {{amount} a day} other {{amount} in total}}",
       "noBudget": "Not set on the campaign",
@@ -373,7 +373,9 @@
       "noPaid": "No ad has promoted this post yet.",
       "paidAccount": "{name}, {ads, plural, one {# ad} other {# ads}}",
       "noResults": "Not reported",
-      "metric": "{metric, select, spend {Spend} impressions {Impressions} reach {Reach, added up day by day} clicks {Clicks} results {Results} likes {Likes} reposts {Reposts} replies {Replies} other {{metric}}}"
+      "metric": "{metric, select, spend {Spend} impressions {Impressions} reach {Reach, added up day by day} clicks {Clicks} results {Results} likes {Likes} reposts {Reposts} replies {Replies} other {{metric}}}",
+      "stopping": "Stopping: Peal asked the ad network to pause it and waits for its answer.",
+      "unknownChannel": "a channel of the post"
     },
     "errors": {
       "unknown": "That did not work. Try again.",
@@ -394,7 +396,12 @@
       "networkUnavailable": "{wait, select, known {The ad network did not answer, or asked to slow down. Nothing is known to have changed. Try again in {seconds, plural, one {# second} other {# seconds}}.} other {The ad network did not answer, or could not confirm the change. Nothing is known to have changed: trying again later is safe.}}",
       "notPromotable": "{reason, select, platform {Peal boosts posts on Facebook Pages and Instagram only.} connection {This Instagram account was connected through Instagram Login, which cannot run ads. Connect it through its Facebook Page.} other {The post is not published on this channel, or the channel was disconnected since.}}",
       "signInFailed": "{reason, select, denied {You refused the sign-in, or left out a permission that reading ad accounts needs.} expired {This sign-in is unknown, was already completed, is older than 15 minutes or was started by someone else. Start again.} notConfigured {This server cannot keep the sign-in: its operator has not set the key that encrypts it.} other {The ad network refused the sign-in. Start again.}}",
-      "stateConflict": "{state, select, failed {This boost failed: it does not run again.} ended {This boost has ended: it does not run again.} stopped {This boost was stopped: it does not run again.} other {This cannot be done where the boost stands now. Refresh to see where it is.}}"
+      "stateConflict": "{state, select, failed {This boost failed: it does not run again.} ended {This boost has ended: it does not run again.} stopped {This boost was stopped: it does not run again.} other {This cannot be done where the boost stands now. Refresh to see where it is.}}",
+      "boostsRunning": "A boost of this ad account runs, may run or is being made: stop it first.",
+      "callInFlight": "A request to the ad network is under way for this boost. Try again in a moment.",
+      "heldElsewhere": "Another workspace that connected the same ad account holds its spending. Its owner turns spending off there first.",
+      "lost": "The answer was lost on the way, so it may have gone through. Refresh to see where things stand before you try again.",
+      "listingLimited": "This sign-in listed its ad accounts too often in the last hour. Try again later."
     },
     "google": {
       "title": "Connect Google Ads",
@@ -402,7 +409,7 @@
       "changes": "Google's consent screen asks to see, edit, create and delete your Google Ads data, as Google has no reading-only access. Peal never changes anything there: no campaign, no budget, no status, and it boosts nothing on Google Ads.",
       "every": "Peal reads each account every six hours, so what it shows is never more than six hours behind.",
       "passkey": "Google asks you to sign in with a passkey.",
-      "remove": "Remove the sign-in here at any time: what Peal read of its accounts is deleted. You can also revoke Peal's access in your Google account.",
+      "remove": "Disconnect an account here at any time: what Peal read of it is deleted. To end the sign-in itself, revoke Peal's access in your Google account's security settings.",
       "docs": "How Peal uses Google Ads",
       "cancel": "Cancel",
       "continue": "Continue to Google"
@@ -547,7 +554,9 @@
         "imageUnavailable": "its first frame was deleted, or could not be read.",
         "storageFull": "the media storage had no room for it.",
         "notStored": "the media storage could not keep it.",
-        "interrupted": "the server stopped while it was made. It is not asked for again, as the provider may have made it."
+        "interrupted": "the server stopped while it was made. It is not asked for again, as the provider may have made it.",
+        "mediaUnavailable": "its first frame was deleted, or could not be read.",
+        "mediaNotSupported": "its first frame is not an image."
       }
     },
     "slideshows": {
@@ -637,7 +646,8 @@
         "mediaUnavailable": "an image or the voice-over was deleted, or could not be handed to Shotstack.",
         "storageFull": "the media storage had no room for it.",
         "notStored": "the media storage could not keep it.",
-        "interrupted": "the server stopped while it was made. It is not asked for again, as Shotstack may have rendered it."
+        "interrupted": "the server stopped while it was made. It is not asked for again, as Shotstack may have rendered it.",
+        "mediaNotSupported": "a file of the edit is of a kind its clip cannot show."
       }
     },
     "audio": {
@@ -822,9 +832,30 @@
       "generic": "Something went wrong. Try again.",
       "paymentMethod": "Peal's writing assistant needs a payment method on the billing account. A text provider of your own works without one.",
       "monthUsed": "Your billing account used the {allowed, number} assistant requests it may send this month. You can ask again from {resetsAt}.",
-      "paymentFailed": "The billing account's last payment failed: Peal's assistant takes no more than what is included until it goes through. Update the payment method from the billing page."
+      "paymentFailed": "The billing account's last payment failed: Peal's assistant takes no more than what is included until it goes through. Update the payment method from the billing page.",
+      "busy": "Too many requests to the assistant are under way. Try again in a moment.",
+      "spendCap": "Your billing account reached the assistant's spending cap for this month. An owner can raise it on the billing page.",
+      "monthReached": "Your billing account used the assistant requests it may send this month."
     },
-    "remainingMonth": "{remaining, plural, =0 {No requests left this month} one {# request left this month} other {# requests left this month}}"
+    "remainingMonth": "{remaining, plural, =0 {No requests left this month} one {# request left this month} other {# requests left this month}}",
+    "making": {
+      "errors": {
+        "busy": "Too many of these are being made in your workspace or on this server. Try again in a moment.",
+        "forbidden": "Your role does not allow this.",
+        "generic": "Something went wrong. Try again.",
+        "keyUnreadable": "Your provider's key can no longer be read: an owner or an admin connects the provider again in the AI settings.",
+        "notAudio": "Only audio and video files of 25 MB or less can be transcribed.",
+        "notFound": "This file is no longer in the media library, or is not ready yet.",
+        "ownLimit": "Your workspace asked its own provider for as many of these as a day allows. Ask again tomorrow (UTC).",
+        "provider": "Your provider gave nothing back. Try again, or check the provider's status.",
+        "quota": "Your workspace has no assistant requests left for this. They come back tomorrow, or next month on a metered plan.",
+        "settings": "Your provider refused its settings: the key, the account, the model or the address. An owner or an admin checks them in the AI settings.",
+        "storage": "The media library is full: there is no room for a new file.",
+        "tooLong": "Write between 1 and {maxLength, number} characters.",
+        "unavailable": "Nothing makes this here: choose a provider and a model for it in the AI settings.",
+        "voiceNotOffered": "This provider takes no voice: its model speaks with its own."
+      }
+    }
   },
   "Agent": {
     "newChat": "New chat",
@@ -834,6 +865,8 @@
     "send": "Send",
     "stop": "Stop",
     "thinking": "Thinking…",
+    "transcriptUnread": "Peal's answers couldn't be read just now. Your messages are saved: reload the page in a moment.",
+    "files": "{count, plural, one {# file attached} other {# files attached}}",
     "you": "You",
     "justNow": "just now",
     "dateLine": "{day, select, today {Today} yesterday {Yesterday} other {{date}}} {time}",
@@ -924,7 +957,8 @@
       "tags": "Tags",
       "approve": "Approve",
       "decline": "Decline",
-      "state": "{state, select, approved {Approved} notDone {Approved, not done} declined {Declined} expired {Expired} changed {Changed since, not done} other {Waiting}}",
+      "state": "{state, select, approved {Approved} applied {Done} notDone {Approved, not done} declined {Declined} expired {Expired} changed {Changed since, not done} preparing {Being prepared} withdrawn {Withdrawn} other {Waiting}}",
+      "until": "Answer by {at}",
       "inReplyTo": "{author} wrote",
       "inReplyToSomeone": "The comment",
       "openPost": "Open the post",
@@ -1206,6 +1240,7 @@
     "status": {
       "active": "Connected",
       "refreshNeeded": "Reconnect needed",
+      "pending": "Waiting for room",
       "disabled": "Turned off"
     },
     "expires": "Must be reconnected by {date, date, long}",
@@ -1220,6 +1255,7 @@
     "cancel": "Cancel",
     "disconnected": "{handle} is disconnected.",
     "offHint": "{who, select, you {Nothing goes out on this channel while it is off. Choose Turn on to post on it again.} other {Nothing goes out on this channel while it is off. An owner or an admin of the workspace can turn it back on.}}{reconnect, select, yes { Its account’s authorization stopped working meanwhile: it will need reconnecting once the channel is on.} other {}}",
+    "pendingHint": "A sign-in reached this account, and it waits for room in the billing account’s plan. Nothing goes out on it until then.",
     "rename": {
       "open": "Rename",
       "account": "Rename {handle}",
@@ -1256,6 +1292,16 @@
     "connectMastodon": "Connect Mastodon",
     "blueskyTitle": "Bluesky",
     "blueskyDescription": "Give your handle to go straight to your server, or leave it empty to choose on Bluesky.",
+    "secret": {
+      "description": "{platform, select, bluesky {Give your handle and an app password made for Peal in Bluesky’s settings, under Privacy and security, App passwords. The password goes to the server once and is never kept in your browser.} other {Give the account and the secret its platform made for Peal.}}",
+      "identifier": "{platform, select, bluesky {Handle} other {Account}}",
+      "identifierHint": "{platform, select, bluesky {For example you.bsky.social} other {As the platform names it.}}",
+      "secret": "{platform, select, bluesky {App password} other {Secret}}",
+      "secretHint": "{platform, select, bluesky {Never your account’s own password: make one for Peal alone, which you can revoke on Bluesky.} other {Sent to the server once, never shown again.}}",
+      "connect": "Connect {platform, select, bluesky {Bluesky} other {the account}}",
+      "connected": "The account is connected.",
+      "connectedAccount": "{handle} is connected."
+    },
     "handle": "Handle (optional)",
     "handleHint": "For example you.bsky.social",
     "connectBluesky": "Connect Bluesky",
@@ -1263,6 +1309,7 @@
     "noPermission": "Ask an owner or an admin of the workspace to connect accounts.",
     "errors": {
       "platformNotSupported": "Peal cannot connect accounts of this platform yet.",
+      "connectLimited": "Too many sign-ins with a key or a password were tried in this workspace this hour. Wait a while, then try again.",
       "notConfigured": "This server is not set up to connect accounts of this platform. Ask its administrator.",
       "invalidInstance": "This is not the address of a server. Check it, for example mastodon.social.",
       "instanceNotAllowed": "Peal only connects to servers on the public internet, over HTTPS.",
@@ -1276,6 +1323,7 @@
       "notFound": "This channel is no longer connected.",
       "unknown": "Something went wrong. Try again.",
       "noAccounts": "The sign-in reached no account to connect: on Facebook, and on Instagram through a Facebook Page, you manage no Page, or no Instagram professional account is linked to your Pages (connect it another way instead); on Instagram through a business portfolio, no professional account was shared, or the portfolio you picked doesn’t own the account; on YouTube, the Google account you chose has no channel; on Google Business Profile, it manages no verified location; on LinkedIn, you are not an administrator or a content administrator of any page; on Snapchat, the account you signed in with has no Public Profile.",
+      "appPasswordRefused": "The platform refused this handle and app password. Check both, or make a new app password.",
       "xPaymentMethod": "An X account needs a payment method on the billing account, as X’s API is billed at X’s own rates. Add one on the billing page, then connect it.",
       "xPaymentFailed": "An X account needs a billing account that can be billed, as X’s API is billed at X’s own rates, and its last payment failed. Update the payment method from the billing page, then connect it.",
       "xPerAccountPricing": "An X account needs per-account pricing, as X’s API is billed at X’s own rates, and this workspace’s plan is one from before it. Move to per-account pricing on the billing page, then connect it.",
@@ -1462,6 +1510,10 @@
       "handle": {
         "label": "Your Bluesky handle",
         "hint": "Such as name.bsky.social."
+      },
+      "secret": {
+        "label": "App password",
+        "hint": "Made for Peal in your Bluesky settings, under Privacy and security. Peal never asks for your account’s own password."
       }
     },
     "continue": "Continue to {platform, select, bluesky {Bluesky} facebook {Facebook} instagram {Instagram} linkedin {LinkedIn} mastodon {Mastodon} pinterest {Pinterest} threads {Threads} tiktok {TikTok} snapchat {Snapchat} x {X} youtube {YouTube} other {{platform}}}",
@@ -1495,6 +1547,7 @@
       "linkCompleted": "This link was used already.",
       "linkRevoked": "This link no longer works. Ask whoever sent it for a new one.",
       "tooManyAttempts": "This link was tried too many times. Ask whoever sent it for a new one.",
+      "connectLimited": "Too many sign-ins were tried for this workspace this hour. Try again later.",
       "planLimit": "No more accounts can be connected for now. Tell whoever sent you this link.",
       "channelGone": "The account to connect again was removed since. Ask whoever sent this link for a new one.",
       "platformUnreachable": "The platform did not answer. Try again in a moment.",
@@ -1539,6 +1592,7 @@
     "code": "Confirmation code: {code}",
     "done": "Done: Peal deleted the accounts it had connected through {app, select, facebook {Facebook} instagram {Instagram} threads {Threads} other {{app}}}, and their tokens.",
     "completed": "Done on {date, date, long}: Peal deleted {count, plural, =0 {no connected account, as it had none} one {# connected account} other {# connected accounts}} of yours from {app, select, facebook {Facebook} instagram {Instagram} threads {Threads} other {{app}}}, with {count, plural, =0 {nothing else} one {its tokens} other {their tokens}}.",
+    "notYet": "Peal's new server does not show where a request stands yet. Your request was received; ask the operator of this server for its status, giving this confirmation code.",
     "notFound": "No request has this confirmation code.",
     "unavailable": "The status could not be read. Try again later."
   },
@@ -1648,6 +1702,10 @@
       "fitSummary": "{count, plural, =0 {Every channel takes the post as it is.} one {# channel would refuse the post as it is.} other {# channels would refuse the post as it is.}}",
       "problem": "{problem, select, empty {Nothing to publish} forbiddenCharacters {Cannot hold {characters}} mediaRequired {Needs an image or a video} tooManyMedia {Too many images or videos ({count} of {maximum})} tooManyHashtags {Too many hashtags ({count} of {maximum})} tooManyMentions {Too many mentions ({count} of {maximum})} tooManyLinks {Too many links ({count} of {maximum})} other {{problem}}}",
       "mediaLegend": "Images and videos",
+      "mediaFile": "File {position}: {type}, {size, number} MB, added {at, date, medium}",
+      "mediaEmpty": "No image or video is ready in the media library yet.",
+      "mediaLibrary": "Open the media library",
+      "optionsKept": "The options set for a channel stay as they were saved: they cannot be changed here yet.",
       "scheduleLegend": "When",
       "dateLabel": "Date",
       "timeLabel": "Time",
@@ -1704,7 +1762,11 @@
         "unknownSignature": "This signature no longer exists. Choose another one.",
         "content": "Fix these before scheduling:",
         "queueNoRoom": "{reason, select, noSlots {The queue has no slot: add some in its settings, or choose a time.} other {Every slot of the queue’s next {days, number} days is taken: add slots, or choose a time.}}",
-        "queueNotFound": "This queue no longer exists: choose another."
+        "queueNotFound": "This queue no longer exists: choose another.",
+        "duplicate": "Another post sends the same content to one of these channels within a day. Change it, or pick another time.",
+        "planLimit": "The workspace’s plan has no room for another post this month.",
+        "emptyPart": "A part says nothing: write its text, add an image or a video, or remove it.",
+        "slotTaken": "Another post holds this time of the queue. Pick another time."
       },
       "violation": {
         "inPart": "Part {part}: {text}",
@@ -1732,7 +1794,8 @@
         "optionMissing": "{channel}: {field} is required.",
         "optionTooLong": "{channel}: {field}, {length} of {maximum} characters.",
         "optionInvalid": "{channel}: {reason}",
-        "forbiddenCharacters": "{channel}: the text cannot hold {characters}."
+        "forbiddenCharacters": "{channel}: the text cannot hold {characters}.",
+        "media": "{channel}: an image or a video does not fit this platform, or an option is not one it takes."
       },
       "channelDetail": "{handle} on {platform}",
       "placementLabel": "When the post goes out",
@@ -1885,6 +1948,7 @@
       "lookupNone": "None",
       "lookupUnknown": "Not in the list ({value})",
       "lookupTruncated": "Only the first {count, number} are listed.",
+      "lookupTyped": "This server can’t read the list from the platform yet: type the id as the platform shows it.",
       "pinterest": {
         "board": "Board",
         "boardHint": "The board the Pin is saved to. The post’s text is the Pin’s description, and the first file’s description its alt text.",
@@ -2000,7 +2064,7 @@
         "postingAs": "Posting as {nickname} (@{username}).",
         "postingAsNickname": "Posting as {nickname}.",
         "blocked": "{reason, select, postLimit {This account has made as many posts today as TikTok allows: try again later.} banned {TikTok has banned this account from posting.} clientLimit {Today, TikTok takes no more accounts posting through this server: try again later.} other {This account cannot post right now: try again later.}}",
-        "creatorFailed": "{reason, select, reconnect {Reconnect this account to read its settings on TikTok.} disabled {This channel is turned off: turn it back on, on the Channels page, to post to it.} other {The account’s settings could not be read from TikTok. Try again later: scheduling checks them too.}}",
+        "creatorFailed": "{reason, select, reconnect {Reconnect this account to read its settings on TikTok.} disabled {This channel is turned off: turn it back on, on the Channels page, to post to it.} unavailable {This server can’t read the account’s settings on TikTok yet: TikTok checks them when the post goes out.} other {The account’s settings could not be read from TikTok. Try again later: scheduling checks them too.}}",
         "turnedOff": "Turned off in the account’s TikTok settings.",
         "brandedNotPrivate": "Branded content visibility cannot be set to private.",
         "labelPromotional": "Your {kind, select, photo {photo} other {video}} will be labeled “Promotional content”.",
@@ -2288,7 +2352,7 @@
       "unreadableTitle": "The file cannot be read as posts, and nothing was made.",
       "unreadable": {
         "empty": "The file is empty: its first line names the columns, and each line under it is a post.",
-        "missingColumn": "The file’s first line lacks a column it needs{named, select, yes {: {column}} other {}}. Text, channels and at are required.",
+        "missingColumn": "The file’s first line lacks a column it needs{named, select, yes {: {column}} other {}}. text, social_accounts and at are required.",
         "repeatedColumn": "The file’s first line names a column twice{named, select, yes {: {column}} other {}}.",
         "strayQuote": "A cell holds a double quote without being written between quotes, or goes on after its closing quote. Write such a cell between double quotes, and each quote inside it twice (\"\").",
         "tooManyRows": "The file has more than {rows, number} rows under its first line, the most one import takes: split it.",
@@ -2322,15 +2386,10 @@
       "refusal": {
         "unknownChannels": "These channels are not the workspace’s: {ids}. Channel ids are listed below.",
         "unknownMedia": "These media are not the workspace’s, or not ready yet: {ids}.",
-        "unknownTags": "These tags are not the workspace’s: {ids}.",
-        "timeZone": "{zone} is not a time zone Peal knows: give an IANA zone, such as Europe/Paris.",
         "duplicate": "The same content already goes to some of these channels less than {hours, number} hours from its time. Set its allow_duplicate to true if you mean to post it twice.",
         "duplicateInFile": "An earlier row of the file has the same content on some of these channels near its time. Set its allow_duplicate to true if you mean to post it twice.",
-        "keyReused": "Its idempotency key was sent in the last {hours, number} hours with another post: give the row a new one.",
-        "postGone": "The post its idempotency key made was deleted: give the row a new key to make it again.",
-        "forbidden": "Your role does not allow it: a post with media needs the right to read the workspace’s media.",
-        "unknownSet": "Its channels name a channel set the workspace does not have.",
-        "unknownSignature": "It names a signature the workspace does not have."
+        "keyTaken": "Its idempotency key already made a post: give the row a new key to make another.",
+        "repeatedChannel": "It names a channel twice."
       },
       "cell": {
         "missing": "{column} is missing",
@@ -2347,7 +2406,7 @@
         "no": "No",
         "columns": {
           "text": "The post’s text.",
-          "channels": "Channel ids, or a channel set’s name, separated by spaces, commas or semicolons.",
+          "social_accounts": "Channel ids, separated by spaces, commas or semicolons.",
           "at": "now, an instant with its offset such as 2027-01-05T09:00:00Z, or a local time such as 2027-01-05 10:00, read in the row’s time zone.",
           "time_zone": "An IANA zone such as Europe/Paris. UTC if left empty.",
           "media": "Ids of ready media of the workspace.",
@@ -2373,8 +2432,7 @@
         "copyShort": "Copy",
         "copy": "Copy the id of {channel}",
         "copied": "Id of {channel} copied.",
-        "copyFailed": "The id could not be copied.",
-        "sets": "Channel sets, which a row may name instead: {names}."
+        "copyFailed": "The id could not be copied."
       }
     },
     "Preview": {
@@ -2823,6 +2881,7 @@
       "CommentRuleStopped": "A comment reply rule of {workspace} stopped by itself: {reason, select, channelGone {its channel was disconnected.} other {whoever started it can no longer answer comments there.}}",
       "AllowanceReached": "{workspace}'s billing account used the {allowed, number} {meter, select, outboundMessages {inbox messages} managedAds {managed ads} assistantRequests {assistant requests} assistantImages {assistant images} other {units}} its month includes without a payment method. No more go out until {resetsAt}, unless a payment method is added; reading and publishing go on.",
       "XSpendCeiling": "{percent, select, 100 {{workspace}'s billing account reached its monthly ceiling for X, {ceiling} excluding tax: posts to X fail without being sent, and X's counts are not read, until {resetsAt}, unless the ceiling is raised.} other {{workspace}'s billing account spent {percent}% of its monthly ceiling for X, {ceiling} excluding tax, at X's rates. Past it, posts to X and the reading of X's counts stop until {resetsAt}.}}",
+      "AssistantSpendCeiling": "{percent, select, 100 {{workspace}'s billing account reached its monthly ceiling for the assistant, {ceiling} excluding tax: the assistant answers no more requests until {resetsAt}, unless the ceiling is raised.} other {{workspace}'s billing account spent {percent}% of its monthly ceiling for the assistant, {ceiling} excluding tax. Past it, the assistant answers no more requests until {resetsAt}.}}",
       "PlansRetiring": "Plans priced by channels are retired: the {plan} plan of {workspace} ends on {endsAt, date, long}, and nothing after that day is charged; the unused part of what was paid for beyond it is refunded. Move to per-account pricing on the billing page before then to end it at once, refunded the same way; otherwise the workspace is on the free tier from that day.",
       "VideoGenerationEnded": "{outcome, select, succeeded {The video you asked for in {workspace} is in the media library.} other {The video you asked for in {workspace} could not be made: {reason}}}",
       "SlideshowEnded": "{outcome, select, succeeded {The slide video you asked for in {workspace} is in the media library.} other {The slide video you asked for in {workspace} could not be made: {reason}}}"
@@ -3016,7 +3075,22 @@
       "nextAccount": "One more account, the {position, selectordinal, one {#st} two {#nd} few {#rd} other {#th}}, costs a month: {price} excl. VAT · {included} with France’s {rate}% VAT.",
       "upcoming": "Stripe’s next invoice: {amount}, tax included. The invoice is the one that counts.",
       "elsewhere": "They count with the other workspaces of its billing account. The workspace that bills the account shows the month’s account-days and their cost to its members.",
-      "nextAccountFree": "One more account, the {position, selectordinal, one {#st} two {#nd} few {#rd} other {#th}}, is free: the first {free, number} are."
+      "nextAccountFree": "One more account, the {position, selectordinal, one {#st} two {#nd} few {#rd} other {#th}}, is free: the first {free, number} are.",
+      "pooledPool": "{pooled, plural, one {# account connected} other {# accounts connected}} across the {workspaces, number} workspaces this one pays for.",
+      "billedBy": "Another workspace pays for this one: its accounts and its use count with that workspace’s billing account."
+    },
+    "caps": {
+      "title": "Spend caps",
+      "description": "The most the billing account spends each month past what is included, for the writing assistant and for X. Past a cap, that use stops until the next month."
+    },
+    "months": {
+      "title": "Earlier months",
+      "description": "The billing account’s account-days and what its meters billed past what was included, for each of the last six months that counted any.",
+      "caption": "Account-days and meters by month",
+      "month": "Month",
+      "accountDays": "Account-days",
+      "meters": "Meters, excl. VAT",
+      "nothing": "Nothing was counted in the last six months."
     },
     "ladder": {
       "title": "Rates",
@@ -3130,6 +3204,7 @@
     "error": "{error, select, forbidden {Only an owner who manages billing, in person, can do this.} notFound {The offer is no longer open: it expired, or was taken or withdrawn.} planLimit {Your account's plan has no room for this workspace's channels: upgrade it first.} subscribed {This workspace bills its account with a subscription that may still charge: cancel it first, or hand over another workspace.} other {That did not work. Try again.}}"
   },
   "Contract": {
+    "linksLabel": "Your contract",
     "cancel": {
       "title": "Cancel your contract",
       "description": "Cancel a Peal subscription here, with or without signing in. There is no notice period and no fee: the contract ends with the period already paid for, which is not refunded, or on the later day you ask for; a trial ends at once. The workspace then moves to the free plan, with its content.",
@@ -3150,8 +3225,8 @@
       "name": "First and last name, or company name",
       "email": "Email address",
       "emailHint": "The acknowledgement of receipt is sent there.",
-      "contract": "Contract number, or the workspace’s name",
-      "contractHint": "The contract number is in the email that confirmed your subscription: with it, your request is applied at once. Without it, we email you a link to finish.",
+      "contract": "The workspace’s name (optional)",
+      "contractHint": "When this address manages a subscription on Peal, we email you a link to choose the contract and finish. Otherwise the name helps the person who looks at your request find it.",
       "contractChoice": "Contract",
       "contractOf": "{workspace}",
       "contractOther": "Another contract",
@@ -3177,7 +3252,9 @@
       "effect": "{kind, select, cancellation {The contract ends with the period already paid for, or on the day wanted if it is later; a trial ends at once. Nothing more is charged.} other {The contract ends at once, and the rest of the period paid for is refunded within 14 days.}}"
     },
     "done": {
-      "received": "We received it on {receivedAt, date, long} at {receivedAt, time, short}: that date counts. An acknowledgement, with what you sent, is on its way to {email}. It says what happens next: with the contract number, your request is applied at once; otherwise the email holds a link to finish, or a person will write to you.",
+      "received": "We received it on {receivedAt, date, long} at {receivedAt, time, short}: that date counts. An acknowledgement, with what you sent, is on its way to {email}. It says what happens next: the email holds a link to finish, or a person will write to you.",
+      "pending": "We received it on {receivedAt, date, long} at {receivedAt, time, short}: that date counts. It is being applied, and the billing page shows when the contract ends. A confirmation is emailed to the members who manage billing.",
+      "refused": "{refusal, select, nothingToCancel {There was nothing to cancel: the subscription is already set to end, or has ended.} notSubscribed {This workspace has no subscription to withdraw from.} expired {The 14 days to withdraw were over when your statement came. You can still cancel the contract.} business {A business with a verified VAT number has no right to withdraw. You can still cancel the contract.} other {The request could not be applied: a person will look at it.}}",
       "cancelled": "The contract ends on {endsAt, date, long}. Until then the workspace keeps its plan; nothing more is charged. A confirmation was emailed to the members who manage billing.",
       "withdrawn": "The contract has ended, and {refund} is refunded to your payment method within 14 days. An acknowledgement with its date and time was emailed to you.",
       "billing": "Open billing"
@@ -3195,6 +3272,8 @@
       "withdrawalNotSubscribed": "This workspace has no subscription to withdraw from.",
       "unavailable": "Stripe could not be reached. Nothing changed: try again in a moment."
     },
+    "notYet": "This function is moving to Peal's new server and does not work yet. Until it does, the operator of this server ends a contract or takes a withdrawal on request, as of the day the request reaches them.",
+    "notYetContact": "Write to them through the <contact>contact page</contact>.",
     "confirmation": {
       "title": "Apply your request",
       "description": "You followed the link we emailed you, which shows the request is yours. Choose the contract it is about.",
@@ -3208,6 +3287,7 @@
       "missing": "This page opens from the link in the email we sent you.",
       "applied": "{kind, select, cancellation {The contract ends on {effectiveAt, date, long}. Nothing more is charged.} other {The contract has ended.}} A confirmation was emailed to the members who manage billing.",
       "refunded": "{refund} is refunded to the payment method used.",
+      "pending": "The request is being applied as of the date it was received. Open the link again in a moment to see when the contract ends; the members who manage billing are emailed a confirmation.",
       "refused": "{refusal, select, nothingToCancel {There was nothing to cancel: the subscription is already set to end, or has ended.} notSubscribed {The contract has no subscription to withdraw from.} expired {The 14 days to withdraw were over when your statement came. You can cancel the contract instead.} business {The contract was concluded by a business with a verified VAT number, which has no right to withdraw. You can cancel it instead.} other {The request could not be applied.}}"
     }
   },
@@ -3499,6 +3579,17 @@
       "workspacesTitle": "Workspaces",
       "noWorkspaces": "The account owns no workspace yet. Create them through the API, with a partner key.",
       "workspaceLine": "{channels, plural, =0 {No channel} one {# channel} other {# channels}} · {externalId, select, none {no external id} other {external id {externalId}}}",
+      "customerLine": "{externalId, select, none {No external id} other {External id {externalId}}}",
+      "refusals": {
+        "PartnerAccountsClosed": "This server opens partner accounts through its staff: ask the people who run it for one.",
+        "AlreadyPartner": "This workspace has a partner account already.",
+        "PartnerNotFound": "This workspace has no partner account open.",
+        "PartnerOwnsWorkspaces": "The account still owns workspaces. Delete each through the API, then close it.",
+        "PartnerKeyNotFound": "This key no longer exists.",
+        "logoUrl": "The logo address must be an HTTPS address, without a user name or password.",
+        "accentColor": "The accent colour must be six hexadecimal digits, as #415EEE, dark enough to keep 3:1 contrast with white.",
+        "returnOrigins": "Each return origin is an HTTPS origin with nothing after its host and port, twenty at most."
+      },
       "moreWorkspaces": "The {shown} newest of {total}. The API lists them all.",
       "healthToReconnect": "To reconnect: {count}",
       "healthFailed": "Failed, 7 days: {count}",
@@ -3871,6 +3962,14 @@
       "article": {
         "published": "An article went to its website",
         "failed": "An article did not go to its website"
+      },
+      "social_account": {
+        "connected": "A channel is connected or reconnected",
+        "disconnected": "A channel is disconnected",
+        "reconnect_needed": "A channel must be reconnected",
+        "disabled": "A channel is turned off",
+        "enabled": "A channel is turned back on",
+        "expiring": "A channel’s sign-in ends soon"
       }
     },
     "edit": "Edit",
@@ -3987,7 +4086,9 @@
       "unknown": "Something went wrong. Try again.",
       "filterRefused": "Only a partner endpoint takes a list of workspaces, and each must be an id.",
       "headerValuesRequired": "The new address is on another host: type each header’s value again, or remove the headers.",
-      "headersRefused": "A saved header keeps its value only while its name stays: type its value again, or remove it."
+      "headersRefused": "A saved header keeps its value only while its name stays: type its value again, or remove it.",
+      "deliveryPending": "This delivery is still on its way. Send it again once it succeeded or failed.",
+      "lost": "The answer was lost on the way, so it may have gone through. Look at the list before trying again."
     }
   },
   "AccountSettings": {
@@ -4057,12 +4158,16 @@
       "revokeApp": "Revoke {name}",
       "revokeTitle": "Revoke {name}?",
       "revokeDescription": "It can no longer renew its access, and must ask you again. Access it already holds ends within 15 minutes.",
-      "revoked": "{name} no longer acts for you."
+      "authorized": "Authorized {date}",
+      "revokeUnavailable": "Revoking an application from here isn't available yet.",
+      "revoked": "{name} no longer acts for you.",
+      "revokeFailed": "{name} could not be revoked. Try again."
     },
     "export": {
       "title": "Your data",
-      "description": "A JSON file of everything Peal keeps about you: your account, sessions, memberships, invitations, connected applications, notifications and preferences, what staff did to your account, the posts you wrote in the workspaces you share and the content of the workspaces where you are the only member. It holds no password, token or key. We email you each time a copy is downloaded.",
+      "description": "A JSON file of what Peal keeps about your account: your profile, how you sign in, your sessions, your choice about measurement, the applications acting for you, and the workspaces you’re in with your role. It also holds the posts and articles you wrote, your notifications and email choices, and the audit log of what you did. A workspace where you’re the only member comes whole: its posts, articles, files, social accounts and webhook endpoints. It holds no password, token or key. We email you each time a copy is downloaded.",
       "download": "Download my data",
+      "unavailable": "A copy of everything Peal keeps about you isn't available from this page yet.",
       "label": "A copy of your data"
     },
     "delete": {
@@ -4076,6 +4181,8 @@
       "deleted": "Your account is deleted. A confirmation is on its way to your inbox.",
       "lastOwnerTitle": "These workspaces need another owner",
       "lastOwnerDescription": "You are the only owner of workspaces other members use. Make one of them an owner, or delete the workspace, then try again:",
+      "closeDescription": "Your profile, sessions, notifications, preferences and connected applications go, with the workspaces where you are the only member. You leave the others, which keep what you wrote without your name. This can't be undone, and you're signed out at once.",
+      "typeEmail": "Type {email} to confirm",
       "billingPage": "Open the workspace’s billing page"
     },
     "legalHold": {
@@ -4092,346 +4199,136 @@
   },
   "Staff": {
     "title": "Staff console",
-    "description": "Accounts, workspaces and the server's health, for the people who run it. Every action is recorded in the audit log.",
     "signedInAs": "Staff: {email}",
     "nav": {
       "label": "Staff console",
-      "system": "System",
-      "users": "Accounts",
       "workspaces": "Workspaces",
-      "audit": "Audit log",
-      "requests": "Contract requests",
-      "billingAccounts": "Billing accounts",
       "shortLinks": "Short links",
-      "legal": "Legal requests"
+      "billingAccounts": "Refunds",
+      "contractRequests": "Contract requests",
+      "legal": "Legal requests",
+      "users": "Accounts",
+      "audit": "Audit log",
+      "system": "System",
+      "rateLimits": "Rate limits"
     },
     "search": {
       "submit": "Search",
       "clear": "Clear"
     },
-    "pager": {
-      "label": "Pages",
-      "previous": "Previous page",
-      "next": "Next page",
-      "position": "Page {page} of {pages}",
-      "total": "{total, plural, =0 {Nothing found} one {# result} other {# results}}"
-    },
-    "never": "Never",
-    "unknown": "Unknown",
-    "system": {
-      "title": "System",
-      "description": "Whether the server can take traffic, what it runs, and what needs a hand soon.",
-      "checkedAt": "Checked",
-      "database": "Database",
-      "ready": "Answers",
-      "notReady": "Does not answer",
-      "release": "Release",
-      "noRelease": "Not told",
-      "overdue": "Overdue posts",
-      "overdueHint": "Scheduled more than five minutes ago and not started: the job runner is behind or stopped.",
-      "dueTitle": "Posts due within the hour",
-      "dueTotal": "{total, plural, =0 {No post is due within the hour.} one {# post is due within the hour.} other {# posts are due within the hour.}}",
-      "dueColumns": {
-        "at": "Due",
-        "workspace": "Workspace",
-        "channels": "Channels"
-      },
-      "failingTitle": "Channels to reconnect",
-      "failingDescription": "Marked to reconnect, or whose authorization runs out within a week.",
-      "failingEmpty": "Every channel works."
-    },
-    "users": {
-      "title": "Accounts",
-      "description": "Find an account by its email, its name or its id.",
-      "searchLabel": "Email, name or id",
-      "columns": {
-        "name": "Name",
-        "email": "Email",
-        "created": "Created",
-        "lastSignIn": "Last signed in",
-        "state": "State"
-      },
-      "empty": "No account matches.",
-      "staff": "Staff",
-      "banned": "Banned",
-      "unverified": "Unconfirmed"
-    },
-    "user": {
-      "back": "All accounts",
-      "profileTitle": "Profile",
-      "email": "Email",
-      "emailVerified": "{verified, select, true {Confirmed} other {Not confirmed}}",
-      "language": "Language",
-      "languageName": "{locale, select, fr {French} other {English}}",
-      "created": "Created",
-      "lastSignIn": "Last signed in",
-      "sessions": "Open sessions",
-      "role": "Role on this server",
-      "roleName": "{staff, select, true {Staff} other {Member}}",
-      "banTitle": "Ban",
-      "notBanned": "Not banned.",
-      "bannedForGood": "Banned until the ban is lifted.",
-      "bannedUntil": "Banned until",
-      "banReason": "Reason given: {reason}",
-      "workspacesTitle": "Workspaces",
-      "noWorkspace": "In no workspace.",
-      "workspaceColumns": {
-        "name": "Workspace",
-        "role": "Role"
-      },
-      "historyTitle": "What staff did to this account",
-      "minimisation": "Staff see who an account is, never what it wrote. Its posts and media show only while you act as it."
-    },
-    "actions": {
-      "title": "Actions",
-      "reason": "Why",
-      "reasonHint": "Kept in the audit log, with your name. Say what was asked, not more about the person than needed.",
-      "cancel": "Cancel",
-      "ban": {
-        "open": "Ban",
-        "title": "Ban {name}?",
-        "description": "The account is signed out everywhere, and can neither sign in nor use its API keys until the ban ends.",
-        "duration": "For how long",
-        "forever": "Until lifted",
-        "day": "One day",
-        "week": "One week",
-        "month": "30 days",
-        "confirm": "Ban the account",
-        "pending": "Banning…",
-        "done": "{name} is banned."
-      },
-      "unban": {
-        "open": "Lift the ban",
-        "title": "Lift the ban on {name}?",
-        "description": "The account can sign in again at once.",
-        "confirm": "Lift the ban",
-        "pending": "Lifting…",
-        "done": "{name} can sign in again."
-      },
-      "revokeSessions": {
-        "open": "Sign out everywhere",
-        "title": "Sign {name} out everywhere?",
-        "description": "Every session of the account ends, on every device. Its API keys keep working.",
-        "confirm": "Sign out everywhere",
-        "pending": "Signing out…",
-        "done": "{name} is signed out everywhere."
-      },
-      "resendVerification": {
-        "open": "Send the confirmation again",
-        "title": "Send {name} a new confirmation link?",
-        "description": "Peal emails a new link to confirm the address, in the account's language.",
-        "confirm": "Send it",
-        "pending": "Sending…",
-        "done": "The confirmation is on its way to {email}."
-      },
-      "impersonate": {
-        "open": "Act as this account",
-        "title": "Act as {name}?",
-        "description": "You are signed in as the account for an hour, and see what it sees, its posts and media included. You cannot change the account or its workspaces, publish or manage keys and billing.",
-        "confirm": "Act as the account",
-        "pending": "Signing in…"
-      },
-      "resetTwoStep": {
-        "open": "Reset two-step verification",
-        "title": "Reset two-step verification for {name}?",
-        "description": "Turns it off, deletes the recovery codes and signs the account out everywhere. Check who is asking first: an email from the account’s address is not proof, as the mailbox may be what was taken.",
-        "confirm": "Reset it",
-        "pending": "Resetting…",
-        "done": "Two-step verification is off for {name}, who is signed out everywhere."
-      }
-    },
     "errors": {
-      "accountGone": "No billing account has this id any more: it may have been merged.",
-      "banned": "A banned account cannot be signed in as. Lift the ban first.",
+      "answeredAlready": "This request was answered already: a new request gets a new answer.",
+      "creditProblemGone": "No problem is recorded under this key.",
+      "invalidPeriod": "The period of connections ends before it starts.",
+      "linkGone": "No short link has this code.",
+      "notBillingWorkspace": "This workspace does not pay for its billing account: act on the workspace that does.",
+      "notOfficer": "Only staff who hold the legal role answer legal requests.",
+      "notStaff": "Your staff session has ended. Sign in again.",
+      "twoStepRequired": "Turn on two-step verification on your own account first: this server requires it of staff.",
+      "unknown": "That did not work. Try again.",
+      "banned": "A ban already holds this account. Lift it first.",
       "expired": "A ban must end in the future.",
       "gone": "This account no longer exists.",
-      "linkGone": "No short link has this code any more.",
-      "mergePartner": "A partner's billing account is never merged, nor merged into.",
-      "mergeSame": "An account cannot be merged into itself.",
-      "mergeStandalone": "That account is one workspace a plan subscription of its own keeps alone: merge into another.",
-      "mergeSubscribed": "The account merged holds a subscription that may still charge: it must end first.",
-      "notStaff": "Your staff session has ended. Sign in again.",
+      "notBanned": "No ban holds this account.",
       "self": "Staff do not do this to their own account.",
-      "staff": "Staff never act as other staff.",
-      "twoStepOff": "Two-step verification is off on this account: there is nothing to reset.",
-      "unknown": "That did not work. Try again.",
-      "verified": "This address is confirmed already.",
-      "workspaceGone": "This workspace no longer exists, or a partner owns it.",
-      "billingOff": "This server does not bill: every key sends under its setting."
+      "staff": "Staff never act as other staff."
     },
     "workspaces": {
       "title": "Workspaces",
-      "description": "Find a workspace by its name, its slug or its id.",
-      "searchLabel": "Name, slug or id",
-      "columns": {
-        "name": "Name",
-        "slug": "Slug",
-        "members": "Members",
-        "created": "Created"
-      },
-      "empty": "No workspace matches."
+      "lookupDescription": "Open a workspace by its id or its address (slug), as a member who asks for help gives it.",
+      "lookupLabel": "Workspace id or slug",
+      "open": "Open"
     },
     "workspace": {
-      "back": "All workspaces",
-      "created": "Created",
-      "membersTitle": "Members",
-      "memberColumns": {
-        "name": "Name",
-        "email": "Email",
-        "role": "Role"
-      },
-      "billingTitle": "Plan",
-      "unmetered": "This server does not bill: nothing is limited.",
-      "plan": "Plan",
-      "subscription": "Subscription",
-      "noSubscription": "None",
-      "cancelsAtEnd": "Ends",
-      "renews": "Renews",
+      "back": "Open another workspace",
+      "description": "Its members, its billing, its webhook endpoints and deliveries, and what staff did to it. Never what a receiver answered, an endpoint’s whole address or its secret.",
       "webhooksTitle": "Webhooks",
-      "webhooksHint": "The host each endpoint delivers to, never its full address or its secret.",
+      "webhooksHint": "The host each endpoint delivers to, never its full address, its headers or its secret.",
       "noWebhook": "No webhook endpoint.",
       "webhookColumns": {
         "host": "Host",
         "state": "State",
         "events": "Event types",
-        "failingSince": "Failing since"
+        "socialAccounts": "Social accounts",
+        "changed": "Last changed"
       },
       "webhookState": "{state, select, enabled {On} manual {Turned off by a member} failing {Turned off after days of failed deliveries} gone {Turned off, its receiver answered 410 Gone} other {Off}}",
-      "notFailing": "Not failing",
-      "channelsTitle": "Channels",
-      "noChannel": "No channel is connected.",
-      "channelColumns": {
-        "account": "Account",
-        "platform": "Platform",
-        "health": "Health",
-        "expires": "Authorization ends"
-      },
-      "noExpiry": "Renews itself",
-      "postsTitle": "Posts",
-      "postsHint": "Counts only: staff never see a post's text or media.",
-      "failuresTitle": "Latest failures",
-      "noFailure": "No post failed.",
-      "failureColumns": {
+      "deliveriesTitle": "Deliveries",
+      "deliveriesHint": "Newest first: the event each sent, where, and how its attempts ended. Never what the receiver answered.",
+      "noDelivery": "No delivery.",
+      "deliveryColumns": {
         "at": "When",
-        "platform": "Platform",
+        "event": "Event",
+        "endpoint": "Endpoint",
         "status": "Status",
-        "reason": "Why",
-        "code": "Platform's code"
+        "attempts": "Attempts",
+        "last": "Last answer"
       },
-      "removedChannel": "Disconnected"
-    },
-    "audit": {
-      "title": "Audit log",
-      "description": "What staff did, newest first: who, what, to which account, why and when, and every change staff made while acting as an account, with what it was and where, never what it said. Ids of closed accounts, and the reasons given about them, are forgotten.",
-      "columns": {
-        "at": "When",
-        "staff": "Staff",
-        "action": "Action",
-        "target": "Account",
-        "reason": "Why"
-      },
-      "empty": "Staff have done nothing yet.",
-      "closedAccount": "A closed account",
-      "noReason": "Not kept",
-      "until": "Until",
-      "workspace": "In a workspace",
-      "action": "{action, select, ban {Banned} unban {Lifted the ban} revokeSessions {Signed out everywhere} resendVerification {Sent the confirmation again} impersonate {Acted as the account} impersonatedChange {Changed something as the account} stopImpersonating {Stopped acting as the account} impersonationEnded {Acting as the account ended, by the server} legalDisclosure {Answered a legal request} applyContractRequest {Applied a contract request} closeContractRequest {Closed a contract request} grantPartner {Granted a partner account} resetTwoStep {Reset two-step verification} disableShortLink {Turned a short link off} enableShortLink {Turned a short link back on} disableWorkspaceShortLinks {Turned off a workspace's short links} mergeBillingAccounts {Merged billing accounts} requirePaymentMethod {Required a payment method} restoreFreeTier {Gave a free tier back} detachBillingWorkspace {Detached a workspace from its billing account} setRequestLimit {Set a workspace’s rate limit} settleCreditProblem {Marked a refund settled} other {{action}}}"
-    },
-    "channelStatus": {
-      "active": "Works",
-      "refreshNeeded": "To reconnect",
-      "disabled": "Turned off",
-      "disabledToReconnect": "Turned off, to reconnect"
-    },
-    "troubleStatus": "{status, select, failed {Failed} other {Unconfirmed}}",
-    "reason": "{reason, select, contentRejected {Content refused} channelDisconnected {Channel disconnected} channelDisabled {Channel turned off} mediaRemoved {Media deleted} mediaRejected {Media refused} missed {Missed} notPublished {Not found after a check} rateLimited {Rate limited} tokenExpired {Authorization stopped working} unavailable {Platform unreachable} appNotAudited {Private posts only, app not audited} quotaExceeded {Daily upload allowance spent} appBillingLimit {Server’s app not paid for} planLimit {Plan limit reached} partsNotSent {Later parts not sent} repliesNotAllowed {Replies refused by X} paymentMethodRequired {Payment method needed for X} xCeilingReached {X ceiling reached} paymentFailed {Payment failed, X not billed} perAccountPricingRequired {Per-account pricing needed for X} xThreadCut {Thread cut by X’s meter} noResponse {No answer} unreadableResponse {Unreadable answer} interrupted {Interrupted} adapterFailure {Failed during the call} stillProcessing {Still processing} searchRefused {Search refused by the site} severalOnSite {Several of its title on the site} forumThreadNameRequired {Forum post title needed} chatMigrated {Chat moved} cannotPost {App not in the channel} other {{reason}}}",
-    "requests": {
-      "title": "Contract requests",
-      "description": "Requests to cancel a contract or withdraw from one that the form could not apply by itself: no contract was found, or their sender has not followed the link emailed to them. Apply one to a workspace only once you know its sender holds that contract; it takes effect as of the date it was received, and the sender is told.",
-      "empty": "No request waits.",
-      "kind": "{kind, select, cancellation {Cancellation} other {Withdrawal}}",
-      "status": "{status, select, awaitingConfirmation {Awaits the sender’s link} unmatched {No contract found} other {{status}}}",
-      "received": "Received",
+      "deliveryStatus": "{status, select, pending {Waiting} succeeded {Delivered} failed {Failed} other {{status}}}",
+      "deliveryReason": "{reason, select, exhausted {Every attempt failed} gone {The receiver answered 410 Gone} endpointDisabled {Its endpoint was turned off or deleted} notConfigured {Its secret or a header no longer opens} other {{reason}}}",
+      "unanswered": "{reason, select, timeout {No answer in time} connection {Could not connect} refused {Address refused} other {No answer}}",
+      "nextDeliveries": "Older deliveries",
+      "freeTierHint": "For the workspace that pays for its billing account. Without a payment method it connects no social account and nothing is included.",
+      "accessTitle": "Workspace",
+      "accessHint": "Its name, address and members. Never an invitation’s address.",
+      "notFound": "No workspace has this id or slug.",
+      "deleted": "This workspace was deleted.",
       "name": "Name",
-      "email": "Address",
-      "contract": "Contract, as written",
-      "desiredOn": "Day wanted",
-      "account": "Account of this address",
-      "noAccount": "None",
-      "notGiven": "Not given",
-      "workspaceId": "Workspace id",
-      "workspaceHint": "The id of the workspace whose contract the request is about, from Workspaces.",
-      "reason": "Why",
-      "reasonHint": "Kept in the audit log, with your name: how you made sure, never what the request says.",
-      "apply": "Apply to this workspace",
-      "applying": "Applying…",
+      "slug": "Address",
+      "twoStep": "Two-step verification",
+      "twoStepValue": "{required, select, true {Required} other {Not required}}",
+      "invitations": "Invitations waiting",
+      "role": "{role, select, owner {Owner} admin {Admin} editor {Editor} contributor {Contributor} viewer {Viewer} other {{role}}}",
+      "customerTitle": "Billing",
+      "customerHint": "The billing account this workspace pays as.",
+      "noCustomer": "Billing knows no account paid by this workspace.",
+      "plan": "Plan",
+      "planValue": "{plan, select, free {Free tier} payAsYouGo {Per-account pricing} other {{plan}}} ({standing, select, free {no payment method} payAsYouGo {paying} pastDue {payment failing} legacy {legacy plan} other {{standing}}})",
+      "paidFor": "Workspaces it pays for",
+      "places": "Connected social accounts it pays for",
+      "lastFreeTierChange": "Last free tier change",
+      "freeTierChangedBy": "{freeTier, select, true {Given back} other {Taken away}} by {by}",
+      "auditTitle": "What staff did",
+      "auditHint": "The staff audit log’s entries about this workspace."
+    },
+    "reason": "{reason, select, contentRejected {Content refused} channelDisconnected {Channel disconnected} channelDisabled {Channel turned off} mediaRemoved {Media deleted} mediaRejected {Media refused} missed {Missed} notPublished {Not found after a check} rateLimited {Rate limited} tokenExpired {Authorization stopped working} unavailable {Platform unreachable} appNotAudited {Private posts only, app not audited} quotaExceeded {Daily upload allowance spent} appBillingLimit {Server’s app not paid for} planLimit {Plan limit reached} partsNotSent {Later parts not sent} repliesNotAllowed {Replies refused by X} paymentMethodRequired {Payment method needed for X} xCeilingReached {X ceiling reached} paymentFailed {Payment failed, X not billed} perAccountPricingRequired {Per-account pricing needed for X} xThreadCut {Thread cut by X’s meter} noResponse {No answer} unreadableResponse {Unreadable answer} interrupted {Interrupted} adapterFailure {Failed during the call} stillProcessing {Still processing} searchRefused {Search refused by the site} severalOnSite {Several of its title on the site} forumThreadNameRequired {Forum post title needed} chatMigrated {Chat moved} cannotPost {App not in the channel} other {{reason}}}",
+    "contractRequests": {
+      "title": "Contract requests",
+      "description": "Requests to cancel a contract or withdraw from one that are not settled yet. The date each came is the one that counts, whenever it is applied.",
+      "open": "Open requests",
+      "openDescription": "Those from the form that found no contract, or whose sender has not followed their link yet, can be applied here once you know the sender holds the contract, or closed.",
+      "none": "No request is waiting.",
+      "line": "{kind, select, cancellation {Cancellation} other {Withdrawal}} {channel, select, form {from the form} other {from a member's session}}, {waiting, select, matching {being matched} link {waiting for its sender's link} staff {waiting for staff} other {being applied}}",
+      "sender": "{name}, {email}{hasContract, select, true {, contract named “{contract}”} other {}}",
+      "why": "{why, select, unmatched {No contract was found for its address.} unconfirmed {Its sender did not follow their link in time.} providerRefused {The payment provider refused what it was asked.} other {}}",
+      "workspace": "Paying workspace's id",
+      "apply": "Apply to this contract",
       "close": "Close without applying",
-      "closing": "Closing…",
-      "applied": "Applied: the sender is told what became of it.",
-      "refused": "The contract refused it: {refusal, select, nothingToCancel {nothing to cancel} notSubscribed {no subscription} expired {the 14 days were over when it came} business {a business has no right to withdraw} other {{refusal}}}. The sender is told.",
-      "closed": "Closed.",
-      "errors": {
-        "notFound": "No such request, or no such workspace.",
-        "settled": "This request was already applied, refused or closed.",
-        "unavailable": "Stripe could not be reached: nothing changed.",
-        "unknown": "That did not work. Try again."
-      }
+      "applied": "The request is being applied, as of when it was received.",
+      "closed": "The request is closed."
     },
     "billingAccounts": {
-      "title": "Billing accounts",
-      "description": "One free tier per person: platform accounts connected under two free billing accounts or more, and what staff do about it. Each action is kept in the audit log.",
-      "sharedTitle": "Platform accounts under several free billing accounts",
-      "sharedEmpty": "None on this page.",
-      "platform": "Platform",
-      "platformAccount": "Account id on the platform",
-      "accounts": "Free billing accounts (workspaces)",
-      "workspaces": "{count, plural, one {# workspace} other {# workspaces}}",
-      "more": "Next page",
-      "lookup": "Billing account or workspace id",
-      "lookupButton": "Open",
-      "accountTitle": "Billing account {id}",
-      "payer": "Payer",
-      "partnerId": "Partner",
-      "billingWorkspace": "Billing workspace",
+      "title": "Refunds",
+      "refundsDescription": "Money owed back that the payment provider did not give, once you paid it back by hand. A workspace’s free tier is on its own page.",
       "freeTier": "Free tier",
       "freeTierValue": "{freeTier, select, true {Yes} other {No: a payment method is required}}",
-      "subscribed": "Subscribed",
-      "subscribedValue": "{subscribed, select, true {Yes} other {No}}",
-      "standalone": "Kept alone by a plan of its own",
-      "standaloneValue": "{standalone, select, true {Yes} other {No}}",
-      "workspaceList": "Workspaces",
-      "none": "None",
-      "mergeTitle": "Merge into another account",
-      "mergeHint": "Every workspace of this account moves into the other, which then counts their channels with its own, and this account is deleted. Its payer undoes it by handing each workspace back.",
-      "mergeInto": "Id of the account to merge into",
-      "merge": "Merge",
-      "merging": "Merging…",
-      "merged": "The accounts were merged.",
       "requireTitle": "Payment method",
       "require": "Require a payment method",
       "restore": "Give the free tier back",
       "requiring": "Saving…",
       "required": "Saved.",
-      "detachTitle": "Detach a workspace",
-      "detachHint": "The workspace leaves this account for its oldest owner's, which undoes a merge.",
-      "detach": "Detach",
-      "detached": "The workspace was detached.",
-      "mergedMark": "(merged by staff)",
       "creditProblems": {
         "title": "Refunds that did not go through",
-        "description": "Money owed back that Stripe did not give: a credit it refused for good, or a refund it reported failed. Settle each by hand, in Stripe's dashboard or another way: the customer was told the money goes back.",
-        "empty": "Nothing is owed back.",
-        "at": "When",
-        "kind": "What",
-        "amount": "Amount",
-        "stripe": "At Stripe",
-        "workspace": "Workspace",
-        "noWorkspace": "Erased",
-        "kindName": "{kind, select, creditRefused {Credit refused} refundFailed {Refund failed} other {{kind}}}",
-        "settled": "Settled",
-        "settle": "Mark settled",
+        "description": "A credit the payment provider refused for good, or a refund it reported failed. Settle each once you paid it back by hand: settling one settled already changes nothing.",
+        "key": "Problem key",
+        "keyHint": "As the alert that reported it gives it.",
         "reason": "How it was settled",
-        "settledToast": "Marked settled."
+        "refundId": "Refund id",
+        "refundIdHint": "The payment provider’s id of the refund you made, if you made one.",
+        "settle": "Mark settled",
+        "settledToast": "Marked settled.",
+        "none": "No refund is waiting to be settled.",
+        "line": "{amount} · {kind, select, refundFailed {refund failed} creditRefused {credit refused} other {{kind}}}{hasCode, select, true { ({code})} other {}}"
       }
     },
     "legal": {
@@ -4459,7 +4356,7 @@
         "coversHint": "Tick only what the document asks for: nothing else is read or shown.",
         "cover": {
           "identity": "Who held the account: name, email address, creation date",
-          "signIn": "How it signed in: each sign-in method’s identifier, never a password",
+          "identifiers": "How it signed in: each sign-in method’s identifier, never a password",
           "payments": "Payment references: the payment provider’s customer ids",
           "connections": "Connections that created, changed or deleted content: time, IP address, protocol"
         },
@@ -4491,8 +4388,12 @@
           "access": "Signed in with",
           "userId": "Account id",
           "apiKeyId": "API key id",
-          "workspaceId": "Workspace id"
-        }
+          "workspaceId": "Workspace id",
+          "impersonatedBy": "Staff acting"
+        },
+        "title": "Answer",
+        "closed": "The time to read this answer is over. A new request gets a new answer.",
+        "signedInWith": "{way, select, Session {Session} ApiKey {API key} OAuth {Application} PartnerKey {Partner key} Agent {Agent} other {{way}}}"
       },
       "past": {
         "title": "Answers given",
@@ -4508,38 +4409,21 @@
           "returned": "Returned"
         },
         "subject": "{kind, select, email {Email address} userId {Account} workspaceId {Workspace} other {{kind}}}",
-        "cover": "{cover, select, identity {Identity} signIn {Sign-in} payments {Payments} connections {Connections} other {{cover}}}",
+        "cover": "{cover, select, identity {Identity} identifiers {Sign-in} payments {Payments} connections {Connections} other {{cover}}}",
         "period": "Connections from {since} to {until}",
         "open": "the start",
         "now": "the answer",
-        "returned": "{held, plural, =0 {No closed account} one {# closed account} other {# closed accounts}}, {connections, plural, =0 {no connection} one {# connection} other {# connections}}"
+        "returned": "{held, plural, =0 {No closed account} one {# closed account} other {# closed accounts}}, {connections, plural, =0 {no connection} one {# connection} other {# connections}}",
+        "next": "Older answers",
+        "notCounted": "Not counted yet"
       }
-    },
-    "partner": {
-      "title": "Partner account",
-      "none": "This workspace has no partner account, and no partner owns it.",
-      "account": "Its partner account",
-      "workspaces": "Workspaces it owns",
-      "owned": "A partner owns this workspace.",
-      "home": "The partner’s home workspace",
-      "externalId": "The id the partner gave it",
-      "noExternalId": "None",
-      "grantHint": "Opens a partner account for this workspace, named after it. Its owners and admins then name it, create its keys and register where hosted pages send their customers back.",
-      "grant": "Grant a partner account",
-      "granting": "Granting…",
-      "granted": "The workspace has a partner account."
     },
     "shortLinks": {
       "title": "Short links",
-      "description": "Find a short link by its code, or its whole address, to see where it leads and whose post holds it, and turn it off when it is reported. A link turned off answers 410 to whoever follows it; the post that holds it is not changed.",
+      "description": "Name a short link by its code, or its whole address, to turn it off when it is reported. A link turned off answers 410 to whoever follows it and counts no click; the post that holds it is not changed.",
       "searchLabel": "Code or short address",
-      "notFound": "No short link has this code.",
+      "notACode": "That is not a short link’s code: seven letters and digits.",
       "code": "Code",
-      "destination": "Leads to",
-      "workspace": "Workspace",
-      "post": "Post",
-      "created": "Created",
-      "state": "State",
       "on": "Redirects",
       "off": "Turned off since",
       "disable": "Turn it off",
@@ -4548,28 +4432,138 @@
       "enable": "Turn it back on",
       "enabling": "Turning on…",
       "enabled": "The short link redirects again.",
-      "hint": "Recorded in the audit log, with the reason, before it is done.",
-      "none": "This workspace has no short link.",
-      "count": "{total, plural, one {# short link} other {# short links}}, the latest {shown} shown.",
-      "turnedOff": "Turned off",
-      "allHint": "Turns off every short link of this workspace still on, as when it is reported for abuse: each then answers 410. Recorded once in the audit log, with the reason.",
-      "disableAll": "Turn them all off",
-      "allDisabled": "{count, plural, =0 {No short link was still on.} one {# short link turned off.} other {# short links turned off.}}"
+      "hint": "The staff audit log keeps each change with your name and reason.",
+      "unknown": "No short link has this code.",
+      "linkTitle": "Short link {code}",
+      "destination": "Leads to",
+      "workspace": "Workspace",
+      "post": "Post",
+      "socialAccount": "Social account",
+      "created": "Created",
+      "lastSwitch": "Last change by staff",
+      "switchedBy": "{disabled, select, true {Turned off} other {Turned back on}} by {by}"
     },
-    "requestLimit": {
-      "title": "API rate limit",
-      "description": "How many requests a minute each key of the workspace, and each application acting in it, may send.",
-      "current": "{requestsPerMinute, number} requests a minute: {policy, select, default {the server’s setting} free {a billing account without a payment method} override {set by staff for this workspace} other {{policy}}}.",
-      "setOn": "Set on",
-      "unbilled": "This server does not bill: every key sends under its setting, and no workspace has a limit of its own.",
-      "hint": "A limit of the workspace’s own replaces its standing’s within a minute, whatever its billing account pays. Removing it gives the standing’s back.",
-      "limit": "Requests a minute",
-      "limitHint": "From 1 to {most, number}. {offered, number} is what is offered on request.",
-      "save": "Set the limit",
-      "saving": "Saving…",
-      "saved": "The workspace’s limit is set.",
-      "remove": "Remove its own limit",
-      "removed": "The workspace sends under its standing’s limit again."
+    "actionReason": {
+      "label": "Reason",
+      "hint": "Why you do this. The staff audit log keeps it with your name for a year."
+    },
+    "users": {
+      "title": "Accounts",
+      "description": "Find an account by its address or name. Reads only: nothing here changes an account.",
+      "searchLabel": "Address or name",
+      "none": "No account matches.",
+      "more": "More accounts",
+      "banned": "Banned",
+      "back": "Find another account",
+      "accountTitle": "Account",
+      "id": "Id",
+      "confirmed": "Address confirmed",
+      "yesNo": "{value, select, true {Yes} other {No}}",
+      "signInMethods": "Signs in with",
+      "twoStep": "Two-step verification",
+      "sessions": "Sessions open",
+      "role": "Staff role",
+      "noRole": "None",
+      "created": "Created",
+      "workspacesTitle": "Workspaces",
+      "noWorkspace": "In no workspace.",
+      "auditTitle": "What staff did"
+    },
+    "audit": {
+      "title": "Audit log",
+      "description": "Every action staff took, newest first, with the reason given. Kept a year.",
+      "searchLabel": "Workspace id, link code or account id",
+      "empty": "Nothing recorded.",
+      "older": "Older entries",
+      "by": "by {staffId}",
+      "result": "{result, select, success {done} other {refused}}",
+      "refusal": "Refused as {refusal}"
+    },
+    "accountActions": {
+      "title": "Actions",
+      "reason": "Why",
+      "reasonHint": "Kept in the staff's audit log with your name. Say what was asked, and no more about the person than needed.",
+      "cancel": "Cancel",
+      "ban": {
+        "open": "Ban",
+        "title": "Ban {name}?",
+        "description": "The account is signed out everywhere and cannot sign in until the ban ends. The ban is kept in the audit log for five years.",
+        "duration": "For how long",
+        "forever": "Until lifted",
+        "day": "One day",
+        "week": "One week",
+        "month": "30 days",
+        "confirm": "Ban the account",
+        "pending": "Banning…",
+        "done": "{name} is banned."
+      },
+      "unban": {
+        "open": "Lift the ban",
+        "title": "Lift the ban on {name}?",
+        "description": "The account can sign in again at once.",
+        "confirm": "Lift the ban",
+        "pending": "Lifting…",
+        "done": "{name} can sign in again."
+      },
+      "impersonate": {
+        "open": "Act as this account",
+        "title": "Act as {name}?",
+        "description": "This browser is signed in as the account for an hour, and sees what it sees. You cannot publish or schedule, read or answer its inbox, or manage its keys, billing, ads or webhooks. What you change is kept in the staff's audit log.",
+        "confirm": "Act as the account",
+        "pending": "Signing in…"
+      }
+    },
+    "system": {
+      "title": "System",
+      "description": "Whether the server can take traffic, what it runs, and what needs a hand soon.",
+      "checkedAt": "Checked",
+      "database": "Database",
+      "ready": "Answers",
+      "notReady": "Does not answer",
+      "release": "Release",
+      "noRelease": "Not told",
+      "overdue": "Overdue posts",
+      "overdueHint": "Scheduled more than five minutes ago and not started: the cluster is behind or stopped.",
+      "overdueTitle": "Overdue posts",
+      "dueTitle": "Posts due within the hour",
+      "dueTotal": "{total, plural, =0 {No post is due within the hour.} one {# post is due within the hour.} other {# posts are due within the hour.}}",
+      "dueColumns": {
+        "at": "Due",
+        "workspace": "Workspace",
+        "post": "Post"
+      },
+      "clusterTitle": "Cluster",
+      "clusterDescription": "The runners that carry the models, and the work they have not handled yet, by entity.",
+      "runners": "{healthy, plural, one {# runner answers} other {# runners answer}}, of {registered} registered.",
+      "noWork": "Nothing is waiting.",
+      "notClustered": "This server runs its models in one process, in memory: it has no cluster to read.",
+      "workColumns": {
+        "entity": "Entity",
+        "waiting": "Waiting",
+        "late": "Late by five minutes",
+        "oldest": "Oldest due"
+      },
+      "cronsTitle": "Crons",
+      "cronsDescription": "The jobs the server runs on a schedule, in UTC."
+    },
+    "rateLimits": {
+      "title": "Rate limits",
+      "description": "What the public API allows each key and each application a minute, and who sent the most lately.",
+      "perMinute": "Requests a minute",
+      "withoutPaymentMethod": "Without a payment method",
+      "since": "Since",
+      "callersTitle": "Busiest callers",
+      "callersDescription": "Their busiest minutes over the last ten. A browser's session and the MCP endpoint are not counted.",
+      "empty": "No key or application sent a request in the last ten minutes.",
+      "columns": {
+        "caller": "Caller",
+        "minute": "Minute",
+        "count": "Requests"
+      },
+      "key": "Key {keyId}",
+      "application": "Application {clientId}",
+      "other": "Other",
+      "overLimit": "{count} (over the limit)"
     }
   },
   "Impersonation": {
@@ -4601,6 +4595,7 @@
     "thread": {
       "title": "Comments",
       "empty": "Nobody commented yet.",
+      "notListed": "Only the comments started on this page since you opened it are listed here for now.",
       "aChannel": "a channel",
       "aboutChannel": "About the post on {channel}",
       "aboutWords": "About these words, on {channel}:",
@@ -4629,6 +4624,7 @@
       "hint": "What each channel will receive. This is not how the platform will lay it out.",
       "hintSelect": "What each channel will receive. This is not how the platform will lay it out. Select some words to comment on them.",
       "disconnected": "A disconnected channel",
+      "channelNumber": "Channel {position, number}",
       "platform": "{platform, select, bluesky {Bluesky} facebook {Facebook} googleBusiness {Google Business Profile} discord {Discord} telegram {Telegram} slack {Slack} instagram {Instagram} linkedin {LinkedIn} mastodon {Mastodon} pinterest {Pinterest} threads {Threads} tiktok {TikTok} snapchat {Snapchat} x {X} youtube {YouTube} other {{platform}}}",
       "noText": "No text on this channel.",
       "mediaLabel": "Images, videos and documents",
@@ -4713,6 +4709,7 @@
       },
       "status": "{status, select, awaitingApproval {This post waits for an approval. Approved, it is published on {at}, your time ({zone}).} scheduled {This post is scheduled: it is published on {at}, your time ({zone}).} other {This post is a draft: it has no publication time yet.}}",
       "expires": "This link works until {at}.",
+      "allows": "{access, select, view {This link lets you see the post.} comment {This link lets you see the post and comment on it.} approve {This link lets you see the post, comment on it, and approve it or ask for changes.} other {This link lets you see the post.}}",
       "identityLegend": "Who are you?",
       "nameLabel": "Your name",
       "nameHint": "Shown with what you write and decide.",
@@ -4987,14 +4984,15 @@
       "back": "Back to the inbox",
       "listTitle": "Oldest first",
       "empty": "No comment under this post.",
-      "notFound": "These comments do not exist, or are no longer kept."
+      "notFound": "These comments do not exist, or are no longer kept.",
+      "older": "Older comments"
     },
     "comment": {
       "unknownAuthor": "Someone",
       "linkedinMember": "A LinkedIn member",
       "linkedinPage": "A LinkedIn page",
       "writtenAt": "Written on {at}",
-      "state": "{state, select, new {Waiting} answered {Answered} hidden {Hidden} deleted {Deleted} other {{state}}}",
+      "state": "{state, select, new {Waiting} answered {Answered} hidden {Hidden} deleted {Deleted} archived {No answer needed} other {{state}}}",
       "deleted": "This comment is no longer on the platform",
       "expired": "No longer kept: {platform} lets Peal keep a comment for a limited time.",
       "expiredState": "No longer kept",
@@ -5010,16 +5008,10 @@
       "onPlatform": "View the reply on the platform",
       "failed": "Nothing went out: {reason}",
       "unconfirmed": "This reply may be on the platform: {reason} Peal never sends it again. Check the platform, then say what you found.",
-      "reason": "{reason, select, channelUnavailable {the channel was disconnected or turned off.} reconnectNeeded {the platform refuses the account’s authorization. Disconnect the channel and connect the account again.} rateLimited {the platform kept turning requests away.} platformUnavailable {the platform could not be reached.} commentGone {the comment is no longer on the platform.} refused {the platform refused the reply.} notSent {someone checked the platform and did not find it.} tooLong {the platform found the reply too long: shorten it and send it again.} noResponse {the request left and no answer came.} interrupted {Peal stopped during the call, and the platform could not say afterwards.} adapterFailure {a fault in Peal happened after the request may have left.} other {{reason}}}",
-      "withdrawnNote": "It was deleted from the platform.",
+      "reason": "{reason, select, socialAccountUnavailable {the channel was disconnected or turned off.} reconnectNeeded {the platform refuses the account’s authorization. Disconnect the channel and connect the account again.} rateLimited {the platform kept turning requests away.} platformUnavailable {the platform could not be reached.} commentGone {the comment is no longer on the platform.} refused {the platform refused the reply.} notSent {someone checked the platform and did not find it.} tooLong {the platform found the reply too long: shorten it and send it again.} noResponse {the request left and no answer came.} interrupted {Peal stopped during the call, and the platform could not say afterwards.} adapterFailure {a fault in Peal happened after the request may have left.} reviewGone {the review is no longer on the platform.} limitReached {the workspace's billing account sent the messages it may send this month.} stranded {it could not set out within the hour, and never will.} messagesOff {the account's messages were turned off before it set out.} windowClosed {the platform's time to answer had passed.} conversationGone {the conversation is no longer on the platform.} alreadyAnswered {the comment was already answered.} other {{reason}}}",
       "confirmSent": "It is there",
       "confirmNotSent": "It did not go out",
-      "confirmed": "{sent, select, true {The reply is recorded as sent.} other {The reply is recorded as not sent: the comment waits for an answer again.}}",
-      "withdraw": "Withdraw",
-      "withdrawing": "Withdrawing…",
-      "withdrawTitle": "Withdraw this reply?",
-      "withdrawDescription": "The reply is deleted from the platform. People who already read it may have kept it. This cannot be undone.",
-      "withdrawn": "The reply was withdrawn."
+      "confirmed": "{sent, select, true {The reply is recorded as sent.} other {The reply is recorded as not sent: the comment waits for an answer again.}}"
     },
     "box": {
       "label": "Reply to {author}",
@@ -5036,21 +5028,12 @@
       "reply": "Reply",
       "markAnswered": "Mark as answered",
       "markWaiting": "Mark as waiting",
-      "like": "Like",
-      "unlike": "Unlike",
+      "done": "{action, select, answered {The comment is marked as answered.} waiting {The comment waits for an answer again.} like {The comment is liked.} unlike {The like was taken back.} hide {The comment is hidden.} unhide {The comment is shown again.} delete {The comment was deleted.} other {Done.}}",
       "hide": "Hide",
-      "show": "Show",
+      "unhide": "Show again",
       "delete": "Delete",
-      "deleteTitle": "Delete this comment?",
-      "deleteDescription": "The comment is deleted from the platform, for everyone. This cannot be undone.",
-      "cancel": "Cancel",
-      "done": "{action, select, answered {The comment is marked as answered.} waiting {The comment waits for an answer again.} like {The comment is liked.} unlike {The like was taken back.} hide {The comment is hidden.} unhide {The comment is shown again.} delete {The comment was deleted.} other {Done.}}"
-    },
-    "abilities": {
-      "reconnect": "The account’s authorization does not allow replies. To answer comments here, disconnect the channel and connect the account again.",
-      "channels": "Open the channels",
-      "unsupported": "Replies are not possible here: the platform does not offer them to this account, or Peal does not send them there yet.",
-      "disconnected": "Replies are not possible here: the channel was disconnected."
+      "asked": "{action, select, hide {The platform is asked to hide the comment.} unhide {The platform is asked to show the comment again.} delete {The platform is asked to delete the comment.} other {The platform is asked.}}",
+      "moderation": "{status, select, Pending {{action, select, hide {Hiding…} unhide {Showing again…} other {Deleting…}}} Done {{action, select, hide {Hidden on the platform} unhide {Shown again on the platform} other {Deleted on the platform}}} other {{action, select, hide {The platform did not hide it} unhide {The platform did not show it again} other {The platform did not delete it}}}}"
     },
     "errors": {
       "forbidden": "You are not allowed to do this.",
@@ -5091,13 +5074,12 @@
       "status": "{status, select, sending {Sending…} sent {Sent} failed {Not sent} unconfirmed {To check} other {{status}}}",
       "failed": "Nothing went out: {reason}",
       "unconfirmed": "This private reply may have reached the person: {reason} Peal never sends it again. Check the conversation in the platform’s inbox, then say what you found.",
-      "reason": "{reason, select, channelUnavailable {the channel was disconnected or turned off, or its messages were turned off.} reconnectNeeded {the platform refuses the account’s authorization. Connect the account again for its messages.} rateLimited {the platform kept turning requests away.} platformUnavailable {the platform could not be reached.} commentGone {the platform no longer takes the comment for a private reply.} alreadyAnswered {the platform says the comment had its one private reply already, sent from somewhere else.} refused {the platform refused it: the person may take no messages from the account, or the Page’s messages are off.} windowClosed {the platform’s seven days had passed.} notSent {someone checked and did not find it.} noResponse {the request left and no answer came.} interrupted {Peal stopped during the call, and the platform could not say afterwards.} adapterFailure {a fault in Peal happened after the request may have left.} other {{reason}}}",
+      "reason": "{reason, select, socialAccountUnavailable {the channel was disconnected or turned off, or its messages were turned off.} reconnectNeeded {the platform refuses the account’s authorization. Connect the account again for its messages.} rateLimited {the platform kept turning requests away.} platformUnavailable {the platform could not be reached.} commentGone {the platform no longer takes the comment for a private reply.} alreadyAnswered {the platform says the comment had its one private reply already, sent from somewhere else.} refused {the platform refused it: the person may take no messages from the account, or the Page’s messages are off.} windowClosed {the platform’s seven days had passed.} notSent {someone checked and did not find it.} noResponse {the request left and no answer came.} interrupted {Peal stopped during the call, and the platform could not say afterwards.} adapterFailure {a fault in Peal happened after the request may have left.} limitReached {the workspace's billing account sent the messages it may send this month.} stranded {it could not set out within the hour, and never will.} messagesOff {the account's messages were turned off before it set out.} conversationGone {the conversation is no longer on the platform.} other {{reason}}}",
       "confirmSent": "It went out",
       "confirmNotSent": "It did not go out",
-      "confirmed": "{went, select, true {The private reply is recorded as sent.} other {The private reply is recorded as not sent: the comment may get another.}}",
-      "reconnect": "Private replies need the channel’s messages, with their permissions: {settings}.",
-      "settings": "connect the channel again for its messages in the inbox’s settings"
-    }
+      "confirmed": "{went, select, true {The private reply is recorded as sent.} other {The private reply is recorded as not sent: the comment may get another.}}"
+    },
+    "standing": "{standing, select, reconnect {Peal can answer these comments once the channel is connected again, on the Channels page.} other {Peal cannot answer comments on this channel’s platform.}}"
   },
   "InboxReviews": {
     "title": "Reviews",
@@ -5159,8 +5141,7 @@
       "with": "With {people}",
       "unread": "Unread",
       "read": "Read",
-      "lastMessage": "Latest message {at}",
-      "count": "{count, plural, one {# message} other {# messages}}"
+      "lastMessage": "Latest message {at}"
     },
     "thread": {
       "back": "Back to the inbox",
@@ -5169,10 +5150,10 @@
       "readOnly": "Your role may read messages but not answer them.",
       "private": "These messages are private: show them only to the people who need them.",
       "markRead": "Mark as read",
-      "markUnread": "Mark as unread",
       "request": "This person has not been accepted yet: answering accepts the conversation.",
       "older": "Older messages",
-      "latest": "Latest messages"
+      "latest": "Latest messages",
+      "notFound": "This conversation does not exist, or is no longer kept."
     },
     "message": {
       "them": "Them",
@@ -5194,10 +5175,7 @@
       "pending": "A message to this conversation is on its way. Wait until it has gone out to write another.",
       "closed": "Nobody else wrote in this conversation yet: Peal answers, and never writes first.",
       "openUntil": "You can answer until {at}: Messenger and Instagram take an answer only within 24 hours of the person’s last message.",
-      "windowClosed": "Messenger and Instagram take an answer only within 24 hours of the person’s last message, and this conversation’s time ended {at}. Answer from the platform’s own inbox if its rules allow it, or wait for the person to write again.",
-      "personAfter": "After that, as Meta lets a person answer by hand for 7 days, you can still answer yourself until {at}.",
-      "personOpenUntil": "Messenger and Instagram’s 24 hours have passed, but Meta lets a person answer by hand for 7 days after the person’s last message: you can still answer yourself until {at}. Write the answer yourself, about what they asked: it goes out with Meta’s Human Agent tag, which is for a person’s answers only.",
-      "personWindowClosed": "Meta lets a person answer by hand only within 7 days of the person’s last message, and this conversation’s time ended {at}. Answer from the platform’s own inbox if its rules allow it, or wait for the person to write again."
+      "windowClosed": "Messenger and Instagram take an answer only within 24 hours of the person’s last message, and this conversation’s time ended {at}. Answer from the platform’s own inbox if its rules allow it, or wait for the person to write again."
     },
     "settings": {
       "title": "Direct messages: what Peal reads",
@@ -5359,7 +5337,8 @@
       "inPublic": "It goes out again, in public, without anyone being asked each time, unless the workspace asks for approvals: then each post waits for one.",
       "start": "Repeat",
       "cancel": "Cancel"
-    }
+    },
+    "madeBy": "Repeat {occurrence} of another post, made by a rule."
   },
   "FollowUps": {
     "title": "Follow-ups",
@@ -5367,6 +5346,7 @@
     "readOnly": "You may read the rules: changing them takes a role that schedules posts.",
     "empty": "No rule follows a post up. Open a post to start one.",
     "does": "At {likes, plural, one {# like} other {# likes}}: {comment, select, yes {a comment} other {}}{comment, select, yes {{repost, select, yes { and } other {}}} other {}}{repost, select, yes {a repost} other {}}",
+    "doesAfter": "{minutes, plural, one {# minute} other {# minutes}} after it went live: {comment, select, yes {a comment} other {}}{comment, select, yes {{repost, select, yes { and } other {}}} other {}}{repost, select, yes {a repost} other {}}",
     "status": "{status, select, active {Active} paused {Paused} ended {Ended} other {Unknown}}",
     "awaitingApproval": "Awaiting approval",
     "ended": "Ended: {reason, select, stopped {stopped by a member} completed {everything it armed is over} starterGone {whoever started it can no longer publish} channelGone {its channel was disconnected} other {for another reason}}.",
@@ -5420,27 +5400,19 @@
   },
   "CommentRules": {
     "title": "Comment replies",
-    "description": "Rules that answer, by themselves and in public, the comments under a channel’s posts that hold a keyword you chose: once a comment and once a person, 25 replies a day at most, 100 a day for all of a channel’s rules together, each one of your inbox’s replies. They answer on Mastodon, and on Facebook Pages and Instagram where Peal reads their comments; Bluesky’s, X’s, LinkedIn’s and YouTube’s rules forbid an app to answer by itself. A rule never likes or follows anyone. On Instagram and Facebook Pages, it may also send the author of each comment it answered one private message, after its public reply, where the channel’s direct messages are on.",
+    "description": "Rules that answer, by themselves and in public, the comments under a channel’s posts that hold a keyword you chose: once a comment and once a person, 25 replies a day at most, each one of your inbox’s replies. They answer on Mastodon, and on Facebook Pages and Instagram where Peal reads their comments; Bluesky’s, X’s, LinkedIn’s and YouTube’s rules forbid an app to answer by itself. A rule never likes or follows anyone.",
     "readOnly": "You may read the rules: changing them takes a role that answers comments.",
     "empty": "No rule answers comments by itself.",
     "keywords": "When a comment says: {keywords}",
     "status": "{status, select, active {Active} paused {Paused} ended {Ended} other {Unknown}}",
     "replied": "{count, plural, =0 {No reply yet} one {# reply among the latest comments} other {# replies among the latest comments}}",
-    "carries": "{platform, select, x {X} bluesky {Bluesky} mastodon {Mastodon} threads {Threads} linkedin {LinkedIn} instagram {Instagram} facebook {Facebook} tiktok {TikTok} snapchat {Snapchat} youtube {YouTube} pinterest {Pinterest} googleBusiness {Google Business Profile} discord {Discord} telegram {Telegram} slack {Slack} other {A channel}}: {reply, select, available {answers there} noApi {no comments Peal reads} notAllowed {the platform’s rules forbid an app to answer by itself} unsupported {this server does not read its comments} reconnect {connect the channel again} textTooLong {the reply is too long} other {cannot answer}}",
-    "carriesPrivately": "{platform, select, x {X} bluesky {Bluesky} mastodon {Mastodon} threads {Threads} linkedin {LinkedIn} instagram {Instagram} facebook {Facebook} tiktok {TikTok} snapchat {Snapchat} youtube {YouTube} pinterest {Pinterest} googleBusiness {Google Business Profile} discord {Discord} telegram {Telegram} slack {Slack} other {A channel}}: {reply, select, available {answers there} noApi {no comments Peal reads} notAllowed {the platform’s rules forbid an app to answer by itself} unsupported {this server does not read its comments} reconnect {connect the channel again} textTooLong {the reply is too long} other {cannot answer}}; private message: {privateReply, select, available {sent after the public reply} noApi {the platform has no private replies} unsupported {this server does not read its direct messages} messagesOff {turn the channel’s direct messages on} reconnect {connect the channel again for its messages} textTooLong {the message is too long} other {cannot send}}",
-    "privateReplyLabel": "Private message:",
-    "privateMade": "{status, select, waiting {Private message waiting for the public reply to go out} sending {Private message on its way} sent {Private message sent} failed {Private message failed} unconfirmed {Private message unconfirmed: check the conversation} gone {Private message made, no longer kept} other {Private message}}",
-    "privateSkipped": "No private message: {code, select, stopped {the rule was stopped, paused or lost its message first} publicReplyFailed {the public reply did not go out} publicReplyUnconfirmed {the public reply is unconfirmed} publicReplyWithdrawn {the public reply was withdrawn} messagesOff {the channel’s direct messages are off} noApi {the platform has no private replies} unsupported {this server does not read the platform’s direct messages} reconnect {connect the channel again for its messages} textTooLong {the message is too long} MissingPermission {whoever started the rule may not send messages} MessagesNeedConsent {the workspace’s owner did not let the app send messages} PrivateReplyPending {the comment has its private reply already} PrivateReplyNotPossible {the comment is more than 7 days old} AllowanceReached {the billing account has no room for another message} other {it was refused ({code})}}",
     "started": "The rule is set: it answers the comments that come from now on.",
     "pause": "Pause",
     "paused": "The rule is paused.",
     "resume": "Resume",
     "resumed": "The rule is going again.",
-    "resumeHeld": "It sends private messages: an owner, or a member allowed to send messages, can resume it.",
     "stop": "Stop",
     "stopped": "The rule is stopped.",
-    "removePrivate": "Remove the private message",
-    "removedPrivate": "The rule sends no private message any more.",
     "form": {
       "title": "New rule",
       "channel": "Channel",
@@ -5453,21 +5425,14 @@
       "keywordsHelp": "Separated by commas, up to 10; whatever their case and accents.",
       "reply": "Reply",
       "public": "It answers in public, by itself, without anyone reading each comment first.",
-      "alsoPrivate": "Also send a private message",
-      "privateReply": "Private message",
-      "privateHint": "Sent once, privately, to the author of each comment the rule answers, after its public reply and within 7 days of the comment. It needs the channel’s direct messages turned on, and the person must answer before you can write again. It goes by itself: say in it that the message is automatic where the law asks.",
       "start": "Start",
       "missing": {
         "channel": "Choose a channel.",
         "keywords": "Give 1 to 10 keywords.",
-        "reply": "Write the reply.",
-        "privateReply": "Write the private message, or untick it."
+        "reply": "Write the reply."
       }
     },
-    "errors": {
-      "failed": "The change could not be made ({tag}).",
-      "privateReply": "No channel can send this private message: {reason, select, messagesOff {turn the channel’s direct messages on first} noApi {the platform has no private replies} unsupported {this server does not read the platform’s direct messages} reconnect {connect the channel again for its messages} textTooLong {it is too long for the platform} other {it is not possible there}}."
-    }
+    "where": "{scope, select, post {Answers under one post} gone {Its channel was disconnected} other {Answers under the posts of {channel}}}"
   },
   "ShortLinks": {
     "composer": {
@@ -5578,7 +5543,9 @@
     "pictureHint": "Imported into the media library, described by the item’s title. A post goes without it when it cannot be had.",
     "edit": "Edit",
     "save": "Save",
-    "saved": "The feed is saved."
+    "saved": "The feed is saved.",
+    "madeBy": "Made from an item of a feed.",
+    "openFeed": "See the feed"
   },
   "Platforms": {
     "title": "Platforms",
@@ -5630,7 +5597,8 @@
       "loadFailed": "The articles could not be loaded.",
       "retry": "Try again",
       "emptyTitle": "No articles yet",
-      "siteNotFound": "This website is not connected to the workspace."
+      "siteNotFound": "This website is not connected to the workspace.",
+      "written": "Written {written}"
     },
     "blogs": {
       "loading": "Loading the websites…",
@@ -5714,7 +5682,12 @@
         "PlanLimitReached": "The workspace holds more channels or members than its plan allows: nothing goes out until it is back within it.",
         "PlatformUnreachable": "The site did not answer. Try again in a moment.",
         "UnknownMedia": "An image is no longer in the library, or not ready.",
-        "unknown": "Something went wrong. Try again."
+        "unknown": "Something went wrong. Try again.",
+        "ArticleExists": "This article was already written. Reload the page.",
+        "CallInFlight": "Peal is sending this article to its site right now. Try again in a moment.",
+        "InvalidTransition": "The article changed meanwhile: reload the page.",
+        "SiteNotFound": "This website is no longer connected.",
+        "UnknownOutcome": "The answer was lost on the way, so it may have gone through. Try again: it won’t happen twice."
       },
       "linkAddress": "The link’s address",
       "linkHint": "Empty removes the link.",
@@ -5722,7 +5695,21 @@
       "failedNote": "It did not go out ({code}). Fix what the site refused, then send it again.",
       "failedPlanRequired": "Hashnode refused it: its API answers only for a publication on its Pro plan. Upgrade the publication on Hashnode, then send it again.",
       "toCheckNote": "Peal cannot tell whether it reached the site: look there, and send it again only if it is not.",
-      "toCheckSeveral": "The site has another article of this title, which Peal cannot tell from this one, so it never sends this one again on its own. Look on the site: if this article is there, it is live, and you can leave it; if it is not, rename or delete the other article there, then send it again."
+      "toCheckSeveral": "The site has another article of this title, which Peal cannot tell from this one, so it never sends this one again on its own. Look on the site: if this article is there, it is live, and you can leave it; if it is not, rename or delete the other article there, then send it again.",
+      "imagesUnavailable": "Images show by their description here: the library’s files cannot be previewed in the editor yet.",
+      "picker": {
+        "open": "Choose an image",
+        "title": "Choose an image from the library",
+        "loading": "Loading the images…",
+        "loadFailed": "The images could not be loaded.",
+        "empty": "The library has no ready image. Upload one on the Media page.",
+        "option": "Image {type} of {size, number} KB, added on {date, date, medium}",
+        "cancel": "Cancel"
+      },
+      "coverChosen": "An image of the library",
+      "updateRequested": "Sent to the site: the page says when it is updated.",
+      "unpublishRequested": "Asked of the site: the page says when it is taken off.",
+      "changeUnderway": "{change, select, Unpublish {Peal is taking this article off its site.} other {Peal is updating this article on its site.}}"
     }
   },
   "Measurement": {
@@ -5874,6 +5861,12 @@
   },
   "Refusals": {
     "generic": "That didn't work. Try again, or reload the page.",
+    "ApprovalNotPending": "This change isn't waiting for an answer anymore, so nothing was done.",
+    "ConversationNotFound": "This chat is gone. It was deleted, or it expired.",
+    "DigestMismatch": "This change was updated since you read it. Read it again before you approve it.",
+    "NameTaken": "You can already use a skill with this name. Choose another.",
+    "SkillNotFound": "A skill you picked was deleted or is no longer shared. Take it off and try again.",
+    "TooManySkills": "You can use as many skills here as there can be. Delete one first.",
     "unknown": "The answer was lost on the way, so it may have gone through. Try again: it won't happen twice.",
     "AlreadyMember": "They're already a member of this workspace.",
     "InvalidClickRange": "Those days can't be read together. Choose a shorter range.",
@@ -5886,6 +5879,9 @@
     "LastOwner": "A workspace keeps at least one owner. Make someone else an owner first.",
     "MemberNotFound": "They're no longer a member of this workspace.",
     "MissingPermission": "Your role doesn't allow this.",
+    "NameMismatch": "That isn't the workspace's name. Type it again exactly as it's written.",
+    "NotYourAccount": "You can close only your own account.",
+    "NotYours": "These notifications and choices belong to someone else.",
     "NoRoom": "The workspace's plan has no room for another member.",
     "NotSignedIn": "Sign in first.",
     "PermissionNotGrantable": "A key can only do what you can, and some things only a person decides.",
@@ -5896,11 +5892,38 @@
     "TooManyInvitations": "The workspace has too many invitations waiting. Withdraw some first.",
     "Unauthorized": "Your session ended. Sign in again.",
     "WorkspaceExists": "This workspace already exists.",
-    "WorkspaceNotFound": "This workspace doesn't exist, or you're not a member of it."
-  },
-  "NotAvailableYet": {
-    "title": "Not available yet",
-    "description": "This page is moving to Peal's new server and will be back soon. Everything else in the sidebar works as before."
+    "WorkspaceNotFound": "This workspace doesn't exist, or you're not a member of it.",
+    "CommentNotFound": "This comment no longer exists.",
+    "CommentGone": "The comment is no longer on its platform: it can't be answered.",
+    "ConsentNeeded": "This application may not read or send the workspace's direct messages until an owner allows it in the message settings.",
+    "MessageNotFound": "This message no longer exists.",
+    "MessagePending": "A message to this conversation is on its way, or may have gone out. Settle it before writing another, so the same message never goes twice.",
+    "MessagesOff": "This account's direct messages are off. Turn them on in the message settings first.",
+    "MessagesUnavailable": "Peal can't read or send this account's direct messages now: connect the account again granting them, or its platform isn't supported.",
+    "NotUnconfirmed": "This was settled already.",
+    "PrivateReplyExists": "This comment has its one private reply already, on its way, to check or sent: the platform takes one a comment, so nothing more was sent.",
+    "PrivateReplyNotPossible": "This comment can't get a private reply: the account wrote it, it's gone, or it's more than seven days old. Nothing was sent.",
+    "PrivateReplyUnavailable": "Private replies aren't possible on this account now: its platform doesn't take them, or its messages need the account connected again.",
+    "ReplyEmpty": "The reply says nothing.",
+    "ReplyNotFound": "This reply no longer exists.",
+    "ReplyPending": "A reply to this comment is on its way, or may have gone out. Settle it before writing another, so the same answer never shows twice.",
+    "ReplyTooLong": "The text is longer than the platform takes. Shorten it: nothing was sent.",
+    "ReplyUnavailable": "Replies aren't possible here now: the platform doesn't offer them to this account, or its authorization must be given again.",
+    "SocialAccountNotFound": "This account is no longer connected to the workspace.",
+    "ThreadNotFound": "These comments no longer exist.",
+    "WindowClosed": "The platform takes no answer to this conversation any more: Messenger and Instagram take one only within 24 hours of the person's last message. Nothing was sent.",
+    "AutomationExists": "A rule with this id is set already: read the list again.",
+    "AutomationNotFound": "This rule no longer exists.",
+    "AutomationNotPossible": "Rules can’t answer comments there: the platform’s rules forbid an app to answer by itself, or Peal reads no comments there.",
+    "AutomationOver": "This rule has ended: start a new one.",
+    "InvalidKeywords": "Give 1 to 10 keywords, each of 60 characters at most.",
+    "ModerationPending": "Another action on this comment is on its way. Wait until it has gone through.",
+    "ModerationUnavailable": "This account can’t hide or delete this comment now: the platform doesn’t let an app do it, or the account must be connected again.",
+    "ReviewGone": "Google no longer shows this review.",
+    "ReviewNotFound": "This review no longer exists, or is no longer kept.",
+    "ReviewReplyPending": "A reply to this review is on its way or being checked. Wait until it has gone out.",
+    "ReviewReplyUnavailable": "This location can’t answer reviews from Peal now: connect it again, or this server doesn’t answer there.",
+    "TooManyAutomations": "This workspace has as many rules as it may keep. Stop one first."
   },
   "AuditLog": {
     "title": "Audit log",

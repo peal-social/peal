@@ -5,13 +5,13 @@ import { useFormatter, useLocale, useTranslations } from "next-intl";
 import {
   dailyOverspendPercent,
   weeklySpendLimitDays,
-  maxBoostAge,
-  maxBoostCountries,
-  maxBoostPartyLength,
-  maxBoostRunDays,
-  minBoostAge,
-} from "peal-contract";
-import type { AdAccount, BoostQuoteSchema, NewBoost } from "peal-contract";
+} from "peal-domain-ads/Boost/Budget";
+import { maxRunDays as maxBoostRunDays } from "peal-domain-ads/Boost/Plan";
+import {
+  maxAge as maxBoostAge,
+  maxCountries as maxBoostCountries,
+  minAge as minBoostAge,
+} from "peal-domain-ads/Boost/Targeting";
 import { Alert, AlertDescription } from "peal-ui/components/alert";
 import { Button } from "peal-ui/components/button";
 import { Checkbox } from "peal-ui/components/checkbox";
@@ -26,9 +26,12 @@ import {
 } from "peal-ui/components/select";
 import type { ReactNode, SubmitEvent } from "react";
 
+import type { NewBoost } from "#ads/api.ts";
 import { targetsEu } from "#ads/boost-draft.ts";
 import type { BoostDraft, BoostProblem } from "#ads/boost-draft.ts";
 import type { AdsError } from "#ads/errors.ts";
+import type { MinorUnitDigits } from "#ads/money.ts";
+import type { AdAccount } from "#ads/shapes.ts";
 import { useMoney } from "#ads/use-money.ts";
 
 import { AdsErrorAlert } from "./ads-error.tsx";
@@ -36,7 +39,29 @@ import { AdsErrorAlert } from "./ads-error.tsx";
 // The boost dialog's views: the form, and the summary a person reads
 // before anything is spent. Their state lives in boost-dialog.tsx.
 
-type BoostQuote = typeof BoostQuoteSchema.Type;
+/** The longest name of who benefits from an ad or pays for it. */
+const maxBoostPartyLength = 512;
+
+/**
+ * What a boost would commit, worked out with the model's own rules
+ * (`planOf`) before anything is sent, and the room the ceiling has.
+ */
+export interface BoostQuote {
+  readonly currency: string;
+  readonly minorUnitDigits: MinorUnitDigits;
+  /** The calendar days of the account's zone the run touches. */
+  readonly days: number;
+  readonly startsAt: DateTime.Utc;
+  readonly endsAt: DateTime.Utc;
+  /** The most the boost can cost. */
+  readonly commitment: number;
+  /** The monthly ceiling an owner set. */
+  readonly ceiling: number;
+  /** What the account's other boosts commit in the fullest month the run touches. */
+  readonly committed: number;
+  /** The room the account's own spend cap leaves, when known. */
+  readonly capRoom: number | null;
+}
 
 const kinds = ["total", "daily"] as const;
 
@@ -500,19 +525,19 @@ export const BoostSummaryView = ({
         <Line label={t("channel")}>{channel}</Line>
         <Line label={t("audience")}>
           {t("audienceValue", {
-            ageMax: boost.audience.ageMax,
-            ageMin: boost.audience.ageMin,
+            ageMax: boost.targeting.ageMax,
+            ageMin: boost.targeting.ageMin,
             countries: format.list(
-              boost.audience.countries.map((code) => regions.of(code) ?? code),
+              boost.targeting.countries.map((code) => regions.of(code) ?? code),
               { type: "conjunction" }
             ),
-            open: boost.audience.ageMax === maxBoostAge ? "true" : "false",
+            open: boost.targeting.ageMax === maxBoostAge ? "true" : "false",
           })}
         </Line>
-        {boost.beneficiary === undefined ? null : (
+        {boost.beneficiary === null ? null : (
           <Line label={t("beneficiary")}>{boost.beneficiary}</Line>
         )}
-        {boost.payer === undefined ? null : (
+        {boost.payer === null ? null : (
           <Line label={t("payer")}>{boost.payer}</Line>
         )}
         <Line label={t("run")}>
@@ -526,7 +551,7 @@ export const BoostSummaryView = ({
         <Line label={t("budget")}>
           {t("budgetValue", {
             amount: amount(boost.budget.amount),
-            kind: boost.budget.kind,
+            kind: boost.budget._tag === "Daily" ? "daily" : "total",
           })}
         </Line>
         <Line label={t("most")}>
@@ -536,7 +561,7 @@ export const BoostSummaryView = ({
           <span className="text-muted-foreground block text-xs">
             {t("mostExplained", {
               days: quote.days,
-              kind: boost.budget.kind,
+              kind: boost.budget._tag === "Daily" ? "daily" : "total",
               percent: dailyOverspendPercent,
               week: weeklySpendLimitDays,
             })}

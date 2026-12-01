@@ -1,71 +1,80 @@
 import { describe, expect, it } from "@effect/vitest";
-import { PostDraftSchema, PostToValidateSchema } from "peal-contract";
-import type { PostDraft } from "peal-contract";
+import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
+import { PostTargetId } from "peal-domain-shared/PostTarget.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 
 import {
   noPreview,
+  previewAnswerOf,
   previewOf,
-  previewRequestOf,
   previewed,
   shouldAsk,
 } from "#posts/post-preview.ts";
+import type { Draft } from "#posts/use-post-requests.ts";
 
-// A draft with every field the composer may send.
-const draft: Required<PostDraft> = {
-  channelIds: ["00000000-0000-7000-8000-00000000c001"],
-  channelSets: ["Launch"],
+const mastodon = SocialAccountId.make("00000000-0000-7000-8000-00000000c001");
+const x = SocialAccountId.make("00000000-0000-7000-8000-00000000c002");
+
+// A post of two parts, with its own text on Mastodon.
+const draft: Draft = {
   content: {
-    followUps: [
-      { delaySeconds: 60, media: [], overrides: [], text: "Part two" },
-    ],
-    media: [
+    parts: [
       {
-        altText: "A synthetic chart",
-        mediaId: "00000000-0000-7000-8000-0000000a0001",
+        delaySeconds: 0,
+        media: [MediaAssetId.make("00000000-0000-7000-8000-0000000a0001")],
+        overrides: [{ socialAccountId: mastodon, text: "Own text" }],
+        text: "Launch day",
       },
+      { delaySeconds: 60, media: [], text: "Part two" },
     ],
-    overrides: [
-      { channelId: "00000000-0000-7000-8000-00000000c001", text: "Own text" },
-    ],
-    text: "Launch day",
   },
-  defaultSignatures: true,
-  options: [],
-  shortenLinks: true,
-  signatureId: "00000000-0000-7000-8000-00000000b001",
-  tagIds: ["00000000-0000-7000-8000-00000000d001"],
+  targets: [
+    { socialAccountId: mastodon, targetId: PostTargetId.make("t1") },
+    { socialAccountId: x, targetId: PostTargetId.make("t2") },
+    {
+      socialAccountId: SocialAccountId.make("gone"),
+      targetId: PostTargetId.make("t3"),
+    },
+  ],
 };
 
-// What a draft's request holds that a check has no use for: the tags file
-// the post, and change nothing it would be.
-const notChecked = new Set(["tagIds"]);
+const platforms: ReadonlyMap<string, "mastodon" | "x"> = new Map([
+  [mastodon, "mastodon"],
+  [x, "x"],
+]);
 
-// What a check takes that a draft never sends: a draft has no time, and a
-// duplicate is a matter of its time.
-const checkOnly = new Set(["allowDuplicate", "when"]);
+const platformOf = (channelId: string) => platforms.get(channelId);
 
-describe(previewRequestOf, () => {
-  it("sends every field a save sends, as it is, but the tags", () => {
-    const { tagIds: _tags, ...checked } = draft;
+describe(previewAnswerOf, () => {
+  it("shows each channel the text it receives, its own or the post's, and its parts", () => {
+    const { channels } = previewAnswerOf(draft, platformOf, { violations: [] });
 
-    expect(previewRequestOf(draft)).toStrictEqual(checked);
+    expect(channels.map(({ channelId }) => channelId)).toStrictEqual([
+      mastodon,
+      x,
+    ]);
+    expect(channels[0]?.text).toBe("Own text");
+    expect(channels[1]?.text).toBe("Launch day");
+    expect(channels[1]?.parts).toStrictEqual([
+      {
+        part: 1,
+        text: "Part two",
+        textCounts: channels[1]?.parts[0]?.textCounts ?? [],
+      },
+    ]);
+    expect(channels[1]?.textCounts.at(0)?.maximum).toBe(280);
   });
 
-  it("covers every field of a draft, so a new one is not left out", () => {
-    expect(
-      Object.keys(PostDraftSchema.fields).filter((key) => !notChecked.has(key))
-    ).toStrictEqual(
-      Object.keys(PostToValidateSchema.fields).filter(
-        (key) => !checkOnly.has(key)
-      )
-    );
-    expect(Object.keys(draft).toSorted()).toStrictEqual(
-      Object.keys(PostDraftSchema.fields).toSorted()
-    );
+  it("marks the channels the model's check refuses, and only those", () => {
+    const { channels } = previewAnswerOf(draft, platformOf, {
+      violations: [{ _tag: "empty", platform: "x", socialAccountId: x }],
+    });
+
+    expect(channels.map(({ refused }) => refused)).toStrictEqual([false, true]);
   });
 });
 
-// An answer stands for any validation: the reducer never reads it.
+// An answer stands for any check: the reducer never reads it.
 const answer = (text: string) => ({ text });
 
 describe(previewed, () => {

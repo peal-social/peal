@@ -4,71 +4,46 @@ import { useAtomRefresh, useAtomValue } from "@effect/atom-react";
 import { Cause, DateTime, Option, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { useFormatter, useTranslations } from "next-intl";
-import { Forbidden, postCountsReadForDays } from "peal-contract";
-import type {
-  Platform,
-  PlatformCapabilities,
-  Post,
-  PostAnalytics,
-  PostTarget,
-  SocialChannel,
-} from "peal-contract";
 import { Button } from "peal-ui/components/button";
 import { Skeleton } from "peal-ui/components/skeleton";
 
-import { platformCapabilities, postAnalytics } from "#analytics/api.ts";
 import {
-  channelsRevisionOf,
-  countsRowsOf,
+  countedPlatformsAtom,
+  postSnapshotsAtom,
+  postTargetKey,
+} from "#analytics/atoms.ts";
+import {
+  countsStateOf,
   likelyCharted,
+  postCountsReadForDays,
 } from "#analytics/post-counts.ts";
-import type { CountsRow, EndReason } from "#analytics/post-counts.ts";
+import type {
+  Answer,
+  CountsState,
+  EndReason,
+  PostMetricsTarget,
+} from "#analytics/post-counts.ts";
 import { MetricList } from "#components/analytics/metric-list.tsx";
 import { ReadingsChart } from "#components/analytics/readings-chart.tsx";
-import { InTimeZone } from "#components/notices/in-time-zone.tsx";
-import { browserTimeZone } from "#posts/zoned-time.ts";
+import { useHydrated } from "#components/media/use-hydrated.ts";
+
+export type { PostMetricsTarget } from "#analytics/post-counts.ts";
 
 /**
- * The platforms a server reads each post's counts on, from its
- * capabilities, in the order it lists them.
+ * One channel's row: its name, when its counts were read, its counts and
+ * how they went over time, or why there are none. A view: the state is
+ * given, so tests render every case.
  */
-export const countedOn = (
-  capabilities: readonly Pick<PlatformCapabilities, "analytics" | "platform">[]
-): readonly Platform[] =>
-  capabilities.flatMap(({ analytics, platform }) =>
-    analytics.perPost ? [platform] : []
-  );
-
-/** Names a channel as the post's page does: its name and its platform. */
-export type ChannelNamer = (channelId: string | undefined) => string;
-
-interface PostMetricsViewProps {
-  readonly analytics: PostAnalytics;
-  readonly channelName: ChannelNamer;
-  readonly channels: readonly SocialChannel[];
-  /**
-   * The platforms this server reads counts on, as its capabilities say
-   * (`countedOn`): X only where its operator turned X reads on. Undefined
-   * when they could not be read: then no count is promised.
-   */
-  readonly counted: readonly Platform[] | undefined;
-  readonly now: DateTime.Utc;
-  /** The post's targets, in its order. */
-  readonly targets: readonly PostTarget[];
-}
-
-const CountsRowView = ({
-  channelName,
-  row,
+export const CountsRowView = ({
+  name,
+  state,
 }: {
-  readonly channelName: ChannelNamer;
-  readonly row: CountsRow;
+  readonly name: string;
+  readonly state: CountsState;
 }) => {
   const t = useTranslations("Analytics");
   const tPosts = useTranslations("Posts");
   const format = useFormatter();
-  const { state } = row;
-  const name = channelName(row.channelId);
 
   const endedText = (reason: EndReason) =>
     t("post.ended", { days: postCountsReadForDays, reason });
@@ -85,32 +60,42 @@ const CountsRowView = ({
 
   // The row's one line of words, if it has one.
   const note = (() => {
-    if (state._tag === "read") {
-      if (state.ended !== undefined) {
-        return endedText(state.ended);
+    switch (state._tag) {
+      case "read": {
+        if (state.ended !== undefined) {
+          return endedText(state.ended);
+        }
+
+        return state.paused === undefined
+          ? null
+          : t("post.paused", { status: state.paused });
       }
 
-      return state.paused === undefined
-        ? null
-        : t("post.paused", { status: state.paused });
-    }
+      case "ended": {
+        return endedText(state.reason);
+      }
 
-    if (state._tag === "ended") {
-      return endedText(state.reason);
-    }
+      case "paused": {
+        return t("post.paused", { status: state.status });
+      }
 
-    if (state._tag === "paused") {
-      return t("post.paused", { status: state.status });
-    }
+      case "uncounted": {
+        return t("post.uncounted", {
+          name: tPosts("platform", { platform: state.platform }),
+          platform: state.platform,
+        });
+      }
 
-    if (state._tag === "uncounted") {
-      return t("post.uncounted", {
-        name: tPosts("platform", { platform: state.platform }),
-        platform: state.platform,
-      });
-    }
+      case "toCome":
+      case "story":
+      case "none": {
+        return t(`post.${state._tag}`);
+      }
 
-    return t(`post.${state._tag}`);
+      default: {
+        return state satisfies never;
+      }
+    }
   })();
 
   return (
@@ -134,151 +119,117 @@ const CountsRowView = ({
   );
 };
 
-/**
- * What each channel the post went out on counted: its latest counts,
- * when they were read and how they went over time; or why there are none,
- * and whether some are to come.
- */
-export const PostMetricsView = ({
-  analytics,
-  channelName,
-  channels,
-  counted,
-  now,
-  targets,
-}: PostMetricsViewProps) => {
-  const rows = countsRowsOf({ analytics, channels, counted, now, targets });
-
-  return rows.length === 0 ? null : (
-    <ul className="flex flex-col gap-6">
-      {rows.map((row) => (
-        <CountsRowView key={row.targetId} channelName={channelName} row={row} />
-      ))}
-    </ul>
-  );
-};
-
-const isForbidden = Schema.is(Forbidden);
-
-// One placeholder a channel, shaped as the row it stands in for.
-const CountsSkeleton = ({
-  channels,
+// A placeholder shaped as the row it stands in for.
+const RowSkeleton = ({
   label,
   now,
-  targets,
+  target,
 }: {
-  readonly channels: readonly SocialChannel[];
   readonly label: string;
   readonly now: DateTime.Utc;
-  readonly targets: readonly PostTarget[];
+  readonly target: PostMetricsTarget;
 }) => (
-  <div aria-busy="true" className="flex flex-col gap-6">
+  <li aria-busy="true" className="flex flex-col gap-2">
     <span className="sr-only">{label}</span>
-    {targets.flatMap((target) =>
-      target.status === "published"
-        ? [
-            <div key={target.id} className="flex flex-col gap-2">
-              <Skeleton className="h-5 w-48" />
-              <Skeleton className="h-5 w-64" />
-              {likelyCharted(
-                target,
-                channels.find(({ id }) => id === target.channelId),
-                now
-              ) ? (
-                <Skeleton className="h-64 w-full" />
-              ) : null}
-            </div>,
-          ]
-        : []
-    )}
-  </div>
+    <Skeleton className="h-5 w-48" />
+    <Skeleton className="h-5 w-64" />
+    {likelyCharted(target, now) ? <Skeleton className="h-64 w-full" /> : null}
+  </li>
 );
 
-interface PostMetricsProps {
-  readonly channelName: ChannelNamer;
-  readonly channels: readonly SocialChannel[];
-  readonly post: Post;
-  readonly workspaceId: string;
-}
+const isNotFound = Schema.is(
+  Schema.Struct({ _tag: Schema.Literal("PostNotFound") })
+);
 
-/**
- * The post's analytics, on its page, once it went live on a channel. It
- * renders in the browser, in the reader's time zone, and reads the counts
- * again whenever the post's channels change (`channelsRevisionOf`).
- */
-export const PostMetrics = ({
-  channelName,
-  channels,
-  post,
+const isForbidden = Schema.is(
+  Schema.Struct({ _tag: Schema.Literal("MissingPermission") })
+);
+
+// One channel's row, once the model answered for it.
+const CountsRow = ({
+  now,
+  target,
   workspaceId,
-}: PostMetricsProps) => {
+}: {
+  readonly now: DateTime.Utc;
+  readonly target: PostMetricsTarget;
+  readonly workspaceId: string;
+}) => {
   const t = useTranslations("Analytics");
+  const atom = postSnapshotsAtom(postTargetKey(workspaceId, target.targetId));
+  const result = useAtomValue(atom);
+  const retry = useAtomRefresh(atom);
+  // Until the server says which it reads, every platform Peal has a reader for.
+  const counted = useAtomValue(countedPlatformsAtom(workspaceId));
+  const countedOn = AsyncResult.isSuccess(counted) ? counted.value : undefined;
 
-  const query = postAnalytics(
-    workspaceId,
-    post.id,
-    channelsRevisionOf(post.targets)
-  );
+  if (AsyncResult.isFailure(result)) {
+    const failure = Cause.findErrorOption(result.cause);
 
-  const result = useAtomValue(query);
-  const retry = useAtomRefresh(query);
-  const now = DateTime.nowUnsafe();
+    if (Option.exists(failure, isNotFound)) {
+      const answer: Answer = { _tag: "notFound" };
 
-  // Which platforms this server counts: its capabilities say, X included
-  // only where the operator turned its reads on.
-  const capabilities = useAtomValue(platformCapabilities(workspaceId));
-
-  const body = (() => {
-    if (AsyncResult.isFailure(result)) {
-      const forbidden = Cause.findErrorOption(result.cause).pipe(
-        Option.exists(isForbidden)
-      );
-
-      return forbidden ? (
-        <p className="text-sm" role="alert">
-          {t("post.forbidden")}
-        </p>
-      ) : (
-        <div className="flex flex-col items-start gap-3" role="alert">
-          <p className="text-sm">{t("post.loadFailed")}</p>
-          <Button variant="outline" size="sm" onClick={retry}>
-            {t("page.retry")}
-          </Button>
-        </div>
-      );
-    }
-
-    // Wait for the capabilities too, so the page never names a platform
-    // as counted and then takes it back. When they cannot be read, the
-    // page promises no count.
-    if (!AsyncResult.isSuccess(result) || AsyncResult.isInitial(capabilities)) {
       return (
-        <CountsSkeleton
-          channels={channels}
-          label={t("post.loading")}
-          now={now}
-          targets={post.targets}
+        <CountsRowView
+          name={target.name}
+          state={countsStateOf(target, answer, now, countedOn)}
         />
       );
     }
 
     return (
-      <InTimeZone timeZone={browserTimeZone()}>
-        <PostMetricsView
-          analytics={result.value}
-          channelName={channelName}
-          channels={channels}
-          counted={
-            AsyncResult.isSuccess(capabilities)
-              ? countedOn(capabilities.value)
-              : undefined
-          }
-          now={now}
-          targets={post.targets}
-        />
-      </InTimeZone>
+      <li className="flex flex-col items-start gap-3" role="alert">
+        <h3 className="text-sm font-medium">{target.name}</h3>
+        <p className="text-sm">
+          {Option.exists(failure, isForbidden)
+            ? t("post.forbidden")
+            : t("post.loadFailed")}
+        </p>
+        <Button variant="outline" size="sm" onClick={retry}>
+          {t("page.retry")}
+        </Button>
+      </li>
     );
-  })();
+  }
+
+  if (!AsyncResult.isSuccess(result)) {
+    return <RowSkeleton label={t("post.loading")} now={now} target={target} />;
+  }
+
+  return (
+    <CountsRowView
+      name={target.name}
+      state={countsStateOf(
+        target,
+        { _tag: "found", history: result.value },
+        now,
+        countedOn
+      )}
+    />
+  );
+};
+
+/**
+ * A post's counts, on its page, for members with analytics:read: one row
+ * for each channel it went live on (`targets`, in the post's order, named
+ * as the page names them), each read from the analytics model once the
+ * page has hydrated, in the reader's time zone. Renders nothing while the
+ * post is live nowhere.
+ */
+export const PostMetrics = ({
+  targets,
+  workspaceId,
+}: {
+  readonly targets: readonly PostMetricsTarget[];
+  readonly workspaceId: string;
+}) => {
+  const t = useTranslations("Analytics");
+  const hydrated = useHydrated();
+  const now = DateTime.nowUnsafe();
+
+  if (targets.length === 0) {
+    return null;
+  }
 
   return (
     <section
@@ -288,7 +239,25 @@ export const PostMetrics = ({
       <h2 id="post-metrics-title" className="text-sm font-medium">
         {t("post.title")}
       </h2>
-      {body}
+      <ul className="flex flex-col gap-6">
+        {targets.map((target) =>
+          hydrated ? (
+            <CountsRow
+              key={target.targetId}
+              now={now}
+              target={target}
+              workspaceId={workspaceId}
+            />
+          ) : (
+            <RowSkeleton
+              key={target.targetId}
+              label={t("post.loading")}
+              now={now}
+              target={target}
+            />
+          )
+        )}
+      </ul>
     </section>
   );
 };

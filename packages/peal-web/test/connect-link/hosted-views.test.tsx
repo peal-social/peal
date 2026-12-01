@@ -1,11 +1,11 @@
 import { describe, expect, it } from "@effect/vitest";
-import { Cause, DateTime, Exit, Option } from "effect";
+import { Cause, Exit, Option } from "effect";
 import { constVoid } from "effect/Function";
 import { NextIntlClientProvider } from "next-intl";
 import NextLink from "next/link";
-import type { HostedLink } from "peal-contract";
 import { renderToStaticMarkup } from "react-dom/server";
 
+import { RouteRefused } from "#api/server-route.ts";
 import {
   HostedCard,
   HostedConnected,
@@ -13,11 +13,15 @@ import {
   HostedOver,
   HostedWelcome,
 } from "#components/connect-link/hosted-views.tsx";
-import { canRetry, hostedFailureOf } from "#connect-link/hosted-api.ts";
+import {
+  canRetry,
+  hostedFailureOf,
+  hostedLinkFrom,
+} from "#connect-link/hosted-api.ts";
+import type { HostedLink } from "#connect-link/hosted-api.ts";
 import { loadMessages } from "#i18n/messages.ts";
 
 const link: HostedLink = {
-  expiresAt: DateTime.makeUnsafe("2026-11-17T09:00:00Z"),
   host: {
     accentColor: "#166534",
     logoUrl: "https://cdn.example.test/logo.png",
@@ -25,7 +29,9 @@ const link: HostedLink = {
   },
   input: "instance",
   platform: "mastodon",
-  platforms: [{ connected: false, input: "instance", platform: "mastodon" }],
+  platforms: [
+    { connected: false, input: "instance", logins: [], platform: "mastodon" },
+  ],
   reconnecting: null,
   returnTo: "https://app.example.test/social?peal_link=1&peal_status=cancelled",
   status: "pending",
@@ -145,9 +151,14 @@ describe("a connect link's page", () => {
       input: "none",
       platform: "threads",
       platforms: [
-        { connected: true, input: "instance", platform: "mastodon" },
-        { connected: false, input: "none", platform: "threads" },
-        { connected: false, input: "handle", platform: "bluesky" },
+        {
+          connected: true,
+          input: "instance",
+          logins: [],
+          platform: "mastodon",
+        },
+        { connected: false, input: "none", logins: [], platform: "threads" },
+        { connected: false, input: "secret", logins: [], platform: "bluesky" },
       ],
     };
 
@@ -169,6 +180,7 @@ describe("a connect link's page", () => {
     const bluesky = await welcome("fr", several, "", "bluesky");
 
     expect(bluesky).toContain("Votre identifiant Bluesky");
+    expect(bluesky).toContain("Mot de passe d’application");
     expect(bluesky).toContain("Continuer vers Bluesky");
   });
 
@@ -248,7 +260,7 @@ describe("a connect link's page", () => {
   });
 });
 
-const keyOf = (exit: Exit.Exit<never, { readonly _tag: string }>) =>
+const keyOf = (exit: Exit.Exit<never, unknown>) =>
   hostedFailureOf(exit).pipe(
     Option.match({
       onNone: () => "none",
@@ -256,30 +268,67 @@ const keyOf = (exit: Exit.Exit<never, { readonly _tag: string }>) =>
     })
   );
 
-describe(hostedFailureOf, () => {
-  it("reads why the server refused, and where the page may go back", () => {
-    const failure = hostedFailureOf(
-      Exit.fail({
-        _tag: "HostedConnectFailed",
-        reason: "linkExpired" as const,
-        returnTo: "https://app.example.test/social",
-      })
-    );
+const refused = (kind: string, reason?: string) =>
+  Exit.fail(
+    new RouteRefused(reason === undefined ? { kind } : { kind, reason })
+  );
 
-    expect(failure).toStrictEqual(
-      Option.some({
-        error: "linkExpired",
-        returnTo: "https://app.example.test/social",
-      })
+describe(hostedFailureOf, () => {
+  it("reads why the server refused, by its kind and the platform's reason", () => {
+    expect(keyOf(refused("SignInRefused", "denied"))).toBe("denied");
+    expect(keyOf(refused("SignInRefused", "invalidServer"))).toBe(
+      "invalidInstance"
     );
+    expect(keyOf(refused("Unavailable"))).toBe("platformUnreachable");
+    expect(keyOf(refused("ReconnectMismatch"))).toBe("accountMismatch");
   });
 
-  it("tells a link that opens nothing, a tired address, and anything else", () => {
-    expect(keyOf(Exit.fail({ _tag: "ConnectLinkNotFound" }))).toBe("notFound");
-    expect(keyOf(Exit.fail({ _tag: "TooManyConnectAttempts" }))).toBe(
-      "tooMany"
-    );
+  it("tells a link that opens nothing, and anything else", () => {
+    expect(keyOf(refused("LinkNotFound"))).toBe("notFound");
+    expect(keyOf(refused("Unheard"))).toBe("unknown");
     expect(keyOf(Exit.failCause(Cause.die("down")))).toBe("unknown");
+  });
+});
+
+describe(hostedLinkFrom, () => {
+  it("offers the platforms still waiting, each as this server signs in there", () => {
+    const read = hostedLinkFrom({
+      connect: [
+        { logins: [], platform: "bluesky", server: false, signIn: "secret" },
+        {
+          logins: ["instagramLogin", "facebookLogin"],
+          platform: "instagram",
+          server: false,
+          signIn: "page",
+        },
+      ],
+      platforms: ["mastodon", "bluesky", "instagram"],
+      reconnecting: false,
+      returnUrl: null,
+      status: "open",
+      waiting: ["bluesky", "instagram"],
+      workspaceName: "Synthetic workspace",
+    });
+
+    expect(read?.host.name).toBe("Synthetic workspace");
+    expect(read?.platform).toBe("bluesky");
+    expect(read?.input).toBe("secret");
+    expect(read?.platforms).toStrictEqual([
+      { connected: true, input: "none", logins: [], platform: "mastodon" },
+      { connected: false, input: "secret", logins: [], platform: "bluesky" },
+      {
+        connected: false,
+        input: "none",
+        logins: ["instagramLogin", "facebookLogin"],
+        platform: "instagram",
+      },
+    ]);
+  });
+
+  it("reads a link that ended as over", () => {
+    expect(hostedLinkFrom({ returnUrl: null, status: "expired" })?.status).toBe(
+      "expired"
+    );
   });
 });
 

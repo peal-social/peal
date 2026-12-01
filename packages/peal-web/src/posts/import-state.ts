@@ -1,17 +1,18 @@
 import { Cause, Exit, Option, Schema } from "effect";
-import { Forbidden, ImportUnreadable } from "peal-contract";
+
+import type { ImportFile, ImportFileRefusal } from "./import-file.ts";
 import type {
   ImportProblem,
   ImportResult,
   ImportRowResult,
-} from "peal-contract";
+} from "./import-result.ts";
 
-import type { ImportFile, ImportFileRefusal } from "./import-file.ts";
-
-// The CSV import screen, step by step: a file is chosen, the server checks
-// it (`dryRun`), and only a file whose every row passed is imported, once,
-// under the idempotency key made when its check passed. The browser never
-// reads the CSV itself: every row's fate comes from the server.
+// The CSV import screen, step by step: a file is chosen, checked row by
+// row, and only a file whose every row passed is imported, once, under the
+// key made when its check passed: the posts' ids and command ids derive
+// from it, so the import makes the posts the check read, and a retry
+// makes none twice. The publishing model is the one reader of CSV: the
+// check (`CheckImport`) and the import (`ImportPosts`) read the file alike.
 
 /** The server is checking the file. */
 export interface CheckingImport {
@@ -185,8 +186,26 @@ export const nextImport = (
   }
 };
 
-const isUnreadable = Schema.is(ImportUnreadable);
-const isForbidden = Schema.is(Forbidden);
+const isUnreadable = Schema.is(
+  Schema.Struct({
+    _tag: Schema.Literal("ImportUnreadable"),
+    column: Schema.NullOr(Schema.String),
+    problem: Schema.Literals([
+      "empty",
+      "missingColumn",
+      "repeatedColumn",
+      "strayQuote",
+      "tooManyRows",
+      "unknownColumn",
+      "unterminatedQuote",
+    ]),
+  })
+);
+
+// The role no longer lets the member check or send posts.
+const isForbidden = Schema.is(
+  Schema.Struct({ _tag: Schema.Literal("MissingPermission") })
+);
 
 /**
  * The event a request's end makes: its answer, a file the server cannot

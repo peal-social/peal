@@ -1,48 +1,43 @@
 import { DateTime, Duration } from "effect";
-import { countedPlatforms, postCountsReadForDays } from "peal-contract";
-import type {
-  Platform,
-  PostAnalytics,
-  PostTarget,
-  SocialChannel,
-  TargetMetrics,
-} from "peal-contract";
-import { postFormatOf } from "peal-contract/post-text";
+import { countedPlatforms } from "peal-domain-analytics/Platform";
+import type { PostHistory } from "peal-domain-analytics/Snapshots";
+
+import { metricsOf } from "./dashboard.ts";
+import type { MetricsSnapshot, Platform, PostMetrics } from "./shapes.ts";
 
 // What a post's page says of its counts on each channel it went out on,
-// from what the page already holds: the post, the workspace's channels,
-// what analytics answered, and the platforms this server reads counts on.
+// from what the page holds (each channel the post went live on) and what
+// the analytics model answered for each (`PostSnapshots`, or not found
+// while it does not follow the post there).
 
-/** How long after it went live Peal reads a post's counts. */
-export const postCountsWindow = Duration.days(postCountsReadForDays);
+/** How many days after it went live Peal reads a post's counts. */
+export const postCountsReadForDays = 30;
 
 /**
- * How long after it went live analytics starts following a post: the
- * hourly collection (`CollectMetricsCron`, peal-server's
- * src/analytics/infrastructure/crons.ts) picks up the posts that went live
- * since its last run, so two hours leaves room for a run that came late.
- * A post it does not follow by then, it never will.
+ * How long after it went live analytics starts following a post: it
+ * follows what publishing announces as live, so two hours leaves room for
+ * a late announcement. A post it does not follow by then, it never will.
  */
 export const followedWithin = Duration.hours(2);
-
-/**
- * How often the server reads a post near the end of its window: daily
- * from its third day (`nextCollection`, peal-server's
- * src/analytics/domain/collection-schedule.ts). A post last read longer
- * than that before its window ended stopped for another reason.
- */
-const lateRead = Duration.days(1);
 
 /** Why a channel present in the workspace is not read for now. */
 export type Pause = "disabled" | "refreshNeeded";
 
 /**
- * Why analytics no longer reads a post on a channel, as far as the page
- * can tell: `window` once it is older than `postCountsWindow`, `removed`
- * when Peal deleted it from the platform, `disconnected` when its channel
- * left the workspace, `other` otherwise (the platform gives Peal nothing).
+ * Why analytics no longer reads a post on a channel: `window` once it is
+ * older than `postCountsReadForDays`, `removed` when Peal deleted it from
+ * the platform, `disconnected` when its channel left the workspace.
  */
 export type EndReason = "window" | "removed" | "disconnected" | "other";
+
+/** A post's counts on one channel, as the page shows them. */
+export interface TargetMetrics {
+  /** When its counts were read last, if they were. */
+  readonly lastCollectedAt: DateTime.Utc | null;
+  readonly latest: PostMetrics | null;
+  /** Every reading, oldest first. */
+  readonly snapshots: readonly MetricsSnapshot[];
+}
 
 /** What a channel's row says. */
 export type CountsState =
@@ -58,8 +53,6 @@ export type CountsState =
   | { readonly _tag: "toCome" }
   // The channel is turned off or needs reconnecting: nothing is read.
   | { readonly _tag: "paused"; readonly status: Pause }
-  // Nothing read yet, and nothing promised.
-  | { readonly _tag: "noneYet" }
   // Analytics stopped before reading anything.
   | { readonly _tag: "ended"; readonly reason: EndReason }
   // The platform gives Peal no counts for this account or post.
@@ -69,92 +62,75 @@ export type CountsState =
   // Analytics never followed it, and will not now.
   | { readonly _tag: "none" };
 
+/** One channel a post went live on, as its page knows it. */
+export interface PostMetricsTarget {
+  readonly targetId: string;
+  /** The channel's name, as the post's page writes it. */
+  readonly name: string;
+  readonly platform: Platform;
+  /** When it went live there. */
+  readonly publishedAt: DateTime.Utc | null;
+  /** Whether Peal removed it from the platform since. */
+  readonly removed: boolean;
+  /** Whether it went out as a story, which no platform counts. */
+  readonly story: boolean;
+  /** Why its channel is not read for now, if it is not. */
+  readonly paused?: Pause | undefined;
+}
+
+/** What the analytics model answered for one channel of the post. */
+export type Answer =
+  | { readonly _tag: "found"; readonly history: PostHistory }
+  | { readonly _tag: "notFound" };
+
 export interface CountsRow {
-  /** The channel, while the workspace has it. */
-  readonly channel: SocialChannel | undefined;
-  readonly channelId: string;
+  readonly name: string;
   readonly state: CountsState;
   readonly targetId: string;
 }
 
-interface CountsInput {
-  readonly analytics: PostAnalytics;
-  readonly channels: readonly SocialChannel[];
-  /**
-   * The platforms this server reads counts on, from its capabilities;
-   * undefined when they could not be read.
-   */
-  readonly counted: readonly Platform[] | undefined;
-  readonly now: DateTime.Utc;
-  /** The post's targets, in its order. */
-  readonly targets: readonly PostTarget[];
-}
-
-const readers: readonly Platform[] = countedPlatforms;
-
-// On LinkedIn, Peal reads the counts of company pages only.
-const hasReaderFor = ({ connection, platform }: SocialChannel) =>
-  readers.includes(platform) &&
-  (platform !== "linkedin" || connection === "linkedinPage");
+/**
+ * The platforms Peal counts on, before the server says which it reads:
+ * every platform Peal has a reader for. The server's answer
+ * (`CountedPlatforms`, X only where its reads are on) replaces it.
+ */
+const counted: readonly Platform[] = countedPlatforms;
 
 const isRecent = (publishedAt: DateTime.Utc | null, now: DateTime.Utc) =>
   publishedAt !== null &&
   Duration.isLessThan(DateTime.distance(publishedAt, now), followedWithin);
 
-const pauseOf = (channel: SocialChannel | undefined): Pause | undefined =>
-  channel === undefined || channel.status._tag === "active"
-    ? undefined
-    : channel.status._tag;
+/** A post's history as the page draws it. */
+export const trackedOf = (history: PostHistory): TargetMetrics => ({
+  lastCollectedAt: history.refreshedAt,
+  latest: history.latest === null ? null : metricsOf(history.latest),
+  snapshots: history.snapshots.map(({ at, metrics }) => ({
+    collectedAt: at,
+    metrics: metricsOf(metrics),
+  })),
+});
 
-const endReasonOf = (
-  tracked: TargetMetrics,
-  target: PostTarget,
-  channel: SocialChannel | undefined,
-  now: DateTime.Utc
-): EndReason => {
-  const windowEnd = DateTime.addDuration(tracked.publishedAt, postCountsWindow);
-
-  if (
-    target.removedAt !== null &&
-    DateTime.isLessThan(target.removedAt, windowEnd)
-  ) {
-    return "removed";
-  }
-
-  // A channel that left before the window's last reads ended them,
-  // however long ago.
-  const stoppedEarly =
-    tracked.lastCollectedAt === null ||
-    DateTime.isLessThan(
-      tracked.lastCollectedAt,
-      DateTime.subtractDuration(windowEnd, lateRead)
-    );
-
-  if (channel === undefined && stoppedEarly) {
-    return "disconnected";
-  }
-
-  if (DateTime.isGreaterThanOrEqualTo(now, windowEnd)) {
-    return "window";
-  }
-
-  return channel === undefined ? "disconnected" : "other";
-};
-
-const trackedState = (
-  tracked: TargetMetrics,
-  target: PostTarget,
-  channel: SocialChannel | undefined,
-  now: DateTime.Utc
+const foundState = (
+  history: PostHistory,
+  target: PostMetricsTarget
 ): CountsState => {
-  const ended = tracked.collecting
-    ? undefined
-    : endReasonOf(tracked, target, channel, now);
+  if (history.untracked === "unsupported") {
+    return history.latest === null
+      ? { _tag: "uncounted", platform: target.platform }
+      : {
+          _tag: "read",
+          ended: "other",
+          paused: undefined,
+          tracked: trackedOf(history),
+        };
+  }
 
-  const paused = ended === undefined ? pauseOf(channel) : undefined;
+  const ended: EndReason | undefined = history.untracked ?? undefined;
 
-  if (tracked.latest !== null) {
-    return { _tag: "read", ended, paused, tracked };
+  const paused = ended === undefined ? target.paused : undefined;
+
+  if (history.latest !== null) {
+    return { _tag: "read", ended, paused, tracked: trackedOf(history) };
   }
 
   if (ended !== undefined) {
@@ -166,111 +142,53 @@ const trackedState = (
     : { _tag: "paused", status: paused };
 };
 
-const untrackedState = (
-  target: PostTarget,
-  channel: SocialChannel | undefined,
-  counted: readonly Platform[] | undefined,
-  now: DateTime.Utc
+const notFoundState = (
+  target: PostMetricsTarget,
+  now: DateTime.Utc,
+  countedOn: readonly Platform[]
 ): CountsState => {
   // Analytics never follows a post removed from its platform.
-  if (target.removedAt !== null) {
+  if (target.removed) {
     return { _tag: "ended", reason: "removed" };
   }
 
-  if (channel === undefined) {
-    return { _tag: "none" };
-  }
-
-  const { platform } = channel;
-
-  if (
-    target.options !== null &&
-    postFormatOf(platform, target.options) === "story"
-  ) {
+  if (target.story) {
     return { _tag: "story" };
   }
 
-  if (!hasReaderFor(channel)) {
-    return { _tag: "uncounted", platform };
-  }
-
-  if (counted === undefined) {
-    return { _tag: "noneYet" };
-  }
-
-  if (!counted.includes(platform)) {
-    return { _tag: "uncounted", platform };
+  if (!countedOn.includes(target.platform)) {
+    return { _tag: "uncounted", platform: target.platform };
   }
 
   if (!isRecent(target.publishedAt, now)) {
     return { _tag: "none" };
   }
 
-  const paused = pauseOf(channel);
-
-  return paused === undefined
+  return target.paused === undefined
     ? { _tag: "toCome" }
-    : { _tag: "paused", status: paused };
+    : { _tag: "paused", status: target.paused };
 };
 
-/**
- * A row for each channel the post went live on, or that analytics follows,
- * in the post's order.
- */
-export const countsRowsOf = ({
-  analytics,
-  channels,
-  counted,
-  now,
-  targets,
-}: CountsInput): readonly CountsRow[] =>
-  targets.flatMap((target) => {
-    const tracked = analytics.targets.find(
-      ({ targetId }) => targetId === target.id
-    );
-
-    if (tracked === undefined && target.status !== "published") {
-      return [];
-    }
-
-    const channel = channels.find(({ id }) => id === target.channelId);
-
-    return [
-      {
-        channel,
-        channelId: target.channelId,
-        state:
-          tracked === undefined
-            ? untrackedState(target, channel, counted, now)
-            : trackedState(tracked, target, channel, now),
-        targetId: target.id,
-      },
-    ];
-  });
+/** What one channel's row says, from the model's answer and the platforms this server counts on. */
+export const countsStateOf = (
+  target: PostMetricsTarget,
+  answer: Answer,
+  now: DateTime.Utc,
+  countedOn: readonly Platform[] = counted
+): CountsState =>
+  answer._tag === "found"
+    ? foundState(answer.history, target)
+    : notFoundState(target, now, countedOn);
 
 /**
- * What, of a post's channels, changes what analytics answers for it: each
- * channel's status, its round and whether it was removed from its
- * platform, as one string.
- */
-export const channelsRevisionOf = (targets: readonly PostTarget[]): string =>
-  targets
-    .map(
-      ({ id, removedAt, round, status }) =>
-        `${id}:${status}:${String(round)}:${removedAt === null ? "" : DateTime.formatIso(removedAt)}`
-    )
-    .join(",");
-
-/**
- * Whether a target that went live is likely to show a chart once its
- * counts load: for the skeleton that stands in for its row.
+ * Whether a channel is likely to show a chart once its counts load: for
+ * the skeleton that stands in for its row.
  */
 export const likelyCharted = (
-  target: PostTarget,
-  channel: SocialChannel | undefined,
-  now: DateTime.Utc
+  target: PostMetricsTarget,
+  now: DateTime.Utc,
+  countedOn: readonly Platform[] = counted
 ): boolean =>
-  channel !== undefined &&
-  hasReaderFor(channel) &&
+  countedOn.includes(target.platform) &&
   target.publishedAt !== null &&
   !isRecent(target.publishedAt, now);

@@ -1,9 +1,9 @@
 import { describe, expect, it } from "@effect/vitest";
 import { NextIntlClientProvider } from "next-intl";
-import type { BestTimes } from "peal-contract";
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
+import type { BestTimes } from "#analytics/shapes.ts";
 import {
   BestTimesTable,
   BestTimesView,
@@ -28,17 +28,10 @@ const found: BestTimes = {
     { hour: 18, median: null, posts: 2, weekday: "friday" },
   ],
   channelId: "0190f3a0-0000-7000-8000-00000000c001",
-  counted: true,
-  days: 90,
   enough: true,
-  from: "2026-08-12",
   minimumPosts: 20,
   minimumPostsPerHour: 3,
-  platform: "mastodon",
   posts: 24,
-  recent: 1,
-  timeZone: "Europe/Paris",
-  to: "2026-11-09",
 };
 
 describe(BestTimesView, () => {
@@ -50,7 +43,6 @@ describe(BestTimesView, () => {
     const table = await render("en", <BestTimesTable found={found} />);
 
     expect(table).toMatch(/Friday at 18:00<\/th><td[^>]*>2<\/td><td[^>]*>–/u);
-    expect(html).toContain("1 post less than 48 hours old is left out");
   });
 
   it("ranks nothing under the floor, and says so", async () => {
@@ -65,19 +57,9 @@ describe(BestTimesView, () => {
     expect(html).not.toContain("Best hours");
   });
 
-  it("says a platform gives nothing to weigh, in French too", async () => {
-    const html = await render(
-      "fr",
-      <BestTimesView
-        found={{
-          ...found,
-          buckets: [],
-          counted: false,
-          platform: "googleBusiness",
-        }}
-      />
-    );
+  it("is written in French", async () => {
+    const html = await render("fr", <BestTimesView found={found} />);
 
-    expect(html).toContain("Google Business Profile ne donne ni j’aime");
+    expect(html).toContain("Meilleures heures");
   });
 });

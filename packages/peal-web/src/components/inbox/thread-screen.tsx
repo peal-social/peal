@@ -1,31 +1,19 @@
 "use client";
 
 import { useAtomRefresh, useAtomSet, useAtomValue } from "@effect/atom-react";
-import { Cause, DateTime, Exit, Option } from "effect";
+import { DateTime, Exit } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { useTranslations } from "next-intl";
-import type {
-  SocialChannel,
-  InboxComment,
-  InboxModerationAction,
-  InboxPrivateReply,
-  InboxReply,
-  InboxThreadDetail,
-  Platform,
-} from "peal-contract";
-import { isSocialChannel, forWorkspace } from "peal-contract";
-import { Alert, AlertDescription } from "peal-ui/components/alert";
+import type { CommentRow } from "peal-domain-inbox/Comment/CommentStore";
+import type { Reply } from "peal-domain-inbox/Comment/Reply";
 import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogTrigger,
-} from "peal-ui/components/alert-dialog";
+  privateRepliesAllowed,
+  privateReplyWindow,
+} from "peal-domain-inbox/Platform";
+import type { ModerationAction, Platform } from "peal-domain-inbox/Platform";
+import type { AbilitiesRow } from "peal-domain-inbox/SocialAccount/Abilities.query";
+import type { ThreadRow } from "peal-domain-inbox/Thread/ThreadIndex";
+import { Alert, AlertDescription } from "peal-ui/components/alert";
 import { Button } from "peal-ui/components/button";
 import {
   Dialog,
@@ -37,62 +25,63 @@ import {
 import { Skeleton } from "peal-ui/components/skeleton";
 import { toast } from "peal-ui/components/toast";
 import { useId, useState, useTransition } from "react";
-import type { ReactNode } from "react";
+import type { ReactElement, ReactNode } from "react";
 
-import { channelsOf } from "#channels/channels-api.ts";
-import { useOfferUpgrade } from "#components/billing/use-offer-upgrade.ts";
+import { newCommandId } from "#api/atoms.ts";
+import { refusalOf } from "#api/refusals.ts";
+import type { Refusal } from "#api/refusals.ts";
 import { useHydrated } from "#components/media/use-hydrated.ts";
+import { RefusalLine, useRefusalText } from "#components/refusal-line.tsx";
 import { useWorkspaceHref } from "#components/shell/workspace-addresses.tsx";
 import { Link } from "#i18n/navigation.ts";
-import {
-  confirmInboxReply,
-  confirmPrivateReply,
-  inboxChanged,
-  inboxThread,
-  moderateComment,
-  replyToComment,
-  sendPrivateReply,
-  setCommentAnswered,
-  withdrawInboxReply,
-} from "#inbox/atoms.ts";
 import { commentTargetOf } from "#inbox/comment-target.ts";
 import { choiceOnDraft, replyChoice } from "#inbox/composer-choice.ts";
 import type { ComposerChoice } from "#inbox/composer-choice.ts";
-import { inboxErrorOf } from "#inbox/errors.ts";
+import {
+  accountsAtom,
+  archiveComment,
+  commentKey,
+  commentsPage,
+  confirmPrivateReply,
+  confirmReply,
+  handlingAtom,
+  privateRepliesAtom,
+  replyPrivately,
+  replyToComment,
+  abilitiesAtom,
+  itemKey,
+  moderateComment,
+  threadAtom,
+} from "#inbox/inbox.ts";
 import { privateReplyFit } from "#inbox/private-reply-text.ts";
 import { replyFit } from "#inbox/reply-text.ts";
 import {
-  anySending,
   nestComments,
-  pendingReplyTo,
-  repliesTo,
-  withSentReplies,
+  oldestFirst,
+  pendingReplyOf,
+  stateOf,
 } from "#inbox/thread-tree.ts";
 import { useRefreshWhileVisible } from "#notices/use-refresh-while-visible.ts";
 
 import {
   CommentView,
+  handleOf,
   isNameless,
   namelessKey,
-  handleOf,
   PrivateReplyFormView,
   PrivateReplyView,
-  ReplyAbilityNotice,
   ReplyBoxView,
   ReplyView,
   ThreadSummaryView,
-  useInboxErrorText,
 } from "./inbox-views.tsx";
+import type { InboxAccount } from "./inbox-views.tsx";
 
-// How often the thread is read again while a reply is on its way, so the
-// page shows how the journal says it ended, and otherwise.
-const whileSending = 3000;
+// How often the comments are read again while the page shows: what a
+// reply became comes live, through each comment's own view.
+const refreshEvery = 60_000;
 
-const whileIdle = 60_000;
-
-// Whether the thread's channel may answer its comments from Peal.
-const repliable = (detail: InboxThreadDetail): boolean =>
-  detail.platform !== null && detail.abilities.reply === "available";
+// The longest wait a timer takes, about 24 days: never, in a tab's life.
+const longest = 2_147_483_647;
 
 const appLink = (href: string, label: string) => (
   <Link href={href} className="underline underline-offset-4">
@@ -100,267 +89,270 @@ const appLink = (href: string, label: string) => (
   </Link>
 );
 
-/** What the page knows of the thread a comment or a reply belongs to. */
+/** What the page knows of the thread a comment belongs to. */
 interface ThreadContext {
-  readonly detail: InboxThreadDetail;
-  /** Whether the reader holds engagement:message: a private reply. */
+  /** Whether the reader holds messages:send: a private reply. */
   readonly mayMessage: boolean;
-  /** Whether the reader holds engagement:reply. */
+  /** Whether the reader holds messages:read: the private replies sent. */
+  readonly mayReadMessages: boolean;
+  /** Whether the reader holds inbox:reply. */
   readonly mayReply: boolean;
+  /**
+   * What the thread's social account can do now (the model's
+   * `Abilities`); null while it is read or could not be: the screen then
+   * offers what the reader's permissions allow, and the command decides.
+   */
+  readonly abilities: AbilitiesRow | null;
+  readonly platform: Platform;
+  readonly threadId: string;
   readonly workspaceId: string;
 }
 
-// What a member may ask about a comment, besides answering it.
-type CommentRequest =
-  | { readonly _tag: "answered"; readonly answered: boolean }
-  | { readonly _tag: "moderate"; readonly action: InboxModerationAction };
+/** Whether the account can do it now, or may, unread. */
+const able = (
+  context: ThreadContext,
+  ability: "reply" | "hide" | "delete" | "privateReply"
+): boolean =>
+  context.abilities === null || context.abilities[ability] === "available";
 
-// What the catalogue says once a request about a comment is done.
-const doneBy = (request: CommentRequest): string => {
-  if (request._tag === "moderate") {
-    return request.action;
-  }
+// The comment's call, as each command of the inbox names it.
+const callOf = (context: ThreadContext, commentId: string) => ({
+  commentId,
+  threadId: context.threadId,
+  workspaceId: context.workspaceId,
+});
 
-  return request.answered ? "answered" : "waiting";
+/** How the workspace dealt with a comment: none for a comment nobody acted on. */
+const useHandling = (context: ThreadContext, commentId: string) => {
+  const result = useAtomValue(
+    handlingAtom(commentKey(context.workspaceId, context.threadId, commentId))
+  );
+
+  const state = AsyncResult.isSuccess(result) ? result.value : null;
+
+  return state?._tag === "Known" ? state : null;
 };
 
-// The buttons under a comment: whether it still waits for an answer, and
-// what its channel's account may do about it on the platform.
-const CommentActions = ({
+/** The replies a comment's view holds; none for a comment nobody acted on. */
+const useReplies = (
+  context: ThreadContext,
+  commentId: string
+): readonly Reply[] => useHandling(context, commentId)?.replies ?? [];
+
+// Hide, show again and delete, where the account can: the last one asked
+// shows while it is on its way, and once the platform did it.
+const ModerationActions = ({
   comment,
   context,
-  onReply,
 }: {
-  readonly comment: InboxComment;
+  readonly comment: CommentRow;
   readonly context: ThreadContext;
-  /** Aims the composer at the comment, where it may be answered. */
-  readonly onReply?: () => void;
 }) => {
   const t = useTranslations("Inbox.action");
-  const explain = useInboxErrorText();
-  const setAnswered = useAtomSet(setCommentAnswered, { mode: "promiseExit" });
+  const refusalText = useRefusalText();
   const moderate = useAtomSet(moderateComment, { mode: "promiseExit" });
   const [isBusy, startRequest] = useTransition();
-  const { abilities } = context.detail;
+  const last = useHandling(context, comment.commentId)?.moderation;
+  const pending = last?.status._tag === "Pending";
+  const hidden = last?.action === "hide" && last.status._tag === "Done";
 
-  const ask = (request: CommentRequest) => {
+  const ask = (action: ModerationAction) => {
     startRequest(async () => {
-      const call = {
-        headers: forWorkspace(context.workspaceId),
-        params: { commentId: comment.id },
-        reactivityKeys: inboxChanged(context.workspaceId, comment.threadId),
-      };
-
-      const exit =
-        request._tag === "answered"
-          ? await setAnswered({
-              ...call,
-              payload: { answered: request.answered },
-            })
-          : await moderate({ ...call, payload: { action: request.action } });
-
-      Option.match(inboxErrorOf(exit), {
-        onNone: () => {
-          toast.success(t("done", { action: doneBy(request) }));
-        },
-        onSome: (error) => {
-          toast.error(explain(error));
-        },
+      const exit = await moderate({
+        ...callOf(context, comment.commentId),
+        action,
       });
+
+      if (Exit.isSuccess(exit)) {
+        toast.success(t("asked", { action }));
+      } else {
+        toast.error(refusalText(exit));
+      }
     });
   };
 
-  const button = (label: string, request: CommentRequest) => (
+  const button = (action: ModerationAction) => (
     <Button
+      key={action}
       variant="ghost"
       size="xs"
-      disabled={isBusy}
+      disabled={isBusy || pending}
       focusableWhenDisabled
       onClick={() => {
-        ask(request);
+        ask(action);
       }}
     >
-      {label}
+      {t(action)}
     </Button>
   );
 
   return (
     <>
-      {onReply === undefined ? null : (
+      {able(context, "hide") && context.abilities !== null
+        ? button(hidden ? "unhide" : "hide")
+        : null}
+      {able(context, "delete") && context.abilities !== null
+        ? button("delete")
+        : null}
+      {last === undefined ? null : (
+        <span className="text-muted-foreground text-xs">
+          {t("moderation", {
+            action: last.action,
+            status: last.status._tag,
+          })}
+        </span>
+      )}
+    </>
+  );
+};
+
+// The buttons under a comment: Reply, and whether it still waits for an
+// answer (archiving sets it aside; opening brings it back).
+const CommentActions = ({
+  comment,
+  context,
+  onReply,
+}: {
+  readonly comment: CommentRow;
+  readonly context: ThreadContext;
+  /** Aims the composer at the comment, where it may be answered. */
+  readonly onReply?: () => void;
+}) => {
+  const t = useTranslations("Inbox.action");
+  const refusalText = useRefusalText();
+  const archive = useAtomSet(archiveComment, { mode: "promiseExit" });
+  const [isBusy, startRequest] = useTransition();
+  const state = stateOf(comment);
+
+  const ask = (archived: boolean) => {
+    startRequest(async () => {
+      const exit = await archive({
+        ...callOf(context, comment.commentId),
+        archived,
+      });
+
+      if (Exit.isSuccess(exit)) {
+        toast.success(t("done", { action: archived ? "answered" : "waiting" }));
+      } else {
+        toast.error(refusalText(exit));
+      }
+    });
+  };
+
+  return (
+    <>
+      {onReply === undefined || !able(context, "reply") ? null : (
         <Button variant="ghost" size="xs" onClick={onReply}>
           {t("reply")}
         </Button>
       )}
-      {comment.state === "new"
-        ? button(t("markAnswered"), { _tag: "answered", answered: true })
-        : null}
-      {comment.state === "answered"
-        ? button(t("markWaiting"), { _tag: "answered", answered: false })
-        : null}
-      {abilities.like === "available"
-        ? button(comment.liked ? t("unlike") : t("like"), {
-            _tag: "moderate",
-            action: comment.liked ? "unlike" : "like",
-          })
-        : null}
-      {abilities.hide === "available"
-        ? button(comment.state === "hidden" ? t("show") : t("hide"), {
-            _tag: "moderate",
-            action: comment.state === "hidden" ? "unhide" : "hide",
-          })
-        : null}
-      {abilities.delete === "available" ? (
-        <AlertDialog>
-          <AlertDialogTrigger
-            render={
-              <Button
-                variant="ghost"
-                size="xs"
-                disabled={isBusy}
-                focusableWhenDisabled
-              />
-            }
-          >
-            {t("delete")}
-          </AlertDialogTrigger>
-          <AlertDialogContent>
-            <AlertDialogHeader>
-              <AlertDialogTitle>{t("deleteTitle")}</AlertDialogTitle>
-              <AlertDialogDescription>
-                {t("deleteDescription")}
-              </AlertDialogDescription>
-            </AlertDialogHeader>
-            <AlertDialogFooter>
-              <AlertDialogCancel>{t("cancel")}</AlertDialogCancel>
-              <AlertDialogAction
-                variant="destructive"
-                onClick={() => {
-                  ask({ _tag: "moderate", action: "delete" });
-                }}
-              >
-                {t("delete")}
-              </AlertDialogAction>
-            </AlertDialogFooter>
-          </AlertDialogContent>
-        </AlertDialog>
+      <ModerationActions comment={comment} context={context} />
+      {state === "new" ? (
+        <Button
+          variant="ghost"
+          size="xs"
+          disabled={isBusy}
+          focusableWhenDisabled
+          onClick={() => {
+            ask(true);
+          }}
+        >
+          {t("markAnswered")}
+        </Button>
+      ) : null}
+      {state === "archived" ? (
+        <Button
+          variant="ghost"
+          size="xs"
+          disabled={isBusy}
+          focusableWhenDisabled
+          onClick={() => {
+            ask(false);
+          }}
+        >
+          {t("markWaiting")}
+        </Button>
       ) : null}
     </>
   );
 };
 
-// What a member may do about a reply: say what they found for one whose
-// outcome is unknown, or take a sent one back from the platform.
+// What a member says they found on the platform for a reply in doubt:
+// the two answers a person gives after checking, never a resend.
+const ConfirmActions = ({
+  onConfirm,
+  disabled,
+  labels,
+}: {
+  readonly disabled: boolean;
+  readonly labels: { readonly found: string; readonly notFound: string };
+  readonly onConfirm: (found: boolean) => void;
+}) => (
+  <>
+    <Button
+      variant="ghost"
+      size="xs"
+      disabled={disabled}
+      focusableWhenDisabled
+      onClick={() => {
+        onConfirm(true);
+      }}
+    >
+      {labels.found}
+    </Button>
+    <Button
+      variant="ghost"
+      size="xs"
+      disabled={disabled}
+      focusableWhenDisabled
+      onClick={() => {
+        onConfirm(false);
+      }}
+    >
+      {labels.notFound}
+    </Button>
+  </>
+);
+
 const ReplyActions = ({
+  commentId,
   context,
   reply,
 }: {
+  readonly commentId: string;
   readonly context: ThreadContext;
-  readonly reply: InboxReply;
+  readonly reply: Reply;
 }) => {
   const t = useTranslations("Inbox.reply");
-  const tAction = useTranslations("Inbox.action");
-  const explain = useInboxErrorText();
-  const confirm = useAtomSet(confirmInboxReply, { mode: "promiseExit" });
-  const withdraw = useAtomSet(withdrawInboxReply, { mode: "promiseExit" });
+  const refusalText = useRefusalText();
+  const confirm = useAtomSet(confirmReply, { mode: "promiseExit" });
   const [isBusy, startRequest] = useTransition();
 
-  const call = {
-    headers: forWorkspace(context.workspaceId),
-    params: { replyId: reply.id },
-    reactivityKeys: inboxChanged(context.workspaceId, reply.threadId),
-  };
-
-  const handleConfirm = (sent: boolean) => {
-    startRequest(async () => {
-      const exit = await confirm({ ...call, payload: { sent } });
-
-      Option.match(inboxErrorOf(exit), {
-        onNone: () => {
-          toast.success(t("confirmed", { sent: sent ? "true" : "false" }));
-        },
-        onSome: (error) => {
-          toast.error(explain(error));
-        },
-      });
-    });
-  };
-
-  const handleWithdraw = () => {
-    startRequest(async () => {
-      const exit = await withdraw(call);
-
-      Option.match(inboxErrorOf(exit), {
-        onNone: () => {
-          toast.success(t("withdrawn"));
-        },
-        onSome: (error) => {
-          toast.error(explain(error));
-        },
-      });
-    });
-  };
-
-  if (reply.status === "unconfirmed") {
-    return (
-      <>
-        <Button
-          variant="ghost"
-          size="xs"
-          disabled={isBusy}
-          focusableWhenDisabled
-          onClick={() => {
-            handleConfirm(true);
-          }}
-        >
-          {t("confirmSent")}
-        </Button>
-        <Button
-          variant="ghost"
-          size="xs"
-          disabled={isBusy}
-          focusableWhenDisabled
-          onClick={() => {
-            handleConfirm(false);
-          }}
-        >
-          {t("confirmNotSent")}
-        </Button>
-      </>
-    );
+  if (reply.status._tag !== "Unconfirmed") {
+    return null;
   }
 
-  return reply.status === "sent" &&
-    reply.permalink !== null &&
-    context.detail.abilities.withdraw === "available" ? (
-    <AlertDialog>
-      <AlertDialogTrigger
-        render={
-          <Button
-            variant="ghost"
-            size="xs"
-            disabled={isBusy}
-            focusableWhenDisabled
-          />
-        }
-      >
-        {isBusy ? t("withdrawing") : t("withdraw")}
-      </AlertDialogTrigger>
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>{t("withdrawTitle")}</AlertDialogTitle>
-          <AlertDialogDescription>
-            {t("withdrawDescription")}
-          </AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel>{tAction("cancel")}</AlertDialogCancel>
-          <AlertDialogAction variant="destructive" onClick={handleWithdraw}>
-            {t("withdraw")}
-          </AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
-  ) : null;
+  return (
+    <ConfirmActions
+      disabled={isBusy}
+      labels={{ found: t("confirmSent"), notFound: t("confirmNotSent") }}
+      onConfirm={(found) => {
+        startRequest(async () => {
+          const exit = await confirm({
+            ...callOf(context, commentId),
+            found,
+            replyId: reply.replyId,
+          });
+
+          if (Exit.isSuccess(exit)) {
+            toast.success(t("confirmed", { sent: found ? "true" : "false" }));
+          } else {
+            toast.error(refusalText(exit));
+          }
+        });
+      }}
+    />
+  );
 };
 
 // Who a comment's answer goes to: their handle, their name where the
@@ -369,138 +361,98 @@ const ReplyActions = ({
 const useAuthorName = () => {
   const t = useTranslations("Inbox");
 
-  return (comment: InboxComment, platform: Platform): string => {
-    const named = comment.author !== null && !isNameless(comment.author);
+  return (comment: CommentRow, platform: Platform): string => {
+    const { author } = comment;
 
-    const shown =
-      comment.author !== null && comment.author.handle === ""
-        ? (comment.author.displayName ?? "")
-        : comment.author && handleOf(comment.author);
+    if (author === null || isNameless(author)) {
+      return t(`comment.${namelessKey(author, platform)}`);
+    }
 
-    return named
-      ? (shown ?? "")
-      : t(`comment.${namelessKey(comment.author, platform)}`);
+    return author.handle === "" ? (author.displayName ?? "") : handleOf(author);
   };
 };
 
-// What a member says they found for a private reply Peal could not
-// confirm, in the person's conversation.
 const PrivateReplyActions = ({
+  commentId,
   context,
   reply,
-  threadId,
 }: {
+  readonly commentId: string;
   readonly context: ThreadContext;
-  readonly reply: InboxPrivateReply;
-  readonly threadId: string;
+  readonly reply: Reply;
 }) => {
   const t = useTranslations("Inbox.privateReply");
-  const explain = useInboxErrorText();
+  const refusalText = useRefusalText();
   const confirm = useAtomSet(confirmPrivateReply, { mode: "promiseExit" });
   const [isBusy, startRequest] = useTransition();
 
-  const handleConfirm = (went: boolean) => {
-    startRequest(async () => {
-      const exit = await confirm({
-        headers: forWorkspace(context.workspaceId),
-        params: { privateReplyId: reply.id },
-        payload: { went },
-        reactivityKeys: inboxChanged(context.workspaceId, threadId),
-      });
+  if (!context.mayMessage || reply.status._tag !== "Unconfirmed") {
+    return null;
+  }
 
-      Option.match(inboxErrorOf(exit), {
-        onNone: () => {
-          toast.success(t("confirmed", { went: went ? "true" : "false" }));
-        },
-        onSome: (error) => {
-          toast.error(explain(error));
-        },
-      });
-    });
-  };
+  return (
+    <ConfirmActions
+      disabled={isBusy}
+      labels={{ found: t("confirmSent"), notFound: t("confirmNotSent") }}
+      onConfirm={(found) => {
+        startRequest(async () => {
+          const exit = await confirm({
+            ...callOf(context, commentId),
+            found,
+            replyId: reply.replyId,
+          });
 
-  return reply.status === "unconfirmed" ? (
-    <>
-      <Button
-        variant="ghost"
-        size="xs"
-        disabled={isBusy}
-        focusableWhenDisabled
-        onClick={() => {
-          handleConfirm(true);
-        }}
-      >
-        {t("confirmSent")}
-      </Button>
-      <Button
-        variant="ghost"
-        size="xs"
-        disabled={isBusy}
-        focusableWhenDisabled
-        onClick={() => {
-          handleConfirm(false);
-        }}
-      >
-        {t("confirmNotSent")}
-      </Button>
-    </>
-  ) : null;
+          if (Exit.isSuccess(exit)) {
+            toast.success(t("confirmed", { went: found ? "true" : "false" }));
+          } else {
+            toast.error(refusalText(exit));
+          }
+        });
+      }}
+    />
+  );
 };
 
 // The button that opens the private reply's dialog, and the dialog: one
-// message to the comment's author, under an idempotency key kept until
-// the server made it, so a lost answer retried sends no second one.
+// message to the comment's author, under one command id for the text, so
+// a lost answer sent again makes no second one.
 const PrivateReplyAction = ({
   comment,
   context,
-  platform,
   until,
 }: {
-  readonly comment: InboxComment;
+  readonly comment: CommentRow;
   readonly context: ThreadContext;
-  readonly platform: Platform;
   readonly until: DateTime.Utc;
 }) => {
   const t = useTranslations("Inbox.privateReply");
-  const explain = useInboxErrorText();
-  const send = useAtomSet(sendPrivateReply, { mode: "promiseExit" });
-  const offerUpgrade = useOfferUpgrade();
-  const authorName = useAuthorName()(comment, platform);
+  const send = useAtomSet(replyPrivately, { mode: "promiseExit" });
+  const authorName = useAuthorName()(comment, context.platform);
   const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
-  const [key, setKey] = useState(() => crypto.randomUUID());
-  const [error, setError] = useState<string | null>(null);
+  const [commandId, setCommandId] = useState(newCommandId);
+  const [refusal, setRefusal] = useState<Refusal | null>(null);
   const [isSending, startSending] = useTransition();
 
   const handleSend = () => {
-    setError(null);
+    setRefusal(null);
     startSending(async () => {
       const exit = await send({
-        headers: {
-          ...forWorkspace(context.workspaceId),
-          "idempotency-key": key,
-        },
-        payload: { commentId: comment.id, text },
-        reactivityKeys: inboxChanged(context.workspaceId, comment.threadId),
+        ...callOf(context, comment.commentId),
+        commandId,
+        text,
       });
-
-      offerUpgrade(exit);
 
       if (Exit.isSuccess(exit)) {
         setOpen(false);
         setText("");
-        setKey(crypto.randomUUID());
+        setCommandId(newCommandId());
         toast.success(t("sent"));
 
         return;
       }
 
-      setError(
-        inboxErrorOf(exit).pipe(
-          Option.map(explain),
-          Option.getOrElse(() => explain({ key: "unknown" }))
-        )
-      );
+      setRefusal(refusalOf(exit.cause));
     });
   };
 
@@ -515,8 +467,8 @@ const PrivateReplyAction = ({
         </DialogHeader>
         <PrivateReplyFormView
           author={authorName}
-          error={error}
-          fit={privateReplyFit(platform, text)}
+          error={<RefusalLine refusal={refusal} />}
+          fit={privateReplyFit(context.platform, text)}
           sending={isSending}
           text={text}
           until={until}
@@ -524,9 +476,9 @@ const PrivateReplyAction = ({
             setOpen(false);
           }}
           onChange={(changed) => {
-            // Another text is another message, under a key of its own.
+            // Another text is another message, under a command of its own.
             setText(changed);
-            setKey(crypto.randomUUID());
+            setCommandId(newCommandId());
           }}
           onSend={handleSend}
         />
@@ -535,56 +487,59 @@ const PrivateReplyAction = ({
   );
 };
 
-// What a comment shows of its private reply: the one sent, and, while
-// none holds the comment and the platform still takes one, what sends it.
+// What a comment shows of its private replies, for who may read
+// messages: those sent, and, while none holds the comment and the
+// platform still takes one, what sends one.
 const PrivateReplyPart = ({
   comment,
   context,
 }: {
-  readonly comment: InboxComment;
+  readonly comment: CommentRow;
   readonly context: ThreadContext;
 }) => {
-  const { detail, mayMessage } = context;
-  const reply = comment.privateReply;
-  const until = comment.privateReplyUntil;
+  const result = useAtomValue(
+    privateRepliesAtom(
+      commentKey(context.workspaceId, context.threadId, comment.commentId)
+    )
+  );
+
+  const state = AsyncResult.isSuccess(result) ? result.value : null;
+  const replies = state?._tag === "Known" ? state.replies : [];
+
+  const until = DateTime.addDuration(comment.writtenAt, privateReplyWindow);
 
   const offered =
-    mayMessage &&
-    detail.platform !== null &&
-    detail.abilities.privateReply === "available" &&
-    comment.state !== "deleted" &&
-    until !== null &&
+    context.mayMessage &&
+    privateRepliesAllowed(context.platform) &&
+    able(context, "privateReply") &&
+    stateOf(comment) !== "deleted" &&
     DateTime.isLessThan(DateTime.nowUnsafe(), until) &&
-    (reply === null || reply.status === "failed");
+    replies.every(({ status }) => status._tag === "Failed");
 
-  if (reply === null && !offered) {
+  if (replies.length === 0 && !offered) {
     return null;
   }
 
   return (
     <div className="flex flex-col gap-2">
-      {reply === null ? null : (
+      {replies.map((reply) => (
         <PrivateReplyView
+          key={reply.replyId}
           reply={reply}
-          {...(mayMessage
-            ? {
-                actions: (
-                  <PrivateReplyActions
-                    context={context}
-                    reply={reply}
-                    threadId={comment.threadId}
-                  />
-                ),
-              }
-            : {})}
+          actions={
+            <PrivateReplyActions
+              commentId={comment.commentId}
+              context={context}
+              reply={reply}
+            />
+          }
         />
-      )}
-      {offered && detail.platform !== null && until !== null ? (
+      ))}
+      {offered ? (
         <div className="-ml-2">
           <PrivateReplyAction
             comment={comment}
             context={context}
-            platform={detail.platform}
             until={until}
           />
         </div>
@@ -594,76 +549,65 @@ const PrivateReplyPart = ({
 };
 
 // The box that answers one comment. What it sends shows at once, as the
-// server answered it: on its way.
+// comment's view follows it: on its way.
 const ReplyBox = ({
   comment,
   context,
   inputId,
   onDraft,
   onSent,
-  pending,
-  platform,
 }: {
-  readonly comment: InboxComment;
+  readonly comment: CommentRow;
   readonly context: ThreadContext;
   readonly inputId: string;
   /** Pins the draft to the comment it answers, until it is emptied. */
   readonly onDraft: (text: string) => void;
-  readonly onSent: (reply: InboxReply) => void;
-  readonly pending: "sending" | "unconfirmed" | null;
-  readonly platform: Platform;
+  readonly onSent: () => void;
 }) => {
   const t = useTranslations("Inbox");
-  const explain = useInboxErrorText();
   const send = useAtomSet(replyToComment, { mode: "promiseExit" });
-  const offerUpgrade = useOfferUpgrade();
+  const replies = useReplies(context, comment.commentId);
   const [text, setText] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  const [commandId, setCommandId] = useState(newCommandId);
+  const [refusal, setRefusal] = useState<Refusal | null>(null);
   const [isSending, startSending] = useTransition();
-  const fit = replyFit(platform, comment.author?.handle ?? null, text);
+  const fit = replyFit(context.platform, comment.author?.handle ?? null, text);
+  const authorName = useAuthorName()(comment, context.platform);
 
   const handleSend = () => {
-    setError(null);
+    setRefusal(null);
     startSending(async () => {
       const exit = await send({
-        headers: { ...forWorkspace(context.workspaceId) },
-        params: { commentId: comment.id },
-        payload: { text },
-        reactivityKeys: inboxChanged(context.workspaceId, comment.threadId),
+        ...callOf(context, comment.commentId),
+        commandId,
+        text,
       });
 
-      offerUpgrade(exit);
-
       if (Exit.isSuccess(exit)) {
-        onSent(exit.value);
         setText("");
+        setCommandId(newCommandId());
+        onSent();
         toast.success(t("box.sent"));
 
         return;
       }
 
-      setError(
-        inboxErrorOf(exit).pipe(
-          Option.map(explain),
-          Option.getOrElse(() => explain({ key: "unknown" }))
-        )
-      );
+      setRefusal(refusalOf(exit.cause));
     });
   };
-
-  const authorName = useAuthorName()(comment, platform);
 
   return (
     <ReplyBoxView
       author={authorName}
-      error={error}
+      error={<RefusalLine refusal={refusal} />}
       fit={fit}
       inputId={inputId}
-      pending={pending}
+      pending={pendingReplyOf(replies)}
       sending={isSending}
       text={text}
       onChange={(changed) => {
         setText(changed);
+        setCommandId(newCommandId());
         onDraft(changed);
       }}
       onSend={handleSend}
@@ -678,52 +622,53 @@ const CommentItem = ({
   comment,
   context,
   onReply,
-  replies,
 }: {
   readonly children?: ReactNode;
-  readonly comment: InboxComment;
+  readonly comment: CommentRow;
   readonly context: ThreadContext;
   /** Aims the composer at this comment. */
-  readonly onReply: (comment: InboxComment) => void;
-  /** Every reply of the thread, those just sent included. */
-  readonly replies: readonly InboxReply[];
+  readonly onReply: (comment: CommentRow) => void;
 }) => {
-  const { detail, mayReply } = context;
-  const own = repliesTo(replies, comment.id);
-  const present = comment.state !== "deleted";
-  const answerable = mayReply && present && repliable(detail);
+  const replies = useReplies(context, comment.commentId);
+  const present = stateOf(comment) !== "deleted";
 
   return (
     <CommentView
       comment={comment}
-      platform={detail.platform}
-      privateReply={<PrivateReplyPart comment={comment} context={context} />}
-      {...(mayReply && present
+      platform={context.platform}
+      privateReply={
+        context.mayReadMessages ? (
+          <PrivateReplyPart comment={comment} context={context} />
+        ) : undefined
+      }
+      {...(context.mayReply && present
         ? {
             actions: (
               <CommentActions
                 comment={comment}
                 context={context}
-                {...(answerable
-                  ? {
-                      onReply: () => {
-                        onReply(comment);
-                      },
-                    }
-                  : {})}
+                onReply={() => {
+                  onReply(comment);
+                }}
               />
             ),
           }
         : {})}
-      {...(own.length > 0
+      {...(replies.length > 0
         ? {
-            replies: own.map((reply) => (
+            replies: replies.map((reply) => (
               <ReplyView
-                key={reply.id}
+                key={reply.replyId}
                 reply={reply}
-                {...(mayReply
+                {...(context.mayReply
                   ? {
-                      actions: <ReplyActions context={context} reply={reply} />,
+                      actions: (
+                        <ReplyActions
+                          commentId={comment.commentId}
+                          context={context}
+                          reply={reply}
+                        />
+                      ),
                     }
                   : {})}
               />
@@ -737,203 +682,95 @@ const CommentItem = ({
 };
 
 const LoadedThread = ({
-  channels,
-  detail,
-  mayMessage,
-  mayReply,
-  onRefresh,
-  workspaceId,
+  account,
+  context,
+  thread,
 }: {
-  readonly channels: readonly SocialChannel[];
-  readonly detail: InboxThreadDetail;
-  readonly mayMessage: boolean;
-  readonly mayReply: boolean;
-  readonly onRefresh: () => void;
-  readonly workspaceId: string;
+  readonly account: InboxAccount | undefined;
+  readonly context: ThreadContext;
+  readonly thread: ThreadRow;
 }) => {
-  const workspaceHref = useWorkspaceHref();
   const t = useTranslations("Inbox");
+  const workspaceHref = useWorkspaceHref();
   const listId = useId();
   const composerId = useId();
+  // How many older pages "Older comments" asked for.
+  const [more, setMore] = useState(0);
   // The comment the composer answers, once a member chose one.
   const [chosen, setChosen] = useState<ComposerChoice | null>(null);
-  // The replies this page sent, until the thread lists them itself.
-  const [sent, setSent] = useState<readonly InboxReply[]>([]);
-  const replies = withSentReplies(detail.replies, sent);
-
-  const context: ThreadContext = {
-    detail,
-    mayMessage,
-    mayReply,
-    workspaceId,
-  };
-
-  // A private reply on its way is shown as the journal settles it too.
-  const privateSending = detail.comments.some(
-    ({ privateReply }) => privateReply?.status === "sending"
-  );
-
-  useRefreshWhileVisible(
-    onRefresh,
-    anySending(replies) || privateSending ? whileSending : whileIdle
-  );
-
-  const handleSent = (reply: InboxReply) => {
-    setSent((before) => [...before, reply]);
-    // The draft is gone: the composer moves on to the next comment waiting.
-    setChosen(null);
-  };
-
-  const handleReply = (comment: InboxComment) => {
-    setChosen(replyChoice(comment.id));
-    // React's ids hold colons, which a plain `#id` selector cannot.
-    globalThis.document
-      .querySelector<HTMLTextAreaElement>(`[id="${composerId}"]`)
-      ?.focus();
-  };
-
-  const target = commentTargetOf(detail.comments, chosen);
-
-  const composer =
-    mayReply &&
-    target !== undefined &&
-    detail.platform !== null &&
-    repliable(detail) ? (
-      <div className="bg-card sticky bottom-0 mt-auto pt-2">
-        <ReplyBox
-          comment={target}
-          context={context}
-          inputId={composerId}
-          pending={pendingReplyTo(replies, target.id).pipe(
-            Option.map(({ status }) =>
-              status === "sending"
-                ? ("sending" as const)
-                : ("unconfirmed" as const)
-            ),
-            Option.getOrNull
-          )}
-          platform={detail.platform}
-          onDraft={(text) => {
-            setChosen(choiceOnDraft(chosen, target.id, text));
-          }}
-          onSent={handleSent}
-        />
-      </div>
-    ) : null;
 
   return (
     <div className="flex flex-1 flex-col gap-5">
       <ThreadSummaryView
-        channel={channels.find(({ id }) => id === detail.thread.channelId)}
+        account={account}
         link={appLink}
-        thread={detail.thread}
-        workspaceId={workspaceId}
+        postHref={workspaceHref(context.workspaceId, `/posts/${thread.postId}`)}
+        thread={thread}
       />
-      {mayReply ? (
-        <ReplyAbilityNotice
-          channels={appLink(
-            workspaceHref(workspaceId, "/channels"),
-            t("abilities.channels")
-          )}
-          disconnected={detail.platform === null}
-          standing={detail.abilities.reply}
-        />
-      ) : (
+      {context.mayReply ? null : (
         <p className="text-muted-foreground text-sm">{t("readOnly")}</p>
       )}
-      {mayMessage && detail.abilities.privateReply === "reconnect" ? (
+      {context.mayReply &&
+      context.abilities !== null &&
+      context.abilities.reply !== "available" ? (
         <p className="text-muted-foreground text-sm">
-          {t.rich("privateReply.reconnect", {
-            settings: () =>
-              appLink(
-                workspaceHref(workspaceId, "/inbox"),
-                t("privateReply.settings")
-              ),
-          })}
+          {t("standing", { standing: context.abilities.reply })}
         </p>
       ) : null}
-      <section aria-labelledby={listId} className="flex flex-col gap-4">
-        <h3 id={listId} className="sr-only">
-          {t("thread.listTitle")}
-        </h3>
-        {detail.comments.length === 0 ? (
-          <p className="text-muted-foreground">{t("thread.empty")}</p>
-        ) : (
-          <ul className="flex flex-col gap-6">
-            {nestComments(detail.comments).map(({ answers, comment }) => (
-              <CommentItem
-                key={comment.id}
-                comment={comment}
-                context={context}
-                replies={replies}
-                onReply={handleReply}
-              >
-                {answers.length === 0
-                  ? undefined
-                  : answers.map((answer) => (
-                      <CommentItem
-                        key={answer.id}
-                        comment={answer}
-                        context={context}
-                        replies={replies}
-                        onReply={handleReply}
-                      />
-                    ))}
-              </CommentItem>
-            ))}
-          </ul>
+      <PageChain
+        after={null}
+        context={context}
+        more={more}
+        read={[]}
+        render={(pages, older) => (
+          <CommentPages
+            chosen={chosen}
+            composerId={composerId}
+            context={context}
+            listId={listId}
+            older={older}
+            pages={pages}
+            onChoose={setChosen}
+            onOlder={() => {
+              setMore((asked) => asked + 1);
+            }}
+          />
         )}
-      </section>
-      {composer}
+      />
     </div>
   );
 };
 
-/**
- * One thread of the inbox: the comments under a post, the replies sent from
- * Peal, and what the reader may do about each. While a reply is on its way
- * the thread is read again every few seconds, so what shows is always what
- * the server recorded. It renders in the browser, where the reader's time
- * zone is known.
- */
-export const ThreadScreen = ({
-  mayMessage,
-  mayReply,
-  threadId,
-  workspaceId,
+// The pages of a thread's comments, read one after the other: each page,
+// newest first, holds the cursor of the next, older one. `more` pages
+// past this one are read (as many as "Older comments" asked); the first
+// page is read again while the tab is visible.
+const PageChain = ({
+  after,
+  context,
+  more,
+  read,
+  render,
 }: {
-  /** Whether the reader holds engagement:message: a private reply. */
-  readonly mayMessage: boolean;
-  /** Whether the reader holds engagement:reply. */
-  readonly mayReply: boolean;
-  readonly threadId: string;
-  readonly workspaceId: string;
-}) => {
+  readonly after: string | null;
+  readonly context: ThreadContext;
+  readonly more: number;
+  readonly read: readonly (readonly CommentRow[])[];
+  readonly render: (
+    pages: readonly (readonly CommentRow[])[],
+    older: string | null
+  ) => ReactElement;
+}): ReactElement => {
   const t = useTranslations("Inbox");
-  const hydrated = useHydrated();
-  const query = inboxThread(workspaceId, threadId);
-  const result = useAtomValue(query);
-  const reload = useAtomRefresh(query);
-  const channels = useAtomValue(channelsOf(workspaceId));
+  const atom = commentsPage(context.workspaceId, context.threadId, after);
+  const result = useAtomValue(atom);
+  const reload = useAtomRefresh(atom);
 
-  if (!hydrated || AsyncResult.isInitial(result)) {
-    return (
-      <div className="flex flex-col gap-3" aria-busy>
-        <span className="sr-only">{t("loading")}</span>
-        <Skeleton className="h-24" />
-        <Skeleton className="h-24" />
-      </div>
-    );
-  }
+  // Older pages change little: read again only when the tab shows again.
+  useRefreshWhileVisible(reload, after === null ? refreshEvery : longest);
 
   if (AsyncResult.isFailure(result)) {
-    const missing = Cause.findErrorOption(result.cause).pipe(
-      Option.exists(({ _tag }) => _tag === "InboxThreadNotFound")
-    );
-
-    return missing ? (
-      <p className="text-muted-foreground">{t("thread.notFound")}</p>
-    ) : (
+    return (
       <Alert variant="destructive">
         <AlertDescription>
           <span className="flex flex-wrap items-center justify-between gap-2">
@@ -947,18 +784,256 @@ export const ThreadScreen = ({
     );
   }
 
+  if (!AsyncResult.isSuccess(result)) {
+    return read.length === 0 ? (
+      <div className="flex flex-col gap-3" aria-busy>
+        <span className="sr-only">{t("loading")}</span>
+        <Skeleton className="h-24" />
+      </div>
+    ) : (
+      render(read, null)
+    );
+  }
+
+  const pages = [...read, result.value.entries];
+  const { cursor } = result.value;
+
+  return more > 0 && cursor !== null ? (
+    <PageChain
+      after={cursor}
+      context={context}
+      more={more - 1}
+      read={pages}
+      render={render}
+    />
+  ) : (
+    render(pages, cursor)
+  );
+};
+
+const CommentPages = ({
+  chosen,
+  composerId,
+  context,
+  listId,
+  onChoose,
+  onOlder,
+  pages,
+  older,
+}: {
+  readonly chosen: ComposerChoice | null;
+  readonly composerId: string;
+  readonly context: ThreadContext;
+  readonly listId: string;
+  readonly older: string | null;
+  readonly onChoose: (choice: ComposerChoice | null) => void;
+  readonly onOlder: () => void;
+  readonly pages: readonly (readonly CommentRow[])[];
+}) => {
+  const t = useTranslations("Inbox");
+  const comments = oldestFirst(pages);
+
+  const handleReply = (comment: CommentRow) => {
+    onChoose(replyChoice(comment.commentId));
+    // React's ids hold colons, which a plain `#id` selector cannot.
+    globalThis.document
+      .querySelector<HTMLTextAreaElement>(`[id="${composerId}"]`)
+      ?.focus();
+  };
+
+  const target = commentTargetOf(comments, chosen);
+
+  return (
+    <>
+      <section aria-labelledby={listId} className="flex flex-col gap-4">
+        <h3 id={listId} className="sr-only">
+          {t("thread.listTitle")}
+        </h3>
+        {older === null ? null : (
+          <div>
+            <Button variant="ghost" size="sm" onClick={onOlder}>
+              {t("thread.older")}
+            </Button>
+          </div>
+        )}
+        {comments.length === 0 ? (
+          <p className="text-muted-foreground">{t("thread.empty")}</p>
+        ) : (
+          <ul className="flex flex-col gap-6">
+            {nestComments(context.threadId, comments).map(
+              ({ answers, comment }) => (
+                <CommentItem
+                  key={comment.commentId}
+                  comment={comment}
+                  context={context}
+                  onReply={handleReply}
+                >
+                  {answers.length === 0
+                    ? undefined
+                    : answers.map((answer) => (
+                        <CommentItem
+                          key={answer.commentId}
+                          comment={answer}
+                          context={context}
+                          onReply={handleReply}
+                        />
+                      ))}
+                </CommentItem>
+              )
+            )}
+          </ul>
+        )}
+      </section>
+      {context.mayReply && able(context, "reply") && target !== undefined ? (
+        <div className="bg-card sticky bottom-0 mt-auto pt-2">
+          <ReplyBox
+            key={target.commentId}
+            comment={target}
+            context={context}
+            inputId={composerId}
+            onDraft={(text) => {
+              onChoose(choiceOnDraft(chosen, target.commentId, text));
+            }}
+            onSent={() => {
+              // The draft is gone: the composer moves on to the next comment waiting.
+              onChoose(null);
+            }}
+          />
+        </div>
+      ) : null}
+    </>
+  );
+};
+
+/** The thread with what its social account can do now, read before anything is offered. */
+const ThreadWithAbilities = ({
+  account,
+  context,
+  thread,
+}: {
+  readonly account: InboxAccount | undefined;
+  readonly context: Omit<ThreadContext, "abilities">;
+  readonly thread: ThreadRow;
+}) => {
+  const result = useAtomValue(
+    abilitiesAtom(itemKey(context.workspaceId, thread.socialAccountId))
+  );
+
   return (
     <LoadedThread
-      channels={
-        AsyncResult.isSuccess(channels)
-          ? channels.value.filter(isSocialChannel)
-          : []
-      }
-      detail={result.value}
-      mayMessage={mayMessage}
-      mayReply={mayReply}
-      workspaceId={workspaceId}
-      onRefresh={reload}
+      account={account}
+      context={{
+        ...context,
+        abilities: AsyncResult.isSuccess(result) ? result.value : null,
+      }}
+      thread={thread}
     />
+  );
+};
+
+/** Reads the thread by its id (the model's `Threads`, filtered to it). */
+const ThreadFinder = ({
+  children,
+  threadId,
+  workspaceId,
+}: {
+  readonly children: (thread: ThreadRow) => ReactElement;
+  readonly threadId: string;
+  readonly workspaceId: string;
+}): ReactElement => {
+  const t = useTranslations("Inbox");
+  const atom = threadAtom(itemKey(workspaceId, threadId));
+  const result = useAtomValue(atom);
+  const reload = useAtomRefresh(atom);
+
+  if (AsyncResult.isInitial(result)) {
+    return (
+      <div className="flex flex-col gap-3" aria-busy>
+        <span className="sr-only">{t("loading")}</span>
+        <Skeleton className="h-24" />
+        <Skeleton className="h-24" />
+      </div>
+    );
+  }
+
+  if (AsyncResult.isFailure(result)) {
+    return (
+      <Alert variant="destructive">
+        <AlertDescription>
+          <span className="flex flex-wrap items-center justify-between gap-2">
+            {t("loadFailed")}
+            <Button variant="outline" size="sm" onClick={reload}>
+              {t("retry")}
+            </Button>
+          </span>
+        </AlertDescription>
+      </Alert>
+    );
+  }
+
+  return result.value === null ? (
+    <p className="text-muted-foreground">{t("thread.notFound")}</p>
+  ) : (
+    children(result.value)
+  );
+};
+
+/**
+ * One thread of the inbox: the comments under a post, the replies sent
+ * from Peal, and what the reader may do about each. Each comment's replies
+ * come live from its view, so what shows is what the model recorded. It
+ * renders in the browser, where the reader's time zone is known.
+ */
+export const ThreadScreen = ({
+  mayMessage,
+  mayReadMessages,
+  mayReply,
+  threadId,
+  workspaceId,
+}: {
+  /** Whether the reader holds messages:send: a private reply. */
+  readonly mayMessage: boolean;
+  /** Whether the reader holds messages:read: the private replies sent. */
+  readonly mayReadMessages: boolean;
+  /** Whether the reader holds inbox:reply. */
+  readonly mayReply: boolean;
+  readonly threadId: string;
+  readonly workspaceId: string;
+}) => {
+  const t = useTranslations("Inbox");
+  const hydrated = useHydrated();
+  const roster = useAtomValue(accountsAtom(workspaceId));
+
+  if (!hydrated) {
+    return (
+      <div className="flex flex-col gap-3" aria-busy>
+        <span className="sr-only">{t("loading")}</span>
+        <Skeleton className="h-24" />
+        <Skeleton className="h-24" />
+      </div>
+    );
+  }
+
+  return (
+    <ThreadFinder threadId={threadId} workspaceId={workspaceId}>
+      {(thread) => (
+        <ThreadWithAbilities
+          account={
+            AsyncResult.isSuccess(roster)
+              ? roster.value?.accounts[thread.socialAccountId]
+              : undefined
+          }
+          context={{
+            mayMessage,
+            mayReadMessages,
+            mayReply,
+            platform: thread.platform,
+            threadId,
+            workspaceId,
+          }}
+          thread={thread}
+        />
+      )}
+    </ThreadFinder>
   );
 };

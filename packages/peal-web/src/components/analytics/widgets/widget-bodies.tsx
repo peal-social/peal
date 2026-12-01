@@ -2,13 +2,6 @@
 
 import { DateTime } from "effect";
 import { useFormatter, useTranslations } from "next-intl";
-import type {
-  AnalyticsDashboard,
-  DashboardTotals,
-  ExportKind,
-  Platform,
-  SocialChannel,
-} from "peal-contract";
 import {
   ChartContainer,
   ChartTooltip,
@@ -41,6 +34,12 @@ import {
 } from "recharts";
 
 import { dayDate } from "#analytics/report.ts";
+import type {
+  AnalyticsDashboard,
+  DashboardTotals,
+  ExportKind,
+  Platform,
+} from "#analytics/shapes.ts";
 import { sumOf } from "#analytics/widgets.ts";
 import type {
   FigureDay,
@@ -48,6 +47,7 @@ import type {
   WidgetHeight,
   WidgetWidth,
 } from "#analytics/widgets.ts";
+import type { Channel } from "#channels/accounts.ts";
 import { channelName } from "#channels/channel-name.ts";
 import { useTrendWords } from "#components/analytics/use-trend-words.ts";
 import { PlatformMark } from "#components/channels/platform-mark.tsx";
@@ -55,7 +55,7 @@ import { PlatformMark } from "#components/channels/platform-mark.tsx";
 import { Headline } from "./widget-card.tsx";
 
 // The files the export widget offers, in its order.
-const exportKinds: readonly ExportKind[] = ["posts", "accounts"];
+const exportKinds: readonly ExportKind[] = ["posts", "days"];
 
 /** The counts a widget draws day by day. */
 export type DayCount = "engagement" | "followers" | "reach" | "views";
@@ -823,7 +823,7 @@ export const TopPostsBody = ({
   room,
   workspaceId,
 }: {
-  readonly channels: readonly SocialChannel[];
+  readonly channels: readonly Channel[];
   readonly dashboard: AnalyticsDashboard;
   readonly Excerpt: ComponentType<{
     readonly fallback: string;
@@ -896,7 +896,7 @@ export const ChannelsBody = ({
   dashboard,
   room,
 }: {
-  readonly channels: readonly SocialChannel[];
+  readonly channels: readonly Channel[];
   readonly dashboard: AnalyticsDashboard;
   readonly room: Room;
 }) => {
@@ -1056,7 +1056,7 @@ export const ExportBody = ({
           }}
           className="text-left text-sm font-medium underline-offset-4 hover:underline disabled:opacity-50"
         >
-          {t(kind)}
+          {t(kind === "days" ? "accounts" : kind)}
         </button>
       ))}
     </div>

@@ -1,12 +1,19 @@
 import { describe, expect, it } from "@effect/vitest";
 import { DateTime, Option } from "effect";
-import type { SignedRequest, UploadPart, UploadTarget } from "peal-contract";
+import type { UploadTarget } from "peal-domain-media/Asset/Target.query";
+import type { SignedRequest } from "peal-domain-media/Systems/Signer";
 
 import { progressOf, slicesOf } from "#media/upload-plan.ts";
 
 const expiresAt = DateTime.makeUnsafe("2026-06-15T07:10:00Z");
 
+type UploadPart = Extract<
+  UploadTarget,
+  { readonly _tag: "Multipart" }
+>["parts"][number];
+
 const request = (name: string): SignedRequest => ({
+  expiresAt,
   headers: {},
   method: "PUT",
   url: `https://store.example.test/${name}`,
@@ -38,8 +45,7 @@ const last: UploadPart = {
 const parts = [first, second, last];
 
 const multipart = (planned: readonly UploadPart[]): UploadTarget => ({
-  _tag: "multipart",
-  expiresAt,
+  _tag: "Multipart",
   partSize: 8 * mebibyte,
   parts: planned,
 });
@@ -47,7 +53,7 @@ const multipart = (planned: readonly UploadPart[]): UploadTarget => ({
 describe(slicesOf, () => {
   it("sends a single upload's file whole", () => {
     expect(
-      slicesOf({ _tag: "single", expiresAt, request: request("file") }, 500)
+      slicesOf({ _tag: "Single", request: request("file") }, 500)
     ).toStrictEqual(
       Option.some([
         { end: 500, partNumber: 1, request: request("file"), start: 0 },

@@ -1,23 +1,21 @@
 import { describe, expect, it } from "@effect/vitest";
-import type { Post, PostStatus } from "peal-contract";
 
 import { composerTitleOf } from "#posts/composer-title.ts";
+import type { Post, PostStatus } from "#posts/shapes.ts";
+
+import { writtenFixture } from "./fixtures.ts";
 
 const postIn = (status: PostStatus): Post => ({
   authorId: "5b1c5f7e-3d2a-4c1b-9e8f-7a6b5c4d3e2f",
   content: { media: [], overrides: [], text: "A synthetic post" },
-  createdVia: null,
   id: "00000000-0000-7000-8000-000000000001",
-  occurrence: null,
+  origin: { createdVia: null, scheduledBy: null, scheduledVia: null },
   outcome: null,
-  queueId: null,
-  recyclingId: null,
-  schedule: null,
-  scheduledBy: null,
-  scheduledVia: null,
   shortenLinks: false,
+  queueId: null,
+  schedule: null,
   status,
-  tagIds: [],
+  written: writtenFixture,
   targets: [],
 });
 

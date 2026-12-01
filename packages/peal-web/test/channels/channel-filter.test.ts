@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
-import type { Channel } from "peal-contract";
 
+import type { Channel } from "#channels/accounts.ts";
 import {
   channelFilterOf,
   channelMatches,
@@ -12,14 +12,13 @@ import { categoryOf, featuresOf } from "#channels/platform-features.ts";
 
 const channel: Channel = {
   avatarUrl: null,
-  connection: null,
+  login: null,
   displayName: null,
   handle: "@synthetic@social.example",
   id: "00000000-0000-7000-8000-000000000001",
   label: null,
   platform: "mastodon",
-  status: { _tag: "active" },
-  tokenExpiresAt: null,
+  status: "active",
 };
 
 const site: Channel = {
@@ -34,7 +33,7 @@ const facebook: Channel = {
   handle: "Synthetic Page",
   id: "00000000-0000-7000-8000-000000000003",
   platform: "facebook",
-  status: { _tag: "refreshNeeded" },
+  status: "reconnectNeeded",
 };
 
 const telegram: Channel = {
@@ -42,7 +41,7 @@ const telegram: Channel = {
   handle: "Synthetic chat",
   id: "00000000-0000-7000-8000-000000000004",
   platform: "telegram",
-  status: { _tag: "disabled", refreshNeeded: false },
+  status: "disabled",
 };
 
 const all = [channel, site, facebook, telegram];

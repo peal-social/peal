@@ -322,12 +322,12 @@ describe(sanitized, () => {
   });
 });
 
-// The server's words no key may hold (peal-server's product-event.ts).
+// The server's words no key may hold (peal-server's ProductAnalytics/ProductEvent.ts).
 const refusedKeyWords = (): readonly string[] => {
   const source = readFileSync(
     path.join(
       import.meta.dirname,
-      "../../../peal-server/src/shared/domain/product-event.ts"
+      "../../../peal-server/src/ProductAnalytics/ProductEvent.ts"
     ),
     "utf-8"
   );

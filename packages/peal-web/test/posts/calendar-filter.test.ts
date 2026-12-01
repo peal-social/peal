@@ -1,116 +1,41 @@
 import { describe, expect, it } from "@effect/vitest";
 
 import {
-  filtered,
   isFiltering,
   knownFilter,
-  matchesFilter,
+  listFilterOf,
   noFilter,
   withChoice,
 } from "#posts/calendar-filter.ts";
 
-const post = (
-  tagIds: readonly string[],
-  channelIds: readonly string[],
-  queueId: string | null = null
-) => ({
-  queueId,
-  tagIds,
-  targets: channelIds.map((channelId) => ({ channelId })),
-});
+describe(listFilterOf, () => {
+  it("asks for nothing while nothing is chosen", () => {
+    expect(listFilterOf(noFilter)).toStrictEqual({});
+  });
 
-const launch = post(["campaign"], ["mastodon", "bluesky"]);
-const news = post(["news", "weekly"], ["mastodon"]);
-const untagged = post([], ["linkedin"]);
-const queued = post([], ["mastodon"], "evergreen");
-
-describe(matchesFilter, () => {
-  it("shows every post while nothing is chosen", () => {
+  it("asks the model for the chosen channels, tags and queues, any of each", () => {
     expect(
-      [launch, news, untagged].every((item) => matchesFilter(noFilter, item))
-    ).toBeTruthy();
-  });
-
-  it("shows a post that has one of the chosen tags", () => {
-    const filter = {
-      channelIds: [],
-      queueIds: [],
-      tagIds: ["campaign", "weekly"],
-    };
-
-    expect(matchesFilter(filter, launch)).toBeTruthy();
-    expect(matchesFilter(filter, news)).toBeTruthy();
-    expect(matchesFilter(filter, untagged)).toBeFalsy();
-  });
-
-  it("shows a post that goes to one of the chosen channels", () => {
-    const filter = {
-      channelIds: ["bluesky", "linkedin"],
-      queueIds: [],
-      tagIds: [],
-    };
-
-    expect(matchesFilter(filter, launch)).toBeTruthy();
-    expect(matchesFilter(filter, news)).toBeFalsy();
-    expect(matchesFilter(filter, untagged)).toBeTruthy();
-  });
-
-  it("leaves out a post on a chosen channel taken off it", () => {
-    const filter = { channelIds: ["bluesky"], queueIds: [], tagIds: [] };
-
-    expect(
-      matchesFilter(filter, {
-        ...launch,
-        targets: [
-          { channelId: "mastodon" },
-          { channelId: "bluesky", dropped: true },
-        ],
+      listFilterOf({
+        channelIds: ["mastodon", "bluesky"],
+        queueIds: ["evergreen"],
+        tagIds: ["campaign", "weekly"],
       })
-    ).toBeFalsy();
+    ).toStrictEqual({
+      queueIds: ["evergreen"],
+      socialAccountIds: ["mastodon", "bluesky"],
+      tagIds: ["campaign", "weekly"],
+    });
   });
 
-  it("asks for both a chosen tag and a chosen channel when both are chosen", () => {
-    const filter = {
-      channelIds: ["mastodon"],
-      queueIds: [],
-      tagIds: ["campaign"],
-    };
-
-    expect(matchesFilter(filter, launch)).toBeTruthy();
-    expect(matchesFilter(filter, news)).toBeFalsy();
-    expect(matchesFilter(filter, untagged)).toBeFalsy();
-  });
-});
-
-describe("filtering by queue", () => {
-  it("shows the posts a chosen queue placed", () => {
+  it("drops a queue the workspace no longer has before asking", () => {
     const filter = { channelIds: [], queueIds: ["evergreen"], tagIds: [] };
 
-    expect(matchesFilter(filter, queued)).toBeTruthy();
-    expect(matchesFilter(filter, news)).toBeFalsy();
     expect(isFiltering(filter)).toBeTruthy();
     expect(
-      knownFilter(filter, { channelIds: [], queueIds: [], tagIds: [] })
-    ).toStrictEqual(noFilter);
-  });
-});
-
-describe(filtered, () => {
-  it("counts what the filter hides, and keeps the order of what shows", () => {
-    const items = [launch, news, untagged].map((item) => ({ post: item }));
-
-    expect(
-      filtered({ channelIds: ["mastodon"], queueIds: [], tagIds: [] }, items)
-    ).toStrictEqual({ hidden: 1, shown: [{ post: launch }, { post: news }] });
-  });
-
-  it("hides nothing without a filter", () => {
-    const items = [{ post: untagged }];
-
-    expect(filtered(noFilter, items)).toStrictEqual({
-      hidden: 0,
-      shown: items,
-    });
+      listFilterOf(
+        knownFilter(filter, { channelIds: [], queueIds: [], tagIds: [] })
+      )
+    ).toStrictEqual({});
   });
 });
 

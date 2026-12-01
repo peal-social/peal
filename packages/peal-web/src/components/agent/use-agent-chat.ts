@@ -6,86 +6,50 @@ import {
   useAtomSet,
   useAtomValue,
 } from "@effect/atom-react";
-import { Exit, Option } from "effect";
-import { AsyncResult, Atom } from "effect/reactivity";
+import { DateTime, Exit, Option } from "effect";
+import { AsyncResult } from "effect/reactivity";
 import { useTranslations } from "next-intl";
-import { forWorkspace } from "peal-contract";
-import type {
-  AgentMedia,
-  AgentMessageSkill,
-  AgentRating,
-} from "peal-contract/agent";
 import { toast } from "peal-ui/components/toast";
-import { useCallback, useContext, useEffect, useMemo, useRef } from "react";
+import { useCallback, useContext, useEffect, useMemo } from "react";
 
 import {
-  agentChat,
-  agentChatDetail,
-  agentChats,
-  agentRun,
-  createAgentChat,
-  deleteAgentChat,
-  newChatKey,
-  rateAgentAnswer,
-  updateAgentChat,
+  answerChange,
+  chatKey,
+  deleteChat,
+  detailsAtom,
+  renameChat,
+  sendMessage,
+  starChat,
+  transcriptAtom,
 } from "#agent/atoms.ts";
+import {
+  draftAtom,
+  emptyDraft,
+  messageIdFor,
+  newChatKey,
+  refusedFrom,
+  sendingFrom,
+  sentFrom,
+} from "#agent/drafts.ts";
+import type { Draft } from "#agent/drafts.ts";
+import { newConversationId, newMessageId } from "#agent/ids.ts";
 import { closeChat } from "#agent/panel-state.ts";
-import { refusalOf, rereadsChat } from "#agent/refusal.ts";
-import { emptyChat, foldChat } from "#agent/run-state.ts";
-import type { ChatAction, ChatState } from "#agent/run-state.ts";
-import { limitOfFailure } from "#billing/upgrade.ts";
-import { channelName } from "#channels/channel-name.ts";
-import { channelsOf } from "#channels/channels-api.ts";
+import { sentTextOf } from "#agent/skill-picker.ts";
+import { timelineOf } from "#agent/timeline.ts";
+import type { ApprovalEntry, PickedSkill, Timeline } from "#agent/timeline.ts";
+import { noTranscript } from "#agent/transcript.ts";
+import { refusalOf, refusalOfResult } from "#api/refusals.ts";
 import { useAgentPanel } from "#components/agent/agent-panel-context.tsx";
-import type {
-  ChannelNameOf,
-  ChatLinks,
-} from "#components/agent/chat-views.tsx";
-import { useUpgradePrompt } from "#components/billing/upgrade-prompt.tsx";
+import type { ChatLinks } from "#components/agent/chat-views.tsx";
+import { useHydrated } from "#components/media/use-hydrated.ts";
+import { useRefusalText } from "#components/refusal-line.tsx";
 import { AppLink } from "#components/shell/app-link.tsx";
 import { useWorkspaceHref } from "#components/shell/workspace-addresses.tsx";
-import { useMounted } from "#posts/use-mounted.ts";
 
-/** Folds actions into a chat's state, shared by every place showing it. */
-const useDispatch = (key: string) => {
-  const registry = useContext(RegistryContext);
+/** How often a conversation is read again while the agent works. */
+export const followEveryMs = 2500;
 
-  return useCallback(
-    (action: ChatAction) => {
-      const atom = agentChat(key);
-
-      registry.set(atom, foldChat(registry.get(atom), action));
-    },
-    [key, registry]
-  );
-};
-
-// A plan's refusal opens the upgrade dialog, once: a problem already
-// there when the place opened was offered where it came.
-const useOfferOnRefusal = (state: ChatState, workspaceId: string) => {
-  const prompt = useUpgradePrompt();
-  const seen = useRef(state.problem);
-
-  useEffect(() => {
-    const { problem } = state;
-
-    if (problem === seen.current) {
-      return;
-    }
-
-    seen.current = problem;
-
-    if (problem?._tag === "refused") {
-      const reached = limitOfFailure(problem.refusal);
-
-      if (Option.isSome(reached)) {
-        prompt(reached.value, workspaceId);
-      }
-    }
-  }, [prompt, state, workspaceId]);
-};
-
-/** Copies an answer's text, saying how it went. */
+/** Copies a text, saying how it went. */
 export const useCopy = () => {
   const t = useTranslations("Agent");
 
@@ -102,7 +66,7 @@ export const useCopy = () => {
   );
 };
 
-/** Where the chat's cards and approvals link, in the workspace. */
+/** Where the chat's approvals link, in the workspace. */
 export const useChatLinks = (workspaceId: string): ChatLinks => {
   const workspaceHref = useWorkspaceHref();
 
@@ -110,253 +74,266 @@ export const useChatLinks = (workspaceId: string): ChatLinks => {
     () => ({
       link: AppLink,
       post: (postId: string) => workspaceHref(workspaceId, `/posts/${postId}`),
-      thread: (threadId: string) =>
-        workspaceHref(workspaceId, `/inbox/${threadId}`),
     }),
     [workspaceHref, workspaceId]
   );
 };
 
-/** The workspace's channels by name, for cards and approvals. */
-export const useChannelNames = (workspaceId: string): ChannelNameOf => {
-  const channels = useAtomValue(channelsOf(workspaceId));
+/** The current time, once the page has hydrated, for dates and ages. */
+export const useNow = (): DateTime.Utc | null =>
+  useHydrated() ? DateTime.nowUnsafe() : null;
 
-  return useMemo(() => {
-    const names = new Map(
-      AsyncResult.getOrElse(channels, () => []).map((channel) => [
-        channel.id,
-        channelName(channel),
-      ])
+// A draft, shared by every place that shows its conversation.
+const useDraft = (key: string) => {
+  const registry = useContext(RegistryContext);
+  const atom = draftAtom(key);
+  const draft = useAtomValue(atom);
+
+  const change = useCallback(
+    (update: (current: Draft) => Draft) => {
+      registry.set(atom, update(registry.get(atom)));
+    },
+    [atom, registry]
+  );
+
+  return { change, draft };
+};
+
+/** The person in a workspace, as every command of theirs names them. */
+export interface ChatOwner {
+  readonly workspaceId: string;
+  readonly userId: string;
+}
+
+/**
+ * Sends the draft's message: starts the conversation first when it is
+ * new (`start`), then writes, and hands back whether it went.
+ */
+const useSend = (
+  owner: ChatOwner,
+  key: string,
+  change: (update: (current: Draft) => Draft) => void
+) => {
+  const send = useAtomSet(sendMessage, { mode: "promiseExit" });
+  const registry = useContext(RegistryContext);
+
+  return useCallback(
+    async (
+      conversationId: string,
+      start: boolean,
+      written: string,
+      skills: readonly PickedSkill[]
+    ): Promise<boolean> => {
+      const text = sentTextOf(written, skills);
+
+      const messageId = messageIdFor(
+        registry.get(draftAtom(key)),
+        text,
+        newMessageId
+      );
+
+      change(sendingFrom);
+
+      const exit = await send({
+        conversationId,
+        messageId,
+        skillIds: skills.map(({ skillId }) => skillId),
+        start,
+        text,
+        userId: owner.userId,
+        workspaceId: owner.workspaceId,
+      });
+
+      if (Exit.isSuccess(exit)) {
+        change(sentFrom);
+
+        return true;
+      }
+
+      change((current) =>
+        refusedFrom(
+          current,
+          { skills, text: written },
+          refusalOf(exit.cause),
+          messageId
+        )
+      );
+
+      return false;
+    },
+    [change, key, owner.userId, owner.workspaceId, registry, send]
+  );
+};
+
+/**
+ * One conversation: its timeline (the person's messages, the agent's
+ * answers, its changes), read again every few seconds while the agent
+ * works, and what the person does in it. The page and the panel call it
+ * for the same conversation and show the same state.
+ */
+export const useAgentChat = (owner: ChatOwner, conversationId: string) => {
+  const key = chatKey(owner.workspaceId, conversationId);
+  const details = useAtomValue(detailsAtom(key));
+  const transcript = useAtomValue(transcriptAtom(key));
+  const rereadDetails = useAtomRefresh(detailsAtom(key));
+  const rereadTranscript = useAtomRefresh(transcriptAtom(key));
+  const { change, draft } = useDraft(conversationId);
+  const send = useSend(owner, conversationId, change);
+  const answer = useAtomSet(answerChange, { mode: "promiseExit" });
+  const rename = useAtomSet(renameChat, { mode: "promiseExit" });
+  const star = useAtomSet(starChat, { mode: "promiseExit" });
+  const remove = useAtomSet(deleteChat, { mode: "promiseExit" });
+  const refusalText = useRefusalText();
+  const panel = useAgentPanel();
+  const registry = useContext(RegistryContext);
+  const hydrated = useHydrated();
+  const now = useNow();
+
+  const state = AsyncResult.getOrElse(details, () => null);
+
+  const timeline: Timeline = timelineOf(
+    state,
+    AsyncResult.getOrElse(transcript, () => noTranscript),
+    now ?? DateTime.makeUnsafe(0)
+  );
+
+  // While the agent works, or a change is on its way, read again.
+  const following =
+    timeline.working ||
+    timeline.approvals.some(
+      ({ state: where }) => where === "preparing" || where === "approved"
     );
 
-    return (id: string) => names.get(id) ?? null;
-  }, [channels]);
-};
-
-/**
- * A chat the server holds: its state, read in once, and what the person
- * does in it. The page and the panel call it for the same chat and show
- * the same state.
- */
-export const useAgentChat = (workspaceId: string, chatId: string) => {
-  const state = useAtomValue(agentChat(chatId));
-  const detailAtom = agentChatDetail(workspaceId, chatId);
-  const detail = useAtomValue(detailAtom);
-  const reread = useAtomRefresh(detailAtom);
-  const refreshChats = useAtomRefresh(agentChats(workspaceId));
-  const registry = useContext(RegistryContext);
-  const dispatch = useDispatch(chatId);
-  const rate = useAtomSet(rateAgentAnswer, { mode: "promiseExit" });
-  const update = useAtomSet(updateAgentChat, { mode: "promiseExit" });
-  const remove = useAtomSet(deleteAgentChat, { mode: "promiseExit" });
-  const panel = useAgentPanel();
-  // The server renders without the person's cookies, so it never reads
-  // the chat: only the browser says one is missing.
-  const mounted = useMounted();
-
-  useOfferOnRefusal(state, workspaceId);
-
   useEffect(() => {
-    if (state.loaded || state.run !== null) {
-      return;
-    }
-
-    if (AsyncResult.isSuccess(detail) && !detail.waiting) {
-      dispatch({ _tag: "loaded", detail: detail.value });
-    }
-  }, [detail, dispatch, state.loaded, state.run]);
-
-  // A tab shown again reads the chat again: another tab may have written
-  // in it meanwhile. Never during a run, which holds more than the server.
-  const running = state.run !== null;
-
-  useEffect(() => {
-    const shown = () => {
-      if (document.visibilityState === "visible" && !running) {
-        dispatch({ _tag: "stale" });
-        reread();
-      }
-    };
-
-    document.addEventListener("visibilitychange", shown);
+    const timer =
+      hydrated && following
+        ? setInterval(() => {
+            if (document.visibilityState === "visible") {
+              rereadTranscript();
+              rereadDetails();
+            }
+          }, followEveryMs)
+        : null;
 
     return () => {
-      document.removeEventListener("visibilitychange", shown);
+      if (timer !== null) {
+        clearInterval(timer);
+      }
     };
-  }, [dispatch, reread, running]);
+  }, [following, hydrated, rereadDetails, rereadTranscript]);
 
-  // An approval answered elsewhere, or a chat gone: read it again.
-  useEffect(() => {
-    const { problem } = state;
+  const refused = refusalOfResult(details);
 
-    if (problem?._tag === "refused" && rereadsChat(problem.refusal)) {
-      dispatch({ _tag: "stale" });
-      reread();
-    }
-  }, [dispatch, reread, state]);
-
-  const run = agentRun(chatId);
+  const ids = { conversationId, workspaceId: owner.workspaceId };
 
   return {
-    answer: (callId: string, approved: boolean) => {
-      registry.set(run, {
-        ask: { _tag: "answer", approved, callId },
-        chatId,
-        workspaceId,
+    /** Approves a change as shown, or declines it. */
+    answer: async (approval: ApprovalEntry, approve: boolean) => {
+      const exit = await answer({
+        ...ids,
+        approvalId: approval.approvalId,
+        digest: approve ? approval.digest : null,
       });
+
+      if (Exit.isFailure(exit)) {
+        toast.error(refusalText(exit));
+        rereadDetails();
+      }
     },
-    detail,
-    /** The chat could not be read: deleted, expired, or the network. */
+    draft,
+    /** The conversation is not the person's, or no longer exists. */
     missing:
-      mounted &&
-      AsyncResult.isFailure(detail) &&
-      !state.loaded &&
-      state.run === null,
+      hydrated &&
+      ((AsyncResult.isSuccess(details) && details.value === null) ||
+        (Option.isSome(refused) && refused.value._tag === "Refused")),
+    /** Picks the skills for the message being written. */
+    pick: (skills: readonly PickedSkill[]) => {
+      change((current) => ({ ...current, skills }));
+    },
     remove: async (): Promise<boolean> => {
-      const exit = await remove({
-        headers: forWorkspace(workspaceId),
-        params: { chatId },
-      });
+      const exit = await remove(ids);
 
-      refreshChats();
-
-      // A deleted chat leaves the panel and the tab's memory too.
       if (Exit.isSuccess(exit)) {
-        panel.update((current) => closeChat(current, chatId));
-        registry.set(agentChat(chatId), emptyChat);
+        // A deleted conversation leaves the panel and the tab's memory.
+        panel.update((current) => closeChat(current, conversationId));
+        registry.set(draftAtom(conversationId), emptyDraft);
+      } else {
+        toast.error(refusalText(exit));
       }
 
       return Exit.isSuccess(exit);
-    },
-    rate: async (messageId: string, rating: AgentRating | null) => {
-      const before = state.messages.find(({ id }) => id === messageId)?.rating;
-
-      dispatch({ _tag: "rated", messageId, rating });
-
-      const exit = await rate({
-        headers: forWorkspace(workspaceId),
-        params: { chatId, messageId },
-        payload: { rating },
-      });
-
-      // The rating was not kept: show the one the server has.
-      if (Exit.isFailure(exit)) {
-        dispatch({ _tag: "rated", messageId, rating: before ?? null });
-      }
     },
     rename: async (title: string): Promise<boolean> => {
-      const exit = await update({
-        headers: forWorkspace(workspaceId),
-        params: { chatId },
-        payload: { title },
-      });
+      const exit = await rename({ ...ids, title });
 
-      if (Exit.isSuccess(exit)) {
-        dispatch({ _tag: "renamed", title: exit.value.title ?? title });
-        refreshChats();
+      if (Exit.isFailure(exit)) {
+        toast.error(refusalText(exit));
       }
 
       return Exit.isSuccess(exit);
     },
-    /** Picks the skills for the message being written. */
-    pick: (skills: readonly AgentMessageSkill[]) => {
-      dispatch({ _tag: "picked", skills });
-    },
-    send: (
-      text: string,
-      media: readonly AgentMedia[] = [],
-      skills: readonly AgentMessageSkill[] = []
-    ) => {
-      registry.set(run, {
-        ask: { _tag: "send", media, skills, text },
-        chatId,
-        workspaceId,
-      });
+    send: async (text: string, skills: readonly PickedSkill[]) => {
+      await send(conversationId, false, text, skills);
     },
     star: async (starred: boolean) => {
-      dispatch({ _tag: "starred", starred });
-
-      const exit = await update({
-        headers: forWorkspace(workspaceId),
-        params: { chatId },
-        payload: { starred },
-      });
+      const exit = await star({ ...ids, starred });
 
       if (Exit.isFailure(exit)) {
-        dispatch({ _tag: "starred", starred: !starred });
-      } else {
-        refreshChats();
+        toast.error(refusalText(exit));
       }
     },
-    state,
-    stop: () => {
-      registry.set(run, Atom.Interrupt);
-    },
+    starred: state?.starred ?? false,
+    timeline,
+    title: state?.title ?? null,
     type: (text: string) => {
-      dispatch({ _tag: "typed", text });
+      change((current) => ({ ...current, text }));
     },
+    /** The agent's answers could not be read. */
+    unread: AsyncResult.isFailure(transcript),
   };
 };
 
 /**
- * A chat not yet sent: its draft, and Send, which makes the chat, starts
- * its run and hands its id to `onCreated` (the page opens it, the panel's
- * tab takes it).
+ * A conversation not started yet: its draft, and Send, which starts it,
+ * writes its first message and hands its id to `onCreated` (the page
+ * opens it, the panel's tab takes it).
  */
 export const useNewAgentChat = (
-  workspaceId: string,
-  onCreated: (chatId: string) => void
+  owner: ChatOwner,
+  onCreated: (conversationId: string) => void
 ) => {
-  const key = newChatKey(workspaceId);
-  const state = useAtomValue(agentChat(key));
+  const key = newChatKey(owner.workspaceId);
+  const { change, draft } = useDraft(key);
+  const send = useSend(owner, key, change);
   const registry = useContext(RegistryContext);
-  const dispatch = useDispatch(key);
-  const create = useAtomSet(createAgentChat, { mode: "promiseExit" });
-  const refreshChats = useAtomRefresh(agentChats(workspaceId));
-
-  useOfferOnRefusal(state, workspaceId);
 
   return {
-    /** Picks the skills for the message being written. */
-    pick: (skills: readonly AgentMessageSkill[]) => {
-      dispatch({ _tag: "picked", skills });
+    draft,
+    pick: (skills: readonly PickedSkill[]) => {
+      change((current) => ({ ...current, skills }));
     },
-    send: async (
-      text: string,
-      media: readonly AgentMedia[] = [],
-      skills: readonly AgentMessageSkill[] = []
-    ) => {
-      dispatch({ _tag: "typed", text: "" });
-      dispatch({ _tag: "picked", skills: [] });
+    send: async (text: string, skills: readonly PickedSkill[]) => {
+      // A lost first message keeps its conversation, so it starts once.
+      const conversationId =
+        registry.get(draftAtom(key)).retry?.messageId === undefined
+          ? newConversationId()
+          : (pendingConversation.get(key) ?? newConversationId());
 
-      const exit = await create({ headers: forWorkspace(workspaceId) });
+      pendingConversation.set(key, conversationId);
 
-      if (Exit.isFailure(exit)) {
-        dispatch({ _tag: "refused", refusal: refusalOf(exit), skills, text });
-
-        return;
+      if (await send(conversationId, true, text, skills)) {
+        pendingConversation.delete(key);
+        registry.set(draftAtom(key), emptyDraft);
+        onCreated(conversationId);
       }
-
-      const chat = exit.value;
-
-      registry.set(agentChat(chat.id), {
-        ...emptyChat,
-        loaded: true,
-        starred: chat.starred,
-        title: chat.title,
-      });
-      registry.set(agentRun(chat.id), {
-        ask: { _tag: "send", media, skills, text },
-        chatId: chat.id,
-        workspaceId,
-      });
-      registry.set(agentChat(key), emptyChat);
-      refreshChats();
-      onCreated(chat.id);
     },
-    state,
     type: (text: string) => {
-      dispatch({ _tag: "typed", text });
+      change((current) => ({ ...current, text }));
     },
   };
 };
+
+// The conversation a new chat's first message started, while that
+// message's answer is lost: tried again, it starts the same one. Kept for
+// the tab's life, as the drafts are.
+const pendingConversation = new Map<string, string>();

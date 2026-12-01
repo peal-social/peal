@@ -3,13 +3,10 @@
 import type { Editor } from "@tiptap/core";
 import { ArrowDownIcon, ArrowUpIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import { useTranslations } from "next-intl";
-import type {
-  SocialChannel,
-  ChannelOptions,
-  MediaAttachment,
-  Permission,
-} from "peal-contract";
-import { maxFollowUps, partRulesFor } from "peal-contract/post-text";
+import {
+  maxFollowUps,
+  partRulesFor,
+} from "peal-domain-publishing/Rules/PostText";
 import { Button } from "peal-ui/components/button";
 import { Label } from "peal-ui/components/label";
 import {
@@ -41,6 +38,12 @@ import {
   withPartOverride,
 } from "#posts/parts.ts";
 import type { PartDraft } from "#posts/parts.ts";
+import type {
+  ChannelOptions,
+  MediaAttachment,
+  Permission,
+  SocialChannel,
+} from "#posts/shapes.ts";
 
 type SetParts = Dispatch<SetStateAction<readonly PartDraft[]>>;
 

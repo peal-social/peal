@@ -1,4 +1,8 @@
-import type { MediaAttachment, PostContent, TextOverride } from "peal-contract";
+import type {
+  MediaAttachment,
+  PostContent,
+  TextOverride,
+} from "#posts/shapes.ts";
 
 /** The media some channels show instead of the post's, by channel. */
 export type ChannelMedia = Readonly<Record<string, readonly MediaAttachment[]>>;

@@ -1,9 +1,7 @@
 import { Cause, Exit, Option, Schema } from "effect";
-import { FollowUpNotPossible, TooManyFollowUpRules } from "peal-contract";
-import type { FollowUpRefusal, Platform } from "peal-contract";
 
 // Why a change to a follow-up rule failed, as the FollowUps.errors
-// catalogue explains it, from the API's errors.
+// catalogue explains it, from the publishing model's refusals.
 
 export type FollowUpError =
   | {
@@ -11,52 +9,50 @@ export type FollowUpError =
     }
   | {
       readonly key: "notPossible";
-      readonly reason: FollowUpRefusal;
-      /** The channels that would repost once connected again. */
-      readonly reconnect: readonly {
-        readonly channelId: string;
-        readonly platform: Platform;
-      }[];
+      /** Why, as the catalogue's `errors.notPossible` names it. */
+      readonly reason: "noAction";
     }
   | { readonly allowed: number; readonly key: "tooMany" };
 
-const isNotPossible = Schema.is(FollowUpNotPossible);
-const isTooMany = Schema.is(TooManyFollowUpRules);
+const Refusal = Schema.Union([
+  Schema.Struct({
+    _tag: Schema.Literal("TooManyRules"),
+    maximum: Schema.Number,
+  }),
+  Schema.Struct({ _tag: Schema.String }),
+]);
+
+const decodeRefusal = Schema.decodeUnknownOption(Refusal);
 
 const keys = new Map<string, "ended" | "forbidden" | "notFound" | "taken">([
-  ["Forbidden", "forbidden"],
-  ["FollowUpRuleEnded", "ended"],
+  ["MissingPermission", "forbidden"],
+  ["RuleAlreadyEnded", "ended"],
   ["FollowUpRuleNotFound", "notFound"],
-  ["FollowUpRuleTaken", "taken"],
+  ["AlreadyFollowedUp", "taken"],
   ["PostNotFound", "notFound"],
 ]);
 
-const explain = (error: { readonly _tag: string }): FollowUpError => {
-  if (isNotPossible(error)) {
-    return {
-      key: "notPossible",
-      reason: error.reason,
-      reconnect: error.channels
-        .filter(({ repost }) => repost === "reconnect")
-        .map(({ channelId, platform }) => ({ channelId, platform })),
-    };
+const explain = (refusal: typeof Refusal.Type): FollowUpError => {
+  if ("maximum" in refusal) {
+    return { allowed: refusal.maximum, key: "tooMany" };
   }
 
-  if (isTooMany(error)) {
-    return { allowed: error.allowed, key: "tooMany" };
+  if (refusal._tag === "NothingToFollowUp") {
+    return { key: "notPossible", reason: "noAction" };
   }
 
-  return { key: keys.get(error._tag) ?? "unknown" };
+  return { key: keys.get(refusal._tag) ?? "unknown" };
 };
 
 /** How a call ended, for the catalogue to explain, or none if it worked. */
-export const followUpErrorOf = <A, E extends { readonly _tag: string }>(
+export const followUpErrorOf = <A, E>(
   exit: Exit.Exit<A, E>
 ): Option.Option<FollowUpError> =>
   Exit.isSuccess(exit)
     ? Option.none()
     : Option.some(
         Cause.findErrorOption(exit.cause).pipe(
+          Option.flatMap(decodeRefusal),
           Option.map(explain),
           Option.getOrElse((): FollowUpError => ({ key: "unknown" }))
         )

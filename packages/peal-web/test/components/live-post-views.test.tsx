@@ -1,13 +1,15 @@
 import { describe, expect, it } from "@effect/vitest";
 import { DateTime } from "effect";
 import { NextIntlClientProvider } from "next-intl";
-import type { SocialChannel, Post } from "peal-contract";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { LivePostView } from "#components/posts/live/live-post-views.tsx";
 import { PostDetailView } from "#components/posts/post-detail.tsx";
 import { loadMessages } from "#i18n/messages.ts";
 import type { LiveState } from "#posts/live-post.ts";
+import type { Post, SocialChannel } from "#posts/shapes.ts";
+
+import { targetFixture, writtenFixture } from "../posts/fixtures.ts";
 
 // What a member who may unpublish sees of a live post on a channel, in
 // each state, and the channel's card once it was removed.
@@ -62,46 +64,33 @@ describe("Telegram's Unpublish", () => {
 
 const channel: SocialChannel = {
   avatarUrl: null,
-  connection: null,
+  login: null,
   displayName: null,
   handle: "@notes@social.example",
   id: "c1",
   label: null,
   platform: "mastodon",
-  status: { _tag: "active" },
-  tokenExpiresAt: null,
+  status: "active",
 };
 
 const removed: Post = {
   authorId: null,
   content: { media: [], overrides: [], text: "Our field note." },
-  createdVia: null,
   id: "00000000-0000-7000-8000-000000000001",
-  occurrence: null,
+  origin: { createdVia: null, scheduledBy: null, scheduledVia: null },
   outcome: "published",
-  queueId: null,
-  recyclingId: null,
-  schedule: { at: utc("2026-06-15T08:00:00Z"), timeZone: "Europe/Paris" },
-  scheduledBy: null,
-  scheduledVia: null,
   shortenLinks: false,
+  queueId: null,
+  schedule: { at: utc("2026-06-15T08:00:00Z"), timeZone: "Europe/Paris" },
   status: "finished",
-  tagIds: [],
+  written: writtenFixture,
   targets: [
-    {
-      channelId: "c1",
-      editedAt: null,
-      failureReason: null,
-      id: "t1",
-      options: null,
-      parts: { count: 1, live: [] },
+    targetFixture("t1", "c1", {
       permalink: "https://social.example/@notes/1",
       publishedAt: utc("2026-06-15T08:00:02Z"),
       removedAt: utc("2026-06-16T10:00:00Z"),
-      round: 1,
       status: "published",
-      unconfirmedReason: null,
-    },
+    }),
   ],
 };
 
@@ -165,12 +154,11 @@ describe("unpublishing a live post", () => {
         timeZone="UTC"
       >
         <PostDetailView
-          attempts={[]}
+          attempts={() => []}
           busy={null}
           canAct
           channels={[channel]}
           post={removed}
-          viewerId={null}
           onRequest={() => {
             // Nothing is asked while rendering to markup.
           }}

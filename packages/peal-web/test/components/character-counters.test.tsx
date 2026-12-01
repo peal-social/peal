@@ -1,23 +1,22 @@
 import { describe, expect, it } from "@effect/vitest";
 import { NextIntlClientProvider } from "next-intl";
 import type { Locale } from "next-intl";
-import type { SocialChannel } from "peal-contract";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { CharacterCounters } from "#components/posts/character-counters.tsx";
 import { loadMessages } from "#i18n/messages.ts";
 import { fitOn } from "#posts/character-count.ts";
+import type { SocialChannel } from "#posts/shapes.ts";
 
 const channel = (platform: SocialChannel["platform"]): SocialChannel => ({
   avatarUrl: null,
-  connection: null,
+  login: null,
   displayName: null,
   handle: `@peal_${platform}`,
   id: `channel-${platform}`,
   label: null,
   platform,
-  status: { _tag: "active" },
-  tokenExpiresAt: null,
+  status: "active",
 });
 
 const render = async (locale: Locale, text: string) => {

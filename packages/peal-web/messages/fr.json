@@ -207,7 +207,7 @@
       "untracked": "Les publicités gérées du mois sont épuisées : les nouvelles publicités de ce compte ne sont pas suivies avant le {date, date, long}. Celles déjà comptées, et les boosts faits avec Peal, continuent d’être mis à jour. Un moyen de paiement sur la page de facturation lève cette limite.",
       "readOnly": "Jamais : Peal ne fait que lire les comptes Google Ads",
       "reachedThrough": "Lu par le compte administrateur",
-      "syncedEvery": "{network, select, google {Lu toutes les six heures} other {Lu toutes les heures}}",
+      "syncedEvery": "Lu toutes les six heures",
       "unreachable": "Inaccessible depuis le {date, date, medium} : le compte administrateur par lequel il était lu ne le gère plus, et la connexion ne l’atteint pas autrement. Rien n’en est lu tant qu’une personne qui y a accès ne s’est pas connectée ; ce qui a été lu reste."
     },
     "spending": {
@@ -238,7 +238,7 @@
       "impressions": "Impressions",
       "clicks": "Clics",
       "results": "Résultats",
-      "statusValue": "{status, select, active {Active} paused {En pause} inReview {En cours d’examen} rejected {Refusée} withIssues {Avec des problèmes} archived {Archivée} deleted {Supprimée} other {Inconnu}}",
+      "statusValue": "{status, select, active {Active} paused {En pause} inReview {En cours d’examen} rejected {Refusée} withIssues {Avec des problèmes} archived {Archivée} deleted {Supprimée} completed {Terminée} other {Inconnu}}",
       "objectiveValue": "{objective, select, awareness {Notoriété} traffic {Trafic} engagement {Interactions} leads {Prospects} appPromotion {Promotion d’application} sales {Ventes} other {Autre}}",
       "budgetValue": "{kind, select, daily {{amount} par jour} other {{amount} au total}}",
       "noBudget": "Non défini sur la campagne",
@@ -373,7 +373,9 @@
       "noPaid": "Aucune publicité n’a encore mis en avant cette publication.",
       "paidAccount": "{name}, {ads, plural, one {# publicité} other {# publicités}}",
       "noResults": "Non communiqué",
-      "metric": "{metric, select, spend {Dépenses} impressions {Impressions} reach {Couverture, additionnée jour après jour} clicks {Clics} results {Résultats} likes {J’aime} reposts {Republications} replies {Réponses} other {{metric}}}"
+      "metric": "{metric, select, spend {Dépenses} impressions {Impressions} reach {Couverture, additionnée jour après jour} clicks {Clics} results {Résultats} likes {J’aime} reposts {Republications} replies {Réponses} other {{metric}}}",
+      "stopping": "Arrêt en cours : Peal a demandé au réseau publicitaire de la mettre en pause et attend sa réponse.",
+      "unknownChannel": "un canal de la publication"
     },
     "errors": {
       "unknown": "Cela n’a pas fonctionné. Réessayez.",
@@ -394,7 +396,12 @@
       "networkUnavailable": "{wait, select, known {Le réseau publicitaire n’a pas répondu, ou a demandé de ralentir. Rien n’a changé, à notre connaissance. Réessayez dans {seconds, plural, one {# seconde} other {# secondes}}.} other {Le réseau publicitaire n’a pas répondu, ou n’a pas pu confirmer le changement. Rien n’a changé, à notre connaissance : vous pouvez réessayer plus tard sans risque.}}",
       "notPromotable": "{reason, select, platform {Peal ne met en avant que les publications des Pages Facebook et d’Instagram.} connection {Ce compte Instagram a été connecté avec Instagram Login, qui ne permet pas de diffuser des publicités. Connectez-le par sa Page Facebook.} other {La publication n’est pas publiée sur ce canal, ou le canal a été déconnecté depuis.}}",
       "signInFailed": "{reason, select, denied {Vous avez refusé la connexion, ou écarté une autorisation nécessaire pour lire les comptes publicitaires.} expired {Cette connexion est inconnue, a déjà été finalisée, date de plus de 15 minutes ou a été lancée par quelqu’un d’autre. Recommencez.} notConfigured {Ce serveur ne peut pas conserver la connexion : son opérateur n’a pas défini la clé qui la chiffre.} other {Le réseau publicitaire a refusé la connexion. Recommencez.}}",
-      "stateConflict": "{state, select, failed {Cette mise en avant a échoué : elle n’est plus diffusée.} ended {Cette mise en avant est terminée : elle n’est plus diffusée.} stopped {Cette mise en avant a été arrêtée : elle n’est plus diffusée.} other {C’est impossible dans l’état actuel de la mise en avant. Actualisez pour voir où elle en est.}}"
+      "stateConflict": "{state, select, failed {Cette mise en avant a échoué : elle n’est plus diffusée.} ended {Cette mise en avant est terminée : elle n’est plus diffusée.} stopped {Cette mise en avant a été arrêtée : elle n’est plus diffusée.} other {C’est impossible dans l’état actuel de la mise en avant. Actualisez pour voir où elle en est.}}",
+      "boostsRunning": "Une mise en avant de ce compte publicitaire est en cours, peut l’être ou est en préparation : arrêtez-la d’abord.",
+      "callInFlight": "Une requête au réseau publicitaire est en cours pour cette mise en avant. Réessayez dans un instant.",
+      "heldElsewhere": "Un autre espace de travail qui a connecté le même compte publicitaire en détient les dépenses. Son propriétaire doit d’abord les désactiver là-bas.",
+      "lost": "La réponse s’est perdue en route, l’action a donc peut-être abouti. Actualisez pour voir où en sont les choses avant de réessayer.",
+      "listingLimited": "Cette connexion a listé ses comptes publicitaires trop souvent dans l’heure. Réessayez plus tard."
     },
     "google": {
       "title": "Connecter Google Ads",
@@ -402,7 +409,7 @@
       "changes": "L’écran de consentement de Google demande d’afficher, de modifier, de créer et de supprimer vos données Google Ads, car Google n’offre pas d’accès en lecture seule. Peal n’y change jamais rien : ni campagne, ni budget, ni statut, et ne met rien en avant sur Google Ads.",
       "every": "Peal lit chaque compte toutes les six heures : ce qu’il affiche n’a jamais plus de six heures de retard.",
       "passkey": "Google vous demande de vous connecter avec une clé d’accès.",
-      "remove": "Retirez la connexion ici quand vous voulez : ce que Peal a lu de ses comptes est supprimé. Vous pouvez aussi révoquer l’accès de Peal dans votre compte Google.",
+      "remove": "Déconnectez un compte ici quand vous voulez : ce que Peal en a lu est supprimé. Pour mettre fin à la connexion elle-même, révoquez l’accès de Peal dans les paramètres de sécurité de votre compte Google.",
       "docs": "Comment Peal utilise Google Ads",
       "cancel": "Annuler",
       "continue": "Continuer vers Google"
@@ -547,7 +554,9 @@
         "imageUnavailable": "sa première image a été supprimée, ou n’a pas pu être lue.",
         "storageFull": "le stockage des médias n’avait plus de place pour elle.",
         "notStored": "le stockage des médias n’a pas pu la garder.",
-        "interrupted": "le serveur s’est arrêté pendant sa création. Elle n’est pas redemandée, car le fournisseur a pu la créer."
+        "interrupted": "le serveur s’est arrêté pendant sa création. Elle n’est pas redemandée, car le fournisseur a pu la créer.",
+        "mediaUnavailable": "sa première image a été supprimée, ou n’a pas pu être lue.",
+        "mediaNotSupported": "sa première image n’est pas une image."
       }
     },
     "slideshows": {
@@ -637,7 +646,8 @@
         "mediaUnavailable": "une image ou la voix off a été supprimée, ou n’a pas pu être transmise à Shotstack.",
         "storageFull": "le stockage des médias n’avait plus de place pour elle.",
         "notStored": "le stockage des médias n’a pas pu la garder.",
-        "interrupted": "le serveur s’est arrêté pendant sa création. Elle n’est pas redemandée, car Shotstack a pu la rendre."
+        "interrupted": "le serveur s’est arrêté pendant sa création. Elle n’est pas redemandée, car Shotstack a pu la rendre.",
+        "mediaNotSupported": "un fichier du montage est d’un type que son clip ne peut pas montrer."
       }
     },
     "audio": {
@@ -822,9 +832,30 @@
       "generic": "Une erreur est survenue. Réessayez.",
       "paymentMethod": "L’assistant de rédaction de Peal demande un moyen de paiement sur le compte de facturation. Un fournisseur de texte à vous fonctionne sans.",
       "monthUsed": "Votre compte de facturation a utilisé les {allowed, number} demandes à l’assistant qu’il peut envoyer ce mois-ci. Vous pourrez demander à nouveau à partir du {resetsAt}.",
-      "paymentFailed": "Le dernier paiement du compte de facturation a échoué : l’assistant de Peal ne dépasse pas l’inclus tant qu’il n’est pas passé. Mettez à jour le moyen de paiement depuis la page de facturation."
+      "paymentFailed": "Le dernier paiement du compte de facturation a échoué : l’assistant de Peal ne dépasse pas l’inclus tant qu’il n’est pas passé. Mettez à jour le moyen de paiement depuis la page de facturation.",
+      "busy": "Trop de demandes à l’assistant sont en cours. Réessayez dans un instant.",
+      "spendCap": "Votre compte de facturation a atteint le plafond de dépenses de l’assistant ce mois-ci. Un propriétaire peut le relever sur la page de facturation.",
+      "monthReached": "Votre compte de facturation a utilisé les demandes à l’assistant qu’il peut envoyer ce mois-ci."
     },
-    "remainingMonth": "{remaining, plural, =0 {Plus aucune demande ce mois-ci} one {# demande restante ce mois-ci} other {# demandes restantes ce mois-ci}}"
+    "remainingMonth": "{remaining, plural, =0 {Plus aucune demande ce mois-ci} one {# demande restante ce mois-ci} other {# demandes restantes ce mois-ci}}",
+    "making": {
+      "errors": {
+        "busy": "Trop de demandes de ce type sont en cours dans votre espace ou sur ce serveur. Réessayez dans un instant.",
+        "forbidden": "Votre rôle ne le permet pas.",
+        "generic": "Une erreur est survenue. Réessayez.",
+        "keyUnreadable": "La clé de votre fournisseur ne peut plus être lue : un propriétaire ou un administrateur reconnecte le fournisseur dans les réglages IA.",
+        "notAudio": "Seuls les fichiers audio et vidéo de 25 Mo au plus peuvent être transcrits.",
+        "notFound": "Ce fichier n’est plus dans la médiathèque, ou n’est pas encore prêt.",
+        "ownLimit": "Votre espace a demandé à son propre fournisseur autant de fichiers de ce type qu’une journée le permet. Redemandez demain (UTC).",
+        "provider": "Votre fournisseur n’a rien renvoyé. Réessayez, ou vérifiez l’état du fournisseur.",
+        "quota": "Votre espace n’a plus de requêtes d’assistant pour cela. Elles reviennent demain, ou le mois prochain avec une offre à l’usage.",
+        "settings": "Votre fournisseur a refusé ses réglages : la clé, le compte, le modèle ou l’adresse. Un propriétaire ou un administrateur les vérifie dans les réglages IA.",
+        "storage": "La médiathèque est pleine : il n’y a plus de place pour un nouveau fichier.",
+        "tooLong": "Écrivez entre 1 et {maxLength, number} caractères.",
+        "unavailable": "Rien ne le fabrique ici : choisissez un fournisseur et un modèle pour cela dans les réglages IA.",
+        "voiceNotOffered": "Ce fournisseur ne prend pas de voix : son modèle parle avec la sienne."
+      }
+    }
   },
   "Agent": {
     "newChat": "Nouvelle conversation",
@@ -834,6 +865,8 @@
     "send": "Envoyer",
     "stop": "Arrêter",
     "thinking": "Réflexion…",
+    "transcriptUnread": "Impossible de lire les réponses de Peal pour le moment. Vos messages sont enregistrés : rechargez la page dans un instant.",
+    "files": "{count, plural, one {# fichier joint} other {# fichiers joints}}",
     "you": "Vous",
     "justNow": "à l’instant",
     "dateLine": "{day, select, today {Aujourd’hui} yesterday {Hier} other {{date}}} {time}",
@@ -924,7 +957,8 @@
       "tags": "Étiquettes",
       "approve": "Approuver",
       "decline": "Refuser",
-      "state": "{state, select, approved {Approuvé} notDone {Approuvé, non fait} declined {Refusé} expired {Expiré} changed {Modifié depuis, non fait} other {En attente}}",
+      "state": "{state, select, approved {Approuvé} applied {Fait} notDone {Approuvé, non fait} declined {Refusé} expired {Expiré} changed {Modifié depuis, non fait} preparing {En préparation} withdrawn {Retiré} other {En attente}}",
+      "until": "À valider avant le {at}",
       "inReplyTo": "{author} a écrit",
       "inReplyToSomeone": "Le commentaire",
       "openPost": "Ouvrir la publication",
@@ -1206,6 +1240,7 @@
     "status": {
       "active": "Connecté",
       "refreshNeeded": "À reconnecter",
+      "pending": "En attente de place",
       "disabled": "Désactivé"
     },
     "expires": "À reconnecter avant le {date, date, long}",
@@ -1220,6 +1255,7 @@
     "cancel": "Annuler",
     "disconnected": "{handle} est déconnecté.",
     "offHint": "{who, select, you {Rien ne part sur ce canal tant qu’il est désactivé. Choisissez Réactiver pour y publier à nouveau.} other {Rien ne part sur ce canal tant qu’il est désactivé. Un propriétaire ou un administrateur de l’espace de travail peut le réactiver.}}{reconnect, select, yes { L’autorisation de son compte a cessé de fonctionner entre-temps : il faudra le reconnecter une fois le canal réactivé.} other {}}",
+    "pendingHint": "Une connexion a atteint ce compte, qui attend de la place dans l’offre du compte de facturation. Rien ne part dessus d’ici là.",
     "rename": {
       "open": "Renommer",
       "account": "Renommer {handle}",
@@ -1256,6 +1292,16 @@
     "connectMastodon": "Connecter Mastodon",
     "blueskyTitle": "Bluesky",
     "blueskyDescription": "Donnez votre identifiant pour aller directement sur votre serveur, ou laissez-le vide pour choisir sur Bluesky.",
+    "secret": {
+      "description": "{platform, select, bluesky {Donnez votre identifiant et un mot de passe d’application créé pour Peal dans les réglages de Bluesky, sous Confidentialité et sécurité, Mots de passe d’application. Le mot de passe part une fois vers le serveur et n’est jamais gardé dans votre navigateur.} other {Donnez le compte et le secret que sa plateforme a créé pour Peal.}}",
+      "identifier": "{platform, select, bluesky {Identifiant} other {Compte}}",
+      "identifierHint": "{platform, select, bluesky {Par exemple vous.bsky.social} other {Tel que la plateforme le nomme.}}",
+      "secret": "{platform, select, bluesky {Mot de passe d’application} other {Secret}}",
+      "secretHint": "{platform, select, bluesky {Jamais le mot de passe de votre compte : créez-en un pour Peal seul, que vous pouvez révoquer sur Bluesky.} other {Envoyé une fois au serveur, jamais affiché ensuite.}}",
+      "connect": "Connecter {platform, select, bluesky {Bluesky} other {le compte}}",
+      "connected": "Le compte est connecté.",
+      "connectedAccount": "{handle} est connecté."
+    },
     "handle": "Identifiant (facultatif)",
     "handleHint": "Par exemple vous.bsky.social",
     "connectBluesky": "Connecter Bluesky",
@@ -1263,6 +1309,7 @@
     "noPermission": "Demandez à un propriétaire ou à un administrateur de l’espace de travail de connecter des comptes.",
     "errors": {
       "platformNotSupported": "Peal ne sait pas encore connecter de compte de cette plateforme.",
+      "connectLimited": "Trop de connexions avec une clé ou un mot de passe ont été essayées dans cet espace de travail en une heure. Patientez un peu, puis réessayez.",
       "notConfigured": "Ce serveur n’est pas configuré pour connecter des comptes de cette plateforme. Demandez à son administrateur.",
       "invalidInstance": "Ce n’est pas l’adresse d’un serveur. Vérifiez-la, par exemple mastodon.social.",
       "instanceNotAllowed": "Peal ne se connecte qu’à des serveurs publics, en HTTPS.",
@@ -1276,6 +1323,7 @@
       "notFound": "Ce canal n’est plus connecté.",
       "unknown": "Une erreur est survenue. Réessayez.",
       "noAccounts": "La connexion n’a atteint aucun compte à connecter : sur Facebook, et sur Instagram via une Page Facebook, vous ne gérez aucune Page, ou aucun compte professionnel Instagram n’est lié à vos Pages (connectez-le plutôt d’une autre façon) ; sur Instagram via un portefeuille business, aucun compte professionnel n’a été partagé, ou le portefeuille choisi ne détient pas le compte ; sur YouTube, le compte Google choisi n’a pas de chaîne ; sur Google Business Profile, il ne gère aucun établissement validé ; sur LinkedIn, vous n’êtes administrateur ou administrateur de contenu d’aucune page ; sur Snapchat, le compte choisi n’a pas de profil public.",
+      "appPasswordRefused": "La plateforme a refusé cet identifiant et ce mot de passe d’application. Vérifiez-les, ou créez un nouveau mot de passe d’application.",
       "xPaymentMethod": "Un compte X demande un moyen de paiement sur le compte de facturation, car l’API de X est facturée aux tarifs de X. Ajoutez-en un sur la page de facturation, puis connectez-le.",
       "xPaymentFailed": "Un compte X demande un compte de facturation qui peut être facturé, car l’API de X est facturée aux tarifs de X, et son dernier paiement a échoué. Mettez à jour le moyen de paiement depuis la page de facturation, puis connectez-le.",
       "xPerAccountPricing": "Un compte X demande le tarif par compte, car l’API de X est facturée aux tarifs de X, et l’abonnement de cet espace de travail lui est antérieur. Passez au tarif par compte sur la page de facturation, puis connectez-le.",
@@ -1462,6 +1510,10 @@
       "handle": {
         "label": "Votre identifiant Bluesky",
         "hint": "Par exemple nom.bsky.social."
+      },
+      "secret": {
+        "label": "Mot de passe d’application",
+        "hint": "Créé pour Peal dans les réglages de Bluesky, sous Confidentialité et sécurité. Peal ne demande jamais le mot de passe de votre compte."
       }
     },
     "continue": "Continuer vers {platform, select, bluesky {Bluesky} facebook {Facebook} instagram {Instagram} linkedin {LinkedIn} mastodon {Mastodon} pinterest {Pinterest} threads {Threads} tiktok {TikTok} snapchat {Snapchat} x {X} youtube {YouTube} other {{platform}}}",
@@ -1495,6 +1547,7 @@
       "linkCompleted": "Ce lien a déjà servi.",
       "linkRevoked": "Ce lien ne fonctionne plus. Demandez-en un nouveau à la personne qui vous l’a envoyé.",
       "tooManyAttempts": "Ce lien a été essayé trop de fois. Demandez-en un nouveau à la personne qui vous l’a envoyé.",
+      "connectLimited": "Trop de connexions ont été essayées pour cet espace de travail en une heure. Réessayez plus tard.",
       "planLimit": "Aucun compte de plus ne peut être connecté pour le moment. Prévenez la personne qui vous a envoyé ce lien.",
       "channelGone": "Le compte à reconnecter a été retiré depuis. Demandez un nouveau lien à la personne qui vous l’a envoyé.",
       "platformUnreachable": "La plateforme n’a pas répondu. Réessayez dans un instant.",
@@ -1539,6 +1592,7 @@
     "code": "Code de confirmation : {code}",
     "done": "Terminé : Peal a supprimé les comptes connectés via {app, select, facebook {Facebook} instagram {Instagram} threads {Threads} other {{app}}}, et leurs jetons.",
     "completed": "Terminé le {date, date, long} : Peal a supprimé {count, plural, =0 {aucun compte connecté, faute d’en avoir} one {# compte connecté} other {# comptes connectés}} venant de {app, select, facebook {Facebook} instagram {Instagram} threads {Threads} other {{app}}}, avec {count, plural, =0 {rien d’autre} one {ses jetons} other {leurs jetons}}.",
+    "notYet": "Le nouveau serveur de Peal n’affiche pas encore où en est une demande. Votre demande a été reçue ; demandez son état à l’exploitant de ce serveur, en donnant ce code de confirmation.",
     "notFound": "Aucune demande n’a ce code de confirmation.",
     "unavailable": "L’état de la demande n’a pas pu être lu. Réessayez plus tard."
   },
@@ -1648,6 +1702,10 @@
       "fitSummary": "{count, plural, =0 {Tous les canaux acceptent la publication en l’état.} one {# canal refuserait la publication en l’état.} other {# canaux refuseraient la publication en l’état.}}",
       "problem": "{problem, select, empty {Rien à publier} forbiddenCharacters {Ne peut pas contenir {characters}} mediaRequired {Une image ou une vidéo est nécessaire} tooManyMedia {Trop d’images ou de vidéos ({count} sur {maximum})} tooManyHashtags {Trop de hashtags ({count} sur {maximum})} tooManyMentions {Trop de mentions ({count} sur {maximum})} tooManyLinks {Trop de liens ({count} sur {maximum})} other {{problem}}}",
       "mediaLegend": "Images et vidéos",
+      "mediaFile": "Fichier {position} : {type}, {size, number} Mo, ajouté le {at, date, medium}",
+      "mediaEmpty": "Aucune image ni vidéo n’est encore prête dans la médiathèque.",
+      "mediaLibrary": "Ouvrir la médiathèque",
+      "optionsKept": "Les options d’un canal restent telles qu’elles ont été enregistrées : elles ne se changent pas encore ici.",
       "scheduleLegend": "Quand",
       "dateLabel": "Date",
       "timeLabel": "Heure",
@@ -1704,7 +1762,11 @@
         "unknownSignature": "Cette signature n’existe plus. Choisissez-en une autre.",
         "content": "À corriger avant de programmer :",
         "queueNoRoom": "{reason, select, noSlots {La file n’a aucun créneau : ajoutez-en dans ses réglages, ou choisissez une heure.} other {Tous les créneaux des {days, number} prochains jours de la file sont pris : ajoutez des créneaux, ou choisissez une heure.}}",
-        "queueNotFound": "Cette file d’attente n’existe plus : choisissez-en une autre."
+        "queueNotFound": "Cette file d’attente n’existe plus : choisissez-en une autre.",
+        "duplicate": "Une autre publication envoie le même contenu sur l’un de ces canaux à moins d’un jour d’écart. Modifiez-la, ou choisissez une autre heure.",
+        "planLimit": "Le forfait de l’espace de travail n’a plus de place pour une publication ce mois-ci.",
+        "emptyPart": "Une partie est vide : écrivez son texte, ajoutez une image ou une vidéo, ou supprimez-la.",
+        "slotTaken": "Une autre publication occupe ce créneau de la file. Choisissez une autre heure."
       },
       "violation": {
         "inPart": "Partie {part} : {text}",
@@ -1732,7 +1794,8 @@
         "optionMissing": "{channel} : « {field} » est obligatoire.",
         "optionTooLong": "{channel} : « {field} », {length} sur {maximum} caractères.",
         "optionInvalid": "{channel} : {reason}",
-        "forbiddenCharacters": "{channel} : le texte ne peut pas contenir {characters}."
+        "forbiddenCharacters": "{channel} : le texte ne peut pas contenir {characters}.",
+        "media": "{channel} : une image ou une vidéo ne convient pas à cette plateforme, ou une option n’est pas de celles qu’elle accepte."
       },
       "channelDetail": "{handle} sur {platform}",
       "placementLabel": "Quand la publication part",
@@ -1885,6 +1948,7 @@
       "lookupNone": "Aucune",
       "lookupUnknown": "Absent de la liste ({value})",
       "lookupTruncated": "Seuls les {count, number} premiers sont listés.",
+      "lookupTyped": "Ce serveur ne peut pas encore lire la liste sur la plateforme : saisissez l’identifiant tel que la plateforme l’affiche.",
       "pinterest": {
         "board": "Tableau",
         "boardHint": "Le tableau où l’épingle est enregistrée. Le texte de la publication est la description de l’épingle, et la description du premier fichier son texte alternatif.",
@@ -2000,7 +2064,7 @@
         "postingAs": "Publication en tant que {nickname} (@{username}).",
         "postingAsNickname": "Publication en tant que {nickname}.",
         "blocked": "{reason, select, postLimit {Ce compte a publié aujourd’hui autant que TikTok le permet : réessayez plus tard.} banned {TikTok a interdit à ce compte de publier.} clientLimit {Aujourd’hui, TikTok n’accepte plus de comptes publiant par ce serveur : réessayez plus tard.} other {Ce compte ne peut pas publier pour le moment : réessayez plus tard.}}",
-        "creatorFailed": "{reason, select, reconnect {Reconnectez ce compte pour lire ses réglages sur TikTok.} disabled {Ce canal est désactivé : réactivez-le, sur la page Canaux, pour y publier.} other {Les réglages du compte n’ont pas pu être lus sur TikTok. Réessayez plus tard : la programmation les vérifie aussi.}}",
+        "creatorFailed": "{reason, select, reconnect {Reconnectez ce compte pour lire ses réglages sur TikTok.} disabled {Ce canal est désactivé : réactivez-le, sur la page Canaux, pour y publier.} unavailable {Ce serveur ne peut pas encore lire les réglages du compte sur TikTok : TikTok les vérifie à la publication.} other {Les réglages du compte n’ont pas pu être lus sur TikTok. Réessayez plus tard : la programmation les vérifie aussi.}}",
         "turnedOff": "Désactivé dans les réglages TikTok du compte.",
         "brandedNotPrivate": "Un contenu de marque ne peut pas être privé.",
         "labelPromotional": "Votre {kind, select, photo {photo} other {vidéo}} portera la mention « Contenu promotionnel ».",
@@ -2288,7 +2352,7 @@
       "unreadableTitle": "Le fichier ne peut pas être lu comme des publications, et rien n’a été créé.",
       "unreadable": {
         "empty": "Le fichier est vide : sa première ligne nomme les colonnes, et chaque ligne suivante est une publication.",
-        "missingColumn": "Il manque à la première ligne du fichier une colonne nécessaire{named, select, yes { : {column}} other {}}. Text, channels et at sont obligatoires.",
+        "missingColumn": "Il manque à la première ligne du fichier une colonne nécessaire{named, select, yes { : {column}} other {}}. text, social_accounts et at sont obligatoires.",
         "repeatedColumn": "La première ligne du fichier nomme deux fois une colonne{named, select, yes { : {column}} other {}}.",
         "strayQuote": "Une cellule contient un guillemet droit sans être écrite entre guillemets, ou continue après son guillemet fermant. Écrivez une telle cellule entre guillemets droits, et chaque guillemet qu’elle contient deux fois (\"\").",
         "tooManyRows": "Le fichier a plus de {rows, number} lignes sous sa première ligne, le maximum d’un import : découpez-le.",
@@ -2322,15 +2386,10 @@
       "refusal": {
         "unknownChannels": "Ces canaux ne sont pas ceux de l’espace de travail : {ids}. Les identifiants des canaux sont listés plus bas.",
         "unknownMedia": "Ces médias ne sont pas ceux de l’espace de travail, ou pas encore prêts : {ids}.",
-        "unknownTags": "Ces étiquettes ne sont pas celles de l’espace de travail : {ids}.",
-        "timeZone": "{zone} n’est pas un fuseau horaire que Peal connaît : donnez un fuseau IANA, comme Europe/Paris.",
         "duplicate": "Le même contenu part déjà sur certains de ces canaux à moins de {hours, number} heures de son heure. Mettez son allow_duplicate à true si vous voulez le publier deux fois.",
         "duplicateInFile": "Une ligne plus haut dans le fichier a le même contenu sur certains de ces canaux, près de son heure. Mettez son allow_duplicate à true si vous voulez le publier deux fois.",
-        "keyReused": "Sa clé d’idempotence a été envoyée ces {hours, number} dernières heures avec une autre publication : donnez-en une nouvelle à la ligne.",
-        "postGone": "La publication que sa clé d’idempotence a créée a été supprimée : donnez une nouvelle clé à la ligne pour la créer à nouveau.",
-        "forbidden": "Votre rôle ne le permet pas : une publication avec des médias demande le droit de lire les médias de l’espace de travail.",
-        "unknownSet": "Ses canaux nomment un groupe de canaux que l’espace de travail n’a pas.",
-        "unknownSignature": "Elle nomme une signature que l’espace de travail n’a pas."
+        "keyTaken": "Sa clé d’idempotence a déjà créé une publication : donnez à la ligne une nouvelle clé pour en créer une autre.",
+        "repeatedChannel": "Elle nomme deux fois le même canal."
       },
       "cell": {
         "missing": "{column} manque",
@@ -2347,7 +2406,7 @@
         "no": "Non",
         "columns": {
           "text": "Le texte de la publication.",
-          "channels": "Des identifiants de canaux, ou le nom d’un groupe de canaux, séparés par des espaces, des virgules ou des points-virgules.",
+          "social_accounts": "Des identifiants de canaux, séparés par des espaces, des virgules ou des points-virgules.",
           "at": "now, un instant avec son décalage comme 2027-01-05T09:00:00Z, ou une heure locale comme 2027-01-05 10:00, lue dans le fuseau horaire de la ligne.",
           "time_zone": "Un fuseau IANA comme Europe/Paris. UTC si elle est vide.",
           "media": "Des identifiants de médias prêts de l’espace de travail.",
@@ -2373,8 +2432,7 @@
         "copyShort": "Copier",
         "copy": "Copier l’identifiant de {channel}",
         "copied": "Identifiant de {channel} copié.",
-        "copyFailed": "L’identifiant n’a pas pu être copié.",
-        "sets": "Groupes de canaux, qu’une ligne peut nommer à la place : {names}."
+        "copyFailed": "L’identifiant n’a pas pu être copié."
       }
     },
     "Preview": {
@@ -2823,6 +2881,7 @@
       "CommentRuleStopped": "Une règle de réponse aux commentaires de {workspace} s’est arrêtée d’elle-même : {reason, select, channelGone {son canal a été déconnecté.} other {la personne qui l’a lancée ne peut plus y répondre aux commentaires.}}",
       "AllowanceReached": "Le compte de facturation de {workspace} a utilisé les {allowed, number} {meter, select, outboundMessages {messages de la boîte de réception} managedAds {publicités gérées} assistantRequests {demandes à l’assistant} assistantImages {images de l’assistant} other {unités}} que son mois inclut sans moyen de paiement. Plus aucun ne part jusqu’au {resetsAt}, sauf si un moyen de paiement est ajouté ; la lecture et la publication continuent.",
       "XSpendCeiling": "{percent, select, 100 {Le compte de facturation de {workspace} a atteint son plafond mensuel pour X, {ceiling} hors taxes : les publications sur X échouent sans être envoyées, et les chiffres de X ne sont pas lus, jusqu’au {resetsAt}, sauf si le plafond est relevé.} other {Le compte de facturation de {workspace} a dépensé {percent} % de son plafond mensuel pour X, {ceiling} hors taxes, aux tarifs de X. Au-delà, les publications sur X et la lecture des chiffres de X s’arrêtent jusqu’au {resetsAt}.}}",
+      "AssistantSpendCeiling": "{percent, select, 100 {Le compte de facturation de {workspace} a atteint son plafond mensuel pour l’assistant, {ceiling} hors taxes : l’assistant ne répond plus jusqu’au {resetsAt}, sauf si le plafond est relevé.} other {Le compte de facturation de {workspace} a dépensé {percent} % de son plafond mensuel pour l’assistant, {ceiling} hors taxes. Au-delà, l’assistant ne répond plus jusqu’au {resetsAt}.}}",
       "PlansRetiring": "Les formules tarifées par canaux sont retirées : la formule {plan} de {workspace} prend fin le {endsAt, date, long}, et rien n’est facturé au-delà de ce jour ; la part non utilisée de ce qui a été payé au-delà est remboursée. Passez au tarif par compte sur la page de facturation d’ici là pour qu’elle prenne fin aussitôt, remboursée de la même façon ; sinon, l’espace de travail passe à l’offre gratuite ce jour-là.",
       "VideoGenerationEnded": "{outcome, select, succeeded {La vidéo que vous avez demandée dans {workspace} est dans la médiathèque.} other {La vidéo que vous avez demandée dans {workspace} n’a pas pu être créée : {reason}}}",
       "SlideshowEnded": "{outcome, select, succeeded {La vidéo de diapositives que vous avez demandée dans {workspace} est dans la médiathèque.} other {La vidéo de diapositives que vous avez demandée dans {workspace} n’a pas pu être créée : {reason}}}"
@@ -3016,7 +3075,22 @@
       "nextAccount": "Un compte de plus, le {position, selectordinal, one {#er} other {#e}}, coûte par mois : {price} HT · {included} avec la TVA française de {rate} %.",
       "upcoming": "Prochaine facture de Stripe : {amount} TTC. C’est la facture qui fait foi.",
       "elsewhere": "Ils comptent avec les autres espaces de travail de son compte de facturation. L’espace de travail qui facture le compte montre à ses membres les comptes-jours du mois et leur coût.",
-      "nextAccountFree": "Un compte de plus, le {position, selectordinal, one {#er} other {#e}}, est gratuit : les {free, number} premiers le sont."
+      "nextAccountFree": "Un compte de plus, le {position, selectordinal, one {#er} other {#e}}, est gratuit : les {free, number} premiers le sont.",
+      "pooledPool": "{pooled, plural, one {# compte connecté} other {# comptes connectés}} sur les {workspaces, number} espaces de travail que celui-ci paie.",
+      "billedBy": "Un autre espace de travail paie pour celui-ci : ses comptes et son usage comptent avec le compte de facturation de cet espace de travail."
+    },
+    "caps": {
+      "title": "Plafonds de dépenses",
+      "description": "Le plus que le compte de facturation dépense chaque mois au-delà de ce qui est inclus, pour l’assistant de rédaction et pour X. Au-delà d’un plafond, cet usage s’arrête jusqu’au mois suivant."
+    },
+    "months": {
+      "title": "Mois précédents",
+      "description": "Les comptes-jours du compte de facturation et ce que ses compteurs ont facturé au-delà de ce qui était inclus, pour chacun des six derniers mois qui en ont compté.",
+      "caption": "Comptes-jours et compteurs par mois",
+      "month": "Mois",
+      "accountDays": "Comptes-jours",
+      "meters": "Compteurs, HT",
+      "nothing": "Rien n’a été compté ces six derniers mois."
     },
     "ladder": {
       "title": "Tarifs",
@@ -3130,6 +3204,7 @@
     "error": "{error, select, forbidden {Seul un propriétaire qui gère la facturation, en personne, peut le faire.} notFound {La proposition n’est plus ouverte : elle a expiré, ou a été acceptée ou retirée.} planLimit {L’abonnement de votre compte n’a pas de place pour les canaux de cet espace de travail : passez d’abord à un abonnement supérieur.} subscribed {Cet espace de travail facture son compte avec un abonnement qui peut encore être prélevé : résiliez-le d’abord, ou confiez un autre espace de travail.} other {Cela n’a pas fonctionné. Réessayez.}}"
   },
   "Contract": {
+    "linksLabel": "Votre contrat",
     "cancel": {
       "title": "Résilier votre contrat",
       "description": "Résiliez ici un abonnement Peal, connecté ou non. Il n’y a ni préavis ni frais : le contrat prend fin à l’échéance de la période déjà payée, qui n’est pas remboursée, ou à la date ultérieure que vous indiquez ; un essai prend fin immédiatement. L’espace de travail passe ensuite à l’offre gratuite, avec son contenu.",
@@ -3150,8 +3225,8 @@
       "name": "Nom et prénom, ou dénomination sociale",
       "email": "Adresse e-mail",
       "emailHint": "L’accusé de réception y est envoyé.",
-      "contract": "Numéro de contrat, ou nom de l’espace de travail",
-      "contractHint": "Le numéro de contrat figure dans l’e-mail de confirmation de votre abonnement : avec lui, votre demande est appliquée immédiatement. Sans lui, nous vous envoyons un lien par e-mail pour terminer.",
+      "contract": "Nom de l’espace de travail (facultatif)",
+      "contractHint": "Si cette adresse gère un abonnement sur Peal, nous vous envoyons par e-mail un lien pour choisir le contrat et terminer. Sinon, le nom aide la personne qui examine votre demande à le retrouver.",
       "contractChoice": "Contrat",
       "contractOf": "{workspace}",
       "contractOther": "Un autre contrat",
@@ -3177,7 +3252,9 @@
       "effect": "{kind, select, cancellation {Le contrat prend fin à l’échéance de la période déjà payée, ou à la date souhaitée si elle est postérieure ; un essai prend fin immédiatement. Plus rien n’est prélevé.} other {Le contrat prend fin immédiatement, et le reste de la période payée est remboursé sous 14 jours.}}"
     },
     "done": {
-      "received": "Nous l’avons reçue le {receivedAt, date, long} à {receivedAt, time, short} : cette date fait foi. Un accusé de réception, qui reprend ce que vous avez envoyé, est en route vers {email}. Il indique la suite : avec le numéro de contrat, votre demande est appliquée immédiatement ; sinon, l’e-mail contient un lien pour terminer, ou une personne vous écrira.",
+      "received": "Nous l’avons reçue le {receivedAt, date, long} à {receivedAt, time, short} : cette date fait foi. Un accusé de réception, qui reprend ce que vous avez envoyé, est en route vers {email}. Il indique la suite : l’e-mail contient un lien pour terminer, ou une personne vous écrira.",
+      "pending": "Nous l’avons reçue le {receivedAt, date, long} à {receivedAt, time, short} : cette date fait foi. Elle est en cours d’application, et la page de facturation indique la date de fin du contrat. Une confirmation est envoyée par e-mail aux membres qui gèrent la facturation.",
+      "refused": "{refusal, select, nothingToCancel {Il n’y avait rien à résilier : la fin de l’abonnement est déjà programmée, ou il a pris fin.} notSubscribed {Cet espace de travail n’a pas d’abonnement dont se rétracter.} expired {Le délai de rétractation de 14 jours était écoulé à la réception de votre déclaration. Vous pouvez toujours résilier le contrat.} business {Une entreprise avec un numéro de TVA vérifié ne dispose pas du droit de rétractation. Vous pouvez toujours résilier le contrat.} other {La demande n’a pas pu être appliquée : une personne va l’examiner.}}",
       "cancelled": "Le contrat prend fin le {endsAt, date, long}. Jusque-là, l’espace de travail conserve son offre ; plus rien n’est prélevé. Une confirmation a été envoyée par e-mail aux membres qui gèrent la facturation.",
       "withdrawn": "Le contrat a pris fin, et {refund} vous sont remboursés sur votre moyen de paiement sous 14 jours. Un accusé de réception, avec sa date et son heure, vous a été envoyé par e-mail.",
       "billing": "Ouvrir la facturation"
@@ -3195,6 +3272,8 @@
       "withdrawalNotSubscribed": "Cet espace de travail n’a pas d’abonnement dont se rétracter.",
       "unavailable": "Stripe n’a pas pu être joint. Rien n’a changé : réessayez dans un instant."
     },
+    "notYet": "Cette fonction passe sur le nouveau serveur de Peal et ne fonctionne pas encore. D’ici là, l’exploitant de ce serveur résilie un contrat ou reçoit une rétractation sur demande, à la date où la demande lui parvient.",
+    "notYetContact": "Écrivez-lui depuis la <contact>page de contact</contact>.",
     "confirmation": {
       "title": "Appliquer votre demande",
       "description": "Vous avez suivi le lien que nous vous avons envoyé par e-mail, ce qui montre que la demande vient de vous. Choisissez le contrat concerné.",
@@ -3208,6 +3287,7 @@
       "missing": "Cette page s’ouvre depuis le lien de l’e-mail que nous vous avons envoyé.",
       "applied": "{kind, select, cancellation {Le contrat prend fin le {effectiveAt, date, long}. Plus rien n’est prélevé.} other {Le contrat a pris fin.}} Une confirmation a été envoyée par e-mail aux membres qui gèrent la facturation.",
       "refunded": "{refund} sont remboursés sur le moyen de paiement utilisé.",
+      "pending": "La demande est en cours d’application, à la date de sa réception. Rouvrez le lien dans un instant pour voir la date de fin du contrat ; une confirmation est envoyée par e-mail aux membres qui gèrent la facturation.",
       "refused": "{refusal, select, nothingToCancel {Il n’y avait rien à résilier : la fin de l’abonnement est déjà programmée, ou il a pris fin.} notSubscribed {Le contrat n’a pas d’abonnement dont se rétracter.} expired {Le délai de rétractation de 14 jours était écoulé à la réception de votre déclaration. Vous pouvez résilier le contrat.} business {Le contrat a été conclu par une entreprise avec un numéro de TVA vérifié, qui ne dispose pas du droit de rétractation. Vous pouvez le résilier.} other {La demande n’a pas pu être appliquée.}}"
     }
   },
@@ -3499,6 +3579,17 @@
       "workspacesTitle": "Espaces de travail",
       "noWorkspaces": "Le compte ne possède encore aucun espace de travail. Créez-les par l’API, avec une clé partenaire.",
       "workspaceLine": "{channels, plural, =0 {Aucun canal} one {# canal} other {# canaux}} · {externalId, select, none {sans identifiant externe} other {identifiant externe {externalId}}}",
+      "customerLine": "{externalId, select, none {Sans identifiant externe} other {Identifiant externe {externalId}}}",
+      "refusals": {
+        "PartnerAccountsClosed": "Ce serveur ouvre les comptes partenaires par son équipe : demandez-en un aux personnes qui l’exploitent.",
+        "AlreadyPartner": "Cet espace de travail a déjà un compte partenaire.",
+        "PartnerNotFound": "Cet espace de travail n’a pas de compte partenaire ouvert.",
+        "PartnerOwnsWorkspaces": "Le compte possède encore des espaces de travail. Supprimez-les un par un par l’API, puis fermez-le.",
+        "PartnerKeyNotFound": "Cette clé n’existe plus.",
+        "logoUrl": "L’adresse du logo doit être une adresse HTTPS, sans nom d’utilisateur ni mot de passe.",
+        "accentColor": "La couleur d’accent s’écrit en six chiffres hexadécimaux, comme #415EEE, assez foncée pour garder un contraste de 3:1 avec le blanc.",
+        "returnOrigins": "Chaque origine de retour est une origine HTTPS sans rien après son hôte et son port, vingt au plus."
+      },
       "moreWorkspaces": "Les {shown} plus récents sur {total}. L’API les liste tous.",
       "healthToReconnect": "À reconnecter : {count}",
       "healthFailed": "En échec, 7 jours : {count}",
@@ -3871,6 +3962,14 @@
       "article": {
         "published": "Un article est parti vers son site web",
         "failed": "Un article n’est pas parti vers son site web"
+      },
+      "social_account": {
+        "connected": "Un canal est connecté ou reconnecté",
+        "disconnected": "Un canal est déconnecté",
+        "reconnect_needed": "Un canal doit être reconnecté",
+        "disabled": "Un canal est désactivé",
+        "enabled": "Un canal est réactivé",
+        "expiring": "La connexion d’un canal expire bientôt"
       }
     },
     "edit": "Modifier",
@@ -3987,7 +4086,9 @@
       "unknown": "Une erreur est survenue. Réessayez.",
       "filterRefused": "Seul un point de terminaison partenaire prend une liste d’espaces de travail, et chacun doit être un identifiant.",
       "headerValuesRequired": "La nouvelle adresse est sur un autre hôte : saisissez de nouveau la valeur de chaque en-tête, ou retirez les en-têtes.",
-      "headersRefused": "Un en-tête enregistré garde sa valeur tant que son nom reste : saisissez de nouveau sa valeur, ou retirez-le."
+      "headersRefused": "Un en-tête enregistré garde sa valeur tant que son nom reste : saisissez de nouveau sa valeur, ou retirez-le.",
+      "deliveryPending": "Cette livraison est encore en cours. Renvoyez-la une fois réussie ou échouée.",
+      "lost": "La réponse s’est perdue en route : l’action a peut-être abouti. Regardez la liste avant de réessayer."
     }
   },
   "AccountSettings": {
@@ -4057,12 +4158,16 @@
       "revokeApp": "Révoquer {name}",
       "revokeTitle": "Révoquer {name} ?",
       "revokeDescription": "Elle ne peut plus renouveler son accès, et devra vous le redemander. L’accès qu’elle détient déjà prend fin sous 15 minutes.",
-      "revoked": "{name} n’agit plus pour vous."
+      "authorized": "Autorisée le {date}",
+      "revokeUnavailable": "Révoquer une application depuis cette page n’est pas encore possible.",
+      "revoked": "{name} n’agit plus pour vous.",
+      "revokeFailed": "{name} n’a pas pu être révoquée. Réessayez."
     },
     "export": {
       "title": "Vos données",
-      "description": "Un fichier JSON de tout ce que Peal conserve sur vous : votre compte, vos sessions, vos adhésions, vos invitations, vos applications connectées, vos notifications et préférences, ce que l’équipe de Peal a fait sur votre compte, les publications que vous avez écrites dans les espaces de travail partagés et le contenu des espaces de travail dont vous êtes le seul membre. Il ne contient aucun mot de passe, jeton ni clé. Nous vous prévenons par e-mail à chaque téléchargement.",
+      "description": "Un fichier JSON de ce que Peal conserve de votre compte : votre profil, vos moyens de connexion, vos sessions, votre choix sur la mesure d’audience, les applications qui agissent pour vous et les espaces de travail dont vous êtes membre, avec votre rôle. Il contient aussi les publications et les articles que vous avez écrits, vos notifications et vos choix d’e-mails, et le journal d’audit de ce que vous avez fait. Un espace de travail dont vous êtes le seul membre y figure en entier : ses publications, ses articles, ses fichiers, ses comptes sociaux et ses points de terminaison de webhooks. Il ne contient aucun mot de passe, jeton ni clé. Nous vous écrivons à chaque téléchargement d’une copie.",
       "download": "Télécharger mes données",
+      "unavailable": "Une copie de tout ce que Peal garde de vous n’est pas encore disponible depuis cette page.",
       "label": "Une copie de vos données"
     },
     "delete": {
@@ -4076,6 +4181,8 @@
       "deleted": "Votre compte est supprimé. Une confirmation arrive dans votre boîte de réception.",
       "lastOwnerTitle": "Ces espaces de travail ont besoin d’un autre propriétaire",
       "lastOwnerDescription": "Vous êtes le seul propriétaire d’espaces de travail que d’autres membres utilisent. Nommez l’un d’eux propriétaire, ou supprimez l’espace de travail, puis réessayez :",
+      "closeDescription": "Votre profil, vos sessions, notifications, préférences et applications connectées disparaissent, avec les espaces de travail dont vous êtes le seul membre. Vous quittez les autres, qui gardent ce que vous avez écrit sans votre nom. C’est définitif, et vous êtes déconnecté aussitôt.",
+      "typeEmail": "Tapez {email} pour confirmer",
       "billingPage": "Ouvrir la page de facturation de l’espace de travail"
     },
     "legalHold": {
@@ -4092,346 +4199,136 @@
   },
   "Staff": {
     "title": "Console de l’équipe",
-    "description": "Les comptes, les espaces de travail et l’état du serveur, pour celles et ceux qui le font tourner. Chaque action est inscrite au journal d’audit.",
     "signedInAs": "Équipe : {email}",
     "nav": {
       "label": "Console de l’équipe",
-      "system": "Système",
-      "users": "Comptes",
       "workspaces": "Espaces de travail",
-      "audit": "Journal d’audit",
-      "requests": "Demandes sur les contrats",
-      "billingAccounts": "Comptes de facturation",
       "shortLinks": "Liens courts",
-      "legal": "Réquisitions"
+      "billingAccounts": "Remboursements",
+      "contractRequests": "Demandes contractuelles",
+      "legal": "Réquisitions",
+      "users": "Comptes",
+      "audit": "Journal d’audit",
+      "system": "Système",
+      "rateLimits": "Limites de débit"
     },
     "search": {
       "submit": "Rechercher",
       "clear": "Effacer"
     },
-    "pager": {
-      "label": "Pages",
-      "previous": "Page précédente",
-      "next": "Page suivante",
-      "position": "Page {page} sur {pages}",
-      "total": "{total, plural, =0 {Aucun résultat} one {# résultat} other {# résultats}}"
-    },
-    "never": "Jamais",
-    "unknown": "Inconnu",
-    "system": {
-      "title": "Système",
-      "description": "Si le serveur peut recevoir du trafic, ce qu’il fait tourner, et ce qui demandera bientôt un coup de main.",
-      "checkedAt": "Vérifié",
-      "database": "Base de données",
-      "ready": "Répond",
-      "notReady": "Ne répond pas",
-      "release": "Version",
-      "noRelease": "Non indiquée",
-      "overdue": "Publications en retard",
-      "overdueHint": "Programmées il y a plus de cinq minutes et pas encore parties : l’exécution des tâches a du retard ou est arrêtée.",
-      "dueTitle": "Publications prévues dans l’heure",
-      "dueTotal": "{total, plural, =0 {Aucune publication n’est prévue dans l’heure.} one {# publication est prévue dans l’heure.} other {# publications sont prévues dans l’heure.}}",
-      "dueColumns": {
-        "at": "Prévue",
-        "workspace": "Espace de travail",
-        "channels": "Canaux"
-      },
-      "failingTitle": "Canaux à reconnecter",
-      "failingDescription": "Marqués à reconnecter, ou dont l’autorisation prend fin dans la semaine.",
-      "failingEmpty": "Tous les canaux fonctionnent."
-    },
-    "users": {
-      "title": "Comptes",
-      "description": "Trouvez un compte par son adresse, son nom ou son identifiant.",
-      "searchLabel": "Adresse, nom ou identifiant",
-      "columns": {
-        "name": "Nom",
-        "email": "Adresse",
-        "created": "Créé",
-        "lastSignIn": "Dernière connexion",
-        "state": "État"
-      },
-      "empty": "Aucun compte ne correspond.",
-      "staff": "Équipe",
-      "banned": "Banni",
-      "unverified": "Non confirmé"
-    },
-    "user": {
-      "back": "Tous les comptes",
-      "profileTitle": "Profil",
-      "email": "Adresse",
-      "emailVerified": "{verified, select, true {Confirmée} other {Non confirmée}}",
-      "language": "Langue",
-      "languageName": "{locale, select, fr {Français} other {Anglais}}",
-      "created": "Créé",
-      "lastSignIn": "Dernière connexion",
-      "sessions": "Sessions ouvertes",
-      "role": "Rôle sur ce serveur",
-      "roleName": "{staff, select, true {Équipe} other {Membre}}",
-      "banTitle": "Bannissement",
-      "notBanned": "Pas banni.",
-      "bannedForGood": "Banni jusqu’à la levée du bannissement.",
-      "bannedUntil": "Banni jusqu’au",
-      "banReason": "Motif donné : {reason}",
-      "workspacesTitle": "Espaces de travail",
-      "noWorkspace": "Dans aucun espace de travail.",
-      "workspaceColumns": {
-        "name": "Espace de travail",
-        "role": "Rôle"
-      },
-      "historyTitle": "Ce que l’équipe a fait sur ce compte",
-      "minimisation": "L’équipe voit qui est un compte, jamais ce qu’il a écrit. Ses publications et ses médias n’apparaissent que pendant que vous agissez à sa place."
-    },
-    "actions": {
-      "title": "Actions",
-      "reason": "Motif",
-      "reasonHint": "Inscrit au journal d’audit, avec votre nom. Dites ce qui a été demandé, sans en dire plus que nécessaire sur la personne.",
-      "cancel": "Annuler",
-      "ban": {
-        "open": "Bannir",
-        "title": "Bannir {name} ?",
-        "description": "Le compte est déconnecté partout, et ne peut plus se connecter ni utiliser ses clés d’API jusqu’à la fin du bannissement.",
-        "duration": "Pour combien de temps",
-        "forever": "Jusqu’à la levée",
-        "day": "Un jour",
-        "week": "Une semaine",
-        "month": "30 jours",
-        "confirm": "Bannir le compte",
-        "pending": "Bannissement…",
-        "done": "{name} est banni."
-      },
-      "unban": {
-        "open": "Lever le bannissement",
-        "title": "Lever le bannissement de {name} ?",
-        "description": "Le compte peut se reconnecter tout de suite.",
-        "confirm": "Lever le bannissement",
-        "pending": "Levée…",
-        "done": "{name} peut se reconnecter."
-      },
-      "revokeSessions": {
-        "open": "Déconnecter partout",
-        "title": "Déconnecter {name} partout ?",
-        "description": "Toutes les sessions du compte prennent fin, sur tous ses appareils. Ses clés d’API continuent de fonctionner.",
-        "confirm": "Déconnecter partout",
-        "pending": "Déconnexion…",
-        "done": "{name} est déconnecté partout."
-      },
-      "resendVerification": {
-        "open": "Renvoyer la confirmation",
-        "title": "Envoyer à {name} un nouveau lien de confirmation ?",
-        "description": "Peal envoie un nouveau lien pour confirmer l’adresse, dans la langue du compte.",
-        "confirm": "L’envoyer",
-        "pending": "Envoi…",
-        "done": "La confirmation part vers {email}."
-      },
-      "impersonate": {
-        "open": "Agir à la place de ce compte",
-        "title": "Agir à la place de {name} ?",
-        "description": "Vous êtes connecté avec ce compte pendant une heure, et voyez ce qu’il voit, publications et médias compris. Vous ne pouvez modifier ni le compte ni ses espaces de travail, ni publier, ni gérer les clés et la facturation.",
-        "confirm": "Agir à sa place",
-        "pending": "Connexion…"
-      },
-      "resetTwoStep": {
-        "open": "Réinitialiser la validation en deux étapes",
-        "title": "Réinitialiser la validation en deux étapes de {name} ?",
-        "description": "La désactive, supprime les codes de secours et déconnecte le compte partout. Vérifiez d’abord qui en fait la demande : un e-mail envoyé depuis l’adresse du compte n’est pas une preuve, la boîte de réception peut être ce qui a été pris.",
-        "confirm": "La réinitialiser",
-        "pending": "Réinitialisation…",
-        "done": "La validation en deux étapes est désactivée pour {name}, déconnecté partout."
-      }
-    },
     "errors": {
-      "accountGone": "Aucun compte de facturation n’a plus cet identifiant : il a peut-être été fusionné.",
-      "banned": "On ne peut pas se connecter avec un compte banni. Levez d’abord le bannissement.",
+      "answeredAlready": "Cette réquisition a déjà reçu une réponse : une nouvelle réquisition reçoit une nouvelle réponse.",
+      "creditProblemGone": "Aucun problème n’est enregistré sous cette clé.",
+      "invalidPeriod": "La période des connexions se termine avant de commencer.",
+      "linkGone": "Aucun lien court n’a ce code.",
+      "notBillingWorkspace": "Cet espace de travail ne paie pas son compte de facturation : agissez sur celui qui le paie.",
+      "notOfficer": "Seuls les membres de l’équipe ayant le rôle juridique répondent aux réquisitions.",
+      "notStaff": "Votre session d’équipe a pris fin. Reconnectez-vous.",
+      "twoStepRequired": "Activez d’abord la validation en deux étapes sur votre propre compte : ce serveur l’exige de l’équipe.",
+      "unknown": "Cela n’a pas marché. Réessayez.",
+      "banned": "Ce compte est déjà banni. Levez d’abord le bannissement.",
       "expired": "Un bannissement doit prendre fin dans le futur.",
       "gone": "Ce compte n’existe plus.",
-      "linkGone": "Plus aucun lien court n’a ce code.",
-      "mergePartner": "Le compte de facturation d’un partenaire n’est jamais fusionné, ni ne reçoit de fusion.",
-      "mergeSame": "Un compte ne peut pas être fusionné avec lui-même.",
-      "mergeStandalone": "Ce compte est un espace de travail qu’un abonnement propre garde seul : fusionnez vers un autre.",
-      "mergeSubscribed": "Le compte fusionné a un abonnement qui peut encore être prélevé : il doit d’abord prendre fin.",
-      "notStaff": "Votre session d’équipe a pris fin. Reconnectez-vous.",
+      "notBanned": "Ce compte n’est pas banni.",
       "self": "L’équipe ne fait pas cela à son propre compte.",
-      "staff": "L’équipe n’agit jamais à la place d’autres membres de l’équipe.",
-      "twoStepOff": "La validation en deux étapes est désactivée sur ce compte : il n’y a rien à réinitialiser.",
-      "unknown": "Cela n’a pas marché. Réessayez.",
-      "verified": "Cette adresse est déjà confirmée.",
-      "workspaceGone": "Cet espace de travail n’existe plus, ou un partenaire le possède.",
-      "billingOff": "Ce serveur ne facture pas : chaque clé envoie selon son réglage."
+      "staff": "L’équipe n’agit jamais à la place d’autres membres de l’équipe."
     },
     "workspaces": {
       "title": "Espaces de travail",
-      "description": "Trouvez un espace de travail par son nom, son identifiant court ou son identifiant.",
-      "searchLabel": "Nom, identifiant court ou identifiant",
-      "columns": {
-        "name": "Nom",
-        "slug": "Identifiant court",
-        "members": "Membres",
-        "created": "Créé"
-      },
-      "empty": "Aucun espace de travail ne correspond."
+      "lookupDescription": "Ouvrez un espace de travail par son identifiant ou son adresse (slug), tel qu’un membre qui demande de l’aide le donne.",
+      "lookupLabel": "Identifiant ou slug de l’espace de travail",
+      "open": "Ouvrir"
     },
     "workspace": {
-      "back": "Tous les espaces de travail",
-      "created": "Créé",
-      "membersTitle": "Membres",
-      "memberColumns": {
-        "name": "Nom",
-        "email": "Adresse",
-        "role": "Rôle"
-      },
-      "billingTitle": "Offre",
-      "unmetered": "Ce serveur ne facture pas : rien n’est limité.",
-      "plan": "Offre",
-      "subscription": "Abonnement",
-      "noSubscription": "Aucun",
-      "cancelsAtEnd": "Prend fin",
-      "renews": "Se renouvelle",
+      "back": "Ouvrir un autre espace de travail",
+      "description": "Ses membres, sa facturation, ses points de terminaison de webhook et leurs livraisons, et ce que l’équipe y a fait. Jamais ce qu’un destinataire a répondu, l’adresse complète d’un point de terminaison ni son secret.",
       "webhooksTitle": "Webhooks",
-      "webhooksHint": "L’hôte vers lequel chaque point de terminaison livre, jamais son adresse complète ni son secret.",
+      "webhooksHint": "L’hôte vers lequel chaque point de terminaison livre, jamais son adresse complète, ses en-têtes ni son secret.",
       "noWebhook": "Aucun point de terminaison de webhook.",
       "webhookColumns": {
         "host": "Hôte",
         "state": "État",
         "events": "Types d’événements",
-        "failingSince": "En échec depuis"
+        "socialAccounts": "Comptes sociaux",
+        "changed": "Dernière modification"
       },
       "webhookState": "{state, select, enabled {Activé} manual {Désactivé par un membre} failing {Désactivé après des jours de livraisons en échec} gone {Désactivé, son destinataire a répondu 410 Gone} other {Désactivé}}",
-      "notFailing": "Aucun échec",
-      "channelsTitle": "Canaux",
-      "noChannel": "Aucun canal n’est connecté.",
-      "channelColumns": {
-        "account": "Compte",
-        "platform": "Plateforme",
-        "health": "État",
-        "expires": "Fin de l’autorisation"
-      },
-      "noExpiry": "Se renouvelle seule",
-      "postsTitle": "Publications",
-      "postsHint": "Des nombres seulement : l’équipe ne voit jamais le texte ni les médias d’une publication.",
-      "failuresTitle": "Derniers échecs",
-      "noFailure": "Aucune publication n’a échoué.",
-      "failureColumns": {
+      "deliveriesTitle": "Livraisons",
+      "deliveriesHint": "Les plus récentes d’abord : l’événement envoyé, vers où, et comment ses tentatives ont fini. Jamais ce que le destinataire a répondu.",
+      "noDelivery": "Aucune livraison.",
+      "deliveryColumns": {
         "at": "Quand",
-        "platform": "Plateforme",
+        "event": "Événement",
+        "endpoint": "Point de terminaison",
         "status": "État",
-        "reason": "Pourquoi",
-        "code": "Code de la plateforme"
+        "attempts": "Tentatives",
+        "last": "Dernière réponse"
       },
-      "removedChannel": "Déconnecté"
-    },
-    "audit": {
-      "title": "Journal d’audit",
-      "description": "Ce que l’équipe a fait, du plus récent au plus ancien : qui, quoi, sur quel compte, pourquoi et quand, et chaque modification faite à la place d’un compte, avec sa nature et son lieu, jamais son contenu. Les identifiants des comptes fermés, et les motifs donnés à leur sujet, sont oubliés.",
-      "columns": {
-        "at": "Quand",
-        "staff": "Équipe",
-        "action": "Action",
-        "target": "Compte",
-        "reason": "Motif"
-      },
-      "empty": "L’équipe n’a encore rien fait.",
-      "closedAccount": "Un compte fermé",
-      "noReason": "Non conservé",
-      "until": "Jusqu’au",
-      "workspace": "Dans un espace de travail",
-      "action": "{action, select, ban {A banni} unban {A levé le bannissement} revokeSessions {A déconnecté partout} resendVerification {A renvoyé la confirmation} impersonate {A agi à la place du compte} impersonatedChange {A modifié quelque chose à la place du compte} stopImpersonating {A cessé d’agir à la place du compte} impersonationEnded {Le serveur a mis fin à la session à la place du compte} legalDisclosure {A répondu à une réquisition judiciaire} applyContractRequest {A appliqué une demande sur un contrat} closeContractRequest {A clos une demande sur un contrat} grantPartner {A accordé un compte partenaire} resetTwoStep {A réinitialisé la validation en deux étapes} disableShortLink {A désactivé un lien court} enableShortLink {A réactivé un lien court} disableWorkspaceShortLinks {A désactivé les liens courts d’un espace de travail} mergeBillingAccounts {A fusionné des comptes de facturation} requirePaymentMethod {A exigé un moyen de paiement} restoreFreeTier {A rendu une offre gratuite} detachBillingWorkspace {A détaché un espace de travail de son compte de facturation} setRequestLimit {A fixé la limite de débit d’un espace de travail} settleCreditProblem {A marqué un remboursement réglé} other {{action}}}"
-    },
-    "channelStatus": {
-      "active": "Fonctionne",
-      "refreshNeeded": "À reconnecter",
-      "disabled": "Désactivé",
-      "disabledToReconnect": "Désactivé, à reconnecter"
-    },
-    "troubleStatus": "{status, select, failed {Échec} other {Non confirmé}}",
-    "reason": "{reason, select, contentRejected {Contenu refusé} channelDisconnected {Canal déconnecté} channelDisabled {Canal désactivé} mediaRemoved {Média supprimé} mediaRejected {Média refusé} missed {Manquée} notPublished {Introuvable après vérification} rateLimited {Limite de débit} tokenExpired {Autorisation expirée} unavailable {Plateforme injoignable} appNotAudited {Publications privées seulement, application non auditée} quotaExceeded {Allocation quotidienne de mises en ligne épuisée} appBillingLimit {Application du serveur non réglée} planLimit {Limite de l’abonnement atteinte} partsNotSent {Suite non envoyée} repliesNotAllowed {Réponses refusées par X} paymentMethodRequired {Moyen de paiement requis pour X} xCeilingReached {Plafond X atteint} paymentFailed {Paiement en échec, X non facturé} perAccountPricingRequired {Tarif par compte requis pour X} xThreadCut {Fil coupé par le compteur de X} noResponse {Pas de réponse} unreadableResponse {Réponse illisible} interrupted {Interrompue} adapterFailure {Échec pendant l’appel} stillProcessing {Traitement en cours} searchRefused {Recherche refusée par le site} severalOnSite {Plusieurs de ce titre sur le site} forumThreadNameRequired {Titre de post de forum requis} chatMigrated {Discussion déplacée} cannotPost {Application absente du canal} other {{reason}}}",
-    "requests": {
-      "title": "Demandes sur les contrats",
-      "description": "Les demandes de résiliation ou de rétractation que le formulaire n’a pas pu appliquer seul : aucun contrat trouvé, ou leur auteur n’a pas suivi le lien reçu par e-mail. N’en appliquez une à un espace de travail qu’une fois certain que son auteur est titulaire de ce contrat ; elle prend effet à la date de sa réception, et son auteur en est informé.",
-      "empty": "Aucune demande en attente.",
-      "kind": "{kind, select, cancellation {Résiliation} other {Rétractation}}",
-      "status": "{status, select, awaitingConfirmation {En attente du lien de son auteur} unmatched {Aucun contrat trouvé} other {{status}}}",
-      "received": "Reçue le",
+      "deliveryStatus": "{status, select, pending {En attente} succeeded {Livrée} failed {En échec} other {{status}}}",
+      "deliveryReason": "{reason, select, exhausted {Toutes les tentatives ont échoué} gone {Le destinataire a répondu 410 Gone} endpointDisabled {Son point de terminaison a été désactivé ou supprimé} notConfigured {Son secret ou un en-tête ne s’ouvre plus} other {{reason}}}",
+      "unanswered": "{reason, select, timeout {Pas de réponse à temps} connection {Connexion impossible} refused {Adresse refusée} other {Pas de réponse}}",
+      "nextDeliveries": "Livraisons plus anciennes",
+      "freeTierHint": "Pour l’espace de travail qui paie son compte de facturation. Sans moyen de paiement, il ne connecte aucun compte social et rien n’est inclus.",
+      "accessTitle": "Espace de travail",
+      "accessHint": "Son nom, son adresse et ses membres. Jamais l’adresse d’une invitation.",
+      "notFound": "Aucun espace de travail n’a cet identifiant ni ce slug.",
+      "deleted": "Cet espace de travail a été supprimé.",
       "name": "Nom",
-      "email": "Adresse",
-      "contract": "Contrat, tel qu’indiqué",
-      "desiredOn": "Date souhaitée",
-      "account": "Compte de cette adresse",
-      "noAccount": "Aucun",
-      "notGiven": "Non précisé",
-      "workspaceId": "Identifiant de l’espace de travail",
-      "workspaceHint": "L’identifiant de l’espace de travail dont le contrat est concerné, depuis Espaces de travail.",
-      "reason": "Pourquoi",
-      "reasonHint": "Conservé dans le journal d’audit, avec votre nom : comment vous vous en êtes assuré, jamais ce que dit la demande.",
-      "apply": "Appliquer à cet espace de travail",
-      "applying": "Application…",
+      "slug": "Adresse",
+      "twoStep": "Validation en deux étapes",
+      "twoStepValue": "{required, select, true {Exigée} other {Non exigée}}",
+      "invitations": "Invitations en attente",
+      "role": "{role, select, owner {Propriétaire} admin {Administrateur} editor {Éditeur} contributor {Contributeur} viewer {Lecteur} other {{role}}}",
+      "customerTitle": "Facturation",
+      "customerHint": "Le compte de facturation sous lequel cet espace de travail paie.",
+      "noCustomer": "La facturation ne connaît aucun compte payé par cet espace de travail.",
+      "plan": "Offre",
+      "planValue": "{plan, select, free {Offre gratuite} payAsYouGo {Tarif par compte} other {{plan}}} ({standing, select, free {sans moyen de paiement} payAsYouGo {payant} pastDue {paiement en échec} legacy {ancienne offre} other {{standing}}})",
+      "paidFor": "Espaces de travail payés",
+      "places": "Comptes sociaux connectés payés",
+      "lastFreeTierChange": "Dernier changement de l’offre gratuite",
+      "freeTierChangedBy": "{freeTier, select, true {Rendue} other {Retirée}} par {by}",
+      "auditTitle": "Ce que l’équipe a fait",
+      "auditHint": "Les entrées du journal d’audit de l’équipe sur cet espace de travail."
+    },
+    "reason": "{reason, select, contentRejected {Contenu refusé} channelDisconnected {Canal déconnecté} channelDisabled {Canal désactivé} mediaRemoved {Média supprimé} mediaRejected {Média refusé} missed {Manquée} notPublished {Introuvable après vérification} rateLimited {Limite de débit} tokenExpired {Autorisation expirée} unavailable {Plateforme injoignable} appNotAudited {Publications privées seulement, application non auditée} quotaExceeded {Allocation quotidienne de mises en ligne épuisée} appBillingLimit {Application du serveur non réglée} planLimit {Limite de l’abonnement atteinte} partsNotSent {Suite non envoyée} repliesNotAllowed {Réponses refusées par X} paymentMethodRequired {Moyen de paiement requis pour X} xCeilingReached {Plafond X atteint} paymentFailed {Paiement en échec, X non facturé} perAccountPricingRequired {Tarif par compte requis pour X} xThreadCut {Fil coupé par le compteur de X} noResponse {Pas de réponse} unreadableResponse {Réponse illisible} interrupted {Interrompue} adapterFailure {Échec pendant l’appel} stillProcessing {Traitement en cours} searchRefused {Recherche refusée par le site} severalOnSite {Plusieurs de ce titre sur le site} forumThreadNameRequired {Titre de post de forum requis} chatMigrated {Discussion déplacée} cannotPost {Application absente du canal} other {{reason}}}",
+    "contractRequests": {
+      "title": "Demandes contractuelles",
+      "description": "Les demandes de résiliation ou de rétractation pas encore réglées. La date de réception de chacune fait foi, quel que soit le moment où elle est appliquée.",
+      "open": "Demandes ouvertes",
+      "openDescription": "Celles du formulaire pour lesquelles aucun contrat n’a été trouvé, ou dont l’expéditeur n’a pas encore suivi son lien, peuvent être appliquées ici une fois établi qu’il détient le contrat, ou closes.",
+      "none": "Aucune demande n’attend.",
+      "line": "{kind, select, cancellation {Résiliation} other {Rétractation}} {channel, select, form {depuis le formulaire} other {depuis la session d’un membre}}, {waiting, select, matching {en cours de rapprochement} link {en attente du lien de son expéditeur} staff {en attente de l’équipe} other {en cours d’application}}",
+      "sender": "{name}, {email}{hasContract, select, true {, contrat indiqué : « {contract} »} other {}}",
+      "why": "{why, select, unmatched {Aucun contrat n’a été trouvé pour son adresse.} unconfirmed {Son expéditeur n’a pas suivi son lien à temps.} providerRefused {Le prestataire de paiement a refusé ce qui lui était demandé.} other {}}",
+      "workspace": "Identifiant de l’espace de travail payeur",
+      "apply": "Appliquer à ce contrat",
       "close": "Clore sans appliquer",
-      "closing": "Clôture…",
-      "applied": "Appliquée : son auteur est informé de la suite.",
-      "refused": "Le contrat l’a refusée : {refusal, select, nothingToCancel {rien à résilier} notSubscribed {pas d’abonnement} expired {les 14 jours étaient écoulés à sa réception} business {une entreprise n’a pas de droit de rétractation} other {{refusal}}}. Son auteur est informé.",
-      "closed": "Close.",
-      "errors": {
-        "notFound": "Demande ou espace de travail introuvable.",
-        "settled": "Cette demande a déjà été appliquée, refusée ou close.",
-        "unavailable": "Stripe n’a pas pu être joint : rien n’a changé.",
-        "unknown": "Cela n’a pas fonctionné. Réessayez."
-      }
+      "applied": "La demande est en cours d’application, à la date de sa réception.",
+      "closed": "La demande est close."
     },
     "billingAccounts": {
-      "title": "Comptes de facturation",
-      "description": "Une offre gratuite par personne : les comptes de plateforme connectés sous deux comptes de facturation gratuits ou plus, et ce que l’équipe en fait. Chaque action est gardée dans le journal d’audit.",
-      "sharedTitle": "Comptes de plateforme sous plusieurs comptes de facturation gratuits",
-      "sharedEmpty": "Aucun sur cette page.",
-      "platform": "Plateforme",
-      "platformAccount": "Identifiant du compte sur la plateforme",
-      "accounts": "Comptes de facturation gratuits (espaces de travail)",
-      "workspaces": "{count, plural, one {# espace de travail} other {# espaces de travail}}",
-      "more": "Page suivante",
-      "lookup": "Identifiant d’un compte de facturation ou d’un espace de travail",
-      "lookupButton": "Ouvrir",
-      "accountTitle": "Compte de facturation {id}",
-      "payer": "Payeur",
-      "partnerId": "Partenaire",
-      "billingWorkspace": "Espace de facturation",
+      "title": "Remboursements",
+      "refundsDescription": "L’argent dû que le prestataire de paiement n’a pas rendu, une fois que vous l’avez remboursé à la main. L’offre gratuite d’un espace de travail est sur sa propre page.",
       "freeTier": "Offre gratuite",
       "freeTierValue": "{freeTier, select, true {Oui} other {Non : un moyen de paiement est exigé}}",
-      "subscribed": "Abonné",
-      "subscribedValue": "{subscribed, select, true {Oui} other {Non}}",
-      "standalone": "Gardé seul par un abonnement propre",
-      "standaloneValue": "{standalone, select, true {Oui} other {Non}}",
-      "workspaceList": "Espaces de travail",
-      "none": "Aucun",
-      "mergeTitle": "Fusionner dans un autre compte",
-      "mergeHint": "Chaque espace de travail de ce compte passe dans l’autre, qui compte alors leurs canaux avec les siens, et ce compte est supprimé. Son payeur l’annule en confiant de nouveau chaque espace.",
-      "mergeInto": "Identifiant du compte qui reçoit la fusion",
-      "merge": "Fusionner",
-      "merging": "Fusion…",
-      "merged": "Les comptes ont été fusionnés.",
       "requireTitle": "Moyen de paiement",
       "require": "Exiger un moyen de paiement",
       "restore": "Rendre l’offre gratuite",
       "requiring": "Enregistrement…",
       "required": "Enregistré.",
-      "detachTitle": "Détacher un espace de travail",
-      "detachHint": "L’espace de travail quitte ce compte pour celui de son plus ancien propriétaire, ce qui annule une fusion.",
-      "detach": "Détacher",
-      "detached": "L’espace de travail a été détaché.",
-      "mergedMark": "(fusionné par l’équipe)",
       "creditProblems": {
         "title": "Remboursements qui n’ont pas abouti",
-        "description": "Des sommes dues que Stripe n’a pas rendues : un avoir qu’il a refusé définitivement, ou un remboursement qu’il a signalé échoué. Réglez chacune à la main, dans le tableau de bord de Stripe ou autrement : le client a été informé que la somme lui revient.",
-        "empty": "Rien n’est dû.",
-        "at": "Quand",
-        "kind": "Quoi",
-        "amount": "Montant",
-        "stripe": "Chez Stripe",
-        "workspace": "Espace de travail",
-        "noWorkspace": "Effacé",
-        "kindName": "{kind, select, creditRefused {Avoir refusé} refundFailed {Remboursement échoué} other {{kind}}}",
-        "settled": "Réglé",
-        "settle": "Marquer réglé",
+        "description": "Un avoir que le prestataire de paiement a refusé définitivement, ou un remboursement qu’il a signalé en échec. Réglez chacun une fois remboursé à la main : en régler un déjà réglé ne change rien.",
+        "key": "Clé du problème",
+        "keyHint": "Telle que la donne l’alerte qui l’a signalé.",
         "reason": "Comment il a été réglé",
-        "settledToast": "Marqué réglé."
+        "refundId": "Identifiant du remboursement",
+        "refundIdHint": "L’identifiant, chez le prestataire de paiement, du remboursement que vous avez fait, s’il y en a un.",
+        "settle": "Marquer comme réglé",
+        "settledToast": "Marqué comme réglé.",
+        "none": "Aucun remboursement n’attend d’être réglé.",
+        "line": "{amount} · {kind, select, refundFailed {remboursement échoué} creditRefused {avoir refusé} other {{kind}}}{hasCode, select, true { ({code})} other {}}"
       }
     },
     "legal": {
@@ -4459,7 +4356,7 @@
         "coversHint": "Ne cochez que ce que le document demande : rien d’autre n’est lu ni affiché.",
         "cover": {
           "identity": "Le titulaire du compte : nom, adresse e-mail, date de création",
-          "signIn": "Ses moyens de connexion : l’identifiant de chaque méthode, jamais un mot de passe",
+          "identifiers": "Ses moyens de connexion : l’identifiant de chaque méthode, jamais un mot de passe",
           "payments": "Les références de paiement : les identifiants client du prestataire de paiement",
           "connections": "Les connexions ayant créé, modifié ou supprimé un contenu : date, adresse IP, protocole"
         },
@@ -4491,8 +4388,12 @@
           "access": "Connecté avec",
           "userId": "Identifiant du compte",
           "apiKeyId": "Identifiant de la clé d’API",
-          "workspaceId": "Identifiant de l’espace de travail"
-        }
+          "workspaceId": "Identifiant de l’espace de travail",
+          "impersonatedBy": "Équipe agissant"
+        },
+        "title": "Réponse",
+        "closed": "Le délai pour lire cette réponse est passé. Une nouvelle réquisition reçoit une nouvelle réponse.",
+        "signedInWith": "{way, select, Session {Session} ApiKey {Clé d’API} OAuth {Application} PartnerKey {Clé partenaire} Agent {Agent} other {{way}}}"
       },
       "past": {
         "title": "Réponses données",
@@ -4508,38 +4409,21 @@
           "returned": "Renvoyé"
         },
         "subject": "{kind, select, email {Adresse e-mail} userId {Compte} workspaceId {Espace de travail} other {{kind}}}",
-        "cover": "{cover, select, identity {Identité} signIn {Connexion} payments {Paiements} connections {Connexions} other {{cover}}}",
+        "cover": "{cover, select, identity {Identité} identifiers {Connexion} payments {Paiements} connections {Connexions} other {{cover}}}",
         "period": "Connexions du {since} au {until}",
         "open": "début",
         "now": "jour de la réponse",
-        "returned": "{held, plural, =0 {Aucun compte fermé} one {# compte fermé} other {# comptes fermés}}, {connections, plural, =0 {aucune connexion} one {# connexion} other {# connexions}}"
+        "returned": "{held, plural, =0 {Aucun compte fermé} one {# compte fermé} other {# comptes fermés}}, {connections, plural, =0 {aucune connexion} one {# connexion} other {# connexions}}",
+        "next": "Réponses plus anciennes",
+        "notCounted": "Pas encore compté"
       }
-    },
-    "partner": {
-      "title": "Compte partenaire",
-      "none": "Cet espace de travail n’a pas de compte partenaire, et aucun partenaire ne le possède.",
-      "account": "Son compte partenaire",
-      "workspaces": "Espaces de travail qu’il possède",
-      "owned": "Un partenaire possède cet espace de travail.",
-      "home": "L’espace de travail principal du partenaire",
-      "externalId": "L’identifiant que le partenaire lui a donné",
-      "noExternalId": "Aucun",
-      "grantHint": "Ouvre un compte partenaire pour cet espace de travail, à son nom. Ses propriétaires et administrateurs le nomment ensuite, créent ses clés et enregistrent où les pages hébergées renvoient leurs clients.",
-      "grant": "Accorder un compte partenaire",
-      "granting": "Accord en cours…",
-      "granted": "L’espace de travail a un compte partenaire."
     },
     "shortLinks": {
       "title": "Liens courts",
-      "description": "Trouvez un lien court par son code, ou son adresse entière, pour voir où il mène et quelle publication le contient, et désactivez-le quand il est signalé. Un lien désactivé répond 410 à qui le suit ; la publication qui le contient n’est pas modifiée.",
+      "description": "Désignez un lien court par son code, ou son adresse entière, pour le désactiver quand il est signalé. Un lien désactivé répond 410 à qui le suit et ne compte aucun clic ; la publication qui le contient n’est pas modifiée.",
       "searchLabel": "Code ou adresse courte",
-      "notFound": "Aucun lien court n’a ce code.",
+      "notACode": "Ce n’est pas le code d’un lien court : sept lettres et chiffres.",
       "code": "Code",
-      "destination": "Mène à",
-      "workspace": "Espace de travail",
-      "post": "Publication",
-      "created": "Créé",
-      "state": "État",
       "on": "Redirige",
       "off": "Désactivé depuis",
       "disable": "Le désactiver",
@@ -4548,28 +4432,138 @@
       "enable": "Le réactiver",
       "enabling": "Réactivation…",
       "enabled": "Le lien court redirige de nouveau.",
-      "hint": "Consigné dans le journal d’audit, avec le motif, avant d’être fait.",
-      "none": "Cet espace de travail n’a aucun lien court.",
-      "count": "{total, plural, one {# lien court} other {# liens courts}}, les {shown} plus récents affichés.",
-      "turnedOff": "Désactivé",
-      "allHint": "Désactive tous les liens courts encore actifs de cet espace de travail, comme lorsqu’il est signalé pour abus : chacun répond alors 410. Consigné une seule fois dans le journal d’audit, avec le motif.",
-      "disableAll": "Les désactiver tous",
-      "allDisabled": "{count, plural, =0 {Aucun lien court n’était encore actif.} one {# lien court désactivé.} other {# liens courts désactivés.}}"
+      "hint": "Le journal d’audit de l’équipe conserve chaque changement avec votre nom et votre motif.",
+      "unknown": "Aucun lien court n’a ce code.",
+      "linkTitle": "Lien court {code}",
+      "destination": "Mène à",
+      "workspace": "Espace de travail",
+      "post": "Publication",
+      "socialAccount": "Compte social",
+      "created": "Créé",
+      "lastSwitch": "Dernier changement par l’équipe",
+      "switchedBy": "{disabled, select, true {Désactivé} other {Réactivé}} par {by}"
     },
-    "requestLimit": {
-      "title": "Limite de débit de l’API",
-      "description": "Combien de requêtes par minute chaque clé de l’espace de travail, et chaque application qui y agit, peut envoyer.",
-      "current": "{requestsPerMinute, number} requêtes par minute : {policy, select, default {le réglage du serveur} free {un compte de facturation sans moyen de paiement} override {fixée par l’équipe pour cet espace de travail} other {{policy}}}.",
-      "setOn": "Fixée le",
-      "unbilled": "Ce serveur ne facture pas : chaque clé envoie selon son réglage, et aucun espace de travail n’a de limite propre.",
-      "hint": "Une limite propre à l’espace de travail remplace celle de sa situation dans la minute, quoi que paie son compte de facturation. La retirer rend celle de sa situation.",
-      "limit": "Requêtes par minute",
-      "limitHint": "De 1 à {most, number}. {offered, number} est ce qui est proposé sur demande.",
-      "save": "Fixer la limite",
-      "saving": "Enregistrement…",
-      "saved": "La limite de l’espace de travail est fixée.",
-      "remove": "Retirer sa limite propre",
-      "removed": "L’espace de travail envoie de nouveau selon la limite de sa situation."
+    "actionReason": {
+      "label": "Motif",
+      "hint": "Pourquoi vous le faites. Le journal d’audit de l’équipe le conserve avec votre nom pendant un an."
+    },
+    "users": {
+      "title": "Comptes",
+      "description": "Trouvez un compte par son adresse ou son nom. Lecture seule : rien ici ne modifie un compte.",
+      "searchLabel": "Adresse ou nom",
+      "none": "Aucun compte ne correspond.",
+      "more": "Plus de comptes",
+      "banned": "Banni",
+      "back": "Trouver un autre compte",
+      "accountTitle": "Compte",
+      "id": "Identifiant",
+      "confirmed": "Adresse confirmée",
+      "yesNo": "{value, select, true {Oui} other {Non}}",
+      "signInMethods": "Se connecte avec",
+      "twoStep": "Validation en deux étapes",
+      "sessions": "Sessions ouvertes",
+      "role": "Rôle dans l’équipe",
+      "noRole": "Aucun",
+      "created": "Créé",
+      "workspacesTitle": "Espaces de travail",
+      "noWorkspace": "Dans aucun espace de travail.",
+      "auditTitle": "Ce que l’équipe a fait"
+    },
+    "audit": {
+      "title": "Journal d’audit",
+      "description": "Chaque action de l’équipe, de la plus récente à la plus ancienne, avec le motif donné. Conservée un an.",
+      "searchLabel": "Identifiant d’espace de travail, code de lien ou identifiant de compte",
+      "empty": "Rien d’enregistré.",
+      "older": "Entrées plus anciennes",
+      "by": "par {staffId}",
+      "result": "{result, select, success {fait} other {refusé}}",
+      "refusal": "Refusé : {refusal}"
+    },
+    "accountActions": {
+      "title": "Actions",
+      "reason": "Motif",
+      "reasonHint": "Inscrit au journal d’audit de l’équipe, avec votre nom. Dites ce qui a été demandé, sans en dire plus que nécessaire sur la personne.",
+      "cancel": "Annuler",
+      "ban": {
+        "open": "Bannir",
+        "title": "Bannir {name} ?",
+        "description": "Le compte est déconnecté partout et ne peut plus se connecter jusqu’à la fin du bannissement. Le bannissement reste cinq ans au journal d’audit.",
+        "duration": "Pour combien de temps",
+        "forever": "Jusqu’à la levée",
+        "day": "Un jour",
+        "week": "Une semaine",
+        "month": "30 jours",
+        "confirm": "Bannir le compte",
+        "pending": "Bannissement…",
+        "done": "{name} est banni."
+      },
+      "unban": {
+        "open": "Lever le bannissement",
+        "title": "Lever le bannissement de {name} ?",
+        "description": "Le compte peut se reconnecter tout de suite.",
+        "confirm": "Lever le bannissement",
+        "pending": "Levée…",
+        "done": "{name} peut se reconnecter."
+      },
+      "impersonate": {
+        "open": "Agir à la place de ce compte",
+        "title": "Agir à la place de {name} ?",
+        "description": "Ce navigateur est connecté avec ce compte pendant une heure, et voit ce qu’il voit. Vous ne pouvez ni publier ni programmer, ni lire ou répondre à sa messagerie, ni gérer ses clés, sa facturation, ses publicités ou ses webhooks. Ce que vous modifiez est inscrit au journal d’audit de l’équipe.",
+        "confirm": "Agir à sa place",
+        "pending": "Connexion…"
+      }
+    },
+    "system": {
+      "title": "Système",
+      "description": "Si le serveur peut recevoir du trafic, ce qu’il fait tourner, et ce qui demandera bientôt un coup de main.",
+      "checkedAt": "Vérifié",
+      "database": "Base de données",
+      "ready": "Répond",
+      "notReady": "Ne répond pas",
+      "release": "Version",
+      "noRelease": "Non indiquée",
+      "overdue": "Publications en retard",
+      "overdueHint": "Programmées il y a plus de cinq minutes et pas encore parties : le cluster a du retard ou est arrêté.",
+      "overdueTitle": "Publications en retard",
+      "dueTitle": "Publications prévues dans l’heure",
+      "dueTotal": "{total, plural, =0 {Aucune publication n’est prévue dans l’heure.} one {# publication est prévue dans l’heure.} other {# publications sont prévues dans l’heure.}}",
+      "dueColumns": {
+        "at": "Prévue",
+        "workspace": "Espace de travail",
+        "post": "Publication"
+      },
+      "clusterTitle": "Cluster",
+      "clusterDescription": "Les runners qui portent les modèles, et le travail qu’ils n’ont pas encore traité, par entité.",
+      "runners": "{healthy, plural, one {# runner répond} other {# runners répondent}}, sur {registered} enregistrés.",
+      "noWork": "Rien n’attend.",
+      "notClustered": "Ce serveur fait tourner ses modèles dans un seul processus, en mémoire : il n’a pas de cluster à lire.",
+      "workColumns": {
+        "entity": "Entité",
+        "waiting": "En attente",
+        "late": "En retard de cinq minutes",
+        "oldest": "Plus ancienne échéance"
+      },
+      "cronsTitle": "Tâches planifiées",
+      "cronsDescription": "Les tâches que le serveur lance selon un calendrier, en UTC."
+    },
+    "rateLimits": {
+      "title": "Limites de débit",
+      "description": "Ce que l’API publique permet à chaque clé et à chaque application par minute, et qui en a envoyé le plus récemment.",
+      "perMinute": "Requêtes par minute",
+      "withoutPaymentMethod": "Sans moyen de paiement",
+      "since": "Depuis",
+      "callersTitle": "Appelants les plus actifs",
+      "callersDescription": "Leurs minutes les plus chargées sur les dix dernières. La session d’un navigateur et le point d’accès MCP ne sont pas comptés.",
+      "empty": "Aucune clé ni application n’a envoyé de requête ces dix dernières minutes.",
+      "columns": {
+        "caller": "Appelant",
+        "minute": "Minute",
+        "count": "Requêtes"
+      },
+      "key": "Clé {keyId}",
+      "application": "Application {clientId}",
+      "other": "Autre",
+      "overLimit": "{count} (au-delà de la limite)"
     }
   },
   "Impersonation": {
@@ -4601,6 +4595,7 @@
     "thread": {
       "title": "Commentaires",
       "empty": "Personne n’a encore commenté.",
+      "notListed": "Pour l’instant, seuls les commentaires commencés sur cette page depuis que vous l’avez ouverte sont listés ici.",
       "aChannel": "un canal",
       "aboutChannel": "À propos de la publication sur {channel}",
       "aboutWords": "À propos de ces mots, sur {channel} :",
@@ -4629,6 +4624,7 @@
       "hint": "Ce que chaque canal recevra. Ce n’est pas la mise en page de la plateforme.",
       "hintSelect": "Ce que chaque canal recevra. Ce n’est pas la mise en page de la plateforme. Sélectionnez des mots pour les commenter.",
       "disconnected": "Un canal déconnecté",
+      "channelNumber": "Canal {position, number}",
       "platform": "{platform, select, bluesky {Bluesky} facebook {Facebook} googleBusiness {Google Business Profile} discord {Discord} telegram {Telegram} slack {Slack} instagram {Instagram} linkedin {LinkedIn} mastodon {Mastodon} pinterest {Pinterest} threads {Threads} tiktok {TikTok} snapchat {Snapchat} x {X} youtube {YouTube} other {{platform}}}",
       "noText": "Pas de texte sur ce canal.",
       "mediaLabel": "Images, vidéos et documents",
@@ -4713,6 +4709,7 @@
       },
       "status": "{status, select, awaitingApproval {Cette publication attend une approbation. Approuvée, elle paraîtra le {at}, à votre heure ({zone}).} scheduled {Cette publication est programmée : elle paraîtra le {at}, à votre heure ({zone}).} other {Cette publication est un brouillon : elle n’a pas encore d’heure de parution.}}",
       "expires": "Ce lien fonctionne jusqu’au {at}.",
+      "allows": "{access, select, view {Ce lien vous permet de voir la publication.} comment {Ce lien vous permet de voir la publication et de la commenter.} approve {Ce lien vous permet de voir la publication, de la commenter, et de l’approuver ou de demander des modifications.} other {Ce lien vous permet de voir la publication.}}",
       "identityLegend": "Qui êtes-vous ?",
       "nameLabel": "Votre nom",
       "nameHint": "Affiché avec ce que vous écrivez et décidez.",
@@ -4987,14 +4984,15 @@
       "back": "Retour à la boîte de réception",
       "listTitle": "Du plus ancien au plus récent",
       "empty": "Aucun commentaire sous cette publication.",
-      "notFound": "Ces commentaires n’existent pas, ou ne sont plus conservés."
+      "notFound": "Ces commentaires n’existent pas, ou ne sont plus conservés.",
+      "older": "Commentaires plus anciens"
     },
     "comment": {
       "unknownAuthor": "Quelqu’un",
       "linkedinMember": "Un membre de LinkedIn",
       "linkedinPage": "Une page LinkedIn",
       "writtenAt": "Écrit le {at}",
-      "state": "{state, select, new {En attente} answered {Répondu} hidden {Masqué} deleted {Supprimé} other {{state}}}",
+      "state": "{state, select, new {En attente} answered {Répondu} hidden {Masqué} deleted {Supprimé} archived {Sans réponse nécessaire} other {{state}}}",
       "deleted": "Ce commentaire n’est plus sur la plateforme",
       "expired": "Plus conservé : {platform} ne laisse Peal conserver un commentaire que pour un temps limité.",
       "expiredState": "Plus conservé",
@@ -5010,16 +5008,10 @@
       "onPlatform": "Voir la réponse sur la plateforme",
       "failed": "Rien n’est parti : {reason}",
       "unconfirmed": "Cette réponse est peut-être sur la plateforme : {reason} Peal ne la renvoie jamais. Vérifiez sur la plateforme, puis dites ce que vous avez trouvé.",
-      "reason": "{reason, select, channelUnavailable {le canal a été déconnecté ou désactivé.} reconnectNeeded {la plateforme refuse l’autorisation du compte. Déconnectez le canal et connectez à nouveau le compte.} rateLimited {la plateforme a continué de refuser les requêtes.} platformUnavailable {la plateforme était injoignable.} commentGone {le commentaire n’est plus sur la plateforme.} refused {la plateforme a refusé la réponse.} notSent {quelqu’un a vérifié sur la plateforme et ne l’a pas trouvée.} tooLong {la plateforme a trouvé la réponse trop longue : raccourcissez-la et envoyez-la de nouveau.} noResponse {la requête est partie et aucune réponse n’est venue.} interrupted {Peal s’est arrêté pendant l’appel, et la plateforme n’a pas pu le dire ensuite.} adapterFailure {une erreur de Peal est survenue alors que la requête était peut-être partie.} other {{reason}}}",
-      "withdrawnNote": "Elle a été supprimée de la plateforme.",
+      "reason": "{reason, select, socialAccountUnavailable {le canal a été déconnecté ou désactivé.} reconnectNeeded {la plateforme refuse l’autorisation du compte. Déconnectez le canal et connectez à nouveau le compte.} rateLimited {la plateforme a continué de refuser les requêtes.} platformUnavailable {la plateforme était injoignable.} commentGone {le commentaire n’est plus sur la plateforme.} refused {la plateforme a refusé la réponse.} notSent {quelqu’un a vérifié sur la plateforme et ne l’a pas trouvée.} tooLong {la plateforme a trouvé la réponse trop longue : raccourcissez-la et envoyez-la de nouveau.} noResponse {la requête est partie et aucune réponse n’est venue.} interrupted {Peal s’est arrêté pendant l’appel, et la plateforme n’a pas pu le dire ensuite.} adapterFailure {une erreur de Peal est survenue alors que la requête était peut-être partie.} reviewGone {l’avis n’est plus sur la plateforme.} limitReached {le compte de facturation de l’espace de travail a envoyé les messages qu’il peut envoyer ce mois-ci.} stranded {elle n’a pas pu partir dans l’heure, et ne partira jamais.} messagesOff {les messages du compte ont été désactivés avant son départ.} windowClosed {le délai de réponse de la plateforme était passé.} conversationGone {la conversation n’est plus sur la plateforme.} alreadyAnswered {le commentaire avait déjà une réponse.} other {{reason}}}",
       "confirmSent": "Elle y est",
       "confirmNotSent": "Elle n’est pas partie",
-      "confirmed": "{sent, select, true {La réponse est enregistrée comme envoyée.} other {La réponse est enregistrée comme non envoyée : le commentaire attend de nouveau une réponse.}}",
-      "withdraw": "Retirer",
-      "withdrawing": "Retrait…",
-      "withdrawTitle": "Retirer cette réponse ?",
-      "withdrawDescription": "La réponse est supprimée de la plateforme. Les personnes qui l’ont déjà lue ont pu la conserver. Cette action est irréversible.",
-      "withdrawn": "La réponse a été retirée."
+      "confirmed": "{sent, select, true {La réponse est enregistrée comme envoyée.} other {La réponse est enregistrée comme non envoyée : le commentaire attend de nouveau une réponse.}}"
     },
     "box": {
       "label": "Répondre à {author}",
@@ -5036,21 +5028,12 @@
       "reply": "Répondre",
       "markAnswered": "Marquer comme répondu",
       "markWaiting": "Marquer comme en attente",
-      "like": "Aimer",
-      "unlike": "Ne plus aimer",
+      "done": "{action, select, answered {Le commentaire est marqué comme répondu.} waiting {Le commentaire attend de nouveau une réponse.} like {Le commentaire est aimé.} unlike {La mention « J’aime » a été retirée.} hide {Le commentaire est masqué.} unhide {Le commentaire est de nouveau affiché.} delete {Le commentaire a été supprimé.} other {C’est fait.}}",
       "hide": "Masquer",
-      "show": "Afficher",
+      "unhide": "Réafficher",
       "delete": "Supprimer",
-      "deleteTitle": "Supprimer ce commentaire ?",
-      "deleteDescription": "Le commentaire est supprimé de la plateforme, pour tout le monde. Cette action est irréversible.",
-      "cancel": "Annuler",
-      "done": "{action, select, answered {Le commentaire est marqué comme répondu.} waiting {Le commentaire attend de nouveau une réponse.} like {Le commentaire est aimé.} unlike {La mention « J’aime » a été retirée.} hide {Le commentaire est masqué.} unhide {Le commentaire est de nouveau affiché.} delete {Le commentaire a été supprimé.} other {C’est fait.}}"
-    },
-    "abilities": {
-      "reconnect": "L’autorisation du compte ne permet pas de répondre. Pour répondre aux commentaires ici, déconnectez le canal et connectez à nouveau le compte.",
-      "channels": "Ouvrir les canaux",
-      "unsupported": "Répondre n’est pas possible ici : la plateforme ne le propose pas à ce compte, ou Peal n’y envoie pas encore de réponses.",
-      "disconnected": "Répondre n’est pas possible ici : le canal a été déconnecté."
+      "asked": "{action, select, hide {La plateforme est priée de masquer le commentaire.} unhide {La plateforme est priée de réafficher le commentaire.} delete {La plateforme est priée de supprimer le commentaire.} other {La plateforme est sollicitée.}}",
+      "moderation": "{status, select, Pending {{action, select, hide {Masquage…} unhide {Réaffichage…} other {Suppression…}}} Done {{action, select, hide {Masqué sur la plateforme} unhide {Réaffiché sur la plateforme} other {Supprimé sur la plateforme}}} other {{action, select, hide {La plateforme ne l’a pas masqué} unhide {La plateforme ne l’a pas réaffiché} other {La plateforme ne l’a pas supprimé}}}}"
     },
     "errors": {
       "forbidden": "Vous n’avez pas le droit de faire cela.",
@@ -5091,13 +5074,12 @@
       "status": "{status, select, sending {Envoi…} sent {Envoyée} failed {Non envoyée} unconfirmed {À vérifier} other {{status}}}",
       "failed": "Rien n’est parti : {reason}",
       "unconfirmed": "Cette réponse privée est peut-être arrivée à la personne : {reason} Peal ne l’envoie jamais de nouveau. Vérifiez la conversation dans la messagerie de la plateforme, puis dites ce que vous avez trouvé.",
-      "reason": "{reason, select, channelUnavailable {la chaîne a été déconnectée ou désactivée, ou ses messages ont été désactivés.} reconnectNeeded {la plateforme refuse l’autorisation du compte. Connectez de nouveau le compte pour ses messages.} rateLimited {la plateforme a continué de refuser les requêtes.} platformUnavailable {la plateforme était injoignable.} commentGone {la plateforme ne prend plus le commentaire pour une réponse privée.} alreadyAnswered {la plateforme dit que le commentaire avait déjà sa seule réponse privée, envoyée d’ailleurs.} refused {la plateforme l’a refusée : la personne ne reçoit peut-être aucun message du compte, ou les messages de la Page sont désactivés.} windowClosed {les sept jours de la plateforme étaient passés.} notSent {quelqu’un a vérifié et ne l’a pas trouvée.} noResponse {la requête est partie et aucune réponse n’est revenue.} interrupted {Peal s’est arrêté pendant l’appel, et la plateforme n’a rien pu dire ensuite.} adapterFailure {une erreur de Peal est survenue après que la requête est peut-être partie.} other {{reason}}}",
+      "reason": "{reason, select, socialAccountUnavailable {la chaîne a été déconnectée ou désactivée, ou ses messages ont été désactivés.} reconnectNeeded {la plateforme refuse l’autorisation du compte. Connectez de nouveau le compte pour ses messages.} rateLimited {la plateforme a continué de refuser les requêtes.} platformUnavailable {la plateforme était injoignable.} commentGone {la plateforme ne prend plus le commentaire pour une réponse privée.} alreadyAnswered {la plateforme dit que le commentaire avait déjà sa seule réponse privée, envoyée d’ailleurs.} refused {la plateforme l’a refusée : la personne ne reçoit peut-être aucun message du compte, ou les messages de la Page sont désactivés.} windowClosed {les sept jours de la plateforme étaient passés.} notSent {quelqu’un a vérifié et ne l’a pas trouvée.} noResponse {la requête est partie et aucune réponse n’est revenue.} interrupted {Peal s’est arrêté pendant l’appel, et la plateforme n’a rien pu dire ensuite.} adapterFailure {une erreur de Peal est survenue après que la requête est peut-être partie.} limitReached {le compte de facturation de l’espace de travail a envoyé les messages qu’il peut envoyer ce mois-ci.} stranded {elle n’a pas pu partir dans l’heure, et ne partira jamais.} messagesOff {les messages du compte ont été désactivés avant son départ.} conversationGone {la conversation n’est plus sur la plateforme.} other {{reason}}}",
       "confirmSent": "Elle est partie",
       "confirmNotSent": "Elle n’est pas partie",
-      "confirmed": "{went, select, true {La réponse privée est enregistrée comme envoyée.} other {La réponse privée est enregistrée comme non envoyée : le commentaire peut en recevoir une autre.}}",
-      "reconnect": "Les réponses privées demandent les messages de la chaîne, avec leurs autorisations : {settings}.",
-      "settings": "connectez de nouveau la chaîne pour ses messages dans les réglages de la boîte de réception"
-    }
+      "confirmed": "{went, select, true {La réponse privée est enregistrée comme envoyée.} other {La réponse privée est enregistrée comme non envoyée : le commentaire peut en recevoir une autre.}}"
+    },
+    "standing": "{standing, select, reconnect {Peal pourra répondre à ces commentaires une fois le canal reconnecté, sur la page Canaux.} other {Peal ne peut pas répondre aux commentaires sur la plateforme de ce canal.}}"
   },
   "InboxReviews": {
     "title": "Avis",
@@ -5159,8 +5141,7 @@
       "with": "Avec {people}",
       "unread": "Non lue",
       "read": "Lue",
-      "lastMessage": "Dernier message {at}",
-      "count": "{count, plural, one {# message} other {# messages}}"
+      "lastMessage": "Dernier message {at}"
     },
     "thread": {
       "back": "Retour à la boîte de réception",
@@ -5169,10 +5150,10 @@
       "readOnly": "Votre rôle permet de lire les messages, pas d’y répondre.",
       "private": "Ces messages sont privés : ne les montrez qu’aux personnes qui en ont besoin.",
       "markRead": "Marquer comme lue",
-      "markUnread": "Marquer comme non lue",
       "request": "Cette personne n’a pas encore été acceptée : répondre accepte la conversation.",
       "older": "Messages plus anciens",
-      "latest": "Derniers messages"
+      "latest": "Derniers messages",
+      "notFound": "Cette conversation n’existe pas, ou n’est plus conservée."
     },
     "message": {
       "them": "Eux",
@@ -5194,10 +5175,7 @@
       "pending": "Un message à cette conversation est en route. Attendez qu’il soit parti pour en écrire un autre.",
       "closed": "Personne d’autre n’a encore écrit dans cette conversation : Peal répond, et n’écrit jamais le premier.",
       "openUntil": "Vous pouvez répondre jusqu’au {at} : Messenger et Instagram n’acceptent une réponse que dans les 24 heures qui suivent le dernier message de la personne.",
-      "windowClosed": "Messenger et Instagram n’acceptent une réponse que dans les 24 heures qui suivent le dernier message de la personne, et ce délai a pris fin pour cette conversation le {at}. Répondez depuis la messagerie de la plateforme si ses règles le permettent, ou attendez que la personne écrive de nouveau.",
-      "personAfter": "Ensuite, comme Meta laisse une personne répondre elle-même pendant 7 jours, vous pourrez encore répondre vous-même jusqu’au {at}.",
-      "personOpenUntil": "Les 24 heures de Messenger et d’Instagram sont passées, mais Meta laisse une personne répondre elle-même pendant 7 jours après le dernier message de la personne : vous pouvez encore répondre vous-même jusqu’au {at}. Écrivez la réponse vous-même, sur ce qu’elle a demandé : elle part avec la balise Human Agent de Meta, réservée aux réponses écrites par une personne.",
-      "personWindowClosed": "Meta ne laisse une personne répondre elle-même que dans les 7 jours qui suivent le dernier message de la personne, et ce délai a pris fin pour cette conversation le {at}. Répondez depuis la messagerie de la plateforme si ses règles le permettent, ou attendez que la personne écrive de nouveau."
+      "windowClosed": "Messenger et Instagram n’acceptent une réponse que dans les 24 heures qui suivent le dernier message de la personne, et ce délai a pris fin pour cette conversation le {at}. Répondez depuis la messagerie de la plateforme si ses règles le permettent, ou attendez que la personne écrive de nouveau."
     },
     "settings": {
       "title": "Messages privés : ce que Peal lit",
@@ -5359,7 +5337,8 @@
       "inPublic": "Elle repart, en public, sans que personne ne soit sollicité à chaque fois, sauf si l’espace de travail demande des approbations : chaque publication en attend alors une.",
       "start": "Répéter",
       "cancel": "Annuler"
-    }
+    },
+    "madeBy": "Répétition {occurrence} d’une autre publication, faite par une règle."
   },
   "FollowUps": {
     "title": "Relances",
@@ -5367,6 +5346,7 @@
     "readOnly": "Vous pouvez lire les règles : les modifier demande un rôle qui programme les publications.",
     "empty": "Aucune règle ne relance de publication. Ouvrez une publication pour en créer une.",
     "does": "À {likes, plural, one {# J’aime} other {# J’aime}} : {comment, select, yes {un commentaire} other {}}{comment, select, yes {{repost, select, yes { et } other {}}} other {}}{repost, select, yes {un repartage} other {}}",
+    "doesAfter": "{minutes, plural, one {# minute} other {# minutes}} après sa mise en ligne : {comment, select, yes {un commentaire} other {}}{comment, select, yes {{repost, select, yes { et } other {}}} other {}}{repost, select, yes {un repartage} other {}}",
     "status": "{status, select, active {Active} paused {En pause} ended {Terminée} other {Inconnu}}",
     "awaitingApproval": "En attente d’approbation",
     "ended": "Terminée : {reason, select, stopped {arrêtée par un membre} completed {tout ce qu’elle préparait est terminé} starterGone {la personne qui l’a lancée ne peut plus publier} channelGone {son canal a été déconnecté} other {pour une autre raison}}.",
@@ -5420,27 +5400,19 @@
   },
   "CommentRules": {
     "title": "Réponses aux commentaires",
-    "description": "Des règles qui répondent d’elles-mêmes, en public, aux commentaires sous les publications d’un canal qui contiennent un mot-clé que vous avez choisi : une fois par commentaire et une fois par personne, 25 réponses par jour au plus, 100 par jour pour toutes les règles d’un canal ensemble, chacune une réponse de votre boîte de réception. Elles répondent sur Mastodon, et sur les Pages Facebook et Instagram là où Peal lit leurs commentaires ; les règles de Bluesky, X, LinkedIn et YouTube interdisent à une application de répondre d’elle-même. Une règle n’aime ni ne suit jamais personne. Sur Instagram et les Pages Facebook, elle peut aussi envoyer à l’auteur de chaque commentaire auquel elle a répondu un message privé, après sa réponse publique, là où les messages privés du canal sont activés.",
+    "description": "Des règles qui répondent d’elles-mêmes, en public, aux commentaires sous les publications d’un canal qui contiennent un mot-clé que vous avez choisi : une fois par commentaire et une fois par personne, 25 réponses par jour au plus, chacune une réponse de votre boîte de réception. Elles répondent sur Mastodon, et sur les Pages Facebook et Instagram là où Peal lit leurs commentaires ; les règles de Bluesky, X, LinkedIn et YouTube interdisent à une application de répondre d’elle-même. Une règle n’aime ni ne suit jamais personne.",
     "readOnly": "Vous pouvez lire les règles : les modifier demande un rôle qui répond aux commentaires.",
     "empty": "Aucune règle ne répond d’elle-même aux commentaires.",
     "keywords": "Quand un commentaire dit : {keywords}",
     "status": "{status, select, active {Active} paused {En pause} ended {Terminée} other {Inconnu}}",
     "replied": "{count, plural, =0 {Aucune réponse pour l’instant} one {# réponse parmi les derniers commentaires} other {# réponses parmi les derniers commentaires}}",
-    "carries": "{platform, select, x {X} bluesky {Bluesky} mastodon {Mastodon} threads {Threads} linkedin {LinkedIn} instagram {Instagram} facebook {Facebook} tiktok {TikTok} snapchat {Snapchat} youtube {YouTube} pinterest {Pinterest} googleBusiness {Google Business Profile} discord {Discord} telegram {Telegram} slack {Slack} other {Un canal}} : {reply, select, available {répond là} noApi {aucun commentaire que Peal lit} notAllowed {les règles de la plateforme interdisent à une application de répondre d’elle-même} unsupported {ce serveur ne lit pas ses commentaires} reconnect {reconnectez le canal} textTooLong {la réponse est trop longue} other {ne peut pas répondre}}",
-    "carriesPrivately": "{platform, select, x {X} bluesky {Bluesky} mastodon {Mastodon} threads {Threads} linkedin {LinkedIn} instagram {Instagram} facebook {Facebook} tiktok {TikTok} snapchat {Snapchat} youtube {YouTube} pinterest {Pinterest} googleBusiness {Google Business Profile} discord {Discord} telegram {Telegram} slack {Slack} other {Un canal}} : {reply, select, available {répond là} noApi {aucun commentaire que Peal lit} notAllowed {les règles de la plateforme interdisent à une application de répondre d’elle-même} unsupported {ce serveur ne lit pas ses commentaires} reconnect {reconnectez le canal} textTooLong {la réponse est trop longue} other {ne peut pas répondre}} ; message privé : {privateReply, select, available {envoyé après la réponse publique} noApi {la plateforme n’a pas de réponses privées} unsupported {ce serveur ne lit pas ses messages privés} messagesOff {activez les messages privés du canal} reconnect {reconnectez le canal pour ses messages} textTooLong {le message est trop long} other {ne peut pas l’envoyer}}",
-    "privateReplyLabel": "Message privé :",
-    "privateMade": "{status, select, waiting {Message privé en attente de la réponse publique} sending {Message privé en cours d’envoi} sent {Message privé envoyé} failed {Message privé en échec} unconfirmed {Message privé non confirmé : vérifiez la conversation} gone {Message privé fait, plus conservé} other {Message privé}}",
-    "privateSkipped": "Pas de message privé : {code, select, stopped {la règle a été arrêtée, mise en pause ou a perdu son message avant} publicReplyFailed {la réponse publique n’est pas partie} publicReplyUnconfirmed {la réponse publique n’est pas confirmée} publicReplyWithdrawn {la réponse publique a été retirée} messagesOff {les messages privés du canal sont désactivés} noApi {la plateforme n’a pas de réponses privées} unsupported {ce serveur ne lit pas les messages privés de la plateforme} reconnect {reconnectez le canal pour ses messages} textTooLong {le message est trop long} MissingPermission {la personne qui a lancé la règle ne peut pas envoyer de messages} MessagesNeedConsent {le propriétaire de l’espace n’a pas permis à l’application d’envoyer des messages} PrivateReplyPending {le commentaire a déjà sa réponse privée} PrivateReplyNotPossible {le commentaire date de plus de 7 jours} AllowanceReached {le compte de facturation n’a plus de place pour un autre message} other {elle a été refusée ({code})}}",
     "started": "La règle est en place : elle répond aux commentaires qui arrivent à partir de maintenant.",
     "pause": "Mettre en pause",
     "paused": "La règle est en pause.",
     "resume": "Reprendre",
     "resumed": "La règle reprend.",
-    "resumeHeld": "Elle envoie des messages privés : un propriétaire, ou un membre autorisé à envoyer des messages, peut la reprendre.",
     "stop": "Arrêter",
     "stopped": "La règle est arrêtée.",
-    "removePrivate": "Retirer le message privé",
-    "removedPrivate": "La règle n’envoie plus de message privé.",
     "form": {
       "title": "Nouvelle règle",
       "channel": "Canal",
@@ -5453,21 +5425,14 @@
       "keywordsHelp": "Séparés par des virgules, jusqu’à 10 ; quelles que soient leur casse et leurs accents.",
       "reply": "Réponse",
       "public": "Elle répond en public, d’elle-même, sans que personne ne lise chaque commentaire avant.",
-      "alsoPrivate": "Envoyer aussi un message privé",
-      "privateReply": "Message privé",
-      "privateHint": "Envoyé une fois, en privé, à l’auteur de chaque commentaire auquel la règle répond, après sa réponse publique et dans les 7 jours qui suivent le commentaire. Il faut que les messages privés du canal soient activés, et la personne doit répondre avant que vous puissiez lui écrire à nouveau. Il part tout seul : indiquez-y que le message est automatique là où la loi le demande.",
       "start": "Lancer",
       "missing": {
         "channel": "Choisissez un canal.",
         "keywords": "Donnez de 1 à 10 mots-clés.",
-        "reply": "Écrivez la réponse.",
-        "privateReply": "Écrivez le message privé, ou décochez-le."
+        "reply": "Écrivez la réponse."
       }
     },
-    "errors": {
-      "failed": "La modification n’a pas pu être faite ({tag}).",
-      "privateReply": "Aucun canal ne peut envoyer ce message privé : {reason, select, messagesOff {activez d’abord les messages privés du canal} noApi {la plateforme n’a pas de réponses privées} unsupported {ce serveur ne lit pas les messages privés de la plateforme} reconnect {reconnectez le canal pour ses messages} textTooLong {il est trop long pour la plateforme} other {ce n’est pas possible là}}."
-    }
+    "where": "{scope, select, post {Répond sous une publication} gone {Son canal a été déconnecté} other {Répond sous les publications de {channel}}}"
   },
   "ShortLinks": {
     "composer": {
@@ -5578,7 +5543,9 @@
     "pictureHint": "Importée dans la médiathèque, décrite par le titre de l’élément. Une publication part sans elle quand elle ne peut pas être récupérée.",
     "edit": "Modifier",
     "save": "Enregistrer",
-    "saved": "Le flux est enregistré."
+    "saved": "Le flux est enregistré.",
+    "madeBy": "Faite à partir d’un élément d’un flux.",
+    "openFeed": "Voir le flux"
   },
   "Platforms": {
     "title": "Plateformes",
@@ -5630,7 +5597,8 @@
       "loadFailed": "Les articles n’ont pas pu être chargés.",
       "retry": "Réessayer",
       "emptyTitle": "Aucun article pour l’instant",
-      "siteNotFound": "Ce site web n’est pas connecté à l’espace de travail."
+      "siteNotFound": "Ce site web n’est pas connecté à l’espace de travail.",
+      "written": "Écrit le {written}"
     },
     "blogs": {
       "loading": "Chargement des sites web…",
@@ -5714,7 +5682,12 @@
         "PlanLimitReached": "L’espace de travail a plus de canaux ou de membres que son offre n’en permet : rien ne part avant qu’il y revienne.",
         "PlatformUnreachable": "Le site n’a pas répondu. Réessayez dans un instant.",
         "UnknownMedia": "Une image n’est plus dans la bibliothèque, ou n’est pas prête.",
-        "unknown": "Un problème est survenu. Réessayez."
+        "unknown": "Un problème est survenu. Réessayez.",
+        "ArticleExists": "Cet article existe déjà. Rechargez la page.",
+        "CallInFlight": "Peal envoie cet article à son site en ce moment. Réessayez dans un instant.",
+        "InvalidTransition": "L’article a changé entre-temps : rechargez la page.",
+        "SiteNotFound": "Ce site web n’est plus connecté.",
+        "UnknownOutcome": "La réponse s’est perdue en route : l’action a peut-être abouti. Réessayez, elle ne sera pas faite deux fois."
       },
       "linkAddress": "L’adresse du lien",
       "linkHint": "Vide enlève le lien.",
@@ -5722,7 +5695,21 @@
       "failedNote": "Il n’est pas parti ({code}). Corrigez ce que le site a refusé, puis renvoyez-le.",
       "failedPlanRequired": "Hashnode l’a refusé : son API ne répond que pour une publication en offre Pro. Passez la publication en Pro sur Hashnode, puis renvoyez-le.",
       "toCheckNote": "Peal ne peut pas savoir s’il a atteint le site : regardez-y, et renvoyez-le seulement s’il n’y est pas.",
-      "toCheckSeveral": "Le site a un autre article de ce titre, que Peal ne peut pas distinguer de celui-ci : il ne le renvoie donc jamais de lui-même. Regardez sur le site : si cet article y est, il est en ligne et vous pouvez le laisser ; sinon, renommez ou supprimez l’autre article là-bas, puis renvoyez-le."
+      "toCheckSeveral": "Le site a un autre article de ce titre, que Peal ne peut pas distinguer de celui-ci : il ne le renvoie donc jamais de lui-même. Regardez sur le site : si cet article y est, il est en ligne et vous pouvez le laisser ; sinon, renommez ou supprimez l’autre article là-bas, puis renvoyez-le.",
+      "imagesUnavailable": "Les images s’affichent ici par leur description : l’éditeur ne peut pas encore montrer les fichiers de la médiathèque.",
+      "picker": {
+        "open": "Choisir une image",
+        "title": "Choisir une image de la médiathèque",
+        "loading": "Chargement des images…",
+        "loadFailed": "Les images n’ont pas pu être chargées.",
+        "empty": "La médiathèque n’a aucune image prête. Importez-en une sur la page Médias.",
+        "option": "Image {type} de {size, number} Ko, ajoutée le {date, date, medium}",
+        "cancel": "Annuler"
+      },
+      "coverChosen": "Une image de la médiathèque",
+      "updateRequested": "Envoyé au site : la page indique quand il est mis à jour.",
+      "unpublishRequested": "Demandé au site : la page indique quand il est retiré.",
+      "changeUnderway": "{change, select, Unpublish {Peal retire cet article de son site.} other {Peal met à jour cet article sur son site.}}"
     }
   },
   "Measurement": {
@@ -5874,6 +5861,12 @@
   },
   "Refusals": {
     "generic": "Cela n’a pas fonctionné. Réessayez, ou rechargez la page.",
+    "ApprovalNotPending": "Cette modification n’attend plus de réponse, donc rien n’a été fait.",
+    "ConversationNotFound": "Cette conversation n’existe plus. Elle a été supprimée, ou elle a expiré.",
+    "DigestMismatch": "Cette modification a changé depuis que vous l’avez lue. Relisez-la avant de l’approuver.",
+    "NameTaken": "Vous pouvez déjà utiliser une compétence de ce nom. Choisissez-en un autre.",
+    "SkillNotFound": "Une compétence choisie a été supprimée ou n’est plus partagée. Retirez-la et réessayez.",
+    "TooManySkills": "Vous utilisez déjà autant de compétences qu’il peut y en avoir ici. Supprimez-en une d’abord.",
     "unknown": "La réponse s’est perdue en chemin : l’action a peut-être abouti. Réessayez, elle ne sera pas faite deux fois.",
     "AlreadyMember": "Cette personne est déjà membre de l’espace de travail.",
     "InvalidClickRange": "Ces jours ne peuvent pas être lus ensemble. Choisissez une période plus courte.",
@@ -5886,6 +5879,9 @@
     "LastOwner": "Un espace de travail garde au moins un propriétaire. Nommez d’abord quelqu’un d’autre propriétaire.",
     "MemberNotFound": "Cette personne n’est plus membre de l’espace de travail.",
     "MissingPermission": "Votre rôle ne le permet pas.",
+    "NameMismatch": "Ce n’est pas le nom de l’espace de travail. Retapez-le exactement tel qu’il est écrit.",
+    "NotYourAccount": "Vous ne pouvez fermer que votre propre compte.",
+    "NotYours": "Ces notifications et ces choix appartiennent à quelqu’un d’autre.",
     "NoRoom": "L’abonnement de l’espace de travail ne permet pas d’autre membre.",
     "NotSignedIn": "Connectez-vous d’abord.",
     "PermissionNotGrantable": "Une clé ne peut faire que ce que vous pouvez faire, et certaines décisions reviennent à une personne.",
@@ -5896,11 +5892,38 @@
     "TooManyInvitations": "Trop d’invitations attendent une réponse. Retirez-en d’abord quelques-unes.",
     "Unauthorized": "Votre session a pris fin. Reconnectez-vous.",
     "WorkspaceExists": "Cet espace de travail existe déjà.",
-    "WorkspaceNotFound": "Cet espace de travail n’existe pas, ou vous n’en êtes pas membre."
-  },
-  "NotAvailableYet": {
-    "title": "Pas encore disponible",
-    "description": "Cette page passe au nouveau serveur de Peal et reviendra bientôt. Le reste de la barre latérale fonctionne comme avant."
+    "WorkspaceNotFound": "Cet espace de travail n’existe pas, ou vous n’en êtes pas membre.",
+    "CommentNotFound": "Ce commentaire n’existe plus.",
+    "CommentGone": "Le commentaire n’est plus sur sa plateforme : on ne peut plus y répondre.",
+    "ConsentNeeded": "Cette application ne peut ni lire ni envoyer les messages privés de l’espace de travail tant qu’un propriétaire ne l’a pas autorisée dans les réglages des messages.",
+    "MessageNotFound": "Ce message n’existe plus.",
+    "MessagePending": "Un message à cette conversation est en route, ou est peut-être parti. Réglez-le avant d’en écrire un autre, pour que le même message ne parte jamais deux fois.",
+    "MessagesOff": "Les messages privés de ce compte sont désactivés. Activez-les d’abord dans les réglages des messages.",
+    "MessagesUnavailable": "Peal ne peut pas lire ni envoyer les messages privés de ce compte pour l’instant : connectez de nouveau le compte en les autorisant, ou sa plateforme n’est pas prise en charge.",
+    "NotUnconfirmed": "C’était déjà réglé.",
+    "PrivateReplyExists": "Ce commentaire a déjà sa seule réponse privée, en route, à vérifier ou envoyée : la plateforme en prend une par commentaire, donc rien de plus n’est parti.",
+    "PrivateReplyNotPossible": "Ce commentaire ne peut pas recevoir de réponse privée : le compte l’a écrit, il a disparu, ou il date de plus de sept jours. Rien n’est parti.",
+    "PrivateReplyUnavailable": "Les réponses privées ne sont pas possibles sur ce compte pour l’instant : sa plateforme ne les prend pas, ou ses messages demandent de connecter de nouveau le compte.",
+    "ReplyEmpty": "La réponse ne dit rien.",
+    "ReplyNotFound": "Cette réponse n’existe plus.",
+    "ReplyPending": "Une réponse à ce commentaire est en route, ou est peut-être partie. Réglez-la avant d’en écrire une autre, pour que la même réponse n’apparaisse jamais deux fois.",
+    "ReplyTooLong": "Le texte est plus long que ce que la plateforme accepte. Raccourcissez-le : rien n’est parti.",
+    "ReplyUnavailable": "Les réponses ne sont pas possibles ici pour l’instant : la plateforme ne les propose pas à ce compte, ou son autorisation doit être donnée de nouveau.",
+    "SocialAccountNotFound": "Ce compte n’est plus connecté à l’espace de travail.",
+    "ThreadNotFound": "Ces commentaires n’existent plus.",
+    "WindowClosed": "La plateforme ne prend plus de réponse à cette conversation : Messenger et Instagram n’en prennent une que dans les 24 heures qui suivent le dernier message de la personne. Rien n’est parti.",
+    "AutomationExists": "Une règle porte déjà cet identifiant : rechargez la liste.",
+    "AutomationNotFound": "Cette règle n’existe plus.",
+    "AutomationNotPossible": "Les règles ne peuvent pas répondre aux commentaires ici : les règles de la plateforme interdisent à une application de répondre d’elle-même, ou Peal n’y lit aucun commentaire.",
+    "AutomationOver": "Cette règle est terminée : créez-en une nouvelle.",
+    "InvalidKeywords": "Indiquez de 1 à 10 mots-clés, de 60 caractères chacun au plus.",
+    "ModerationPending": "Une autre action sur ce commentaire est en cours. Attendez qu’elle aboutisse.",
+    "ModerationUnavailable": "Ce compte ne peut pas masquer ni supprimer ce commentaire pour l’instant : la plateforme ne le permet pas à une application, ou le compte doit être reconnecté.",
+    "ReviewGone": "Google n’affiche plus cet avis.",
+    "ReviewNotFound": "Cet avis n’existe plus, ou n’est plus conservé.",
+    "ReviewReplyPending": "Une réponse à cet avis est en cours d’envoi ou de vérification. Attendez qu’elle soit partie.",
+    "ReviewReplyUnavailable": "Cet établissement ne peut pas répondre aux avis depuis Peal pour l’instant : reconnectez-le, ou ce serveur n’y répond pas.",
+    "TooManyAutomations": "Cet espace de travail a autant de règles qu’il peut en garder. Arrêtez-en une d’abord."
   },
   "AuditLog": {
     "title": "Journal d’audit",

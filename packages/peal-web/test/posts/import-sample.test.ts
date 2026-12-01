@@ -12,7 +12,7 @@ describe(sampleCsv, () => {
       })
     ).toBe(
       [
-        "text,channels,at,time_zone",
+        "text,social_accounts,at,time_zone",
         "First note,CHANNEL_ID,2027-01-05 09:00,Europe/Paris",
         "Second note,CHANNEL_ID,2027-01-12 09:00,Europe/Paris",
         "Third note,CHANNEL_ID,2027-01-19 09:00,Europe/Paris",

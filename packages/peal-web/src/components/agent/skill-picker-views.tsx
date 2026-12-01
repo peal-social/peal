@@ -10,8 +10,10 @@ import {
 } from "@ui-sdk/react/trigger-menu";
 import { BoxIcon, PlusIcon, XIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
-import type { AgentMessageSkill, AgentSkill } from "peal-contract/agent";
 import { Button } from "peal-ui/components/button";
+
+import type { UsableSkill } from "#agent/skills.ts";
+import type { PickedSkill } from "#agent/timeline.ts";
 
 // The skills a message picks, as the composer and the person's message
 // show them (DESIGN.md, "The agent"), and the "/" menu that picks them.
@@ -26,7 +28,7 @@ export const SkillChipsView = ({
   skills,
 }: {
   readonly onRemove: (skillId: string) => void;
-  readonly skills: readonly AgentMessageSkill[];
+  readonly skills: readonly PickedSkill[];
 }) => {
   const t = useTranslations("Agent");
 
@@ -38,7 +40,7 @@ export const SkillChipsView = ({
     <ul aria-label={t("add.skills")} className="flex flex-wrap gap-1.5 px-1">
       {skills.map((skill) => (
         <li
-          key={skill.id}
+          key={skill.skillId}
           className="bg-muted flex h-7 max-w-56 items-center gap-1.5 rounded-md ps-2 text-xs"
         >
           <BoxIcon aria-hidden className="size-3.5 shrink-0" />
@@ -48,7 +50,7 @@ export const SkillChipsView = ({
             size="icon-xs"
             aria-label={t("add.removeSkill", { name: skill.name })}
             onClick={() => {
-              onRemove(skill.id);
+              onRemove(skill.skillId);
             }}
           >
             <XIcon aria-hidden />
@@ -63,7 +65,7 @@ export const SkillChipsView = ({
 export const MessageSkillsView = ({
   skills,
 }: {
-  readonly skills: readonly AgentMessageSkill[];
+  readonly skills: readonly PickedSkill[];
 }) => {
   const t = useTranslations("Agent");
 
@@ -74,7 +76,7 @@ export const MessageSkillsView = ({
     >
       {skills.map((skill) => (
         <li
-          key={skill.id}
+          key={skill.skillId}
           className="text-muted-foreground flex h-7 max-w-56 items-center gap-1.5 rounded-md border px-2 text-xs"
         >
           <BoxIcon aria-hidden className="size-3.5 shrink-0" />
@@ -103,7 +105,7 @@ const iconClass = "flex shrink-0 [&_svg]:size-4";
 export const SlashMenuView = ({
   skills,
 }: {
-  readonly skills: readonly AgentSkill[];
+  readonly skills: readonly UsableSkill[];
 }) => {
   const t = useTranslations("Agent");
 
@@ -118,8 +120,8 @@ export const SlashMenuView = ({
         <TriggerMenuList aria-label={t("add.slashMenu")}>
           {skills.map((skill) => (
             <TriggerMenuItem
-              key={skill.id}
-              value={skill.id}
+              key={skill.skillId}
+              value={skill.skillId}
               label={skill.name}
               className={rowClass}
             >

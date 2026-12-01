@@ -2,12 +2,7 @@
 
 import { PlusIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
-import {
-  maxImageProviderAddressLength,
-  maxImageProviderKeyLength,
-} from "peal-contract";
-import type { AiProviderConnection } from "peal-contract";
-import type { AiProviderId } from "peal-contract/ai-providers";
+import { maxAddressLength } from "peal-domain-assistant/Provider/Address";
 import { Alert, AlertTitle } from "peal-ui/components/alert";
 import {
   AlertDialog,
@@ -63,9 +58,10 @@ import {
 import type {
   ConnectionDraft,
   ConnectionErrorKey,
-  ConnectionTestKey,
+  SavedConnection,
 } from "#assistant/connections.ts";
 import { hostOf } from "#assistant/host.ts";
+import type { ProviderId } from "#assistant/provider-catalogue.ts";
 
 import {
   ProviderPicker,
@@ -73,11 +69,8 @@ import {
   useProviderName,
 } from "./provider-fields.tsx";
 
-/** Where the last test of the provider stands. */
-export type TestState =
-  | { readonly _tag: "failed"; readonly key: ConnectionTestKey }
-  | { readonly _tag: "idle" }
-  | { readonly _tag: "passed" };
+// The longest key the form takes: a provider's keys are far shorter.
+const maxKeyLength = 4096;
 
 /**
  * A connected provider's row (DESIGN.md, "Settings"): its mark, its name,
@@ -91,7 +84,7 @@ export const ConnectionRowView = ({
 }: {
   /** The provider's form, in the dialog. */
   readonly children: ReactNode;
-  readonly connection: AiProviderConnection;
+  readonly connection: SavedConnection;
 }) => {
   const t = useTranslations("Assistant.connections");
   const providers = useTranslations("Assistant.providers");
@@ -119,13 +112,7 @@ export const ConnectionRowView = ({
         <SettingsRowText>
           <span className="flex items-center gap-2">
             <SettingsRowLabel id={labelId}>{name}</SettingsRowLabel>
-            <Badge
-              variant={connection.keyUnreadable ? "destructive" : "outline"}
-            >
-              {connection.keyUnreadable
-                ? t("keyUnreadableBadge")
-                : t("keySaved")}
-            </Badge>
+            <Badge variant="outline">{t("keySaved")}</Badge>
           </span>
           <SettingsRowDescription>{where()}</SettingsRowDescription>
         </SettingsRowText>
@@ -195,14 +182,8 @@ export const ConnectDialogView = ({
   );
 };
 
-// What the last save, removal or test ended with, read out as it changes.
-const Outcome = ({
-  error,
-  test,
-}: {
-  readonly error: ConnectionErrorKey | null;
-  readonly test: TestState;
-}) => {
+// What the last save or removal ended with, read out as it changes.
+const Outcome = ({ error }: { readonly error: ConnectionErrorKey | null }) => {
   const t = useTranslations("Assistant.connections");
 
   return (
@@ -212,16 +193,6 @@ const Outcome = ({
           <AlertTitle>{t(`errors.${error}`)}</AlertTitle>
         </Alert>
       )}
-      {test._tag === "failed" ? (
-        <Alert variant="destructive">
-          <AlertTitle>{t(`testErrors.${test.key}`)}</AlertTitle>
-        </Alert>
-      ) : null}
-      {test._tag === "passed" ? (
-        <Alert>
-          <AlertTitle>{t("tested")}</AlertTitle>
-        </Alert>
-      ) : null}
     </div>
   );
 };
@@ -238,7 +209,7 @@ const KeyField = ({
   readonly draft: ConnectionDraft;
   readonly id: string;
   readonly onChange: (draft: ConnectionDraft) => void;
-  readonly saved: AiProviderConnection | null;
+  readonly saved: SavedConnection | null;
 }) => {
   const t = useTranslations("Assistant.connections");
   const needed = keyNeeded(draft, saved);
@@ -260,7 +231,7 @@ const KeyField = ({
         autoComplete="off"
         spellCheck={false}
         required={needed !== null}
-        maxLength={maxImageProviderKeyLength}
+        maxLength={maxKeyLength}
         value={draft.apiKey}
         placeholder={kept ? t("apiKeySaved") : undefined}
         disabled={busy}
@@ -279,32 +250,24 @@ const KeyField = ({
   );
 };
 
-// Removing, which asks first, and testing, for a saved provider, at the
-// start of the form's foot, and Save at its end.
+// Removing, which asks first, for a saved provider, at the start of the
+// form's foot, and Save at its end.
 const FormActions = ({
   busy,
   name,
   onRemove,
-  onTest,
   removing,
   savable,
   saved,
   saving,
-  testHintId,
-  testable,
-  testing,
 }: {
   readonly busy: boolean;
   readonly name: string;
   readonly onRemove: () => void;
-  readonly onTest: () => void;
   readonly removing: boolean;
   readonly savable: boolean;
   readonly saved: boolean;
   readonly saving: boolean;
-  readonly testHintId: string;
-  readonly testable: boolean;
-  readonly testing: boolean;
 }) => {
   const t = useTranslations("Assistant.connections");
 
@@ -336,17 +299,6 @@ const FormActions = ({
             </AlertDialogContent>
           </AlertDialog>
         ) : null}
-        {saved && testable ? (
-          <Button
-            type="button"
-            variant="outline"
-            disabled={busy}
-            aria-describedby={testHintId}
-            onClick={onTest}
-          >
-            {testing ? t("testing") : t("test")}
-          </Button>
-        ) : null}
       </div>
       <Button type="submit" disabled={busy || !savable}>
         {saving ? t("saving") : t("save")}
@@ -362,20 +314,15 @@ export interface ConnectionFormViewProps {
   readonly onChange: (draft: ConnectionDraft) => void;
   readonly onRemove: () => void;
   readonly onSave: () => void;
-  readonly onTest: () => void;
   /**
    * The providers the picker offers, for a new connection; null to edit
    * a saved one, whose provider stays.
    */
-  readonly options: readonly AiProviderId[] | null;
+  readonly options: readonly ProviderId[] | null;
   readonly removing: boolean;
   /** The connection the workspace has now, or null. */
-  readonly saved: AiProviderConnection | null;
+  readonly saved: SavedConnection | null;
   readonly saving: boolean;
-  readonly test: TestState;
-  /** Whether Test is offered: a saved provider Peal knows a model of. */
-  readonly testable: boolean;
-  readonly testing: boolean;
 }
 
 /**
@@ -385,8 +332,7 @@ export interface ConnectionFormViewProps {
  * moved, asks for it again), and the address, which a provider of the
  * catalogue fills in and keeps under **Advanced**. Under them, in small
  * muted text, where requests go and that the key is kept encrypted.
- * **Test** sends a saved provider one request for text; removing asks
- * first.
+ * Removing asks first.
  */
 export const ConnectionFormView = ({
   draft,
@@ -394,20 +340,16 @@ export const ConnectionFormView = ({
   onChange,
   onRemove,
   onSave,
-  onTest,
   options,
   removing,
   saved,
   saving,
-  test,
-  testable,
-  testing,
 }: ConnectionFormViewProps) => {
   const t = useTranslations("Assistant.connections");
   const providers = useTranslations("Assistant.providers");
   const nameOf = useProviderName();
   const ids = useId();
-  const busy = saving || removing || testing;
+  const busy = saving || removing;
   const savable = isSavable(draft, saved);
   const name = nameOf(draft.provider);
 
@@ -422,7 +364,7 @@ export const ConnectionFormView = ({
         autoComplete="off"
         spellCheck={false}
         required
-        maxLength={maxImageProviderAddressLength}
+        maxLength={maxAddressLength}
         value={draft.baseUrl}
         disabled={busy}
         aria-describedby={`${ids}-base-url-hint`}
@@ -535,12 +477,7 @@ export const ConnectionFormView = ({
         </details>
       ))}
       <p className="text-muted-foreground text-xs">{t("notice")}</p>
-      <Outcome error={error} test={test} />
-      {saved !== null && testable ? (
-        <p id={`${ids}-test-hint`} className="sr-only">
-          {t("testHint")}
-        </p>
-      ) : null}
+      <Outcome error={error} />
       <FormActions
         busy={busy}
         name={name}
@@ -548,11 +485,7 @@ export const ConnectionFormView = ({
         savable={savable}
         saved={saved !== null}
         saving={saving}
-        testHintId={`${ids}-test-hint`}
-        testable={testable}
-        testing={testing}
         onRemove={onRemove}
-        onTest={onTest}
       />
     </form>
   );

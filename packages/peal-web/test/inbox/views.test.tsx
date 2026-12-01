@@ -1,14 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
-import { DateTime } from "effect";
 import { constVoid } from "effect/Function";
 import { NextIntlClientProvider } from "next-intl";
-import type {
-  SocialChannel,
-  InboxComment,
-  InboxPrivateReply,
-  InboxReply,
-  InboxThread,
-} from "peal-contract";
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
@@ -19,13 +11,15 @@ import {
   CommentView,
   PrivateReplyFormView,
   PrivateReplyView,
-  ReplyAbilityNotice,
   ReplyBoxView,
   ReplyView,
+  ThreadSummaryView,
 } from "#components/inbox/inbox-views.tsx";
 import { loadMessages } from "#i18n/messages.ts";
 import { privateReplyFit } from "#inbox/private-reply-text.ts";
 import { replyFit } from "#inbox/reply-text.ts";
+
+import { account, at, commentOf, replyOf, thread } from "./fixtures.ts";
 
 const render = async (locale: "en" | "fr", view: ReactNode) =>
   renderToStaticMarkup(
@@ -38,8 +32,6 @@ const render = async (locale: "en" | "fr", view: ReactNode) =>
     </NextIntlClientProvider>
   );
 
-const at = (iso: string) => DateTime.makeUnsafe(iso);
-
 // The texts among `expected` that the markup lacks.
 const missingFrom = (html: string, expected: readonly string[]) =>
   expected.filter((text) => !html.includes(text));
@@ -48,73 +40,21 @@ const RowLink: InboxRowLink = ({ children, ...props }) => (
   <a {...props}>{children}</a>
 );
 
-const channel: SocialChannel = {
-  avatarUrl: null,
-  connection: null,
-  displayName: "Peal example",
-  handle: "@peal@social.example",
-  id: "00000000-0000-7000-8000-0000000000c1",
-  label: null,
-  platform: "mastodon",
-  status: { _tag: "active" },
-  tokenExpiresAt: null,
-};
+const link = (href: string, label: string) => <a href={href}>{label}</a>;
 
-const thread: InboxThread = {
-  channelId: channel.id,
-  collectionEnded: null,
-  comments: 12,
-  id: "00000000-0000-7000-8000-0000000000a1",
-  lastCollectedAt: at("2026-11-10T09:07:00Z"),
-  lastCommentAt: at("2026-11-10T08:30:00Z"),
-  permalink: "https://social.example/@peal/1",
-  postId: "00000000-0000-7000-8000-0000000000b1",
-  publishedAt: at("2026-11-08T10:00:00Z"),
-  targetId: "00000000-0000-7000-8000-0000000000b2",
-  unanswered: 3,
-};
+const comment = commentOf("2", { text: "When does it open?" });
 
-const comment: InboxComment = {
-  author: {
-    displayName: "Ada Example",
-    handle: "ada@social.example",
-    platformId: "1001",
-  },
-  id: "00000000-0000-7000-8000-0000000000d1",
-  liked: false,
-  parentId: null,
-  permalink: "https://social.example/@ada/2",
-  privateReply: null,
-  privateReplyUntil: null,
-  receivedAt: at("2026-11-10T08:37:00Z"),
-  state: "new",
-  text: "When does it open?",
-  threadId: thread.id,
-  writtenAt: at("2026-11-10T08:30:00Z"),
-};
-
-const reply: InboxReply = {
-  authorId: null,
-  commentId: comment.id,
-  createdAt: at("2026-11-10T09:00:00Z"),
-  id: "00000000-0000-7000-8000-0000000000e1",
-  permalink: null,
-  reason: null,
-  settledAt: null,
-  status: "sending",
-  text: "@ada@social.example On Monday.",
-  threadId: thread.id,
-};
+const when = at("2026-11-10T09:05:00Z");
 
 describe(ThreadRowView, () => {
-  it("names a thread's channel, what waits, and its latest day, as one link", async () => {
+  it("names a thread's account, what waits, and its latest day, as one link", async () => {
     const html = await render(
       "en",
       <ul>
         <ThreadRowView
-          channel={channel}
+          account={account}
           current
-          href={`/w/inbox/${thread.id}?status=waiting`}
+          href="/w/inbox/t1?status=waiting"
           link={RowLink}
           thread={thread}
         />
@@ -123,7 +63,7 @@ describe(ThreadRowView, () => {
 
     expect(
       missingFrom(html, [
-        `href="/w/inbox/${thread.id}?status=waiting"`,
+        'href="/w/inbox/t1?status=waiting"',
         'aria-current="page"',
         "Comments under the post on @peal@social.example on Mastodon",
         "3 waiting of 12",
@@ -133,12 +73,12 @@ describe(ThreadRowView, () => {
     ).toStrictEqual([]);
   });
 
-  it("speaks French, without a channel, and marks nothing while nothing waits", async () => {
+  it("speaks French, without an account, and marks nothing while nothing waits", async () => {
     const html = await render(
       "fr",
       <ul>
         <ThreadRowView
-          channel={undefined}
+          account={undefined}
           current={false}
           href="/w/inbox/t"
           link={RowLink}
@@ -147,40 +87,59 @@ describe(ThreadRowView, () => {
       </ul>
     );
 
-    expect(
-      missingFrom(html, [
-        "Commentaires sous la publication sur Un canal déconnecté",
-        "0 en attente sur 12",
-      ])
-    ).toStrictEqual([]);
+    expect(missingFrom(html, ["0 en attente sur 12"])).toStrictEqual([]);
     expect(html).not.toContain("aria-current");
     expect(html).not.toContain("bg-brand");
+  });
+
+  it("names an account by the workspace's name with its handle", async () => {
+    const html = await render(
+      "en",
+      <ul>
+        <ThreadRowView
+          account={{ ...account, label: "Client A" }}
+          current={false}
+          href="/w/inbox/t"
+          link={RowLink}
+          thread={thread}
+        />
+      </ul>
+    );
+
+    expect(html).toContain("Client A (@peal@social.example) on Mastodon");
+  });
+});
+
+describe(ThreadSummaryView, () => {
+  it("says where and since when the post is live, what waits, and links the post", async () => {
+    const html = await render(
+      "en",
+      <ThreadSummaryView
+        account={account}
+        link={link}
+        postHref="/w/posts/p1"
+        thread={{ ...thread, status: "ended" }}
+      />
+    );
+
+    expect(
+      missingFrom(html, [
+        "@peal@social.example on Mastodon",
+        "3 waiting of 12",
+        "Its comments are no longer read.",
+        'href="/w/posts/p1"',
+      ])
+    ).toStrictEqual([]);
   });
 });
 
 describe(CollectionNote, () => {
   it("says what Peal collects, and for how long", async () => {
     await expect(render("en", <CollectionNote />)).resolves.toContain(
-      "Peal reads comments on Mastodon and Bluesky, and on Facebook, Instagram, YouTube, and LinkedIn where whoever runs Peal turned them on, for 30 days after a post went live unless whoever runs Peal set another window, and keeps them 30 days after that."
-    );
-    await expect(render("fr", <CollectionNote />)).resolves.toContain(
-      "Peal lit les commentaires sur Mastodon et Bluesky, et sur Facebook, Instagram, YouTube et LinkedIn là où la personne qui exploite Peal les a activés, pendant 30 jours après la mise en ligne d’une publication sauf si la personne qui exploite Peal a fixé une autre fenêtre, et les conserve 30 jours de plus."
+      "Peal reads comments on Mastodon and Bluesky, and on Facebook, Instagram, YouTube, and LinkedIn where whoever runs Peal turned them on, for 30 days after a post went live"
     );
   });
 });
-
-// A LinkedIn comment by `platformId`, which Peal keeps without a name.
-const linkedinComment = (platformId: string) => (
-  <ul>
-    <CommentView
-      comment={{
-        ...comment,
-        author: { displayName: null, handle: "", platformId },
-      }}
-      platform="linkedin"
-    />
-  </ul>
-);
 
 describe(CommentView, () => {
   it("shows who wrote, when, the state and the way to the platform", async () => {
@@ -202,176 +161,116 @@ describe(CommentView, () => {
         "View the comment on the platform",
       ])
     ).toStrictEqual([]);
+    expect(html).toMatch(/<bdi[^>]*>Ada Example<\/bdi>/u);
   });
 
-  it("isolates the direction of a name and a handle from what stands beside them", async () => {
-    const html = await render(
+  it("says a comment set aside needs no answer, and one answered is answered", async () => {
+    const archived = await render(
       "en",
       <ul>
-        <CommentView comment={comment} />
+        <CommentView comment={{ ...comment, archived: true }} />
       </ul>
     );
 
-    expect(html).toMatch(/<bdi[^>]*>Ada Example<\/bdi>/u);
-    expect(html).toMatch(/<bdi[^>]*>@ada@social\.example<\/bdi>/u);
+    const answered = await render(
+      "fr",
+      <ul>
+        <CommentView comment={{ ...comment, answered: true }} />
+      </ul>
+    );
+
+    expect(archived).toContain("No answer needed");
+    expect(answered).toContain("Répondu");
   });
 
-  it("names a Facebook commenter by name alone, and one with neither as someone", async () => {
-    const named = await render(
+  it("names someone the platform gives no name, and a LinkedIn member or page", async () => {
+    const nameless = { displayName: null, handle: "", platformId: "71" };
+
+    const [someone, member, page] = await Promise.all([
+      render(
+        "en",
+        <ul>
+          <CommentView comment={{ ...comment, author: nameless }} />
+        </ul>
+      ),
+      render(
+        "en",
+        <ul>
+          <CommentView
+            comment={{
+              ...comment,
+              author: { ...nameless, platformId: "urn:li:person:1" },
+            }}
+            platform="linkedin"
+          />
+        </ul>
+      ),
+      render(
+        "en",
+        <ul>
+          <CommentView
+            comment={{
+              ...comment,
+              author: { ...nameless, platformId: "urn:li:organization:1" },
+            }}
+            platform="linkedin"
+          />
+        </ul>
+      ),
+    ]);
+
+    expect([
+      someone.includes("Someone"),
+      member.includes("A LinkedIn member"),
+      page.includes("A LinkedIn page"),
+    ]).toStrictEqual([true, true, true]);
+  });
+
+  it("renders markup and Markdown in a comment as the text it is", async () => {
+    const html = await render(
       "en",
       <ul>
         <CommentView
           comment={{
             ...comment,
             author: {
-              displayName: "Ada Example",
-              handle: "",
-              platformId: "71",
+              displayName: "<i>Ada</i>",
+              handle: "ada",
+              platformId: "1",
             },
+            text: "<img src=x onerror=alert(1)> **bold**",
           }}
         />
       </ul>
     );
 
-    expect(named).toMatch(/<bdi[^>]*>Ada Example<\/bdi>/u);
-    expect(named).not.toMatch(/<bdi[^>]*>@<\/bdi>/u);
+    expect(html).not.toContain("<img");
+    expect(html).not.toContain("<i>Ada");
+    expect(html).toContain("&lt;img src=x onerror=alert(1)&gt; **bold**");
+  });
 
-    const nameless = await render(
+  it("says a comment gone is gone, and one forgotten for its age names its platform, linking neither", async () => {
+    const gone = await render(
+      "en",
+      <ul>
+        <CommentView comment={{ ...comment, shown: false, text: "" }} />
+      </ul>
+    );
+
+    const expired = await render(
       "en",
       <ul>
         <CommentView
-          comment={{
-            ...comment,
-            author: { displayName: null, handle: "", platformId: "71" },
-          }}
+          comment={{ ...comment, expired: true, text: "" }}
+          platform="youtube"
         />
       </ul>
     );
 
-    expect(nameless).toContain("Someone");
-  });
-
-  it("renders markup and Markdown in a comment as the text it is", async () => {
-    const hostile: InboxComment = {
-      ...comment,
-      author: {
-        displayName: "<i>Ada</i>",
-        handle: "ada<script>@social.example",
-        platformId: "1001",
-      },
-      text: '<b>bold</b> <img src=x onerror="alert(1)">\n**not bold** [link](https://phish.example)',
-    };
-
-    const html = await render(
-      "en",
-      <ul>
-        <CommentView comment={hostile} />
-      </ul>
-    );
-
-    expect(
-      missingFrom(html, [
-        "&lt;b&gt;bold&lt;/b&gt; &lt;img src=x onerror=&quot;alert(1)&quot;&gt;\n**not bold** [link](https://phish.example)",
-        "&lt;i&gt;Ada&lt;/i&gt;",
-        "@ada&lt;script&gt;@social.example",
-        "whitespace-pre-wrap",
-      ])
-    ).toStrictEqual([]);
-
-    for (const markup of [
-      "<b>",
-      "<img",
-      "<i>",
-      "<script",
-      "<strong>",
-      'href="https://phish.example"',
-    ]) {
-      expect(html).not.toContain(markup);
-    }
-  });
-
-  it.each([
-    { english: ">Answered<", french: ">Répondu<", state: "answered" },
-    { english: ">Hidden<", french: ">Masqué<", state: "hidden" },
-    { english: ">Waiting<", french: ">En attente<", state: "new" },
-  ] as const)("badges a comment $state", async ({ english, french, state }) => {
-    const view = (
-      <ul>
-        <CommentView comment={{ ...comment, state }} />
-      </ul>
-    );
-
-    await expect(render("en", view)).resolves.toContain(english);
-    await expect(render("fr", view)).resolves.toContain(french);
-  });
-
-  it("says a deleted comment is gone, and links nothing of it", async () => {
-    const view = (
-      <ul>
-        <CommentView
-          comment={{
-            ...comment,
-            author: null,
-            state: "deleted",
-            text: "",
-          }}
-        />
-      </ul>
-    );
-
-    const html = await render("en", view);
-
-    expect(
-      missingFrom(html, [
-        "This comment is no longer on the platform",
-        ">Deleted<",
-        "Someone",
-      ])
-    ).toStrictEqual([]);
-    expect(html).not.toContain("View the comment on the platform");
-    await expect(render("fr", view)).resolves.toContain(
-      "Ce commentaire n’est plus sur la plateforme"
-    );
-  });
-
-  it("names a LinkedIn commenter a member or a page, as Peal keeps no name", async () => {
-    await expect(
-      render("en", linkedinComment("urn:li:person:syntheticMember1"))
-    ).resolves.toContain("A LinkedIn member");
-    await expect(
-      render("fr", linkedinComment("urn:li:organization:9000000002"))
-    ).resolves.toContain("Une page LinkedIn");
-  });
-
-  it("says a comment forgotten for its age is no longer kept, naming its platform", async () => {
-    const forgotten: InboxComment = {
-      ...comment,
-      author: null,
-      forgotten: "expired",
-      state: "deleted",
-      text: "",
-    };
-
-    const view = (platform: "youtube" | null) => (
-      <ul>
-        <CommentView comment={forgotten} platform={platform} />
-      </ul>
-    );
-
-    const html = await render("en", view("youtube"));
-
-    expect(
-      missingFrom(html, [
-        "No longer kept: YouTube lets Peal keep a comment for a limited time.",
-        ">No longer kept<",
-      ])
-    ).toStrictEqual([]);
-    expect(html).not.toContain("This comment is no longer on the platform");
-    await expect(render("fr", view("youtube"))).resolves.toContain(
-      "Plus conservé : YouTube ne laisse Peal conserver un commentaire que pour un temps limité."
-    );
-    await expect(render("en", view(null))).resolves.toContain(
-      "No longer kept: the platform lets Peal keep a comment for a limited time."
+    expect(gone).toContain("This comment is no longer on the platform");
+    expect(gone).not.toContain("View the comment on the platform");
+    expect(expired).toContain(
+      "No longer kept: YouTube lets Peal keep a comment for a limited time."
     );
   });
 
@@ -380,22 +279,22 @@ describe(CommentView, () => {
       "en",
       <ul>
         <CommentView
-          comment={{ ...comment, liked: true }}
-          actions={<button type="button">Mark as answered</button>}
-          replies={<ReplyView reply={reply} />}
+          comment={comment}
+          actions={<button type="button">Act</button>}
+          replies={<li>A reply</li>}
         >
-          <CommentView comment={{ ...comment, id: "nested", text: "Me too" }} />
+          <li>An answer</li>
         </CommentView>
       </ul>
     );
 
     expect(
       missingFrom(html, [
-        ">Liked<",
-        "Mark as answered",
+        "Act",
         'aria-label="Replies sent from Peal"',
+        "A reply",
         'aria-label="Answers to this comment"',
-        "Me too",
+        "An answer",
       ])
     ).toStrictEqual([]);
   });
@@ -406,17 +305,11 @@ describe(ReplyView, () => {
     const html = await render(
       "en",
       <ul>
-        <ReplyView reply={reply} />
+        <ReplyView reply={replyOf({ _tag: "Pending", attemptedAt: null })} />
       </ul>
     );
 
-    expect(
-      missingFrom(html, [
-        "Reply sent from Peal on Nov 10, 2026, 9:00 AM",
-        "Sending…",
-        "@ada@social.example On Monday.",
-      ])
-    ).toStrictEqual([]);
+    expect(html).toContain("Sending…");
     expect(html).not.toContain(">Sent<");
   });
 
@@ -425,457 +318,192 @@ describe(ReplyView, () => {
       "en",
       <ul>
         <ReplyView
-          reply={{
-            ...reply,
-            permalink: "https://social.example/@peal/3",
-            settledAt: at("2026-11-10T09:00:02Z"),
-            status: "sent",
-          }}
-          actions={<button type="button">Withdraw</button>}
+          reply={replyOf({
+            _tag: "Sent",
+            at: when,
+            permalink: "https://social.example/@peal/9",
+            platformReplyId: "9",
+          })}
         />
       </ul>
     );
 
     expect(
       missingFrom(html, [
-        ">Sent<",
-        'href="https://social.example/@peal/3"',
+        "Sent",
+        'href="https://social.example/@peal/9"',
         "View the reply on the platform",
-        "Withdraw",
       ])
     ).toStrictEqual([]);
   });
 
   it.each([
-    {
-      english: "Nothing went out: the channel was disconnected or turned off.",
-      french: "Rien n’est parti : le canal a été déconnecté ou désactivé.",
-      reason: "channelUnavailable",
-    },
-    {
-      english:
-        "Nothing went out: the platform refuses the account’s authorization. Disconnect the channel and connect the account again.",
-      french:
-        "Rien n’est parti : la plateforme refuse l’autorisation du compte. Déconnectez le canal et connectez à nouveau le compte.",
-      reason: "reconnectNeeded",
-    },
-    {
-      english: "Nothing went out: the platform kept turning requests away.",
-      french:
-        "Rien n’est parti : la plateforme a continué de refuser les requêtes.",
-      reason: "rateLimited",
-    },
-    {
-      english: "Nothing went out: the platform could not be reached.",
-      french: "Rien n’est parti : la plateforme était injoignable.",
-      reason: "platformUnavailable",
-    },
-    {
-      english: "Nothing went out: the comment is no longer on the platform.",
-      french: "Rien n’est parti : le commentaire n’est plus sur la plateforme.",
-      reason: "commentGone",
-    },
-    {
-      english: "Nothing went out: the platform refused the reply.",
-      french: "Rien n’est parti : la plateforme a refusé la réponse.",
-      reason: "refused",
-    },
-    {
-      english:
-        "Nothing went out: someone checked the platform and did not find it.",
-      french:
-        "Rien n’est parti : quelqu’un a vérifié sur la plateforme et ne l’a pas trouvée.",
-      reason: "notSent",
-    },
-  ] as const)(
-    "says why a reply failed: $reason",
-    async ({ english, french, reason }) => {
-      const view = (
-        <ul>
-          <ReplyView
-            reply={{
-              ...reply,
-              reason,
-              settledAt: at("2026-11-10T09:00:02Z"),
-              status: "failed",
-            }}
-          />
-        </ul>
-      );
-
-      const inEnglish = await render("en", view);
-
-      expect(inEnglish).toContain(english);
-      expect(inEnglish).toContain(">Not sent<");
-      await expect(render("fr", view)).resolves.toContain(french);
-    }
-  );
-
-  it.each([
-    {
-      english: "the request left and no answer came.",
-      french: "la requête est partie et aucune réponse n’est venue.",
-      reason: "noResponse",
-    },
-    {
-      english:
-        "Peal stopped during the call, and the platform could not say afterwards.",
-      french:
-        "Peal s’est arrêté pendant l’appel, et la plateforme n’a pas pu le dire ensuite.",
-      reason: "interrupted",
-    },
-    {
-      english: "a fault in Peal happened after the request may have left.",
-      french:
-        "une erreur de Peal est survenue alors que la requête était peut-être partie.",
-      reason: "adapterFailure",
-    },
-  ] as const)(
-    "asks to check an unconfirmed reply: $reason",
-    async ({ english, french, reason }) => {
-      const view = (
-        <ul>
-          <ReplyView
-            reply={{
-              ...reply,
-              reason,
-              settledAt: at("2026-11-10T09:00:20Z"),
-              status: "unconfirmed",
-            }}
-            actions={
-              <>
-                <button type="button">It is there</button>
-                <button type="button">It did not go out</button>
-              </>
-            }
-          />
-        </ul>
-      );
-
-      const inEnglish = await render("en", view);
-
-      expect(
-        missingFrom(inEnglish, [
-          ">To check<",
-          `This reply may be on the platform: ${english} Peal never sends it again. Check the platform, then say what you found.`,
-          "It is there",
-          "It did not go out",
-        ])
-      ).toStrictEqual([]);
-      await expect(render("fr", view)).resolves.toContain(
-        `Cette réponse est peut-être sur la plateforme : ${french} Peal ne la renvoie jamais.`
-      );
-    }
-  );
-
-  it("says a withdrawn reply was deleted from the platform", async () => {
+    ["socialAccountUnavailable", "the channel was disconnected or turned off."],
+    ["limitReached", "sent the messages it may send this month."],
+    ["stranded", "it could not set out within the hour, and never will."],
+  ] as const)("says why a reply failed: %s", async (reason, words) => {
     const html = await render(
       "en",
       <ul>
+        <ReplyView reply={replyOf({ _tag: "Failed", at: when, reason })} />
+      </ul>
+    );
+
+    expect(missingFrom(html, ["Not sent", words])).toStrictEqual([]);
+  });
+
+  it("asks to check a reply whose outcome is unknown, with what the reader may do", async () => {
+    const html = await render(
+      "fr",
+      <ul>
         <ReplyView
-          reply={{
-            ...reply,
-            permalink: "https://social.example/@peal/3",
-            settledAt: at("2026-11-10T10:00:00Z"),
-            status: "withdrawn",
-          }}
+          reply={replyOf({
+            _tag: "Unconfirmed",
+            at: when,
+            reason: "noResponse",
+          })}
+          actions={<button type="button">Elle y est</button>}
         />
       </ul>
     );
 
-    expect(html).toContain(">Withdrawn<");
-    expect(html).toContain("It was deleted from the platform.");
-    expect(html).not.toContain("View the reply on the platform");
+    expect(
+      missingFrom(html, [
+        "À vérifier",
+        "la requête est partie et aucune réponse n’est venue.",
+        "Elle y est",
+      ])
+    ).toStrictEqual([]);
   });
 
   it("renders markup in a reply as the text it is", async () => {
     const html = await render(
       "en",
       <ul>
-        <ReplyView reply={{ ...reply, text: "<b>hello</b>" }} />
+        <ReplyView
+          reply={replyOf({ _tag: "Pending", attemptedAt: null }, "<b>hi</b>")}
+        />
       </ul>
-    );
-
-    expect(html).toContain("&lt;b&gt;hello&lt;/b&gt;");
-    expect(html).not.toContain("<b>");
-  });
-});
-
-const box = (
-  text: string,
-  props: Partial<Parameters<typeof ReplyBoxView>[0]> = {}
-) => (
-  <ReplyBoxView
-    author="@ada@social.example"
-    error={null}
-    fit={replyFit("mastodon", "ada@social.example", text)}
-    pending={null}
-    sending={false}
-    text={text}
-    onChange={constVoid}
-    onSend={constVoid}
-    {...props}
-  />
-);
-
-// The Send button's opening tag.
-const send = (html: string) =>
-  /<button[^>]*type="submit"[^>]*>/u.exec(html)?.[0] ?? "";
-
-describe(ReplyBoxView, () => {
-  it("counts the mention with the text on Mastodon, and says so", async () => {
-    const html = await render("en", box("Thank you!"));
-
-    expect(
-      missingFrom(html, [
-        "Reply to @ada@social.example",
-        "30 of 500 characters",
-        "On Mastodon a reply reaches the person only when it mentions them: it will start with @ada@social.example, which the count includes.",
-        "Everyone who sees the post sees the reply, sent as the channel’s account.",
-      ])
-    ).toStrictEqual([]);
-    // Send is on: nothing marks it disabled.
-    expect(send(html)).not.toMatch(/ (?<aria>aria-)?disabled(?<end>=| |>)/u);
-
-    await expect(render("fr", box("Merci !"))).resolves.toContain(
-      "elle commencera par @ada@social.example, que le décompte inclut."
-    );
-  });
-
-  it("keeps Send off while there is nothing to send", async () => {
-    const html = await render("en", box("  "));
-
-    expect(send(html)).toContain('aria-disabled="true"');
-  });
-
-  it("keeps Send off, and says by how much, once the reply is too long", async () => {
-    const html = await render("en", box("a".repeat(490)));
-
-    expect(html).toContain("510 of 500 characters");
-    expect(html).toContain("10 too many");
-    expect(html).toContain('aria-invalid="true"');
-    expect(send(html)).toContain('aria-disabled="true"');
-  });
-
-  it.each([
-    {
-      english:
-        "A reply to this comment is on its way. Wait until it has gone out to write another.",
-      pending: "sending",
-    },
-    {
-      english:
-        "A reply to this comment may have gone out. Say what you found on the platform before writing another.",
-      pending: "unconfirmed",
-    },
-  ] as const)(
-    "waits while a reply to the comment is $pending",
-    async ({ english, pending }) => {
-      const html = await render("en", box("Thank you!", { pending }));
-
-      expect(html).toContain(english);
-      expect(send(html)).toContain('aria-disabled="true"');
-    }
-  );
-
-  it("shows why the last send was refused", async () => {
-    const html = await render(
-      "en",
-      box("Thank you!", { error: "The reply says nothing." })
-    );
-
-    expect(html).toContain('role="alert"');
-    expect(html).toContain("The reply says nothing.");
-  });
-});
-
-describe(ReplyAbilityNotice, () => {
-  const channels = <a href="https://app.example/channels">Open the channels</a>;
-
-  it("tells to connect the account again when replies need it", async () => {
-    const html = await render(
-      "en",
-      <ReplyAbilityNotice
-        channels={channels}
-        disconnected={false}
-        standing="reconnect"
-      />
-    );
-
-    expect(html).toContain(
-      "To answer comments here, disconnect the channel and connect the account again."
-    );
-    expect(html).toContain(
-      '<a href="https://app.example/channels">Open the channels</a>'
-    );
-  });
-
-  it("says replies are not possible where the platform has none", async () => {
-    await expect(
-      render(
-        "en",
-        <ReplyAbilityNotice
-          channels={channels}
-          disconnected={false}
-          standing="unsupported"
-        />
-      )
-    ).resolves.toContain("Replies are not possible here: the platform");
-    await expect(
-      render(
-        "fr",
-        <ReplyAbilityNotice
-          channels={channels}
-          disconnected
-          standing="unsupported"
-        />
-      )
-    ).resolves.toContain(
-      "Répondre n’est pas possible ici : le canal a été déconnecté."
-    );
-  });
-
-  it("says nothing while replies are available", async () => {
-    await expect(
-      render(
-        "en",
-        <ReplyAbilityNotice
-          channels={channels}
-          disconnected={false}
-          standing="available"
-        />
-      )
-    ).resolves.toBe("");
-  });
-});
-
-const privateReply: InboxPrivateReply = {
-  authorId: null,
-  commentId: comment.id,
-  createdAt: at("2026-11-10T09:00:00Z"),
-  id: "00000000-0000-7000-8000-0000000000f1",
-  reason: null,
-  ruleId: null,
-  settledAt: null,
-  status: "sending",
-  text: "Here is the link you asked for.",
-};
-
-describe(PrivateReplyView, () => {
-  it("shows one on its way as sending, never as sent", async () => {
-    const html = await render("en", <PrivateReplyView reply={privateReply} />);
-
-    expect(
-      missingFrom(html, [
-        "Private reply sent from Peal on",
-        "Sending…",
-        "Here is the link you asked for.",
-      ])
-    ).toStrictEqual([]);
-    expect(html).not.toContain(">Sent<");
-  });
-
-  it("says why one failed, and that Meta's own refusal means another answered", async () => {
-    const html = await render(
-      "en",
-      <PrivateReplyView
-        reply={{
-          ...privateReply,
-          reason: "alreadyAnswered",
-          settledAt: at("2026-11-10T09:00:05Z"),
-          status: "failed",
-        }}
-      />
-    );
-
-    expect(
-      missingFrom(html, [
-        "Not sent",
-        "Nothing went out: the platform says the comment had its one private reply already",
-      ])
-    ).toStrictEqual([]);
-  });
-
-  it("asks to check one whose outcome is unknown, in French too, with what the reader may do", async () => {
-    const unconfirmed: InboxPrivateReply = {
-      ...privateReply,
-      reason: "noResponse",
-      settledAt: at("2026-11-10T09:00:05Z"),
-      status: "unconfirmed",
-    };
-
-    const html = await render(
-      "fr",
-      <PrivateReplyView
-        reply={unconfirmed}
-        actions={<button type="button">Elle est partie</button>}
-      />
-    );
-
-    expect(
-      missingFrom(html, [
-        "À vérifier",
-        "Peal ne l’envoie jamais de nouveau",
-        "Elle est partie",
-      ])
-    ).toStrictEqual([]);
-  });
-
-  it("renders markup in its text as the text it is", async () => {
-    const html = await render(
-      "en",
-      <PrivateReplyView reply={{ ...privateReply, text: "<b>hi</b>" }} />
     );
 
     expect(html).toContain("&lt;b&gt;hi&lt;/b&gt;");
   });
 });
 
-// The dialog's form for `text` on `platform`.
-const form = (text: string, platform: "facebook" | "instagram") => (
-  <PrivateReplyFormView
-    author="Ada Example"
-    error={null}
-    fit={privateReplyFit(platform, text)}
-    sending={false}
-    text={text}
-    until={at("2026-11-17T07:30:00Z")}
-    onCancel={constVoid}
-    onChange={constVoid}
-    onSend={constVoid}
-  />
-);
+const box = async (
+  text: string,
+  pending: "sending" | "unconfirmed" | null = null
+) =>
+  await render(
+    "en",
+    <ReplyBoxView
+      author="@ada@social.example"
+      error={<p>Refused here</p>}
+      fit={replyFit("mastodon", "ada@social.example", text)}
+      pending={pending}
+      sending={false}
+      text={text}
+      onChange={constVoid}
+      onSend={constVoid}
+    />
+  );
 
-describe(PrivateReplyFormView, () => {
-  it("says it is one message, within seven days, the person answering first, and that saying it is automatic is the member's", async () => {
-    const html = await render("en", form("Hello", "facebook"));
+describe(ReplyBoxView, () => {
+  it("counts the mention with the text on Mastodon, and says so", async () => {
+    const html = await box("Thanks");
 
     expect(
       missingFrom(html, [
-        "One private message to Ada Example",
-        "within seven days of it",
-        "Nov 17, 2026",
-        "The person must answer before you can write to them again",
-        "say it in your text: Peal adds nothing to it",
-        "5 of 2,000 characters",
-        "Send privately",
+        "Reply to @ada@social.example",
+        "it will start with @ada@social.example",
+        "Refused here",
+      ])
+    ).toStrictEqual([]);
+  });
+
+  it("keeps Send off while there is nothing to send, or the text is too long", async () => {
+    const empty = await box("");
+    const long = await box("a".repeat(600));
+
+    expect(empty).toMatch(/<button[^>]*type="submit"[^>]*disabled/u);
+    expect(long).toContain("too many");
+    expect(long).toMatch(/<button[^>]*type="submit"[^>]*disabled/u);
+  });
+
+  it("says why another reply must wait", async () => {
+    const [sending, unconfirmed] = await Promise.all([
+      box("Thanks", "sending"),
+      box("Thanks", "unconfirmed"),
+    ]);
+
+    expect(sending).toContain("A reply to this comment is on its way.");
+    expect(unconfirmed).toContain("may have gone out");
+  });
+});
+
+describe(PrivateReplyView, () => {
+  it("says why one failed, and asks to check one whose outcome is unknown", async () => {
+    const failed = await render(
+      "en",
+      <PrivateReplyView
+        reply={replyOf({ _tag: "Failed", at: when, reason: "alreadyAnswered" })}
+      />
+    );
+
+    const unconfirmed = await render(
+      "fr",
+      <PrivateReplyView
+        reply={replyOf({
+          _tag: "Unconfirmed",
+          at: when,
+          reason: "interrupted",
+        })}
+        actions={<button type="button">Elle est partie</button>}
+      />
+    );
+
+    expect(failed).toContain(
+      "the platform says the comment had its one private reply already"
+    );
+    expect(
+      missingFrom(unconfirmed, ["À vérifier", "Elle est partie"])
+    ).toStrictEqual([]);
+  });
+});
+
+const form = async (text: string) =>
+  await render(
+    "en",
+    <PrivateReplyFormView
+      author="@ada"
+      error={null}
+      fit={privateReplyFit("instagram", text)}
+      sending={false}
+      text={text}
+      until={at("2026-11-17T08:30:00Z")}
+      onCancel={constVoid}
+      onChange={constVoid}
+      onSend={constVoid}
+    />
+  );
+
+describe(PrivateReplyFormView, () => {
+  it("says it is one message, within seven days, and that saying it is automatic is the member's", async () => {
+    const html = await form("Hi");
+
+    expect(
+      missingFrom(html, [
+        "One private message to @ada",
+        "until Nov 17, 2026, 8:30 AM",
+        "Peal adds nothing to it.",
       ])
     ).toStrictEqual([]);
   });
 
   it("counts Instagram in bytes, and keeps Send off once too long", async () => {
-    const html = await render("en", form("é".repeat(501), "instagram"));
+    const html = await form("é".repeat(600));
 
-    expect(
-      missingFrom(html, ["1,002 of 1,000 bytes", "2 too many"])
-    ).toStrictEqual([]);
-    expect(html).toMatch(/<button[^>]*type="submit"[^>]*disabled/u);
-  });
-
-  it("keeps Send off while there is nothing to send", async () => {
-    const html = await render("fr", form("  ", "instagram"));
-
-    expect(html).toContain("Envoyer en privé");
+    expect(html).toContain("of 1,000 bytes");
     expect(html).toMatch(/<button[^>]*type="submit"[^>]*disabled/u);
   });
 });

@@ -3,8 +3,7 @@
 import { Match } from "effect";
 import { PlusIcon, Trash2Icon } from "lucide-react";
 import { useTranslations } from "next-intl";
-import type { SocialChannel, TargetOptions } from "peal-contract";
-import { maxPollChoices } from "peal-contract";
+import { maxPollChoices } from "peal-domain-publishing/Post/Content";
 import { Button } from "peal-ui/components/button";
 import { Checkbox } from "peal-ui/components/checkbox";
 import { Input } from "peal-ui/components/input";
@@ -27,6 +26,7 @@ import {
   removeChoice,
 } from "#posts/poll.ts";
 import type { PollDraft, PollProblem } from "#posts/poll.ts";
+import type { SocialChannel, TargetOptions } from "#posts/shapes.ts";
 
 interface PostPollProps {
   /** Nothing changes for now, as while the post is being saved. */

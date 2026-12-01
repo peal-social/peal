@@ -2,15 +2,13 @@
 
 import { DateTime } from "effect";
 import { useFormatter, useTranslations } from "next-intl";
-import type {
-  InboxConversation,
-  InboxReviewThread,
-  InboxThread,
-  SocialChannel,
-} from "peal-contract";
+import type { ConversationRow } from "peal-domain-inbox/Conversation/ConversationStore";
+import type { ReviewRow } from "peal-domain-inbox/Review/Reviews.query";
+import type { ThreadRow } from "peal-domain-inbox/Thread/ThreadIndex";
 import type { ComponentType, ReactNode } from "react";
 
 import { useChannelName } from "./inbox-views.tsx";
+import type { InboxAccount } from "./inbox-views.tsx";
 
 // The inbox's rows (DESIGN.md, "Split view"): each a link to the item it
 // opens beside the list, one line naming it with the time of its latest
@@ -83,20 +81,20 @@ const InboxRow = ({
   </li>
 );
 
-/** A post's comments on one channel: how many wait, of how many. */
+/** A post's comments on one social account: how many wait, of how many. */
 export const ThreadRowView = ({
-  channel,
+  account,
   current,
   href,
   link,
   thread,
 }: {
-  /** The thread's channel, unless it was disconnected since. */
-  readonly channel: SocialChannel | undefined;
+  /** The thread's social account, unless it was disconnected since. */
+  readonly account: InboxAccount | undefined;
   readonly current: boolean;
   readonly href: string;
   readonly link: InboxRowLink;
-  readonly thread: InboxThread;
+  readonly thread: ThreadRow;
 }) => {
   const t = useTranslations("Inbox.row");
   const channelName = useChannelName();
@@ -107,7 +105,7 @@ export const ThreadRowView = ({
       current={current}
       href={href}
       link={link}
-      title={t("thread", { channel: channelName(channel) })}
+      title={t("thread", { channel: channelName(account) })}
       under={t("counts", {
         comments: thread.comments,
         unanswered: thread.unanswered,
@@ -118,67 +116,89 @@ export const ThreadRowView = ({
   );
 };
 
-/** A location's reviews: how many wait, and Google's figures. */
-export const ReviewThreadRowView = ({
-  channel,
+/** A location's reviews, as the list reads them: how many wait, of how many, and the latest. */
+export interface ReviewLocation {
+  readonly socialAccountId: string;
+  readonly reviews: number;
+  readonly waiting: number;
+  readonly latestAt: DateTime.Utc;
+}
+
+/**
+ * The workspace's locations, from its latest reviews (latest first):
+ * one each, in the order of its latest review.
+ */
+export const reviewLocationsOf = (
+  reviews: readonly ReviewRow[]
+): readonly ReviewLocation[] => {
+  const locations = new Map<string, ReviewLocation>();
+
+  for (const review of reviews) {
+    const known = locations.get(review.socialAccountId);
+
+    locations.set(review.socialAccountId, {
+      latestAt: known?.latestAt ?? review.updatedAt,
+      reviews: (known?.reviews ?? 0) + 1,
+      socialAccountId: review.socialAccountId,
+      waiting: (known?.waiting ?? 0) + (review.waiting ? 1 : 0),
+    });
+  }
+
+  return [...locations.values()];
+};
+
+/** A location's reviews: how many wait, of how many Peal keeps. */
+export const ReviewLocationRowView = ({
+  account,
   current,
   href,
   link,
-  thread,
+  location,
 }: {
-  /** The location's channel, unless it was disconnected since. */
-  readonly channel: SocialChannel | undefined;
+  /** The location's social account, unless it was disconnected since. */
+  readonly account: InboxAccount | undefined;
   readonly current: boolean;
   readonly href: string;
   readonly link: InboxRowLink;
-  readonly thread: InboxReviewThread;
+  readonly location: ReviewLocation;
 }) => {
   const t = useTranslations("InboxReviews.row");
-  const format = useFormatter();
   const channelName = useChannelName();
   const day = useDay();
-
-  const average =
-    thread.averageRating === null
-      ? "none"
-      : format.number(thread.averageRating, { maximumFractionDigits: 1 });
-
-  const total =
-    thread.totalReviewCount === null
-      ? "none"
-      : format.number(thread.totalReviewCount);
-
-  const figures = t("figures", { average, total });
-
-  const counts = t("counts", {
-    reviews: thread.reviews,
-    unanswered: thread.unanswered,
-  });
 
   return (
     <InboxRow
       current={current}
       href={href}
       link={link}
-      title={t("location", { channel: channelName(channel) })}
-      under={figures === "" ? counts : `${counts} · ${figures}`}
-      waiting={thread.unanswered > 0}
-      when={thread.lastReviewAt === null ? null : day(thread.lastReviewAt)}
+      title={t("location", { channel: channelName(account) })}
+      under={t("counts", {
+        reviews: location.reviews,
+        unanswered: location.waiting,
+      })}
+      waiting={location.waiting > 0}
+      when={day(location.latestAt)}
     />
   );
 };
 
-/** A conversation: who is in it, on which channel, whether it is read. */
+/** Who is in a conversation, by the names their platform shows. */
+export const peopleOf = (conversation: ConversationRow): string =>
+  conversation.participants
+    .map(({ displayName, handle }) => displayName ?? handle)
+    .join(", ");
+
+/** A conversation: who is in it, on which social account, whether it is read. */
 export const ConversationRowView = ({
-  channel,
+  account,
   conversation,
   current,
   href,
   link,
 }: {
-  /** The conversation's channel, unless it was disconnected since. */
-  readonly channel: SocialChannel | undefined;
-  readonly conversation: InboxConversation;
+  /** The conversation's social account, unless it was disconnected since. */
+  readonly account: InboxAccount | undefined;
+  readonly conversation: ConversationRow;
   readonly current: boolean;
   readonly href: string;
   readonly link: InboxRowLink;
@@ -187,20 +207,15 @@ export const ConversationRowView = ({
   const channelName = useChannelName();
   const day = useDay();
 
-  const people = conversation.participants
-    .map(({ displayName, handle }) => displayName ?? handle)
-    .join(", ");
-
   return (
     <InboxRow
       current={current}
       href={href}
       link={link}
-      title={t("with", { people })}
+      title={t("with", { people: peopleOf(conversation) })}
       under={[
         conversation.unread ? t("unread") : t("read"),
-        channelName(channel),
-        t("count", { count: conversation.messages }),
+        channelName(account),
       ].join(" · ")}
       waiting={conversation.unread}
       when={day(conversation.lastMessageAt)}

@@ -1,7 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
-import { DateTime, Option } from "effect";
-import { maxTagsPerPost } from "peal-contract";
-import type { Tag } from "peal-contract";
+import { Option } from "effect";
+import { maxTagsPerPost } from "peal-domain-publishing/Tag/TagPost.command";
 
 import {
   hasRoomForTag,
@@ -9,10 +8,10 @@ import {
   tagsOf,
   withTag,
 } from "#tags/post-tags.ts";
+import type { Tag } from "#tags/post-tags.ts";
 
 const tag = (id: string): Tag => ({
   colour: "blue",
-  createdAt: DateTime.makeUnsafe("2026-11-01T09:00:00Z"),
   id,
   name: `Tag ${id}`,
 });

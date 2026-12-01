@@ -1,8 +1,17 @@
-import { maxInboxMessageLength, privateReplyLimits } from "peal-contract";
-import type { Platform } from "peal-contract";
-import { measureText } from "peal-contract/post-text";
+import { maxMessageLength } from "peal-domain-inbox/Conversation/Message";
+import type { Platform } from "peal-domain-inbox/Platform";
+import { measureText } from "peal-domain-publishing/Rules/PostText";
 
 import type { ReplyFit } from "./reply-text.ts";
+
+/**
+ * What Meta takes in one private reply: Messenger's characters, and
+ * Instagram's bytes.
+ */
+export const privateReplyLimits = {
+  facebook: { maximum: 2000, unit: "utf16Units" },
+  instagram: { maximum: 1000, unit: "utf8Bytes" },
+} as const;
 
 // What the private reply's box tells while a member writes: the text,
 // counted as its platform counts a message. The server checks again.
@@ -16,7 +25,7 @@ export const privateReplyFit = (platform: Platform, text: string): ReplyFit => {
   const written = text.trim();
 
   const limits = [
-    { maximum: maxInboxMessageLength, unit: "utf16Units" as const },
+    { maximum: maxMessageLength, unit: "utf16Units" as const },
     ...(platform === "facebook" || platform === "instagram"
       ? [privateReplyLimits[platform]]
       : []),
@@ -33,10 +42,10 @@ export const privateReplyFit = (platform: Platform, text: string): ReplyFit => {
   return {
     empty: written === "",
     length: tightest?.length ?? 0,
-    maximum: tightest?.maximum ?? maxInboxMessageLength,
+    maximum: tightest?.maximum ?? maxMessageLength,
     mention: null,
     outgoing: written,
-    remaining: tightest?.remaining ?? maxInboxMessageLength,
+    remaining: tightest?.remaining ?? maxMessageLength,
     unit: tightest?.unit ?? "utf16Units",
   };
 };

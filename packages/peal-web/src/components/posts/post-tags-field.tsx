@@ -5,8 +5,7 @@ import { Exit, Option } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { TagIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { maxTagsPerPost, forWorkspace } from "peal-contract";
-import type { Permission, Tag } from "peal-contract";
+import { maxTagsPerPost } from "peal-domain-publishing/Tag/TagPost.command";
 import { Button } from "peal-ui/components/button";
 import { Checkbox } from "peal-ui/components/checkbox";
 import { Label } from "peal-ui/components/label";
@@ -28,9 +27,11 @@ import type { ReactNode } from "react";
 import { useSavedItemErrorText } from "#components/settings/saved-item-error.tsx";
 import { TagList } from "#components/tags/tag-views.tsx";
 import { CreateTagForm } from "#components/tags/tags-settings.tsx";
+import type { Permission } from "#posts/shapes.ts";
 import { savedItemErrorOf } from "#settings/saved-item-error.ts";
 import { tagPost, workspaceTags } from "#tags/atoms.ts";
 import { hasRoomForTag, tagsOf, withTag } from "#tags/post-tags.ts";
+import type { Tag } from "#tags/post-tags.ts";
 
 /**
  * A post's tags, with what changes them (`editor`) for a member who may.
@@ -227,15 +228,10 @@ const LoadedTags = ({
     }
 
     startSaving(async () => {
-      const exit = await file({
-        headers: forWorkspace(workspaceId),
-        params: { postId: savedOn },
-        payload: { tagIds: next },
-        reactivityKeys: ["posts"],
-      });
+      const exit = await file({ postId: savedOn, tagIds: next, workspaceId });
 
       if (Exit.isSuccess(exit)) {
-        onChange(exit.value.tagIds);
+        onChange(exit.value.reply.tagIds);
       } else {
         Option.match(savedItemErrorOf(exit), {
           onNone: () => {

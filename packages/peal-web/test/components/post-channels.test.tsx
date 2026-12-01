@@ -2,22 +2,23 @@ import { describe, expect, it } from "@effect/vitest";
 import { DateTime } from "effect";
 import { NextIntlClientProvider } from "next-intl";
 import type { Locale } from "next-intl";
-import type { SocialChannel, Post, PostTarget } from "peal-contract";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { PostChannelsView } from "#components/posts/post-channels.tsx";
 import { loadMessages } from "#i18n/messages.ts";
+import type { Post, PostTarget, SocialChannel } from "#posts/shapes.ts";
+
+import { postFixture, targetFixture } from "../posts/fixtures.ts";
 
 const channel = (id: string, handle: string): SocialChannel => ({
   avatarUrl: null,
-  connection: null,
+  login: null,
   displayName: null,
   handle,
   id,
   label: null,
   platform: "mastodon",
-  status: { _tag: "active" },
-  tokenExpiresAt: null,
+  status: "active",
 });
 
 const channels = [
@@ -29,42 +30,17 @@ const target = (
   id: string,
   channelId: string,
   fields: Partial<PostTarget> = {}
-): PostTarget => ({
-  channelId,
-  editedAt: null,
-  failureReason: null,
-  id,
-  options: null,
-  parts: { count: 1, live: [] },
-  permalink: null,
-  publishedAt: null,
-  removedAt: null,
-  round: 1,
-  status: "pending",
-  unconfirmedReason: null,
-  ...fields,
-});
+): PostTarget => targetFixture(id, channelId, fields);
 
-const scheduled = (targets: readonly PostTarget[]): Post => ({
-  authorId: null,
-  content: { media: [], overrides: [], text: "A synthetic post." },
-  createdVia: null,
-  id: "00000000-0000-7000-8000-000000000001",
-  occurrence: null,
-  outcome: null,
-  queueId: null,
-  recyclingId: null,
-  schedule: {
-    at: DateTime.makeUnsafe("2026-06-15T08:00:00Z"),
-    timeZone: "Europe/Paris",
-  },
-  scheduledBy: null,
-  scheduledVia: null,
-  shortenLinks: false,
-  status: "scheduled",
-  tagIds: [],
-  targets,
-});
+const scheduled = (targets: readonly PostTarget[]): Post =>
+  postFixture({
+    schedule: {
+      at: DateTime.makeUnsafe("2026-06-15T08:00:00Z"),
+      timeZone: "Europe/Paris",
+    },
+    status: "scheduled",
+    targets,
+  });
 
 const render = async (
   locale: Locale,

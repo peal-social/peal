@@ -4,24 +4,18 @@ import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import { Option } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { useTranslations } from "next-intl";
-import { forWorkspace } from "peal-contract";
-import type {
-  SocialChannel,
-  ChannelSet,
-  PlanLimitReached,
-} from "peal-contract";
 import { toast } from "peal-ui/components/toast";
 import { useMemo, useReducer, useRef, useState } from "react";
 
-import { workspaceChannelSets } from "#channel-sets/atoms.ts";
+import { rosterAtom } from "#channels/accounts.ts";
+import type { Channel } from "#channels/accounts.ts";
 import { channelName } from "#channels/channel-name.ts";
-import { OfferUpgrade } from "#components/billing/offer-upgrade.tsx";
 import { useHydrated } from "#components/media/use-hydrated.ts";
 import { useWorkspaceHref } from "#components/shell/workspace-addresses.tsx";
 import { Link } from "#i18n/navigation.ts";
-import { importPosts, postsKeys, workspaceChannels } from "#posts/api.ts";
 import { readImportFile } from "#posts/import-file.ts";
 import { newImportKey } from "#posts/import-key.ts";
+import { checkImport, runImport } from "#posts/import-run.ts";
 import { sampleCsv } from "#posts/import-sample.ts";
 import {
   canImport,
@@ -30,7 +24,6 @@ import {
   nextImport,
   settle,
 } from "#posts/import-state.ts";
-import type { ImportState } from "#posts/import-state.ts";
 import { oneAtATime } from "#posts/one-at-a-time.ts";
 
 import {
@@ -44,24 +37,7 @@ const ignore = () => {
   // Nothing is chosen before the page hydrates: the field is disabled.
 };
 
-const noChannels: readonly SocialChannel[] = [];
-const noSets: readonly ChannelSet[] = [];
-
-// The plan's refusal among the rows, which the upgrade dialog offers a
-// way past: it comes inside a 200 answer, not as a failed request.
-const planRefusalOf = (state: ImportState): PlanLimitReached | null => {
-  if (state._tag !== "checked" && state._tag !== "imported") {
-    return null;
-  }
-
-  for (const row of state.rows) {
-    if (row._tag === "refused" && row.refusal._tag === "PlanLimitReached") {
-      return row.refusal;
-    }
-  }
-
-  return null;
-};
+const noChannels: readonly Channel[] = [];
 
 // Hands the browser a file to save, made here.
 const download = (name: string, text: string) => {
@@ -82,34 +58,29 @@ const download = (name: string, text: string) => {
 const LoadedImport = ({ workspaceId }: { readonly workspaceId: string }) => {
   const workspaceHref = useWorkspaceHref();
   const t = useTranslations("Posts.Import");
-  const send = useAtomSet(importPosts, { mode: "promiseExit" });
+  const check = useAtomSet(checkImport, { mode: "promiseExit" });
+  const send = useAtomSet(runImport, { mode: "promiseExit" });
   const [state, dispatch] = useReducer(nextImport, idleImport);
   const [fileName, setFileName] = useState<string | null>(null);
   const guard = useMemo(() => oneAtATime(), []);
   const input = useRef<HTMLInputElement>(null);
 
-  const channelsResult = useAtomValue(workspaceChannels(workspaceId));
-  const setsResult = useAtomValue(workspaceChannelSets(workspaceId));
+  const channelsResult = useAtomValue(rosterAtom(workspaceId));
 
   const channels = Option.getOrElse(
     AsyncResult.value(channelsResult),
     () => noChannels
   );
 
-  const sets = Option.getOrElse(AsyncResult.value(setsResult), () => noSets);
-
   // The check's key is made before it is sent, kept only if every row
-  // passes.
-  const check = async (csv: string) => {
+  // passes: the posts' ids derive from it, so the import makes the posts
+  // the check read.
+  const checkFile = async (csv: string) => {
     dispatch(
       await settle(
         "check",
         () => newImportKey(crypto),
-        async () =>
-          await send({
-            headers: forWorkspace(workspaceId),
-            payload: { csv, dryRun: true },
-          })
+        async (key) => await check({ csv, key, workspaceId })
       )
     );
   };
@@ -119,12 +90,7 @@ const LoadedImport = ({ workspaceId }: { readonly workspaceId: string }) => {
       await settle(
         "import",
         () => key,
-        async (sent) =>
-          await send({
-            headers: { ...forWorkspace(workspaceId), "idempotency-key": sent },
-            payload: { csv },
-            reactivityKeys: postsKeys,
-          })
+        async (sent) => await send({ csv, key: sent, workspaceId })
       )
     );
   };
@@ -138,7 +104,7 @@ const LoadedImport = ({ workspaceId }: { readonly workspaceId: string }) => {
       dispatch({ _tag: "chosen", file: read });
 
       if (read._tag === "read") {
-        await check(read.csv);
+        await checkFile(read.csv);
       }
     });
   };
@@ -168,12 +134,12 @@ const LoadedImport = ({ workspaceId }: { readonly workspaceId: string }) => {
       dispatch({ _tag: "retried" });
 
       await (step._tag === "checking"
-        ? check(step.csv)
+        ? checkFile(step.csv)
         : make(step.csv, step.key));
     });
   };
 
-  const handleCopy = (channel: SocialChannel) => {
+  const handleCopy = (channel: Channel) => {
     void navigator.clipboard
       .writeText(channel.id)
       .then(() =>
@@ -201,10 +167,10 @@ const LoadedImport = ({ workspaceId }: { readonly workspaceId: string }) => {
       row._tag === "created"
         ? [
             [
-              row.post.id,
+              row.postId,
               <Link
-                key={row.post.id}
-                href={workspaceHref(workspaceId, `/posts/${row.post.id}`)}
+                key={row.postId}
+                href={workspaceHref(workspaceId, `/posts/${row.postId}`)}
                 className="text-sm underline-offset-4 hover:underline"
               >
                 {t("openPost")}
@@ -224,11 +190,7 @@ const LoadedImport = ({ workspaceId }: { readonly workspaceId: string }) => {
 
   if (AsyncResult.isSuccess(channelsResult)) {
     channelsSection = (
-      <ImportChannelsView
-        channels={channels}
-        sets={sets.map(({ name }) => name)}
-        onCopy={handleCopy}
-      />
+      <ImportChannelsView channels={channels} onCopy={handleCopy} />
     );
   } else if (AsyncResult.isFailure(channelsResult)) {
     channelsSection = (
@@ -253,7 +215,6 @@ const LoadedImport = ({ workspaceId }: { readonly workspaceId: string }) => {
           onConfirm={handleConfirm}
           onRetry={handleRetry}
         />
-        <OfferUpgrade failure={planRefusalOf(state)} />
       </section>
       <ImportHelpView onDownloadSample={handleSample} />
       {channelsSection}
@@ -262,10 +223,10 @@ const LoadedImport = ({ workspaceId }: { readonly workspaceId: string }) => {
 };
 
 /**
- * Imports posts from a CSV file: the member chooses it, the server checks
- * every row (`dryRun`), and Import, offered once every row is valid, asks
- * once and sends the same file under the key made when its check passed.
- * One request at a time, refused synchronously.
+ * Imports posts from a CSV file: the member chooses it, every row is
+ * checked as a save would check it, and Import, offered once every row is
+ * valid, asks once and sends each row's post under the key made when its
+ * check passed. One request at a time, refused synchronously.
  */
 export const PostImport = ({ workspaceId }: { readonly workspaceId: string }) =>
   useHydrated() ? (

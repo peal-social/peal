@@ -4,8 +4,7 @@ import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import { Exit, Option } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { useTranslations } from "next-intl";
-import { maxChannelSetNameLength, forWorkspace } from "peal-contract";
-import type { ChannelOptions, ChannelSet } from "peal-contract";
+import { maxSetNameLength } from "peal-domain-publishing/Set/CreateSocialAccountSet.command";
 import { Button } from "peal-ui/components/button";
 import {
   Dialog,
@@ -21,13 +20,11 @@ import { toast } from "peal-ui/components/toast";
 import { useId, useState, useTransition } from "react";
 import type { SubmitEvent } from "react";
 
-import {
-  channelSetsChanged,
-  createChannelSet,
-  workspaceChannelSets,
-} from "#channel-sets/atoms.ts";
+import { createChannelSet, workspaceChannelSets } from "#channel-sets/atoms.ts";
 import { channelSetDetailsOf } from "#channel-sets/selection.ts";
+import type { ChannelSet } from "#channel-sets/selection.ts";
 import { SavedItemErrorAlert } from "#components/settings/saved-item-error.tsx";
+import type { ChannelOptions } from "#posts/shapes.ts";
 import { savedItemErrorOf } from "#settings/saved-item-error.ts";
 import type { SavedItemError } from "#settings/saved-item-error.ts";
 
@@ -71,6 +68,12 @@ export const SaveSelectionDialog = ({
   const create = useAtomSet(createChannelSet, { mode: "promiseExit" });
   const nameId = useId();
   const [name, setName] = useState("");
+
+  // The set's id, made once per save, so a retry is the same set.
+  const [newSetId, setNewSetId] = useState(() =>
+    globalThis.crypto.randomUUID()
+  );
+
   const [error, setError] = useState<SavedItemError | null>(null);
   const [isPending, startTransition] = useTransition();
   const details = channelSetDetailsOf(name, channelIds, options);
@@ -85,12 +88,13 @@ export const SaveSelectionDialog = ({
 
     startTransition(async () => {
       const exit = await create({
-        headers: forWorkspace(workspaceId),
-        payload: details.value,
-        reactivityKeys: channelSetsChanged(workspaceId),
+        details: details.value,
+        setId: newSetId,
+        workspaceId,
       });
 
       if (Exit.isSuccess(exit)) {
+        setNewSetId(globalThis.crypto.randomUUID());
         setError(null);
         setName("");
         onOpenChange(false);
@@ -121,7 +125,7 @@ export const SaveSelectionDialog = ({
             <Input
               id={nameId}
               value={name}
-              maxLength={maxChannelSetNameLength}
+              maxLength={maxSetNameLength}
               disabled={isPending}
               required
               onChange={(event) => {

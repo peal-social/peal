@@ -1,22 +1,22 @@
 import { describe, expect, it } from "@effect/vitest";
-import { DateTime } from "effect";
 import { NextIntlClientProvider } from "next-intl";
 import type { Locale } from "next-intl";
-import type { ChannelSet, SocialChannel } from "peal-contract";
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
+import type { ChannelSet } from "#channel-sets/selection.ts";
 import {
   ChannelChoices,
   ChannelsProperty,
 } from "#components/posts/channel-picker.tsx";
 import { loadMessages } from "#i18n/messages.ts";
+import type { SocialChannel } from "#posts/shapes.ts";
 
 const ignore = () => {
   // The picker is only rendered here.
 };
 
-const active: SocialChannel["status"] = { _tag: "active" };
+const active: SocialChannel["status"] = "active";
 
 const channel = (
   id: string,
@@ -25,30 +25,27 @@ const channel = (
   status: SocialChannel["status"] = active
 ): SocialChannel => ({
   avatarUrl: null,
-  connection: null,
+  login: null,
   displayName: null,
   handle,
   id,
   label: null,
   platform,
   status,
-  tokenExpiresAt: null,
 });
 
 const workspace = [
   channel("m1", "mastodon", "@maple@social.example"),
   channel("i1", "instagram", "maple.studio"),
   channel("m2", "mastodon", "@news@social.example"),
-  channel("i2", "instagram", "birch.bakery", { _tag: "refreshNeeded" }),
+  channel("i2", "instagram", "birch.bakery", "reconnectNeeded"),
 ];
 
 const launch: ChannelSet = {
   channelIds: ["m1", "gone"],
-  createdAt: DateTime.makeUnsafe("2026-11-20T10:00:00Z"),
   id: "s1",
   name: "Launch channels",
   options: [],
-  unavailableChannelIds: [],
 };
 
 const render = async (locale: Locale, node: ReactNode) =>

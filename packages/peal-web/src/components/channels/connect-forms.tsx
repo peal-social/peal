@@ -1,14 +1,10 @@
 "use client";
 
+import { useAtomRefresh } from "@effect/atom-react";
+import { Effect, Exit, Option } from "effect";
 import { useTranslations } from "next-intl";
-import type {
-  ChannelPlatform,
-  ChatPlatform,
-  InstagramConnection,
-  LinkedInConnection,
-  Platform,
-  SitePlatform,
-} from "peal-contract";
+import type { ChannelPlatform } from "peal-contract/platform";
+import type { Login } from "peal-domain-social-accounts/Platform";
 import { Alert, AlertDescription } from "peal-ui/components/alert";
 import { Button } from "peal-ui/components/button";
 import {
@@ -20,17 +16,25 @@ import {
 } from "peal-ui/components/card";
 import { Input } from "peal-ui/components/input";
 import { Label } from "peal-ui/components/label";
-import { useState } from "react";
+import { toast } from "peal-ui/components/toast";
+import { useState, useTransition } from "react";
 import type { ChangeEvent, SubmitEvent } from "react";
 
+import { rosterAtom } from "#channels/accounts.ts";
 import { useChannelErrorText } from "#channels/channel-error-text.ts";
-import type { ChannelErrorKey } from "#channels/channels-api.ts";
+import { failureOf } from "#channels/channel-refusal.ts";
+import type { ChannelErrorKey } from "#channels/channel-refusal.ts";
+import { connectedNames, connectWithSecret } from "#channels/connect-api.ts";
+import type { Connectable, Ended } from "#channels/connect-api.ts";
 import { useConnect } from "#channels/use-connect.ts";
+import { AccountPicker } from "#components/channels/account-picker.tsx";
 import { ConnectChat } from "#components/channels/connect-chat.tsx";
 import { ConnectInstagram } from "#components/channels/connect-instagram.tsx";
 import { ConnectLinkedIn } from "#components/channels/connect-linkedin.tsx";
-import { ConnectMeta } from "#components/channels/connect-meta.tsx";
-import type { MetaPlatform } from "#components/channels/connect-meta.tsx";
+import {
+  ConnectMeta,
+  isMetaPlatform,
+} from "#components/channels/connect-meta.tsx";
 import {
   ConnectKeySite,
   ConnectWebsite,
@@ -57,10 +61,20 @@ interface FieldProps {
   readonly label: string;
   readonly onChange: (value: string) => void;
   readonly required: boolean;
+  /** A secret: typed in a password field, never shown. */
+  readonly secret?: boolean;
   readonly value: string;
 }
 
-const Field = ({ hint, id, label, onChange, required, value }: FieldProps) => {
+const Field = ({
+  hint,
+  id,
+  label,
+  onChange,
+  required,
+  secret = false,
+  value,
+}: FieldProps) => {
   const handleChange = (event: ChangeEvent<HTMLInputElement>) => {
     onChange(event.target.value);
   };
@@ -71,7 +85,7 @@ const Field = ({ hint, id, label, onChange, required, value }: FieldProps) => {
       <Input
         id={id}
         name={id}
-        type="text"
+        type={secret ? "password" : "text"}
         autoComplete="off"
         autoCapitalize="none"
         spellCheck={false}
@@ -87,14 +101,25 @@ const Field = ({ hint, id, label, onChange, required, value }: FieldProps) => {
   );
 };
 
-const ConnectMastodon = ({ workspaceId }: { readonly workspaceId: string }) => {
+interface FormProps {
+  /** The channel this sign-in connects again; none for a new account. */
+  readonly account: string | null;
+  readonly platform: ChannelPlatform;
+  readonly workspaceId: string;
+}
+
+// A platform whose sign-in names a server first: Mastodon's instance.
+const ConnectWithServer = ({ account, platform, workspaceId }: FormProps) => {
   const t = useTranslations("ChannelsPage");
   const [instance, setInstance] = useState("");
-  const { error, isPending, start } = useConnect(workspaceId, "mastodon");
+  const { error, isPending, start } = useConnect(workspaceId, platform);
 
   const handleSubmit = (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
-    start({ instance });
+    start({
+      server: instance.trim(),
+      socialAccountId: account ?? undefined,
+    });
   };
 
   return (
@@ -109,7 +134,7 @@ const ConnectMastodon = ({ workspaceId }: { readonly workspaceId: string }) => {
         <form onSubmit={handleSubmit} className="flex flex-col gap-4">
           <ErrorMessage error={error} />
           <Field
-            id="mastodon-instance"
+            id={`${platform}-instance`}
             label={t("instance")}
             hint={t("instanceHint")}
             value={instance}
@@ -125,37 +150,109 @@ const ConnectMastodon = ({ workspaceId }: { readonly workspaceId: string }) => {
   );
 };
 
-const ConnectBluesky = ({ workspaceId }: { readonly workspaceId: string }) => {
+// A platform whose sign-in is a secret the member gives on this page:
+// Bluesky's handle and an app password made for Peal, sent to the server
+// once, never kept in the browser.
+const ConnectWithSecret = ({
+  account,
+  onConnected,
+  platform,
+  workspaceId,
+}: FormProps & { readonly onConnected: () => void }) => {
   const t = useTranslations("ChannelsPage");
-  const [handle, setHandle] = useState("");
-  const { error, isPending, start } = useConnect(workspaceId, "bluesky");
+  const refreshChannels = useAtomRefresh(rosterAtom(workspaceId));
+  const [identifier, setIdentifier] = useState("");
+  const [secret, setSecret] = useState("");
+  const [error, setError] = useState<ChannelErrorKey | null>(null);
+
+  const [choice, setChoice] = useState<Extract<
+    Ended,
+    { readonly _tag: "Choose" }
+  > | null>(null);
+
+  const [isPending, startTransition] = useTransition();
 
   const handleSubmit = (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
-    start(handle.trim() === "" ? {} : { handle });
+    startTransition(async () => {
+      const exit = await Effect.runPromiseExit(
+        connectWithSecret({
+          identifier: identifier.trim(),
+          platform,
+          secret,
+          socialAccountId: account ?? undefined,
+          workspaceId,
+        })
+      );
+
+      if (Exit.isFailure(exit)) {
+        setError(Option.getOrElse(failureOf(exit), () => "unknown" as const));
+
+        return;
+      }
+
+      setSecret("");
+
+      if (exit.value._tag === "Choose") {
+        setChoice(exit.value);
+
+        return;
+      }
+
+      refreshChannels();
+      const [name] = connectedNames(exit.value);
+      toast.success(
+        name === undefined
+          ? t("secret.connected")
+          : t("secret.connectedAccount", { handle: name })
+      );
+      onConnected();
+    });
   };
+
+  if (choice !== null) {
+    return (
+      <AccountPicker
+        accounts={choice.options}
+        platform={platform}
+        selection={choice.selection}
+        workspaceId={workspaceId}
+      />
+    );
+  }
 
   return (
     <Card>
       <CardHeader>
         <CardTitle>
-          <h3>{t("blueskyTitle")}</h3>
+          <h3>{t("platform", { platform })}</h3>
         </CardTitle>
-        <CardDescription>{t("blueskyDescription")}</CardDescription>
+        <CardDescription>
+          {t("secret.description", { platform })}
+        </CardDescription>
       </CardHeader>
       <CardContent>
         <form onSubmit={handleSubmit} className="flex flex-col gap-4">
           <ErrorMessage error={error} />
           <Field
-            id="bluesky-handle"
-            label={t("handle")}
-            hint={t("handleHint")}
-            value={handle}
-            onChange={setHandle}
-            required={false}
+            id={`${platform}-identifier`}
+            label={t("secret.identifier", { platform })}
+            hint={t("secret.identifierHint", { platform })}
+            value={identifier}
+            onChange={setIdentifier}
+            required
+          />
+          <Field
+            id={`${platform}-secret`}
+            label={t("secret.secret", { platform })}
+            hint={t("secret.secretHint", { platform })}
+            value={secret}
+            onChange={setSecret}
+            required
+            secret
           />
           <Button type="submit" disabled={isPending} focusableWhenDisabled>
-            {isPending ? t("connecting") : t("connectBluesky")}
+            {isPending ? t("connecting") : t("secret.connect", { platform })}
           </Button>
         </form>
       </CardContent>
@@ -163,18 +260,9 @@ const ConnectBluesky = ({ workspaceId }: { readonly workspaceId: string }) => {
   );
 };
 
-// The platforms whose sign-in needs nothing typed first: a button.
-type ButtonPlatform =
-  | "googleBusiness"
-  | "linkedin"
-  | "pinterest"
-  | "slack"
-  | "snapchat"
-  | "tiktok"
-  | "x"
-  | "youtube";
-
-const buttonPlatforms: readonly ButtonPlatform[] = [
+// The platforms whose sign-in needs nothing typed first, with words of
+// their own in the `PlatformConnect` catalogue.
+const buttonPlatforms = [
   "linkedin",
   "x",
   "tiktok",
@@ -183,21 +271,22 @@ const buttonPlatforms: readonly ButtonPlatform[] = [
   "googleBusiness",
   "slack",
   "snapchat",
-];
+] as const;
+
+type ButtonPlatform = (typeof buttonPlatforms)[number];
+
+const isButtonPlatform = (
+  platform: ChannelPlatform
+): platform is ButtonPlatform =>
+  buttonPlatforms.some((each) => each === platform);
 
 const ConnectWithButton = ({
+  account,
   platform,
   workspaceId,
-}: {
-  readonly platform: ButtonPlatform;
-  readonly workspaceId: string;
-}) => {
+}: FormProps & { readonly platform: ButtonPlatform }) => {
   const t = useTranslations("PlatformConnect");
   const { error, isPending, start } = useConnect(workspaceId, platform);
-
-  const handleClick = () => {
-    start({});
-  };
 
   return (
     <Card>
@@ -212,7 +301,9 @@ const ConnectWithButton = ({
           <ErrorMessage error={error} />
           <Button
             type="button"
-            onClick={handleClick}
+            onClick={() => {
+              start({ socialAccountId: account ?? undefined });
+            }}
             disabled={isPending}
             focusableWhenDisabled
           >
@@ -224,92 +315,51 @@ const ConnectWithButton = ({
   );
 };
 
-const ConnectWithMeta = ({
+// A platform with several ways in (Instagram's, LinkedIn's profile or
+// pages): one button each, the server's first one filled.
+const ConnectWithLogins = ({
+  account,
+  logins,
   platform,
   workspaceId,
-}: {
-  readonly platform: MetaPlatform;
-  readonly workspaceId: string;
-}) => {
+}: FormProps & { readonly logins: readonly Login[] }) => {
   const { error, isPending, start } = useConnect(workspaceId, platform);
 
-  const handleConnect = () => {
-    start({});
+  const onConnect = (login: Login) => {
+    start({ login, socialAccountId: account ?? undefined });
   };
 
-  return (
+  return platform === "instagram" ? (
+    <ConnectInstagram
+      connections={logins}
+      error={error}
+      isPending={isPending}
+      onConnect={onConnect}
+    />
+  ) : (
+    <ConnectLinkedIn
+      connections={logins}
+      error={error}
+      isPending={isPending}
+      onConnect={onConnect}
+    />
+  );
+};
+
+const ConnectWithMeta = ({ account, platform, workspaceId }: FormProps) => {
+  const { error, isPending, start } = useConnect(workspaceId, platform);
+
+  return isMetaPlatform(platform) ? (
     <ConnectMeta
       platform={platform}
       error={error}
       isPending={isPending}
-      onConnect={handleConnect}
+      onConnect={() => {
+        start({ socialAccountId: account ?? undefined });
+      }}
     />
-  );
+  ) : null;
 };
-
-const ConnectWithLinkedIn = ({
-  connections,
-  workspaceId,
-}: {
-  readonly connections: readonly LinkedInConnection[];
-  readonly workspaceId: string;
-}) => {
-  const { error, isPending, start } = useConnect(workspaceId, "linkedin");
-
-  const handleConnect = (connection: LinkedInConnection) => {
-    start({ connection });
-  };
-
-  return (
-    <ConnectLinkedIn
-      connections={connections}
-      error={error}
-      isPending={isPending}
-      onConnect={handleConnect}
-    />
-  );
-};
-
-const ConnectWithInstagram = ({
-  connections,
-  workspaceId,
-}: {
-  readonly connections: readonly InstagramConnection[];
-  readonly workspaceId: string;
-}) => {
-  const { error, isPending, start } = useConnect(workspaceId, "instagram");
-
-  const handleConnect = (connection: InstagramConnection) => {
-    start({ connection });
-  };
-
-  return (
-    <ConnectInstagram
-      connections={connections}
-      error={error}
-      isPending={isPending}
-      onConnect={handleConnect}
-    />
-  );
-};
-
-// A server that names no website sign-in: those by address and key alone.
-const noSites: readonly SitePlatform[] = [];
-
-// A server that names no chat.
-const noChats: readonly ChatPlatform[] = [];
-
-/** What this server connects, as `GET …/channels/platforms` answers it. */
-export interface Connectable {
-  /** The chats the server connects, each with a secret. */
-  readonly chats?: readonly ChatPlatform[] | undefined;
-  readonly instagramConnections: readonly InstagramConnection[];
-  /** What the server connects on LinkedIn: profiles, pages, or both. */
-  readonly linkedinConnections: readonly LinkedInConnection[];
-  readonly platforms: readonly Platform[];
-  /** The websites the server connects, WordPress.com when it has its app. */
-  readonly sites?: readonly SitePlatform[] | undefined;
-}
 
 // The order the platforms are offered in.
 const offerOrder: readonly ChannelPlatform[] = [
@@ -336,156 +386,102 @@ const offerOrder: readonly ChannelPlatform[] = [
 
 /**
  * The platforms a member may start connecting on this server, each once,
- * in the order they are offered: those the server has settings for
- * (Instagram only with a way in), a WordPress site of one's own, DEV and
- * Hashnode, which every server connects, WordPress.com on a server with
- * its app, and the chats the server names.
+ * in the order they are offered: those the server's connect routes name
+ * (`GET /api/v1/social-accounts/connect`), which are the platforms it has
+ * a sign-in for.
  */
-export const connectablesOf = ({
-  chats = noChats,
-  instagramConnections,
-  platforms,
-  sites = noSites,
-}: Connectable): readonly ChannelPlatform[] => {
-  const offered = new Set<ChannelPlatform>([
-    ...platforms.filter(
-      (platform) => platform !== "instagram" || instagramConnections.length > 0
-    ),
-    "wordpress",
-    "devto",
-    "hashnode",
-    ...sites.filter((site) => site === "wordpressCom"),
-  ]);
+export const connectablesOf = (
+  connectable: readonly Connectable[]
+): readonly ChannelPlatform[] => {
+  const offered = new Set(connectable.map(({ platform }) => platform));
 
-  // A chat is offered where the server names it, not by its settings.
-  const named = new Set<ChannelPlatform>(chats);
-
-  return offerOrder.filter((platform) =>
-    platform === "discord" || platform === "telegram"
-      ? named.has(platform)
-      : offered.has(platform)
-  );
+  return offerOrder.filter((platform) => offered.has(platform));
 };
 
-const isButtonPlatform = (
-  platform: ChannelPlatform
-): platform is ButtonPlatform =>
-  buttonPlatforms.some((each) => each === platform);
-
-/**
- * Where a member starts connecting an account of one platform: a form for
- * Mastodon and Bluesky, which ask for a server or a handle; a button for
- * X, TikTok, YouTube, Pinterest, Snapchat, Google Business Profile and
- * Slack; one
- * for each of Instagram's ways in the server has; one for a LinkedIn
- * profile, and one for company pages on a server that connects pages;
- * Meta's sign-in for Threads and Facebook Pages; a WordPress site by its
- * address and an application password, DEV and Hashnode by a key, a site
- * on WordPress.com by signing in there; and a chat with the secret its
- * member pastes, linking the docs where the operator publishes them.
- */
-export const ConnectForm = ({
-  connectable,
-  docsUrl = null,
-  platform,
-  workspaceId,
-}: {
-  readonly connectable: Connectable;
-  /** Where the operator publishes the docs; none when it does not. */
-  readonly docsUrl?: string | null;
-  readonly platform: ChannelPlatform;
-  readonly workspaceId: string;
-}) => {
-  // A server with the app for pages offers the choice; one without keeps
-  // LinkedIn's single button, for a profile.
-  if (
-    platform === "linkedin" &&
-    connectable.linkedinConnections.includes("linkedinPage")
-  ) {
+// A chat's or a website's own form, for a new account; null for any other platform.
+const chatOrSiteForm = (
+  platform: ChannelPlatform,
+  workspaceId: string,
+  docsUrl: string | null
+) => {
+  if (platform === "discord" || platform === "telegram") {
     return (
-      <ConnectWithLinkedIn
-        connections={connectable.linkedinConnections}
+      <ConnectChat
+        docsUrl={docsUrl}
+        platform={platform}
         workspaceId={workspaceId}
       />
     );
   }
 
-  if (isButtonPlatform(platform)) {
-    return <ConnectWithButton platform={platform} workspaceId={workspaceId} />;
+  if (platform === "wordpress") {
+    return <ConnectWebsite workspaceId={workspaceId} />;
   }
 
-  switch (platform) {
-    case "mastodon": {
-      return <ConnectMastodon workspaceId={workspaceId} />;
-    }
-
-    case "bluesky": {
-      return <ConnectBluesky workspaceId={workspaceId} />;
-    }
-
-    case "instagram": {
-      return (
-        <ConnectWithInstagram
-          connections={connectable.instagramConnections}
-          workspaceId={workspaceId}
-        />
-      );
-    }
-
-    case "facebook":
-    case "threads": {
-      return <ConnectWithMeta platform={platform} workspaceId={workspaceId} />;
-    }
-
-    case "wordpress": {
-      return <ConnectWebsite workspaceId={workspaceId} />;
-    }
-
-    case "wordpressCom": {
-      return <ConnectWordPressCom workspaceId={workspaceId} />;
-    }
-
-    case "devto":
-    case "hashnode": {
-      return <ConnectKeySite platform={platform} workspaceId={workspaceId} />;
-    }
-
-    case "discord":
-    case "telegram": {
-      return (
-        <ConnectChat
-          docsUrl={docsUrl}
-          platform={platform}
-          workspaceId={workspaceId}
-        />
-      );
-    }
-
-    default: {
-      return null;
-    }
+  if (platform === "devto" || platform === "hashnode") {
+    return <ConnectKeySite platform={platform} workspaceId={workspaceId} />;
   }
+
+  return platform === "wordpressCom" ? (
+    <ConnectWordPressCom workspaceId={workspaceId} />
+  ) : null;
 };
 
-/** Every platform's form this server offers, in a grid. */
-export const ConnectForms = ({
+/**
+ * Where a member starts connecting an account of one platform, as this
+ * server signs in there: a field for the server first (Mastodon's
+ * instance), a secret given here (Bluesky's app password), or a button
+ * to the platform's page, Meta's words for Facebook, Instagram and
+ * Threads. With `account`, the sign-in connects that channel again.
+ */
+export const ConnectForm = ({
+  account = null,
+  connectable,
   docsUrl = null,
+  onConnected,
+  platform,
   workspaceId,
-  ...connectable
-}: Connectable & {
-  /** Where the operator publishes the docs; none when it does not. */
-  readonly docsUrl?: string | null;
+}: {
+  readonly account?: string | null;
+  readonly connectable: Connectable;
+  /** Where a sign-in made on this page goes once connected: the channels. */
+  readonly onConnected: () => void;
+  readonly platform: ChannelPlatform;
   readonly workspaceId: string;
-}) => (
-  <div className="grid gap-4 sm:grid-cols-2">
-    {connectablesOf(connectable).map((platform) => (
-      <ConnectForm
-        key={platform}
-        connectable={connectable}
-        docsUrl={docsUrl}
-        platform={platform}
-        workspaceId={workspaceId}
-      />
-    ))}
-  </div>
-);
+  /** Where the docs live, for the chats' step-by-step page; null where none is published. */
+  readonly docsUrl?: string | null;
+}) => {
+  const props = { account, platform, workspaceId };
+  const logins = connectable.logins ?? [];
+
+  // A new chat or website: their own words. Connecting one again happens
+  // from its row on the channels page.
+  const ownForm =
+    account === null ? chatOrSiteForm(platform, workspaceId, docsUrl) : null;
+
+  if (ownForm !== null) {
+    return ownForm;
+  }
+
+  if (
+    connectable.signIn === "page" &&
+    logins.length > 1 &&
+    (platform === "instagram" || platform === "linkedin")
+  ) {
+    return <ConnectWithLogins {...props} logins={logins} />;
+  }
+
+  if (connectable.signIn === "secret") {
+    return <ConnectWithSecret {...props} onConnected={onConnected} />;
+  }
+
+  if (connectable.server) {
+    return <ConnectWithServer {...props} />;
+  }
+
+  if (isButtonPlatform(platform)) {
+    return <ConnectWithButton {...props} platform={platform} />;
+  }
+
+  return <ConnectWithMeta {...props} />;
+};

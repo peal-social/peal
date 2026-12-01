@@ -23,6 +23,8 @@ import { useEffect, useState, useTransition } from "react";
 
 import { authClient } from "#auth/client.ts";
 import { useSignOut } from "#auth/use-sign-out.ts";
+import { useHydrated } from "#components/media/use-hydrated.ts";
+import { useUnreadNotices } from "#components/notices/use-unread-notices.ts";
 import { useRouter } from "#i18n/navigation.ts";
 import { hrefOf } from "#shell/navigation.ts";
 
@@ -36,6 +38,11 @@ interface AccountMenuViewProps {
    * waiting, which the avatar's dot shows too.
    */
   readonly supportChat?: boolean;
+  /**
+   * The person's id, whose unread notices the menu counts once the page
+   * has hydrated; none counts nothing.
+   */
+  readonly userId?: string;
   /**
    * The workspace whose settings hold the person's pages (the one open, or
    * their first): none for someone without any, who has only Sign out.
@@ -183,8 +190,21 @@ const Menu = ({
  * signing out, after which the browser loads the app anew without the
  * session (`useSignOut`).
  */
-// The unread count comes back with the notifications model's screens
-// (parked.ts): until then the menu shows none.
-export const AccountMenuView = (props: AccountMenuViewProps) => (
-  <Menu {...props} announcement="" unread={Option.none()} />
-);
+export const AccountMenuView = (props: AccountMenuViewProps) => {
+  const hydrated = useHydrated();
+
+  return hydrated && props.userId !== undefined ? (
+    <CountedMenu {...props} userId={props.userId} />
+  ) : (
+    <Menu {...props} announcement="" unread={Option.none()} />
+  );
+};
+
+// The menu with the person's unread count, read in the browser alone.
+const CountedMenu = (
+  props: AccountMenuViewProps & { readonly userId: string }
+) => {
+  const { announcement, unread } = useUnreadNotices(props.userId);
+
+  return <Menu {...props} announcement={announcement} unread={unread} />;
+};

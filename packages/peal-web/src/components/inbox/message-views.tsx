@@ -3,13 +3,12 @@
 import { DateTime } from "effect";
 import { useFormatter, useTranslations } from "next-intl";
 import type {
-  InboxConversation,
-  InboxConversationDetail,
-  InboxDirectMessage,
-  InboxOutgoingMessage,
-  SocialChannel,
-} from "peal-contract";
-import { Alert, AlertDescription } from "peal-ui/components/alert";
+  ConversationRow,
+  MessageRow,
+} from "peal-domain-inbox/Conversation/ConversationStore";
+import type { Message } from "peal-domain-inbox/Conversation/Message";
+import { windowOpen } from "peal-domain-inbox/Platform";
+import type { Window } from "peal-domain-inbox/Platform";
 import { Avatar, AvatarFallback } from "peal-ui/components/avatar";
 import { Button } from "peal-ui/components/button";
 import { Label } from "peal-ui/components/label";
@@ -17,7 +16,9 @@ import { Textarea } from "peal-ui/components/textarea";
 import { useId } from "react";
 import type { ChangeEvent, ReactNode, SubmitEvent } from "react";
 
-import { initialOfName, useChannelName } from "./inbox-views.tsx";
+import { peopleOf } from "./inbox-rows.tsx";
+import { initialOfName, sentStatusOf, useChannelName } from "./inbox-views.tsx";
+import type { InboxAccount } from "./inbox-views.tsx";
 
 // The views of the inbox's direct messages: a conversation's summary, a
 // message, one sent from Peal and the box to answer in, whatever fetched
@@ -38,30 +39,26 @@ const useInstant = () => {
 
 /**
  * A conversation's heading on its own page: who is in it, on which
- * channel, whether someone wrote since a member last read it, that its
- * messages are private, and the ways out (`actions`, quiet buttons).
+ * social account, whether someone wrote since a member last read it, that
+ * its messages are private, and the ways out (`actions`, quiet buttons).
  */
 export const ConversationSummaryView = ({
+  account,
   actions,
-  channel,
   conversation,
 }: {
+  /** The conversation's social account, unless it was disconnected since. */
+  readonly account: InboxAccount | undefined;
   readonly actions?: ReactNode;
-  /** The conversation's channel, unless it was disconnected since. */
-  readonly channel: SocialChannel | undefined;
-  readonly conversation: InboxConversation;
+  readonly conversation: ConversationRow;
 }) => {
   const t = useTranslations("InboxMessages");
   const channelName = useChannelName();
 
-  const people = conversation.participants
-    .map(({ displayName, handle }) => displayName ?? handle)
-    .join(", ");
-
   return (
     <div className="flex flex-col gap-2 border-b pb-4">
       <p className="text-sm">
-        <bdi>{t("row.with", { people })}</bdi>
+        <bdi>{t("row.with", { people: peopleOf(conversation) })}</bdi>
       </p>
       <p className="text-muted-foreground flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
         <span className="flex items-center gap-1.5">
@@ -70,10 +67,7 @@ export const ConversationSummaryView = ({
           ) : null}
           {conversation.unread ? t("row.unread") : t("row.read")}
         </span>
-        <span>{channelName(channel)}</span>
-        <span className="tabular-nums">
-          {t("row.count", { count: conversation.messages })}
-        </span>
+        <span>{channelName(account)}</span>
       </p>
       <p className="text-muted-foreground text-xs">{t("thread.private")}</p>
       {actions === undefined ? null : (
@@ -91,19 +85,19 @@ export const DirectMessageView = ({
   conversation,
   message,
 }: {
-  readonly conversation: InboxConversation;
-  readonly message: InboxDirectMessage;
+  readonly conversation: ConversationRow;
+  readonly message: MessageRow;
 }) => {
   const t = useTranslations("InboxMessages.message");
   const instant = useInstant();
 
-  const sender = message.fromAccount
+  const sender = message.fromSocialAccount
     ? undefined
     : conversation.participants.find(
-        ({ platformId }) => platformId === message.senderPlatformId
+        ({ platformId }) => platformId === message.senderId
       );
 
-  const name = message.fromAccount
+  const name = message.fromSocialAccount
     ? t("account")
     : (sender?.displayName ?? sender?.handle ?? t("them"));
 
@@ -119,7 +113,7 @@ export const DirectMessageView = ({
     <li className="flex gap-3">
       <Avatar size="sm">
         <AvatarFallback>
-          {message.fromAccount || sender !== undefined
+          {message.fromSocialAccount || sender !== undefined
             ? initialOfName(name)
             : "?"}
         </AvatarFallback>
@@ -134,10 +128,10 @@ export const DirectMessageView = ({
           )}
           <span className="text-muted-foreground flex flex-wrap items-center gap-x-2 text-xs">
             <span>{instant(message.sentAt)}</span>
-            {message.attachments > 0 ? (
+            {message.files > 0 ? (
               <>
                 <span aria-hidden>·</span>
-                <span>{t("files", { count: message.attachments })}</span>
+                <span>{t("files", { count: message.files })}</span>
               </>
             ) : null}
           </span>
@@ -153,52 +147,32 @@ export const DirectMessageView = ({
 /**
  * Until when the platform takes an answer, where it says (Messenger's and
  * Instagram's 24 hours), or why it takes none: its time ended, or nobody
- * else wrote yet, as Peal never writes first. Where the server's Meta app
- * holds Meta's Human Agent feature (`personClosesAt`), a member answering
- * by hand has until 7 days after the person's last message:
- * `personOpen` says whether that time is still running.
+ * else wrote yet, as Peal never writes first.
  */
 export const ReplyWindowView = ({
-  personOpen = false,
+  now,
   window,
 }: {
-  readonly personOpen?: boolean;
-  readonly window: InboxConversationDetail["window"];
+  readonly now: DateTime.Utc;
+  readonly window: Window;
 }) => {
   const t = useTranslations("InboxMessages.box");
   const instant = useInstant();
   const className = "text-muted-foreground text-xs";
 
-  if (window.closesAt === null) {
-    return window.open ? null : <p className={className}>{t("closed")}</p>;
+  if (window._tag === "Open") {
+    return null;
   }
 
-  const byHand = window.personClosesAt;
-
-  if (window.open) {
-    return (
-      <p className={className}>
-        {t("openUntil", { at: instant(window.closesAt) })}
-        {byHand === null
-          ? null
-          : ` ${t("personAfter", { at: instant(byHand) })}`}
-      </p>
-    );
-  }
-
-  if (byHand === null) {
-    return (
-      <p className={className}>
-        {t("windowClosed", { at: instant(window.closesAt) })}
-      </p>
-    );
+  if (window._tag === "Shut") {
+    return <p className={className}>{t("closed")}</p>;
   }
 
   return (
     <p className={className}>
-      {personOpen
-        ? t("personOpenUntil", { at: instant(byHand) })
-        : t("personWindowClosed", { at: instant(byHand) })}
+      {windowOpen(window, now)
+        ? t("openUntil", { at: instant(window.at) })
+        : t("windowClosed", { at: instant(window.at) })}
     </p>
   );
 };
@@ -214,21 +188,20 @@ export const OutgoingMessageView = ({
 }: {
   /** What the member may do, already wired; none otherwise. */
   readonly actions?: ReactNode;
-  readonly message: InboxOutgoingMessage;
+  readonly message: Message;
 }) => {
   const t = useTranslations("InboxMessages.message");
   const instant = useInstant();
-
-  const troubled =
-    message.status === "failed" || message.status === "unconfirmed";
+  const status = sentStatusOf(message.status);
+  const troubled = status === "failed" || status === "unconfirmed";
 
   return (
     <li className="flex flex-col gap-1 border-l-2 pl-3">
       <p className="text-muted-foreground flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
-        <span>{t("from", { at: instant(message.createdAt) })}</span>
+        <span>{t("from", { at: instant(message.writtenAt) })}</span>
         <span aria-hidden>·</span>
         <span className={troubled ? "text-destructive font-medium" : undefined}>
-          {t("sent", { status: message.status })}
+          {t("sent", { status })}
         </span>
       </p>
       <p dir="auto" className="text-sm break-words whitespace-pre-wrap">
@@ -290,7 +263,7 @@ export const MessageBoxView = ({
   text,
 }: {
   /** Why the last send failed, already written. */
-  readonly error: string | null;
+  readonly error: ReactNode;
   readonly maximum: number;
   readonly onChange: (text: string) => void;
   readonly onSend: () => void;
@@ -303,7 +276,7 @@ export const MessageBoxView = ({
   const id = useId();
   const hintId = useId();
   const countId = useId();
-  // Counted as the server counts the most a member may write.
+  // Counted as the model counts the most a member may write.
   const written = text.trim();
   const tooLong = written.length > maximum;
   const empty = written === "";
@@ -335,11 +308,7 @@ export const MessageBoxView = ({
       <span id={hintId} className="text-muted-foreground text-xs">
         {t("private")}
       </span>
-      {error === null ? null : (
-        <Alert variant="destructive">
-          <AlertDescription>{error}</AlertDescription>
-        </Alert>
-      )}
+      {error}
       {pending ? <output className="text-sm">{t("pending")}</output> : null}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span

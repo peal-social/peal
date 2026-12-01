@@ -1,11 +1,10 @@
 import { describe, expect, it } from "@effect/vitest";
-import { DateTime } from "effect";
 import { NextIntlClientProvider } from "next-intl";
-import { maxSignatureLength } from "peal-contract";
-import type { SocialChannel, Signature } from "peal-contract";
+import { maxSignatureLength } from "peal-domain-publishing/Signature/CreateSignature.command";
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
+import type { Channel } from "#channels/accounts.ts";
 import { DefaultSignaturesView } from "#components/posts/default-signatures.tsx";
 import { LinkWarnings } from "#components/posts/link-warnings.tsx";
 import { SignatureMenuView } from "#components/posts/signature-menu.tsx";
@@ -15,6 +14,7 @@ import {
 } from "#components/signatures/signature-views.tsx";
 import { loadMessages } from "#i18n/messages.ts";
 import { emptySignatureDraft } from "#signatures/draft.ts";
+import type { Signature } from "#signatures/draft.ts";
 
 const render = async (locale: "en" | "fr", view: ReactNode) =>
   renderToStaticMarkup(
@@ -35,24 +35,23 @@ const noop = () => {
   // Nothing changes while rendering to markup.
 };
 
-const mastodon: SocialChannel = {
+const mastodon: Channel = {
   avatarUrl: null,
-  connection: null,
   displayName: null,
   handle: "@peal@mastodon.example",
   id: "c1",
   label: null,
+  login: null,
   platform: "mastodon",
-  status: { _tag: "active" },
-  tokenExpiresAt: null,
+  status: "active",
 };
 
 const signature = (
   scope: Signature["scope"],
   isDefault: boolean
 ): Signature => ({
-  createdAt: DateTime.makeUnsafe("2026-11-01T09:00:00Z"),
   id: "s1",
+
   isDefault,
   name: "Team sign-off",
   scope,

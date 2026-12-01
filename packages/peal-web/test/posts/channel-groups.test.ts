@@ -1,5 +1,4 @@
 import { describe, expect, it } from "@effect/vitest";
-import type { SocialChannel } from "peal-contract";
 
 import {
   answersSearch,
@@ -8,8 +7,9 @@ import {
   platformGroupsOf,
   withGroup,
 } from "#posts/channel-groups.ts";
+import type { SocialChannel } from "#posts/shapes.ts";
 
-const active: SocialChannel["status"] = { _tag: "active" };
+const active: SocialChannel["status"] = "active";
 
 const channel = (
   id: string,
@@ -17,21 +17,20 @@ const channel = (
   status: SocialChannel["status"] = active
 ): SocialChannel => ({
   avatarUrl: null,
-  connection: null,
+  login: null,
   displayName: null,
   handle: `@peal_${id}`,
   id,
   label: null,
   platform,
   status,
-  tokenExpiresAt: null,
 });
 
 const workspace = [
   channel("m1", "mastodon"),
   channel("i1", "instagram"),
   channel("m2", "mastodon"),
-  channel("i2", "instagram", { _tag: "refreshNeeded" }),
+  channel("i2", "instagram", "reconnectNeeded"),
   channel("x1", "x"),
 ];
 

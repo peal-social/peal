@@ -1,7 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
-import { maxImportLength } from "peal-contract";
 
-import { readImportFile } from "#posts/import-file.ts";
+import { maxImportLength, readImportFile } from "#posts/import-file.ts";
 
 // A file as the browser hands it over: its size in bytes, and its text.
 const file = (text: string, size = new TextEncoder().encode(text).length) => {
@@ -19,7 +18,7 @@ const file = (text: string, size = new TextEncoder().encode(text).length) => {
   };
 };
 
-const csv = "text,channels,at\nHello,c1,now\n";
+const csv = "text,social_accounts,at\nHello,c1,now\n";
 
 describe(readImportFile, () => {
   it("takes the file's text as it is", async () => {

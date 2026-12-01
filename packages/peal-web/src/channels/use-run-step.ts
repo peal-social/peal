@@ -1,11 +1,10 @@
 "use client";
 
-import { useAtomSet } from "@effect/atom-react";
-import { Option } from "effect";
-import { forWorkspace } from "peal-contract";
+import { Effect, Exit, Option } from "effect";
 import { useEffect, useTransition } from "react";
 
-import { connectChannel, failureOf } from "#channels/channels-api.ts";
+import { failureOf } from "#channels/channel-refusal.ts";
+import { startConnect } from "#channels/connect-api.ts";
 import {
   nextStep,
   recordStep,
@@ -17,7 +16,6 @@ import {
   forgetConnection,
   rememberConnection,
 } from "#channels/pending-connection.ts";
-import { useOfferUpgrade } from "#components/billing/use-offer-upgrade.ts";
 
 // The name of the tab a run's sign-ins happen in: opening it again reuses
 // it, so a member never collects a tab per platform.
@@ -156,18 +154,13 @@ export const useStepOpen = (): void => {
  * the platform. A refusal (a Mastodon server that does not answer, no
  * room in the plan) is kept as the step's outcome, closes that tab and is
  * handed to `onRefused` with the run after it, so the member continues
- * from the step; `offerUpgrade` opens the plan's dialog where the page has
- * one to show it in.
+ * from the step, where the refusal shows with the platform's row.
  */
 export const useRunStep = ({
-  offerUpgrade = true,
   onRefused,
 }: {
-  readonly offerUpgrade?: boolean;
   readonly onRefused?: (run: ConnectRun) => void;
 } = {}) => {
-  const connect = useAtomSet(connectChannel, { mode: "promiseExit" });
-  const offer = useOfferUpgrade();
   const [isPending, startTransition] = useTransition();
 
   const start = (run: ConnectRun, tab: Window | null = null) => {
@@ -180,23 +173,25 @@ export const useRunStep = ({
     }
 
     startTransition(async () => {
-      const exit = await connect({
-        headers: forWorkspace(run.workspaceId),
-        params: { platform: step.platform },
-        payload: startOf(step),
-      });
+      const exit = await Effect.runPromiseExit(
+        startConnect({
+          platform: step.platform,
+          workspaceId: run.workspaceId,
+          ...startOf(step),
+        })
+      );
 
-      if (exit._tag === "Success") {
+      if (Exit.isSuccess(exit)) {
         if (tab === null) {
           rememberConnection({
             platform: step.platform,
             workspaceId: run.workspaceId,
           });
-          globalThis.location.assign(exit.value.authorizationUrl);
+          globalThis.location.assign(exit.value);
         } else {
           // The tab finds the run's workspace when the platform sends it
           // back (`runWorkspaceFor`).
-          tab.location.assign(exit.value.authorizationUrl);
+          tab.location.assign(exit.value);
         }
 
         return;
@@ -210,10 +205,6 @@ export const useRunStep = ({
           Option.getOrElse(failureOf(exit), () => "unknown" as const)
         ),
       });
-
-      if (offerUpgrade) {
-        offer(exit, run.workspaceId);
-      }
 
       onRefused?.(after);
     });

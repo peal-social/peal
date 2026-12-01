@@ -1,5 +1,4 @@
-import type { Platform } from "peal-contract";
-
+import type { Platform } from "#posts/shapes.ts";
 import { initialValues } from "#posts/target-options.ts";
 import type { OptionValues, ValuesByChannel } from "#posts/target-options.ts";
 
