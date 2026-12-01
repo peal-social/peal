@@ -21,6 +21,7 @@ describe("a server's stage's own secrets", () => {
       [
         "BETTER_AUTH_SECRET",
         "BLUESKY_CLIENT_KEYS",
+        "PEAL_ACCESS_ROOT_KEY",
         "PEAL_BILLING_ROOT_KEY",
         "PEAL_INBOX_DIGEST_KEY",
         "PEAL_LEGAL_ROOT_KEY",
@@ -68,7 +69,7 @@ describe("a server's stage's own secrets", () => {
 
   it("leave a developer's stage its own synthetic ones, the Api's and the runners' alike", () => {
     const local = localSecrets("live_synthetic_checkout");
-    for (const name of ["PEAL_TOKEN_KEYS", "PEAL_VISITOR_SALT", "BETTER_AUTH_SECRET", "PEAL_LEGAL_ROOT_KEY", "PEAL_BILLING_ROOT_KEY"]) {
+    for (const name of ["PEAL_TOKEN_KEYS", "PEAL_VISITOR_SALT", "BETTER_AUTH_SECRET", "PEAL_LEGAL_ROOT_KEY", "PEAL_BILLING_ROOT_KEY", "PEAL_ACCESS_ROOT_KEY"]) {
       expect(local[name]).toBeDefined();
     }
   });

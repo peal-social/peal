@@ -9,9 +9,10 @@ import { Access, AccessHandlers } from "../src/Access.model.ts";
 import { Erasure } from "../src/Erasure/Erasure.external.ts";
 import { InvitationMail } from "../src/Invitation/InvitationMail.external.ts";
 import { AddMember, MemberAdded } from "../src/Workspace/AddMember.command.ts";
-import { SlugClaimed } from "../src/Workspace/CreateWorkspace.command.ts";
+import { IdClaimed, SlugClaimed } from "../src/Workspace/CreateWorkspace.command.ts";
 import { Belongings } from "../src/Workspace/Belongings.query.ts";
 import { Oversight } from "../src/Workspace/Oversight.query.ts";
+import { IdClaim } from "../src/Workspace/IdClaim.aggregate.ts";
 import { SlugClaim } from "../src/Workspace/SlugClaim.aggregate.ts";
 import { Workspace } from "../src/Workspace/Workspace.aggregate.ts";
 import { as, created, createWorkspace, editor, owner, slug, someone, ws } from "./fixtures.ts";
@@ -28,6 +29,7 @@ const made = [
   Story.when(createWorkspace()),
   Story.then(workspace, created),
   Story.then(SlugClaim.ref(slug), new SlugClaimed({ workspaceId: ws })),
+  Story.then(IdClaim.ref(ws), new IdClaimed()),
   Story.when(new AddMember({ workspaceId: ws, userId: editor, role: "editor" })),
   Story.then(workspace, new MemberAdded({ userId: editor, role: "editor" })),
 ] as const;

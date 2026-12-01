@@ -52,6 +52,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import { type AdsStores, hostAds, MemoryAdsStores } from "./Ads/AdsHost.ts";
 import { AdsSignInLive } from "./Ads/SignIn.ts";
+import { ManagedAdsLive } from "./Ads/ManagedAds.ts";
 import { PostsLive as AdsPostsLive } from "./Ads/PostsLive.ts";
 import { PromotedPostsLive as AdsPromotedPostsLive } from "./Ads/PromotedPostsLive.ts";
 import { AnnouncementsLive as AdsAnnouncementsLive } from "./Ads/Announcements.ts";
@@ -71,6 +72,9 @@ import { AuthHandleLive } from "./Auth/AuthHandle.ts";
 import { InvitationMailLive } from "./Auth/InvitationMailLive.ts";
 import { type Memberships, MembershipsLive } from "./Auth/Memberships.ts";
 import { BillingForRoomSlot, fillBillingForRoom, RoomLive } from "./Auth/RoomLive.ts";
+import { AccessVault } from "./Access/AccessVault.ts";
+import { AddressingLive } from "./Access/AddressingLive.ts";
+import { InviteeAddressesLive } from "./Access/InviteeAddresses.ts";
 import { SessionLive } from "./Auth/SessionLive.ts";
 import { PricingLive } from "./Billing/PricingLive.ts";
 import { contractPorts } from "./Billing/ContractPorts.ts";
@@ -283,16 +287,22 @@ export const hostPeal = <RP = never, RS = never>(
   // after it (AuthHandle), and it asks billing for the plan's room (Room).
   // Its erasures reach every model hosted after it: handed their implementation once those are up (`fills`).
   const erasure = erasureSlot();
+  // The keyed digests of invitees' addresses, which the access model compares (Access/InviteeAddresses.ts).
+  const inviteeAddresses = InviteeAddressesLive(inMemorySecret);
+  // Its own Vault seals each invitee's address under the invitation's key (Access/AccessVault.ts).
+  const accessVault = AccessVault.pipe(Layer.provide(shared));
   const accessHost = accessModel.pipe(
+    Layer.provide(accessVault),
     Layer.provide(Layer.mergeAll(shared, InvitationMailLive.pipe(Layer.provide(AuthHandleLive)), erasure.layer)),
     Layer.provideMerge(RoomLive.pipe(Layer.provide(BillingForRoomSlot))),
+    Layer.provideMerge(AddressingLive.pipe(Layer.provide(Layer.mergeAll(inviteeAddresses, accessVault)))),
     // Whether its people open a partner account themselves (`PEAL_PARTNER_SELF_SERVICE`).
     Layer.provideMerge(PartneringLive),
   );
   const accessReads = AccessInternalApi.layerClientInProcess.pipe(Layer.provide(accessHost));
   // Better Auth asks the access model who is a member and who was invited.
   const signIn = auth.pipe(
-    Layer.provide(MembershipsLive.pipe(Layer.provide(accessReads))),
+    Layer.provide(MembershipsLive.pipe(Layer.provide(Layer.mergeAll(accessReads, inviteeAddresses)))),
     Layer.provide(AuthHandleLive),
     Layer.provide(newAccounts),
   );
@@ -486,6 +496,8 @@ export const hostPeal = <RP = never, RS = never>(
     gate: shared,
     // The post a boost's ad shows, as publishing and the social accounts have it.
     promoted: AdsPromotedPostsLive.pipe(Layer.provide(Layer.mergeAll(publishingInternal, socialAccountsClient, vault))),
+    // Billing's managed ads: a boost refused while the meter is paused, each running ad counted once a month by the sweep.
+    managed: ManagedAdsLive.pipe(Layer.provide(billingClient)),
   });
 
   // The writing assistant, metered by billing, telling a generation's end through notifications.
@@ -525,6 +537,7 @@ export const hostPeal = <RP = never, RS = never>(
             analyticsHost.clients,
             blogsHost.clients,
             adsHost.tokens,
+            aiNeeds(agentHost.internal),
             AuthHandleLive,
           ),
         ),
@@ -589,6 +602,8 @@ export const hostPeal = <RP = never, RS = never>(
     roomFill,
     // The signer of the contract requests' links, which their routes read.
     RequestLinksLive(inMemorySecret),
+    // The keyed digests the invitation routes find and accept invitations by.
+    inviteeAddresses,
     fills,
   );
   /**

@@ -64,6 +64,8 @@ export const optionalSettings = [
   "PEAL_LEGAL_ROOT_KEY",
   // What the billing model's keys are wrapped under (a form's sender, sealed per request).
   "PEAL_BILLING_ROOT_KEY",
+  // What the access model's keys are wrapped under (an invitee's address, sealed per invitation).
+  "PEAL_ACCESS_ROOT_KEY",
   "PEAL_LEGAL_RETENTION",
   // The platforms, the inbox and analytics.
   "BLUESKY_SERVICE",

@@ -20,6 +20,12 @@ import { Sharing } from "./Skill/Sharing.decision.ts";
 import { Shelf } from "./Skill/Shelf.aggregate.ts";
 import { Unsharing } from "./Skill/Unsharing.decision.ts";
 import { WorkspaceSkills, WorkspaceSkillsLive } from "./Skill/WorkspaceSkills.view.ts";
+import { Clearing, ClearingLive } from "./Skill/Clearing.policy.ts";
+import { DropAuthor } from "./Skill/DropAuthor.rewrite.ts";
+import { DropCatalogue } from "./Skill/DropCatalogue.rewrite.ts";
+import { DropShelf } from "./Skill/DropShelf.rewrite.ts";
+import { Emptying, EmptyingLive } from "./Skill/Emptying.policy.ts";
+import { Desks } from "./Desks.view.ts";
 
 /**
  * The web app's agent, as state Peal decides and keeps: each person's
@@ -35,9 +41,9 @@ export class Agent extends Domain.Model(
   {
     aggregates: [Conversation, Shelf, Catalogue],
     decisions: [Messaging, Creation, Editing, Sharing, Unsharing, Deletion],
-    views: [Details, History, PersonalSkills, WorkspaceSkills],
-    policies: [Retention, Removal, Delivery, Presentation, Application, Report],
-    rewrites: [DropConversation],
+    views: [Details, History, PersonalSkills, WorkspaceSkills, Desks],
+    policies: [Retention, Removal, Delivery, Presentation, Application, Report, Clearing, Emptying],
+    rewrites: [DropConversation, DropShelf, DropCatalogue, DropAuthor],
   },
   {
     description: "Each person's conversations with the agent, their skills, and the changes the agent asks them to approve.",
@@ -56,4 +62,6 @@ export const AgentHandlers = Layer.mergeAll(
   PresentationLive,
   ApplicationLive,
   ReportLive,
+  ClearingLive,
+  EmptyingLive,
 );

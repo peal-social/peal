@@ -7,6 +7,8 @@ import { Session } from "peal-domain-shared/Session.middleware";
 import { UserId } from "peal-domain-shared/User.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { WorkspaceNotFound } from "peal-domain-shared/WorkspaceNotFound.rejection";
+import { InvitationCancelled } from "../Invitation/Invite.command.ts";
+import { StillShared } from "./StillShared.rejection.ts";
 
 /**
  * The workspace is being deleted: from now on nobody acts in it, and its
@@ -25,16 +27,16 @@ export class NameMismatch extends Domain.Rejection(
 /**
  * Delete a workspace, for good, with everything every model holds of it.
  * An owner, in their own session, types its name again. The closing of an
- * account deletes the workspaces it alone belonged to the same way, as
- * the system.
+ * account deletes the workspaces it alone belongs to the same way, as the
+ * system, and only while it is still alone in it (StillShared).
  */
 export class DeleteWorkspace extends Domain.Command(
   "DeleteWorkspace",
   {
     middleware: [Session, Audited],
     input: { workspaceId: WorkspaceId, name: Schema.String },
-    events: [WorkspaceDeleted],
-    rejects: [MissingPermission, PersonRequired, WorkspaceNotFound, NameMismatch],
+    events: [InvitationCancelled, WorkspaceDeleted],
+    rejects: [MissingPermission, PersonRequired, WorkspaceNotFound, NameMismatch, StillShared],
     reply: { deleted: Schema.Boolean },
   },
   {

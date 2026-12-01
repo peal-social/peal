@@ -1,4 +1,5 @@
 import * as Effect from "effect/Effect";
+import type * as Headers from "effect/http/Headers";
 import * as HttpRouter from "effect/http/HttpRouter";
 import { HttpServerRequest } from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
@@ -6,6 +7,7 @@ import * as Layer from "effect/Layer";
 import * as Metric from "effect/Metric";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+import { type ClientAddressSettings, clientAddressOf, clientAddressSettings } from "./ClientAddress.ts";
 
 // What the web app reports of an error it ran into (`POST
 // /api/client-errors`, peal-web's `#errors/client-error.ts`): logged once,
@@ -147,25 +149,28 @@ const admittedIn = (windows: Map<string, { start: number; count: number }>) => (
 };
 
 /**
- * The address a report counts against: the edge's header (`cf-connecting-ip`,
- * set by the tunnel and the operators' door alike), else the forwarded one,
- * else the connection's. Used for the window alone, never logged.
+ * The address a report counts against: the one the edge sets, as
+ * `AUTH_IP_HEADERS` names it past `AUTH_TRUSTED_PROXIES` (as sign-in's
+ * limits read it), else the connection's. Never a header the edge does
+ * not set, which a client could change on each report. Used for the
+ * window alone, never logged.
  */
-const addressOf = (request: { readonly headers: Readonly<Record<string, string | undefined>>; readonly remoteAddress: Option.Option<string> }) =>
-  request.headers["cf-connecting-ip"] ??
-  request.headers["x-forwarded-for"]?.split(",")[0]?.trim() ??
-  Option.getOrElse(request.remoteAddress, () => "unknown");
+const addressOf = (
+  request: { readonly headers: Headers.Headers; readonly remoteAddress: Option.Option<string> },
+  settings: ClientAddressSettings,
+) => clientAddressOf(request.headers, settings) ?? Option.getOrElse(request.remoteAddress, () => "unknown");
 
 /** `POST /api/client-errors`: 204 once logged and counted; 413, 429 or 400 otherwise, the drop counted. */
 export const ClientErrorRoutes = Layer.unwrap(
-  Effect.sync(() => {
+  Effect.gen(function* () {
+    const settings = yield* clientAddressSettings;
     const admitted = admittedIn(new Map());
     return HttpRouter.add(
   "POST",
   "/api/client-errors",
   Effect.gen(function* () {
     const request = yield* HttpServerRequest;
-    if (!admitted(addressOf(request), Date.now())) {
+    if (!admitted(addressOf(request, settings), Date.now())) {
       yield* drop("rateLimited");
       return HttpServerResponse.jsonUnsafe({ code: "too_many_requests" }, { status: 429, headers: { "retry-after": "60" } });
     }

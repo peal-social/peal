@@ -9,11 +9,12 @@ import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as Layer from "effect/Layer";
 import { InvitationId } from "peal-domain-access/Invitation/Invitation.id";
+import { Invitee, inviteeSubject } from "peal-domain-access/Invitation/Invitee";
 import { MemberApi as AccessApi } from "peal-domain-access/MemberApi.api";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { Auth, AuthLive, inMemorySecret } from "../src/Auth/Auth.ts";
 import { signInMethodOf } from "../src/Auth/AuthOptions.ts";
-import { maxClientErrorBytes, redacted } from "../src/ClientErrors.ts";
+import { maxClientErrorBytes, redacted, reportsPerMinute } from "../src/ClientErrors.ts";
 import { servePeal } from "../src/Http.ts";
 import { outsideInMemory } from "../src/Outside.ts";
 import { hostPeal, MemoryStores } from "../src/PealLive.ts";
@@ -82,7 +83,12 @@ describe("the web app's routes beside the protocol", () => {
       const access = yield* AccessApi.Client;
       const invitationId = InvitationId.make("inv_webroutes1");
       yield* access.Invite(
-        { workspaceId: WorkspaceId.make("ws-web-routes"), invitationId, email: "Invitee-Web@Example.test", role: "editor" },
+        {
+          workspaceId: WorkspaceId.make("ws-web-routes"),
+          invitationId,
+          invitee: Invitee.plain(inviteeSubject(invitationId), "Invitee-Web@Example.test"),
+          role: "editor",
+        },
         { headers: browser(owner, "ws-web-routes"), consistency: "strong" },
       );
       // The invitee signs up (the server lets in someone an invitation went to) with the invitation's header.
@@ -124,6 +130,16 @@ describe("the web app's routes beside the protocol", () => {
       assert.strictEqual((yield* call("POST", "/api/client-errors", {}, JSON.stringify({ ...report, kind: "other" }))).status, 400);
       const large = JSON.stringify({ ...report, stack: "x".repeat(maxClientErrorBytes) });
       assert.strictEqual((yield* call("POST", "/api/client-errors", {}, large)).status, 413);
+    }).pipe(Effect.provide(served())),
+  );
+
+  it.live("count error reports by the address the edge sets (AUTH_IP_HEADERS), never by a header the client chose", () =>
+    Effect.gen(function* () {
+      // One client, x-forwarded-for as the edge sets it, a new cf-connecting-ip on each report.
+      const sent = (n: number) =>
+        call("POST", "/api/client-errors", { "x-forwarded-for": "203.0.113.7", "cf-connecting-ip": `198.51.100.${n}` }, JSON.stringify(report));
+      for (let n = 1; n <= reportsPerMinute; n += 1) assert.strictEqual((yield* sent(n)).status, 204);
+      assert.strictEqual((yield* sent(reportsPerMinute + 1)).status, 429);
     }).pipe(Effect.provide(served())),
   );
 

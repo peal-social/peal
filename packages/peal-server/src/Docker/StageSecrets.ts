@@ -54,13 +54,15 @@ const asText = (hex: string): string => hex;
 
 export const stageSecrets: ReadonlyArray<StageSecret> = [
   // Better Auth's signing secret, which the digest's and the contract
-  // requests' links are signed with too, on the Api and the runners alike.
+  // requests' links are signed with too, and invitees' addresses digested
+  // with, on the Api and the runners alike.
   { name: "BETTER_AUTH_SECRET", random: "AuthSecret", format: asText },
   { name: "PEAL_TOKEN_KEYS", random: "TokenKey", format: tokenKeysOf },
   { name: "PEAL_VISITOR_SALT", random: "VisitorSalt", format: asText },
   { name: "PEAL_INBOX_DIGEST_KEY", random: "InboxDigestKey", format: asText },
   { name: "PEAL_LEGAL_ROOT_KEY", random: "LegalRootKey", format: asText },
   { name: "PEAL_BILLING_ROOT_KEY", random: "BillingRootKey", format: asText },
+  { name: "PEAL_ACCESS_ROOT_KEY", random: "AccessRootKey", format: asText },
   { name: "BLUESKY_CLIENT_KEYS", random: "BlueskyClientKey", format: blueskyClientKeysOf },
 ];
 

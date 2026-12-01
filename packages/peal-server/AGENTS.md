@@ -51,6 +51,25 @@ rule and how to run it are in
   with content, a destination or anything of a visitor.
 - `GET /api/health` answers 204 and `GET /api/ready` 204 or 503: the swarm,
   the uptime monitor and Ansible's release check read these statuses.
+- A cookie changes something only from a trusted `Origin`, and reads only
+  from one when the request names an origin or opens a WebSocket
+  (`Authenticator.ts`).
+- Staff acting as someone are refused, 403 `IMPERSONATION_REFUSED`, every
+  Better Auth route whose effect outlives the impersonation (an OAuth
+  client's authorization or consent, a device approval, the account's
+  name, address, password, sessions and two-step verification:
+  `Auth/Impersonation.ts`), and Peal's own routes that join a workspace or
+  bind an application to one (`personOf` in `Auth/Routes.ts`). A new
+  route of that kind refuses them too.
+- A key, a partner key or an application counts against the public API's
+  rate limit on `/api/v1`, on the Domain protocol (each call, its message
+  headers included) and on `/mcp` alike (`Public/ProtocolRateLimit.ts`); a
+  browser's session never.
+- Anything kept per request is keyed on an id the server draws: a
+  client's `x-request-id` is data only (the audit logs, the staff's log,
+  the legal journal). A client's address is read from the HTTP request's
+  headers `AUTH_IP_HEADERS` names (`ClientAddress.ts`), never from a
+  Domain-protocol message, whose address headers `atRpc` drops.
 
 ## Fakes and test routes
 

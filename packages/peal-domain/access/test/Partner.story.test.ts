@@ -33,9 +33,10 @@ import { PartnerKeyRevoked, RevokePartnerKey } from "../src/Partner/RevokePartne
 import { SelfService } from "../src/Partner/SelfService.query.ts";
 import { Tenancy } from "../src/Partner/Tenancy.query.ts";
 import { PartnerChanged, UpdatePartner } from "../src/Partner/UpdatePartner.command.ts";
-import { SlugClaimed, SlugTaken } from "../src/Workspace/CreateWorkspace.command.ts";
+import { IdClaimed, SlugClaimed, SlugTaken } from "../src/Workspace/CreateWorkspace.command.ts";
 import { WorkspaceDeleted } from "../src/Workspace/DeleteWorkspace.command.ts";
 import { Slug } from "../src/Workspace/Slug.id.ts";
+import { IdClaim } from "../src/Workspace/IdClaim.aggregate.ts";
 import { SlugClaim } from "../src/Workspace/SlugClaim.aggregate.ts";
 import { Standing } from "../src/Workspace/Standing.view.ts";
 import { Workspace } from "../src/Workspace/Workspace.aggregate.ts";
@@ -81,6 +82,7 @@ const withCustomer = [
   Story.then(partner, new CustomerAdded({ workspaceId: customerId, externalId: "client-1", name: "Client One" })),
   Story.then(Workspace.ref(customerId), new CustomerWorkspaceCreated({ partnerId: ws, name: "Client One", slug: customerSlug })),
   Story.then(SlugClaim.ref(customerSlug), new SlugClaimed({ workspaceId: customerId })),
+  Story.then(IdClaim.ref(customerId), new IdClaimed()),
 ] as const;
 
 /** The owner of the home workspace who may also give posting: what a partner key draws on. */
@@ -268,6 +270,7 @@ describe("the workspaces it owns", () => {
         new CustomerWorkspaceCreated({ partnerId: ws, name: "Client One", slug: Slug.make("client-other") }),
       ),
       Story.then(SlugClaim.ref(Slug.make("client-other")), new SlugClaimed({ workspaceId: otherCustomerId })),
+      Story.then(IdClaim.ref(otherCustomerId), new IdClaimed()),
     ),
   );
 

@@ -131,6 +131,17 @@ for (const [name, auth, available] of auths) {
       }).pipe(Effect.provide(served(auth()))),
     );
 
+    it.live("a cookie reads only from a trusted origin when the request names one: a page elsewhere reads nothing", () =>
+      Effect.gen(function* () {
+        const workspace = ws();
+        const owner = yield* openWorkspace(workspace, `owner-${unique()}`);
+        const { origin: _, ...noOrigin } = browser(owner, workspace);
+        assert.strictEqual((yield* status({ ...noOrigin, origin: "https://elsewhere.example" })).status, 401);
+        assert.strictEqual((yield* status({ ...noOrigin, origin: "null" })).status, 401);
+        assert.strictEqual((yield* status(browser(owner, workspace))).status, 200);
+      }).pipe(Effect.provide(served(auth()))),
+    );
+
     it.live("a command reads its session fresh: signed out a moment ago, it changes nothing", () =>
       Effect.gen(function* () {
         const workspace = ws();
@@ -179,6 +190,42 @@ for (const [name, auth, available] of auths) {
         );
         assert.strictEqual(keys.status, 403);
         assert.deepInclude(keys.body, { _tag: "MissingPermission", permission: "apiKey:create" });
+      }).pipe(Effect.provide(served(auth()))),
+    );
+
+    it.live("staff acting as someone let no application act for them, approve no device, change no account and join nothing", () =>
+      Effect.gen(function* () {
+        const workspace = ws();
+        const owner = yield* openWorkspace(workspace, `owner-${unique()}`);
+        const desk = yield* signUp(`staff-${unique()}`);
+        yield* updateUser(desk.userId, { role: "admin" });
+        const actingAsOwner = yield* impersonate(desk, owner.userId);
+        const headers = { cookie: actingAsOwner, origin };
+        const post = (path: string, body: unknown) =>
+          call(HttpClientRequest.post(path).pipe(HttpClientRequest.bodyJsonUnsafe(body)), headers);
+        for (const [path, body] of [
+          ["/api/auth/device/approve", { userCode: "SYNTHETIC" }],
+          ["/api/auth/oauth2/consent", { accept: true }],
+          ["/api/auth/oauth2/continue", { selected: true }],
+          ["/api/auth/oauth2/update-consent", { id: "consent-synthetic", update: { scopes: ["openid"] } }],
+          ["/api/auth/update-user", { name: "Renamed by staff" }],
+          ["/api/auth/change-password", { currentPassword: "synthetic-password-1", newPassword: "synthetic-password-2" }],
+          ["/api/auth/two-factor/enable", { password: "synthetic-password-1" }],
+          ["/api/auth/revoke-sessions", {}],
+          ["/api/oauth/workspace", { workspaceId: workspace }],
+          ["/api/invitations/invitation-synthetic/accept", {}],
+        ] as const) {
+          const answer = yield* post(path, body);
+          assert.strictEqual(answer.status, 403, `${path} answered ${answer.status}`);
+        }
+        const authorize = yield* call(HttpClientRequest.get("/api/auth/oauth2/authorize?client_id=synthetic&response_type=code"), headers);
+        assert.strictEqual(authorize.status, 403);
+        // The member's own session is untouched: it still picks its workspace.
+        const picked = yield* call(
+          HttpClientRequest.post("/api/oauth/workspace").pipe(HttpClientRequest.bodyJsonUnsafe({ workspaceId: workspace })),
+          browser(owner),
+        );
+        assert.strictEqual(picked.status, 200);
       }).pipe(Effect.provide(served(auth()))),
     );
 

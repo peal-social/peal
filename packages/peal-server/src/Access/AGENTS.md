@@ -20,3 +20,25 @@ clients and the server's stores, and in Better Auth.
 - The legal hold comes first in a closing, only with
   `PEAL_LEGAL_RETENTION` on, and never shreds the hold's own keys. A
   workspace's deletion places no hold.
+- A workspace's id is never a second workspace's: access keeps its
+  `IdClaim` through the erasure, so nothing another model still holds of
+  an erased workspace (its billing, a key, a link) is found again by a new
+  one under the same id.
+- A closing account deletes or leaves its workspaces in rounds until none
+  is left, then once more after sign-in forgot it (`sweep`), when no
+  session of theirs can make or join one; a workspace the system deletes
+  is read again (`StillShared`), and one the person is the only owner of,
+  with others in it, refuses the closing (`EndClosing` `lastOwner`), never
+  a run that dies.
+- The agent's step erases each conversation and each person's own skills
+  of the workspace from its `Desks`, and its skills; a closing person's
+  forgetting erases theirs in the workspaces they leave and their name on
+  the workspace's skills (`ForgetAuthor`).
+- An invitee's address is the access model's only sealed value: its own
+  Vault (`AccessVault.ts`, keys on the model's host wrapped under
+  `PEAL_ACCESS_ROOT_KEY`) is given to the model and `Addressing` alone.
+  Everything that compares or finds an invitation by address uses the
+  keyed digest of `InviteeAddresses.ts` (under `BETTER_AUTH_SECRET`):
+  the invitation routes, the sign-up gate (`Memberships`) and
+  `AddressingLive`, which reads the plain address an `Invite` brings
+  before the model seals it. Never keep or log the address elsewhere.

@@ -4,6 +4,7 @@ import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import { InviteeAddresses } from "../Access/InviteeAddresses.ts";
 
 /** What sign-in asks of the access model while Better Auth answers a request. */
 export class Memberships extends Context.Service<
@@ -16,25 +17,25 @@ export class Memberships extends Context.Service<
   }
 >()("Peal/Auth/Memberships") {}
 
-/** Addresses compared as an inbox reads them: trimmed, in lower case. */
-export const sameAddress = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
-
 /** {@link Memberships} over the access model's internal views, read fresh. */
 export const MembershipsLive = Layer.effect(
   Memberships,
   Effect.gen(function* () {
     const access = yield* AccessInternalApi.Client;
+    const addresses = yield* InviteeAddresses;
     return {
       isMember: (userId, workspaceId) =>
         access.Standing.get(WorkspaceId.make(workspaceId)).pipe(
           Effect.map((standing) => standing?.members[userId] !== undefined),
           Effect.orElseSucceed(() => false),
         ),
+      // The invitation keeps the keyed digest of its address, never the address.
       invited: (email, invitationId) =>
-        access.Invitations.get(InvitationId.make(invitationId)).pipe(
-          Effect.map((invitation) => invitation?._tag === "Pending" && sameAddress(invitation.email, email)),
-          Effect.orElseSucceed(() => false),
-        ),
+        Effect.gen(function* () {
+          const digest = yield* addresses.digestOf(email);
+          const invitation = yield* access.Invitations.get(InvitationId.make(invitationId));
+          return invitation?._tag === "Pending" && invitation.addressDigest === digest;
+        }).pipe(Effect.orElseSucceed(() => false)),
     };
   }),
 );

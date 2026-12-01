@@ -27,8 +27,9 @@ import { Standing } from "../src/Workspace/Standing.view.ts";
 import { Workspace } from "../src/Workspace/Workspace.aggregate.ts";
 import { WorkspaceNotFound } from "peal-domain-shared/WorkspaceNotFound.rejection";
 import { InvitationMail } from "../src/Invitation/InvitationMail.external.ts";
+import { IdClaim } from "../src/Workspace/IdClaim.aggregate.ts";
 import { SlugClaim } from "../src/Workspace/SlugClaim.aggregate.ts";
-import { SlugClaimed } from "../src/Workspace/CreateWorkspace.command.ts";
+import { IdClaimed, SlugClaimed } from "../src/Workspace/CreateWorkspace.command.ts";
 import {
   admin,
   as,
@@ -68,6 +69,7 @@ describe("creating a workspace", () => {
       Story.when(createWorkspace()),
       Story.then(workspace, created),
       Story.then(SlugClaim.ref(slug), new SlugClaimed({ workspaceId: ws })),
+      Story.then(IdClaim.ref(ws), new IdClaimed()),
       Story.replied({ members: { [owner]: "owner" as const } }),
       Story.view(Members, workspace, {
         name: "Studio",

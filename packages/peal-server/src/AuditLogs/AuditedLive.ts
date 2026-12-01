@@ -91,8 +91,10 @@ const staffTargetsOf = (input: Readonly<Record<string, unknown>>) =>
  * The `Audited` middleware: around each command, records it through the
  * audit logs' internal Api with the workspace and the actor from
  * `CurrentActor`, the action, how it ended, the surface the entry route
- * set, and the request's id as the command id (so a retried request is
- * recorded once). A record that fails is logged and never changes the
+ * set, and the request's id as data (`x-request-id`, else the command's
+ * id). Each entry is recorded under an id the server draws, never the
+ * client's: an id a client reuses must not fold a later command into an
+ * earlier entry. A record that fails is logged and never changes the
  * command's answer. A member's command is recorded in its workspace's log;
  * a staff member's, with the reason they gave (`reason` in its input), in
  * the staff's log. Nothing else is recorded.
@@ -123,6 +125,9 @@ export const AuditedLive = Layer.effect(
           ),
           () => crypto.randomUUID(),
         );
+        // The entries' own ids are the server's: the client's request id is
+        // data only, so reusing one never folds a command into another's entry.
+        const entryId = crypto.randomUUID();
         const surface = Option.getOrElse(Option.flatMap(Headers.get(headers, surfaceHeader), decodeSurface), () => "internal" as const);
         if (actor._tag === "Staff") {
           if (!staffActions.has(rpc)) return yield* exit;
@@ -140,7 +145,7 @@ export const AuditedLive = Layer.effect(
                 targets: staffTargetsOf(input),
                 requestId,
               },
-              { commandId: `staff:${requestId}` },
+              { commandId: `staff:${entryId}` },
             )
             .pipe(Effect.catchCause((cause) => Effect.logWarning("Could not keep a staff command in the staff's audit log", cause)));
           return yield* exit;
@@ -162,7 +167,7 @@ export const AuditedLive = Layer.effect(
               targets: Option.match(call, { onNone: () => [], onSome: (p) => targetsOf(p.input ?? {}) }),
               requestId,
             },
-            { commandId: requestId },
+            { commandId: entryId },
           )
           .pipe(Effect.catchCause((cause) => Effect.logWarning("Could not keep a command in the audit log", cause)));
         // Staff acting as the member: the command is theirs too, kept in
@@ -184,7 +189,7 @@ export const AuditedLive = Layer.effect(
                 ],
                 requestId,
               },
-              { commandId: `staff:${requestId}` },
+              { commandId: `staff:${entryId}` },
             )
             .pipe(Effect.catchCause((cause) => Effect.logWarning("Could not keep a command staff sent as someone in the staff's audit log", cause)));
         }

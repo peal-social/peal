@@ -7,8 +7,12 @@ import { Session } from "peal-domain-shared/Session.middleware";
 import { UserId } from "peal-domain-shared/User.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { WorkspaceNotFound } from "peal-domain-shared/WorkspaceNotFound.rejection";
-import { Email, InvitationId } from "./Invitation.id.ts";
+import { AddressDigest } from "./AddressDigest.id.ts";
+import { Addressing } from "./Addressing.middleware.ts";
+import { InvitationId } from "./Invitation.id.ts";
+import { Invitee } from "./Invitee.ts";
 import { Room } from "./Room.middleware.ts";
+import { WrongInvitee } from "./WrongInvitee.rejection.ts";
 
 /** How long an invitation's link works. */
 export const invitationDays = 7;
@@ -41,19 +45,22 @@ export class InvitationTaken extends Domain.Rejection(
 ) {}
 
 /**
- * Someone was invited to the workspace, in a role, until `expiresAt`. The
- * workspace's name as it was then goes with it, for the email.
+ * Someone was invited to the workspace, in a role, until `expiresAt`: their
+ * address sealed under the invitation's own key, and its keyed digest,
+ * which rules compare. The workspace's name as it was then goes with it,
+ * for the email.
  */
 export class InvitationSent extends Domain.Event("InvitationSent", {
   invitationId: InvitationId,
-  email: Schema.String,
+  invitee: Invitee,
+  addressDigest: AddressDigest,
   role: Role,
   invitedBy: UserId,
   expiresAt: Schema.DateTimeUtc,
   workspaceName: Schema.String,
 }) {}
 
-/** An invitation was withdrawn, by hand or by a newer one to the same address. */
+/** An invitation was withdrawn: by hand, by a newer one to the same address, or with its workspace. */
 export class InvitationCancelled extends Domain.Event("InvitationCancelled", { invitationId: InvitationId }) {}
 
 /**
@@ -61,15 +68,17 @@ export class InvitationCancelled extends Domain.Event("InvitationCancelled", { i
  * days. Needs invitation:create; inviting an owner needs owner:manage. The
  * plan must have room for one more member, pending invitations counted
  * (`Room` asks billing), and at most 100 may be pending. A newer invitation
- * to the same address replaces the pending one.
+ * to the same address replaces the pending one. The address comes plain,
+ * for the invitation's own key (`Invitee.plain(inviteeSubject(id), email)`):
+ * the model seals it as it arrives, and `Addressing` gives its digest.
  */
 export class Invite extends Domain.Command(
   "Invite",
   {
-    middleware: [Session, Audited, Room],
-    input: { workspaceId: WorkspaceId, invitationId: InvitationId, email: Email, role: Role },
+    middleware: [Session, Audited, Room, Addressing],
+    input: { workspaceId: WorkspaceId, invitationId: InvitationId, invitee: Invitee, role: Role },
     events: [InvitationSent, InvitationCancelled],
-    rejects: [MissingPermission, WorkspaceNotFound, NoRoom, TooManyInvitations, InvitationTaken],
+    rejects: [MissingPermission, WorkspaceNotFound, NoRoom, TooManyInvitations, InvitationTaken, WrongInvitee],
     reply: { invitationId: InvitationId, expiresAt: Schema.DateTimeUtc },
   },
   {

@@ -9,9 +9,12 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
+import * as FetchHttpClient from "effect/http/FetchHttpClient";
+import * as HttpServer from "effect/http/HttpServer";
+import { MemberApi as ShortLinksApi } from "peal-domain-short-links/MemberApi.api";
 import * as Layer from "effect/Layer";
 import { AuthLive, inMemorySecret } from "../src/Auth/Auth.ts";
-import { servePeal } from "../src/Http.ts";
+import { rpcPaths, servePeal } from "../src/Http.ts";
 import { fetchForImport } from "../src/Media/Import.ts";
 import { PublicHttp } from "../src/Outbound/PublicHttp.ts";
 import { outsideInMemory } from "../src/Outside.ts";
@@ -162,6 +165,34 @@ describe("the rate limit", () => {
       const other = yield* opened("rest-limit-other");
       assert.strictEqual((yield* call("GET", "/api/v1/tags", other.key)).status, 200);
     }).pipe(Effect.provide(served({ PEAL_API_REQUESTS_PER_MINUTE: "3" }))),
+  );
+
+  it.live("counts a key's calls over the Domain protocol and MCP with its API requests, never a browser's", () =>
+    Effect.gen(function* () {
+      const { workspaceId, key } = yield* opened("rest-limit-protocol");
+      const server = yield* HttpServer.HttpServer;
+      const port = server.address._tag === "UnixPathAddress" ? 0 : server.address.port;
+      const links = yield* ShortLinksApi.client.pipe(
+        Effect.provide(Domain.protocolHttp(`http://127.0.0.1:${port}${rpcPaths["short-links"]}`).pipe(Layer.provide(FetchHttpClient.layer))),
+      );
+      // The key on each message, as the command line sends it.
+      const overRpc = (headers: Record<string, string>) => Effect.exit(links.ChooseDefault({ workspaceId, byDefault: true }, { headers }));
+      assert.strictEqual((yield* call("GET", "/api/v1/tags", key)).status, 200);
+      // Refused by the model (the key may not change settings), yet counted.
+      const second = yield* overRpc(key);
+      assert.isTrue(Exit.isFailure(second) && JSON.stringify(second).includes("MissingPermission"));
+      yield* overRpc(key);
+      const past = yield* overRpc(key);
+      assert.isTrue(Exit.isFailure(past) && !JSON.stringify(past).includes("MissingPermission"), JSON.stringify(past));
+      const mcp = yield* call("POST", "/mcp", { ...key, accept: "application/json, text/event-stream" }, {
+        jsonrpc: "2.0",
+        id: 1,
+        method: "initialize",
+        params: { protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name: "test", version: "0.0.0" } },
+      });
+      assert.strictEqual(mcp.status, 429);
+      assert.isAbove(Number(mcp.headers["retry-after"]), 0);
+    }).pipe(Effect.scoped, Effect.provide(served({ PEAL_API_REQUESTS_PER_MINUTE: "3" }))),
   );
 
   it.live("holds a workspace to the limit staff set for it, in the server's place", () =>

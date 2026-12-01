@@ -68,7 +68,8 @@ export class Authenticator extends Context.Service<
     /**
      * The actor behind a request's headers. `write` says the request changes
      * something: a cookie then needs a trusted `Origin`, and its session is
-     * read from the database, never its five-minute cache. A workspace the
+     * read from the database, never its five-minute cache. A cookie read
+     * that names an origin, or opens a WebSocket, needs a trusted one too. A workspace the
      * request names that does not exist, or that the caller is not in, is
      * WorkspaceNotFound either way; a member whose account lacks the second
      * step the workspace (or, for staff, the server) requires is
@@ -282,12 +283,19 @@ export const AuthenticatorLive = Layer.effect(
       return { _tag: "Member", userId, workspaceId, permissions: [...permissions], via } satisfies Actor;
     });
 
-    /** A browser's session: a person, a member of the workspace named, or staff. */
+    /**
+     * A browser's session: a person, a member of the workspace named, or
+     * staff. A change needs a trusted `Origin`. A read needs one too when
+     * the request names an origin (a browser names one on every request
+     * but a same-origin `GET`) or opens a WebSocket (a browser always
+     * names its page's): so a page elsewhere, a live read included, reads
+     * nothing with the cookie the browser sends along.
+     */
     const byCookie = Effect.fn("Peal.authenticate.session")(function* (headers: Headers.Headers, write: boolean) {
-      if (write) {
-        const origin = headers["origin"];
-        if (origin === undefined || !origins.has(origin)) return yield* refused;
-      }
+      const origin = headers["origin"];
+      const opensSocket = headers["upgrade"]?.toLowerCase() === "websocket";
+      const trusted = origin !== undefined && origins.has(origin);
+      if (!trusted && (write || origin !== undefined || opensSocket)) return yield* refused;
       const session = yield* inAuth(
         auth.api.getSession({
           headers: new globalThis.Headers(Object.entries(headers)),

@@ -178,6 +178,17 @@ describe("the audit logs, recorded where commands reach the model", () => {
     }).pipe(Effect.provide(served())),
   );
 
+  it.live("a client's request id is data only: two commands under one id are two entries, so no id hides a command", () =>
+    Effect.gen(function* () {
+      const { as: owner } = yield* people;
+      assert.strictEqual((yield* throughApi(owner, "req-synthetic-reused", true)).status, 200);
+      assert.strictEqual((yield* throughApi(owner, "req-synthetic-reused", false)).status, 200);
+      const { body } = yield* auditLogs(owner, 2);
+      const items = body.items as ReadonlyArray<{ requestId: string }>;
+      assert.deepStrictEqual(items.map(({ requestId }) => requestId), ["req-synthetic-reused", "req-synthetic-reused"]);
+    }).pipe(Effect.provide(served())),
+  );
+
   it.live("a person's command in their browser is recorded under their user id", () =>
     Effect.gen(function* () {
       const { ownerId, as: owner } = yield* people;

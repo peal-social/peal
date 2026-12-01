@@ -67,7 +67,7 @@ const keep = (entry: {
         requestId,
         ...(entry.untilLifted === true ? { untilLifted: true } : {}),
       },
-      { commandId: `staff:${requestId}` },
+      { commandId: `staff:${crypto.randomUUID()}` },
     );
   }).pipe(Effect.catchCause((cause) => Effect.logWarning("Could not keep a staff action on an account in the staff's audit log", cause)));
 

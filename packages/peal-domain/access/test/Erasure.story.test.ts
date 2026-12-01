@@ -25,8 +25,9 @@ import { AddMember, MemberAdded } from "../src/Workspace/AddMember.command.ts";
 import { DeleteWorkspace, NameMismatch, WorkspaceDeleted } from "../src/Workspace/DeleteWorkspace.command.ts";
 import { EraseWorkspace } from "../src/Workspace/EraseWorkspace.saga.ts";
 import { MemberRemoved } from "../src/Workspace/RemoveMember.command.ts";
+import { IdClaim } from "../src/Workspace/IdClaim.aggregate.ts";
 import { SlugClaim } from "../src/Workspace/SlugClaim.aggregate.ts";
-import { SlugClaimed } from "../src/Workspace/CreateWorkspace.command.ts";
+import { CreateWorkspace, IdClaimed, SlugClaimed, WorkspaceCreated, WorkspaceExists } from "../src/Workspace/CreateWorkspace.command.ts";
 import { Workspace } from "../src/Workspace/Workspace.aggregate.ts";
 import {
   as,
@@ -39,6 +40,8 @@ import {
   inSession,
   keyCreated,
   keyId,
+  otherSlug,
+  otherWs,
   owner,
   slug,
   someone,
@@ -60,6 +63,7 @@ const made = [
   Story.when(createWorkspace()),
   Story.then(workspace, created),
   Story.then(SlugClaim.ref(slug), new SlugClaimed({ workspaceId: ws })),
+  Story.then(IdClaim.ref(ws), new IdClaimed()),
   acting(as("owner", owner)),
   Story.when(createKey()),
   Story.then(Key.ref(keyId), keyCreated({ makerId: owner })),
@@ -97,6 +101,10 @@ describe("deleting a workspace", () => {
       Story.state(Digest.ref(digest), { _tag: "Free" }),
       Story.state(SlugClaim.ref(slug), { _tag: "Free" }),
       Story.state(workspace, { _tag: "Absent" }),
+      // Its id is never a new workspace's, so nothing another model kept of it is found again.
+      acting(someone(editor)),
+      Story.when(createWorkspace({ slug: otherSlug })),
+      Story.rejected(new WorkspaceExists()),
     ),
   );
 
@@ -193,6 +201,61 @@ describe("closing an account", () => {
       ...erasedFrom(0),
       Story.saga(EraseWorkspace, ws, { _tag: "Completed", result: undefined }),
       Story.state(workspace, { _tag: "Absent" }),
+    ),
+  );
+
+  it.effect("someone joins a workspace planned for deletion: it is kept, and the closing is refused while the person is its only owner", () =>
+    story(
+      ...made,
+      acting(someone(owner)),
+      Story.when(new CloseAccount({ userId: owner })),
+      Story.then(Account.ref(owner), new AccountClosing()),
+      Story.call(Erasure.hold, { userId: owner }),
+      // While the hold is placed, the owner adds an editor.
+      acting(as("owner", owner)),
+      Story.when(new AddMember({ workspaceId: ws, userId: editor, role: "editor" })),
+      Story.then(workspace, new MemberAdded({ userId: editor, role: "editor" })),
+      Story.succeed(Erasure.hold, undefined),
+      // Not deleted: read again, it is shared now, and its only owner cannot leave it.
+      Story.then(Account.ref(owner), new ClosureRefused({ reason: "lastOwner", workspaceIds: [ws] })),
+      Story.saga(ForgetAccount, owner, { _tag: "Completed", result: undefined }),
+      Story.state(Account.ref(owner), { _tag: "Open" }),
+      Story.then(workspace),
+    ),
+  );
+
+  it.effect("a workspace made while the account closes is deleted with it", () =>
+    story(
+      ...made,
+      acting(someone(owner)),
+      Story.when(new CloseAccount({ userId: owner })),
+      Story.then(Account.ref(owner), new AccountClosing()),
+      Story.call(Erasure.hold, { userId: owner }),
+      // While the hold is placed, the person makes another workspace.
+      Story.when(new CreateWorkspace({ workspaceId: otherWs, name: "Studio Two", slug: otherSlug })),
+      Story.then(Workspace.ref(otherWs), new WorkspaceCreated({ owner, name: "Studio Two", slug: otherSlug })),
+      Story.then(SlugClaim.ref(otherSlug), new SlugClaimed({ workspaceId: otherWs })),
+      Story.then(IdClaim.ref(otherWs), new IdClaimed()),
+      Story.succeed(Erasure.hold, undefined),
+      Story.then(workspace, new WorkspaceDeleted({ deletedBy: null })),
+      Story.then(Workspace.ref(otherWs), new WorkspaceDeleted({ deletedBy: null })),
+      ...personSteps.flatMap((step) => [
+        Story.call(Erasure.forget, { step, userId: owner, workspaceIds: [] }),
+        Story.succeed(Erasure.forget, "done" as const),
+      ]),
+      Story.call(Erasure.close, { userId: owner }),
+      Story.succeed(Erasure.close, undefined),
+      Story.then(Account.ref(owner), new AccountClosed()),
+      Story.saga(ForgetAccount, owner, { _tag: "Completed", result: undefined }),
+      // The two workspaces' erasures run side by side, each model asked about both.
+      ...workspaceSteps.flatMap((step) => [
+        Story.call("one", Erasure.erase, { step, workspaceId: ws }),
+        Story.call("two", Erasure.erase, { step, workspaceId: otherWs }),
+        Story.succeed("one", Erasure.erase, "done" as const),
+        Story.succeed("two", Erasure.erase, "done" as const),
+      ]),
+      Story.state(workspace, { _tag: "Absent" }),
+      Story.state(Workspace.ref(otherWs), { _tag: "Absent" }),
     ),
   );
 

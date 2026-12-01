@@ -1,7 +1,7 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Schema from "effect/Schema";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
-import { SlugClaimed, SlugTaken, WorkspaceExists } from "../Workspace/CreateWorkspace.command.ts";
+import { IdClaimed, SlugClaimed, SlugTaken, WorkspaceExists } from "../Workspace/CreateWorkspace.command.ts";
 import { Slug, WorkspaceName } from "../Workspace/Slug.id.ts";
 import { ExternalId } from "./Details.ts";
 import { PartnerNotFound } from "./PartnerNotFound.rejection.ts";
@@ -51,7 +51,7 @@ export class AddCustomer extends Domain.Command(
       slug: Slug,
       externalId: Schema.NullOr(ExternalId),
     },
-    events: [CustomerAdded, CustomerWorkspaceCreated, SlugClaimed],
+    events: [CustomerAdded, CustomerWorkspaceCreated, SlugClaimed, IdClaimed],
     rejects: [PartnerNotFound, ExternalIdTaken, WorkspaceExists, SlugTaken],
   },
   {

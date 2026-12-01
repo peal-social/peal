@@ -290,6 +290,7 @@ export const localSecrets = (stage: string): Readonly<Record<string, string>> =>
     BETTER_AUTH_SECRET: `synthetic-${derive("auth-secret").toString("hex")}`,
     PEAL_LEGAL_ROOT_KEY: `synthetic-${derive("legal-root-key").toString("hex")}`,
     PEAL_BILLING_ROOT_KEY: `synthetic-${derive("billing-root-key").toString("hex")}`,
+    PEAL_ACCESS_ROOT_KEY: `synthetic-${derive("access-root-key").toString("hex")}`,
     // Billing on, against the payment provider's mock (`STRIPE_API_URL`),
     // so usage counts as the flow script expects. Never a real key.
     STRIPE_SECRET_KEY: "sk_test_synthetic_local_stage",

@@ -20,9 +20,14 @@ import {
 import { AcceptInvitation, InvitationAccepted } from "../Invitation/AcceptInvitation.command.ts";
 import { DeleteWorkspace, NameMismatch, WorkspaceDeleted } from "./DeleteWorkspace.command.ts";
 import { Allowance } from "../Invitation/Allowance.context.ts";
+import { Addressee } from "../Invitation/Addressee.context.ts";
+import { AddressDigest } from "../Invitation/AddressDigest.id.ts";
 import { CancelInvitation } from "../Invitation/CancelInvitation.command.ts";
-import { normalized } from "../Invitation/Invitation.id.ts";
+import { ExpireInvitation, InvitationExpired } from "../Invitation/ExpireInvitation.command.ts";
+import { InvitationId } from "../Invitation/Invitation.id.ts";
 import { InvitationNotFound } from "../Invitation/InvitationNotFound.rejection.ts";
+import { Invitee, inviteeSubject } from "../Invitation/Invitee.ts";
+import { WrongInvitee } from "../Invitation/WrongInvitee.rejection.ts";
 import {
   InvitationCancelled,
   InvitationSent,
@@ -40,6 +45,7 @@ import { WorkspaceCreated } from "./CreateWorkspace.command.ts";
 import { CustomerWorkspaceCreated } from "../Partner/AddCustomer.command.ts";
 import { LastOwner } from "./LastOwner.rejection.ts";
 import { MemberNotFound } from "./MemberNotFound.rejection.ts";
+import { StillShared } from "./StillShared.rejection.ts";
 import { Membership, ownersIn } from "./Membership.ts";
 import { MemberRemoved, RemoveMember } from "./RemoveMember.command.ts";
 import { RenameWorkspace, WorkspaceRenamed } from "./RenameWorkspace.command.ts";
@@ -47,9 +53,10 @@ import { RequireTwoStep, SecondFactorRequired, TwoStepRequirementSet } from "./R
 import { Slug } from "./Slug.id.ts";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 
-/** One pending invitation, as the workspace keeps it. */
+/** One pending invitation, as the workspace keeps it: its address sealed, and the digest rules compare. */
 export const Pending = Schema.Struct({
-  email: Schema.String,
+  invitee: Invitee,
+  addressDigest: AddressDigest,
   role: Role,
   invitedBy: UserId,
   expiresAt: Schema.DateTimeUtc,
@@ -120,6 +127,7 @@ export class Workspace extends Domain.Aggregate(
       Invite,
       CancelInvitation,
       AcceptInvitation,
+      ExpireInvitation,
       DeleteWorkspace,
     ],
     events: [WorkspaceCreated, SlugChanged, CustomerWorkspaceCreated],
@@ -172,10 +180,13 @@ export class Workspace extends Domain.Aggregate(
         if (cmd.role === "owner") yield* memberWith(manageOwners, cmd.workspaceId);
         const w = yield* active(s);
         if (w.invitations[cmd.invitationId] !== undefined) return yield* new InvitationTaken();
-        const email = normalized(cmd.email);
+        // The address is sealed under this invitation's own key, so its end
+        // forgets it; the server gave its digest from the plain address.
+        const { digest } = yield* Addressee;
+        if (digest === null || cmd.invitee.subject !== inviteeSubject(cmd.invitationId)) return yield* new WrongInvitee();
         const pending = pendingAt(w, now);
         // A newer invitation to the same address replaces the pending one.
-        const replaced = pending.filter(([, invitation]) => invitation.email === email).map(([id]) => id);
+        const replaced = pending.filter(([, invitation]) => invitation.addressDigest === digest).map(([id]) => id);
         const others = pending.length - replaced.length;
         if (others >= pendingLimit) return yield* new TooManyInvitations({ limit: pendingLimit });
         const { members: allowed } = yield* Allowance;
@@ -186,7 +197,8 @@ export class Workspace extends Domain.Aggregate(
           ...replaced.map((id) => new InvitationCancelled({ invitationId: id as typeof cmd.invitationId })),
           new InvitationSent({
             invitationId: cmd.invitationId,
-            email,
+            invitee: cmd.invitee,
+            addressDigest: digest,
             role: cmd.role,
             invitedBy: inviter.userId,
             expiresAt: DateTime.add(now, { days: invitationDays }),
@@ -203,18 +215,32 @@ export class Workspace extends Domain.Aggregate(
         if (s._tag === "Deleted") return [];
         const w = yield* active(s);
         const actor = yield* CurrentActor;
-        // A closing account deletes the workspaces it alone belongs to, as the system.
-        if (actor._tag === "System") return [new WorkspaceDeleted({ deletedBy: null })];
+        // A closing account deletes the workspaces it alone belongs to, as
+        // the system: read again here, so one somebody joined since is kept.
+        // Its invitations end with it, so their addresses' keys are shredded.
+        const ended = Object.keys(w.invitations).map(
+          (invitationId) => new InvitationCancelled({ invitationId: InvitationId.make(invitationId) }),
+        );
+        if (actor._tag === "System") {
+          if (Object.keys(w.members).length > 1) return yield* new StillShared();
+          return [...ended, new WorkspaceDeleted({ deletedBy: null })];
+        }
         const owner = yield* memberInPerson(deleteWorkspace, cmd.workspaceId);
         if (w.name !== cmd.name) return yield* new NameMismatch();
-        return [new WorkspaceDeleted({ deletedBy: owner.userId })];
+        return [...ended, new WorkspaceDeleted({ deletedBy: owner.userId })];
       }),
+      ExpireInvitation: (s, cmd, { now }) => {
+        const invitation = s._tag === "Active" ? s.invitations[cmd.invitationId] : undefined;
+        return invitation === undefined || DateTime.isGreaterThan(invitation.expiresAt, now)
+          ? []
+          : [new InvitationExpired({ invitationId: cmd.invitationId })];
+      },
       AcceptInvitation: Effect.fn(function* (s, cmd, { now }) {
         const invitation = s._tag === "Active" ? s.invitations[cmd.invitationId] : undefined;
         if (
           s._tag !== "Active" ||
           invitation === undefined ||
-          invitation.email !== normalized(cmd.email) ||
+          invitation.addressDigest !== cmd.addressDigest ||
           !DateTime.isGreaterThan(invitation.expiresAt, now)
         ) {
           return yield* new InvitationNotFound();
@@ -254,10 +280,17 @@ export class Workspace extends Domain.Aggregate(
           ...w,
           invitations: {
             ...w.invitations,
-            [e.invitationId]: { email: e.email, role: e.role, invitedBy: e.invitedBy, expiresAt: e.expiresAt },
+            [e.invitationId]: {
+              invitee: e.invitee,
+              addressDigest: e.addressDigest,
+              role: e.role,
+              invitedBy: e.invitedBy,
+              expiresAt: e.expiresAt,
+            },
           },
         })),
       InvitationCancelled: (s, e) => whileActive(s, (w) => ({ ...w, invitations: without(w.invitations, e.invitationId) })),
+      InvitationExpired: (s, e) => whileActive(s, (w) => ({ ...w, invitations: without(w.invitations, e.invitationId) })),
       WorkspaceDeleted: (s) => ({ _tag: "Deleted" as const, slug: s._tag === "Active" ? s.slug : null }),
       InvitationAccepted: (s, e) =>
         whileActive(s, (w) => ({

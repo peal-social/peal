@@ -1,5 +1,6 @@
 import * as Domain from "@alchemy.run/domain";
 import { DeskId } from "../Desk.id.ts";
+import { EraseShelf, ShelfErased } from "./EraseShelf.command.ts";
 import { SkillList } from "./Skill.ts";
 import { SkillAdded } from "./SkillAdded.event.ts";
 import { SkillChanged } from "./SkillChanged.event.ts";
@@ -23,12 +24,18 @@ export const foldSkills = {
 /**
  * A person's own skills in one workspace: theirs alone, gone with them.
  * Keyed by their desk. With the workspace's catalogue, what they see is
- * at most 100 skills, so it stays small. Only decisions record on it.
+ * at most 100 skills, so it stays small. Decisions record its skills; an
+ * erasure (`EraseShelf`, the server's) removes it.
  */
 export class Shelf extends Domain.Aggregate("Shelf", {
   id: DeskId,
   state: SkillList,
   initial: { skills: [] },
   events: [SkillAdded, SkillChanged, SkillRemoved],
-  evolve: foldSkills,
+  commands: [EraseShelf],
+  keyOf: (command) => command.deskId,
+  decide: {
+    EraseShelf: () => [new ShelfErased()],
+  },
+  evolve: { ...foldSkills, ShelfErased: (s: SkillList) => s },
 }) {}

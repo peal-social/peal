@@ -4,7 +4,9 @@ import * as Effect from "effect/Effect";
 import { member, person, staff } from "peal-domain-shared/Actor";
 import { CalendarDay } from "peal-domain-shared/CalendarDay";
 import { CurrentActor } from "peal-domain-shared/CurrentActor.context";
+import { UserId } from "peal-domain-shared/User.id";
 import { NotSignedIn } from "peal-domain-shared/NotSignedIn.rejection";
+import { PersonRequired } from "peal-domain-shared/PersonRequired.rejection";
 import { InvalidCursor } from "../src/InvalidCursor.rejection.ts";
 import { Connections } from "../src/Journal/Connections.query.ts";
 import { ExpireJournalDay } from "../src/Journal/ExpireJournalDay.command.ts";
@@ -13,6 +15,7 @@ import { JournalDayOpened, OpenJournalDay } from "../src/Journal/OpenJournalDay.
 import { alex, at, connection, journalOf, sam, storyWith, ws } from "./fixtures.ts";
 
 const day = CalendarDay.make("2026-11-20");
+const inSession = { _tag: "Session", secondFactor: false } as const;
 const book = JournalDay.ref(day);
 
 describe("a person's own connections", () => {
@@ -25,7 +28,7 @@ describe("a person's own connections", () => {
       ),
     )(
       ...at("2026-11-21T00:00:00Z"),
-      Story.provide(CurrentActor, member(ws, ["post:read"], sam)),
+      Story.provide(CurrentActor, member(ws, ["post:read"], sam, inSession)),
       Story.query(Connections, {}, [{ id: "c-2", signedInWith: "OAuth" }, { id: "c-1", address: "2001:db8::1" }]),
       Story.query(Connections, {}, [{ id: "c-2" }], { take: 1 }),
       Story.query(Connections, {}, undefined, { after: "not-a-cursor" }),
@@ -39,9 +42,27 @@ describe("a person's own connections", () => {
     ),
   );
 
+  it.effect("are read in person only: never by a key, an application, the agent or staff acting as them", () =>
+    storyWith(journalOf(connection("c-1", "2026-11-20T08:00:00Z")))(
+      ...at("2026-11-21T00:00:00Z"),
+      Story.provide(CurrentActor, member(ws, ["post:read"], sam, { _tag: "ApiKey", keyId: "key-1" })),
+      Story.query(Connections, {}),
+      Story.rejected(new PersonRequired()),
+      Story.provide(CurrentActor, person(sam, { _tag: "OAuth", clientId: "client-1" })),
+      Story.query(Connections, {}),
+      Story.rejected(new PersonRequired()),
+      Story.provide(CurrentActor, member(ws, ["post:read"], sam, { _tag: "Agent", conversationId: "conversation-1" })),
+      Story.query(Connections, {}),
+      Story.rejected(new PersonRequired()),
+      Story.provide(CurrentActor, person(sam, { _tag: "Session", secondFactor: false, impersonatedBy: UserId.make("staff-7") })),
+      Story.query(Connections, {}),
+      Story.rejected(new PersonRequired()),
+    ),
+  );
+
   it.effect("stop being read a year after each was made, whatever is still stored", () =>
     storyWith(journalOf(connection("c-1", "2026-11-20T08:00:00Z"), connection("c-2", "2026-12-20T08:00:00Z")))(
-      Story.provide(CurrentActor, member(ws, ["post:read"], sam)),
+      Story.provide(CurrentActor, member(ws, ["post:read"], sam, inSession)),
       ...at("2027-11-20T07:59:00Z"),
       Story.query(Connections, {}, [{ id: "c-2" }, { id: "c-1" }]),
       ...at("2027-11-20T08:00:01Z"),

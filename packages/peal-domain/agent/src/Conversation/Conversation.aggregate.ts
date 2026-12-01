@@ -20,6 +20,7 @@ import { ConversationId } from "./Conversation.id.ts";
 import { ConversationNamed } from "./ConversationNamed.event.ts";
 import { ConversationState, type Open } from "./ConversationState.ts";
 import { ConversationDeleted, DeleteConversation } from "./DeleteConversation.command.ts";
+import { ConversationErased, EraseConversation } from "./EraseConversation.command.ts";
 import { ConversationExpired, ExpireConversation } from "./ExpireConversation.command.ts";
 import { RenameConversation } from "./RenameConversation.command.ts";
 import { MessageSent } from "./SendMessage.command.ts";
@@ -64,6 +65,7 @@ export class Conversation extends Domain.Aggregate("Conversation", {
     StarConversation,
     DeleteConversation,
     ExpireConversation,
+    EraseConversation,
     RequestApproval,
     PresentApproval,
     WithdrawApproval,
@@ -91,6 +93,7 @@ export class Conversation extends Domain.Aggregate("Conversation", {
       yield* authorInPerson(s);
       return [new ConversationDeleted()];
     }),
+    EraseConversation: (s) => (s._tag === "Open" ? [new ConversationErased()] : []),
     ExpireConversation: (s, _, { now }) =>
       s._tag === "Open" && DateTime.isLessThanOrEqualTo(expiryOf(s), now) ? [new ConversationExpired()] : [],
     RequestApproval: Effect.fn(function* (s, cmd, { commandId }) {
@@ -162,6 +165,7 @@ export class Conversation extends Domain.Aggregate("Conversation", {
     ConversationStarred: (s, e) => (s._tag === "Open" ? { ...s, starred: e.starred } : s),
     ConversationDeleted: (s) => (s._tag === "Open" ? { _tag: "Ended" as const, workspaceId: s.workspaceId, userId: s.userId } : s),
     ConversationExpired: (s) => (s._tag === "Open" ? { _tag: "Ended" as const, workspaceId: s.workspaceId, userId: s.userId } : s),
+    ConversationErased: (s) => (s._tag === "Open" ? { _tag: "Ended" as const, workspaceId: s.workspaceId, userId: s.userId } : s),
     ApprovalRequested: (s, e) =>
       s._tag === "Open"
         ? {

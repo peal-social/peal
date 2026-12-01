@@ -94,21 +94,40 @@ export const windowOf = (now: number): Date => new Date(now - (now % 60_000));
 /** How long the limit of a workspace is kept before billing is read again. */
 const limitTtl = 60_000;
 
+/** Where a caller stands in its current minute, once one more request is counted. */
+export interface Standing {
+  readonly limit: number;
+  readonly count: number;
+  /** Seconds until the minute ends. */
+  readonly reset: number;
+}
+
+/** The headers that tell a caller where it stands (`RateLimit-Limit`, `-Remaining`, `-Reset`). */
+export const standingHeaders = ({ limit, count, reset }: Standing): Record<string, string> => ({
+  "ratelimit-limit": String(limit),
+  "ratelimit-remaining": String(Math.max(0, limit - count)),
+  "ratelimit-reset": String(reset),
+});
+
 /**
- * The public API's rate limit, per key and per application (`RateLimit`):
- * the workspace's own where staff set one (`WorkspaceLimits`), else
- * `PEAL_API_REQUESTS_PER_MINUTE` a minute, or the rate card's figure for a
- * billing account without a payment method (its standing `free`) where
- * the server bills. A limit is read again after a minute. Counted after the credential is read; a request without
- * one is the session's to refuse, and counts nothing. Each answer says where
- * the caller stands (`RateLimit-Limit`, `RateLimit-Remaining`,
- * `RateLimit-Reset`); past the limit, `RateLimited` (429).
+ * Counts one request of an actor against its limit, per key and per
+ * application: the workspace's own where staff set one (`WorkspaceLimits`),
+ * else `PEAL_API_REQUESTS_PER_MINUTE` a minute, or the rate card's figure
+ * for a billing account without a payment method (its standing `free`)
+ * where the server bills. A limit is read again after a minute. `None` for
+ * an actor that counts nothing (a browser's session, the web app's agent,
+ * staff, the server). Past the limit, the refusal is counted in
+ * `peal.api.rate_limited`.
  */
-export const RateLimitLive = Layer.effect(
-  RateLimit,
+export class RateCounter extends Context.Service<
+  RateCounter,
+  { readonly count: (actor: Actor) => Effect.Effect<Option.Option<Standing>> }
+>()("Peal/Public/RateCounter") {}
+
+export const RateCounterLive = Layer.effect(
+  RateCounter,
   Effect.gen(function* () {
     const windows = yield* RateWindows;
-    const authenticator = yield* Authenticator;
     const billing = yield* BillingInternalApi.Client;
     const perMinute = yield* requestsPerMinuteConfig;
     const workspaceLimits = yield* WorkspaceLimits;
@@ -133,29 +152,49 @@ export const RateLimitLive = Layer.effect(
         return limit;
       });
 
+    return RateCounter.of({
+      count: (actor) =>
+        Effect.gen(function* () {
+          const subject = subjectOf(actor);
+          if (subject === undefined) return Option.none();
+          const now = Date.now();
+          const window = windowOf(now);
+          const workspaceId = actor._tag === "Member" ? actor.workspaceId : undefined;
+          const limit = yield* limitOf(workspaceId, now);
+          const count = yield* windows.take(subject, window);
+          const reset = Math.ceil((window.getTime() + 60_000 - now) / 1000);
+          if (count > limit) {
+            yield* Metric.update(Metric.withAttributes(rateLimited, { kind: subject.split(":")[0] ?? "unknown" }), 1);
+          }
+          return Option.some({ limit, count, reset });
+        }),
+    });
+  }),
+);
+
+/**
+ * The public API's rate limit (`RateLimit`), by {@link RateCounter}.
+ * Counted after the credential is read; a request without one is the
+ * session's to refuse, and counts nothing. Each answer says where the
+ * caller stands; past the limit, `RateLimited` (429). The Domain protocol
+ * and MCP count on the same windows (`ProtocolRateLimit`).
+ */
+export const RateLimitLive = Layer.effect(
+  RateLimit,
+  Effect.gen(function* () {
+    const authenticator = yield* Authenticator;
+    const counter = yield* RateCounter;
     return (httpEffect) =>
       Effect.gen(function* () {
         const request = yield* HttpServerRequest;
         const actor = yield* authenticator.authenticate(request.headers, { write: false }).pipe(Effect.option);
         if (actor._tag === "None") return yield* httpEffect;
-        const subject = subjectOf(actor.value);
-        if (subject === undefined) return yield* httpEffect;
-        const now = Date.now();
-        const window = windowOf(now);
-        const workspaceId = actor.value._tag === "Member" ? actor.value.workspaceId : undefined;
-        const limit = yield* limitOf(workspaceId, now);
-        const count = yield* windows.take(subject, window);
-        const reset = Math.ceil((window.getTime() + 60_000 - now) / 1000);
-        if (count > limit) {
-          yield* Metric.update(Metric.withAttributes(rateLimited, { kind: subject.split(":")[0] ?? "unknown" }), 1);
-          return yield* new RateLimited({ limit, retryAfterSeconds: reset });
-        }
+        const standing = yield* counter.count(actor.value);
+        if (Option.isNone(standing)) return yield* httpEffect;
+        const { limit, count, reset } = standing.value;
+        if (count > limit) return yield* new RateLimited({ limit, retryAfterSeconds: reset });
         const response = yield* httpEffect;
-        return HttpServerResponse.setHeaders(response, {
-          "ratelimit-limit": String(limit),
-          "ratelimit-remaining": String(Math.max(0, limit - count)),
-          "ratelimit-reset": String(reset),
-        });
+        return HttpServerResponse.setHeaders(response, standingHeaders(standing.value));
       });
   }),
-);
+).pipe(Layer.provide(RateCounterLive));

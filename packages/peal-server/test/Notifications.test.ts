@@ -3,6 +3,7 @@ import { assert, describe, it } from "@effect/vitest";
 import { InternalApi as AccessInternalApi } from "peal-domain-access/InternalApi.api";
 import { make as makePlatform } from "@alchemy.run/domain/InMemory";
 import type { Internals } from "@alchemy.run/domain/Model";
+import type { Addressing } from "peal-domain-access/Invitation/Addressing.middleware";
 import type { Room } from "peal-domain-access/Invitation/Room.middleware";
 import type { Partnering } from "peal-domain-access/Partner/Partnering.middleware";
 import { MemberApi as AccessApi } from "peal-domain-access/MemberApi.api";
@@ -110,7 +111,7 @@ const settings = ConfigProvider.layer(
 );
 
 /** What a model's host gives, kept apart so each Api's client is built over its own model. */
-type AccessServices = Internals | Audited | Room | Partnering;
+type AccessServices = Internals | Audited | Room | Addressing | Partnering;
 type NotificationsServices = Internals | Audited;
 class AccessHost extends Context.Service<AccessHost, Context.Context<AccessServices>>()("test/AccessHost") {}
 class NotificationsHost extends Context.Service<NotificationsHost, Context.Context<NotificationsServices>>()(

@@ -283,7 +283,7 @@ describe("the connection journal's writer", () => {
     assert.deepStrictEqual(publishingServerContent.filter((tag) => !internal.has(tag)), []);
   });
 
-  it.live("keeps one line per content command answered, once per request, and opens its day once", () =>
+  it.live("keeps one line per content command answered, under an id the server draws, and opens its day once", () =>
     Effect.gen(function* () {
       const opened = yield* Ref.make<ReadonlyArray<CalendarDay>>([]);
       yield* Effect.gen(function* () {
@@ -292,12 +292,17 @@ describe("the connection journal's writer", () => {
         assert.strictEqual(tagOf(yield* choose(writer, headers)), "success");
         assert.strictEqual(tagOf(yield* choose(writer, { "x-request-id": "req-synthetic-2" })), "success");
         const kept = yield* lines(userId);
-        assert.deepStrictEqual(
-          kept.map(({ at: _, ...line }) => line).sort((a, b) => a.id.localeCompare(b.id)),
+        // A client's request id names no line: the same id sent twice is two lines.
+        assert.strictEqual(new Set(kept.map(({ id }) => id)).size, 3);
+        assert.isTrue(kept.every(({ id }) => !id.startsWith("req-")));
+        const seen = { protocol: "https", signedInWith: "Session", keyId: null, userId, impersonatedBy: null, workspaceId: ws } as const;
+        assert.sameDeepMembers(
+          kept.map(({ at: _, id: __, ...line }) => line),
           [
-            { id: "req-synthetic-1", address: "2001:0db8:0000:0000:0000:0000:0000:0007", protocol: "https", signedInWith: "Session", keyId: null, userId, impersonatedBy: null, workspaceId: ws },
-            { id: "req-synthetic-2", address: null, protocol: "https", signedInWith: "Session", keyId: null, userId, impersonatedBy: null, workspaceId: ws },
-          ] satisfies ReadonlyArray<Omit<Connection, "at">>,
+            { address: "2001:0db8:0000:0000:0000:0000:0000:0007", ...seen },
+            { address: "2001:0db8:0000:0000:0000:0000:0000:0007", ...seen },
+            { address: null, ...seen },
+          ] satisfies ReadonlyArray<Omit<Connection, "at" | "id">>,
         );
         const today = calendarDayOf(yield* DateTime.now);
         assert.isTrue((yield* Ref.get(opened)).every((day) => day === today));
@@ -312,9 +317,8 @@ describe("the connection journal's writer", () => {
       yield* choose(keyed, { "x-request-id": "req-key" });
       yield* choose(staffAs, { "x-request-id": "req-staff" });
       const kept = yield* lines(null);
-      const byId = new Map(kept.map((line) => [line.id, line] as const));
-      assert.deepInclude(byId.get("req-key"), { signedInWith: "ApiKey", keyId: "key-synthetic-1", userId: null });
-      assert.deepInclude(byId.get("req-staff"), { signedInWith: "Session", userId, impersonatedBy: UserId.make("staff-synthetic") });
+      assert.deepInclude(kept.find((line) => line.keyId !== null), { signedInWith: "ApiKey", keyId: "key-synthetic-1", userId: null });
+      assert.deepInclude(kept.find((line) => line.keyId === null), { signedInWith: "Session", userId, impersonatedBy: UserId.make("staff-synthetic") });
     }).pipe(Effect.scoped, Effect.provide(contentWorld([ShortLinksApi], on, openedDays(Ref.makeUnsafe<ReadonlyArray<CalendarDay>>([]))))),
   );
 
@@ -355,7 +359,7 @@ describe("the connection journal's writer", () => {
           { headers: { "x-forwarded-for": "203.0.113.9", "x-request-id": "req-own" } },
         );
         const own = yield* (yield* LegalApi.Client).Connections({});
-        assert.deepStrictEqual(own.entries.map((line) => [line.id, line.address]), [["req-own", "203.0.113.9"]]);
+        assert.deepStrictEqual(own.entries.map((line) => line.address), ["203.0.113.9"]);
       }).pipe(Effect.scoped, Effect.provide(world));
     }),
   );

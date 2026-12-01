@@ -13,6 +13,8 @@ import * as Layer from "effect/Layer";
 import { Invitations } from "./Invitation/Invitations.view.ts";
 import { InvitationsFor } from "./Invitation/InvitationsFor.view.ts";
 import { Inviting, InvitingLive } from "./Invitation/Inviting.policy.ts";
+import { Lapsing, LapsingLive } from "./Invitation/Lapsing.policy.ts";
+import { PendingInvitations, PendingInvitationsLive } from "./Invitation/PendingInvitations.query.ts";
 import { Bearer } from "./Key/Bearer.view.ts";
 import { Digest } from "./Key/Digest.aggregate.ts";
 import { Issuance } from "./Key/Issuance.decision.ts";
@@ -26,6 +28,7 @@ import { Memberships } from "./Workspace/Memberships.view.ts";
 import { Oversight, OversightLive } from "./Workspace/Oversight.query.ts";
 import { Reslugging } from "./Workspace/Reslugging.decision.ts";
 import { SlugClaim } from "./Workspace/SlugClaim.aggregate.ts";
+import { IdClaim } from "./Workspace/IdClaim.aggregate.ts";
 import { Standing } from "./Workspace/Standing.view.ts";
 import { Workspace } from "./Workspace/Workspace.aggregate.ts";
 import { Workspaces, WorkspacesLive } from "./Workspace/Workspaces.query.ts";
@@ -50,11 +53,11 @@ import { WorkspacesOf, WorkspacesOfLive } from "./Workspace/WorkspacesOf.query.t
 export class Access extends Domain.Model(
   "Access",
   {
-    aggregates: [Workspace, SlugClaim, Key, Digest, Account, Partner, PartnerKey],
+    aggregates: [Workspace, SlugClaim, IdClaim, Key, Digest, Account, Partner, PartnerKey],
     decisions: [Founding, Reslugging, Issuance, Onboarding, PartnerKeyIssuance],
     views: [Members, Standing, Keys, Bearer, Invitations, InvitationsFor, Memberships, Closure, Partnership, PartnerKeys, PartnerBearer],
-    policies: [Inviting, Erasing, Closing, Offboarding],
-    queries: [Workspaces, WorkspacesOf, BySlug, Oversight, Belongings, SelfService, Tenancy],
+    policies: [Inviting, Lapsing, Erasing, Closing, Offboarding],
+    queries: [Workspaces, WorkspacesOf, BySlug, Oversight, Belongings, SelfService, Tenancy, PendingInvitations],
     sagas: [EraseWorkspace, ForgetAccount],
     rewrites: [DropWorkspace, DropSlug, DropKey, DropDigest],
   },
@@ -74,6 +77,8 @@ export const AccessHandlers = Layer.mergeAll(
   MembersLive,
   KeysLive,
   InvitingLive,
+  LapsingLive,
+  PendingInvitationsLive,
   WorkspacesLive,
   WorkspacesOfLive,
   BySlugLive,

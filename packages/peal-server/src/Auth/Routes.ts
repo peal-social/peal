@@ -1,7 +1,8 @@
 import { oauthProviderAuthServerMetadata, oauthProviderOpenIdConfigMetadata } from "@better-auth/oauth-provider";
 import { RuntimeContext } from "alchemy";
 import { InternalApi as AccessInternalApi } from "peal-domain-access/InternalApi.api";
-import { InvitationId, normalized } from "peal-domain-access/Invitation/Invitation.id";
+import { InvitationId } from "peal-domain-access/Invitation/Invitation.id";
+import { InviteeAddresses } from "../Access/InviteeAddresses.ts";
 import * as Config from "effect/Config";
 import * as DateTime from "effect/DateTime";
 import { providersOf } from "./AuthOptions.ts";
@@ -20,6 +21,8 @@ import { atSurface } from "../Public/Domain.ts";
 import { Auth, authBasePath } from "./Auth.ts";
 import { trustedOriginsOf } from "./AuthSettings.ts";
 import { issueKey } from "./IssueKey.ts";
+import { Impersonated } from "./Impersonated.ts";
+import { impersonationRefused } from "./Impersonation.ts";
 import { apiResourceOf, issuerOf, mcpPath, mcpResourceOf, workspaceScopes } from "./OAuth.ts";
 
 const answer = (status: number, body: unknown) => HttpServerResponse.jsonUnsafe(body, { status });
@@ -94,7 +97,12 @@ const serverMetadata = (of: "oauth" | "openid") =>
     return yield* handled(of === "oauth" ? oauthProviderAuthServerMetadata(instance) : oauthProviderOpenIdConfigMetadata(instance));
   });
 
-/** The person a browser's session is, for Peal's own routes: a trusted origin and a session read fresh. */
+/**
+ * The person a browser's session is, for Peal's own routes that change
+ * something: a trusted origin, a session read fresh, and never staff
+ * acting as them (`Impersonated`), whose joining a workspace or binding an
+ * application to one would outlive the impersonation.
+ */
 const personOf = Effect.gen(function* () {
   const auth = yield* Auth;
   const request = yield* HttpServerRequest;
@@ -106,8 +114,14 @@ const personOf = Effect.gen(function* () {
       query: { disableCookieCache: true },
     }),
   ).pipe(Effect.orElseSucceed(() => null));
+  if (session !== null && typeof session.session.impersonatedBy === "string" && session.session.impersonatedBy !== "") {
+    return yield* Effect.fail(new Impersonated());
+  }
   return Option.fromNullOr(session);
 });
+
+/** The answer to staff acting as someone on a route that would outlive it, as Better Auth's own routes give it. */
+const refusedToStaff = () => Effect.succeed(answer(403, impersonationRefused));
 
 /**
  * `POST /api/invitations/{id}/accept`: the person signed in joins the
@@ -125,9 +139,11 @@ const acceptInvitation = Effect.gen(function* () {
   const access = yield* AccessInternalApi.Client;
   const invitation = yield* access.Invitations.get(id.value).pipe(Effect.orDie);
   if (invitation?._tag !== "Pending") return notFound;
+  // The model compares the confirmed address's keyed digest, never the address.
+  const addressDigest = yield* (yield* InviteeAddresses).digestOf(user.email);
   return yield* access
     .AcceptInvitation(
-      { workspaceId: invitation.workspaceId, invitationId: id.value, userId: UserId.make(user.id), email: user.email },
+      { workspaceId: invitation.workspaceId, invitationId: id.value, userId: UserId.make(user.id), addressDigest },
       { consistency: "strong" },
     )
     .pipe(
@@ -139,7 +155,7 @@ const acceptInvitation = Effect.gen(function* () {
       }),
       Effect.orDie,
     );
-});
+}).pipe(Effect.catchTag("Impersonated", refusedToStaff));
 
 /** The person a browser's session is, for a read: a `GET` carries no `Origin`, and changes nothing. */
 const readerOf = Effect.gen(function* () {
@@ -164,7 +180,8 @@ const waitingInvitations = Effect.gen(function* () {
   const { user } = person.value;
   if (!user.emailVerified) return answer(200, { items: [] });
   const access = yield* AccessInternalApi.Client;
-  const address = normalized(user.email);
+  // Found by the keyed digest of the confirmed address, never the address.
+  const address = yield* (yield* InviteeAddresses).digestOf(user.email);
   const sent = yield* access.InvitationsFor.get(address).pipe(Effect.orDie);
   const now = yield* DateTime.now;
   const items = yield* Effect.forEach(
@@ -173,7 +190,7 @@ const waitingInvitations = Effect.gen(function* () {
       access.Invitations.get(invitationId).pipe(
         Effect.orDie,
         Effect.map((invitation) =>
-          invitation?._tag === "Pending" && invitation.email === address && DateTime.isGreaterThan(invitation.expiresAt, now)
+          invitation?._tag === "Pending" && invitation.addressDigest === address && DateTime.isGreaterThan(invitation.expiresAt, now)
             ? [
                 {
                   invitationId,
@@ -240,7 +257,7 @@ const pickWorkspace = Effect.gen(function* () {
     context.internalAdapter.updateSession(person.value.session.token, { activeWorkspaceId: body.value.workspaceId }),
   );
   return answer(200, { workspaceId: body.value.workspaceId });
-});
+}).pipe(Effect.catchTag("Impersonated", refusedToStaff));
 
 /**
  * The MCP endpoint refuses a request that carries an `Origin`, before its

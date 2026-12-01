@@ -20,6 +20,8 @@ import { MemberApi as NotificationsApi } from "peal-domain-notifications/MemberA
 import { MemberApi as PublishingApi } from "peal-domain-publishing/MemberApi.api";
 import { VisitorApi } from "peal-domain-publishing/VisitorApi.api";
 import { surfaceHeader } from "peal-domain-shared/Audit.middleware";
+import { clientAddressSettings } from "./ClientAddress.ts";
+import { ProtocolRateLimit } from "./Public/ProtocolRateLimit.ts";
 import { PostId } from "peal-domain-shared/Post.id";
 import { PostTargetId } from "peal-domain-shared/PostTarget.id";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
@@ -250,17 +252,28 @@ const whenHosted = <A, E, R>(host: Host | undefined, route: Layer.Layer<A, E, R>
   host === undefined ? Layer.empty : route.pipe(Layer.provide(host));
 
 /**
+ * The headers that carry a client's address, whatever `AUTH_IP_HEADERS`
+ * names: only the HTTP request, as the edge set it, says where a client
+ * is, never a message the client wrote.
+ */
+const addressHeaders = ["x-forwarded-for", "x-real-ip", "cf-connecting-ip", "true-client-ip", "forwarded", "x-client-ip"];
+
+/**
  * One NDJSON line of the Domain protocol, with the `rpc` surface set on its
  * request: a client's own value for the header is dropped, and the route's
- * appended last, so it wins.
+ * appended last, so it wins. The message's own headers that would name the
+ * client's address (`addressHeaders`, and those `AUTH_IP_HEADERS` names,
+ * `named`) are dropped too: the legal journal and every limit by address
+ * read the HTTP request's alone.
  */
-const stampRpc = (line: string): string => {
+export const stampRpc = (line: string, named: ReadonlyArray<string> = []): string => {
   if (line.trim() === "") return line;
   try {
     const message = JSON.parse(line) as { _tag?: unknown; headers?: unknown };
     if (message._tag !== "Request" || !Array.isArray(message.headers)) return line;
+    const dropped = new Set([surfaceHeader, ...addressHeaders, ...named.map((name) => name.toLowerCase())]);
     const kept = (message.headers as ReadonlyArray<readonly [string, string]>).filter(
-      ([name]) => name.toLowerCase() !== surfaceHeader,
+      ([name]) => !dropped.has(name.toLowerCase()),
     );
     return JSON.stringify({ ...message, headers: [...kept, [surfaceHeader, "rpc"]] });
   } catch {
@@ -277,9 +290,12 @@ const stampRpc = (line: string): string => {
  * and sets it in each message, last.
  */
 const atRpc = <E, R>(fetch: Effect.Effect<HttpServerResponse.HttpServerResponse, E, R | HttpServerRequest>) =>
-  Effect.flatMap(HttpServerRequest, (request) =>
+  Effect.flatMap(Effect.zip(HttpServerRequest, Effect.orDie(Effect.gen(function* () { return yield* clientAddressSettings; }))), ([request, { ipAddressHeaders }]) =>
     Effect.flatMap(Effect.orDie(request.text), (text) => {
-      const body = text.split("\n").map(stampRpc).join("\n");
+      const body = text
+        .split("\n")
+        .map((line) => stampRpc(line, ipAddressHeaders))
+        .join("\n");
       const stamped = Object.create(request, {
         // Removed here and set in each message: a header in both would be joined ("rpc, api").
         headers: { value: Headers.remove(request.headers, surfaceHeader) },
@@ -383,6 +399,8 @@ export const routesOf = <CS, ES, RS, CA, EA, RA, CX, EX, RX, CC, EC, RC>(
     AnalyticsExportRoute,
     EmailAssetRoutes,
     ClientErrorRoutes,
+    // The public API's rate limit, on the Domain protocol and MCP too, for keys and applications.
+    ProtocolRateLimit,
     PealMcp.layerHttp(host, "/mcp"),
   ).pipe(Layer.provide(host.clients));
 

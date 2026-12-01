@@ -24,6 +24,7 @@ import {
   registrationDefaultScopes,
   workspaceClaim,
 } from "./OAuth.ts";
+import { refuseImpersonated } from "./Impersonation.ts";
 import { admitProviderUser } from "./ProviderAdmission.ts";
 import { admitsSignUp } from "./SignUpGate.ts";
 
@@ -375,6 +376,7 @@ export const authOptions = (settings: AuthSettings, hooks: AuthHooks) => {
     },
     hooks: {
       before: createAuthMiddleware(async (ctx) => {
+        await refuseImpersonated(ctx);
         await refuseUnadmittedSignUps(ctx, settings, hooks);
       }),
     },

@@ -27,7 +27,7 @@ export class MemberApi extends Domain.Api(
     ],
     views: ["Members", "Keys", "Closure", "Partnership", "PartnerKeys"],
     streams: [],
-    queries: ["Workspaces", "BySlug", "SelfService"],
+    queries: ["Workspaces", "BySlug", "SelfService", "PendingInvitations"],
   },
   {
     description:

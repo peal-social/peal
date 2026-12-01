@@ -122,7 +122,7 @@ const setLimit = Effect.gen(function* () {
         targets: [{ type: "workspace", id: workspaceId }],
         requestId,
       },
-      { commandId: `staff:${requestId}` },
+      { commandId: `staff:${crypto.randomUUID()}` },
     )
     .pipe(Effect.catchCause((cause) => Effect.logWarning("Could not keep a rate limit staff set in the staff's audit log", cause)));
   yield* (yield* WorkspaceLimits).set(workspaceId, {

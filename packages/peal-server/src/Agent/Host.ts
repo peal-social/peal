@@ -12,6 +12,7 @@ import { ShorteningLive } from "peal-ai/Shortening.process";
 import { TranslatingLive } from "peal-ai/Translating.process";
 import { Agent, AgentHandlers } from "peal-domain-agent/Agent.model";
 import { grants as agentGrants } from "peal-domain-agent/Grants";
+import { InternalApi as AgentInternalApi } from "peal-domain-agent/InternalApi.api";
 import { MemberApi as AgentApi } from "peal-domain-agent/MemberApi.api";
 import { Session } from "peal-domain-shared/Session.middleware";
 import { RoundsLive, ServerWriterLive } from "../Assistant/Rounds.ts";
@@ -96,5 +97,7 @@ export const hostAgent = <MS, EM, RM, SS, ES, RS, AS, EA, RA, PS, EP, RP, HS, EH
   );
   const agent = core.pipe(Layer.provideMerge(processes));
   const clients = AgentApi.layerClientInProcess.pipe(Layer.provide(agent));
-  return { agent, clients };
+  /** The internal client, for the erasures alone (`src/Access/ErasureLive.ts`). */
+  const internal = AgentInternalApi.layerClientInProcess.pipe(Layer.provide(agent));
+  return { agent, clients, internal };
 };

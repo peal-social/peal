@@ -4,6 +4,7 @@ import { assert, describe, it } from "@effect/vitest";
 import { RuntimeContext } from "alchemy";
 import { MemberApi as AccessApi } from "peal-domain-access/MemberApi.api";
 import { InvitationId } from "peal-domain-access/Invitation/Invitation.id";
+import { Invitee, inviteeSubject } from "peal-domain-access/Invitation/Invitee";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import * as ConfigProvider from "effect/ConfigProvider";
 import * as Effect from "effect/Effect";
@@ -172,7 +173,7 @@ describe("sign-up by invitation", () => {
       const access = yield* AccessApi.Client;
       const invitationId = InvitationId.make(`inv_${unique()}${unique()}`);
       yield* access.Invite(
-        { workspaceId: WorkspaceId.make(workspace), invitationId, email: invitee, role: "editor" },
+        { workspaceId: WorkspaceId.make(workspace), invitationId, invitee: Invitee.plain(inviteeSubject(invitationId), invitee), role: "editor" },
         { headers: Headers.fromInput(browser(owner, workspace)), consistency: "strong" },
       );
       const message = yield* mailTo("Invitation", invitee);

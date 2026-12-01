@@ -5,11 +5,13 @@ import { AccountIndex as AdAccountIndex } from "peal-domain-ads/AdAccount/Accoun
 import { BoostIndex } from "peal-domain-ads/Boost/BoostIndex";
 import { Insights } from "peal-domain-ads/Reads/Insights";
 import { InternalApi as AnalyticsInternalApi } from "peal-domain-analytics/InternalApi.api";
+import { InternalApi as AgentInternalApi } from "peal-domain-agent/InternalApi.api";
+import { deskId } from "peal-domain-agent/Desk.id";
+import { ConversationId } from "peal-domain-agent/Conversation/Conversation.id";
 import { ProviderId } from "peal-domain-assistant/Provider/Catalogue";
 import { EntryIndex } from "peal-domain-audit-logs/EntryIndex";
 import { ArticleIndex } from "peal-domain-blogs/Article/ArticleIndex";
 import { InternalApi as BillingInternalApi } from "peal-domain-billing/InternalApi.api";
-import { ContractRequestId } from "peal-domain-billing/Contract/ContractRequest.id";
 import { InternalApi as BlogsInternalApi } from "peal-domain-blogs/InternalApi.api";
 import { InternalApi as InboxInternalApi } from "peal-domain-inbox/InternalApi.api";
 import { Identifiers, Identity, Payments, accountSubject, identitySubject } from "peal-domain-legal/Hold/Identification";
@@ -18,7 +20,7 @@ import { InternalApi as MediaInternalApi } from "peal-domain-media/InternalApi.a
 import { InternalApi as NotificationsInternalApi } from "peal-domain-notifications/InternalApi.api";
 import { InternalApi as PublishingInternalApi } from "peal-domain-publishing/InternalApi.api";
 import { InternalApi as SocialAccountsInternalApi } from "peal-domain-social-accounts/InternalApi.api";
-import type { UserId } from "peal-domain-shared/User.id";
+import { UserId } from "peal-domain-shared/User.id";
 import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { InternalApi as WebhooksInternalApi } from "peal-domain-webhooks/InternalApi.api";
 import { RuntimeContext } from "alchemy/RuntimeContext";
@@ -32,6 +34,7 @@ import { BoostsMayRun, eraseWorkspace as eraseAds } from "../Ads/Erasure.ts";
 import { eraseWorkspace as eraseAnalytics } from "../Analytics/Reactions.ts";
 import { KeyRows } from "../Assistant/ProviderKeys.ts";
 import { AuthHandle } from "../Auth/AuthHandle.ts";
+import { eraseWorkspace as eraseBilling } from "../Billing/Erasure.ts";
 import { eraseArticles } from "../Blogs/Cleanup.ts";
 import { legalRetention } from "../Legal/Journaling.ts";
 
@@ -60,10 +63,21 @@ const wait: Outcome = "wait";
  *   (`erase:<account>`): the store deletes and revokes its tokens, and the
  *   account is forgotten at once;
  * - assistant: the workspace's own providers' sealed keys;
- * - billing: `ReleaseSender` on each form request tied to the workspace's
- *   contract (`release:<request>`), so its sender is forgotten five years
- *   on, as the registry's `contracts` period says;
- * - agent, audit logs, short links: nothing yet (see the report).
+ * - billing: `eraseWorkspace` (`../Billing/Erasure.ts`): `ReleaseSender` on
+ *   each form request tied to the workspace's contract (`release:<request>`),
+ *   so its sender is forgotten five years on, as the registry's `contracts`
+ *   period says, then `CloseCustomer` (`erase:<workspace>`), which ends
+ *   every subscription the payment provider still bills;
+ * - agent: `EraseConversation` on each conversation (`erase:<conversation>`),
+ *   `EraseShelf` on each person's own skills (`erase:<desk>`) and
+ *   `EraseCatalogue` on the workspace's (`erase:<workspace>`), from its
+ *   `Desks`; each is then removed by the agent's own policies;
+ * - audit logs: the workspace's entries; short links: nothing yet (see the report).
+ *
+ * What a closing account's forgetting reaches, in the workspaces it
+ * leaves: notifications (`ForgetPerson`), and the agent: the person's
+ * conversations and own skills there, and their name on the workspace's
+ * skills (`ForgetAuthor`).
  *
  * The legal hold reads the person's name and address from Better Auth and
  * sends them to be sealed under the hold's own keys, and their sign-ins;
@@ -77,7 +91,7 @@ export const erasureCalls = Effect.gen(function* () {
     const notifications = yield* NotificationsInternalApi.Client;
     const socialAccounts = yield* SocialAccountsInternalApi.Client;
     const legal = yield* LegalInternalApi.Client;
-    const billing = yield* BillingInternalApi.Client;
+    const agent = yield* AgentInternalApi.Client;
     const keyRows = yield* KeyRows;
     const entries = yield* EntryIndex;
     const handle = yield* AuthHandle;
@@ -98,6 +112,9 @@ export const erasureCalls = Effect.gen(function* () {
       | Domain.Api.ClientKey<"notifications-internal">
       | Domain.Api.ClientKey<"social-accounts-internal">
       | Domain.Api.ClientKey<"legal-internal">
+      | Domain.Api.ClientKey<"agent-internal">
+      | Domain.Api.ClientKey<"billing-internal">
+      | typeof BillingInternalApi.Client.Identifier
     >();
 
     /** Better Auth's internal adapter, for what sign-in holds of a person. */
@@ -153,23 +170,54 @@ export const erasureCalls = Effect.gen(function* () {
         case "auditLogs":
           yield* entries.removeWorkspace(workspaceId);
           return done;
-        case "billing": {
-          const tied = yield* billing.TiedSenders.get(workspaceId, { atLeast: [] }).pipe(Effect.orDie);
-          for (const requestId of tied?.requestIds ?? []) {
-            yield* billing
-              .ReleaseSender({ requestId: ContractRequestId.make(requestId), customerId: workspaceId }, { commandId: `release:${requestId}` })
+        case "billing":
+          // The senders let go, and the customer closed: what the payment provider still bills ends.
+          yield* eraseBilling(workspaceId);
+          return done;
+        case "agent": {
+          // Each conversation and each person's own skills, then the workspace's skills.
+          const desks = yield* agent.Desks.get(workspaceId, { atLeast: [] }).pipe(Effect.orDie);
+          for (const conversationId of Object.keys(desks?.conversations ?? {})) {
+            yield* agent
+              .EraseConversation({ conversationId: ConversationId.make(conversationId) }, { commandId: `erase:${conversationId}` })
               .pipe(Effect.orDie);
           }
+          for (const userId of Object.keys(desks?.shelves ?? {})) {
+            const desk = deskId(workspaceId, UserId.make(userId));
+            yield* agent.EraseShelf({ deskId: desk }, { commandId: `erase:${desk}` }).pipe(Effect.orDie);
+          }
+          yield* agent.EraseCatalogue({ workspaceId }, { commandId: id }).pipe(Effect.orDie);
           return done;
         }
-        case "agent":
         case "shortLinks":
           return done;
       }
     });
 
-    const forgetStep = Effect.fn("Erasure.forget")(function* (step: PersonStep, userId: UserId) {
+    const forgetStep = Effect.fn("Erasure.forget")(function* (
+      step: PersonStep,
+      userId: UserId,
+      workspaceIds: ReadonlyArray<WorkspaceId>,
+    ) {
       switch (step) {
+        case "agent": {
+          // In each workspace they left: their conversations and their own skills go, their name leaves the workspace's skills.
+          for (const workspaceId of workspaceIds) {
+            const desks = yield* agent.Desks.get(workspaceId, { atLeast: [] }).pipe(Effect.orDie);
+            for (const [conversationId, owner] of Object.entries(desks?.conversations ?? {})) {
+              if (owner !== userId) continue;
+              yield* agent
+                .EraseConversation({ conversationId: ConversationId.make(conversationId) }, { commandId: `erase:${conversationId}` })
+                .pipe(Effect.orDie);
+            }
+            const desk = deskId(workspaceId, userId);
+            yield* agent.EraseShelf({ deskId: desk }, { commandId: `forget:${desk}` }).pipe(Effect.orDie);
+            yield* agent
+              .ForgetAuthor({ workspaceId, userId }, { commandId: `forget:${workspaceId}:${userId}` })
+              .pipe(Effect.orDie);
+          }
+          return done;
+        }
         case "notifications":
           yield* notifications.ForgetPerson({ userId }, { commandId: `forget:${userId}` }).pipe(Effect.orDie);
           return done;
@@ -177,7 +225,6 @@ export const erasureCalls = Effect.gen(function* () {
         case "blogs":
         case "ads":
         case "inbox":
-        case "agent":
         case "auditLogs":
           return done;
       }
@@ -217,7 +264,7 @@ export const erasureCalls = Effect.gen(function* () {
       erase: (args: { readonly step: WorkspaceStep; readonly workspaceId: WorkspaceId }) =>
         eraseStep(args.step, args.workspaceId).pipe(Effect.provide(context)),
       forget: (args: { readonly step: PersonStep; readonly userId: UserId; readonly workspaceIds: ReadonlyArray<WorkspaceId> }) =>
-        forgetStep(args.step, args.userId).pipe(Effect.provide(context)),
+        forgetStep(args.step, args.userId, args.workspaceIds).pipe(Effect.provide(context)),
       hold: (args: { readonly userId: UserId }) => hold(args.userId).pipe(Effect.provide(context)),
       close: (args: { readonly userId: UserId }) => close(args.userId).pipe(Effect.asVoid),
     };

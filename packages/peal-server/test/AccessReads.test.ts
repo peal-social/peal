@@ -24,6 +24,9 @@ import { AuthenticatorLive } from "../src/Auth/Authenticator.ts";
 import { AuthHandleLive } from "../src/Auth/AuthHandle.ts";
 import { InvitationMailLive } from "../src/Auth/InvitationMailLive.ts";
 import { MembershipsLive } from "../src/Auth/Memberships.ts";
+import { AccessVault } from "../src/Access/AccessVault.ts";
+import { AddressingLive } from "../src/Access/AddressingLive.ts";
+import { InviteeAddressesLive } from "../src/Access/InviteeAddresses.ts";
 import { BillingForRoomSlot, RoomLive } from "../src/Auth/RoomLive.ts";
 import { partneringWith } from "../src/Access/PartneringLive.ts";
 import { SessionLive } from "../src/Auth/SessionLive.ts";
@@ -48,9 +51,13 @@ const rpcPath = "/rpc/access";
  * nothing (the audit logs are not what this suite reads).
  */
 const served = () => {
+  const inviteeAddresses = InviteeAddressesLive(inMemorySecret);
+  const accessVault = AccessVault.pipe(Layer.provide(Domain.InMemory));
   const accessHost = Access.layer(AccessHandlers).pipe(
+    Layer.provide(accessVault),
     Layer.provide(Layer.mergeAll(Domain.InMemory, InvitationMailLive.pipe(Layer.provide(AuthHandleLive)), NoErasure)),
     Layer.provideMerge(RoomLive.pipe(Layer.provide(BillingForRoomSlot))),
+    Layer.provideMerge(AddressingLive.pipe(Layer.provide(Layer.mergeAll(inviteeAddresses, accessVault)))),
     Layer.provideMerge(partneringWith(false)),
   );
   const accessReads = AccessInternalApi.layerClientInProcess.pipe(Layer.provide(accessHost));
@@ -58,7 +65,10 @@ const served = () => {
     secret: inMemorySecret,
     requireEmailVerification: false,
     rateLimit: false,
-  }).pipe(Layer.provide(MembershipsLive.pipe(Layer.provide(accessReads))), Layer.provide(AuthHandleLive));
+  }).pipe(
+    Layer.provide(MembershipsLive.pipe(Layer.provide(Layer.mergeAll(accessReads, inviteeAddresses)))),
+    Layer.provide(AuthHandleLive),
+  );
   const authenticator = AuthenticatorLive.pipe(Layer.provide(accessReads), Layer.provideMerge(signIn));
   const session = SessionLive([AccessApi]).pipe(Layer.provideMerge(authenticator));
   const quietAudit = Layer.succeed(Audited, (effect) => effect);
@@ -66,6 +76,7 @@ const served = () => {
   const clients = Layer.mergeAll(
     Layer.mergeAll(AccessInternalApi.layerClientInProcess, AccessApi.layerClientInProcess).pipe(Layer.provide(access)),
     session,
+    inviteeAddresses,
   );
   const rpc = Layer.mergeAll(
     Layer.unwrap(Effect.map(AccessApi, (api) => HttpRouter.add("*", rpcPath, api.fetch))),

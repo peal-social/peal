@@ -5,7 +5,7 @@ import { Pending } from "./Workspace.aggregate.ts";
 
 /**
  * What both views keep of a workspace: its name and slug, its members, its
- * pending invitations (by id, each until it expires) and its security.
+ * pending invitations (by id, each until it expires, its address sealed) and its security.
  */
 export const Roster = Schema.Struct({
   name: Schema.String,
@@ -51,10 +51,14 @@ export const rosterEvolve = {
     ...v,
     invitations: {
       ...v.invitations,
-      [e.invitationId]: { email: e.email, role: e.role, invitedBy: e.invitedBy, expiresAt: e.expiresAt },
+      [e.invitationId]: { invitee: e.invitee, addressDigest: e.addressDigest, role: e.role, invitedBy: e.invitedBy, expiresAt: e.expiresAt },
     },
   }),
   InvitationCancelled: (v: Roster, e: { readonly invitationId: string }): Roster => ({
+    ...v,
+    invitations: without(v.invitations, e.invitationId),
+  }),
+  InvitationExpired: (v: Roster, e: { readonly invitationId: string }): Roster => ({
     ...v,
     invitations: without(v.invitations, e.invitationId),
   }),

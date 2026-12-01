@@ -1,5 +1,4 @@
 import type * as Domain from "@alchemy.run/domain";
-import { getIPFromHeader } from "@better-auth/core/utils/ip";
 import type { Connection, SignedInWith } from "peal-domain-legal/Journal/Connection";
 import { Journal } from "peal-domain-legal/Journal/Journal";
 import type { Actor } from "peal-domain-shared/Actor";
@@ -10,11 +9,11 @@ import * as Config from "effect/Config";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
-import * as Headers from "effect/http/Headers";
+import type * as Headers from "effect/http/Headers";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
-import * as Schema from "effect/Schema";
 import { Auth } from "../Auth/Auth.ts";
+import { clientAddressOf } from "../ClientAddress.ts";
 import { JournalDays } from "./JournalDays.ts";
 
 /**
@@ -25,27 +24,9 @@ import { JournalDays } from "./JournalDays.ts";
  */
 export const legalRetention = Config.Boolean("PEAL_LEGAL_RETENTION").pipe(Config.withDefault(false));
 
-const Call = Schema.Struct({ commandId: Schema.optional(Schema.NullOr(Schema.String)) });
-const decodeCall = Schema.decodeUnknownOption(Call);
 
-/**
- * The client's address as Better Auth reads it for its rate limits: from
- * the headers the edge sets (`AUTH_IP_HEADERS`), past the trusted proxies
- * (`AUTH_TRUSTED_PROXIES`). In full, IPv6 included: it identifies a
- * connection, not a rate-limit bucket. Null when no header names one.
- */
-export const addressOf = (
-  headers: Headers.Headers,
-  settings: { readonly ipAddressHeaders: ReadonlyArray<string>; readonly trustedProxies: ReadonlyArray<string> },
-): string | null => {
-  for (const name of settings.ipAddressHeaders) {
-    const value = Headers.get(headers, name.toLowerCase());
-    if (Option.isNone(value)) continue;
-    const address = getIPFromHeader(value.value, { ipv6Subnet: 128, trustedProxies: [...settings.trustedProxies] });
-    if (address !== null) return address;
-  }
-  return null;
-};
+/** The client's address, from the HTTP request's own headers: see `clientAddressOf`. */
+export const addressOf = clientAddressOf;
 
 /**
  * Who a connection was, from the actor the session judged: a member or a
@@ -120,9 +101,11 @@ export const publishingServerContent = ["MakeLink"] as const;
  * content) that answered without refusing, one line in the legal model's
  * `Journal`, with when, the address and protocol it came over and how it
  * signed in, never what it carried; and the line's day opened once
- * (`JournalDays`). The request's id (`x-request-id`, else the command's id)
- * is the line's, so a retried request is kept once. A line that fails is
- * logged and never changes the command's answer.
+ * (`JournalDays`). Each line's id is drawn by the server, never the
+ * client's. The address is read from the HTTP request's own headers: the
+ * Domain protocol's route drops the address headers a message carries
+ * (`atRpc` in `src/Http.ts`). A line that fails is logged and never
+ * changes the command's answer.
  *
  * With `PEAL_LEGAL_RETENTION` off (the default) it is `audited` as it is.
  * The protocol is that of `PUBLIC_URL`, which every request reaches Peal
@@ -143,19 +126,13 @@ export const journaling =
             const { settings } = yield* Auth;
             const protocol = new URL(settings.publicUrl).protocol === "https:" ? "https" : "http";
             const content = contentRpcs(contentApis);
-            const keep = (actor: Actor, headers: Headers.Headers, payload: unknown) =>
+            const keep = (actor: Actor, headers: Headers.Headers) =>
               Effect.gen(function* () {
                 const who = signedInOf(actor);
                 if (Option.isNone(who)) return;
                 const at = yield* DateTime.now;
-                const id = Option.getOrElse(
-                  Option.orElse(Option.filter(Headers.get(headers, "x-request-id"), (value) => value !== ""), () =>
-                    Option.flatMap(decodeCall(payload), (call) =>
-                      Option.filter(Option.fromNullishOr(call.commandId), (value) => value !== ""),
-                    ),
-                  ),
-                  () => crypto.randomUUID(),
-                );
+                // The line's id is the server's: a client's id never names it.
+                const id = crypto.randomUUID();
                 yield* journal.record({ id, at, address: addressOf(headers, settings), protocol, ...who.value });
                 yield* days.open(calendarDayOf(at));
               }).pipe(
@@ -165,7 +142,7 @@ export const journaling =
               content.has(options.rpc)
                 ? Effect.gen(function* () {
                     const exit = yield* Effect.exit(inner(effect, options));
-                    if (Exit.isSuccess(exit)) yield* keep(yield* CurrentActor, options.headers, options.payload);
+                    if (Exit.isSuccess(exit)) yield* keep(yield* CurrentActor, options.headers);
                     return yield* exit;
                   })
                 : inner(effect, options);
