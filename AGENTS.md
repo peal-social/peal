@@ -15,9 +15,9 @@ issues go; README.md's "Licensing" says the same for readers.
 This branch replaces the server, the contract and the command line with
 packages built on Alchemy (`@alchemy.run/domain` on Effect Cluster, and
 Alchemy's infrastructure as code). [`MIGRATION.md`](MIGRATION.md) is the map
-and the state of the work. `peal-e2e` and `peal-load` are parked until they
-are ported: tagged `parked`, which the root scripts and CI leave out, and
-listed in `parked` in `oxfmt.config.ts`. `peal-web` is ported whole: every
+and the state of the work. `peal-load` is parked until it is ported:
+tagged `parked`, which the root scripts and CI leave out, and listed in
+`parked` in `oxfmt.config.ts`. `peal-web` is ported whole: every
 screen calls the domain models' Apis or the server's own routes. The rules in
 this file that describe the old server apply to `main`, which keeps its code
 to port from, and say so.
@@ -71,12 +71,11 @@ one per stack or tool under `packages/peal-stacks/`:
   Domain protocol (`src/api/`).
 - `peal-cli`: the `peal` command line over the domain models' Apis, one
   subcommand per domain.
-- `peal-docker`: the development compose stack, the production images (the
-  server's, with sharp's C++ runtime and a static ffprobe; the web app's;
-  the site and docs on nginx; Postgres with pgBackRest), the production stack
-  (`compose.production.yaml`, the blog's image in a profile of its own) and
-  Caddy in front of it for self-hosters
-  (`compose.self-host.yaml`).
+- `peal-docker`: the development compose stack, the images the App stack
+  builds (the web app's; the site and docs on nginx; the blog's; Postgres
+  with pgBackRest), the telemetry configuration, and the production stack
+  (`compose.production.yaml`) that Ansible's release runs on `main`'s images
+  until the cutover (`packages/peal-stacks/app/CUTOVER.md`).
 - `peal-docs`: the documentation site (Blume), with the API reference rendered
   from the contract's `openapi.json`.
 - `peal-site`: the static marketing site (Astro), with the legal pages that
@@ -163,10 +162,12 @@ several:
   (`PEAL_TEST_DATABASE_URL` names another, never `DATABASE_URL`) and its
   billing suites stripe-mock, and skip, saying why, without it. The slow
   proofs (`*.prove.test.ts` cases behind `PEAL_PROVE_SLOW=1`) run in CI's
-  nightly run only. On `main`, `bun run test` also checks the API against
-  the last released one (`scripts/compat.ts`) and needs the development
-  stack, and `nx run peal-e2e:e2e` runs the end-to-end tests (see
-  [End-to-end tests](packages/peal-e2e/AGENTS.md)), parked here.
+  nightly run only. `bun run test` does not run the end-to-end tests: run
+  `nx run peal-e2e:e2e` too when a change touches the pages they visit (see
+  [End-to-end tests](packages/peal-e2e/AGENTS.md)); each run starts the
+  server's local entry and the web app's production build itself. On
+  `main`, `bun run test` also checks the API against the last released one
+  (`scripts/compat.ts`) and needs the development stack.
 - CI (`.github/workflows/ci.yml`) runs those checks in parallel jobs, on
   pull requests and in the merge queue, and nightly on `main`; its `ci` job,
   which waits for the others, is the one check the ruleset requires.
@@ -406,10 +407,11 @@ it reads besides, is the docs' environment variables page:
   sample: count in a metric (`peal.http.requests`, which the request alerts
   read) or a log.
 
-- Images read `PORT` and plain environment variables and run anywhere.
-- Self-hosters run `compose.production.yaml` with `compose.self-host.yaml`:
-  Caddy (`self-host/Caddyfile`) terminates TLS, routes as below and waits 150
-  seconds for an answer. `self-host.env.example` lists what to set.
+- Self-hosters deploy the App stack (`packages/peal-stacks/app`) to their
+  own Docker swarm, as a stage with `PEAL_STAGE_KIND=self-host`: the Api
+  service and the cluster's runners, Postgres, the telemetry and the web
+  app, with Caddy in front (`src/Proxy.ts`), which terminates TLS. There is
+  no Compose file for self-hosters: the old one ran the former server.
 - Route `/api/*` and `/.well-known/oauth-*` to the server, or let the web app
   forward them, and everything else to the web app.
 - Document every setting a package reads in the docs' environment variables

@@ -244,25 +244,28 @@ publishes them.
 
 ## Self-hosting
 
-Peal runs anywhere Docker does. You'll need:
+Peal runs as the App stack, an [Alchemy](https://alchemy.run) stack that
+deploys the server, its Postgres, its telemetry and the web app on a one-node
+Docker swarm, from your machine to your server over SSH. You'll need:
 
-- a server with Docker Engine 28 and Compose 2.35 or later, and a domain
+- a server with Docker Engine in swarm mode, reachable over SSH, and a domain
   pointing at it;
-- Postgres (included in the stack) and an S3-compatible store;
+- an S3-compatible store (the stack brings Postgres);
 - a way to send email: SMTP or Resend.
 
 Billing, captcha, the writing assistant, ads and telemetry stay off until you
 set them up. Until then nothing is limited, and nothing is sent to those
 services.
 
-Clone the repository, copy the settings file outside it and fill it in, then
-start the stack:
+Clone the repository, export the stage's settings (`PEAL_STAGE_KIND=self-host`,
+`PUBLIC_URL`, `MAIL_FROM`, `PEAL_DOCKER_HOST`, the store's and the mail's),
+then plan and deploy your stage:
 
 ```sh
-git clone https://github.com/peal-social/peal.git && cd peal/packages/peal-docker
-mkdir -p /srv/peal && cp self-host.env.example /srv/peal/peal.env   # then fill it in
-docker compose --project-name peal --file compose.production.yaml \
-  --file compose.self-host.yaml --env-file /srv/peal/peal.env up --build --detach --wait
+git clone https://github.com/peal-social/peal.git && cd peal && bun install --frozen-lockfile
+cd packages/peal-stacks/app
+alchemy plan --stage <stage>     # read what it would change
+alchemy deploy --stage <stage>
 ```
 
 Caddy then serves Peal on your domain, with a Let's Encrypt certificate. The

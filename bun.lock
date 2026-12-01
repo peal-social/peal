@@ -371,13 +371,15 @@
     "packages/peal-e2e": {
       "name": "peal-e2e",
       "devDependencies": {
+        "@alchemy.run/domain": "https://pkg.alchemy.run/@alchemy.run/domain/0cd4236",
         "@e2e-dev/web": "0.16.1",
         "@types/node": "26.6.6",
-        "@types/pg": "8.23.1",
         "e2e": "0.24.0",
         "effect": "4.1.7",
-        "peal-contract": "workspace:*",
-        "pg": "8.23.1",
+        "peal-domain-access": "workspace:*",
+        "peal-domain-media": "workspace:*",
+        "peal-domain-publishing": "workspace:*",
+        "peal-domain-shared": "workspace:*",
         "typescript": "7.0.2",
       },
     },

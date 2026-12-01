@@ -38,10 +38,10 @@ export const alchemyPackages = [
   "packages/peal-stacks/uptime/**",
 ];
 
-// The packages that need the old server, parked until they are ported to
-// the new one: tagged `parked` in their project.json too, which the root
+// The package that needs the old server, parked until it is ported to
+// the new one: tagged `parked` in its project.json too, which the root
 // scripts and CI leave out.
-export const parked = ["packages/peal-e2e/**", "packages/peal-load/**"];
+export const parked = ["packages/peal-load/**"];
 
 export default defineConfig({
   ...ultracite,
