@@ -88,8 +88,13 @@ export const asStaff = (staffId: string) =>
   ).pipe(Effect.provide(actingAs(staff(staffId))));
 
 /** Reads until `done` holds: views and projections catch up just after a command. */
+/**
+ * Reads until `done` holds, every 20 ms for at most ten seconds: long enough
+ * for real work (a probe running ffprobe) on CI's slower runners, and no
+ * longer than needed, as it answers as soon as the state is reached.
+ */
 export const eventually = <A, E, R>(read: Effect.Effect<A, E, R>, done: (a: A) => boolean) =>
-  read.pipe(Effect.repeat({ schedule: Schedule.spaced("10 millis"), until: done, times: 100 }));
+  read.pipe(Effect.repeat({ schedule: Schedule.spaced("20 millis"), until: done, times: 500 }));
 
 export const human = { method: "GET", purpose: undefined, userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X)" };
 export const crawler = { method: "GET", purpose: undefined, userAgent: "Mozilla/5.0 (compatible; Googlebot/2.1)" };
