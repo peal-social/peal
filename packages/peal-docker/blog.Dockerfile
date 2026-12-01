@@ -23,12 +23,14 @@ WORKDIR /app
 ENV ASTRO_TELEMETRY_DISABLED=1
 
 # The blog takes its chrome from peal-ui, which reads the contract's
-# platform lists; the contract names the shared kernel.
+# platform lists; the contract names the shared kernel. The root names
+# the SDK: its manifest only, for the install.
 COPY package.json bun.lock ./
 COPY patches patches
 COPY packages/peal-blog/package.json packages/peal-blog/
 COPY packages/peal-contract/package.json packages/peal-contract/
 COPY packages/peal-domain/shared/package.json packages/peal-domain/shared/
+COPY packages/peal-sdk/package.json packages/peal-sdk/
 COPY packages/peal-ui/package.json packages/peal-ui/
 
 RUN --mount=type=cache,target=/root/.bun/install/cache \
@@ -58,6 +60,7 @@ COPY patches patches
 COPY packages/peal-blog/package.json packages/peal-blog/
 COPY packages/peal-contract/package.json packages/peal-contract/
 COPY packages/peal-domain/shared/package.json packages/peal-domain/shared/
+COPY packages/peal-sdk/package.json packages/peal-sdk/
 COPY packages/peal-ui/package.json packages/peal-ui/
 
 RUN --mount=type=cache,target=/root/.bun/install/cache \

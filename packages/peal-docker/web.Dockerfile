@@ -25,7 +25,8 @@ ENV NEXT_TELEMETRY_DISABLED=1
 # design system and every domain model whose Api it calls, and nothing the
 # other workspaces need. Bun skips the workspaces listed in bun.lock whose
 # manifests are not copied here, but refuses one a copied package depends
-# on (test/images-workspace.test.ts follows them).
+# on (test/images-workspace.test.ts follows them). The root names the SDK,
+# so its manifest comes too, never its sources.
 COPY package.json bun.lock ./
 COPY patches patches
 COPY packages/peal-contract/package.json packages/peal-contract/
@@ -46,6 +47,7 @@ COPY packages/peal-domain/shared/package.json packages/peal-domain/shared/
 COPY packages/peal-domain/short-links/package.json packages/peal-domain/short-links/
 COPY packages/peal-domain/social-accounts/package.json packages/peal-domain/social-accounts/
 COPY packages/peal-domain/webhooks/package.json packages/peal-domain/webhooks/
+COPY packages/peal-sdk/package.json packages/peal-sdk/
 COPY packages/peal-ui/package.json packages/peal-ui/
 COPY packages/peal-web/package.json packages/peal-web/
 

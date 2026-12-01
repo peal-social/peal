@@ -1,12 +1,13 @@
 // The images that build a front (the web app, the site and the docs, the
 // docs server, the blog) install the workspace with `--filter`: Bun then
-// needs the manifest of every workspace package the filtered ones depend
-// on, however far down, and refuses the install without one ("workspace
-// … depends on … not on disk"). These tests follow each image's filters
-// through the packages' manifests, so a package that gains a workspace
-// dependency fails here, not in a deploy.
+// needs the manifest of every workspace package the root and the filtered
+// ones depend on, however far down, and refuses the install without one
+// ("workspace … depends on … not on disk"). These tests follow each image's
+// filters, and the root, which every install includes, through the
+// workspaces `bun.lock` names, so a package that gains a workspace
+// dependency, the root's included, fails here, not in a deploy.
 
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import path from "node:path";
 
 import { Schema } from "effect";
@@ -14,43 +15,52 @@ import { describe, expect, it } from "vitest";
 
 const root = path.join(import.meta.dirname, "..", "..", "..");
 
-const ManifestSchema = Schema.Struct({
-  name: Schema.String,
-  dependencies: Schema.optional(Schema.Record(Schema.String, Schema.String)),
-  devDependencies: Schema.optional(Schema.Record(Schema.String, Schema.String)),
+const DependenciesSchema = Schema.optional(
+  Schema.Record(Schema.String, Schema.String)
+);
+
+const LockfileSchema = Schema.Struct({
+  workspaces: Schema.Record(
+    Schema.String,
+    Schema.Struct({
+      name: Schema.String,
+      dependencies: DependenciesSchema,
+      devDependencies: DependenciesSchema,
+      optionalDependencies: DependenciesSchema,
+      peerDependencies: DependenciesSchema,
+    })
+  ),
 });
 
-const decodeManifest = Schema.decodeUnknownSync(
-  Schema.fromJsonString(ManifestSchema)
-);
-
-/** Every workspace package, by name: its folder and the workspace packages it names. */
-const workspace = new Map(
-  ["packages", "packages/peal-domain", "packages/peal-stacks"].flatMap(
-    (parent) =>
-      readdirSync(path.join(root, parent), { withFileTypes: true }).flatMap(
-        (entry) => {
-          const folder = `${parent}/${entry.name}`;
-          const file = path.join(root, folder, "package.json");
-
-          if (!(entry.isDirectory() && existsSync(file))) {
-            return [];
-          }
-
-          const manifest = decodeManifest(readFileSync(file, "utf-8"));
-
-          const named = Object.entries({
-            ...manifest.dependencies,
-            ...manifest.devDependencies,
-          })
-            .filter(([, version]) => version.startsWith("workspace:"))
-            .map(([name]) => name);
-
-          return [[manifest.name, { folder, named }] as const];
-        }
-      )
+// `bun.lock` is JSON with trailing commas.
+const lockfile = Schema.decodeUnknownSync(
+  Schema.fromJsonString(LockfileSchema)
+)(
+  readFileSync(path.join(root, "bun.lock"), "utf-8").replaceAll(
+    /,(?<close>\s*[\]}])/gu,
+    "$<close>"
   )
 );
+
+/** Every workspace the lockfile names, by name: its folder and the workspace packages it names. */
+const workspace = new Map(
+  Object.entries(lockfile.workspaces).map(([folder, entry]) => [
+    entry.name,
+    {
+      folder,
+      named: Object.entries({
+        ...entry.dependencies,
+        ...entry.devDependencies,
+        ...entry.optionalDependencies,
+        ...entry.peerDependencies,
+      })
+        .filter(([, version]) => version.startsWith("workspace:"))
+        .map(([name]) => name),
+    },
+  ])
+);
+
+const rootName = lockfile.workspaces[""]?.name ?? "";
 
 /** The folders of `names` and of every workspace package they depend on. */
 const foldersOf = (names: readonly string[]): string[] => {
@@ -64,10 +74,11 @@ const foldersOf = (names: readonly string[]): string[] => {
     }
   }
 
+  // The root is the build context itself, copied with `bun.lock`.
   return [...seen].flatMap((name) => {
     const folder = workspace.get(name)?.folder;
 
-    return folder === undefined ? [] : [folder];
+    return folder === undefined || folder === "" ? [] : [folder];
   });
 };
 
@@ -113,9 +124,14 @@ describe.each([
     expect(filtered.length).toBeGreaterThan(0);
   });
 
-  it("copies the manifest of every workspace package it installs, before each install", () => {
+  it("names workspaces the lockfile has", () => {
+    expect(workspace.has(rootName)).toBeTruthy();
+    expect(filtered.filter((name) => !workspace.has(name))).toStrictEqual([]);
+  });
+
+  it("copies the manifest of every workspace package the root and its filters install, before each install", () => {
     expect(
-      foldersOf(filtered).filter(
+      foldersOf([rootName, ...filtered]).filter(
         (folder) =>
           times(`${folder}/package.json ${folder}/`) !== installs.length
       )

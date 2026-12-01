@@ -29,13 +29,15 @@ ENV ASTRO_TELEMETRY_DISABLED=1
 
 # The docs render the API reference from the contract's openapi.json, take
 # their tokens from peal-ui and count a post's text with the publishing
-# model's rules; the contract names the shared kernel.
+# model's rules; the contract names the shared kernel. The root
+# names the SDK: its manifest only, for the install.
 COPY package.json bun.lock ./
 COPY patches patches
 COPY packages/peal-contract/package.json packages/peal-contract/
 COPY packages/peal-docs/package.json packages/peal-docs/
 COPY packages/peal-domain/publishing/package.json packages/peal-domain/publishing/
 COPY packages/peal-domain/shared/package.json packages/peal-domain/shared/
+COPY packages/peal-sdk/package.json packages/peal-sdk/
 COPY packages/peal-ui/package.json packages/peal-ui/
 
 RUN --mount=type=cache,target=/root/.bun/install/cache \
@@ -80,6 +82,7 @@ COPY packages/peal-contract/package.json packages/peal-contract/
 COPY packages/peal-docs/package.json packages/peal-docs/
 COPY packages/peal-domain/publishing/package.json packages/peal-domain/publishing/
 COPY packages/peal-domain/shared/package.json packages/peal-domain/shared/
+COPY packages/peal-sdk/package.json packages/peal-sdk/
 COPY packages/peal-ui/package.json packages/peal-ui/
 
 RUN --mount=type=cache,target=/root/.bun/install/cache \

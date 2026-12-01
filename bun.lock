@@ -651,6 +651,7 @@
         "@alchemy.run/docker": "https://pkg.alchemy.run/@alchemy.run/docker/0cd4236",
         "alchemy": "https://pkg.alchemy.run/alchemy/0cd4236",
         "effect": "4.1.7",
+        "peal-server": "workspace:*",
         "peal-stacks-environment": "workspace:*",
         "peal-stacks-servers": "workspace:*",
       },

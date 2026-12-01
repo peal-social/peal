@@ -23,7 +23,10 @@ they should, and take a read-only root, no capability, no new privilege
 and a memory limit (128 MiB each). Their configurations are generated
 (`src/Gatus.ts`, `src/Caddyfile.ts`) and built into small images on the
 server's engine, tagged by their content, so a deploy that changes nothing
-builds and restarts nothing.
+builds and restarts nothing. Its providers (`src/Providers.ts`) carry the
+App stack's `SteadyBuilds` (`peal-server/Docker/SteadyBuild`): without
+BuildKit's default attestations, which record the build's time, a plan
+that changes nothing shows no image to update.
 
 ## Its names and Cloudflare
 
