@@ -121,11 +121,11 @@ describe("a server's stage's own secrets", () => {
 });
 
 describe("the fronts on a server's stage", () => {
-  it("run the web app on the sandbox, within its share of its 4 GB server, and not the site and docs, whose build it cannot hold beside the web app's", () => {
+  it("run the web app, the site and the static docs on the sandbox, within its share of its 4 GB server", () => {
     const sandbox = settingsOf("sandbox");
     expect(sandbox.web).toBe(true);
-    expect(sandbox.site).toBe(false);
-    expect(sandbox.docs).toBe("off");
+    expect(sandbox.site).toBe(true);
+    expect(sandbox.docs).toBe("static");
     expect(stackBudget(sandbox)).toBeLessThanOrEqual(3072);
   });
 

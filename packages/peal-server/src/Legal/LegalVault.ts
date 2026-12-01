@@ -1,5 +1,4 @@
 import * as Domain from "@alchemy.run/domain";
-import * as Config from "effect/Config";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -7,6 +6,7 @@ import * as Option from "effect/Option";
 import type * as Redacted from "effect/Redacted";
 import { migrate } from "../Migrations.ts";
 import { DrizzleLegalKeyStore } from "./DrizzleStores.ts";
+import { secretOrStandIn } from "../DeployStandIns.ts";
 
 /**
  * The legal model's own Vault, which seals what a hold keeps under the
@@ -22,7 +22,7 @@ export class LegalVault extends Context.Service<LegalVault, Domain.Vault["Servic
 /** What the hold's keys are wrapped under; without it they are stored as they are, which a deployed server must not do. */
 const rootKeyWrap = Layer.unwrap(
   Effect.gen(function* () {
-    const root = yield* Config.option(Config.Redacted("PEAL_LEGAL_ROOT_KEY"));
+    const root = yield* secretOrStandIn("PEAL_LEGAL_ROOT_KEY");
     if (Option.isSome(root)) return Domain.RootKeyWrap(root.value);
     yield* Effect.logWarning("PEAL_LEGAL_ROOT_KEY is not set: the legal model's keys are stored unwrapped");
     return Domain.NoKeyWrap;

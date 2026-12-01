@@ -182,13 +182,15 @@ const server: Readonly<Record<"sandbox" | "production", AppSettings>> = {
     // No mail credential for the sandbox yet: its mail stays on the server.
     mailCatcher: true,
     operatorDoor: true,
-    // The web app alone. The site and the docs stay off: building their
-    // image on the server beside the web app's, with the stack running,
+    // The web app, and the site and the docs as static files on nginx
+    // (one service, `memoryBudget.site`). Their image is built on the
+    // deploying machine and loaded into the server's engine
+    // (`ShippedImage`): built on the server beside the running stack, it
     // took the 4 GB server's memory and swap whole on 2026-12-01 (load 97,
-    // Grafana and Loki killed). The blog stays off for the same budget
-    // (`Memory.ts`, `stackBudget`).
-    site: false,
-    docs: "off",
+    // Grafana and Loki killed). The blog, a Node server of its own, stays
+    // off for the 4 GB budget (`Memory.ts`, `stackBudget`).
+    site: true,
+    docs: "static",
     blog: false,
     web: true,
     proxy: false,

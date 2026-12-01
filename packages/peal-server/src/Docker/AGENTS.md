@@ -16,11 +16,19 @@ The stack itself is `packages/peal-stacks/app` ([its guide](../../../peal-stacks
   `stageSecrets` (`StageSecrets.ts`): a server's stage generates it once
   in the stack's state and binds it onto the Api and every runner, and a
   developer's stage derives one in `localSecrets`. Never ask the operator
-  for one. While a deploy builds the Api, each secret the stack generates
-  reads as a stand-in of its own form (`whileDeploying`), since the
-  generated value is known only once applied: the checks that refuse a
-  public address without its secret then pass, and a server's stage
-  deploys with only outside services' credentials in its file.
+  for one. While a deploy builds the Api or a cron, the checks that
+  refuse a public address without its secret read a stand-in of its own
+  form (`whileDeploying`, through `secretOrStandIn` in
+  `src/DeployStandIns.ts`), since the generated value is known only once
+  applied: a server's stage deploys with only outside services'
+  credentials in its file. A stand-in is public, so it is never a source
+  of `Config`: Alchemy binds every value a `Config` read returns onto the
+  process being built and onto any process declared inside it (the
+  models' object host, whose bindings reach the runners' pool), and
+  `bindServerSettings` dies on a stand-in it reads.
+  `test/StageBindings.test.ts` plans the Api and a cron as Alchemy builds
+  them and checks each generated secret bound everywhere is the generated
+  one.
 - No image is built on a server. An image a stage runs is a
   `ShippedImage` (`ShippedImage.ts`): built on the deploying machine for
   the server's platform, then loaded into the server's engine. The

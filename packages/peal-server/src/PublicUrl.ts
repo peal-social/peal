@@ -2,6 +2,7 @@ import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import type * as Redacted from "effect/Redacted";
+import { secretOrStandIn } from "./DeployStandIns.ts";
 
 /**
  * Where people reach Peal when `PUBLIC_URL` is unset: the local entry's own
@@ -40,7 +41,7 @@ export const isLoopback = (url: string): boolean => {
  */
 export const linkSecretOr = (fallback: Redacted.Redacted<string>) =>
   Effect.gen(function* () {
-    const secret = yield* Config.option(Config.Redacted("BETTER_AUTH_SECRET"));
+    const secret = yield* secretOrStandIn("BETTER_AUTH_SECRET");
     if (Option.isSome(secret)) return secret.value;
     const publicUrl = yield* publicUrlConfig;
     if (isLoopback(publicUrl)) return fallback;

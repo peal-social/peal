@@ -2,6 +2,7 @@ import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
+import { secretOrStandIn } from "../../DeployStandIns.ts";
 import { isLoopback, publicUrlConfig } from "../../PublicUrl.ts";
 import type { BlueskySettings } from "./BlueskyAdapter.ts";
 import { keyFromBase64, type SigningKey } from "./Dpop.ts";
@@ -44,7 +45,7 @@ const keysOf = (value: string) =>
 export const blueskySettings: Effect.Effect<BlueskySettings, Config.ConfigError> = Effect.gen(function* () {
   const entryway = yield* Config.String("BLUESKY_SERVICE").pipe(Config.withDefault("https://bsky.social"));
   const publicUrl = yield* publicUrlConfig;
-  const keys = yield* Config.option(Config.Redacted("BLUESKY_CLIENT_KEYS"));
+  const keys = yield* secretOrStandIn("BLUESKY_CLIENT_KEYS");
   const loopback = yield* Config.Boolean("BLUESKY_OAUTH_LOOPBACK").pipe(Config.withDefault(false));
   const plcDirectory = yield* Config.String("BLUESKY_PLC_DIRECTORY").pipe(Config.withDefault("https://plc.directory"));
   const appView = yield* Config.String("BLUESKY_APPVIEW").pipe(Config.withDefault("https://public.api.bsky.app"));

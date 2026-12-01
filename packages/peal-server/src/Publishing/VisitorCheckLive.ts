@@ -7,6 +7,7 @@ import type * as Headers from "effect/http/Headers";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
+import { secretOrStandIn } from "../DeployStandIns.ts";
 
 /**
  * The visitor's address, as the server's proxy reports it: the first of
@@ -36,7 +37,7 @@ const addressOf = (headers: Headers.Headers, names: ReadonlyArray<string>): stri
 export const VisitorCheckLive = Layer.effect(
   VisitorCheck,
   Effect.gen(function* () {
-    const configured = yield* Config.option(Config.Redacted("PEAL_VISITOR_SALT"));
+    const configured = yield* secretOrStandIn("PEAL_VISITOR_SALT");
     const salt = Option.match(configured, {
       onNone: () => randomBytes(32).toString("hex"),
       onSome: (value) => Redacted.value(value),

@@ -15,10 +15,9 @@ import { Engine, Swarm } from "./Engine.ts";
 import { ApiHost } from "./Peal.ts";
 import { Postgres } from "./Postgres.ts";
 import { RuntimeImage } from "./Runtime.ts";
-import { bindServerSettings } from "./RunnerSettings.ts";
+import { serverStartUp } from "./RunnerSettings.ts";
 import { nodeMemoryOptions } from "./Memory.ts";
 import { behindEdge, serverEnvironment, Settings } from "./Settings.ts";
-import { whileDeploying } from "./StageSecrets.ts";
 
 /** Where the server listens in its container. */
 const port = 3000;
@@ -94,11 +93,10 @@ export default class PealApi extends Docker.Service<PealApi>()(
   }),
   // Every setting the server reads, bound at deploy as the runners' are:
   // the models read theirs only once built, which binds nothing. While a
-  // deploy builds it, each secret the stack generates reads as a stand-in
-  // (`whileDeploying`), so the checks of a public address pass.
-  Effect.gen(function* () {
-    const generated = yield* bindServerSettings;
-    return yield* Effect.gen(function* () {
+  // deploy builds it, the checks of a public address read a stand-in for
+  // each secret the stack generates (`whileDeploying`), never bound.
+  serverStartUp(
+    Effect.gen(function* () {
       // Short addresses start with `SHORT_LINK_BASE`, a setting of the stage
       // (`Settings.ts`), read here so a deploy binds it. No default: a stage
       // that names none is refused at deploy rather than answering with
@@ -151,6 +149,6 @@ export default class PealApi extends Docker.Service<PealApi>()(
           Effect.provide(UntracedRedirect),
         ),
       };
-    }).pipe(whileDeploying(generated));
-  }).pipe(Effect.provide(ExportToCollector("peal-api"))),
+    }),
+  ).pipe(Effect.provide(ExportToCollector("peal-api"))),
 ) {}

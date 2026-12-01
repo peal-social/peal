@@ -30,7 +30,7 @@ const sourcesIn = (folder: string): ReadonlyArray<string> =>
 
 /** The settings a source names: `Config.<kind>("NAME")`, `optional("NAME")`, `platformsOf("NAME")`. */
 const namedIn = (text: string): ReadonlyArray<string> =>
-  [...text.matchAll(/(?:Config\.\w+|optional|platformsOf)\(\s*"([A-Z][A-Z0-9_]+)"/gu)].flatMap((match) => (match[1] === undefined ? [] : [match[1]]));
+  [...text.matchAll(/(?:Config\.\w+|optional|platformsOf|secretOrStandIn)\(\s*"([A-Z][A-Z0-9_]+)"/gu)].flatMap((match) => (match[1] === undefined ? [] : [match[1]]));
 
 /**
  * What the server reads that a stage never binds: the stack's own
@@ -86,7 +86,7 @@ describe("the settings a stage binds", () => {
       expect(optionalSettings).toContain(name);
     }
     const api = readFileSync(join(root, "src/Docker/PealApi.ts"), "utf8");
-    expect(api).toContain("yield* bindServerSettings");
+    expect(api).toContain("serverStartUp(");
   });
 });
 

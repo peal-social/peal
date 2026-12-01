@@ -1,9 +1,9 @@
 import { createECDH, createHash } from "node:crypto";
 import { makeRandom } from "alchemy";
 import * as Output from "alchemy/Output";
-import * as ConfigProvider from "effect/ConfigProvider";
 import * as Effect from "effect/Effect";
 import * as Redacted from "effect/Redacted";
+import { DeployStandIns } from "../DeployStandIns.ts";
 
 /**
  * The secrets that are Peal's own, which no outside service issues: a
@@ -77,30 +77,36 @@ export const generated = (secret: StageSecret) =>
 /**
  * What a deploy's evaluation reads for a secret the stack generates: a
  * stand-in of the secret's own form, from its name, the same on every
- * machine. Never bound and never served: the processes get the generated
- * value (`bindServerSettings`).
+ * machine, so public. Never bound and never served: the processes get the
+ * generated value (`bindServerSettings`), which refuses to bind a stand-in.
  */
 export const placeholderOf = (secret: StageSecret): string =>
   secret.format(createHash("sha256").update(`synthetic:deploy-evaluation:${secret.name}`).digest("hex"));
 
+/** Whether `value` is the public stand-in of the stage secret `name`. */
+export const isStandIn = (name: string, value: string): boolean =>
+  stageSecrets.some((secret) => secret.name === name && placeholderOf(secret) === value);
+
 /**
- * Runs a deploy's evaluation of a process (the Api's start-up) with a
- * stand-in for each secret the stack generates for it. A deploy builds
- * the Api to learn the settings it reads, and the checks that refuse a
- * public address without its secret (`digestKeyOf`, `linkSecretOr`) run
- * then; a generated value is an Output, known once applied, which no
- * `Config` read sees. A setting the deploy's sources give is read from
- * them first, and bound as Alchemy binds every read.
+ * Runs a deploy's evaluation of a process (the Api's start-up, a cron's
+ * jobs) with a stand-in for each secret the stack generates for it. A
+ * deploy builds the process to learn the settings it reads, and the checks
+ * that refuse a public address without its secret (`digestKeyOf`,
+ * `linkSecretOr`, Bluesky's client) run then; a generated value is an
+ * Output, known once applied, which no `Config` read sees.
+ *
+ * The stand-ins are a service (`DeployStandIns`) only those checks read,
+ * never a source of `Config`: Alchemy binds every value a `Config` read
+ * returns onto the process being built, and onto any process declared
+ * inside it (the models' object host, which binds onto the runners' pool),
+ * so a stand-in given as `Config` reached the runners in place of the
+ * generated secret.
  */
 export const whileDeploying =
   (secrets: ReadonlyArray<StageSecret>) =>
   <A, E, R>(effect: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> =>
     secrets.length === 0
       ? effect
-      : Effect.gen(function* () {
-          const sources = yield* ConfigProvider.ConfigProvider;
-          const standIns = ConfigProvider.fromUnknown(
-            Object.fromEntries(secrets.map((secret) => [secret.name, placeholderOf(secret)])),
-          );
-          return yield* effect.pipe(Effect.provideService(ConfigProvider.ConfigProvider, ConfigProvider.orElse(sources, standIns)));
-        });
+      : effect.pipe(
+          Effect.provideService(DeployStandIns, new Map(secrets.map((secret) => [secret.name, placeholderOf(secret)]))),
+        );

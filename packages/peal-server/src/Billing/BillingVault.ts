@@ -1,13 +1,13 @@
 import * as Domain from "@alchemy.run/domain";
-import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import { secretOrStandIn } from "../DeployStandIns.ts";
 
 /** What the billing model's keys are wrapped under; without it they are stored as they are, which a deployed server must not do. */
 const keyWrap = Layer.unwrap(
   Effect.gen(function* () {
-    const root = yield* Config.option(Config.Redacted("PEAL_BILLING_ROOT_KEY"));
+    const root = yield* secretOrStandIn("PEAL_BILLING_ROOT_KEY");
     if (Option.isSome(root)) return Domain.RootKeyWrap(root.value);
     yield* Effect.logWarning("PEAL_BILLING_ROOT_KEY is not set: the billing model's keys are stored unwrapped");
     return Domain.NoKeyWrap;

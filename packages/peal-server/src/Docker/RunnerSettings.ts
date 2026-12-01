@@ -4,8 +4,9 @@ import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Redacted from "effect/Redacted";
 import { Settings, serverEnvironment, localSecrets, settingsOf } from "./Settings.ts";
-import { generated, type StageSecret, stageSecrets, whileDeploying } from "./StageSecrets.ts";
+import { generated, isStandIn, type StageSecret, stageSecrets, whileDeploying } from "./StageSecrets.ts";
 import { Stack } from "alchemy/Stack";
 
 /**
@@ -191,6 +192,10 @@ export const bindServerSettings = Effect.gen(function* () {
   for (const name of boundSettingNames(stack.value.stage)) {
     const value = yield* Config.option(Config.Redacted(name)).pipe(Effect.orDie);
     if (Option.isSome(value)) {
+      // A deploy's stand-in is public: bound, it would be the process's secret.
+      if (isStandIn(name, Redacted.value(value.value))) {
+        return yield* Effect.die(new Error(`${name} reads as the deploy's public stand-in: it must never be bound onto a process`));
+      }
       yield* context.set(name, Output.asOutput(value.value as never));
       given.add(name);
     }
@@ -206,11 +211,21 @@ export const bindServerSettings = Effect.gen(function* () {
 });
 
 /**
+ * The Api's start-up as a deploy builds it: every setting bound first
+ * (`bindServerSettings`), then the start-up evaluated with a stand-in for
+ * each secret the stack generated (`whileDeploying`).
+ */
+export const serverStartUp = <A, E, R>(startUp: Effect.Effect<A, E, R>) =>
+  Effect.flatMap(bindServerSettings, (made) => startUp.pipe(whileDeploying(made)));
+
+/**
  * Runs what a deploy evaluates of the server beside the Api's start-up (a
  * cron's jobs, which build the models' settings to declare the cron) with
  * a stand-in for each of a server's stage's own secrets its sources do not
- * give (`whileDeploying`): the generated values reach the runners as
- * bindings (`RunnerSettings`), never this evaluation. A developer's stage,
+ * give (`whileDeploying`), which only the checks of a public address read
+ * and nothing binds: the generated values reach the runners as bindings
+ * (`RunnerSettings`), and so does every object host this evaluation
+ * declares (`test/StageBindings.test.ts`). A developer's stage,
  * and a process at run time, read their settings as they are.
  */
 export const whileDeployingServer = <A, E, R>(effect: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> =>

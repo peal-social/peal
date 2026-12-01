@@ -1,9 +1,9 @@
-import * as Config from "effect/Config";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
+import { secretOrStandIn } from "../DeployStandIns.ts";
 
 /** A keyring entry: its id, and the 32-byte AES key. */
 interface Key {
@@ -106,7 +106,7 @@ export const tokenCipherOf = (keyring: string) =>
 export const TokenCipherLive = Layer.effect(
   TokenCipher,
   Effect.gen(function* () {
-    const keyring = yield* Config.option(Config.Redacted("PEAL_TOKEN_KEYS"));
+    const keyring = yield* secretOrStandIn("PEAL_TOKEN_KEYS");
     if (Option.isSome(keyring)) return yield* Effect.flatMap(parseKeyring(Redacted.value(keyring.value)), cipherOf);
     yield* Effect.logWarning("PEAL_TOKEN_KEYS is not set: social accounts' tokens are sealed with a key that lives as long as this process");
     const key = yield* importKey(crypto.getRandomValues(new Uint8Array(32)));

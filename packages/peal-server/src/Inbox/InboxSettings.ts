@@ -4,6 +4,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
+import { secretOrStandIn } from "../DeployStandIns.ts";
 import { isLoopback, publicUrlConfig } from "../PublicUrl.ts";
 import * as Schema from "effect/Schema";
 import { Platform } from "peal-domain-inbox/Platform";
@@ -64,7 +65,7 @@ const platformsOf = Effect.fn(function* (name: string) {
  * App stack generates one for a server's stage (`Docker/RunnerSettings.ts`).
  */
 export const digestKeyOf = Effect.gen(function* () {
-  const key = yield* Config.option(Config.Redacted("PEAL_INBOX_DIGEST_KEY"));
+  const key = yield* secretOrStandIn("PEAL_INBOX_DIGEST_KEY");
   if (Option.isSome(key)) return key.value;
   const publicUrl = yield* publicUrlConfig;
   if (isLoopback(publicUrl)) return Redacted.make("synthetic-inbox-digest-key-for-development");

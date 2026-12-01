@@ -29,12 +29,13 @@ describe("the stages' settings", () => {
     expect(settingsOf("production").web).toBe(true);
   });
 
-  it("build only the web app on the sandbox: its 4 GB server cannot build the site's image beside it", () => {
+  it("run the web app, the site and the static docs on the sandbox, without the blog, within its 4 GB budget", () => {
     const sandbox = settingsOf("sandbox");
     expect(sandbox.web).toBe(true);
-    expect(sandbox.site).toBe(false);
-    expect(sandbox.docs).toBe("off");
+    expect(sandbox.site).toBe(true);
+    expect(sandbox.docs).toBe("static");
     expect(sandbox.blog).toBe(false);
+    expect(stackBudget(sandbox)).toBeLessThanOrEqual(3072);
   });
 });
 

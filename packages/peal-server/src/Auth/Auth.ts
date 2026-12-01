@@ -16,6 +16,7 @@ import { type AuthSettings, authSettingsConfig } from "./AuthSettings.ts";
 import { MemoryAuthStorage } from "./AuthStorage.ts";
 import { registerCliClient } from "./CliClient.ts";
 import { Memberships } from "./Memberships.ts";
+import { secretOrStandIn } from "../DeployStandIns.ts";
 
 export { authBasePath } from "./AuthOptions.ts";
 
@@ -83,7 +84,7 @@ export const AuthLive = (
         requireEmailVerification: Option.getOrElse(verification, () => options.requireEmailVerification ?? true),
         rateLimit: Option.getOrElse(limits, () => options.rateLimit ?? true),
       };
-      const configured = yield* Config.option(Config.Redacted("BETTER_AUTH_SECRET"));
+      const configured = yield* secretOrStandIn("BETTER_AUTH_SECRET");
       const secret = Option.orElse(configured, () => Option.fromUndefinedOr(options.secret));
       const mail = yield* AuthMail;
       const memberships = yield* Memberships;
