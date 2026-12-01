@@ -5,6 +5,7 @@ import * as Output from "alchemy/Output";
 import { Stack } from "alchemy/Stack";
 import * as Effect from "effect/Effect";
 import { Engine } from "./Engine.ts";
+import { engineLock } from "./EngineLock.ts";
 import { ServerPlatform } from "./Postgres.ts";
 import { steadyBuild } from "./SteadyBuild.ts";
 
@@ -24,9 +25,14 @@ const content = `--format '{{json .RootFS.Layers}} {{json .Config}}'`;
  * `PEAL_SHIP_CONTEXT`, `PEAL_SHIP_PLATFORM` (empty: this machine's),
  * `PEAL_SHIP_OPTIONS` (one build option per line) and `PEAL_SHIP_ARGS`,
  * the names of the build arguments, each read from the variable of its
- * name (`--build-arg NAME`). Written for macOS's bash 3.2: no `mapfile`,
- * no empty array under `set -u`.
+ * name (`--build-arg NAME`). The comparison and the load hold the
+ * deploying machine's lock on the server's context ({@link engineLock}):
+ * one load at a time into one engine, never beside its prune; the builds
+ * here still run side by side. Written for macOS's bash 3.2: no
+ * `mapfile`, no empty array under `set -u`.
  */
+const shipLock = engineLock("PEAL_SHIP_TARGET");
+
 export const shipScript = [
   "set -eo pipefail",
   "set --",
@@ -39,10 +45,12 @@ export const shipScript = [
   'for name in $PEAL_SHIP_ARGS; do set -- "$@" --build-arg "$name"; done',
   'docker build "$@" --tag "$PEAL_SHIP_IMAGE" --file "$PEAL_SHIP_DOCKERFILE" "$PEAL_SHIP_CONTEXT"',
   `here="$(docker image inspect ${content} "$PEAL_SHIP_IMAGE")"`,
+  ...shipLock.take,
   `held="$(docker --context "$PEAL_SHIP_TARGET" image inspect ${content} "$PEAL_SHIP_IMAGE" 2>/dev/null || true)"`,
   'if [ "$held" != "$here" ]; then',
   '  docker save "$PEAL_SHIP_IMAGE" | gzip -1 | docker --context "$PEAL_SHIP_TARGET" load',
   "fi",
+  ...shipLock.give,
 ].join("\n");
 
 /** What a service takes of an image: its reference, ready on the stage's engine. */

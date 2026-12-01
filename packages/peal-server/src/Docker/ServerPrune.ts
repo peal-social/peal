@@ -3,6 +3,7 @@ import * as Output from "alchemy/Output";
 import { Stack } from "alchemy/Stack";
 import * as Effect from "effect/Effect";
 import { Engine } from "./Engine.ts";
+import { engineLock } from "./EngineLock.ts";
 
 /**
  * The build cache a server keeps after a deploy: the newest records, up to
@@ -46,10 +47,13 @@ export const ownRepositories = (stack: string): string => `^(${stack.toLowerCase
  * 3. The images no tag names and no container uses, the ones a new build
  *    or load took the name from (`docker image prune` without `--all`).
  *
- * Volumes, networks and containers are never touched.
+ * Volumes, networks and containers are never touched. It holds the
+ * deploying machine's lock on the context ({@link engineLock}) throughout,
+ * so it never runs beside an image's load (`ShippedImage`).
  */
 export const pruneScript = [
   "set -euo pipefail",
+  ...engineLock("TARGET").take,
   'engine() { docker --context "$TARGET" "$@"; }',
   // What the swarm's services name, and what each container was made from.
   "named=$(engine service ls --format '{{.Image}}' 2>/dev/null | sed 's/@sha256:.*//' | sort -u || true)",
