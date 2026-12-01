@@ -27,6 +27,7 @@ import {
 } from "peal-contract/Errors";
 import type { SignatureScopeSchema, WriteQueueSchema } from "peal-contract/LibraryGroups";
 import { PublicApi } from "peal-contract/PublicApi";
+import { PostAnswers } from "./Answering.ts";
 import { answer, atSurface, decodeWith, idempotency, workspaceOf } from "./Domain.ts";
 
 // Queues, tags, signatures and social account sets: the publishing Api's
@@ -87,8 +88,10 @@ const scopeOf = (scope: typeof SignatureScopeSchema.Type) =>
 export const QueuesGroupLive = HttpApiBuilder.group(PublicApi, "queues", (handlers) =>
   Effect.gen(function* () {
     const publishing = yield* PublishingApi.Client;
-    const read = Effect.fn(function* (id: string, headers: Headers.Headers) {
-      const state = yield* publishing.Timetable.get(QueueId.make(id), { headers: atSurface("api", headers) }).pipe(answer({ QueueNotFound }));
+    // A command answers what it wrote through `answers` (`Answering.ts`).
+    const answers = yield* PostAnswers;
+    const read = Effect.fn(function* (id: string, headers: Headers.Headers, from: typeof publishing = publishing) {
+      const state = yield* from.Timetable.get(QueueId.make(id), { headers: atSurface("api", headers) }).pipe(answer({ QueueNotFound }));
       if (state === null || state._tag !== "Kept") return yield* new QueueNotFound({ queueId: id });
       return {
         id,
@@ -122,7 +125,7 @@ export const QueuesGroupLive = HttpApiBuilder.group(PublicApi, "queues", (handle
           yield* publishing
             .CreateQueue({ queueId, workspaceId, isDefault: payload.isDefault ?? false, ...details }, options)
             .pipe(answer({ ...saving, QueueExists: IdempotencyKeyReused }));
-          return yield* read(queueId, request.headers).pipe(Effect.catchTag("QueueNotFound", Effect.die));
+          return yield* read(queueId, request.headers, answers).pipe(Effect.catchTag("QueueNotFound", Effect.die));
         }),
       )
       .handle(
@@ -143,7 +146,7 @@ export const QueuesGroupLive = HttpApiBuilder.group(PublicApi, "queues", (handle
               options,
             )
             .pipe(answer({ QueueNotFound, NameInUse }));
-          return yield* read(params.queueId, request.headers);
+          return yield* read(params.queueId, request.headers, answers);
         }),
       )
       .handle(
@@ -159,8 +162,10 @@ export const QueuesGroupLive = HttpApiBuilder.group(PublicApi, "queues", (handle
 export const TagsGroupLive = HttpApiBuilder.group(PublicApi, "tags", (handlers) =>
   Effect.gen(function* () {
     const publishing = yield* PublishingApi.Client;
-    const read = Effect.fn(function* (id: string, headers: Headers.Headers) {
-      const state = yield* publishing.TagCard.get(TagId.make(id), { headers: atSurface("api", headers) }).pipe(answer({ TagNotFound }));
+    // A command answers what it wrote through `answers` (`Answering.ts`).
+    const answers = yield* PostAnswers;
+    const read = Effect.fn(function* (id: string, headers: Headers.Headers, from: typeof publishing = publishing) {
+      const state = yield* from.TagCard.get(TagId.make(id), { headers: atSurface("api", headers) }).pipe(answer({ TagNotFound }));
       if (state === null || state._tag !== "Kept") return yield* new TagNotFound({ tagId: id });
       return { id, name: state.name, colour: state.colour };
     });
@@ -187,7 +192,7 @@ export const TagsGroupLive = HttpApiBuilder.group(PublicApi, "tags", (handlers) 
           yield* publishing
             .CreateTag({ tagId, workspaceId, ...(yield* details(payload)) }, options)
             .pipe(answer({ ...saving, TagExists: IdempotencyKeyReused }));
-          return yield* read(tagId, request.headers).pipe(Effect.catchTag("TagNotFound", Effect.die));
+          return yield* read(tagId, request.headers, answers).pipe(Effect.catchTag("TagNotFound", Effect.die));
         }),
       )
       .handle(
@@ -204,7 +209,7 @@ export const TagsGroupLive = HttpApiBuilder.group(PublicApi, "tags", (handlers) 
           yield* publishing
             .ChangeTag({ tagId: TagId.make(params.tagId), workspaceId, ...(yield* details(payload)) }, options)
             .pipe(answer({ TagNotFound, NameInUse }));
-          return yield* read(params.tagId, request.headers);
+          return yield* read(params.tagId, request.headers, answers);
         }),
       )
       .handle(
@@ -220,8 +225,10 @@ export const TagsGroupLive = HttpApiBuilder.group(PublicApi, "tags", (handlers) 
 export const SignaturesGroupLive = HttpApiBuilder.group(PublicApi, "signatures", (handlers) =>
   Effect.gen(function* () {
     const publishing = yield* PublishingApi.Client;
-    const read = Effect.fn(function* (id: string, headers: Headers.Headers) {
-      const state = yield* publishing.SignatureCard.get(SignatureId.make(id), { headers: atSurface("api", headers) }).pipe(
+    // A command answers what it wrote through `answers` (`Answering.ts`).
+    const answers = yield* PostAnswers;
+    const read = Effect.fn(function* (id: string, headers: Headers.Headers, from: typeof publishing = publishing) {
+      const state = yield* from.SignatureCard.get(SignatureId.make(id), { headers: atSurface("api", headers) }).pipe(
         answer({ SignatureNotFound }),
       );
       if (state === null || state._tag !== "Kept") return yield* new SignatureNotFound({ signatureId: id });
@@ -262,7 +269,7 @@ export const SignaturesGroupLive = HttpApiBuilder.group(PublicApi, "signatures",
           yield* publishing
             .CreateSignature({ signatureId, workspaceId, isDefault: payload.isDefault ?? false, ...written }, options)
             .pipe(answer({ ...saving, SignatureExists: IdempotencyKeyReused }));
-          return yield* read(signatureId, request.headers).pipe(Effect.catchTag("SignatureNotFound", Effect.die));
+          return yield* read(signatureId, request.headers, answers).pipe(Effect.catchTag("SignatureNotFound", Effect.die));
         }),
       )
       .handle(
@@ -283,7 +290,7 @@ export const SignaturesGroupLive = HttpApiBuilder.group(PublicApi, "signatures",
               options,
             )
             .pipe(answer({ SignatureNotFound, NameInUse }));
-          return yield* read(params.signatureId, request.headers);
+          return yield* read(params.signatureId, request.headers, answers);
         }),
       )
       .handle(
@@ -303,8 +310,10 @@ const setNotFound = (rejection: { readonly setId: string }) => new SocialAccount
 export const SocialAccountSetsGroupLive = HttpApiBuilder.group(PublicApi, "socialAccountSets", (handlers) =>
   Effect.gen(function* () {
     const publishing = yield* PublishingApi.Client;
-    const read = Effect.fn(function* (id: string, headers: Headers.Headers) {
-      const state = yield* publishing.SetCard.get(SocialAccountSetId.make(id), { headers: atSurface("api", headers) }).pipe(
+    // A command answers what it wrote through `answers` (`Answering.ts`).
+    const answers = yield* PostAnswers;
+    const read = Effect.fn(function* (id: string, headers: Headers.Headers, from: typeof publishing = publishing) {
+      const state = yield* from.SetCard.get(SocialAccountSetId.make(id), { headers: atSurface("api", headers) }).pipe(
         answer({ SocialAccountSetNotFound: setNotFound }),
       );
       if (state === null || state._tag !== "Kept") return yield* new SocialAccountSetNotFound({ socialAccountSetId: id });
@@ -345,7 +354,7 @@ export const SocialAccountSetsGroupLive = HttpApiBuilder.group(PublicApi, "socia
           yield* publishing
             .CreateSocialAccountSet({ setId, workspaceId, ...written }, options)
             .pipe(answer({ ...saving, ...writing, SocialAccountSetExists: IdempotencyKeyReused }));
-          return yield* read(setId, request.headers).pipe(Effect.catchTag("SocialAccountSetNotFound", Effect.die));
+          return yield* read(setId, request.headers, answers).pipe(Effect.catchTag("SocialAccountSetNotFound", Effect.die));
         }),
       )
       .handle(
@@ -366,7 +375,7 @@ export const SocialAccountSetsGroupLive = HttpApiBuilder.group(PublicApi, "socia
               options,
             )
             .pipe(answer({ ...writing, SocialAccountSetNotFound: setNotFound }));
-          return yield* read(params.socialAccountSetId, request.headers);
+          return yield* read(params.socialAccountSetId, request.headers, answers);
         }),
       )
       .handle(

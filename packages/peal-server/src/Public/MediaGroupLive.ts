@@ -20,6 +20,7 @@ import {
 } from "peal-contract/Errors";
 import type { MediaSchema, UploadSchema } from "peal-contract/MediaGroup";
 import { PublicApi } from "peal-contract/PublicApi";
+import { MediaAnswers } from "./Answering.ts";
 import { answer, atSurface, idempotency, workspaceOf } from "./Domain.ts";
 import { keyOf } from "peal-domain-media/Asset/Key";
 import { fetchForImport } from "../Media/Import.ts";
@@ -65,8 +66,11 @@ export const MediaGroupLive = HttpApiBuilder.group(PublicApi, "media", (handlers
     const files = yield* StoredFiles;
     const http = yield* PublicHttp;
 
-    const details = Effect.fn(function* (id: string, headers: Parameters<typeof atSurface>[1]) {
-      const file = yield* media.Details.get(MediaAssetId.make(id), { headers: atSurface("api", headers) }).pipe(
+    // An upload's answer is read through `answers` (`Answering.ts`).
+    const answers = yield* MediaAnswers;
+
+    const details = Effect.fn(function* (id: string, headers: Parameters<typeof atSurface>[1], from: typeof media = media) {
+      const file = yield* from.Details.get(MediaAssetId.make(id), { headers: atSurface("api", headers) }).pipe(
         answer({ AssetNotFound: notFound }),
       );
       if (file === null || file.status === null || file.contentType === null || file.kind === null || file.createdAt === null) {
@@ -137,7 +141,7 @@ export const MediaGroupLive = HttpApiBuilder.group(PublicApi, "media", (handlers
           const keys = idempotency(workspaceId, "media.import", headers["idempotency-key"], payload);
           const assetId = MediaAssetId.make(keys.idOf("media"));
           // A retry under the same key, once stored: the file as it is now.
-          const before = yield* details(assetId, request.headers).pipe(Effect.option);
+          const before = yield* details(assetId, request.headers, answers).pipe(Effect.option);
           if (before._tag === "Some") return before.value;
           const fetched = yield* fetchForImport(payload.url).pipe(
             Effect.provideService(PublicHttp, http),
@@ -177,7 +181,7 @@ export const MediaGroupLive = HttpApiBuilder.group(PublicApi, "media", (handlers
           yield* media
             .CompleteUpload({ assetId, workspaceId }, options)
             .pipe(answer({ AssetNotFound: notFound, AssetExpired: UploadExpired, AssetRejected: MediaRejected }), Effect.orDie);
-          return yield* details(assetId, request.headers).pipe(Effect.orDie);
+          return yield* details(assetId, request.headers, answers).pipe(Effect.orDie);
         }),
       )
       .handle(
@@ -212,7 +216,7 @@ export const MediaGroupLive = HttpApiBuilder.group(PublicApi, "media", (handlers
                 // InvalidAssetId is left a defect: the id is the server's own.
               }),
             );
-          const file = yield* details(assetId, request.headers).pipe(Effect.catchTag("MediaNotFound", Effect.die));
+          const file = yield* details(assetId, request.headers, answers).pipe(Effect.catchTag("MediaNotFound", Effect.die));
           const signed = yield* target(assetId, request.headers).pipe(
             Effect.catchTags({
               MediaNotFound: Effect.die,
@@ -242,8 +246,8 @@ export const MediaGroupLive = HttpApiBuilder.group(PublicApi, "media", (handlers
         "upload",
         Effect.fn(function* ({ headers, params, request }) {
           yield* workspaceOf(request.headers, headers["peal-workspace"]);
-          const file = yield* details(params.mediaId, request.headers);
           const signed = yield* target(params.mediaId, request.headers);
+          const file = yield* details(params.mediaId, request.headers, answers);
           return uploadOf(signed, file.byteSize, null);
         }),
       )
@@ -263,7 +267,7 @@ export const MediaGroupLive = HttpApiBuilder.group(PublicApi, "media", (handlers
                 AssetRejected: MediaRejected,
               }),
             );
-          return yield* details(params.mediaId, request.headers);
+          return yield* details(params.mediaId, request.headers, answers);
         }),
       )
       .handle(
@@ -276,7 +280,7 @@ export const MediaGroupLive = HttpApiBuilder.group(PublicApi, "media", (handlers
               commandOptions(workspaceId, "media.describe", headers["idempotency-key"], request.headers, { params, payload }),
             )
             .pipe(answer({ AssetNotFound: notFound, AltTextTooLong }));
-          return yield* details(params.mediaId, request.headers);
+          return yield* details(params.mediaId, request.headers, answers);
         }),
       )
       .handle(

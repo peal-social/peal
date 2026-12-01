@@ -40,6 +40,7 @@ import {
 } from "peal-contract/Errors";
 import type { ContentSchema, NewTargetSchema, PostSchema, ScheduleSchema } from "peal-contract/PostsGroup";
 import { PublicApi } from "peal-contract/PublicApi";
+import { PostAnswers } from "./Answering.ts";
 import { answer, atSurface, decodeWith, idempotency, workspaceOf } from "./Domain.ts";
 
 type PublicContent = typeof ContentSchema.Type;
@@ -196,10 +197,15 @@ export const postOf = (postId: string, state: Extract<PostState, { readonly _tag
 export const PostsGroupLive = HttpApiBuilder.group(PublicApi, "posts", (handlers) =>
   Effect.gen(function* () {
     const publishing = yield* PublishingApi.Client;
+    const answers = yield* PostAnswers;
 
-    /** The post as it now stands, read after a command sent with strong consistency. */
-    const read = (postId: string, headers: Parameters<typeof atSurface>[1]) =>
-      publishing.Details.get(PostId.make(postId), { headers: atSurface("api", headers) }).pipe(
+    /**
+     * The post as it now stands, read after a command sent with strong
+     * consistency: as the caller reads it, or through `answers` as the
+     * command they just made answers it (`Answering.ts`).
+     */
+    const read = (postId: string, headers: Parameters<typeof atSurface>[1], from: typeof publishing = publishing) =>
+      from.Details.get(PostId.make(postId), { headers: atSurface("api", headers) }).pipe(
         answer({ PostNotFound }),
         Effect.flatMap((state) =>
           state === null || state._tag !== "Created" ? Effect.fail(new PostNotFound({ postId })) : Effect.succeed(postOf(postId, state)),
@@ -267,7 +273,7 @@ export const PostsGroupLive = HttpApiBuilder.group(PublicApi, "posts", (handlers
               .pipe(answer({ ...exists, ...scheduling, DuplicatePost }));
           }
           // Just written with strong consistency: a post not found now is the server's fault.
-          return yield* read(postId, request.headers).pipe(Effect.catchTag("PostNotFound", Effect.die));
+          return yield* read(postId, request.headers, answers).pipe(Effect.catchTag("PostNotFound", Effect.die));
         }),
       )
       .handle(
@@ -286,7 +292,7 @@ export const PostsGroupLive = HttpApiBuilder.group(PublicApi, "posts", (handlers
           yield* publishing
             .EditPost({ postId: PostId.make(params.postId), content, targets }, options)
             .pipe(answer({ PostNotFound, InvalidTransition, DuplicateSocialAccount, ContentRejected: scheduling.ContentRejected }));
-          return yield* read(params.postId, request.headers);
+          return yield* read(params.postId, request.headers, answers);
         }),
       )
       .handle(
@@ -306,7 +312,7 @@ export const PostsGroupLive = HttpApiBuilder.group(PublicApi, "posts", (handlers
           yield* publishing
             .SchedulePost({ postId: PostId.make(params.postId), workspaceId, when, queueId }, options)
             .pipe(answer({ PostNotFound, InvalidTransition, ...scheduling }));
-          return yield* read(params.postId, request.headers);
+          return yield* read(params.postId, request.headers, answers);
         }),
       )
       .handle(
@@ -317,7 +323,7 @@ export const PostsGroupLive = HttpApiBuilder.group(PublicApi, "posts", (handlers
           yield* publishing
             .SchedulePost({ postId: PostId.make(params.postId), workspaceId, when, queueId }, options)
             .pipe(answer({ PostNotFound, InvalidTransition, ...scheduling }));
-          return yield* read(params.postId, request.headers);
+          return yield* read(params.postId, request.headers, answers);
         }),
       )
       .handle(
@@ -327,7 +333,7 @@ export const PostsGroupLive = HttpApiBuilder.group(PublicApi, "posts", (handlers
           yield* publishing
             .UnschedulePost({ postId: PostId.make(params.postId) }, options)
             .pipe(answer({ PostNotFound, InvalidTransition }));
-          return yield* read(params.postId, request.headers);
+          return yield* read(params.postId, request.headers, answers);
         }),
       )
       .handle(
@@ -337,7 +343,7 @@ export const PostsGroupLive = HttpApiBuilder.group(PublicApi, "posts", (handlers
           yield* publishing
             .CancelPost({ postId: PostId.make(params.postId) }, options)
             .pipe(answer({ PostNotFound, InvalidTransition }));
-          return yield* read(params.postId, request.headers);
+          return yield* read(params.postId, request.headers, answers);
         }),
       )
       .handle(
@@ -367,7 +373,7 @@ export const PostsGroupLive = HttpApiBuilder.group(PublicApi, "posts", (handlers
           yield* publishing
             .RetryTarget({ postId: PostId.make(params.postId), targetId: PostTargetId.make(params.targetId) }, options)
             .pipe(answer({ PostNotFound, TargetNotFound, InvalidTransition }));
-          return yield* read(params.postId, request.headers);
+          return yield* read(params.postId, request.headers, answers);
         }),
       )
       .handle(
@@ -386,7 +392,7 @@ export const PostsGroupLive = HttpApiBuilder.group(PublicApi, "posts", (handlers
               options,
             )
             .pipe(answer({ PostNotFound, TargetNotFound, InvalidTransition }));
-          return yield* read(params.postId, request.headers);
+          return yield* read(params.postId, request.headers, answers);
         }),
       )
       .handle(
@@ -396,7 +402,7 @@ export const PostsGroupLive = HttpApiBuilder.group(PublicApi, "posts", (handlers
           yield* publishing
             .DropTarget({ postId: PostId.make(params.postId), targetId: PostTargetId.make(params.targetId) }, options)
             .pipe(answer({ PostNotFound, TargetNotFound, InvalidTransition, LastTargetLeft }));
-          return yield* read(params.postId, request.headers);
+          return yield* read(params.postId, request.headers, answers);
         }),
       )
       .handle(
@@ -415,7 +421,7 @@ export const PostsGroupLive = HttpApiBuilder.group(PublicApi, "posts", (handlers
               options,
             )
             .pipe(answer({ PostNotFound, TargetNotFound, NotChangeable, ContentRejected: scheduling.ContentRejected }));
-          return yield* read(params.postId, request.headers);
+          return yield* read(params.postId, request.headers, answers);
         }),
       )
       .handle(
@@ -425,7 +431,7 @@ export const PostsGroupLive = HttpApiBuilder.group(PublicApi, "posts", (handlers
           yield* publishing
             .UnpublishTarget({ postId: PostId.make(params.postId), targetId: PostTargetId.make(params.targetId) }, options)
             .pipe(answer({ PostNotFound, TargetNotFound, NotChangeable }));
-          return yield* read(params.postId, request.headers);
+          return yield* read(params.postId, request.headers, answers);
         }),
       )
       .handle(
@@ -438,7 +444,7 @@ export const PostsGroupLive = HttpApiBuilder.group(PublicApi, "posts", (handlers
               options,
             )
             .pipe(answer({ PostNotFound, ApprovalChanged, PlanLimitReached }));
-          return yield* read(params.postId, request.headers);
+          return yield* read(params.postId, request.headers, answers);
         }),
       )
       .handle(
@@ -451,7 +457,7 @@ export const PostsGroupLive = HttpApiBuilder.group(PublicApi, "posts", (handlers
               options,
             )
             .pipe(answer({ PostNotFound, ApprovalChanged }));
-          return yield* read(params.postId, request.headers);
+          return yield* read(params.postId, request.headers, answers);
         }),
       );
   }),

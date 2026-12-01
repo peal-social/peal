@@ -20,6 +20,7 @@ import {
   type TikTokAccount,
 } from "peal-contract/LookupsGroup";
 import { PublicApi } from "peal-contract/PublicApi";
+import { SocialAccountAnswers } from "./Answering.ts";
 import { answer, atSurface, workspaceOf } from "./Domain.ts";
 
 /** The model's refusal of a lookup, as the contract says it. */
@@ -101,10 +102,12 @@ export const LookupsGroupLive = HttpApiBuilder.group(PublicApi, "lookups", (hand
   Effect.gen(function* () {
     const publishing = yield* PublishingApi.Client;
     const socialAccounts = yield* SocialAccountsApi.Client;
+    // Running a lookup needs `post:create`, not the account's read: its platform is read through `answers` (`Answering.ts`).
+    const answers = yield* SocialAccountAnswers;
 
     /** The lookups the social account has, or SocialAccountNotFound. */
-    const lookupsOfAccount = Effect.fn(function* (id: string, headers: Headers.Headers) {
-      const state = yield* socialAccounts.Details.get(SocialAccountId.make(id), { headers: atSurface("api", headers) }).pipe(
+    const lookupsOfAccount = Effect.fn(function* (id: string, headers: Headers.Headers, from: typeof socialAccounts = socialAccounts) {
+      const state = yield* from.Details.get(SocialAccountId.make(id), { headers: atSurface("api", headers) }).pipe(
         answer({ AccountNotFound: () => new SocialAccountNotFound({ socialAccountId: id }) }),
       );
       if (state === null || state._tag !== "Present") return yield* new SocialAccountNotFound({ socialAccountId: id });
@@ -128,7 +131,7 @@ export const LookupsGroupLive = HttpApiBuilder.group(PublicApi, "lookups", (hand
         "run",
         Effect.fn(function* ({ headers, params, query, request }) {
           yield* workspaceOf(request.headers, headers["peal-workspace"]);
-          const lookup = (yield* lookupsOfAccount(params.socialAccountId, request.headers)).find(({ name }) => name === params.name);
+          const lookup = (yield* lookupsOfAccount(params.socialAccountId, request.headers, answers)).find(({ name }) => name === params.name);
           if (lookup === undefined) return yield* new LookupNotFound({});
           const answered = yield* look(params.socialAccountId, yield* askOf(lookup, query), request.headers);
           const result = resultOf(answered);
@@ -139,7 +142,7 @@ export const LookupsGroupLive = HttpApiBuilder.group(PublicApi, "lookups", (hand
         "tiktokCreator",
         Effect.fn(function* ({ headers, params, request }) {
           yield* workspaceOf(request.headers, headers["peal-workspace"]);
-          const lookups = yield* lookupsOfAccount(params.socialAccountId, request.headers);
+          const lookups = yield* lookupsOfAccount(params.socialAccountId, request.headers, answers);
           if (!lookups.some(({ name }) => name === "tiktokCreator")) {
             return yield* new SocialAccountNotFound({ socialAccountId: params.socialAccountId });
           }

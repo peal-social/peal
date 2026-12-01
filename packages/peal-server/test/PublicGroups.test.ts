@@ -385,6 +385,66 @@ describe("the public API", () => {
     60_000,
   );
 
+  // The release's changelog posts went out under a key holding `post:create`
+  // and `post:schedule`, as the contract asks, and the API answered 403 for
+  // `post:read` after making them (production, 2026-12-01): a command's
+  // answer is what the caller just changed, and needs no other permission.
+  it.live("answers a command to a key that holds only what the contract says the command needs", () =>
+    Effect.gen(function* () {
+      const { owner, workspaceId, key } = yield* opened("narrow");
+      const account = yield* connected("narrow", workspaceId, key);
+      const narrow = (permissions: ReadonlyArray<string>) =>
+        secretOf(owner, workspaceId, permissions).pipe(Effect.map((secret) => ({ authorization: `Bearer ${secret}` })));
+      const writer = yield* narrow(["post:create", "post:schedule"]);
+
+      const at = DateTime.formatIso(DateTime.add(yield* DateTime.now, { hours: 2 }));
+      const scheduled = yield* call("POST", "/api/v1/posts", { ...writer, "idempotency-key": "synthetic-narrow-post" }, {
+        ...draft(account, "A synthetic post from a narrow key"),
+        schedule: { type: "at", at, timeZone: "Europe/Paris" },
+      });
+      assert.strictEqual(scheduled.status, 200, JSON.stringify(scheduled.body));
+      assert.deepInclude(scheduled.body, { status: "scheduled" });
+      const again = yield* call("POST", "/api/v1/posts", { ...writer, "idempotency-key": "synthetic-narrow-post" }, {
+        ...draft(account, "A synthetic post from a narrow key"),
+        schedule: { type: "at", at, timeZone: "Europe/Paris" },
+      });
+      assert.strictEqual(again.status, 200, JSON.stringify(again.body));
+      assert.strictEqual(again.body.id, scheduled.body.id);
+      const back = yield* call("POST", `/api/v1/posts/${scheduled.body.id}/unschedule`, writer);
+      assert.strictEqual(back.status, 200, JSON.stringify(back.body));
+      assert.deepInclude(back.body, { status: "draft" });
+
+      // It still reads nothing it did not just change.
+      const read = yield* call("GET", `/api/v1/posts/${scheduled.body.id}`, writer);
+      assert.strictEqual(read.status, 403);
+      assert.deepInclude(read.body, { code: "forbidden", permission: "post:read" });
+      const listed = yield* call("GET", "/api/v1/posts", writer);
+      assert.strictEqual(listed.status, 403);
+
+      const librarian = yield* narrow(["post:update"]);
+      const tag = yield* call("POST", "/api/v1/tags", librarian, { name: "Synthetic narrow", colour: "teal" });
+      assert.strictEqual(tag.status, 200, JSON.stringify(tag.body));
+      assert.deepInclude(tag.body, { name: "Synthetic narrow" });
+
+      const connector = yield* narrow(["social-accounts:connect"]);
+      const renamed = yield* call("PATCH", `/api/v1/social-accounts/${account}`, connector, { label: "Synthetic narrow label" });
+      assert.strictEqual(renamed.status, 200, JSON.stringify(renamed.body));
+      assert.deepInclude(renamed.body, { label: "Synthetic narrow label" });
+
+      const uploader = yield* narrow(["media:upload"]);
+      const created = yield* call("POST", "/api/v1/media", uploader, { contentType: "image/png", byteSize: png.byteLength, fileName: "synthetic.png" });
+      assert.strictEqual(created.status, 200, JSON.stringify(created.body));
+      assert.deepInclude(created.body.media, { status: "pending" });
+
+      // A key with none of a group's command permissions reads nothing through an answer.
+      const reader = yield* narrow(["billing:read"]);
+      const refused = yield* call("POST", "/api/v1/posts", reader, draft(account));
+      assert.strictEqual(refused.status, 403);
+      assert.deepInclude(refused.body, { permission: "post:create" });
+    }).pipe(Effect.provide(served())),
+    60_000,
+  );
+
   it.live("connects, uploads, schedules and publishes once, through the public API alone", () =>
     Effect.gen(function* () {
       const { workspaceId, key } = yield* opened("flow");

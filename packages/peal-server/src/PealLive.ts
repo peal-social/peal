@@ -141,6 +141,7 @@ import { InboxGate } from "./Inbox/GateLive.ts";
 import { InboxMeter } from "./Inbox/InboxMeter.ts";
 import { QuotaLedger } from "./Platforms/Google/Quota.ts";
 import type * as Context from "effect/Context";
+import { mediaAnswers, postAnswers, socialAccountAnswers } from "./Public/Answering.ts";
 import { MemoryRateWindows, RateWindows } from "./Public/RateLimit.ts";
 import { MemoryWorkspaceLimits, WorkspaceLimits } from "./Public/WorkspaceLimits.ts";
 
@@ -567,6 +568,10 @@ export const hostPeal = <RP = never, RS = never>(
     Layer.mergeAll(PublishingInternalApi.layerClientInProcess, PublishingApi.layerClientInProcess).pipe(
       Layer.provide(publishing),
     ),
+    // What the public API's commands answer with: what the caller just changed (`Public/Answering.ts`).
+    postAnswers(publishing),
+    mediaAnswers(media),
+    socialAccountAnswers(socialAccounts),
     Layer.mergeAll(
       webhooksClient,
       webhooksApis.member.layerClientInProcess,

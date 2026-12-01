@@ -17,6 +17,7 @@ import {
   TooManyConnectLinks,
 } from "peal-contract/Errors";
 import { PublicApi } from "peal-contract/PublicApi";
+import { SocialAccountAnswers } from "./Answering.ts";
 import { defaultSocialAccountPageSize } from "peal-contract/SocialAccountsGroup";
 import { answer, atSurface, decodeWith, idempotency, workspaceOf } from "./Domain.ts";
 import { publicUrlConfig } from "../PublicUrl.ts";
@@ -36,9 +37,11 @@ const decodeCursor = Schema.decodeUnknownOption(Cursor);
 export const SocialAccountsGroupLive = HttpApiBuilder.group(PublicApi, "socialAccounts", (handlers) =>
   Effect.gen(function* () {
     const socialAccounts = yield* SocialAccountsApi.Client;
+    // A command answers the account it changed through `answers` (`Answering.ts`).
+    const answers = yield* SocialAccountAnswers;
 
-    const details = Effect.fn(function* (id: string, headers: Parameters<typeof atSurface>[1]) {
-      const state = yield* socialAccounts.Details.get(SocialAccountId.make(id), { headers: atSurface("api", headers) }).pipe(
+    const details = Effect.fn(function* (id: string, headers: Parameters<typeof atSurface>[1], from: typeof socialAccounts = socialAccounts) {
+      const state = yield* from.Details.get(SocialAccountId.make(id), { headers: atSurface("api", headers) }).pipe(
         answer({ AccountNotFound: notFound }),
       );
       if (state === null || state._tag !== "Present") return yield* new SocialAccountNotFound({ socialAccountId: id });
@@ -111,7 +114,7 @@ export const SocialAccountsGroupLive = HttpApiBuilder.group(PublicApi, "socialAc
               commandOptions(workspaceId, "socialAccounts.rename", headers, request.headers, { params, payload }),
             )
             .pipe(answer({ AccountNotFound: notFound }));
-          return yield* details(params.socialAccountId, request.headers);
+          return yield* details(params.socialAccountId, request.headers, answers);
         }),
       )
       .handle(
@@ -124,7 +127,7 @@ export const SocialAccountsGroupLive = HttpApiBuilder.group(PublicApi, "socialAc
               commandOptions(workspaceId, "socialAccounts.disable", headers, request.headers, params),
             )
             .pipe(answer({ AccountNotFound: notFound }));
-          return yield* details(params.socialAccountId, request.headers);
+          return yield* details(params.socialAccountId, request.headers, answers);
         }),
       )
       .handle(
@@ -137,7 +140,7 @@ export const SocialAccountsGroupLive = HttpApiBuilder.group(PublicApi, "socialAc
               commandOptions(workspaceId, "socialAccounts.enable", headers, request.headers, params),
             )
             .pipe(answer({ AccountNotFound: notFound }));
-          return yield* details(params.socialAccountId, request.headers);
+          return yield* details(params.socialAccountId, request.headers, answers);
         }),
       )
       .handle(
