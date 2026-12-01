@@ -1,18 +1,18 @@
 #!/bin/sh
-# Runs public/install.sh against a fixture release on disk (file:// URLs):
+# Runs install.sh against a fixture release on disk (file:// URLs):
 # the latest and a pinned version, the checksum refused, a missing
 # executable, bad options. Each fixture executable is a shell script that
-# prints its version. Run by test/install-script.test.ts and by CI's
-# `installers` job on Linux and macOS.
+# prints its version. Run by test/install.test.ts and by CI's `installers`
+# job on Linux and macOS.
 #
-#   sh scripts/install-test.sh
+#   sh install/install-test.sh
 #
 # With PEAL_INSTALL_TEST_RELEASE=1, it installs the real latest release
 # instead, from GitHub, as the release workflow does after publishing one.
 
 set -eu
 
-script="$(cd "$(dirname "$0")/.." && pwd)/public/install.sh"
+script="$(cd "$(dirname "$0")" && pwd)/install.sh"
 work=$(mktemp -d 2>/dev/null || mktemp -d -t peal-install-test)
 trap 'rm -rf "$work"' EXIT
 

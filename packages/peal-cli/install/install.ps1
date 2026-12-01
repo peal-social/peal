@@ -1,6 +1,6 @@
 # Installs the peal command line on Windows from Peal's GitHub releases.
 #
-#   irm https://peal.social/install.ps1 | iex
+#   irm https://cli.peal.social/install.ps1 | iex
 #
 # It downloads peal-windows-x64.exe, checks it against the release's
 # SHA256SUMS, checks its provenance attestation when the GitHub CLI is
@@ -14,7 +14,9 @@
 #   PEAL_RELEASES_URL  the releases' address, for a mirror
 #   PEAL_NO_MODIFY_PATH set to 1 to leave your PATH alone
 #
-# The source: https://github.com/peal-social/peal/blob/main/packages/peal-site/public/install.ps1
+# Each release of the command line carries the script it was released with
+# (cli.peal.social/install.ps1 redirects to the latest release's). The source:
+# https://github.com/peal-social/peal/blob/main/packages/peal-cli/install/install.ps1
 
 & {
   $ErrorActionPreference = 'Stop'

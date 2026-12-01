@@ -94,6 +94,13 @@ export interface EnvironmentSettings {
    * owner approves.
    */
   readonly backupCopy: boolean;
+  /**
+   * The command line's install host, a first-level label (`cli` for
+   * cli.<domain>), served by a Worker that redirects to the latest
+   * release's install scripts (`CliHost.ts`). Unset, the environment has
+   * none: the scripts belong to the releases, not to an environment.
+   */
+  readonly cliHost: string | undefined;
   readonly origins: Origins;
 }
 
@@ -160,6 +167,7 @@ export const environmentSettings: Readonly<
     // Hetzner's firewall (the Servers stack's guide).
     sshTunnel: "serving",
     backupCopy: false,
+    cliHost: undefined,
     origins: edge,
   },
   production: {
@@ -184,6 +192,7 @@ export const environmentSettings: Readonly<
     // (packages/peal-stacks/app/CUTOVER.md, "SSH").
     sshTunnel: "standby",
     backupCopy: false,
+    cliHost: "cli",
     origins: loopback,
   },
 };

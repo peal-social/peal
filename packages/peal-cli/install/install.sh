@@ -1,8 +1,8 @@
 #!/bin/sh
 # Installs the peal command line from Peal's GitHub releases.
 #
-#   curl -fsSL https://peal.social/install.sh | sh
-#   curl -fsSL https://peal.social/install.sh | sh -s -- --dir /opt/bin --version 0.1.0
+#   curl -fsSL https://cli.peal.social/install.sh | sh
+#   curl -fsSL https://cli.peal.social/install.sh | sh -s -- --dir /opt/bin --version 0.1.0
 #
 # It picks the executable for this system, checks it against the release's
 # SHA256SUMS, checks its provenance attestation when the GitHub CLI is
@@ -15,7 +15,9 @@
 #   --attestation <mode> PEAL_ATTESTATION   auto, require or skip (auto)
 #                        PEAL_RELEASES_URL  the releases' address, for a mirror
 #
-# The source: https://github.com/peal-social/peal/blob/main/packages/peal-site/public/install.sh
+# Each release of the command line carries the script it was released with
+# (cli.peal.social/install.sh redirects to the latest release's). The source:
+# https://github.com/peal-social/peal/blob/main/packages/peal-cli/install/install.sh
 
 set -eu
 
@@ -43,7 +45,7 @@ detect_target() {
     Darwin) os=darwin ;;
     Linux) os=linux ;;
     MINGW* | MSYS* | CYGWIN* | Windows_NT)
-      fail "on Windows, run install.ps1 in PowerShell: irm https://peal.social/install.ps1 | iex"
+      fail "on Windows, run install.ps1 in PowerShell: irm https://cli.peal.social/install.ps1 | iex"
       ;;
     *) fail "no executable for $kernel; the releases have macOS, Linux and Windows ones" ;;
   esac

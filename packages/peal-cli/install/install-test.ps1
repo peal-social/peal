@@ -1,11 +1,11 @@
-# Runs public/install.ps1 against a fixture release served on 127.0.0.1:
+# Runs install.ps1 against a fixture release served on 127.0.0.1:
 # the latest and a pinned version, the checksum refused, a missing
 # executable. On Windows the fixture executable is a copy of Windows's own
 # curl.exe (any program that answers --version); elsewhere, a shell script.
 # Run by CI's `installers` job on Windows, under PowerShell 7 and Windows
 # PowerShell 5.1.
 #
-#   pwsh -NoProfile -File scripts/install-test.ps1
+#   pwsh -NoProfile -File install/install-test.ps1
 #
 # With PEAL_INSTALL_TEST_RELEASE=1, it installs the real latest release
 # instead, from GitHub, as the release workflow does after publishing one.
@@ -13,7 +13,7 @@
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version 3.0
 
-$installer = Join-Path (Split-Path -Parent $PSScriptRoot) 'public/install.ps1'
+$installer = Join-Path $PSScriptRoot 'install.ps1'
 $shell = (Get-Process -Id $PID).Path
 $work = Join-Path ([IO.Path]::GetTempPath()) ("peal-install-test-" + [Guid]::NewGuid())
 New-Item -ItemType Directory -Path $work | Out-Null
