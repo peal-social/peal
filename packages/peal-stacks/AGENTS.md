@@ -45,4 +45,12 @@ one, as the restore runbook's "A planned move" says
 a pipe between two SSH sessions, written on the new server as root with
 mode 600, never shown or passed through GitHub, a file on another machine
 or a chat, and deleted from the old server once the copy is checked.
-Nothing else is ever carried.
+The move to the App stack carries one value the same way, EmDash's key,
+piped from the SSH session into the owner's Proton Pass vault and given
+to the stack from there ([`app/CUTOVER.md`](app/CUTOVER.md)). Nothing
+else is ever carried.
+
+The App stack's server stages keep their own secrets in Proton Pass too
+(`App stack · <stage>`, `app/scripts/keep-secrets.ts`), and production's
+deploy reads every setting from there (`app/production.pass.env`,
+`app/scripts/production.sh`): never a copy in a file.

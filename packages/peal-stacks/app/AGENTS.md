@@ -110,9 +110,10 @@ differs from production by its settings record:
   `app-stack-sandbox/` (`PEAL_S3_KEY_PREFIX`), with the bucket key the
   Environment stack made at its adoption.
 - **The fake platform and the test routes stay off**, as on every server.
-- **The web app** runs there; the site, the docs and the blog do not
-  (`Settings.ts`'s record): with them the stack would pass its share of
-  the 4 GB server (`peal-server/Docker/Memory`, `stackBudget`).
+- **The web app** runs there, and the site and the docs as static files
+  on nginx (one service, about 12 MiB); the blog does not
+  (`Settings.ts`'s record): with its Node server the stack would pass its
+  share of the 4 GB server (`peal-server/Docker/Memory`, `stackBudget`).
 
 ## The tunnel's connector
 
@@ -144,7 +145,15 @@ stack's encrypted state, `peal-server/Docker/StageSecrets`) and gives the
 same value to the Api and every runner, unless the operator's
 environment gives one, which wins. A developer's stage derives synthetic
 ones from its name (`localSecrets`). Losing the stack's state loses them,
-and what they sealed: keep the state store.
+and what they sealed: keep the state store, and a copy in the owner's
+Proton Pass vault, `App stack · <stage>` (`bun scripts/keep-secrets.ts
+<stage> [--with-given]` after a deploy; the sandbox's is there since
+2026-12-01). Production is given all of them from there (`--new` before
+its first deploy, `production.pass.env`, CUTOVER.md). Until 2026-12-01 a
+generated secret reached the runners as the deploy's public stand-in,
+not its value (fixed in `peal-server`, `test/StageBindings.test.ts`):
+whatever the sandbox's runners sealed or signed with one before is
+exposed.
 
 | Setting | What it keys | Form |
 | --- | --- | --- |
@@ -218,9 +227,10 @@ systemd timers.
   R2, under `/app-stack`, apart from `/peal`, where the servers Ansible
   runs keep theirs. A developer's stage: a volume of its own
   (`PostgresBackupRepository`), kept with the data when `keepData` says so.
-- **Encrypted** with `PEAL_BACKUP_CIPHER_PASS` (above). Keep a copy of it
-  apart from the stack's state, in the owner's vault: a backup without it
-  is unreadable.
+- **Encrypted** with `PEAL_BACKUP_CIPHER_PASS` (above). A copy is kept
+  apart from the stack's state, in Proton Pass (`App stack · sandbox`;
+  production's is `pgBackRest cipher · production`, given at deploy): a
+  backup without it is unreadable.
 - **The drill.** `bun scripts/restore-drill.ts <stage> [--context
   <docker context>]` restores the latest backup into a throwaway
   container on the stage's engine, replays the archived log to its end,

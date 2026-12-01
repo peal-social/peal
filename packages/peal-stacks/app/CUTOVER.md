@@ -22,8 +22,9 @@ first check that fails: the way back is at the end.
 | The blog's posts and settings (`peal_blog`, EmDash) | **Yes.** | A dump piped from the old Postgres into the new one, on the server (step 6 of the day). |
 | The blog's media | Stays where it is | The blog's bucket is the same; the stack reads it with the Environment stack's key. |
 | Media of the old server | Stays where it is | The new server writes under `PEAL_S3_KEY_PREFIX=app-stack-production/`; the old objects are left for the owner to delete once the rollback window is closed. |
-| Secrets the old server generated (`/srv/peal/secrets.env`) | **No**, but for one choice | The stack makes its own (the guide's "Settings"). EmDash's key is the exception: carry it as `PEAL_BLOG_ENCRYPTION_KEY` to keep the secrets saved in the blog's admin, or re-enter those secrets after the switch ("Decisions"). |
-| Credentials outside services issued (Resend, Stripe, the platforms' apps, PostHog, Anthropic, Telegram, Slack) | Re-read from the owner's vault | Exported into the deploy's environment from the vault, as the sandbox's file is, never into Git. |
+| Secrets the old server generated (`/srv/peal/secrets.env`) | **No**, but for EmDash's key | Peal's own secrets are made new, once, into Proton Pass ("Production's settings from Proton Pass"). EmDash's key is kept, so the secrets saved in the blog's admin still open: moved once from the server into Proton Pass, then given as `PEAL_BLOG_ENCRYPTION_KEY`. |
+| The backups' passphrase | **Kept** | The one already in Proton Pass (`pgBackRest cipher · production`), given as `PEAL_BACKUP_CIPHER_PASS`. The new stanza lives under `/app-stack`, apart from the old `/peal`. |
+| Credentials outside services issued (Resend, the platforms' apps, PostHog, Anthropic, Telegram, Slack) | Read from Proton Pass at each deploy | `production.pass.env` names each by reference; `scripts/production.sh` resolves them with `pass-cli run`, never into a file or Git. |
 | Telemetry history, Grafana's state | **No.** | Lost with the old stack, as retention would. |
 | DNS | **Nothing changes.** | The host names are CNAMEs to the tunnel, which stays. |
 
@@ -41,22 +42,10 @@ first check that fails: the way back is at the end.
    to the engine at once. The server's `sshd` takes 10 by default: raise
    `MaxSessions` and `MaxStartups` as the sandbox's first boot does
    (`servers/src/Hetzner/first-boot.yaml`), through the Ansible `ssh`
-   role, with `site.yml --check --diff` first. Then decide how SSH reaches
-   the server once the App stack runs the tunnel's connector: the
-   connector runs in a container and cannot reach the host's `sshd` on
-   its loopback, so `ssh.peal.social` through the tunnel stops working at
-   the switch ("Decisions").
-4. **The settings file.** A file of mode 600 outside the repository on the
-   operator's machine, like the sandbox's, exported into each command
-   below: `PEAL_DOCKER_HOST`, `PEAL_S3_*` (the Environment stack's
-   `production` outputs: the media bucket and its new key, with
-   `PEAL_S3_KEY_PREFIX=app-stack-production/`), `RESEND_API_KEY`,
-   `STRIPE_*`, the platforms' apps, `PEAL_POSTHOG_*`,
-   `DOCS_ASSISTANT_MODEL` and `DOCS_ANTHROPIC_API_KEY`, `TELEGRAM_*`,
-   `SLACK_ALERTS_WEBHOOK_URL`, and the heartbeat: `PEAL_HEARTBEAT_URL`
-   (`https://uptime.peal.social/api/v1/endpoints/production_grafana-heartbeat/external?success=true`)
-   with `PEAL_HEARTBEAT_TOKEN` (`alchemy state read Uptime/peal/output
-   --reveal`, `productionHeartbeatToken`).
+   role, with `site.yml --check --diff` first. Then move SSH to a tunnel
+   of its own, days before the switch ("SSH after the switch").
+4. **The settings, from Proton Pass.** No settings file: the next
+   section, done once.
 5. **Room on the server.** Both stacks run side by side from step 4 to
    step 9. Read `free -m` and `df -h /` on the server: the App stack's
    processes take about 3.5 GB (`peal-server/Docker/Memory`) beside the
@@ -64,21 +53,179 @@ first check that fails: the way back is at the end.
 6. **The running release.** Read the old server's running commit (the
    release notes in the Ansible README) and note it for the way back.
 
-## The day
+## Production's settings from Proton Pass
 
-1. **Plan.** From `packages/peal-stacks/app`, with the settings exported:
+Every setting production's stage is given lives in the owner's Proton
+Pass vault `Peal`, folder Production, as an item `<Thing> · production`
+whose fields are named as the settings. `production.pass.env` (in Git)
+holds references only (`pass://Peal/<item>/<field>`);
+`scripts/production.sh plan|deploy` runs `pass-cli run --env-file
+production.pass.env -- alchemy …`, which resolves them into alchemy's
+environment alone, and reads the media bucket's key and the heartbeat's
+token from the Environment and Uptime stacks' outputs into its own
+variables. Nothing is written to a file. A setting given so wins over
+what the stack would generate (`StageSecrets.ts`, `BackupSettings`,
+`Blog.ts`), so production's own secrets never depend on the stack's
+state alone. `pass-cli run` refuses to start while any reference is
+missing: the steps below make the missing ones. `pass-cli login` first.
+
+1. **Peal's own secrets, made once.** From `packages/peal-stacks/app`:
 
    ```sh
-   PEAL_TUNNEL_CONNECTOR=off alchemy plan --stage production --profile peal
+   bun scripts/keep-secrets.ts production --new
+   ```
+
+   It makes the eight (`BETTER_AUTH_SECRET`, `PEAL_TOKEN_KEYS`,
+   `PEAL_VISITOR_SALT`, `PEAL_INBOX_DIGEST_KEY`, the three root keys and
+   `BLUESKY_CLIENT_KEYS`) on this machine, straight into the item `App
+   stack · production`, and prints their names only. Give them rather
+   than let the stack generate them: on the sandbox, a secret the stack
+   generated reached the Api but **not the runners**, which got the
+   deploy's public stand-in (`placeholderOf`) for `BLUESKY_CLIENT_KEYS`
+   (2026-12-01, `ops-secrets`; the cause, stand-ins read as `Config` and
+   bound by Alchemy, is fixed the same day, `test/StageBindings.test.ts`).
+   A given one reaches both, and stays in Proton Pass.
+2. **The backups' passphrase** is the one Peal has kept since the first
+   server, `pgBackRest cipher · production`, field
+   `PGBACKREST_REPO1_CIPHER_PASS`: nothing to do. The new stanza is
+   written under `/app-stack` in the same bucket with the same passphrase.
+3. **EmDash's key, moved once from the server into Proton Pass.** It
+   exists only in `/srv/peal/secrets.env` on production's server, which
+   the Ansible role `peal_runtime` wrote. The owner runs, from the
+   operator's machine, a pipe from the SSH session to `pass-cli`, in
+   which the value is never shown nor written to a file:
+
+   ```sh
+   folder=$(pass-cli folder list --vault-name Peal | sed -n 's/^- Production: //p')
+   ssh ops@ssh.peal.social "sudo sed -n 's/^PEAL_BLOG_ENCRYPTION_KEY=//p' /srv/peal/secrets.env" \
+     | jq -Rc '{title: "Blog · production", note: "EmDash key, moved from /srv/peal/secrets.env", sections: [{section_name: "Settings", fields: [{field_name: "PEAL_BLOG_ENCRYPTION_KEY", field_type: "hidden", value: .}]}], extra_fields: []}' \
+     | pass-cli item create custom --vault-name Peal --folder-id "$folder" --from-template -
+   ```
+
+   Check the copy by digest, then nothing else is carried
+   (`packages/peal-stacks/AGENTS.md`):
+
+   ```sh
+   ssh ops@ssh.peal.social "sudo sed -n 's/^PEAL_BLOG_ENCRYPTION_KEY=//p' /srv/peal/secrets.env" | tr -d '\n' | shasum -a 256
+   pass-cli item view --vault-name Peal --item-title "Blog · production" --field PEAL_BLOG_ENCRYPTION_KEY | tr -d '\n' | shasum -a 256
+   ```
+
+   Both lines show the same digest. The old server keeps its file until
+   the rollback window closes.
+4. **The alerts' channel.** Add the field `TELEGRAM_CHAT_ID` (hidden) to
+   `Telegram bot · production` in the Proton Pass app, from the Ansible
+   vault (`Ansible vault · production`, `peal_credentials`).
+5. **Billing**, when the owner turns it on: an item `Stripe · production`
+   with `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`,
+   `STRIPE_METER_WEBHOOK_SECRET`, `STRIPE_PORTAL_CONFIGURATION`, and their
+   four references in `production.pass.env`. Without them billing is off.
+6. **Check.** `pass-cli run --env-file production.pass.env -- true`
+   exits 0. The item `Heartbeat token · production` holds the token from
+   before the Uptime stack made its own; the script reads the Uptime
+   stack's instead, and the item can go.
+
+After the first deploy, `bun scripts/keep-secrets.ts production` lists
+what the stack generated still (expect none of the eight; Grafana's and
+the databases' passwords stay in the state).
+
+## SSH after the switch
+
+Today `ssh.peal.social` reaches sshd through Access and the production
+tunnel, whose connector is the host's `cloudflared` (the Ansible role
+`cloudflared`, on the host's network, so `ssh://127.0.0.1:22` is the
+host's sshd). After the switch the tunnel's connector is the App stack's
+`Tunnel` service, a container on the stack's edge networks: its
+`127.0.0.1` is its own, and its routes send the SSH name to
+`http_status:404` (the Environment stack's `edge` origins).
+
+**The design: SSH on a tunnel of its own, run by the host.** A second
+tunnel, `peal-production-ssh`, carries the SSH name alone, remotely
+managed by the Environment stack with one route, `ssh.peal.social` to
+`ssh://127.0.0.1:22` behind the same Access application (its `ssh`
+audience). Its connector is a second systemd unit on the host,
+`cloudflared-ssh`, run from that tunnel's token alone. No port opens,
+Access still guards the name, and the App stack's deploy, which runs
+over SSH, never travels through a connector that the deploy itself
+replaces or can break.
+
+The other two ways, and why not:
+
+- *The stack's connector reaching the host through the swarm's gateway*
+  (`ssh://172.18.0.1:22`, `docker_gwbridge`): the deploy's own SSH
+  sessions would ride the `Tunnel` service that the deploy rolls
+  (`start-first`, yet the old task's sessions end with it), and a deploy
+  that breaks the connector, the swarm or Docker leaves no way in but
+  the hosting company's console. It also needs sshd and the firewall to
+  accept the gateway's subnet.
+- *The sandbox's way, port 22 open with keys only* (the Servers stack's
+  Hetzner firewall): it opens a port, which the owner wants to avoid in
+  production, and a Dedibox has no firewall resource in the Servers stack.
+
+Not tried on the sandbox: its shape differs (port 22 open at Hetzner, no
+connector on the host, `sandbox-ssh` answers 404), so a test there would
+first have to build this design on it.
+
+What to build, before the day (code, then the owner applies it):
+
+1. **Environment stack.** A setting `sshTunnel: boolean` per environment
+   (production `true`, sandbox `false`). Where true, `src/Tunnel.ts`
+   declares `Cloudflare.Tunnel.Tunnel("SshTunnel", { name:
+   "peal-production-ssh", configSrc: "cloudflare" })` (protected), its
+   `Cloudflare.Tunnel.Configuration("SshTunnelRoutes")` with the SSH rule
+   alone (`ssh://127.0.0.1:22`, `originRequest.access` on the `ssh`
+   audience) and the catch-all 404, points the record `Hostname-ssh` at
+   `<ssh tunnel id>.cfargotunnel.com` instead of the main tunnel, leaves
+   the SSH rule out of the main tunnel's routes, and outputs
+   `sshTunnelToken`. Tests: the recorded production resources.
+2. **Ansible, role `cloudflared`.** A second unit, `cloudflared-ssh`:
+   `cloudflared --no-autoupdate tunnel --metrics 127.0.0.1:20242 run
+   --token-file /etc/cloudflared/ssh-token`, no `--config`, the same
+   hardening as `cloudflared.service`; the token from the vault
+   (`cloudflared_ssh_tunnel_token`) or written on the server, checked by
+   name only. `site.yml --check --diff`, then applied.
+3. **The token onto the server**, piped, never shown, from
+   `packages/peal-stacks/environment`:
+
+   ```sh
+   alchemy state read Environment/production/output --reveal --profile peal --backend cloudflare \
+     | jq -er '.sshTunnelToken.__redacted__' \
+     | ssh ops@ssh.peal.social 'sudo install -m 0440 -o root -g cloudflared /dev/stdin /etc/cloudflared/ssh-token'
+   ```
+
+   Then `site.yml --limit production` starts `cloudflared-ssh`; Cloudflare
+   shows the SSH tunnel healthy with one connector.
+4. **Move the name.** Deploy the Environment stack's production stage:
+   the record `ssh.peal.social` now points at the SSH tunnel. Check
+   `ssh ops@ssh.peal.social true` through Access in a new session, and
+   keep the open session until it passes. Both tunnels run on the host
+   until the switch; step 8 of the day stops `cloudflared`, never
+   `cloudflared-ssh`.
+
+The way back for SSH alone: point `Hostname-ssh` at the main tunnel
+again (the old connector still holds the SSH rule in its file) and
+deploy the Environment stack.
+
+## The day
+
+Every `plan` and `deploy` below runs from `packages/peal-stacks/app`
+through `scripts/production.sh`, which gives the settings from Proton
+Pass.
+
+1. **Plan.**
+
+   ```sh
+   PEAL_TUNNEL_CONNECTOR=off sh scripts/production.sh plan
    ```
 
    Expect creations only: the swarm, Postgres and its backups, the
    runners, the Api, the crons, the telemetry stack, the site, the docs
-   server, the blog and the web app. No Cloudflare resource.
+   server, the blog and the web app. No Cloudflare resource, and no
+   `Random` of Peal's own secrets, of `BackupCipherPass` or of
+   `BlogEncryptionKey`: all are given.
 2. **Deploy beside the old stack, dark.**
 
    ```sh
-   PEAL_TUNNEL_CONNECTOR=off alchemy deploy --stage production --profile peal
+   PEAL_TUNNEL_CONNECTOR=off sh scripts/production.sh deploy
    ```
 
    It initialises a swarm on the engine, which the old Compose stack
@@ -109,11 +256,12 @@ first check that fails: the way back is at the end.
    `alchemy plan --stage production`, then deploy it. The old connector,
    started with its own file, keeps serving its own routes until it stops.
 8. **Switch.** Stop the old connector (`sudo systemctl stop cloudflared`
-   and `disable`, the Ansible role's unit), then deploy the App stack with
-   the connector:
+   and `disable`, the Ansible role's unit; `cloudflared-ssh`, the SSH
+   tunnel's, keeps running), then deploy the App stack with the
+   connector:
 
    ```sh
-   alchemy deploy --stage production --profile peal
+   sh scripts/production.sh deploy
    ```
 
    The host names answer from the new stack within a minute. Two
@@ -135,8 +283,8 @@ first check that fails: the way back is at the end.
 
 Within the rollback window (a week), while the old volumes stay:
 
-1. `PEAL_TUNNEL_CONNECTOR=off alchemy deploy --stage production`: the new
-   connector stops.
+1. `PEAL_TUNNEL_CONNECTOR=off sh scripts/production.sh deploy`: the new
+   connector stops. SSH is not affected: it is on its own tunnel.
 2. Production's `tunnelIngress` back to `"local"` with the loopback
    origins in the Environment stack, deployed. The tunnel stays
    remote-managed at Cloudflare; a connector started with a local file
@@ -166,9 +314,10 @@ Dead once production has moved:
 - **Ansible roles:** `peal_runtime` (the stack's settings and secrets,
   the `peal-compose` wrapper), `peal_release` (the release, built on the
   operator's machine), `peal_backup` (the scheduler and the drill),
-  `cloudflared` (the connector service), `peal_preflight`, and the
-  playbooks `release.yml` and `site.yml`'s runtime half. `system`, `ssh`,
-  `docker`, `firewall` and `peal_disks` keep a reason to live while
+  the `cloudflared` unit (the main tunnel's connector, and its routes
+  file), `peal_preflight`, and the playbooks `release.yml` and
+  `site.yml`'s runtime half. `system`, `ssh`, `docker`, `firewall`,
+  `peal_disks` and the `cloudflared` role's `cloudflared-ssh` unit keep a reason to live while
   production's server is configured by hand-run Ansible (Alchemy has no
   resource inside a running host): what stays is a small baseline
   project, or the server rebuilt from a first-boot script.
@@ -194,10 +343,9 @@ group stays as the tests' second environment until the roles go.
 
 ## Decisions
 
-- How SSH reaches production after the switch: port 22 open at the
-  hosting company's firewall, keys only, as the sandbox (its guide), or
-  a second tunnel for SSH alone, run by the host's own connector.
-- EmDash's key: carry the old one as `PEAL_BLOG_ENCRYPTION_KEY` through
-  the planned move's pipe (the stacks' guide), or let the stack make a
-  new one and re-enter what the blog's admin saved.
+Taken (2026-12-01): SSH on a tunnel of its own, run by the host ("SSH
+after the switch"); EmDash's key and the backups' passphrase kept, given
+from Proton Pass with every other setting ("Production's settings from
+Proton Pass").
+
 - The old media and database: how long the rollback window keeps them.

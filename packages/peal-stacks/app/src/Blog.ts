@@ -32,6 +32,9 @@ SELECT 'CREATE DATABASE ${blogRole} OWNER ${blogRole}' WHERE NOT EXISTS (SELECT 
 SQL
 `;
 
+/** EmDash's key from 32 random bytes as hex: `emdash_enc_v1_` and the bytes in base64url. */
+export const emdashKeyOf = (hex: string): string => `emdash_enc_v1_${Buffer.from(hex, "hex").toString("base64url")}`;
+
 /**
  * Peal's own blog (`packages/peal-docker/blog.Dockerfile`): EmDash on
  * Astro's Node server, its database and role on the stack's Postgres
@@ -60,7 +63,7 @@ export const Blog = (inputs: AppInputs) =>
     const encryptionKey = Option.isSome(givenKey)
       ? givenKey.value
       : Output.map(yield* makeRandom("BlogEncryptionKey", { bytes: 32 }), (hex) =>
-          Redacted.make(`emdash_enc_v1_${Buffer.from(Redacted.value(hex), "hex").toString("base64url")}`),
+          Redacted.make(emdashKeyOf(Redacted.value(hex))),
         );
     const mailKey = yield* Config.option(Config.Redacted("PEAL_BLOG_RESEND_API_KEY"));
 
