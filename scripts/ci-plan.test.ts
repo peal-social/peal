@@ -1,4 +1,5 @@
 import { describe, expect, it } from "bun:test";
+import path from "node:path";
 
 import {
   contractDocument,
@@ -10,27 +11,66 @@ import {
   sdkStale,
 } from "./ci-plan.ts";
 
+// Every project's root, as Nx finds them: held equal to the folders that
+// hold a project.json by the first test, so a new project joins here.
 const roots = [
+  "packages/peal-ai",
   "packages/peal-blog",
   "packages/peal-cli",
   "packages/peal-contract",
   "packages/peal-docker",
   "packages/peal-docs",
+  "packages/peal-domain/access",
+  "packages/peal-domain/ads",
+  "packages/peal-domain/agent",
+  "packages/peal-domain/analytics",
+  "packages/peal-domain/assistant",
   "packages/peal-domain/audit-logs",
+  "packages/peal-domain/billing",
+  "packages/peal-domain/blogs",
+  "packages/peal-domain/inbox",
+  "packages/peal-domain/legal",
+  "packages/peal-domain/media",
+  "packages/peal-domain/notifications",
+  "packages/peal-domain/publishing",
   "packages/peal-domain/shared",
   "packages/peal-domain/short-links",
+  "packages/peal-domain/social-accounts",
+  "packages/peal-domain/webhooks",
   "packages/peal-e2e",
   "packages/peal-emails",
-  "packages/peal-stacks/ansible",
-  "packages/peal-stacks/pulumi",
   "packages/peal-load",
   "packages/peal-mcp",
+  "packages/peal-sdk",
   "packages/peal-server",
   "packages/peal-site",
   "packages/peal-skills",
+  "packages/peal-stacks/account",
+  "packages/peal-stacks/ansible",
+  "packages/peal-stacks/app",
+  "packages/peal-stacks/environment",
+  "packages/peal-stacks/providers",
+  "packages/peal-stacks/pulumi",
+  "packages/peal-stacks/servers",
+  "packages/peal-stacks/uptime",
   "packages/peal-ui",
   "packages/peal-web",
 ];
+
+/** The folders of the workspace that hold a project.json. */
+const projectFolders = async (): Promise<readonly string[]> => {
+  const found: string[] = [];
+
+  for await (const file of new Bun.Glob("packages/**/project.json").scan({
+    cwd: path.join(import.meta.dir, ".."),
+  })) {
+    if (!file.includes("/node_modules/") && !file.includes("/.ansible/")) {
+      found.push(path.dirname(file));
+    }
+  }
+
+  return found.toSorted();
+};
 
 const none = {
   ansible: false,
@@ -39,6 +79,10 @@ const none = {
 };
 
 describe("the CI plan", () => {
+  it("is tested with every project of the workspace", async () => {
+    expect(await projectFolders()).toEqual(roots);
+  });
+
   it("never runs the end-to-end run, which is parked", () => {
     expect(parked).toEqual(["e2e"]);
     expect(everything.e2e).toBe(false);
@@ -71,6 +115,39 @@ describe("the CI plan", () => {
         roots,
       })
     ).toEqual(none);
+  });
+
+  it("runs none of the longer jobs for a change to the SDK, the AI processes, the web app's peers or the Alchemy stacks", () => {
+    // Their tests run in the test job; no Ansible test reads them.
+    expect(
+      plan({
+        affected: [
+          "peal-domain-inbox",
+          "peal-sdk",
+          "peal-ai",
+          "peal-stacks-app",
+          "peal-stacks-uptime",
+        ],
+        files: [
+          "packages/peal-domain/inbox/src/Inbox.model.ts",
+          "packages/peal-sdk/src/index.ts",
+          "packages/peal-ai/src/Harness.ts",
+          "packages/peal-stacks/app/src/App.ts",
+          "packages/peal-stacks/uptime/src/Gatus.ts",
+        ],
+        roots,
+      })
+    ).toEqual(none);
+  });
+
+  it("runs Ansible's tests when peal-ui's manifest moves the Geist fonts the status page copies", () => {
+    expect(
+      plan({
+        affected: ["peal-ui", "peal-web", "peal-site", "peal-blog"],
+        files: ["packages/peal-ui/package.json"],
+        roots,
+      }).ansible
+    ).toBe(true);
   });
 
   it("runs Ansible's tests for a server change, which its release tests read", () => {

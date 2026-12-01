@@ -135,7 +135,9 @@ jobs:
 
   # Every project's tests but Ansible's, which has a job of its own, and the
   # parked projects'. The server's store suites start their own Postgres in
-  # Docker.
+  # Docker. The nightly run alone also runs the slow proofs
+  # (PEAL_PROVE_SLOW: the billing model's forgiveness proof, about two
+  # minutes), which no pull request waits for.
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -147,6 +149,8 @@ jobs:
         with:
           nx-cache: test
       - run: bun nx run-many --target=test --exclude=peal-stacks-ansible,tag:parked
+        env:
+          PEAL_PROVE_SLOW: ${{ github.event_name == 'schedule' && '1' || '0' }}
       # Only main saves Nx's cache, which every branch restores: a branch's
       # copy would be readable by that branch alone, and push main's out of
       # the repository's 10 GB.
@@ -261,8 +265,9 @@ jobs:
   # journeys run in three shards, contiguous slices of the suite that keep
   # a serial journey's tests together (`e2e run --shard`): one job ran them
   # one after another in seven minutes, which every pull request waited for.
-  # Parked with the web app until it is ported to the new server: the plan
-  # never asks for it (`parked` in scripts/ci-plan.ts).
+  # Parked until its journeys are ported to the new server (the web app is
+  # ported in part, and only its own tests run): the plan never asks for it
+  # (`parked` in scripts/ci-plan.ts).
   e2e:
     needs: plan
     if: needs.plan.outputs.e2e == 'true'

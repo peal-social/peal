@@ -21,9 +21,9 @@ export const jobs = ["ansible", "e2e", "blog"] as const;
 
 export type Job = (typeof jobs)[number];
 
-// Jobs that never run on this branch, whatever changed: the end-to-end run
-// needs the web app, parked until it is ported to the new server (the
-// projects tagged `parked`, which the root scripts leave out).
+// Jobs that never run on this branch, whatever changed: the end-to-end run,
+// tagged `parked` (which the root scripts leave out) until its journeys are
+// ported to the new server and the web app's ported pages.
 export const parked: readonly Job[] = ["e2e"];
 
 export type Plan = Readonly<Record<Job, boolean>>;
@@ -47,14 +47,16 @@ const compose = "packages/peal-docker/compose.yaml";
 export const rules: Readonly<Record<Job, Rule>> = {
   ansible: {
     // The release, backup, tunnel and uptime tests read the compose files,
-    // the server's catalogue, the emails' pictures, the web app's routes, the
-    // Pulumi stack, the design system's colours and who the legal pages
-    // name, and run the site's changelog generator.
+    // the server's catalogue, the emails' pictures, the web app's routes and
+    // icons, the Geist fonts peal-ui installs, the Pulumi stack, the design
+    // system's colours and who the legal pages name, and run the site's
+    // changelog generator.
     paths: [
       "DESIGN.md",
       "packages/peal-docker/",
       "packages/peal-emails/src/assets/",
       "packages/peal-server/",
+      "packages/peal-ui/package.json",
       "packages/peal-web/",
       "packages/peal-stacks/pulumi/",
       "packages/peal-site/scripts/changelog.ts",

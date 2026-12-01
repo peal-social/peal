@@ -14,7 +14,11 @@
 #   Dockerfile's `# syntax=` image and the server's `COPY --from` ffmpeg
 #   image (it reads FROM lines only); pgBackRest's apt pin
 #   (postgres.Dockerfile); the Ansible collections (requirements.yml) and
-#   the images the uptime role templates;
+#   the images the uptime role templates; the packages the server's runtime
+#   image installs (sharp and its `@img/*` binaries, in
+#   packages/peal-server/src/Docker/images/runtime.Dockerfile), which the
+#   `sharp` group's pull request must move to the version it brings
+#   (test/Runtime.test.ts fails until it does);
 # - majors of Postgres and Node: a Postgres major needs its data upgraded
 #   (pg_upgrade, by a runbook), and Node stays on its LTS line.
 version: 2
@@ -48,6 +52,14 @@ updates:
       - dependency-name: better-call
         update-types:
           - version-update:semver-major
+      # A TypeScript major moves by hand: the language service (@effect/tsgo)
+      # must ship a build for it, and peal-sdk's generator (@hey-api/openapi-ts)
+      # stays on TypeScript 6, whose compiler API it calls and the native 7
+      # does not have. Without this, the group below would move peal-sdk's
+      # 6.x to 7 beside the workspace's.
+      - dependency-name: typescript
+        update-types:
+          - version-update:semver-major
     groups:
       # The language service patches TypeScript and ships a build for each
       # version it supports: the two move together, or `bun install` fails.
@@ -55,10 +67,29 @@ updates:
         patterns:
           - typescript
           - "@effect/tsgo"
+      # Effect and its packages, released at one version: the platforms, SQL,
+      # vitest, the atoms and the AI providers (@effect/ai-anthropic,
+      # @effect/ai-openai, @effect/ai-openai-compat) that peal-ai runs on.
       effect:
         patterns:
           - effect
           - "@effect/*"
+      # peal-sdk's generator. Run `bun nx run peal-sdk:generate` in its pull
+      # request: the generated client may change with it.
+      hey-api:
+        patterns:
+          - "@hey-api/*"
+      # The server's image reader. Its pull request also moves the version
+      # the runtime image installs (see the top of this file).
+      sharp:
+        patterns:
+          - sharp
+          - "@img/*"
+      # The server's feed reader (RSS and Atom), with its types.
+      sax:
+        patterns:
+          - sax
+          - "@types/sax"
       better-auth:
         patterns:
           - better-auth
@@ -82,7 +113,8 @@ updates:
       dnd-kit:
         patterns:
           - "@dnd-kit/*"
-      # The AI SDK and its providers are released together.
+      # The AI SDK and its providers are released together: the docs'
+      # assistant (and main's server) run on them.
       ai-sdk:
         patterns:
           - ai
