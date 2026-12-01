@@ -10,9 +10,9 @@ import { GitHubStack, gitHubStage } from "./src/Stack.ts";
 /**
  * The GitHub stack, one stage (`peal`): what Peal's GitHub organisation
  * holds besides the main repository's own code. GitHub is reached with the
- * deploying operator's `gh auth token` (the Alchemy profile's GitHub
- * method); the state is in Cloudflare's encrypted store, beside the other
- * stacks'.
+ * deploying operator's `gh auth token`, passed in `GITHUB_TOKEN` and never
+ * stored (AGENTS.md); the state is in Cloudflare's encrypted store, beside
+ * the other stacks'.
  */
 export default GitHubStack.make(
   {

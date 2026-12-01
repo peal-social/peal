@@ -31,16 +31,19 @@ its Update workflow writes the formula and the manifest from each release.
 
 ## Deploying
 
-- **Credentials.** GitHub through the Alchemy profile `peal`'s GitHub
-  method `gh-cli`, which asks `gh auth token` at each run: nothing is
-  stored, printed or written. The operator's `gh` session needs `repo` and
-  an owner's or admin's role in the organisation (rulesets). The state is
-  in Cloudflare's encrypted store (`Cloudflare.state()`), as the other
-  stacks', which the same profile's Cloudflare sign-in reaches.
-- **Commands**, from this folder, each with `--profile peal`:
-  `bunx alchemy plan --stage peal`, then `bunx alchemy deploy --stage peal`
-  once the plan holds what you meant, then `bunx alchemy drift --stage
-  peal`.
+- **Credentials.** GitHub from the operator's `gh` session, handed to
+  the run in `GITHUB_TOKEN` (`GITHUB_TOKEN="$(gh auth token)" bunx alchemy
+  …`), which Alchemy's GitHub auth provider reads before any profile and
+  never stores. Do not add GitHub to the Alchemy profile: its `gh-cli`
+  method copies the token into the profile's file at the first run. The
+  session needs `repo` and an owner's or admin's role in the organisation
+  (rulesets). The state is in Cloudflare's encrypted store
+  (`Cloudflare.state()`), as the other stacks', reached through the
+  profile `peal`'s Cloudflare sign-in.
+- **Commands**, from this folder, each with `--profile peal` and the
+  token as above: `bunx alchemy plan --stage peal`, then `bunx alchemy
+  deploy --stage peal` once the plan holds what you meant, then `bunx
+  alchemy drift --stage peal`.
 - `CLI_NPM` goes `on` (`cliNpm` in the settings) only once npm has the six
   packages and each has its trusted publisher (`release.yml`, environment
   `release`): otherwise the next release's npm job fails at publishing.
