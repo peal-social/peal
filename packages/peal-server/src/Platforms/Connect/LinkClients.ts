@@ -1,3 +1,4 @@
+import * as Domain from "@alchemy.run/domain";
 import type { Internals as ModelInternals } from "@alchemy.run/domain/Model";
 import { InternalApi as SocialAccountsInternalApi } from "peal-domain-social-accounts/InternalApi.api";
 import { connectSocialAccounts } from "peal-domain-social-accounts/Permissions";
@@ -43,7 +44,12 @@ export const LinkClientsLive = Layer.effect(
     const context = yield* Effect.context<ModelInternals | Audited>();
     return LinkClients.of({
       as: ({ linkId, workspaceId }) =>
-        SocialAccountsInternalApi.clientInProcess.pipe(
+        // A protocol made for this client: `clientInProcess` builds the Api's
+        // one protocol Layer, which the host built already over the real
+        // session, and a build on the host's memo map would reuse it.
+        Effect.flatMap(Layer.build(Domain.protocolInProcess(SocialAccountsInternalApi)), (protocol) =>
+          Effect.provide(SocialAccountsInternalApi.client, protocol),
+        ).pipe(
           Effect.provideService(Session, (effect) =>
             Effect.provideService(effect, CurrentActor, {
               _tag: "Member",

@@ -5,6 +5,7 @@ import type { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import * as Context from "effect/Context";
 import type * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import type { TokenRefused } from "../Platforms/Refusal/TokenRefused.ts";
 import type { Secret } from "../SocialAccounts/TokenVault.ts";
 
 /** What the gate hands a metrics read: whose account, its token in force and what that token allows. */
@@ -21,15 +22,17 @@ export interface ReadCall {
  * answers with a page from something on the way puts the read off; one
  * that refuses for a lack of scope, or an account it reads nothing on,
  * makes it unreadable. A refused token never marks the account here:
- * only the platform's own JSON error does, and the gate reports that to
- * the social accounts model.
+ * only the platform's own JSON error does, which the reader answers as
+ * `TokenRefused`; the gate then renews the token, or marks the account.
  *
  * Until the shared platform contract gains these reads (the report names
  * them), analytics keeps this registry of its own, with a fake.
  */
 export interface MetricsAdapter {
-  readonly post: (call: ReadCall & { readonly platformPostId: string }) => Effect.Effect<PostFound, PutOff | Unreadable>;
-  readonly socialAccount: (call: ReadCall) => Effect.Effect<SocialAccountMetrics, PutOff | Unreadable>;
+  readonly post: (
+    call: ReadCall & { readonly platformPostId: string },
+  ) => Effect.Effect<PostFound, PutOff | Unreadable | TokenRefused>;
+  readonly socialAccount: (call: ReadCall) => Effect.Effect<SocialAccountMetrics, PutOff | Unreadable | TokenRefused>;
 }
 
 /** The metrics readers the server has, by platform: a platform without one is read as `unsupported`. */

@@ -1,3 +1,4 @@
+import type { AccountStatus } from "peal-domain-ads/AdAccount/AccountStatus";
 import type { AdAccountId } from "peal-domain-ads/AdAccount/AdAccount.id";
 import type { BoostId } from "peal-domain-ads/Boost/Boost.id";
 import type { Network, NetworkAccountId } from "peal-domain-ads/Network";
@@ -8,10 +9,14 @@ import type {
   OutcomeUnknown,
   TokenRejected,
 } from "peal-domain-ads/Placement/NetworkErrors";
+import type { Currency } from "peal-domain-ads/Money";
 import type { Snapshot } from "peal-domain-ads/Reads/Insights";
+import type { TimeZone } from "peal-domain-ads/TimeZone";
 import * as Context from "effect/Context";
 import type * as Effect from "effect/Effect";
 import type * as Redacted from "effect/Redacted";
+import type { Placed } from "./Placings.ts";
+import type { SignInFailed } from "./SignInFailed.ts";
 
 /** What every call carries: the account at its network, and the connection's token, in clear only here. */
 export interface Reach {
@@ -21,6 +26,41 @@ export interface Reach {
 
 type Writes = OutcomeUnknown | NetworkRefused | NetworkUnavailable | TokenRejected;
 type Reads = NetworkRefused | NetworkUnavailable | TokenRejected;
+
+/** An ad account a person's sign-in reaches, as the network lists it. */
+export interface ListedAccount {
+  readonly networkAccountId: NetworkAccountId;
+  readonly name: string;
+  readonly currency: Currency;
+  /** Null where the network gives none Peal can count days in: the account is offered, never connected. */
+  readonly timeZone: TimeZone | null;
+  readonly status: AccountStatus;
+}
+
+/**
+ * A network's sign-in, which a member goes through to connect ad
+ * accounts: where to send the browser (with a state Peal drew and the
+ * S256 challenge of its PKCE verifier, which a network without PKCE
+ * ignores), the code traded for the person's token, and the accounts that
+ * token reaches. Never logs a code or a token.
+ */
+export interface NetworkSignIn {
+  readonly authorizationUrl: (request: {
+    readonly state: string;
+    readonly codeChallenge: string;
+    readonly redirectUri: string;
+  }) => string;
+  /** The person's id at the network and their token, for what the callback brought. */
+  readonly exchange: (request: {
+    readonly code: string;
+    readonly codeVerifier: Redacted.Redacted<string>;
+    readonly redirectUri: string;
+  }) => Effect.Effect<{ readonly person: string; readonly token: Redacted.Redacted<string> }, SignInFailed | NetworkUnavailable>;
+  /** The ad accounts the token's person may use; `complete` when the listing was read whole. */
+  readonly accounts: (
+    token: Redacted.Redacted<string>,
+  ) => Effect.Effect<{ readonly accounts: ReadonlyArray<ListedAccount>; readonly complete: boolean }, Reads>;
+}
 
 /**
  * One ad network as the server speaks to it, below the model's `Network`
@@ -32,8 +72,14 @@ type Reads = NetworkRefused | NetworkUnavailable | TokenRejected;
 export interface NetworkAdapter {
   readonly network: Network;
   readonly describe: (reach: Reach) => Effect.Effect<AccountFacts, Reads>;
+  /** Makes one object, paused, from what the boost's `Placing` view holds (`placing`). */
   readonly create: (
-    reach: Reach & { readonly boostId: BoostId; readonly object: ObjectKind; readonly parentId: string | null },
+    reach: Reach & {
+      readonly boostId: BoostId;
+      readonly object: ObjectKind;
+      readonly parentId: string | null;
+      readonly placing: Placed;
+    },
   ) => Effect.Effect<{ readonly objectId: string }, Writes>;
   readonly find: (
     reach: Reach & { readonly boostId: BoostId; readonly object: ObjectKind },
@@ -45,7 +91,13 @@ export interface NetworkAdapter {
   readonly isRunning: (
     reach: Reach & { readonly objectId: string },
   ) => Effect.Effect<{ readonly _tag: "Found"; readonly running: boolean } | { readonly _tag: "Unknown" }, Reads>;
-  /** One read of an account for the sweep: its campaigns and the days since `since` (`YYYY-MM-DD`). */
+  /** The sign-in that connects its accounts. */
+  readonly signIn: NetworkSignIn;
+  /**
+   * One read of an account for the sweep: its campaigns and the days since
+   * `since` (`YYYY-MM-DD`), each ad's and each campaign's own under its id
+   * (the `AccountInsights` and `PostInsights` queries read campaigns').
+   */
   readonly read: (reach: Reach & { readonly adAccountId: AdAccountId; readonly since: string }) => Effect.Effect<Snapshot, Reads>;
 }
 

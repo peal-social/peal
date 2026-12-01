@@ -90,6 +90,27 @@ for (const [name, rows, available] of implementations) {
           assert.isTrue(Option.isNone(yield* vault.current(to)));
         }),
       );
+
+      it.effect("tells whether another account on the platform holds a set of the same grant, by its newest set", () =>
+        Effect.gen(function* () {
+          const vault = yield* TokenVault;
+          const grant = `synthetic-google-user-${unique()}`;
+          const [one, two, other] = [SocialAccountId.make(`acc-${unique()}`), SocialAccountId.make(`acc-${unique()}`), SocialAccountId.make(`acc-${unique()}`)];
+          yield* vault.save(one, "googleBusiness", { ...secret(1), grant }, "signIn");
+          assert.isFalse(yield* vault.grantHeldElsewhere(one, "googleBusiness", grant));
+          // Another location of the same sign-in: one revocation would end both.
+          yield* vault.save(two, "googleBusiness", { ...secret(2), grant }, "signIn");
+          assert.isTrue(yield* vault.grantHeldElsewhere(one, "googleBusiness", grant));
+          // The same grant on another platform is another client's: no matter.
+          yield* vault.save(other, "youtube", { ...secret(3), grant }, "signIn");
+          yield* vault.discard(two);
+          assert.isFalse(yield* vault.grantHeldElsewhere(one, "googleBusiness", grant));
+          // A newer set of another identity is the one that counts.
+          yield* vault.save(two, "googleBusiness", { ...secret(4), grant }, "signIn");
+          yield* vault.save(two, "googleBusiness", { ...secret(5), grant: "someone-else" }, "signIn");
+          assert.isFalse(yield* vault.grantHeldElsewhere(one, "googleBusiness", grant));
+        }),
+      );
     });
   });
 }

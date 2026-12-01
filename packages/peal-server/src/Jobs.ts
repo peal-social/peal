@@ -3,11 +3,15 @@ import * as DateTime from "effect/DateTime";
 import type * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Metric from "effect/Metric";
 import * as Schedule from "effect/Schedule";
 import { purge as adsPurge, sweep as adsSweep } from "./Ads/Sweep.ts";
 import { purgeAt as analyticsPurge, purgeSchedule as analyticsPurgeSchedule } from "./Analytics/Purge.ts";
 import { purgeInbox, sweepComments, sweepMessages, sweepReviews } from "./Inbox/Sweeps.ts";
 import { SignInStore } from "./Platforms/Connect/SignInStore.ts";
+import { QuotaLedgerFromConfig } from "./Platforms/Google/DrizzleQuotaLedger.ts";
+import { QuotaLedger } from "./Platforms/Google/Quota.ts";
+import { conversationsBucket } from "./Platforms/Meta/MetaInbox.ts";
 
 /**
  * A job the server runs on a schedule: on the cluster, a `Cluster.Cron`
@@ -34,6 +38,22 @@ const purgeSignIns = (now: DateTime.Utc) =>
   });
 
 /**
+ * The server's quota ledger past what it still counts, pruned hourly: the
+ * Conversations API's seconds after a minute, the secret sign-ins' hours
+ * after two, LinkedIn's and Google's days after three.
+ */
+const pruneQuotas = (now: DateTime.Utc): Effect.Effect<void> =>
+  Effect.gen(function* () {
+    const ledger = yield* Effect.flatMap(Layer.build(QuotaLedgerFromConfig), (built) => Effect.provide(Effect.service(QuotaLedger), built));
+    const at = (hours: number) => DateTime.formatIso(DateTime.subtract(now, { hours }));
+    yield* ledger.prune({ bucketPrefix: conversationsBucket, before: String(Math.floor(DateTime.toEpochMillis(now) / 1000) - 60).padStart(12, "0") });
+    yield* ledger.prune({ bucketPrefix: "connect.secret:", before: at(2).slice(0, 13) });
+    yield* ledger.prune({ bucketPrefix: "linkedin.", before: at(72).slice(0, 10) });
+    yield* ledger.prune({ bucketPrefix: "youtube.", before: at(72).slice(0, 10) });
+    yield* ledger.prune({ bucketPrefix: "inbox.follow:", before: at(72).slice(0, 10) });
+  }).pipe(Effect.scoped, Effect.orDie);
+
+/**
  * Every scheduled job of the server's models. The media folder's orphan
  * sweep has its own cron module (`Media/OrphanSweepCron.ts`): it needs the
  * bucket and the folder's owner marker, which only a server on S3 has.
@@ -55,6 +75,7 @@ export const jobs = {
     run: (now) => adsPurge(new Date(DateTime.toEpochMillis(now))).pipe(Effect.orDie),
   }),
   signInsPurge: job({ cron: "11 * * * *", skipIfOlderThan: "1 hour", run: purgeSignIns }),
+  quotaPrune: job({ cron: "13 * * * *", skipIfOlderThan: "1 hour", run: pruneQuotas }),
 } as const;
 
 export type JobName = keyof typeof jobs;
@@ -63,13 +84,27 @@ export type JobName = keyof typeof jobs;
 export type JobServices = (typeof jobs)[JobName] extends Job<infer R> ? R : never;
 
 /**
+ * When each cron last finished a run, in seconds since the epoch, by
+ * `cron` (not `job`, which Prometheus takes from the process's name): a
+ * state Grafana's rules read to tell a cron that stopped running
+ * (`peal_cron_last_success`).
+ */
+export const cronLastSuccess = Metric.gauge("peal.cron.last_success", {
+  description: "When a cron's job last finished a run, in seconds since the epoch",
+});
+
+/**
  * One run of a cron's job, at the time it was scheduled for. A failed run
- * is logged by name: the next one runs anyway.
+ * is logged by name: the next one runs anyway. A run that finished sets
+ * {@link cronLastSuccess}.
  */
 export const cronRun = <R>(name: string, definition: Job<R>) =>
   Effect.gen(function* () {
     const time = yield* ClusterCron.CurrentScheduledTime;
-    return yield* definition.run(DateTime.makeUnsafe(time.epochMilliseconds));
+    const result = yield* definition.run(DateTime.makeUnsafe(time.epochMilliseconds));
+    const now = yield* DateTime.now;
+    yield* Metric.update(Metric.withAttributes(cronLastSuccess, { cron: name }), Math.floor(DateTime.toEpochMillis(now) / 1000));
+    return result;
   }).pipe(
     Effect.catchCause((cause) => Effect.logWarning(`The job ${name} failed`, cause)),
     Effect.asVoid,

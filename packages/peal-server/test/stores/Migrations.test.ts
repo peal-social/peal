@@ -43,7 +43,7 @@ describe.skipIf(databaseUrl === "")(`Migrations${databaseUrl === "" ? ` (${datab
       const tables = yield* fresh<{ readonly name: string }>`
         SELECT table_schema || '.' || table_name AS name FROM information_schema.tables
         WHERE table_schema IN ('short_links', 'audit_logs') ORDER BY 1`;
-      assert.deepStrictEqual(tables.map((row) => row.name), ["audit_logs.logs", "short_links.clicks", "short_links.links"]);
+      assert.deepStrictEqual(tables.map((row) => row.name), ["audit_logs.logs", "audit_logs.staff_entries", "short_links.clicks", "short_links.links"]);
       // A later start finds nothing pending.
       yield* migrate(Effect.succeed(urlOf(database)));
       const [again] = yield* fresh<{ readonly count: number }>`SELECT count(*)::int AS count FROM drizzle.__drizzle_migrations`;

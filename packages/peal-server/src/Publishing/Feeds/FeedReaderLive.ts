@@ -1,5 +1,4 @@
 import { createHash } from "node:crypto";
-import * as Config from "effect/Config";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -14,6 +13,7 @@ import { feedReadTimeout, maxFeedBytes, maxRedirects, maxValidatorLength } from 
 import { readFeed } from "./ReadFeed.ts";
 import { retryAfterOf } from "./RetryAfter.ts";
 import { storableLine } from "./StorableText.ts";
+import { publicUrlConfig } from "../../PublicUrl.ts";
 
 const redirects: ReadonlySet<number> = new Set([301, 302, 303, 307, 308]);
 
@@ -79,7 +79,7 @@ const hostOf = (address: string): string => (URL.canParse(address) ? new URL(add
 export const FeedReaderLive = Reader.toLayer(
   Effect.gen(function* () {
     const http = yield* PublicHttp;
-    const publicUrl = yield* Config.String("PUBLIC_URL").pipe(Config.withDefault("http://localhost:8787"));
+    const publicUrl = yield* publicUrlConfig;
     const userAgent = `Peal feed reader (+https://${new URL(publicUrl).host}/)`;
 
     const send = (url: URL, etag: string | null, lastModified: string | null) =>

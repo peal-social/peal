@@ -8,6 +8,8 @@ import { InternalApi as AnalyticsInternalApi } from "peal-domain-analytics/Inter
 import { ProviderId } from "peal-domain-assistant/Provider/Catalogue";
 import { EntryIndex } from "peal-domain-audit-logs/EntryIndex";
 import { ArticleIndex } from "peal-domain-blogs/Article/ArticleIndex";
+import { InternalApi as BillingInternalApi } from "peal-domain-billing/InternalApi.api";
+import { ContractRequestId } from "peal-domain-billing/Contract/ContractRequest.id";
 import { InternalApi as BlogsInternalApi } from "peal-domain-blogs/InternalApi.api";
 import { InternalApi as InboxInternalApi } from "peal-domain-inbox/InternalApi.api";
 import { Identifiers, Identity, Payments, accountSubject, identitySubject } from "peal-domain-legal/Hold/Identification";
@@ -58,7 +60,10 @@ const wait: Outcome = "wait";
  *   (`erase:<account>`): the store deletes and revokes its tokens, and the
  *   account is forgotten at once;
  * - assistant: the workspace's own providers' sealed keys;
- * - agent, audit logs, short links, billing: nothing yet (see the report).
+ * - billing: `ReleaseSender` on each form request tied to the workspace's
+ *   contract (`release:<request>`), so its sender is forgotten five years
+ *   on, as the registry's `contracts` period says;
+ * - agent, audit logs, short links: nothing yet (see the report).
  *
  * The legal hold reads the person's name and address from Better Auth and
  * sends them to be sealed under the hold's own keys, and their sign-ins;
@@ -72,6 +77,7 @@ export const erasureCalls = Effect.gen(function* () {
     const notifications = yield* NotificationsInternalApi.Client;
     const socialAccounts = yield* SocialAccountsInternalApi.Client;
     const legal = yield* LegalInternalApi.Client;
+    const billing = yield* BillingInternalApi.Client;
     const keyRows = yield* KeyRows;
     const entries = yield* EntryIndex;
     const handle = yield* AuthHandle;
@@ -147,9 +153,17 @@ export const erasureCalls = Effect.gen(function* () {
         case "auditLogs":
           yield* entries.removeWorkspace(workspaceId);
           return done;
+        case "billing": {
+          const tied = yield* billing.TiedSenders.get(workspaceId, { atLeast: [] }).pipe(Effect.orDie);
+          for (const requestId of tied?.requestIds ?? []) {
+            yield* billing
+              .ReleaseSender({ requestId: ContractRequestId.make(requestId), customerId: workspaceId }, { commandId: `release:${requestId}` })
+              .pipe(Effect.orDie);
+          }
+          return done;
+        }
         case "agent":
         case "shortLinks":
-        case "billing":
           return done;
       }
     });

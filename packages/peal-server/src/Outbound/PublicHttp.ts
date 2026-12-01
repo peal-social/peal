@@ -6,7 +6,7 @@ import * as Layer from "effect/Layer";
 import { OutboundGuard, OutboundGuardLive } from "./OutboundGuard.ts";
 import type { OutboundRefused } from "./OutboundRefused.ts";
 import { SystemDns } from "./SystemDns.ts";
-import { type Answer, type Method, NodeTransport, Transport, type TransportFailed } from "./Transport.ts";
+import { type Answer, type Method, NodeTransport, type StreamedBody, Transport, type TransportFailed } from "./Transport.ts";
 
 /** No answer came in the time allowed, the check of the address included. */
 export class OutboundTimedOut extends Data.TaggedError("OutboundTimedOut")<{}> {}
@@ -17,6 +17,8 @@ export interface PublicRequest {
   readonly method: Method;
   readonly headers: Readonly<Record<string, string>>;
   readonly body: Uint8Array | null;
+  /** A large body streamed in place of `body` (`Transport`'s `StreamedBody`): a platform's upload. */
+  readonly stream?: StreamedBody;
   /** The most of the answer read: a megabyte for a receiver's answer, two for a feed. */
   readonly maxBytes: number;
   /** For the whole exchange: the check of the address, the request and reading the answer. */
@@ -49,9 +51,11 @@ export const PublicHttpOver = Layer.effect(
     const guard = yield* OutboundGuard;
     const transport = yield* Transport;
     return PublicHttp.of({
-      send: ({ url, method, headers, body, maxBytes, timeout }) =>
+      send: ({ url, method, headers, body, stream, maxBytes, timeout }) =>
         guard.check(url).pipe(
-          Effect.flatMap((destination) => transport.exchange({ destination, method, headers, body, maxBytes })),
+          Effect.flatMap((destination) =>
+            transport.exchange({ destination, method, headers, body, maxBytes, ...(stream === undefined ? {} : { stream }) }),
+          ),
           Effect.timeoutOrElse({ duration: timeout, orElse: () => Effect.fail(new OutboundTimedOut()) }),
           Effect.withTracerEnabled(false),
         ),

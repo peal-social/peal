@@ -1,0 +1,231 @@
+import * as DateTime from "effect/DateTime";
+import * as Duration from "effect/Duration";
+import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
+import { type CommentsRead, type InboxAdapter, InboxRefused, type ReadComment, type Sending } from "../../Inbox/InboxPlatforms.ts";
+import type { Secret } from "../../SocialAccounts/TokenVault.ts";
+import { bodyAs } from "../Exchange.ts";
+import { QuotaLedger as QuotaLedger } from "../Google/Quota.ts";
+import { QuotaLedgerFromConfig } from "../Google/DrizzleQuotaLedger.ts";
+import { type NoAnswer, type PlatformAnswer, PlatformHttp } from "../PlatformHttp.ts";
+import * as Layer from "effect/Layer";
+import { encodedUrn, isLinkedInError, isOrganization, linkedinRest } from "./LinkedInRest.ts";
+import { type LinkedInSettings, linkedinSettings } from "./LinkedInSettings.ts";
+
+// A LinkedIn company page's comments under its posts, for the inbox: the
+// post's comments by pages of 100, then the nested comments of each that
+// has some (LinkedIn has two levels). A comment by the page is the
+// account's own. A reply is one request, as the page, under the comment;
+// LinkedIn takes no idempotency key, so a lost reply is looked for among
+// the comments under that one, never sent again. LinkedIn bounds keeping
+// what it gave to a day (`refreshBy`).
+//
+// The Development tier allows 500 calls a day to the app and 100 to each
+// member, posting included: comment reads spend at most
+// `dailyCommentCalls` of them (by default 200 and 40), by UTC day, a
+// page's by the member its token belongs to (its account's `server`), so
+// publishing keeps the rest. Counted on the server's quota ledger
+// (`Google/Quota.ts`, `platforms.quota_days`), which every runner of a
+// cluster shares, never in a process's memory. A member's
+// profile has no comments Peal may read. From the old server's
+// `linkedin-engagement.ts`.
+
+/** The ledger's buckets for LinkedIn's comment calls: the app's day, and each member's. */
+export const linkedinCommentBuckets = { app: "linkedin.comments.app", member: "linkedin.comments.member" } as const;
+
+const pageSize = 100;
+const listPages = 10;
+const keptFor = Duration.hours(24);
+const clockSkew = Duration.minutes(1);
+
+const Comment = Schema.Struct({
+  actor: Schema.optional(Schema.String),
+  commentUrn: Schema.optional(Schema.String),
+  id: Schema.optional(Schema.String),
+  parentComment: Schema.optional(Schema.String),
+  created: Schema.optional(Schema.Struct({ time: Schema.optional(Schema.Number) })),
+  message: Schema.optional(Schema.Struct({ text: Schema.optional(Schema.String) })),
+  commentsSummary: Schema.optional(
+    Schema.Struct({ aggregatedTotalComments: Schema.optional(Schema.Number), totalFirstLevelComments: Schema.optional(Schema.Number) }),
+  ),
+});
+const Page = Schema.Struct({
+  elements: Schema.Array(Comment),
+  paging: Schema.optional(Schema.Struct({ total: Schema.optional(Schema.Number) })),
+});
+const Made = Schema.Struct({ commentUrn: Schema.optional(Schema.String) });
+
+/** The thread inside a comment's URN, `urn:li:comment:(<thread>,<id>)`: what a reply names as its `object`. */
+const threadOf = (commentUrn: string): string | null => {
+  const prefix = "urn:li:comment:(";
+  if (!commentUrn.startsWith(prefix) || !commentUrn.endsWith(")")) return null;
+  const inside = commentUrn.slice(prefix.length, -1);
+  const comma = inside.lastIndexOf(",");
+  return comma <= 0 ? null : inside.slice(0, comma);
+};
+
+
+export const linkedinInbox = (settings: LinkedInSettings) =>
+  Effect.gen(function* () {
+    const http = yield* PlatformHttp;
+    const rest = linkedinRest(http, settings);
+    const ledger = yield* QuotaLedger;
+
+    const dayOf = (at: DateTime.Utc) => DateTime.formatIsoDateUtc(at);
+    const midnightAfter = (at: DateTime.Utc) => DateTime.add(DateTime.startOf(at, "day"), { days: 1 });
+
+    /**
+     * Takes one call of the day's allowance, the member's then the app's,
+     * on the ledger every runner shares; false when either is spent (a
+     * member's call then counted against an app's day already spent is
+     * lost, which errs on the side of fewer calls).
+     */
+    const spendCall = (secret: Secret, at: DateTime.Utc) =>
+      Effect.gen(function* () {
+        const day = dayOf(at);
+        const member = secret.account?.server ?? secret.account?.id ?? "";
+        const memberSpent = yield* ledger.spend({
+          bucket: `${linkedinCommentBuckets.member}:${member}`,
+          day,
+          units: 1,
+          allowance: settings.dailyCommentCalls.perMember,
+        });
+        if (!memberSpent) return false;
+        return yield* ledger.spend({ bucket: linkedinCommentBuckets.app, day, units: 1, allowance: settings.dailyCommentCalls.app });
+      });
+
+    type Listed = { readonly _tag: "Listed"; readonly comments: ReadonlyArray<typeof Comment.Type>; readonly whole: boolean } | { readonly _tag: "Gone" } | { readonly _tag: "Stopped"; readonly comments: ReadonlyArray<typeof Comment.Type> };
+
+    /** One list of comments, every page of it, within the day's calls. */
+    const listOf = (secret: Secret, urn: string, at: DateTime.Utc): Effect.Effect<Listed, InboxRefused> =>
+      Effect.gen(function* () {
+        const comments: Array<typeof Comment.Type> = [];
+        for (let page = 0; page < listPages; page += 1) {
+          if (!(yield* spendCall(secret, at))) return { _tag: "Stopped", comments } satisfies Listed;
+          const answer = yield* rest
+            .get(secret.accessToken, `/rest/socialActions/${encodedUrn(urn)}/comments`, `start=${comments.length}&count=${pageSize}`)
+            .pipe(Effect.option);
+          if (Option.isNone(answer)) return { _tag: "Stopped", comments } satisfies Listed;
+          const { status } = answer.value;
+          if (status === 401 && isLinkedInError(answer.value)) return yield* new InboxRefused({ reason: "reconnectNeeded" });
+          // A post or comment LinkedIn no longer has: its own 404.
+          if (status === 404 && isLinkedInError(answer.value)) return page === 0 ? ({ _tag: "Gone" } satisfies Listed) : ({ _tag: "Listed", comments, whole: true } satisfies Listed);
+          if (status !== 200) return { _tag: "Stopped", comments } satisfies Listed;
+          const body = bodyAs(Page)(answer.value);
+          if (Option.isNone(body)) return { _tag: "Stopped", comments } satisfies Listed;
+          comments.push(...body.value.elements);
+          const total = body.value.paging?.total;
+          // Only an empty page, or the total LinkedIn gave, ends a list: a short page may be one LinkedIn capped.
+          if (body.value.elements.length === 0 || (total !== undefined && comments.length >= total)) {
+            return { _tag: "Listed", comments, whole: true } satisfies Listed;
+          }
+        }
+        return { _tag: "Listed", comments, whole: false } satisfies Listed;
+      });
+
+    const readingOf = (comment: typeof Comment.Type, page: string, parentId: string | null): ReadComment | null => {
+      const urn = comment.commentUrn ?? "";
+      const time = comment.created?.time;
+      if (urn === "" || time === undefined) return null;
+      const actor = comment.actor ?? "";
+      return {
+        platformCommentId: urn,
+        parentId,
+        author: actor === "" ? null : { platformId: actor, handle: "", displayName: null },
+        fromSocialAccount: actor === page,
+        text: comment.message?.text ?? "",
+        permalink: null,
+        writtenAt: DateTime.makeUnsafe(time),
+      };
+    };
+
+    const readComments = ({ secret, platformPostId }: { readonly secret: Secret; readonly platformPostId: string }) =>
+      Effect.gen(function* () {
+        const page = secret.account?.id ?? "";
+        const at = yield* DateTime.now;
+        const putOff = { _tag: "PutOff", until: midnightAfter(at) } as const;
+        if (!isOrganization(page)) return { _tag: "Read", complete: false, comments: [], refreshBy: null } satisfies CommentsRead;
+        const top = yield* listOf(secret, platformPostId, at);
+        if (top._tag === "Gone") return { _tag: "Missing" } satisfies CommentsRead;
+        if (top._tag === "Stopped" && top.comments.length === 0) return putOff;
+        const comments: Array<ReadComment> = [];
+        let complete = top._tag === "Listed" && top.whole;
+        for (const comment of top.comments) {
+          const reading = readingOf(comment, page, null);
+          if (reading === null) continue;
+          comments.push(reading);
+          if ((comment.commentsSummary?.aggregatedTotalComments ?? 0) === 0) continue;
+          const nested = yield* listOf(secret, reading.platformCommentId, at);
+          if (nested._tag !== "Listed" || !nested.whole) complete = false;
+          if (nested._tag === "Gone") continue;
+          for (const each of nested.comments) {
+            const answer = readingOf(each, page, reading.platformCommentId);
+            if (answer !== null) comments.push(answer);
+          }
+        }
+        return { _tag: "Read", complete, comments, refreshBy: DateTime.addDuration(at, keptFor) } satisfies CommentsRead;
+      });
+
+    const sentOf = (answer: PlatformAnswer): Sending => {
+      const given = Option.getOrNull(Option.flatMap(bodyAs(Made)(answer), ({ commentUrn }) => Option.fromNullishOr(commentUrn?.trim() || null)));
+      const header = answer.headers["x-restli-id"]?.trim() ?? "";
+      const id = given ?? (header === "" ? null : header);
+      return id === null ? { _tag: "Unconfirmed", reason: "noResponse" } : { _tag: "Sent", platformReplyId: id, permalink: null };
+    };
+
+    const reply = ({ secret, text, platformCommentId }: { readonly secret: Secret; readonly text: string; readonly platformCommentId: string }) =>
+      Effect.gen(function* () {
+        const page = secret.account?.id ?? "";
+        const thread = threadOf(platformCommentId);
+        if (!isOrganization(page) || thread === null) return yield* new InboxRefused({ reason: "refused" });
+        const answer = yield* rest
+          .post(secret.accessToken, `/rest/socialActions/${encodedUrn(platformCommentId)}/comments`, {
+            actor: page,
+            object: thread,
+            parentComment: platformCommentId,
+            message: { text },
+          })
+          .pipe(Effect.catch((noAnswer: NoAnswer) => Effect.succeed(noAnswer)));
+        if ("_tag" in answer) {
+          return answer.sent === "unsent"
+            ? yield* new InboxRefused({ reason: "platformUnavailable" })
+            : ({ _tag: "Unconfirmed", reason: "noResponse" } satisfies Sending);
+        }
+        if (answer.status >= 200 && answer.status < 300) return sentOf(answer);
+        // LinkedIn failed on the reply itself: it may be there.
+        if (answer.status >= 500) return { _tag: "Unconfirmed", reason: "noResponse" } satisfies Sending;
+        if (answer.status === 401 && isLinkedInError(answer)) return yield* new InboxRefused({ reason: "reconnectNeeded" });
+        if (answer.status === 429) return yield* new InboxRefused({ reason: "rateLimited" });
+        return yield* new InboxRefused({ reason: answer.status === 404 ? "commentGone" : "refused" });
+      });
+
+    const findReply = (call: { readonly secret: Secret; readonly text: string; readonly platformCommentId: string; readonly startedAt: DateTime.Utc }) =>
+      Effect.gen(function* () {
+        const unconfirmed: Sending = { _tag: "Unconfirmed", reason: "noResponse" };
+        const page = call.secret.account?.id ?? "";
+        const listed = yield* listOf(call.secret, call.platformCommentId, yield* DateTime.now);
+        if (listed._tag === "Gone") return unconfirmed;
+        const since = DateTime.toEpochMillis(DateTime.subtractDuration(call.startedAt, clockSkew));
+        const found = listed.comments.filter(
+          (comment) => comment.actor === page && (comment.message?.text ?? "") === call.text && (comment.created?.time ?? 0) >= since,
+        );
+        const [only, ...others] = found;
+        const urn = only?.commentUrn;
+        if (urn === undefined || others.length > 0) return unconfirmed;
+        return { _tag: "Sent", platformReplyId: urn, permalink: null } satisfies Sending;
+      });
+
+    // Comments only: no reviews, messages or private replies here, which the inbox refuses before any call.
+    const adapter = { comments: { read: readComments, reply, findReply } } satisfies InboxAdapter;
+    return adapter;
+  });
+
+/** The inbox registry's entry: LinkedIn's adapter where the operator registered an app. */
+export const linkedinInboxEntry = Effect.gen(function* () {
+  const settings = yield* linkedinSettings;
+  if (settings === null) return {};
+  // The ledger on the index's Postgres (memory without one), built in the registry's scope.
+  const ledger = yield* Layer.build(QuotaLedgerFromConfig);
+  return { linkedin: yield* linkedinInbox(settings).pipe(Effect.provide(ledger)) };
+}).pipe(Effect.orDie);

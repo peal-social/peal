@@ -60,6 +60,7 @@ const world = (
         workspaceId: ws,
         contentType: "image/png",
         byteSize: 10,
+        aiGenerated: false,
         status,
         createdAt: daysAgo(3),
       });

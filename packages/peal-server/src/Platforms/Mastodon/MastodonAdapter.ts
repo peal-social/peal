@@ -4,6 +4,8 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+import type { FailureReason } from "peal-domain-inbox/Comment/Reply";
+import { InboxRefused, type ReadConversation, type Sending } from "../../Inbox/InboxPlatforms.ts";
 import type { Secret } from "../../SocialAccounts/TokenVault.ts";
 import type {
   AccountCounts,
@@ -12,16 +14,19 @@ import type {
   Grant,
   Outcome,
   PlatformAdapter,
+  PlatformComment,
   PostRead,
   PublishCall,
   Reached,
   ReplyCall,
 } from "../Adapter.ts";
 import { bodyAs, form, json, outage, readAs, unanswered, unknownOutcome } from "../Exchange.ts";
-import { MediaFiles } from "../MediaFiles.ts";
+import { MediaFiles, streamOf } from "../MediaFiles.ts";
+import { streamedMultipart } from "../Multipart.ts";
 import { type NoAnswer, type PlatformAnswer, PlatformHttp } from "../PlatformHttp.ts";
 import { ContentRefused } from "../Refusal/ContentRefused.ts";
 import { MediaRefused } from "../Refusal/MediaRefused.ts";
+import type { RateLimited } from "../Refusal/RateLimited.ts";
 import { SignInRefused } from "../Refusal/SignInRefused.ts";
 import { TokenRefused } from "../Refusal/TokenRefused.ts";
 import { Unavailable } from "../Refusal/Unavailable.ts";
@@ -33,8 +38,9 @@ import { MastodonApps } from "./MastodonApps.ts";
 // nothing to renew, and a refused one asks the member to reconnect. From
 // the old server's authorizer (`channels/infrastructure/platforms/mastodon/`)
 // and publishing client, analytics' and the inbox's readers, on this
-// contract. Not ported yet: direct messages, the instance's media limits
-// read before an upload.
+// contract, with what the inbox asks of it (`MastodonInbox.ts`): replies
+// under a post, a reply to one, and the account's direct messages. Not
+// ported: the instance's media limits read before an upload.
 
 // Mastodon 4.3 added the `profile` scope, which reads only the account's
 // own profile; older servers need `read:accounts`. Posting needs statuses
@@ -76,11 +82,21 @@ const Status = Schema.Struct({
   replies_count: Schema.optionalKey(Schema.Int),
   quotes_count: Schema.optionalKey(Schema.Int),
   account: Schema.optionalKey(
-    Schema.Struct({ id: Schema.String, acct: Schema.String, display_name: Schema.optionalKey(Schema.String) }),
+    Schema.Struct({ id: Schema.String, acct: Schema.String, display_name: Schema.optionalKey(Schema.NullOr(Schema.String)) }),
   ),
   media_attachments: Schema.optionalKey(Schema.Array(Schema.Struct({ id: Schema.String }))),
+  visibility: Schema.optionalKey(Schema.String),
+  spoiler_text: Schema.optionalKey(Schema.String),
+  sensitive: Schema.optionalKey(Schema.Boolean),
+  poll: Schema.optionalKey(Schema.NullOr(Schema.Unknown)),
+  mentions: Schema.optionalKey(Schema.Array(Schema.Struct({ id: Schema.String }))),
 });
-const Context = Schema.Struct({ descendants: Schema.Array(Status) });
+export type Status = typeof Status.Type;
+const Context = Schema.Struct({ ancestors: Schema.optionalKey(Schema.Array(Status)), descendants: Schema.Array(Status) });
+const MastodonError = Schema.Struct({ error: Schema.String });
+
+/** What an authenticated context gives at most (the reference: 4,096 descendants): a read that reaches it is not whole. */
+export const contextCeiling = 4096;
 
 /** What the adapter needs to know of the server it runs in. */
 export interface MastodonSettings {
@@ -98,21 +114,6 @@ export const instanceOf = (named: string): Option.Option<string> => {
     : Option.some(`https://${url.host.toLowerCase()}`);
 };
 
-/** A multipart form with one file and its description, as `POST /api/v2/media` takes it. */
-const multipart = (file: { readonly bytes: Uint8Array; readonly contentType: string; readonly fileName: string }, description: string) => {
-  const boundary = `peal-${randomBytes(12).toString("hex")}`;
-  const encoder = new TextEncoder();
-  const head = encoder.encode(
-    `${description === "" ? "" : `--${boundary}\r\nContent-Disposition: form-data; name="description"\r\n\r\n${description}\r\n`}--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="${file.fileName}"\r\nContent-Type: ${file.contentType}\r\n\r\n`,
-  );
-  const tail = encoder.encode(`\r\n--${boundary}--\r\n`);
-  const body = new Uint8Array(head.byteLength + file.bytes.byteLength + tail.byteLength);
-  body.set(head, 0);
-  body.set(file.bytes, head.byteLength);
-  body.set(tail, head.byteLength + file.bytes.byteLength);
-  return { body, headers: { "content-type": `multipart/form-data; boundary=${boundary}`, accept: "application/json" } };
-};
-
 /** A status's HTML as plain text, for a comment's facts. */
 const textOf = (html: string) =>
   html
@@ -125,7 +126,11 @@ const textOf = (html: string) =>
     .replace(/&quot;/gu, '"')
     .replace(/&#39;/gu, "'");
 
-export const mastodonAdapter = (settings: MastodonSettings) =>
+/**
+ * Mastodon as the server speaks to it: the platform adapter, and what the
+ * inbox asks of it (`MastodonInbox.ts`), on the same calls.
+ */
+export const mastodonPlatform = (settings: MastodonSettings) =>
   Effect.gen(function* () {
     const http = yield* PlatformHttp;
     const files = yield* MediaFiles;
@@ -285,13 +290,28 @@ export const mastodonAdapter = (settings: MastodonSettings) =>
         for (const attached of call.media) {
           const file = yield* files.deliver({ workspaceId: call.workspaceId, assetId: attached.assetId });
           if (file.kind === "document") return yield* new MediaRefused({ code: "unsupportedType" });
-          const bytes = yield* files.bytes(file);
-          const answer = yield* api(call.grant.secret, {
-            method: "POST",
-            path: "/api/v2/media",
-            body: multipart({ bytes, contentType: file.contentType, fileName: file.fileName }, attached.altText),
-            timeout: Duration.minutes(5),
-          }).pipe(Effect.mapError(orUnanswered));
+          // Streamed, a chunk in memory at a time, after one of the process's upload slots is taken.
+          const instance = yield* instanceOfSecret(call.grant.secret);
+          const form = streamedMultipart(attached.altText === "" ? [] : [{ name: "description", value: attached.altText }], {
+            name: "file",
+            fileName: file.fileName,
+            contentType: file.contentType,
+            upload: streamOf(files, file),
+          });
+          const answer = yield* Effect.scoped(
+            files.hold(file).pipe(
+              Effect.andThen(
+                http.send({
+                  url: new URL("/api/v2/media", instance),
+                  method: "POST",
+                  headers: { accept: "application/json", "content-type": form.contentType, authorization: `Bearer ${call.grant.secret.accessToken}` },
+                  body: null,
+                  stream: form.upload,
+                  timeout: Duration.minutes(15),
+                }),
+              ),
+            ),
+          ).pipe(Effect.mapError((failed) => (failed._tag === "NoAnswer" ? unanswered(failed) : failed)));
           if (answer.status !== 200 && answer.status !== 202) return yield* refusalOf(answer, "media");
           const { id } = yield* readAs(Media)(answer);
           if (answer.status === 202) yield* processed(call.grant.secret, id);
@@ -398,10 +418,17 @@ export const mastodonAdapter = (settings: MastodonSettings) =>
         );
         if (current.status !== 200) return yield* refusalOf(current);
         const shown = yield* readAs(Status)(current);
+        // An edit replaces the status: what it leaves out is cleared, a poll destroyed. Peal sends no poll.
+        if (shown.poll !== undefined && shown.poll !== null) return yield* new ContentRefused({ code: "pollNotEditable" });
         const answer = yield* api(call.grant.secret, {
           method: "PUT",
           path: `/api/v1/statuses/${call.platformPostId}`,
-          body: json({ status: call.text, media_ids: (shown.media_attachments ?? []).map((media) => media.id) }),
+          body: json({
+            status: call.text,
+            media_ids: (shown.media_attachments ?? []).map((media) => media.id),
+            ...(shown.spoiler_text === undefined ? {} : { spoiler_text: shown.spoiler_text }),
+            ...(shown.sensitive === undefined ? {} : { sensitive: shown.sensitive }),
+          }),
         }).pipe(Effect.catchTag("NoAnswer", (noAnswer) => (noAnswer.sent === "unsent" ? Effect.fail(unanswered(noAnswer)) : Effect.die(noAnswer))));
         if (answer.status !== 200) return yield* refusalOf(answer);
       });
@@ -434,9 +461,17 @@ export const mastodonAdapter = (settings: MastodonSettings) =>
 
     const read = (secret: Secret, path: string) =>
       api(secret, { method: "GET", path, maxBytes: 2 * 1024 * 1024 }).pipe(Effect.mapError(orUnanswered));
+    /**
+     * A read refused: only Mastodon's own JSON error refuses a token (a
+     * page from something on the way, a proxy's challenge, says nothing of
+     * it); a rate limit is one; anything else is the instance unavailable.
+     */
     const readRefusal = (answer: PlatformAnswer) => {
-      const refusal = refusalOf(answer);
-      return refusal._tag === "TokenRefused" || refusal._tag === "RateLimited" ? refusal : new Unavailable({ code: `http${answer.status}` });
+      const down = outage(answer, now());
+      if (down !== null) return down;
+      return (answer.status === 401 || answer.status === 403) && Option.isSome(bodyAs(MastodonError)(answer))
+        ? new TokenRefused()
+        : new Unavailable({ code: `http${answer.status}` });
     };
 
     const postCounts = (grant: Grant, platformPostId: string) =>
@@ -471,30 +506,287 @@ export const mastodonAdapter = (settings: MastodonSettings) =>
         return counts;
       });
 
-    const comments = (grant: Grant, platformPostId: string) =>
+    /** An account as the instance names it: `acct` is `user` for its own, `user@host` for another's. */
+    const handleOf = (acct: string, host: string) => `@${acct.includes("@") ? acct : `${acct}@${host}`}`;
+    const hostOf = (secret: Secret) => new URL(secret.account?.server ?? "https://invalid").host;
+    const createdAtOf = (status: Status) => DateTime.make(status.created_at ?? "").pipe(Option.getOrElse(() => DateTime.makeUnsafe(0)));
+    const nameOf = (status: Status) =>
+      status.account?.display_name === undefined || status.account.display_name === null || status.account.display_name === ""
+        ? null
+        : status.account.display_name;
+
+    /**
+     * The public replies under a post, read with the account's token (which
+     * reaches the whole context, 4,096 statuses): every part of a thread, a
+     * part being the account's own reply to the post or a part, which is
+     * never a comment, and a comment under a later part answering the post
+     * (`inReplyTo` null). A reply only followers or the people it mentions
+     * see is a private message, never a comment. A status the instance no
+     * longer shows is `Missing`.
+     */
+    const thread = (secret: Secret, platformPostId: string) =>
       Effect.gen(function* () {
-        const answer = yield* read(grant.secret, `/api/v1/statuses/${encodeURIComponent(platformPostId)}/context`);
-        if (answer.status === 404) return { comments: [], complete: true } satisfies CommentsRead;
+        const answer = yield* read(secret, `/api/v1/statuses/${encodeURIComponent(platformPostId)}/context`);
+        if (answer.status === 404 || answer.status === 410) return { _tag: "Missing" as const };
         if (answer.status !== 200) return yield* readRefusal(answer);
         const { descendants } = yield* readAs(Context)(answer);
-        const own = grant.secret.account?.id ?? "";
-        const host = new URL(grant.secret.account?.server ?? "https://invalid").host;
-        const found: CommentsRead = {
-          comments: descendants.map((status) => ({
+        const own = secret.account?.id ?? "";
+        const host = hostOf(secret);
+        const parts = new Set([platformPostId]);
+        const found: Array<PlatformComment> = [];
+        for (const status of descendants) {
+          const parent = status.in_reply_to_id ?? null;
+          const fromAccount = status.account?.id === own;
+          if (fromAccount && parent !== null && parts.has(parent)) {
+            parts.add(status.id);
+            continue;
+          }
+          if (status.visibility !== undefined && status.visibility !== "public" && status.visibility !== "unlisted") continue;
+          found.push({
             platformCommentId: status.id,
-            inReplyTo: status.in_reply_to_id === platformPostId ? null : (status.in_reply_to_id ?? null),
+            inReplyTo: parent === null || parts.has(parent) ? null : parent,
             text: textOf(status.content ?? ""),
             authorId: status.account?.id ?? "",
-            authorHandle: `@${status.account?.acct.includes("@") === true ? status.account.acct : `${status.account?.acct ?? ""}@${host}`}`,
-            authorName: status.account?.display_name === undefined || status.account.display_name === "" ? null : status.account.display_name,
+            authorHandle: handleOf(status.account?.acct ?? "", host),
+            authorName: nameOf(status),
             permalink: status.url ?? null,
-            createdAt: DateTime.make(status.created_at ?? "").pipe(Option.getOrElse(() => DateTime.makeUnsafe(0))),
-            fromAccount: status.account?.id === own,
-          })),
-          complete: true,
-        };
-        return found;
+            createdAt: createdAtOf(status),
+            fromAccount,
+          });
+        }
+        return { _tag: "Read" as const, comments: found, complete: descendants.length < contextCeiling };
       });
+
+    const comments = (grant: Grant, platformPostId: string) =>
+      Effect.map(
+        thread(grant.secret, platformPostId),
+        (found): CommentsRead =>
+          found._tag === "Read" ? { comments: found.comments, complete: found.complete } : { comments: [], complete: true },
+      );
+
+    // --- The inbox: answering comments, direct messages --------------------
+
+    /**
+     * Posts a status the inbox sends, under its call's Idempotency-Key. A
+     * first send knows nothing went out before it, so a refusal is a
+     * failure; a resumed one follows a run that may have made the status,
+     * and only Mastodon's own refusal of what is sent (422, in its JSON)
+     * proves none was made: anything else stays unknown.
+     */
+    const sendStatus = (
+      secret: Secret,
+      idempotencyKey: string,
+      status: Record<string, unknown>,
+      mode: "send" | "resume",
+      gone: FailureReason,
+    ) =>
+      Effect.gen(function* () {
+        const sent = yield* api(secret, {
+          method: "POST",
+          path: "/api/v1/statuses",
+          body: json(status),
+          headers: { "idempotency-key": idempotencyKey },
+        }).pipe(Effect.result);
+        if (sent._tag === "Failure") {
+          const failure = sent.failure;
+          if (failure._tag === "TokenRefused") return yield* inboxRefused("reconnectNeeded");
+          return failure.sent === "unsent" ? yield* inboxRefused("platformUnavailable") : unconfirmed("noResponse");
+        }
+        const answer = sent.success;
+        if (answer.status === 200) {
+          return Option.match(bodyAs(Status)(answer), {
+            onNone: () => unconfirmed("noResponse"),
+            onSome: (made): Sending => ({ _tag: "Sent", platformReplyId: made.id, permalink: made.url ?? null }),
+          });
+        }
+        // The instance failed on the status itself: it may be there.
+        if (answer.status >= 500 || answer.status === 408) return unconfirmed("noResponse");
+        const ownError = Option.isSome(bodyAs(MastodonError)(answer));
+        if (mode === "resume") return answer.status === 422 && ownError ? yield* inboxRefused("refused") : unconfirmed("interrupted");
+        if ((answer.status === 401 || answer.status === 403) && ownError) return yield* inboxRefused("reconnectNeeded");
+        if (answer.status === 429) return yield* inboxRefused("rateLimited");
+        if (answer.status === 404 || answer.status === 410) return yield* inboxRefused(gone);
+        return answer.status === 401 || answer.status === 403 ? yield* inboxRefused("platformUnavailable") : yield* inboxRefused("refused");
+      });
+
+    /** Within the key's hour a resumed send goes again under the key; past it, nobody can tell. */
+    const resumed = (startedAt: DateTime.Utc, send: Effect.Effect<Sending, InboxRefused>) =>
+      Effect.flatMap(withinKey(startedAt), (within) => (within ? send : Effect.succeed(unconfirmed("interrupted"))));
+
+    /** A read the inbox makes before a send: the token refused, or the instance unavailable. */
+    const readForSend = (failure: TokenRefused | Unavailable | RateLimited) =>
+      new InboxRefused({
+        reason: failure._tag === "TokenRefused" ? "reconnectNeeded" : failure._tag === "RateLimited" ? "rateLimited" : "platformUnavailable",
+      });
+
+    /**
+     * A reply to someone's comment: the comment read first (gone, it is
+     * answered by nothing), its author's mention put first, as Mastodon
+     * shows a reply to the people it mentions.
+     */
+    const answer = (call: InboxCall & { readonly platformCommentId: string }, mode: "send" | "resume") =>
+      Effect.gen(function* () {
+        const found = yield* read(call.secret, `/api/v1/statuses/${encodeURIComponent(call.platformCommentId)}`).pipe(
+          Effect.mapError(readForSend),
+        );
+        if (found.status === 404 || found.status === 410) return yield* inboxRefused("commentGone");
+        if (found.status !== 200) return yield* Effect.fail(readForSend(readRefusal(found)));
+        const comment = yield* readAs(Status)(found).pipe(Effect.mapError(readForSend));
+        const mention = `@${comment.account?.acct ?? ""}`;
+        const text = mention === "@" || call.text.toLowerCase().startsWith(mention.toLowerCase()) ? call.text : `${mention} ${call.text}`;
+        return yield* sendStatus(call.secret, call.idempotencyKey, { status: text, in_reply_to_id: comment.id }, mode, "commentGone");
+      });
+
+    /** One page of the account's conversations, the latest first, and the next page's path on the instance. */
+    const conversationsAt = (secret: Secret, path: string) =>
+      Effect.gen(function* () {
+        const listed = yield* read(secret, path);
+        if (listed.status !== 200) return yield* readRefusal(listed);
+        const conversations = yield* readAs(Schema.Array(Conversation))(listed);
+        return { conversations, next: nextPageOf(listed, secret.account?.server ?? "") };
+      });
+
+    /**
+     * A conversation's statuses, from its first: the status itself and
+     * every one under it the account may see, with whether that is all.
+     */
+    const conversationThread = (secret: Secret, last: Status) =>
+      Effect.gen(function* () {
+        const contextAt = (id: string) =>
+          Effect.gen(function* () {
+            const answered = yield* read(secret, `/api/v1/statuses/${encodeURIComponent(id)}/context`);
+            if (answered.status === 404 || answered.status === 410) return Option.none<typeof Context.Type>();
+            if (answered.status !== 200) return yield* readRefusal(answered);
+            return Option.some(yield* readAs(Context)(answered));
+          });
+        const opens = (status: Status) => status.in_reply_to_id === undefined || status.in_reply_to_id === null;
+        const around = yield* contextAt(last.id);
+        if (Option.isNone(around)) return { complete: false, statuses: [last] };
+        const [first] = around.value.ancestors ?? [];
+        if (first === undefined) {
+          return { complete: opens(last) && around.value.descendants.length < contextCeiling, statuses: [last, ...around.value.descendants] };
+        }
+        const whole = yield* contextAt(first.id);
+        if (Option.isNone(whole)) return { complete: false, statuses: [...(around.value.ancestors ?? []), last] };
+        return { complete: opens(first) && whole.value.descendants.length < contextCeiling, statuses: [first, ...whole.value.descendants] };
+      });
+
+    /**
+     * The account's direct messages: a direct message is a status of
+     * `direct` visibility, which reaches the accounts it mentions. The
+     * conversations (`GET /api/v1/conversations`, `read:statuses`) are read
+     * the latest first, five pages of 40 at most, back to `messagesKept`;
+     * one whose last status is not the revision Peal holds is read whole
+     * from its first status's context. Only the direct statuses exchanged
+     * with the conversation's accounts are its messages (a thread may hold
+     * others').
+     */
+    const readMessages = (secret: Secret, revisions: ReadonlyMap<string, string | null>) =>
+      Effect.gen(function* () {
+        const own = secret.account?.id ?? "";
+        const since = DateTime.subtractDuration(yield* DateTime.now, messagesKept);
+        const conversations: Array<ReadConversation> = [];
+        let path: string | null = `/api/v1/conversations?limit=${conversationPage}`;
+        let listedWhole = true;
+        for (let page = 0; path !== null; page += 1) {
+          if (page >= conversationPages) {
+            listedWhole = false;
+            break;
+          }
+          const listed: Listed = yield* conversationsAt(secret, path);
+          let older = 0;
+          for (const conversation of listed.conversations) {
+            const last = conversation.last_status ?? null;
+            if (last === null || DateTime.isLessThan(createdAtOf(last), since)) {
+              older += 1;
+              continue;
+            }
+            if (revisions.get(conversation.id) === last.id) continue;
+            const whole = yield* conversationThread(secret, last);
+            const statuses = new Map(whole.statuses.map((status) => [status.id, status]));
+            if (!statuses.has(last.id)) statuses.set(last.id, last);
+            const accounts = keyOfAccounts(
+              conversation.accounts.map(({ id }) => id),
+              own,
+            );
+            conversations.push({
+              platformConversationId: conversation.id,
+              participants: conversation.accounts
+                .filter(({ id }) => id !== own)
+                .map((account) => ({
+                  platformId: account.id,
+                  handle: account.acct,
+                  displayName:
+                    account.display_name === undefined || account.display_name === null || account.display_name === ""
+                      ? null
+                      : account.display_name,
+                })),
+              request: false,
+              revision: last.id,
+              complete: whole.complete,
+              messages: [...statuses.values()]
+                .filter(
+                  (status) =>
+                    status.visibility === "direct" &&
+                    keyOfAccounts([status.account?.id ?? "", ...(status.mentions ?? []).map(({ id }) => id)], own) === accounts &&
+                    !DateTime.isLessThan(createdAtOf(status), since),
+                )
+                .map((status) => ({
+                  platformMessageId: status.id,
+                  fromSocialAccount: status.account?.id === own,
+                  senderId: status.account?.id ?? null,
+                  text: textOf(status.content ?? ""),
+                  sentAt: createdAtOf(status),
+                  files: status.media_attachments?.length ?? 0,
+                })),
+              deleted: [],
+            });
+          }
+          // A page whose every conversation is older than what Peal keeps ends the read: the list is the latest first.
+          path = listed.conversations.length > 0 && older === listed.conversations.length ? null : listed.next;
+        }
+        return { _tag: "Read" as const, listedWhole, conversations };
+      });
+
+    /**
+     * A message in a conversation: a direct status answering its latest,
+     * the conversation's accounts mentioned first where the text does not
+     * name them, so it reaches them and no one else.
+     */
+    const message = (call: InboxCall & { readonly platformConversationId: string }, mode: "send" | "resume") =>
+      Effect.gen(function* () {
+        let path: string | null = `/api/v1/conversations?limit=${conversationPage}`;
+        let found: Conversation | undefined;
+        for (let page = 0; path !== null && found === undefined && page < conversationPages; page += 1) {
+          const listed: Listed = yield* conversationsAt(call.secret, path).pipe(Effect.mapError(readForSend));
+          found = listed.conversations.find((conversation) => conversation.id === call.platformConversationId);
+          path = listed.next;
+        }
+        if (found === undefined) return mode === "send" ? yield* inboxRefused("conversationGone") : unconfirmed("interrupted");
+        const own = call.secret.account?.id ?? "";
+        const missing = found.accounts
+          .filter(({ id }) => id !== own)
+          .map(({ acct }) => `@${acct}`)
+          .filter((mention) => !call.text.toLowerCase().includes(mention.toLowerCase()));
+        const text = missing.length === 0 ? call.text : `${missing.join(" ")} ${call.text}`;
+        const latest = found.last_status?.id;
+        return yield* sendStatus(
+          call.secret,
+          call.idempotencyKey,
+          { status: text, visibility: "direct", ...(latest === undefined ? {} : { in_reply_to_id: latest }) },
+          mode,
+          "conversationGone",
+        );
+      });
+
+    const inbox = {
+      thread,
+      reply: (call: InboxCall & { readonly platformCommentId: string }) => answer(call, "send"),
+      findReply: (call: InboxCall & { readonly platformCommentId: string }) => resumed(call.startedAt, answer(call, "resume")),
+      readMessages,
+      sendMessage: (call: InboxCall & { readonly platformConversationId: string }) => message(call, "send"),
+      findMessage: (call: InboxCall & { readonly platformConversationId: string }) => resumed(call.startedAt, message(call, "resume")),
+    };
 
     const adapter: PlatformAdapter = {
       platform: "mastodon",
@@ -510,5 +802,57 @@ export const mastodonAdapter = (settings: MastodonSettings) =>
       accountCounts,
       comments,
     };
-    return adapter;
+    return { adapter, inbox };
   });
+
+/** The platform adapter alone: what the platforms' registry holds. */
+export const mastodonAdapter = (settings: MastodonSettings) => Effect.map(mastodonPlatform(settings), ({ adapter }) => adapter);
+
+/** A call of the inbox's that sends: the token in force, the text, and the key every run of it shares. */
+export interface InboxCall {
+  readonly secret: Secret;
+  readonly text: string;
+  readonly idempotencyKey: string;
+  readonly startedAt: DateTime.Utc;
+}
+
+/** How long direct messages are kept, and so how far back the conversations are read. */
+const messagesKept = Duration.days(30);
+/** The conversations a page lists at most (the reference's 40), and the pages a read goes through. */
+const conversationPage = 40;
+const conversationPages = 5;
+
+const Conversation = Schema.Struct({
+  id: Schema.NonEmptyString,
+  accounts: Schema.Array(
+    Schema.Struct({ id: Schema.String, acct: Schema.String, display_name: Schema.optionalKey(Schema.NullOr(Schema.String)) }),
+  ),
+  last_status: Schema.optionalKey(Schema.NullOr(Status)),
+});
+type Conversation = typeof Conversation.Type;
+
+interface Listed {
+  readonly conversations: ReadonlyArray<Conversation>;
+  readonly next: string | null;
+}
+
+/** The accounts a status is exchanged with, but the account's own: Mastodon keys a conversation by them. */
+const keyOfAccounts = (ids: ReadonlyArray<string>, own: string) =>
+  [...new Set(ids.filter((id) => id !== own && id !== ""))].toSorted().join(" ");
+
+/** The address a `Link` header gives as `rel="next"`, as a path on the instance: a page elsewhere is never followed. */
+const nextPageOf = (answer: PlatformAnswer, instance: string): string | null => {
+  const header = answer.headers["link"];
+  if (header === undefined || instance === "") return null;
+  for (const part of header.split(",")) {
+    const match = /<(?<target>[^>]*)>\s*;(?<params>.*)$/u.exec(part.trim());
+    if (match?.groups !== undefined && /\brel="?next"?/u.test(match.groups["params"] ?? "")) {
+      const next = URL.parse(match.groups["target"] ?? "");
+      return next !== null && next.origin === new URL(instance).origin ? `${next.pathname}${next.search}` : null;
+    }
+  }
+  return null;
+};
+
+const unconfirmed = (reason: "noResponse" | "interrupted"): Sending => ({ _tag: "Unconfirmed", reason });
+const inboxRefused = (reason: FailureReason) => Effect.fail(new InboxRefused({ reason }));

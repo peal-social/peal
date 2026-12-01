@@ -34,6 +34,7 @@ import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import * as ConfigProvider from "effect/ConfigProvider";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Stream from "effect/Stream";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as Layer from "effect/Layer";
@@ -168,6 +169,16 @@ const publishOnce = (name: string, mode: FakeMode) =>
     yield* media.CompleteUpload({ assetId, workspaceId }, { headers });
     const ready = yield* waitFor(media.Details.get(assetId, { headers }), (file) => file?.status === "ready");
     assert.deepStrictEqual([ready?.metadata?.width, ready?.metadata?.height], [1, 1]);
+    // A member reads it from a signed address of its own, never its key alone; and says AI made it.
+    const shown = yield* media.Download({ assetId }, { headers });
+    assert.strictEqual(shown.contentType, "image/png");
+    assert.strictEqual(shown.download.method, "GET");
+    assert.include(shown.download.url, keyOfFile(workspaceId, assetId, "image/png"));
+    const marked = yield* media.MarkAiGenerated({ assetId, workspaceId, aiGenerated: true }, { headers });
+    assert.deepStrictEqual(marked.reply, { aiGenerated: true });
+    yield* waitFor(media.Details.get(assetId, { headers }), (file) => file?.aiGenerated === true);
+    const listed = yield* waitFor(media.List({}, { headers }), (page) => page.entries.some((row) => row.aiGenerated));
+    assert.deepStrictEqual(listed.entries.map((row) => [row.assetId, row.aiGenerated]), [[assetId, true]]);
 
     // Schedule a post with it, two seconds from now.
     const publishing = yield* PublishingApi.Client;
@@ -655,6 +666,24 @@ for (const where of ["memory", "postgres"] as const) {
             )
             .pipe(Effect.flip);
           assert.strictEqual(refused._tag, "CeilingExceeded");
+
+          // The sign-in removed, as the docs promise: its account disconnected, and it leaves the list.
+          const asOwner = browser(owner, workspaceId);
+          const listed = yield* ads.SignIns.get(workspaceId, { headers: asOwner });
+          const [connectionId] = Object.keys(listed?.signIns ?? {});
+          assert.isDefined(connectionId);
+          // The accounts' index, which the removal reads, holds the account once its projection caught up.
+          yield* waitFor(
+            Stream.runCollect(ads.Accounts.entries({}, { headers: asOwner })).pipe(Effect.orDie),
+            (rows) => rows.some((row) => row.adAccountId === account),
+          );
+          const removed = yield* HttpClient.execute(
+            HttpClientRequest.post(`/api/v1/ads/sign-ins/${connectionId}/remove`).pipe(HttpClientRequest.setHeaders(asOwner)),
+          ).pipe(Effect.orDie);
+          assert.strictEqual(removed.status, 200);
+          assert.deepStrictEqual(yield* removed.json.pipe(Effect.orDie), { adAccountIds: [adAccountId] });
+          const after = yield* waitFor(ads.SignIns.get(workspaceId, { headers: asOwner }), (read) => Object.keys(read?.signIns ?? {}).length === 0);
+          assert.deepStrictEqual(after?.signIns ?? {}, {});
         }).pipe(Effect.provide(served(where))),
       120_000,
     );

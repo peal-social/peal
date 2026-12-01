@@ -284,7 +284,7 @@ describe("staff", () => {
       const context = yield* Effect.promise(() => instance.$context);
       yield* Effect.promise(() => context.internalAdapter.updateUser(desk.userId, { role: "admin" }));
       const refused = yield* call(
-        HttpClientRequest.post("/staff/short-links/DisableLink").pipe(HttpClientRequest.bodyJsonUnsafe({ input: { code: "Abc1234" } })),
+        HttpClientRequest.post("/staff/short-links/DisableLink").pipe(HttpClientRequest.bodyJsonUnsafe({ input: { code: "Abc1234", reason: "Reported as phishing" } })),
         browser(desk),
       );
       assert.strictEqual(refused.status, 403);

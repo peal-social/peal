@@ -4,10 +4,8 @@ import { ConversationId } from "peal-domain-inbox/Conversation/Conversation.id";
 import type { FailureReason } from "peal-domain-inbox/Comment/Reply";
 import { ConversationStore } from "peal-domain-inbox/Conversation/ConversationStore";
 import { Gate, ReplyRefused } from "peal-domain-inbox/Gate.external";
-import { Platform as InboxPlatform } from "peal-domain-inbox/Platform";
+import { moderationAllowed, Platform as InboxPlatform } from "peal-domain-inbox/Platform";
 import { ReviewStore } from "peal-domain-inbox/Review/ReviewStore";
-import { Gate as SocialAccountGate } from "peal-domain-social-accounts/Gate";
-import { InternalApi as SocialAccountsInternalApi } from "peal-domain-social-accounts/InternalApi.api";
 import type { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import * as Context from "effect/Context";
@@ -15,10 +13,11 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+import { PlatformCalls } from "../Platforms/Calls.ts";
 import type { Secret } from "../SocialAccounts/TokenVault.ts";
-import { TokenVault } from "../SocialAccounts/TokenVault.ts";
+import { AccountDirectory } from "./AccountDirectory.ts";
 import { InboxReader } from "./InboxReader.ts";
-import { type InboxAdapter, InboxPlatforms, InboxRefused, type Sending } from "./InboxPlatforms.ts";
+import { type InboxAdapter, InboxPlatforms, InboxRefused, type Keyed, type Sending } from "./InboxPlatforms.ts";
 import { InboxSettings } from "./InboxSettings.ts";
 
 const isInboxPlatform = Schema.is(InboxPlatform);
@@ -35,10 +34,13 @@ export interface Granted {
 const refused = (reason: FailureReason) => new InboxRefused({ reason });
 
 /**
- * The social accounts' gate as the inbox calls platforms: one call at a
- * time per social account, whichever model makes it. Inside it, the call
- * reads the social account's `Access` (whose it is, whether it may be used)
- * and the token in force, and hands them to the platform's adapter. A
+ * The social accounts' gate as the inbox calls platforms
+ * (`PlatformCalls.withToken`): one call at a time per social account,
+ * whichever model makes it. Inside it, the call reads the social account's
+ * `Access` (whose it is, whether it may be used) and the token in force,
+ * renewed first if it ran out, and hands them to the platform's adapter;
+ * an adapter's `reconnectNeeded` (the platform refused the token) renews
+ * it once and tries again, and a second refusal marks the account. A
  * social account gone or turned off is `socialAccountUnavailable`, one
  * waiting for a reconnect `reconnectNeeded`; a platform this server does
  * not read, without an adapter or a token, or a gate that did not take
@@ -55,38 +57,46 @@ export class InboxGate extends Context.Service<
   }
 >()("Peal/Inbox/InboxGate") {}
 
+/** The platform refused the social account's token: what an adapter answers for it, and the gate renews on. */
+const isTokenRefused = (error: InboxRefused) => error.reason === "reconnectNeeded";
+
 export const InboxGateLive = Layer.effect(
   InboxGate,
   Effect.gen(function* () {
-    const gate = yield* SocialAccountGate;
-    const socialAccounts = yield* SocialAccountsInternalApi.Client;
+    const calls = yield* PlatformCalls;
     const adapters = yield* InboxPlatforms;
-    const vault = yield* TokenVault;
     const settings = yield* InboxSettings;
     return InboxGate.of({
       through: (socialAccountId, call) =>
-        gate
-          .serial(
+        calls
+          .withToken(
             socialAccountId,
-            Effect.gen(function* () {
-              const access = yield* socialAccounts.Access.get(socialAccountId, { atLeast: [] }).pipe(Effect.orDie);
-              if (access === null || access._tag !== "Connected" || access.disabled) {
-                return yield* refused("socialAccountUnavailable");
-              }
-              if (access.reconnectNeeded) return yield* refused("reconnectNeeded");
-              const platform = access.platform;
-              if (!isInboxPlatform(platform) || !settings.platforms.has(platform)) {
-                return yield* refused("platformUnavailable");
-              }
-              const adapter = adapters.of(platform);
-              if (adapter === undefined) return yield* refused("platformUnavailable");
-              const set = yield* vault.current(socialAccountId);
-              if (Option.isNone(set)) return yield* refused("platformUnavailable");
-              return yield* call({ adapter, secret: set.value.secret, workspaceId: access.workspaceId, platform });
-            }),
+            (grant, access) =>
+              Effect.gen(function* () {
+                const platform = access.platform;
+                if (!isInboxPlatform(platform) || !settings.platforms.has(platform)) {
+                  return yield* refused("platformUnavailable");
+                }
+                const adapter = adapters.of(platform);
+                if (adapter === undefined) return yield* refused("platformUnavailable");
+                return yield* call({ adapter, secret: grant.secret, workspaceId: access.workspaceId, platform });
+              }),
+            isTokenRefused,
           )
           .pipe(
-            Effect.catchTag("NotTaken", () => Effect.fail(refused("platformUnavailable"))),
+            Effect.catchTag("Unusable", ({ reason }) => {
+              switch (reason) {
+                case "reconnectNeeded":
+                  return Effect.fail(refused("reconnectNeeded"));
+                case "noAdapter":
+                case "noToken":
+                  return Effect.fail(refused("platformUnavailable"));
+                default:
+                  return Effect.fail(refused("socialAccountUnavailable"));
+              }
+            }),
+            // A renewal the platform did not answer, or a gate that did not take the call: nothing went out.
+            Effect.catchTag(["Unavailable", "NotTaken"], () => Effect.fail(refused("platformUnavailable"))),
             Effect.catchTag("Lost", () => Effect.die(new Error("the gate lost the call"))),
           ),
     });
@@ -104,11 +114,15 @@ const toRefused = (error: InboxRefused) => new ReplyRefused({ reason: error.reas
  * message or a private reply, that the social account's messages are still
  * on in its workspace: anything else is refused, nothing sent. Every send
  * is keyed by the reply's or message's id, which every run of it shares.
+ * A moderation or a review reply's withdrawal sets a state on the
+ * platform: it needs the adapter's call, and is `platformUnavailable`
+ * where the adapter has none.
  */
 export const GateLive = Gate.toLayer(
   Effect.gen(function* () {
     const inbox = yield* InboxGate;
     const reader = yield* InboxReader;
+    const directory = yield* AccountDirectory;
     const comments = yield* CommentStore;
     const reviews = yield* ReviewStore;
     const conversations = yield* ConversationStore;
@@ -119,11 +133,14 @@ export const GateLive = Gate.toLayer(
     const commentCall = Effect.fn(function* (
       args: { readonly socialAccountId: SocialAccountId; readonly commentId: string; readonly replyId: string; readonly startedAt: never },
       lookUp: boolean,
-      run: (adapter: InboxAdapter, call: Parameters<InboxAdapter["reply"]>[0]) => Effect.Effect<Sending, InboxRefused>,
+      pick: (adapter: InboxAdapter) => ((call: Keyed & { readonly platformCommentId: string }) => Effect.Effect<Sending, InboxRefused>) | undefined,
       messages: boolean,
     ) {
       return yield* inbox.through(args.socialAccountId, ({ adapter, secret, workspaceId }) =>
         Effect.gen(function* () {
+          // A kind of call the platform's adapter has not: refused before anything is read or sent.
+          const run = pick(adapter);
+          if (run === undefined) return yield* refused("platformUnavailable");
           const outgoing = yield* reader.comment(args.commentId);
           const text = pendingText(outgoing.items, args.replyId);
           if (Option.isNone(text) && !lookUp) return yield* refused("stranded");
@@ -133,7 +150,7 @@ export const GateLive = Gate.toLayer(
             const on = yield* reader.messagesSwitch(args.socialAccountId);
             if (on._tag !== "On" || on.workspaceId !== workspaceId) return yield* refused("messagesOff");
           }
-          return yield* run(adapter, {
+          return yield* run({
             secret,
             platformCommentId: fact.platformCommentId,
             text: Option.getOrElse(text, () => ""),
@@ -147,10 +164,14 @@ export const GateLive = Gate.toLayer(
     const messageCall = Effect.fn(function* (
       args: { readonly socialAccountId: SocialAccountId; readonly conversationId: string; readonly messageId: string; readonly startedAt: never },
       lookUp: boolean,
-      run: (adapter: InboxAdapter, call: Parameters<InboxAdapter["sendMessage"]>[0]) => Effect.Effect<Sending, InboxRefused>,
+      pick: (
+        adapter: InboxAdapter,
+      ) => ((call: Keyed & { readonly platformConversationId: string; readonly humanAgent?: boolean }) => Effect.Effect<Sending, InboxRefused>) | undefined,
     ) {
       return yield* inbox.through(args.socialAccountId, ({ adapter, secret }) =>
         Effect.gen(function* () {
+          const run = pick(adapter);
+          if (run === undefined) return yield* refused("platformUnavailable");
           const outgoing = yield* reader.conversation(args.conversationId);
           const text = pendingText(outgoing.items, args.messageId);
           if (Option.isNone(text) && !lookUp) return yield* refused("stranded");
@@ -160,12 +181,14 @@ export const GateLive = Gate.toLayer(
           }
           const fact = yield* conversations.facts(ConversationId.make(args.conversationId));
           if (Option.isNone(fact)) return yield* refused("conversationGone");
-          return yield* run(adapter, {
+          return yield* run({
             secret,
             platformConversationId: fact.value.platformConversationId,
             text: Option.getOrElse(text, () => ""),
             idempotencyKey: args.messageId,
             startedAt: args.startedAt,
+            // Whether the model let it go under the Human Agent tag, read at delivery.
+            humanAgent: outgoing.items.find((item) => item.id === args.messageId)?.humanAgent ?? false,
           });
         }),
       );
@@ -174,24 +197,24 @@ export const GateLive = Gate.toLayer(
     const asGate = <A>(effect: Effect.Effect<A, InboxRefused>) => effect.pipe(Effect.mapError(toRefused));
 
     return {
-      reply: (args) => asGate(commentCall(args as never, false, (adapter, call) => adapter.reply(call), false)),
-      findReply: (args) => asGate(commentCall(args as never, true, (adapter, call) => adapter.findReply(call), false)),
-      replyPrivately: (args) =>
-        asGate(commentCall(args as never, false, (adapter, call) => adapter.replyPrivately(call), true)),
-      findPrivateReply: (args) =>
-        asGate(commentCall(args as never, true, (adapter, call) => adapter.findPrivateReply(call), true)),
-      sendMessage: (args) => asGate(messageCall(args as never, false, (adapter, call) => adapter.sendMessage(call))),
-      findMessage: (args) => asGate(messageCall(args as never, true, (adapter, call) => adapter.findMessage(call))),
+      reply: (args) => asGate(commentCall(args as never, false, (adapter) => adapter.comments?.reply, false)),
+      findReply: (args) => asGate(commentCall(args as never, true, (adapter) => adapter.comments?.findReply, false)),
+      replyPrivately: (args) => asGate(commentCall(args as never, false, (adapter) => adapter.privateReplies?.send, true)),
+      findPrivateReply: (args) => asGate(commentCall(args as never, true, (adapter) => adapter.privateReplies?.find, true)),
+      sendMessage: (args) => asGate(messageCall(args as never, false, (adapter) => adapter.messages?.send)),
+      findMessage: (args) => asGate(messageCall(args as never, true, (adapter) => adapter.messages?.find)),
       replyToReview: (args) =>
         asGate(
           inbox.through(args.socialAccountId, ({ adapter, secret }) =>
             Effect.gen(function* () {
+              const calls = adapter.reviews;
+              if (calls === undefined) return yield* refused("platformUnavailable");
               const outgoing = yield* reader.review(args.reviewId);
               const text = pendingText(outgoing.items, args.replyId);
               if (Option.isNone(text)) return yield* refused("stranded");
               const fact = yield* reviews.facts(args.reviewId);
               if (Option.isNone(fact)) return yield* refused("reviewGone");
-              const answer = yield* adapter.replyToReview({
+              const answer = yield* calls.reply({
                 secret,
                 platformReviewId: fact.value.platformReviewId,
                 text: text.value,
@@ -202,15 +225,65 @@ export const GateLive = Gate.toLayer(
             }),
           ),
         ),
+      moderate: (args) =>
+        asGate(
+          inbox.through(args.socialAccountId, ({ adapter, secret, platform }) =>
+            Effect.gen(function* () {
+              if (adapter.moderate === undefined || !moderationAllowed(platform, args.action)) {
+                return yield* refused("platformUnavailable");
+              }
+              const [fact] = yield* comments.facts([args.commentId]);
+              if (fact === undefined) {
+                // A comment the store no longer holds: the platform dropped it, which a delete wanted.
+                if (args.action === "delete") return {};
+                return yield* refused("commentGone");
+              }
+              yield* adapter.moderate({ secret, platformCommentId: fact.platformCommentId, action: args.action });
+              return {};
+            }),
+          ),
+        ),
+      withdrawReviewReply: (args) =>
+        asGate(
+          inbox.through(args.socialAccountId, ({ adapter, secret }) =>
+            Effect.gen(function* () {
+              const deleteReply = adapter.reviews?.deleteReply;
+              if (deleteReply === undefined) return yield* refused("platformUnavailable");
+              const fact = yield* reviews.facts(args.reviewId);
+              if (Option.isNone(fact)) return yield* refused("reviewGone");
+              yield* deleteReply({ secret, platformReviewId: fact.value.platformReviewId });
+              return {};
+            }),
+          ),
+        ),
+      stopMessages: (args) =>
+        asGate(
+          inbox.through(args.socialAccountId, ({ adapter, secret, platform }) =>
+            Effect.gen(function* () {
+              const unfollow = adapter.messages?.unfollow;
+              // A platform that tells the server nothing has nothing to stop.
+              if (unfollow === undefined) return {};
+              // A Page's subscription is the Page's, shared by every Peal account on it: kept while another still wants its messages.
+              const others = (yield* directory.of(platform, secret.account?.id ?? "")).filter((each) => each !== args.socialAccountId);
+              for (const other of others) {
+                if ((yield* reader.messagesSwitch(other))._tag === "On") return {};
+              }
+              yield* unfollow({ secret });
+              return {};
+            }),
+          ),
+        ),
       findReviewReply: (args) =>
         inbox
           .through(args.socialAccountId, ({ adapter, secret }) =>
             Effect.gen(function* () {
+              const calls = adapter.reviews;
+              if (calls === undefined) return { _tag: "Unknown" as const };
               const outgoing = yield* reader.review(args.reviewId);
               const text = Option.fromUndefinedOr(outgoing.items.find((item) => item.id === args.replyId)?.text);
               const fact = yield* reviews.facts(args.reviewId);
               if (Option.isNone(text) || Option.isNone(fact)) return { _tag: "Unknown" as const };
-              const found = yield* adapter.findReviewReply({ secret, platformReviewId: fact.value.platformReviewId, text: text.value });
+              const found = yield* calls.findReply({ secret, platformReviewId: fact.value.platformReviewId, text: text.value });
               return { _tag: found };
             }),
           )

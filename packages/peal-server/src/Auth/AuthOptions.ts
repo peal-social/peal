@@ -6,6 +6,7 @@ import { captcha } from "better-auth/plugins/captcha";
 import { genericOAuth } from "better-auth/plugins/generic-oauth";
 import type { GenericOAuthConfig } from "better-auth/plugins/generic-oauth";
 import { jwt } from "better-auth/plugins/jwt";
+import { lastLoginMethod } from "better-auth/plugins";
 import { twoFactor } from "better-auth/plugins/two-factor";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
@@ -31,6 +32,26 @@ export const authBasePath = "/api/auth";
 
 /** Session cookies are `peal.session_token`, or `__Secure-peal.session_token` over HTTPS. */
 export const cookiePrefix = "peal";
+
+/**
+ * The cookie naming how this browser last signed in (`email`, `google`,
+ * `oidc`), which the web app's sign-in and sign-up pages read to offer
+ * that way first (peal-web's `lastSignInCookie`). Readable by the page; it
+ * names a way, never a person.
+ */
+export const lastSignInCookie = "peal.last-sign-in";
+
+/**
+ * The way a sign-in path signs someone in: a provider's callback names the
+ * provider; a password, an emailed confirmation and a second step all
+ * complete a sign-in by password. Any other path sets nothing.
+ */
+export const signInMethodOf = (path: string): string | null => {
+  if (path.startsWith("/oauth2/callback/")) return path.slice("/oauth2/callback/".length).split("/")[0] || null;
+  if (path === "/sign-in/email" || path === "/sign-up/email" || path === "/verify-email") return "email";
+  if (path.startsWith("/two-factor/verify-")) return "email";
+  return null;
+};
 
 /** The header a sign-up names the invitation it answers with, where sign-up is by invitation. */
 export const signUpInvitationHeader = "peal-invitation";
@@ -61,7 +82,8 @@ export interface AuthHooks {
  * 404. Its functions still run when the server calls them itself.
  *
  * - The admin plugin's routes: staff act through Peal's staff routes, which
- *   record each action; only stopping acting as someone stays open.
+ *   record each action (`StaffAccounts.ts`), stopping acting as someone
+ *   included.
  * - A provider reaches an account only through an address both sides
  *   confirmed, never a link the person asks for, and Peal keeps none of a
  *   provider's tokens to hand out or renew.
@@ -85,6 +107,7 @@ export const disabledPaths = [
   "/admin/revoke-user-sessions",
   "/admin/set-role",
   "/admin/set-user-password",
+  "/admin/stop-impersonating",
   "/admin/unban-user",
   "/admin/update-user",
   "/account-info",
@@ -374,6 +397,11 @@ export const authOptions = (settings: AuthSettings, hooks: AuthHooks) => {
     user: {
       additionalFields: {
         locale: { type: ["en", "fr"], required: false, defaultValue: "en", input: true },
+        // The person's choice about the web app's measurement, and when they
+        // made it, on the server's clock: only `PUT /api/me/measurement`
+        // writes them (src/Auth/Me.ts), and only `GET /api/me` reads them.
+        measurement: { type: ["granted", "refused"], required: false, input: false, returned: false },
+        measurementAt: { type: "date", required: false, input: false, returned: false },
       },
       validateUserInfo: admitProviderUser(settings.signUp, hooks),
     },
@@ -390,6 +418,8 @@ export const authOptions = (settings: AuthSettings, hooks: AuthHooks) => {
       // server resumes the authorization with it.
       twoFactor({ issuer: "Peal" }),
       jwt({ disableSettingJwtHeader: true, jwt: { issuer: issuerOf(settings.publicUrl) } }),
+      // The way this browser last signed in, set beside the session cookie.
+      lastLoginMethod({ cookieName: lastSignInCookie, customResolveMethod: (ctx) => signInMethodOf(ctx.path ?? "") }),
       ...(providers.length === 0 ? [] : [genericOAuth({ config: [...providers] })]),
       oauthServer(settings, hooks),
       // The command line's sign-in: it shows a code, which the person enters

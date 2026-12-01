@@ -13,6 +13,7 @@ import * as Redacted from "effect/Redacted";
 import * as Schedule from "effect/Schedule";
 import { catalogueLookupKeysOf } from "peal-contract/rate-card";
 import { hostBilling } from "../../src/Billing/BillingLive.ts";
+import { contractsInMemory } from "../../src/Billing/ContractPorts.ts";
 import { pealCard, pricingWith } from "../../src/Billing/PricingLive.ts";
 import type { StripeSettings } from "../../src/Billing/StripeSettings.ts";
 import { actingAs } from "../support.ts";
@@ -40,9 +41,9 @@ export const settingsAt = (apiUrl: string): StripeSettings => ({
  * commands passing `Audited` as recorded (the audit logs' own tests prove
  * it), with its internal client.
  */
-export const billingWorld = <P>(payments: Layer.Layer<P>, terms: Terms = metered) => {
+export const billingWorld = <P>(payments: Layer.Layer<P>, terms: Terms = metered, contracts = contractsInMemory) => {
   const shared = Layer.mergeAll(Domain.InMemory, payments);
-  const host = hostBilling(Layer.succeed(Audited, (effect) => effect), shared, pricingWith(terms));
+  const host = hostBilling(Layer.succeed(Audited, (effect) => effect), shared, pricingWith(terms), undefined, contracts);
   return Layer.mergeAll(host, InternalApi.layerClientInProcess.pipe(Layer.provide(host)));
 };
 

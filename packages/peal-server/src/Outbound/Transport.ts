@@ -2,19 +2,35 @@ import * as http from "node:http";
 import * as https from "node:https";
 import * as Context from "effect/Context";
 import * as Data from "effect/Data";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Stream from "effect/Stream";
 import type { Destination } from "./OutboundGuard.ts";
 
 /** The methods sent to the hosts people chose and to the platforms. */
 export type Method = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+
+/**
+ * A body sent as it is read, never held whole: `length` bytes (its
+ * `content-length`), each chunk written once the one before it left. A
+ * chunk that fails ends the request before its body is whole, so nothing
+ * the host could act on was sent.
+ */
+export interface StreamedBody {
+  readonly length: number;
+  readonly chunks: Stream.Stream<Uint8Array, TransportFailed>;
+}
 
 /** One request to a checked destination. */
 export interface Exchange {
   readonly destination: Destination;
   readonly method: Method;
   readonly headers: Readonly<Record<string, string>>;
+  /** The body in one piece; null with none, or with `stream`. */
   readonly body: Uint8Array | null;
+  /** A large body streamed in place of `body` (an upload of a video). */
+  readonly stream?: StreamedBody;
   /** The most of the answer's body read: past it, reading stops and `overflowed` says so. */
   readonly maxBytes: number;
 }
@@ -64,17 +80,19 @@ export const nodeTransport = (options: TransportOptions) =>
   Layer.succeed(
     Transport,
     Transport.of({
-      exchange: ({ destination, method, headers, body, maxBytes }) =>
-        Effect.callback<Answer, TransportFailed>((resume) => {
+      exchange: ({ destination, method, headers, body, stream, maxBytes }) =>
+        Effect.suspend(() => {
           const { url } = destination;
           const hostname = url.hostname.replace(/^\[|\]$/gu, "");
+          const length = stream === undefined ? (body === null ? null : body.byteLength) : stream.length;
+          const answered = Deferred.makeUnsafe<Answer, TransportFailed>();
           const request = (options.secure ? https.request : http.request)({
             host: destination.address,
             family: destination.family,
             port: options.port ?? (options.secure ? 443 : 80),
             method,
             path: `${url.pathname}${url.search}`,
-            headers: { ...headers, host: url.host, ...(body === null ? {} : { "content-length": String(body.byteLength) }) },
+            headers: { ...headers, host: url.host, ...(length === null ? {} : { "content-length": String(length) }) },
             ...(options.secure ? { servername: hostname, ...(options.ca === undefined ? {} : { ca: options.ca }) } : {}),
             agent: false,
           });
@@ -83,7 +101,7 @@ export const nodeTransport = (options: TransportOptions) =>
             if (settled) return;
             settled = true;
             request.destroy();
-            resume(Effect.fail(new TransportFailed()));
+            Deferred.doneUnsafe(answered, Effect.fail(new TransportFailed()));
           };
           request.on("error", fail);
           request.on("response", (response) => {
@@ -93,7 +111,8 @@ export const nodeTransport = (options: TransportOptions) =>
               if (settled) return;
               settled = true;
               const bytes = Buffer.concat(chunks);
-              resume(
+              Deferred.doneUnsafe(
+                answered,
                 Effect.succeed({
                   status: response.statusCode ?? 0,
                   headers: headersOf(response.headers),
@@ -114,11 +133,33 @@ export const nodeTransport = (options: TransportOptions) =>
             response.on("error", fail);
             response.on("aborted", fail);
           });
-          request.end(body === null ? undefined : Buffer.from(body));
-          return Effect.sync(() => {
-            settled = true;
-            request.destroy();
-          });
+          // One chunk at a time: the next is read once this one left, so a slow host holds one chunk, not the file.
+          const write = (chunk: Uint8Array) =>
+            Effect.callback<void, TransportFailed>((resume) => {
+              request.write(chunk, (error) => resume(error ? Effect.fail(new TransportFailed()) : Effect.void));
+            });
+          let written = 0;
+          const sending =
+            stream === undefined
+              ? Effect.sync(() => request.end(body === null ? undefined : Buffer.from(body)))
+              : stream.chunks.pipe(
+                  Stream.runForEach((chunk) => {
+                    written += chunk.byteLength;
+                    return written > stream.length ? Effect.fail(new TransportFailed()) : write(chunk);
+                  }),
+                  Effect.flatMap(() =>
+                    written === stream.length ? Effect.sync(() => request.end()) : Effect.fail(new TransportFailed()),
+                  ),
+                );
+          // The answer may come before the body is whole (a host refusing it early): it wins, the rest is not sent.
+          return Effect.raceFirst(Deferred.await(answered), Effect.andThen(sending, Effect.never)).pipe(
+            Effect.ensuring(
+              Effect.sync(() => {
+                settled = true;
+                request.destroy();
+              }),
+            ),
+          );
         }),
     }),
   );

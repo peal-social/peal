@@ -91,7 +91,13 @@ describe("a notice's email", () => {
     assert.isTrue(Option.isNone(eventOf(posts, named)));
   });
 
-  it("names a webhook endpoint by its id, never its address, and opens the page of what it tells", () => {
+  it("names a webhook endpoint by its host, else its id, never its address, and opens the page of what it tells", () => {
+    const named_: Kind = { _tag: "WebhookDeliveriesFailing", endpointId: "we-ports", host: "receiver.example" };
+    assert.deepStrictEqual(Option.getOrThrow(eventOf(named_, named)), {
+      _tag: "WebhookDeliveriesFailing",
+      endpointId: "we-ports",
+      host: "receiver.example",
+    });
     const disabled: Kind = { _tag: "WebhookEndpointDisabled", endpointId: "we-ports", reason: "gone" };
     assert.deepStrictEqual(Option.getOrThrow(eventOf(disabled, named)), {
       _tag: "WebhookEndpointDisabled",
@@ -119,7 +125,10 @@ describe("the digest's week, from publishing's index", () => {
           result,
           scheduledAt: at(when),
           createdAt: at("2026-11-01T00:00:00Z"),
-        });
+          socialAccountIds: [],
+          tagIds: [],
+          queueId: null,
+        }, []);
       yield* put("finished", "published", "2026-11-24T10:00:00Z");
       yield* put("finished", "published", "2026-11-29T23:59:00Z");
       yield* put("finished", "failed", "2026-11-25T10:00:00Z");

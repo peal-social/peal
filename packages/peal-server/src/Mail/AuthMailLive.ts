@@ -6,6 +6,7 @@ import { type AccountEmail, type Letterhead, type RenderedEmail, renderAccountEm
 import { AuthMail, type AuthMessage, type Locale } from "../Auth/AuthMail.ts";
 import { MailNotSent } from "../Auth/MailNotSent.ts";
 import { Mailer } from "./Mailer.ts";
+import { publicUrlConfig } from "../PublicUrl.ts";
 
 const optional = (name: string) =>
   Config.option(Config.String(name)).pipe(
@@ -19,7 +20,7 @@ const optional = (name: string) =>
  * language, where `PEAL_MAIL_IDENTITY` and `PEAL_MAIL_IDENTITY_FR` state it.
  */
 const LetterheadSettings = Config.all({
-  publicUrl: Config.String("PUBLIC_URL").pipe(Config.withDefault("http://localhost:8787")),
+  publicUrl: publicUrlConfig,
   en: optional("PEAL_MAIL_IDENTITY"),
   fr: optional("PEAL_MAIL_IDENTITY_FR"),
 });
@@ -41,6 +42,8 @@ const accountEmailOf = (message: AuthMessage): AccountEmail => {
         role: message.role,
         workspaceName: message.workspaceName,
       };
+    case "DataExported":
+      return { _tag: "DataExported", to: message.to, locale: message.locale, url: message.url, via: message.via };
   }
 };
 

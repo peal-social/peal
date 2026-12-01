@@ -21,6 +21,7 @@ export const image = MediaAssetId.make("asset-platforms-image");
 
 /** The media model's files as an adapter reads them: one ready PNG. */
 export const OnePng = Layer.succeed(MediaFiles, {
+  hold: () => Effect.void,
   deliver: ({ assetId }) =>
     assetId === image
       ? Effect.succeed({
@@ -36,6 +37,7 @@ export const OnePng = Layer.succeed(MediaFiles, {
         })
       : Effect.fail(new MediaRefused({ code: "mediaUnavailable" })),
   bytes: () => Effect.succeed(png),
+  slice: (_, { start, end }) => Effect.succeed(png.subarray(start, end)),
 });
 
 /** One part's call, sent now under `key`. */

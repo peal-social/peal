@@ -9,13 +9,20 @@ import { FakeNetwork, FakeNetworkLive } from "./Ads/FakeNetwork.ts";
 import { NetworkAdapters } from "./Ads/NetworkAdapter.ts";
 import { fakeMetrics } from "./Analytics/FakeMetrics.ts";
 import { ServerModelsFromConfig } from "./Assistant/ServerModels.ts";
+import { FakeMakers } from "./Assistant/Makers.ts";
+import { MakersLive } from "./Assistant/Providers.ts";
 import { MemoryPayments } from "./Billing/MemoryPayments.ts";
 import { PaymentsLive } from "./Billing/PaymentsLive.ts";
 import { fakeSite, fakeSiteOnPostgres, fakeSiteOver } from "./Blogs/FakeSite.ts";
 import { indexDatabaseUrl } from "./DrizzleStores.ts";
 import { MemoryReadiness, PostgresReadiness } from "./Health.ts";
+import { MemoryClusterHealth, PostgresClusterHealth } from "./ClusterHealth.ts";
 import { FakeInbox, FakeInboxLive, fakeInboxOnPostgres, fakeInboxOver } from "./Inbox/FakeInbox.ts";
-import { InboxPlatforms, NoInboxPlatforms } from "./Inbox/InboxPlatforms.ts";
+import { InboxPlatforms } from "./Inbox/InboxPlatforms.ts";
+import { RealInboxPlatforms } from "./Inbox/RealInbox.ts";
+import { RealMetrics } from "./Analytics/RealMetrics.ts";
+import { RealNetworks } from "./Ads/RealNetworks.ts";
+import { RealSites } from "./Blogs/RealSites.ts";
 import { inboxSettingsFor, InboxSettingsLive } from "./Inbox/InboxSettings.ts";
 import { mediaOutside } from "./Media/MediaOutside.ts";
 import { s3Settings } from "./Media/S3Bucket.ts";
@@ -28,12 +35,16 @@ import { PublicHttpLive } from "./Outbound/PublicHttp.ts";
 import { RealPlatforms } from "./Platforms/Adapters.ts";
 import { SocialAccountGateLive } from "./Platforms/Gate/SocialAccountGate.ts";
 import { MemoryMastodonApps } from "./Platforms/Mastodon/MastodonApps.ts";
+import { MemoryCallNotes } from "./Platforms/CallNotes.ts";
+import { DrizzleCallNotes } from "./Platforms/DrizzleCallNotes.ts";
 import { BucketBytes, MediaFilesSlot, MemoryBytes } from "./Platforms/MediaFiles.ts";
 import { PlatformHttpLive } from "./Platforms/PlatformHttp.ts";
 import { DrizzleMastodonApps } from "./SocialAccounts/DrizzleStores.ts";
 import { fakePlatform, fakePlatformOver } from "./SocialAccounts/FakePlatform.ts";
 import { fakeStoreOnPostgres } from "./SocialAccounts/FakeStoreOnPostgres.ts";
 import { TokenCipherLive } from "./SocialAccounts/TokenCipher.ts";
+import { MemoryGate as AdsMemoryGate } from "peal-domain-ads/Placement/Gate";
+import { AdGateLive } from "./Ads/AdGate.ts";
 
 /** The inbox's adapters: the fake inbox's for every platform, with the fake itself for the test routes. */
 const fakeInboxWith = <E, R>(fake: Layer.Layer<FakeInbox, E, R>) =>
@@ -49,9 +60,6 @@ const fakeNetwork = Layer.effect(
   NetworkAdapters,
   Effect.map(FakeNetwork, (fake) => NetworkAdapters.of({ of: fake.adapter })),
 ).pipe(Layer.provideMerge(FakeNetworkLive));
-
-/** No ads network reachable: every placement is refused until the real adapters are ported. */
-const noNetworks = Layer.succeed(NetworkAdapters, NetworkAdapters.of({ of: () => undefined }));
 
 /**
  * What the models reach outside the server, besides its stores, in one
@@ -82,6 +90,7 @@ const inMemory = () => {
   return Layer.mergeAll(
     MemoryPayments,
     MemoryGate,
+    AdsMemoryGate,
     TokenCipherLive,
     fakePlatform(true),
     files,
@@ -96,7 +105,10 @@ const inMemory = () => {
     MemoryMastodonApps,
     MemoryMailer,
     ServerModelsFromConfig,
+    // The assistant's providers make without asking anyone.
+    FakeMakers,
     MemoryReadiness,
+    MemoryClusterHealth,
   );
 };
 
@@ -118,6 +130,13 @@ const mastodonApps = Layer.unwrap(
   ),
 );
 
+/** What the adapters note of a call in progress (`CallNotes`): on the index's Postgres where the server has one, in memory otherwise. */
+const callNotes = Layer.unwrap(
+  Effect.map(Config.option(indexDatabaseUrl), (url) =>
+    Option.isSome(url) ? DrizzleCallNotes(Effect.succeed(url.value)) : MemoryCallNotes,
+  ),
+);
+
 /**
  * Whether the server is ready (`GET /api/ready`): its index database
  * answers and a runner of the cluster is registered, where it has an index
@@ -126,6 +145,13 @@ const mastodonApps = Layer.unwrap(
 const readiness = Layer.unwrap(
   Effect.map(Config.option(indexDatabaseUrl), (url) =>
     Option.isSome(url) ? PostgresReadiness(Effect.succeed(url.value), { runners: true }) : MemoryReadiness,
+  ),
+);
+
+/** What the staff's health page reads of the cluster: its own tables in the index database, nothing in memory. */
+const clusterHealth = Layer.unwrap(
+  Effect.map(Config.option(indexDatabaseUrl), (url) =>
+    Option.isSome(url) ? PostgresClusterHealth(Effect.succeed(url.value)) : MemoryClusterHealth,
   ),
 );
 
@@ -189,27 +215,39 @@ export const OutsideFromConfig: Layer.Layer<OutsideServices> = Layer.unwrap(
     const outbound = PublicHttpLive;
     // The real adapters take the registry's place after the fake's (which registers none unless `fake`).
     const real = RealPlatforms.pipe(
-      Layer.provide(Layer.mergeAll(bytes, mastodonApps, PlatformHttpLive.pipe(Layer.provide(outbound)))),
+      Layer.provide(Layer.mergeAll(bytes, mastodonApps, callNotes, PlatformHttpLive.pipe(Layer.provide(outbound)))),
     );
+    // The real inbox, metrics, ads and site registries, over the same guarded client and files:
+    // each takes its registry's place after the fake's, which then registers none.
+    const reach = Layer.mergeAll(bytes, PlatformHttpLive.pipe(Layer.provide(outbound)));
+    const realSites = RealSites.pipe(Layer.provide(reach));
+    const realInbox = RealInboxPlatforms.pipe(Layer.provide(reach));
+    const realMetrics = RealMetrics.pipe(Layer.provide(reach));
+    const realNetworks = RealNetworks.pipe(Layer.provide(reach));
     return Layer.mergeAll(
       PaymentsLive,
       SocialAccountGateLive,
+      // The ads' gate: two runners never call one ad account at once.
+      AdGateLive,
       TokenCipherLive,
       fake ? sharedFakePlatform : Layer.mergeAll(fakePlatform(false), real),
       files,
       bytes,
-      fake ? sharedFakeSite : fakeSite(false),
-      fake ? sharedFakeInbox : Layer.merge(NoInboxPlatforms, FakeInboxLive),
+      fake ? sharedFakeSite : Layer.merge(fakeSite(false), realSites),
+      fake ? sharedFakeInbox : Layer.merge(FakeInboxLive, realInbox),
       InboxSettingsLive,
-      fakeMetrics(fake),
-      fake ? fakeNetwork : Layer.merge(noNetworks, FakeNetworkLive),
+      fake ? fakeMetrics(true) : Layer.merge(fakeMetrics(false), realMetrics),
+      fake ? fakeNetwork : Layer.merge(FakeNetworkLive, realNetworks),
       AdsModesFromConfig,
       fake ? sharedFakeReceivers : Layer.merge(outbound, NoFakeReceivers),
       mastodonApps,
       MailerLive.pipe(Layer.orDie),
       Layer.succeed(SentMail, SentMail.of({ sent: Effect.succeed([]) })),
       ServerModelsFromConfig,
+      // The assistant's providers over the guarded client, or the fakes where they are on.
+      fake ? FakeMakers : MakersLive.pipe(Layer.provide(outbound)),
       readiness,
+      clusterHealth,
     );
   }),
 ).pipe(Layer.orDie);

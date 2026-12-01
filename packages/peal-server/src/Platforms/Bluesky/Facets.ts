@@ -2,9 +2,11 @@ import * as Schema from "effect/Schema";
 
 // From packages/peal-server/src/shared/infrastructure/platforms/bluesky/facets.ts on main.
 
-// Bluesky shows a link or a hashtag only where the post's record marks it,
-// as a facet over its UTF-8 bytes (app.bsky.richtext.facet). Mentions need
-// the handle resolved to a DID, which is left for later: they stay text.
+// Bluesky shows a link, a hashtag or a mention only where the post's record
+// marks it, as a facet over its UTF-8 bytes (app.bsky.richtext.facet). A
+// mention names the account's DID: the adapter resolves each handle the
+// text mentions (`mentionsOf`) and passes what resolved; one that did not
+// stays text.
 
 /** A facet of a post's record, as the lexicon writes it. */
 export const FacetSchema = Schema.Struct({
@@ -17,6 +19,10 @@ export const FacetSchema = Schema.Struct({
       Schema.Struct({
         $type: Schema.Literal("app.bsky.richtext.facet#tag"),
         tag: Schema.String,
+      }),
+      Schema.Struct({
+        $type: Schema.Literal("app.bsky.richtext.facet#mention"),
+        did: Schema.String,
       }),
     ])
   ),
@@ -105,8 +111,32 @@ const tags = (text: string): readonly Facet[] =>
     ];
   });
 
-/** The links and hashtags of a post's text, in order. */
-export const facetsOf = (text: string): readonly Facet[] =>
-  [...links(text), ...tags(text)].toSorted(
+// A mention is `@` after whitespace or at the start, then a handle (a
+// domain name), not followed by more of one.
+const mentionPattern = /(?<=^|\s|\()@(?<handle>(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+[a-zA-Z](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)\b/gu;
+
+/** The handles a post's text mentions, lower-case, each once. */
+export const mentionsOf = (text: string): readonly string[] => [
+  ...new Set([...text.matchAll(mentionPattern)].map((match) => (match.groups?.["handle"] ?? "").toLowerCase())),
+];
+
+const mentions = (text: string, dids: ReadonlyMap<string, string>): readonly Facet[] =>
+  [...text.matchAll(mentionPattern)].flatMap((match) => {
+    const handle = match.groups?.["handle"] ?? "";
+    const did = dids.get(handle.toLowerCase());
+    if (did === undefined) return [];
+    const start = match.index;
+    return [
+      {
+        features: [{ $type: "app.bsky.richtext.facet#mention", did }],
+        // The facet covers the `@` too.
+        index: indexOf(text, start, start + 1 + handle.length),
+      },
+    ];
+  });
+
+/** The links, hashtags and mentions (those `dids` resolved) of a post's text, in order. */
+export const facetsOf = (text: string, dids: ReadonlyMap<string, string> = new Map()): readonly Facet[] =>
+  [...links(text), ...tags(text), ...mentions(text, dids)].toSorted(
     (left, right) => left.index.byteStart - right.index.byteStart
   );

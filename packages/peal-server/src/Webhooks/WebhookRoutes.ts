@@ -2,6 +2,14 @@ import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { EndpointId } from "peal-domain-webhooks/Endpoint/Endpoint.id";
 import { SubscribableType } from "peal-domain-webhooks/Event/Catalogue";
+import { EndpointTaken, TooManyEndpoints } from "peal-domain-webhooks/Endpoint/CreateEndpoint.command";
+import { EndpointNotFound } from "peal-domain-webhooks/Endpoint/EndpointNotFound.rejection";
+import { HeadersRefused } from "peal-domain-webhooks/Endpoint/HeadersRefused.rejection";
+import { InvalidUrl } from "peal-domain-webhooks/Endpoint/InvalidUrl.rejection";
+import { HeaderValuesRequired } from "peal-domain-webhooks/Endpoint/UpdateEndpoint.command";
+import { UrlNotDeliverable } from "peal-domain-webhooks/Reachable.middleware";
+import { TooManySends } from "peal-domain-webhooks/SendBudget.middleware";
+import { MissingPermission } from "peal-domain-shared/MissingPermission.rejection";
 import * as Effect from "effect/Effect";
 import * as HttpRouter from "effect/http/HttpRouter";
 import { HttpServerRequest } from "effect/http/HttpServerRequest";
@@ -28,7 +36,8 @@ import { createEndpoint, rotateSecret, updateEndpoint } from "./Issue.ts";
  * - `PATCH /api/webhooks/endpoints/:endpointId`: changes it, its header
  *   values sealed for its address's origin.
  *
- * A refusal of the model answers 4xx with its tag; a body that does not
+ * A refusal of the model answers 4xx with its tag as `code` and the
+ * rejection's own fields beside it (`refusalBodyOf`); a body that does not
  * read, 400.
  */
 
@@ -56,6 +65,41 @@ const Change = Schema.Struct({
 
 const decodeWorkspace = Schema.decodeUnknownOption(WorkspaceId);
 
+/** What the routes' callers may be refused with, each with its own fields. */
+const Refusals = Schema.Union([
+  InvalidUrl,
+  UrlNotDeliverable,
+  TooManyEndpoints,
+  TooManySends,
+  HeadersRefused,
+  HeaderValuesRequired,
+  EndpointNotFound,
+  EndpointTaken,
+  MissingPermission,
+]);
+const encodeRefusal = Schema.encodeUnknownOption(Refusals);
+/** Any other refusal the Domain protocol answers (a session's, say): its tag only. */
+const Tagged = Schema.Struct({ _tag: Schema.String });
+const decodeTagged = Schema.decodeUnknownOption(Tagged);
+
+/**
+ * The body a refusal answers: its tag as `code`, beside the rejection's
+ * own fields (`InvalidUrl`'s `problem`, `UrlNotDeliverable`'s `reason`,
+ * `TooManyEndpoints`' `allowed`, `TooManySends`' `retryAfterSeconds`). None
+ * for what is no refusal (a client's failure, a defect).
+ */
+export const refusalBodyOf = (error: unknown): Option.Option<{ readonly code: string; readonly [field: string]: unknown }> => {
+  const known = encodeRefusal(error);
+  if (Option.isSome(known)) {
+    const { _tag, ...fields } = known.value;
+    return Option.some({ code: _tag, ...fields });
+  }
+  return decodeTagged(error).pipe(
+    Option.filter(({ _tag }) => _tag !== "RpcClientError"),
+    Option.map(({ _tag }) => ({ code: _tag })),
+  );
+};
+
 /** Refusals the model names: 404 for what is not found, 403 for a permission, 409 for a state, 400 otherwise. */
 const statusOf = (tag: string): number => {
   if (tag.endsWith("NotFound")) return 404;
@@ -66,10 +110,9 @@ const statusOf = (tag: string): number => {
 
 const refusal = (error: unknown) =>
   Effect.gen(function* () {
-    const tag =
-      typeof error === "object" && error !== null && "_tag" in error && typeof error._tag === "string" ? error._tag : null;
-    if (tag === null || tag === "RpcClientError") return yield* Effect.die(error);
-    return yield* HttpServerResponse.json({ code: tag }, { status: statusOf(tag) });
+    const body = refusalBodyOf(error);
+    if (Option.isNone(body)) return yield* Effect.die(error);
+    return yield* HttpServerResponse.json(body.value, { status: statusOf(body.value.code) });
   });
 
 const badRequest = HttpServerResponse.json({ code: "InvalidRequest" }, { status: 400 });

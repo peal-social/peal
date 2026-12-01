@@ -1,8 +1,11 @@
+import * as Identity from "@distilled.cloud/bluesky/atproto-identity";
 import * as Repo from "@distilled.cloud/bluesky/atproto-repo";
 import * as Server from "@distilled.cloud/bluesky/atproto-server";
 import * as Actor from "@distilled.cloud/bluesky/bsky-actor";
 import * as Feed from "@distilled.cloud/bluesky/bsky-feed";
+import * as VideoApi from "@distilled.cloud/bluesky/bsky-video";
 import type { BlueskyOpContext } from "@distilled.cloud/bluesky/Protocol";
+import type { BlueskyOptions } from "peal-domain-publishing/Rules/TargetOptions";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -11,8 +14,10 @@ import * as Schema from "effect/Schema";
 import type { Secret } from "../../SocialAccounts/TokenVault.ts";
 import type {
   AccountCounts,
+  Attached,
   CallRefusal,
   CommentsRead,
+  File,
   Grant,
   Outcome,
   PlatformAdapter,
@@ -24,8 +29,7 @@ import type {
   ReplyCall,
 } from "../Adapter.ts";
 import { unanswered, unknownOutcome } from "../Exchange.ts";
-import { MediaFiles } from "../MediaFiles.ts";
-import type { ClientLimits } from "../PlatformClient.ts";
+import { MediaFiles, streamOf } from "../MediaFiles.ts";
 import { PlatformHttp } from "../PlatformHttp.ts";
 import { ContentRefused } from "../Refusal/ContentRefused.ts";
 import { MediaRefused } from "../Refusal/MediaRefused.ts";
@@ -33,27 +37,36 @@ import { RateLimited } from "../Refusal/RateLimited.ts";
 import { SignInRefused } from "../Refusal/SignInRefused.ts";
 import { TokenRefused } from "../Refusal/TokenRefused.ts";
 import { Unavailable } from "../Refusal/Unavailable.ts";
-import { facetsOf } from "./Facets.ts";
+import type { Limits } from "../SdkHttp.ts";
+import { dpopHttp, keyFrom, nonceBook } from "./Dpop.ts";
+import { facetsOf, mentionsOf } from "./Facets.ts";
+import { type OAuthSettings, oauthClient } from "./OAuth.ts";
 import { recordKeyOf } from "./RecordKey.ts";
+import { type BlobRef, jobOutcome, type JobStatus, maxVideoBytes, sendVideo, serviceTokenLifetime, videoPoll, videoPolls } from "./Video.ts";
 import { type Failed, reveal, sessionOf, xrpc } from "./Xrpc.ts";
 
-// Bluesky, through the account's PDS, with an app password: the member
-// gives their handle and an app password made for Peal; the session's
-// access token (two hours) is renewed with its refresh token, which works
-// once (each renewal rotates it). Every call is the SDK's
-// (`@distilled.cloud/bluesky`, through `Xrpc.ts`), made under the session
-// Peal keeps sealed for the account. From the old server's publishing
-// client, its gates, analytics' and the inbox's readers, on this contract.
-// Not ported yet: the OAuth sign-in with DPoP (the SDK has none either),
-// videos (the video service, which the SDK does not route to), the
-// threadgate and postgate records, mentions.
+// Bluesky, through the account's PDS. Two ways in: the AT Protocol's OAuth
+// (`OAuth.ts`), whose tokens are bound to a key Peal holds for the session
+// (DPoP: each call carries a proof, `Dpop.ts`), when the operator set the
+// client's keys (or the loopback client in development); else an app
+// password the member made for Peal. Either way the access token is
+// renewed with a refresh token that works once (each renewal rotates it).
+// Every call is the SDK's (`@distilled.cloud/bluesky`, through `Xrpc.ts`),
+// made under the session Peal keeps sealed for the account, but the video
+// upload (`Video.ts`), which the SDK does not route. From the old server's
+// publishing client, its gates, analytics' and the inbox's readers.
 
 const postCollection = "app.bsky.feed.post";
 const repostCollection = "app.bsky.feed.repost";
+const threadgateCollection = "app.bsky.feed.threadgate";
+const postgateCollection = "app.bsky.feed.postgate";
 
 // From the lexicons: images of at most 2,000,000 bytes, four to a post.
 const maxImageBytes = 2_000_000;
 const maxImages = 4;
+
+/** The most handles a part's text resolves to mention: one call each. */
+const maxMentions = 10;
 
 /** Keeps a refresh token in use: Peal renews the session a month after each renewal. */
 const keepAlive = Duration.days(30);
@@ -62,7 +75,18 @@ const keepAlive = Duration.days(30);
 export interface BlueskySettings {
   /** Where an app password signs in: Bluesky's entryway, which answers for the PDS the account lives on. */
   readonly entryway: URL;
+  /** The OAuth client, when the operator runs one: the sign-in is then Bluesky's page, not an app password. */
+  readonly oauth?: OAuthSettings;
+  /** The public AppView, which an OAuth session reads posts, threads and profiles from without a token. */
+  readonly appView?: URL;
+  /** The service videos are uploaded to. */
+  readonly videoService?: URL;
+  /** How often a video's job is asked after: two seconds unless said (a test's). */
+  readonly videoPoll?: Duration.Input;
 }
+
+const defaultAppView = new URL("https://public.api.bsky.app");
+const defaultVideoService = new URL("https://video.bsky.app");
 
 const DidDocument = Schema.Struct({
   service: Schema.Array(Schema.Struct({ id: Schema.String, serviceEndpoint: Schema.String })),
@@ -94,13 +118,13 @@ const pdsOf = (didDoc: unknown, entryway: URL): string =>
   );
 
 /** A post's public address on the Bluesky app. */
-const permalinkOf = (did: string, recordKey: string) => `https://bsky.app/profile/${did}/post/${recordKey}`;
+export const permalinkOf = (did: string, recordKey: string) => `https://bsky.app/profile/${did}/post/${recordKey}`;
 
 /** The record key at the end of an `at://` address. */
-const keyOf = (uri: string) => uri.slice(uri.lastIndexOf("/") + 1);
+export const keyOf = (uri: string) => uri.slice(uri.lastIndexOf("/") + 1);
 
 /** A post record's fields, or none. */
-const postValueOf = (value: unknown): typeof PostValue.Type =>
+export const postValueOf = (value: unknown): typeof PostValue.Type =>
   Option.getOrElse(Schema.decodeUnknownOption(PostValue)(value), () => ({}));
 
 type ThreadNode = Feed.GetPostThreadResponseThread;
@@ -108,10 +132,59 @@ type ThreadNode = Feed.GetPostThreadResponseThread;
 /** A thread's node that is a post (not one gone or blocked). */
 const isPost = (node: ThreadNode): node is Feed.ThreadViewPost => "post" in node;
 
-export const blueskyAdapter = (settings: BlueskySettings) =>
+/** Who may reply, by the threadgate's rules, in the lexicon's order. */
+const replyRules = [
+  ["replyMentioned", "app.bsky.feed.threadgate#mentionRule"],
+  ["replyFollowers", "app.bsky.feed.threadgate#followerRule"],
+  ["replyFollowing", "app.bsky.feed.threadgate#followingRule"],
+] as const;
+
+/**
+ * The gate records the options ask for on this part, each under the post's
+ * own record key, as the lexicons require: who may reply on the thread's
+ * first part only (a threadgate names the thread's root), quoting on every
+ * part (a postgate is each post's).
+ */
+export const gatesOf = (options: BlueskyOptions | undefined, first: boolean, uri: string, createdAt: string) => [
+  ...(first && options?.replies !== undefined && options.replies !== "everyone"
+    ? [
+        {
+          collection: threadgateCollection,
+          value: {
+            $type: threadgateCollection,
+            post: uri,
+            createdAt,
+            // "If value is an empty array, no one can reply."
+            allow: options.replies === "limited" ? replyRules.flatMap(([field, rule]) => (options[field] === true ? [{ $type: rule }] : [])) : [],
+          },
+        },
+      ]
+    : []),
+  ...(options?.disableQuotes === true
+    ? [
+        {
+          collection: postgateCollection,
+          value: { $type: postgateCollection, post: uri, createdAt, embeddingRules: [{ $type: "app.bsky.feed.postgate#disableRule" }] },
+        },
+      ]
+    : []),
+];
+
+/** Who a call is made as: the session's access token, its refresh token, or no one (a public read). */
+type As = "access" | "refresh" | "none";
+
+/**
+ * Bluesky as the server speaks to it: the platform adapter, and what the
+ * inbox asks of it (`BlueskyInbox.ts`), on the same calls.
+ */
+export const blueskyPlatform = (settings: BlueskySettings) =>
   Effect.gen(function* () {
     const http = yield* PlatformHttp;
     const files = yield* MediaFiles;
+    const nonces = nonceBook();
+    const appView = settings.appView ?? defaultAppView;
+    const videoService = settings.videoService ?? defaultVideoService;
+    const oauth = settings.oauth === undefined ? undefined : oauthClient(settings.oauth, http, nonces);
 
     /** The account a grant reaches: its DID and its PDS. */
     const accountOf = (secret: Secret) =>
@@ -119,17 +192,39 @@ export const blueskyAdapter = (settings: BlueskySettings) =>
         ? Effect.fail(new TokenRefused())
         : Effect.succeed({ did: secret.account.id, pds: secret.account.server });
 
-    /** One SDK call under the account's session (the refresh token's, for a renewal). */
+    /**
+     * One SDK call: under the account's session at its PDS (the refresh
+     * token's, for an app password's renewal), or as no one at `service`.
+     * A session bound to a key (OAuth) sends each call with a proof.
+     */
     const call = <A, E extends { readonly _tag: string }>(
       secret: Secret,
       effect: Effect.Effect<A, E, BlueskyOpContext>,
-      options: ClientLimits & { readonly token?: "access" | "refresh" } = {},
+      options: { readonly as?: As; readonly service?: string; readonly limits?: Partial<Limits> } = {},
     ) =>
       Effect.gen(function* () {
         const { pds } = yield* accountOf(secret);
-        const token = options.token === "refresh" ? secret.refreshToken : secret.accessToken;
-        return yield* effect.pipe(xrpc(sessionOf(pds, token ?? ""), options), Effect.provideService(PlatformHttp, http));
+        const service = options.service ?? pds;
+        const limits = options.limits ?? {};
+        const as = options.as ?? "access";
+        if (as === "none") {
+          return yield* effect.pipe(xrpc(sessionOf(service, null), limits), Effect.provideService(PlatformHttp, http));
+        }
+        if (secret.dpop !== undefined) {
+          const key = keyFrom(secret.dpop.key);
+          if (as === "refresh" || Option.isNone(key)) return yield* new TokenRefused();
+          return yield* effect.pipe(
+            xrpc(sessionOf(service, secret.accessToken), limits),
+            Effect.provideService(PlatformHttp, dpopHttp(http, nonces, key.value, secret.accessToken)),
+          );
+        }
+        const token = as === "refresh" ? secret.refreshToken : secret.accessToken;
+        return yield* effect.pipe(xrpc(sessionOf(service, token ?? ""), limits), Effect.provideService(PlatformHttp, http));
       });
+
+    /** Where a read goes: an OAuth session reads the public AppView as no one; an app password's session its PDS. */
+    const readAs = (secret: Secret) =>
+      secret.dpop === undefined ? ({ as: "access" } as const) : ({ as: "none", service: appView.origin } as const);
 
     /**
      * A refusal, by the status and the XRPC error name, never the message:
@@ -164,11 +259,13 @@ export const blueskyAdapter = (settings: BlueskySettings) =>
           ? Effect.succeed<Outcome>({ _tag: "Unknown", reason: "unreadableResponse" })
           : Effect.fail(refusalOf(failed));
 
-    const lifetimeOf = (accessJwt: string, at: DateTime.Utc) => ({
+    const lifetimeOf = (expiresAt: DateTime.Utc, at: DateTime.Utc) => ({
       _tag: "Renewable" as const,
-      expiresAt: expiryOf(accessJwt) ?? DateTime.addDuration(at, Duration.hours(2)),
+      expiresAt,
       renewAt: DateTime.addDuration(at, keepAlive),
     });
+
+    // --- Signing in -------------------------------------------------------
 
     const secretOf = (issued: Server.CreateSessionResponse | Server.RefreshSessionResponse): Secret => ({
       accessToken: reveal(issued.accessJwt),
@@ -176,7 +273,14 @@ export const blueskyAdapter = (settings: BlueskySettings) =>
       account: { id: issued.did, server: pdsOf(issued.didDoc, settings.entryway) },
     });
 
-    const signIn = ({ identifier, secret }: { readonly identifier: string; readonly secret: string }) =>
+    /** The account's public profile, as anyone sees it: its name and picture, when the AppView answers. */
+    const profileOf = (secret: Secret, did: string) =>
+      call(secret, Actor.getProfile({ actor: did }), readAs(secret)).pipe(
+        Effect.map(Option.some),
+        Effect.orElseSucceed(() => Option.none<Actor.ProfileViewDetailed>()),
+      );
+
+    const appPassword = ({ identifier, secret }: { readonly identifier: string; readonly secret: string }) =>
       Effect.gen(function* () {
         const handle = identifier.trim().replace(/^@/u, "");
         const session = yield* Server.createSession({ identifier: handle, password: secret }).pipe(
@@ -194,25 +298,58 @@ export const blueskyAdapter = (settings: BlueskySettings) =>
           }),
         );
         const secretSet = secretOf(session);
-        const profile = yield* call(secretSet, Actor.getProfile({ actor: session.did })).pipe(
-          Effect.map(Option.some),
-          Effect.orElseSucceed(() => Option.none<Actor.ProfileViewDetailed>()),
-        );
+        const profile = yield* profileOf(secretSet, session.did);
+        const at = yield* DateTime.now;
         const reached: Reached = {
           platformAccountId: session.did,
           handle: `@${session.handle}`,
           displayName: Option.getOrNull(Option.flatMap(profile, (found) => Option.fromNullishOr(found.displayName))),
           avatarUrl: Option.getOrNull(Option.flatMap(profile, (found) => Option.fromNullishOr(found.avatar))),
           secret: secretSet,
-          lifetime: lifetimeOf(secretSet.accessToken, yield* DateTime.now),
+          lifetime: lifetimeOf(expiryOf(secretSet.accessToken) ?? DateTime.addDuration(at, Duration.hours(2)), at),
           scopes: [],
         };
         return reached;
       });
 
+    const signIn: PlatformAdapter["signIn"] =
+      oauth === undefined
+        ? { _tag: "Secret", connect: appPassword }
+        : {
+            _tag: "Redirect",
+            start: oauth.start,
+            complete: (request) =>
+              Effect.gen(function* () {
+                const issued = yield* oauth.complete(request);
+                const did = issued.secret.account?.id ?? "";
+                const profile = yield* profileOf(issued.secret, did);
+                const handle = issued.handle ?? Option.getOrUndefined(Option.map(profile, (found) => found.handle)) ?? did;
+                const reached: Reached = {
+                  platformAccountId: did,
+                  handle: `@${handle}`,
+                  displayName: Option.getOrNull(Option.flatMap(profile, (found) => Option.fromNullishOr(found.displayName))),
+                  avatarUrl: Option.getOrNull(Option.flatMap(profile, (found) => Option.fromNullishOr(found.avatar))),
+                  secret: issued.secret,
+                  lifetime: lifetimeOf(issued.expiresAt, yield* DateTime.now),
+                  scopes: issued.scopes,
+                };
+                return [reached];
+              }),
+          };
+
     const renew = (grant: Grant) =>
       Effect.gen(function* () {
-        const session = yield* call(grant.secret, Server.refreshSession({}), { token: "refresh" }).pipe(
+        if (grant.secret.dpop !== undefined) {
+          if (oauth === undefined) return yield* new TokenRefused();
+          const issued = yield* oauth.renew(grant.secret);
+          const renewed: Renewed = {
+            secret: issued.secret,
+            lifetime: lifetimeOf(issued.expiresAt, yield* DateTime.now),
+            scopes: issued.scopes,
+          };
+          return renewed;
+        }
+        const session = yield* call(grant.secret, Server.refreshSession({}), { as: "refresh" }).pipe(
           Effect.mapError((failed) => {
             if (failed._tag === "TokenRefused") return failed;
             if (failed._tag === "NoAnswer") return unanswered(failed.noAnswer);
@@ -222,23 +359,26 @@ export const blueskyAdapter = (settings: BlueskySettings) =>
           }),
         );
         const secretSet = secretOf(session);
+        const at = yield* DateTime.now;
         const renewed: Renewed = {
           secret: {
             ...grant.secret,
             ...secretSet,
             account: grant.secret.account ?? { id: session.did, server: pdsOf(session.didDoc, settings.entryway) },
           },
-          lifetime: lifetimeOf(secretSet.accessToken, yield* DateTime.now),
+          lifetime: lifetimeOf(expiryOf(secretSet.accessToken) ?? DateTime.addDuration(at, Duration.hours(2)), at),
           scopes: [],
         };
         return renewed;
       });
 
-    /** A record of the account's repo by its key, as stored: found, absent, or not known. */
+    // --- Records ----------------------------------------------------------
+
+    /** A record of the account's repo by its key, as stored: found, absent, or not known. Public: no token. */
     const getRecord = (secret: Secret, collection: string, rkey: string) =>
       Effect.gen(function* () {
         const { did } = yield* accountOf(secret);
-        return yield* call(secret, Repo.getRecord({ repo: did, collection, rkey })).pipe(
+        return yield* call(secret, Repo.getRecord({ repo: did, collection, rkey }), secret.dpop === undefined ? {} : { as: "none" }).pipe(
           Effect.map((stored) => ({ _tag: "Found" as const, stored })),
           Effect.catch((failed) => notFound(failed)),
         );
@@ -264,27 +404,121 @@ export const blueskyAdapter = (settings: BlueskySettings) =>
         return { uri: found.stored.uri, cid: found.stored.cid };
       });
 
-    const uploadImages = (publishCall: PublishCall) =>
+    /** The handles the text mentions, resolved to DIDs: one that does not resolve stays text. */
+    const mentionedDids = (secret: Secret, text: string) =>
       Effect.gen(function* () {
-        if (publishCall.media.length > maxImages) return yield* new MediaRefused({ code: "tooManyFiles" });
-        const images = [];
-        for (const attached of publishCall.media) {
-          const file = yield* files.deliver({ workspaceId: publishCall.workspaceId, assetId: attached.assetId });
-          if (file.kind !== "image") return yield* new MediaRefused({ code: file.kind === "video" ? "videoNotSupported" : "unsupportedType" });
-          if (file.byteSize > maxImageBytes) return yield* new MediaRefused({ code: "tooLarge" });
-          const bytes = yield* files.bytes(file);
-          const uploaded = yield* call(publishCall.grant.secret, Repo.uploadBlob({ body: bytes, contentType: file.contentType }), {
-            timeout: Duration.minutes(2),
-          }).pipe(Effect.mapError((failed) => (failed._tag === "TokenRefused" ? failed : refusalOf(failed, "media"))));
-          const { width, height } = file.metadata;
-          images.push({
-            alt: attached.altText,
-            image: uploaded.blob,
-            ...(width !== null && height !== null ? { aspectRatio: { width, height } } : {}),
-          });
+        const dids = new Map<string, string>();
+        const service = secret.dpop === undefined ? undefined : appView.origin;
+        for (const handle of mentionsOf(text).slice(0, maxMentions)) {
+          const resolved = yield* call(secret, Identity.resolveHandle({ handle }), { as: "none", ...(service === undefined ? {} : { service }) }).pipe(
+            Effect.option,
+          );
+          if (Option.isSome(resolved)) dids.set(handle, resolved.value.did);
         }
-        return images;
+        return dids;
       });
+
+    // --- Files ------------------------------------------------------------
+
+    const uploadImage = (call_: PublishCall, attached: Attached, file: File) =>
+      Effect.gen(function* () {
+        if (file.kind !== "image") return yield* new MediaRefused({ code: "unsupportedType" });
+        if (file.byteSize > maxImageBytes) return yield* new MediaRefused({ code: "tooLarge" });
+        const bytes = yield* files.bytes(file);
+        const uploaded = yield* call(call_.grant.secret, Repo.uploadBlob({ body: bytes, contentType: file.contentType }), {
+          limits: { timeout: Duration.minutes(2) },
+        }).pipe(Effect.mapError((failed) => (failed._tag === "TokenRefused" ? failed : refusalOf(failed, "media"))));
+        const { width, height } = file.metadata;
+        return {
+          alt: attached.altText,
+          image: uploaded.blob,
+          ...(width !== null && height !== null ? { aspectRatio: { width, height } } : {}),
+        };
+      });
+
+    /** A token the PDS signs for the video service to store the video on the PDS in the account's name. */
+    const serviceToken = (secret: Secret, pds: string) =>
+      Effect.gen(function* () {
+        const exp = Math.floor(DateTime.toEpochMillis(DateTime.addDuration(yield* DateTime.now, serviceTokenLifetime)) / 1000);
+        const answer = yield* call(
+          secret,
+          Server.getServiceAuth({ aud: `did:web:${new URL(pds).host}`, lxm: "com.atproto.repo.uploadBlob", exp }),
+        ).pipe(Effect.mapError((failed) => (failed._tag === "TokenRefused" ? failed : refusalOf(failed, "media"))));
+        return reveal(answer.token);
+      });
+
+    /** The job's status now, read from the service as no one. */
+    const jobStatus = (secret: Secret, jobId: string) =>
+      call(secret, VideoApi.getJobStatus({ jobId }), { as: "none", service: videoService.origin }).pipe(
+        Effect.map(({ jobStatus: found }): JobStatus => ({
+          jobId: found.jobId,
+          state: found.state,
+          ...(found.blob === undefined ? {} : { blob: found.blob }),
+          ...(found.failureCode === undefined ? {} : { failureCode: found.failureCode }),
+        })),
+        Effect.mapError((failed) => (failed._tag === "TokenRefused" ? new Unavailable({ code: "videoJob" }) : readRefusal(failed))),
+      );
+
+    /**
+     * A video: sent to the video service (MP4, 100 MB at most), then its job
+     * asked after until the service stored it on the PDS. Nothing is posted
+     * while it works; a job that takes longer than the polls is the service
+     * being unavailable, and the next run sends it again, which the service
+     * answers with the blob it made.
+     */
+    const uploadVideo = (call_: PublishCall, attached: Attached, file: File) =>
+      Effect.gen(function* () {
+        if (file.contentType !== "video/mp4") return yield* new MediaRefused({ code: "unsupportedType" });
+        if (file.byteSize > maxVideoBytes) return yield* new MediaRefused({ code: "tooLarge" });
+        const { did, pds } = yield* accountOf(call_.grant.secret);
+        const token = yield* serviceToken(call_.grant.secret, pds);
+        // One of the process's upload slots, taken before the request opens, held until the upload ends.
+        let status = yield* Effect.scoped(
+          files
+            .hold(file)
+            .pipe(Effect.andThen(sendVideo(http, { videoService, did, name: file.fileName, token, upload: streamOf(files, file) }))),
+        );
+        let blob: BlobRef | null = null;
+        for (let poll = 0; blob === null; poll += 1) {
+          const outcome = jobOutcome(status);
+          if (outcome._tag === "MediaRefused") return yield* outcome;
+          if (outcome._tag === "Ready") {
+            blob = outcome.blob;
+            break;
+          }
+          if (poll >= videoPolls) return yield* new Unavailable({ code: "mediaProcessing" });
+          yield* Effect.sleep(settings.videoPoll ?? videoPoll);
+          status = yield* jobStatus(call_.grant.secret, status.jobId);
+        }
+        const { width, height } = file.metadata;
+        return {
+          $type: "app.bsky.embed.video",
+          video: blob,
+          ...(attached.altText === "" ? {} : { alt: attached.altText }),
+          ...(width !== null && height !== null ? { aspectRatio: { width, height } } : {}),
+        };
+      });
+
+    /** The part's embed: one video alone, or up to four images; none without files. */
+    const embedOf = (call_: PublishCall) =>
+      Effect.gen(function* () {
+        if (call_.media.length === 0) return undefined;
+        const delivered: Array<{ readonly attached: Attached; readonly file: File }> = [];
+        for (const attached of call_.media) {
+          delivered.push({ attached, file: yield* files.deliver({ workspaceId: call_.workspaceId, assetId: attached.assetId }) });
+        }
+        const [first] = delivered;
+        if (delivered.some(({ file }) => file.kind === "video")) {
+          if (delivered.length > 1 || first === undefined) return yield* new MediaRefused({ code: "videoWithOtherMedia" });
+          return yield* uploadVideo(call_, first.attached, first.file);
+        }
+        if (delivered.length > maxImages) return yield* new MediaRefused({ code: "tooManyFiles" });
+        const images = [];
+        for (const { attached, file } of delivered) images.push(yield* uploadImage(call_, attached, file));
+        return { $type: "app.bsky.embed.images", images };
+      });
+
+    // --- Publishing -------------------------------------------------------
 
     /** Creates a record under a key chosen before the call: a second create with it is refused, never doubled. */
     const create = (secret: Secret, collection: string, rkey: string, record: unknown) =>
@@ -296,32 +530,71 @@ export const blueskyAdapter = (settings: BlueskySettings) =>
         );
       });
 
+    /**
+     * The post and its gates in one `applyWrites`, all under the post's key:
+     * all or nothing, so the post read back by its key has its gates. A 403
+     * is the account not granting a gate's scope, which no renewed token gives.
+     */
+    const createGated = (
+      secret: Secret,
+      rkey: string,
+      writes: ReadonlyArray<{ readonly collection: string; readonly value: unknown }>,
+    ) =>
+      Effect.gen(function* () {
+        const { did } = yield* accountOf(secret);
+        return yield* call(
+          secret,
+          Repo.applyWrites({
+            repo: did,
+            writes: writes.map(({ collection, value }) => ({ $type: "com.atproto.repo.applyWrites#create", collection, rkey, value })),
+          }),
+        ).pipe(
+          Effect.map((): Outcome => ({ _tag: "Live", platformPostId: `at://${did}/${postCollection}/${rkey}`, permalink: permalinkOf(did, rkey) })),
+          Effect.catch((failed) =>
+            failed._tag === "TokenRefused"
+              ? Effect.fail(failed)
+              : failed._tag === "Answered" && failed.status === 403
+                ? Effect.fail(new ContentRefused({ code: "optionRefused" }))
+                : writeFailed(failed),
+          ),
+        );
+      });
+
+    // The step that makes the post visible is `create` or `createGated`; uploads and reads before it may be made again.
     const publish = (publishCall: PublishCall) =>
       Effect.gen(function* () {
-        const images = yield* uploadImages(publishCall);
+        const { secret } = publishCall.grant;
+        const embed = yield* embedOf(publishCall);
         const reply =
           publishCall.replyTo === null
             ? undefined
             : {
-                parent: yield* strongRefOf(publishCall.grant.secret, publishCall.replyTo.parent),
-                root: yield* strongRefOf(publishCall.grant.secret, publishCall.replyTo.root),
+                parent: yield* strongRefOf(secret, publishCall.replyTo.parent),
+                root: yield* strongRefOf(secret, publishCall.replyTo.root),
               };
-        const facets = facetsOf(publishCall.text);
-        const languages = publishCall.options?.platform === "bluesky" ? (publishCall.options.languages ?? []) : [];
-        const label = publishCall.options?.platform === "bluesky" ? publishCall.options.contentLabel : undefined;
+        const facets = facetsOf(publishCall.text, yield* mentionedDids(secret, publishCall.text));
+        const options = publishCall.options?.platform === "bluesky" ? publishCall.options : undefined;
+        const languages = options?.languages ?? [];
+        const label = options?.contentLabel;
+        const createdAt = DateTime.formatIso(publishCall.startedAt);
         const record = {
           $type: postCollection,
           text: publishCall.text,
-          createdAt: DateTime.formatIso(publishCall.startedAt),
+          createdAt,
           ...(facets.length > 0 ? { facets } : {}),
-          ...(images.length > 0 ? { embed: { $type: "app.bsky.embed.images", images } } : {}),
+          ...(embed === undefined ? {} : { embed }),
           ...(reply === undefined ? {} : { reply }),
           ...(languages.length > 0 ? { langs: languages } : {}),
-          ...(label !== undefined && images.length > 0
+          ...(label !== undefined && embed !== undefined
             ? { labels: { $type: "com.atproto.label.defs#selfLabels", values: [{ val: label }] } }
             : {}),
         };
-        return yield* create(publishCall.grant.secret, postCollection, recordKeyOf(publishCall.startedAt, publishCall.idempotencyKey), record);
+        const rkey = recordKeyOf(publishCall.startedAt, publishCall.idempotencyKey);
+        const { did } = yield* accountOf(secret);
+        const gates = gatesOf(options, publishCall.replyTo === null, `at://${did}/${postCollection}/${rkey}`, createdAt);
+        return gates.length === 0
+          ? yield* create(secret, postCollection, rkey, record)
+          : yield* createGated(secret, rkey, [{ collection: postCollection, value: record }, ...gates]);
       });
 
     /**
@@ -368,11 +641,13 @@ export const blueskyAdapter = (settings: BlueskySettings) =>
         return { alreadyGone: false };
       });
 
+    // --- Follow-ups -------------------------------------------------------
+
     const replyRecord = (replyCall: ReplyCall) =>
       Effect.gen(function* () {
         const subject = yield* strongRefOf(replyCall.grant.secret, replyCall.platformPostId);
         const createdAt = DateTime.formatIso(replyCall.startedAt);
-        const facets = facetsOf(replyCall.text ?? "");
+        const facets = facetsOf(replyCall.text ?? "", yield* mentionedDids(replyCall.grant.secret, replyCall.text ?? ""));
         return replyCall.kind === "repost"
           ? { collection: repostCollection, record: { $type: repostCollection, subject, createdAt } }
           : {
@@ -408,11 +683,15 @@ export const blueskyAdapter = (settings: BlueskySettings) =>
         return unknown;
       });
 
+    // --- Reading ----------------------------------------------------------
+
     /** A read: no answer or an answer refused is the platform unavailable, but a refused token or a rate limit. */
-    const read = <A, E extends { readonly _tag: string }>(grant: Grant, effect: Effect.Effect<A, E, BlueskyOpContext>) =>
-      call(grant.secret, effect, { maxBytes: 2 * 1024 * 1024 }).pipe(
+    const readWith = <A, E extends { readonly _tag: string }>(secret: Secret, effect: Effect.Effect<A, E, BlueskyOpContext>) =>
+      call(secret, effect, { ...readAs(secret), limits: { maxBytes: 8 * 1024 * 1024 } }).pipe(
         Effect.mapError((failed) => (failed._tag === "TokenRefused" ? failed : readRefusal(failed))),
       );
+    const read = <A, E extends { readonly _tag: string }>(grant: Grant, effect: Effect.Effect<A, E, BlueskyOpContext>) =>
+      readWith(grant.secret, effect);
 
     const postCounts = (grant: Grant, platformPostId: string) =>
       read(grant, Feed.getPosts({ uris: [platformPostId] })).pipe(
@@ -445,45 +724,152 @@ export const blueskyAdapter = (settings: BlueskySettings) =>
         return counts;
       });
 
-    const comments = (grant: Grant, platformPostId: string) =>
+    /**
+     * The replies under a post, every part of a thread included: the whole
+     * reply tree to `threadDepth` (a post of many parts is a chain of the
+     * account's own replies, and comments sit under its last). A comment
+     * under a later part answers the post (`inReplyTo` null); a part of the
+     * account's own is never a comment. A post the platform no longer
+     * shows is `Missing`.
+     */
+    const thread = (secret: Secret, platformPostId: string) =>
       Effect.gen(function* () {
-        const { did } = yield* accountOf(grant.secret);
-        const answer = yield* read(grant, Feed.getPostThread({ uri: platformPostId, depth: 10 })).pipe(
+        const { did } = yield* accountOf(secret);
+        const answer = yield* readWith(secret, Feed.getPostThread({ uri: platformPostId, depth: threadDepth })).pipe(
           Effect.map(Option.some),
           Effect.catchTag("Unavailable", (failure) => (failure.code === "http400" ? Effect.succeed(Option.none()) : Effect.fail(failure))),
         );
-        if (Option.isNone(answer)) return { comments: [], complete: true } satisfies CommentsRead;
+        if (Option.isNone(answer) || !isPost(answer.value.thread)) return { _tag: "Missing" as const };
         const found: Array<PlatformComment> = [];
-        const walk = (node: ThreadNode, parent: string | null) => {
+        const walk = (node: ThreadNode, parent: string | null, partOfPost: boolean) => {
           if (!isPost(node)) return;
           for (const child of node.replies ?? []) {
             if (!isPost(child)) continue;
             const { post } = child;
             const value = postValueOf(post.record);
+            const own = post.author.did === did;
+            // The account's own reply under a part of the post is the post's next part: what answers it answers the post.
+            if (partOfPost && own) {
+              walk(child, null, true);
+              continue;
+            }
             const createdAt = DateTime.make(value.createdAt ?? "").pipe(Option.getOrElse(() => DateTime.makeUnsafe(0)));
             found.push({
               platformCommentId: post.uri,
-              inReplyTo: parent,
+              inReplyTo: partOfPost ? null : parent,
               text: value.text ?? "",
               authorId: post.author.did,
               authorHandle: `@${post.author.handle}`,
               authorName: post.author.displayName ?? null,
               permalink: permalinkOf(post.author.did, keyOf(post.uri)),
               createdAt,
-              fromAccount: post.author.did === did,
+              fromAccount: own,
             });
-            walk(child, post.uri);
+            walk(child, post.uri, false);
           }
         };
-        walk(answer.value.thread, null);
-        const answered: CommentsRead = { comments: found, complete: true };
-        return answered;
+        walk(answer.value.thread, null, true);
+        return { _tag: "Read" as const, comments: found };
+      });
+
+    const comments = (grant: Grant, platformPostId: string) =>
+      Effect.map(
+        thread(grant.secret, platformPostId),
+        (read): CommentsRead => ({ comments: read._tag === "Read" ? read.comments : [], complete: true }),
+      );
+
+    // --- Answering comments (the inbox) -----------------------------------
+
+    /** What a reply to someone's comment names: the comment, and its thread's root, with their hashes. */
+    const answerTarget = (secret: Secret, commentUri: string) =>
+      Effect.gen(function* () {
+        const { posts } = yield* readWith(secret, Feed.getPosts({ uris: [commentUri] }));
+        const post = posts.find((each) => each.uri === commentUri);
+        if (post === undefined) return yield* new ContentRefused({ code: "commentGone" });
+        const parent = { uri: post.uri, cid: post.cid };
+        const root = Option.getOrElse(
+          Option.map(Schema.decodeUnknownOption(ReplyOf)(post.record), (record) => record.reply.root),
+          () => parent,
+        );
+        return { root, parent };
+      });
+
+    /** A reply to a comment, under the record key its call's key gives: never made twice. */
+    const answer = (answerCall: AnswerCall) =>
+      Effect.gen(function* () {
+        const { secret } = answerCall;
+        const reply = yield* answerTarget(secret, answerCall.commentUri);
+        const facets = facetsOf(answerCall.text, yield* mentionedDids(secret, answerCall.text));
+        const record = {
+          $type: postCollection,
+          text: answerCall.text,
+          createdAt: DateTime.formatIso(answerCall.startedAt),
+          reply,
+          ...(facets.length > 0 ? { facets } : {}),
+        };
+        return yield* create(secret, postCollection, recordKeyOf(answerCall.startedAt, answerCall.idempotencyKey), record);
+      });
+
+    /** What became of a reply never seen to end: read back by its key; absent, sent now (a second create is refused). */
+    const findAnswer = (answerCall: AnswerCall) =>
+      Effect.gen(function* () {
+        const rkey = recordKeyOf(answerCall.startedAt, answerCall.idempotencyKey);
+        const found = yield* getRecord(answerCall.secret, postCollection, rkey);
+        if (found._tag === "Absent") return yield* answer(answerCall);
+        if (found._tag === "Found" && postValueOf(found.stored.value).createdAt === DateTime.formatIso(answerCall.startedAt)) {
+          const { did } = yield* accountOf(answerCall.secret);
+          const outcome: Outcome = { _tag: "Live", platformPostId: found.stored.uri, permalink: permalinkOf(did, rkey) };
+          return outcome;
+        }
+        const unknown: Outcome = { _tag: "Unknown", reason: "noResponse" };
+        return unknown;
+      });
+
+    /**
+     * Hides a reply under one of the account's posts, or shows it again:
+     * the reply's URI in `hiddenReplies` of the thread gate of the post at
+     * its thread's root, whose record has the root's own key. A post without
+     * a gate gets one that hides the reply and limits nothing (no `allow`
+     * means anyone may reply); an existing gate keeps its rules and is
+     * written only if it has not changed since it was read (`swapRecord`).
+     * A state: asking twice changes nothing more.
+     */
+    const hideReply = (secret: Secret, commentUri: string, hiding: boolean) =>
+      Effect.gen(function* () {
+        const { did } = yield* accountOf(secret);
+        const { root } = yield* answerTarget(secret, commentUri);
+        // Only the account's own thread has a gate the account writes.
+        if (!root.uri.startsWith(`at://${did}/${postCollection}/`)) return yield* new ContentRefused({ code: "notOwnThread" });
+        const rkey = keyOf(root.uri);
+        const found = yield* getRecord(secret, threadgateCollection, rkey);
+        if (found._tag === "Unknown") return yield* new Unavailable({ code: "threadgate" });
+        const stored = found._tag === "Found" ? found.stored : null;
+        const value = stored === null ? Option.none() : Schema.decodeUnknownOption(GateValue)(stored.value);
+        if (stored !== null && Option.isNone(value)) return yield* new Unavailable({ code: "unreadableAnswer" });
+        const kept = Option.match(value, { onNone: (): ReadonlyArray<string> => [], onSome: (gate) => gate.hiddenReplies ?? [] });
+        if (kept.includes(commentUri) === hiding) return;
+        if (hiding && kept.length >= maxHiddenReplies) return yield* new ContentRefused({ code: "tooManyHidden" });
+        const hiddenReplies = hiding ? [...kept, commentUri] : kept.filter((uri) => uri !== commentUri);
+        const record = Option.match(value, {
+          onNone: () => ({ $type: threadgateCollection, post: root.uri, createdAt: DateTime.formatIso(DateTime.nowUnsafe()), hiddenReplies }),
+          onSome: (gate) => ({ ...gate, hiddenReplies }),
+        });
+        yield* call(
+          secret,
+          Repo.putRecord({
+            repo: did,
+            collection: threadgateCollection,
+            rkey,
+            record,
+            ...(stored?.cid === undefined ? {} : { swapRecord: stored.cid }),
+          }),
+        ).pipe(Effect.mapError((failed) => (failed._tag === "TokenRefused" ? failed : refusalOf(failed))));
       });
 
     const adapter: PlatformAdapter = {
       platform: "bluesky",
       capabilities: { server: false, threads: true, maxMedia: maxImages, lookUp: true },
-      signIn: { _tag: "Secret", connect: signIn },
+      signIn,
       renew,
       publish,
       resume,
@@ -494,5 +880,38 @@ export const blueskyAdapter = (settings: BlueskySettings) =>
       accountCounts,
       comments,
     };
-    return adapter;
+    return { adapter, inbox: { thread, answer, findAnswer, hideReply } };
   });
+
+/** The platform adapter alone: what the platforms' registry holds. */
+export const blueskyAdapter = (settings: BlueskySettings) => Effect.map(blueskyPlatform(settings), ({ adapter }) => adapter);
+
+/** A reply to someone's comment, as the inbox sends it. */
+export interface AnswerCall {
+  readonly secret: Secret;
+  readonly commentUri: string;
+  readonly text: string;
+  readonly idempotencyKey: string;
+  readonly startedAt: DateTime.Utc;
+}
+
+const StrongRef = Schema.Struct({ uri: Schema.String, cid: Schema.String });
+
+/** A thread gate as stored: its hidden replies, the rest of its fields kept as they are. */
+const GateValue = Schema.StructWithRest(Schema.Struct({ hiddenReplies: Schema.optional(Schema.Array(Schema.String)) }), [
+  Schema.Record(Schema.String, Schema.Unknown),
+]);
+
+/** What a thread gate's `hiddenReplies` holds at most (the lexicon's). */
+const maxHiddenReplies = 300;
+
+/** A reply record's thread: its root, with its hash. */
+const ReplyOf = Schema.Struct({ reply: Schema.Struct({ root: StrongRef }) });
+
+/**
+ * How deep a thread is read: a post of several parts is a chain of the
+ * account's own replies (25 parts at most), then replies to replies ten
+ * levels down under any of them. The lexicon takes up to 1000.
+ */
+export const threadDepth = 35;
+

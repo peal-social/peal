@@ -1,3 +1,4 @@
+import * as Config from "effect/Config";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -60,7 +61,21 @@ export class Ownership extends Context.Service<
   }
 >()("Peal/Media/Ownership") {}
 
-export const OwnershipLive = Layer.effect(
+/**
+ * A stage's own claim of the folder, `PEAL_MEDIA_FOLDER_CLAIM`: a word the
+ * operator sets when a database meant to be the folder's newest truth
+ * starts (a stage whose database is recreated). The first check or hold
+ * that finds the folder refused by a marker not carrying that word writes a
+ * marker naming this database and the word, over the marker read (a
+ * conditional write, so of two databases given the word one wins); from
+ * then on the word claims nothing, and another word is needed to claim
+ * again. Unset, only an operator's `ClaimFolder` claims.
+ */
+export const folderClaimConfig = Config.option(Config.NonEmptyString("PEAL_MEDIA_FOLDER_CLAIM"));
+
+/** The ownership with a stage's claim word, or none. */
+export const ownershipWith = (word: Option.Option<string>) =>
+  Layer.effect(
   Ownership,
   Effect.gen(function* () {
     const record = yield* FolderRecord;
@@ -96,12 +111,30 @@ export const OwnershipLive = Layer.effect(
         });
       });
 
+    // A refusal the stage's claim word overrides: a marker without the
+    // word is replaced, over the version read, by one naming this database
+    // and the word.
+    const byWord = (read: MarkerRead, verdict: Verdict) =>
+      Effect.gen(function* () {
+        if (verdict._tag === "Owned" || Option.isNone(word)) return verdict;
+        const current = Option.getOrUndefined(read.marker);
+        if (current?.claim === word.value) return verdict;
+        const self = yield* record.self;
+        const cluster = yield* record.cluster;
+        const epoch = yield* record.advance;
+        const marker: Marker = { id: self.id, epoch, ...cluster, claim: word.value };
+        if (!(yield* markers.replace(marker, read.version))) return refused("contended");
+        yield* record.markClaimed;
+        yield* Effect.logInfo("The media folder's owner marker now names this database, by the stage's claim");
+        return owned(marker);
+      });
+
     const check = Effect.gen(function* () {
       const self = yield* record.self;
       const cluster = yield* record.cluster;
       const read = yield* markers.read;
       if (Option.isNone(read)) return yield* claimEmpty(self, cluster);
-      const verdict = judgeRead(read.value, self, cluster);
+      const verdict = yield* byWord(read.value, judgeRead(read.value, self, cluster));
       if (verdict._tag === "Owned" && !self.claimed) yield* record.markClaimed;
       return verdict;
     }).pipe(Effect.withSpan("Media.Ownership.check"));
@@ -111,10 +144,12 @@ export const OwnershipLive = Layer.effect(
       const cluster = yield* record.cluster;
       const read = yield* markers.read;
       if (Option.isNone(read)) return yield* claimEmpty(self, cluster);
-      const verdict = judgeRead(read.value, self, cluster);
-      if (verdict._tag === "Refused") return verdict;
+      const judged = judgeRead(read.value, self, cluster);
+      if (judged._tag === "Refused") return yield* byWord(read.value, judged);
       const epoch = yield* record.advance;
-      const marker: Marker = { id: self.id, epoch, ...cluster };
+      // A held marker keeps the word of the claim that wrote it, so the word claims nothing again.
+      const kept = Option.flatMap(read.value.marker, (found) => Option.fromUndefinedOr(found.claim));
+      const marker: Marker = { id: self.id, epoch, ...cluster, ...Option.match(kept, { onNone: () => ({}), onSome: (claim) => ({ claim }) }) };
       const moved = yield* markers.replace(marker, read.value.version);
       if (!moved) return refused("contended");
       if (!self.claimed) yield* record.markClaimed;
@@ -142,3 +177,6 @@ export const OwnershipLive = Layer.effect(
     return Ownership.of({ check, hold, stillHeld, claim });
   }),
 );
+
+/** The ownership, with the stage's claim word from the settings. */
+export const OwnershipLive = Layer.unwrap(Effect.map(Effect.orDie(folderClaimConfig), ownershipWith));

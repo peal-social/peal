@@ -51,8 +51,14 @@ interface AccountStanding {
   readonly platform: InboxPlatform;
   /** Comments and reviews: read and answered on this server. */
   readonly replying: Standing;
-  /** Messages and private replies. */
+  /** Messages: where the adapter reads and sends them. */
   readonly messaging: Standing;
+  /** Private replies to a comment's author: where the adapter makes them. */
+  readonly privateReplying: Standing;
+  /** A location's reviews: where the adapter reads and answers them. */
+  readonly reviewing: Standing;
+  /** Hiding and deleting others' comments: where the platform's adapter has the call. */
+  readonly moderating: Standing;
 }
 
 /**
@@ -82,12 +88,18 @@ export const StandingsLive = Layer.effect(
             if (access === null || access._tag !== "Connected" || !isInboxPlatform(access.platform)) return Option.none();
             const platform = access.platform;
             const usable: Standing = access.disabled ? "unsupported" : access.reconnectNeeded ? "reconnect" : "available";
-            const supported = settings.platforms.has(platform) && adapters.of(platform) !== undefined;
+            const adapter = settings.platforms.has(platform) ? adapters.of(platform) : undefined;
+            // Each kind where the platform's adapter has its calls, and only there: the inbox refuses the rest before any call.
+            const where = (has: boolean): Standing => (adapter !== undefined && has ? usable : "unsupported");
+            const messagesOn = settings.messages.has(platform);
             return Option.some({
               workspaceId: access.workspaceId,
               platform,
-              replying: supported ? usable : "unsupported",
-              messaging: supported && settings.messages.has(platform) && messagesAllowed(platform) ? usable : "unsupported",
+              replying: where(adapter?.comments !== undefined),
+              messaging: where(messagesOn && messagesAllowed(platform) && adapter?.messages !== undefined),
+              privateReplying: where(messagesOn && privateRepliesAllowed(platform) && adapter?.privateReplies !== undefined),
+              reviewing: where(adapter?.reviews !== undefined),
+              moderating: where(adapter?.moderate !== undefined),
             });
           }),
         ),
@@ -116,7 +128,7 @@ export const LookupLive = Layer.effect(
         if (fact === undefined || Option.isNone(standing) || standing.value.workspaceId !== fact.workspaceId) {
           return yield* Effect.provideService(effect, Facts, { _tag: "Unknown" });
         }
-        const { platform, replying, messaging } = standing.value;
+        const { platform, replying, privateReplying, moderating } = standing.value;
         const on = yield* reader.messagesSwitch(fact.socialAccountId);
         return yield* Effect.provideService(effect, Facts, {
           _tag: "Known",
@@ -126,10 +138,11 @@ export const LookupLive = Layer.effect(
           platform,
           shown: fact.shown,
           replying,
+          moderating,
           maxLength: replyLimits[platform] ?? null,
           writtenAt: fact.writtenAt,
           fromSocialAccount: fact.fromSocialAccount,
-          privateReplying: privateRepliesAllowed(platform) ? messaging : "unsupported",
+          privateReplying,
           messagesOn: on._tag === "On" && on.workspaceId === fact.workspaceId,
           applications: yield* reader.applications(fact.workspaceId),
         });
@@ -158,7 +171,7 @@ export const ReviewLookupLive = Layer.effect(
           socialAccountId: fact.value.socialAccountId,
           // The store keeps what Google still shows: a review it no longer lists is gone from it.
           shown: true,
-          replying: standing.value.replying,
+          replying: standing.value.reviewing,
         });
       });
   }),
@@ -171,6 +184,7 @@ export const ConversationLookupLive = Layer.effect(
     const store = yield* ConversationStore;
     const standings = yield* Standings;
     const reader = yield* InboxReader;
+    const settings = yield* InboxSettings;
     return (effect, { payload }) =>
       Effect.gen(function* () {
         const call = conversationOf(payload);
@@ -191,6 +205,7 @@ export const ConversationLookupLive = Layer.effect(
           lastFromOthersAt: fact.value.lastFromOthersAt,
           messagesOn: on._tag === "On" && on.workspaceId === fact.value.workspaceId,
           applications: yield* reader.applications(fact.value.workspaceId),
+          humanAgent: settings.humanAgent === true,
         });
       });
   }),
@@ -211,7 +226,15 @@ export const AccountLookupLive = Layer.effect(
           AccountFacts,
           Option.match(standing, {
             onNone: () => ({ _tag: "Unknown" as const }),
-            onSome: ({ workspaceId, platform, messaging }) => ({ _tag: "Known" as const, workspaceId, platform, messaging }),
+            onSome: ({ workspaceId, platform, replying, reviewing, moderating, messaging }) => ({
+              _tag: "Known" as const,
+              workspaceId,
+              platform,
+              // Answering, for the account: its comments, or a location's reviews.
+              replying: replying === "unsupported" ? reviewing : replying,
+              moderating,
+              messaging,
+            }),
           }),
         );
       });

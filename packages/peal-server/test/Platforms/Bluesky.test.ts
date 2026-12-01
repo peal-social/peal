@@ -145,4 +145,12 @@ describe("Bluesky", () => {
       assert.isFalse(read.comments[0]?.fromAccount);
     }),
   );
+
+  it.effect("the comments under a post the PDS no longer has read as none, complete", () =>
+    Effect.gen(function* () {
+      const { adapter, reached } = yield* setUp;
+      const read = yield* adapter.comments!({ socialAccountId, secret: reached.secret }, `at://${account.did}/app.bsky.feed.post/gone`);
+      assert.deepStrictEqual(read, { comments: [], complete: true });
+    }),
+  );
 });

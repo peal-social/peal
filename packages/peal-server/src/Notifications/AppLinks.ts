@@ -1,7 +1,7 @@
-import * as Config from "effect/Config";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import { publicUrlConfig } from "../PublicUrl.ts";
 
 /** Links into the web app and the server, for emails. */
 export class AppLinks extends Context.Service<
@@ -27,5 +27,5 @@ export const appLinksAt = (publicUrl: string) =>
 /** {@link AppLinks} at `PUBLIC_URL`, the local entry's address by default, as sign-in's emails. */
 export const AppLinksLive = Layer.effect(
   AppLinks,
-  Effect.map(Config.String("PUBLIC_URL").pipe(Config.withDefault("http://localhost:8787")), appLinksAt),
+  Effect.map(publicUrlConfig, appLinksAt),
 );

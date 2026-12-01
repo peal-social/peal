@@ -1,6 +1,8 @@
 import { RuntimeContext } from "alchemy";
 import { verifyJwsAccessToken } from "better-auth/oauth2";
 import { InternalApi as AccessInternalApi } from "peal-domain-access/InternalApi.api";
+import type { Tenant } from "peal-domain-access/Partner/Tenancy.query";
+import { isPartnerKey } from "../Access/PartnerSecrets.ts";
 import type { Actor } from "peal-domain-shared/Actor";
 import { surfaceHeader } from "peal-domain-shared/Audit.middleware";
 import type { Credential } from "peal-domain-shared/Credential";
@@ -45,6 +47,17 @@ export const presentedBy = (headers: Headers.Headers): Presented => {
   return headers["cookie"] === undefined ? { _tag: "None" } : { _tag: "Cookie" };
 };
 
+/** A partner key that may act now: its account open in the key's opening, its maker still in the home workspace. */
+export interface PartnerCaller {
+  readonly keyId: string;
+  readonly partnerId: WorkspaceId;
+  readonly makerId: UserId;
+  readonly scopes: ReadonlyArray<string>;
+  /** What it holds in each workspace the partner owns: its own list, within what its maker now holds at home. */
+  readonly permissions: ReadonlyArray<string>;
+  readonly tenant: Extract<Tenant, { readonly _tag: "Open" }>;
+}
+
 /** Why a request is refused: no credential Peal accepts, no such workspace for it, or a missing second step. */
 export type Refusal = Unauthorized | WorkspaceNotFound | SecondStepRequired;
 
@@ -62,6 +75,12 @@ export class Authenticator extends Context.Service<
      * SecondStepRequired.
      */
     readonly authenticate: (headers: Headers.Headers, options: { readonly write: boolean }) => Effect.Effect<Actor, Refusal>;
+    /**
+     * The partner key a request presents, for the partner's own routes:
+     * its partner and account, its scopes, and what it holds in each
+     * workspace the partner owns. Unauthorized for anything else.
+     */
+    readonly partnerKey: (headers: Headers.Headers) => Effect.Effect<PartnerCaller, Refusal>;
   }
 >()("Peal/Authenticator") {}
 
@@ -84,7 +103,7 @@ type Account = typeof Account.Type;
 const decodeAccount = Schema.decodeUnknownSync(Account);
 
 /** Whether an account's roles, as Better Auth stores them (comma-separated, `admin,legal`), make it staff. */
-const holdsStaffRole = (roles: string | null | undefined) =>
+export const holdsStaffRole = (roles: string | null | undefined) =>
   (roles ?? "").split(",").some((name) => name.trim() === staffRole);
 
 const banned = (account: Account, now: Date) =>
@@ -182,6 +201,47 @@ export const AuthenticatorLive = Layer.effect(
     });
 
     /**
+     * A partner key: active, unexpired, made in the account's current
+     * opening, and its maker still a member of the home workspace and not
+     * banned; it holds its own permissions within what the maker's role
+     * holds there now, never what only a person decides.
+     */
+    const byPartnerKey = Effect.fn("Peal.authenticate.partnerKey")(function* (token: string) {
+      const bearer = yield* access.PartnerBearer.get(yield* digestOf(token)).pipe(Effect.orDie);
+      if (bearer === null || bearer._tag !== "Active") return yield* refused;
+      const now = yield* DateTime.now;
+      if (bearer.expiresAt !== null && !DateTime.isGreaterThan(bearer.expiresAt, now)) return yield* refused;
+      const tenant = yield* access.Tenancy({ partnerId: bearer.partnerId }).pipe(Effect.orDie);
+      if (tenant._tag !== "Open" || tenant.generation !== bearer.generation) return yield* refused;
+      const role = (yield* standingOf(bearer.partnerId))?.members[bearer.makerId];
+      const maker = yield* accountOf(bearer.makerId);
+      if (role === undefined || maker === null || banned(maker, DateTime.toDateUtc(now))) return yield* refused;
+      const held: ReadonlyArray<string> = roleTable[role];
+      return {
+        keyId: bearer.keyId,
+        partnerId: bearer.partnerId,
+        makerId: bearer.makerId,
+        scopes: bearer.scopes,
+        permissions: bearer.permissions.filter((p) => held.includes(p) && !personOnlyPermissions.has(p)),
+        tenant,
+      } satisfies PartnerCaller;
+    });
+
+    /** A partner key in one of the workspaces its partner owns: never its home, never another's (not found). */
+    const asPartnerKey = Effect.fn(function* (token: string, named: string | undefined) {
+      const caller = yield* byPartnerKey(token);
+      if (named === undefined || named === "" || !(named in caller.tenant.customers)) return yield* notFound;
+      const actor: Actor = {
+        _tag: "Member",
+        userId: caller.makerId,
+        workspaceId: WorkspaceId.make(named),
+        permissions: caller.permissions,
+        via: { _tag: "PartnerKey", keyId: caller.keyId, partnerId: caller.partnerId },
+      };
+      return actor;
+    });
+
+    /**
      * An OAuth access token: a JWT Better Auth signed for the resource the
      * request reaches (the MCP endpoint, else the HTTP API), checked against
      * its own keys in process. It acts for its person, in the workspace it
@@ -267,7 +327,8 @@ export const AuthenticatorLive = Layer.effect(
           case "Bearer": {
             const named = headers[workspaceHeader];
             if (isApiKey(presented.token)) return byKey(presented.token, named);
-            // Partner keys are not accepted yet; anything else may be an access token.
+            if (isPartnerKey(presented.token)) return asPartnerKey(presented.token, named);
+            // Anything else may be an access token.
             if (presented.token === "" || presented.token.startsWith("peal_")) return refused;
             return byAccessToken(presented.token, named, headers[surfaceHeader]);
           }
@@ -276,6 +337,10 @@ export const AuthenticatorLive = Layer.effect(
           case "None":
             return refused;
         }
+      },
+      partnerKey: (headers) => {
+        const presented = presentedBy(headers);
+        return presented._tag === "Bearer" && isPartnerKey(presented.token) ? byPartnerKey(presented.token) : refused;
       },
     };
   }),

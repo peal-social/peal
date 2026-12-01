@@ -3,10 +3,13 @@ import { InternalApi as InboxInternalApi } from "peal-domain-inbox/InternalApi.a
 import { MemberApi as InboxApi } from "peal-domain-inbox/MemberApi.api";
 import { memoryInbox } from "peal-domain-inbox/Memory";
 import * as Layer from "effect/Layer";
+import { PlatformCallsLive } from "../Platforms/Calls.ts";
 import { MemoryAccountDirectory } from "./AccountDirectory.ts";
 import { InboxAllowanceLive, InboxMembersLive } from "./AllowanceLive.ts";
 import { GateLive, InboxGateLive } from "./GateLive.ts";
 import { fillInboxReader, InboxReaderSlot } from "./InboxReader.ts";
+import { InboxMeterLive } from "./InboxMeter.ts";
+import { QuotaLedgerFromConfig } from "../Platforms/Google/DrizzleQuotaLedger.ts";
 import { AccountLookupLive, ConversationLookupLive, LookupLive, ReviewLookupLive, StandingsLive } from "./LookupLive.ts";
 import { MemoryReviewLocations } from "./ReviewLocations.ts";
 
@@ -18,7 +21,7 @@ const inboxModel = Inbox.layer(InboxHandlers);
 /**
  * The inbox's stores in memory, over shared rows, with the reviews sweep's
  * locations and the events route's directory: what the tests and the local
- * entry run. `DrizzleInboxStores` (with `MemoryAccountDirectory`) is the
+ * entry run. `DrizzleInboxStores` (with `AccountDirectoryOverIndex`) is the
  * Postgres one.
  */
 export const MemoryInboxStores = Layer.suspend(() =>
@@ -35,7 +38,8 @@ export const MemoryInboxStores = Layer.suspend(() =>
  * platform and the inbox's stores (`MemoryInboxStores` or
  * `DrizzleInboxStores`), the billing, social accounts and access models'
  * internal clients, the social accounts' `Gate` and `TokenVault`, the
- * inbox's adapters (`InboxPlatforms`) and its settings (`InboxSettings`).
+ * platform adapters that renew tokens (`PlatformAdapters`), the inbox's
+ * adapters (`InboxPlatforms`) and its settings (`InboxSettings`).
  */
 export const hostInbox = <M, EM, RM>(member: Layer.Layer<M, EM, RM>) => {
   const standings = StandingsLive;
@@ -43,7 +47,7 @@ export const hostInbox = <M, EM, RM>(member: Layer.Layer<M, EM, RM>) => {
     Layer.provide(standings),
   );
   // The social accounts' gate as the inbox calls platforms: its `Gate` port, and the sweeps' reads.
-  const gateway = InboxGateLive;
+  const gateway = InboxGateLive.pipe(Layer.provide(PlatformCallsLive));
   const ports = Layer.mergeAll(GateLive.pipe(Layer.provide(gateway)), InboxAllowanceLive, InboxMembersLive);
   const core = Layer.mergeAll(member, middlewares).pipe(
     Layer.provideMerge(inboxModel),
@@ -55,7 +59,9 @@ export const hostInbox = <M, EM, RM>(member: Layer.Layer<M, EM, RM>) => {
     Layer.provide(InboxInternalApi.layerClientInProcess.pipe(Layer.provide(core))),
     Layer.provide(InboxReaderSlot),
   );
-  return Layer.mergeAll(core, fill, gateway);
+  // What the sweeps claim on billing's meters for the reads a platform bills (X's).
+  // And the server's quota ledger, which marks the messages' subscriptions renewed for the day.
+  return Layer.mergeAll(core, fill, gateway, InboxMeterLive, QuotaLedgerFromConfig);
 };
 
 /** The inbox's long-lived in-process clients, over its host: what the sweeps and the events route call. */

@@ -4,6 +4,7 @@ import { InternalApi as AccessInternalApi } from "peal-domain-access/InternalApi
 import { make as makePlatform } from "@alchemy.run/domain/InMemory";
 import type { Internals } from "@alchemy.run/domain/Model";
 import type { Room } from "peal-domain-access/Invitation/Room.middleware";
+import type { Partnering } from "peal-domain-access/Partner/Partnering.middleware";
 import { MemberApi as AccessApi } from "peal-domain-access/MemberApi.api";
 import { InternalApi as NotificationsInternalApi } from "peal-domain-notifications/InternalApi.api";
 import { MemberApi as NotificationsApi } from "peal-domain-notifications/MemberApi.api";
@@ -100,11 +101,16 @@ const digest = Layer.succeed(
 );
 
 const settings = ConfigProvider.layer(
-  ConfigProvider.fromUnknown({ PUBLIC_URL: "https://app.peal.example", PEAL_MAIL_WELCOME_SIGNER: "Synthetic Signer" }),
+  ConfigProvider.fromUnknown({
+    PUBLIC_URL: "https://app.peal.example",
+    PEAL_MAIL_WELCOME_SIGNER: "Synthetic Signer",
+    // A public address signs its links with a secret of its own.
+    BETTER_AUTH_SECRET: "synthetic-better-auth-secret-for-tests",
+  }),
 );
 
 /** What a model's host gives, kept apart so each Api's client is built over its own model. */
-type AccessServices = Internals | Audited | Room;
+type AccessServices = Internals | Audited | Room | Partnering;
 type NotificationsServices = Internals | Audited;
 class AccessHost extends Context.Service<AccessHost, Context.Context<AccessServices>>()("test/AccessHost") {}
 class NotificationsHost extends Context.Service<NotificationsHost, Context.Context<NotificationsServices>>()(

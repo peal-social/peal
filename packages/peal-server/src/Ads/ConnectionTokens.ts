@@ -31,7 +31,19 @@ const platformOf = (network: Network) => (network === "meta" ? "facebook" : "you
 export class ConnectionTokens extends Context.Service<
   ConnectionTokens,
   {
-    readonly save: (connectionId: ConnectionId, network: Network, token: Redacted.Redacted<string>) => Effect.Effect<void>;
+    /**
+     * Keeps the token, and sealed with it the person at the network who
+     * granted it (`grant`, their id there): Meta's deauthorize and data
+     * deletion callbacks find the connections it holds by it
+     * (`TokenVault.holdersOf`), and a Google revocation knows the grant is
+     * held here too.
+     */
+    readonly save: (
+      connectionId: ConnectionId,
+      network: Network,
+      token: Redacted.Redacted<string>,
+      grant?: string,
+    ) => Effect.Effect<void>;
     /** The token in force; none when there is none, or none this keyring opens. */
     readonly current: (connectionId: ConnectionId) => Effect.Effect<Option.Option<Redacted.Redacted<string>>>;
     readonly discard: (connectionId: ConnectionId) => Effect.Effect<void>;
@@ -43,9 +55,14 @@ export const ConnectionTokensLive = Layer.effect(
   Effect.gen(function* () {
     const vault = yield* TokenVault;
     return ConnectionTokens.of({
-      save: (connectionId, network, token) =>
+      save: (connectionId, network, token, grant) =>
         vault
-          .save(vaultKeyOf(connectionId), platformOf(network), { accessToken: Redacted.value(token), refreshToken: null }, "signIn")
+          .save(
+            vaultKeyOf(connectionId),
+            platformOf(network),
+            { accessToken: Redacted.value(token), refreshToken: null, ...(grant === undefined ? {} : { grant }) },
+            "signIn",
+          )
           .pipe(Effect.asVoid),
       current: (connectionId) =>
         Effect.map(vault.current(vaultKeyOf(connectionId)), Option.map((set) => Redacted.make(set.secret.accessToken))),

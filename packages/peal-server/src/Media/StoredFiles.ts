@@ -36,6 +36,12 @@ export class StoredFiles extends Context.Service<
     readonly read: (key: string, bounds: { readonly limit: number; readonly first?: number }) => Effect.Effect<Fetched>;
     /** An address the media prober reads the file at, valid while the scope is open. */
     readonly address: (key: string) => Effect.Effect<Address, never, Scope.Scope>;
+    /**
+     * Stores bytes the server itself fetched (an import from an address)
+     * under a key, as a client's upload to its signed address would: only
+     * where nothing is yet (`if-none-match: *`), answering whether it wrote.
+     */
+    readonly write: (key: string, contentType: string, bytes: Uint8Array) => Effect.Effect<boolean>;
   }
 >()("Peal/Media/StoredFiles") {}
 
@@ -94,6 +100,13 @@ export const s3StoredFiles = (settings: S3Settings) =>
             Effect.provide(services),
             Effect.orDie,
           ) as Effect.Effect<Address>,
+        write: (key, contentType, bytes) =>
+          S3.putObject({ Bucket, Key: at(key), Body: bytes, ContentType: contentType, IfNoneMatch: "*" }).pipe(
+            Effect.as(true),
+            Effect.catchTag(["PreconditionFailed", "ConditionalRequestConflict"], () => Effect.succeed(false)),
+            Effect.provide(services),
+            Effect.orDie,
+          ) as Effect.Effect<boolean>,
       });
     }),
   ).pipe(Layer.provide(clientOf(settings)));
@@ -124,6 +137,10 @@ export const MemoryStoredFiles = Layer.effect(
           yield* Effect.sync(() => writeFileSync(path, file?.bytes ?? new Uint8Array(0)));
           return { input: `file:${path}`, protocols: "file" };
         }),
+      write: (key, contentType, bytes) =>
+        Effect.flatMap(files.get(key), (found) =>
+          found === undefined ? Effect.as(files.put(key, { bytes, contentType }), true) : Effect.succeed(false),
+        ),
     });
   }),
 );

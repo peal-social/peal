@@ -331,4 +331,71 @@ describe("the agent", () => {
       }).pipe(Effect.provide(served())),
     60_000,
   );
+
+  it.live(
+    "the web app's routes: a suggestion, a provider's key sealed before it is connected, a conversation's transcript to its person only",
+    () =>
+      Effect.gen(function* () {
+        const { workspaceId, owner } = yield* opened("agent-routes");
+        const headers = { ...browser(owner, workspaceId), "content-type": "application/json" };
+        const post = (path: string, body: unknown, as: Record<string, string> = headers) =>
+          HttpClient.execute(HttpClientRequest.post(path).pipe(HttpClientRequest.setHeaders(as), HttpClientRequest.bodyJsonUnsafe(body))).pipe(
+            Effect.flatMap((response) => Effect.map(response.text, (text) => ({ status: response.status, text }))),
+            Effect.orDie,
+          );
+        const suggested = yield* post("/api/assistant/suggestions", {
+          requestId: "route-suggest-1",
+          text: "Our launch",
+          task: { _tag: "rewrite", tone: "friendly" },
+        });
+        assert.strictEqual(suggested.status, 200);
+        assert.deepStrictEqual(JSON.parse(suggested.text), { _tag: "text", text: "Our launch (friendly)" });
+        assert.strictEqual((yield* post("/api/assistant/suggestions", { requestId: "x", text: "", task: {} })).status, 400);
+        // Not signed in: refused before any round.
+        const anonymous = yield* post(
+          "/api/assistant/suggestions",
+          { requestId: "route-suggest-2", text: "Our launch", task: { _tag: "hashtags" } },
+          { "content-type": "application/json", "peal-workspace": workspaceId },
+        );
+        assert.strictEqual(anonymous.status, 401);
+
+        // The workspace's own key: sealed, never answered.
+        const sealed = yield* post("/api/assistant/provider-keys", {
+          provider: "openai",
+          address: "https://api.synthetic.example/v1",
+          key: "sk-synthetic-provider-key",
+        });
+        assert.strictEqual(sealed.status, 200);
+        assert.deepStrictEqual(JSON.parse(sealed.text), { keyGeneration: 1 });
+        const private_ = yield* post("/api/assistant/provider-keys", { provider: "openai", address: "http://10.0.0.1/v1", key: "sk-synthetic-provider-key" });
+        assert.deepStrictEqual(JSON.parse(private_.text), { _tag: "AddressRefused", reason: "notPublic" });
+        const editor = yield* join(workspaceId, "editor", "agent-routes-editor");
+        const refused = yield* post(
+          "/api/assistant/provider-keys",
+          { provider: "openai", address: "https://api.synthetic.example/v1", key: "sk-synthetic-provider-key" },
+          { ...browser(editor, workspaceId), "content-type": "application/json" },
+        );
+        assert.strictEqual(refused.status, 403);
+
+        // The transcript of the person's conversation, and not another's.
+        const { conversationId } = yield* write(owner, workspaceId, "routes", "Schedule a post about our launch");
+        const read = (as: Record<string, string>) =>
+          HttpClient.execute(HttpClientRequest.get(`/api/agent/conversations/${conversationId}/transcript`).pipe(HttpClientRequest.setHeaders(as))).pipe(
+            Effect.flatMap((response) => Effect.map(response.text, (text) => ({ status: response.status, text }))),
+            Effect.orDie,
+          );
+        const transcript = yield* eventually(read(browser(owner, workspaceId)), (answer) => answer.text.includes("Asked."));
+        assert.strictEqual(transcript.status, 200);
+        const body = JSON.parse(transcript.text);
+        assert.include(["idle", "working"], body.status);
+        assert.deepInclude(body.messages, { role: "agent", text: "Asked.", seq: body.messages.at(-1)?.seq });
+        // The person's message is a mark before the answer, without the letter the session got.
+        const marks = body.messages.filter((message: { role: string }) => message.role === "person");
+        assert.strictEqual(marks.length, 1);
+        assert.deepStrictEqual(Object.keys(marks[0]).toSorted(), ["role", "seq"]);
+        assert.isBelow(marks[0].seq, body.messages.at(-1)?.seq);
+        assert.strictEqual((yield* read(browser(editor, workspaceId))).status, 404);
+      }).pipe(Effect.provide(served())),
+    60_000,
+  );
 });

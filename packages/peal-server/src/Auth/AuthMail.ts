@@ -29,6 +29,14 @@ export const AuthMessage = Schema.Union([
     workspaceName: Schema.String,
     role: Schema.String,
   }),
+  // A copy of the account's data was taken: told at each copy, so a copy
+  // someone else took with a stolen session is noticed.
+  Schema.TaggedStruct("DataExported", {
+    to: Schema.String,
+    locale: Locale,
+    url: Schema.String,
+    via: Schema.Literals(["web", "commandLine"]),
+  }),
 ]);
 export type AuthMessage = typeof AuthMessage.Type;
 

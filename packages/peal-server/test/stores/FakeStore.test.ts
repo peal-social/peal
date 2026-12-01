@@ -11,7 +11,7 @@ import { FakeSite, fakeSiteOnPostgres, fakeSiteOver } from "../../src/Blogs/Fake
 import { type SiteCall, SiteAdapters, type TakenFiles } from "../../src/Blogs/SiteAdapters.ts";
 import type { SiteFile } from "../../src/Blogs/SiteFiles.ts";
 import { FakeInbox, fakeInboxOnPostgres, fakeInboxOver, plantComments } from "../../src/Inbox/FakeInbox.ts";
-import type { PublishCall } from "../../src/Platforms/Adapter.ts";
+import { makesPosts, type PublishCall } from "../../src/Platforms/Adapter.ts";
 import { PlatformAdapters } from "../../src/Platforms/Registry.ts";
 import { FakePlatform, fakePlatformOver } from "../../src/SocialAccounts/FakePlatform.ts";
 import { fakeStoreOnPostgres } from "../../src/SocialAccounts/FakeStoreOnPostgres.ts";
@@ -25,7 +25,10 @@ const process = () => Layer.build(fakePlatformOver(true, fakeStoreOnPostgres(url
 
 /** A process's adapter for a platform: the fake registers one for each. */
 const adapterOf = (built: Context.Context<PlatformAdapters>, platform: "mastodon" | "bluesky") =>
-  Effect.fromNullishOr(Context.get(built, PlatformAdapters).of(platform)).pipe(Effect.orDie);
+  Effect.fromNullishOr(Context.get(built, PlatformAdapters).of(platform)).pipe(
+    Effect.filterOrFail(makesPosts),
+    Effect.orDie,
+  );
 
 const publishCall = (socialAccountId: string, key: string): PublishCall => ({
   grant: { socialAccountId: SocialAccountId.make(socialAccountId), secret: { accessToken: "synthetic-token", refreshToken: null } },
@@ -106,6 +109,7 @@ const takenFiles = (): TakenFiles => {
 
 const siteCall = (socialAccountId: string, title: string, key: string): SiteCall => ({
   socialAccountId: SocialAccountId.make(socialAccountId),
+  workspaceId: WorkspaceId.make("ws-fake-store"),
   platform: "wordpress",
   secret: granted.secret,
   files: takenFiles(),
@@ -122,6 +126,7 @@ const siteCall = (socialAccountId: string, title: string, key: string): SiteCall
   idempotencyKey: key,
   startedAt: DateTime.makeUnsafe(0),
   since: DateTime.makeUnsafe(0),
+  scheduledAt: null,
 });
 
 describe.skipIf(databaseUrl === "")(`the fake inbox and the fake site shared on Postgres${databaseUrl === "" ? ` (${databaseMissing})` : ""}`, () => {
@@ -136,7 +141,7 @@ describe.skipIf(databaseUrl === "")(`the fake inbox and the fake site shared on 
           { platformCommentId: `c-${post}`, parentId: null, author: null, fromSocialAccount: false, text: "A synthetic question", permalink: null, writtenAt },
         ]),
       );
-      const read = yield* runner.adapter.readComments({ ...granted, platformPostId: post });
+      const read = yield* runner.adapter.comments.read({ ...granted, platformPostId: post });
       assert.strictEqual(read._tag, "Read");
       const [comment] = read._tag === "Read" ? read.comments : [];
       assert.strictEqual(comment?.text, "A synthetic question");
@@ -144,12 +149,12 @@ describe.skipIf(databaseUrl === "")(`the fake inbox and the fake site shared on 
       assert.strictEqual(comment === undefined ? null : DateTime.toEpochMillis(comment.writtenAt), DateTime.toEpochMillis(writtenAt));
       const key = `reply-${post}`;
       const call = { ...granted, platformCommentId: `c-${post}`, idempotencyKey: key, text: "A synthetic answer", startedAt: writtenAt };
-      const sent = yield* runner.adapter.reply(call);
+      const sent = yield* runner.adapter.comments.reply(call);
       assert.strictEqual(sent._tag, "Sent");
       // The Api finds the reply under its key, and under the comment.
       assert.strictEqual(((yield* api.state).sent).filter((each) => each.key === key).length, 1);
-      assert.strictEqual((yield* api.adapter.findReply(call))._tag, "Sent");
-      const again = yield* api.adapter.readComments({ ...granted, platformPostId: post });
+      assert.strictEqual((yield* api.adapter.comments.findReply(call))._tag, "Sent");
+      const again = yield* api.adapter.comments.read({ ...granted, platformPostId: post });
       assert.deepStrictEqual(again._tag === "Read" ? again.comments.map((each) => each.parentId) : [], [null, `c-${post}`]);
     }).pipe(Effect.scoped),
   );
@@ -161,7 +166,7 @@ describe.skipIf(databaseUrl === "")(`the fake inbox and the fake site shared on 
       yield* Effect.forEach(
         Array.from({ length: 10 }, (_, index) => index),
         (index) =>
-          (index % 2 === 0 ? first : second).adapter.reply({
+          (index % 2 === 0 ? first : second).adapter.comments.reply({
             ...granted,
             platformCommentId: `c-${run}`,
             idempotencyKey: `reply-${run}-${index}`,

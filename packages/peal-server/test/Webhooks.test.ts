@@ -32,6 +32,9 @@ import { tokenCipherOf } from "../src/SocialAccounts/TokenCipher.ts";
 import { createEndpoint, rotateSecret, updateEndpoint } from "../src/Webhooks/Issue.ts";
 import { SecretRows } from "../src/Webhooks/SecretRows.ts";
 import { WebhooksMemoryStores } from "../src/Webhooks/Stores.ts";
+import { refusalBodyOf } from "../src/Webhooks/WebhookRoutes.ts";
+import { TooManyEndpoints } from "peal-domain-webhooks/Endpoint/CreateEndpoint.command";
+import { TooManySends } from "peal-domain-webhooks/SendBudget.middleware";
 import { hostWebhooks } from "../src/Webhooks/WebhooksLive.ts";
 import { actingAs } from "./support.ts";
 
@@ -418,6 +421,49 @@ describe("the webhooks model, hosted", () => {
         const asMemberOfStaff = yield* staffAs(manager);
         assert.strictEqual(tagOf(yield* Effect.exit(asMemberOfStaff.Oversight.get(ws))), "StaffOnly");
         assert.strictEqual(tagOf(yield* Effect.exit(asMemberOfStaff.Deliveries({ workspaceId: ws }))), "StaffOnly");
+      }),
+    ),
+  );
+
+  it.live("the routes answer each refusal with its own fields beside its code", () =>
+    run(
+      Effect.gen(function* () {
+        const bodyOf = (exit: Exit.Exit<unknown, unknown>) =>
+          Exit.isFailure(exit) ? Option.flatMap(Exit.findErrorOption(exit), refusalBodyOf) : Option.none();
+        assert.deepStrictEqual(bodyOf(yield* Effect.exit(create("http://receiver.example/hooks"))), Option.some({ code: "InvalidUrl", problem: "notHttps" }));
+        assert.deepStrictEqual(
+          bodyOf(yield* Effect.exit(create("https://inside.example/hooks"))),
+          Option.some({ code: "UrlNotDeliverable", reason: "notPublic" }),
+        );
+        assert.deepStrictEqual(refusalBodyOf(new TooManySends({ retryAfterSeconds: 30 })), Option.some({ code: "TooManySends", retryAfterSeconds: 30 }));
+        assert.deepStrictEqual(refusalBodyOf(new TooManyEndpoints({ allowed: 20 })), Option.some({ code: "TooManyEndpoints", allowed: 20 }));
+        // A refusal the routes do not name keeps its tag; what is no refusal is none, and dies.
+        assert.deepStrictEqual(refusalBodyOf({ _tag: "Unauthorized" }), Option.some({ code: "Unauthorized" }));
+        assert.isTrue(Option.isNone(refusalBodyOf(new Error("synthetic"))));
+        assert.isTrue(Option.isNone(refusalBodyOf({ _tag: "RpcClientError" })));
+      }),
+    ),
+  );
+
+  it.live("an endpoint's standing says since when it fails and until when its previous secret signs; only its workspace reads it", () =>
+    run(
+      Effect.gen(function* () {
+        const receiver = yield* Receiver;
+        receiver.answer = () => ({ status: 500, body: "" });
+        const { endpoint } = yield* create("https://receiver.example/hooks?token=synthetic");
+        const endpointId = endpoint?.endpointId ?? EndpointId.make("ep-missing");
+        const members = yield* membersAs(reader);
+        const fresh = yield* members.Standing.get(endpointId);
+        assert.strictEqual(fresh?.failingSince ?? null, null);
+        assert.strictEqual(fresh?.previousSecretExpiresAt ?? null, null);
+        yield* publish(9);
+        const failing = yield* eventually(members.Standing.get(endpointId), (state) => (state?.failingSince ?? null) !== null);
+        assert.isNotNull(failing?.failingSince ?? null);
+        yield* rotateSecret({ workspaceId: ws, endpointId }, Headers.empty).pipe(Effect.provide(asMember(manager)));
+        const rotated = yield* eventually(members.Standing.get(endpointId), (state) => (state?.previousSecretExpiresAt ?? null) !== null);
+        assert.isNotNull(rotated?.previousSecretExpiresAt ?? null);
+        const stranger = yield* membersAs(member(WorkspaceId.make("ws-other-synthetic"), ["webhooks:read"]));
+        assert.strictEqual(tagOf(yield* Effect.exit(stranger.Standing.get(endpointId))), "MissingPermission");
       }),
     ),
   );

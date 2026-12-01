@@ -220,7 +220,7 @@ describe("the public API", () => {
 
       const link = yield* call("POST", "/api/v1/connect-links", key, { platforms: ["bluesky"], hours: 2 });
       assert.strictEqual(link.status, 200, JSON.stringify(link.body));
-      assert.match(link.body.url, /\/connect\/[\w-]+$/u);
+      assert.match(link.body.url, /\/connect\/link#[\w-]+$/u);
       const status = yield* call("GET", `/api/v1/connect-links/${link.body.id}`, key);
       assert.deepInclude(status.body, { status: "pending", platforms: ["bluesky"] });
       const revoked = yield* call("DELETE", `/api/v1/connect-links/${link.body.id}`, key);

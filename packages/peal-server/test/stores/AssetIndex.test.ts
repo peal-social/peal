@@ -21,6 +21,7 @@ const rowOf = (workspaceId: WorkspaceId, at: string, over: Partial<AssetRow> = {
   contentType: "image/png",
   byteSize: 1_000,
   status: "pending",
+  aiGenerated: false,
   createdAt: DateTime.makeUnsafe(at),
   ...over,
 });
@@ -29,7 +30,7 @@ const first = (take: number) => ({ after: Option.none(), take });
 for (const [name, store, available] of implementations) {
   describe.skipIf(!available)(`AssetIndex: ${name}${available ? "" : ` (${databaseMissing})`}`, () => {
     layer(store)((it) => {
-      it.effect("keeps a file once, moves its status, and forgets it", () =>
+      it.effect("keeps a file once, moves its status and whether AI made it, and forgets it", () =>
         Effect.gen(function* () {
           const index = yield* AssetIndex;
           const ws = WorkspaceId.make(`ws-${unique()}`);
@@ -40,6 +41,11 @@ for (const [name, store, available] of implementations) {
           yield* index.setStatus(MediaAssetId.make(`asset-${unique()}`), "ready");
           const page = yield* index.page(ws, Option.none(), first(10));
           assert.deepStrictEqual(page.entries, [{ ...row, status: "ready" }]);
+          yield* index.setAiGenerated(row.assetId, true);
+          yield* index.setAiGenerated(MediaAssetId.make(`asset-${unique()}`), true);
+          assert.deepStrictEqual((yield* index.page(ws, Option.none(), first(10))).entries, [
+            { ...row, status: "ready", aiGenerated: true },
+          ]);
           yield* index.remove(row.assetId);
           assert.deepStrictEqual((yield* index.page(ws, Option.none(), first(10))).entries, []);
         }),
@@ -93,6 +99,27 @@ for (const [name, store, available] of implementations) {
           assert.isNull(two.cursor);
           const ready = yield* index.page(ws, Option.some("ready"), first(10));
           assert.deepStrictEqual(ready.entries.map((row) => row.assetId), [recent.assetId, old.assetId]);
+        }),
+      );
+
+      it.effect("finds files by their name, letter case aside, and by their kind, never answering the name", () =>
+        Effect.gen(function* () {
+          const index = yield* AssetIndex;
+          const ws = WorkspaceId.make(`ws-${unique()}`);
+          const cat = rowOf(ws, "2026-11-18T10:00:00Z");
+          const brochure = rowOf(ws, "2026-11-19T10:00:00Z", { contentType: "application/pdf" });
+          const unnamed = rowOf(ws, "2026-11-20T10:00:00Z");
+          yield* index.insert({ ...cat, fileName: "Cat on a Mat.png" });
+          yield* index.insert({ ...brochure, fileName: "Brochure.pdf" });
+          yield* index.insert({ ...unnamed, fileName: null });
+          const named = yield* index.page(ws, Option.none(), first(10), { name: "cAT" });
+          assert.deepStrictEqual(named.entries, [cat]);
+          const documents = yield* index.page(ws, Option.none(), first(10), { kind: "document" });
+          assert.deepStrictEqual(documents.entries.map((row) => row.assetId), [brochure.assetId]);
+          const images = yield* index.page(ws, Option.none(), first(10), { kind: "image", name: "mat" });
+          assert.deepStrictEqual(images.entries.map((row) => row.assetId), [cat.assetId]);
+          // Characters a pattern would read as wildcards match only themselves.
+          assert.deepStrictEqual((yield* index.page(ws, Option.none(), first(10), { name: "%" })).entries, []);
         }),
       );
     });

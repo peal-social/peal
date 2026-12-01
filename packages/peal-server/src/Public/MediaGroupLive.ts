@@ -5,6 +5,7 @@ import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
 import * as Schedule from "effect/Schedule";
 import {
   AltTextTooLong,
+  ImportFailed,
   IdempotencyKeyReused,
   InvalidCursor,
   MediaInUse,
@@ -20,6 +21,10 @@ import {
 import type { MediaSchema, UploadSchema } from "peal-contract/MediaGroup";
 import { PublicApi } from "peal-contract/PublicApi";
 import { answer, atSurface, idempotency, workspaceOf } from "./Domain.ts";
+import { keyOf } from "peal-domain-media/Asset/Key";
+import { fetchForImport } from "../Media/Import.ts";
+import { StoredFiles } from "../Media/StoredFiles.ts";
+import { PublicHttp } from "../Outbound/PublicHttp.ts";
 
 type PublicMedia = typeof MediaSchema.Type;
 type PublicUpload = typeof UploadSchema.Type;
@@ -56,6 +61,9 @@ const uploadOf = (
 export const MediaGroupLive = HttpApiBuilder.group(PublicApi, "media", (handlers) =>
   Effect.gen(function* () {
     const media = yield* MediaApi.Client;
+    // What an import fetches with and stores into, as the server holds them.
+    const files = yield* StoredFiles;
+    const http = yield* PublicHttp;
 
     const details = Effect.fn(function* (id: string, headers: Parameters<typeof atSurface>[1]) {
       const file = yield* media.Details.get(MediaAssetId.make(id), { headers: atSurface("api", headers) }).pipe(
@@ -120,6 +128,56 @@ export const MediaGroupLive = HttpApiBuilder.group(PublicApi, "media", (handlers
             })),
             nextCursor: page.cursor,
           };
+        }),
+      )
+      .handle(
+        "import",
+        Effect.fn(function* ({ headers, payload, request }) {
+          const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
+          const keys = idempotency(workspaceId, "media.import", headers["idempotency-key"], payload);
+          const assetId = MediaAssetId.make(keys.idOf("media"));
+          // A retry under the same key, once stored: the file as it is now.
+          const before = yield* details(assetId, request.headers).pipe(Effect.option);
+          if (before._tag === "Some") return before.value;
+          const fetched = yield* fetchForImport(payload.url).pipe(
+            Effect.provideService(PublicHttp, http),
+            Effect.catchTag("ImportRefused", (refused): Effect.Effect<never, ImportFailed | UnsupportedMediaType> =>
+              refused.reason === "unsupportedType"
+                ? Effect.fail(new UnsupportedMediaType(refused.contentType === undefined ? {} : { contentType: refused.contentType }))
+                : Effect.fail(new ImportFailed({ reason: refused.reason })),
+            ),
+          );
+          const options = {
+            headers: atSurface("api", request.headers),
+            consistency: "strong" as const,
+          };
+          yield* media
+            .CreateUpload(
+              {
+                assetId,
+                workspaceId,
+                contentType: fetched.contentType,
+                byteSize: fetched.bytes.byteLength,
+                ...(payload.fileName === undefined ? {} : { fileName: payload.fileName }),
+                ...(payload.altText === undefined ? {} : { altText: payload.altText }),
+              },
+              { ...options, ...(keys.commandId === undefined ? {} : { commandId: keys.commandId }) },
+            )
+            .pipe(
+              answer({
+                AssetExists: IdempotencyKeyReused,
+                UnsupportedType: UnsupportedMediaType,
+                TooLarge: MediaTooLarge,
+                AltTextTooLong,
+                StorageFull,
+              }),
+            );
+          // The bytes go where a client's upload would send them, then the upload is completed and probed.
+          yield* files.write(keyOf(workspaceId, assetId, fetched.contentType), fetched.contentType, fetched.bytes);
+          yield* media
+            .CompleteUpload({ assetId, workspaceId }, options)
+            .pipe(answer({ AssetNotFound: notFound, AssetExpired: UploadExpired, AssetRejected: MediaRejected }), Effect.orDie);
+          return yield* details(assetId, request.headers).pipe(Effect.orDie);
         }),
       )
       .handle(

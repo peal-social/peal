@@ -29,8 +29,9 @@ import { isDeepStrictEqual } from "node:util";
 import { Auth, AuthLive, inMemorySecret } from "../src/Auth/Auth.ts";
 import { Memberships } from "../src/Auth/Memberships.ts";
 import { JournalDays, JournalDaysLive } from "../src/Legal/JournalDays.ts";
-import { type ContentApi, journaling, publishingContent } from "../src/Legal/Journaling.ts";
+import { type ContentApi, journaling, publishingContent, publishingServerContent } from "../src/Legal/Journaling.ts";
 import { MemberApi as PublishingApi } from "peal-domain-publishing/MemberApi.api";
+import { InternalApi as PublishingInternalApi } from "peal-domain-publishing/InternalApi.api";
 import { hostLegal } from "../src/Legal/LegalLive.ts";
 import { LegalVault } from "../src/Legal/LegalVault.ts";
 import { holdsLegalRole } from "../src/Legal/OfficerLive.ts";
@@ -278,6 +279,8 @@ describe("the connection journal's writer", () => {
   it("journals publishing's commands by name: each one it names is one of the Api's", () => {
     const tags = new Set(PublishingApi.commands.map((command) => command.tag));
     assert.deepStrictEqual(publishingContent.filter((tag) => !tags.has(tag)), []);
+    const internal = new Set(PublishingInternalApi.commands.map((command) => command.tag));
+    assert.deepStrictEqual(publishingServerContent.filter((tag) => !internal.has(tag)), []);
   });
 
   it.live("keeps one line per content command answered, once per request, and opens its day once", () =>

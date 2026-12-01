@@ -35,6 +35,8 @@ export class TokenRows extends Context.Service<
     readonly latest: (accountId: SocialAccountId) => Effect.Effect<Option.Option<TokenRow>>;
     /** Every set of the account, oldest first. */
     readonly all: (accountId: SocialAccountId) => Effect.Effect<ReadonlyArray<TokenRow>>;
+    /** The newest set of every other account on the platform: whether another holds the same grant. */
+    readonly othersOn: (platform: Platform, except: SocialAccountId) => Effect.Effect<ReadonlyArray<TokenRow>>;
     /** Deletes every set of the account. */
     readonly remove: (accountId: SocialAccountId) => Effect.Effect<void>;
     /** Deletes one set of the account, by its generation. */
@@ -56,6 +58,13 @@ export const MemoryTokenRows = Layer.sync(TokenRows, () => {
       }),
     latest: (accountId) => Effect.sync(() => Option.fromUndefinedOr(of(accountId).at(-1))),
     all: (accountId) => Effect.sync(() => of(accountId)),
+    othersOn: (platform, except) =>
+      Effect.sync(() =>
+        [...rows.entries()].flatMap(([accountId, sets]) => {
+          const newest = sets.at(-1);
+          return accountId === except || newest === undefined || newest.platform !== platform ? [] : [newest];
+        }),
+      ),
     remove: (accountId) => Effect.sync(() => void rows.delete(accountId)),
     removeOne: (accountId, generation) =>
       Effect.sync(() => void rows.set(accountId, of(accountId).filter((set) => set.generation !== generation))),

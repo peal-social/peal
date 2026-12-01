@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
+import { nodeMemoryOptions } from "./Memory.ts";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import * as Docker from "@alchemy.run/docker";
@@ -82,6 +83,8 @@ export const RuntimeImage = Effect.gen(function* () {
 export const runnerDockerfile = (): string =>
   [
     runtimeDockerfileText().trimEnd(),
+    // The runner's heap, within its share of the server (`Memory.ts`).
+    `ENV NODE_OPTIONS=${nodeMemoryOptions("runner")}`,
     "WORKDIR /app",
     "COPY *.mjs /app/",
     'ENTRYPOINT ["node", "/app/runner.mjs"]',

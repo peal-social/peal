@@ -1,5 +1,5 @@
 import { hostname } from "node:os";
-import { Platform } from "peal-domain-social-accounts/Platform";
+import { type Login, Platform } from "peal-domain-social-accounts/Platform";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import type * as Duration from "effect/Duration";
@@ -217,9 +217,20 @@ export const fakePlatformOver = <E, R>(registered: boolean, makeStore: Effect.Ef
             return found === undefined ? lost : live(found);
           }),
         );
+      const fakeLogins: Partial<Record<Platform, ReadonlyArray<Login>>> = {
+        instagram: ["instagramLogin", "facebookLogin", "unifiedLogin"],
+        linkedin: ["linkedinProfile", "linkedinPage"],
+      };
       const adapterFor = (platform: Platform): PlatformAdapter => ({
         platform,
-        capabilities: { server: false, threads: true, maxMedia: 20, lookUp: true },
+        capabilities: {
+          server: false,
+          threads: true,
+          maxMedia: 20,
+          lookUp: true,
+          // The ways in the real adapters offer, so a form's choice can be tried against the fake.
+          ...(fakeLogins[platform] === undefined ? {} : { logins: fakeLogins[platform] }),
+        },
         signIn: {
           _tag: "Secret",
           connect: ({ identifier }) =>

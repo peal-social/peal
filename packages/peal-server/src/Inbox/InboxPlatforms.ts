@@ -6,7 +6,7 @@ import * as Schema from "effect/Schema";
 import type { Author } from "peal-domain-inbox/Comment/CommentStore";
 import { FailureReason } from "peal-domain-inbox/Comment/Reply";
 import type { Participant } from "peal-domain-inbox/Conversation/ConversationStore";
-import type { Platform } from "peal-domain-inbox/Platform";
+import type { ModerationAction, Platform } from "peal-domain-inbox/Platform";
 import type { Secret } from "../SocialAccounts/TokenVault.ts";
 
 /**
@@ -83,41 +83,93 @@ export type MessagesRead =
   | { readonly _tag: "Ungranted" };
 
 /** What every call is given: the token in force, inside the social account's gate. */
-interface Granted {
+export interface Granted {
   readonly secret: Secret;
 }
 
 /** A call that sends, shared by every run of it: what the adapter derives anything it sends from. */
-interface Keyed extends Granted {
+export interface Keyed extends Granted {
   readonly text: string;
   readonly idempotencyKey: string;
   readonly startedAt: DateTime.Utc;
 }
 
-/**
- * One platform as the inbox speaks to it, each call inside the social
- * account's gate. Every `find…` call is asked for a call a run began and
- * never saw end: it must never send blindly, and answers `InboxRefused`
- * only on proof nothing was made. None of the real adapters is ported yet
- * (the old server's Mastodon, Bluesky, Meta, YouTube, LinkedIn and Google
- * Business ones): a platform without one is unavailable.
- */
-export interface InboxAdapter {
-  readonly readComments: (call: Granted & { readonly platformPostId: string }) => Effect.Effect<CommentsRead, InboxRefused>;
-  readonly reply: (call: Keyed & { readonly platformCommentId: string }) => Effect.Effect<Sending, InboxRefused>;
-  readonly findReply: (call: Keyed & { readonly platformCommentId: string }) => Effect.Effect<Sending, InboxRefused>;
-  readonly readReviews: (call: Granted) => Effect.Effect<ReviewsRead, InboxRefused>;
-  readonly replyToReview: (call: Keyed & { readonly platformReviewId: string }) => Effect.Effect<Sending, InboxRefused>;
-  readonly findReviewReply: (
+/** A comment's id on the platform. */
+interface OnComment {
+  readonly platformCommentId: string;
+}
+
+/** Comments under the social account's posts, and the account's public replies to them. */
+export interface CommentCalls {
+  readonly read: (call: Granted & { readonly platformPostId: string }) => Effect.Effect<CommentsRead, InboxRefused>;
+  readonly reply: (call: Keyed & OnComment) => Effect.Effect<Sending, InboxRefused>;
+  readonly findReply: (call: Keyed & OnComment) => Effect.Effect<Sending, InboxRefused>;
+}
+
+/** A location's reviews, and its one reply to each. */
+export interface ReviewCalls {
+  readonly read: (call: Granted) => Effect.Effect<ReviewsRead, InboxRefused>;
+  readonly reply: (call: Keyed & { readonly platformReviewId: string }) => Effect.Effect<Sending, InboxRefused>;
+  readonly findReply: (
     call: Granted & { readonly platformReviewId: string; readonly text: string },
   ) => Effect.Effect<"Shown" | "NotShown" | "Unknown">;
-  readonly readMessages: (
+  /**
+   * Deletes the location's reply to a review (Google keeps one a review, so
+   * a second call changes nothing more). Absent where the platform has no
+   * such call: a withdrawal is then refused before any call.
+   */
+  readonly deleteReply?: (call: Granted & { readonly platformReviewId: string }) => Effect.Effect<void, InboxRefused>;
+}
+
+/** Direct messages: the conversations, and the account's messages in them. */
+export interface MessageCalls {
+  readonly read: (
     call: Granted & { readonly revisions: ReadonlyMap<string, string | null> },
   ) => Effect.Effect<MessagesRead, InboxRefused>;
-  readonly sendMessage: (call: Keyed & { readonly platformConversationId: string }) => Effect.Effect<Sending, InboxRefused>;
-  readonly findMessage: (call: Keyed & { readonly platformConversationId: string }) => Effect.Effect<Sending, InboxRefused>;
-  readonly replyPrivately: (call: Keyed & { readonly platformCommentId: string }) => Effect.Effect<Sending, InboxRefused>;
-  readonly findPrivateReply: (call: Keyed & { readonly platformCommentId: string }) => Effect.Effect<Sending, InboxRefused>;
+  /** `humanAgent`: whether the model let the message go under Meta's Human Agent tag (a person in their own session). */
+  readonly send: (
+    call: Keyed & { readonly platformConversationId: string; readonly humanAgent?: boolean },
+  ) => Effect.Effect<Sending, InboxRefused>;
+  readonly find: (call: Keyed & { readonly platformConversationId: string }) => Effect.Effect<Sending, InboxRefused>;
+  /**
+   * Asks the platform to tell the server of the account's messages (Meta's
+   * webhook subscription), which it may drop: the messages sweep asks once
+   * a day per account. Absent where the platform tells nothing.
+   */
+  readonly follow?: (call: Granted) => Effect.Effect<void, InboxRefused>;
+  /** Asks the platform to stop telling: once the account's messages are off. A state; done twice changes nothing. */
+  readonly unfollow?: (call: Granted) => Effect.Effect<void, InboxRefused>;
+}
+
+/** A private reply: a message to a comment's author, made from the comment. */
+export interface PrivateReplyCalls {
+  readonly send: (call: Keyed & OnComment) => Effect.Effect<Sending, InboxRefused>;
+  readonly find: (call: Keyed & OnComment) => Effect.Effect<Sending, InboxRefused>;
+}
+
+/**
+ * One platform as the inbox speaks to it, each call inside the social
+ * account's gate. Each kind of call is there only where the platform has
+ * it (comments, reviews, messages, private replies, moderation): a
+ * platform without one leaves it out, never answers it "not supported",
+ * and the inbox refuses before any call (`Standings` reads which kinds an
+ * adapter has). Every `find…` call is asked for a call a run began and
+ * never saw end: it must never send blindly, and answers `InboxRefused`
+ * only on proof nothing was made.
+ */
+export interface InboxAdapter {
+  readonly comments?: CommentCalls;
+  readonly reviews?: ReviewCalls;
+  readonly messages?: MessageCalls;
+  readonly privateReplies?: PrivateReplyCalls;
+  /**
+   * Hides someone's comment under the social account's post, shows it
+   * again, or deletes it: a state on the platform, so a second call changes
+   * nothing more. A delete of a comment the platform no longer has is done;
+   * a hide of one is `commentGone`. Absent where the platform's adapter has
+   * no such call: the inbox then offers no moderation there.
+   */
+  readonly moderate?: (call: Granted & OnComment & { readonly action: ModerationAction }) => Effect.Effect<void, InboxRefused>;
 }
 
 /** The inbox's adapters, by platform. */

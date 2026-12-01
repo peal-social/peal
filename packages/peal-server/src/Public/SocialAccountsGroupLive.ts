@@ -6,7 +6,6 @@ import { Login, SocialPlatform } from "peal-domain-social-accounts/Platform";
 import { defaultHours } from "peal-domain-social-accounts/ConnectLink/Rules";
 import { Label } from "peal-domain-social-accounts/Account/Profile";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
-import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
 import * as Schema from "effect/Schema";
@@ -20,6 +19,7 @@ import {
 import { PublicApi } from "peal-contract/PublicApi";
 import { defaultSocialAccountPageSize } from "peal-contract/SocialAccountsGroup";
 import { answer, atSurface, decodeWith, idempotency, workspaceOf } from "./Domain.ts";
+import { publicUrlConfig } from "../PublicUrl.ts";
 
 const notFound = (rejection: { readonly accountId: string }) =>
   new SocialAccountNotFound({ socialAccountId: rejection.accountId });
@@ -160,9 +160,43 @@ const sha256 = (text: string) => createHash("sha256").update(text).digest("hex")
 export const ConnectLinksGroupLive = HttpApiBuilder.group(PublicApi, "connectLinks", (handlers) =>
   Effect.gen(function* () {
     const socialAccounts = yield* SocialAccountsApi.Client;
-    const publicUrl = (yield* Config.String("PUBLIC_URL").pipe(Config.withDefault("http://localhost:8787"))).replace(/\/+$/u, "");
+    const publicUrl = (yield* publicUrlConfig).replace(/\/+$/u, "");
 
     return handlers
+      .handle(
+        "list",
+        Effect.fn(function* ({ headers, request }) {
+          const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
+          const asCaller = { headers: atSurface("api", request.headers) };
+          const pending = yield* socialAccounts.PendingLinks.get(workspaceId, asCaller).pipe(answer({}));
+          const items = yield* Effect.forEach(
+            pending?.pending ?? [],
+            (id) =>
+              socialAccounts.LinkStatus.get(id, asCaller).pipe(
+                answer({ LinkNotFound: ConnectLinkNotFound }),
+                Effect.map((state) =>
+                  state === null || state._tag !== "Known"
+                    ? []
+                    : [
+                        {
+                          id,
+                          status: state.status,
+                          platforms: [...state.platforms],
+                          connectedPlatforms: [...state.connectedPlatforms],
+                          socialAccountIds: [...state.accountIds],
+                          socialAccountId: state.accountId,
+                          expiresAt: state.expiresAt,
+                        },
+                      ],
+                ),
+                // A link that ended since the list was read is left out.
+                Effect.catchTag("ConnectLinkNotFound", () => Effect.succeed([])),
+              ),
+            { concurrency: 8 },
+          );
+          return { items: items.flat() };
+        }),
+      )
       .handle(
         "create",
         Effect.fn(function* ({ headers, payload, request }) {
@@ -199,7 +233,7 @@ export const ConnectLinksGroupLive = HttpApiBuilder.group(PublicApi, "connectLin
                 AccountNotFound: notFound,
               }),
             );
-          return { id: linkId, url: `${publicUrl}/connect/${token}`, expiresAt: receipt.reply.expiresAt };
+          return { id: linkId, url: `${publicUrl}/connect/link#${token}`, expiresAt: receipt.reply.expiresAt };
         }),
       )
       .handle(

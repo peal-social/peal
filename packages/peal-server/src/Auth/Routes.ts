@@ -1,7 +1,10 @@
 import { oauthProviderAuthServerMetadata, oauthProviderOpenIdConfigMetadata } from "@better-auth/oauth-provider";
 import { RuntimeContext } from "alchemy";
 import { InternalApi as AccessInternalApi } from "peal-domain-access/InternalApi.api";
-import { InvitationId } from "peal-domain-access/Invitation/Invitation.id";
+import { InvitationId, normalized } from "peal-domain-access/Invitation/Invitation.id";
+import * as Config from "effect/Config";
+import * as DateTime from "effect/DateTime";
+import { providersOf } from "./AuthOptions.ts";
 import { workspaceHeader } from "peal-domain-shared/Session.middleware";
 import { UserId } from "peal-domain-shared/User.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
@@ -138,6 +141,81 @@ const acceptInvitation = Effect.gen(function* () {
     );
 });
 
+/** The person a browser's session is, for a read: a `GET` carries no `Origin`, and changes nothing. */
+const readerOf = Effect.gen(function* () {
+  const auth = yield* Auth;
+  const request = yield* HttpServerRequest;
+  const session = yield* inAuth(
+    auth.api.getSession({ headers: new globalThis.Headers(Object.entries(request.headers)), query: { disableCookieCache: true } }),
+  ).pipe(Effect.orElseSucceed(() => null));
+  return Option.fromNullOr(session);
+});
+
+/**
+ * `GET /api/invitations`: the invitations waiting for the person signed in,
+ * those sent to the address their account confirmed, still pending and not
+ * expired: each with its workspace (id, and its name as it was when the
+ * invitation went), the role it gives and until when. An address not
+ * confirmed has none waiting. 401 without a session.
+ */
+const waitingInvitations = Effect.gen(function* () {
+  const person = yield* readerOf;
+  if (Option.isNone(person)) return answer(401, { _tag: "Unauthorized" });
+  const { user } = person.value;
+  if (!user.emailVerified) return answer(200, { items: [] });
+  const access = yield* AccessInternalApi.Client;
+  const address = normalized(user.email);
+  const sent = yield* access.InvitationsFor.get(address).pipe(Effect.orDie);
+  const now = yield* DateTime.now;
+  const items = yield* Effect.forEach(
+    sent?.invitations ?? [],
+    ({ invitationId, workspaceName }) =>
+      access.Invitations.get(invitationId).pipe(
+        Effect.orDie,
+        Effect.map((invitation) =>
+          invitation?._tag === "Pending" && invitation.email === address && DateTime.isGreaterThan(invitation.expiresAt, now)
+            ? [
+                {
+                  invitationId,
+                  workspaceId: invitation.workspaceId,
+                  workspaceName,
+                  role: invitation.role,
+                  expiresAt: DateTime.formatIso(invitation.expiresAt),
+                },
+              ]
+            : [],
+        ),
+      ),
+    { concurrency: 8 },
+  );
+  return answer(200, { items: items.flat() });
+});
+
+/**
+ * `GET /api/sign-in-settings`, for anyone: who may sign up (`open`, or
+ * `invitation`; `open` on a server by invitation that has no account yet,
+ * whose first account may sign up), the providers people may sign in with
+ * besides their password (id and the name their button shows), and the
+ * captcha's site key when the captcha is on (`TURNSTILE_SITE_KEY` beside
+ * `TURNSTILE_SECRET_KEY`), else null.
+ */
+const signInSettings = Effect.gen(function* () {
+  const auth = yield* Auth;
+  const { settings } = auth;
+  const siteKey = yield* Config.option(Config.NonEmptyString("TURNSTILE_SITE_KEY")).pipe(Effect.orDie);
+  const instance = yield* inAuth(auth.auth);
+  const context = yield* Effect.promise(() => instance.$context);
+  const accounts = settings.signUp === "open" ? 1 : yield* Effect.promise(() => context.internalAdapter.countTotalUsers());
+  return HttpServerResponse.jsonUnsafe(
+    {
+      signUp: settings.signUp === "invitation" && accounts > 0 ? "invitation" : "open",
+      signInProviders: providersOf(settings).map(({ providerId, name }) => ({ id: providerId, name: name ?? providerId })),
+      turnstileSiteKey: Option.isSome(settings.captcha) ? Option.getOrNull(siteKey) : null,
+    },
+    { headers: { "cache-control": "no-store" } },
+  );
+});
+
 const PickBody = Schema.Struct({ workspaceId: Schema.NonEmptyString });
 
 /**
@@ -194,6 +272,8 @@ const authRoutes = HttpRouter.addAll([
   HttpRouter.route("GET", "/.well-known/oauth-protected-resource/api", resourceMetadata(apiResourceOf)),
   HttpRouter.route("GET", `/.well-known/oauth-protected-resource${mcpPath}`, resourceMetadata(mcpResourceOf)),
   HttpRouter.route("POST", "/api/invitations/:id/accept", acceptInvitation),
+  HttpRouter.route("GET", "/api/invitations", waitingInvitations),
+  HttpRouter.route("GET", "/api/sign-in-settings", signInSettings),
   HttpRouter.route("POST", "/api/oauth/workspace", pickWorkspace),
 ]);
 

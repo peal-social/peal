@@ -49,6 +49,25 @@ for (const [name, store, available] of implementations) {
           assert.strictEqual(yield* index.connected([moved], null), 0);
         }),
       );
+
+      it.effect("finds the connected accounts one account at its platform is, keeping its id through a row that names none", () =>
+        Effect.gen(function* () {
+          const index = yield* SocialAccountIndex;
+          const page = `page-${unique()}`;
+          const [mine, theirs, pending, elsewhere] = [1, 2, 3, 4].map(() => SocialAccountId.make(`acc-${unique()}`)) as [SocialAccountId, SocialAccountId, SocialAccountId, SocialAccountId];
+          const [a, b] = [WorkspaceId.make(`ws-${unique()}`), WorkspaceId.make(`ws-${unique()}`)];
+          yield* index.put({ accountId: mine, workspaceId: a, platform: "facebook", held: "pending", platformAccountId: page });
+          // Admitted: the row names no id, and keeps the one it had.
+          yield* index.put({ accountId: mine, workspaceId: a, platform: "facebook", held: "connected" });
+          yield* index.put({ accountId: theirs, workspaceId: b, platform: "facebook", held: "connected", platformAccountId: page });
+          yield* index.put({ accountId: pending, workspaceId: b, platform: "facebook", held: "pending", platformAccountId: page });
+          yield* index.put({ accountId: elsewhere, workspaceId: b, platform: "instagram", held: "connected", platformAccountId: page });
+          assert.deepStrictEqual([...(yield* index.holding("facebook", page))].toSorted(), [mine, theirs].toSorted());
+          yield* index.remove(theirs);
+          assert.deepStrictEqual(yield* index.holding("facebook", page), [mine]);
+          assert.deepStrictEqual(yield* index.holding("facebook", `page-${unique()}`), []);
+        }),
+      );
     });
   });
 }

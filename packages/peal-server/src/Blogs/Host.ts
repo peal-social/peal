@@ -7,6 +7,7 @@ import { ArticleReaderSlot, fillArticles } from "./ArticleReader.ts";
 import { ClearanceLive } from "./ClearanceLive.ts";
 import { ArticleHoldsLive, MediaLive } from "./MediaLive.ts";
 import { PlanLive, PlanStandingLive } from "./PlanLive.ts";
+import { PlatformCallsLive } from "../Platforms/Calls.ts";
 import { SiteGateLive, SiteLive } from "./SiteLive.ts";
 import { SitesLive } from "./SitesLive.ts";
 import { WorkspaceApprovalsLive } from "./WorkspaceApprovals.ts";
@@ -50,7 +51,7 @@ export const hostBlogs = <P, EP, RP, S, ES, RS, M, EM, RM, Pub, EPub, RPub>(part
   const shared = Layer.merge(parts.platform, parts.services);
   const holds = ArticleHoldsLive.pipe(Layer.provide(shared));
   const plan = PlanStandingLive.pipe(Layer.provide(shared));
-  const gate = SiteGateLive.pipe(Layer.provide(shared));
+  const gate = SiteGateLive.pipe(Layer.provide(PlatformCallsLive), Layer.provide(shared));
   const approvals = WorkspaceApprovalsLive(parts.publishing);
   const core = Layer.mergeAll(
     parts.member,

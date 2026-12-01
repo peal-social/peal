@@ -1,5 +1,9 @@
 import { assert, describe, layer } from "@effect/vitest";
 import { MemoryPostIndex, parseCursor, PostIndex, type PostRow } from "peal-domain-publishing/Post/PostIndex";
+import { QueueId } from "peal-domain-publishing/Queue/Slot.id";
+import { TagId } from "peal-domain-publishing/Tag/Tag.id";
+import { PostTargetId } from "peal-domain-shared/PostTarget.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { PostId } from "peal-domain-shared/Post.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import * as DateTime from "effect/DateTime";
@@ -27,7 +31,14 @@ const rowOf = (workspaceId: WorkspaceId, at: string, over: Partial<PostRow> = {}
   result: null,
   scheduledAt: null,
   createdAt: DateTime.makeUnsafe(at),
+  socialAccountIds: [],
+  tagIds: [],
+  queueId: null,
   ...over,
+});
+const targetOf = (row: PostRow, account: string) => ({
+  targetId: PostTargetId.make(`${row.postId}/${account}`),
+  socialAccountId: SocialAccountId.make(account),
 });
 const first = (take: number) => ({ after: Option.none(), take });
 
@@ -39,16 +50,16 @@ for (const [name, store, available] of implementations) {
           const index = yield* PostIndex;
           const ws = WorkspaceId.make(`ws-${unique()}`);
           const row = rowOf(ws, "2026-11-20T10:00:00.250Z");
-          yield* index.insert(row);
-          yield* index.insert({ ...row, status: "cancelled" });
+          yield* index.insert(row, []);
+          yield* index.insert({ ...row, status: "cancelled" }, []);
           const at = DateTime.makeUnsafe("2026-11-21T08:30:00Z");
           yield* index.update(row.postId, { status: "scheduled", scheduledAt: at });
           yield* index.update(row.postId, { status: "finished", result: "published" });
           yield* index.update(PostId.make(`post-${unique()}`), { status: "finished" });
-          const page = yield* index.page(ws, Option.none(), first(10));
+          const page = yield* index.page(ws, {}, first(10));
           assert.deepStrictEqual(page.entries, [{ ...row, status: "finished", result: "published", scheduledAt: at }]);
           yield* index.remove(row.postId);
-          assert.deepStrictEqual((yield* index.page(ws, Option.none(), first(10))).entries, []);
+          assert.deepStrictEqual((yield* index.page(ws, {}, first(10))).entries, []);
         }),
       );
 
@@ -60,15 +71,101 @@ for (const [name, store, available] of implementations) {
           const mid = rowOf(ws, "2026-11-19T10:00:00Z");
           const recent = rowOf(ws, "2026-11-20T10:00:00Z", { status: "scheduled" });
           for (const row of [old, mid, recent, rowOf(WorkspaceId.make(`ws-${unique()}`), "2026-11-21T10:00:00Z")]) {
-            yield* index.insert(row);
+            yield* index.insert(row, []);
           }
-          const one = yield* index.page(ws, Option.none(), first(2));
+          const one = yield* index.page(ws, {}, first(2));
           assert.deepStrictEqual(one.entries.map((row) => row.postId), [recent.postId, mid.postId]);
-          const two = yield* index.page(ws, Option.none(), { after: parseCursor(one.cursor), take: 2 });
+          const two = yield* index.page(ws, {}, { after: parseCursor(one.cursor), take: 2 });
           assert.deepStrictEqual(two.entries.map((row) => row.postId), [old.postId]);
           assert.isNull(two.cursor);
-          const scheduled = yield* index.page(ws, Option.some("scheduled"), first(10));
+          const scheduled = yield* index.page(ws, { status: "scheduled" }, first(10));
           assert.deepStrictEqual(scheduled.entries.map((row) => row.postId), [recent.postId, old.postId]);
+        }),
+      );
+
+      it.effect("filters by social account, tag, queue and result, any of a list matching, and takes a target off", () =>
+        Effect.gen(function* () {
+          const index = yield* PostIndex;
+          const ws = WorkspaceId.make(`ws-${unique()}`);
+          const queue = QueueId.make(`queue-${unique()}`);
+          const launch = TagId.make(`tag-${unique()}`);
+          const a = rowOf(ws, "2026-11-18T10:00:00Z");
+          const b = rowOf(ws, "2026-11-19T10:00:00Z");
+          const c = rowOf(ws, "2026-11-20T10:00:00Z");
+          yield* index.insert(a, [targetOf(a, "mastodon"), targetOf(a, "bluesky")]);
+          yield* index.insert(b, [targetOf(b, "bluesky")]);
+          yield* index.insert(c, []);
+          yield* index.update(c.postId, { targets: [targetOf(c, "mastodon")], tagIds: [launch] });
+          yield* index.update(b.postId, {
+            status: "finished",
+            result: "failed",
+            queueId: queue,
+            scheduledAt: DateTime.makeUnsafe("2026-12-01T09:00:00Z"),
+          });
+          const ids = (filter: Parameters<typeof index.page>[1]) =>
+            index.page(ws, filter, first(10)).pipe(Effect.map((page) => page.entries.map((row) => row.postId)));
+          const mastodon = SocialAccountId.make("mastodon");
+          const bluesky = SocialAccountId.make("bluesky");
+          assert.deepStrictEqual(yield* ids({ socialAccountIds: [mastodon] }), [c.postId, a.postId]);
+          assert.deepStrictEqual(yield* ids({ socialAccountIds: [bluesky, SocialAccountId.make("x")] }), [b.postId, a.postId]);
+          assert.deepStrictEqual(yield* ids({ socialAccountIds: [] }), []);
+          assert.deepStrictEqual(yield* ids({ tagIds: [launch] }), [c.postId]);
+          assert.deepStrictEqual(yield* ids({ queueIds: [queue] }), [b.postId]);
+          assert.deepStrictEqual(yield* ids({ result: "failed" }), [b.postId]);
+          yield* index.dropTarget(a.postId, targetOf(a, "mastodon").targetId);
+          assert.deepStrictEqual(yield* ids({ socialAccountIds: [mastodon] }), [c.postId]);
+          const kept = (yield* index.page(ws, { socialAccountIds: [bluesky] }, first(10))).entries.at(-1);
+          assert.deepStrictEqual(kept?.socialAccountIds, [bluesky]);
+          assert.deepStrictEqual(kept?.postId, a.postId);
+        }),
+      );
+
+      it.effect("orders by the post's time, leaving out those with none, within a range, page by page", () =>
+        Effect.gen(function* () {
+          const index = yield* PostIndex;
+          const ws = WorkspaceId.make(`ws-${unique()}`);
+          const at = (iso: string) => DateTime.makeUnsafe(iso);
+          const draft = rowOf(ws, "2026-11-18T10:00:00Z");
+          const late = rowOf(ws, "2026-11-19T10:00:00Z", { status: "scheduled", scheduledAt: at("2026-12-05T10:00:00Z") });
+          const soon = rowOf(ws, "2026-11-20T10:00:00Z", { status: "scheduled", scheduledAt: at("2026-12-02T10:00:00Z") });
+          const mid = rowOf(ws, "2026-11-21T10:00:00Z", { status: "finished", scheduledAt: at("2026-12-03T10:00:00Z") });
+          for (const row of [draft, late, soon, mid]) yield* index.insert(row, []);
+          const one = yield* index.page(ws, { sort: "scheduledAsc" }, first(2));
+          assert.deepStrictEqual(one.entries.map((row) => row.postId), [soon.postId, mid.postId]);
+          const two = yield* index.page(ws, { sort: "scheduledAsc" }, { after: parseCursor(one.cursor), take: 2 });
+          assert.deepStrictEqual(two.entries.map((row) => row.postId), [late.postId]);
+          assert.isNull(two.cursor);
+          const back = yield* index.page(ws, { sort: "scheduledDesc" }, first(10));
+          assert.deepStrictEqual(back.entries.map((row) => row.postId), [late.postId, mid.postId, soon.postId]);
+          const oldest = yield* index.page(ws, { sort: "createdAsc" }, first(1));
+          const next = yield* index.page(ws, { sort: "createdAsc" }, { after: parseCursor(oldest.cursor), take: 1 });
+          assert.deepStrictEqual([...oldest.entries, ...next.entries].map((row) => row.postId), [draft.postId, late.postId]);
+          const ranged = yield* index.page(
+            ws,
+            { from: at("2026-12-02T10:00:00Z"), before: at("2026-12-05T10:00:00Z"), sort: "scheduledAsc" },
+            first(10),
+          );
+          assert.deepStrictEqual(ranged.entries.map((row) => row.postId), [soon.postId, mid.postId]);
+        }),
+      );
+
+      it.effect("counts and lists the posts waiting for their time in a window, every workspace's, soonest first", () =>
+        Effect.gen(function* () {
+          const index = yield* PostIndex;
+          // A year of its own, so rows another run left do not count.
+          const year = 2100 + Math.floor(Math.random() * 7000);
+          const when = (rest: string) => DateTime.makeUnsafe(`${year}-${rest}`);
+          const a = rowOf(WorkspaceId.make(`ws-${unique()}`), "2026-11-20T10:00:00Z", { status: "scheduled", scheduledAt: when("03-01T10:30:00Z") });
+          const b = rowOf(WorkspaceId.make(`ws-${unique()}`), "2026-11-20T10:00:00Z", { status: "scheduled", scheduledAt: when("03-01T10:10:00Z") });
+          const later = rowOf(a.workspaceId, "2026-11-20T10:00:00Z", { status: "scheduled", scheduledAt: when("03-01T11:00:00Z") });
+          const started = rowOf(a.workspaceId, "2026-11-20T10:00:00Z", { status: "publishing", scheduledAt: when("03-01T10:20:00Z") });
+          for (const row of [a, b, later, started]) yield* index.insert(row, []);
+          const range = { from: Option.some(when("03-01T10:00:00Z")), to: when("03-01T11:00:00Z") };
+          const found = yield* index.waiting(range, 1);
+          assert.strictEqual(found.total, 2);
+          assert.deepStrictEqual(found.entries, [b]);
+          const before = yield* index.waiting({ from: Option.some(when("01-01T00:00:00Z")), to: when("03-01T10:20:00Z") }, 10);
+          assert.deepStrictEqual(before.entries.map((row) => row.postId), [b.postId]);
         }),
       );
 

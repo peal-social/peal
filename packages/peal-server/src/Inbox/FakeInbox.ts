@@ -78,7 +78,7 @@ export const FakeConversation = Schema.Struct({
 });
 export type FakeConversation = typeof FakeConversation.Type;
 
-const SentKind = Schema.Literals(["reply", "review", "message", "private"]);
+const SentKind = Schema.Literals(["reply", "review", "message", "private", "moderate", "withdraw"]);
 type SentKind = typeof SentKind.Type;
 
 /** What the fake platform holds, and what it was sent. Synthetic content only. */
@@ -88,7 +88,11 @@ export const FakeInboxState = Schema.Struct({
   reviews: Schema.Array(FakeReview),
   /** Conversations, by their id on the platform. */
   conversations: Schema.Record(Schema.String, FakeConversation),
-  /** Every call that sent something, in order: the kind, the key it was sent under, and its text. */
+  /**
+   * Every call that sent something, in order: the kind, the key it was sent
+   * under, and its text (a moderation: the comment's id and the action; a
+   * withdrawal: the review's id).
+   */
   sent: Schema.Array(Schema.Struct({ kind: SentKind, key: Schema.String, text: Schema.String })),
   /** Every read made, by kind: how many calls reached the platform. */
   reads: Schema.Array(Schema.Literals(["comments", "reviews", "messages"])),
@@ -119,7 +123,7 @@ export const emptyFakeInbox: FakeInboxState = {
 export class FakeInbox extends Context.Service<
   FakeInbox,
   {
-    readonly adapter: InboxAdapter;
+    readonly adapter: InboxAdapter & Required<Pick<InboxAdapter, "comments" | "reviews" | "messages" | "privateReplies" | "moderate">>;
     /** What it holds and was sent, now. */
     readonly state: Effect.Effect<FakeInboxState>;
     /** Changes what it holds, as one step: a comment, a review or a conversation planted. */
@@ -193,8 +197,9 @@ export const makeFakeInbox = (store: FakeInboxStore): FakeInbox["Service"] => {
           : Effect.fail(new InboxRefused({ reason: "platformUnavailable" })),
       ),
     );
-  const adapter: InboxAdapter = {
-    readComments: ({ platformPostId }) =>
+  const adapter = {
+    comments: {
+    read: ({ platformPostId }) =>
       store.update((before): readonly [CommentsRead, FakeInboxState] => {
         const state = reading("comments")(before);
         if (state.putOff) return [putOff, state];
@@ -223,32 +228,41 @@ export const makeFakeInbox = (store: FakeInboxStore): FakeInbox["Service"] => {
         ),
       })),
     findReply: ({ idempotencyKey }) => finding("reply", idempotencyKey),
-    readReviews: () =>
+    },
+    reviews: {
+    read: () =>
       store.update((before) => {
         const state = reading("reviews")(before);
         return [state.putOff ? putOff : { _tag: "Read" as const, complete: true, reviews: [...state.reviews] }, state] as const;
       }),
-    replyToReview: ({ platformReviewId, idempotencyKey, text }) =>
+    reply: ({ platformReviewId, idempotencyKey, text }) =>
       sending("review", idempotencyKey, text, (state) => ({
         ...state,
         reviews: state.reviews.map((review) =>
           review.platformReviewId === platformReviewId ? { ...review, locationReply: text.trim() } : review,
         ),
       })),
-    findReviewReply: ({ platformReviewId, text }) =>
+    findReply: ({ platformReviewId, text }) =>
       read((state) => {
         const review = state.reviews.find((each) => each.platformReviewId === platformReviewId);
         if (review === undefined) return "Unknown" as const;
         return review.locationReply === text.trim() ? ("Shown" as const) : ("NotShown" as const);
       }),
-    readMessages: () =>
+    deleteReply: ({ platformReviewId }) =>
+      sending("withdraw", platformReviewId, "", (state) => ({
+        ...state,
+        reviews: state.reviews.map((review) => (review.platformReviewId === platformReviewId ? { ...review, locationReply: null } : review)),
+      })).pipe(Effect.asVoid),
+    },
+    messages: {
+    read: () =>
       store.update((before): readonly [MessagesRead, FakeInboxState] => {
         const state = reading("messages")(before);
         if (state.ungranted) return [{ _tag: "Ungranted" }, state];
         if (state.putOff) return [putOff, state];
         return [{ _tag: "Read", listedWhole: true, conversations: Object.values(state.conversations) }, state];
       }),
-    sendMessage: ({ platformConversationId, idempotencyKey, text, startedAt }) =>
+    send: ({ platformConversationId, idempotencyKey, text, startedAt }) =>
       sending("message", idempotencyKey, text, (state) => {
         const conversation = state.conversations[platformConversationId];
         if (conversation === undefined) return state;
@@ -261,10 +275,27 @@ export const makeFakeInbox = (store: FakeInboxStore): FakeInbox["Service"] => {
           ],
         })(state);
       }),
-    findMessage: ({ idempotencyKey }) => finding("message", idempotencyKey),
-    replyPrivately: ({ idempotencyKey, text }) => sending("private", idempotencyKey, text, (state) => state),
-    findPrivateReply: ({ idempotencyKey }) => finding("private", idempotencyKey),
-  };
+    find: ({ idempotencyKey }) => finding("message", idempotencyKey),
+    },
+    privateReplies: {
+    send: ({ idempotencyKey, text }) => sending("private", idempotencyKey, text, (state) => state),
+    find: ({ idempotencyKey }) => finding("private", idempotencyKey),
+    },
+    moderate: ({ platformCommentId, action }) =>
+      sending("moderate", platformCommentId, action, (state) =>
+        action === "delete"
+          ? {
+              ...state,
+              comments: Object.fromEntries(
+                Object.entries(state.comments).map(([post, comments]) => [
+                  post,
+                  comments.filter((each) => each.platformCommentId !== platformCommentId),
+                ]),
+              ),
+            }
+          : state,
+      ).pipe(Effect.asVoid),
+  } satisfies InboxAdapter;
   return {
     adapter,
     state: read((state) => state),

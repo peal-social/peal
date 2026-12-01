@@ -7,6 +7,7 @@ import InboxCommentsSweepLive from "./Crons/InboxCommentsSweep.ts";
 import InboxMessagesSweepLive from "./Crons/InboxMessagesSweep.ts";
 import InboxRetentionLive from "./Crons/InboxRetention.ts";
 import InboxReviewsSweepLive from "./Crons/InboxReviewsSweep.ts";
+import QuotaPruneLive from "./Crons/QuotaPrune.ts";
 import SignInsPurgeLive from "./Crons/SignInsPurge.ts";
 
 /**
@@ -25,6 +26,7 @@ export const crons = [
   AdsSweepLive,
   AdsPurgeLive,
   SignInsPurgeLive,
+  QuotaPruneLive,
   MediaOrphanSweepLive,
 ] as const;
 

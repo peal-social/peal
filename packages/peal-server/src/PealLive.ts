@@ -6,6 +6,11 @@ import { MemberApi as AdsApi } from "peal-domain-ads/MemberApi.api";
 import { MemberApi as AnalyticsApi } from "peal-domain-analytics/MemberApi.api";
 import type { Snapshots } from "peal-domain-analytics/Snapshots";
 import { type EntryIndex, MemoryEntryIndex } from "peal-domain-audit-logs/EntryIndex";
+import { MemoryStaffIndex, type StaffIndex } from "peal-domain-audit-logs/Staff/StaffIndex";
+import { StaffApi as AuditLogsStaffApi } from "peal-domain-audit-logs/StaffApi.api";
+import { StaffApi as PublishingStaffApi } from "peal-domain-publishing/StaffApi.api";
+import { StaffApi as AccessStaffApi } from "peal-domain-access/StaffApi.api";
+import { StaffApi as BillingStaffApi } from "peal-domain-billing/StaffApi.api";
 import { AuditLogs, AuditLogsHandlers } from "peal-domain-audit-logs/AuditLogs.model";
 import { MemberApi as AuditLogsApi } from "peal-domain-audit-logs/MemberApi.api";
 import { InternalApi as AuditLogsInternalApi } from "peal-domain-audit-logs/InternalApi.api";
@@ -46,7 +51,9 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import { type AdsStores, hostAds, MemoryAdsStores } from "./Ads/AdsHost.ts";
+import { AdsSignInLive } from "./Ads/SignIn.ts";
 import { PostsLive as AdsPostsLive } from "./Ads/PostsLive.ts";
+import { PromotedPostsLive as AdsPromotedPostsLive } from "./Ads/PromotedPostsLive.ts";
 import { AnnouncementsLive as AdsAnnouncementsLive } from "./Ads/Announcements.ts";
 import { agentApis, hostAgent, ServerHarness } from "./Agent/Host.ts";
 import { hostAnalytics, MemoryAnalyticsStores } from "./Analytics/AnalyticsHost.ts";
@@ -66,6 +73,9 @@ import { type Memberships, MembershipsLive } from "./Auth/Memberships.ts";
 import { BillingForRoomSlot, fillBillingForRoom, RoomLive } from "./Auth/RoomLive.ts";
 import { SessionLive } from "./Auth/SessionLive.ts";
 import { PricingLive } from "./Billing/PricingLive.ts";
+import { contractPorts } from "./Billing/ContractPorts.ts";
+import { BillingVault } from "./Billing/BillingVault.ts";
+import { RequestLinksLive } from "./Billing/RequestLinks.ts";
 import { AnnouncementsLive as BillingAnnouncementsLive } from "./Billing/Announcements.ts";
 import { Announcements as BillingAnnouncements } from "peal-domain-billing/Announcements";
 import { hostBlogs } from "./Blogs/Host.ts";
@@ -74,7 +84,7 @@ import { MemorySiteFiles, type SiteFiles } from "./Blogs/SiteFiles.ts";
 import { hostInbox, inboxClients, MemoryInboxStores } from "./Inbox/Host.ts";
 import { AnnouncementsLive as InboxAnnouncementsLive } from "./Inbox/Announcements.ts";
 import { JournalDaysLive } from "./Legal/JournalDays.ts";
-import { journaling, publishingContent } from "./Legal/Journaling.ts";
+import { journaling, publishingContent, publishingServerContent } from "./Legal/Journaling.ts";
 import { hostLegal } from "./Legal/LegalLive.ts";
 import { LegalMemoryStores, type LegalStores } from "./Legal/Stores.ts";
 import { AuthMailLive } from "./Mail/AuthMailLive.ts";
@@ -92,14 +102,18 @@ import { OutsideFromConfig, outsideInMemory, type OutsideServices } from "./Outs
 import { ConnectFlowLive } from "./Platforms/Connect/ConnectFlow.ts";
 import { LinkClientsLive } from "./Platforms/Connect/LinkClients.ts";
 import { MemorySignInStore, type SignInStore } from "./Platforms/Connect/SignInStore.ts";
+import { MemoryDataDeletions, type DataDeletions } from "./SocialAccounts/DataDeletions.ts";
 import { fillMediaFiles } from "./Platforms/MediaFiles.ts";
 import { MonthlyAllowanceLive, PostClaimsLive, PublishingAllowanceLive } from "./Publishing/AllowanceLive.ts";
 import { type ClaimLedger, MemoryClaimLedger } from "./Publishing/ClaimLedger.ts";
 import { DirectoryLive, LookUpLive, PostFactsLive } from "./Publishing/DirectoryLive.ts";
+import { LookupsLive } from "./Publishing/LookupsLive.ts";
+import { ReachLive } from "./Publishing/ReachLive.ts";
 import { FeedReaderLive } from "./Publishing/Feeds/FeedReaderLive.ts";
 import { FilesLive } from "./Publishing/FilesLive.ts";
 import { fillOutgoing, OutgoingReaderSlot } from "./Publishing/OutgoingReader.ts";
 import { PlatformLive, ResponderLive } from "./Publishing/PlatformLive.ts";
+import { ShortenerFromConfig } from "./Publishing/ShortenedText.ts";
 import { NoticesLive, WatchingLive, WebhooksLive } from "./Publishing/Reactions.ts";
 import { AnnouncementsLive as PublishingAnnouncementsLive } from "./Publishing/Announcements.ts";
 import { MembersLive } from "./Publishing/RulePorts.ts";
@@ -112,6 +126,7 @@ import { TokenVaultLive } from "./SocialAccounts/TokenVault.ts";
 import { WebhooksMemoryStores, type WebhooksStores } from "./Webhooks/Stores.ts";
 import { announcingSlot } from "./Announcing.ts";
 import { erasureSlot } from "./Access/ErasureLive.ts";
+import { PartneringLive } from "./Access/PartneringLive.ts";
 import { Announcements as SocialAccountsAnnouncements } from "peal-domain-social-accounts/Announcements";
 import { AnnouncementsLive as SocialAccountsAnnouncementsLive } from "./SocialAccounts/Announcements.ts";
 import { WebhookVault } from "./Webhooks/WebhookVault.ts";
@@ -119,7 +134,11 @@ import { hostWebhooks, webhooksApis } from "./Webhooks/WebhooksLive.ts";
 import { AnnouncementsLive as WebhooksAnnouncementsLive } from "./Webhooks/Announcements.ts";
 import { Announcements as WebhooksAnnouncements } from "peal-domain-webhooks/Announcements";
 import { InboxGate } from "./Inbox/GateLive.ts";
+import { InboxMeter } from "./Inbox/InboxMeter.ts";
+import { QuotaLedger } from "./Platforms/Google/Quota.ts";
 import type * as Context from "effect/Context";
+import { MemoryRateWindows, RateWindows } from "./Public/RateLimit.ts";
+import { MemoryWorkspaceLimits, WorkspaceLimits } from "./Public/WorkspaceLimits.ts";
 
 const shortLinksModel = ShortLinks.layer(ShortLinksHandlers);
 const auditLogsModel = AuditLogs.layer(AuditLogsHandlers);
@@ -139,12 +158,16 @@ export const servedApis = [
   ShortLinksApi,
   ShortLinksStaffApi,
   AuditLogsApi,
+  AuditLogsStaffApi,
   AccessApi,
+  AccessStaffApi,
   BillingApi,
+  BillingStaffApi,
   SocialAccountsApi,
   SocialAccountsInternalApi,
   MediaApi,
   PublishingApi,
+  PublishingStaffApi,
   InboxApi,
   AnalyticsApi,
   AdsApi,
@@ -177,12 +200,14 @@ type Shared = PlatformServices | Stores | OutsideServices;
 export type Stores =
   | LinkIndex
   | EntryIndex
+  | StaffIndex
   | SocialAccountIndex
   | AssetIndex
   | PostIndex
   | TokenRows
   | ClaimLedger
   | SignInStore
+  | DataDeletions
   | Layer.Success<typeof MemoryInboxStores>
   | Snapshots
   | ReadClaims
@@ -192,7 +217,9 @@ export type Stores =
   | WebhooksStores
   | NoticeIndex
   | LegalStores
-  | KeyRows;
+  | KeyRows
+  | RateWindows
+  | WorkspaceLimits;
 
 /**
  * Every model on one platform, kept apart. A model's Layer provides
@@ -259,6 +286,8 @@ export const hostPeal = <RP = never, RS = never>(
   const accessHost = accessModel.pipe(
     Layer.provide(Layer.mergeAll(shared, InvitationMailLive.pipe(Layer.provide(AuthHandleLive)), erasure.layer)),
     Layer.provideMerge(RoomLive.pipe(Layer.provide(BillingForRoomSlot))),
+    // Whether its people open a partner account themselves (`PEAL_PARTNER_SELF_SERVICE`).
+    Layer.provideMerge(PartneringLive),
   );
   const accessReads = AccessInternalApi.layerClientInProcess.pipe(Layer.provide(accessHost));
   // Better Auth asks the access model who is a member and who was invited.
@@ -275,7 +304,7 @@ export const hostPeal = <RP = never, RS = never>(
   const legalClient = LegalInternalApi.layerClientInProcess.pipe(Layer.provide(legal));
 
   const auditLogs = session.pipe(Layer.provideMerge(auditLogsModel), Layer.provide(shared));
-  const recording = journaling([[PublishingApi, publishingContent], MediaApi, InboxApi])(
+  const recording = journaling([[PublishingApi, publishingContent], [PublishingInternalApi, publishingServerContent], MediaApi, InboxApi])(
     AuditedLive.pipe(Layer.provide(AuditLogsInternalApi.layerClientInProcess.pipe(Layer.provide(auditLogs)))),
   ).pipe(Layer.provide(Layer.mergeAll(shared, session, JournalDaysLive.pipe(Layer.provide(legalClient)))));
   const member = Layer.mergeAll(session, recording);
@@ -287,6 +316,10 @@ export const hostPeal = <RP = never, RS = never>(
   const billing = Layer.mergeAll(member, PricingLive).pipe(
     Layer.provideMerge(billingModel),
     Layer.provide(billingTelling.port),
+    // The contract functions' provider, holders and acknowledgements (Billing/ContractPorts.ts).
+    Layer.provide(contractPorts(inMemorySecret).pipe(Layer.provide(Layer.mergeAll(accessReads, AuthHandleLive)))),
+    // Billing's own Vault, for what a form's sender writes (Billing/BillingVault.ts).
+    Layer.provide(BillingVault),
     Layer.provide(shared),
   );
   const billingClient = BillingInternalApi.layerClientInProcess.pipe(Layer.provide(billing));
@@ -364,7 +397,8 @@ export const hostPeal = <RP = never, RS = never>(
   const claims = PostClaimsLive.pipe(Layer.provide(billingClient), Layer.provide(shared));
   const allowance = PublishingAllowanceLive.pipe(Layer.provide(claims));
   // What the social accounts and media models know of what a post names, for the platforms' rules.
-  const facts = PostFactsLive.pipe(Layer.provide(Layer.mergeAll(socialAccountsClient, mediaClient)));
+  const shortLinksClient = ShortLinksInternalApi.layerClientInProcess.pipe(Layer.provide(shortLinks));
+  const facts = PostFactsLive.pipe(Layer.provide(Layer.mergeAll(socialAccountsClient, mediaClient, shortLinksClient)));
   // The platforms, through the social accounts' gate, for posts, their changes and their follow-ups.
   const platformCalls = PlatformCallsLive.pipe(Layer.provide(Layer.mergeAll(socialAccountsClient, vault)), Layer.provide(shared));
   // What publishing tells the other models of a post's rounds.
@@ -390,10 +424,14 @@ export const hostPeal = <RP = never, RS = never>(
     Layer.provide(
       Layer.mergeAll(
         allowance,
-        PlatformLive.pipe(Layer.provide(platformCalls)),
+        PlatformLive.pipe(Layer.provide(Layer.mergeAll(platformCalls, ShortenerFromConfig.pipe(Layer.provide(shortLinksClient))))),
         ResponderLive.pipe(Layer.provide(platformCalls)),
         FilesLive.pipe(Layer.provide(mediaClient)),
         DirectoryLive.pipe(Layer.provide(facts)),
+        // What the composer asks a social account's platform, through its gate.
+        LookupsLive.pipe(Layer.provide(platformCalls)),
+        // What this server can do on each platform: later parts, edits, deletions.
+        ReachLive.pipe(Layer.provide(platformCalls)),
         MembersLive.pipe(Layer.provide(accessReads)),
         analyticsHost.likes,
         FeedReaderLive,
@@ -444,10 +482,15 @@ export const hostPeal = <RP = never, RS = never>(
     vault,
     adapters: shared,
     modes: shared,
+    // The ads' gate is the outside's: the cluster's `AdGate` on the server.
+    gate: shared,
+    // The post a boost's ad shows, as publishing and the social accounts have it.
+    promoted: AdsPromotedPostsLive.pipe(Layer.provide(Layer.mergeAll(publishingInternal, socialAccountsClient, vault))),
   });
 
   // The writing assistant, metered by billing, telling a generation's end through notifications.
-  const assistant = hostAssistant(member, shared, billingClient, {
+  // What it makes kept in media as the member who asked, read through access as they are now.
+  const assistant = hostAssistant(member, shared, billingClient, Layer.mergeAll(media, accessReads), {
     notices: AssistantNoticesLive.pipe(Layer.provide(notificationsClient)),
   });
   const aiNeeds = <A, E, R>(layer: Layer.Layer<A, E, R>) =>
@@ -478,6 +521,7 @@ export const hostPeal = <RP = never, RS = never>(
             notificationsClient,
             socialAccountsClient,
             legalClient,
+            billingClient,
             analyticsHost.clients,
             blogsHost.clients,
             adsHost.tokens,
@@ -527,6 +571,14 @@ export const hostPeal = <RP = never, RS = never>(
     LegalApi.layerClientInProcess.pipe(Layer.provide(legal)),
     LegalStaffApi.layerClientInProcess.pipe(Layer.provide(legal)),
     aiNeeds(assistant.clients),
+    // The provider keys the assistant's provider route seals with.
+    assistant.keys,
+    // The images, voice-overs and transcripts the assistant's routes make.
+    assistant.making,
+    // The public API's rate limit counts in the stores' windows.
+    onlyThe(RateWindows, shared),
+    // The limits staff set for one workspace, which the rate limit and the staff's page read.
+    onlyThe(WorkspaceLimits, shared),
     aiNeeds(agentHost.clients),
     OwnersLive,
     // The social accounts' adapters read files through media's client, handed it once media is up.
@@ -535,6 +587,8 @@ export const hostPeal = <RP = never, RS = never>(
     vault,
     outside,
     roomFill,
+    // The signer of the contract requests' links, which their routes read.
+    RequestLinksLive(inMemorySecret),
     fills,
   );
   /**
@@ -547,10 +601,13 @@ export const hostPeal = <RP = never, RS = never>(
    * What the scheduled jobs (`Jobs.ts`) run with: the stores, the inbox's
    * client and the gate its sweeps read through, the ads' sweep's reach.
    */
-  const jobs = Layer.mergeAll(shared, inboxClient, onlyThe(InboxGate, inbox), adsHost.sweeping);
+  const jobs = Layer.mergeAll(shared, inboxClient, onlyThe(InboxGate, inbox), onlyThe(InboxMeter, inbox), onlyThe(QuotaLedger, inbox), adsHost.sweeping);
   const serving = Layer.mergeAll(
     ConnectFlowLive.pipe(Layer.provide(Layer.mergeAll(shared, vault))),
+    AdsSignInLive.pipe(Layer.provide(Layer.mergeAll(shared, vault, adsHost.sweeping, adsHost.clients))),
     LinkClientsLive.pipe(Layer.provide(socialAccounts)),
+    // The gate, for a platform's read a route makes (TikTok's creator).
+    platformCalls,
     notificationsHost.routes,
     jobs,
   );
@@ -604,12 +661,14 @@ export const hostPeal = <RP = never, RS = never>(
 export const MemoryStores = Layer.mergeAll(
   MemoryLinkIndex,
   MemoryEntryIndex,
+  MemoryStaffIndex,
   MemorySocialAccountIndex,
   MemoryAssetIndex,
   MemoryPostIndex,
   MemoryTokenRows,
   MemoryClaimLedger,
   MemorySignInStore,
+  MemoryDataDeletions,
   MemoryInboxStores,
   MemoryAnalyticsStores,
   MemoryAdsStores,
@@ -619,6 +678,8 @@ export const MemoryStores = Layer.mergeAll(
   MemoryNoticeIndex,
   LegalMemoryStores,
   MemoryKeyRows,
+  MemoryRateWindows,
+  MemoryWorkspaceLimits,
 );
 
 /**

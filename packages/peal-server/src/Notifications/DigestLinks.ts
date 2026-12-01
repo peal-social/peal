@@ -1,5 +1,5 @@
 import { UserId } from "peal-domain-shared/User.id";
-import * as Config from "effect/Config";
+import { linkSecretOr } from "../PublicUrl.ts";
 import * as Context from "effect/Context";
 import { Mac } from "effect/crypto";
 import * as SecureRandom from "effect/crypto/SecureRandom";
@@ -57,7 +57,7 @@ export const DigestLinksLive = (fallback: Redacted.Redacted<string>) =>
   Layer.effect(
     DigestLinks,
     Effect.gen(function* () {
-      const secret = yield* Config.Redacted("BETTER_AUTH_SECRET").pipe(Config.withDefault(fallback));
+      const secret = yield* linkSecretOr(fallback);
       const mac = yield* Mac.Mac;
       // A key of its own, the HMAC of the label with the secret, so no other
       // use of the secret can yield a token's tag, whatever it signs.

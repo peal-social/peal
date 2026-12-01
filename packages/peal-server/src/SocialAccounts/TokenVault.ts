@@ -5,7 +5,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import type { Platform } from "peal-domain-social-accounts/Platform";
 import { TokenLifetime } from "peal-domain-social-accounts/Token/TokenLifetime";
-import type { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { TokenCipher } from "./TokenCipher.ts";
 import { TokenRows, type TokenSource } from "./TokenRows.ts";
 
@@ -24,6 +24,20 @@ export const Secret = Schema.Struct({
   account: Schema.optionalKey(Schema.Struct({ id: Schema.String, server: Schema.NullOr(Schema.String) })),
   lifetime: Schema.optionalKey(TokenLifetime),
   scopes: Schema.optionalKey(Schema.Array(Schema.String)),
+  /**
+   * Whose grant the set is at the platform, where one revocation ends
+   * every set of that grant (a Google user's consent to Peal's client):
+   * revoked only while no other account holds a set of the same grant.
+   */
+  grant: Schema.optionalKey(Schema.String),
+  /**
+   * Where a platform binds its tokens to a key the client holds (Bluesky's
+   * OAuth, DPoP): the key (a private JWK, as JSON), the authorization server
+   * and its token endpoint that renew them, and the client id they were issued to.
+   */
+  dpop: Schema.optionalKey(
+    Schema.Struct({ key: Schema.String, issuer: Schema.String, tokenEndpoint: Schema.String, clientId: Schema.String }),
+  ),
 });
 export type Secret = typeof Secret.Type;
 // The lifetime's times as JSON text: a set must open as it was sealed.
@@ -53,6 +67,21 @@ export class TokenVault extends Context.Service<
     readonly current: (accountId: SocialAccountId) => Effect.Effect<Option.Option<OpenSet>>;
     /** Hands every set of `from` to `to`, sealed again for its id, with the same generations; then forgets `from`. */
     readonly rebind: (from: SocialAccountId, to: SocialAccountId) => Effect.Effect<void>;
+    /**
+     * Whether another account on the platform holds a set of the same
+     * grant (`Secret.grant`): one revocation would end it too.
+     */
+    readonly grantHeldElsewhere: (accountId: SocialAccountId, platform: Platform, grant: string) => Effect.Effect<boolean>;
+    /**
+     * The accounts on the platform whose newest set rests on the grant
+     * (`Secret.grant`: the platform's user who signed in), each with that
+     * set's generation and when it was saved: whom a platform's data
+     * deletion or deauthorization of that user reaches.
+     */
+    readonly holdersOf: (
+      platform: Platform,
+      grant: string,
+    ) => Effect.Effect<ReadonlyArray<{ readonly accountId: SocialAccountId; readonly generation: number; readonly savedAt: Date }>>;
     /** Forgets every set of the account. */
     readonly discard: (accountId: SocialAccountId) => Effect.Effect<void>;
     /** Forgets one set the account never recorded (a sign-in whose command was refused). */
@@ -100,6 +129,25 @@ export const TokenVaultLive = Layer.effect(
             yield* rows.insert({ ...row, accountId: to, sealed: yield* cipher.seal(plain.value, to), keyId: cipher.keyId });
           }
           yield* rows.remove(from);
+        }),
+      grantHeldElsewhere: (accountId, platform, grant) =>
+        Effect.gen(function* () {
+          for (const row of yield* rows.othersOn(platform, accountId)) {
+            const plain = yield* cipher.open(row.sealed, row.accountId).pipe(Effect.option);
+            if (Option.exists(Option.flatMap(plain, decode), (secret) => secret.grant === grant)) return true;
+          }
+          return false;
+        }),
+      holdersOf: (platform, grant) =>
+        Effect.gen(function* () {
+          const held: Array<{ readonly accountId: SocialAccountId; readonly generation: number; readonly savedAt: Date }> = [];
+          for (const row of yield* rows.othersOn(platform, SocialAccountId.make(""))) {
+            const plain = yield* cipher.open(row.sealed, row.accountId).pipe(Effect.option);
+            if (Option.exists(Option.flatMap(plain, decode), (secret) => secret.grant === grant)) {
+              held.push({ accountId: row.accountId, generation: row.generation, savedAt: row.savedAt });
+            }
+          }
+          return held;
         }),
       discard: (accountId) => rows.remove(accountId),
       drop: (accountId, generation) => rows.removeOne(accountId, generation),

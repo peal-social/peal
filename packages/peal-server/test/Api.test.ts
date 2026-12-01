@@ -95,11 +95,11 @@ describe("follow", () => {
       Effect.gen(function* () {
         yield* create(request([destination]));
         const desk = yield* asStaff("staff-7");
-        const off = yield* desk.DisableLink({ code: code1 }, { consistency: "strong" });
+        const off = yield* desk.DisableLink({ code: code1, reason: "Reported as phishing" }, { consistency: "strong" });
         assert.isTrue(off.reply.disabled);
         assert.isNotNull(off.reply.disabledAt);
         assert.deepStrictEqual(yield* follow(code1, human), { _tag: "disabled" });
-        const on = yield* desk.EnableLink({ code: code1 }, { consistency: "strong" });
+        const on = yield* desk.EnableLink({ code: code1, reason: "Report withdrawn" }, { consistency: "strong" });
         assert.deepStrictEqual(on.reply, { disabled: false, disabledAt: null });
         assert.deepStrictEqual(yield* follow(code1, human), { _tag: "found", destination });
       }),

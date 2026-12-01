@@ -23,7 +23,11 @@ export const AnnouncementsLive = Layer.effect(
           const kind = yield* decodeKind(
             fact._tag === "AllowanceReached"
               ? { _tag: fact._tag, meter: fact.meter, allowed: fact.allowed, resetsAt: fact.resetsAt }
-              : { _tag: fact._tag, group: fact.group, cap: fact.cap, percent: fact.percent, resetsAt: fact.resetsAt },
+              : fact._tag === "SpendCapUsed"
+                ? { _tag: fact._tag, group: fact.group, cap: fact.cap, percent: fact.percent, resetsAt: fact.resetsAt }
+                : fact._tag === "SubscriptionCancelled"
+                  ? { _tag: fact._tag, plan: fact.plan, endsAt: fact.endsAt }
+                  : { _tag: fact._tag, plan: fact.plan, refunded: fact.refunded, withdrawnAt: fact.withdrawnAt },
           ).pipe(Effect.orDie);
           yield* issueNotice({
             noticeId: `billing:${fact._tag}:${fact.eventId}:${fact.workspaceId}`,

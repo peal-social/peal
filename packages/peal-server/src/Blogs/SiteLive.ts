@@ -1,7 +1,6 @@
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import type { Content } from "peal-domain-blogs/Article/Content";
 import { SitePlatform } from "peal-domain-blogs/Article/SiteRules";
@@ -11,20 +10,38 @@ import { refusalCodes } from "peal-domain-blogs/Send/Retries";
 import { Site } from "peal-domain-blogs/Send/Site.external";
 import { TokenExpired } from "peal-domain-blogs/Send/TokenExpired.rejection";
 import type { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
-import { Gate } from "peal-domain-social-accounts/Gate";
-import { InternalApi as SocialAccountsInternalApi } from "peal-domain-social-accounts/InternalApi.api";
-import { TokenVault } from "../SocialAccounts/TokenVault.ts";
+import { PlatformCalls } from "../Platforms/Calls.ts";
+import type { Unusable } from "../Platforms/Refusal/Unusable.ts";
 import { ArticleReader } from "./ArticleReader.ts";
 import { type Granted, type Refusal, type SiteAdapter, SiteAdapters } from "./SiteAdapters.ts";
 import { SiteFiles } from "./SiteFiles.ts";
 
 const isSite = Schema.is(SitePlatform);
 
+/** Peal's own refusal of a call, before any site was asked, in the blogs model's words. */
+const unusable = (reason: Unusable["reason"]): Refusal => {
+  switch (reason) {
+    case "disconnected":
+    case "pending":
+      return new BadRequest({ code: refusalCodes.socialAccountDisconnected });
+    case "disabled":
+      return new BadRequest({ code: refusalCodes.socialAccountDisabled });
+    case "reconnectNeeded":
+      return new TokenExpired();
+    case "noAdapter":
+    case "noToken":
+      return new PlatformUnavailable({ code: reason });
+  }
+};
+
 /**
  * The social accounts' gate, as the blogs model's `Site` calls websites:
  * one call at a time per social account, across the pool. Inside it, the
- * call reads the social account's `Access` and the token in force, and
- * hands them to the site's adapter with the files that site took. Peal's
+ * call reads the social account's `Access` and the token in force
+ * (`PlatformCalls.withToken`: renewed first if it ran out; a site's
+ * `TokenExpired` renews it once and tries again, and refused again marks
+ * the account), and hands them to the site's adapter with the files that
+ * site took. Peal's
  * own refusals come first, before any site is asked: a social account
  * gone, never admitted or not a website is `socialAccountDisconnected`,
  * one turned off `socialAccountDisabled`, one waiting for a reconnect a
@@ -47,42 +64,41 @@ export class SiteGate extends Context.Service<
 export const SiteGateLive = Layer.effect(
   SiteGate,
   Effect.gen(function* () {
-    const gate = yield* Gate;
-    const socialAccounts = yield* SocialAccountsInternalApi.Client;
+    const calls = yield* PlatformCalls;
     const adapters = yield* SiteAdapters;
-    const vault = yield* TokenVault;
     const files = yield* SiteFiles;
     return SiteGate.of({
-      through: (socialAccountId, call) =>
-        gate
-          .serial(
+      through: <A>(socialAccountId: SocialAccountId, call: (granted: Granted, adapter: SiteAdapter) => Effect.Effect<A, Refusal>) =>
+        calls
+          .withToken<A, Refusal>(
             socialAccountId,
-            Effect.gen(function* () {
-              const access = yield* socialAccounts.Access.get(socialAccountId, { atLeast: [] }).pipe(Effect.orDie);
-              if (access === null || access._tag !== "Connected" || !isSite(access.platform)) {
-                return yield* new BadRequest({ code: refusalCodes.socialAccountDisconnected });
-              }
-              if (access.disabled) return yield* new BadRequest({ code: refusalCodes.socialAccountDisabled });
-              if (access.reconnectNeeded) return yield* new TokenExpired();
-              const adapter = adapters.of(access.platform);
-              if (adapter === undefined) return yield* new PlatformUnavailable({ code: "noAdapter" });
-              const set = yield* vault.current(socialAccountId);
-              if (Option.isNone(set)) return yield* new PlatformUnavailable({ code: "noToken" });
-              return yield* call(
-                {
-                  socialAccountId,
-                  platform: access.platform,
-                  secret: set.value.secret,
-                  files: {
-                    get: (assetId) => files.get(socialAccountId, assetId),
-                    put: (assetId, file) => files.put(socialAccountId, assetId, file),
+            (grant, access) =>
+              Effect.gen(function* () {
+                const platform = access.platform;
+                if (!isSite(platform)) return yield* new BadRequest({ code: refusalCodes.socialAccountDisconnected });
+                const adapter = adapters.of(platform);
+                if (adapter === undefined) return yield* new PlatformUnavailable({ code: "noAdapter" });
+                return yield* call(
+                  {
+                    socialAccountId,
+                    workspaceId: access.workspaceId,
+                    platform,
+                    secret: grant.secret,
+                    files: {
+                      get: (assetId) => files.get(socialAccountId, assetId),
+                      put: (assetId, file) => files.put(socialAccountId, assetId, file),
+                    },
                   },
-                },
-                adapter,
-              );
-            }),
+                  adapter,
+                );
+              }),
+            // The site refused the token: renewed once and tried again, and refused again the account is marked.
+            (error) => error._tag === "TokenExpired",
           )
           .pipe(
+            Effect.catchTag("Unusable", ({ reason }) => Effect.fail(unusable(reason))),
+            // A renewal the site did not answer: nothing was sent.
+            Effect.catchTag("Unavailable", ({ code }) => Effect.fail(new PlatformUnavailable({ code: code ?? "renewal" }))),
             Effect.catchTag("NotTaken", () => Effect.fail(new PlatformUnavailable({ code: refusalCodes.siteBusy }))),
             Effect.catchTag("Lost", () => Effect.die(new Error("the gate lost the call"))),
           ),
@@ -106,11 +122,17 @@ export const SiteLive = Site.toLayer(
       Effect.flatMap(reader.read(articleId), (state) =>
         state._tag === "Created" ? Effect.succeed(state.content) : Effect.fail(new BadRequest({ code: "articleNotFound" })),
       );
+    // The article's time, where its status holds a schedule (a draft has none).
+    const scheduledOf = (articleId: Parameters<typeof reader.read>[0]) =>
+      Effect.map(reader.read(articleId), (state) =>
+        state._tag === "Created" && "schedule" in state.status ? state.status.schedule.at : null,
+      );
     const calling =
       <A>(run: (adapter: SiteAdapter) => (call: Parameters<SiteAdapter["publish"]>[0]) => Effect.Effect<A, Refusal>) =>
       (args: (typeof Site)["Service"]["publish"] extends (a: infer I) => unknown ? I : never) =>
         Effect.gen(function* () {
           const content = yield* contentOf(args.articleId);
+          const scheduledAt = yield* scheduledOf(args.articleId);
           return yield* gate.through(args.socialAccountId, (granted, adapter) =>
             run(adapter)({
               ...granted,
@@ -119,6 +141,7 @@ export const SiteLive = Site.toLayer(
               idempotencyKey: args.idempotencyKey,
               startedAt: args.startedAt,
               since: args.since,
+              scheduledAt,
             }),
           );
         });

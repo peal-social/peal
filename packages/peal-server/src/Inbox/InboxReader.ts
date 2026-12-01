@@ -15,7 +15,7 @@ type Internal = typeof InboxInternalApi.Client.Service;
 interface OutgoingText {
   readonly socialAccountId: SocialAccountId | null;
   readonly workspaceId: WorkspaceId | null;
-  readonly items: ReadonlyArray<{ readonly id: string; readonly text: string; readonly pending: boolean }>;
+  readonly items: ReadonlyArray<{ readonly id: string; readonly text: string; readonly pending: boolean; readonly humanAgent?: boolean }>;
 }
 
 /**
@@ -58,7 +58,7 @@ export const InboxReaderSlot = Layer.effect(
           Effect.map((v) => ({
             socialAccountId: v?.socialAccountId ?? null,
             workspaceId: v?.workspaceId ?? null,
-            items: (v?.messages ?? []).map((m) => ({ id: m.messageId, text: m.text, pending: m.pending })),
+            items: (v?.messages ?? []).map((m) => ({ id: m.messageId, text: m.text, pending: m.pending, humanAgent: m.humanAgent })),
           })),
         ),
       review: (reviewId) =>

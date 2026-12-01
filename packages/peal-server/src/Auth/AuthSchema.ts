@@ -33,6 +33,8 @@ export const user = authSchema.table("user", {
   banExpires: timestamp("ban_expires", { withTimezone: true }),
   twoFactorEnabled: boolean("two_factor_enabled").default(false),
   locale: text("locale", { enum: ["en", "fr"] }).default("en"),
+  measurement: text("measurement", { enum: ["granted", "refused"] }),
+  measurementAt: timestamp("measurement_at", { withTimezone: true }),
 });
 
 export const session = authSchema.table(

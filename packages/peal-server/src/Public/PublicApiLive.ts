@@ -6,19 +6,22 @@ import { AuditLogsLive } from "./AuditLogs.ts";
 import { QueuesGroupLive, SignaturesGroupLive, SocialAccountSetsGroupLive, TagsGroupLive } from "./LibraryGroupsLive.ts";
 import { MediaGroupLive } from "./MediaGroupLive.ts";
 import { PublicMiddlewareLive } from "./Middleware.ts";
-import { ApprovalsGroupLive, PostsGroupLive } from "./PostsGroupLive.ts";
+import { ApprovalsGroupLive, PendingApprovalsGroupLive, PostsGroupLive } from "./PostsGroupLive.ts";
 import { ShortLinksGroupLive } from "./ShortLinksGroupLive.ts";
 import { ConnectLinksGroupLive, SocialAccountsGroupLive } from "./SocialAccountsGroupLive.ts";
+import { LookupsGroupLive } from "./LookupsGroupLive.ts";
 import { UsageGroupLive, WorkspaceGroupLive } from "./WorkspaceGroupsLive.ts";
 
 /** Every group of the public API, with the middlewares it declares. */
 export const PublicGroupsLive = Layer.mergeAll(
   WorkspaceGroupLive,
   SocialAccountsGroupLive,
+  LookupsGroupLive,
   ConnectLinksGroupLive,
   MediaGroupLive,
   PostsGroupLive,
   ApprovalsGroupLive,
+  PendingApprovalsGroupLive,
   QueuesGroupLive,
   TagsGroupLive,
   SignaturesGroupLive,

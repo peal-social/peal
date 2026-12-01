@@ -1,0 +1,153 @@
+import * as Docker from "@alchemy.run/docker";
+import type { Input } from "alchemy/Input";
+import * as Effect from "effect/Effect";
+import type * as Redacted from "effect/Redacted";
+import { collectorUrl } from "../Telemetry.ts";
+import { Swarm } from "./Engine.ts";
+import { databaseUser, localRepositoryPath, Postgres, stanza } from "./Postgres.ts";
+
+/** A server's backups bucket, from the Environment stack: its S3 endpoint's host, its name and its key. */
+export interface BackupBucket {
+  /** The endpoint's host, without a scheme, as pgBackRest takes it. */
+  readonly endpoint: Input<string>;
+  readonly bucket: Input<string>;
+  readonly accessKeyId: Input<string>;
+  readonly secretAccessKey: Input<Redacted.Redacted<string>>;
+}
+
+/** How often the scheduler looks: it backs up when one is due, and reports each time. */
+export const checkEverySeconds = 600;
+
+/** A backup is due once the last one is this old: daily, a little early so the hour does not drift late. */
+export const dueAfterSeconds = 23 * 3600;
+
+/** A full backup once the last full one is this old (weekly), a differential one otherwise. */
+export const fullAfterSeconds = 7 * 24 * 3600 - 3600;
+
+/**
+ * The scheduler's script, run by bash as root in Postgres's own image, which
+ * has pgBackRest, Perl and curl, and dropping to the `postgres` user for
+ * each pgBackRest and psql call. Every `checkEverySeconds` it:
+ *
+ * 1. sets the archive command on Postgres (ALTER SYSTEM, then a reload)
+ *    unless it is pgBackRest's already, and makes the stanza (or checks it);
+ * 2. reads the repository (`pgbackrest info`) and takes a backup when the
+ *    last one is `dueAfterSeconds` old, or there is none: full when the
+ *    last full one is `fullAfterSeconds` old, differential otherwise;
+ * 3. tells the collector, each time, when the last backup finished
+ *    (`peal_backup_last_success_timestamp`, from the repository, so a
+ *    restart loses nothing) and when the last attempt of this run failed
+ *    (`peal_backup_last_failure_timestamp`), the gauges Grafana's backup
+ *    rules read, under the names the servers Ansible runs post.
+ *
+ * The schedule is the repository's own state, not a clock: a scheduler
+ * down for a day backs up as soon as it is back, as a persistent timer did.
+ */
+export const schedulerScript = (): string => `
+set -u
+as_postgres() { gosu postgres "$@"; }
+failed_at=0
+
+report() {
+  now="$(date +%s)"
+  points=""
+  for pair in "$@"; do
+    name="\${pair%%=*}"; value="\${pair#*=}"
+    points="\${points:+$points,}{\\"name\\": \\"$name\\", \\"unit\\": \\"s\\", \\"gauge\\": {\\"dataPoints\\": [{\\"timeUnixNano\\": \\"\${now}000000000\\", \\"asInt\\": \\"$value\\"}]}}"
+  done
+  curl --fail --silent --show-error --max-time 10 \\
+    --header 'Content-Type: application/json' \\
+    --data "{\\"resourceMetrics\\": [{\\"resource\\": {\\"attributes\\": [{\\"key\\": \\"service.name\\", \\"value\\": {\\"stringValue\\": \\"peal-backup\\"}}]}, \\"scopeMetrics\\": [{\\"scope\\": {\\"name\\": \\"peal-backup\\"}, \\"metrics\\": [$points]}]}]}" \\
+    ${collectorUrl}/v1/metrics > /dev/null || echo "peal-backup: the collector did not take the report" >&2
+}
+
+# The last backup's end and the last full one's, from the repository: "<any> <full>", 0 for none.
+last_backups() {
+  as_postgres pgbackrest info --output=json 2>/dev/null | perl -MJSON::PP -e '
+    my $info = eval { JSON::PP->new->decode(join("", <STDIN>)) } || [];
+    my ($any, $full) = (0, 0);
+    for my $backup (@{ $info->[0]{backup} || [] }) {
+      my $stop = $backup->{timestamp}{stop} || 0;
+      $any = $stop if $stop > $any;
+      $full = $stop if $backup->{type} eq "full" && $stop > $full;
+    }
+    print "$any $full\\n";'
+}
+
+until as_postgres pg_isready --quiet --username=${databaseUser}; do sleep 5; done
+
+while true; do
+  current="$(as_postgres psql --no-psqlrc --tuples-only --no-align --username=${databaseUser} --dbname=postgres --command='SHOW archive_command')"
+  if [ "$current" != "pgbackrest archive-push %p" ]; then
+    as_postgres psql --no-psqlrc --quiet --username=${databaseUser} --dbname=postgres \\
+      --command="ALTER SYSTEM SET archive_command = 'pgbackrest archive-push %p'" \\
+      --command='SELECT pg_reload_conf()' > /dev/null
+  fi
+  if as_postgres pgbackrest stanza-create; then
+    read -r any full <<EOF
+$(last_backups)
+EOF
+    now="$(date +%s)"
+    if [ "\${any:-0}" -eq 0 ] || [ $((now - any)) -ge ${dueAfterSeconds} ]; then
+      if [ "\${full:-0}" -eq 0 ] || [ $((now - full)) -ge ${fullAfterSeconds} ]; then type=full; else type=diff; fi
+      echo "peal-backup: a $type backup is due"
+      if as_postgres pgbackrest backup --type="$type"; then
+        read -r any full <<EOF
+$(last_backups)
+EOF
+      else
+        failed_at="$(date +%s)"
+        echo "peal-backup: the $type backup failed" >&2
+      fi
+    fi
+  else
+    failed_at="$(date +%s)"
+    echo "peal-backup: the stanza ${stanza} does not match the database (a database made again?)" >&2
+  fi
+  pairs=""
+  [ "\${any:-0}" -gt 0 ] && pairs="peal_backup_last_success_timestamp=$any"
+  [ "$failed_at" -gt 0 ] && pairs="$pairs peal_backup_last_failure_timestamp=$failed_at"
+  # shellcheck disable=SC2086
+  [ -n "$pairs" ] && report $pairs
+  sleep ${checkEverySeconds}
+done
+`;
+
+/**
+ * What the scheduler's container runs: its script, from its environment
+ * (base64), written to a file and run. Alchemy joins a service's command
+ * with spaces on an update and the engine splits it again as shell words,
+ * so the command holds no space, quote or `#`: `$IFS` separates its words.
+ */
+export const schedulerCommand = "base64$IFS-d<<<$PEAL_BACKUP_SCRIPT>/tmp/backups.sh;exec$IFS/usr/bin/bash$IFS/tmp/backups.sh";
+
+/**
+ * The backups' scheduler: a swarm service on Postgres's own image, beside
+ * Postgres on the one node, with its data folder (read-only), its socket
+ * and, on a developer's stage, the repository's volume, on the network
+ * where the collector takes its reports. What `main`'s Ansible role
+ * `peal_backup` did with systemd timers on the host.
+ */
+export const Backups = Effect.gen(function* () {
+  const swarm = yield* Swarm;
+  const postgres = yield* Postgres;
+  return yield* Docker.Service("PostgresBackups", {
+    context: swarm,
+    image: postgres.image.imageRef,
+    replicas: 1,
+    command: ["bash", "-c", schedulerCommand],
+    environment: { ...postgres.backups.environment, PEAL_BACKUP_SCRIPT: Buffer.from(schedulerScript()).toString("base64") },
+    volumes: [
+      { hostPath: postgres.data.name, containerPath: "/var/lib/postgresql", readOnly: true },
+      { hostPath: postgres.socket.name, containerPath: "/var/run/postgresql" },
+      ...(postgres.backups.volume === undefined
+        ? []
+        : [{ hostPath: postgres.backups.volume.name, containerPath: localRepositoryPath }]),
+    ],
+    networks: [{ name: postgres.network.name }],
+    // The volumes are on the node Postgres runs on.
+    placement: { constraints: ["node.role==manager"] },
+    // A backup under way finishes before a new scheduler starts.
+    stopGracePeriod: "30m",
+  });
+});

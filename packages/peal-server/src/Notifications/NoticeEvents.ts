@@ -135,11 +135,11 @@ export const eventOf = (kind: Kind, nameOf: NameOf): Option.Option<NoticeEvent> 
         refunded: kind.refunded,
         withdrawnAt: kind.withdrawnAt,
       });
-    // The endpoint's address may hold a secret: the email names it by its id.
+    // The endpoint's address may hold a secret: the email names it by its host, else its id.
     case "WebhookEndpointDisabled":
-      return Option.some({ _tag: "WebhookEndpointDisabled", endpointId: kind.endpointId, host: kind.endpointId, reason: kind.reason });
+      return Option.some({ _tag: "WebhookEndpointDisabled", endpointId: kind.endpointId, host: kind.host ?? kind.endpointId, reason: kind.reason });
     case "WebhookDeliveriesFailing":
-      return Option.some({ _tag: "WebhookDeliveriesFailing", endpointId: kind.endpointId, host: kind.endpointId });
+      return Option.some({ _tag: "WebhookDeliveriesFailing", endpointId: kind.endpointId, host: kind.host ?? kind.endpointId });
     case "RecyclingEnded":
       return Option.some({ _tag: "RecyclingEnded", ruleId: kind.ruleId, sourcePostId: kind.sourcePostId, reason: kind.reason });
     case "FeedStopped":

@@ -9,6 +9,7 @@ import * as Dns from "effect/net/Dns";
 import * as NetAddress from "effect/net/NetAddress";
 import { OutboundRefused } from "./OutboundRefused.ts";
 import { isPublicAddress, literalOf } from "./PublicAddress.ts";
+import { publicUrlConfig } from "../PublicUrl.ts";
 
 /**
  * Where a checked request goes: the address it was checked against, which
@@ -62,10 +63,7 @@ export const guardSettings = Config.all({
     Config.withDefault<ReadonlyArray<string>>([]),
     Config.map((hosts): ReadonlySet<string> => new Set(hosts)),
   ),
-  ownOrigin: Config.String("PUBLIC_URL").pipe(
-    Config.withDefault("http://localhost:8787"),
-    Config.map((url) => new URL(url)),
-  ),
+  ownOrigin: publicUrlConfig.pipe(Config.map((url) => new URL(url))),
 });
 
 // A host as DNS and TLS read it, with its port: `peal.example.` names `peal.example`.

@@ -5,17 +5,22 @@ import * as Cluster from "@alchemy.run/effect-cluster";
 import { makeRandom } from "alchemy";
 import * as Output from "alchemy/Output";
 import * as RemovalPolicy from "alchemy/RemovalPolicy";
+import * as Config from "effect/Config";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import { contentTag } from "./ContentTag.ts";
 import { Engine, Swarm } from "./Engine.ts";
+import type { BackupBucket } from "./Backups.ts";
 import { Settings } from "./Settings.ts";
 
 /** The role and the database Peal's processes use. */
 const user = "peal";
 const database = "peal";
+
+/** The superuser role Peal's processes, and the backups, sign in as. */
+export const databaseUser = user;
 
 /** What the services on the network reach Postgres by. */
 export const alias = "postgres";
@@ -77,6 +82,84 @@ export const PostgresImage = Effect.gen(function* () {
 export const PostgresPassword = makeRandom("PostgresPassword", { bytes: 24 });
 
 /**
+ * Where a server's stage keeps its backups: the Environment stack's backups
+ * bucket and its key, which the App stack provides. Unset on a developer's
+ * stage, whose backups go to a volume of its own.
+ */
+export const BackupRepository = Context.Reference<BackupBucket | undefined>("peal/Docker/BackupRepository", {
+  defaultValue: () => undefined,
+});
+
+/** pgBackRest's stanza: the one database it backs up. */
+export const stanza = "peal";
+
+/** PGDATA, below the volume's mount: Postgres 18 keeps it in a versioned folder. */
+export const dataPath = "/var/lib/postgresql/18/docker";
+
+/** Where a developer's stage's repository volume is mounted, pgBackRest's own default. */
+export const localRepositoryPath = "/var/lib/pgbackrest";
+
+/**
+ * The repository's folder in a server's bucket: apart from `/peal`, where
+ * the servers Ansible runs keep theirs, so the two never touch each other's
+ * stanza while both run.
+ */
+export const bucketRepositoryPath = "/app-stack";
+
+/**
+ * pgBackRest's settings, the same for Postgres (which archives each
+ * write-ahead log segment as it fills) and the backups' scheduler
+ * (`Backups.ts`), as `PGBACKREST_*` variables: the stanza, the data folder,
+ * the repository (the bucket on a server, a volume on a developer's
+ * stage), encrypted with a passphrase the stack generates once and keeps in
+ * its state (`PEAL_BACKUP_CIPHER_PASS` from the operator's environment
+ * wins), four weekly full backups kept with the daily differential ones and
+ * the log between them.
+ */
+export const BackupSettings = Effect.gen(function* () {
+  const engine = yield* Engine;
+  const settings = yield* Settings;
+  const bucket = yield* BackupRepository;
+  const given = yield* Config.option(Config.Redacted("PEAL_BACKUP_CIPHER_PASS")).pipe(Effect.orDie);
+  const cipherPass = given._tag === "Some" ? given.value : yield* makeRandom("BackupCipherPass", { bytes: 32 });
+  const volume =
+    bucket === undefined
+      ? yield* Docker.Volume("PostgresBackupRepository", engine).pipe(RemovalPolicy.retain(settings.keepData))
+      : undefined;
+  const repository =
+    bucket === undefined
+      ? { PGBACKREST_REPO1_TYPE: "posix", PGBACKREST_REPO1_PATH: localRepositoryPath }
+      : {
+          PGBACKREST_REPO1_TYPE: "s3",
+          PGBACKREST_REPO1_PATH: bucketRepositoryPath,
+          PGBACKREST_REPO1_S3_ENDPOINT: bucket.endpoint,
+          PGBACKREST_REPO1_S3_BUCKET: bucket.bucket,
+          PGBACKREST_REPO1_S3_REGION: "auto",
+          PGBACKREST_REPO1_S3_URI_STYLE: "path",
+          PGBACKREST_REPO1_S3_KEY: bucket.accessKeyId,
+          PGBACKREST_REPO1_S3_KEY_SECRET: bucket.secretAccessKey,
+        };
+  return {
+    environment: {
+      PGBACKREST_STANZA: stanza,
+      PGBACKREST_PG1_PATH: dataPath,
+      PGBACKREST_PG1_USER: user,
+      ...repository,
+      PGBACKREST_REPO1_CIPHER_TYPE: "aes-256-cbc",
+      PGBACKREST_REPO1_CIPHER_PASS: cipherPass,
+      PGBACKREST_REPO1_RETENTION_FULL: "4",
+      PGBACKREST_REPO1_BUNDLE: "y",
+      PGBACKREST_REPO1_BLOCK: "y",
+      PGBACKREST_COMPRESS_TYPE: "zst",
+      PGBACKREST_START_FAST: "y",
+      PGBACKREST_LOG_LEVEL_CONSOLE: "info",
+      PGBACKREST_LOG_LEVEL_FILE: "off",
+    },
+    volume,
+  };
+});
+
+/**
  * Postgres, declared piece by piece rather than with
  * `ClusterDocker.Database` (stock Postgres): the image is production's, so
  * pgBackRest is there to archive and back up; its data is on a volume that a
@@ -100,13 +183,26 @@ export const Postgres = Effect.gen(function* () {
   const password = yield* PostgresPassword;
   const image = yield* PostgresImage;
   const data = yield* Docker.Volume("PostgresData", engine).pipe(RemovalPolicy.retain(settings.keepData));
+  const backups = yield* BackupSettings;
+  // The socket's folder, shared with the backups' scheduler, which reaches
+  // Postgres there as pgBackRest does (a backup needs the data folder too).
+  const socket = yield* Docker.Volume("PostgresSocket", engine);
   const service = yield* Docker.Service("Postgres", {
     context: swarm,
     image: image.imageRef,
     replicas: 1,
-    environment: { POSTGRES_USER: user, POSTGRES_DB: database, POSTGRES_PASSWORD: password },
+    // Archiving on, a segment at least every 5 minutes, which bounds what a
+    // restore can lose. The command is pgBackRest's, set by the scheduler
+    // with ALTER SYSTEM (`Backups.ts`): a swarm service's arguments are
+    // joined with spaces on an update, which the command has.
+    command: ["postgres", "-c", "archive_mode=on", "-c", "archive_timeout=300"],
+    environment: { POSTGRES_USER: user, POSTGRES_DB: database, POSTGRES_PASSWORD: password, ...backups.environment },
     // Postgres 18 keeps PGDATA in a versioned folder below this one.
-    volumes: [{ hostPath: data.name, containerPath: "/var/lib/postgresql" }],
+    volumes: [
+      { hostPath: data.name, containerPath: "/var/lib/postgresql" },
+      { hostPath: socket.name, containerPath: "/var/run/postgresql" },
+      ...(backups.volume === undefined ? [] : [{ hostPath: backups.volume.name, containerPath: localRepositoryPath }]),
+    ],
     networks: [
       { name: network.name, aliases: [alias] },
       ...(blogNetwork === undefined ? [] : [{ name: blogNetwork.name, aliases: [alias] }]),
@@ -131,7 +227,7 @@ export const Postgres = Effect.gen(function* () {
       Redacted.make(`postgres://${user}:${Redacted.value(text)}@${alias}:5432/${database}`),
     ),
   );
-  return { network, blogNetwork, url, service, password, image };
+  return { network, blogNetwork, url, service, password, image, data, socket, backups };
 });
 
 /**

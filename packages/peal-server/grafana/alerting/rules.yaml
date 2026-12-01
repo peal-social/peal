@@ -1,0 +1,357 @@
+# The App stack's alert rules, provisioned read-only in Grafana's image
+# (packages/peal-stacks/app/src/GrafanaAlerting.ts) on every stage.
+# Notifications go where the stage's contact points say: Telegram, and
+# Slack beside it, where the stage is given their settings; nowhere
+# otherwise, the alerts showing in Grafana alone.
+#
+# They read what the processes of the stack report: the Api's one log
+# line per answer (`answered`, with `http.status`), every one of them; Alchemy Domain's metrics (`domain_*`); the crons'
+# `peal_cron_last_success` (src/Jobs.ts); the backups' gauges, posted by
+# the backups' scheduler (src/Docker/Backups.ts); the host's disk and
+# memory, read by the collector on a server's stage. Never spans.
+# test/AlertRules.test.ts ties each name to what reports it.
+
+apiVersion: 1
+
+groups:
+  - orgId: 1
+    name: peal-stack
+    folder: Peal
+    interval: 1m
+    rules:
+      # Whether the Api answers at all is the uptime monitor's to tell,
+      # from outside (the Uptime stack's `api` check of /api/ready), which
+      # also alerts when this Grafana's own heartbeat stops.
+      - uid: peal-api-failing-requests
+        title: The Api fails requests
+        condition: C
+        for: 5m
+        noDataState: OK
+        execErrState: Error
+        annotations:
+          summary: At least 5 requests, and more than 5% of them, failed with a 5xx in 5 minutes, for 5 minutes. Read the Api's errors in Grafana's Loki explorer.
+        labels:
+          severity: critical
+        data:
+          - refId: A
+            datasourceUid: loki
+            relativeTimeRange:
+              from: 300
+              to: 0
+            model:
+              refId: A
+              queryType: instant
+              expr: sum(count_over_time({service_name="peal-api"} |= "answered" | http_status >= 500 [5m]))
+          - refId: B
+            datasourceUid: loki
+            relativeTimeRange:
+              from: 300
+              to: 0
+            model:
+              refId: B
+              queryType: instant
+              expr: sum(count_over_time({service_name="peal-api"} |= "answered" [5m]))
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: math
+              expression: $A >= 5 && $A / $B > 0.05
+
+      - uid: peal-error-logs
+        title: The server logs errors
+        condition: B
+        for: 0s
+        noDataState: OK
+        execErrState: Error
+        annotations:
+          summary: The Api and the runners logged more than 5 errors in 10 minutes. Read them in Grafana's Loki explorer.
+        labels:
+          severity: warning
+        data:
+          - refId: A
+            datasourceUid: loki
+            relativeTimeRange:
+              from: 600
+              to: 0
+            model:
+              refId: A
+              queryType: instant
+              # OTLP severity numbers 17 to 24 are errors and fatal errors.
+              # The web app's error reports, which the Api logs at error
+              # level, are left out.
+              expr: sum(count_over_time({service_name=~"peal-api|peal-runner"} | severity_number >= 17 | event_name != "peal.client_error" [10m]))
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [5]
+
+      # A post whose time came starts publishing (`PublishingStarted`);
+      # the `Dispatch` policy then starts a `SendTarget` saga per target.
+      # Both are late when the runners are stuck, down or overloaded.
+      - uid: peal-publishing-stalled
+        title: Publishing is late
+        condition: B
+        for: 10m
+        # No post published in the window: nothing to be late.
+        noDataState: OK
+        execErrState: Error
+        annotations:
+          summary: Posts take more than 5 minutes, at the 95th percentile, from their event to the publishing step that handles it. Check the runners (`docker service ps`) and the cluster's health on staff's console.
+        labels:
+          severity: critical
+        data:
+          - refId: A
+            datasourceUid: prometheus
+            relativeTimeRange:
+              from: 900
+              to: 0
+            model:
+              refId: A
+              instant: true
+              # Milliseconds from an event's commit to its handling.
+              expr: histogram_quantile(0.95, sum by (le) (rate(domain_lag_bucket{domain_consumer=~"Dispatch|SendTarget"}[15m])))
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [300000]
+
+      - uid: peal-publishing-runs-failing
+        title: Publishing steps keep failing
+        condition: B
+        for: 0s
+        noDataState: OK
+        execErrState: Error
+        annotations:
+          summary: More than 5 runs of publishing's steps (`Dispatch`, `SendTarget`) failed in 30 minutes; the cluster retries them. Read the runners' errors in Grafana's Loki explorer.
+        labels:
+          severity: warning
+        data:
+          - refId: A
+            datasourceUid: prometheus
+            relativeTimeRange:
+              from: 1800
+              to: 0
+            model:
+              refId: A
+              instant: true
+              expr: sum(increase(domain_runs_total{domain_consumer=~"Dispatch|SendTarget", domain_outcome!="ok"}[30m])) or vector(0)
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [5]
+
+      # The crons that run every hour or more often (src/Jobs.ts). A runner
+      # reports a cron once it ran it, and keeps reporting while it runs.
+      - uid: peal-crons-stopped
+        title: A cron stopped running
+        condition: B
+        for: 10m
+        # After a deploy, no cron has run yet: the hour passes first.
+        noDataState: OK
+        execErrState: Error
+        annotations:
+          summary: A cron that runs at least hourly has not finished a run for 2 hours. Read `The job … failed` in the runners' logs, and the crons on staff's health page.
+        labels:
+          severity: critical
+        data:
+          - refId: A
+            datasourceUid: prometheus
+            relativeTimeRange:
+              from: 600
+              to: 0
+            model:
+              refId: A
+              instant: true
+              expr: max(time() - max by (cron) (max_over_time(peal_cron_last_success{cron=~"inboxComments|inboxReviews|inboxMessages|inboxRetention|adsSweep|signInsPurge|quotaPrune"}[1d])))
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [7200]
+
+      - uid: peal-daily-crons-stopped
+        title: A daily cron stopped running
+        condition: B
+        for: 10m
+        noDataState: OK
+        execErrState: Error
+        annotations:
+          summary: A daily cron (the analytics' or the ads' retention) has not finished a run for 26 hours. Read `The job … failed` in the runners' logs.
+        labels:
+          severity: warning
+        data:
+          - refId: A
+            datasourceUid: prometheus
+            relativeTimeRange:
+              from: 600
+              to: 0
+            model:
+              refId: A
+              instant: true
+              expr: max(time() - max by (cron) (max_over_time(peal_cron_last_success{cron=~"analyticsPurge|adsPurge"}[3d])))
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [93600]
+
+      - uid: peal-disk-almost-full
+        title: The server's disk is almost full
+        condition: B
+        for: 10m
+        # The host's metrics are read on a server's stage only.
+        noDataState: OK
+        execErrState: Error
+        annotations:
+          summary: The server's root filesystem is more than 90% full. Postgres, the backups' write-ahead log and the telemetry stores grow there.
+        labels:
+          severity: critical
+        data:
+          - refId: A
+            datasourceUid: prometheus
+            relativeTimeRange:
+              from: 600
+              to: 0
+            model:
+              refId: A
+              instant: true
+              expr: 1 - sum(system_filesystem_usage_bytes{mountpoint="/", state="free"}) / sum(system_filesystem_usage_bytes{mountpoint="/"})
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [0.9]
+
+      - uid: peal-memory-low
+        title: The server runs out of memory
+        condition: B
+        for: 15m
+        noDataState: OK
+        execErrState: Error
+        annotations:
+          summary: Less than 10% of the server's memory has been free or reclaimable for 15 minutes. Each process's share is in peal-server/src/Docker/Memory.ts.
+        labels:
+          severity: critical
+        data:
+          - refId: A
+            datasourceUid: prometheus
+            relativeTimeRange:
+              from: 600
+              to: 0
+            model:
+              refId: A
+              instant: true
+              expr: sum(system_memory_usage_bytes{state=~"free|cached|buffered|slab_reclaimable"}) / sum(system_memory_usage_bytes)
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: lt
+                    params: [0.1]
+
+      - uid: peal-backup-stale
+        title: The database has no recent backup
+        condition: B
+        for: 0s
+        # No backup has reported in 8 days, or ever: the scheduler backs up
+        # as soon as it starts on a stage that has none.
+        noDataState: Alerting
+        execErrState: Error
+        annotations:
+          summary: No database backup has finished for 25 hours. Read the backups scheduler's logs (`docker service logs` of PostgresBackups).
+        labels:
+          severity: critical
+        data:
+          - refId: A
+            datasourceUid: prometheus
+            relativeTimeRange:
+              from: 600
+              to: 0
+            model:
+              refId: A
+              instant: true
+              # Seconds since the last backup finished.
+              expr: time() - max(max_over_time(peal_backup_last_success_timestamp_seconds[8d]))
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [90000]
+
+      # The scheduler reports the last failure of its run: newer than the
+      # last success until a backup succeeds again. pgBackRest refuses the
+      # write-ahead log archive for the same reasons, so this alert is the
+      # first sign the archive stopped too.
+      - uid: peal-backup-failed
+        title: The last database backup failed
+        condition: B
+        for: 0s
+        noDataState: OK
+        execErrState: Error
+        annotations:
+          summary: The last database backup failed. Read the backups scheduler's logs; a stanza that no longer matches means the database was made again.
+        labels:
+          severity: critical
+        data:
+          - refId: A
+            datasourceUid: prometheus
+            relativeTimeRange:
+              from: 600
+              to: 0
+            model:
+              refId: A
+              instant: true
+              expr: max(max_over_time(peal_backup_last_failure_timestamp_seconds[8d])) - (max(max_over_time(peal_backup_last_success_timestamp_seconds[8d])) or vector(0))
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [0]

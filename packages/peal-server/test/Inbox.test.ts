@@ -21,6 +21,7 @@ import { FakeInbox, FakeInboxLive, plantComments, plantConversation, plantReview
 import { InboxPlatforms } from "../src/Inbox/InboxPlatforms.ts";
 import { hostInbox, InboxApi, InboxInternalApi, inboxClients, MemoryInboxStores } from "../src/Inbox/Host.ts";
 import { inboxSettingsFor } from "../src/Inbox/InboxSettings.ts";
+import { InboxMeter } from "../src/Inbox/InboxMeter.ts";
 import { receiveMetaEvents, signedBy } from "../src/Inbox/PlatformEvents.ts";
 import { ReviewLocations } from "../src/Inbox/ReviewLocations.ts";
 import { ReviewStore } from "peal-domain-inbox/Review/ReviewStore";
@@ -134,6 +135,51 @@ const inPerson = { _tag: "Session", secondFactor: false } as const;
 
 for (const [where, [store, available]] of Object.entries(stores)) {
   describe.skipIf(!available)(`the inbox hosted: ${where}${available ? "" : ` (${databaseMissing})`}`, () => {
+    it.live(
+      "an X thread's read is claimed on billing's xApi meter first: refused, X is not asked; nothing read, it is given back",
+      () =>
+        Effect.suspend(() => {
+          const world = worldOf(store);
+          return Effect.gen(function* () {
+            const ws = WorkspaceId.make(`ws-inbox-x-${unique()}`);
+            const name = unique();
+            const accountId = yield* connect(ws, "x", name);
+            const fake = yield* FakeInbox;
+            const inbox = yield* InboxInternalApi.Client;
+            const threadId = ThreadId.make(`target-x-${name}`);
+            const followed = yield* inbox.FollowThread(
+              { threadId, workspaceId: ws, socialAccountId: accountId, postId: PostId.make(`post-x-${name}`), platformPostId: `x-${name}`, platform: "x", publishedAt: DateTime.makeUnsafe(Date.now() - 120_000) },
+              { commandId: `follow:${threadId}` },
+            );
+            const now = yield* DateTime.now;
+            yield* inbox.Due({ before: now, limit: 1_000 }, { atLeast: followed.commits }).pipe(Effect.orDie);
+            const claims: Array<string> = [];
+            const returned: Array<string> = [];
+            // The sweep reads every thread due in the database, other suites' too: only this thread's reads count.
+            const ours = (readId: string) => readId.startsWith(`${threadId}@`);
+            const meterThat = (answer: "refused" | { readonly metered: boolean }) =>
+              InboxMeter.of({
+                claim: ({ platform, readId }) =>
+                  Effect.sync(() => {
+                    if (ours(readId)) claims.push(`${platform}:${readId}`);
+                    return ours(readId) ? answer : "refused";
+                  }),
+                giveBack: ({ readId }) => Effect.sync(() => void (ours(readId) && returned.push(readId))),
+              });
+            // Past the workspace's room: put off, X never asked.
+            yield* sweepComments(now).pipe(Effect.provideService(InboxMeter, meterThat("refused")));
+            assert.deepStrictEqual(claims, [`x:${threadId}@${DateTime.formatIso(now)}`]);
+            assert.deepStrictEqual((yield* fake.state).reads, []);
+            // Claimed and metered; the post is gone on X (nothing planted): the unit is given back.
+            const later = DateTime.add(now, { hours: 2 });
+            yield* sweepComments(later).pipe(Effect.provideService(InboxMeter, meterThat({ metered: true })));
+            assert.deepStrictEqual((yield* fake.state).reads, ["comments"]);
+            assert.deepStrictEqual(returned, [`${threadId}@${DateTime.formatIso(later)}`]);
+          }).pipe(Effect.scoped, Effect.provide(world.layer));
+        }),
+      60_000,
+    );
+
     it.live(
       "comments are read, listed and answered once; a lost answer is never sent again",
       () =>
@@ -262,7 +308,10 @@ for (const [where, [store, available]] of Object.entries(stores)) {
           assert.isTrue(signedBy(secret, body, `sha256=${createHmac("sha256", "synthetic-meta-app-secret").update(body).digest("hex")}`));
           assert.isFalse(signedBy(secret, body, "sha256=00"));
           assert.strictEqual(yield* receiveMetaEvents(body, yield* DateTime.now), 1);
-          const after = yield* owner.Messages({ conversationId }, { atLeast: [] }).pipe(Effect.orDie);
+          // An entry Meta sent more than a day ago, kept and sent again, causes nothing; a list of batches is read whole.
+          const stale = JSON.stringify([{ object: "page", entry: [{ id: `page-${name}`, time: Date.now() - 2 * 86_400_000, messaging: [] }] }]);
+          assert.strictEqual(yield* receiveMetaEvents(stale, yield* DateTime.now), 0);
+          const after =yield* owner.Messages({ conversationId }, { atLeast: [] }).pipe(Effect.orDie);
           assert.deepStrictEqual(after.entries.map((m) => m.text), []);
           // Its next read is brought to now: the view says so once it caught up.
           const nudged = yield* eventually(
@@ -274,6 +323,94 @@ for (const [where, [store, available]] of Object.entries(stores)) {
           yield* owner.TurnOffMessages({ socialAccountId: accountId }).pipe(Effect.orDie);
           const off = yield* eventually(owner.Conversations({}, { atLeast: [] }).pipe(Effect.orDie), (page) => page.entries.length === 0);
           assert.deepStrictEqual(off.entries, []);
+        }).pipe(Effect.scoped, Effect.provide(world.layer));
+        }),
+      60_000,
+    );
+
+    it.live(
+      "a comment is hidden through the gate where the adapter can; what an account can do says so first",
+      () =>
+        Effect.suspend(() => {
+          const world = worldOf(store);
+          return Effect.gen(function* () {
+          const ws = WorkspaceId.make(`ws-inbox-${unique()}`);
+          const name = unique();
+          const accountId = yield* connect(ws, "facebook", name);
+          const fake = yield* FakeInbox;
+          const post = `post-${name}`;
+          const writtenAt = DateTime.makeUnsafe(Date.now() - 60_000);
+          yield* fake.change(plantComments(post, [
+            { platformCommentId: `c1-${name}`, parentId: null, author: { platformId: "person-1", handle: "one", displayName: null }, fromSocialAccount: false, text: "Spam!", permalink: null, writtenAt },
+          ]));
+          const inbox = yield* InboxInternalApi.Client;
+          const threadId = ThreadId.make(`target-${name}`);
+          const followed = yield* inbox.FollowThread(
+            { threadId, workspaceId: ws, socialAccountId: accountId, postId: PostId.make(`post-${name}`), platformPostId: post, platform: "facebook", publishedAt: DateTime.makeUnsafe(Date.now() - 120_000) },
+            { commandId: `follow:${threadId}` },
+          );
+          const now = yield* DateTime.now;
+          yield* inbox.Due({ before: now, limit: 1_000 }, { atLeast: followed.commits }).pipe(Effect.orDie);
+          yield* sweepComments(now);
+
+          const members = yield* world.asActor(member(ws, answerer));
+          const abilities = yield* members.Abilities({ socialAccountId: accountId }).pipe(Effect.orDie);
+          assert.deepStrictEqual([abilities.reply, abilities.hide, abilities.delete], ["available", "available", "available"]);
+          const one = yield* eventually(members.Threads({ threadId, waiting: true }, { atLeast: [] }).pipe(Effect.orDie), (page) => page.entries.length === 1);
+          assert.deepStrictEqual(one.entries.map((row) => row.threadId), [threadId]);
+          const [spam] = (yield* members.Comments({ threadId }, { atLeast: [] }).pipe(Effect.orDie)).entries;
+          yield* members.ModerateComment({ commentId: spam!.commentId, action: "hide" }).pipe(Effect.orDie);
+          const hidden = yield* eventually(
+            members.Handling.get(spam!.commentId).pipe(Effect.catchTag("CommentNotFound", () => Effect.succeed(null)), Effect.orDie),
+            (s) => s?._tag === "Known" && s.moderation?.status._tag === "Done",
+          );
+          assert.strictEqual(hidden?._tag === "Known" ? hidden.moderation?.action : null, "hide");
+          assert.deepStrictEqual(
+            (yield* fake.state).sent.filter((each) => each.kind === "moderate").map((each) => [each.key, each.text]),
+            [[`c1-${name}`, "hide"]],
+          );
+        }).pipe(Effect.scoped, Effect.provide(world.layer));
+        }),
+      60_000,
+    );
+
+    it.live(
+      "reviews are listed with whether each waits, and the location's reply is withdrawn in person",
+      () =>
+        Effect.suspend(() => {
+          const world = worldOf(store);
+          return Effect.gen(function* () {
+          const ws = WorkspaceId.make(`ws-inbox-${unique()}`);
+          const name = unique();
+          const accountId = yield* connect(ws, "googleBusiness", name);
+          const fake = yield* FakeInbox;
+          yield* fake.change(plantReview({
+            platformReviewId: `rv-${name}`,
+            reviewer: "A visitor",
+            stars: 5,
+            text: "Lovely place",
+            photos: 0,
+            updatedAt: DateTime.makeUnsafe(Date.now() - 60_000),
+            locationReply: "Thank you!",
+          }));
+          const locations = yield* ReviewLocations;
+          yield* locations.follow(accountId, ws, DateTime.makeUnsafe(Date.now() - 1000));
+          yield* sweepReviews(yield* DateTime.now);
+
+          const owner = yield* world.asActor(member(ws, answerer, `owner-${name}`, inPerson));
+          const listed = yield* owner.Reviews({}, { atLeast: [] }).pipe(Effect.orDie);
+          assert.deepStrictEqual(listed.entries.map((row) => [row.stars, row.locationReply, row.waiting]), [[5, "Thank you!", false]]);
+          const reviewId = listed.entries[0]!.reviewId;
+          yield* owner.WithdrawReviewReply({ reviewId }).pipe(Effect.orDie);
+          const after = yield* eventually(
+            owner.Reviews({ reviewId }, { atLeast: [] }).pipe(Effect.orDie),
+            (page) => page.entries[0]?.withdrawal?._tag === "Done",
+          );
+          assert.deepStrictEqual(after.entries.map((row) => [row.locationReply, row.waiting]), [[null, true]]);
+          assert.deepStrictEqual(
+            (yield* fake.state).sent.filter((each) => each.kind === "withdraw").map((each) => each.key),
+            [`rv-${name}`],
+          );
         }).pipe(Effect.scoped, Effect.provide(world.layer));
         }),
       60_000,

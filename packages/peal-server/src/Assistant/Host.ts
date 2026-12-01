@@ -6,7 +6,9 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { AllowanceLive, StandingLive } from "./BillingPorts.ts";
 import { ChoicesReaderSlot, fillChoices } from "./ChoicesReader.ts";
-import { FakeGeneratorsLive } from "./FakeGenerators.ts";
+import { generatedFilesOver } from "./GeneratedFiles.ts";
+import { GeneratorsLive } from "./GeneratorsLive.ts";
+import { makingOver } from "./Making.ts";
 import { MemoryNotices } from "./MemoryNotices.ts";
 import { KeysLive, ProviderKeysLive } from "./ProviderKeys.ts";
 import { AssistantHost, OwnersLive } from "./Rounds.ts";
@@ -24,31 +26,41 @@ export { assistantGrants };
  * billing and the model's own `Choices`, its `Standing` middleware, and its
  * ports: billing's meters (`Allowance`), the provider keys (`Keys`, over
  * {@link ProviderKeysLive}: the `KeyRows` store and the social accounts'
- * keyring, both from `shared`), the generators (the fake until real
- * providers are ported) and the notices (in memory until the
- * notifications model is hosted; then `NoticesLive`).
+ * keyring, both from `shared`), the generators ({@link GeneratorsLive}:
+ * the providers of `shared`'s `Makers`, what they made kept in `media` as
+ * the member who asked) and the notices
+ * (in memory until the notifications model is hosted; then `NoticesLive`).
  *
  * `shared` is the platform, the stores and the outside services (it must
- * hold `KeyRows` and `TokenCipher`); `billing` gives billing's internal
- * client. It returns the host, the server's clients of it, the host's
+ * hold `KeyRows`, `TokenCipher`, `Makers`, `ServerModels` and
+ * `StoredFiles`); `billing` gives billing's internal client; `media` is the
+ * media model's host with the access model's internal client (who a member
+ * is now). It returns the host, the server's clients of it, the host's
  * context for the agent's rounds (`AssistantHost`), the provider keys the
- * provider routes seal with, and the owners of the sessions' rounds.
+ * provider routes seal with, the owners of the sessions' rounds, and
+ * `making`: the images, voice-overs and transcripts its routes make.
  */
-export const hostAssistant = <MS, EM, RM, SS, ES, RS, BS, EB, RB, EN = never, RN = never>(
+export const hostAssistant = <MS, EM, RM, SS, ES, RS, BS, EB, RB, MM, EMM, RMM, EN = never, RN = never>(
   member: Layer.Layer<MS, EM, RM>,
   shared: Layer.Layer<SS, ES, RS>,
   billing: Layer.Layer<BS, EB, RB>,
+  media: Layer.Layer<MM, EMM, RMM>,
   options: {
-    readonly generators?: typeof FakeGeneratorsLive;
     readonly notices?: Layer.Layer<Layer.Success<typeof MemoryNotices>, EN, RN>;
   } = {},
 ) => {
   const keys = ProviderKeysLive.pipe(Layer.provide(shared));
+  const files = generatedFilesOver(media).pipe(Layer.provide(shared));
+  const generators = GeneratorsLive.pipe(
+    Layer.provide(Layer.mergeAll(files, keys)),
+    Layer.provide(media),
+    Layer.provide(shared),
+  );
   const core = Layer.mergeAll(member, TermsLive, StandingLive).pipe(
     Layer.provideMerge(Assistant.layer(AssistantHandlers)),
     Layer.provide(AllowanceLive),
     Layer.provide(KeysLive.pipe(Layer.provide(keys))),
-    Layer.provide(options.generators ?? FakeGeneratorsLive),
+    Layer.provide(generators),
     Layer.provide(options.notices ?? MemoryNotices),
     Layer.provide(ChoicesReaderSlot),
     Layer.provide(billing),
@@ -66,5 +78,6 @@ export const hostAssistant = <MS, EM, RM, SS, ES, RS, BS, EB, RB, EN = never, RN
     Layer.provide(assistant),
   );
   const host = Layer.effect(AssistantHost, Effect.context<never>()).pipe(Layer.provide(assistant));
-  return { assistant, clients, host, keys, owners: OwnersLive };
+  const making = makingOver(assistant).pipe(Layer.provide(Layer.mergeAll(keys, files)), Layer.provide(shared));
+  return { assistant, clients, host, keys, owners: OwnersLive, making };
 };

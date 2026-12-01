@@ -9,6 +9,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import { ConnectionTokens } from "./ConnectionTokens.ts";
 import { type NetworkAdapter, NetworkAdapters, type Reach } from "./NetworkAdapter.ts";
+import { Placings } from "./Placings.ts";
 
 /**
  * Finds what a call to one ad account needs: the network's adapter, and
@@ -60,13 +61,17 @@ export const ReachingLive = Layer.effect(
 export const NetworkLive = Network.toLayer(
   Effect.gen(function* () {
     const reaching = yield* Reaching;
+    const placings = yield* Placings;
     return {
       describe: ({ networkAccountId, adAccountId }) =>
         Effect.flatMap(reaching.reach(networkAccountId, adAccountId), ({ adapter, reach }) => adapter.describe(reach)),
       create: ({ networkAccountId, adAccountId, boostId, object, parentId }) =>
-        Effect.flatMap(reaching.reach(networkAccountId, adAccountId), ({ adapter, reach }) =>
-          adapter.create({ ...reach, boostId, object, parentId }),
-        ),
+        Effect.gen(function* () {
+          const { adapter, reach } = yield* reaching.reach(networkAccountId, adAccountId);
+          // What to make is read when it is made: no amount or audience in the saga's history.
+          const placing = yield* placings.of(boostId);
+          return yield* adapter.create({ ...reach, boostId, object, parentId, placing });
+        }),
       find: ({ networkAccountId, adAccountId, boostId, object }) =>
         Effect.flatMap(reaching.reach(networkAccountId, adAccountId), ({ adapter, reach }) =>
           adapter.find({ ...reach, boostId, object }),

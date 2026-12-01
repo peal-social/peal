@@ -118,6 +118,44 @@ for (const [name, store, available] of implementations) {
           assert.isNull(next.cursor);
           const ofAccount = yield* index.page(ws, Option.some(account), { after: Option.none(), take: 10 });
           assert.deepStrictEqual(ofAccount.entries.map((row) => row.boostId), [recent.boostId, old.boostId]);
+          const another = { ...boostRow(ws, account, "2026-11-30T11:00:00Z"), postId: PostId.make("post-other") };
+          yield* index.insert(another);
+          const ofPost = yield* index.page(ws, Option.none(), { after: Option.none(), take: 10 }, Option.some(PostId.make("post-other")));
+          assert.deepStrictEqual(ofPost.entries.map((row) => row.boostId), [another.boostId]);
+        }),
+      );
+
+      it.effect("an account's days are read by range, of its campaigns or of the objects named", () =>
+        Effect.gen(function* () {
+          const insights = yield* Insights;
+          const ws = WorkspaceId.make(`ws-${unique()}`);
+          const account = accountRow(ws).adAccountId;
+          const dayOf = (objectId: string, day: string, spend: number) => ({
+            objectId,
+            day,
+            spend,
+            impressions: 100,
+            reach: null,
+            clicks: 3,
+            results: spend > 5 ? 1 : null,
+          });
+          yield* insights.save(
+            ws,
+            account,
+            {
+              campaigns: [{ campaignId: "c-1", name: "Synthetic campaign 1", status: "active" }],
+              days: [dayOf("c-1", "2026-12-01", 5), dayOf("c-1", "2026-12-02", 7), dayOf("ad-1", "2026-12-01", 5), dayOf("c-1", "2026-12-09", 1)],
+              complete: true,
+            },
+            new Date("2999-01-01T00:00:00Z"),
+          );
+          const range = { since: "2026-12-01", until: "2026-12-05" };
+          const ofCampaigns = yield* insights.days(account, range, { _tag: "Campaigns" });
+          assert.deepStrictEqual(ofCampaigns, [dayOf("c-1", "2026-12-01", 5), dayOf("c-1", "2026-12-02", 7)]);
+          const ofAd = yield* insights.days(account, range, { _tag: "Objects", objectIds: ["ad-1"] });
+          assert.deepStrictEqual(ofAd, [dayOf("ad-1", "2026-12-01", 5)]);
+          assert.deepStrictEqual(yield* insights.days(account, range, { _tag: "Objects", objectIds: [] }), []);
+          yield* insights.forget(account);
         }),
       );
 
@@ -164,6 +202,26 @@ for (const [name, store, available] of implementations) {
           yield* insights.forget(account);
           assert.deepStrictEqual((yield* insights.campaigns(account, { after: null, take: 10 })).entries, []);
           assert.notInclude(yield* insights.due(far, 1_000), account);
+        }),
+      );
+
+      it.effect("what the network said of an account's own money is kept from its last read, and goes with the account", () =>
+        Effect.gen(function* () {
+          const insights = yield* Insights;
+          const ws = WorkspaceId.make(`ws-${unique()}`);
+          const account = accountRow(ws).adAccountId;
+          const never = accountRow(ws).adAccountId;
+          const readAt = DateTime.makeUnsafe("2026-11-30T10:00:00Z");
+          yield* insights.describe(account, { spendCap: 5_000_000_000, amountSpent: 12_345, readAt });
+          // A later read replaces it: a cap taken off at the network is null.
+          const later = DateTime.makeUnsafe("2026-11-30T16:00:00Z");
+          yield* insights.describe(account, { spendCap: null, amountSpent: 20_000, readAt: later });
+          const kept = yield* insights.described([account, never]);
+          assert.deepStrictEqual([...kept.keys()], [account]);
+          assert.deepStrictEqual(kept.get(account), { spendCap: null, amountSpent: 20_000, readAt: later });
+          assert.strictEqual((yield* insights.described([])).size, 0);
+          yield* insights.forget(account);
+          assert.strictEqual((yield* insights.described([account])).size, 0);
         }),
       );
 

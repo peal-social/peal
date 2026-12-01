@@ -274,7 +274,7 @@ for (const [name, auth, available] of auths) {
         const desk = yield* signUp(`staff-${unique()}`);
         yield* updateUser(desk.userId, { role: "admin" });
         const disabled = yield* call(
-          HttpClientRequest.post("/staff/short-links/DisableLink").pipe(HttpClientRequest.bodyJsonUnsafe({ input: { code: "Abc1234" } })),
+          HttpClientRequest.post("/staff/short-links/DisableLink").pipe(HttpClientRequest.bodyJsonUnsafe({ input: { code: "Abc1234", reason: "Reported as phishing" } })),
           browser(desk),
         );
         // Staff reach the command, which finds no such link.
@@ -282,7 +282,7 @@ for (const [name, auth, available] of auths) {
         assert.notStrictEqual(disabled.status, 403);
         const someone = yield* signUp(`someone-${unique()}`);
         const refused = yield* call(
-          HttpClientRequest.post("/staff/short-links/DisableLink").pipe(HttpClientRequest.bodyJsonUnsafe({ input: { code: "Abc1234" } })),
+          HttpClientRequest.post("/staff/short-links/DisableLink").pipe(HttpClientRequest.bodyJsonUnsafe({ input: { code: "Abc1234", reason: "Reported as phishing" } })),
           browser(someone),
         );
         assert.strictEqual(refused.status, 403);
@@ -296,7 +296,7 @@ for (const [name, auth, available] of auths) {
         // Better Auth's admin plugin keeps several roles comma-separated.
         yield* updateUser(officer.userId, { role: "admin,legal" });
         const disabled = yield* call(
-          HttpClientRequest.post("/staff/short-links/DisableLink").pipe(HttpClientRequest.bodyJsonUnsafe({ input: { code: "Abc1234" } })),
+          HttpClientRequest.post("/staff/short-links/DisableLink").pipe(HttpClientRequest.bodyJsonUnsafe({ input: { code: "Abc1234", reason: "Reported as phishing" } })),
           browser(officer),
         );
         assert.notStrictEqual(disabled.status, 401);

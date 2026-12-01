@@ -1,4 +1,5 @@
-import { boolean, index, integer, pgSchema, text, timestamp } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
+import { boolean, index, integer, jsonb, pgSchema, text, timestamp } from "drizzle-orm/pg-core";
 
 // The publishing model's stores, in a Postgres schema of their own: the
 // index its `PostLedger` projection writes and its `List` query reads, and
@@ -15,10 +16,24 @@ export const posts = publishingSchema.table(
     result: text("result"),
     scheduledAt: timestamp("scheduled_at", { withTimezone: true, mode: "date" }),
     createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).notNull(),
+    // Its targets (`{ targetId, socialAccountId }`), to take one off by its id.
+    targets: jsonb("targets").notNull().default([]),
+    // The social accounts it goes to, and its tags: a list's filter matches any of them.
+    socialAccountIds: text("social_account_ids").array().notNull().default([]),
+    tagIds: text("tag_ids").array().notNull().default([]),
+    // The queue whose slot gave it its time; null for a time given by hand.
+    queueId: text("queue_id"),
   },
   (table) => [
     // A workspace's posts, newest first, paged by (created_at, post_id).
     index("posts_workspace_newest").on(table.workspaceId, table.createdAt.desc(), table.postId.desc()),
+    // A workspace's posts by their time, paged by (scheduled_at, post_id): the calendar's range.
+    index("posts_workspace_time").on(table.workspaceId, table.scheduledAt, table.postId),
+    // The posts due across every workspace, by their time (`waiting`: the staff's health read): scheduled ones only.
+    index("posts_due").on(table.scheduledAt, table.postId).where(sql`${table.status} = 'scheduled'`),
+    // The filters on lists of ids.
+    index("posts_social_accounts").using("gin", table.socialAccountIds),
+    index("posts_tags").using("gin", table.tagIds),
   ],
 );
 

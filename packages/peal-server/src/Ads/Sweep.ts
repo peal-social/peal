@@ -3,6 +3,7 @@ import { networkAccountOf, workspaceOf } from "peal-domain-ads/AdAccount/AdAccou
 import { InternalApi } from "peal-domain-ads/InternalApi.api";
 import { Gate } from "peal-domain-ads/Placement/Gate";
 import { Insights, retentionDays } from "peal-domain-ads/Reads/Insights";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Metric from "effect/Metric";
 import { Reaching } from "./NetworkLive.ts";
@@ -34,7 +35,8 @@ const sweepLeft = Metric.gauge("peal.ads.sweep.left", {
  * inside its account's `Gate`, so it never overlaps a placement's call,
  * with the token of the connection its own workspace reached it through.
  * What was read is saved with when the account is next due, so where a
- * sweep stopped lives in the store, and the next run takes over. The
+ * sweep stopped lives in the store, and the next run takes over, with
+ * the spend cap set at the network and what it spent against it. The
  * account's status goes to the model (`RecordAccountFacts`); a refused
  * token marks the connection for its person (`RejectToken`); a network out
  * for now puts the account off to its next turn. Every command carries an
@@ -75,6 +77,8 @@ export const sweep = (now: Date) =>
         .pipe(Effect.result);
       if (outcome._tag === "Success") {
         yield* insights.save(workspaceId, adAccountId, outcome.success.snapshot, new Date(at + sweepEvery));
+        const { spendCap, amountSpent } = outcome.success.facts;
+        yield* insights.describe(adAccountId, { spendCap, amountSpent, readAt: DateTime.makeUnsafe(at) });
         yield* ads
           .RecordAccountFacts({ adAccountId, name: row.name, status: outcome.success.facts.status }, { commandId: `sweep-facts:${run}` })
           .pipe(Effect.orDie);

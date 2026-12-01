@@ -60,7 +60,11 @@ export const TokensLive = Tokens.toLayer(
           const current = yield* vault.current(accountId);
           if (Option.isSome(current)) {
             const revoke = adapters.of(current.value.platform)?.revoke;
-            if (revoke !== undefined) {
+            // One grant may reach several accounts (a Google user's locations, a channel in two
+            // workspaces): revoked only while no other account holds a set of it.
+            const grant = current.value.secret.grant;
+            const shared = grant !== undefined && (yield* vault.grantHeldElsewhere(accountId, current.value.platform, grant));
+            if (revoke !== undefined && !shared) {
               yield* revoke({ socialAccountId: accountId, secret: current.value.secret }).pipe(
                 Effect.timeout("10 seconds"),
                 Effect.ignore,

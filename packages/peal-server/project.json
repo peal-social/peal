@@ -36,6 +36,12 @@
         "cwd": "{projectRoot}"
       }
     },
+    "bluesky-key": {
+      "command": "bun scripts/bluesky-key.ts",
+      "options": {
+        "cwd": "{projectRoot}"
+      }
+    },
     "drive": {
       "command": "bun scripts/drive.ts",
       "options": {

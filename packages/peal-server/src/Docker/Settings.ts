@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { Stack } from "alchemy/Stack";
+import { clientAddressHeader } from "./Door.ts";
 import * as Effect from "effect/Effect";
 
 /**
@@ -165,14 +166,13 @@ const server: Readonly<Record<"sandbox" | "production", AppSettings>> = {
     // No mail credential for the sandbox yet: its mail stays on the server.
     mailCatcher: true,
     operatorDoor: true,
-    // Off until their images build in this workspace again: the site's,
-    // the docs', the blog's and the web app's Dockerfiles install the
-    // workspace without the `peal-domain` packages their dependencies now
-    // name (`packages/peal-docker`).
-    site: false,
-    docs: "off",
+    // The site and the docs as files, and the web app. The blog stays off:
+    // with it the stack would pass its share of the 4 GB server it shares
+    // with the uptime monitor (`Memory.ts`, `stackBudget`).
+    site: true,
+    docs: "static",
     blog: false,
-    web: false,
+    web: true,
     keepData: true,
     emailVerification: true,
     testRoutes: false,
@@ -245,7 +245,8 @@ export const serverEnvironment = (settings: AppSettings): Readonly<Record<string
   MAIL_FROM: settings.mailFrom,
   AUTH_REQUIRE_EMAIL_VERIFICATION: settings.emailVerification ? "true" : "false",
   // Behind the tunnel, the reader's address is in the edge's header.
-  ...(settings.tunnel ? { AUTH_IP_HEADERS: "cf-connecting-ip" } : {}),
+  // (The operators' door sets the same header: `Door.ts`.)
+  ...(settings.tunnel ? { AUTH_IP_HEADERS: clientAddressHeader } : {}),
   // The routes and the platform that let scripts drive a stage end to end:
   // a developer's stage only, never a server reaching real platforms.
   SHORT_LINKS_TEST_ROUTES: settings.testRoutes ? "on" : "off",
@@ -276,25 +277,21 @@ export const serverEnvironment = (settings: AppSettings): Readonly<Record<string
  * The secrets a developer's stage derives from its own name instead of
  * asking for them: synthetic, good for a throwaway database on one machine,
  * and the same on every deploy of the stage, so the Api and the runners
- * agree. A server's stage takes each from the operator's environment, and
- * its deploy stops without them (`requiredServerSecrets`).
+ * agree. A server's stage generates its own once and keeps them in the
+ * stack's state (`StageSecrets.ts`), unless the operator gives them.
  */
 export const localSecrets = (stage: string): Readonly<Record<string, string>> => {
   const derive = (purpose: string) => createHash("sha256").update(`synthetic:${stage}:${purpose}`).digest();
   return {
     PEAL_TOKEN_KEYS: `local:${derive("token-keys").toString("base64")}`,
     PEAL_VISITOR_SALT: `synthetic-${derive("visitor-salt").toString("hex")}`,
+    // One signing secret for the Api and the runners, which sign the
+    // digest's and the contract requests' links with it.
+    BETTER_AUTH_SECRET: `synthetic-${derive("auth-secret").toString("hex")}`,
+    PEAL_LEGAL_ROOT_KEY: `synthetic-${derive("legal-root-key").toString("hex")}`,
+    PEAL_BILLING_ROOT_KEY: `synthetic-${derive("billing-root-key").toString("hex")}`,
     // Billing on, against the payment provider's mock (`STRIPE_API_URL`),
     // so usage counts as the flow script expects. Never a real key.
     STRIPE_SECRET_KEY: "sk_test_synthetic_local_stage",
   };
 };
-
-/**
- * The secret settings a server's stage must be given (the operator's
- * environment or `.env`), the same for the Api and every runner:
- * `PEAL_TOKEN_KEYS` seals the connected social accounts' tokens, `keyId:base64 of
- * 32 bytes`, newest first; `PEAL_VISITOR_SALT` keys the hash a visitor's
- * address is kept as, so every process counts visitors alike.
- */
-export const requiredServerSecrets = ["PEAL_TOKEN_KEYS", "PEAL_VISITOR_SALT"] as const;

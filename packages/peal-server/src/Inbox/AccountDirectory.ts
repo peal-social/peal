@@ -1,16 +1,19 @@
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Schema from "effect/Schema";
 import type { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
+import { AccountIndex as SocialAccountIndex } from "peal-domain-social-accounts/Account/AccountIndex";
+import { Platform } from "peal-domain-social-accounts/Platform";
 
 /**
  * Which connected social accounts a platform's own account id names (a
  * Facebook Page or an Instagram account may be connected in several
  * workspaces): what Meta's events route needs, as an event names the
- * account by Meta's id. The social accounts model keeps that id
- * (`platformAccountId`) but serves it in no view yet: until it does, the
- * server keeps the directory in memory, filled with `remember` by the
- * sign-in that connects the social account (to add when the wiring is done).
+ * account by Meta's id, and what decides whether a Page's subscription to
+ * its messages may be dropped. On the server it reads the social accounts'
+ * index (`AccountDirectoryOverIndex`), which their `AccountLedger` keeps
+ * with each account's id at its platform; in memory, `remember` fills it.
  */
 export class AccountDirectory extends Context.Service<
   AccountDirectory,
@@ -19,6 +22,18 @@ export class AccountDirectory extends Context.Service<
     readonly remember: (platform: string, platformAccountId: string, socialAccountId: SocialAccountId) => Effect.Effect<void>;
   }
 >()("Peal/Inbox/AccountDirectory") {}
+
+/** Over the social accounts' index: the accounts connected now, as their ledger wrote them. `remember` writes nothing there. */
+export const AccountDirectoryOverIndex = Layer.effect(
+  AccountDirectory,
+  Effect.map(SocialAccountIndex, (index) =>
+    AccountDirectory.of({
+      of: (platform, platformAccountId) =>
+        Schema.is(Platform)(platform) ? index.holding(platform, platformAccountId) : Effect.succeed([]),
+      remember: () => Effect.void,
+    }),
+  ),
+);
 
 export const MemoryAccountDirectory = Layer.sync(AccountDirectory, () => {
   const rows = new Map<string, Set<SocialAccountId>>();

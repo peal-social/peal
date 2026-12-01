@@ -5,8 +5,9 @@ import { DrizzleAdsStores } from "./Ads/DrizzleStores.ts";
 import { DrizzleAnalyticsStores } from "./Analytics/AnalyticsHost.ts";
 import { DrizzleKeyRows } from "./Assistant/DrizzleKeyRows.ts";
 import { DrizzleEntryIndex } from "./AuditLogs/DrizzleEntryIndex.ts";
+import { DrizzleStaffIndex } from "./AuditLogs/DrizzleStaffIndex.ts";
 import { DrizzleArticleIndex, DrizzleSiteFiles } from "./Blogs/DrizzleStores.ts";
-import { MemoryAccountDirectory } from "./Inbox/AccountDirectory.ts";
+import { AccountDirectoryOverIndex } from "./Inbox/AccountDirectory.ts";
 import { DrizzleInboxStores } from "./Inbox/DrizzleStores.ts";
 import { LegalDrizzleStores } from "./Legal/Stores.ts";
 import { DrizzleAssetIndex } from "./Media/DrizzleAssetIndex.ts";
@@ -14,8 +15,10 @@ import { migrate } from "./Migrations.ts";
 import { DrizzleNoticeIndex } from "./Notifications/DrizzleNoticeIndex.ts";
 import { DrizzleClaimLedger, DrizzlePostIndex } from "./Publishing/DrizzleStores.ts";
 import { DrizzleLinkIndex } from "./ShortLinks/DrizzleLinkIndex.ts";
-import { DrizzleSignInStore, DrizzleSocialAccountIndex, DrizzleTokenRows } from "./SocialAccounts/DrizzleStores.ts";
+import { DrizzleDataDeletions, DrizzleSignInStore, DrizzleSocialAccountIndex, DrizzleTokenRows } from "./SocialAccounts/DrizzleStores.ts";
 import { WebhooksDrizzleStores } from "./Webhooks/Stores.ts";
+import { DrizzleRateWindows } from "./Public/DrizzleRateWindows.ts";
+import { DrizzleWorkspaceLimits } from "./Public/DrizzleWorkspaceLimits.ts";
 
 /**
  * Where the indexes' Postgres is: `INDEX_DATABASE_URL` in the server's
@@ -30,21 +33,21 @@ export const indexDatabaseUrl = Config.Redacted("INDEX_DATABASE_URL").pipe(
 /**
  * Every model's stores on Postgres, with Drizzle, once the pending
  * migrations are applied: the stores are built only after `migrate` has run,
- * so no query meets a table that is not there yet. The inbox's directory of
- * platform accounts (which Meta's events name) is in memory until the social
- * accounts model serves each account's id at its platform.
+ * so no query meets a table that is not there yet.
  */
 export const DrizzleStores = Layer.mergeAll(
   DrizzleLinkIndex(indexDatabaseUrl),
   DrizzleEntryIndex(indexDatabaseUrl),
-  DrizzleSocialAccountIndex(indexDatabaseUrl),
+  DrizzleStaffIndex(indexDatabaseUrl),
+  // The inbox's directory of platform accounts (which Meta's events name) reads the social accounts' index.
+  AccountDirectoryOverIndex.pipe(Layer.provideMerge(DrizzleSocialAccountIndex(indexDatabaseUrl))),
   DrizzleTokenRows(indexDatabaseUrl),
   DrizzleSignInStore(indexDatabaseUrl),
+  DrizzleDataDeletions(indexDatabaseUrl),
   DrizzleAssetIndex(indexDatabaseUrl),
   DrizzlePostIndex(indexDatabaseUrl),
   DrizzleClaimLedger(indexDatabaseUrl),
   DrizzleInboxStores(indexDatabaseUrl),
-  MemoryAccountDirectory,
   DrizzleAnalyticsStores(indexDatabaseUrl),
   DrizzleAdsStores(indexDatabaseUrl),
   DrizzleArticleIndex(indexDatabaseUrl),
@@ -53,4 +56,6 @@ export const DrizzleStores = Layer.mergeAll(
   DrizzleNoticeIndex(indexDatabaseUrl),
   LegalDrizzleStores(indexDatabaseUrl),
   DrizzleKeyRows(indexDatabaseUrl),
+  DrizzleRateWindows(indexDatabaseUrl),
+  DrizzleWorkspaceLimits(indexDatabaseUrl),
 ).pipe(Layer.provideMerge(Layer.effectDiscard(migrate(indexDatabaseUrl).pipe(Effect.orDie))));

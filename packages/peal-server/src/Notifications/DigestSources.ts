@@ -1,5 +1,5 @@
 import { InternalApi as AccessInternalApi } from "peal-domain-access/InternalApi.api";
-import { type Listed, PostIndex, type PostRow } from "peal-domain-publishing/Post/PostIndex";
+import { type Listed, type PageEnd, PostIndex, type PostRow } from "peal-domain-publishing/Post/PostIndex";
 import type { UserId } from "peal-domain-shared/User.id";
 import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import * as Context from "effect/Context";
@@ -80,13 +80,13 @@ export const weekFromIndex = (index: Context.Service.Shape<typeof PostIndex>) =>
     const rowsOf = (status: Listed) =>
       Effect.gen(function* () {
         const rows: Array<PostRow> = [];
-        let after: Option.Option<{ readonly createdAt: number; readonly id: string }> = Option.none();
+        let after: Option.Option<PageEnd> = Option.none();
         while (rows.length < readAtMost) {
-          const page = yield* index.page(workspaceId, Option.some(status), { after, take: 100 });
+          const page = yield* index.page(workspaceId, { status }, { after, take: 100 });
           rows.push(...page.entries);
           const last = page.entries.at(-1);
           if (page.cursor === null || last === undefined) break;
-          after = Option.some({ createdAt: DateTime.toEpochMillis(last.createdAt), id: last.postId });
+          after = Option.some({ sort: "createdDesc", at: DateTime.toEpochMillis(last.createdAt), id: last.postId });
         }
         return rows;
       });

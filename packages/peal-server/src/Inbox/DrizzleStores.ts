@@ -116,28 +116,31 @@ export const DrizzleThreadIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<st
           run(db.select().from(threads).where(eq(threads.threadId, threadId))).pipe(
             Effect.map((rows) => Option.map(Option.fromUndefinedOr(rows[0]), dueOf)),
           ),
-        page: (workspaceId, status, page) =>
+        page: (workspaceId, filter, page) =>
           Effect.gen(function* () {
             const waiting = sql`c.shown and c.expired_at is null and not c.from_social_account`;
+            const unansweredCount = sql<number>`(select count(*)::int from inbox.comments c left join inbox.comment_marks m on m.comment_id = c.comment_id
+                    where c.thread_id = "inbox"."threads"."thread_id" and ${waiting}
+                    and not coalesce(m.answered, false) and not coalesce(m.archived, false)
+                    and not exists (select 1 from inbox.comments o where o.thread_id = c.thread_id and o.from_social_account and o.parent_id = c.platform_comment_id))`;
             const rows = yield* run(
               db
                 .select({
                   thread: threads,
                   comments: sql<number>`(select count(*)::int from inbox.comments c where c.thread_id = "inbox"."threads"."thread_id" and ${waiting})`,
-                  unanswered: sql<number>`(select count(*)::int from inbox.comments c left join inbox.comment_marks m on m.comment_id = c.comment_id
-                    where c.thread_id = "inbox"."threads"."thread_id" and ${waiting}
-                    and not coalesce(m.answered, false) and not coalesce(m.archived, false)
-                    and not exists (select 1 from inbox.comments o where o.thread_id = c.thread_id and o.from_social_account and o.parent_id = c.platform_comment_id))`,
+                  unanswered: unansweredCount,
                   lastCommentAt: sql<string | null>`(select max(c.written_at) from inbox.comments c where c.thread_id = "inbox"."threads"."thread_id" and ${waiting})`,
                 })
                 .from(threads)
                 .where(
                   and(
                     eq(threads.workspaceId, workspaceId),
-                    ...Option.match(status, {
-                      onNone: () => [],
-                      onSome: (wanted) => [wanted === "ended" ? isNull(threads.nextReadAt) : isNotNull(threads.nextReadAt)],
-                    }),
+                    ...(filter.status === undefined
+                      ? []
+                      : [filter.status === "ended" ? isNull(threads.nextReadAt) : isNotNull(threads.nextReadAt)]),
+                    ...(filter.socialAccountId === undefined ? [] : [eq(threads.socialAccountId, filter.socialAccountId)]),
+                    ...(filter.threadId === undefined ? [] : [eq(threads.threadId, filter.threadId)]),
+                    ...(filter.waiting === undefined ? [] : [filter.waiting ? sql`${unansweredCount} > 0` : sql`${unansweredCount} = 0`]),
                     ...afterPage(threads.publishedAt, threads.threadId, page.after),
                   ),
                 )
@@ -393,6 +396,24 @@ export const DrizzleReviewStore = <E, R>(url: Effect.Effect<Redacted.Redacted<st
           run(db.select().from(reviewDoubts).where(eq(reviewDoubts.socialAccountId, socialAccountId))).pipe(
             Effect.map((rows) => rows.map((row) => ({ ...row, since: utcOf(row.since) }) as never)),
           ),
+        withdrawn: (reviewId) =>
+          run(db.update(reviews).set({ locationReply: null }).where(eq(reviews.reviewId, reviewId))).pipe(Effect.asVoid),
+        page: (workspaceId, filter, page) =>
+          run(
+            db
+              .select()
+              .from(reviews)
+              .where(
+                and(
+                  eq(reviews.workspaceId, workspaceId),
+                  ...(filter.socialAccountId === undefined ? [] : [eq(reviews.socialAccountId, filter.socialAccountId)]),
+                  ...(filter.reviewId === undefined ? [] : [eq(reviews.reviewId, filter.reviewId)]),
+                  ...afterPage(reviews.updatedAt, reviews.reviewId, page.after),
+                ),
+              )
+              .orderBy(desc(reviews.updatedAt), desc(reviews.reviewId))
+              .limit(page.take + 1),
+          ).pipe(Effect.map((rows) => pageOf(rows.map(reviewOf), page.take, (row) => ({ at: row.updatedAt, id: row.reviewId })))),
       };
     }),
   );
@@ -562,7 +583,7 @@ export const DrizzleConversationStore = <E, R>(url: Effect.Effect<Redacted.Redac
                 ),
               ),
           ).pipe(Effect.asVoid),
-        page: (workspaceId, socialAccountId, page) =>
+        page: (workspaceId, filter, page) =>
           Effect.gen(function* () {
             const rows = yield* run(
               db
@@ -571,7 +592,8 @@ export const DrizzleConversationStore = <E, R>(url: Effect.Effect<Redacted.Redac
                 .where(
                   and(
                     eq(conversations.workspaceId, workspaceId),
-                    ...Option.match(socialAccountId, { onNone: () => [], onSome: (id) => [eq(conversations.socialAccountId, id)] }),
+                    ...(filter.socialAccountId === undefined ? [] : [eq(conversations.socialAccountId, filter.socialAccountId)]),
+                    ...(filter.conversationId === undefined ? [] : [eq(conversations.conversationId, filter.conversationId)]),
                     ...afterPage(conversations.lastMessageAt, conversations.conversationId, page.after),
                   ),
                 )

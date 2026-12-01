@@ -7,10 +7,12 @@ import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import type * as Redacted from "effect/Redacted";
+import { CountingLive } from "./CountingLive.ts";
 import { DrizzleReadClaims, DrizzleSnapshots } from "./DrizzleStores.ts";
 import { fakeMetrics } from "./FakeMetrics.ts";
 import { LikesLive } from "./LikesLive.ts";
 import { MemoryReadClaims, type ReadClaims } from "./ReadClaims.ts";
+import { PlatformCallsLive } from "../Platforms/Calls.ts";
 import { ReaderLive } from "./ReaderLive.ts";
 import { UsageLive } from "./UsageLive.ts";
 
@@ -64,7 +66,10 @@ export const hostAnalytics = <S, ES, RS, M, EM, RM, O, EO, RO>(
   member: Layer.Layer<M, EM, RM>,
   others: Layer.Layer<O, EO, RO>,
 ) => {
-  const ports = Layer.mergeAll(ReaderLive, UsageLive).pipe(Layer.provide(others), Layer.provide(shared));
+  const ports = Layer.mergeAll(ReaderLive.pipe(Layer.provide(PlatformCallsLive)), UsageLive, CountingLive).pipe(
+    Layer.provide(others),
+    Layer.provide(shared),
+  );
   const analytics = member.pipe(Layer.provideMerge(analyticsModel), Layer.provide(ports), Layer.provide(shared));
   const internalClient = AnalyticsInternalApi.layerClientInProcess.pipe(Layer.provide(analytics));
   const clients = Layer.mergeAll(internalClient, AnalyticsApi.layerClientInProcess.pipe(Layer.provide(analytics)));

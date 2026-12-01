@@ -1,9 +1,9 @@
 import * as Drizzle from "@alchemy.run/drizzle/Postgres";
-import { and, asc, count, desc, eq, gt, gte, lt, lte, notInArray, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, gt, gte, inArray, lt, lte, notInArray, sql } from "drizzle-orm";
 import { AccountIndex, AccountRow } from "peal-domain-ads/AdAccount/AccountIndex";
 import { AdAccountId } from "peal-domain-ads/AdAccount/AdAccount.id";
 import { BoostIndex, BoostRow, cursorOf } from "peal-domain-ads/Boost/BoostIndex";
-import { Campaign, Insights } from "peal-domain-ads/Reads/Insights";
+import { Campaign, Described, InsightDay, Insights } from "peal-domain-ads/Reads/Insights";
 import {
   ListingPace,
   listingsPerConnectionHour,
@@ -18,7 +18,7 @@ import * as Option from "effect/Option";
 import type * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
-import { accounts, boosts, campaigns, insightDays, listings, sweeps } from "./schema.ts";
+import { accounts, boosts, campaigns, facts, insightDays, listings, sweeps } from "./schema.ts";
 
 /** Runs each query in the Layer's scope, which owns the pool; a failed query is a defect. */
 const runner = Effect.gen(function* () {
@@ -31,7 +31,9 @@ type Url<E, R> = Effect.Effect<Redacted.Redacted<string>, E, R>;
 const decodeAccount = Schema.decodeUnknownEffect(AccountRow);
 const decodeBoost = Schema.decodeUnknownEffect(BoostRow);
 const decodeCampaign = Schema.decodeUnknownEffect(Campaign);
+const decodeDay = Schema.decodeUnknownEffect(InsightDay);
 const decodeAdAccountId = Schema.decodeUnknownEffect(AdAccountId);
+const decodeDescribed = Schema.decodeUnknownEffect(Described);
 const toDate = (at: DateTime.Utc) => new Date(DateTime.toEpochMillis(at));
 
 /** The ad accounts' index on Postgres (`ads.accounts`). */
@@ -101,6 +103,8 @@ export const DrizzleAccountIndex = <E, R>(url: Url<E, R>) =>
             ),
             decodeAll,
           ),
+        ofConnection: (connectionId) =>
+          Effect.flatMap(run(db.select().from(accounts).where(eq(accounts.connectionId, connectionId))), decodeAll),
         ofWorkspace: (workspaceId) =>
           Effect.flatMap(run(db.select().from(accounts).where(eq(accounts.workspaceId, workspaceId))), decodeAll),
         removeWorkspace: (workspaceId) => run(db.delete(accounts).where(eq(accounts.workspaceId, workspaceId))).pipe(Effect.asVoid),
@@ -135,7 +139,7 @@ export const DrizzleBoostIndex = <E, R>(url: Url<E, R>) =>
               .set({ status: change.status, ...(change.committed === undefined ? {} : { committed: change.committed }) })
               .where(eq(boosts.boostId, boostId)),
           ).pipe(Effect.asVoid),
-        page: (workspaceId, adAccountId, page) =>
+        page: (workspaceId, adAccountId, page, postId = Option.none()) =>
           Effect.gen(function* () {
             const rows = yield* run(
               db
@@ -145,6 +149,7 @@ export const DrizzleBoostIndex = <E, R>(url: Url<E, R>) =>
                   and(
                     eq(boosts.workspaceId, workspaceId),
                     ...Option.match(adAccountId, { onNone: () => [], onSome: (id) => [eq(boosts.adAccountId, id)] }),
+                    ...Option.match(postId, { onNone: () => [], onSome: (id) => [eq(boosts.postId, id)] }),
                     ...Option.match(page.after, {
                       onNone: () => [],
                       onSome: (end) => [
@@ -235,6 +240,37 @@ export const DrizzleInsights = <E, R>(url: Url<E, R>) =>
                 .onConflictDoUpdate({ target: sweeps.adAccountId, set: { nextAt } }),
             );
           }),
+        describe: (adAccountId, described) =>
+          run(
+            db
+              .insert(facts)
+              .values({
+                adAccountId,
+                spendCap: described.spendCap,
+                amountSpent: described.amountSpent,
+                readAt: toDate(described.readAt),
+              })
+              .onConflictDoUpdate({
+                target: facts.adAccountId,
+                set: { spendCap: sql`excluded.spend_cap`, amountSpent: sql`excluded.amount_spent`, readAt: sql`excluded.read_at` },
+              }),
+          ).pipe(Effect.asVoid),
+        described: (adAccountIds) =>
+          Effect.gen(function* () {
+            if (adAccountIds.length === 0) return new Map();
+            const rows = yield* run(db.select().from(facts).where(inArray(facts.adAccountId, [...adAccountIds])));
+            const found = new Map<AdAccountId, Described>();
+            for (const row of rows) {
+              const id = yield* decodeAdAccountId(row.adAccountId).pipe(Effect.orDie);
+              const kept = yield* decodeDescribed({
+                spendCap: row.spendCap,
+                amountSpent: row.amountSpent,
+                readAt: DateTime.makeUnsafe(row.readAt),
+              }).pipe(Effect.orDie);
+              found.set(id, kept);
+            }
+            return found;
+          }),
         schedule: (workspaceId, adAccountId, at) =>
           run(
             db
@@ -272,12 +308,49 @@ export const DrizzleInsights = <E, R>(url: Url<E, R>) =>
             const entries = yield* Effect.forEach(rows.slice(0, page.take), (row) => decodeCampaign(row).pipe(Effect.orDie));
             return { entries, cursor: rows.length > page.take ? (entries.at(-1)?.campaignId ?? null) : null };
           }),
+        days: (adAccountId, range, objects) =>
+          Effect.gen(function* () {
+            if (objects._tag === "Objects" && objects.objectIds.length === 0) return [];
+            const columns = {
+              objectId: insightDays.objectId,
+              day: insightDays.day,
+              spend: insightDays.spend,
+              impressions: insightDays.impressions,
+              reach: insightDays.reach,
+              clicks: insightDays.clicks,
+              results: insightDays.results,
+            };
+            const inRange = and(
+              eq(insightDays.adAccountId, adAccountId),
+              gte(insightDays.day, range.since),
+              lte(insightDays.day, range.until),
+            );
+            const rows = yield* run(
+              objects._tag === "Campaigns"
+                ? db
+                    .select(columns)
+                    .from(insightDays)
+                    .innerJoin(
+                      campaigns,
+                      and(eq(campaigns.adAccountId, insightDays.adAccountId), eq(campaigns.campaignId, insightDays.objectId)),
+                    )
+                    .where(inRange)
+                    .orderBy(asc(insightDays.objectId), asc(insightDays.day))
+                : db
+                    .select(columns)
+                    .from(insightDays)
+                    .where(and(inRange, inArray(insightDays.objectId, [...objects.objectIds])))
+                    .orderBy(asc(insightDays.objectId), asc(insightDays.day)),
+            );
+            return yield* Effect.forEach(rows, (row) => decodeDay(row).pipe(Effect.orDie));
+          }),
         forget: (adAccountId) =>
           Effect.all(
             [
               run(db.delete(insightDays).where(eq(insightDays.adAccountId, adAccountId))),
               run(db.delete(campaigns).where(eq(campaigns.adAccountId, adAccountId))),
               run(db.delete(sweeps).where(eq(sweeps.adAccountId, adAccountId))),
+              run(db.delete(facts).where(eq(facts.adAccountId, adAccountId))),
             ],
             { discard: true },
           ),

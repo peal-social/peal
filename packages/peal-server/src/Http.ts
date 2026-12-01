@@ -1,6 +1,9 @@
 import type * as Domain from "@alchemy.run/domain";
 import * as DomainHttp from "@alchemy.run/domain/Http";
 import { MemberApi as AccessApi } from "peal-domain-access/MemberApi.api";
+import { StaffApi as AccessStaffApi } from "peal-domain-access/StaffApi.api";
+import { StaffApi as AuditLogsStaffApi } from "peal-domain-audit-logs/StaffApi.api";
+import { StaffApi as PublishingStaffApi } from "peal-domain-publishing/StaffApi.api";
 import { MemberApi as AdsApi } from "peal-domain-ads/MemberApi.api";
 import { MemberApi as AgentApi } from "peal-domain-agent/MemberApi.api";
 import { MemberApi as AnalyticsApi } from "peal-domain-analytics/MemberApi.api";
@@ -41,16 +44,30 @@ import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+import { AiRoutes } from "./Agent/Routes.ts";
+import { MakingRoutes } from "./Assistant/MakingRoutes.ts";
+import { ReviewLinkRoutes } from "./Publishing/ReviewLinkRoutes.ts";
 import { AnalyticsExportRoute } from "./Analytics/ExportRoute.ts";
 import { MemberDirectoryRoutes } from "./Auth/MemberDirectory.ts";
 import { AuthRoutes, KeyRoutes } from "./Auth/Routes.ts";
+import { PartnerRoutes } from "./Access/PartnerRoutes.ts";
+import { MeExportRoutes, MeRoutes } from "./Auth/Me.ts";
+import { StaffAccountRoutes } from "./Auth/StaffAccounts.ts";
+import { StaffHealthRoutes } from "./StaffHealth.ts";
+import { StaffRateLimitRoutes } from "./Public/StaffRateLimits.ts";
+import { StaffUserRoutes } from "./Auth/StaffUsers.ts";
 import { inWorkspaceOfPath, inWorkspacePath } from "./Auth/WorkspacePath.ts";
 import { BillingRoutes } from "./Billing/BillingRoutes.ts";
+import { ContractRoutes } from "./Billing/ContractRoutes.ts";
+import { ClientErrorRoutes } from "./ClientErrors.ts";
 import { PlatformEventRoutes } from "./Inbox/PlatformEvents.ts";
 import { HealthRoutes } from "./Health.ts";
+import { BlueskyClientRoutes } from "./Platforms/Bluesky/ClientRoutes.ts";
 import { EmailAssetRoutes } from "./Mail/EmailAssets.ts";
 import { UnsubscribeRoutes } from "./Notifications/Unsubscribe.ts";
+import { DataDeletionRoutes } from "./SocialAccounts/DataDeletionRoutes.ts";
 import { ConnectRoutes, LinkRoutes } from "./Platforms/Connect/ConnectRoutes.ts";
+import { AdsSignInRoutes } from "./Ads/SignInRoutes.ts";
 import { PublicApiLive } from "./Public/PublicApiLive.ts";
 import { create } from "./ShortLinks/Create.ts";
 import { follow } from "./ShortLinks/Follow.ts";
@@ -107,7 +124,10 @@ const RedirectLive = HttpApiBuilder.group(ServerApi, "redirect", (handlers) =>
         Effect.map((followed) =>
           followed._tag === "found"
             ? HttpServerResponse.redirect(followed.destination, { status: 302 })
-            : HttpServerResponse.empty({ status: followed._tag === "disabled" ? 410 : 404 }),
+            : // The answer's code, as the uptime monitor's check reads it; nothing of the link.
+              followed._tag === "disabled"
+              ? HttpServerResponse.jsonUnsafe({ code: "gone" }, { status: 410 })
+              : HttpServerResponse.jsonUnsafe({ code: "not_found" }, { status: 404 }),
         ),
         Effect.provide(services),
       ),
@@ -135,20 +155,39 @@ const TestLive = HttpApiBuilder.group(ServerApi, "test", (handlers) =>
  * `POST /staff/short-links/DisableLink`, `/staff/short-links/EnableLink`;
  * the webhooks' oversight of a workspace's endpoints and deliveries (hosts
  * and statuses, never a receiver's answer); the legal officers' requests
- * and answers; billing's payment method requirement, free tier and credit
- * problems.
+ * and answers; billing's payment method requirement, free tier, credit
+ * problems and the contract requests left to staff.
  */
-const ShortLinksStaffHttp = DomainHttp.toHttpApi(ShortLinksStaffApi, { expose: ["DisableLink", "EnableLink"] });
+const ShortLinksStaffHttp = DomainHttp.toHttpApi(ShortLinksStaffApi, { expose: ["DisableLink", "EnableLink", "Oversight.get"] });
 const WebhooksStaffHttp = DomainHttp.toHttpApi(WebhooksStaffApi, { expose: ["Oversight.get", "Deliveries"] });
 const LegalStaffHttp = DomainHttp.toHttpApi(LegalStaffApi, { expose: ["AnswerRequest", "Requests", "Answer", "Standing"] });
 const BillingStaffHttp = DomainHttp.toHttpApi(BillingStaffApi, {
-  expose: ["RequirePaymentMethod", "RestoreFreeTier", "SettleCreditProblem"],
+  expose: [
+    "RequirePaymentMethod",
+    "RestoreFreeTier",
+    "SettleCreditProblem",
+    "Oversight.get",
+    "CreditProblems.get",
+    // The contract requests the form could not apply: read, applied or closed by staff.
+    "OpenRequests.get",
+    "Senders",
+    "ApplyRequest",
+    "CloseRequest",
+  ],
 });
+// A workspace by its id or slug and a person's workspaces; the staff's own audit log.
+const AccessStaffHttp = DomainHttp.toHttpApi(AccessStaffApi, { expose: ["Oversight", "Belongings"] });
+const AuditLogsStaffHttp = DomainHttp.toHttpApi(AuditLogsStaffApi, { expose: ["StaffEntries"] });
+// The posts due and overdue across every workspace: the publishing side of the server's health.
+const PublishingStaffHttp = DomainHttp.toHttpApi(PublishingStaffApi, { expose: ["Due"] });
 export class StaffServerApi extends HttpApi.make("PealStaff")
   .add(ShortLinksStaffHttp.group.prefix("/staff/short-links"))
   .add(WebhooksStaffHttp.group.prefix("/staff/webhooks"))
   .add(LegalStaffHttp.group.prefix("/staff/legal"))
-  .add(BillingStaffHttp.group.prefix("/staff/billing")) {}
+  .add(BillingStaffHttp.group.prefix("/staff/billing"))
+  .add(AccessStaffHttp.group.prefix("/staff/access"))
+  .add(AuditLogsStaffHttp.group.prefix("/staff/audit-logs"))
+  .add(PublishingStaffHttp.group.prefix("/staff/publishing")) {}
 
 /**
  * The Domain protocol (`Domain.protocolHttp`) for each member-facing Api,
@@ -292,6 +331,9 @@ export const routesOf = <CS, ES, RS, CA, EA, RA, CX, EX, RX, CC, EC, RC>(
           whenHosted(host.webhooks, WebhooksStaffHttp.layerFor(StaffServerApi)),
           whenHosted(host.legal, LegalStaffHttp.layerFor(StaffServerApi)),
           whenHosted(host.billing, BillingStaffHttp.layerFor(StaffServerApi)),
+          AccessStaffHttp.layerFor(StaffServerApi).pipe(Layer.provide(host.access)),
+          AuditLogsStaffHttp.layerFor(StaffServerApi).pipe(Layer.provide(host.auditLogs)),
+          whenHosted(host.publishing, PublishingStaffHttp.layerFor(StaffServerApi)),
         ),
       ),
     ),
@@ -313,19 +355,34 @@ export const routesOf = <CS, ES, RS, CA, EA, RA, CX, EX, RX, CC, EC, RC>(
     whenHosted(host.legal, Layer.unwrap(Effect.map(LegalApi, (api) => servedAt(rpcPaths.legal, api.fetch)))),
     whenHosted(host.assistant, Layer.unwrap(Effect.map(AssistantApi, (api) => servedAt(rpcPaths.assistant, api.fetch)))),
     whenHosted(host.agent, Layer.unwrap(Effect.map(AgentApi, (api) => servedAt(rpcPaths.agent, api.fetch)))),
+    // The assistant's suggestions and provider keys, and a conversation's transcript, over the agent's processes.
+    whenHosted(host.agent, AiRoutes),
+    // The images, voice-overs and transcripts the assistant makes in the request.
+    whenHosted(host.assistant, MakingRoutes),
+    // A review link's token, drawn by the server and answered once.
+    whenHosted(host.publishing, ReviewLinkRoutes),
     // What runs beside the protocol, over the clients and `serving`.
     whenHosted(
       host.serving,
-      Layer.mergeAll(ConnectRoutes, LinkRoutes, PlatformEventRoutes, UnsubscribeRoutes, WebhookRoutes, TestFakeRoutes),
+      Layer.mergeAll(ConnectRoutes, LinkRoutes, PlatformEventRoutes, UnsubscribeRoutes, DataDeletionRoutes, WebhookRoutes, TestFakeRoutes, AdsSignInRoutes, MeExportRoutes),
     ),
     HealthRoutes,
+    BlueskyClientRoutes,
     TestRoutes,
     AuthRoutes,
     MemberDirectoryRoutes,
+    MeRoutes,
+    StaffUserRoutes,
+    StaffAccountRoutes,
+    StaffHealthRoutes,
+    StaffRateLimitRoutes,
     KeyRoutes,
+    PartnerRoutes,
     BillingRoutes,
+    ContractRoutes,
     AnalyticsExportRoute,
     EmailAssetRoutes,
+    ClientErrorRoutes,
     PealMcp.layerHttp(host, "/mcp"),
   ).pipe(Layer.provide(host.clients));
 

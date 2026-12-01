@@ -130,18 +130,29 @@ for (const [name, stores, available] of implementations) {
             comments: [commentOf(id, "a"), commentOf(id, "b"), commentOf(id, "c"), commentOf(id, "own", { fromSocialAccount: true, parentId: "c" })],
           });
           yield* store.mark(id.comment("a"), { answered: true, archived: false });
-          const page = yield* index.page(id.ws, Option.none(), first(10));
+          const page = yield* index.page(id.ws, {}, first(10));
           assert.deepStrictEqual(
             page.entries.map((row) => [row.threadId, row.status, row.comments, row.unanswered]),
             [[id.thread, "reading", 3, 1]],
           );
+          // The filters: by account, by thread, waiting or not.
+          const listedBy = (filter: Parameters<typeof index.page>[1]) =>
+            index.page(id.ws, filter, first(10)).pipe(Effect.map((each) => each.entries.map((row) => row.threadId)));
+          assert.deepStrictEqual(yield* listedBy({ socialAccountId: id.account }), [id.thread]);
+          assert.deepStrictEqual(yield* listedBy({ socialAccountId: SocialAccountId.make(`other-${unique()}`) }), []);
+          assert.deepStrictEqual(yield* listedBy({ threadId: id.thread, waiting: true }), [id.thread]);
+          assert.deepStrictEqual(yield* listedBy({ waiting: false }), []);
+          yield* store.mark(id.comment("b"), { answered: false, archived: true });
+          assert.deepStrictEqual(yield* listedBy({ waiting: true }), []);
+          assert.deepStrictEqual(yield* listedBy({ waiting: false }), [id.thread]);
           const listed = yield* store.page(id.thread, first(10));
           assert.deepStrictEqual(
             listed.entries.map((row) => [row.commentId, row.answered]).sort(),
             [[id.comment("a"), true], [id.comment("b"), false], [id.comment("c"), true]].sort(),
           );
           yield* index.reschedule(id.thread, null);
-          assert.deepStrictEqual((yield* index.page(id.ws, Option.some("ended"), first(10))).entries.length, 1);
+          assert.deepStrictEqual((yield* index.page(id.ws, { status: "ended" }, first(10))).entries.length, 1);
+          assert.deepStrictEqual((yield* index.page(id.ws, { status: "reading" }, first(10))).entries.length, 0);
           yield* index.remove(id.thread);
           assert.isTrue(Option.isNone(yield* index.get(id.thread)));
         }),
@@ -188,10 +199,13 @@ for (const [name, stores, available] of implementations) {
           assert.isTrue(Option.isNone(yield* store.facts(two)));
           yield* store.takeBack(id.account, ["one-hi"]);
           assert.deepStrictEqual((yield* store.messages(one, first(10))).entries, []);
-          const listed = yield* store.page(id.ws, Option.none(), first(10));
+          const listed = yield* store.page(id.ws, {}, first(10));
           assert.deepStrictEqual(listed.entries.map((row) => [row.conversationId, row.unread]), [[one, true]]);
+          assert.deepStrictEqual((yield* store.page(id.ws, { conversationId: one }, first(10))).entries.length, 1);
+          assert.deepStrictEqual((yield* store.page(id.ws, { conversationId: two }, first(10))).entries.length, 0);
+          assert.deepStrictEqual((yield* store.page(id.ws, { socialAccountId: id.account }, first(10))).entries.length, 1);
           yield* store.markRead(one, at("2026-11-30T14:00:00Z"));
-          assert.deepStrictEqual((yield* store.page(id.ws, Option.none(), first(10))).entries.map((row) => row.unread), [false]);
+          assert.deepStrictEqual((yield* store.page(id.ws, {}, first(10))).entries.map((row) => row.unread), [false]);
           yield* store.purge(at("2027-01-30T00:00:00Z"));
           assert.isTrue(Option.isNone(yield* store.facts(one)));
         }),
@@ -224,6 +238,23 @@ for (const [name, stores, available] of implementations) {
           assert.strictEqual((yield* store.doubts(id.account)).length, 1);
           yield* store.settle(ReplyId.make("r#1"));
           assert.strictEqual((yield* store.doubts(id.account)).length, 0);
+          // Listed latest first, by location or id; a withdrawal clears the location's reply.
+          yield* store.write({
+            socialAccountId: id.account,
+            at: at("2026-11-30T12:30:00Z"),
+            complete: false,
+            reviews: [{ ...review("b", "2026-11-30T10:00:00Z"), locationReply: "Thank you" }],
+          });
+          const pageOne = yield* store.page(id.ws, {}, first(1));
+          assert.deepStrictEqual(pageOne.entries.map((row) => row.platformReviewId), ["b"]);
+          const pageTwo = yield* store.page(id.ws, {}, { after: Option.some({ at: Date.parse("2026-11-30T10:00:00Z"), id: `${id.account}/b` }), take: 10 });
+          assert.deepStrictEqual(pageTwo.entries.map((row) => row.platformReviewId), ["a"]);
+          assert.isNotNull(pageOne.cursor);
+          assert.deepStrictEqual((yield* store.page(id.ws, { reviewId: ReviewId.make(`${id.account}/a`) }, first(10))).entries.length, 1);
+          assert.deepStrictEqual((yield* store.page(id.ws, { socialAccountId: SocialAccountId.make("elsewhere") }, first(10))).entries, []);
+          yield* store.withdrawn(ReviewId.make(`${id.account}/b`));
+          const withdrawn = yield* store.facts(ReviewId.make(`${id.account}/b`));
+          assert.strictEqual(Option.getOrUndefined(withdrawn)?.locationReply, null);
           yield* store.write({ socialAccountId: id.account, at: at("2026-11-30T13:00:00Z"), complete: true, reviews: [] });
           assert.isTrue(Option.isNone(yield* store.facts(ReviewId.make(`${id.account}/a`))));
         }),

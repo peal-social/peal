@@ -24,6 +24,7 @@ import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
+import * as Headers from "effect/http/Headers";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import * as Ref from "effect/Ref";
@@ -37,6 +38,8 @@ import { FakeNetwork, FakeNetworkLive } from "../src/Ads/FakeNetwork.ts";
 import { NetworkAdapters } from "../src/Ads/NetworkAdapter.ts";
 import { promotableOf } from "../src/Ads/PostsLive.ts";
 import { purge, sweep } from "../src/Ads/Sweep.ts";
+import { AdsSignIn, AdsSignInLive } from "../src/Ads/SignIn.ts";
+import { MemorySignInStore } from "../src/Platforms/Connect/SignInStore.ts";
 import { tokenCipherOf } from "../src/SocialAccounts/TokenCipher.ts";
 import { MemoryTokenRows } from "../src/SocialAccounts/TokenRows.ts";
 import { TokenVaultLive } from "../src/SocialAccounts/TokenVault.ts";
@@ -257,24 +260,34 @@ for (const where of ["memory", "postgres"] as const) {
     );
 
     it.live(
-      "the sweep reads each connected account through its gate, saves what it read, and records what the network says of it",
+      "the sweep reads each connected account through its gate, saves what it read, and records what the network says of it, its spend cap too",
       () =>
         Effect.gen(function* () {
           const fake = yield* FakeNetwork;
-          const { adAccountId, networkAccountId, owner } = yield* connected(3_000);
+          const { adAccountId, connectionId, networkAccountId, owner, workspaceId } = yield* connected(3_000);
+          // The workspace's sign-ins list the owner's, working.
+          const signIns = yield* owner.SignIns.get(workspaceId);
+          assert.deepInclude(signIns?.signIns[connectionId], { network: "meta", access: "working" });
           yield* fake.readsAs(networkAccountId, {
             campaigns: [{ campaignId: "c-1", name: "Synthetic campaign", status: "active" }],
             days: [{ objectId: "ad-1", day: "2026-11-29", spend: 120, impressions: 1_000, reach: 800, clicks: 12, results: null }],
             complete: true,
           });
-          yield* fake.describeAs(networkAccountId, { currency: eur, status: "disabled", spendCap: null, amountSpent: null });
+          yield* fake.describeAs(networkAccountId, { currency: eur, status: "disabled", spendCap: 500_000, amountSpent: 123_456 });
           const now = new Date(Date.now() + 1_000);
           const ran = yield* sweep(now);
           assert.isAtLeast(ran.read, 1);
           const campaigns = yield* owner.Campaigns({ adAccountId });
           assert.deepStrictEqual(campaigns.entries, [{ campaignId: "c-1", name: "Synthetic campaign", status: "active" }]);
           // The status the network gave reaches the model.
-          yield* waitFor(owner.Accounts({}), (page) => page.entries.some((row) => row.adAccountId === adAccountId && row.status === "disabled"));
+          const listed = yield* waitFor(owner.Accounts({}), (page) =>
+            page.entries.some((row) => row.adAccountId === adAccountId && row.status === "disabled"),
+          );
+          // With the spend cap set at the network and what it spent against it, as read.
+          assert.deepInclude(
+            listed.entries.find((row) => row.adAccountId === adAccountId),
+            { spendCap: 500_000, amountSpent: 123_456 },
+          );
           // Read, it is not due again before its turn.
           const again = yield* sweep(now);
           assert.strictEqual(again.read, 0);
@@ -317,6 +330,95 @@ for (const where of ["memory", "postgres"] as const) {
     );
   });
 }
+
+/** The sign-in as one member's requests reach it: the members' Api acts as them. */
+const signInAs = (actor: Actor) =>
+  Effect.gen(function* () {
+    const client = yield* adsAs(actor);
+    const context = yield* Layer.build(
+      AdsSignInLive.pipe(Layer.provide(Layer.succeed(AdsApi.Client, client))),
+    );
+    return Context.get(context, AdsSignIn);
+  });
+
+/** The failure's tag, or null when it succeeded. */
+const tagOf = <A, E extends { readonly _tag: string }, R>(effect: Effect.Effect<A, E, R>) =>
+  Effect.map(Effect.flip(effect), (error) => error._tag).pipe(Effect.orElseSucceed(() => null));
+
+describe("connecting ad accounts through a sign-in", () => {
+  const signedInWorld = () => {
+    const base = world("memory");
+    // The adapters again, over the same fake: the sign-in reads them beside the model's sweep.
+    const adapters = Layer.effect(
+      NetworkAdapters,
+      Effect.map(FakeNetwork, (network) => NetworkAdapters.of({ of: (name) => network.adapter(name) })),
+    );
+    // One store of sign-ins for every member's requests, as the server keeps one.
+    return Layer.mergeAll(MemorySignInStore, tokenCipherOf(keyring)).pipe(Layer.provideMerge(Layer.provideMerge(adapters, base)));
+  };
+
+  it.live(
+    "a member with ads:manage signs in, picks an account the network listed, and it is connected and read",
+    () =>
+      Effect.gen(function* () {
+        runs += 1;
+        const workspaceId = WorkspaceId.make(`ws-sign-in-${Date.now()}${runs}`);
+        const ownerId = UserId.make(`user-owner-sign-in-${runs}`);
+        const owner = member(workspaceId, ownerPermissions, ownerId, session);
+        const signIn = yield* signInAs(owner);
+        const started = yield* signIn.start(Headers.empty, "meta");
+        const url = new URL(started.url);
+        assert.strictEqual(url.searchParams.get("redirect_uri"), "http://localhost:8787/connect/ads/meta/callback");
+        const state = url.searchParams.get("state") ?? "";
+        assert.notStrictEqual(state, "");
+
+        // Another member of the workspace cannot finish the owner's sign-in; the state is spent either way.
+        const other = yield* signInAs(member(workspaceId, ownerPermissions, UserId.make("user-other"), session));
+        assert.strictEqual(yield* tagOf(other.callback(Headers.empty, "meta", { state, code: "synthetic-code", error: null })), "SignInFailed");
+        assert.strictEqual(yield* tagOf(signIn.callback(Headers.empty, "meta", { state, code: "synthetic-code", error: null })), "SignInFailed");
+
+        const again = new URL((yield* signIn.start(Headers.empty, "meta")).url).searchParams.get("state") ?? "";
+        const listing = yield* signIn.callback(Headers.empty, "meta", { state: again, code: "synthetic-code", error: null });
+        assert.deepStrictEqual(listing.accounts, [
+          { networkAccountId: NetworkAccountId.make("meta:2001"), name: "Synthetic ad account", currency: eur, timeZone: TimeZone.make("Europe/Paris"), status: "active", connectable: true },
+        ]);
+        assert.strictEqual(yield* tagOf(signIn.choose(Headers.empty, "meta", { selection: listing.selection, picked: ["meta:9999"] })), "NotOffered");
+
+        const again2 = new URL((yield* signIn.start(Headers.empty, "meta")).url).searchParams.get("state") ?? "";
+        const second = yield* signIn.callback(Headers.empty, "meta", { state: again2, code: "synthetic-code", error: null });
+        const chosen = yield* signIn.choose(Headers.empty, "meta", { selection: second.selection, picked: ["meta:2001"] });
+        const adAccountId = adAccountIdOf(workspaceId, NetworkAccountId.make("meta:2001"));
+        assert.deepStrictEqual(chosen.adAccountIds, [adAccountId]);
+
+        const reader = yield* adsAs(owner);
+        yield* waitFor(reader.Accounts({}), (page) => page.entries.some((row) => row.adAccountId === adAccountId));
+        // The token the network gave is the one the account's calls carry.
+        const tokens = yield* ConnectionTokens;
+        const accounts = yield* reader.Accounts({});
+        const connectionId = accounts.entries.find((row) => row.adAccountId === adAccountId)?.connectionId;
+        assert.isDefined(connectionId);
+        const token = connectionId === undefined ? undefined : yield* tokens.current(connectionId);
+        assert.strictEqual(token?._tag === "Some" ? Redacted.value(token.value) : null, "synthetic-token-synthetic-code");
+      }).pipe(Effect.scoped, Effect.provide(signedInWorld())),
+    60_000,
+  );
+
+  it.live(
+    "an API key and a sign-in the person refused at the network are refused; Google, read only, may be signed in to",
+    () =>
+      Effect.gen(function* () {
+        runs += 1;
+        const workspaceId = WorkspaceId.make(`ws-sign-in-refused-${Date.now()}${runs}`);
+        const viaKey = yield* signInAs(member(workspaceId, ownerPermissions, "user-key", { _tag: "ApiKey", keyId: "key-synthetic" }));
+        assert.strictEqual(yield* tagOf(viaKey.start(Headers.empty, "meta")), "PersonRequired");
+        const owner = yield* signInAs(member(workspaceId, ownerPermissions, "user-owner", session));
+        const state = new URL((yield* owner.start(Headers.empty, "meta")).url).searchParams.get("state") ?? "";
+        assert.strictEqual(yield* tagOf(owner.callback(Headers.empty, "meta", { state, code: null, error: "access_denied" })), "SignInFailed");
+        assert.strictEqual(yield* tagOf(owner.start(Headers.empty, "google")), null);
+      }).pipe(Effect.scoped, Effect.provide(signedInWorld())),
+    60_000,
+  );
+});
 
 describe("the operator's ads settings", () => {
   const read = (settings: Record<string, string>) =>

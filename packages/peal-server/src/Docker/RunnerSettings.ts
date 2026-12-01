@@ -4,24 +4,144 @@ import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
-import { Settings, serverEnvironment, localSecrets, requiredServerSecrets } from "./Settings.ts";
+import { Settings, serverEnvironment, localSecrets, settingsOf } from "./Settings.ts";
+import { generated, stageSecrets } from "./StageSecrets.ts";
 import { Stack } from "alchemy/Stack";
 
 /**
- * Settings the server reads that a stage may give through the operator's
- * environment, beside the typed record's: bound onto the runners when set.
+ * Every setting the server reads that a stage may give through the
+ * operator's environment, beside the typed record's: bound onto the Api
+ * and the runners when set. A setting the server reads only after it
+ * started (a model's, read when a runner builds it; a route's, read on its
+ * first request) is never bound by being read at deploy: it is bound
+ * because it is named here. `test/BoundSettings.test.ts` fails while a
+ * setting the server's code names is missing from this list (or from the
+ * few it reads only on a developer's machine).
  */
-const optionalSettings = [
+export const optionalSettings = [
+  // Sign-in.
   "BETTER_AUTH_SECRET",
+  "TRUSTED_ORIGINS",
+  "AUTH_IP_HEADERS",
+  "AUTH_TRUSTED_PROXIES",
+  "AUTH_RATE_LIMIT",
+  "PEAL_SIGN_UP",
+  "PEAL_PARTNER_SELF_SERVICE",
+  "PEAL_STAFF_TWO_STEP",
+  "MCP_DYNAMIC_REGISTRATION",
+  "TURNSTILE_SECRET_KEY",
+  "TURNSTILE_SITE_KEY",
+  "GOOGLE_SIGN_IN_CLIENT_ID",
+  "GOOGLE_SIGN_IN_CLIENT_SECRET",
+  "PEAL_OIDC_CLIENT_ID",
+  "PEAL_OIDC_CLIENT_SECRET",
+  "PEAL_OIDC_ISSUER",
+  "PEAL_OIDC_NAME",
+  "PEAL_OIDC_SCOPES",
+  // Mail.
   "RESEND_API_KEY",
+  "PEAL_MAIL_IDENTITY",
+  "PEAL_MAIL_IDENTITY_FR",
+  "PEAL_MAIL_WELCOME_SIGNER",
+  // Billing.
   "STRIPE_SECRET_KEY",
   "STRIPE_WEBHOOK_SECRET",
+  "STRIPE_METER_WEBHOOK_SECRET",
+  "STRIPE_PORTAL_CONFIGURATION",
+  "STRIPE_LOOKUP_KEY_PREFIX",
+  // The public API's rate limit.
+  "PEAL_API_REQUESTS_PER_MINUTE",
+  // Product analytics.
   "PEAL_POSTHOG_KEY",
+  "PEAL_POSTHOG_HOST",
+  "PEAL_POSTHOG_APP_HOST",
+  "PEAL_POSTHOG_ENVIRONMENT",
+  "PEAL_POSTHOG_EXCLUDED_IDS",
   "PEAL_POSTHOG_PROJECT_ID",
   "PEAL_POSTHOG_PERSONAL_API_KEY",
-  // What the legal model's keys are wrapped under, on whichever process
-  // holds them.
+  // What the legal model's keys are wrapped under, and whether it keeps a
+  // closing person's journal.
   "PEAL_LEGAL_ROOT_KEY",
+  // What the billing model's keys are wrapped under (a form's sender, sealed per request).
+  "PEAL_BILLING_ROOT_KEY",
+  "PEAL_LEGAL_RETENTION",
+  // The platforms, the inbox and analytics.
+  "BLUESKY_SERVICE",
+  "BLUESKY_CLIENT_KEYS",
+  "PINTEREST_SANDBOX",
+  "BLUESKY_CLIENT_KEYS",
+  "BLUESKY_OAUTH_LOOPBACK",
+  "BLUESKY_PLC_DIRECTORY",
+  "BLUESKY_APPVIEW",
+  "BLUESKY_VIDEO_SERVICE",
+  "TIKTOK_CLIENT_KEY",
+  "TIKTOK_CLIENT_SECRET",
+  "TIKTOK_MEDIA_URL_PREFIX",
+  "SNAPCHAT_CLIENT_ID",
+  "SNAPCHAT_CLIENT_SECRET",
+  "SLACK_CLIENT_ID",
+  "SLACK_CLIENT_SECRET",
+  "WORDPRESS_COM_CLIENT_ID",
+  "WORDPRESS_COM_CLIENT_SECRET",
+  "PEAL_OUTBOUND_ALLOWED_HOSTS",
+  "PEAL_INBOX_PLATFORMS",
+  "PEAL_INBOX_MESSAGES",
+  "PEAL_INBOX_DIGEST_KEY",
+  "META_APP_SECRET",
+  "META_WEBHOOK_VERIFY_TOKEN",
+  // Meta's apps (read under computed names, `${prefix}_APP_ID`, which the settings scan does not see), unified login, the Human Agent tag.
+  "META_APP_ID",
+  "INSTAGRAM_APP_ID",
+  "INSTAGRAM_APP_SECRET",
+  "THREADS_APP_ID",
+  "THREADS_APP_SECRET",
+  "META_INSTAGRAM_CONFIG_ID",
+  "PEAL_META_HUMAN_AGENT",
+  "PEAL_MAX_CONCURRENT_UPLOADS",
+  "X_ANALYTICS",
+  "X_ANALYTICS_DAILY_READS",
+  "X_CLIENT_ID",
+  "X_CLIENT_SECRET",
+  "LINKEDIN_CLIENT_ID",
+  "LINKEDIN_CLIENT_SECRET",
+  "LINKEDIN_PAGES_CLIENT_ID",
+  "LINKEDIN_PAGES_CLIENT_SECRET",
+  "LINKEDIN_API_VERSION",
+  "LINKEDIN_DAILY_COMMENT_CALLS",
+  "LINKEDIN_DAILY_COMMENT_CALLS_PER_MEMBER",
+  "PINTEREST_APP_ID",
+  "PINTEREST_APP_SECRET",
+  "YOUTUBE_CLIENT_ID",
+  "YOUTUBE_CLIENT_SECRET",
+  "YOUTUBE_DAILY_UPLOADS",
+  "YOUTUBE_DAILY_THUMBNAILS",
+  "YOUTUBE_DAILY_COMMENT_UNITS",
+  "GOOGLE_BUSINESS_CLIENT_ID",
+  "GOOGLE_BUSINESS_CLIENT_SECRET",
+  "GOOGLE_ADS_CLIENT_ID",
+  "GOOGLE_ADS_CLIENT_SECRET",
+  "GOOGLE_ADS_DEVELOPER_TOKEN",
+  // Ads.
+  "PEAL_ADS",
+  "PEAL_ADS_NETWORKS",
+  // The writing assistant and the agent: the server's text and image models.
+  "PEAL_AI_PROVIDER",
+  "PEAL_AI_API_KEY",
+  "PEAL_AI_MODEL",
+  "PEAL_AI_BASE_URL",
+  "PEAL_AI_IMAGE_PROVIDER",
+  "PEAL_AI_IMAGE_API_KEY",
+  "PEAL_AI_IMAGE_MODEL",
+  "PEAL_AI_IMAGE_BASE_URL",
+  "PEAL_AI_DAILY_REQUESTS",
+  "PEAL_AI_SESSIONS_FILE",
+  // Media: the sweeps, the probes, and an operator's claim of the folder.
+  "PEAL_MEDIA_SWEEPS",
+  "PEAL_MEDIA_SWEEP_BATCH",
+  "PEAL_MEDIA_SWEEP_ORPHANS_AFTER",
+  "PEAL_MEDIA_SWEEP_ORPHANS_LIMIT",
+  "PEAL_MEDIA_FOLDER_CLAIM",
+  "PEAL_PROBES_AT_ONCE",
   // A server's media bucket, from the operator's environment (the
   // Environment stack's bucket and key); a developer's stage has its own
   // store in the typed record.
@@ -32,36 +152,61 @@ const optionalSettings = [
   "PEAL_S3_ACCESS_KEY_ID",
   "PEAL_S3_SECRET_ACCESS_KEY",
   "PEAL_S3_KEY_PREFIX",
+  // The release the processes run, which staff's health page shows: the
+  // App stack gives the commit it deploys (`app/src/Secrets.ts`).
+  "OTEL_SERVICE_VERSION",
 ] as const;
+
+/** Every setting a stage binds onto the server's processes. */
+export const boundSettingNames = (stage: string): ReadonlyArray<string> => [
+  ...new Set([
+    ...Object.keys(serverEnvironment(settingsOf(stage))),
+    ...Object.keys(localSecrets(stage)),
+    ...stageSecrets.map((secret) => secret.name),
+    ...optionalSettings,
+  ]),
+];
+
+/**
+ * Binds every setting the stage has onto the process being declared (the
+ * Api's service, or the pool's runners), read from the deploy's own
+ * sources (`StageSettings`, then `.env` and the operator's environment), so
+ * the Api and every runner read the same values (one `PEAL_TOKEN_KEYS`,
+ * one `PEAL_VISITOR_SALT`). A server's stage gets the stack's generated
+ * value of each of its own secrets the operator did not give
+ * (`StageSecrets.ts`). Nothing at run time, nor outside a deploy.
+ */
+export const bindServerSettings = Effect.gen(function* () {
+  if (globalThis.__ALCHEMY_RUNTIME__) return;
+  const context = yield* CurrentRuntimeContext;
+  if (context === undefined) return;
+  const stack = yield* Effect.serviceOption(Stack);
+  if (Option.isNone(stack)) return;
+  const settings = yield* Settings.pipe(Effect.provideService(Stack, stack.value));
+  const given = new Set<string>();
+  for (const name of boundSettingNames(stack.value.stage)) {
+    const value = yield* Config.option(Config.Redacted(name)).pipe(Effect.orDie);
+    if (Option.isSome(value)) {
+      yield* context.set(name, Output.asOutput(value.value as never));
+      given.add(name);
+    }
+  }
+  // A server's stage generates its own secrets the operator did not give (`StageSecrets.ts`).
+  if (settings.kind === "local") return;
+  for (const secret of stageSecrets) {
+    if (given.has(secret.name)) continue;
+    const value = yield* generated(secret).pipe(Effect.provideService(Stack, stack.value), Effect.orDie);
+    yield* context.set(secret.name, Output.asOutput(value as never));
+  }
+});
 
 /**
  * The server's settings on the runners, as the Api has them. A runner gets
  * only what its pool binds: the `Config` its hosted classes read while they
- * are constructed at deploy. The models' own settings (`MAIL_FROM`,
- * `PEAL_TOKEN_KEYS`, the store's, …) are read later, when a runner builds
- * them, so nothing would bind them. Provided to the pool, as
- * `RunnerTelemetry` is, this binds each one the stage has onto the hosted
- * entity, read from the deploy's own sources (`StageSettings`, then `.env`
- * and the operator's environment), so the Api and every runner read the
- * same values (one `PEAL_TOKEN_KEYS`, one `PEAL_VISITOR_SALT`).
+ * are constructed at deploy. The models' own settings are read later, when
+ * a runner builds them, so nothing would bind them: provided to the pool,
+ * as `RunnerTelemetry` is, this binds each one the stage has
+ * (`bindServerSettings`). The Api runs the same at the start of its own
+ * construction (`PealApi.ts`).
  */
-export const RunnerSettings: Layer.Layer<never> = Layer.effectDiscard(
-  Effect.gen(function* () {
-    if (globalThis.__ALCHEMY_RUNTIME__) return;
-    const context = yield* CurrentRuntimeContext;
-    if (context === undefined) return;
-    const stack = yield* Effect.serviceOption(Stack);
-    if (Option.isNone(stack)) return;
-    const settings = yield* Settings.pipe(Effect.provideService(Stack, stack.value));
-    const names = [
-      ...Object.keys(serverEnvironment(settings)),
-      ...Object.keys(localSecrets(stack.value.stage)),
-      ...requiredServerSecrets,
-      ...optionalSettings,
-    ];
-    for (const name of new Set(names)) {
-      const value = yield* Config.option(Config.Redacted(name)).pipe(Effect.orDie);
-      if (Option.isSome(value)) yield* context.set(name, Output.asOutput(value.value as never));
-    }
-  }),
-);
+export const RunnerSettings = Layer.effectDiscard(bindServerSettings);

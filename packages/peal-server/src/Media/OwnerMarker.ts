@@ -17,6 +17,12 @@ export const Marker = Schema.Struct({
   epoch: Schema.Int,
   system: Schema.String,
   timeline: Schema.Int,
+  /**
+   * The word of the stage's claim that wrote it (`PEAL_MEDIA_FOLDER_CLAIM`),
+   * if one did: a database finding a marker that already carries the word
+   * it was given claims nothing.
+   */
+  claim: Schema.optionalKey(Schema.String),
 });
 export type Marker = typeof Marker.Type;
 

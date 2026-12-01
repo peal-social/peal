@@ -27,7 +27,9 @@ const MetaEvents = Schema.Struct({
   object: Schema.String,
   entry: Schema.Array(
     Schema.Struct({
-      id: Schema.String,
+      id: Schema.Union([Schema.String, Schema.Number]),
+      // When Meta sent it: milliseconds since the epoch, or seconds when too small to be milliseconds.
+      time: Schema.optionalKey(Schema.Unknown),
       messaging: Schema.optionalKey(
         Schema.Array(
           Schema.Struct({
@@ -40,7 +42,18 @@ const MetaEvents = Schema.Struct({
     }),
   ),
 });
-const decodeEvents = Schema.decodeUnknownOption(Schema.fromJsonString(MetaEvents));
+const decodeEvents = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Union([MetaEvents, Schema.Array(MetaEvents)])));
+
+/** Meta retries a delivery for an hour at most: an entry sent more than a day ago was kept and sent again, and causes nothing. */
+const maxEventAge = 24 * 60 * 60 * 1000;
+
+/** Whether an entry was sent more than `maxEventAge` before `now`; an unreadable time is no time. */
+const isStale = (time: unknown, now: DateTime.Utc): boolean => {
+  const value = typeof time === "number" ? time : typeof time === "string" ? Number(time) : Number.NaN;
+  if (!Number.isFinite(value)) return false;
+  const millis = value < 100_000_000_000 ? value * 1000 : value;
+  return DateTime.toEpochMillis(now) - millis > maxEventAge;
+};
 
 /** Whether `signature` (`sha256=<hex>`) is the body's HMAC under the app's secret. */
 export const signedBy = (secret: Redacted.Redacted<string>, body: string, signature: string | undefined): boolean => {
@@ -65,14 +78,17 @@ export const receiveMetaEvents = Effect.fn("Peal.Inbox.receiveMetaEvents")(funct
   const context = yield* Effect.context<Domain.Api.ClientKey<"inbox-internal">>();
   const directory = yield* AccountDirectory;
   const store = yield* ConversationStore;
-  const events = decodeEvents(body);
-  if (Option.isNone(events)) return 0;
-  const platform = events.value.object === "instagram" ? "instagram" : "facebook";
+  const decoded = decodeEvents(body);
+  if (Option.isNone(decoded)) return 0;
+  const batches: ReadonlyArray<typeof MetaEvents.Type> = "entry" in decoded.value ? [decoded.value] : decoded.value;
   const slot = Math.floor(DateTime.toEpochMillis(now) / 10_000) * 10_000;
   let nudged = 0;
-  for (const entry of events.value.entry) {
+  for (const events of batches)
+  for (const entry of events.entry) {
+    const platform = events.object === "instagram" ? "instagram" : "facebook";
+    if (isStale(entry.time, now)) continue;
     const taken = (entry.messaging ?? []).flatMap((each) => (each.message?.is_deleted === true ? [each.message.mid] : []));
-    for (const socialAccountId of yield* directory.of(platform, entry.id)) {
+    for (const socialAccountId of yield* directory.of(platform, String(entry.id))) {
       if (taken.length > 0) yield* store.takeBack(socialAccountId, taken);
       yield* inbox
         .NudgeMessages({ socialAccountId }, { commandId: `nudge:${socialAccountId}:${slot}` })
@@ -116,7 +132,14 @@ export const PlatformEventRoutes = Layer.unwrap(
           if (meta === null) return notFound;
           const request = yield* HttpServerRequest;
           const body = yield* Effect.orDie(request.text);
-          if (!signedBy(meta.appSecret, body, request.headers["x-hub-signature-256"])) return HttpServerResponse.empty({ status: 401 });
+          // Each app's events are signed with its secret: the main app's (`facebook`), and Instagram Login's
+          // (`instagram`) with the Instagram app's or the main app's, as Meta's pages do not say which.
+          const app = new URL(request.url, "http://localhost").pathname.split("/").at(-1);
+          const secrets =
+            app === "facebook" ? [meta.appSecret] : app === "instagram" ? [meta.instagramSecret ?? null, meta.appSecret].filter((each) => each !== null) : [];
+          if (secrets.length === 0) return notFound;
+          const signature = request.headers["x-hub-signature-256"];
+          if (!secrets.some((secret) => signedBy(secret, body, signature))) return HttpServerResponse.empty({ status: 401 });
           yield* receiveMetaEvents(body, yield* DateTime.now);
           return HttpServerResponse.empty({ status: 200 });
         }),

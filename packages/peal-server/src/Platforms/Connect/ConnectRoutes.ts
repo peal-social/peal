@@ -1,7 +1,8 @@
 import { createHash, randomBytes } from "node:crypto";
 import { ConnectLinkId } from "peal-domain-social-accounts/ConnectLink/ConnectLink.id";
 import { InternalApi as SocialAccountsInternalApi } from "peal-domain-social-accounts/InternalApi.api";
-import { Platform, SocialPlatform } from "peal-domain-social-accounts/Platform";
+import { InternalApi as AccessInternalApi } from "peal-domain-access/InternalApi.api";
+import { Login, Platform, SocialPlatform } from "peal-domain-social-accounts/Platform";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import * as Effect from "effect/Effect";
@@ -12,6 +13,7 @@ import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import { atSurface } from "../../Public/Domain.ts";
+import { makesPosts, type AnyAdapter } from "../Adapter.ts";
 import { PlatformAdapters } from "../Registry.ts";
 import { ConnectFlow, type ConnectFailure, type Ended } from "./ConnectFlow.ts";
 import { LinkClients } from "./LinkClients.ts";
@@ -26,6 +28,8 @@ const Start = Schema.Struct({
   workspaceId: WorkspaceId,
   server: Schema.optionalKey(Schema.String.check(Schema.isBetweenLength(1, 253))),
   socialAccountId: Schema.optionalKey(SocialAccountId),
+  // The way in, where the platform has several (`logins` in the listing); left out takes the first.
+  login: Schema.optionalKey(Login),
 });
 const Callback = Schema.Struct({
   state: Schema.String.check(Schema.isBetweenLength(1, 256)),
@@ -38,13 +42,46 @@ const Choose = Schema.Struct({
 });
 const SecretSignIn = Schema.Struct({
   workspaceId: WorkspaceId,
-  identifier: Schema.String.check(Schema.isBetweenLength(1, 256)),
+  // What names the account beside the secret (a handle, a chat, a user); left out where the secret alone does.
+  identifier: Schema.optionalKey(Schema.String.check(Schema.isBetweenLength(1, 256))),
+  // The server the member names: a self-hosted WordPress site's address.
+  server: Schema.optionalKey(Schema.String.check(Schema.isBetweenLength(1, 2048))),
   secret: Schema.String.check(Schema.isBetweenLength(1, 512)),
   socialAccountId: Schema.optionalKey(SocialAccountId),
+  login: Schema.optionalKey(Login),
 });
 const LinkStart = Schema.Struct({
   platform: SocialPlatform,
   server: Schema.optionalKey(Schema.String.check(Schema.isBetweenLength(1, 253))),
+  login: Schema.optionalKey(Login),
+});
+const LinkSecret = Schema.Struct({
+  platform: SocialPlatform,
+  identifier: Schema.optionalKey(Schema.String.check(Schema.isBetweenLength(1, 256))),
+  secret: Schema.String.check(Schema.isBetweenLength(1, 512)),
+});
+
+/**
+ * What a platform's adapter does, for the connect forms and the platforms
+ * page: how it signs in, the ways in a member chooses between, and what
+ * the server does with its accounts beyond publishing.
+ */
+const listed = (platform: Platform, adapter: AnyAdapter) => ({
+  platform,
+  signIn: adapter.signIn._tag === "Redirect" ? ("page" as const) : ("secret" as const),
+  server: adapter.capabilities.server,
+  logins: adapter.capabilities.logins ?? [],
+  capabilities: {
+    posts: makesPosts(adapter),
+    threads: adapter.capabilities.threads,
+    maxMedia: adapter.capabilities.maxMedia,
+    unpublish: adapter.remove !== undefined,
+    edit: adapter.edit !== undefined,
+    reply: adapter.reply !== undefined,
+    postCounts: adapter.postCounts !== undefined,
+    accountCounts: adapter.accountCounts !== undefined,
+    comments: adapter.comments !== undefined,
+  },
 });
 
 /** The status of each refusal: the platform's, the server's, the model's. */
@@ -63,6 +100,8 @@ const statusOf = (tag: string): number => {
     case "AccountIdTaken":
     case "ReconnectMismatch":
       return 409;
+    case "ConnectLimited":
+      return 429;
     case "Unavailable":
     case "RpcClientError":
     case "ConsistencyTimeout":
@@ -118,16 +157,19 @@ const asMember = <A, R>(
  * workspace:
  *
  * - `GET /api/v1/social-accounts/connect`: the platforms this server
- *   connects, and how (a page, or a secret);
+ *   connects, how (a page, or a secret), the ways in a member chooses
+ *   between (`logins`), and what the server does with their accounts
+ *   (`capabilities`);
  * - `POST /api/v1/social-accounts/connect/:platform`: start a sign-in
- *   (`{ workspaceId, server?, socialAccountId? }`), answers the platform's
- *   page to send the browser to;
+ *   (`{ workspaceId, server?, socialAccountId?, login? }`), answers the
+ *   platform's page to send the browser to;
  * - `POST …/:platform/callback`: what the platform sent the browser back
- *   with (`{ state, code?, error? }`), answers the accounts connected, or
- *   the choice to make;
+ *   with (`{ state, code?, error? }`), answers the accounts connected
+ *   (`socialAccountIds`, and `accounts` with each one's handle and name),
+ *   or the choice to make;
  * - `POST …/:platform/accounts`: the pick (`{ selection, picked }`);
  * - `POST …/:platform/secret`: a sign-in with a secret the member gives
- *   (`{ workspaceId, identifier, secret, socialAccountId? }`), Bluesky's
+ *   (`{ workspaceId, identifier?, secret, server?, socialAccountId? }`), Bluesky's
  *   app password.
  */
 export const ConnectRoutes = Layer.mergeAll(
@@ -141,7 +183,7 @@ export const ConnectRoutes = Layer.mergeAll(
           const adapter = adapters.of(platform);
           return adapter === undefined
             ? []
-            : [{ platform, signIn: adapter.signIn._tag === "Redirect" ? "page" : "secret", server: adapter.capabilities.server }];
+            : [listed(platform, adapter)];
         }),
       }).pipe(Effect.orDie);
     }),
@@ -157,6 +199,7 @@ export const ConnectRoutes = Layer.mergeAll(
           platform,
           server: body.server ?? null,
           accountId: body.socialAccountId ?? null,
+          login: body.login ?? null,
         });
         return yield* HttpServerResponse.json(started).pipe(Effect.orDie);
       }),
@@ -188,9 +231,11 @@ export const ConnectRoutes = Layer.mergeAll(
         flow.secret(client, headers, {
           workspaceId: body.workspaceId,
           platform,
-          identifier: body.identifier,
+          identifier: body.identifier ?? "",
+          server: body.server ?? null,
           secret: body.secret,
           accountId: body.socialAccountId ?? null,
+          login: body.login ?? null,
         }),
       ).pipe(Effect.flatMap(answered)),
     ),
@@ -207,7 +252,9 @@ const sha256 = (value: string) => createHash("sha256").update(value).digest("hex
 
 /**
  * The hosted page of a connect link, for whoever holds its token, with no
- * session: `/api/connect-links/start` (`{ platform, server? }`),
+ * session: `GET /api/connect-links/hosted` (what the page shows: the
+ * workspace's name, the platforms waiting and how each signs in, or how
+ * the link ended), `/api/connect-links/start` (`{ platform, server?, login? }`),
  * `/complete` (what the platform sent back) and `/accounts` (a pick). The
  * token comes in `x-connect-link-token`; only its digest is the link's id.
  * `start` sets a nonce in the `peal_connect_link` cookie (HttpOnly,
@@ -218,6 +265,40 @@ const sha256 = (value: string) => createHash("sha256").update(value).digest("hex
  * (`RecordLinkConnection`), and is used up when every platform is done.
  */
 export const LinkRoutes = Layer.mergeAll(
+  HttpRouter.add(
+    "GET",
+    "/api/connect-links/hosted",
+    Effect.gen(function* () {
+      const request = yield* HttpServerRequest;
+      const token = request.headers[linkTokenHeader];
+      if (token === undefined) return yield* refused({ _tag: "LinkNotFound" });
+      const internal = yield* SocialAccountsInternalApi.Client;
+      const hosted = yield* internal.Hosted.get(ConnectLinkId.make(sha256(token)), { atLeast: [] });
+      if (hosted === null || hosted._tag === "Unknown") return yield* refused({ _tag: "LinkNotFound" });
+      if (hosted._tag === "Closed") {
+        return yield* HttpServerResponse.json({ status: hosted.status, returnUrl: hosted.returnUrl }).pipe(Effect.orDie);
+      }
+      const access = yield* AccessInternalApi.Client;
+      const workspace = yield* access.Standing.get(hosted.workspaceId, { atLeast: [] });
+      const adapters = yield* PlatformAdapters;
+      return yield* HttpServerResponse.json({
+        status: "open",
+        workspaceName: workspace?.name ?? "",
+        platforms: hosted.platforms,
+        waiting: hosted.waiting,
+        reconnecting: hosted.accountId !== null,
+        login: hosted.login,
+        locale: hosted.locale,
+        returnUrl: hosted.returnUrl,
+        expiresAt: hosted.expiresAt,
+        // How each waiting platform signs in, as the members' listing says it.
+        connect: hosted.waiting.flatMap((platform) => {
+          const adapter = adapters.of(platform);
+          return adapter === undefined ? [] : [listed(platform, adapter)];
+        }),
+      }).pipe(Effect.orDie);
+    }).pipe(Effect.catch((failure) => refused(failure))),
+  ),
   HttpRouter.add(
     "POST",
     "/api/connect-links/start",
@@ -241,6 +322,8 @@ export const LinkRoutes = Layer.mergeAll(
         platform: body.platform,
         server: body.server ?? null,
         accountId: hosted.accountId,
+        // Connecting an account again keeps the way in the link names; else the holder's choice.
+        login: hosted.login ?? body.login ?? null,
       });
       const secure = new URL(request.url, "http://localhost").protocol === "https:";
       return yield* HttpServerResponse.json(started).pipe(
@@ -263,6 +346,45 @@ export const LinkRoutes = Layer.mergeAll(
   HttpRouter.add("POST", "/api/connect-links/accounts", linkStep(Choose, (flow, client, body, platform) =>
     flow.choose(client, Headers.empty, { platform, selection: body.selection, picked: body.picked }),
   )),
+  HttpRouter.add(
+    "POST",
+    "/api/connect-links/secret",
+    Effect.gen(function* () {
+      const request = yield* HttpServerRequest;
+      const token = request.headers[linkTokenHeader];
+      if (token === undefined) return yield* refused({ _tag: "LinkNotFound" });
+      const linkId = ConnectLinkId.make(sha256(token));
+      const body = yield* Schema.decodeUnknownEffect(LinkSecret)(yield* request.json);
+      const internal = yield* SocialAccountsInternalApi.Client;
+      const hosted = yield* internal.Hosted.get(linkId, { atLeast: [] });
+      if (hosted === null || hosted._tag !== "Open" || !hosted.waiting.includes(body.platform)) {
+        return yield* refused({ _tag: "LinkNotFound" });
+      }
+      // Started and finished in one request: the browser is bound for this request alone.
+      const browser = sha256(randomBytes(32).toString("base64url"));
+      yield* internal.StartLink({ linkId, platform: body.platform, browser }, { consistency: "strong" });
+      const client = yield* (yield* LinkClients).as({ linkId, workspaceId: hosted.workspaceId });
+      const ended = yield* (yield* ConnectFlow).secret(client, Headers.empty, {
+        workspaceId: hosted.workspaceId,
+        platform: body.platform,
+        identifier: body.identifier ?? "",
+        server: null,
+        secret: body.secret,
+        accountId: hosted.accountId,
+        login: hosted.login,
+      });
+      if (ended._tag === "Connected") {
+        const [first, ...rest] = ended.socialAccountIds;
+        if (first !== undefined) {
+          yield* internal.RecordLinkConnection(
+            { linkId, platform: body.platform, browser, accountIds: [first, ...rest] },
+            { consistency: "strong" },
+          );
+        }
+      }
+      return yield* answered(ended);
+    }).pipe(Effect.scoped, Effect.catch((failure) => refused(failure))),
+  ),
 );
 
 /** A later step of a link's sign-in: the same browser, the platform it started, then what it connected recorded. */

@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import { type NoAnswer, PlatformHttp, type PlatformRequest } from "../../src/Platforms/PlatformHttp.ts";
+import * as Stream from "effect/Stream";
+import { type NoAnswer, type PlatformAnswer, PlatformHttp, type PlatformRequest } from "../../src/Platforms/PlatformHttp.ts";
 
 // Stand-ins for the platforms, speaking their shapes, behind the adapters'
 // own HTTP port: each fake answers the requests to its origin, keeps what
@@ -20,12 +21,39 @@ export interface Incoming {
   readonly text: string;
   readonly json: unknown;
   readonly bytes: Uint8Array;
+  /** How a streamed body came: its chunks and the largest of them; null for a body in one piece. */
+  readonly streamed: { readonly chunks: number; readonly largest: number } | null;
 }
+
+/**
+ * A streamed body read whole, as a server receives it, and how it came;
+ * a stream whose bytes are not the length it said is a defect.
+ */
+export const received = <E>(
+  request: PlatformRequest<E>,
+): Effect.Effect<{ readonly bytes: Uint8Array; readonly streamed: Incoming["streamed"] }, E> =>
+  request.stream === undefined
+    ? Effect.succeed({ bytes: request.body ?? new Uint8Array(), streamed: null })
+    : Effect.map(Stream.runCollect(request.stream.chunks), (chunks) => {
+        const size = chunks.reduce((total, chunk) => total + chunk.byteLength, 0);
+        if (size !== request.stream?.length) throw new Error(`a streamed body of ${size} bytes said ${request.stream?.length}`);
+        const bytes = new Uint8Array(size);
+        let at = 0;
+        for (const chunk of chunks) {
+          bytes.set(chunk, at);
+          at += chunk.byteLength;
+        }
+        return { bytes, streamed: { chunks: chunks.length, largest: Math.max(0, ...chunks.map((chunk) => chunk.byteLength)) } };
+      });
 
 /** What a fake answers. */
 export interface Reply {
   readonly status: number;
   readonly body?: unknown;
+  /** Headers besides the JSON content type (lower-case names): a created resource's id, an upload's ETag. */
+  readonly headers?: Readonly<Record<string, string>>;
+  /** A body sent as it is, not as JSON (a text answer). */
+  readonly text?: string;
 }
 
 /** A fake server: what it answers each request. */
@@ -46,14 +74,14 @@ export type Fate = "answer" | "loseAnswer" | "unreachable";
 export const fakeHttp = (servers: Readonly<Record<string, Handler>>) => {
   const fates = new Map<string, Array<{ readonly match: (request: Incoming) => boolean; readonly fate: Fate }>>();
   const layer = Layer.succeed(PlatformHttp, {
-    send: (request: PlatformRequest) =>
-      Effect.suspend(() => {
+    send: <E>(request: PlatformRequest<E>): Effect.Effect<PlatformAnswer, NoAnswer | E> =>
+      Effect.suspend((): Effect.Effect<PlatformAnswer, NoAnswer | E> => {
         const handler = servers[request.url.origin];
         if (handler === undefined) {
           const noAnswer: NoAnswer = { _tag: "NoAnswer", sent: "unsent", reason: "unknownHost" };
           return Effect.fail(noAnswer);
         }
-        const bytes = request.body ?? new Uint8Array();
+        return Effect.flatMap(received(request), ({ bytes, streamed }) => {
         const text = decoder.decode(bytes);
         const incoming: Incoming = {
           method: request.method,
@@ -63,6 +91,7 @@ export const fakeHttp = (servers: Readonly<Record<string, Handler>>) => {
           text,
           json: parse(text),
           bytes,
+          streamed,
         };
         const pending = fates.get(request.url.origin) ?? [];
         const index = pending.findIndex((each) => each.match(incoming));
@@ -73,8 +102,9 @@ export const fakeHttp = (servers: Readonly<Record<string, Handler>>) => {
         if (fate === "loseAnswer") return Effect.fail({ _tag: "NoAnswer", sent: "lost", reason: null } satisfies NoAnswer);
         return Effect.succeed({
           status: reply.status,
-          headers: { "content-type": "application/json" },
-          body: encoder.encode(reply.body === undefined ? "" : JSON.stringify(reply.body)),
+          headers: { "content-type": "application/json", ...reply.headers },
+          body: encoder.encode(reply.text ?? (reply.body === undefined ? "" : JSON.stringify(reply.body))),
+        });
         });
       }),
   });
@@ -122,17 +152,23 @@ export interface BlueskyRecord {
  * AppView's reads (profiles, posts' counts, threads) answer from what it
  * holds.
  */
-export const fakeBluesky = (origin: string, account: { readonly did: string; readonly handle: string; readonly appPassword: string }) => {
+export const fakeBluesky = (
+  origin: string,
+  account: { readonly did: string; readonly handle: string; readonly appPassword: string },
+  /** How long an access token it issues lasts: two hours, as Bluesky's, unless said (a token that ran out at once). */
+  options: { readonly accessSeconds?: number } = {},
+) => {
   let issued = 0;
   let access = "";
   let refresh = "";
+  let refusing = false;
   const usedRefresh = new Set<string>();
   const records: Array<BlueskyRecord> = [];
   const blobs: Array<{ readonly size: number; readonly mimeType: string }> = [];
   const replies: Array<{ readonly uri: string; readonly parent: string; readonly did: string; readonly handle: string; readonly text: string }> = [];
   const issue = () => {
     issued += 1;
-    access = syntheticJwt(account.did, 7200, issued);
+    access = syntheticJwt(account.did, options.accessSeconds ?? 7200, issued);
     refresh = `synthetic-refresh-${issued}`;
     return {
       accessJwt: access,
@@ -158,7 +194,7 @@ export const fakeBluesky = (origin: string, account: { readonly did: string; rea
       usedRefresh.add(presented);
       return { status: 200, body: issue() };
     }
-    if (!authorized(request, access)) return expired;
+    if (refusing || !authorized(request, access)) return expired;
     switch (method) {
       case "app.bsky.actor.getProfile":
         return {
@@ -241,6 +277,8 @@ export const fakeBluesky = (origin: string, account: { readonly did: string; rea
     blobs: () => [...blobs],
     /** The session's access token is refused from now on, as when its two hours are up. */
     expire: () => void (access = "expired"),
+    /** Every access token is refused from now on, a renewed one too, while a refresh still works. */
+    refuseTokens: () => void (refusing = true),
     /** Someone replied to a post. */
     replyTo: (parent: string, text: string) =>
       void replies.push({ uri: `at://did:plc:synthetic-reader/app.bsky.feed.post/r${replies.length}`, parent, did: "did:plc:synthetic-reader", handle: "reader.example", text }),
@@ -253,12 +291,35 @@ export const fakeBluesky = (origin: string, account: { readonly did: string; rea
  * exchanged once with its PKCE verifier, statuses kept under their
  * Idempotency-Key for the hour (the same key answers the same status),
  * media taken (an image answered 202 at first when `processing`), and the
- * statuses' counts and context answered from what it holds.
+ * statuses' counts and context answered from what it holds: a status's
+ * visibility, warning, sensitivity and poll as sent, the accounts its text
+ * mentions, and the account's direct conversations (by the accounts their
+ * statuses reach, the latest first). Account 109 is the connected one
+ * (`synthetic`), 77 someone elsewhere (`reader@elsewhere.example`).
  */
 export const fakeMastodon = (origin: string, options: { readonly processing?: boolean } = {}) => {
   const apps: Array<{ readonly clientId: string; readonly clientSecret: string; readonly redirectUri: string }> = [];
   const codes = new Map<string, { readonly challenge: string; readonly clientId: string }>();
-  const statuses: Array<{ readonly id: string; text: string; readonly mediaIds: ReadonlyArray<string>; readonly inReplyTo: string | null; readonly key: string | null; deleted: boolean; readonly account: string }> = [];
+  interface FakeStatus {
+    readonly id: string;
+    text: string;
+    readonly mediaIds: ReadonlyArray<string>;
+    readonly inReplyTo: string | null;
+    readonly key: string | null;
+    deleted: boolean;
+    readonly account: string;
+    readonly visibility?: string;
+    spoiler?: string;
+    sensitive?: boolean;
+    readonly poll?: unknown;
+    readonly sent?: Record<string, unknown>;
+  }
+  const statuses: Array<FakeStatus> = [];
+  const accts: Readonly<Record<string, string>> = { "109": "synthetic", "77": "reader@elsewhere.example" };
+  const mentioned = (text: string) =>
+    Object.entries(accts)
+      .filter(([, acct]) => new RegExp(`(^|\\s)@${acct.replaceAll(".", "\\.")}(\\s|$)`, "u").test(text))
+      .map(([id]) => id);
   const media = new Map<string, { polls: number; readonly description: string; readonly size: number }>();
   const token = "synthetic-mastodon-token";
   const handler: Handler = (request) => {
@@ -303,7 +364,7 @@ export const fakeMastodon = (origin: string, options: { readonly processing?: bo
       }
       return { status: 200, body: { id: mediaMatch[1] } };
     }
-    const view = (status: (typeof statuses)[number]) => ({
+    const view = (status: FakeStatus) => ({
       id: status.id,
       url: `${origin}/@synthetic/${status.id}`,
       content: `<p>${status.text}</p>`,
@@ -312,15 +373,61 @@ export const fakeMastodon = (origin: string, options: { readonly processing?: bo
       favourites_count: 4,
       reblogs_count: 1,
       replies_count: statuses.filter((each) => each.inReplyTo === status.id && !each.deleted).length,
-      account: { id: status.account, acct: status.account === "109" ? "synthetic" : "reader@elsewhere.example", display_name: "" },
+      account: { id: status.account, acct: accts[status.account] ?? "someone", display_name: "" },
       media_attachments: status.mediaIds.map((id) => ({ id })),
+      visibility: status.visibility ?? "public",
+      spoiler_text: status.spoiler ?? "",
+      sensitive: status.sensitive ?? false,
+      poll: status.poll ?? null,
+      mentions: mentioned(status.text).map((id) => ({ id, acct: accts[id] ?? "" })),
     });
+    const live = () => statuses.filter((each) => !each.deleted);
+    const descendantsOf = (id: string): Array<FakeStatus> =>
+      live()
+        .filter((each) => each.inReplyTo === id)
+        .flatMap((each) => [each, ...descendantsOf(each.id)]);
+    const ancestorsOf = (status: FakeStatus): Array<FakeStatus> => {
+      const parent = live().find((each) => each.id === status.inReplyTo);
+      return parent === undefined ? [] : [...ancestorsOf(parent), parent];
+    };
+    /** Who a direct status reaches besides the account: its author and those it mentions. */
+    const reachOf = (status: FakeStatus) => [...new Set([status.account, ...mentioned(status.text)])].filter((id) => id !== "109").toSorted();
+    if (request.path === "/api/v1/conversations" && request.method === "GET") {
+      const direct = live().filter((each) => each.visibility === "direct");
+      const keys = [...new Set(direct.map((each) => reachOf(each).join(",")))];
+      const conversations = keys
+        .map((key) => {
+          const last = direct.filter((each) => reachOf(each).join(",") === key).at(-1);
+          return {
+            id: `conv-${key.replaceAll(",", "-")}`,
+            accounts: key.split(",").map((id) => ({ id, acct: accts[id] ?? "someone", display_name: "" })),
+            last_status: last === undefined ? null : view(last),
+            unread: false,
+          };
+        })
+        .toReversed();
+      return { status: 200, body: conversations };
+    }
     if (request.path === "/api/v1/statuses" && request.method === "POST") {
       const key = request.headers["idempotency-key"] ?? null;
       const again = key === null ? undefined : statuses.find((each) => each.key === key);
       if (again !== undefined) return { status: 200, body: view(again) };
-      const body = request.json as { status: string; media_ids?: ReadonlyArray<string>; in_reply_to_id?: string };
-      const status = { id: `${1000 + statuses.length}`, text: body.status, mediaIds: body.media_ids ?? [], inReplyTo: body.in_reply_to_id ?? null, key, deleted: false, account: "109" };
+      const body = request.json as { status: string; media_ids?: ReadonlyArray<string>; in_reply_to_id?: string; visibility?: string; spoiler_text?: string; sensitive?: boolean; poll?: unknown };
+      if (body.in_reply_to_id !== undefined && !live().some((each) => each.id === body.in_reply_to_id)) return { status: 404, body: { error: "Record not found" } };
+      const status: FakeStatus = {
+        id: `${1000 + statuses.length}`,
+        text: body.status,
+        mediaIds: body.media_ids ?? [],
+        inReplyTo: body.in_reply_to_id ?? null,
+        key,
+        deleted: false,
+        account: "109",
+        ...(body.visibility === undefined ? {} : { visibility: body.visibility }),
+        ...(body.spoiler_text === undefined ? {} : { spoiler: body.spoiler_text }),
+        ...(body.sensitive === undefined ? {} : { sensitive: body.sensitive }),
+        ...(body.poll === undefined ? {} : { poll: body.poll }),
+        sent: body,
+      };
       statuses.push(status);
       return { status: 200, body: view(status) };
     }
@@ -329,14 +436,18 @@ export const fakeMastodon = (origin: string, options: { readonly processing?: bo
       const found = statuses.find((each) => each.id === statusMatch[1] && !each.deleted);
       if (found === undefined) return { status: 404, body: { error: "Record not found" } };
       if (statusMatch[2] === "/context") {
-        return { status: 200, body: { ancestors: [], descendants: statuses.filter((each) => each.inReplyTo === found.id && !each.deleted).map(view) } };
+        return { status: 200, body: { ancestors: ancestorsOf(found).map(view), descendants: descendantsOf(found.id).map(view) } };
       }
       if (request.method === "DELETE") {
         found.deleted = true;
         return { status: 200, body: view(found) };
       }
       if (request.method === "PUT") {
-        found.text = (request.json as { status: string }).status;
+        // An edit replaces the status: what it leaves out is cleared.
+        const body = request.json as { status: string; spoiler_text?: string; sensitive?: boolean };
+        found.text = body.status;
+        found.spoiler = body.spoiler_text ?? "";
+        found.sensitive = body.sensitive ?? false;
         return { status: 200, body: view(found) };
       }
       return { status: 200, body: view(found) };
@@ -356,8 +467,11 @@ export const fakeMastodon = (origin: string, options: { readonly processing?: bo
       codes.set(code, { challenge: url.searchParams.get("code_challenge") ?? "", clientId: url.searchParams.get("client_id") ?? "" });
       return { code, state: url.searchParams.get("state") ?? "" };
     },
-    /** Someone else replied to a status. */
-    replyTo: (statusId: string, text: string) =>
-      void statuses.push({ id: `${1000 + statuses.length}`, text, mediaIds: [], inReplyTo: statusId, key: null, deleted: false, account: "77" }),
+    /** Someone else replied to a status (`visibility` public unless said); its id. */
+    replyTo: (statusId: string | null, text: string, visibility = "public") => {
+      const id = `${1000 + statuses.length}`;
+      statuses.push({ id, text, mediaIds: [], inReplyTo: statusId, key: null, deleted: false, account: "77", visibility });
+      return id;
+    },
   };
 };

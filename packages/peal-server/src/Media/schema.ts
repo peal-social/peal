@@ -3,7 +3,8 @@ import { bigint, boolean, check, index, pgSchema, text, timestamp } from "drizzl
 
 // The media model's index, in a Postgres schema of its own: what its
 // `AssetLedger` projection writes and its `List` query reads. Never a
-// file's name or description: those are personal data, kept in the model.
+// file's description; its name only for the list's search, while the file
+// is listed (personal data: deleting, expiring and erasing remove the row).
 export const mediaSchema = pgSchema("media");
 
 /** Each file of a workspace and where it stands. */
@@ -15,7 +16,11 @@ export const assets = mediaSchema.table(
     contentType: text("content_type").notNull(),
     byteSize: bigint("byte_size", { mode: "number" }).notNull(),
     status: text("status").notNull(),
+    // Whether the file was made or changed by AI, for the platforms' AI labels.
+    aiGenerated: boolean("ai_generated").notNull().default(false),
     createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).notNull(),
+    // The name it came with, lower-cased, read only by a search by name.
+    fileName: text("file_name"),
   },
   (table) => [
     // A workspace's files, newest first, paged by (created_at, asset_id).

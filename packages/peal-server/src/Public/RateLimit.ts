@@ -1,0 +1,161 @@
+import { InternalApi as BillingInternalApi } from "peal-domain-billing/InternalApi.api";
+import type { Actor } from "peal-domain-shared/Actor";
+import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
+import * as Config from "effect/Config";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import { HttpServerRequest } from "effect/http/HttpServerRequest";
+import * as HttpServerResponse from "effect/http/HttpServerResponse";
+import * as Layer from "effect/Layer";
+import * as Metric from "effect/Metric";
+import { RateLimit } from "peal-contract/Authentication";
+import { RateLimited } from "peal-contract/Errors";
+import { rateCard } from "peal-contract/rate-card";
+import { Authenticator } from "../Auth/Authenticator.ts";
+import * as Option from "effect/Option";
+import { WorkspaceLimits } from "./WorkspaceLimits.ts";
+
+/**
+ * The requests each caller sent in each minute, kept where every process
+ * of the server counts alike (the index's Postgres, `api.rate_windows`),
+ * or in memory in one process. `take` counts one more request in the
+ * caller's current minute and answers how many it now holds.
+ */
+export class RateWindows extends Context.Service<
+  RateWindows,
+  {
+    readonly take: (subject: string, window: Date) => Effect.Effect<number>;
+    /**
+     * The callers that sent the most in one minute since `since`, the most
+     * first, at most `take`: the staff console's rate-limits page.
+     */
+    readonly busiest: (since: Date, take: number) => Effect.Effect<ReadonlyArray<RateWindow>>;
+  }
+>()("Peal/Public/RateWindows") {}
+
+/** One caller's requests in one minute. */
+export interface RateWindow {
+  readonly subject: string;
+  readonly window: Date;
+  readonly count: number;
+}
+
+/** The windows in one process: a fresh, empty map each time it is built. */
+export const MemoryRateWindows = Layer.sync(RateWindows, () => {
+  const counts = new Map<string, number>();
+  return RateWindows.of({
+    take: (subject, window) =>
+      Effect.sync(() => {
+        const key = `${window.toISOString()}\u0000${subject}`;
+        const count = (counts.get(key) ?? 0) + 1;
+        // Only the current minute counts: earlier ones go as a new one starts.
+        if (count === 1) for (const old of counts.keys()) if (!old.startsWith(window.toISOString())) counts.delete(old);
+        counts.set(key, count);
+        return count;
+      }),
+    busiest: (since, take) =>
+      Effect.sync(() =>
+        [...counts]
+          .map(([key, count]) => {
+            const [at = "", subject = ""] = key.split("\u0000");
+            return { subject, window: new Date(at), count };
+          })
+          .filter(({ window }) => window.getTime() >= since.getTime())
+          .toSorted((a, b) => b.count - a.count || a.subject.localeCompare(b.subject))
+          .slice(0, take),
+      ),
+  });
+});
+
+/** `PEAL_API_REQUESTS_PER_MINUTE`: what each key and each application may send a minute (600). */
+export const requestsPerMinuteConfig = Config.Int("PEAL_API_REQUESTS_PER_MINUTE").pipe(Config.withDefault(600));
+
+/** Requests refused for the rate limit, by the kind of caller. Never the caller. */
+export const rateLimited = Metric.counter("peal.api.rate_limited", {
+  description: "Public API requests refused for the rate limit",
+  incremental: true,
+});
+
+/**
+ * Who a request counts against: its key, or its OAuth application for the
+ * person it acts for. A browser's session and the web app's agent count
+ * nothing, as the docs say.
+ */
+export const subjectOf = (actor: Actor): string | undefined => {
+  const via = actor._tag === "Member" || actor._tag === "Person" ? actor.via : undefined;
+  if (via?._tag === "ApiKey" || via?._tag === "PartnerKey") return `key:${via.keyId}`;
+  if (via?._tag === "OAuth" && "userId" in actor) return `app:${via.clientId}:${actor.userId}`;
+  return undefined;
+};
+
+/** The start of the minute an instant falls in. */
+export const windowOf = (now: number): Date => new Date(now - (now % 60_000));
+
+/** How long the limit of a workspace is kept before billing is read again. */
+const limitTtl = 60_000;
+
+/**
+ * The public API's rate limit, per key and per application (`RateLimit`):
+ * the workspace's own where staff set one (`WorkspaceLimits`), else
+ * `PEAL_API_REQUESTS_PER_MINUTE` a minute, or the rate card's figure for a
+ * billing account without a payment method (its standing `free`) where
+ * the server bills. A limit is read again after a minute. Counted after the credential is read; a request without
+ * one is the session's to refuse, and counts nothing. Each answer says where
+ * the caller stands (`RateLimit-Limit`, `RateLimit-Remaining`,
+ * `RateLimit-Reset`); past the limit, `RateLimited` (429).
+ */
+export const RateLimitLive = Layer.effect(
+  RateLimit,
+  Effect.gen(function* () {
+    const windows = yield* RateWindows;
+    const authenticator = yield* Authenticator;
+    const billing = yield* BillingInternalApi.Client;
+    const perMinute = yield* requestsPerMinuteConfig;
+    const workspaceLimits = yield* WorkspaceLimits;
+    const limits = new Map<string, { readonly limit: number; readonly until: number }>();
+
+    const limitOf = (workspaceId: WorkspaceId | undefined, now: number) =>
+      Effect.gen(function* () {
+        if (workspaceId === undefined) return perMinute;
+        const kept = limits.get(workspaceId);
+        if (kept !== undefined && kept.until > now) return kept.limit;
+        // The workspace's own, as staff set it, takes the server's place.
+        const own = yield* workspaceLimits.get(workspaceId);
+        if (Option.isSome(own)) {
+          limits.set(workspaceId, { limit: own.value.perMinute, until: now + limitTtl });
+          return own.value.perMinute;
+        }
+        const read = yield* billing.Limits({ workspaceId, socialAccounts: 0 }).pipe(Effect.option);
+        const free = read._tag === "Some" && read.value.standing === "free";
+        const limit = free ? Math.min(perMinute, rateCard.apiRequestsPerMinute.withoutPaymentMethod) : perMinute;
+        if (limits.size > 10_000) limits.clear();
+        limits.set(workspaceId, { limit, until: now + limitTtl });
+        return limit;
+      });
+
+    return (httpEffect) =>
+      Effect.gen(function* () {
+        const request = yield* HttpServerRequest;
+        const actor = yield* authenticator.authenticate(request.headers, { write: false }).pipe(Effect.option);
+        if (actor._tag === "None") return yield* httpEffect;
+        const subject = subjectOf(actor.value);
+        if (subject === undefined) return yield* httpEffect;
+        const now = Date.now();
+        const window = windowOf(now);
+        const workspaceId = actor.value._tag === "Member" ? actor.value.workspaceId : undefined;
+        const limit = yield* limitOf(workspaceId, now);
+        const count = yield* windows.take(subject, window);
+        const reset = Math.ceil((window.getTime() + 60_000 - now) / 1000);
+        if (count > limit) {
+          yield* Metric.update(Metric.withAttributes(rateLimited, { kind: subject.split(":")[0] ?? "unknown" }), 1);
+          return yield* new RateLimited({ limit, retryAfterSeconds: reset });
+        }
+        const response = yield* httpEffect;
+        return HttpServerResponse.setHeaders(response, {
+          "ratelimit-limit": String(limit),
+          "ratelimit-remaining": String(Math.max(0, limit - count)),
+          "ratelimit-reset": String(reset),
+        });
+      });
+  }),
+);

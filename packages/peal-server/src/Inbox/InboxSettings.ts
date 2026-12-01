@@ -2,9 +2,12 @@ import * as Config from "effect/Config";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
+import { isLoopback, publicUrlConfig } from "../PublicUrl.ts";
 import * as Schema from "effect/Schema";
 import { Platform } from "peal-domain-inbox/Platform";
+import { humanAgentConfig } from "../Platforms/Meta/MetaSettings.ts";
 
 const isPlatform = Schema.is(Platform);
 
@@ -30,7 +33,14 @@ export class InboxSettings extends Context.Service<
     readonly platforms: ReadonlySet<Platform>;
     readonly messages: ReadonlySet<Platform>;
     readonly digestKey: Redacted.Redacted<string>;
-    readonly meta: { readonly appSecret: Redacted.Redacted<string>; readonly verifyToken: Redacted.Redacted<string> } | null;
+    readonly meta: {
+      readonly appSecret: Redacted.Redacted<string>;
+      readonly verifyToken: Redacted.Redacted<string>;
+      /** Instagram Login's app secret (`INSTAGRAM_APP_SECRET`), which may sign Instagram's events too. */
+      readonly instagramSecret?: Redacted.Redacted<string> | null;
+    } | null;
+    /** Whether the server holds Meta's Human Agent feature (`PEAL_META_HUMAN_AGENT`): a person's late answer, in person, may go out tagged. */
+    readonly humanAgent?: boolean;
   }
 >()("Peal/Inbox/InboxSettings") {}
 
@@ -46,23 +56,40 @@ const platformsOf = Effect.fn(function* (name: string) {
   return new Set(names.filter(isPlatform));
 });
 
-export const InboxSettingsLive = Layer.effect(
+/**
+ * `PEAL_INBOX_DIGEST_KEY`. Unset, a server answering only on this machine
+ * (`PUBLIC_URL` on a loopback host: the local entry, a developer's stage)
+ * uses a public synthetic key; one answering at a public name refuses to
+ * start, since anyone could recompute its digests from the public key. The
+ * App stack generates one for a server's stage (`Docker/RunnerSettings.ts`).
+ */
+export const digestKeyOf = Effect.gen(function* () {
+  const key = yield* Config.option(Config.Redacted("PEAL_INBOX_DIGEST_KEY"));
+  if (Option.isSome(key)) return key.value;
+  const publicUrl = yield* publicUrlConfig;
+  if (isLoopback(publicUrl)) return Redacted.make("synthetic-inbox-digest-key-for-development");
+  return yield* Effect.die(
+    new Error(`PEAL_INBOX_DIGEST_KEY is not set, and PUBLIC_URL (${publicUrl}) is not this machine's: set a key of your own.`),
+  );
+});
+
+export const InboxSettingsLive =Layer.effect(
   InboxSettings,
   Effect.gen(function* () {
     const platforms = yield* platformsOf("PEAL_INBOX_PLATFORMS");
     const messages = yield* platformsOf("PEAL_INBOX_MESSAGES");
-    const digestKey = yield* Config.Redacted("PEAL_INBOX_DIGEST_KEY").pipe(
-      Config.withDefault(Redacted.make("synthetic-inbox-digest-key-for-development")),
-    );
+    const digestKey = yield* digestKeyOf;
     const appSecret = yield* Config.option(Config.Redacted("META_APP_SECRET"));
     const verifyToken = yield* Config.option(Config.Redacted("META_WEBHOOK_VERIFY_TOKEN"));
+    const instagramSecret = yield* Config.option(Config.Redacted("INSTAGRAM_APP_SECRET"));
     return InboxSettings.of({
       platforms,
       messages,
       digestKey,
+      humanAgent: yield* humanAgentConfig,
       meta:
         appSecret._tag === "Some" && verifyToken._tag === "Some"
-          ? { appSecret: appSecret.value, verifyToken: verifyToken.value }
+          ? { appSecret: appSecret.value, verifyToken: verifyToken.value, instagramSecret: Option.getOrNull(instagramSecret) }
           : null,
     });
   }),

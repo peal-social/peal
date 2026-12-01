@@ -25,6 +25,7 @@ import { AuthHandleLive } from "../src/Auth/AuthHandle.ts";
 import { InvitationMailLive } from "../src/Auth/InvitationMailLive.ts";
 import { MembershipsLive } from "../src/Auth/Memberships.ts";
 import { BillingForRoomSlot, RoomLive } from "../src/Auth/RoomLive.ts";
+import { partneringWith } from "../src/Access/PartneringLive.ts";
 import { SessionLive } from "../src/Auth/SessionLive.ts";
 import { MemberDirectoryRoutes, memberDirectoryPath } from "../src/Auth/MemberDirectory.ts";
 import { AuthRoutes } from "../src/Auth/Routes.ts";
@@ -50,6 +51,7 @@ const served = () => {
   const accessHost = Access.layer(AccessHandlers).pipe(
     Layer.provide(Layer.mergeAll(Domain.InMemory, InvitationMailLive.pipe(Layer.provide(AuthHandleLive)), NoErasure)),
     Layer.provideMerge(RoomLive.pipe(Layer.provide(BillingForRoomSlot))),
+    Layer.provideMerge(partneringWith(false)),
   );
   const accessReads = AccessInternalApi.layerClientInProcess.pipe(Layer.provide(accessHost));
   const signIn = AuthLive(MemoryAuthDatabase, {

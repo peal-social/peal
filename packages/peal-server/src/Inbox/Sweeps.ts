@@ -15,8 +15,14 @@ import { ClusterCron } from "effect/cluster";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import type { CommentsRead, InboxRefused } from "./InboxPlatforms.ts";
 import * as Redacted from "effect/Redacted";
 import { InboxGate } from "./GateLive.ts";
+import { InboxMeter } from "./InboxMeter.ts";
+import { QuotaLedger } from "../Platforms/Google/Quota.ts";
+
+/** The ledger's buckets marking an account's platform subscription renewed for the day. */
+export const followBucket = "inbox.follow:";
 import { InboxSettings } from "./InboxSettings.ts";
 import { type LocationRow, ReviewLocations } from "./ReviewLocations.ts";
 
@@ -81,6 +87,7 @@ export const sweepComments = Effect.fn("Peal.Inbox.sweepComments")(function* (no
   const gate = yield* InboxGate;
   const store = yield* CommentStore;
   const settings = yield* InboxSettings;
+  const meter = yield* InboxMeter;
   const due = yield* inbox.Due({ before: now, limit: batch }).pipe(Effect.orDie);
   const record = (row: DueRow, result: Parameters<typeof inbox.RecordRead>[0]["result"]) =>
     inbox.RecordRead({ threadId: row.threadId, result }, { commandId: `read:${row.threadId}:${iso(now)}` }).pipe(
@@ -96,9 +103,27 @@ export const sweepComments = Effect.fn("Peal.Inbox.sweepComments")(function* (no
             yield* record(row, { _tag: "Unsupported" });
             return;
           }
+          // A read the platform bills the server for (X's) is claimed on its meter first: past the workspace's room, put off.
+          const metering = { workspaceId: row.workspaceId, platform: row.platform, readId: `${row.threadId}@${iso(now)}` };
+          const claimed = yield* meter.claim(metering);
+          if (claimed === "refused") {
+            yield* record(row, { _tag: "PutOff" });
+            return;
+          }
           const read = yield* gate
-            .through(socialAccountId, ({ adapter, secret }) => adapter.readComments({ secret, platformPostId: row.platformPostId }))
+            .through(socialAccountId, ({ adapter, secret }): Effect.Effect<CommentsRead | { readonly _tag: "Unsupported" }, InboxRefused> =>
+              // A platform whose adapter reads no comments: nothing is asked of it.
+              adapter.comments === undefined
+                ? Effect.succeed({ _tag: "Unsupported" as const })
+                : adapter.comments.read({ secret, platformPostId: row.platformPostId }),
+            )
             .pipe(Effect.catchTag("InboxRefused", () => Effect.succeed({ _tag: "PutOff" as const, until: null })));
+          // Nothing came back: what was claimed is given back.
+          if (read._tag !== "Read") yield* meter.giveBack(metering, claimed);
+          if (read._tag === "Unsupported") {
+            yield* record(row, { _tag: "Unsupported" });
+            return;
+          }
           if (read._tag !== "Read") {
             yield* record(row, read._tag === "Missing" ? { _tag: "Missing" } : { _tag: "PutOff" });
             return;
@@ -156,7 +181,10 @@ export const sweepReviews = Effect.fn("Peal.Inbox.sweepReviews")(function* (now:
     Effect.gen(function* () {
       const row = location as LocationRow;
       const read = yield* gate
-        .through(socialAccountId, ({ adapter, secret }) => adapter.readReviews({ secret }))
+        .through(socialAccountId, ({ adapter, secret }) =>
+          // A platform whose adapter reads no reviews: put off, nothing asked of it.
+          adapter.reviews === undefined ? Effect.succeed({ _tag: "PutOff" as const, until: null }) : adapter.reviews.read({ secret }),
+        )
         .pipe(Effect.catchTag("InboxRefused", () => Effect.succeed({ _tag: "PutOff" as const, until: null })));
       if (read._tag === "PutOff") {
         const hour = DateTime.addDuration(now, Duration.hours(1));
@@ -204,13 +232,28 @@ export const sweepMessages = Effect.fn("Peal.Inbox.sweepMessages")(function* (no
   const context = yield* Effect.context<Domain.Api.ClientKey<"inbox-internal">>();
   const gate = yield* InboxGate;
   const store = yield* ConversationStore;
+  const ledger = yield* QuotaLedger;
   const due = yield* inbox.DueMailboxes({ before: now, limit: batch }).pipe(Effect.orDie);
   yield* eachAccount(due, 1, (socialAccountId, [mailbox]) =>
     Effect.gen(function* () {
       const row = mailbox as MailboxRow;
       const revisions = yield* store.revisions(socialAccountId);
+      // The platform's subscription renewed once a day an account, every runner alike (Meta drops one after failed deliveries).
+      yield* gate
+        .through(socialAccountId, ({ adapter, secret }) =>
+          adapter.messages?.follow === undefined
+            ? Effect.void
+            : Effect.flatMap(
+                ledger.spend({ bucket: `${followBucket}${socialAccountId}`, day: DateTime.formatIsoDateUtc(now), units: 1, allowance: 1 }),
+                (due) => (due ? (adapter.messages?.follow?.({ secret }) ?? Effect.void) : Effect.void),
+              ),
+        )
+        .pipe(Effect.ignore);
       const read = yield* gate
-        .through(socialAccountId, ({ adapter, secret }) => adapter.readMessages({ secret, revisions }))
+        .through(socialAccountId, ({ adapter, secret }) =>
+          // A platform whose adapter reads no messages: as a sign-in that grants none, nothing asked of it.
+          adapter.messages === undefined ? Effect.succeed({ _tag: "Ungranted" as const }) : adapter.messages.read({ secret, revisions }),
+        )
         .pipe(Effect.catchTag("InboxRefused", () => Effect.succeed({ _tag: "PutOff" as const, until: null })));
       const record = (result: Parameters<typeof inbox.RecordMessagesRead>[0]["result"]) =>
         inbox

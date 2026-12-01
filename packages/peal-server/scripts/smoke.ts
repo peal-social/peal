@@ -1,0 +1,217 @@
+/**
+ * A stage's smoke test, safe on any stage: it uses no test route and no
+ * fake, only what a person and a script do, and leaves nothing behind but
+ * one made-up account and its empty workspace.
+ *
+ * 1. A person signs up. Where the stage requires a confirmed address, a
+ *    sign-in is refused until then, the confirmation mail is read from the
+ *    stage's mail catcher (Mailpit's API), and its link's token is posted
+ *    back as the web app's page does.
+ * 2. They sign in, open a workspace and issue an API key.
+ * 3. With the key, a PNG is uploaded through the public API to its signed
+ *    address (the bucket's), completed and probed until ready, then
+ *    deleted; the file then reads as not found. With `PEAL_S3_*` in the
+ *    environment (a server's bucket), the object is also checked in the
+ *    bucket under the stage's prefix, there before and gone after.
+ * 4. The server's own answers: `/api/ready`, the sign-in settings, an
+ *    unknown short link's `{"code":"not_found"}`.
+ *
+ *     bun scripts/smoke.ts <api url> [mail catcher url] [public origin]
+ *
+ * Through the operators' door: `bun scripts/smoke.ts
+ * http://127.0.0.1:13000 http://127.0.0.1:13002 https://sandbox.peal.social`
+ * (the door answers as at the public name, so the origin is the stage's
+ * `PUBLIC_URL`). On a developer's stage, its Api's URL is enough. Exits 1 if
+ * a check failed. Prints no secret, cookie or token.
+ */
+import * as Domain from "@alchemy.run/domain";
+import * as S3 from "@distilled.cloud/s3";
+import * as HttpClient from "effect/http/HttpClient";
+import * as HttpClientRequest from "effect/http/HttpClientRequest";
+import { MemberApi as AccessApi } from "peal-domain-access/MemberApi.api";
+import { Slug } from "peal-domain-access/Workspace/Slug.id";
+import { WorkspaceId } from "peal-domain-shared/Workspace.id";
+import { Credentials } from "@distilled.cloud/s3/Credentials";
+import { Endpoint } from "@distilled.cloud/s3/Endpoint";
+import * as Effect from "effect/Effect";
+import * as FetchHttpClient from "effect/http/FetchHttpClient";
+import * as Layer from "effect/Layer";
+import * as Redacted from "effect/Redacted";
+
+// Bun runs it; the package carries no Node or Bun types.
+declare const process: {
+  readonly argv: ReadonlyArray<string>;
+  readonly env: Readonly<Record<string, string | undefined>>;
+  exit(code: number): never;
+};
+
+const url = (process.argv[2] ?? process.env["PEAL_URL"] ?? "http://localhost:8787").replace(/\/+$/u, "");
+const mail = process.argv[3] ?? process.env["PEAL_MAIL_URL"];
+const origin = process.argv[4] ?? process.env["PEAL_ORIGIN"] ?? new URL(url).origin;
+const run = `smoke-${Date.now()}`;
+const email = `owner-${run}@example.test`;
+const password = "synthetic-password-for-scripts";
+
+let failures = 0;
+const check = (name: string, ok: boolean, detail?: unknown) => {
+  console.log(`${ok ? "ok  " : "FAIL"} ${name}${ok ? "" : ` ${JSON.stringify(detail)}`}`);
+  if (!ok) failures += 1;
+};
+const sleep = (millis: number) => new Promise((resolve) => setTimeout(resolve, millis));
+const cookieOf = (response: Response) =>
+  response.headers
+    .getSetCookie()
+    .map((line) => line.split(";")[0])
+    .join("; ");
+
+const post = (path: string, body: unknown, headers: Record<string, string> = {}) =>
+  fetch(`${url}${path}`, {
+    method: "POST",
+    headers: { origin, "content-type": "application/json", ...headers },
+    body: JSON.stringify(body),
+  });
+
+const json = async (response: Response): Promise<any> => {
+  const text = await response.text();
+  try {
+    return text === "" ? null : JSON.parse(text);
+  } catch {
+    return text;
+  }
+};
+
+// 4, first: the server answers.
+check("the server is ready", (await fetch(`${url}/api/ready`)).status === 204);
+const settings = await fetch(`${url}/api/sign-in-settings`);
+const told = await json(settings);
+check("the sign-in settings are told", settings.status === 200 && (told?.signUp === "open" || told?.signUp === "invitation"), told);
+const unknown = await fetch(`${url}/l/0000000`);
+const unknownBody = await json(unknown);
+check("an unknown short link answers 404 not_found", unknown.status === 404 && unknownBody?.code === "not_found", unknown.status);
+
+// 1. Sign up, and confirm the address where the stage requires it.
+const signUp = await post("/api/auth/sign-up/email", { name: `owner-${run}`, email, password });
+check("sign-up answers 200", signUp.status === 200, signUp.status);
+let signIn = await post("/api/auth/sign-in/email", { email, password });
+if (signIn.status === 403) {
+  check("sign-in is refused before the address is confirmed", true);
+  if (mail === undefined) {
+    check("a mail catcher's URL is given, to read the confirmation", false, "pass it as the second argument");
+    process.exit(1);
+  }
+  let token: string | undefined;
+  for (let attempt = 0; attempt < 30 && token === undefined; attempt++) {
+    const found = await json(await fetch(`${mail}/api/v1/search?query=${encodeURIComponent(`to:${email}`)}`));
+    const message = found?.messages?.[0];
+    if (message === undefined) {
+      await sleep(1000);
+      continue;
+    }
+    check("one mail went to the address", found.messages.length === 1, found.messages.length);
+    const body = await json(await fetch(`${mail}/api/v1/message/${message.ID}`));
+    token = /confirm-email\?token=([^\s"&>]+)/u.exec(String(body?.Text ?? ""))?.[1];
+  }
+  check("the mail holds a confirmation link", token !== undefined);
+  const confirmed = await post("/api/auth/confirm-email", { token: decodeURIComponent(token ?? "") });
+  check("the confirmation answers 200", confirmed.status === 200, confirmed.status);
+  signIn = await post("/api/auth/sign-in/email", { email, password });
+}
+check("sign-in answers 200", signIn.status === 200, signIn.status);
+const cookie = cookieOf(signIn);
+check("sign-in sets the last sign-in cookie", cookie.includes("peal.last-sign-in=email"));
+
+// 2. A workspace, and a key in it.
+const workspaceId = `ws-${run}`;
+// Over the Domain protocol, as the web app sends it: the cookie on the HTTP request.
+const asBrowser = Layer.effect(
+  HttpClient.HttpClient,
+  Effect.map(HttpClient.HttpClient, (client) => client.pipe(HttpClient.mapRequest(HttpClientRequest.setHeaders({ cookie, origin })))),
+).pipe(Layer.provide(FetchHttpClient.layer));
+const opened = await Effect.runPromise(
+  Effect.gen(function* () {
+    const access = yield* AccessApi.Client;
+    yield* access.CreateWorkspace(
+      { workspaceId: WorkspaceId.make(workspaceId), name: `Workspace ${run}`, slug: Slug.make(`ws-${run}`) },
+      { consistency: "strong" },
+    );
+  }).pipe(
+    Effect.provide(AccessApi.layerClient.pipe(Layer.provide(Domain.protocolHttp(`${url}/rpc/access`)), Layer.provide(asBrowser))),
+    Effect.match({ onFailure: (error) => String(error), onSuccess: () => "opened" }),
+  ),
+);
+check("a workspace is opened", opened === "opened", opened);
+const keyResponse = await post(
+  "/api/keys",
+  { name: "Smoke", permissions: ["media:read", "media:upload", "media:delete"] },
+  { cookie, "peal-workspace": workspaceId },
+);
+const key: string | undefined = (await json(keyResponse))?.key;
+check("a key is issued", keyResponse.status === 201 && key !== undefined, keyResponse.status);
+const bearer = { authorization: `Bearer ${key}` };
+
+// 3. An image through the public API, into the stage's bucket, then deleted.
+const png = Uint8Array.from(
+  atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="),
+  (char) => char.charCodeAt(0),
+);
+const made = await post("/api/v1/media", { contentType: "image/png", byteSize: png.byteLength, fileName: "synthetic.png" }, bearer);
+const media = await json(made);
+check("a file is created", made.status === 200 || made.status === 201, made.status);
+const mediaId: string = media?.media?.id ?? "";
+const request = media?.upload?.requests?.[0]?.request;
+const sent = await fetch(request?.url ?? `${url}/missing`, { method: "PUT", headers: request?.headers ?? {}, body: png });
+check("the image is sent to its signed address", sent.ok, sent.status);
+const completed = await post(`/api/v1/media/${mediaId}/complete`, {}, bearer);
+check("the upload is completed", completed.ok, completed.status);
+let status = "";
+for (let attempt = 0; attempt < 60 && status !== "ready"; attempt++) {
+  status = (await json(await fetch(`${url}/api/v1/media/${mediaId}`, { headers: bearer })))?.status ?? "";
+  if (status !== "ready") await sleep(500);
+}
+check("the file is probed from the bucket and ready", status === "ready", status);
+
+// Where the stage's bucket is given, the object itself, under its prefix.
+const env = process.env;
+const bucket = env["PEAL_S3_BUCKET"];
+const inBucket =
+  bucket === undefined || env["PEAL_S3_ENDPOINT"] === undefined
+    ? undefined
+    : (present: boolean) =>
+        Effect.runPromise(
+          S3.listObjectsV2({ Bucket: bucket, Prefix: `${env["PEAL_S3_KEY_PREFIX"] ?? ""}media/${workspaceId}/` }).pipe(
+            Effect.map((listed) => (listed.KeyCount ?? 0) > 0 === present),
+            Effect.provide(
+              Layer.mergeAll(
+                FetchHttpClient.layer,
+                Layer.succeed(Endpoint, Effect.succeed(env["PEAL_S3_ENDPOINT"] ?? "")),
+                Layer.succeed(
+                  Credentials,
+                  Effect.succeed({
+                    accessKeyId: Redacted.make(env["PEAL_S3_ACCESS_KEY_ID"] ?? ""),
+                    secretAccessKey: Redacted.make(env["PEAL_S3_SECRET_ACCESS_KEY"] ?? ""),
+                    sessionToken: undefined,
+                    region: env["PEAL_S3_REGION"] ?? "auto",
+                  }),
+                ),
+              ),
+            ),
+          ),
+        );
+if (inBucket !== undefined) check("the object is in the bucket under the stage's prefix", await inBucket(true));
+
+const deleted = await fetch(`${url}/api/v1/media/${mediaId}`, { method: "DELETE", headers: bearer });
+check("the file is deleted", deleted.status === 204, deleted.status);
+const gone = await fetch(`${url}/api/v1/media/${mediaId}`, { headers: bearer });
+check("the file then reads as not found", gone.status === 404, gone.status);
+if (inBucket !== undefined) {
+  let away = false;
+  for (let attempt = 0; attempt < 60 && !away; attempt++) {
+    away = await inBucket(false);
+    if (!away) await sleep(1000);
+  }
+  check("the server deletes the object from the bucket", away);
+}
+
+console.log(failures === 0 ? "all checks passed" : `${failures} check(s) failed`);
+console.log(`workspace ${workspaceId}`);
+process.exit(failures === 0 ? 0 : 1);

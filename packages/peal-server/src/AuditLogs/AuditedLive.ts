@@ -4,11 +4,14 @@ import { InternalApi as AuditLogsInternalApi } from "peal-domain-audit-logs/Inte
 import { Audited, surfaceHeader } from "peal-domain-shared/Audit.middleware";
 import { calendarDayOf } from "peal-domain-shared/CalendarDay";
 import { CurrentActor } from "peal-domain-shared/CurrentActor.context";
+import { StaffReason } from "peal-domain-shared/StaffReason";
 import { MemberApi as AccessApi } from "peal-domain-access/MemberApi.api";
 import { MemberApi as ShortLinksApi } from "peal-domain-short-links/MemberApi.api";
 import { InternalApi as SocialAccountsInternalApi } from "peal-domain-social-accounts/InternalApi.api";
 import { MemberApi as SocialAccountsApi } from "peal-domain-social-accounts/MemberApi.api";
 import { MemberApi as BillingApi } from "peal-domain-billing/MemberApi.api";
+import { StaffApi as BillingStaffApi } from "peal-domain-billing/StaffApi.api";
+import { StaffApi as ShortLinksStaffApi } from "peal-domain-short-links/StaffApi.api";
 import { MemberApi as MediaApi } from "peal-domain-media/MemberApi.api";
 import { MemberApi as PublishingApi } from "peal-domain-publishing/MemberApi.api";
 import { MemberApi as AdsApi } from "peal-domain-ads/MemberApi.api";
@@ -60,12 +63,29 @@ const actions = new Map<unknown, string>(
   audited.flatMap(([api, name]) => api.commands.map((command) => [command.rpc, actionOf(name, command.tag)] as const)),
 );
 
+/**
+ * The staff Apis whose commands are kept in the staff's audit log, each
+ * named `<staff api>.<command>` (`shortLinksStaff.disableLink`). A staff
+ * Api whose commands list `Audited` joins it. The legal officers' answers
+ * are kept by the legal model itself, in its register of requests.
+ */
+const staffAudited: ReadonlyArray<Domain.Api.Any> = [ShortLinksStaffApi, BillingStaffApi];
+
+const staffActions = new Map<unknown, string>(
+  staffAudited.flatMap((api) => api.commands.map((command) => [command.rpc, actionOf(api.apiName, command.tag)] as const)),
+);
+
 const decodeSurface = Schema.decodeUnknownOption(Surface);
 const Payload = Schema.Struct({
   commandId: Schema.optional(Schema.NullOr(Schema.String)),
   input: Schema.optional(Schema.Record(Schema.String, Schema.Unknown)),
 });
 const decodePayload = Schema.decodeUnknownOption(Payload);
+const decodeStaffReason = Schema.decodeUnknownOption(StaffReason);
+
+/** The target a staff command names its customer by: the paying workspace. */
+const staffTargetsOf = (input: Readonly<Record<string, unknown>>) =>
+  targetsOf(input).map((target) => (target.type === "customer" ? { type: "workspace", id: target.id } : target));
 
 /**
  * The `Audited` middleware: around each command, records it through the
@@ -73,8 +93,9 @@ const decodePayload = Schema.decodeUnknownOption(Payload);
  * `CurrentActor`, the action, how it ended, the surface the entry route
  * set, and the request's id as the command id (so a retried request is
  * recorded once). A record that fails is logged and never changes the
- * command's answer. Only a member's command is recorded: it names its
- * workspace.
+ * command's answer. A member's command is recorded in its workspace's log;
+ * a staff member's, with the reason they gave (`reason` in its input), in
+ * the staff's log. Nothing else is recorded.
  */
 export const AuditedLive = Layer.effect(
   Audited,
@@ -84,7 +105,7 @@ export const AuditedLive = Layer.effect(
       Effect.gen(function* () {
         const actor = yield* CurrentActor;
         const exit = yield* Effect.exit(effect);
-        if (actor._tag !== "Member") return yield* exit;
+        if (actor._tag !== "Member" && actor._tag !== "Staff") return yield* exit;
         const failure = Exit.isFailure(exit) ? Cause.findErrorOption(exit.cause) : Option.none();
         // A rejection names its reason; a fault of the server's refused
         // nothing, so it fails without one.
@@ -102,6 +123,28 @@ export const AuditedLive = Layer.effect(
           ),
           () => crypto.randomUUID(),
         );
+        const surface = Option.getOrElse(Option.flatMap(Headers.get(headers, surfaceHeader), decodeSurface), () => "internal" as const);
+        if (actor._tag === "Staff") {
+          if (!staffActions.has(rpc)) return yield* exit;
+          const input: Readonly<Record<string, unknown>> = Option.match(call, { onNone: () => ({}), onSome: (p) => p.input ?? {} });
+          yield* auditLogs
+            .RecordStaffEntry(
+              {
+                day: calendarDayOf(yield* DateTime.now),
+                staffId: actor.staffId,
+                action: staffActions.get(rpc) ?? actionOf("unknown", rpc._tag),
+                reason: Option.getOrNull(decodeStaffReason(input["reason"])),
+                result: Exit.isSuccess(exit) ? "success" : "failure",
+                refusal: reason,
+                surface,
+                targets: staffTargetsOf(input),
+                requestId,
+              },
+              { commandId: `staff:${requestId}` },
+            )
+            .pipe(Effect.catchCause((cause) => Effect.logWarning("Could not keep a staff command in the staff's audit log", cause)));
+          return yield* exit;
+        }
         yield* auditLogs
           .RecordEntry(
             {
@@ -110,7 +153,7 @@ export const AuditedLive = Layer.effect(
               action: actions.get(rpc) ?? actionOf("unknown", rpc._tag),
               result: Exit.isSuccess(exit) ? "success" : "failure",
               reason,
-              surface: Option.getOrElse(Option.flatMap(Headers.get(headers, surfaceHeader), decodeSurface), () => "internal" as const),
+              surface,
               // A key is named by its id, anyone else by their user id.
               actor:
                 actor.via?._tag === "ApiKey"
@@ -122,6 +165,29 @@ export const AuditedLive = Layer.effect(
             { commandId: requestId },
           )
           .pipe(Effect.catchCause((cause) => Effect.logWarning("Could not keep a command in the audit log", cause)));
+        // Staff acting as the member: the command is theirs too, kept in
+        // the staff's audit log under its own action, naming the account.
+        if (actor.via?._tag === "Session" && actor.via.impersonatedBy !== undefined) {
+          yield* auditLogs
+            .RecordStaffEntry(
+              {
+                day: calendarDayOf(yield* DateTime.now),
+                staffId: actor.via.impersonatedBy,
+                action: actions.get(rpc) ?? actionOf("unknown", rpc._tag),
+                reason: null,
+                result: Exit.isSuccess(exit) ? "success" : "failure",
+                refusal: reason,
+                surface,
+                targets: [
+                  { type: "user", id: actor.userId },
+                  ...Option.match(call, { onNone: () => [], onSome: (p) => targetsOf({ workspaceId: actor.workspaceId, ...p.input }) }),
+                ],
+                requestId,
+              },
+              { commandId: `staff:${requestId}` },
+            )
+            .pipe(Effect.catchCause((cause) => Effect.logWarning("Could not keep a command staff sent as someone in the staff's audit log", cause)));
+        }
         return yield* exit;
       });
   }),

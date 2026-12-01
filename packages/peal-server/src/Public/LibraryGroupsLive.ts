@@ -8,6 +8,8 @@ import { SignatureId } from "peal-domain-publishing/Signature/Signature.id";
 import { TagDetails } from "peal-domain-publishing/Tag/CreateTag.command";
 import { TagId } from "peal-domain-publishing/Tag/Tag.id";
 import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
+import type { ShelfKind } from "./Shelf.ts";
+import { shelved } from "./Shelf.ts";
 import * as Effect from "effect/Effect";
 import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
 import type * as Headers from "effect/http/Headers";
@@ -99,6 +101,19 @@ export const QueuesGroupLive = HttpApiBuilder.group(PublicApi, "queues", (handle
     });
     return handlers
       .handle(
+        "list",
+        Effect.fn(function* ({ headers, request }) {
+          const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
+          const ids = yield* shelved(workspaceId, "queue" satisfies ShelfKind, request.headers);
+          const items = yield* Effect.forEach(
+            ids,
+            (id) => read(id, request.headers).pipe(Effect.map((item) => [item]), Effect.catchTag("QueueNotFound", () => Effect.succeed([]))),
+            { concurrency: 8 },
+          );
+          return { items: items.flat() };
+        }),
+      )
+      .handle(
         "create",
         Effect.fn(function* ({ headers, payload, request }) {
           const { workspaceId, idOf, options } = yield* prepare(request.headers, headers, "queues.create", payload);
@@ -151,6 +166,19 @@ export const TagsGroupLive = HttpApiBuilder.group(PublicApi, "tags", (handlers) 
     });
     const details = decodeWith(Schema.Struct(TagDetails));
     return handlers
+      .handle(
+        "list",
+        Effect.fn(function* ({ headers, request }) {
+          const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
+          const ids = yield* shelved(workspaceId, "tag" satisfies ShelfKind, request.headers);
+          const items = yield* Effect.forEach(
+            ids,
+            (id) => read(id, request.headers).pipe(Effect.map((item) => [item]), Effect.catchTag("TagNotFound", () => Effect.succeed([]))),
+            { concurrency: 8 },
+          );
+          return { items: items.flat() };
+        }),
+      )
       .handle(
         "create",
         Effect.fn(function* ({ headers, payload, request }) {
@@ -212,6 +240,19 @@ export const SignaturesGroupLive = HttpApiBuilder.group(PublicApi, "signatures",
     });
     const details = decodeWith(Schema.Struct(SignatureDetails));
     return handlers
+      .handle(
+        "list",
+        Effect.fn(function* ({ headers, request }) {
+          const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
+          const ids = yield* shelved(workspaceId, "signature" satisfies ShelfKind, request.headers);
+          const items = yield* Effect.forEach(
+            ids,
+            (id) => read(id, request.headers).pipe(Effect.map((item) => [item]), Effect.catchTag("SignatureNotFound", () => Effect.succeed([]))),
+            { concurrency: 8 },
+          );
+          return { items: items.flat() };
+        }),
+      )
       .handle(
         "create",
         Effect.fn(function* ({ headers, payload, request }) {
@@ -282,6 +323,19 @@ export const SocialAccountSetsGroupLive = HttpApiBuilder.group(PublicApi, "socia
         new ContentRejected({ violations: rejection.violations.map((violation) => ({ ...violation })) }),
     } as const;
     return handlers
+      .handle(
+        "list",
+        Effect.fn(function* ({ headers, request }) {
+          const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
+          const ids = yield* shelved(workspaceId, "set" satisfies ShelfKind, request.headers);
+          const items = yield* Effect.forEach(
+            ids,
+            (id) => read(id, request.headers).pipe(Effect.map((item) => [item]), Effect.catchTag("SocialAccountSetNotFound", () => Effect.succeed([]))),
+            { concurrency: 8 },
+          );
+          return { items: items.flat() };
+        }),
+      )
       .handle(
         "create",
         Effect.fn(function* ({ headers, payload, request }) {

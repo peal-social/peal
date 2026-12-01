@@ -4,7 +4,7 @@ import type { Poll } from "peal-domain-publishing/Post/Content";
 import type { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
 import type { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
-import type { Platform } from "peal-domain-social-accounts/Platform";
+import type { Login, Platform, SitePlatform } from "peal-domain-social-accounts/Platform";
 import type { TokenLifetime } from "peal-domain-social-accounts/Token/TokenLifetime";
 import type * as DateTime from "effect/DateTime";
 import type * as Effect from "effect/Effect";
@@ -39,6 +39,10 @@ export interface Live {
   readonly _tag: "Live";
   readonly platformPostId: string;
   readonly permalink: string | null;
+  /** The platform made it private although asked for more (YouTube, for an unverified project). */
+  readonly keptPrivate?: boolean;
+  /** It went out without the thumbnail its options named (YouTube refused it, or the day's are spent). */
+  readonly thumbnailNotSet?: boolean;
 }
 
 /**
@@ -83,6 +87,8 @@ export interface RedirectSignIn {
     readonly redirectUri: string;
     /** The server the member named (a Mastodon instance), for platforms with many; null otherwise. */
     readonly server: string | null;
+    /** The way in the member chose, one of `capabilities.logins` (Instagram's three, LinkedIn's profile or page); null or absent where the platform has one. */
+    readonly login?: Login | null;
   }) => Effect.Effect<
     { readonly url: string; readonly kept: string; readonly server: string | null },
     SignInRefused | Unavailable
@@ -92,6 +98,8 @@ export interface RedirectSignIn {
     readonly redirectUri: string;
     readonly kept: string;
     readonly server: string | null;
+    /** The way in the sign-in was started with, as `start` was given it. */
+    readonly login?: Login | null;
   }) => Effect.Effect<ReadonlyArray<Reached>, SignInRefused | Unavailable>;
 }
 
@@ -102,8 +110,11 @@ export interface RedirectSignIn {
 export interface SecretSignIn {
   readonly _tag: "Secret";
   readonly connect: (request: {
+    /** What names the account beside the secret (a handle, a chat, a user); empty where the secret alone names it. */
     readonly identifier: string;
     readonly secret: string;
+    /** The server the member named (a self-hosted site's address), for platforms with many; null or left out otherwise. */
+    readonly server?: string | null;
   }) => Effect.Effect<Reached, SignInRefused | Unavailable>;
 }
 
@@ -226,6 +237,14 @@ export interface Capabilities {
   readonly maxMedia: number;
   /** Whether a call that may have gone through can be looked up (`resume`) rather than left unknown. */
   readonly lookUp: boolean;
+  /**
+   * The ways in a member chooses between, in the order offered, where the
+   * platform has several (Instagram's `instagramLogin`, `facebookLogin`,
+   * `unifiedLogin`; LinkedIn's `linkedinProfile`, `linkedinPage`): only
+   * those this server is configured for. Absent where there is one way in;
+   * a sign-in started without one takes the first.
+   */
+  readonly logins?: ReadonlyArray<Login>;
 }
 
 /**
@@ -261,3 +280,23 @@ export interface PlatformAdapter {
   readonly accountCounts?: (grant: Grant) => Effect.Effect<AccountCounts, ReadRefusal>;
   readonly comments?: (grant: Grant, platformPostId: string) => Effect.Effect<CommentsRead, ReadRefusal>;
 }
+
+/** What a website's account adapter leaves out: everything about posts. */
+type PostCalls = Exclude<keyof PlatformAdapter, "platform" | "capabilities" | "signIn" | "renew" | "revoke">;
+
+/**
+ * A website's account (WordPress, WordPress.com, DEV, Hashnode): Peal
+ * signs in to it and keeps its token here, and the gate renews it here,
+ * but its calls are the blogs model's (`Blogs/SiteAdapters.ts`): it makes
+ * no post, so it has no `publish`, and publishing refuses it before any
+ * call (`noAdapter`).
+ */
+export type SiteAccountAdapter = Pick<PlatformAdapter, "capabilities" | "signIn" | "renew" | "revoke"> & {
+  readonly platform: SitePlatform;
+} & { readonly [K in PostCalls]?: undefined };
+
+/** Any adapter of the registry: a social platform's, or a website's account. */
+export type AnyAdapter = PlatformAdapter | SiteAccountAdapter;
+
+/** Whether the adapter makes posts (a social platform's), not a website's account. */
+export const makesPosts = (adapter: AnyAdapter): adapter is PlatformAdapter => adapter.publish !== undefined;

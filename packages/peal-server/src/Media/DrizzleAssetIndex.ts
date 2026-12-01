@@ -1,6 +1,7 @@
 import * as Drizzle from "@alchemy.run/drizzle/Postgres";
 import { and, desc, eq, inArray, ne, sql } from "drizzle-orm";
 import { AssetIndex, AssetRow, cursorOf } from "peal-domain-media/Asset/AssetIndex";
+import { formats } from "peal-domain-media/Asset/Format";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -38,12 +39,16 @@ export const DrizzleAssetIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<str
                 contentType: row.contentType,
                 byteSize: row.byteSize,
                 status: row.status,
+                aiGenerated: row.aiGenerated,
                 createdAt: new Date(DateTime.toEpochMillis(row.createdAt)),
+                fileName: row.fileName === undefined || row.fileName === null ? null : row.fileName.toLocaleLowerCase("en"),
               })
               .onConflictDoNothing({ target: assets.assetId }),
           ).pipe(Effect.asVoid),
         setStatus: (assetId, status) =>
           run(db.update(assets).set({ status }).where(eq(assets.assetId, assetId))).pipe(Effect.asVoid),
+        setAiGenerated: (assetId, aiGenerated) =>
+          run(db.update(assets).set({ aiGenerated }).where(eq(assets.assetId, assetId))).pipe(Effect.asVoid),
         remove: (assetId) => run(db.delete(assets).where(eq(assets.assetId, assetId))).pipe(Effect.asVoid),
         bytes: (workspaces) =>
           workspaces.length === 0
@@ -73,16 +78,31 @@ export const DrizzleAssetIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<str
                 ),
                 Effect.map((pairs) => new Map(pairs)),
               ),
-        page: (workspaceId, status, page) =>
+        page: (workspaceId, status, page, search = {}) =>
           Effect.gen(function* () {
+            const kindTypes = Object.entries(formats).flatMap(([type, format]) =>
+              format.kind === search.kind ? [type] : [],
+            );
             const rows = yield* run(
               db
-                .select()
+                .select({
+                  assetId: assets.assetId,
+                  workspaceId: assets.workspaceId,
+                  contentType: assets.contentType,
+                  byteSize: assets.byteSize,
+                  status: assets.status,
+                  aiGenerated: assets.aiGenerated,
+                  createdAt: assets.createdAt,
+                })
                 .from(assets)
                 .where(
                   and(
                     eq(assets.workspaceId, workspaceId),
                     ...Option.match(status, { onNone: () => [], onSome: (wanted) => [eq(assets.status, wanted)] }),
+                    ...(search.kind === undefined ? [] : [inArray(assets.contentType, kindTypes)]),
+                    ...(search.name === undefined
+                      ? []
+                      : [sql`strpos(${assets.fileName}, ${search.name.toLocaleLowerCase("en")}) > 0`]),
                     ...Option.match(page.after, {
                       onNone: () => [],
                       onSome: (end) => [

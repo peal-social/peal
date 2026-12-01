@@ -1,4 +1,4 @@
-import { boolean, index, integer, pgSchema, primaryKey, serial, text, timestamp } from "drizzle-orm/pg-core";
+import { bigint, boolean, index, integer, pgSchema, primaryKey, serial, text, timestamp } from "drizzle-orm/pg-core";
 
 // The ads model's stores, in a Postgres schema of their own: the indexes
 // its projections write and its lists read, what the sweep read from the
@@ -54,6 +54,18 @@ export const sweeps = adsSchema.table(
   },
   (table) => [index("sweeps_due").on(table.nextAt)],
 );
+
+/**
+ * What the network said of each account's own money on its last read: the
+ * spend cap set there and what it spent against it, in minor units (null
+ * when the network says none), and when that was.
+ */
+export const facts = adsSchema.table("facts", {
+  adAccountId: text("ad_account_id").primaryKey(),
+  spendCap: bigint("spend_cap", { mode: "number" }),
+  amountSpent: bigint("amount_spent", { mode: "number" }),
+  readAt: timestamp("read_at", { withTimezone: true, mode: "date" }).notNull(),
+});
 
 /** Each campaign of an account, as last read. */
 export const campaigns = adsSchema.table(

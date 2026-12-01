@@ -5,6 +5,7 @@ import * as Schema from "effect/Schema";
  * own, before anything was sent:
  *
  * - `disconnected`: the account left its workspace, or was never admitted;
+ * - `pending`: it waits for its place (the plan's room), not admitted yet;
  * - `disabled`: a member turned it off;
  * - `reconnectNeeded`: its token was refused for good (now, or earlier);
  * - `noAdapter`: the server has no adapter for its platform;
@@ -12,5 +13,5 @@ import * as Schema from "effect/Schema";
  *   rebound yet, a keyring that lost its key).
  */
 export class Unusable extends Schema.TaggedError<Unusable>()("Unusable", {
-  reason: Schema.Literals(["disconnected", "disabled", "reconnectNeeded", "noAdapter", "noToken"]),
+  reason: Schema.Literals(["disconnected", "pending", "disabled", "reconnectNeeded", "noAdapter", "noToken"]),
 }) {}

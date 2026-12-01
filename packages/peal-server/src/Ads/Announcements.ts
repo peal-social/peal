@@ -26,7 +26,10 @@ const noticed = (change: BoostChanged["change"]) => {
       return change;
     case "completed":
       return "ended" as const;
+    // A member's own stop, pause or resume: the endpoints hear of it, no one is told twice.
     case "stopped":
+    case "paused":
+    case "resumed":
       return null;
   }
 };

@@ -14,6 +14,7 @@ import type { RateLimited } from "peal-domain-blogs/Send/RateLimited.rejection";
 import type { TokenExpired } from "peal-domain-blogs/Send/TokenExpired.rejection";
 import type { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
 import type { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
+import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import type { Secret } from "../SocialAccounts/TokenVault.ts";
 import type { SiteFile } from "./SiteFiles.ts";
 
@@ -29,6 +30,8 @@ export interface TakenFiles {
 /** What the gate hands an adapter for one call: the token in force, what the article says, and the files the site took. */
 export interface Granted {
   readonly socialAccountId: SocialAccountId;
+  /** The social account's workspace: the media model delivers its files by it. */
+  readonly workspaceId: WorkspaceId;
   readonly platform: SitePlatform;
   readonly secret: Secret;
   readonly files: TakenFiles;
@@ -43,6 +46,8 @@ export interface SiteCall extends Granted {
   readonly startedAt: DateTime.Utc;
   /** Where a search starts. */
   readonly since: DateTime.Utc;
+  /** The article's time, when it has one: a post the site publishes itself (`future`) is sent with it. */
+  readonly scheduledAt: DateTime.Utc | null;
 }
 
 /** One change of the article's post on its site: `content` is the update's, null to unpublish. */

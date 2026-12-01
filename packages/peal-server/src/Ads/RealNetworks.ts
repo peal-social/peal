@@ -1,0 +1,28 @@
+import type { Network } from "peal-domain-ads/Network";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import type { PlatformHttp } from "../Platforms/PlatformHttp.ts";
+import { googleNetworks } from "../Platforms/Google/GoogleRegistries.ts";
+import { metaNetworks } from "../Platforms/MetaAds/MetaNetworks.ts";
+import { type NetworkAdapter, NetworkAdapters } from "./NetworkAdapter.ts";
+
+/**
+ * The real ad networks, by network, over the guarded client
+ * (`PlatformHttp`): what a server that reaches people's ad accounts runs.
+ * Each network's family adds one entry; a network whose settings are unset
+ * is left out. A network without one refuses every placement, nothing
+ * sent.
+ */
+export const RealNetworks: Layer.Layer<NetworkAdapters, never, PlatformHttp> = Layer.effect(
+  NetworkAdapters,
+  Effect.gen(function* () {
+    const adapters: Partial<Record<Network, NetworkAdapter>> = yield* Effect.all({
+      // One entry per platform, from its own folder: `<platform>: <platform>Adapter(settings)`.
+    });
+    // Google Ads, read only, where its client is set.
+    Object.assign(adapters, yield* googleNetworks);
+    // Meta's, where the operator offers it and the main app is set.
+    Object.assign(adapters, yield* metaNetworks);
+    return NetworkAdapters.of({ of: (network) => adapters[network] });
+  }),
+);

@@ -1,6 +1,7 @@
 import type { BoostId } from "peal-domain-ads/Boost/Boost.id";
-import type { Network, NetworkAccountId } from "peal-domain-ads/Network";
+import { type Network, NetworkAccountId } from "peal-domain-ads/Network";
 import type { AccountFacts, ObjectKind } from "peal-domain-ads/Placement/Network.external";
+import { TimeZone } from "peal-domain-ads/TimeZone";
 import { NetworkRefused, NetworkUnavailable, OutcomeUnknown, TokenRejected } from "peal-domain-ads/Placement/NetworkErrors";
 import type { RefusalKind } from "peal-domain-ads/Placement/Refusal";
 import type { Snapshot } from "peal-domain-ads/Reads/Insights";
@@ -9,7 +10,8 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
-import type { NetworkAdapter } from "./NetworkAdapter.ts";
+import type { ListedAccount, NetworkAdapter } from "./NetworkAdapter.ts";
+import { SignInFailed } from "./SignInFailed.ts";
 
 /** What the fake answers a call: */
 export type FakeAnswer =
@@ -65,6 +67,8 @@ export class FakeNetwork extends Context.Service<
     readonly next: (match: FakeMatch, answer: FakeAnswer, times?: number) => Effect.Effect<void>;
     readonly describeAs: (networkAccountId: NetworkAccountId, facts: AccountFacts) => Effect.Effect<void>;
     readonly readsAs: (networkAccountId: NetworkAccountId, snapshot: Snapshot) => Effect.Effect<void>;
+    /** What a sign-in's token reaches from now on; by default one active account, `meta:2001` or `google:2001`. */
+    readonly listsAs: (accounts: ReadonlyArray<ListedAccount>) => Effect.Effect<void>;
     readonly calls: Effect.Effect<ReadonlyArray<FakeCall>>;
     readonly objects: Effect.Effect<ReadonlyArray<FakeObject>>;
     /** The tokens calls carried, to prove each used its own workspace's connection. Only a test reads them. */
@@ -86,6 +90,7 @@ export const FakeNetworkLive = Layer.sync(FakeNetwork, () => {
   const objects = new Map<string, FakeObject>();
   const facts = new Map<string, AccountFacts>();
   const snapshots = new Map<string, Snapshot>();
+  let listing: ReadonlyArray<ListedAccount> | undefined;
   let made = 0;
 
   const take = (call: FakeCall, token: Redacted.Redacted<string>): FakeAnswer => {
@@ -179,6 +184,28 @@ export const FakeNetworkLive = Layer.sync(FakeNetwork, () => {
         if (refused !== undefined) return refused;
         return Effect.succeed({ _tag: "Found" as const, running: target.running });
       }),
+    // The sign-in: a code `refused` is refused; any other is traded for a synthetic token naming it.
+    signIn: {
+      authorizationUrl: ({ state, codeChallenge, redirectUri }) =>
+        `https://${network}.fake.invalid/authorize?${new URLSearchParams({ state, code_challenge: codeChallenge, redirect_uri: redirectUri }).toString()}`,
+      exchange: ({ code }) =>
+        code === "refused"
+          ? Effect.fail(new SignInFailed({ reason: "refused" }))
+          : Effect.succeed({ person: `person-of-${code}`, token: Redacted.make(`synthetic-token-${code}`) }),
+      accounts: () =>
+        Effect.succeed({
+          accounts: listing ?? [
+            {
+              networkAccountId: NetworkAccountId.make(`${network}:2001`),
+              name: "Synthetic ad account",
+              currency: Currency.make("EUR"),
+              timeZone: TimeZone.make("Europe/Paris"),
+              status: "active",
+            },
+          ],
+          complete: true,
+        }),
+    },
     read: (reach) =>
       Effect.suspend((): Effect.Effect<Snapshot, Reads> => {
         const given = take({ op: "read", networkAccountId: reach.networkAccountId, object: null, running: null }, reach.token);
@@ -197,6 +224,7 @@ export const FakeNetworkLive = Layer.sync(FakeNetwork, () => {
       }),
     describeAs: (networkAccountId, given) => Effect.sync(() => void facts.set(networkAccountId, given)),
     readsAs: (networkAccountId, snapshot) => Effect.sync(() => void snapshots.set(networkAccountId, snapshot)),
+    listsAs: (accounts) => Effect.sync(() => void (listing = accounts)),
     calls: Effect.sync(() => [...calls]),
     objects: Effect.sync(() => [...objects.values()]),
     tokens: Effect.sync(() => [...tokens]),

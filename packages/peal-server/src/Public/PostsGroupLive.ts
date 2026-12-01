@@ -457,8 +457,41 @@ export const PostsGroupLive = HttpApiBuilder.group(PublicApi, "posts", (handlers
   }),
 );
 
+/** The posts waiting for an approval: the posts' list, of that status. */
+export const PendingApprovalsGroupLive = HttpApiBuilder.group(PublicApi, "pendingApprovals", (handlers) =>
+  Effect.gen(function* () {
+    const publishing = yield* PublishingApi.Client;
+    return handlers.handle(
+      "list",
+      Effect.fn(function* ({ headers, query, request }) {
+        yield* workspaceOf(request.headers, headers["peal-workspace"]);
+        const page = yield* publishing
+          .List(
+            { status: "pendingApproval" },
+            {
+              headers: atSurface("api", request.headers),
+              ...(query.limit === undefined ? {} : { take: query.limit }),
+              ...(query.cursor === undefined ? {} : { after: query.cursor }),
+            },
+          )
+          .pipe(answer({ InvalidCursor }));
+        return {
+          items: page.entries.map((row) => ({
+            id: row.postId,
+            status: row.status,
+            result: row.result,
+            scheduledAt: row.scheduledAt,
+            createdAt: row.createdAt,
+          })),
+          nextCursor: page.cursor,
+        };
+      }),
+    );
+  }),
+);
+
 /** Which of a workspace's posts wait for an approval. */
-export const ApprovalsGroupLive = HttpApiBuilder.group(PublicApi, "approvals", (handlers) =>
+export const ApprovalsGroupLive =HttpApiBuilder.group(PublicApi, "approvals", (handlers) =>
   Effect.gen(function* () {
     const publishing = yield* PublishingApi.Client;
     return handlers

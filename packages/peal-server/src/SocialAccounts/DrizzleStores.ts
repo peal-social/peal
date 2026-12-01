@@ -14,7 +14,8 @@ import * as Scope from "effect/Scope";
 import { TokenRows, type TokenSource } from "./TokenRows.ts";
 import { MastodonApps } from "../Platforms/Mastodon/MastodonApps.ts";
 import { TokenCipher } from "./TokenCipher.ts";
-import { accounts, mastodonApps, signIns, tokens } from "./schema.ts";
+import { DataDeletions, MetaApp } from "./DataDeletions.ts";
+import { accounts, dataDeletions, mastodonApps, signIns, tokens } from "./schema.ts";
 
 /** Runs each query in the Layer's scope, which owns the pool; a failed query is a defect. */
 const runner = Effect.gen(function* () {
@@ -34,10 +35,22 @@ export const DrizzleSocialAccountIndex = <E, R>(url: Effect.Effect<Redacted.Reda
           run(
             db
               .insert(accounts)
-              .values({ accountId: row.accountId, workspaceId: row.workspaceId, platform: row.platform, held: row.held })
+              .values({
+                accountId: row.accountId,
+                workspaceId: row.workspaceId,
+                platform: row.platform,
+                held: row.held,
+                platformAccountId: row.platformAccountId ?? null,
+              })
               .onConflictDoUpdate({
                 target: accounts.accountId,
-                set: { workspaceId: row.workspaceId, platform: row.platform, held: row.held },
+                set: {
+                  workspaceId: row.workspaceId,
+                  platform: row.platform,
+                  held: row.held,
+                  // A row that names none keeps the id it has.
+                  platformAccountId: sql`coalesce(excluded.platform_account_id, ${accounts.platformAccountId})`,
+                },
               }),
           ).pipe(Effect.asVoid),
         remove: (accountId) => run(db.delete(accounts).where(eq(accounts.accountId, accountId))).pipe(Effect.asVoid),
@@ -56,6 +69,19 @@ export const DrizzleSocialAccountIndex = <E, R>(url: Effect.Effect<Redacted.Reda
                     ),
                   ),
               ).pipe(Effect.map((rows) => Number(rows[0]?.count ?? 0))),
+        holding: (platform, platformAccountId) =>
+          run(
+            db
+              .select({ accountId: accounts.accountId })
+              .from(accounts)
+              .where(
+                and(
+                  eq(accounts.platform, platform),
+                  eq(accounts.platformAccountId, platformAccountId),
+                  eq(accounts.held, Held.literals[1]),
+                ),
+              ),
+          ).pipe(Effect.map((rows) => rows.map((row) => SocialAccountId.make(row.accountId)))),
       };
     }),
   );
@@ -92,6 +118,45 @@ export const DrizzleSignInStore = <E, R>(url: Effect.Effect<Redacted.Redacted<st
               .where(lte(signIns.expiresAt, new Date(DateTime.toEpochMillis(now))))
               .returning({ key: signIns.key }),
           ).pipe(Effect.map((rows) => rows.length)),
+      });
+    }),
+  );
+
+const decodeApp = Schema.decodeUnknownSync(MetaApp);
+
+/** The data deletion requests on Postgres (`social_accounts.data_deletions`). */
+export const DrizzleDataDeletions = <E, R>(url: Effect.Effect<Redacted.Redacted<string>, E, R>) =>
+  Layer.effect(
+    DataDeletions,
+    Effect.gen(function* () {
+      const db = yield* Drizzle.Postgres(url);
+      const run = yield* runner;
+      return DataDeletions.of({
+        record: (deletion) =>
+          run(
+            db
+              .insert(dataDeletions)
+              .values({
+                code: deletion.code,
+                app: deletion.app,
+                accountsRemoved: deletion.accountsRemoved,
+                requestedAt: new Date(DateTime.toEpochMillis(deletion.requestedAt)),
+                completedAt: new Date(DateTime.toEpochMillis(deletion.completedAt)),
+              })
+              .onConflictDoNothing({ target: dataDeletions.code }),
+          ).pipe(Effect.asVoid),
+        find: (code) =>
+          run(db.select().from(dataDeletions).where(eq(dataDeletions.code, code))).pipe(
+            Effect.map((rows) =>
+              Option.map(Option.fromUndefinedOr(rows[0]), (row) => ({
+                code: row.code,
+                app: decodeApp(row.app),
+                accountsRemoved: row.accountsRemoved,
+                requestedAt: DateTime.makeUnsafe(row.requestedAt),
+                completedAt: DateTime.makeUnsafe(row.completedAt),
+              })),
+            ),
+          ),
       });
     }),
   );
@@ -186,6 +251,14 @@ export const DrizzleTokenRows = <E, R>(url: Effect.Effect<Redacted.Redacted<stri
           run(db.select().from(tokens).where(eq(tokens.accountId, accountId)).orderBy(tokens.generation)).pipe(
             Effect.map((rows) => rows.map(rowOf)),
           ),
+        othersOn: (platform, except) =>
+          run(
+            db
+              .selectDistinctOn([tokens.accountId])
+              .from(tokens)
+              .where(and(eq(tokens.platform, platform), ne(tokens.accountId, except)))
+              .orderBy(tokens.accountId, desc(tokens.generation)),
+          ).pipe(Effect.map((rows) => rows.map(rowOf))),
         remove: (accountId) => run(db.delete(tokens).where(eq(tokens.accountId, accountId))).pipe(Effect.asVoid),
         removeOne: (accountId, generation) =>
           run(db.delete(tokens).where(and(eq(tokens.accountId, accountId), eq(tokens.generation, generation)))).pipe(

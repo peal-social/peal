@@ -37,7 +37,7 @@ export const isRunningOut = (set: OpenSet, now: DateTime.Utc): boolean => {
  * tried again before it gives up: only a dying process loses a renewed set.
  * A platform with no renewal refuses, as its token cannot be renewed.
  */
-export const renewAndSave = (adapter: PlatformAdapter, socialAccountId: SocialAccountId, set: OpenSet) =>
+export const renewAndSave = (adapter: Pick<PlatformAdapter, "renew">, socialAccountId: SocialAccountId, set: OpenSet) =>
   Effect.gen(function* () {
     const vault = yield* TokenVault;
     if (adapter.renew === undefined) return yield* new TokenRefused();

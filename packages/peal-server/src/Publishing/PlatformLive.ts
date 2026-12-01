@@ -17,6 +17,7 @@ import type { RateLimited as PlatformRateLimited } from "../Platforms/Refusal/Ra
 import type { TokenRefused } from "../Platforms/Refusal/TokenRefused.ts";
 import type { Unavailable } from "../Platforms/Refusal/Unavailable.ts";
 import { OutgoingReader } from "./OutgoingReader.ts";
+import { Shortener } from "./ShortenedText.ts";
 
 /** How publishing's ports see a refusal. */
 type Refusal = PlatformUnavailable | RateLimited | TokenExpired | MediaRejected | BadRequest;
@@ -49,6 +50,7 @@ const asRefusal = (failure: Failed): Refusal => {
     case "Unusable":
       switch (failure.reason) {
         case "disconnected":
+        case "pending":
           return new BadRequest({ code: ownRefusalCodes.socialAccountDisconnected });
         case "disabled":
           return new BadRequest({ code: ownRefusalCodes.socialAccountDisabled });
@@ -64,7 +66,7 @@ const asRefusal = (failure: Failed): Refusal => {
 /** An adapter's outcome, as publishing records it. */
 const asTarget = (outcome: Outcome): Live | Unknown =>
   outcome._tag === "Live"
-    ? { _tag: "Live", platformPostId: outcome.platformPostId, permalink: outcome.permalink, keptPrivate: false, thumbnailNotSet: false }
+    ? { _tag: "Live", platformPostId: outcome.platformPostId, permalink: outcome.permalink, keptPrivate: outcome.keptPrivate ?? false, thumbnailNotSet: outcome.thumbnailNotSet ?? false }
     : { _tag: "Unknown", reason: outcome.reason };
 
 /** A call that never took its turn: nothing left, so it is tried again as a new attempt. */
@@ -96,11 +98,12 @@ export const PlatformLive = Platform.toLayer(
   Effect.gen(function* () {
     const calls = yield* PlatformCalls;
     const outgoing = yield* OutgoingReader;
+    const shortener = yield* Shortener;
     type Args = Parameters<(typeof Platform)["Service"]["publish"]>[0];
     type ChangeArgs = Parameters<(typeof Platform)["Service"]["edit"]>[0];
 
     /** The call an adapter makes for one part, from what the post holds. */
-    const callOf = (args: Args, grant: Grant) =>
+    const callOf = (args: Args, grant: Grant, platform: string) =>
       Effect.gen(function* () {
         const post = yield* outgoing.read(args.postId);
         if (post._tag !== "Created") return yield* new BadRequest({ code: "partNotFound" });
@@ -112,10 +115,23 @@ export const PlatformLive = Platform.toLayer(
         if (args.part > 0 && (parent === null || root === null)) {
           return yield* new BadRequest({ code: ownRefusalCodes.replyTargetUnknown });
         }
+        // Its links' short addresses when the post asks for them; the text it keeps is never changed.
+        const text =
+          post.shortenLinks === true
+            ? yield* shortener.shorten({
+                workspaceId: post.workspaceId,
+                socialAccountId: args.socialAccountId,
+                postId: args.postId,
+                targetId: args.targetId,
+                part: args.part,
+                platform,
+                text: part.text,
+              })
+            : part.text;
         const call: PublishCall = {
           grant,
           workspaceId: post.workspaceId,
-          text: part.text,
+          text,
           media: part.media.map((assetId) => ({
             assetId,
             altText: part.altTexts.find((each) => each.assetId === assetId)?.text ?? "",
@@ -152,7 +168,7 @@ export const PlatformLive = Platform.toLayer(
     ) =>
       calls
         .through(args.socialAccountId, (adapter, grant) =>
-          callOf(args, grant).pipe(
+          callOf(args, grant, adapter.platform).pipe(
             Effect.flatMap((call) =>
               Effect.gen(function* () {
                 const stopped = dispatch ? yield* dispatching(args) : null;

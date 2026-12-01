@@ -10,6 +10,10 @@ and `Transport.ts`.
   (loopback, link-local, private ranges) or is the server's own, but the
   hosts `PEAL_OUTBOUND_ALLOWED_HOSTS` names, and the transport connects to
   the address it checked, with the name kept for TLS and `Host`.
+- A large body (a platform's upload) goes as `stream` (`Transport.ts`
+  `StreamedBody`: its length, then its chunks, each written once the one
+  before left), never whole in memory; a chunk that fails, or a length
+  that does not match, cuts the request before its end.
 - A refusal is `OutboundRefused` with its `reason`. Neither a body nor an
   address's query goes into a log or a span.
 - The made-up receiver host (`receiver.fake.invalid`, `FakeReceivers.ts`)

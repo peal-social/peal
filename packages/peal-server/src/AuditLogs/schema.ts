@@ -37,3 +37,37 @@ export const logs = auditLogsSchema.table(
     index("logs_day").on(table.day),
   ],
 );
+
+/**
+ * One entry of the staff's audit log: one command a staff member sent, the
+ * reason they gave and how it ended. Kept a year; a day's book removed by
+ * retention takes its rows (`day`).
+ */
+export const staffEntries = auditLogsSchema.table(
+  "staff_entries",
+  {
+    // `${stream}:${seq}` of the event it came from: a replay writes the same row.
+    id: text("id").primaryKey(),
+    // The book it is on, `YYYY-MM-DD`.
+    day: text("day").notNull(),
+    occurredAt: timestamp("occurred_at", { withTimezone: true, mode: "date" }).notNull(),
+    staffId: text("staff_id").notNull(),
+    action: text("action").notNull(),
+    reason: text("reason"),
+    // `success` or `failure`, and the rejection's tag on a failure.
+    result: text("result").notNull(),
+    refusal: text("refusal"),
+    surface: text("surface").notNull(),
+    // What it acted on: `[{ type, id }]`.
+    targets: jsonb("targets").notNull(),
+    // Every target's id, for the filter by what was acted on.
+    targetIds: text("target_ids").array().notNull(),
+    requestId: text("request_id"),
+  },
+  (table) => [
+    index("staff_entries_newest").on(table.occurredAt.desc(), table.id.desc()),
+    index("staff_entries_staff").on(table.staffId),
+    index("staff_entries_targets").using("gin", table.targetIds),
+    index("staff_entries_day").on(table.day),
+  ],
+);

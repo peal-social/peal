@@ -7,6 +7,7 @@ import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
 import * as Dns from "effect/net/Dns";
 import * as NetAddress from "effect/net/NetAddress";
+import * as Stream from "effect/Stream";
 import { OutboundGuard, outboundGuard } from "../src/Outbound/OutboundGuard.ts";
 import { isPublicAddress } from "../src/Outbound/PublicAddress.ts";
 import { PublicHttp, PublicHttpOver } from "../src/Outbound/PublicHttp.ts";
@@ -283,6 +284,44 @@ describe("the platforms' HTTP client", () => {
         ["GET", "POST", "PUT", "PATCH", "DELETE"],
       );
       assert.strictEqual(local.seen[2]?.body, '{"status":"synthetic"}');
+    }).pipe(Effect.scoped),
+  );
+
+  it.live("streams a large body a chunk at a time with its length, and a chunk that fails cuts the request, its error kept", () =>
+    Effect.gen(function* () {
+      const local = yield* localServer((_, response) => {
+        response.writeHead(204);
+        response.end();
+      });
+      const client = PlatformHttpLive.pipe(
+        Layer.provide(PublicHttpOver),
+        Layer.provide(guard),
+        Layer.provide(nodeTransport({ secure: false, port: local.port })),
+      );
+      const chunk = (fill: string) => new TextEncoder().encode(fill.repeat(64 * 1024));
+      let pulled = 0;
+      const chunks = Stream.fromIterable(["a", "b", "c"]).pipe(Stream.map((fill) => {
+        pulled += 1;
+        return chunk(fill);
+      }));
+      const url = new URL("https://nas.home.example/upload");
+      const [answer, cut] = yield* Effect.gen(function* () {
+        const platform = yield* PlatformHttp;
+        const answered = yield* platform.send({ url, method: "PUT", headers: {}, body: null, stream: { length: 3 * 64 * 1024, chunks } });
+        const failing = Stream.concat(Stream.make(chunk("d")), Stream.fail("synthetic store down" as const));
+        const failed = yield* platform
+          .send({ url, method: "PUT", headers: {}, body: null, stream: { length: 2 * 64 * 1024, chunks: failing } })
+          .pipe(Effect.flip);
+        return [answered, failed] as const;
+      }).pipe(Effect.provide(client));
+      assert.strictEqual(answer.status, 204);
+      assert.strictEqual(pulled, 3);
+      assert.strictEqual(local.seen.length, 1);
+      assert.strictEqual(local.seen[0]?.headers["content-length"], String(3 * 64 * 1024));
+      assert.strictEqual(local.seen[0]?.body, "a".repeat(64 * 1024) + "b".repeat(64 * 1024) + "c".repeat(64 * 1024));
+      // The stream's own failure, not a lost answer; the host never saw a whole request.
+      assert.strictEqual(cut, "synthetic store down");
+      assert.strictEqual(local.seen.length, 1);
     }).pipe(Effect.scoped),
   );
 });

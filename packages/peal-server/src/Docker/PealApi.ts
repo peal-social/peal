@@ -1,6 +1,9 @@
 import * as Docker from "@alchemy.run/docker";
 import * as Http from "alchemy/Http";
 import * as Config from "effect/Config";
+import * as Context from "effect/Context";
+import * as Logger from "effect/Logger";
+import * as Scope from "effect/Scope";
 import * as Effect from "effect/Effect";
 import * as HttpRouter from "effect/http/HttpRouter";
 import { HttpServerRequest } from "effect/http/HttpServerRequest";
@@ -16,6 +19,8 @@ import { Engine, Swarm } from "./Engine.ts";
 import { ApiHost } from "./Peal.ts";
 import { Postgres } from "./Postgres.ts";
 import { RuntimeImage } from "./Runtime.ts";
+import { bindServerSettings } from "./RunnerSettings.ts";
+import { nodeMemoryOptions } from "./Memory.ts";
 import { serverEnvironment, Settings } from "./Settings.ts";
 
 /** Where the server listens in its container. */
@@ -79,6 +84,8 @@ export default class PealApi extends Docker.Service<PealApi>()(
       ],
       environment: {
         INDEX_DATABASE_URL: postgres.url as unknown as Redacted.Redacted<string>,
+        // Its heap, within its share of the server (`Memory.ts`): a swarm service takes no memory limit.
+        NODE_OPTIONS: nodeMemoryOptions("api"),
         // The stage's own settings, which the server reads at start.
         ...serverEnvironment(settings),
       },
@@ -105,6 +112,9 @@ export default class PealApi extends Docker.Service<PealApi>()(
     };
   }),
   Effect.gen(function* () {
+    // Every setting the server reads, bound at deploy as the runners' are:
+    // the models read theirs only once built, which binds nothing.
+    yield* bindServerSettings;
     // Short addresses start with `SHORT_LINK_BASE`, a setting of the stage
     // (`Settings.ts`), read here so a deploy binds it. No default: a stage
     // that names none is refused at deploy rather than answering with
@@ -146,9 +156,18 @@ export default class PealApi extends Docker.Service<PealApi>()(
       routesOf({ ...hosts, clients: Layer.succeedContext(clients) }).pipe(Layer.provide(Http.Platform)),
     ).pipe(Effect.catchTag("IllegalArgumentError", Effect.die));
     yield* Effect.logInfo("PealApi: serving");
+    // The process's telemetry (its OTLP loggers, metrics and tracer), which
+    // the bootstrap built into this start-up's context and not into each
+    // request's: given to every request, so its logs and metrics (the
+    // `answered` lines the 5xx alert counts) reach the collector, with the
+    // lines on stdout too, as `docker service logs` reads them.
+    const telemetry = Context.omit(Scope.Scope)(yield* Effect.context<never>());
+    const loggers = new Set([...(yield* Logger.CurrentLoggers), Logger.consoleJson]);
     return {
       fetch: fetch.pipe(
         Effect.tap(logAnswer),
+        Effect.provideService(Logger.CurrentLoggers, loggers),
+        Effect.provide(telemetry),
         // Each request's handler reads the clients and what the routes beside the protocol run with.
         Effect.provide(serving),
         Effect.provide(clients),

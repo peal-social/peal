@@ -2,15 +2,31 @@ import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Stream from "effect/Stream";
 import { PublicHttp } from "../Outbound/PublicHttp.ts";
-import type { Method } from "../Outbound/Transport.ts";
+import { type Method, TransportFailed } from "../Outbound/Transport.ts";
+
+/**
+ * A body sent as it is read (a video, a form around one): `length` bytes,
+ * one chunk in memory at a time. A chunk that fails (the file's store not
+ * answering) ends the request before its body is whole, so the platform
+ * received nothing it could act on, and `send` fails with that chunk's
+ * error.
+ */
+export interface Upload<E> {
+  readonly length: number;
+  readonly chunks: Stream.Stream<Uint8Array, E>;
+}
 
 /** One request to a platform. */
-export interface PlatformRequest {
+export interface PlatformRequest<E = never> {
   readonly url: URL;
   readonly method: Method;
   readonly headers: Readonly<Record<string, string>>;
+  /** The body in one piece (JSON, an image, one chunk of a chunked upload); null with none, or with `stream`. */
   readonly body: Uint8Array | null;
+  /** A large body streamed in place of `body`: never a whole video in memory. */
+  readonly stream?: Upload<E>;
   /** The most of the answer read; a megabyte unless said. */
   readonly maxBytes?: number;
   /** For the whole exchange; 20 seconds unless said, longer for an upload. */
@@ -47,7 +63,7 @@ export interface NoAnswer {
  */
 export class PlatformHttp extends Context.Service<
   PlatformHttp,
-  { readonly send: (request: PlatformRequest) => Effect.Effect<PlatformAnswer, NoAnswer> }
+  { readonly send: <E = never>(request: PlatformRequest<E>) => Effect.Effect<PlatformAnswer, NoAnswer | E> }
 >()("Peal/Platforms/PlatformHttp") {}
 
 const defaultTimeout = Duration.seconds(20);
@@ -62,25 +78,44 @@ export const PlatformHttpLive = Layer.effect(
   Effect.gen(function* () {
     const http = yield* PublicHttp;
     return PlatformHttp.of({
-      send: ({ url, method, headers, body, maxBytes, timeout }) =>
-        http
-          .send({
-            url,
-            method,
-            headers,
-            body,
-            maxBytes: maxBytes ?? defaultMaxBytes,
-            timeout: timeout ?? defaultTimeout,
-          })
-          .pipe(
-            Effect.map(({ status, headers: answered, body: bytes }) => ({ status, headers: answered, body: bytes })),
-            Effect.mapError(
-              (failure): NoAnswer =>
-                failure._tag === "OutboundRefused"
+      send: <E>({ url, method, headers, body, stream, maxBytes, timeout }: PlatformRequest<E>) =>
+        Effect.suspend(() => {
+          // The streamed body's own failure, kept apart from the transport's: the request was cut before its end.
+          let cut: { readonly error: E } | undefined;
+          const streamed =
+            stream === undefined
+              ? {}
+              : {
+                  stream: {
+                    length: stream.length,
+                    chunks: stream.chunks.pipe(
+                      Stream.mapError((error) => {
+                        cut = { error };
+                        return new TransportFailed();
+                      }),
+                    ),
+                  },
+                };
+          return http
+            .send({
+              url,
+              method,
+              headers,
+              body,
+              ...streamed,
+              maxBytes: maxBytes ?? defaultMaxBytes,
+              timeout: timeout ?? defaultTimeout,
+            })
+            .pipe(
+              Effect.map(({ status, headers: answered, body: bytes }) => ({ status, headers: answered, body: bytes })),
+              Effect.mapError((failure): NoAnswer | E => {
+                if (cut !== undefined) return cut.error;
+                return failure._tag === "OutboundRefused"
                   ? { _tag: "NoAnswer", sent: "unsent", reason: failure.reason }
-                  : { _tag: "NoAnswer", sent: "lost", reason: null },
-            ),
-          ),
+                  : { _tag: "NoAnswer", sent: "lost", reason: null };
+              }),
+            );
+        }),
     });
   }),
 );

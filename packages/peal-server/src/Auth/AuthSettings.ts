@@ -1,6 +1,7 @@
 import * as Config from "effect/Config";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
+import { publicOriginConfig } from "../PublicUrl.ts";
 
 /** A comma- or space-separated list, without blanks. */
 const listOf = (text: string, separator: RegExp) =>
@@ -118,10 +119,7 @@ const captcha = Config.map(optional("TURNSTILE_SECRET_KEY"), (secret) => secret)
  * | `PEAL_OIDC_CLIENT_ID`, `PEAL_OIDC_CLIENT_SECRET`, `PEAL_OIDC_ISSUER`, `PEAL_OIDC_NAME`, `PEAL_OIDC_SCOPES` | none: no OpenID Connect provider |
  */
 export const authSettingsConfig = Config.all({
-  publicUrl: Config.String("PUBLIC_URL").pipe(
-    Config.withDefault("http://localhost:8787"),
-    Config.map((url) => new URL(url).origin),
-  ),
+  publicUrl: publicOriginConfig,
   trustedOrigins: Config.String("TRUSTED_ORIGINS").pipe(
     Config.withDefault(""),
     Config.map((text) => listOf(text, /,/u).map((origin) => new URL(origin).origin)),

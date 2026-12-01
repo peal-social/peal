@@ -14,8 +14,12 @@ export const accounts = socialAccountsSchema.table(
     workspaceId: text("workspace_id").notNull(),
     platform: text("platform").notNull(),
     held: text("held").notNull(),
+    platformAccountId: text("platform_account_id"),
   },
-  (table) => [index("accounts_workspace").on(table.workspaceId, table.held)],
+  (table) => [
+    index("accounts_workspace").on(table.workspaceId, table.held),
+    index("accounts_platform_account").on(table.platform, table.platformAccountId),
+  ],
 );
 
 /**
@@ -32,6 +36,19 @@ export const signIns = socialAccountsSchema.table(
   },
   (table) => [index("sign_ins_expires").on(table.expiresAt)],
 );
+
+/**
+ * The data deletion requests a platform made for one of its users, for
+ * their status page: the confirmation code, the app, how many accounts
+ * went, and when. Nobody's id: the code is all a status names.
+ */
+export const dataDeletions = socialAccountsSchema.table("data_deletions", {
+  code: text("code").primaryKey(),
+  app: text("app").notNull(),
+  accountsRemoved: integer("accounts_removed").notNull(),
+  requestedAt: timestamp("requested_at", { withTimezone: true, mode: "date" }).notNull(),
+  completedAt: timestamp("completed_at", { withTimezone: true, mode: "date" }).notNull(),
+});
 
 /**
  * The app Peal registered on each Mastodon instance, for each redirect

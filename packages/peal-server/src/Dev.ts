@@ -1,5 +1,6 @@
 import * as BunHttpServer from "@effect/platform-bun/BunHttpServer";
 import * as BunRuntime from "@effect/platform-bun/BunRuntime";
+import * as ConfigProvider from "effect/ConfigProvider";
 import * as Layer from "effect/Layer";
 import { servePeal } from "./Http.ts";
 import { LocalJobs } from "./Jobs.ts";
@@ -21,15 +22,21 @@ import { ProcessTelemetry, UntracedRedirect } from "./Telemetry.ts";
  */
 const port = Number(process.env["PORT"] ?? 8787);
 
+/** Where its short addresses start, when `SHORT_LINK_BASE` is unset. */
+const shortLinkBase = `http://localhost:${port}/l/`;
+
 const host = pealInMemory({ mail: LocalMail, mailer: LocalMailer });
 
 Layer.mergeAll(servePeal(host), LocalJobs.pipe(Layer.provide(host.jobs))).pipe(
   // Product analytics: off unless `PEAL_POSTHOG_KEY` is set; released after the routes.
   Layer.provideMerge(ProductAnalyticsLive),
-  Layer.provide(Ports(`http://localhost:${port}/l/`)),
+  Layer.provide(Ports(shortLinkBase)),
   Layer.provide(BunHttpServer.layer({ port })),
   Layer.provide(UntracedRedirect),
   Layer.provide(ProcessTelemetry),
+  // Its short addresses on its own port unless `SHORT_LINK_BASE` says otherwise: the posts it sends
+  // shorten their links, as its status route says, through the same base the redirect answers on.
+  Layer.provide(ConfigProvider.layerAdd(ConfigProvider.fromUnknown({ SHORT_LINK_BASE: shortLinkBase }))),
   Layer.launch,
   BunRuntime.runMain,
 );

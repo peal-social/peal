@@ -7,9 +7,21 @@ The stack itself is `packages/peal-stacks/app` ([its guide](../../../peal-stacks
 - A stage's differences live in its record in `Settings.ts`, read by one
   code path: never `if (stage === …)` elsewhere. The records hold nothing
   secret and no server's address; a secret is a `Config` read at deploy.
-- A setting the server reads reaches a runner only when it is bound: put it
-  in the stage's record (`serverEnvironment`) or in `optionalSettings` in
-  `RunnerSettings.ts`.
+- A setting the server reads reaches a runner, or the Api, only when it
+  is bound: put it in the stage's record (`serverEnvironment`) or in
+  `optionalSettings` in `RunnerSettings.ts`, which binds them onto both
+  (`bindServerSettings`). `test/StageProcesses.test.ts` fails while the
+  server's code names a setting neither binds.
+- A secret that is Peal's own, which no outside service issues, joins
+  `stageSecrets` (`StageSecrets.ts`): a server's stage generates it once
+  in the stack's state and binds it onto the Api and every runner, and a
+  developer's stage derives one in `localSecrets`. Never ask the operator
+  for one.
+- Postgres archives its log and its scheduler backs it up (`Backups.ts`,
+  `BackupSettings` in `Postgres.ts`). A swarm service's command is joined
+  with spaces on an update: none of its words may hold a space.
+- Each process holds to its share of the server's memory (`Memory.ts`): a
+  new service or process gets a budget there.
 - A runner builds each module it loads apart. Build the models through
   `oncePerProcess` (`OncePerProcess.ts`), as `Peal.ts`'s default export
   does; a cron module (`Crons/<Name>.ts`, one per cron, its `main` the
@@ -24,5 +36,9 @@ The stack itself is `packages/peal-stacks/app` ([its guide](../../../peal-stacks
   (`Media/FileProbe.ts`) and installed in `images/runtime.Dockerfile`, for
   each architecture, at the version `package.json` pins:
   `test/Runtime.test.ts` fails while they part.
+- The Api's bootstrap builds its telemetry (OTLP loggers, metrics,
+  tracer) into its start-up's context, which a request's fiber does not
+  inherit: `PealApi.ts` gives each request that context, and its log lines
+  go to stdout too (`answered`, which the 5xx alert counts).
 - The Api's swarm health check reads `/api/health`, never `/api/ready`: a
   failing readiness would roll the Api back, which cannot bring a runner up.

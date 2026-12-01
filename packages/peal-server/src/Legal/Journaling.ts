@@ -103,8 +103,15 @@ export const contentRpcs = (contentApis: ReadonlyArray<ContentApi>): ReadonlySet
 export const publishingContent = [
   "CreatePost", "EditPost", "SchedulePost", "SendPost", "UnschedulePost", "CancelPost", "DeletePost",
   "RetryTarget", "ConfirmTarget", "UnpublishTarget", "EditTarget", "DropTarget", "LeaveOutRest", "TagPost",
-  "ApprovePost", "RejectPost", "ChooseApprovals", "MakeLink", "RevokeLink", "AddComment", "ResolveThread",
+  "ApprovePost", "RejectPost", "ChooseApprovals", "RevokeLink", "AddComment", "ResolveThread",
 ] as const;
+
+/**
+ * Publishing's content commands on its internal Api: a review link's
+ * making, which only the server's route sends, with the member's own
+ * session, once it has drawn the token.
+ */
+export const publishingServerContent = ["MakeLink"] as const;
 
 /**
  * The connection journal's writer, around the `Audited` middleware every

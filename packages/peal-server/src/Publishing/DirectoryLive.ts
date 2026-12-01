@@ -1,9 +1,11 @@
 import type * as Domain from "@alchemy.run/domain";
 import { InternalApi as SocialAccountsInternalApi } from "peal-domain-social-accounts/InternalApi.api";
 import { isSocial } from "peal-domain-social-accounts/Platform";
+import { shownName } from "peal-domain-social-accounts/Account/Shown.view";
 import { InternalApi as MediaInternalApi } from "peal-domain-media/InternalApi.api";
+import { InternalApi as ShortLinksInternalApi } from "peal-domain-short-links/InternalApi.api";
 import { Content } from "peal-domain-publishing/Post/Content";
-import { Destinations } from "peal-domain-publishing/Post/CreatePost.command";
+import { DraftDestinations } from "peal-domain-publishing/Post/CreatePost.command";
 import { namedBy } from "peal-domain-publishing/Rules/Check";
 import { Directory } from "peal-domain-publishing/Rules/Directory.external";
 import { type Facts, Known } from "peal-domain-publishing/Rules/Known.context";
@@ -41,8 +43,9 @@ export const PostFactsLive = Layer.effect(
   Effect.gen(function* () {
     const socialAccounts = yield* SocialAccountsInternalApi.Client;
     const media = yield* MediaInternalApi.Client;
+    const shortLinks = yield* ShortLinksInternalApi.Client;
     const context = yield* Effect.context<
-      Domain.Api.ClientKey<"social-accounts-internal"> | Domain.Api.ClientKey<"media-internal">
+      Domain.Api.ClientKey<"social-accounts-internal"> | Domain.Api.ClientKey<"media-internal"> | Domain.Api.ClientKey<"short-links-internal">
     >();
     return PostFacts.of({
       lookUp: ({ workspaceId, socialAccountIds, assetIds }) =>
@@ -50,11 +53,16 @@ export const PostFactsLive = Layer.effect(
           const known = yield* Effect.forEach(socialAccountIds, (socialAccountId) =>
             socialAccounts.Access.get(socialAccountId, { atLeast: [] }).pipe(
               Effect.orDie,
-              Effect.map((access) =>
-                access !== null && access._tag === "Connected" && access.workspaceId === workspaceId && isSocial(access.platform)
-                  ? [{ socialAccountId, platform: access.platform, login: access.login }]
-                  : [],
-              ),
+              Effect.flatMap((access) => {
+                if (access === null || access._tag !== "Connected" || access.workspaceId !== workspaceId) return Effect.succeed([]);
+                const { platform, login } = access;
+                if (!isSocial(platform)) return Effect.succeed([]);
+                // The name it shows under, which a review page names it by.
+                return socialAccounts.Shown.get(socialAccountId, { atLeast: [] }).pipe(
+                  Effect.orDie,
+                  Effect.map((shown) => [{ socialAccountId, platform, login, name: shown === null ? null : shownName(shown) }]),
+                );
+              }),
             ),
           );
           const files = yield* Effect.forEach(assetIds, (assetId) =>
@@ -73,7 +81,9 @@ export const PostFactsLive = Layer.effect(
               Effect.orDie,
             ),
           );
-          return { socialAccounts: known.flat(), files: files.flat() };
+          // The workspace's default for its new posts' links, as the short links model keeps it.
+          const setting = yield* shortLinks.Setting.get(workspaceId, { atLeast: [] }).pipe(Effect.orDie);
+          return { socialAccounts: known.flat(), files: files.flat(), shortenLinks: setting?.byDefault === true };
         }).pipe(Effect.provide(context)),
     });
   }),
@@ -92,7 +102,7 @@ const Named = Schema.Struct({
     workspaceId: WorkspaceId,
     postId: PostId,
     content: Schema.optional(Content),
-    targets: Schema.optional(Destinations),
+    targets: Schema.optional(DraftDestinations),
   }),
 });
 const namedOf = Schema.decodeUnknownOption(Named);

@@ -4,7 +4,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import { FolderRecord, memoryFolderRecord } from "../../src/Media/FolderRecord.ts";
 import { MarkerStore, memoryMarkerStore } from "../../src/Media/OwnerMarker.ts";
-import { Ownership, OwnershipLive } from "../../src/Media/Ownership.ts";
+import { Ownership, OwnershipLive, ownershipWith } from "../../src/Media/Ownership.ts";
 
 const cluster = { system: "7300000000000000001", timeline: 1 };
 
@@ -149,6 +149,42 @@ describe("the media folder's owner marker", () => {
       assert.deepStrictEqual(claimed, { id: me.id, epoch: 1, ...cluster });
       assert.strictEqual((yield* other.run(check))._tag, "Owned");
       assert.deepStrictEqual(yield* one.run(check), { _tag: "Refused", reason: "foreign" });
+    }),
+  );
+});
+
+describe("a stage's claim of the folder (PEAL_MEDIA_FOLDER_CLAIM)", () => {
+  /** A database given the stage's claim word. */
+  const claiming = (marker: ReturnType<typeof memoryMarkerStore>, word: string) => {
+    const record = memoryFolderRecord(cluster);
+    const layer = ownershipWith(Option.some(word)).pipe(Layer.provideMerge(Layer.mergeAll(record.layer, marker.layer)));
+    return {
+      record,
+      run: <A, E>(effect: Effect.Effect<A, E, Ownership | FolderRecord | MarkerStore>) => Effect.provide(effect, layer),
+    };
+  };
+
+  it.effect("hands a recreated database the folder an older one marked, once per word", () =>
+    Effect.gen(function* () {
+      const marker = memoryMarkerStore();
+      yield* database(marker).run(check);
+      // The stage's database is dropped and made again: a new id, the old marker.
+      const recreated = claiming(marker, "2026-12-01");
+      assert.strictEqual((yield* recreated.run(check))._tag, "Owned");
+      const me = yield* recreated.run(self);
+      assert.deepStrictEqual(yield* marker.peek, Option.some({ id: me.id, epoch: 1, ...cluster, claim: "2026-12-01" }));
+      assert.strictEqual((yield* recreated.run(hold))._tag, "Owned");
+      // Another database given the same word finds it used already: refused.
+      assert.deepStrictEqual(yield* claiming(marker, "2026-12-01").run(check), { _tag: "Refused", reason: "foreign" });
+    }),
+  );
+
+  it.effect("claims nothing without a word, and a sweep's hold claims by the word too", () =>
+    Effect.gen(function* () {
+      const marker = memoryMarkerStore();
+      yield* database(marker).run(check);
+      assert.deepStrictEqual(yield* database(marker).run(hold), { _tag: "Refused", reason: "foreign" });
+      assert.strictEqual((yield* claiming(marker, "next").run(hold))._tag, "Owned");
     }),
   );
 });

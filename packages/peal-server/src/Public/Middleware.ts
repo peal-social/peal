@@ -4,6 +4,7 @@ import * as Layer from "effect/Layer";
 import { Authentication, RequestValidation } from "peal-contract/Authentication";
 import { InvalidRequest } from "peal-contract/Errors";
 import { issuesOf } from "./Domain.ts";
+import { RateLimitLive } from "./RateLimit.ts";
 
 /**
  * A request the endpoint cannot read is `InvalidRequest`, with each problem
@@ -26,4 +27,4 @@ export const RequestValidationLive = HttpApiMiddleware.layerSchemaErrorTransform
 export const AuthenticationLive = Layer.succeed(Authentication, { bearer: (httpEffect) => httpEffect });
 
 /** The middlewares the public API declares. */
-export const PublicMiddlewareLive = Layer.mergeAll(RequestValidationLive, AuthenticationLive);
+export const PublicMiddlewareLive = Layer.mergeAll(RequestValidationLive, AuthenticationLive, RateLimitLive);
