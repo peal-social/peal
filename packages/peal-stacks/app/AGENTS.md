@@ -77,7 +77,9 @@ follows them), and are tagged by the committed trees they build from
 server's platform (amd64, emulated on an Apple machine), and loaded into
 the server's engine over the context's SSH connection
 (`peal-server/Docker/ShippedImage`): never built on a server, whose
-memory the running stack needs. Nothing is published on a server: the connector
+memory the running stack needs. The deploy ends by pruning the server's
+build cache past its bound and its untagged unused images
+(`ServerPrune`), on every deploy, so a plan always shows that one update. Nothing is published on a server: the connector
 reaches each origin by its alias on a network of their own (`peal-server/Docker/Edge`), and the tunnel's routes
 name those addresses (`originUrl`). The stage reads the Environment
 stack's outputs (the tunnel's token, the blog's bucket, the docs'

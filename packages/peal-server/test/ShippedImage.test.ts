@@ -4,17 +4,22 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "@effect/vitest";
 import { loadScript } from "../src/Docker/ShippedImage.ts";
+import { steadyBuild } from "../src/Docker/SteadyBuild.ts";
 
 // An image a server's stage runs is built on the deploying machine and
 // sent to the server's engine: the 4 GB sandbox could not build the web
 // app's and the site's beside its running stack. The script that sends it
 // runs here against a stand-in `docker`, which logs what it is asked and
-// answers the server's image id from a file.
+// answers each engine's view of the image's content: its layers and its
+// configuration. Ids are not compared: an image's id moved on every build,
+// even a cache hit, and it differs between engines that store it apart.
 
 const folders: string[] = [];
 afterEach(() => {
   for (const folder of folders.splice(0)) rmSync(folder, { recursive: true, force: true });
 });
+
+const builtHere = '["sha256:synthetic-layer"] {"Cmd":["node","server.js"]}';
 
 const run = (onServer: string | undefined) => {
   const folder = mkdtempSync(join(tmpdir(), "peal-shipped-image-"));
@@ -26,6 +31,9 @@ const run = (onServer: string | undefined) => {
     [
       "#!/bin/bash",
       `echo "$*" >> ${JSON.stringify(log)}`,
+      'if [ "$1" = image ] && [ "$2" = inspect ]; then',
+      `  echo ${JSON.stringify(builtHere)}; exit 0`,
+      "fi",
       'if [ "$3" = image ] && [ "$4" = inspect ]; then',
       onServer === undefined ? "  exit 1" : `  echo ${JSON.stringify(onServer)}; exit 0`,
       "fi",
@@ -53,12 +61,33 @@ describe("an image built here for a server's engine", () => {
     expect(calls).toContain("--context peal-sandbox load");
   });
 
-  it("is loaded again when the server holds another build under its name", () => {
-    expect(run("sha256:synthetic-older-build")).toContain("--context peal-sandbox load");
+  it("is loaded again when the server holds other content under its name", () => {
+    expect(run('["sha256:synthetic-older-layer"] {"Cmd":["node","server.js"]}')).toContain("--context peal-sandbox load");
+    expect(run('["sha256:synthetic-layer"] {"Cmd":["node","other.js"]}')).toContain("--context peal-sandbox load");
   });
 
-  it("is not sent again when the server holds that very build", () => {
-    const calls = run("sha256:synthetic-built-here");
+  it("is not sent again when the server holds the same content, whatever its id", () => {
+    const calls = run(builtHere);
     expect(calls.filter((call) => call.startsWith("save") || call.endsWith("load"))).toEqual([]);
+  });
+});
+
+describe("an image a stage builds", () => {
+  it("is built without a provenance attestation, whose build time gave a cache hit a new id on every deploy", () => {
+    expect(steadyBuild(["--build-context", "a=/b"])).toEqual(["--build-context", "a=/b", "--provenance=false"]);
+    expect(steadyBuild()).toEqual(["--provenance=false"]);
+  });
+
+  it.each([
+    "src/Docker/Postgres.ts",
+    "src/Docker/Runtime.ts",
+    "src/Docker/ShippedImage.ts",
+    "../peal-stacks/app/src/Door.ts",
+    "../peal-stacks/app/src/ConfigImage.ts",
+  ])("is built steadily in %s", (file) => {
+    const source = readFileSync(join(new URL("..", import.meta.url).pathname, file), "utf8");
+    const images = source.split("Docker.Image(").length - 1;
+    expect(images).toBeGreaterThan(0);
+    expect(source.split("steadyBuild(").length - 1).toBeGreaterThanOrEqual(images);
   });
 });

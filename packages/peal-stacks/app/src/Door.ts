@@ -8,6 +8,7 @@ import { doorCaddyfile, doorPorts } from "peal-server/Docker/Door";
 import { dockerMemory } from "peal-server/Docker/Memory";
 import { EdgeNetwork, edgeOrigins } from "peal-server/Docker/Edge";
 import { Engine } from "peal-server/Docker/Engine";
+import { steadyBuild } from "peal-server/Docker/SteadyBuild";
 import { Network } from "peal-server/Docker/Postgres";
 import { Settings } from "peal-server/Docker/Settings";
 
@@ -43,7 +44,7 @@ export const Door = Effect.gen(function* () {
     ...engine,
     name: "peal-door",
     tag,
-    build: { context: folder, dockerfile: join(folder, "Dockerfile") },
+    build: { context: folder, dockerfile: join(folder, "Dockerfile"), options: steadyBuild() },
   });
   return yield* Docker.Container("Door", {
     ...engine,

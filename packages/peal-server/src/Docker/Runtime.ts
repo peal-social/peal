@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import * as Docker from "@alchemy.run/docker";
 import * as Effect from "effect/Effect";
 import { Engine } from "./Engine.ts";
+import { steadyBuild } from "./SteadyBuild.ts";
 
 /** The base image's Dockerfile: Node, sharp's C++ runtime and a static ffprobe. */
 export const runtimeDockerfile = fileURLToPath(new URL("images/runtime.Dockerfile", import.meta.url));
@@ -64,7 +65,7 @@ export const RuntimeImage = Effect.gen(function* () {
   return yield* Docker.Image("RuntimeImage", {
     ...engine,
     tag,
-    build: { context: folder, dockerfile: join(folder, "Dockerfile") },
+    build: { context: folder, dockerfile: join(folder, "Dockerfile"), options: steadyBuild() },
   });
 });
 

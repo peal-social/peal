@@ -4,17 +4,24 @@ import * as Output from "alchemy/Output";
 import * as Effect from "effect/Effect";
 import { Engine } from "./Engine.ts";
 import { ServerPlatform } from "./Postgres.ts";
+import { steadyBuild } from "./SteadyBuild.ts";
+
+/** What an engine holds of an image's content, the same on both sides of a `save` and `load`: its layers and its configuration. */
+const content = `--format '{{json .RootFS.Layers}} {{json .Config}}'`;
 
 /**
- * Sends the image `IMAGE` (id `IMAGE_ID`), built on this machine, to the
- * Docker context `TARGET`: `docker save`, compressed, into the server's
- * `docker load`, over the context's SSH connection. Nothing is sent when
- * the server already holds that very build under the name.
+ * Sends the image `IMAGE`, built on this machine, to the Docker context
+ * `TARGET`: `docker save`, compressed, into the server's `docker load`,
+ * over the context's SSH connection. Nothing is sent when the server
+ * already holds the same content under the name. Ids are not compared:
+ * an engine storing images apart from this one names the same image
+ * otherwise. `IMAGE_ID` only runs the command again when the build changes.
  */
 export const loadScript = [
   "set -euo pipefail",
-  `held="$(docker --context "$TARGET" image inspect --format '{{.Id}}' "$IMAGE" 2>/dev/null || true)"`,
-  'if [ "$held" != "$IMAGE_ID" ]; then',
+  `here="$(docker image inspect ${content} "$IMAGE")"`,
+  `held="$(docker --context "$TARGET" image inspect ${content} "$IMAGE" 2>/dev/null || true)"`,
+  'if [ "$held" != "$here" ]; then',
   '  docker save "$IMAGE" | gzip -1 | docker --context "$TARGET" load',
   "fi",
 ].join("\n");
@@ -40,13 +47,17 @@ export const ShippedImage = (id: string, props: Omit<Docker.ImageProps, "context
   Effect.gen(function* () {
     const engine = yield* Engine;
     if (engine.context === undefined) {
-      const image = yield* Docker.Image(id, props);
+      const image = yield* Docker.Image(id, { ...props, build: { ...props.build, options: steadyBuild(props.build.options) } });
       return { imageRef: image.imageRef } satisfies ShippedImage;
     }
     const platform = yield* ServerPlatform;
     const image = yield* Docker.Image(id, {
       ...props,
-      build: { ...props.build, ...(platform === undefined ? {} : { platform }) },
+      build: {
+        ...props.build,
+        options: steadyBuild(props.build.options),
+        ...(platform === undefined ? {} : { platform }),
+      },
     });
     const loaded = yield* Command.Exec(`${id}Load`, {
       command: loadScript,

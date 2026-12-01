@@ -1,19 +1,15 @@
 import * as Docker from "@alchemy.run/docker";
 import * as Http from "alchemy/Http";
 import * as Config from "effect/Config";
-import * as Context from "effect/Context";
-import * as Logger from "effect/Logger";
-import * as Scope from "effect/Scope";
 import * as Effect from "effect/Effect";
 import * as HttpRouter from "effect/http/HttpRouter";
-import { HttpServerRequest } from "effect/http/HttpServerRequest";
-import type * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Layer from "effect/Layer";
 import type * as Redacted from "effect/Redacted";
 import { ProductAnalyticsLive } from "../ProductAnalytics/ProductAnalyticsLive.ts";
 import { routesOf } from "../Http.ts";
 import { Ports } from "../Ports.ts";
-import { ExportToCollector, isUntraced, UntracedRedirect } from "../Telemetry.ts";
+import { ExportToCollector, UntracedRedirect } from "../Telemetry.ts";
+import { answering } from "./Answers.ts";
 import { EdgeNetwork, edgeOrigins } from "./Edge.ts";
 import { Engine, Swarm } from "./Engine.ts";
 import { ApiHost } from "./Peal.ts";
@@ -26,23 +22,6 @@ import { whileDeploying } from "./StageSecrets.ts";
 
 /** Where the server listens in its container. */
 const port = 3000;
-
-/**
- * One log line per answer, inside the request's span, so it carries the
- * trace id and Grafana goes from the line to the trace. It names the
- * method, the path without its query and the status, and nothing of the
- * caller; a short link's redirect (`/l/…`), a visitor's, is left out, as
- * its span is.
- */
-const logAnswer = (response: HttpServerResponse.HttpServerResponse) =>
-  Effect.flatMap(HttpServerRequest, (request) => {
-    const path = request.url.split("?")[0] ?? "";
-    return isUntraced(path)
-      ? Effect.void
-      : Effect.logInfo("answered").pipe(
-          Effect.annotateLogs({ "http.method": request.method, "url.path": path, "http.status": response.status }),
-        );
-  });
 
 /**
  * Every route of the server as a service on the swarm, on the server's
@@ -161,18 +140,11 @@ export default class PealApi extends Docker.Service<PealApi>()(
         routesOf({ ...hosts, clients: Layer.succeedContext(clients) }).pipe(Layer.provide(Http.Platform)),
       ).pipe(Effect.catchTag("IllegalArgumentError", Effect.die));
       yield* Effect.logInfo("PealApi: serving");
-      // The process's telemetry (its OTLP loggers, metrics and tracer), which
-      // the bootstrap built into this start-up's context and not into each
-      // request's: given to every request, so its logs and metrics (the
-      // `answered` lines the 5xx alert counts) reach the collector, with the
-      // lines on stdout too, as `docker service logs` reads them.
-      const telemetry = Context.omit(Scope.Scope)(yield* Effect.context<never>());
-      const loggers = new Set([...(yield* Logger.CurrentLoggers), Logger.consoleJson]);
       return {
-        fetch: fetch.pipe(
-          Effect.tap(logAnswer),
-          Effect.provideService(Logger.CurrentLoggers, loggers),
-          Effect.provide(telemetry),
+        // Each request keeps its fiber's telemetry, which the bootstrap
+        // builds around the server (`Answers.ts`): its answer's line goes
+        // to the collector and to stdout.
+        fetch: answering(fetch).pipe(
           // Each request's handler reads the clients and what the routes beside the protocol run with.
           Effect.provide(serving),
           Effect.provide(clients),

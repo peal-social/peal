@@ -12,6 +12,7 @@ import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import { contentTag } from "./ContentTag.ts";
 import { Engine, Swarm } from "./Engine.ts";
+import { steadyBuild } from "./SteadyBuild.ts";
 import type { BackupBucket } from "./Backups.ts";
 import { Settings } from "./Settings.ts";
 
@@ -74,7 +75,7 @@ export const PostgresImage = Effect.gen(function* () {
     ...engine,
     tag: contentTag(dockerfile),
     // It copies nothing in: its folder is the context.
-    build: { context: dirname(dockerfile), dockerfile, ...(platform === undefined ? {} : { platform }) },
+    build: { context: dirname(dockerfile), dockerfile, options: steadyBuild(), ...(platform === undefined ? {} : { platform }) },
   });
 });
 

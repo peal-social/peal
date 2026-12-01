@@ -5,6 +5,7 @@ import { deployCrons } from "peal-server/Docker/Crons";
 import PealApi from "peal-server/Docker/PealApi";
 import { Postgres } from "peal-server/Docker/Postgres";
 import { Backups } from "peal-server/Docker/Backups";
+import { ServerPrune } from "peal-server/Docker/ServerPrune";
 import { Settings } from "peal-server/Docker/Settings";
 import * as Config from "effect/Config";
 import { Blog } from "./Blog.ts";
@@ -48,24 +49,29 @@ export const app = (inputs: AppInputs | undefined) =>
     const postgres = yield* Postgres;
     // Its backups, daily, with the write-ahead log between them (`peal-server/Docker/Backups`).
     yield* Backups;
-    yield* Collector;
+    const collector = yield* Collector;
     yield* Tempo;
     yield* Loki;
     yield* Prometheus;
     const grafana = yield* Grafana;
     const api = yield* PealApi;
+    // What the deploy builds on the server or loads into it, which the prune at its end waits for.
+    const built: Array<Output.Output<unknown>> = [collector.id, grafana.id, api.id];
     // The server's scheduled jobs, on the runners' pool beside the models.
     yield* deployCrons;
     const dev = settings.devServices ? yield* DevServices : undefined;
     if (settings.mailCatcher) yield* MailCatcher;
-    if (settings.operatorDoor) yield* Door;
+    if (settings.operatorDoor) built.push((yield* Door).id);
 
     const edge: Array<EdgeNetworkId> = [edgeOrigins.api.network, edgeOrigins.grafana.network];
     if (settings.site) {
       yield* Site;
       edge.push(edgeOrigins.site.network);
     }
-    if (settings.web) yield* Web;
+    if (settings.web) {
+      const web = yield* Web;
+      if (web !== undefined) built.push(web.id);
+    }
     // A self-hoster's stage: Caddy in front, in place of the tunnel.
     if (settings.proxy) yield* Proxy;
     if (settings.blog || settings.tunnel || settings.docs === "server") {
@@ -88,6 +94,8 @@ export const app = (inputs: AppInputs | undefined) =>
       const connector = yield* Config.String("PEAL_TUNNEL_CONNECTOR").pipe(Config.withDefault("on"));
       if (settings.tunnel && connector !== "off") yield* Tunnel(inputs.tunnelToken, edge);
     }
+    // A server's build cache and untagged images, freed once the rest is up (`peal-server/Docker/ServerPrune`).
+    yield* ServerPrune(built);
 
     return {
       url: settings.publicUrl,

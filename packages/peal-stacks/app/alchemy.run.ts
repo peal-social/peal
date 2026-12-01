@@ -9,6 +9,7 @@ import * as Layer from "effect/Layer";
 import * as Output from "alchemy/Output";
 import * as Redacted from "effect/Redacted";
 import { ServerHost } from "peal-server/Docker/Engine";
+import { withoutImageSettings } from "peal-server/Docker/ImageSettings";
 import { BackupRepository, ServerPlatform } from "peal-server/Docker/Postgres";
 import { kindOf } from "peal-server/Docker/Settings";
 import * as Grafana from "peal-stacks-providers/Grafana/Providers";
@@ -82,5 +83,9 @@ export default App.make(
         ),
       ),
     );
-  }),
+  }).pipe(
+    // `NODE_ENV` is the runtime image's: never read from this machine, so
+    // never bound onto the Api or the runners (`peal-server/Docker/ImageSettings`).
+    withoutImageSettings,
+  ),
 );

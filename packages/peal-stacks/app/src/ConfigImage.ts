@@ -3,6 +3,7 @@ import * as Docker from "@alchemy.run/docker";
 import * as Effect from "effect/Effect";
 import { contentTag } from "peal-server/Docker/ContentTag";
 import { Engine } from "peal-server/Docker/Engine";
+import { steadyBuild } from "peal-server/Docker/SteadyBuild";
 import { Settings } from "peal-server/Docker/Settings";
 
 /** The telemetry stack's configuration files (read-only here). */
@@ -45,7 +46,7 @@ export const ConfigImage = (
         context: configFolder,
         dockerfile,
         args: { CONFIG: configPathOf(settings.telemetry), ...args },
-        options: Object.entries(contexts).flatMap(([key, path]) => ["--build-context", `${key}=${path}`]),
+        options: steadyBuild(Object.entries(contexts).flatMap(([key, path]) => ["--build-context", `${key}=${path}`])),
       },
     });
   });

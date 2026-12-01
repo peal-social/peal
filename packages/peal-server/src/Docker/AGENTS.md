@@ -47,9 +47,23 @@ The stack itself is `packages/peal-stacks/app` ([its guide](../../../peal-stacks
   (`Media/FileProbe.ts`) and installed in `images/runtime.Dockerfile`, for
   each architecture, at the version `package.json` pins:
   `test/Runtime.test.ts` fails while they part.
-- The Api's bootstrap builds its telemetry (OTLP loggers, metrics,
-  tracer) into its start-up's context, which a request's fiber does not
-  inherit: `PealApi.ts` gives each request that context, and its log lines
-  go to stdout too (`answered`, which the 5xx alert counts).
+- Every image a stage builds takes `steadyBuild()` in its build options
+  (`SteadyBuild.ts`): without BuildKit's provenance attestation, a cache
+  hit keeps the image's id, so a deploy that changed nothing updates no
+  image and sends none to the server again. A shipped image is sent only
+  when the server's copy differs in content (layers and configuration),
+  never by id. A server's deploy ends with `ServerPrune`
+  (`ServerPrune.ts`): the build cache past `keptBuildCache` and the images
+  no tag names and no container uses, never anything else.
+- A setting the runtime image sets (`NODE_ENV`, `ImageSettings.ts`) is
+  never read from the deploying machine (`withoutImageSettings`, around
+  the App stack's program): a read at deploy would bind it, wrapped, over
+  the image's plain value, which libraries read from `process.env`.
+- The Api's bootstrap runs the server under the process's telemetry, built
+  after the Api's start-up: a request's fiber has the OTLP logger and
+  tracer, its start-up does not. `answering` (`Answers.ts`) keeps each
+  request's own loggers and adds a JSON line on stdout; never give a
+  request the start-up's loggers or context, or its lines stop reaching
+  Loki and the log alerts (`answered`, the 5xx one) go blind.
 - The Api's swarm health check reads `/api/health`, never `/api/ready`: a
   failing readiness would roll the Api back, which cannot bring a runner up.

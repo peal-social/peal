@@ -69,9 +69,19 @@ describe("the App stack's alert rules", () => {
   });
 
   it("read the Api's answers from the line it logs for each", () => {
-    const api = readFileSync(join(root, "src/Docker/PealApi.ts"), "utf8");
-    expect(api).toContain('Effect.logInfo("answered")');
-    expect(api).toContain('"http.status": response.status');
-    expect(api).toContain('ExportToCollector("peal-api")');
+    const answers = readFileSync(join(root, "src/Docker/Answers.ts"), "utf8");
+    expect(answers).toContain('Effect.logInfo("answered")');
+    expect(answers).toContain('"http.status": response.status');
+    expect(readFileSync(join(root, "src/Docker/PealApi.ts"), "utf8")).toContain('ExportToCollector("peal-api")');
+  });
+
+  it("read the server's disk and memory from what a server stage's collector scrapes of the host", () => {
+    const collector = readFileSync(join(root, "../peal-docker/config/production/otel-collector.yaml"), "utf8");
+    expect(collector).toContain("root_path: /hostfs");
+    expect(collector).toMatch(/filesystem:\n\s+include_mount_points:\n\s+match_type: strict\n\s+mount_points: \[\/\]/u);
+    expect(collector).toContain("memory: {}");
+    expect(collector).toMatch(/receivers: \[otlp, host_metrics\]/u);
+    expect(expressions.some((expr) => expr.includes('system_filesystem_usage_bytes{mountpoint="/", state="free"}'))).toBe(true);
+    expect(expressions.some((expr) => expr.includes("system_memory_usage_bytes{"))).toBe(true);
   });
 });
