@@ -20,11 +20,6 @@ export const jobs = ["ansible", "e2e", "blog"] as const;
 
 export type Job = (typeof jobs)[number];
 
-// Jobs that never run on this branch, whatever changed: the end-to-end run,
-// tagged `parked` (which the root scripts leave out) until its journeys are
-// ported to the new server and the web app's ported pages.
-export const parked: readonly Job[] = ["e2e"];
-
 export type Plan = Readonly<Record<Job, boolean>>;
 
 interface Rule {
@@ -39,8 +34,7 @@ const named =
   (name: string): boolean =>
     names.includes(name);
 
-// The development stack's compose file, which starts the S3 store the
-// end-to-end run stores media in, and the blog's smoke test.
+// The development stack's compose file, which the blog's smoke test starts.
 const compose = "packages/peal-docker/compose.yaml";
 
 export const rules: Readonly<Record<Job, Rule>> = {
@@ -65,7 +59,10 @@ export const rules: Readonly<Record<Job, Rule>> = {
   // The blog's smoke test builds it and runs it against Postgres and the
   // S3 store the compose file starts.
   blog: { paths: [compose], project: named("peal-blog") },
-  e2e: { paths: [compose], project: named("peal-e2e") },
+  // The end-to-end run starts the server's local entry (every model in
+  // memory) and serves the web app's and the site's builds itself, which
+  // peal-e2e names as implicit dependencies: Nx finds it affected by each.
+  e2e: { paths: [], project: named("peal-e2e") },
 };
 
 export interface Change {
@@ -89,13 +86,10 @@ export const outsideProjects = (change: Change): readonly string[] =>
       !change.roots.some((root) => file.startsWith(`${root}/`))
   );
 
-const unlessParked = (job: Job, needed: boolean): boolean =>
-  needed && !parked.includes(job);
-
 export const everything: Plan = {
-  ansible: unlessParked("ansible", true),
-  blog: unlessParked("blog", true),
-  e2e: unlessParked("e2e", true),
+  ansible: true,
+  blog: true,
+  e2e: true,
 };
 
 export const plan = (change: Change): Plan => {
@@ -104,14 +98,11 @@ export const plan = (change: Change): Plan => {
   }
 
   const needs = (job: Job): boolean =>
-    unlessParked(
-      job,
-      change.affected.some(rules[job].project) ||
-        change.files.some((file) =>
-          rules[job].paths.some((entry) =>
-            entry.endsWith("/") ? file.startsWith(entry) : file === entry
-          )
-        )
+    change.affected.some(rules[job].project) ||
+    change.files.some((file) =>
+      rules[job].paths.some((entry) =>
+        entry.endsWith("/") ? file.startsWith(entry) : file === entry
+      )
     );
 
   return {

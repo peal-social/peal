@@ -13,8 +13,8 @@ body:
     attributes:
       label: How you run it
       options:
-        - compose.production.yaml with compose.self-host.yaml (Caddy)
-        - compose.production.yaml behind my own proxy
+        - The App stack (PEAL_STAGE_KIND=self-host), with its Caddy
+        - The App stack behind my own proxy
         - The images on another platform (Kubernetes, a PaaS, …)
         - Built from source without Docker
     validations:

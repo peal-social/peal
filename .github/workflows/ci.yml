@@ -97,7 +97,12 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           nx-cache: typecheck
+      # One project at a time: tsc with Effect's language service peaks at
+      # about 7 GB on the server and 6 GB on the web app, and two at once
+      # exhaust the runner's memory, which then shuts down.
       - run: bun run typecheck
+        env:
+          NX_PARALLEL: 1
       # Only main saves Nx's cache, which every branch restores: a branch's
       # copy would be readable by that branch alone, and push main's out of
       # the repository's 10 GB.
@@ -260,14 +265,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
 
   # The end-to-end tests: a new member's first steps in Chromium, against the
-  # server and the web app's production build, each started by the run on
-  # its own database, Mailpit and SeaweedFS. They need no model. Chromium's
-  # journeys run in three shards, contiguous slices of the suite that keep
-  # a serial journey's tests together (`e2e run --shard`): one job ran them
-  # one after another in seven minutes, which every pull request waited for.
-  # Parked until its journeys are ported to the new server (the web app is
-  # ported in part, and only its own tests run): the plan never asks for it
-  # (`parked` in scripts/ci-plan.ts).
+  # server's local entry (every model in memory, the fakes standing in for
+  # the platforms, the payment provider and the bucket) and the web app's
+  # production build, each started by the run, its emails sent to the job's
+  # Mailpit. They need no model. Chromium's journeys run in three shards,
+  # contiguous slices of the suite that keep a serial journey's tests
+  # together (`e2e run --shard`).
   e2e:
     needs: plan
     if: needs.plan.outputs.e2e == 'true'
@@ -299,19 +302,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     services:
-      postgres:
-        image: postgres:18.6-alpine@sha256:123b17998ccaf47e53b502e8c6a1e79afd8f579c6f3eec83c563da026f957395
-        env:
-          POSTGRES_DB: peal
-          POSTGRES_PASSWORD: peal
-          POSTGRES_USER: peal
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready --username peal --dbname peal"
-          --health-interval 2s
-          --health-timeout 5s
-          --health-retries 15
       mailpit:
         image: axllent/mailpit:v1.33.1@sha256:aef2aacc11f075ec0fb6874275ee4a421e688e11a96ebb296134d1735c7761ce
         env:
@@ -331,7 +321,6 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           nx-cache: e2e
-      - run: docker compose --file packages/peal-docker/compose.yaml up --detach --wait seaweedfs
       # The job's browser, for the Playwright version @e2e-dev/web pins, kept
       # between runs (saved by main only, like Nx's cache), with the system
       # libraries it needs, installed each time.
@@ -354,10 +343,12 @@ jobs:
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ matrix.browser }}-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+      # The server's media probe reads the journeys' videos with ffprobe, as
+      # the server's image ships it.
+      - run: command -v ffprobe || (sudo apt-get update && sudo apt-get install --yes --no-install-recommends ffmpeg)
       # Chromium's shard of the suite.
       - run: bun nx run "peal-e2e:$TARGET" ${SHARD:+"--shard=$SHARD"}
         env:
-          DATABASE_URL: postgres://peal:peal@localhost:5432/peal
           MAILPIT_URL: http://localhost:8025
           SHARD: ${{ matrix.shard }}
           SMTP_URL: smtp://localhost:1025
@@ -410,7 +401,6 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup
-      - run: docker compose --file packages/peal-docker/compose.yaml up --detach --wait seaweedfs
       - run: bun nx run peal-blog:smoke
         env:
           PGPORT: "5432"

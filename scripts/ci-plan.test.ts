@@ -5,7 +5,6 @@ import {
   contractDocument,
   everything,
   outsideProjects,
-  parked,
   plan,
   sdkRecord,
   sdkStale,
@@ -83,18 +82,30 @@ describe("the CI plan", () => {
     expect(await projectFolders()).toEqual(roots);
   });
 
-  it("never runs the end-to-end run, which is parked", () => {
-    expect(parked).toEqual(["e2e"]);
-    expect(everything.e2e).toBe(false);
+  it("runs the end-to-end run for a change that reaches the pages it serves", () => {
+    expect(everything.e2e).toBe(true);
+
+    // The run serves the web app's and the site's builds and the server's
+    // local entry: peal-e2e names each as an implicit dependency.
+    for (const [project, file] of [
+      ["peal-site", "packages/peal-site/src/pages/index.astro"],
+      ["peal-web", "packages/peal-web/src/app/[locale]/login/page.tsx"],
+      ["peal-server", "packages/peal-server/src/Dev.ts"],
+    ] as const) {
+      expect(
+        plan({ affected: [project, "peal-e2e"], files: [file], roots })
+      ).toEqual({ ...none, ansible: project !== "peal-site", e2e: true });
+    }
+  });
+
+  it("runs the end-to-end run alone for a change to its journeys", () => {
     expect(
       plan({
-        // The run serves the site's build: peal-e2e names it as an implicit
-        // dependency.
-        affected: ["peal-site", "peal-e2e"],
-        files: ["packages/peal-site/src/pages/index.astro"],
+        affected: ["peal-e2e"],
+        files: ["packages/peal-e2e/tests/first-post.e2e.ts"],
         roots,
       })
-    ).toEqual(none);
+    ).toEqual({ ...none, e2e: true });
   });
 
   it("runs none of the longer jobs for a change to the domain models and the packages over them", () => {
@@ -157,7 +168,7 @@ describe("the CI plan", () => {
         files: ["packages/peal-server/src/Http.ts"],
         roots,
       })
-    ).toEqual({ ...none, ansible: true });
+    ).toEqual({ ...none, ansible: true, e2e: true });
   });
 
   it("runs no long job for a change to the emails' words", () => {
@@ -187,7 +198,7 @@ describe("the CI plan", () => {
     ]) {
       expect(
         plan({ affected: ["peal-site", "peal-e2e"], files: [file], roots })
-      ).toEqual({ ...none, ansible: true });
+      ).toEqual({ ...none, ansible: true, e2e: true });
     }
   });
 
@@ -198,7 +209,7 @@ describe("the CI plan", () => {
         files: ["packages/peal-site/src/content/legal/en/terms.md"],
         roots,
       })
-    ).toEqual({ ...none, ansible: true });
+    ).toEqual({ ...none, ansible: true, e2e: true });
   });
 
   it("runs no long job for a docs change", () => {

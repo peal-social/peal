@@ -10,8 +10,17 @@
 //     the workspace pins, and changes nothing;
 //   bun scripts/upstream-builds.ts [--summary <file>] [--no-install]
 //     moves every pin to that build, rebuilds the AI tarballs from Alchemy's
-//     sources at the same commit (scripts/alchemy-ai-tarballs.ts), runs
-//     `bun install`, and writes the upstream commits in between to <file>.
+//     sources at the same commit (scripts/alchemy-ai-tarballs.ts), records
+//     their new hashes in bun.lock, runs `bun install`, and writes the
+//     upstream commits in between to <file>;
+//   bun scripts/upstream-builds.ts --lock
+//     records in bun.lock the hashes of the tarballs in vendor/alchemy-ai
+//     as they are, and changes nothing else.
+//
+// `bun install` keeps the hash bun.lock holds for a local tarball whose
+// bytes changed, and a frozen install then refuses the lockfile: the
+// tarballs' hashes are written into it here, and `--check` (and the test
+// of the repository's own lockfile) fails while they differ.
 //
 // A pin names a commit (`https://pkg.alchemy.run/alchemy/449ba5c`), which
 // always serves the same bytes, and never `branch:main`, whose bytes change
@@ -22,6 +31,7 @@
 // longer stops installing: the daily update is what keeps it alive.
 //
 // In GitHub Actions, `--check` writes `update=true|false` to GITHUB_OUTPUT.
+import { createHash } from "node:crypto";
 import { appendFile, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 
@@ -350,9 +360,59 @@ export const behind = (state: State): readonly Upstream[] =>
     return latest !== pinned || tarballsBehind;
   });
 
+/** A tarball's hash as bun.lock records it: its SHA-512, in base64. */
+export const tarballIntegrity = (bytes: Uint8Array): string =>
+  `sha512-${createHash("sha512").update(bytes).digest("base64")}`;
+
+// One package of bun.lock installed from vendor/alchemy-ai, on one line:
+// its key, its name and the tarball's path from the package that names it,
+// what it depends on, and its hash last.
+const lockedTarball =
+  /^(?<head>\s*"[^"]+": \["[^"@]*@?[^"@]*@(?:\.{1,2}\/)+vendor\/alchemy-ai\/(?<file>[^"/]+\.tgz)",.*")(?<integrity>sha512-[A-Za-z0-9+/=]+)(?<tail>"\],?)$/gmu;
+
+/** The hash bun.lock records for each vendored tarball, by its file name. */
+export const tarballsInLock = (
+  lock: string
+): Readonly<Record<string, string>> =>
+  Object.fromEntries(
+    [...lock.matchAll(lockedTarball)].flatMap((match) => {
+      const file = group(match, "file");
+      const integrity = group(match, "integrity");
+
+      return file === undefined || integrity === undefined
+        ? []
+        : [[file, integrity]];
+    })
+  );
+
+/** bun.lock with each vendored tarball's hash replaced by `integrities`' for its file. */
+export const withTarballIntegrities = (
+  lock: string,
+  integrities: Readonly<Record<string, string>>
+): string =>
+  lock.replaceAll(lockedTarball, (line: string) => {
+    const match = new RegExp(lockedTarball.source, "u").exec(line);
+    const integrity = integrities[group(match, "file") ?? ""];
+
+    return integrity === undefined
+      ? line
+      : `${group(match, "head") ?? ""}${integrity}${group(match, "tail") ?? ""}`;
+  });
+
+/** The vendored tarballs whose recorded hash is not the one `integrities` gives. */
+export const staleTarballs = (
+  lock: string,
+  integrities: Readonly<Record<string, string>>
+): readonly string[] =>
+  Object.entries(tarballsInLock(lock))
+    .filter(([file, integrity]) => integrities[file] !== integrity)
+    .map(([file]) => file)
+    .toSorted();
+
 export interface Arguments {
   readonly check: boolean;
   readonly install: boolean;
+  readonly lock: boolean;
   readonly summary: string | undefined;
 }
 
@@ -367,6 +427,7 @@ export const parseArguments = (argv: readonly string[]): Arguments => {
   return {
     check: argv.includes("--check"),
     install: !argv.includes("--no-install"),
+    lock: argv.includes("--lock"),
     summary: file,
   };
 };
@@ -596,6 +657,49 @@ const describe = (state: State): string =>
     `AI tarballs: built from ${state.tarballs ?? "nothing"}`,
   ].join("\n");
 
+/** The hashes of the tarballs in `directory`'s vendor/alchemy-ai that its bun.lock names, as they are on disk. */
+export const tarballHashes = async (
+  directory: string,
+  lock: string
+): Promise<Readonly<Record<string, string>>> => {
+  const hashes = await Promise.all(
+    Object.keys(tarballsInLock(lock)).map(
+      async (file): Promise<readonly [string, string]> => [
+        file,
+        tarballIntegrity(
+          await readFile(path.join(directory, tarballsFolder, file))
+        ),
+      ]
+    )
+  );
+
+  return Object.fromEntries(hashes);
+};
+
+const lockFile = path.join(root, "bun.lock");
+
+/** The vendored tarballs bun.lock records with another hash than their file's. */
+const lockBehind = async (): Promise<readonly string[]> => {
+  const lock = await readFile(lockFile, "utf-8");
+
+  return staleTarballs(lock, await tarballHashes(root, lock));
+};
+
+/** Records in bun.lock the hashes of the tarballs as they are. */
+const refreshLock = async (): Promise<void> => {
+  const lock = await readFile(lockFile, "utf-8");
+
+  const refreshed = withTarballIntegrities(
+    lock,
+    await tarballHashes(root, lock)
+  );
+
+  if (refreshed !== lock) {
+    await writeFile(lockFile, refreshed);
+    process.stderr.write("Recorded the AI tarballs' hashes in bun.lock\n");
+  }
+};
+
 const movePins = async (state: State): Promise<void> => {
   const files = await manifestFiles(root);
 
@@ -656,6 +760,7 @@ const update = async (state: State, options: Arguments): Promise<void> => {
     await $`bun ${path.join(root, "scripts/alchemy-ai-tarballs.ts")} --commit ${alchemy}`.cwd(
       root
     );
+    await refreshLock();
   }
 
   if (options.install) {
@@ -669,6 +774,13 @@ const update = async (state: State, options: Arguments): Promise<void> => {
 
 const main = async (): Promise<void> => {
   const options = parseArguments(process.argv.slice(2));
+
+  if (options.lock) {
+    await refreshLock();
+
+    return;
+  }
+
   const state = await readState();
   const late = behind(state);
 
@@ -685,6 +797,15 @@ const main = async (): Promise<void> => {
 
     if (output !== "") {
       await appendFile(output, `update=${late.length > 0}\n`);
+    }
+
+    const stale = await lockBehind();
+
+    if (stale.length > 0) {
+      process.stderr.write(
+        `bun.lock records other hashes than ${stale.join(" and ")}: run bun scripts/upstream-builds.ts --lock\n`
+      );
+      process.exitCode = 1;
     }
 
     return;

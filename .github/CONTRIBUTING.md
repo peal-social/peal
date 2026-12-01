@@ -465,36 +465,32 @@ while you work, run its own targets, such as
 
 ### End-to-end tests
 
-Parked on this branch until its journeys are ported to the new server: what
-follows is `main`'s. `packages/peal-e2e` drives a new member's first steps in Chromium: signing
-up through the emailed link, creating a workspace, writing a draft and
-finding it on the drafts page, scheduling it on a synthetic channel,
-finding it on the calendar, taking it back to draft to edit and schedule
-it again, cancelling it, giving a draft on a synthetic YouTube channel the
-options YouTube asks for, inviting a second member, switching to French and
-keeping it in the account settings, signing out and in again, then the
-second member signing up and joining. It also walks the staff console: a
-member gets the not-found page, then staff find the member, ban them and
-lift the ban, act as them and come back, and read each action in the
-audit log. Each run builds
-the web app, starts the server and the web app's production build on free
-ports, and writes to the database you give it, so give it one of its own:
+`packages/peal-e2e` drives Peal in Chromium: a new member's first steps
+(signing up through the emailed link, creating a workspace, writing a
+draft, scheduling it, finding it on the calendar, taking it back to edit
+and schedule again, cancelling it, giving a YouTube draft the options it
+asks for, inviting a second member, switching to French, signing out and
+in again, the second member joining), and one journey per screen beside
+them: the composer, tags, queues, the CSV import, the media library,
+review and connect links, the staff console, the inbox, blogs, the agent,
+sessions, two-step verification, and the measurement of the app and the
+site. Each run builds the web app and the site, then starts the server's
+local entry (every model in memory, with the fakes in place of the
+platforms, the payment provider and the bucket) and the web app's
+production build on free ports, so it needs no database:
 
 ```sh
-docker compose --file packages/peal-docker/compose.yaml exec postgres \
-  psql --username peal --dbname peal --command "CREATE DATABASE peal_e2e"
-DATABASE_URL=postgres://peal:peal@127.0.0.1:15432/peal_e2e bun nx run peal-e2e:e2e
+bun nx run peal-e2e:e2e
 ```
 
-It takes a few seconds once the web app is built. It reads emails from the
-stack's Mailpit and points the media store at its SeaweedFS, under `e2e/`
-(`MAILPIT_URL`, `SMTP_URL` and `PEAL_S3_*` change them). If Chromium is
-missing, install it with
-`packages/peal-e2e/node_modules/.bin/e2e-web install chromium`. The report,
-and a trace and screenshots of each failed test, are in
+It sends its emails to a Mailpit it starts in Docker, unless `SMTP_URL`
+and `MAILPIT_URL` name one, and needs `ffprobe` (from FFmpeg) for the
+videos it uploads. If Chromium is missing, install it with
+`packages/peal-e2e/node_modules/.bin/e2e-web install chromium`. The
+report, and a trace and screenshots of each failed test, are in
 `packages/peal-e2e/.e2e/`, with the server's and the web app's output in
-`.e2e/logs/app.log`. CI runs the same tests in its `e2e` job, beside the other
-checks.
+`.e2e/logs/app.log`. CI runs the same tests in its `e2e` job, beside the
+other checks.
 
 ## Build for production
 
@@ -512,38 +508,10 @@ PORT=3001 PEAL_API_URL=http://localhost:3000 node packages/peal-web/server.js
 It listens on `HOSTNAME`, `0.0.0.0` by default. In a container, where Docker
 sets `HOSTNAME` to the container id, set `HOSTNAME=0.0.0.0`.
 
-The server image runs the sources with Bun as an unprivileged user, ships the
-C++ runtime sharp needs and a static ffprobe (9.0.2) in `/usr/local/bin`, and
-reads `PORT` (default 3000) and plain environment variables. It runs in
-production mode, which has no defaults for its public address, secret, mail,
-client-address header or media store. To build it and run it against the
-development stack, with 75 seconds to stop (`--stop-timeout`) so calls to the
-platforms in flight can answer:
-
-```sh
-bun nx run peal-docker:build-server-image   # tags peal-server:local
-docker run --rm --network peal_default -p 127.0.0.1:3000:3000 --stop-timeout 75 \
-  -e DATABASE_URL=postgres://peal:peal@postgres:5432/peal \
-  -e PUBLIC_URL=http://localhost:3001 \
-  -e BETTER_AUTH_SECRET="$(openssl rand -base64 32)" \
-  -e MAIL_FROM="Peal <noreply@peal.localhost>" \
-  -e SMTP_URL=smtp://mailpit:1025 \
-  -e AUTH_IP_HEADERS=x-forwarded-for \
-  -e PEAL_S3_ENDPOINT=http://seaweedfs:8333 \
-  -e PEAL_S3_BUCKET=peal-media \
-  -e PEAL_S3_ACCESS_KEY_ID=peal \
-  -e PEAL_S3_SECRET_ACCESS_KEY=peal-development-secret \
-  -e PEAL_S3_FORCE_PATH_STYLE=true \
-  -e OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4318 \
-  peal-server:local
-```
-
-`AUTH_IP_HEADERS` names the header sign-in rate limits read the client's
-address from. Behind a real edge, name the one it sets and overwrites, such
-as `cf-connecting-ip` behind Cloudflare. Add `PEAL_TOKEN_KEYS` to connect
-channels.
-
-The other production images build the same way, from the repository root:
+The server runs as the App stack's Api service and the cluster's runners,
+whose images the stack builds itself
+([`packages/peal-stacks/app`](../packages/peal-stacks/app/AGENTS.md)).
+The other production images build from the repository root:
 `build-web-image` (Next's standalone server on Node, as the `node` user, on
 port 3001), `build-static-image` (the marketing site and the docs, served by
 nginx on ports 8080 and 8081; pass their build-time variables with
@@ -560,8 +528,11 @@ its production build under `/blog`.
 
 ## Deploy
 
-[`compose.production.yaml`](../packages/peal-docker/compose.production.yaml)
-runs the whole stack: Postgres with pgBackRest, the server, the web app, the
+Until the cutover to the App stack
+([`CUTOVER.md`](../packages/peal-stacks/app/CUTOVER.md)), Peal's production
+server runs `main`'s images with
+[`compose.production.yaml`](../packages/peal-docker/compose.production.yaml),
+the whole stack: Postgres with pgBackRest, the server, the web app, the
 site and docs (profile `static`), the OpenTelemetry Collector, Loki, Tempo,
 Prometheus and Grafana with its alert rules and dashboards. Every port
 listens on 127.0.0.1, every service restarts when it stops and runs on a
@@ -603,21 +574,11 @@ Cloudflare first, and
 [`runbooks/restore-database.md`](../packages/peal-stacks/ansible/runbooks/restore-database.md)
 how to restore the database.
 
-### Self-hosting, behind Caddy
+### Self-hosting
 
-[`compose.self-host.yaml`](../packages/peal-docker/compose.self-host.yaml) puts
-Caddy in front of the stack, with a Let's Encrypt certificate for your domain:
-it alone listens on ports 80 and 443, and its
-[`Caddyfile`](../packages/peal-docker/self-host/Caddyfile) sends `/api/*` and
-`/.well-known/oauth-*` to the server and the rest to the web app. Fill in a copy
-of [`self-host.env.example`](../packages/peal-docker/self-host.env.example)
-outside the repository, then, from `packages/peal-docker`:
-
-```sh
-docker compose --project-name peal --file compose.production.yaml \
-  --file compose.self-host.yaml --env-file /srv/peal/peal.env build
-docker compose --project-name peal --file compose.production.yaml \
-  --file compose.self-host.yaml --env-file /srv/peal/peal.env up --detach --wait
-```
-
-The docs' self-hosting page explains each setting.
+A self-hoster deploys a stage of the App stack with
+`PEAL_STAGE_KIND=self-host` to their own Docker swarm, from their machine
+over SSH, with Caddy in front of the web app and a Let's Encrypt certificate
+for their domain. From `packages/peal-stacks/app`, `alchemy plan --stage
+<stage>` then `alchemy deploy --stage <stage>`. The docs' self-hosting page
+explains each setting.
