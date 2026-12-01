@@ -182,6 +182,13 @@ export const eventOf = (kind: Kind, nameOf: NameOf): Option.Option<NoticeEvent> 
   }
 };
 
+/**
+ * A thread's or a conversation's id as the web app's address carries it:
+ * base64url without padding, as each holds a slash a path segment cannot
+ * (the web app's `threadSegmentOf` and `conversationSegmentOf`).
+ */
+const segmentOf = (id: string): string => Buffer.from(id, "utf8").toString("base64url");
+
 /** The web app's page an email about `kind` opens, in `workspaceId`, as the former server named them. */
 export const pageOf = (kind: Kind, workspaceId: WorkspaceId): string => {
   const at = `/${workspaceId}`;
@@ -196,9 +203,9 @@ export const pageOf = (kind: Kind, workspaceId: WorkspaceId): string => {
     case "AdBoostChanged":
       return `${at}/posts/${kind.postId}`;
     case "CommentsReceived":
-      return `${at}/inbox/${kind.threadId}`;
+      return `${at}/inbox/${segmentOf(kind.threadId)}`;
     case "MessagesReceived":
-      return `${at}/inbox/messages/${kind.conversationId}`;
+      return `${at}/inbox/messages/${segmentOf(kind.conversationId)}`;
     case "MessagesTurnedOff":
       return `${at}/settings/messages`;
     case "SocialAccountReconnectRequired":

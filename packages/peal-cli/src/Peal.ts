@@ -291,21 +291,25 @@ export const exposed = {
   assistant: assistantCommands,
 } as const;
 
-/** Where each domain's Api answers on the server, as peal-server mounts them. */
+/**
+ * Where each domain's Api answers, under `/api/rpc/<api>`: the server serves
+ * each there as at `/rpc/<api>`, and an edge that sends `/api/*` to the
+ * server (Peal Cloud's, a self-hoster's proxy) never sends it to the web app.
+ */
 export const rpcPaths = {
-  "short-links": "/rpc/short-links",
-  "audit-logs": "/rpc/audit-logs",
-  billing: "/rpc/billing",
-  "social-accounts": "/rpc/social-accounts",
-  media: "/rpc/media",
-  publishing: "/rpc/publishing",
-  inbox: "/rpc/inbox",
-  analytics: "/rpc/analytics",
-  ads: "/rpc/ads",
-  blogs: "/rpc/blogs",
-  webhooks: "/rpc/webhooks",
-  notifications: "/rpc/notifications",
-  assistant: "/rpc/assistant",
+  "short-links": "/api/rpc/short-links",
+  "audit-logs": "/api/rpc/audit-logs",
+  billing: "/api/rpc/billing",
+  "social-accounts": "/api/rpc/social-accounts",
+  media: "/api/rpc/media",
+  publishing: "/api/rpc/publishing",
+  inbox: "/api/rpc/inbox",
+  analytics: "/api/rpc/analytics",
+  ads: "/api/rpc/ads",
+  blogs: "/api/rpc/blogs",
+  webhooks: "/api/rpc/webhooks",
+  notifications: "/api/rpc/notifications",
+  assistant: "/api/rpc/assistant",
 } as const;
 
 /**

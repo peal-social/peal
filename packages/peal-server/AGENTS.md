@@ -63,7 +63,8 @@ rule and how to run it are in
   route of that kind refuses them too.
 - A key, a partner key or an application counts against the public API's
   rate limit on `/api/v1`, on the Domain protocol (each call, its message
-  headers included) and on `/mcp` alike (`Public/ProtocolRateLimit.ts`); a
+  headers included) and on MCP, `/mcp` or `/api/mcp`, alike
+  (`Public/ProtocolRateLimit.ts`); a
   browser's session never.
 - Anything kept per request is keyed on an id the server draws: a
   client's `x-request-id` is data only (the audit logs, the staff's log,

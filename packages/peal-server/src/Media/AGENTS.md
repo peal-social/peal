@@ -8,6 +8,11 @@ own rules are in [`packages/peal-domain/media/AGENTS.md`](../../../peal-domain/m
   the folder `<prefix>media/` belongs to one database, and a folder whose
   marker names another is never emptied. Only an operator replaces a
   marker (`bun src/Media/ClaimFolder.ts --yes`).
+- The marker is replaced only over the version read (`If-Match`). R2
+  answers a `GetObject` with the ETag weakened (`W/"…"`) by Cloudflare's
+  edge and compares `If-Match` strongly, so `OwnerMarker.ts` drops the
+  `W/` of the tag it read with the body (`strongTag`,
+  `test/Media/OwnerMarkerS3.test.ts`).
 - A sweep run takes the folder (`Ownership.hold`: the epoch in the
   database, then the marker) and checks it is still held before each
   delete. It reads only `<prefix>media/` and keys of Peal's own shape, and

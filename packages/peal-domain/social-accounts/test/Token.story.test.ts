@@ -1,6 +1,8 @@
 import { Story } from "@alchemy.run/domain/Story";
 import { assert, describe, it } from "@effect/vitest";
 import { Access } from "../src/Account/Access.view.ts";
+import { Account } from "../src/Account/Account.aggregate.ts";
+import { AccountConnected, AdmitAccount } from "../src/Account/AdmitAccount.command.ts";
 import { Details } from "../src/Account/Details.view.ts";
 import { Roster } from "../src/Account/Roster.view.ts";
 import { everyWorkspace, Reconnecting } from "../src/Account/Reconnecting.view.ts";
@@ -16,7 +18,7 @@ import { TokenIssued } from "../src/Token/TokenIssued.event.ts";
 import type { TokenLifetime } from "../src/Token/TokenLifetime.ts";
 import { ExpiryApproaching } from "../src/Token/WarnExpiry.command.ts";
 import { PlatformUnavailable, RenewalRefused, Superseded, Tokens } from "../src/Tokens.external.ts";
-import { a1, account1, as, at, claim1, connectNow, connector, givenConnected, profile, story, time, ws } from "./fixtures.ts";
+import { a1, account1, as, at, claim1, connectNow, connector, givenConnected, profile, requested, story, time, ws } from "./fixtures.ts";
 
 // A token of two hours, renewed unasked once it has gone 30 days unused.
 const renewable = (expiresAt: string, renewAt: string): TokenLifetime => ({
@@ -260,6 +262,23 @@ describe("a token the platform refused", () => {
       Story.view(Reconnecting, everyWorkspace, { accounts: {} }),
       Story.when(new RejectToken({ accountId: a1, generation: 1, cause: "tokenRefused", issuedAt: null })),
       Story.then(account1),
+    ),
+  );
+
+  // Meta's deauthorize callback can come while billing still has to answer:
+  // the set it names is the account's, and it stays refused once the account is in.
+  it.effect("a refusal that reaches an account still waiting for its place is kept once billing lets it in", () =>
+    story(
+      Story.given(Account.ref(a1), ...requested()),
+      Story.when(new RejectToken({ accountId: a1, generation: 1, cause: "deauthorized", issuedAt: null })),
+      Story.then(
+        account1,
+        new TokenRejected({ workspaceId: ws, platform: "mastodon", generation: 1, cause: "deauthorized", disabled: false }),
+      ),
+      Story.view(Access, account1, { _tag: "Pending", reconnectNeeded: true }),
+      Story.when(new AdmitAccount({ accountId: a1 })),
+      Story.then(account1, new AccountConnected({ workspaceId: ws, platform: "mastodon", login: null, claim: claim1 })),
+      Story.view(Access, account1, { _tag: "Connected", reconnectNeeded: true }),
     ),
   );
 

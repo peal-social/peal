@@ -95,6 +95,16 @@ export type InvalidDateRangeEncoded = {
     requestId?: string;
 };
 
+/**
+ * One JSON object a line, a post or a social account's day, keyed by the columns.
+ */
+export type AnalyticsNdjson = string;
+
+/**
+ * One line a post or a social account's day, after a line of the columns.
+ */
+export type AnalyticsCsv = string;
+
 export type ShortLinkNotFoundEncoded = {
     _tag: 'ShortLinkNotFound';
     code?: string;
@@ -4894,6 +4904,64 @@ export type LinksGetResponses = {
 };
 
 export type LinksGetResponse = LinksGetResponses[keyof LinksGetResponses];
+
+export type AnalyticsExportData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path?: never;
+    query: {
+        /**
+         * `posts`: each post published over the range, with its counts. `days`: each social account's days.
+         */
+        kind: 'posts' | 'days';
+        /**
+         * `csv`, or `ndjson`: one JSON object a line.
+         */
+        format: 'csv' | 'ndjson';
+        from: string;
+        to: string;
+    };
+    url: '/api/v1/analytics/export';
+};
+
+export type AnalyticsExportErrors = {
+    /**
+     * The range of days ends before it starts, or spans more days than the endpoint counts. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidDateRangeEncoded | InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
+     */
+    404: WorkspaceNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+
+export type AnalyticsExportError = AnalyticsExportErrors[keyof AnalyticsExportErrors];
+
+export type AnalyticsExportResponses = {
+    /**
+     * One line a post or a social account's day, after a line of the columns. | One JSON object a line, a post or a social account's day, keyed by the columns.
+     */
+    200: AnalyticsCsv;
+};
+
+export type AnalyticsExportResponse = AnalyticsExportResponses[keyof AnalyticsExportResponses];
 
 export type AuditLogsListData = {
     body?: never;

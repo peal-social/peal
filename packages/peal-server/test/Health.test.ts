@@ -58,6 +58,7 @@ describe("the probes", () => {
     assert.isTrue(isUntraced(readyPath));
     assert.isTrue(isUntraced(`${readyPath}?probe=1`));
     assert.isTrue(isUntraced("/l/Abc1234"));
+    assert.isTrue(isUntraced("/api/l/Abc1234"));
     assert.isFalse(isUntraced("/api/v1/posts"));
     assert.isFalse(isUntraced("/api/readiness"));
   });

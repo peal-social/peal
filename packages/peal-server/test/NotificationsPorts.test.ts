@@ -107,6 +107,9 @@ describe("a notice's email", () => {
     });
     assert.strictEqual(pageOf(disabled, ws), "/ws-ports/settings/webhooks");
     assert.strictEqual(pageOf({ _tag: "PostPublished", postId, socialAccountId: null }, ws), "/ws-ports/posts/post-ports");
+    // A thread's id is its post's target (`<postId>/<socialAccountId>`): one path segment, in base64url, as the web app reads it.
+    const comments: Kind = { _tag: "CommentsReceived", postId, threadId: "post-ports/acc_ports", count: 1 };
+    assert.strictEqual(pageOf(comments, ws), "/ws-ports/inbox/cG9zdC1wb3J0cy9hY2NfcG9ydHM");
   });
 });
 

@@ -22,6 +22,9 @@ import { apiVersion, apiVersionHeader, apiVersions } from "peal-contract/Version
 /** The public API's paths. */
 export const publicPrefix = "/api/v1/";
 
+/** The routes that draw a webhook endpoint's secret (`Webhooks/WebhookRoutes.ts`), which answer errors in the API's envelope. */
+export const webhookRoutesPrefix = "/api/webhooks/";
+
 /** A request id a caller may choose: 8 to 128 letters, digits, `_`, `.`, `:` or `-`. */
 const callerRequestId = /^[\w.:-]{8,128}$/u;
 
@@ -155,7 +158,8 @@ const refused = (status: number, requestId: string) => {
  *   route, and a body is read up to it; every answer carries `Peal-Version`
  *   and `Cache-Control: private, no-store` unless the route set its own; the
  *   version a client sent is counted; a deprecated endpoint's answers carry
- *   its deprecation; and every error answer is in the envelope.
+ *   its deprecation; and every error answer is in the envelope, as it is
+ *   under `/api/webhooks/`.
  *
  * A failure no handler turned into an answer (a defect) is left to the
  * router, so it is logged, traced and counted as the failure it is.
@@ -174,6 +178,12 @@ export const AnswersLive = HttpRouter.middleware(
             Effect.annotateLogs("peal.request_id", requestId),
             Effect.tap(() => Effect.annotateCurrentSpan("peal.request_id", requestId)),
           );
+        // The webhook endpoints' routes, beside the API: their errors in its envelope too.
+        if (path.startsWith(webhookRoutesPrefix)) {
+          return annotated(
+            Effect.map(httpEffect, (response) => withId(response.status >= 400 ? enveloped(response, requestId, catalogue) : response)),
+          );
+        }
         if (!path.startsWith(publicPrefix)) return annotated(Effect.map(httpEffect, withId));
 
         const limit = bodyLimitOf(path);

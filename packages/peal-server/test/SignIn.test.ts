@@ -222,6 +222,10 @@ describe("the command line's sign-in and OAuth discovery", () => {
       assert.deepInclude(api.body, { resource: "http://localhost:8787/api", authorization_servers: ["http://localhost:8787/api/auth"] });
       const mcp = yield* call(HttpClientRequest.get("/.well-known/oauth-protected-resource/mcp"));
       assert.strictEqual(mcp.body.resource, "http://localhost:8787/mcp");
+      // The public address, `/api/mcp`, is a resource of its own, named as clients reach it.
+      const publicMcp = yield* call(HttpClientRequest.get("/.well-known/oauth-protected-resource/api/mcp"));
+      assert.strictEqual(publicMcp.status, 200);
+      assert.deepInclude(publicMcp.body, { resource: "http://localhost:8787/api/mcp", authorization_servers: ["http://localhost:8787/api/auth"] });
     }).pipe(Effect.provide(served())),
   );
 
@@ -272,6 +276,12 @@ describe("the command line's sign-in and OAuth discovery", () => {
       );
       assert.strictEqual(refused.status, 403);
       assert.strictEqual(refused.body.error.code, -32000);
+      const refusedAtPublic = yield* call(
+        HttpClientRequest.post("/api/mcp").pipe(HttpClientRequest.bodyJsonUnsafe({ jsonrpc: "2.0", id: 1, method: "tools/list" })),
+        { origin: "https://elsewhere.example" },
+      );
+      assert.strictEqual(refusedAtPublic.status, 403);
+      assert.strictEqual(refusedAtPublic.body.error.code, -32000);
     }).pipe(Effect.provide(served())),
   );
 });

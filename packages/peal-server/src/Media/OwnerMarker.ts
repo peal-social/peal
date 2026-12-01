@@ -54,6 +54,17 @@ export class MarkerStore extends Context.Service<
   }
 >()("Peal/Media/MarkerStore") {}
 
+/**
+ * The object's ETag as the store made it. An S3 store's object ETags are
+ * strong; Cloudflare's edge in front of R2 weakens the one a `GetObject`
+ * answers (`W/"…"`) when it compresses the body, keeping the same value
+ * (Cloudflare's "ETag headers" reference), while `If-Match` compares
+ * strongly: with the `W/` kept, every replacement would be refused. The
+ * tag comes from the same answer as the body, so it still names the
+ * version that was read.
+ */
+const strongTag = (tag: string) => (tag.startsWith("W/") ? tag.slice(2) : tag);
+
 const same = (one: Marker, other: Marker) =>
   one.id === other.id && one.epoch === other.epoch && one.system === other.system && one.timeline === other.timeline;
 
@@ -71,7 +82,9 @@ export const s3MarkerStore = (settings: S3Settings) =>
         S3.getObject({ Bucket, Key }).pipe(
           Effect.flatMap((object) =>
             (object.Body === undefined ? Effect.succeed("") : object.Body.pipe(Stream.decodeText(), Stream.mkString)).pipe(
-              Effect.map((text) => Option.some({ marker: decodeMarker(text), version: Option.fromUndefinedOr(object.ETag) })),
+              Effect.map((text) =>
+                Option.some({ marker: decodeMarker(text), version: Option.map(Option.fromUndefinedOr(object.ETag), strongTag) }),
+              ),
             ),
           ),
           Effect.catchTag("NoSuchKey", () => Effect.succeed(Option.none<MarkerRead>())),

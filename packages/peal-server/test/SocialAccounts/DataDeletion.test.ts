@@ -4,6 +4,7 @@ import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import { assert, describe, it } from "@effect/vitest";
 import { createHmac } from "node:crypto";
 import { MemberApi as AccessApi } from "peal-domain-access/MemberApi.api";
+import type { AccessState } from "peal-domain-social-accounts/Account/Access.view";
 import { InternalApi as SocialAccountsInternalApi } from "peal-domain-social-accounts/InternalApi.api";
 import { Generation } from "peal-domain-social-accounts/Token/Generation";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
@@ -15,7 +16,7 @@ import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
-import * as Schedule from "effect/Schedule";
+import * as Stream from "effect/Stream";
 import { AuthLive, inMemorySecret } from "../../src/Auth/Auth.ts";
 import { servePeal } from "../../src/Http.ts";
 import { outsideInMemory } from "../../src/Outside.ts";
@@ -114,15 +115,30 @@ const pageOf = (name: string, user: string) =>
     yield* (yield* SocialAccountsInternalApi.Client)
       .RecordRenewal({ accountId, generation: Generation.make(generation), lifetime: { _tag: "Lasting" }, scopes: [] })
       .pipe(Effect.orDie);
+    // The connect answers once the account waits for its place in the plan; billing's admission connects it later.
+    yield* reached(accountId, (access) => access?._tag === "Connected");
     return accountId;
   });
 
-const until = <A, E, R>(read: Effect.Effect<A, E, R>, done: (a: A) => boolean) =>
-  read.pipe(
-    Effect.repeat({ schedule: Schedule.spaced("50 millis"), until: done, times: 200 }),
-    Effect.filterOrFail(done, () => new Error("never came to pass")),
-    Effect.orDie,
-  );
+/**
+ * Waits for the account's `Access` to reach a state, as the view pushes each
+ * change: no sleep, no poll. A command another part sends (billing's
+ * admission, the route's removals) leaves the test no receipt to wait on.
+ */
+const reached = (accountId: SocialAccountId, done: (access: AccessState | null) => boolean) =>
+  Effect.gen(function* () {
+    const internal = yield* SocialAccountsInternalApi.Client;
+    const found = yield* internal.Access.watch(accountId).pipe(
+      Stream.map((frame) => frame.state),
+      Stream.filter(done),
+      Stream.runHead,
+      Effect.timeout("20 seconds"),
+    );
+    return yield* Option.match(found, {
+      onNone: () => Effect.die(new Error(`the account ${accountId} never reached the state`)),
+      onSome: Effect.succeed,
+    });
+  }).pipe(Effect.orDie);
 
 describe("Meta's data deletion", () => {
   it.live("removes the user's accounts, says where the status shows, and the status names nobody", () =>
@@ -135,7 +151,7 @@ describe("Meta's data deletion", () => {
       assert.strictEqual(answered.status, 200, JSON.stringify(answered.body));
       const code: string = answered.body.confirmation_code;
       assert.strictEqual(answered.body.url, `https://peal.example.test/data-deletion/${code}`);
-      yield* until(internal.Access.get(theirs), (access) => access?._tag === "Gone");
+      yield* reached(theirs, (access) => access?._tag === "Gone");
       assert.strictEqual((yield* internal.Access.get(another))?._tag, "Connected");
       const status = yield* call("GET", `/api/data-deletion/requests/${code}`, {});
       assert.deepInclude(status.body, { app: "facebook", accountsRemoved: 1, confirmationCode: code, status: "completed" });
@@ -157,12 +173,11 @@ describe("Meta's data deletion", () => {
   it.live("marks the user's accounts to reconnect when they remove Peal, and deletes nothing", () =>
     Effect.gen(function* () {
       const theirs = yield* pageOf("deauthorize-theirs", "3001");
-      const internal = yield* SocialAccountsInternalApi.Client;
       const form = `signed_request=${encodeURIComponent(
         signedRequestOf({ algorithm: "HMAC-SHA256", user_id: "3001", issued_at: Math.floor(Date.now() / 1000) + 60 }),
       )}`;
       assert.strictEqual((yield* call("POST", "/api/data-deletion/facebook/deauthorize", {}, form)).status, 204);
-      yield* until(internal.Access.get(theirs), (access) => access?._tag === "Connected" && access.reconnectNeeded);
+      yield* reached(theirs, (access) => access?._tag === "Connected" && access.reconnectNeeded);
     }).pipe(Effect.provide(served())),
     60_000,
   );

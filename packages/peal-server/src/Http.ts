@@ -49,7 +49,6 @@ import * as Schema from "effect/Schema";
 import { AiRoutes } from "./Agent/Routes.ts";
 import { MakingRoutes } from "./Assistant/MakingRoutes.ts";
 import { ReviewLinkRoutes } from "./Publishing/ReviewLinkRoutes.ts";
-import { AnalyticsExportRoute } from "./Analytics/ExportRoute.ts";
 import { MemberDirectoryRoutes } from "./Auth/MemberDirectory.ts";
 import { AuthRoutes, KeyRoutes } from "./Auth/Routes.ts";
 import { PartnerRoutes } from "./Access/PartnerRoutes.ts";
@@ -79,11 +78,17 @@ import { ShortLinkBase } from "./ShortLinks/ShortLinkBase.ts";
 import { TestFakeRoutes } from "./TestFakes.ts";
 import { TestRoutes } from "./TestRoutes.ts";
 import { WebhookRoutes } from "./Webhooks/WebhookRoutes.ts";
+import { McpPublicAddress } from "./McpAddress.ts";
 
-/** `GET /l/{code}`: the redirect, what every short address is. */
-class RedirectGroup extends HttpApiGroup.make("redirect").add(
-  HttpApiEndpoint.get("follow", "/l/:code", { params: { code: Schema.String } }),
-) {}
+/**
+ * `GET /l/{code}`: the redirect, what every short address is. Also at
+ * `/api/l/{code}`, where the link domain's edge rewrite (`/<code>` to
+ * `/api/l/<code>`, the Account stack's) and the tunnel's route send it:
+ * an edge that forwards only `/api/*` to the server reaches it there.
+ */
+class RedirectGroup extends HttpApiGroup.make("redirect")
+  .add(HttpApiEndpoint.get("follow", "/l/:code", { params: { code: Schema.String } }))
+  .add(HttpApiEndpoint.get("followAtApi", "/api/l/:code", { params: { code: Schema.String } })) {}
 
 /**
  * `POST /test/create`: create links as publishing does, for the deployed
@@ -117,8 +122,8 @@ const useCases = Effect.context<
 const RedirectLive = HttpApiBuilder.group(ServerApi, "redirect", (handlers) =>
   Effect.gen(function* () {
     const services = yield* useCases;
-    return handlers.handle("follow", ({ params, request }) =>
-      follow(params.code, {
+    const answer = (code: string, request: { readonly method: string; readonly headers: Headers.Headers }) =>
+      follow(code, {
         method: request.method,
         purpose: header(request.headers, "sec-purpose") ?? header(request.headers, "purpose"),
         userAgent: header(request.headers, "user-agent"),
@@ -132,8 +137,10 @@ const RedirectLive = HttpApiBuilder.group(ServerApi, "redirect", (handlers) =>
               : HttpServerResponse.jsonUnsafe({ code: "not_found" }, { status: 404 }),
         ),
         Effect.provide(services),
-      ),
-    );
+      );
+    return handlers
+      .handle("follow", ({ params, request }) => answer(params.code, request))
+      .handle("followAtApi", ({ params, request }) => answer(params.code, request));
   }),
 );
 
@@ -193,10 +200,10 @@ export class StaffServerApi extends HttpApi.make("PealStaff")
 
 /**
  * The Domain protocol (`Domain.protocolHttp`) for each member-facing Api,
- * one URL each: a client of an Api speaks only its own RPCs. The command
- * line points `peal <api>` at `/rpc/<api>`; each is also served at
- * `/api/rpc/<api>`, so an edge that sends `/api/*` straight to the server
- * serves the web app's calls without its forward. No `-internal` Api is
+ * one URL each: a client of an Api speaks only its own RPCs. Each is also
+ * served at `/api/rpc/<api>`, so an edge that sends `/api/*` straight to
+ * the server serves the web app's calls without its forward, and the
+ * command line's (`peal <api>` calls `/api/rpc/<api>`). No `-internal` Api is
  * ever served; the agent's is the web app's alone (no command line, no MCP).
  */
 export const rpcPaths = {
@@ -396,12 +403,13 @@ export const routesOf = <CS, ES, RS, CA, EA, RA, CX, EX, RX, CC, EC, RC>(
     PartnerRoutes,
     BillingRoutes,
     ContractRoutes,
-    AnalyticsExportRoute,
     EmailAssetRoutes,
     ClientErrorRoutes,
     // The public API's rate limit, on the Domain protocol and MCP too, for keys and applications.
     ProtocolRateLimit,
     PealMcp.layerHttp(host, "/mcp"),
+    // The same MCP server at its public address, `/api/mcp`.
+    McpPublicAddress,
   ).pipe(Layer.provide(host.clients));
 
 /**

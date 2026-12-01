@@ -33,8 +33,20 @@ export const registrationDefaultScopes = ["openid", "profile", "email", "offline
 /** What a client that registers itself may ask for besides; the person agrees to each on the consent page. */
 export const registrationAllowedScopes = ["workspace:write", "workspace:publish", "workspace:ads"];
 
-/** The path the MCP endpoint is served at. */
+/** The path the MCP endpoint is served at on the server. */
 export const mcpPath = "/mcp";
+
+/**
+ * Every path the MCP endpoint answers at: the server's own, and the public
+ * address `/api/mcp`, which the docs, the skills and the web app give and
+ * which an edge that sends `/api/*` to the server reaches unchanged. Each
+ * is a resource of its own, named as its clients reach it.
+ */
+export const mcpPaths = [mcpPath, "/api/mcp"] as const;
+export type McpPath = (typeof mcpPaths)[number];
+
+/** Whether a request's path is the MCP endpoint's, at either address. */
+export const isMcpPath = (path: string): boolean => mcpPaths.some((each) => path === each || path.startsWith(`${each}/`));
 
 /** Where the OAuth issuer, Better Auth, lives under `PUBLIC_URL`. */
 export const issuerOf = (publicUrl: string) => `${publicUrl}/api/auth`;
@@ -42,8 +54,11 @@ export const issuerOf = (publicUrl: string) => `${publicUrl}/api/auth`;
 /** The HTTP API, as the resource its tokens are issued for. */
 export const apiResourceOf = (publicUrl: string) => `${publicUrl}/api`;
 
-/** The MCP endpoint, as the resource its tokens are issued for. */
-export const mcpResourceOf = (publicUrl: string) => `${publicUrl}${mcpPath}`;
+/** The MCP endpoint at one of its paths, as the resource its tokens are issued for. */
+export const mcpResourceOf = (publicUrl: string, path: McpPath = mcpPath) => `${publicUrl}${path}`;
+
+/** The MCP endpoint at each of its paths: a token for either acts there. */
+export const mcpResourcesOf = (publicUrl: string): ReadonlyArray<string> => mcpPaths.map((path) => mcpResourceOf(publicUrl, path));
 
 /** The access token claim naming the workspace a token is bound to. */
 export const workspaceClaim = "workspace_id";

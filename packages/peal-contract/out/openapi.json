@@ -8462,6 +8462,152 @@
         "summary": "Get a short link"
       }
     },
+    "/api/v1/analytics/export": {
+      "get": {
+        "tags": [
+          "analytics"
+        ],
+        "operationId": "analytics.export",
+        "parameters": [
+          {
+            "name": "peal-workspace",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "description": "The workspace the request acts in. An API key acts in its own workspace, so it may leave this out."
+            },
+            "required": false
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "posts",
+                "days"
+              ],
+              "description": "`posts`: each post published over the range, with its counts. `days`: each social account's days."
+            },
+            "required": true
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "csv",
+                "ndjson"
+              ],
+              "description": "`csv`, or `ndjson`: one JSON object a line."
+            },
+            "required": true
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            },
+            "required": true
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            },
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One line a post or a social account's day, after a line of the columns. | One JSON object a line, a post or a social account's day, keyed by the columns.",
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string",
+                  "$ref": "#/components/schemas/AnalyticsCsv"
+                }
+              },
+              "application/x-ndjson": {
+                "schema": {
+                  "type": "string",
+                  "$ref": "#/components/schemas/AnalyticsNdjson"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The range of days ends before it starts, or spans more days than the endpoint counts. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/InvalidDateRangeEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/InvalidRequestEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Send an API key as a bearer token, or sign in: the request has no valid credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthenticatedEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceNotFoundEncoded"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Answers the workspace's analytics from `from` to `to` (UTC days, both included, at most 366) as a file to save: CSV, or one JSON object a line. A cell a spreadsheet would read as a formula is written as text. Needs analytics:read.",
+        "summary": "Export the analytics"
+      }
+    },
     "/api/v1/audit-logs": {
       "get": {
         "tags": [
@@ -8965,6 +9111,14 @@
           "_tag"
         ],
         "additionalProperties": false
+      },
+      "AnalyticsNdjson": {
+        "type": "string",
+        "description": "One JSON object a line, a post or a social account's day, keyed by the columns."
+      },
+      "AnalyticsCsv": {
+        "type": "string",
+        "description": "One line a post or a social account's day, after a line of the columns."
       },
       "ShortLinkNotFoundEncoded": {
         "type": "object",
@@ -13407,6 +13561,13 @@
       "externalDocs": {
         "description": "Short links",
         "url": "https://docs.peal.social/guides/posts/published"
+      }
+    },
+    {
+      "name": "analytics",
+      "externalDocs": {
+        "description": "Analytics",
+        "url": "https://docs.peal.social/guides/engage/analytics#api"
       }
     },
     {

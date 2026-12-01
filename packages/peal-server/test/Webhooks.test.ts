@@ -32,7 +32,7 @@ import { tokenCipherOf } from "../src/SocialAccounts/TokenCipher.ts";
 import { createEndpoint, rotateSecret, updateEndpoint } from "../src/Webhooks/Issue.ts";
 import { SecretRows } from "../src/Webhooks/SecretRows.ts";
 import { WebhooksMemoryStores } from "../src/Webhooks/Stores.ts";
-import { refusalBodyOf } from "../src/Webhooks/WebhookRoutes.ts";
+import { refusalOf } from "../src/Webhooks/WebhookRoutes.ts";
 import { TooManyEndpoints } from "peal-domain-webhooks/Endpoint/CreateEndpoint.command";
 import { TooManySends } from "peal-domain-webhooks/SendBudget.middleware";
 import { hostWebhooks } from "../src/Webhooks/WebhooksLive.ts";
@@ -425,22 +425,27 @@ describe("the webhooks model, hosted", () => {
     ),
   );
 
-  it.live("the routes answer each refusal with its own fields beside its code", () =>
+  it.live("the routes answer each rejection with its declared status, its own fields and its description", () =>
     run(
       Effect.gen(function* () {
-        const bodyOf = (exit: Exit.Exit<unknown, unknown>) =>
-          Exit.isFailure(exit) ? Option.flatMap(Exit.findErrorOption(exit), refusalBodyOf) : Option.none();
-        assert.deepStrictEqual(bodyOf(yield* Effect.exit(create("http://receiver.example/hooks"))), Option.some({ code: "InvalidUrl", problem: "notHttps" }));
-        assert.deepStrictEqual(
-          bodyOf(yield* Effect.exit(create("https://inside.example/hooks"))),
-          Option.some({ code: "UrlNotDeliverable", reason: "notPublic" }),
-        );
-        assert.deepStrictEqual(refusalBodyOf(new TooManySends({ retryAfterSeconds: 30 })), Option.some({ code: "TooManySends", retryAfterSeconds: 30 }));
-        assert.deepStrictEqual(refusalBodyOf(new TooManyEndpoints({ allowed: 20 })), Option.some({ code: "TooManyEndpoints", allowed: 20 }));
-        // A refusal the routes do not name keeps its tag; what is no refusal is none, and dies.
-        assert.deepStrictEqual(refusalBodyOf({ _tag: "Unauthorized" }), Option.some({ code: "Unauthorized" }));
-        assert.isTrue(Option.isNone(refusalBodyOf(new Error("synthetic"))));
-        assert.isTrue(Option.isNone(refusalBodyOf({ _tag: "RpcClientError" })));
+        const answerOf = (exit: Exit.Exit<unknown, unknown>) =>
+          Exit.isFailure(exit) ? Option.flatMap(Exit.findErrorOption(exit), refusalOf) : Option.none();
+        const invalid = answerOf(yield* Effect.exit(create("http://receiver.example/hooks")));
+        assert.strictEqual(Option.getOrUndefined(invalid)?.status, 422);
+        assert.deepInclude(Option.getOrUndefined(invalid)?.body, { _tag: "InvalidUrl", problem: "notHttps" });
+        const inside = answerOf(yield* Effect.exit(create("https://inside.example/hooks")));
+        assert.strictEqual(Option.getOrUndefined(inside)?.status, 422);
+        assert.deepInclude(Option.getOrUndefined(inside)?.body, { _tag: "UrlNotDeliverable", reason: "notPublic" });
+        const sends = Option.getOrUndefined(refusalOf(new TooManySends({ retryAfterSeconds: 30 })));
+        assert.strictEqual(sends?.status, 429);
+        assert.deepInclude(sends?.body, { _tag: "TooManySends", retryAfterSeconds: 30 });
+        const endpoints = Option.getOrUndefined(refusalOf(new TooManyEndpoints({ allowed: 20 })));
+        assert.strictEqual(endpoints?.status, 409);
+        assert.isString(endpoints?.body["message"]);
+        // What is no rejection of the model is none: the session's go through the API's own errors.
+        assert.isTrue(Option.isNone(refusalOf({ _tag: "Unauthorized" })));
+        assert.isTrue(Option.isNone(refusalOf(new Error("synthetic"))));
+        assert.isTrue(Option.isNone(refusalOf({ _tag: "RpcClientError" })));
       }),
     ),
   );

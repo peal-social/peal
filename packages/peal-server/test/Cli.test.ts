@@ -1,6 +1,6 @@
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { assert, describe, it } from "@effect/vitest";
+import { assert, describe, expect, it } from "@effect/vitest";
 import * as Command from "effect/cli/Command";
 import * as ConfigProvider from "effect/ConfigProvider";
 import * as Effect from "effect/Effect";
@@ -8,10 +8,10 @@ import * as Exit from "effect/Exit";
 import * as HttpServer from "effect/http/HttpServer";
 import * as Layer from "effect/Layer";
 import * as TestConsole from "effect/testing/TestConsole";
-import { servePeal } from "../src/Http.ts";
+import { rpcPaths as servedPaths, servePeal } from "../src/Http.ts";
 import { pealInMemory } from "../src/PealLive.ts";
 import { Ports } from "../src/Ports.ts";
-import { peal } from "peal-cli/Peal";
+import { peal, rpcPaths } from "peal-cli/Peal";
 import { openWorkspace, secretOf } from "./accounts.ts";
 
 // Synthetic ids only. The command line signs in with an API key, as a script does.
@@ -131,4 +131,12 @@ describe("peal", () => {
       assert.include(bad.out + bad.err, 'Invalid value for flag --take: "nope"');
     }).pipe(Effect.provide(served().pipe(Layer.provideMerge(NodeServices.layer)))),
   );
+});
+
+describe("where peal sends its calls", () => {
+  it("each domain's Api under `/api/rpc/<api>`, which the server serves and an edge sends to it, never to the web app", () => {
+    for (const [name, path] of Object.entries(rpcPaths)) {
+      expect(path).toBe(`/api${servedPaths[name as keyof typeof servedPaths]}`);
+    }
+  });
 });

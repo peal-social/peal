@@ -89,7 +89,7 @@ export const RunnerExporters: Layer.Layer<never> = globalThis.__ALCHEMY_RUNTIME_
 
 /**
  * Whether the HTTP tracer leaves a request out. A short link's redirect
- * (`/l/{code}`) is a visitor's: its server span would record their
+ * (`/l/{code}`, and `/api/l/{code}` where the edge sends it) is a visitor's: its server span would record their
  * browser and address (`user_agent.original`, `client.address`), which the
  * short links never keep. Its visit is counted by the model, in its
  * `RecordClick` spans and metrics, which hold nothing of the visitor.
@@ -101,6 +101,7 @@ export const isUntraced = (url: string): boolean => {
   const path = url.split("?")[0] ?? "";
   return (
     path.startsWith("/l/") ||
+    path.startsWith("/api/l/") ||
     path === "/api/health" ||
     path === "/api/ready" ||
     // The path holds a capability: the digest's unsubscribe token.

@@ -19,9 +19,12 @@ const served = () => {
   );
 };
 
-/** One JSON-RPC message to `/mcp`, its answer read whether it comes as JSON or as Server-Sent Events. */
-const rpc = (body: object, options: { readonly credential?: Record<string, string>; readonly session?: string } = {}) =>
-  HttpClientRequest.post("/mcp").pipe(
+/** One JSON-RPC message to `/mcp` (or `path`), its answer read whether it comes as JSON or as Server-Sent Events. */
+const rpc = (
+  body: object,
+  options: { readonly credential?: Record<string, string>; readonly session?: string; readonly path?: string } = {},
+) =>
+  HttpClientRequest.post(options.path ?? "/mcp").pipe(
     HttpClientRequest.setHeaders({
       accept: "application/json, text/event-stream",
       ...options.credential,
@@ -53,7 +56,7 @@ const agentKey = (permissions: ReadonlyArray<string>) =>
 
 const ownerPermissions = ["post:read", "organization:update", "analytics:read", "audit-logs:read"];
 
-const initialize = (credential?: Record<string, string>) =>
+const initialize = (credential?: Record<string, string>, path?: string) =>
   Effect.gen(function* () {
     const init = yield* rpc(
       {
@@ -62,12 +65,16 @@ const initialize = (credential?: Record<string, string>) =>
         method: "initialize",
         params: { protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name: "test", version: "0.0.0" } },
       },
-      credential === undefined ? {} : { credential },
+      { ...(credential === undefined ? {} : { credential }), ...(path === undefined ? {} : { path }) },
     );
     const session = init.session;
     yield* rpc(
       { jsonrpc: "2.0", method: "notifications/initialized" },
-      { ...(credential === undefined ? {} : { credential }), ...(session === undefined ? {} : { session }) },
+      {
+        ...(credential === undefined ? {} : { credential }),
+        ...(session === undefined ? {} : { session }),
+        ...(path === undefined ? {} : { path }),
+      },
     );
     return { init, session };
   });
@@ -136,6 +143,30 @@ describe("the MCP endpoint", () => {
       );
       assert.strictEqual(call.message?.["result"]?.isError, true);
       assert.include(JSON.stringify(call.message?.["result"]?.content), "Unauthorized");
+    }).pipe(Effect.provide(served())),
+  );
+
+  it.live("answers at the public address `/api/mcp` too, as at `/mcp`", () =>
+    Effect.gen(function* () {
+      const owner = yield* agentKey(ownerPermissions);
+      const path = "/api/mcp";
+      const { init, session } = yield* initialize(owner, path);
+      assert.strictEqual(init.status, 200);
+      assert.strictEqual(init.message?.["result"]?.serverInfo?.name, "peal");
+      const listed = yield* rpc(
+        { jsonrpc: "2.0", id: 2, method: "tools/list" },
+        { credential: owner, path, ...(session === undefined ? {} : { session }) },
+      );
+      assert.strictEqual(listed.status, 200);
+      const names = (listed.message?.["result"]?.tools as ReadonlyArray<{ name: string }>).map((tool) => tool.name).sort();
+      assert.deepStrictEqual(names, listing().map((tool) => tool.name).sort());
+      // Counted as MCP: the answer says where the key stands.
+      const counted = yield* HttpClientRequest.post(path).pipe(
+        HttpClientRequest.setHeaders({ accept: "application/json, text/event-stream", ...owner, ...(session === undefined ? {} : { "mcp-session-id": session }) }),
+        HttpClientRequest.bodyJsonUnsafe({ jsonrpc: "2.0", id: 3, method: "tools/list" }),
+        HttpClient.execute,
+      );
+      assert.isDefined(counted.headers["ratelimit-limit"]);
     }).pipe(Effect.provide(served())),
   );
 });

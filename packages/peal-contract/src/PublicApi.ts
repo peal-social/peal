@@ -1,5 +1,6 @@
 import * as HttpApi from "effect/http-api/HttpApi";
 import * as OpenApi from "effect/http-api/OpenApi";
+import { AnalyticsGroup } from "./AnalyticsGroup.ts";
 import { AuditLogsGroup } from "./AuditLogsGroup.ts";
 import { Authentication, RateLimit, RequestValidation } from "./Authentication.ts";
 import { docsLink } from "./docs-link.ts";
@@ -36,6 +37,7 @@ export class PublicApi extends HttpApi.make("PealPublic")
   .add(SocialAccountSetsGroup)
   .add(UsageGroup)
   .add(ShortLinksGroup)
+  .add(AnalyticsGroup)
   .add(AuditLogsGroup)
   .middleware(RequestValidation)
   .middleware(Authentication)

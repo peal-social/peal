@@ -1,5 +1,4 @@
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
-import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { EndpointId } from "peal-domain-webhooks/Endpoint/Endpoint.id";
 import { SubscribableType } from "peal-domain-webhooks/Event/Catalogue";
 import { EndpointTaken, TooManyEndpoints } from "peal-domain-webhooks/Endpoint/CreateEndpoint.command";
@@ -9,7 +8,6 @@ import { InvalidUrl } from "peal-domain-webhooks/Endpoint/InvalidUrl.rejection";
 import { HeaderValuesRequired } from "peal-domain-webhooks/Endpoint/UpdateEndpoint.command";
 import { UrlNotDeliverable } from "peal-domain-webhooks/Reachable.middleware";
 import { TooManySends } from "peal-domain-webhooks/SendBudget.middleware";
-import { MissingPermission } from "peal-domain-shared/MissingPermission.rejection";
 import * as Effect from "effect/Effect";
 import * as HttpRouter from "effect/http/HttpRouter";
 import { HttpServerRequest } from "effect/http/HttpServerRequest";
@@ -18,7 +16,8 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
-import { atSurface } from "../Public/Domain.ts";
+import { Forbidden, InvalidRequest, Unauthenticated, WorkspaceNotFound } from "peal-contract/Errors";
+import { answer, atSurface, issuesOf, workspaceOf } from "../Public/Domain.ts";
 import { createEndpoint, rotateSecret, updateEndpoint } from "./Issue.ts";
 
 /**
@@ -36,9 +35,13 @@ import { createEndpoint, rotateSecret, updateEndpoint } from "./Issue.ts";
  * - `PATCH /api/webhooks/endpoints/:endpointId`: changes it, its header
  *   values sealed for its address's origin.
  *
- * A refusal of the model answers 4xx with its tag as `code` and the
- * rejection's own fields beside it (`refusalBodyOf`); a body that does not
- * read, 400.
+ * Their refusals are the public API's: a rejection of the model answers
+ * the status it declares (`httpApiStatus`), with its tag, its own fields
+ * and its description as `message`; the session's and a missing
+ * permission are the contract's `Unauthenticated`, `Forbidden` and
+ * `WorkspaceNotFound`, a body that does not read `InvalidRequest`. The
+ * answers layer (`AnswersLive`) puts each in the envelope (`code`,
+ * `requestId`). The workspace is `Peal-Workspace`'s, else the key's own.
  */
 
 const Header = Schema.Struct({ name: Schema.String, value: Schema.String });
@@ -63,10 +66,8 @@ const Change = Schema.Struct({
   headers: Schema.optionalKey(Schema.Array(Schema.Struct({ name: Schema.String, value: Schema.NullOr(Schema.String) }))),
 });
 
-const decodeWorkspace = Schema.decodeUnknownOption(WorkspaceId);
-
-/** What the routes' callers may be refused with, each with its own fields. */
-const Refusals = Schema.Union([
+/** The model's rejections these routes answer, each with its declared status and description. */
+const rejections = [
   InvalidUrl,
   UrlNotDeliverable,
   TooManyEndpoints,
@@ -75,59 +76,85 @@ const Refusals = Schema.Union([
   HeaderValuesRequired,
   EndpointNotFound,
   EndpointTaken,
-  MissingPermission,
-]);
-const encodeRefusal = Schema.encodeUnknownOption(Refusals);
-/** Any other refusal the Domain protocol answers (a session's, say): its tag only. */
-const Tagged = Schema.Struct({ _tag: Schema.String });
-const decodeTagged = Schema.decodeUnknownOption(Tagged);
+] as const;
+const encodeRejection = Schema.encodeUnknownOption(Schema.Union(rejections));
+
+/** What a schema declares of itself: its status and its description. */
+const Declared = Schema.Struct({ httpApiStatus: Schema.Int, description: Schema.String });
+const declaredOf = (schema: Schema.Top) => Schema.decodeUnknownOption(Declared)(schema.ast.annotations ?? {});
 
 /**
- * The body a refusal answers: its tag as `code`, beside the rejection's
- * own fields (`InvalidUrl`'s `problem`, `UrlNotDeliverable`'s `reason`,
- * `TooManyEndpoints`' `allowed`, `TooManySends`' `retryAfterSeconds`). None
- * for what is no refusal (a client's failure, a defect).
+ * The answer to a rejection of the model: its declared status, and its
+ * tag, its own fields and its description as `message`. None for anything
+ * else.
  */
-export const refusalBodyOf = (error: unknown): Option.Option<{ readonly code: string; readonly [field: string]: unknown }> => {
-  const known = encodeRefusal(error);
-  if (Option.isSome(known)) {
-    const { _tag, ...fields } = known.value;
-    return Option.some({ code: _tag, ...fields });
-  }
-  return decodeTagged(error).pipe(
-    Option.filter(({ _tag }) => _tag !== "RpcClientError"),
-    Option.map(({ _tag }) => ({ code: _tag })),
-  );
-};
-
-/** Refusals the model names: 404 for what is not found, 403 for a permission, 409 for a state, 400 otherwise. */
-const statusOf = (tag: string): number => {
-  if (tag.endsWith("NotFound")) return 404;
-  if (tag === "MissingPermission" || tag === "Unauthorized" || tag === "Forbidden" || tag.endsWith("Required")) return 403;
-  if (tag === "TooManySends" || tag === "TooManyEndpoints") return 429;
-  return tag.startsWith("Endpoint") ? 409 : 400;
-};
-
-const refusal = (error: unknown) =>
-  Effect.gen(function* () {
-    const body = refusalBodyOf(error);
-    if (Option.isNone(body)) return yield* Effect.die(error);
-    return yield* HttpServerResponse.json(body.value, { status: statusOf(body.value.code) });
+export const refusalOf = (
+  error: unknown,
+): Option.Option<{ readonly status: number; readonly body: { readonly _tag: string; readonly [field: string]: unknown } }> =>
+  Option.flatMap(encodeRejection(error), (encoded) => {
+    const schema = rejections.find((rejection) => rejection.tag === encoded._tag);
+    return schema === undefined
+      ? Option.none()
+      : Option.map(declaredOf(schema), ({ httpApiStatus, description }) => ({
+          status: httpApiStatus,
+          body: { message: description, ...encoded },
+        }));
   });
 
-const badRequest = HttpServerResponse.json({ code: "InvalidRequest" }, { status: 400 });
+/** The contract's errors a route answers itself: the session's, a permission's, a body's. */
+const ContractError = Schema.Union([Unauthenticated, Forbidden, WorkspaceNotFound, InvalidRequest]);
+const encodeContractError = Schema.encodeUnknownOption(ContractError);
+const contractSchemas = [Unauthenticated, Forbidden, WorkspaceNotFound, InvalidRequest] as const;
+
+const contractAnswer = (error: Unauthenticated | Forbidden | WorkspaceNotFound | InvalidRequest) =>
+  Effect.gen(function* () {
+    const body = encodeContractError(error);
+    const schema = contractSchemas.find((each) => error instanceof each);
+    const status = schema === undefined ? Option.none() : Option.map(declaredOf(schema), (declared) => declared.httpApiStatus);
+    if (Option.isNone(body) || Option.isNone(status)) return yield* Effect.die(error);
+    return yield* HttpServerResponse.json(body.value, { status: status.value });
+  });
+
+/**
+ * Any failure as the API answers it: a rejection of the model, else what
+ * the public API makes of it (`answer`: the session's refusals and a
+ * missing permission); anything else (a client's failure) is a defect.
+ */
+const refusal = (error: unknown) =>
+  Option.match(refusalOf(error), {
+    onSome: ({ status, body }) => HttpServerResponse.json(body, { status }),
+    onNone: () =>
+      error instanceof InvalidRequest || error instanceof Unauthenticated || error instanceof Forbidden || error instanceof WorkspaceNotFound
+        ? contractAnswer(error)
+        : Effect.fail(error).pipe(answer({}), Effect.catch(contractAnswer)),
+  });
+
+/** A body that is no JSON, or not what the route takes: `InvalidRequest`, each problem with its place. */
+const invalidBody = (error: unknown) => {
+  const issues = Schema.isSchemaError(error)
+    ? issuesOf(error, ["body"])
+    : [{ message: "The body is not JSON.", path: ["body"] }];
+  const first = issues[0];
+  return new InvalidRequest({ issues, ...(first === undefined ? {} : { field: first.path.join(".") }) });
+};
 
 /** The member's request: its headers as the Domain Apis read them, its workspace and its body. */
 const requestOf = <A, I>(schema: Schema.Codec<A, I>) =>
   Effect.gen(function* () {
     const request = yield* HttpServerRequest;
-    const workspaceId = decodeWorkspace(request.headers["peal-workspace"]);
-    const body = yield* request.json.pipe(Effect.flatMap(Schema.decodeUnknownEffect(schema)), Effect.option);
+    const workspaceId = yield* workspaceOf(request.headers, request.headers["peal-workspace"]);
+    const body = yield* request.json.pipe(Effect.flatMap(Schema.decodeUnknownEffect(schema)), Effect.mapError(invalidBody));
     return { headers: atSurface("api", request.headers), workspaceId, body };
   });
 
+/** The endpoint the path names; one the workspace lacks is the model's `EndpointNotFound`. */
 const endpointOf = (params: Readonly<Record<string, string | undefined>>) =>
-  Schema.decodeUnknownOption(EndpointId)(params["endpointId"]);
+  Schema.decodeUnknownEffect(EndpointId)(params["endpointId"]).pipe(
+    Effect.mapError((error) => {
+      const issues = issuesOf(error, ["path", "endpointId"]);
+      return new InvalidRequest({ issues, field: "path.endpointId" });
+    }),
+  );
 
 export const WebhookRoutes = Layer.mergeAll(
   HttpRouter.add(
@@ -135,16 +162,15 @@ export const WebhookRoutes = Layer.mergeAll(
     "/api/webhooks/endpoints",
     Effect.gen(function* () {
       const { headers, workspaceId, body } = yield* requestOf(Creation);
-      if (Option.isNone(workspaceId) || Option.isNone(body)) return yield* badRequest;
       const created = yield* createEndpoint(
         {
-          workspaceId: workspaceId.value,
-          url: body.value.url,
-          description: body.value.description ?? "",
-          eventTypes: body.value.eventTypes,
-          socialAccountIds: body.value.socialAccountIds ?? [],
-          enabled: body.value.enabled ?? true,
-          headers: (body.value.headers ?? []).map(({ name, value }) => ({ name, value: Redacted.make(value) })),
+          workspaceId,
+          url: body.url,
+          description: body.description ?? "",
+          eventTypes: body.eventTypes,
+          socialAccountIds: body.socialAccountIds ?? [],
+          enabled: body.enabled ?? true,
+          headers: (body.headers ?? []).map(({ name, value }) => ({ name, value: Redacted.make(value) })),
         },
         headers,
       );
@@ -159,9 +185,8 @@ export const WebhookRoutes = Layer.mergeAll(
     "/api/webhooks/endpoints/:endpointId/rotate",
     Effect.gen(function* () {
       const { headers, workspaceId } = yield* requestOf(Schema.Unknown);
-      const endpointId = endpointOf(yield* HttpRouter.params);
-      if (Option.isNone(workspaceId) || Option.isNone(endpointId)) return yield* badRequest;
-      const rotated = yield* rotateSecret({ workspaceId: workspaceId.value, endpointId: endpointId.value }, headers);
+      const endpointId = yield* endpointOf(yield* HttpRouter.params);
+      const rotated = yield* rotateSecret({ workspaceId, endpointId }, headers);
       return yield* HttpServerResponse.json(
         { endpoint: rotated.endpoint, secret: Redacted.value(rotated.secret) },
         { headers: { "cache-control": "no-store" } },
@@ -173,13 +198,12 @@ export const WebhookRoutes = Layer.mergeAll(
     "/api/webhooks/endpoints/:endpointId",
     Effect.gen(function* () {
       const { headers, workspaceId, body } = yield* requestOf(Change);
-      const endpointId = endpointOf(yield* HttpRouter.params);
-      if (Option.isNone(workspaceId) || Option.isNone(endpointId) || Option.isNone(body)) return yield* badRequest;
-      const { headers: given, ...rest } = body.value;
+      const endpointId = yield* endpointOf(yield* HttpRouter.params);
+      const { headers: given, ...rest } = body;
       const updated = yield* updateEndpoint(
         {
-          workspaceId: workspaceId.value,
-          endpointId: endpointId.value,
+          workspaceId,
+          endpointId,
           ...rest,
           ...(given === undefined
             ? {}

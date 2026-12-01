@@ -61,7 +61,6 @@ const held = {
 const Pending = Schema.TaggedStruct("Pending", held);
 const Connected = Schema.TaggedStruct("Connected", held);
 type Held = typeof Pending.Type | typeof Connected.Type;
-type Connected = typeof Connected.Type;
 
 export const AccountState = Schema.Union([
   Schema.TaggedStruct("Absent", {}),
@@ -101,9 +100,14 @@ const standingOf = (s: AccountState) =>
 
 const whileHeld = (s: AccountState, f: (account: Held) => Held): AccountState => (isHeld(s) ? f(s) : s);
 
-/** The account's current set, still working: the only one a token fact can change. */
-const inForce = (s: AccountState, generation: number): s is Connected =>
-  s._tag === "Connected" && s.generation === generation && !s.reconnectNeeded;
+/**
+ * The account's current set, still working: the only one a token fact can
+ * change. An account still waiting for its place in the plan holds its set
+ * too: a refusal or an expiry that reaches it then is kept, so it does not
+ * count as working once billing lets it in.
+ */
+const inForce = (s: AccountState, generation: number): s is Held =>
+  isHeld(s) && s.generation === generation && !s.reconnectNeeded;
 
 /**
  * One account connected to a workspace: a social account, a chat or a

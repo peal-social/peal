@@ -97,4 +97,16 @@ describe("refused path spellings", () => {
       expect(isRefusedPath(path), path).toBe(false);
     }
   });
+
+  it("declares the analytics export, a file as CSV or as JSON lines", () => {
+    const exported = document.paths["/api/v1/analytics/export"]?.get;
+    expect(exported?.operationId).toBe("analytics.export");
+    expect(Object.keys(exported?.responses["200"]?.content ?? {}).toSorted()).toStrictEqual([
+      "application/x-ndjson",
+      "text/csv",
+    ]);
+    expect((exported?.parameters ?? []).map((parameter) => ("name" in parameter ? parameter.name : "")).toSorted()).toEqual(
+      expect.arrayContaining(["format", "from", "kind", "to"]),
+    );
+  });
 });

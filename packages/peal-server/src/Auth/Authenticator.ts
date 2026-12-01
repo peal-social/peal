@@ -21,7 +21,7 @@ import { staffRole } from "../Legal/OfficerLive.ts";
 import { Auth } from "./Auth.ts";
 import { trustedOriginsOf } from "./AuthSettings.ts";
 import { digestOf, isApiKey } from "./Keys.ts";
-import { apiResourceOf, grantedPermissions, issuerOf, mcpResourceOf, workspaceClaim } from "./OAuth.ts";
+import { apiResourceOf, grantedPermissions, issuerOf, mcpResourcesOf, workspaceClaim } from "./OAuth.ts";
 import { personOnlyPermissions, roleTable, withheldWhileImpersonating } from "./Roles.ts";
 
 /** What a request presents: a bearer credential, a session cookie, or nothing. */
@@ -254,7 +254,7 @@ export const AuthenticatorLive = Layer.effect(
       named: string | undefined,
       surface: string | undefined,
     ) {
-      const audience = surface === "mcp" ? mcpResourceOf(auth.settings.publicUrl) : apiResourceOf(auth.settings.publicUrl);
+      const audience = surface === "mcp" ? [...mcpResourcesOf(auth.settings.publicUrl)] : apiResourceOf(auth.settings.publicUrl);
       const payload = yield* Effect.tryPromise(() =>
         verifyJwsAccessToken(token, {
           jwksCacheKey,

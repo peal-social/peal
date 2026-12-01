@@ -11,8 +11,11 @@ import type * as Redacted from "effect/Redacted";
  */
 export const defaultPublicUrl = "http://localhost:8787";
 
+/** The setting's name, which a self-hoster's stage also reads at deploy (`Docker/Settings.ts`). */
+export const publicUrlSetting = "PUBLIC_URL";
+
 /** `PUBLIC_URL` as it is set, or {@link defaultPublicUrl}: the one way the server reads it. */
-export const publicUrlConfig: Config.Config<string> = Config.String("PUBLIC_URL").pipe(Config.withDefault(defaultPublicUrl));
+export const publicUrlConfig: Config.Config<string> = Config.String(publicUrlSetting).pipe(Config.withDefault(defaultPublicUrl));
 
 /** `PUBLIC_URL`'s origin: scheme, host and port, without a path or a trailing slash. */
 export const publicOriginConfig: Config.Config<string> = publicUrlConfig.pipe(Config.map((url) => new URL(url).origin));

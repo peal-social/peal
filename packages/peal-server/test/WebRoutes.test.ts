@@ -150,6 +150,14 @@ describe("the web app's routes beside the protocol", () => {
       assert.deepStrictEqual(answer.body, { code: "not_found" });
     }).pipe(Effect.provide(served())),
   );
+
+  it.live("answer the short link at /api/l/<code> too, where the edge's rewrite and the tunnel's route send it", () =>
+    Effect.gen(function* () {
+      const answer = yield* call("GET", "/api/l/0000000");
+      assert.strictEqual(answer.status, 404);
+      assert.deepStrictEqual(answer.body, { code: "not_found" });
+    }).pipe(Effect.provide(served())),
+  );
 });
 
 describe("an error report as it is logged", () => {

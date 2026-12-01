@@ -17,7 +17,7 @@ import {
   apiResourceOf,
   cliClientId,
   issuerOf,
-  mcpResourceOf,
+  mcpResourcesOf,
   oauthPages,
   oauthScopes,
   registrationAllowedScopes,
@@ -257,7 +257,7 @@ const oauthServer = (settings: AuthSettings, hooks: AuthHooks) =>
     refreshTokenReuseInterval: 30,
     // No client credentials grant: scripts use API keys.
     grantTypes: ["authorization_code", "refresh_token", DEVICE_CODE_GRANT_TYPE],
-    resources: [apiResourceOf(settings.publicUrl), mcpResourceOf(settings.publicUrl)],
+    resources: [apiResourceOf(settings.publicUrl), ...mcpResourcesOf(settings.publicUrl)],
     resourceSeedMode: "merge",
     cachedTrustedClients: new Set([cliClientId]),
     customAccessTokenClaims: ({ referenceId }) =>
@@ -287,7 +287,7 @@ const oauthServer = (settings: AuthSettings, hooks: AuthHooks) =>
           clientRegistrationAllowedScopes: registrationAllowedScopes,
           clientRegistrationDefaultApplicationType: "infer" as const,
           // A client that registers itself reaches the MCP endpoint, never the HTTP API.
-          clientRegistrationDefaultResources: [mcpResourceOf(settings.publicUrl)],
+          clientRegistrationDefaultResources: [...mcpResourcesOf(settings.publicUrl)],
         }
       : {}),
   });

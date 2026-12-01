@@ -23,7 +23,7 @@ import { trustedOriginsOf } from "./AuthSettings.ts";
 import { issueKey } from "./IssueKey.ts";
 import { Impersonated } from "./Impersonated.ts";
 import { impersonationRefused } from "./Impersonation.ts";
-import { apiResourceOf, issuerOf, mcpPath, mcpResourceOf, workspaceScopes } from "./OAuth.ts";
+import { apiResourceOf, isMcpPath, issuerOf, mcpPaths, mcpResourceOf, workspaceScopes } from "./OAuth.ts";
 
 const answer = (status: number, body: unknown) => HttpServerResponse.jsonUnsafe(body, { status });
 
@@ -269,8 +269,7 @@ export const McpOriginGuard = HttpRouter.middleware(
   (httpEffect) =>
     Effect.flatMap(HttpServerRequest, (request) => {
       const path = request.url.split("?")[0] ?? "";
-      const atMcp = path === mcpPath || path.startsWith(`${mcpPath}/`);
-      return atMcp && request.headers["origin"] !== undefined
+      return isMcpPath(path) && request.headers["origin"] !== undefined
         ? Effect.succeed(
             HttpServerResponse.jsonUnsafe(
               { jsonrpc: "2.0", id: null, error: { code: -32000, message: "Requests from a browser page are refused." } },
@@ -287,7 +286,9 @@ const authRoutes = HttpRouter.addAll([
   HttpRouter.route("GET", `/.well-known/oauth-authorization-server${authBasePath}`, serverMetadata("oauth")),
   HttpRouter.route("GET", `/.well-known/openid-configuration${authBasePath}`, serverMetadata("openid")),
   HttpRouter.route("GET", "/.well-known/oauth-protected-resource/api", resourceMetadata(apiResourceOf)),
-  HttpRouter.route("GET", `/.well-known/oauth-protected-resource${mcpPath}`, resourceMetadata(mcpResourceOf)),
+  ...mcpPaths.map((path) =>
+    HttpRouter.route("GET", `/.well-known/oauth-protected-resource${path}`, resourceMetadata((publicUrl) => mcpResourceOf(publicUrl, path))),
+  ),
   HttpRouter.route("POST", "/api/invitations/:id/accept", acceptInvitation),
   HttpRouter.route("GET", "/api/invitations", waitingInvitations),
   HttpRouter.route("GET", "/api/sign-in-settings", signInSettings),

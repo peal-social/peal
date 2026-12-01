@@ -9,6 +9,7 @@ import { grants as inboxGrants } from "peal-domain-inbox/Grants";
 import { grants as mediaGrants } from "peal-domain-media/Grants";
 import { grants as publishingGrants } from "peal-domain-publishing/Grants";
 import { type Grants, joinGrants } from "peal-domain-shared/Grants";
+import { withheldWhileActingAs } from "peal-domain-shared/Impersonation";
 import { grants as socialAccountsGrants } from "peal-domain-social-accounts/Grants";
 import { grants as webhooksGrants } from "peal-domain-webhooks/Grants";
 
@@ -70,15 +71,8 @@ export const roleTable = joinGrants(
 export const personOnlyPermissions: ReadonlySet<string> = new Set([...accessPersonOnly, ...adsPersonOnly]);
 
 /**
- * What staff acting as someone never hold: the former server's 21
- * (`withheldWhileImpersonating`, `workspace/domain/membership.ts` on main),
- * with the inbox's and the webhooks' permissions under their new names, and
+ * What staff acting as someone never hold: `withheldWhileActingAs`
+ * (`peal-domain-shared/Impersonation`, which the web app reads too), and
  * every permission only a person uses (`owner:manage` is new).
  */
-export const withheldWhileImpersonating: ReadonlySet<string> = new Set([
-  ...personOnlyPermissions,
-  "ads:authorize", "ads:manage", "ads:spend", "apiKey:create", "apiKey:delete", "apiKey:read", "apiKey:update",
-  "assistant:configure", "billing:manage", "social-accounts:connect", "inbox:read", "inbox:reply", "messages:read",
-  "messages:send", "messages:manage", "organization:delete", "organization:secure", "partner:manage", "post:approve",
-  "post:publish", "post:schedule", "webhooks:manage",
-]);
+export const withheldWhileImpersonating: ReadonlySet<string> = new Set([...personOnlyPermissions, ...withheldWhileActingAs]);

@@ -35,8 +35,10 @@ import * as ConfigProvider from "effect/ConfigProvider";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Stream from "effect/Stream";
+import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
+import * as HttpServer from "effect/http/HttpServer";
 import * as Layer from "effect/Layer";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
@@ -46,7 +48,7 @@ import { FakeInbox, plantComments } from "../src/Inbox/FakeInbox.ts";
 import { FakeReceivers, type Received } from "../src/Outbound/FakeReceivers.ts";
 import { AuthLive, inMemorySecret } from "../src/Auth/Auth.ts";
 import { DrizzleStores } from "../src/DrizzleStores.ts";
-import { servePeal } from "../src/Http.ts";
+import { rpcPaths, servePeal } from "../src/Http.ts";
 import { MemoryFiles } from "../src/Media/MemoryBucket.ts";
 import { MemoryStores, hostPeal } from "../src/PealLive.ts";
 import { outsideInMemory } from "../src/Outside.ts";
@@ -630,6 +632,41 @@ for (const where of ["memory", "postgres"] as const) {
               },
             },
             { headers, consistency: "strong" },
+          );
+          // Its website's blog lists it as a draft, in process and over the Domain protocol, as the web app reads it.
+          yield* waitFor(blogs.List({ socialAccountId: siteId }, { headers }), (page) =>
+            page.entries.some((row) => row.articleId === articleId),
+          );
+          const server = yield* HttpServer.HttpServer;
+          const port = server.address._tag === "UnixPathAddress" ? 0 : server.address.port;
+          const overHttp = yield* BlogsApi.client.pipe(
+            Effect.provide(Domain.protocolHttp(`http://127.0.0.1:${port}${rpcPaths.blogs}`).pipe(Layer.provide(FetchHttpClient.layer))),
+          );
+          yield* waitFor(overHttp.List({ socialAccountId: siteId }, { headers }), (page) =>
+            page.entries.some((row) => row.articleId === articleId),
+          );
+          // An article the member writes in their browser, in their session, as the web app's editor does.
+          const inBrowser = browser(owner, workspaceId);
+          const drafted = ArticleId.make(`article-${name}-browser`);
+          yield* overHttp.CreateArticle(
+            {
+              articleId: drafted,
+              workspaceId,
+              socialAccountId: siteId,
+              content: {
+                title: "A synthetic draft",
+                body: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "A synthetic body." }] }] },
+                excerpt: null,
+                tags: [],
+                categories: [],
+                coverId: null,
+                siteStatus: "publish",
+              },
+            },
+            { headers: inBrowser },
+          );
+          yield* waitFor(overHttp.List({ socialAccountId: siteId }, { headers: inBrowser, take: 100 }), (page) =>
+            page.entries.some((row) => row.articleId === drafted),
           );
           yield* blogs.ScheduleArticle({ articleId, when: { _tag: "Now", timeZone: TimeZone.make("UTC") } }, { headers, consistency: "strong" });
           yield* waitFor(blogs.Details.get(articleId, { headers }), (state) => state?._tag === "Created" && state.status._tag === "Published");

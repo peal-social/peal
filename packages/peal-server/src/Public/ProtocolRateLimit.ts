@@ -7,11 +7,10 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import { surfaceHeader } from "peal-domain-shared/Audit.middleware";
 import { type Presented, Authenticator, presentedBy } from "../Auth/Authenticator.ts";
-import { mcpPath } from "../Auth/OAuth.ts";
+import { isMcpPath } from "../Auth/OAuth.ts";
 import { RateCounter, RateCounterLive, type Standing, standingHeaders } from "./RateLimit.ts";
 
 const isRpc = (path: string) => path.startsWith("/rpc/") || path.startsWith("/api/rpc/");
-const isMcp = (path: string) => path === mcpPath || path.startsWith(`${mcpPath}/`);
 
 type MessageHeaders = ReadonlyArray<readonly [string, string]>;
 
@@ -48,7 +47,7 @@ const counts = (presented: Presented) => presented._tag === "Bearer";
 
 /**
  * The rate limit of the public API, on the Domain protocol (`/rpc/*`,
- * `/api/rpc/*`) and MCP (`/mcp`) too: a key, a partner key or an
+ * `/api/rpc/*`) and MCP (`/mcp`, `/api/mcp`) too: a key, a partner key or an
  * application counts one request per call over the protocol (each message
  * of a body, with the credential the session will read, its own headers
  * included) and one per MCP request, on the same windows as `/api/v1`. A
@@ -76,7 +75,7 @@ export const ProtocolRateLimit = HttpRouter.middleware(
       Effect.gen(function* () {
         const request = yield* HttpServerRequest;
         const path = request.url.split("?")[0] ?? "";
-        if (isMcp(path)) {
+        if (isMcpPath(path)) {
           const standing = yield* counted(Headers.set(request.headers, surfaceHeader, "mcp"));
           if (Option.isSome(standing) && past(standing)) {
             return HttpServerResponse.jsonUnsafe(

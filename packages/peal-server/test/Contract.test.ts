@@ -1,5 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
+import * as AnalyticsExport from "peal-contract/AnalyticsGroup";
 import * as AuditLogs from "peal-contract/AuditLogsGroup";
+import * as AnalyticsRange from "peal-domain-analytics/Range";
 import { retentionPeriods } from "peal-contract/data-processing";
 import * as ShortLinks from "peal-contract/ShortLinksGroup";
 import * as AnalyticsRetention from "peal-domain-analytics/Retention";
@@ -28,6 +30,10 @@ describe("the contract keeps the models' promises", () => {
       defaultClickRangeDays: ClickRange.defaultClickRangeDays,
       maxClickRangeDays: ClickRange.maxClickRangeDays,
     });
+  });
+
+  it("the analytics export's range", () => {
+    expect(AnalyticsExport.maxExportRangeDays).toBe(AnalyticsRange.maxRangeDays);
   });
 
   it("the audit logs' limits and retention", () => {
