@@ -452,10 +452,10 @@ jobs:
           for os_cpu in darwin-arm64 darwin-x64 linux-arm64 linux-x64 win32-x64 ""; do
             if [ -z "$os_cpu" ]; then
               name=peal
-              tarball="npm/peal-${VERSION}.tgz"
+              tarball="./npm/peal-${VERSION}.tgz"
             else
               name="@peal-social/peal-${os_cpu}"
-              tarball="npm/peal-social-peal-${os_cpu}-${VERSION}.tgz"
+              tarball="./npm/peal-social-peal-${os_cpu}-${VERSION}.tgz"
             fi
             if [ "$(npm view "${name}@${VERSION}" version 2>/dev/null)" = "$VERSION" ]; then
               echo "${name} ${VERSION} is on npm already."
