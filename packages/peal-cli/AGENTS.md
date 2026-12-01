@@ -56,9 +56,10 @@ line").
     stack's (`packages/peal-stacks/cli-image`, on Alchemy): built from the
     release's own Linux executables, with no `RUN`, pushed by the Release
     workflow's `cli-image` and attested. No Dockerfile lives here.
-  - npm: `scripts/npm.ts` writes `peal` and one
+  - npm: `scripts/npm.ts` writes `@peal-social/cli` (npm refuses the bare
+    name `peal`, as too close to other packages') and one
     `@peal-social/peal-<os>-<arch>` per executable, from a release folder
-    whose `SHA256SUMS` it checks. `peal`'s command is `npm/Launcher.ts`,
+    whose `SHA256SUMS` it checks. Its command, `peal`, is `npm/Launcher.ts`,
     TypeScript on Effect, which `scripts/npm-launcher.ts` compiles with
     Bun into the package's `bin/peal.js` (Effect bundled in, for Node.js
     22.19 and later, as `@effect/platform-node` asks): no JavaScript is written by hand. `scripts/npm-smoke.sh`

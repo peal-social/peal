@@ -2,7 +2,8 @@
 //
 //   bun scripts/npm.ts --from <release folder> --launcher <peal.js> --out <folder> --version <x.y.z>
 //
-// `peal` (`npx peal`, `npm install -g peal`), whose command (npm/Launcher.ts,
+// `@peal-social/cli` (`npx @peal-social/cli`, `npm install -g @peal-social/cli`),
+// whose command `peal` (npm/Launcher.ts,
 // compiled by scripts/npm-launcher.ts into the file `--launcher` names)
 // runs the executable of the system it is installed on, which npm takes
 // from one of its optional dependencies, `@peal-social/peal-<os>-<arch>`,
@@ -31,6 +32,13 @@ export const platforms = [
 ] as const;
 
 export type Platform = (typeof platforms)[number];
+
+/**
+ * The package people install. npm refuses the bare name `peal`, as too
+ * close to other packages' names, so it lives in Peal's organisation, beside
+ * the SDK (`@peal-social/sdk`); its command is still `peal`.
+ */
+export const mainPackage = "@peal-social/cli";
 
 /** A platform's package name. */
 export const platformPackage = ({ os, cpu }: Platform) =>
@@ -61,9 +69,9 @@ export const platformManifest = (platform: Platform, version: string) => ({
   preferUnplugged: true,
 });
 
-/** The package.json of `peal`, the package people install. */
+/** The package.json of `@peal-social/cli`, the package people install. */
 export const mainManifest = (version: string) => ({
-  name: "peal",
+  name: mainPackage,
   version,
   description:
     "The command line of Peal, the social media scheduling platform: one subcommand per domain, JSON answers.",
@@ -78,14 +86,14 @@ export const mainManifest = (version: string) => ({
   ),
 });
 
-const readme = (version: string) => `# peal
+const readme = (version: string) => `# @peal-social/cli
 
 The command line of [Peal](https://peal.social), the social media scheduling
 platform, version ${version}.
 
 \`\`\`sh
-npx peal --help
-npm install --global peal
+npx @peal-social/cli --help
+npm install --global @peal-social/cli
 \`\`\`
 
 npm installs the executable for your system from one of this package's
@@ -141,7 +149,7 @@ export const writePackages = (
     written.push(folder);
   }
 
-  const main = path.join(out, "peal");
+  const main = path.join(out, mainPackage);
   mkdirSync(path.join(main, "bin"), { recursive: true });
   copyFileSync(launcher, path.join(main, "bin", "peal.js"));
   chmodSync(path.join(main, "bin", "peal.js"), 0o755);

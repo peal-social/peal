@@ -1,5 +1,5 @@
 #!/bin/sh
-# Installs `peal` and this system's platform package from their tarballs
+# Installs `@peal-social/cli` and this system's platform package from their tarballs
 # (scripts/npm.ts, then `npm pack`) in a scratch project, as a user would
 # from npm, and checks that `npx peal --version` prints the version. The
 # other platform packages are left out, so nothing comes from the registry.
@@ -18,7 +18,7 @@ printf '{"name":"peal-npm-smoke","private":true}\n' >"$project/package.json"
 
 cd "$project"
 npm install --no-audit --no-fund --omit=optional \
-  "$tarballs/peal-social-peal-$platform-$version.tgz" "$tarballs/peal-$version.tgz"
+  "$tarballs/peal-social-peal-$platform-$version.tgz" "$tarballs/peal-social-cli-$version.tgz"
 printed=$(npx --no-install peal --version)
 if [ "$printed" != "peal v$version" ]; then
   printf 'npx peal --version printed "%s", not "peal v%s"\n' "$printed" "$version" >&2

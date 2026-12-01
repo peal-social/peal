@@ -22,6 +22,7 @@ import { afterAll, describe, expect, it } from "vitest";
 
 import {
   mainManifest,
+  mainPackage,
   platformManifest,
   platformPackage,
   platforms,
@@ -133,7 +134,7 @@ describe("the npm packages", () => {
     const folders = writePackages(from, launcher, out, "1.2.3");
 
     expect(folders).toHaveLength(platforms.length + 1);
-    expect(readManifest(path.join(out, "peal")).version).toBe("1.2.3");
+    expect(readManifest(path.join(out, mainPackage)).version).toBe("1.2.3");
     const executable = path.join(
       out,
       "@peal-social/peal-linux-x64",
@@ -160,11 +161,11 @@ describe.skipIf(process.platform === "win32")("the peal command", () => {
     const out = path.join(work, "node_modules");
     release(from);
     writePackages(from, launcher, out, "1.2.3");
-    chmodSync(path.join(out, "peal", "bin", "peal.js"), 0o755);
+    chmodSync(path.join(out, mainPackage, "bin", "peal.js"), 0o755);
 
     const run = spawnSync(
       process.execPath,
-      [path.join(out, "peal", "bin", "peal.js"), "publishing", "--help"],
+      [path.join(out, mainPackage, "bin", "peal.js"), "publishing", "--help"],
       { encoding: "utf-8" }
     );
 
@@ -174,13 +175,13 @@ describe.skipIf(process.platform === "win32")("the peal command", () => {
 
   it("says what to do when the platform package is missing", () => {
     const out = path.join(apart, "node_modules");
-    cpSync(path.join(work, "node_modules", "peal"), path.join(out, "peal"), {
+    cpSync(path.join(work, "node_modules", mainPackage), path.join(out, mainPackage), {
       recursive: true,
     });
 
     const run = spawnSync(
       process.execPath,
-      [path.join(out, "peal", "bin", "peal.js")],
+      [path.join(out, mainPackage, "bin", "peal.js")],
       { encoding: "utf-8" }
     );
 
