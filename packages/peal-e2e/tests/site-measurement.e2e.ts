@@ -24,15 +24,11 @@ import { openedWorkspace } from "./support/workspaces.ts";
 // received (scripts/posthog.ts) through the web app's relay in its site
 // mode, which the run's site (scripts/site.ts) forwards /pulse/ to as the
 // tunnel does: counted without a cookie until the visitor answers the
-// consent notice and after a refusal, followed under one cookie once
-// allowed, and that visitor linked to the account a sign-up in the same
-// browser makes, once, by the server. The module loads again for each
+// consent notice and after a refusal, and followed under one cookie once
+// allowed. The server no longer links that visitor to the account a
+// sign-up in the same browser makes (it sends no event of its own), so
+// nothing here reads a server's event. The module loads again for each
 // attempt, so a retry signs up under a new address.
-const run = randomUUID();
-
-const address = () =>
-  credentials.user("member").username.replace("@", `+${run}-site@`);
-
 const site = () => readFileSync(siteUrlFile, "utf-8").trim();
 
 const output = path.dirname(requestsFile);
@@ -524,127 +520,22 @@ describe("the site, its notice and its measurement", { serial: true }, () => {
       );
     });
 
-    test("links that visitor to the account a sign-up makes, once, and forgets it", async ({
-      app,
-      browser,
-      screen,
-    }) => {
-      // It follows the visitor the journey above followed.
-      await asPerson(browser);
-
-      // A tab of the site left open across the sign-up, as a docs tab would
-      // be, which must never follow the visitor the sign-up linked.
-      const left = await browser.newTab();
-      const leftSince = linesSoFar();
-
-      await browser.goto(`${site()}/pricing/`);
-      // Its measurement started: its first page view left.
-      await pageViewOf(leftSince, "/pricing/", "the left tab's view");
-
-      const [signUpTab] = browser.tabs();
-
-      await signUpTab?.activate();
-
-      // The visitor's cookie as the browser sends it with the sign-up.
-      expect(await holdsVisitor(browser)).toBeTruthy();
-
-      const since = linesSoFar();
-
-      await app.open("/signup");
-      await screen.getByLabel("Name").fill("Sam Example");
-      await screen.getByLabel("Email").fill(address());
-      await screen
-        .getByLabel("Password")
-        .fill(credentials.user("member").password);
-      await screen.getByRole("button", "Create my account").tap();
-      await expect(screen.getByText("Check your inbox")).toBeVisible();
-
-      const aliases = await eventually(
-        () =>
-          received().filter(
-            (event) =>
-              event.line >= since &&
-              event.path === serverCapture &&
-              event.event === "$create_alias"
-          ),
-        "the server's alias"
-      );
-
-      expect(aliases).toHaveLength(1);
-      expect(aliases[0]?.properties["alias"]).toBe(visitor);
-      expect(aliases[0]?.distinctId).toMatch(
-        /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[0-9a-f]{4}-[0-9a-f]{12}$/u
-      );
-
-      expect(await cookieNames(browser)).not.toContain(visitorCookie);
-
-      // The tab left open is shown again, and its visitor clicks: it follows
-      // a new visitor, linked to none, never the one just linked.
-      const afterSignUp = linesSoFar();
-
-      await left.activate();
-
-      await browser.evaluate(
-        "document.dispatchEvent(new Event('visibilitychange'))"
-      );
-      await sleep(500);
-
-      // Two clicks: the first finds the visitor retired, and leaves nothing.
-      const click =
-        "(() => { const link = document.querySelector('[data-measure-cta]'); link.addEventListener('click', (event) => event.preventDefault()); link.click(); })()";
-
-      await browser.evaluate(click);
-      await sleep(500);
-      await browser.evaluate(click);
-
-      await eventually(
-        () =>
-          fromSite(afterSignUp).filter(
-            (event) => event.event === "site_cta_clicked"
-          ),
-        "the left tab's click"
-      );
-
-      expect(
-        fromSite(afterSignUp).filter((event) => event.distinctId === visitor)
-      ).toEqual([]);
-
-      // PostHog's cookie, if the tab saved it again, names a new visitor;
-      // only peal_site_retired still names the one linked.
-      const jar = await browser.cookies();
-      const posthogCookie = jar.find(({ name }) => name === visitorCookie);
-
-      expect(decodeURIComponent(posthogCookie?.value ?? "")).not.toContain(
-        visitor
-      );
-      expect(jar.find(({ name }) => name === "peal_site_retired")?.value).toBe(
-        visitor
-      );
-
-      await left.close();
-
-      const next = linesSoFar();
-
-      await browser.goto(`${site()}/`);
-
-      const view = await pageViewOf(next, "/", "a view after the sign-up");
-
-      expect(view.distinctId).not.toBe(visitor);
-      expect(view.distinctId).not.toBe("$posthog_cookieless");
-    });
-
     test("forgets everything once Don't allow follows Allow", async ({
       browser,
       screen,
     }) => {
-      // It removes the retired visitor the sign-up above left.
+      // It removes a retired visitor's cookie too, which a sign-up that
+      // linked the visitor left (peal-ui's `retiredVisitorCookieName`):
+      // set here, as this server's sign-ups link none.
       await asPerson(browser);
+      await browser.setCookies([
+        { name: "peal_site_retired", url: site(), value: visitor },
+      ]);
       await browser.goto(`${site()}/`);
       await screen
         .getByRole("contentinfo")
         .getByRole("link", "Cookie settings")
         .tap();
-      // The sign-up before left the retired visitor's session cookie.
       expect(await cookieNames(browser)).toContain("peal_site_retired");
 
       await screen.getByRole("button", "Don’t allow").tap();
@@ -710,7 +601,7 @@ describe("the site, its notice and its measurement", { serial: true }, () => {
     const member = () =>
       credentials.user("member").username.replace("@", `+${besideRun}-beside@`);
 
-    let workspaceSlug = "";
+    let workspaceId = "";
     let memberId = "";
 
     test("signs up a member with a workspace", async ({
@@ -730,19 +621,21 @@ describe("the site, its notice and its measurement", { serial: true }, () => {
       await browser.goto(
         await emailedLink(member(), "Confirm your email for Peal")
       );
-      // The page confirms from the browser: signed in once it says so.
+      // The page confirms once asked to, from the browser: signed in once
+      // it says so.
+      await screen.getByRole("button", "Confirm my address").tap();
       await expect(
         screen.getByRole("heading", "Email confirmed")
       ).toBeVisible();
       await app.open("/");
-      ({ slug: workspaceSlug } = await openedWorkspace(browser));
+      ({ id: workspaceId } = await openedWorkspace(browser));
       memberId = textOf(
         await browser.evaluate(
-          "fetch('/api/me').then((answer) => answer.json()).then((me) => me.user.id)"
+          "fetch('/api/auth/get-session').then((answer) => answer.json()).then((session) => session.user.id)"
         )
       );
 
-      expect(workspaceSlug).not.toBe("");
+      expect(workspaceId).not.toBe("");
       expect(memberId).not.toBe("");
     });
 
@@ -761,7 +654,7 @@ describe("the site, its notice and its measurement", { serial: true }, () => {
 
       const since = linesSoFar();
 
-      await app.open(`/${workspaceSlug}/posts`);
+      await app.open(`/${workspaceId}/posts`);
 
       await eventually(
         () => fromApp(since).filter((event) => event.event === "$pageview"),
@@ -779,12 +672,12 @@ describe("the site, its notice and its measurement", { serial: true }, () => {
       const allowedAt = linesSoFar();
 
       // The workspace's home asks; `/` would move there itself, after Allow.
-      await app.open(`/${workspaceSlug}`);
+      await app.open(`/${workspaceId}`);
       await screen.getByRole("button", "Allow").tap();
       await expect(
         screen.getByRole("heading", "Help us improve Peal")
       ).toBeHidden();
-      await app.open(`/${workspaceSlug}/channels`);
+      await app.open(`/${workspaceId}/channels`);
 
       await eventually(
         () =>
@@ -811,7 +704,7 @@ describe("the site, its notice and its measurement", { serial: true }, () => {
 
       const since = linesSoFar();
 
-      await app.open(`/${workspaceSlug}/posts`);
+      await app.open(`/${workspaceId}/posts`);
 
       const views = await eventually(
         () =>

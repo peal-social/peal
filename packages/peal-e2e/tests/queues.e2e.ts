@@ -38,7 +38,6 @@ const address = () =>
 const password = () => credentials.user("member").password;
 
 let workspaceId = "";
-let slug = "";
 
 describe("a member's queue", { serial: true }, () => {
   test("signs up and confirms the address", async ({
@@ -57,21 +56,24 @@ describe("a member's queue", { serial: true }, () => {
       await emailedLink(address(), "Confirm your email for Peal")
     );
 
+    // The link's page confirms nothing until asked: it posts the token.
+    await screen.getByRole("button", "Confirm my address").tap();
     await expect(screen.getByRole("heading", "Email confirmed")).toBeVisible();
   });
 
   test("opens the workspace made for them", async ({ app, browser }) => {
     await app.open("/");
-    ({ id: workspaceId, slug } = await openedWorkspace(browser));
+    ({ id: workspaceId } = await openedWorkspace(browser));
     expect(workspaceId).not.toBe("");
   });
 
   test("adds a queue of two slots in the workspace's settings", async ({
     app,
+    browser,
     screen,
   }) => {
-    await seedChannel(workspaceId, handle);
-    await app.open(`/${slug}/settings`);
+    await seedChannel(browser, app.baseUrl, workspaceId, handle);
+    await app.open(`/${workspaceId}/settings`);
     await screen
       .getByRole("navigation", "Workspace")
       .getByRole("link", "Queues")
@@ -100,7 +102,7 @@ describe("a member's queue", { serial: true }, () => {
   });
 
   test("adds a post to the queue's first slot", async ({ app, screen }) => {
-    await app.open(`/${slug}/posts/new`);
+    await app.open(`/${workspaceId}/posts/new`);
 
     await expect(screen.getByRole("heading", "New post")).toBeVisible();
     await screen.getByRole("button", /^Channels /u).tap();
@@ -126,7 +128,7 @@ describe("a member's queue", { serial: true }, () => {
     app,
     screen,
   }) => {
-    await app.open(`/${slug}/posts/new`);
+    await app.open(`/${workspaceId}/posts/new`);
 
     await expect(screen.getByRole("heading", "New post")).toBeVisible();
     await screen.getByRole("button", /^Channels /u).tap();
@@ -149,7 +151,7 @@ describe("a member's queue", { serial: true }, () => {
     app,
     screen,
   }) => {
-    await app.open(`/${slug}/settings/queues`);
+    await app.open(`/${workspaceId}/settings/queues`);
 
     const queues = screen.getByRole("region", "Queues");
 
@@ -180,7 +182,7 @@ describe("a member's queue", { serial: true }, () => {
       screen.getByText("2 posts moved, 0 unchanged, 0 remaining.")
     ).toBeVisible();
 
-    await app.open(`/${slug}/posts?layout=calendar&date=${date}`);
+    await app.open(`/${workspaceId}/posts?layout=calendar&date=${date}`);
     await expect(
       screen.getByRole("navigation", "Calendar views")
     ).toBeVisible();

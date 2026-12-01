@@ -27,8 +27,8 @@ const password = "synthetic two-step password";
 // The key the account page shows, which the app would read from the QR code.
 let key = "";
 
-// The workspace made for the member, whose pages live under /<slug>.
-let slug = "";
+// The workspace made for the member, whose pages live under /<id>.
+let workspaceId = "";
 
 const signInWithPassword = async (
   app: { readonly open: (path: string) => Promise<void> },
@@ -56,12 +56,12 @@ describe("two-step verification", { serial: true }, () => {
 
     await signInWithPassword(app, browser, screen);
     // Signing in makes the member a workspace of their own, and opens it.
-    ({ slug } = await openedWorkspace(browser));
+    ({ id: workspaceId } = await openedWorkspace(browser));
     await expect(screen.getByRole("button", "Switch workspace")).toContainText(
       workspace
     );
 
-    await app.open(`/${slug}/settings/account/security`);
+    await app.open(`/${workspaceId}/settings/account/security`);
     await screen.getByRole("main").getByRole("button", "Turn on").tap();
     await screen.getByLabel("Your password").fill(password);
     await screen.getByRole("button", "Continue").tap();
@@ -81,7 +81,14 @@ describe("two-step verification", { serial: true }, () => {
     await screen.getByRole("checkbox", "I saved these codes").check();
     await screen.getByRole("button", "Done").tap();
 
-    await expect(screen.getByText("10 recovery codes left")).toBeVisible();
+    // On, with new recovery codes on offer: the server answers no count
+    // of the codes left yet, so the section names none.
+    const section = screen.getByRole("region", "Two-step verification");
+
+    await expect(section.getByText("On", { exact: true })).toBeVisible();
+    await expect(
+      section.getByRole("button", "New recovery codes")
+    ).toBeVisible();
   });
 
   test("asks for a code after the password", async ({
@@ -96,11 +103,11 @@ describe("two-step verification", { serial: true }, () => {
       .fill(codeOf(key));
     await screen.getByRole("button", "Verify").tap();
 
-    await expect(browser).toHaveURL(`/${slug}`, { timeout: 30_000 });
+    await expect(browser).toHaveURL(`/${workspaceId}`, { timeout: 30_000 });
   });
 
   test("is required of the workspace's members", async ({ app, screen }) => {
-    await app.open(`/${slug}/settings`);
+    await app.open(`/${workspaceId}/settings`);
     await screen
       .getByRole("navigation", "Workspace")
       .getByRole("link", "Security")

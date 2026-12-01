@@ -1,19 +1,23 @@
-// Serves Peal for the end-to-end tests: the server on a free port, and the
-// web app's production build on the port given as the first argument, with
-// /api pointed at that server. The e2e runner starts this script with the
-// server's environment (see e2e.config.ts) and stops it when the run ends.
-// A signal stops both processes, and either one exiting stops the other.
-import { spawn } from "node:child_process";
+// Serves Peal for the end-to-end tests: the server's local entry
+// (`src/Dev.ts`: every model in memory, the fakes standing in for the
+// platforms, the payment provider and the bucket, the test routes on) on a
+// free port, and the web app's production build on the port given as the
+// first argument, with /api pointed at that server. The e2e runner starts
+// this script with the environment in e2e.config.ts and stops it when the
+// run ends. A signal stops every process, and either one exiting stops the
+// other.
+import { spawn, spawnSync } from "node:child_process";
 import type { ChildProcess } from "node:child_process";
 import { once } from "node:events";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import path from "node:path";
 
 import { Schema } from "effect";
 
 import { projectToken, startPostHog } from "./posthog.ts";
+import { mailpitUrlFile, serverUrlFile } from "./run-files.ts";
 import { startSite } from "./site.ts";
-import { startStripe, webhookSecret } from "./stripe.ts";
 
 const packages = path.join(import.meta.dirname, "..", "..");
 
@@ -24,6 +28,8 @@ const PortSchema = Schema.Int.check(
 const webPort = Schema.decodeUnknownSync(
   Schema.NumberFromString.pipe(Schema.decodeTo(PortSchema))
 )(process.argv[2]);
+
+const webUrl = `http://127.0.0.1:${String(webPort)}`;
 
 // A port nothing listens on now, for the server. Another process could take
 // it before the server binds it: the run then fails to start, and is rerun.
@@ -43,16 +49,85 @@ const freePort = async (): Promise<number> => {
   return port;
 };
 
-const serverPort = await freePort();
+// The emails go to a Mailpit: the one SMTP_URL and MAILPIT_URL name, as CI
+// gives its own, or one this script starts in Docker on free ports and
+// removes when the run ends. Its address is written for the journeys.
+/** The Mailpit the run sends to: its SMTP and API addresses, and the container to remove, if it started one. */
+interface Mailpit {
+  readonly container: string | null;
+  readonly smtp: string;
+  readonly url: string;
+}
 
-// Billing is on, against a stand-in for Stripe (scripts/stripe.ts), with
-// synthetic secrets: plans limit workspaces as they do on Peal Cloud.
-const stripe = await startStripe();
+const startMailpit = (): Mailpit => {
+  const smtp = process.env["SMTP_URL"];
+  const url = process.env["MAILPIT_URL"];
+
+  if (smtp !== undefined && url !== undefined) {
+    return { container: null, smtp, url };
+  }
+
+  const name = `peal-e2e-mailpit-${String(process.pid)}`;
+
+  const started = spawnSync(
+    "docker",
+    [
+      "run",
+      "--detach",
+      "--rm",
+      "--name",
+      name,
+      "--env",
+      "MP_SMTP_DISABLE_RDNS=true",
+      "--publish",
+      "127.0.0.1::1025",
+      "--publish",
+      "127.0.0.1::8025",
+      "axllent/mailpit:v1.34.0",
+    ],
+    { encoding: "utf-8", timeout: 60_000 }
+  );
+
+  if (started.status !== 0) {
+    throw new Error(`Mailpit did not start: ${started.stderr}`);
+  }
+
+  const portOf = (inner: number): string => {
+    const answer = spawnSync("docker", ["port", name, String(inner)], {
+      encoding: "utf-8",
+      timeout: 10_000,
+    });
+
+    return (
+      /:(?<port>\d+)\s*$/u.exec(answer.stdout.split("\n")[0] ?? "")?.groups?.[
+        "port"
+      ] ?? ""
+    );
+  };
+
+  return {
+    container: name,
+    smtp: `smtp://127.0.0.1:${portOf(1025)}`,
+    url: `http://127.0.0.1:${portOf(8025)}`,
+  };
+};
+
+const mailpit = startMailpit();
 
 // Product analytics is on, the web app's included, against a stand-in for
 // PostHog (scripts/posthog.ts): the whole run measures, and asks each
 // member on their home.
 const posthog = await startPostHog();
+
+// Picked once Mailpit's and the stand-in's ports are taken, so neither
+// takes the server's.
+const serverPort = await freePort();
+
+mkdirSync(path.dirname(mailpitUrlFile), { recursive: true });
+
+writeFileSync(mailpitUrlFile, mailpit.url);
+
+writeFileSync(serverUrlFile, `http://127.0.0.1:${String(serverPort)}`);
 
 const measured = {
   PEAL_POSTHOG_HOST: posthog.url,
@@ -63,19 +138,25 @@ const measured = {
   PEAL_POSTHOG_WEB: "on",
 };
 
-// The server gets every variable the runner passed (DATABASE_URL, PUBLIC_URL
-// and the rest); the web app gets PATH, HOME and where the server is. Bun
-// runs this script, and runs the server as `nx run peal-server:dev` does.
-const server = spawn(process.execPath, ["src/main.ts"], {
+// The server gets every variable the runner passed (PUBLIC_URL, the
+// synthetic secrets and the rest), runs as `nx run peal-server:dev` does,
+// and confirms each new address by email, as a deployed server does.
+const server = spawn(process.execPath, ["src/Dev.ts"], {
   cwd: path.join(packages, "peal-server"),
   env: {
     ...process.env,
     ...measured,
+    AUTH_IP_HEADERS: "cf-connecting-ip",
+    AUTH_REQUIRE_EMAIL_VERIFICATION: "true",
     PEAL_POSTHOG_ENVIRONMENT: "e2e",
+    // The in-memory bucket takes and serves files on the server's own
+    // test route.
+    PEAL_LOCAL_BUCKET_URL: `http://127.0.0.1:${String(serverPort)}/test/bucket/`,
+    PEAL_TEST_ROUTES: "on",
     PORT: String(serverPort),
-    STRIPE_API_URL: stripe.url,
-    STRIPE_SECRET_KEY: "sk_test_0123456789syntheticendtoend",
-    STRIPE_WEBHOOK_SECRET: webhookSecret,
+    PUBLIC_URL: webUrl,
+    SMTP_URL: mailpit.smtp,
+    TRUSTED_ORIGINS: webUrl,
   },
   stdio: "inherit",
 });
@@ -93,7 +174,7 @@ const web = spawn(
       HOME: process.env["HOME"] ?? "",
       NEXT_TELEMETRY_DISABLED: "1",
       PATH: process.env["PATH"] ?? "",
-      PEAL_API_URL: `http://127.0.0.1:${serverPort}`,
+      PEAL_API_URL: `http://127.0.0.1:${String(serverPort)}`,
       ...measured,
       // The header the run's site gives the visitor's address in, as the
       // tunnel does in production.
@@ -139,6 +220,12 @@ stopAll();
 
 await Promise.all(exited);
 
+if (mailpit.container !== null) {
+  spawnSync("docker", ["rm", "--force", mailpit.container], {
+    timeout: 30_000,
+  });
+}
+
 site.server.closeAllConnections();
 
 site.server.close();
@@ -146,7 +233,3 @@ site.server.close();
 posthog.server.closeAllConnections();
 
 posthog.server.close();
-
-stripe.server.closeAllConnections();
-
-stripe.server.close();

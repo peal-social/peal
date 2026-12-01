@@ -6,10 +6,9 @@ import { credentials, expect } from "e2e";
 import { emailedLink } from "./support/mailpit.ts";
 import { openedWorkspace } from "./support/workspaces.ts";
 
-// A member opens the agent where no language model answers (the run sets
-// no AI provider and the workspace brought none): the page says it is off
-// and how to turn it on, and the panel opens, minimizes and closes from
-// the bottom bar. No test talks to a model.
+// A member opens the agent, which the run's server answers with its own
+// text model (the local entry's), and the panel opens, minimizes and
+// closes from the bottom bar. No test sends a message.
 const run = randomUUID();
 
 const address = () =>
@@ -17,9 +16,9 @@ const address = () =>
 
 const password = () => credentials.user("member").password;
 
-let slug = "";
+let workspaceId = "";
 
-describe("the agent, off", { serial: true }, () => {
+describe("the agent", { serial: true }, () => {
   test("signs up and opens the workspace", async ({ app, browser, screen }) => {
     await app.open("/signup");
     await screen.getByLabel("Name").fill("Robin Example");
@@ -31,27 +30,29 @@ describe("the agent, off", { serial: true }, () => {
     await browser.goto(
       await emailedLink(address(), "Confirm your email for Peal")
     );
-    // The page confirms from the browser: signed in once it says so.
+    // The link's page confirms only once asked, then signs the browser in.
+    await screen.getByRole("button", "Confirm my address").tap();
     await expect(screen.getByRole("heading", "Email confirmed")).toBeVisible();
 
     await app.open("/");
-    ({ slug } = await openedWorkspace(browser));
-    expect(slug).not.toBe("");
+    ({ id: workspaceId } = await openedWorkspace(browser));
+    expect(workspaceId).not.toBe("");
   });
 
-  test("says the agent is off, and where to turn it on", async ({
+  test("opens the agent's page, its composer ready for a message", async ({
     app,
     screen,
   }) => {
-    await app.open(`/${slug}/agent`);
+    await app.open(`/${workspaceId}/agent`);
 
     const main = screen.getByRole("main");
 
-    await expect(main.getByText("The agent is off")).toBeVisible();
+    // The run's server answers with its own text model, so the agent is
+    // on without a provider of the workspace's.
+    await expect(main.getByLabel("Message to Peal")).toBeEnabled();
     await expect(
-      main.getByRole("link", "Set up a text provider")
+      main.getByRole("region", "Get started with some examples")
     ).toBeVisible();
-    await expect(main.getByLabel("Message to Peal")).toBeDisabled();
   });
 
   test("opens the panel from the bottom bar, minimizes it and closes it", async ({

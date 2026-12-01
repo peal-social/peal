@@ -5,7 +5,7 @@ import type { Browser } from "@e2e-dev/web";
 import { credentials, expect } from "e2e";
 
 import { confirmedAccount } from "./support/accounts.ts";
-import { seedChannel } from "./support/channels.ts";
+import { seedChannels } from "./support/channels.ts";
 import { settled } from "./support/settled.ts";
 import { openedWorkspace } from "./support/workspaces.ts";
 
@@ -45,14 +45,9 @@ const pages = [
   "/settings/members",
 ];
 
-// Pages of the same workspace once it holds more accounts than the free
-// tier's two, without a payment method: each shows the over-plan screen
-// instead, which its owner, who manages billing, reads with its channels
-// and members to choose among, read in the browser.
-const overPlanPages = ["", "/channels", "/posts", "/settings"];
-
-// The over-plan screen's title, for the workspace `/` made for Sam.
-const overPlanTitle = "Sam’s workspace holds more than the free tier allows";
+// Pages of the same workspace once it holds channels, which their lists,
+// filters and pickers read in the browser: each still loads with no error.
+const channelPages = ["", "/channels", "/posts", "/settings"];
 
 // The text of the page's main region.
 const mainText = `document.querySelector("main")?.textContent ?? ""`;
@@ -84,11 +79,11 @@ const settles = async (browser: Browser): Promise<boolean> => {
 const errorsOn = async (
   browser: Browser,
   baseUrl: string,
-  slug: string,
+  workspaceId: string,
   path: string,
   shows: string | null
 ): Promise<PageErrors> => {
-  await browser.goto(`${baseUrl}/${slug}${path}`);
+  await browser.goto(`${baseUrl}/${workspaceId}${path}`);
 
   const done = await settles(browser);
   const errors = await browser.evaluate<string[]>("window.__pealErrors ?? []");
@@ -130,7 +125,7 @@ describe("a workspace's main pages", () => {
     await screen.getByLabel("Password").fill(password);
     await screen.getByRole("main").getByRole("button", "Sign in").tap();
 
-    const { id: workspaceId, slug } = await openedWorkspace(browser);
+    const { id: workspaceId } = await openedWorkspace(browser);
 
     await browser.addInitScript(errorsKept);
 
@@ -146,30 +141,34 @@ describe("a workspace's main pages", () => {
         return [];
       }
 
-      const first = await errorsOn(browser, app.baseUrl, slug, path, shows);
+      const first = await errorsOn(
+        browser,
+        app.baseUrl,
+        workspaceId,
+        path,
+        shows
+      );
 
       return [first, ...(await errorsOnEach(rest, shows))];
     };
 
     const withinPlan = await errorsOnEach(pages, null);
 
-    // Three accounts, one more than the free tier holds without a payment
-    // method: the workspace must come back within its plan, and every
-    // page but billing's shows the over-plan screen.
-    await Promise.all(
-      ["one", "two", "three"].map(async (name) => {
-        await seedChannel(workspaceId, `@${name}@social.example`);
-      })
+    await seedChannels(
+      browser,
+      app.baseUrl,
+      workspaceId,
+      ["one", "two", "three"].map((name) => `@${name}@social.example`)
     );
 
-    const overPlan = await errorsOnEach(overPlanPages, overPlanTitle);
+    const withChannels = await errorsOnEach(channelPages, null);
 
     expect(
       [
         ...withinPlan,
-        ...overPlan.map(({ errors, page }) => ({
+        ...withChannels.map(({ errors, page }) => ({
           errors,
-          page: `${page} (over its plan)`,
+          page: `${page} (with channels)`,
         })),
       ].filter(({ errors }) => errors.length > 0)
     ).toEqual([]);

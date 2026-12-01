@@ -1,119 +1,121 @@
-import { Client } from "pg";
+import { randomUUID } from "node:crypto";
 
-// What analytics and the inbox keep of a post that went live, straight in
-// the database the run's server uses: no platform can be reached in a run,
-// so nothing is published and nothing is read. Both rows are written as
-// no longer read (their window over), so the server's collections, which
-// run during the tests, leave them alone and call no platform.
+import type { Browser } from "@e2e-dev/web";
+import { Effect, Schedule, Schema } from "effect";
+import { MemberApi as PublishingApi } from "peal-domain-publishing/MemberApi.api";
+import { TimeZone } from "peal-domain-publishing/Schedule/TimeZone";
+import { PostId } from "peal-domain-shared/Post.id";
+import { PostTargetId } from "peal-domain-shared/PostTarget.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
+import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 
-const channelOf = async (
-  client: Client,
+import { clientAt, memberOptions } from "./domain.ts";
+import { cookieOf, serverUrl, testRoute } from "./session.ts";
+
+const PlatformSchema = Schema.Struct({
+  posts: Schema.Array(
+    Schema.Struct({
+      platformPostId: Schema.String,
+      text: Schema.optionalKey(Schema.String),
+    })
+  ),
+});
+
+// What the run's fake platform holds (`GET /test/platform`).
+const fakePosts = async () => {
+  const answer = await fetch(`${serverUrl()}/test/platform`);
+
+  return Schema.decodeUnknownSync(PlatformSchema, {
+    onExcessProperty: "ignore",
+  })(await answer.json()).posts;
+};
+
+/**
+ * A post the member the browser is signed in as sends now to the
+ * workspace's account `socialAccountId`, as the composer's Publish now
+ * does (the publishing model's `SendPost`). The run's platforms are its
+ * fake one, so nothing leaves the machine. Answers the post's id and its
+ * id on the fake platform, once the platform holds it.
+ */
+export const publishedPost = async (
+  browser: Browser,
+  baseUrl: string,
   workspaceId: string,
-  handle: string
-): Promise<string> => {
-  const found = await client.query<{ id: string }>(
-    `SELECT id FROM channels.channels WHERE workspace_id = $1 AND handle = $2`,
-    [workspaceId, handle]
+  socialAccountId: string,
+  text: string
+): Promise<{ readonly platformPostId: string; readonly postId: string }> => {
+  const postId = PostId.make(randomUUID());
+  const options = memberOptions(baseUrl, await cookieOf(browser), workspaceId);
+  const sentBefore = await fakePosts();
+  const before = sentBefore.length;
+
+  await Effect.runPromise(
+    Effect.gen(function* sent() {
+      const publishing = yield* PublishingApi.Client;
+
+      yield* publishing.SendPost(
+        {
+          allowDuplicate: true,
+          content: { parts: [{ delaySeconds: 0, media: [], text }] },
+          postId,
+          queueId: null,
+          targets: [
+            {
+              socialAccountId: SocialAccountId.make(socialAccountId),
+              targetId: PostTargetId.make(`${postId}/${socialAccountId}`),
+            },
+          ],
+          when: { _tag: "Now", timeZone: TimeZone.make("UTC") },
+          workspaceId: WorkspaceId.make(workspaceId),
+        },
+        { ...options, consistency: "strong" }
+      );
+    }).pipe(
+      Effect.provide(clientAt(PublishingApi.layerClient, baseUrl, "publishing"))
+    )
   );
 
-  const [channel] = found.rows;
+  // The post goes out on its own, a moment after it is scheduled.
+  const platformPostId = await Effect.runPromise(
+    Effect.promise(fakePosts).pipe(
+      Effect.map((posts) => posts.slice(before).at(-1)?.platformPostId),
+      Effect.filterOrFail((found) => found !== undefined),
+      Effect.retry({ schedule: Schedule.spaced("250 millis"), times: 120 })
+    )
+  );
 
-  if (channel === undefined) {
-    throw new Error(`The workspace has no channel ${handle}`);
-  }
-
-  return channel.id;
+  return { platformPostId, postId };
 };
 
 /**
- * A post that went live on the workspace's channel `handle` an hour ago,
- * as analytics followed it: its latest counts, read once.
+ * Someone's comment under a post on the fake platform, then the inbox's
+ * comments sweep run at once (`POST /test/jobs/inboxComments`), which
+ * reads it, as its cron would within ten minutes. Its author is the fake
+ * platform's reader, `@reader@fake.invalid`.
  */
-export const seedCountedPost = async (
-  workspaceId: string,
-  handle: string,
-  counts: { readonly likes: number; readonly reposts: number }
+export const commentedPost = async (
+  platformPostId: string,
+  text: string
 ): Promise<void> => {
-  const client = new Client({
-    connectionString: process.env["DATABASE_URL"],
+  const planted = await testRoute("/test/inbox/comments", {
+    platformCommentId: randomUUID(),
+    platformPostId,
+    text,
   });
 
-  await client.connect();
-
-  try {
-    const channelId = await channelOf(client, workspaceId, handle);
-
-    await client.query(
-      `WITH post AS (SELECT uuidv7() AS target_id, uuidv7() AS post_id),
-      tracked AS (
-        INSERT INTO analytics.tracked_posts (
-          target_id, post_id, workspace_id, channel_id, platform_post_id,
-          published_at, last_collected_at, ended_at, end_reason, likes,
-          reposts, replies
-        )
-        SELECT
-          post.target_id, post.post_id, $1::uuid, $2::uuid,
-          '113000000000000001', now() - interval '1 hour', now(), now(),
-          'window', $3::int, $4::int, 0
-        FROM post
-        RETURNING target_id
-      )
-      INSERT INTO analytics.metric_snapshots (
-        target_id, collected_at, likes, reposts, replies
-      )
-      SELECT target_id, now(), $3::int, $4::int, 0 FROM tracked`,
-      [workspaceId, channelId, counts.likes, counts.reposts]
-    );
-  } finally {
-    await client.end();
+  if (!planted.ok) {
+    throw new Error(`Planting a comment answered ${String(planted.status)}`);
   }
-};
 
-/**
- * The comments under a post that went live on the workspace's channel
- * `handle`, as the inbox keeps them: one thread, with one comment someone
- * left, waiting for an answer.
- */
-export const seedComment = async (
-  workspaceId: string,
-  handle: string,
-  comment: { readonly author: string; readonly text: string }
-): Promise<void> => {
-  const client = new Client({
-    connectionString: process.env["DATABASE_URL"],
-  });
+  // The inbox follows the post a moment after it went out: the sweep runs
+  // a few times, as a thread read once is not due again for a while.
+  await Effect.runPromise(
+    Effect.promise(async () => {
+      const swept = await testRoute("/test/jobs/inboxComments", {});
 
-  await client.connect();
-
-  try {
-    const channelId = await channelOf(client, workspaceId, handle);
-
-    await client.query(
-      `WITH thread AS (
-        INSERT INTO engagement.threads (
-          id, workspace_id, channel_id, target_id, post_id, platform_post_id,
-          published_at, ended_at, end_reason, comment_count, unanswered_count,
-          last_comment_at
-        ) VALUES (
-          uuidv7(), $1::uuid, $2::uuid, uuidv7(), uuidv7(),
-          '113000000000000001', now() - interval '1 hour', now(), 'window',
-          1, 1, now() - interval '30 minutes'
-        )
-        RETURNING id
-      )
-      INSERT INTO engagement.comments (
-        id, thread_id, workspace_id, channel_id, platform_comment_id,
-        author_platform_id, author_handle, author_display_name, text,
-        written_at, received_at, state
-      )
-      SELECT
-        uuidv7(), thread.id, $1::uuid, $2::uuid, '113000000000000002',
-        '7001', 'reader@social.example', $3::text, $4::text,
-        now() - interval '30 minutes', now() - interval '20 minutes', 'new'
-      FROM thread`,
-      [workspaceId, channelId, comment.author, comment.text]
-    );
-  } finally {
-    await client.end();
-  }
+      if (!swept.ok) {
+        throw new Error(`The comments sweep answered ${String(swept.status)}`);
+      }
+    }).pipe(Effect.repeat({ schedule: Schedule.spaced("1 second"), times: 4 }))
+  );
 };

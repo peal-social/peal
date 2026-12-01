@@ -1,21 +1,11 @@
 import { web } from "@e2e-dev/web";
 import type { E2EConfig } from "e2e";
 
-// The run serves Peal itself (scripts/serve.ts): the server and the web app's
-// production build, each on a free port, against the services below. They
-// default to the development stack (`bun nx run peal-docker:up`); CI names
-// its own. The database is the one DATABASE_URL names, which the run writes
-// to, as the server's tests do.
-const databaseUrl = process.env["DATABASE_URL"] ?? "";
-
-if (databaseUrl === "") {
-  throw new Error(
-    "Set DATABASE_URL to the Postgres database the end-to-end tests may write to."
-  );
-}
-
-const setting = (name: string, developmentDefault: string): string =>
-  process.env[name] ?? developmentDefault;
+// The run serves Peal itself (scripts/serve.ts): the server's local entry,
+// every model in memory with the fakes and the test routes, and the web
+// app's production build, each on a free port. Nothing outlives the run:
+// each one starts from an empty server. The emails go to the Mailpit that
+// SMTP_URL and MAILPIT_URL name, or one the run starts in Docker.
 
 // The web app's address: it serves the pages and forwards /api to the server,
 // so it is the server's PUBLIC_URL too, which the emailed links point at.
@@ -42,33 +32,17 @@ export default {
           args: ["scripts/serve.ts", "{port}"],
           env: {
             BETTER_AUTH_SECRET: authSecret,
-            DATABASE_URL: databaseUrl,
             MAIL_FROM: "Peal <noreply@peal.test>",
             // As on a server French law obliges, so legal requests have
             // records to answer from.
             PEAL_LEGAL_RETENTION: "true",
-            PEAL_S3_ACCESS_KEY_ID: setting("PEAL_S3_ACCESS_KEY_ID", "peal"),
-            PEAL_S3_BUCKET: setting("PEAL_S3_BUCKET", "peal-media"),
-            PEAL_S3_ENDPOINT: setting(
-              "PEAL_S3_ENDPOINT",
-              "http://127.0.0.1:18333"
-            ),
-            PEAL_S3_KEY_PREFIX: setting("PEAL_S3_KEY_PREFIX", "e2e/"),
-            PEAL_S3_SECRET_ACCESS_KEY: setting(
-              "PEAL_S3_SECRET_ACCESS_KEY",
-              "peal-development-secret"
-            ),
             PEAL_TOKEN_KEYS: tokenKeys,
-            PUBLIC_URL: "http://127.0.0.1:{port}",
-            SMTP_URL: setting("SMTP_URL", "smtp://127.0.0.1:11025"),
           },
           executable: "bun",
           log: ".e2e/logs/app.log",
-          // The server migrates the database before it listens.
           startupTimeout: 120_000,
         },
-        // Through the web app to the server's readiness check, which answers
-        // once the server is migrated and listening.
+        // Through the web app to the server's readiness check.
         readyUrl: "http://127.0.0.1:{port}/api/ready",
         url,
       },

@@ -2,13 +2,12 @@ import { randomUUID } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 
-import { afterEach, describe, test } from "@e2e-dev/web";
+import { describe, test } from "@e2e-dev/web";
 import { credentials, expect } from "e2e";
 import type { Screen } from "e2e";
 
 import { seedChannel } from "./support/channels.ts";
 import { emailedLink } from "./support/mailpit.ts";
-import { scheduledPosts } from "./support/posts.ts";
 import { openedWorkspace } from "./support/workspaces.ts";
 
 // A member imports posts from a CSV file, in one browser: a file whose
@@ -35,7 +34,7 @@ const csvFile = async (file: string, rows: readonly string[]) => {
   await mkdir(files, { recursive: true });
   await writeFile(
     written,
-    ["text,channels,at,time_zone", ...rows, ""].join("\n")
+    ["text,social_accounts,at,time_zone", ...rows, ""].join("\n")
   );
 
   return written;
@@ -45,10 +44,6 @@ const csvFile = async (file: string, rows: readonly string[]) => {
 const nextYear = String(new Date().getUTCFullYear() + 1);
 
 let workspaceId = "";
-let slug = "";
-
-// Whether the import may have scheduled a post not yet cancelled.
-let imported = false;
 
 const cancelOpenPost = async (screen: Screen) => {
   await expect(screen.getByRole("heading", "Scheduled post")).toBeVisible();
@@ -79,15 +74,17 @@ describe("a member's CSV import", { serial: true }, () => {
     await browser.goto(
       await emailedLink(address(), "Confirm your email for Peal")
     );
+    // The link's page confirms nothing until asked: it posts the token.
+    await screen.getByRole("button", "Confirm my address").tap();
     await expect(screen.getByRole("heading", "Email confirmed")).toBeVisible();
 
     await app.open("/");
-    ({ id: workspaceId, slug } = await openedWorkspace(browser));
+    ({ id: workspaceId } = await openedWorkspace(browser));
     expect(workspaceId).not.toBe("");
   });
 
   test("opens the import from Posts", async ({ app, browser, screen }) => {
-    await app.open(`/${slug}/posts`);
+    await app.open(`/${workspaceId}/posts`);
     // The page's actions are in the panel's header.
     await screen
       .getByRole("banner")
@@ -95,7 +92,7 @@ describe("a member's CSV import", { serial: true }, () => {
       .tap();
 
     await expect(screen.getByRole("heading", "Import posts")).toBeVisible();
-    await expect(browser).toHaveURL(`/${slug}/posts/import`);
+    await expect(browser).toHaveURL(`/${workspaceId}/posts/import`);
     await expect(
       screen.getByText(
         "No channel is connected yet: connect one before importing."
@@ -125,13 +122,21 @@ describe("a member's CSV import", { serial: true }, () => {
     await expect(screen.getByRole("button", "Import 1 post")).toBeHidden();
   });
 
+  // The run's server lives in memory and ends with the run, so a post left
+  // scheduled when a test stops goes nowhere.
   test("checks a valid file, imports it and cancels its post", async ({
     app,
+    browser,
     screen,
   }) => {
-    const channelId = await seedChannel(workspaceId, handle);
+    const channelId = await seedChannel(
+      browser,
+      app.baseUrl,
+      workspaceId,
+      handle
+    );
 
-    await app.open(`/${slug}/posts/import`);
+    await app.open(`/${workspaceId}/posts/import`);
     await expect(screen.getByText(channelId)).toBeVisible();
 
     await screen
@@ -146,9 +151,6 @@ describe("a member's CSV import", { serial: true }, () => {
       screen.getByText("The row is valid.", { exact: false })
     ).toBeVisible();
 
-    // From here a post may be scheduled: the hook below cancels it if this
-    // test stops before it does.
-    imported = true;
     await screen.getByRole("button", "Import 1 post").tap();
     await screen
       .getByRole("dialog", "Import these posts?")
@@ -160,28 +162,5 @@ describe("a member's CSV import", { serial: true }, () => {
     // Nothing goes out: the imported post is cancelled.
     await screen.getByRole("link", "Open the post").tap();
     await cancelOpenPost(screen);
-    imported = false;
-  });
-
-  // Whatever became of the test, no post of the run stays scheduled.
-  afterEach(async ({ app, screen }) => {
-    if (!imported) {
-      return;
-    }
-
-    // One page at a time, in the one browser.
-    const cancelEach = async ([postId, ...rest]: readonly string[]) => {
-      if (postId === undefined) {
-        return;
-      }
-
-      await app.open(`/${slug}/posts/${postId}`);
-      await cancelOpenPost(screen);
-      await cancelEach(rest);
-    };
-
-    await cancelEach(await scheduledPosts(workspaceId));
-
-    imported = false;
   });
 });

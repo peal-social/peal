@@ -1,8 +1,13 @@
+import { readFileSync } from "node:fs";
+
 import { Duration, Effect, Option, Schedule, Schema } from "effect";
 
-// The emails the server sent, read from Mailpit's API: the development
-// stack's, unless MAILPIT_URL names another, as CI does.
-const mailpitUrl = process.env["MAILPIT_URL"] ?? "http://127.0.0.1:18025";
+import { mailpitUrlFile } from "../../scripts/run-files.ts";
+
+// The emails the server sent, read from Mailpit's API: the one MAILPIT_URL
+// names, as CI gives, or the one the run started (scripts/serve.ts).
+const mailpitUrl = (): string =>
+  process.env["MAILPIT_URL"] ?? readFileSync(mailpitUrlFile, "utf-8").trim();
 
 const SearchSchema = Schema.Struct({
   messages: Schema.Array(Schema.Struct({ ID: Schema.String })),
@@ -17,7 +22,7 @@ type Message = typeof MessageSchema.Type;
 
 const getJson = (path: string) =>
   Effect.tryPromise(async () => {
-    const response = await fetch(new URL(path, mailpitUrl));
+    const response = await fetch(new URL(path, mailpitUrl()));
     const body: unknown = await response.json();
 
     return body;

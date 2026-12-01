@@ -31,11 +31,9 @@ const address = () =>
 
 const password = () => credentials.user("member").password;
 
-// The workspace's pages live under /<slug>; the test that opens it
-// reads the slug from its address, and the id, which seeding takes, from
-// the database.
+// The workspace's pages live under /<id>; the test that opens it reads the
+// id from its address.
 let workspaceId = "";
-let slug = "";
 
 describe("a member's tags", { serial: true }, () => {
   test("signs up and confirms the address", async ({
@@ -55,18 +53,24 @@ describe("a member's tags", { serial: true }, () => {
       await emailedLink(address(), "Confirm your email for Peal")
     );
 
+    // The link's page confirms nothing until asked: it posts the token.
+    await screen.getByRole("button", "Confirm my address").tap();
     await expect(screen.getByRole("heading", "Email confirmed")).toBeVisible();
   });
 
   test("opens the workspace made for them", async ({ app, browser }) => {
     await app.open("/");
-    ({ id: workspaceId, slug } = await openedWorkspace(browser));
+    ({ id: workspaceId } = await openedWorkspace(browser));
     expect(workspaceId).not.toBe("");
   });
 
-  test("adds a tag in the workspace's settings", async ({ app, screen }) => {
-    await seedChannel(workspaceId, handle);
-    await app.open(`/${slug}/settings`);
+  test("adds a tag in the workspace's settings", async ({
+    app,
+    browser,
+    screen,
+  }) => {
+    await seedChannel(browser, app.baseUrl, workspaceId, handle);
+    await app.open(`/${workspaceId}/settings`);
     await screen
       .getByRole("navigation", "Workspace")
       .getByRole("link", "Tags")
@@ -83,7 +87,7 @@ describe("a member's tags", { serial: true }, () => {
   });
 
   test("schedules a post filed under the tag", async ({ app, screen }) => {
-    await app.open(`/${slug}/posts/new`);
+    await app.open(`/${workspaceId}/posts/new`);
 
     await expect(screen.getByRole("heading", "New post")).toBeVisible();
     await screen.getByRole("button", /^Channels /u).tap();
@@ -108,7 +112,7 @@ describe("a member's tags", { serial: true }, () => {
   });
 
   test("schedules a post without a tag", async ({ app, screen }) => {
-    await app.open(`/${slug}/posts/new`);
+    await app.open(`/${workspaceId}/posts/new`);
 
     await expect(screen.getByRole("heading", "New post")).toBeVisible();
     await screen.getByRole("button", /^Channels /u).tap();

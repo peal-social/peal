@@ -6,21 +6,32 @@ import { credentials, expect } from "e2e";
 import { emailedLink } from "./support/mailpit.ts";
 
 // The confirmation link opens a page that confirms the address from the
-// browser (DESIGN.md's `sign-in` column): the browser that signed up is
-// signed in; any other is told what confirming there does, and changes
-// nothing until the person presses the button, which confirms the
-// address, signs nobody in and asks for a password; the link opened again
-// finds the address confirmed and points to signing in. Its token leaves
-// the address bar at once.
+// browser (DESIGN.md's `sign-in` column), and changes nothing until the
+// person presses its button: a mail scanner opening the link confirms
+// nothing. Its token leaves the address bar at once. Pressing it confirms
+// the address and signs the browser in, whichever browser opened it.
 const run = randomUUID();
 
 const address = () =>
   credentials.user("member").username.replace("@", `+${run}-confirm@`);
 
-const password = () => credentials.user("member").password;
+// A password of its own, plain, as the API is sent it.
+const password = () => "synthetic confirmation password";
+
+// How the API answers the account's sign-in with its password: 403
+// (`EMAIL_NOT_VERIFIED`) before its address is confirmed.
+const signInAnswer = async (baseUrl: string): Promise<string> => {
+  const answer = await fetch(`${baseUrl}/api/auth/sign-in/email`, {
+    body: JSON.stringify({ email: address(), password: password() }),
+    headers: { "content-type": "application/json", origin: baseUrl },
+    method: "POST",
+  });
+
+  return `${String(answer.status)} ${await answer.text()}`.slice(0, 200);
+};
 
 describe("confirming an address", { serial: true }, () => {
-  test("asks another browser for a password, and signs nobody in", async ({
+  test("confirms nothing until the person says so, then signs them in", async ({
     app,
     browser,
     screen,
@@ -38,30 +49,20 @@ describe("confirming an address", { serial: true }, () => {
       await emailedLink(address(), "Confirm your email for Peal")
     );
 
-    // Nothing changes until the person says so.
+    // Nothing changes until the person says so, and the token is gone
+    // from the address bar.
     await expect(
       screen.getByRole("button", "Confirm my address")
     ).toBeVisible();
-    await expect(browser).toHaveURL("/verify-email");
+    await expect(browser).toHaveURL("/confirm-email");
+    expect(await signInAnswer(app.baseUrl)).toContain("EMAIL_NOT_VERIFIED");
+
     await screen.getByRole("button", "Confirm my address").tap();
 
-    await expect(screen.getByRole("link", "Choose a password")).toBeVisible();
-  });
-
-  test("finds the address confirmed when the link is opened again", async ({
-    browser,
-    screen,
-  }) => {
-    await browser.goto(
-      await emailedLink(address(), "Confirm your email for Peal")
-    );
-
+    await expect(screen.getByRole("heading", "Email confirmed")).toBeVisible();
     await expect(
-      screen.getByRole("heading", "Address already confirmed")
+      screen.getByRole("link", "Go to your workspaces")
     ).toBeVisible();
-    await expect(screen.getByRole("link", "Sign in")).toBeVisible();
-    await expect(
-      screen.getByRole("link", "Forgot your password?")
-    ).toBeVisible();
+    expect(await signInAnswer(app.baseUrl)).toMatch(/^200 /u);
   });
 });

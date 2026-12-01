@@ -7,22 +7,25 @@ import type { Screen } from "e2e";
 
 import { confirmedAccount, makeStaff } from "./support/accounts.ts";
 import { seedChannel } from "./support/channels.ts";
-import { seedComment, seedCountedPost } from "./support/followed.ts";
+import { commentedPost, publishedPost } from "./support/followed.ts";
 import { openedWorkspace } from "./support/workspaces.ts";
 
 // A post of several parts, the numbers of a post that went live and the
 // comments under it, as a member finds them; then as staff acting for the
 // member, who read the numbers and no comment. No platform is reached in a
-// run: the post that "went live" is seeded as analytics and the inbox keep
-// it, and nothing is sent. The module loads again for each attempt, so a
-// retry uses new addresses.
+// run: the post goes live on the run's fake platform, and the comment
+// under it is the fake inbox's, read by the comments sweep run at once.
+// The module loads again for each attempt, so a retry uses new addresses.
 const run = randomUUID();
 const name = "Noor Example";
 const staffName = "Robin Staff";
 const handle = "@pools@social.example";
 const first = "A synthetic thread, first part: what we found at low tide.";
 const second = "Second part: the anemones, with a wait before it.";
-const commenter = "A Synthetic Reader";
+
+// The fake inbox's reader, who writes every comment it holds.
+const commenter = "@reader@fake.invalid";
+const live = "A synthetic post that went live: the tide pools at dawn.";
 const comment = "A synthetic comment: which beach was it?";
 
 const addressOf = (label: string) =>
@@ -33,7 +36,8 @@ const addressOf = (label: string) =>
 const password = "synthetic threads and inbox password";
 
 let workspaceId = "";
-let slug = "";
+let socialAccountId = "";
+let platformPostId = "";
 
 const signIn = async (
   app: { readonly open: (path: string) => Promise<void> },
@@ -61,11 +65,16 @@ describe("threads, analytics and the inbox", { serial: true }, () => {
     });
 
     await signIn(app, browser, screen, addressOf("author"));
-    ({ id: workspaceId, slug } = await openedWorkspace(browser));
+    ({ id: workspaceId } = await openedWorkspace(browser));
     expect(workspaceId).not.toBe("");
 
-    await seedChannel(workspaceId, handle);
-    await app.open(`/${slug}/posts/new`);
+    socialAccountId = await seedChannel(
+      browser,
+      app.baseUrl,
+      workspaceId,
+      handle
+    );
+    await app.open(`/${workspaceId}/posts/new`);
 
     await expect(screen.getByRole("heading", "New post")).toBeVisible();
     await screen.getByRole("button", /^Channels /u).tap();
@@ -91,7 +100,7 @@ describe("threads, analytics and the inbox", { serial: true }, () => {
 
     await expect(screen.getByText("Draft saved.")).toBeVisible();
     await expect(browser).toHaveURL(
-      new RegExp(`/${slug}/posts/[0-9a-f-]+$`, "u")
+      new RegExp(`/${workspaceId}/posts/[0-9a-f-]+$`, "u")
     );
 
     // The draft comes back whole: both parts, in order.
@@ -124,8 +133,14 @@ describe("threads, analytics and the inbox", { serial: true }, () => {
     browser,
     screen,
   }) => {
-    await seedCountedPost(workspaceId, handle, { likes: 12, reposts: 3 });
-    await app.open(`/${slug}`);
+    ({ platformPostId } = await publishedPost(
+      browser,
+      app.baseUrl,
+      workspaceId,
+      socialAccountId,
+      live
+    ));
+    await app.open(`/${workspaceId}`);
     await screen
       .getByRole("navigation", "Workspace")
       .getByRole("link", "Analytics")
@@ -134,7 +149,7 @@ describe("threads, analytics and the inbox", { serial: true }, () => {
     await expect(
       screen.getByRole("heading", "Analytics", { level: 1 })
     ).toBeVisible();
-    await expect(browser).toHaveURL(`/${slug}/analytics`);
+    await expect(browser).toHaveURL(`/${workspaceId}/analytics`);
 
     // The board starts with the few that matter: the rest are added
     // from the sheet, at its end.
@@ -179,7 +194,7 @@ describe("threads, analytics and the inbox", { serial: true }, () => {
     await expect(exports).toContainText("Last 30 days");
 
     // The board stays as arranged.
-    await app.open(`/${slug}/analytics`);
+    await app.open(`/${workspaceId}/analytics`);
     await expect(screen.getByRole("article", "Export")).toBeVisible();
     await expect(screen.getByRole("article", "Followers")).toContainText(
       "Last 7 days"
@@ -191,11 +206,8 @@ describe("threads, analytics and the inbox", { serial: true }, () => {
     browser,
     screen,
   }) => {
-    await seedComment(workspaceId, handle, {
-      author: commenter,
-      text: comment,
-    });
-    await app.open(`/${slug}`);
+    await commentedPost(platformPostId, comment);
+    await app.open(`/${workspaceId}`);
     await screen
       .getByRole("navigation", "Workspace")
       .getByRole("link", "Inbox")
@@ -204,7 +216,7 @@ describe("threads, analytics and the inbox", { serial: true }, () => {
     await expect(
       screen.getByRole("heading", "Inbox", { level: 1 })
     ).toBeVisible();
-    await expect(browser).toHaveURL(`/${slug}/inbox`);
+    await expect(browser).toHaveURL(`/${workspaceId}/inbox`);
 
     // The list holds counts, not what people wrote.
     await expect(screen.getByText("1 waiting of 1")).toBeVisible();
@@ -265,11 +277,12 @@ describe("threads, analytics and the inbox", { serial: true }, () => {
     });
     await makeStaff(addressOf("staff"));
     await signIn(app, browser, screen, addressOf("staff"));
-    // Staff without a workspace get one of their own, which opens.
-    await openedWorkspace(browser);
+    // Signed in, the staff member lands on `/`: they need no workspace of
+    // their own to reach the console.
+    await expect(browser).toHaveURL("/", { timeout: 30_000 });
 
     await app.open("/admin/users");
-    await screen.getByLabel("Email, name or id").fill(addressOf("author"));
+    await screen.getByLabel("Address or name").fill(addressOf("author"));
     await screen.getByRole("button", "Search").tap();
     await screen.getByRole("main").getByRole("link", name).tap();
 
@@ -289,7 +302,7 @@ describe("threads, analytics and the inbox", { serial: true }, () => {
     await dialog.getByRole("button", "Act as the account").tap();
 
     // Acting as the member opens the member's workspace.
-    await expect(browser).toHaveURL(`/${slug}`, { timeout: 30_000 });
+    await expect(browser).toHaveURL(`/${workspaceId}`, { timeout: 30_000 });
 
     const banner = screen.getByRole("region", "Acting as another account");
 
@@ -302,12 +315,12 @@ describe("threads, analytics and the inbox", { serial: true }, () => {
     await expect(links.getByRole("link", "Analytics")).toBeVisible();
     await expect(links.getByRole("link", "Inbox")).toBeHidden();
 
-    await app.open(`/${slug}/analytics`);
+    await app.open(`/${workspaceId}/analytics`);
     await expect(
       screen.getByRole("heading", "Analytics", { level: 1 })
     ).toBeVisible();
 
-    await app.open(`/${slug}/inbox`);
+    await app.open(`/${workspaceId}/inbox`);
     await expect(screen.getByRole("heading", "Page not found")).toBeVisible();
     await expect(screen.getByText(comment)).toBeHidden();
 

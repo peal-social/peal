@@ -12,15 +12,6 @@ const run = randomUUID();
 const password = "synthetic blogs password";
 const title = "A synthetic field guide";
 
-// Writes a draft article for the website through the API, as the page's
-// member, and answers its id.
-const draftArticle = (workspaceId: string, channelId: string) =>
-  `fetch('/api/v1/articles', {
-  body: ${JSON.stringify(JSON.stringify({ body: { content: [], type: "doc" }, channelId, title }))},
-  headers: { 'content-type': 'application/json', 'peal-workspace': ${JSON.stringify(workspaceId)} },
-  method: 'POST',
-}).then((answer) => answer.json()).then((article) => article.id)`;
-
 describe("Blogs", () => {
   test("lists the websites, each with its own articles", async ({
     app,
@@ -41,37 +32,82 @@ describe("Blogs", () => {
     await screen.getByLabel("Password").fill(password);
     await screen.getByRole("main").getByRole("button", "Sign in").tap();
 
-    const { id: workspaceId, slug } = await openedWorkspace(browser);
+    const { id: workspaceId } = await openedWorkspace(browser);
 
     // With no website, the page says how to connect one.
     await screen
       .getByRole("navigation", "Workspace")
       .getByRole("link", "Blogs")
       .tap();
-    await expect(browser).toHaveURL(`/${slug}/blogs`);
+    await expect(browser).toHaveURL(`/${workspaceId}/blogs`);
     await expect(
       screen.getByRole("heading", "No website connected")
     ).toBeVisible();
 
-    const site = await seedChannel(workspaceId, "notes.example", "wordpress");
-    const other = await seedChannel(workspaceId, "other.example", "wordpress");
-
-    const articleId = await browser.evaluate<string>(
-      draftArticle(workspaceId, site)
+    const site = await seedChannel(
+      browser,
+      app.baseUrl,
+      workspaceId,
+      "notes.example",
+      "wordpress"
     );
 
-    await app.open(`/${slug}/blogs`);
+    const other = await seedChannel(
+      browser,
+      app.baseUrl,
+      workspaceId,
+      "other.example",
+      "wordpress"
+    );
+
+    // A draft article for the website, written on its blog's New article:
+    // saving it opens it at its own address, which names its id.
+    await app.open(`/${workspaceId}/blogs/${site}/new`);
+
+    const editor = screen.getByRole("main");
+
+    await editor.getByLabel("Title").fill(title);
+    await editor.getByRole("textbox", "Body").tap();
+    await browser.keyboard.type("A first paragraph, written in Peal.");
+    await editor.getByRole("button", "Save").tap();
+    await expect(
+      screen.getByRole("region", "Notifications").getByText("Saved.")
+    ).toBeVisible();
+
+    const articlePage = new RegExp(
+      `/${workspaceId}/blogs/${site}/(?<article>art_[^/?#]+)$`,
+      "u"
+    );
+
+    await expect(browser).toHaveURL(articlePage);
+
+    const articleId =
+      articlePage.exec(await browser.url())?.groups?.["article"] ?? "";
+
+    // Back up the breadcrumb at once, the blog lists it: its list waits
+    // for what this tab just wrote.
+    await screen
+      .getByRole("navigation", "Where you are")
+      .getByRole("link", "Blog")
+      .tap();
+    await expect(browser).toHaveURL(`/${workspaceId}/blogs/${site}`);
+    await expect(
+      screen.getByRole("main").getByRole("link", title)
+    ).toBeVisible();
+
+    // Blogs lists the websites, each opening its own articles.
+    await app.open(`/${workspaceId}/blogs`);
     await screen
       .getByRole("main")
       .getByRole("link", /notes\.example/u)
       .tap();
-    await expect(browser).toHaveURL(`/${slug}/blogs/${site}`);
+    await expect(browser).toHaveURL(`/${workspaceId}/blogs/${site}`);
     await expect(
       screen.getByRole("main").getByRole("link", title)
     ).toBeVisible();
 
     // Another website's blog holds none of this one's articles.
-    await app.open(`/${slug}/blogs/${other}`);
+    await app.open(`/${workspaceId}/blogs/${other}`);
     await expect(
       screen.getByRole("main").getByRole("heading", "No articles yet")
     ).toBeVisible();
@@ -80,7 +116,9 @@ describe("Blogs", () => {
     ).not.toBeVisible();
 
     // An article under another website's blog moves to its own.
-    await app.open(`/${slug}/blogs/${other}/${articleId}`);
-    await expect(browser).toHaveURL(`/${slug}/blogs/${site}/${articleId}`);
+    await app.open(`/${workspaceId}/blogs/${other}/${articleId}`);
+    await expect(browser).toHaveURL(
+      `/${workspaceId}/blogs/${site}/${articleId}`
+    );
   });
 });

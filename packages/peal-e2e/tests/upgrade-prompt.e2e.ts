@@ -2,24 +2,19 @@ import { randomUUID } from "node:crypto";
 
 import { describe, test } from "@e2e-dev/web";
 import { credentials, expect } from "e2e";
-import type { Locator } from "e2e";
 
-import { confirmedAccount, setAccountLanguage } from "./support/accounts.ts";
-import { postPerAccountSubscription } from "./support/billing.ts";
+import { confirmedAccount } from "./support/accounts.ts";
 import { seedChannel } from "./support/channels.ts";
-import { defaultWorkspaceOf, openedWorkspace } from "./support/workspaces.ts";
+import { openedWorkspace } from "./support/workspaces.ts";
 
-// The run's server bills (scripts/serve.ts): a new workspace is on the free
-// tier, which connects two accounts across its billing account. The billing
-// page shows the tier, the month and the ladder; connecting a third account
-// opens the upgrade dialog, which asks for a payment method. The member
-// orders, Stripe's stand-in sends them straight back as if the card were
-// taken, and the test posts the webhook Stripe would then send: the
-// workspace is on per-account pricing, and the third account is no longer
-// refused. Nothing is charged.
+// The run's server bills nobody: it has no payment provider's key, so the
+// billing model counts and limits nothing (`Unmetered`), as on a
+// self-hoster's server. The billing page says so, and a third account,
+// past what Peal Cloud's free tier holds, connects like the first two.
+// (Peal Cloud's journey, the free tier, the order and the checkout, needs
+// a payment provider the run does not start.)
 const run = randomUUID();
 const name = "Robin Example";
-const workspace = defaultWorkspaceOf(name);
 
 const address = () =>
   credentials.user("member").username.replace("@", `+${run}-upgrade@`);
@@ -29,86 +24,9 @@ const address = () =>
 const password = "synthetic upgrade dialog password";
 
 let workspaceId = "";
-let slug = "";
 
-type Locale = "en" | "fr";
-
-interface Size {
-  readonly height: number;
-  readonly width: number;
-}
-
-// What the journey reads and taps, in each language.
-const words = {
-  en: {
-    close: "Close",
-    connect: "Connect Mastodon",
-    notNow: "Not now",
-    order: "Order with obligation to pay",
-    prefix: "",
-    server: "Server",
-  },
-  fr: {
-    close: "Fermer",
-    connect: "Connecter Mastodon",
-    notNow: "Pas maintenant",
-    order: "Commander avec obligation de paiement",
-    prefix: "/fr",
-    server: "Serveur",
-  },
-} as const;
-
-// A box the page drew, which a visible element has.
-const boxOf = async (element: Locator) => {
-  const box = await element.boundingBox();
-
-  if (box === null) {
-    throw new Error("The element has no box");
-  }
-
-  return box;
-};
-
-// The dialog fits the window, its title and close button at its top, and
-// its order button, scrolled to, within it; then it is closed.
-const fits = async (dialog: Locator, locale: Locale, size: Size) => {
-  await expect(dialog).toBeVisible();
-
-  const box = await boxOf(dialog);
-  const close = await boxOf(dialog.getByRole("button", words[locale].close));
-  const title = await boxOf(dialog.getByRole("heading"));
-
-  expect(box.y).toBeGreaterThanOrEqual(0);
-  expect(box.y + box.height).toBeLessThanOrEqual(size.height);
-  expect(box.x + box.width).toBeLessThanOrEqual(size.width);
-  expect(close.y).toBeGreaterThanOrEqual(0);
-  expect(title.y).toBeGreaterThanOrEqual(0);
-
-  const order = dialog.getByRole("button", words[locale].order);
-
-  await order.scrollIntoView();
-
-  const button = await boxOf(order);
-
-  const stillClose = await boxOf(
-    dialog.getByRole("button", words[locale].close)
-  );
-
-  expect(button.x + button.width).toBeLessThanOrEqual(box.x + box.width);
-  // The close button stays in sight once the dialog is scrolled.
-  expect(stillClose.y).toBeGreaterThanOrEqual(box.y);
-  expect(stillClose.y + stillClose.height).toBeLessThanOrEqual(size.height);
-
-  await dialog.getByRole("button", words[locale].notNow).tap();
-  await expect(dialog).toBeHidden();
-};
-
-describe("per-account pricing", { serial: true }, () => {
-  test("a member fills the free tier's accounts", async ({
-    app,
-    browser,
-    screen,
-  }) => {
+describe("billing on a server that bills nobody", { serial: true }, () => {
+  test("a member connects two accounts", async ({ app, browser, screen }) => {
     await confirmedAccount(app.baseUrl, {
       email: address(),
       name,
@@ -120,160 +38,69 @@ describe("per-account pricing", { serial: true }, () => {
     await screen.getByLabel("Email").fill(address());
     await screen.getByLabel("Password").fill(password);
     await screen.getByRole("main").getByRole("button", "Sign in").tap();
-    ({ id: workspaceId, slug } = await openedWorkspace(browser));
+    ({ id: workspaceId } = await openedWorkspace(browser));
     expect(workspaceId).not.toBe("");
 
-    await Promise.all(
-      ["one", "two"].map(async (handle) => {
-        await seedChannel(workspaceId, `@${handle}@social.example`);
-      })
-    );
+    // One after the other, as a member connects them.
+    await seedChannel(browser, app.baseUrl, workspaceId, "@one@social.example");
+    await seedChannel(browser, app.baseUrl, workspaceId, "@two@social.example");
   });
 
-  test("the billing page shows the free tier, the month and the ladder", async ({
+  test("the billing page says nothing is limited, and offers no order", async ({
     app,
     screen,
   }) => {
-    await app.open(`/${slug}/billing`);
+    await app.open(`/${workspaceId}/billing`);
 
     const main = screen.getByRole("main");
 
-    await expect(main.getByText("Free tier")).toBeVisible();
+    await expect(main.getByText("Nothing is limited")).toBeVisible();
     await expect(
       main.getByText(
-        "Up to 2 connected accounts across the billing account, without a payment method."
+        "This server does not bill workspaces: there is no plan, and every feature is available without limits."
       )
     ).toBeVisible();
-    await expect(main.getByText("2 accounts connected.")).toBeVisible();
-    await expect(
-      main.getByText(
-        "One more account, the 3rd, costs a month: $5.00 excl. VAT · $6.00 with France’s 20% VAT."
-      )
-    ).toBeVisible();
-    await expect(main.getByRole("rowheader", "Accounts 3 to 10")).toBeVisible();
-    await expect(
-      main.getByRole("heading", "Add a payment method")
-    ).toBeVisible();
+    await expect(main.getByText("Free tier")).toBeHidden();
     await expect(
       main.getByRole("button", "Order with obligation to pay")
-    ).toBeDisabled();
+    ).toBeHidden();
   });
 
-  test("a third account opens the upgrade dialog, which asks for a payment method", async ({
-    app,
-    screen,
-  }) => {
-    await app.open(`/${slug}/channels/new/mastodon`);
-    await screen.getByLabel("Server").fill("social.example");
-    await screen.getByRole("button", "Connect Mastodon").tap();
-
-    const dialog = screen.getByRole("dialog");
-
-    await expect(
-      dialog.getByRole(
-        "heading",
-        "Add a payment method to connect another account"
-      )
-    ).toBeVisible();
-    await expect(
-      dialog.getByText(
-        `The billing account of ${workspace} is on the free tier, which connects 2 accounts across its workspaces, and it has 2.`
-      )
-    ).toBeVisible();
-    await expect(
-      dialog.getByText(
-        "The 3rd costs a month, counted by the day: $5.00 excl. VAT · $6.00 with France’s 20% VAT; the first 2 stay free."
-      )
-    ).toBeVisible();
-
-    // Monthly only: no period to choose.
-    await expect(dialog.getByRole("button", "Yearly")).toBeHidden();
-  });
-
-  test("on a phone, the dialog fits the window: its title, close button and order in reach, in English and French", async ({
+  test("a third account connects, past what a free tier would hold", async ({
     app,
     browser,
     screen,
   }) => {
-    const opened = async (locale: Locale, size: Size) => {
-      await browser.setViewport(size);
-      await app.open(`${words[locale].prefix}/${slug}/channels/new/mastodon`);
-      await screen.getByLabel(words[locale].server).fill("social.example");
-      await screen.getByRole("button", words[locale].connect).tap();
-      await fits(screen.getByRole("dialog"), locale, size);
-    };
+    await seedChannel(
+      browser,
+      app.baseUrl,
+      workspaceId,
+      "@three@social.example"
+    );
 
-    await opened("en", { height: 568, width: 320 });
-    await opened("en", { height: 667, width: 375 });
-    // The app's pages are in the account's language, whatever the address:
-    // the account keeps French for the French ones.
-    await setAccountLanguage(address(), "fr");
-    await opened("fr", { height: 568, width: 320 });
-    await opened("fr", { height: 667, width: 375 });
-    await setAccountLanguage(address(), "en");
-    await browser.setViewport({ height: 720, width: 1280 });
-    // Back to English, the French address sent to the account's.
-    await app.open(`/fr/${slug}/channels/new/mastodon`);
-    await expect(browser).toHaveURL(`/${slug}/channels/new/mastodon`);
-    await expect(screen.getByLabel("Server")).toBeVisible();
-  });
-
-  test("the order waits for the request to start at once, then goes through checkout and back", async ({
-    app,
-    screen,
-  }) => {
-    await app.open(`/${slug}/channels/new/mastodon`);
-    await screen.getByLabel("Server").fill("social.example");
-    await screen.getByRole("button", "Connect Mastodon").tap();
-
-    const dialog = screen.getByRole("dialog");
-    const order = dialog.getByRole("button", "Order with obligation to pay");
-
-    await expect(order).toBeDisabled();
-    await dialog
-      .getByRole("checkbox", /^I ask Peal to start per-account pricing now/u)
-      .check();
-    await expect(order).toBeEnabled();
-    await order.tap();
-
-    // The stand-in's checkout takes the card at once and sends the browser
-    // back to the page the member was on.
-    await expect(screen.getByRole("button", "Connect Mastodon")).toBeVisible();
-    await expect(screen.getByRole("dialog")).toBeHidden();
-  });
-
-  test("once Stripe's event is recorded, the workspace is on per-account pricing and connects a third account", async ({
-    app,
-    screen,
-  }) => {
-    await postPerAccountSubscription(app.baseUrl, workspaceId);
-
-    await app.open(`/${slug}/billing`);
+    await app.open(`/${workspaceId}/channels`);
 
     const main = screen.getByRole("main");
 
-    await expect(main.getByText("Per-account pricing")).toBeVisible();
-    await expect(main.getByText("Active")).toBeVisible();
-    await expect(
-      main.getByRole("button", "Cancel your contract")
-    ).toBeVisible();
-    await expect(
-      main.getByRole("button", "Order with obligation to pay")
-    ).toBeHidden();
+    await Promise.all(
+      ["one", "two", "three"].map(async (handle) => {
+        await expect(
+          main.getByText(`@${handle}@social.example`).first()
+        ).toBeVisible();
+      })
+    );
+  });
 
-    // No platform is reached in a run: the connection now goes past the
-    // plan and stops at the server it names, which does not exist.
-    await app.open(`/${slug}/channels/new/mastodon`);
-    await screen.getByLabel("Server").fill("social.example");
-    await screen.getByRole("button", "Connect Mastodon").tap();
+  test("the app's pages follow the account's language, whatever the address", async ({
+    app,
+    browser,
+    screen,
+  }) => {
+    // The account keeps English: a French address goes to it.
+    await app.open(`/fr/${workspaceId}/billing`);
+    await expect(browser).toHaveURL(`/${workspaceId}/billing`);
     await expect(
-      screen
-        .getByRole("main")
-        .getByRole("alert")
-        .getByText(
-          "This is not the address of a server. Check it, for example mastodon.social."
-        )
+      screen.getByRole("main").getByText("Nothing is limited")
     ).toBeVisible();
-    await expect(screen.getByRole("dialog")).toBeHidden();
   });
 });

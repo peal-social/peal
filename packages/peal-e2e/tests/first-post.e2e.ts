@@ -43,11 +43,9 @@ const guestAddress = () =>
 // The invitation's link, which the guest opens once they have an account.
 let invitationLink = "";
 
-// The workspace's pages live under /<slug>; the test that opens it
-// reads the slug from its address, and the id, which seeding takes, from
-// the database.
+// The workspace's pages live under /<id>; the test that opens it reads
+// the id from its address.
 let workspaceId = "";
-let slug = "";
 
 describe("a new member's first post", { serial: true }, () => {
   test("signs up", async ({ app, screen }) => {
@@ -64,6 +62,7 @@ describe("a new member's first post", { serial: true }, () => {
     await browser.goto(
       await emailedLink(address(), "Confirm your email for Peal")
     );
+    await screen.getByRole("button", "Confirm my address").tap();
 
     await expect(screen.getByRole("heading", "Email confirmed")).toBeVisible();
   });
@@ -78,7 +77,7 @@ describe("a new member's first post", { serial: true }, () => {
 
     // Signing in opens /, which makes the member a workspace of their
     // own, named after them, and opens it.
-    ({ id: workspaceId, slug } = await openedWorkspace(browser));
+    ({ id: workspaceId } = await openedWorkspace(browser));
     expect(workspaceId).not.toBe("");
   });
 
@@ -97,7 +96,7 @@ describe("a new member's first post", { serial: true }, () => {
     await expect(
       screen.getByText(/^A channel is an account this workspace posts to/u)
     ).toBeVisible();
-    await expect(browser).toHaveURL(`/${slug}/channels`);
+    await expect(browser).toHaveURL(`/${workspaceId}/channels`);
   });
 
   test("finds a platform among those New channel offers, and opens its form", async ({
@@ -113,8 +112,14 @@ describe("a new member's first post", { serial: true }, () => {
     await expect(screen.getByRole("link", /^Bluesky/u)).toBeHidden();
     await screen.getByRole("link", /^Mastodon/u).tap();
 
-    await expect(browser).toHaveURL(`/${slug}/channels/new/mastodon`);
-    await expect(screen.getByLabel("Server")).toBeVisible();
+    await expect(browser).toHaveURL(`/${workspaceId}/channels/new/mastodon`);
+    // The run's server fakes every platform with a sign-in by secret: the
+    // form asks for the account and its secret, where a real Mastodon
+    // asks for its server.
+    await expect(screen.getByRole("textbox", "Account")).toBeVisible();
+    await expect(
+      screen.getByRole("button", "Connect the account")
+    ).toBeVisible();
   });
 
   test("goes back up the breadcrumb, a step at a time", async ({
@@ -125,9 +130,9 @@ describe("a new member's first post", { serial: true }, () => {
 
     await expect(trail.getByRole("heading", "Mastodon")).toBeVisible();
     await trail.getByRole("link", "New channel").tap();
-    await expect(browser).toHaveURL(`/${slug}/channels/new`);
+    await expect(browser).toHaveURL(`/${workspaceId}/channels/new`);
     await trail.getByRole("link", "Channels").tap();
-    await expect(browser).toHaveURL(`/${slug}/channels`);
+    await expect(browser).toHaveURL(`/${workspaceId}/channels`);
   });
 
   test("writes a post and saves it as a draft", async ({
@@ -135,8 +140,8 @@ describe("a new member's first post", { serial: true }, () => {
     browser,
     screen,
   }) => {
-    await seedChannel(workspaceId, handle);
-    await app.open(`/${slug}/posts/new`);
+    await seedChannel(browser, app.baseUrl, workspaceId, handle);
+    await app.open(`/${workspaceId}/posts/new`);
 
     await expect(screen.getByRole("heading", "New post")).toBeVisible();
     await screen.getByRole("button", /^Channels /u).tap();
@@ -147,40 +152,45 @@ describe("a new member's first post", { serial: true }, () => {
 
     await expect(screen.getByText("Draft saved.")).toBeVisible();
     await expect(browser).toHaveURL(
-      new RegExp(`/${slug}/posts/[0-9a-f-]+$`, "u")
+      new RegExp(`/${workspaceId}/posts/[0-9a-f-]+$`, "u")
     );
   });
 
   test("asks for the Drafts tab's list once when the tab opens", async ({
-    app,
     browser,
     screen,
   }) => {
-    await app.open(`/${slug}/posts`);
+    // Through the sidebar, in the tab that saved the draft: the list waits
+    // for what this tab wrote (`#publishing/written.ts`), as the model's
+    // index follows a command a moment later.
+    await screen
+      .getByRole("navigation", "Workspace")
+      .getByRole("link", "Posts")
+      .tap();
     await expect(
       screen.getByRole("main").getByRole("link", text)
     ).toBeVisible();
 
-    // Every request for the drafts, a cancelled one included: the router
-    // renders the tab before it commits it, and the list was asked for two
-    // or three times while the registry dropped what nothing subscribed to.
-    const drafts = /\/api\/v1\/posts\?(?:[^#]*&)?status=draft(?:&|$)/u;
+    // Every request of the publishing model's list for the drafts, a
+    // cancelled one included: the router renders the tab before it commits
+    // it, and the list was asked for two or three times while the registry
+    // dropped what nothing subscribed to.
+    const publishing = /\/api\/rpc\/publishing/u;
     let asked = 0;
 
-    await browser.route(drafts, async (route) => {
-      asked += 1;
+    await browser.route(publishing, async (route) => {
+      const body = route.request.postData ?? "";
+
+      if (body.includes('"List"') && body.includes('"draft"')) {
+        asked += 1;
+      }
+
       await route.continue();
     });
 
     try {
-      const answered = browser.waitForResponse(drafts);
-
       await screen.getByRole("link", "Drafts").tap();
-      await expect(browser).toHaveURL(`/${slug}/posts?status=draft`);
-
-      const response = await answered;
-
-      expect(response.status).toBe(200);
+      await expect(browser).toHaveURL(`/${workspaceId}/posts?status=draft`);
 
       // Read once the tab has settled, with its list in: a request sent
       // again, with the commit or after the first answer, is counted.
@@ -194,7 +204,7 @@ describe("a new member's first post", { serial: true }, () => {
       ).toBeVisible();
       expect(asked).toBe(1);
     } finally {
-      await browser.unroute(drafts);
+      await browser.unroute(publishing);
     }
   });
 
@@ -204,12 +214,12 @@ describe("a new member's first post", { serial: true }, () => {
     screen,
   }) => {
     // The old Drafts page's address opens the tab.
-    await app.open(`/${slug}/drafts`);
+    await app.open(`/${workspaceId}/drafts`);
 
     await expect(
       screen.getByRole("heading", "Posts", { level: 1 })
     ).toBeVisible();
-    await expect(browser).toHaveURL(`/${slug}/posts?status=draft`);
+    await expect(browser).toHaveURL(`/${workspaceId}/posts?status=draft`);
     await expect(screen.getByRole("link", "Drafts")).toHaveAttribute(
       "aria-current",
       "page"
@@ -238,7 +248,7 @@ describe("a new member's first post", { serial: true }, () => {
       screen.getByRole("navigation", "Calendar views")
     ).toBeVisible();
     await expect(browser).toHaveURL(
-      new RegExp(`/${slug}/posts\\?layout=calendar&date=`, "u")
+      new RegExp(`/${workspaceId}/posts\\?layout=calendar&date=`, "u")
     );
     await expect(screen.getByRole("link", scheduledPost)).toBeVisible();
   });
@@ -250,13 +260,13 @@ describe("a new member's first post", { serial: true }, () => {
     await screen.getByRole("button", "Display").tap();
     await screen.getByRole("button", "List").tap();
 
-    await expect(browser).toHaveURL(`/${slug}/posts`);
+    await expect(browser).toHaveURL(`/${workspaceId}/posts`);
     await expect(screen.getByRole("navigation", "Views")).toBeVisible();
 
     await screen.getByRole("button", "Display").tap();
     await screen.getByRole("button", "Calendar").tap();
 
-    await expect(browser).toHaveURL(`/${slug}/posts?layout=calendar`);
+    await expect(browser).toHaveURL(`/${workspaceId}/posts?layout=calendar`);
     await expect(screen.getByRole("link", scheduledPost)).toBeVisible();
   });
 
@@ -304,9 +314,9 @@ describe("a new member's first post", { serial: true }, () => {
     browser,
     screen,
   }) => {
-    await seedChannel(workspaceId, videos, "youtube");
-    await seedVideo(workspaceId, video);
-    await app.open(`/${slug}/posts/new`);
+    await seedChannel(browser, app.baseUrl, workspaceId, videos, "youtube");
+    await seedVideo(browser, app.baseUrl, workspaceId, video);
+    await app.open(`/${workspaceId}/posts/new`);
 
     await expect(screen.getByRole("heading", "New post")).toBeVisible();
     await screen.getByRole("button", /^Channels /u).tap();
@@ -331,11 +341,15 @@ describe("a new member's first post", { serial: true }, () => {
     // whether the video is made for kids, which its row said already, and
     // opens to ask for.
     await expect(
-      screen.getByText(`${videos} on YouTube: Title is required.`)
-    ).toBeVisible();
-    await expect(
-      screen.getByText(`${videos} on YouTube: Made for kids is required.`)
-    ).toBeVisible();
+      screen.getByRole(
+        "button",
+        new RegExp(`^${RegExp.escape(videos)} To fix`, "u")
+      )
+    ).toHaveAttribute("aria-expanded", "true");
+
+    const options = screen.getByRole("group", `${videos} on YouTube: options`);
+
+    await expect(options.getByText("Required to schedule.")).toHaveCount(2);
 
     await screen.getByRole("textbox", "Title (required)").fill(videoTitle);
     await screen.getByRole("combobox", "Made for kids (required)").tap();
@@ -372,7 +386,7 @@ describe("a new member's first post", { serial: true }, () => {
   });
 
   test("invites a second member", async ({ app, screen }) => {
-    await app.open(`/${slug}/settings`);
+    await app.open(`/${workspaceId}/settings`);
 
     await expect(
       screen.getByRole("heading", "Workspace", { level: 1 })
@@ -398,7 +412,7 @@ describe("a new member's first post", { serial: true }, () => {
       `${name} invited you to ${workspace} on Peal`
     );
     expect(new URL(invitationLink).pathname).toMatch(
-      /^\/invitations\/[0-9a-f-]+$/u
+      /^\/invitations\/inv_[0-9a-f]+$/u
     );
   });
 
@@ -406,7 +420,7 @@ describe("a new member's first post", { serial: true }, () => {
     app,
     screen,
   }) => {
-    await app.open(`/${slug}/settings`);
+    await app.open(`/${workspaceId}/settings`);
     // Webhooks are PealAPI's: the mode switch, at the sidebar's foot,
     // opens it.
     await screen
@@ -443,10 +457,10 @@ describe("a new member's first post", { serial: true }, () => {
     // Signed in, the account's language wins over the address's: a link
     // to a French page opens the same page in English, its query kept.
     // The calendar's old address opens the posts in their calendar layout.
-    await app.open(`/fr/${slug}/calendar?view=month`);
+    await app.open(`/fr/${workspaceId}/calendar?view=month`);
 
     await expect(browser).toHaveURL(
-      `/${slug}/posts?layout=calendar&view=month`
+      `/${workspaceId}/posts?layout=calendar&view=month`
     );
     await expect(
       screen.getByRole("navigation", "Calendar views")
@@ -469,7 +483,7 @@ describe("a new member's first post", { serial: true }, () => {
     await expect(
       screen.getByRole("heading", "Profile", { level: 1 })
     ).toBeVisible();
-    await expect(browser).toHaveURL(`/${slug}/settings/account`);
+    await expect(browser).toHaveURL(`/${workspaceId}/settings/account`);
 
     // The account keeps English, which it signed up in: choosing French
     // among the preferences saves it, and the page follows at once.
@@ -477,17 +491,21 @@ describe("a new member's first post", { serial: true }, () => {
       .getByRole("navigation", "Workspace")
       .getByRole("link", "Preferences")
       .tap();
-    await expect(browser).toHaveURL(`/${slug}/settings/account/preferences`);
+    await expect(browser).toHaveURL(
+      `/${workspaceId}/settings/account/preferences`
+    );
     await screen.getByRole("combobox", "Language").tap();
     await screen.getByRole("option", "Français").tap();
 
-    await expect(browser).toHaveURL(`/fr/${slug}/settings/account/preferences`);
+    await expect(browser).toHaveURL(
+      `/fr/${workspaceId}/settings/account/preferences`
+    );
     await expect(screen.getByRole("combobox", "Langue")).toBeVisible();
 
     // An English address opens in French now.
-    await app.open(`/${slug}/posts?layout=calendar`);
+    await app.open(`/${workspaceId}/posts?layout=calendar`);
 
-    await expect(browser).toHaveURL(`/fr/${slug}/posts?layout=calendar`);
+    await expect(browser).toHaveURL(`/fr/${workspaceId}/posts?layout=calendar`);
     await expect(
       screen.getByRole("navigation", "Vues du calendrier")
     ).toBeVisible();
@@ -518,7 +536,7 @@ describe("a new member's first post", { serial: true }, () => {
     await screen.getByLabel("Password").fill(password());
     await screen.getByRole("main").getByRole("button", "Sign in").tap();
 
-    await expect(browser).toHaveURL(`/fr/${slug}`, { timeout: 30_000 });
+    await expect(browser).toHaveURL(`/fr/${workspaceId}`, { timeout: 30_000 });
   });
 
   test("lets the invited member sign up and join", async ({
@@ -534,17 +552,18 @@ describe("a new member's first post", { serial: true }, () => {
     await screen.getByRole("button", "Create my account").tap();
     await expect(screen.getByText("Check your inbox")).toBeVisible();
 
-    // The confirmation link signs the guest in.
+    // The confirmation link signs the guest in, once they confirm.
     await browser.goto(
       await emailedLink(guestAddress(), "Confirm your email for Peal")
     );
+    await screen.getByRole("button", "Confirm my address").tap();
     await expect(screen.getByRole("heading", "Email confirmed")).toBeVisible();
 
     await browser.goto(invitationLink);
     await screen.getByRole("button", "Accept the invitation").tap();
 
     // Joined, the guest has the workspace and none of their own.
-    await expect(browser).toHaveURL(`/${slug}`, { timeout: 30_000 });
+    await expect(browser).toHaveURL(`/${workspaceId}`, { timeout: 30_000 });
     await expect(screen.getByRole("button", "Switch workspace")).toContainText(
       workspace
     );

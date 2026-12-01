@@ -18,7 +18,7 @@ const address = () =>
 
 const password = () => credentials.user("member").password;
 
-let slug = "";
+let workspaceId = "";
 
 describe("the agent's skills", { serial: true }, () => {
   test("signs up and opens the workspace", async ({ app, browser, screen }) => {
@@ -32,19 +32,20 @@ describe("the agent's skills", { serial: true }, () => {
     await browser.goto(
       await emailedLink(address(), "Confirm your email for Peal")
     );
-    // The page confirms from the browser: signed in once it says so.
+    // The link's page confirms only once asked, then signs the browser in.
+    await screen.getByRole("button", "Confirm my address").tap();
     await expect(screen.getByRole("heading", "Email confirmed")).toBeVisible();
 
     await app.open("/");
-    ({ slug } = await openedWorkspace(browser));
-    expect(slug).not.toBe("");
+    ({ id: workspaceId } = await openedWorkspace(browser));
+    expect(workspaceId).not.toBe("");
   });
 
   test("connects a text provider, so the agent's composer takes messages", async ({
     app,
     screen,
   }) => {
-    await app.open(`/${slug}/settings/assistant`);
+    await app.open(`/${workspaceId}/settings/assistant`);
 
     const main = screen.getByRole("main");
     const toasts = screen.getByRole("region", "Notifications");
@@ -72,7 +73,7 @@ describe("the agent's skills", { serial: true }, () => {
     browser,
     screen,
   }) => {
-    await app.open(`/${slug}/agent`);
+    await app.open(`/${workspaceId}/agent`);
 
     const composer = screen.getByRole("main").getByLabel("Message to Peal");
 
@@ -89,7 +90,7 @@ describe("the agent's skills", { serial: true }, () => {
   });
 
   test("saves a skill on the agent's settings", async ({ app, screen }) => {
-    await app.open(`/${slug}/settings/agent`);
+    await app.open(`/${workspaceId}/settings/agent`);
 
     const main = screen.getByRole("main");
 
@@ -111,7 +112,7 @@ describe("the agent's skills", { serial: true }, () => {
     browser,
     screen,
   }) => {
-    await app.open(`/${slug}/agent`);
+    await app.open(`/${workspaceId}/agent`);
 
     const main = screen.getByRole("main");
     const composer = main.getByLabel("Message to Peal");

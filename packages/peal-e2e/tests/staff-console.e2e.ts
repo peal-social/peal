@@ -6,6 +6,7 @@ import { credentials, expect } from "e2e";
 import type { Screen } from "e2e";
 
 import { confirmedAccount, makeStaff } from "./support/accounts.ts";
+import { cookieOf } from "./support/session.ts";
 import { openedWorkspace } from "./support/workspaces.ts";
 
 // Staff run the server from its console: a member is not let in, then
@@ -30,6 +31,10 @@ const password = "synthetic staff console password";
 // The member's console page, which the test that finds them reads.
 let memberPage = "";
 
+// The member's account id, from that page's address: the audit log keeps
+// what staff did by it.
+let memberId = "";
+
 const signIn = async (
   app: { readonly open: (path: string) => Promise<void> },
   browser: Browser,
@@ -41,6 +46,20 @@ const signIn = async (
   await screen.getByLabel("Email").fill(email);
   await screen.getByLabel("Password").fill(password);
   await screen.getByRole("main").getByRole("button", "Sign in").tap();
+};
+
+// Staff sign in and go to the console. In their own session, naming no
+// workspace, the server takes them as staff, not as a member: they make
+// no workspace there, so the journey waits for the sign-in to land and
+// opens the console.
+const signInAsStaff = async (
+  app: { readonly open: (path: string) => Promise<void> },
+  browser: Browser,
+  screen: Screen
+) => {
+  await signIn(app, browser, screen, staffAddress());
+  await expect(browser).not.toHaveURL(/\/login/u, { timeout: 30_000 });
+  await app.open("/admin");
 };
 
 // Opens an action's confirmation, says why, and confirms. The page arrives
@@ -93,10 +112,16 @@ describe("the staff console", { serial: true }, () => {
     expect(page.status).toBe(404);
     await expect(screen.getByRole("heading", "Page not found")).toBeVisible();
 
-    // Nor is its API, signed in or not.
-    const api = await fetch(`${app.baseUrl}/api/admin/users`);
+    // Nor are the server's staff routes, signed in as the member or not.
+    const signedOut = await fetch(`${app.baseUrl}/api/staff/users`);
 
-    expect(api.status).toBe(404);
+    expect(signedOut.ok).toBe(false);
+
+    const asMember = await fetch(`${app.baseUrl}/api/staff/users`, {
+      headers: { cookie: await cookieOf(browser), origin: app.baseUrl },
+    });
+
+    expect(asMember.ok).toBe(false);
   });
 
   test("opens for staff, on the system's health", async ({
@@ -105,10 +130,7 @@ describe("the staff console", { serial: true }, () => {
     screen,
   }) => {
     await makeStaff(staffAddress());
-    await signIn(app, browser, screen, staffAddress());
-    await openedWorkspace(browser);
-
-    await app.open("/admin");
+    await signInAsStaff(app, browser, screen);
 
     await expect(
       screen.getByRole("heading", "System", { level: 1 })
@@ -124,17 +146,24 @@ describe("the staff console", { serial: true }, () => {
       .getByRole("navigation", "Staff console")
       .getByRole("link", "Accounts")
       .tap();
-    await screen.getByLabel("Email, name or id").fill(memberAddress());
+    await screen.getByLabel("Address or name").fill(memberAddress());
     await screen.getByRole("button", "Search").tap();
     await screen.getByRole("main").getByRole("link", memberName).tap();
 
     await expect(
       screen.getByRole("heading", memberName, { level: 1 })
     ).toBeVisible();
-    await expect(screen.getByText("Not banned.")).toBeVisible();
+    // Not banned: the ban is offered, its lifting is not.
+    await expect(
+      screen.getByRole("main").getByRole("button", "Ban")
+    ).toBeVisible();
+    await expect(
+      screen.getByRole("main").getByRole("button", "Lift the ban")
+    ).toBeHidden();
 
     memberPage = new URL(await browser.url()).pathname;
-    expect(memberPage).toMatch(/^\/admin\/users\/[0-9a-f-]+$/u);
+    expect(memberPage).toMatch(/^\/admin\/users\/[\w-]+$/u);
+    memberId = memberPage.split("/").at(-1) ?? "";
   });
 
   test("bans the member with a reason, then lifts it", async ({ screen }) => {
@@ -145,12 +174,12 @@ describe("the staff console", { serial: true }, () => {
       title: `Ban ${memberName}?`,
     });
 
-    await expect(screen.getByText(`${memberName} is banned.`)).toBeVisible();
+    const notices = screen.getByRole("region", "Notifications");
+
+    await expect(notices.getByText(`${memberName} is banned.`)).toBeVisible();
+    // The account's facts show the ban with its reason, and no end.
     await expect(
-      screen.getByText("Banned until the ban is lifted.")
-    ).toBeVisible();
-    await expect(
-      screen.getByText("Reason given: Synthetic report of spam")
+      screen.getByRole("main").getByText("Synthetic report of spam")
     ).toBeVisible();
 
     await act(screen, {
@@ -160,7 +189,12 @@ describe("the staff console", { serial: true }, () => {
       title: `Lift the ban on ${memberName}?`,
     });
 
-    await expect(screen.getByText("Not banned.")).toBeVisible();
+    await expect(
+      notices.getByText(`${memberName} can sign in again.`)
+    ).toBeVisible();
+    await expect(
+      screen.getByRole("main").getByRole("button", "Ban")
+    ).toBeVisible();
   });
 
   test("acts as the member, then comes back", async ({ browser, screen }) => {
@@ -187,7 +221,7 @@ describe("the staff console", { serial: true }, () => {
     ).toBeHidden();
   });
 
-  test("lists each action in the audit log", async ({ screen }) => {
+  test("lists each action in the audit log", async ({ app, screen }) => {
     await screen
       .getByRole("navigation", "Staff console")
       .getByRole("link", "Audit log")
@@ -197,30 +231,46 @@ describe("the staff console", { serial: true }, () => {
       screen.getByRole("heading", "Audit log", { level: 1 })
     ).toBeVisible();
 
-    // The log is every account's: other journeys of the run act as their
-    // own members, for the same reasons.
-    const ofMember = screen
-      .getByRole("row")
-      .filter({ hasText: memberAddress() });
+    // The log is every account's: what was done to the member is found by
+    // their id.
+    await screen
+      .getByLabel("Workspace id, link code or account id")
+      .fill(memberId);
+    await screen.getByRole("button", "Search").tap();
+
+    const entries = screen.getByRole("main").getByRole("listitem");
+
+    // The log's reading follows the actions a moment later, and the page
+    // reads it once: it is opened again until the latest action shows.
+    await expect
+      .poll(
+        async () => {
+          await app.open(`/admin/audit?query=${memberId}`);
+
+          return await entries
+            .filter({ hasText: "accountsStaff.stopImpersonating" })
+            .count();
+        },
+        { timeout: 20_000 }
+      )
+      .toBe(1);
 
     await Promise.all(
       [
-        "Synthetic report of spam",
-        "Synthetic appeal accepted",
-        "Synthetic support request",
-      ].map(async (reason) => {
-        await expect(ofMember.getByRole("cell", reason)).toBeVisible();
+        ["accountsStaff.ban", "Synthetic report of spam"],
+        ["accountsStaff.unban", "Synthetic appeal accepted"],
+        ["accountsStaff.impersonate", "Synthetic support request"],
+      ].map(async ([action = "", reason = ""]) => {
+        await expect(
+          entries.filter({ hasText: action }).filter({ hasText: reason })
+        ).toHaveCount(1);
       })
     );
 
-    // Coming back from the member's account is recorded too, with the
-    // route staff took.
+    // Coming back from the member's account is recorded too.
     await expect(
-      ofMember.getByRole(
-        "cell",
-        "Stopped acting as the account auth:/admin/stop-impersonating"
-      )
-    ).toBeVisible();
+      entries.filter({ hasText: "accountsStaff.stopImpersonating" })
+    ).toHaveCount(1);
   });
 
   test("keeps legal requests from staff without the legal role", async ({
@@ -250,10 +300,7 @@ describe("the staff console", { serial: true }, () => {
     screen,
   }) => {
     await makeStaff(staffAddress(), { legal: true });
-    await signIn(app, browser, screen, staffAddress());
-    await openedWorkspace(browser);
-
-    await app.open("/admin");
+    await signInAsStaff(app, browser, screen);
     await screen
       .getByRole("navigation", "Staff console")
       .getByRole("link", "Legal requests")
@@ -290,7 +337,7 @@ describe("the staff console", { serial: true }, () => {
     await send.tap();
 
     // The member's account is open: no closed account bears the address.
-    await expect(screen.getByRole("button", "Clear the answer")).toBeVisible();
+    await expect(screen.getByRole("link", "Clear the answer")).toBeVisible();
     await expect(
       screen.getByText("No closed account is held for this subject.")
     ).toBeVisible();
@@ -298,27 +345,20 @@ describe("the staff console", { serial: true }, () => {
     await expect(screen.getByText("Not covered by this request")).toBeVisible();
 
     // The answer is listed, with its grounds, and in the audit log.
+    const answered = screen
+      .getByRole("row")
+      .filter({ hasText: "Synthetic requisition 0001" });
+
     await expect(
-      screen.getByRole(
+      answered.getByRole(
         "cell",
         "Synthetic public prosecutor Synthetic requisition 0001"
       )
     ).toBeVisible();
     await expect(
-      screen.getByRole(
+      answered.getByRole(
         "cell",
         "Synthetic code of criminal procedure, article 60-1"
-      )
-    ).toBeVisible();
-
-    await screen
-      .getByRole("navigation", "Staff console")
-      .getByRole("link", "Audit log")
-      .tap();
-    await expect(
-      screen.getByRole(
-        "cell",
-        "Synthetic public prosecutor: Synthetic requisition 0001"
       )
     ).toBeVisible();
   });

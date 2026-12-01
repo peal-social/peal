@@ -27,7 +27,6 @@ const address = () =>
 const password = "synthetic review link password";
 
 let workspaceId = "";
-let slug = "";
 
 // The link the owner copies, which the reviewer opens.
 let link = "";
@@ -47,13 +46,14 @@ describe("a review link", { serial: true }, () => {
     await screen.getByLabel("Email").fill(address());
     await screen.getByLabel("Password").fill(password);
     await screen.getByRole("main").getByRole("button", "Sign in").tap();
-    ({ id: workspaceId, slug } = await openedWorkspace(browser));
+    ({ id: workspaceId } = await openedWorkspace(browser));
     expect(workspaceId).not.toBe("");
 
-    await seedChannel(workspaceId, handle);
-    await app.open(`/${slug}/settings`);
+    await seedChannel(browser, app.baseUrl, workspaceId, handle);
+    await app.open(`/${workspaceId}/settings`);
     // The policy is saved as soon as it is chosen.
-    await screen.getByRole("radio", "Always").check();
+    await screen.getByRole("combobox", "Posts wait for an approval").tap();
+    await screen.getByRole("option", "Always").tap();
 
     await expect(
       screen.getByText(
@@ -67,9 +67,11 @@ describe("a review link", { serial: true }, () => {
     browser,
     screen,
   }) => {
-    await app.open(`/${slug}/posts/new`);
+    await app.open(`/${workspaceId}/posts/new`);
     await screen.getByRole("button", /^Channels /u).tap();
-    await screen.getByRole("option", handle).tap();
+    await screen
+      .getByRole("option", new RegExp(RegExp.escape(handle), "u"))
+      .tap();
     await screen.getByRole("combobox", "Search channels").press("Escape");
     await screen.getByRole("textbox", "Text for all channels").fill(text);
     await screen.getByRole("button", /^When /u).tap();
@@ -89,7 +91,7 @@ describe("a review link", { serial: true }, () => {
     );
 
     postPage = (await waiting.getAttribute("href")) ?? "";
-    expect(postPage).toContain(`/${slug}/posts/`);
+    expect(postPage).toContain(`/${workspaceId}/posts/`);
 
     await waiting.tap();
     await expect(
@@ -98,11 +100,13 @@ describe("a review link", { serial: true }, () => {
 
     // It also shows under the Needs approval tab of Posts, which the old
     // Approvals page's address opens, with what an owner may decide.
-    await app.open(`/${slug}/approvals`);
+    await app.open(`/${workspaceId}/approvals`);
     await expect(
       screen.getByRole("heading", "Posts", { level: 1 })
     ).toBeVisible();
-    await expect(browser).toHaveURL(`/${slug}/posts?status=awaitingApproval`);
+    await expect(browser).toHaveURL(
+      `/${workspaceId}/posts?status=awaitingApproval`
+    );
     await expect(
       screen.getByRole("main").getByRole("link", text)
     ).toBeVisible();
@@ -173,12 +177,26 @@ describe("a review link", { serial: true }, () => {
     await app.open(postPage);
 
     await expect(screen.getByRole("heading", "Scheduled post")).toBeVisible();
+    // The approval is in the post's history. The publishing model records
+    // a decision through a link under the member who made the link, and
+    // keeps the reviewer's name on the link alone: the history does not
+    // name them (the old server wrote "Decided by <name>, through a
+    // review link").
     await expect(
-      screen.getByText(
-        new RegExp(`^Decided by ${reviewer}, through a review link, on `, "u")
-      )
+      screen
+        .getByRole("main")
+        .getByRole("listitem")
+        .filter({ hasText: /^Approved/u })
+        .filter({ hasText: "Decided by" })
+    ).toHaveCount(1);
+    // The reviewer's comment, under their name, as the text it is.
+    await expect(
+      screen
+        .getByRole("region", "Comments")
+        .getByRole("article")
+        .filter({ hasText: reviewer })
+        .getByText(remark)
     ).toBeVisible();
-    await expect(screen.getByText(remark)).toBeVisible();
 
     // Nothing goes out: the post is cancelled, and its link says so.
     await screen.getByRole("button", "Cancel the post").tap();

@@ -1,51 +1,71 @@
-import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 
-import { Client } from "pg";
+import { Schema } from "effect";
+
+import { apiMember, apiWorkspace } from "./api-member.ts";
+
+const CreatedSchema = Schema.Struct({ id: Schema.String, url: Schema.String });
 
 /**
- * Makes a workspace and a connect link to it, straight in the database the
- * run's server uses, and answers the link's page: creating one takes a
- * member or a key, which the page under test never has. The token is
- * random, and only its SHA-256 is stored, as the server stores it.
- * `expired` makes a link whose time has passed.
+ * Makes a workspace named `workspaceName` and a connect link to it for an
+ * account of `platform` (Mastodon unless named), and answers the link's
+ * page, as its owner makes one through the public API (`POST
+ * /api/v1/connect-links`): the page under test never has a member.
+ * `revoked` takes the link back first (`DELETE
+ * /api/v1/connect-links/<id>`), so its page says it no longer works.
  */
 export const seedLink = async (
+  baseUrl: string,
   workspaceName: string,
-  { expired = false }: { readonly expired?: boolean } = {}
+  {
+    platform = "mastodon",
+    revoked = false,
+  }: { readonly platform?: string; readonly revoked?: boolean } = {}
 ): Promise<string> => {
-  const client = new Client({
-    connectionString: process.env["DATABASE_URL"],
+  const cookie = await apiMember(baseUrl, {
+    email: `link-owner+${randomUUID()}@example.test`,
+    name: "Link Owner",
+    password: "synthetic connect link password",
   });
 
-  const workspaceId = randomUUID();
-  const token = randomBytes(32).toString("base64url");
+  const workspaceId = await apiWorkspace(baseUrl, cookie, workspaceName);
 
-  await client.connect();
+  const headers = {
+    cookie,
+    origin: baseUrl,
+    "peal-workspace": workspaceId,
+  };
 
-  try {
-    await client.query(
-      `INSERT INTO auth.organization (id, name, slug, created_at)
-       VALUES ($1::uuid, $2, $1::text, now())`,
-      [workspaceId, workspaceName]
+  const created = await fetch(`${baseUrl}/api/v1/connect-links`, {
+    body: JSON.stringify({ hours: 1, platforms: [platform] }),
+    headers: { ...headers, "content-type": "application/json" },
+    method: "POST",
+  });
+
+  if (!created.ok) {
+    const text = await created.text();
+
+    throw new Error(
+      `Making the link answered ${String(created.status)}: ${text.slice(0, 300)}`
     );
-
-    await client.query(
-      `INSERT INTO channels.connect_links (
-        id, workspace_id, platform, status, token_digest, starts,
-        channel_ids, created_at, expires_at
-      ) VALUES (
-        uuidv7(), $1::uuid, 'mastodon', 'pending', $2, 0, '{}',
-        now() - interval '2 hours', now() + $3::interval
-      )`,
-      [
-        workspaceId,
-        createHash("sha256").update(token).digest("hex"),
-        expired ? "-1 hour" : "1 hour",
-      ]
-    );
-  } finally {
-    await client.end();
   }
 
-  return `/connect/link#${token}`;
+  const link = Schema.decodeUnknownSync(CreatedSchema)(await created.json(), {
+    onExcessProperty: "ignore",
+  });
+
+  if (revoked) {
+    const taken = await fetch(
+      `${baseUrl}/api/v1/connect-links/${encodeURIComponent(link.id)}`,
+      { headers, method: "DELETE" }
+    );
+
+    if (!taken.ok) {
+      throw new Error(`Revoking the link answered ${String(taken.status)}`);
+    }
+  }
+
+  const url = new URL(link.url);
+
+  return `${url.pathname}${url.hash}`;
 };

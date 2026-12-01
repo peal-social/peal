@@ -8,17 +8,17 @@ import { credentials, expect } from "e2e";
 import { Option, Schema } from "effect";
 
 import { projectToken, requestsFile } from "../scripts/posthog.ts";
-import { seedChannel } from "./support/channels.ts";
 import { emailedLink } from "./support/mailpit.ts";
 import { asPerson } from "./support/person.ts";
 import { openedWorkspace } from "./support/workspaces.ts";
 
 // How the web app measures a member's use, read from what the stand-in for
 // PostHog received (scripts/posthog.ts): anonymous page views with nothing
-// stored until the member allows more, then identified events, a recording
-// and the server's events joined to the same session, and anonymous again
-// once they withdraw. The module loads again for each attempt, so a retry
-// signs up under a new address.
+// stored until the member allows more, then identified events with their
+// workspace and a recording, and anonymous again once they withdraw. The
+// server sends no product event of its own any more, so nothing here
+// joins one to the browser's session. The module loads again for each
+// attempt, so a retry signs up under a new address.
 const run = randomUUID();
 const name = "Robin Example";
 
@@ -29,8 +29,8 @@ const password = () => credentials.user("member").password;
 
 const uuid = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/iu;
 
-// The capture endpoint of the server's adapter; every other path is the
-// browser's, through the relay.
+// The capture endpoint of the server's adapter, which sends nothing now:
+// every path the stand-in receives is the browser's, through the relay.
 const serverCapture = "/i/v1/analytics/events";
 
 const PropertiesSchema = Schema.Record(Schema.String, Schema.Json);
@@ -198,34 +198,8 @@ const relayedHeaders = new Set([
   "user-agent",
 ]);
 
-// The session header of each tag the page asked to add, as the browser
-// sent it: the app's own requests, which the SDK's patch never reaches.
-const tagRequests: (string | null)[] = [];
-
-const watchTags = async (browser: {
-  readonly route: (
-    pattern: RegExp,
-    handler: (route: {
-      readonly request: {
-        readonly method: string;
-        readonly headers: Readonly<Record<string, string>>;
-      };
-      readonly continue: () => Promise<void>;
-    }) => Promise<void>
-  ) => Promise<void>;
-}) => {
-  await browser.route(/\/api\/v1\/posts\/tags$/u, async (route) => {
-    if (route.request.method === "POST") {
-      tagRequests.push(route.request.headers["x-posthog-session-id"] ?? null);
-    }
-
-    await route.continue();
-  });
-};
-
 let memberId = "";
 let workspaceId = "";
-let slug = "";
 let allowedAt = 0;
 let withdrawnAt = 0;
 
@@ -247,17 +221,18 @@ describe("the web app's measurement", { serial: true }, () => {
     await browser.goto(
       await emailedLink(address(), "Confirm your email for Peal")
     );
+    await screen.getByRole("button", "Confirm my address").tap();
     await expect(screen.getByRole("heading", "Email confirmed")).toBeVisible();
 
     await app.open("/");
-    ({ id: workspaceId, slug } = await openedWorkspace(browser));
+    ({ id: workspaceId } = await openedWorkspace(browser));
     memberId = textOf(
       await browser.evaluate(
-        "fetch('/api/me').then((answer) => answer.json()).then((me) => me.user.id)"
+        "fetch('/api/auth/get-session').then((answer) => answer.json()).then((session) => session.user.id)"
       )
     );
 
-    expect(workspaceId).toMatch(uuid);
+    expect(workspaceId).toMatch(/^ws_/u);
     expect(memberId).not.toBe("");
   });
 
@@ -272,9 +247,9 @@ describe("the web app's measurement", { serial: true }, () => {
       screen.getByRole("heading", "Help us improve Peal")
     ).toBeVisible();
 
-    await app.open(`/${slug}/posts`);
-    await app.open(`/${slug}/channels`);
-    await app.open(`/${slug}/posts`);
+    await app.open(`/${workspaceId}/posts`);
+    await app.open(`/${workspaceId}/channels`);
+    await app.open(`/${workspaceId}/posts`);
 
     // A page opened without a reload counts too.
     await screen
@@ -309,7 +284,9 @@ describe("the web app's measurement", { serial: true }, () => {
 
     for (const view of views) {
       expect(view.distinctId).not.toBe(memberId);
-      expect(textOf(view.properties["$current_url"])).not.toMatch(uuid);
+      expect(textOf(view.properties["$current_url"])).not.toContain(
+        workspaceId
+      );
       expect(view.properties).not.toHaveProperty("workspace_id");
     }
 
@@ -385,31 +362,11 @@ describe("the web app's measurement", { serial: true }, () => {
       "a page view under the member's id with the workspace"
     );
 
-    // A write from the page names the browser's session to Peal's API.
-    const session = textOf(views[0]?.properties["$session_id"]);
+    // The member's events go under the browser's session.
+    expect(textOf(views[0]?.properties["$session_id"])).toMatch(uuid);
 
-    expect(session).toMatch(uuid);
-    expect(
-      await browser.evaluate(
-        `(id) => fetch('/api/v1/posts/drafts', { body: JSON.stringify({ channelIds: [], content: { media: [], overrides: [], text: 'A synthetic draft.' } }), headers: { 'content-type': 'application/json', 'peal-workspace': id }, method: 'POST' }).then((answer) => answer.status)`,
-        workspaceId
-      )
-    ).toBe(201);
-
-    await eventually(
-      () =>
-        received().filter(
-          (event) =>
-            event.path === serverCapture &&
-            event.event === "api_operation" &&
-            event.distinctId === memberId &&
-            event.properties["$session_id"] === session
-        ),
-      "a server event joined to the browser's session"
-    );
-
-    // Pages opened without a reload count under the member, the recording
-    // goes on across them, and the app's own requests name the session.
+    // Pages opened without a reload count under the member, and the
+    // recording goes on across them.
     const recordedSoFar = after().filter(
       (event) => event.event === "$snapshot"
     ).length;
@@ -432,22 +389,16 @@ describe("the web app's measurement", { serial: true }, () => {
       "the member's page view of a page opened without a reload"
     );
 
-    await watchTags(browser);
-    await app.open(`/${slug}/settings`);
+    await app.open(`/${workspaceId}/settings`);
     await screen
       .getByRole("navigation", "Workspace")
       .getByRole("link", "Tags")
       .tap();
-    // The Workspace page has a Name of its own, saved as it is left: wait
-    // for the tags' page before typing.
     await expect(
       screen.getByRole("heading", "Tags", { level: 1 })
     ).toBeVisible();
-    await screen.getByLabel("Name").fill("Measured");
-    await screen.getByRole("button", "Add the tag").tap();
-    await expect(screen.getByText("The tag is added.")).toBeVisible();
 
-    const current = await eventually(
+    await eventually(
       () =>
         after().filter(
           (event) =>
@@ -459,25 +410,6 @@ describe("the web app's measurement", { serial: true }, () => {
         ),
       "the member's page view of the tags"
     );
-
-    const tagged = await eventually(
-      () =>
-        received().filter(
-          (event) =>
-            event.path === serverCapture &&
-            event.event === "api_operation" &&
-            event.distinctId === memberId &&
-            event.properties["operation"] === "posts.tags.create"
-        ),
-      "the server's event of the tag the page added"
-    );
-
-    expect(tagged[0]?.properties["$session_id"]).toBe(
-      current[0]?.properties["$session_id"]
-    );
-    expect(tagRequests).toEqual([
-      textOf(current[0]?.properties["$session_id"]),
-    ]);
 
     // The project's configuration has a recording wait for 10 s of a
     // session before it sends any of it.
@@ -535,8 +467,7 @@ describe("the web app's measurement", { serial: true }, () => {
     screen,
   }) => {
     await asPerson(browser);
-    await watchTags(browser);
-    await app.open(`/${slug}/settings/account/preferences`);
+    await app.open(`/${workspaceId}/settings/account/preferences`);
     await screen.getByRole("button", "Don’t allow").tap();
     await expect(screen.getByText(/^Not allowed since /u)).toBeVisible();
 
@@ -580,26 +511,12 @@ describe("the web app's measurement", { serial: true }, () => {
     );
 
     expect(stored.filter((key) => key.startsWith("ph_"))).toEqual([]);
-
-    // In place, the app's own requests name the session no more.
-    await screen
-      .getByRole("navigation", "Workspace")
-      .getByRole("link", "Tags")
-      .tap();
-    await expect(
-      screen.getByRole("heading", "Tags", { level: 1 })
-    ).toBeVisible();
-    await screen.getByLabel("Name").fill("Unmeasured");
-    await screen.getByRole("button", "Add the tag").tap();
-    await expect(screen.getByText("The tag is added.")).toBeVisible();
-
-    expect(tagRequests.at(-1)).toBeNull();
   });
 
   test("ties no id of one consent to the next", async ({ app, browser }) => {
     await asPerson(browser);
     // A full load after withdrawing too.
-    await app.open(`/${slug}/posts`);
+    await app.open(`/${workspaceId}/posts`);
 
     await eventually(
       () =>
@@ -668,7 +585,7 @@ describe("the web app's measurement", { serial: true }, () => {
 
     const before = linesSoFar();
 
-    await app.open(`/${slug}/channels`);
+    await app.open(`/${workspaceId}/channels`);
 
     await eventually(
       () =>
@@ -693,40 +610,5 @@ describe("the web app's measurement", { serial: true }, () => {
     }
 
     await browser.clearCookies({ name: `ph_${projectToken}_posthog` });
-  });
-
-  test("tells PostHog of a channel the member disconnects", async ({
-    app,
-    screen,
-  }) => {
-    const handle = "@measured@social.example";
-    const channelId = await seedChannel(workspaceId, handle);
-
-    await app.open(`/${slug}/channels`);
-    await screen.getByRole("button", `Disconnect ${handle}`).tap();
-    await screen
-      .getByRole("alertdialog")
-      .getByRole("button", "Disconnect")
-      .tap();
-
-    await expect(screen.getByText(`${handle} is disconnected.`)).toBeVisible();
-
-    // The server's own event, whatever the browser's consent: the
-    // milestone a workspace's last snapshot is read with.
-    const [told] = await eventually(
-      () =>
-        received().filter(
-          (event) =>
-            event.path === serverCapture &&
-            event.event === "channel_disconnected" &&
-            event.properties["channel_id"] === channelId
-        ),
-      "the channel's disconnection"
-    );
-
-    expect(told?.distinctId).toBe(memberId);
-    expect(told?.properties["workspace_id"]).toBe(workspaceId);
-    expect(told?.properties["platform"]).toBe("mastodon");
-    expect(told?.properties["actor_kind"]).toBe("user");
   });
 });

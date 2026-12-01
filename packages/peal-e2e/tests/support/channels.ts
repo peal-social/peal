@@ -1,41 +1,64 @@
 import { randomUUID } from "node:crypto";
 
-import { Client } from "pg";
+import type { Browser } from "@e2e-dev/web";
+import { Schema } from "effect";
+
+import { cookieOf, testRoute } from "./session.ts";
+
+const ConnectedSchema = Schema.Struct({ socialAccountId: Schema.String });
 
 /**
  * Connects a synthetic account to the workspace, on Mastodon unless
- * `platform` names another, straight in the database the run's server uses: connecting one from the channels page signs
- * in on a Mastodon server on the public internet, which these runs do not
- * reach. Its token is never read, since the tests publish nothing, so it is
- * stored as a placeholder under the run's key id rather than encrypted.
- * Answers the channel's id.
+ * `platform` names another, as the member the browser is signed in as:
+ * the run's server answers the platform's sign-in with its fake platform
+ * (`POST /test/connect`), and connects the account as its sign-in routes
+ * do. Nothing it sends reaches a platform. Answers the account's id.
  */
 export const seedChannel = async (
+  browser: Browser,
+  baseUrl: string,
   workspaceId: string,
   handle: string,
   platform = "mastodon"
 ): Promise<string> => {
-  const client = new Client({
-    connectionString: process.env["DATABASE_URL"],
-  });
+  const answer = await testRoute(
+    "/test/connect",
+    { handle, platform, platformAccountId: randomUUID(), workspaceId },
+    { cookie: await cookieOf(browser), origin: baseUrl, workspaceId }
+  );
 
-  await client.connect();
+  if (!answer.ok) {
+    const text = await answer.text();
 
-  try {
-    const inserted = await client.query<{ readonly id: string }>(
-      `INSERT INTO channels.channels (
-        id, workspace_id, platform, account_id, handle, scopes, status,
-        refresh_needed, token_kind, token_key_id, access_token, created_at,
-        updated_at
-      ) VALUES (
-        uuidv7(), $1, $4, $2, $3, ARRAY['write:statuses'], 'active',
-        false, 'nonExpiring', 'e2e', 'e2e.unread.unread', now(), now()
-      ) RETURNING id`,
-      [workspaceId, randomUUID(), handle, platform]
+    throw new Error(
+      `Connecting ${handle} answered ${String(answer.status)}: ${text.slice(0, 300)}`
     );
-
-    return inserted.rows[0]?.id ?? "";
-  } finally {
-    await client.end();
   }
+
+  const connected = Schema.decodeUnknownSync(ConnectedSchema)(
+    await answer.json()
+  );
+
+  return connected.socialAccountId;
+};
+
+/**
+ * Connects several synthetic accounts, one after the other, as
+ * `seedChannel` does each: answers their ids, in order.
+ */
+export const seedChannels = async (
+  browser: Browser,
+  baseUrl: string,
+  workspaceId: string,
+  handles: readonly string[]
+): Promise<readonly string[]> => {
+  const [first, ...rest] = handles;
+
+  if (first === undefined) {
+    return [];
+  }
+
+  const id = await seedChannel(browser, baseUrl, workspaceId, first);
+
+  return [id, ...(await seedChannels(browser, baseUrl, workspaceId, rest))];
 };

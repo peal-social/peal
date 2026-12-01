@@ -9,6 +9,7 @@ import {
   sessionLives,
   signedInElsewhere,
 } from "./support/accounts.ts";
+import { untilSettled } from "./support/settled.ts";
 import { openedWorkspace } from "./support/workspaces.ts";
 
 // A member reads their sessions on the account's security page, then comes
@@ -50,8 +51,8 @@ describe("the sessions list", () => {
     await screen.getByLabel("Password").fill(password);
     await screen.getByRole("main").getByRole("button", "Sign in").tap();
 
-    const { slug } = await openedWorkspace(browser);
-    const security = `/${slug}/settings/account/security`;
+    const { id: workspaceId } = await openedWorkspace(browser);
+    const security = `/${workspaceId}/settings/account/security`;
 
     await app.open(security);
     await expect(screen.getByText("This session")).toBeVisible({
@@ -115,6 +116,7 @@ describe("the sessions list", () => {
 
     await screen.getByRole("main").getByRole("button", "Sign in again").tap();
     await expect(browser).toHaveURL(/\/login\?next=/u, { timeout: 30_000 });
+    await untilSettled(browser);
 
     await screen.getByLabel("Email").fill(address());
     await screen.getByLabel("Password").fill(password);
@@ -145,7 +147,7 @@ describe("the sessions list", () => {
     await screen.getByLabel("Password").fill(password);
     await screen.getByRole("main").getByRole("button", "Sign in").tap();
 
-    const { slug } = await openedWorkspace(browser);
+    const { id: workspaceId } = await openedWorkspace(browser);
 
     // A mark on this page, as the agent's chats and drafts live in it: a
     // page loaded anew has none.
@@ -156,12 +158,15 @@ describe("the sessions list", () => {
     await expect(browser).toHaveURL(/\/login/u, { timeout: 30_000 });
     expect(await browser.evaluate("'pealSamePage' in window")).toBe(false);
 
+    // The sign-in page loaded anew: what is typed before React takes the
+    // form over is lost, so wait for it.
+    await untilSettled(browser);
     await browser.evaluate("window.pealSamePage = true");
     await screen.getByLabel("Email").fill(email);
     await screen.getByLabel("Password").fill(password);
     await screen.getByRole("main").getByRole("button", "Sign in").tap();
 
-    await expect(browser).toHaveURL(new RegExp(`/${slug}$`, "u"), {
+    await expect(browser).toHaveURL(new RegExp(`/${workspaceId}$`, "u"), {
       timeout: 30_000,
     });
     expect(await browser.evaluate("'pealSamePage' in window")).toBe(false);

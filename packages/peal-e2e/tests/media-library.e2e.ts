@@ -15,6 +15,9 @@ const run = randomUUID();
 const name = "Sasha Example";
 const harbour = "Harbour at dawn.png";
 
+// The library searches files by name: the video's holds "harbour" too.
+const clip = "Harbour boats.mp4";
+
 // Long enough that the preview has more than a phone's height to show.
 const longDescription = "The harbour at dawn, boats still moored. "
   .repeat(40)
@@ -27,7 +30,6 @@ const address = () =>
 const password = () => credentials.user("member").password;
 
 let workspaceId = "";
-let slug = "";
 
 describe("a member's media library", { serial: true }, () => {
   test("signs up and confirms the address", async ({
@@ -46,23 +48,44 @@ describe("a member's media library", { serial: true }, () => {
       await emailedLink(address(), "Confirm your email for Peal")
     );
 
+    // The link's page confirms nothing until asked: it posts the token.
+    await screen.getByRole("button", "Confirm my address").tap();
     await expect(screen.getByRole("heading", "Email confirmed")).toBeVisible();
   });
 
   test("opens the workspace made for them", async ({ app, browser }) => {
     await app.open("/");
-    ({ id: workspaceId, slug } = await openedWorkspace(browser));
+    ({ id: workspaceId } = await openedWorkspace(browser));
     expect(workspaceId).not.toBe("");
   });
 
   test("finds a file by its name, whatever its case", async ({
     app,
+    browser,
     screen,
   }) => {
-    await seedImage(workspaceId, harbour, longDescription);
-    await seedImage(workspaceId, "Beach.png", "Sand and sea");
-    await seedVideo(workspaceId, "A clip of the harbour's boats");
-    await app.open(`/${slug}/media`);
+    await seedImage(
+      browser,
+      app.baseUrl,
+      workspaceId,
+      harbour,
+      longDescription
+    );
+    await seedImage(
+      browser,
+      app.baseUrl,
+      workspaceId,
+      "Beach.png",
+      "Sand and sea"
+    );
+    await seedVideo(
+      browser,
+      app.baseUrl,
+      workspaceId,
+      "A clip of the harbour's boats",
+      clip
+    );
+    await app.open(`/${workspaceId}/media`);
 
     const main = screen.getByRole("main");
 
@@ -86,7 +109,7 @@ describe("a member's media library", { serial: true }, () => {
     const main = screen.getByRole("main");
 
     await main.getByRole("searchbox", "Search the library").fill("harbour");
-    await expect(main.getByRole("button", "Show Video large")).toBeVisible();
+    await expect(main.getByRole("button", `Show ${clip} large`)).toBeVisible();
 
     await main.getByRole("button", "Filter").tap();
     await screen.getByRole("option", "Kind").tap();
@@ -96,7 +119,7 @@ describe("a member's media library", { serial: true }, () => {
     await expect(browser).toHaveURL(/\?q=harbour&kind=image$/u);
     await expect(main.getByRole("button", "Image")).toBeVisible();
 
-    await expect(main.getByRole("button", "Show Video large")).toBeHidden();
+    await expect(main.getByRole("button", `Show ${clip} large`)).toBeHidden();
     await expect(
       main.getByRole("button", `Show ${harbour} large`)
     ).toBeVisible();

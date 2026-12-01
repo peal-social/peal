@@ -4,8 +4,7 @@ import { describe, test } from "@e2e-dev/web";
 import { credentials, expect } from "e2e";
 import { Schema } from "effect";
 
-import { seedPerAccountSubscription } from "./support/billing.ts";
-import { seedChannel } from "./support/channels.ts";
+import { seedChannels } from "./support/channels.ts";
 import { emailedLink } from "./support/mailpit.ts";
 import { openedWorkspace } from "./support/workspaces.ts";
 
@@ -44,7 +43,6 @@ const DocumentSchema = Schema.Struct({
 const documentOf = `(() => { const pane = document.querySelector("main"); return { height: document.scrollingElement.scrollHeight, paneLeft: pane.scrollHeight - pane.clientHeight - pane.scrollTop, scrolled: document.scrollingElement.scrollTop, window: innerHeight }; })()`;
 
 let workspaceId = "";
-let slug = "";
 
 describe("the composer's comforts", { serial: true }, () => {
   test("signs up and makes a workspace with three channels", async ({
@@ -63,24 +61,21 @@ describe("the composer's comforts", { serial: true }, () => {
     await browser.goto(
       await emailedLink(address(), "Confirm your email for Peal")
     );
+    // The link's page confirms nothing until asked: it posts the token.
+    await screen.getByRole("button", "Confirm my address").tap();
     await expect(screen.getByRole("heading", "Email confirmed")).toBeVisible();
 
     await app.open("/");
-    ({ id: workspaceId, slug } = await openedWorkspace(browser));
+    ({ id: workspaceId } = await openedWorkspace(browser));
     expect(workspaceId).not.toBe("");
 
-    // Three accounts are more than the free tier's two: the workspace is
-    // on per-account pricing.
-    await seedPerAccountSubscription(workspaceId);
-    await Promise.all(
-      handles.map(async (handle) => {
-        await seedChannel(workspaceId, handle);
-      })
-    );
+    // Three accounts, one after the other. The run's server bills nothing
+    // (no payment provider is set), so the free tier's two do not hold it.
+    await seedChannels(browser, app.baseUrl, workspaceId, handles);
   });
 
   test("selects every channel, then none", async ({ app, screen }) => {
-    await app.open(`/${slug}/posts/new`);
+    await app.open(`/${workspaceId}/posts/new`);
     await expect(screen.getByRole("heading", "New post")).toBeVisible();
 
     // The Channels property opens its menu, whose "All channels" ticks
@@ -216,11 +211,15 @@ describe("the composer's comforts", { serial: true }, () => {
   });
 
   test("finds the draft among all posts, and filters it out", async ({
-    app,
     browser,
     screen,
   }) => {
-    await app.open(`/${slug}/posts`);
+    // Through the sidebar, as the member goes: the list waits for the
+    // draft this tab saved (`#publishing/written.ts`).
+    await screen
+      .getByRole("navigation", "Workspace")
+      .getByRole("link", "Posts")
+      .tap();
 
     await expect(
       screen.getByRole("heading", "Posts", { level: 1 })
@@ -234,7 +233,7 @@ describe("the composer's comforts", { serial: true }, () => {
     await screen.getByRole("option", "Status").tap();
     await screen.getByRole("option", "Cancelled").tap();
 
-    await expect(browser).toHaveURL(`/${slug}/posts?status=cancelled`);
+    await expect(browser).toHaveURL(`/${workspaceId}/posts?status=cancelled`);
     await expect(
       screen.getByRole("heading", "No matching posts")
     ).toBeVisible();
@@ -243,7 +242,7 @@ describe("the composer's comforts", { serial: true }, () => {
     ).toBeHidden();
 
     await screen.getByRole("main").getByRole("link", "Clear").tap();
-    await expect(browser).toHaveURL(`/${slug}/posts`);
+    await expect(browser).toHaveURL(`/${workspaceId}/posts`);
     await expect(
       screen.getByRole("main").getByRole("link", `${text}🚀`)
     ).toBeVisible();
@@ -264,7 +263,7 @@ describe("the composer's comforts", { serial: true }, () => {
     app,
     screen,
   }) => {
-    await app.open(`/${slug}/settings/members`);
+    await app.open(`/${workspaceId}/settings/members`);
     await screen.getByLabel("Email").fill(guest());
     await screen.getByRole("button", "Send the invitation").tap();
 
