@@ -88,7 +88,7 @@ describe("the home page's requests", () => {
     const { code: source } = publishSnippets.typescript;
 
     const imported =
-      /import \{(?<names>[^}]+)\} from "peal-sdk"/u
+      /import \{(?<names>[^}]+)\} from "@peal-social\/sdk"/u
         .exec(source)
         ?.groups?.["names"]?.split(",")
         .map((name) => name.trim()) ?? [];

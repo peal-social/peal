@@ -57,7 +57,7 @@ Gardez-la dans une variable d’environnement, puis créez votre client avec :
 <CodeGroup>
 
 ```ts TypeScript
-import { createPeal } from "peal-sdk";
+import { createPeal } from "@peal-social/sdk";
 
 const client = createPeal({ apiKey: process.env.PEAL_API_KEY ?? "" });
 ```
@@ -75,7 +75,7 @@ Demandez l’espace de travail dans lequel la clé agit. Une clé ne fonctionne 
 <CodeGroup>
 
 ```ts TypeScript
-import { workspaceGet } from "peal-sdk";
+import { workspaceGet } from "@peal-social/sdk";
 
 const { data: workspace, error } = await workspaceGet({ client });
 
@@ -111,7 +111,7 @@ Listez les comptes sociaux que l’espace de travail a connectés, et gardez l�
 <CodeGroup>
 
 ```ts TypeScript
-import { socialAccountsList } from "peal-sdk";
+import { socialAccountsList } from "@peal-social/sdk";
 
 const { data: accounts } = await socialAccountsList({ client });
 
@@ -152,7 +152,7 @@ Un fichier demande trois requêtes. Vous le déclarez, vous envoyez ses octets d
 ```ts TypeScript
 import { readFile } from "node:fs/promises";
 
-import { mediaComplete, mediaCreate, mediaGet } from "peal-sdk";
+import { mediaComplete, mediaCreate, mediaGet } from "@peal-social/sdk";
 
 const bytes = await readFile("spring.png");
 
@@ -234,7 +234,7 @@ Envoyez la publication avec son texte, l’image, les comptes sociaux où elle v
 <CodeGroup>
 
 ```ts TypeScript
-import { postsCreate } from "peal-sdk";
+import { postsCreate } from "@peal-social/sdk";
 
 const { data: post, error } = await postsCreate({
   client,
@@ -325,7 +325,7 @@ Lisez la publication par son identifiant pour voir où elle en est, sur chaque c
 <CodeGroup>
 
 ```ts TypeScript
-import { postsGet } from "peal-sdk";
+import { postsGet } from "@peal-social/sdk";
 
 const { data: post } = await postsGet({
   client,

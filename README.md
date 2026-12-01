@@ -209,30 +209,29 @@ Here's the rest of what you can do, grouped by the job it helps with:
 </tr>
 </table>
 
-## Official Peal SDKs
+## Official Peal SDK
 
-The SDKs are generated from the API contract and published to each
-language's registry. They're under Apache-2.0, like the rest of the
-repository. Pick yours:
+The TypeScript SDK is generated from the API contract and published on npm
+as [`@peal-social/sdk`](https://www.npmjs.com/package/@peal-social/sdk),
+with provenance. It's under Apache-2.0, like the rest of the repository.
+From another language, call the API over HTTP or generate a client from
+its [OpenAPI document](https://docs.peal.social/developers/sdks).
 
 <p align="center">
-  <a href="https://github.com/peal-social/peal/tree/main/packages/peal-sdk/node"><img src="https://img.shields.io/badge/TypeScript-%40peal--social%2Fsdk-3178C6?style=for-the-badge&logo=typescript&logoColor=white" height="32" alt="TypeScript / JavaScript" /></a>
-  <a href="https://github.com/peal-social/peal/tree/main/packages/peal-sdk/python"><img src="https://img.shields.io/badge/Python-peal--sdk-3776AB?style=for-the-badge&logo=python&logoColor=white" height="32" alt="Python" /></a>
-  <a href="https://github.com/peal-social/peal/tree/main/packages/peal-sdk/go"><img src="https://img.shields.io/badge/Go-peal--sdk-00ADD8?style=for-the-badge&logo=go&logoColor=white" height="32" alt="Go" /></a>
-  <a href="https://github.com/peal-social/peal/tree/main/packages/peal-sdk/ruby"><img src="https://img.shields.io/badge/Ruby-peal-CC342D?style=for-the-badge&logo=ruby&logoColor=white" height="32" alt="Ruby" /></a>
-  <a href="https://github.com/peal-social/peal/tree/main/packages/peal-sdk/java"><img src="https://img.shields.io/badge/Java-social.peal-ED8B00?style=for-the-badge&logo=openjdk&logoColor=white" height="32" alt="Java" /></a>
-  <a href="https://github.com/peal-social/peal/tree/main/packages/peal-sdk/php"><img src="https://img.shields.io/badge/PHP-peal--social%2Fpeal-777BB4?style=for-the-badge&logo=php&logoColor=white" height="32" alt="PHP" /></a>
-  <a href="https://github.com/peal-social/peal/tree/main/packages/peal-sdk/dotnet"><img src="https://img.shields.io/badge/.NET-Peal-512BD4?style=for-the-badge&logo=dotnet&logoColor=white" height="32" alt=".NET" /></a>
-  <a href="https://github.com/peal-social/peal/tree/main/packages/peal-sdk/rust"><img src="https://img.shields.io/badge/Rust-peal--sdk-000000?style=for-the-badge&logo=rust&logoColor=white" height="32" alt="Rust" /></a>
+  <a href="packages/peal-sdk"><img src="https://img.shields.io/badge/TypeScript-%40peal--social%2Fsdk-3178C6?style=for-the-badge&logo=typescript&logoColor=white" height="32" alt="TypeScript / JavaScript" /></a>
 </p>
 
-Here's the Node.js client asking the API who your key belongs to:
+```sh
+npm install @peal-social/sdk
+```
+
+Here's the client asking the API which workspace your key acts in:
 
 ```ts
-import { PealClient } from "@peal-social/sdk";
+import { createPeal, workspaceGet } from "@peal-social/sdk";
 
-const peal = new PealClient({ token: process.env.PEAL_API_KEY });
-const credential = await peal.credential.get();
+const client = createPeal({ apiKey: process.env.PEAL_API_KEY ?? "" });
+const { data: workspace } = await workspaceGet({ client, throwOnError: true });
 ```
 
 AI agents can work in a workspace through the

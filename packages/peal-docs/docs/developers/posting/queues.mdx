@@ -14,7 +14,7 @@ A queue holds the times of the week its posts go out at, on its time zone's cloc
 <CodeGroup>
 
 ```ts TypeScript
-import { queuesCreate } from "peal-sdk";
+import { queuesCreate } from "@peal-social/sdk";
 
 const { data: queue, error } = await queuesCreate({
   client,
@@ -78,7 +78,7 @@ Give a post the schedule `{ "type": "nextSlot", "queueId": … }`, in `POST …/
 <CodeGroup>
 
 ```ts TypeScript
-import { postsCreate } from "peal-sdk";
+import { postsCreate } from "@peal-social/sdk";
 
 const { data: post, error } = await postsCreate({
   client,

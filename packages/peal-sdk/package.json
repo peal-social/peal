@@ -1,6 +1,6 @@
 {
-  "name": "peal-sdk",
-  "version": "1.0.0",
+  "name": "@peal-social/sdk",
+  "version": "1.0.1",
   "description": "Peal's TypeScript SDK: a typed client of the public HTTP API, generated from its OpenAPI document.",
   "homepage": "https://docs.peal.social/developers/sdks",
   "bugs": "https://github.com/peal-social/peal/issues",

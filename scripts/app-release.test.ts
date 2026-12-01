@@ -7,7 +7,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-import { createPeal } from "peal-sdk";
+import { createPeal } from "@peal-social/sdk";
 
 import {
   check,

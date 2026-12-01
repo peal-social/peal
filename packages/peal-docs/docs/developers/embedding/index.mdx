@@ -87,7 +87,7 @@ Every request of the [HTTP API](/developers) works for a customer with your part
 <CodeGroup>
 
 ```ts TypeScript
-import { createPeal, socialAccountsList } from "peal-sdk";
+import { createPeal, socialAccountsList } from "@peal-social/sdk";
 
 const client = createPeal({
   apiKey: process.env.PEAL_PARTNER_KEY ?? "",
@@ -114,7 +114,7 @@ A connect link is an address your customer opens to connect an account of each p
 <CodeGroup>
 
 ```ts TypeScript
-import { connectLinksCreate } from "peal-sdk";
+import { connectLinksCreate } from "@peal-social/sdk";
 
 const { data, error } = await connectLinksCreate({
   client,

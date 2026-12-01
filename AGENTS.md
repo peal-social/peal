@@ -48,7 +48,7 @@ one per stack or tool under `packages/peal-stacks/`:
   contract's plain value modules the site, the docs and peal-ui read, by
   path (`peal-contract/rate-card`, `peal-contract/data-processing`,
   `peal-contract/platform`).
-- `peal-sdk`: the TypeScript SDK, generated from the contract's document
+- `peal-sdk`: the TypeScript SDK, `@peal-social/sdk` on npm, generated from the contract's document
   by hey api, committed, with no runtime dependency.
 - `peal-server`: hosts every domain model on Effect Cluster: the Drizzle
   stores and their migrations, the adapters of the models' ports (the

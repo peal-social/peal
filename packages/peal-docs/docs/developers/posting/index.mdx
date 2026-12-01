@@ -16,7 +16,7 @@ The first sample builds the client from `PEAL_API_KEY`, as the [SDK page](/devel
 <CodeGroup>
 
 ```ts TypeScript
-import { createPeal, socialAccountsList } from "peal-sdk";
+import { createPeal, socialAccountsList } from "@peal-social/sdk";
 
 const client = createPeal({ apiKey: process.env.PEAL_API_KEY ?? "" });
 
@@ -58,7 +58,7 @@ Each request needs a permission, which the key gets from its maker's role:
 <CodeGroup>
 
 ```ts TypeScript
-import { postsCreate } from "peal-sdk";
+import { postsCreate } from "@peal-social/sdk";
 
 const { data: post, error } = await postsCreate({
   client,
@@ -163,7 +163,7 @@ A time up to a minute ago means now. An older one is refused with `schedule_in_p
 <CodeGroup>
 
 ```ts TypeScript
-import { postsSchedule } from "peal-sdk";
+import { postsSchedule } from "@peal-social/sdk";
 
 const { data: post, error } = await postsSchedule({
   client,
@@ -206,7 +206,7 @@ Send `schedule: { "type": "now" }` with `POST …/posts`, or call `POST …/post
 <CodeGroup>
 
 ```ts TypeScript
-import { postsCreate } from "peal-sdk";
+import { postsCreate } from "@peal-social/sdk";
 
 const { data: post, error } = await postsCreate({
   client,
@@ -256,7 +256,7 @@ Read the post with `GET …/posts/{postId}` until its `status` is `finished` or 
 <CodeGroup>
 
 ```ts TypeScript
-import { postsGet } from "peal-sdk";
+import { postsGet } from "@peal-social/sdk";
 
 const { data: post, error } = await postsGet({
   client,
@@ -346,7 +346,7 @@ A request the post's status doesn't allow is refused with `invalid_transition` (
 <CodeGroup>
 
 ```ts TypeScript
-import { postsDropTarget } from "peal-sdk";
+import { postsDropTarget } from "@peal-social/sdk";
 
 const { data: post, error } = await postsDropTarget({
   client,
@@ -375,7 +375,7 @@ A post that waits has an `approval` with a `requestId` and a `subjectHash`. Appr
 <CodeGroup>
 
 ```ts TypeScript
-import { postsApprove } from "peal-sdk";
+import { postsApprove } from "@peal-social/sdk";
 
 const { data: post, error } = await postsApprove({
   client,

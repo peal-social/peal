@@ -87,7 +87,7 @@ Chaque requête de l'[API HTTP](/developers) marche pour un client avec votre cl
 <CodeGroup>
 
 ```ts TypeScript
-import { createPeal, socialAccountsList } from "peal-sdk";
+import { createPeal, socialAccountsList } from "@peal-social/sdk";
 
 const client = createPeal({
   apiKey: process.env.PEAL_PARTNER_KEY ?? "",
@@ -114,7 +114,7 @@ Un lien de connexion est une adresse que votre client ouvre pour connecter un co
 <CodeGroup>
 
 ```ts TypeScript
-import { connectLinksCreate } from "peal-sdk";
+import { connectLinksCreate } from "@peal-social/sdk";
 
 const { data, error } = await connectLinksCreate({
   client,

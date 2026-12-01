@@ -32,7 +32,7 @@ export const blocksOf = (text: string): readonly Block[] =>
     language: match.groups?.["language"] ?? "",
   }));
 
-/** The names `peal-sdk` exports: its functions, its types and `createPeal`. */
+/** The names `@peal-social/sdk` exports: its functions, its types and `createPeal`. */
 export const sdkExports = (): ReadonlySet<string> =>
   new Set(
     [
@@ -48,11 +48,11 @@ export const sdkExports = (): ReadonlySet<string> =>
     )
   );
 
-/** The names a TypeScript sample imports from `peal-sdk`. */
+/** The names a TypeScript sample imports from `@peal-social/sdk`. */
 export const sdkImports = (body: string): readonly string[] =>
   [
     ...body.matchAll(
-      /import\s+(?:type\s+)?\{(?<names>[^}]*)\}\s+from\s+"peal-sdk"/gu
+      /import\s+(?:type\s+)?\{(?<names>[^}]*)\}\s+from\s+"@peal-social\/sdk"/gu
     ),
   ].flatMap((match) =>
     (match.groups?.["names"] ?? "")

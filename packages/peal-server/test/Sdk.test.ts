@@ -8,7 +8,7 @@ import * as ConfigProvider from "effect/ConfigProvider";
 import * as Effect from "effect/Effect";
 import * as HttpServer from "effect/http/HttpServer";
 import * as Layer from "effect/Layer";
-import { createPeal, postsCreate, postsList, workspaceGet } from "peal-sdk";
+import { createPeal, postsCreate, postsList, workspaceGet } from "@peal-social/sdk";
 import { AuthLive, inMemorySecret } from "../src/Auth/Auth.ts";
 import { servePeal } from "../src/Http.ts";
 import { outsideInMemory } from "../src/Outside.ts";

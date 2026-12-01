@@ -71,7 +71,7 @@ peal publishing send-post --json '{
   "allowDuplicate": false
 }' --command-id ${idempotencyKey}`;
 
-const typescript = `import { createPeal, postsCreate } from "peal-sdk";
+const typescript = `import { createPeal, postsCreate } from "@peal-social/sdk";
 
 const client = createPeal({ apiKey: process.env.PEAL_API_KEY ?? "" });
 

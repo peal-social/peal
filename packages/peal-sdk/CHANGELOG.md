@@ -1,9 +1,17 @@
-# peal-sdk
+# @peal-social/sdk
 
 What changed in each release of Peal's TypeScript SDK, published on npm as
-`peal-sdk` with provenance (`peal-sdk-v<version>` tags the commit). The
-newest is first. `bun scripts/release.ts version peal-sdk <patch|minor|major>`
-starts an entry; the package's guide says how a release goes.
+`@peal-social/sdk` with provenance (`peal-sdk` until 1.0.0;
+`peal-sdk-v<version>` tags the commit). The newest is first.
+`bun scripts/release.ts version peal-sdk <patch|minor|major>` starts an
+entry; the package's guide says how a release goes.
+
+## 1.0.1
+
+- Published as `@peal-social/sdk`, in Peal's npm organisation: install
+  it with `npm install @peal-social/sdk` and import from
+  `"@peal-social/sdk"`. The code is 1.0.0's. Every version of `peal-sdk` is
+  deprecated and points here.
 
 ## 1.0.0
 

@@ -4,7 +4,7 @@
 // installed package does. The release workflow runs it on the tarball it
 // publishes, before publishing it.
 //
-//   bun scripts/smoke.ts <peal-sdk-x.y.z.tgz>
+//   bun scripts/smoke.ts <peal-social-sdk-x.y.z.tgz>
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -13,7 +13,7 @@ import path from "node:path";
 const tarball = path.resolve(process.argv[2] ?? "");
 
 if (!tarball.endsWith(".tgz")) {
-  throw new Error("Usage: bun scripts/smoke.ts <peal-sdk-x.y.z.tgz>");
+  throw new Error("Usage: bun scripts/smoke.ts <peal-social-sdk-x.y.z.tgz>");
 }
 
 const project = mkdtempSync(path.join(tmpdir(), "peal-sdk-smoke-"));
@@ -30,11 +30,11 @@ try {
   writeFileSync(
     path.join(project, "smoke.js"),
     [
-      'import { createPeal, defaultBaseUrl, postsCreate } from "peal-sdk";',
+      'import { createPeal, defaultBaseUrl, postsCreate } from "@peal-social/sdk";',
       'const client = createPeal({ apiKey: "peal_synthetic_smoke" });',
       'if (typeof postsCreate !== "function") throw new Error("postsCreate is missing");',
       'if (client.getConfig().baseUrl !== defaultBaseUrl) throw new Error("baseUrl");',
-      'console.log("peal-sdk imports under Node.js", process.version);',
+      'console.log("@peal-social/sdk imports under Node.js", process.version);',
       "",
     ].join("\n")
   );

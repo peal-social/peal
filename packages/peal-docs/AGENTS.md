@@ -74,7 +74,7 @@ before : ; ! ?, inside « » and in numbers, as WRITING.md's French section
 says); and the tests of `scripts/`:
 
 - `samples.test.ts`: every name a TypeScript sample imports from
-  `peal-sdk` is one the SDK exports, every curl call is a path and method
+  `@peal-social/sdk` is one the SDK exports, every curl call is a path and method
   of the contract's document, every `peal` command and flag is in the
   command line's `out/help.txt`, and every `MCP (<tool>)` tab names a tool
   of `peal-mcp/out/tools.json`. Regenerate those files with the change

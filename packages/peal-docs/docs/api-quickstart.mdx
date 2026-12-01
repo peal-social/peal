@@ -57,7 +57,7 @@ Keep it in an environment variable, then set up your client with it:
 <CodeGroup>
 
 ```ts TypeScript
-import { createPeal } from "peal-sdk";
+import { createPeal } from "@peal-social/sdk";
 
 const client = createPeal({ apiKey: process.env.PEAL_API_KEY ?? "" });
 ```
@@ -75,7 +75,7 @@ Ask for the workspace the key acts in. A key works in its own workspace only, so
 <CodeGroup>
 
 ```ts TypeScript
-import { workspaceGet } from "peal-sdk";
+import { workspaceGet } from "@peal-social/sdk";
 
 const { data: workspace, error } = await workspaceGet({ client });
 
@@ -111,7 +111,7 @@ List the social accounts the workspace connected, and keep the id of each one yo
 <CodeGroup>
 
 ```ts TypeScript
-import { socialAccountsList } from "peal-sdk";
+import { socialAccountsList } from "@peal-social/sdk";
 
 const { data: accounts } = await socialAccountsList({ client });
 
@@ -152,7 +152,7 @@ A file takes three requests. You declare it, send its bytes straight to the buck
 ```ts TypeScript
 import { readFile } from "node:fs/promises";
 
-import { mediaComplete, mediaCreate, mediaGet } from "peal-sdk";
+import { mediaComplete, mediaCreate, mediaGet } from "@peal-social/sdk";
 
 const bytes = await readFile("spring.png");
 
@@ -234,7 +234,7 @@ Send the post with its text, the image, the social accounts it goes to, and when
 <CodeGroup>
 
 ```ts TypeScript
-import { postsCreate } from "peal-sdk";
+import { postsCreate } from "@peal-social/sdk";
 
 const { data: post, error } = await postsCreate({
   client,
@@ -324,7 +324,7 @@ Read the post by its id to see where it stands, on each social account.
 <CodeGroup>
 
 ```ts TypeScript
-import { postsGet } from "peal-sdk";
+import { postsGet } from "@peal-social/sdk";
 
 const { data: post } = await postsGet({
   client,

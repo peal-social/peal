@@ -86,8 +86,8 @@ jobs:
       - run: |
           mkdir -p "$RUNNER_TEMP/sdk"
           npm pack ./packages/peal-sdk/dist --pack-destination "$RUNNER_TEMP/sdk"
-          test -f "$RUNNER_TEMP/sdk/peal-sdk-${VERSION}.tgz"
-          bun packages/peal-sdk/scripts/smoke.ts "$RUNNER_TEMP/sdk/peal-sdk-${VERSION}.tgz"
+          test -f "$RUNNER_TEMP/sdk/peal-social-sdk-${VERSION}.tgz"
+          bun packages/peal-sdk/scripts/smoke.ts "$RUNNER_TEMP/sdk/peal-social-sdk-${VERSION}.tgz"
           bun scripts/release.ts notes peal-sdk > "$RUNNER_TEMP/sdk/notes.md"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -104,7 +104,7 @@ jobs:
     timeout-minutes: 10
     environment:
       name: release
-      url: https://www.npmjs.com/package/peal-sdk/v/${{ needs.plan.outputs.sdk-version }}
+      url: https://www.npmjs.com/package/@peal-social/sdk/v/${{ needs.plan.outputs.sdk-version }}
     permissions:
       contents: read
       id-token: write
@@ -122,11 +122,11 @@ jobs:
           node-version: 26.13.1
           package-manager-cache: false
       - run: |
-          if [ "$(npm view "peal-sdk@${VERSION}" version 2>/dev/null)" = "$VERSION" ]; then
-            echo "peal-sdk ${VERSION} is on npm already."
+          if [ "$(npm view "@peal-social/sdk@${VERSION}" version 2>/dev/null)" = "$VERSION" ]; then
+            echo "@peal-social/sdk ${VERSION} is on npm already."
           else
             # "./": without it npm reads "sdk/…" as a GitHub repository.
-            npm publish "./sdk/peal-sdk-${VERSION}.tgz" --access public --provenance
+            npm publish "./sdk/peal-social-sdk-${VERSION}.tgz" --access public --provenance
           fi
 
   # The SDK's tag and GitHub release, once npm has it. Never the latest
@@ -146,9 +146,9 @@ jobs:
           name: peal-sdk
           path: sdk
       - run: |
-          gh release create "peal-sdk-v${VERSION}" "sdk/peal-sdk-${VERSION}.tgz" \
+          gh release create "peal-sdk-v${VERSION}" "sdk/peal-social-sdk-${VERSION}.tgz" \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-            --title "peal-sdk ${VERSION}" --notes-file sdk/notes.md --latest=false
+            --title "@peal-social/sdk ${VERSION}" --notes-file sdk/notes.md --latest=false
 
   # The command line's executables. macOS's are built on macOS, where Bun
   # signs them; Linux's and Windows's on Linux. Each runner runs the one it

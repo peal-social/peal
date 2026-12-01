@@ -14,7 +14,7 @@ Une fois une publication en ligne, vous pouvez encore la supprimer d’une plate
 <CodeGroup>
 
 ```ts TypeScript
-import { postsUnpublish } from "peal-sdk";
+import { postsUnpublish } from "@peal-social/sdk";
 
 const { data: post, error } = await postsUnpublish({
   client,
@@ -58,7 +58,7 @@ Une plateforme qui ne supprime rien, un compte social à reconnecter ou un déla
 <CodeGroup>
 
 ```ts TypeScript
-import { postsEditLive } from "peal-sdk";
+import { postsEditLive } from "@peal-social/sdk";
 
 const { data: post, error } = await postsEditLive({
   client,
@@ -100,7 +100,7 @@ Une cible est `unconfirmed` quand Peal a appelé la plateforme sans recevoir de 
 <CodeGroup>
 
 ```ts TypeScript
-import { postsConfirmTarget } from "peal-sdk";
+import { postsConfirmTarget } from "@peal-social/sdk";
 
 const { data: post, error } = await postsConfirmTarget({
   client,
@@ -139,7 +139,7 @@ Une publication peut partir avec ses liens raccourcis, pour que Peal compte leur
 <CodeGroup>
 
 ```ts TypeScript
-import { linksSetDefault } from "peal-sdk";
+import { linksSetDefault } from "@peal-social/sdk";
 
 const { data: status, error } = await linksSetDefault({
   client,

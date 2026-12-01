@@ -19,7 +19,7 @@ describe("the published package.json", () => {
   it("keeps the name, the version, the licence and where the code is", () => {
     expect(published).toMatchObject({
       license: "Apache-2.0",
-      name: "peal-sdk",
+      name: "@peal-social/sdk",
       repository: {
         directory: "packages/peal-sdk",
         url: "git+https://github.com/peal-social/peal.git",

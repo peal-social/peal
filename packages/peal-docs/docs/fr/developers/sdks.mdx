@@ -11,22 +11,22 @@ TypeScript est le seul SDK. Depuis un autre langage, appelez l’API en HTTP sim
 
 ## Installer [#install]
 
-Le SDK est sur npm sous le nom `peal-sdk` :
+Le SDK est sur npm sous le nom `@peal-social/sdk` :
 
 ```sh
-npm install peal-sdk
+npm install @peal-social/sdk
 ```
 
 Il est livré en JavaScript (modules ES) avec ses déclarations de types : Node.js, Bun, Deno et les bundlers l’exécutent tous. Chaque version est publiée depuis le dépôt de Peal par son workflow de publication, avec une attestation de provenance que `npm audit signatures` vérifie. Ce qui change dans chacune est dans son [journal des modifications](https://github.com/peal-social/peal/blob/main/packages/peal-sdk/CHANGELOG.md).
 
-Les versions 0.x sur npm sont un SDK plus ancien, avec d’autres fonctions. Cette page vaut pour la 1.0.0 et les suivantes.
+Jusqu’à la 1.0.0, il était publié sous le nom `peal-sdk`, dont les versions sont dépréciées : ses versions 0.x sont un SDK plus ancien, avec d’autres fonctions.
 
 ## Créer un client [#client]
 
 Créez un client avec votre clé d’API, et passez-le comme `client` à chaque fonction :
 
 ```ts TypeScript
-import { createPeal, socialAccountsList } from "peal-sdk";
+import { createPeal, socialAccountsList } from "@peal-social/sdk";
 
 const client = createPeal({ apiKey: process.env.PEAL_API_KEY ?? "" });
 
@@ -68,7 +68,7 @@ const client = createPeal({
 Lisez l’espace de travail dans lequel l’identifiant agit avant toute autre chose. Une mauvaise clé échoue ici, sans que rien soit fait :
 
 ```ts TypeScript
-import { workspaceGet } from "peal-sdk";
+import { workspaceGet } from "@peal-social/sdk";
 
 const { data: workspace, error } = await workspaceGet({ client });
 
@@ -90,7 +90,7 @@ import {
   postsCreate,
   postsGet,
   socialAccountsList,
-} from "peal-sdk";
+} from "@peal-social/sdk";
 
 const client = createPeal({ apiKey: process.env.PEAL_API_KEY ?? "" });
 
@@ -161,7 +161,7 @@ console.log(
 Chaque fonction répond `{ data, error, request, response }`. En cas de succès, `error` vaut `undefined`. En cas d’échec, c’est `data`, et `error` contient l’[enveloppe d’erreur](/developers/conventions/errors#errors) de l’API : `_tag`, `code`, `message` et `requestId`, avec les champs propres à l’erreur à côté. Décidez d’après `code`, qui ne change jamais :
 
 ```ts TypeScript
-import { postsGet } from "peal-sdk";
+import { postsGet } from "@peal-social/sdk";
 
 const { data, error, response } = await postsGet({
   client,
@@ -182,7 +182,7 @@ Passez `throwOnError: true` à un appel pour que l’enveloppe soit levée à la
 Une liste répond une page et un `nextCursor`, que vous renvoyez comme `cursor` jusqu’à ce qu’il vaille `null` ([Pagination](/developers/conventions/paging#paging)) :
 
 ```ts TypeScript
-import { postsList } from "peal-sdk";
+import { postsList } from "@peal-social/sdk";
 
 let cursor: string | undefined;
 

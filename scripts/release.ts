@@ -1,6 +1,6 @@
 // Releases the packages Peal publishes on their own, each with its own
 // version and changelog, independent of the app's: the TypeScript SDK
-// (`peal-sdk`, on npm) and the command line (`peal-cli`, as binaries on a
+// (`peal-sdk`, on npm as `@peal-social/sdk`) and the command line (`peal-cli`, as binaries on a
 // GitHub release). Nothing is pushed to main from a workflow: a version is
 // chosen in a pull request, which merges through the queue like any other,
 // and the release workflow (.github/workflows/release.yml) publishes on main

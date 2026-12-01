@@ -14,7 +14,7 @@ Vous pouvez lister toutes les publications de l’espace de travail, ou seulemen
 <CodeGroup>
 
 ```ts TypeScript
-import { postsList } from "peal-sdk";
+import { postsList } from "@peal-social/sdk";
 
 const { data: page, error } = await postsList({
   client,
@@ -63,7 +63,7 @@ Tant que `nextCursor` n’est pas `null`, passez-le en `cursor` pour lire la pag
 <CodeGroup>
 
 ```ts TypeScript
-import { postsList } from "peal-sdk";
+import { postsList } from "@peal-social/sdk";
 
 let cursor: string | undefined;
 

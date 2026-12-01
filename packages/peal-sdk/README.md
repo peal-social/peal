@@ -1,13 +1,13 @@
-# peal-sdk
+# @peal-social/sdk
 
 ```sh
-npm install peal-sdk
+npm install @peal-social/sdk
 ```
 
 Peal's TypeScript SDK: a typed client of the public HTTP API, with one function per operation (`postsCreate`, `mediaCreate`, `socialAccountsList`…) and the types of what each sends and answers.
 
 ```ts
-import { createPeal, postsCreate } from "peal-sdk";
+import { createPeal, postsCreate } from "@peal-social/sdk";
 
 const client = createPeal({ apiKey: process.env.PEAL_API_KEY ?? "" });
 

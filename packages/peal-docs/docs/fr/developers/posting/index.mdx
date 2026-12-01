@@ -16,7 +16,7 @@ Le premier exemple crée le client à partir de `PEAL_API_KEY`, comme le montre 
 <CodeGroup>
 
 ```ts TypeScript
-import { createPeal, socialAccountsList } from "peal-sdk";
+import { createPeal, socialAccountsList } from "@peal-social/sdk";
 
 const client = createPeal({ apiKey: process.env.PEAL_API_KEY ?? "" });
 
@@ -61,7 +61,7 @@ Chaque requête demande une permission, que la clé tient du rôle de la personn
 <CodeGroup>
 
 ```ts TypeScript
-import { postsCreate } from "peal-sdk";
+import { postsCreate } from "@peal-social/sdk";
 
 const { data: post, error } = await postsCreate({
   client,
@@ -166,7 +166,7 @@ Une heure passée depuis moins d’une minute vaut maintenant. Une heure plus an
 <CodeGroup>
 
 ```ts TypeScript
-import { postsSchedule } from "peal-sdk";
+import { postsSchedule } from "@peal-social/sdk";
 
 const { data: post, error } = await postsSchedule({
   client,
@@ -209,7 +209,7 @@ Envoyez `schedule: { "type": "now" }` avec `POST …/posts`, ou appelez `POST �
 <CodeGroup>
 
 ```ts TypeScript
-import { postsCreate } from "peal-sdk";
+import { postsCreate } from "@peal-social/sdk";
 
 const { data: post, error } = await postsCreate({
   client,
@@ -259,7 +259,7 @@ Lisez la publication avec `GET …/posts/{postId}` jusqu’à ce que son `status
 <CodeGroup>
 
 ```ts TypeScript
-import { postsGet } from "peal-sdk";
+import { postsGet } from "@peal-social/sdk";
 
 const { data: post, error } = await postsGet({
   client,
@@ -349,7 +349,7 @@ Une requête que le statut de la publication ne permet pas est refusée avec `in
 <CodeGroup>
 
 ```ts TypeScript
-import { postsDropTarget } from "peal-sdk";
+import { postsDropTarget } from "@peal-social/sdk";
 
 const { data: post, error } = await postsDropTarget({
   client,
@@ -378,7 +378,7 @@ Une publication qui attend a une `approval` avec un `requestId` et un `subjectHa
 <CodeGroup>
 
 ```ts TypeScript
-import { postsApprove } from "peal-sdk";
+import { postsApprove } from "@peal-social/sdk";
 
 const { data: post, error } = await postsApprove({
   client,

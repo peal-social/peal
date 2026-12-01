@@ -14,7 +14,7 @@ Une file d’attente contient les heures de la semaine où partent ses publicati
 <CodeGroup>
 
 ```ts TypeScript
-import { queuesCreate } from "peal-sdk";
+import { queuesCreate } from "@peal-social/sdk";
 
 const { data: queue, error } = await queuesCreate({
   client,
@@ -78,7 +78,7 @@ Donnez à une publication le `schedule` `{ "type": "nextSlot", "queueId": … }`
 <CodeGroup>
 
 ```ts TypeScript
-import { postsCreate } from "peal-sdk";
+import { postsCreate } from "@peal-social/sdk";
 
 const { data: post, error } = await postsCreate({
   client,

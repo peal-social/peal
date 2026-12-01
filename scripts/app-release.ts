@@ -33,8 +33,8 @@ import { createHash } from "node:crypto";
 import path from "node:path";
 import { parseArgs } from "node:util";
 
+import { createPeal, postsCreate } from "@peal-social/sdk";
 import { Option, Schema } from "effect";
-import { createPeal, postsCreate } from "peal-sdk";
 
 /** The repository the app's releases are on. */
 export const repository = "peal-social/peal";

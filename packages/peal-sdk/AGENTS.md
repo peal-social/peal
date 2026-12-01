@@ -1,4 +1,4 @@
-# peal-sdk
+# peal-sdk (`@peal-social/sdk` on npm)
 
 The TypeScript SDK, generated from the public API's OpenAPI document by hey
 api. What it is and how to use it is in the [README](README.md).
@@ -30,7 +30,8 @@ api. What it is and how to use it is in the [README](README.md).
   (`test/published.test.ts`), the README, the changelog, the licence and
   the notice. `bun scripts/smoke.ts <tarball>` installs a packed `dist/`
   outside the workspace and imports it under Node.js.
-- Released on its own, as `peal-sdk` on npm, with its own version and
+- Released on its own, as `@peal-social/sdk` on npm (`peal-sdk` until
+  1.0.0, deprecated since), with its own version and
   `CHANGELOG.md`, independent of the app's. On a branch,
   `bun scripts/release.ts version peal-sdk <patch|minor|major>` (from the
   root) bumps package.json and starts the changelog's entry from the
