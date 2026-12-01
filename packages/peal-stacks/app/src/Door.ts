@@ -1,5 +1,4 @@
 import { createHash } from "node:crypto";
-import { mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as Docker from "@alchemy.run/docker";
@@ -11,6 +10,7 @@ import { Engine } from "peal-server/Docker/Engine";
 import { steadyBuild } from "peal-server/Docker/SteadyBuild";
 import { Network } from "peal-server/Docker/Postgres";
 import { Settings } from "peal-server/Docker/Settings";
+import { sharedFolder, writeShared } from "peal-server/Docker/SharedFiles";
 
 /** Caddy, pinned by digest: the version the uptime stack and the self-host compose file run. */
 const caddyImage = "caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0";
@@ -35,9 +35,9 @@ export const Door = Effect.gen(function* () {
   const tag = createHash("sha256").update(dockerfile).update(caddyfile).digest("hex").slice(0, 16);
   const folder = yield* Effect.sync(() => {
     const path = join(tmpdir(), `peal-door-${tag}`);
-    mkdirSync(path, { recursive: true });
-    writeFileSync(join(path, "Caddyfile"), caddyfile);
-    writeFileSync(join(path, "Dockerfile"), dockerfile);
+    sharedFolder(path);
+    writeShared(join(path, "Caddyfile"), caddyfile);
+    writeShared(join(path, "Dockerfile"), dockerfile);
     return path;
   });
   const image = yield* Docker.Image("DoorImage", {

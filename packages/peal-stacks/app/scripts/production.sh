@@ -26,6 +26,9 @@
 #   sh scripts/production.sh post <tag>   a release's posts again, under
 #                                         the same keys: made once each
 set -eu
+# What the deploy writes for an image is readable by every user, whatever
+# the operator's umask (alchemy.run.ts says why).
+umask 022
 command=${1:-plan}
 case "$command" in
   plan | deploy | release) ;;

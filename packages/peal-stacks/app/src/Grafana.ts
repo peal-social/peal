@@ -1,4 +1,4 @@
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { rmSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import * as Docker from "@alchemy.run/docker";
@@ -9,6 +9,7 @@ import * as Effect from "effect/Effect";
 import { EdgeNetwork, edgeOrigins } from "peal-server/Docker/Edge";
 import { Engine, Swarm } from "peal-server/Docker/Engine";
 import { goMemoryLimit } from "peal-server/Docker/Memory";
+import { sharedFolder, writeShared } from "peal-server/Docker/SharedFiles";
 import { Settings } from "peal-server/Docker/Settings";
 import { DataSource } from "peal-stacks-providers/Grafana/DataSource";
 import { ConfigImage } from "./ConfigImage.ts";
@@ -29,8 +30,8 @@ const provisioningFolder = (stage: string, provisioned: boolean) =>
   Effect.sync(() => {
     const folder = fileURLToPath(new URL(`../.alchemy/grafana/${stage}/datasources`, import.meta.url));
     rmSync(folder, { recursive: true, force: true });
-    mkdirSync(folder, { recursive: true });
-    if (provisioned) writeFileSync(join(folder, "datasources.yaml"), provisioningFile(dataSources));
+    sharedFolder(folder);
+    if (provisioned) writeShared(join(folder, "datasources.yaml"), provisioningFile(dataSources));
     return folder;
   });
 

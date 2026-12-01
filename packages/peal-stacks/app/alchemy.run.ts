@@ -20,6 +20,12 @@ import { app } from "./src/App.ts";
 import { StageSettings } from "./src/Secrets.ts";
 import { App } from "./src/Stack.ts";
 
+// What the deploy writes for an image (Alchemy's bundles of the Api and
+// the runners, Grafana's provisioning files) is copied in with its mode:
+// readable by every user whatever the operator's umask, or a service that
+// runs as its own user cannot read it (Grafana, production, 2026-12-01).
+process.umask(0o022);
+
 /**
  * A server's stage keeps its state where the stacks before it keep theirs,
  * in Cloudflare's encrypted state store, which is also where it reads their

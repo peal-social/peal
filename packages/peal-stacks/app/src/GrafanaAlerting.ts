@@ -1,10 +1,11 @@
-import { copyFileSync, mkdirSync, rmSync } from "node:fs";
+import { rmSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import type * as Redacted from "effect/Redacted";
+import { copyShared, sharedFolder } from "peal-server/Docker/SharedFiles";
 import { configFolder } from "./ConfigImage.ts";
 
 /** The App stack's alert rules (`peal-server/grafana/alerting/rules.yaml`). */
@@ -53,7 +54,7 @@ export const GrafanaAlerting = (stage: string, environmentName: string, provisio
   Effect.gen(function* () {
     const folder = fileURLToPath(new URL(`../.alchemy/grafana/${stage}/alerting`, import.meta.url));
     rmSync(folder, { recursive: true, force: true });
-    mkdirSync(folder, { recursive: true });
+    sharedFolder(folder);
     if (!provisioned) {
       return { folder, environment: {}, contactPoints: "none" as const, heartbeat: false };
     }
@@ -65,9 +66,9 @@ export const GrafanaAlerting = (stage: string, environmentName: string, provisio
     const set = new Set(Object.keys(given) as Array<AlertingSetting>);
     const contactPoints = contactPointsOf(set);
     const heartbeat = set.has("PEAL_HEARTBEAT_URL") && set.has("PEAL_HEARTBEAT_TOKEN");
-    copyFileSync(rules, join(folder, "rules.yaml"));
-    copyFileSync(join(shared, `${contactPoints}.yaml`), join(folder, "contact-points.yaml"));
-    if (heartbeat) copyFileSync(join(shared, "heartbeat.yaml"), join(folder, "heartbeat.yaml"));
+    copyShared(rules, join(folder, "rules.yaml"));
+    copyShared(join(shared, `${contactPoints}.yaml`), join(folder, "contact-points.yaml"));
+    if (heartbeat) copyShared(join(shared, "heartbeat.yaml"), join(folder, "heartbeat.yaml"));
     const environment: Record<string, string | Redacted.Redacted<string>> = { PEAL_GRAFANA_ENVIRONMENT: environmentName };
     for (const name of contactPoints === "none" ? [] : (["TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID"] as const)) {
       const value = given[name];

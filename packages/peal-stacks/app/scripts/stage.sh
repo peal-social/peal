@@ -5,6 +5,9 @@
 # own stage, so stages on this machine never touch each other
 # (alchemy.run/environments/worktrees). Stage names are lowercase.
 set -eu
+# What the deploy writes for an image is readable by every user, whatever
+# the operator's umask (alchemy.run.ts says why).
+umask 022
 command="$1"
 shift
 prefix=live

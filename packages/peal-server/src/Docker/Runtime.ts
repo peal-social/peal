@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { nodeMemoryOptions } from "./Memory.ts";
 import { join } from "node:path";
@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import * as Docker from "@alchemy.run/docker";
 import * as Effect from "effect/Effect";
 import { Engine } from "./Engine.ts";
+import { sharedFolder, writeShared } from "./SharedFiles.ts";
 import { steadyBuild } from "./SteadyBuild.ts";
 
 /** The base image's Dockerfile: Node, sharp's C++ runtime and a static ffprobe. */
@@ -58,8 +59,8 @@ export const RuntimeImage = Effect.gen(function* () {
   const tag = createHash("sha256").update(text).digest("hex").slice(0, 16);
   const folder = yield* Effect.sync(() => {
     const path = join(tmpdir(), `peal-runtime-${tag}`);
-    mkdirSync(path, { recursive: true });
-    writeFileSync(join(path, "Dockerfile"), text);
+    sharedFolder(path);
+    writeShared(join(path, "Dockerfile"), text);
     return path;
   });
   return yield* Docker.Image("RuntimeImage", {
