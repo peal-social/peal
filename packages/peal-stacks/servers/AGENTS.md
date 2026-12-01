@@ -20,8 +20,9 @@ architecture it was taken on. Both stages answer the same outputs.
 - `AdminKey`: the first administrator's public key, registered with the
   project (`peal-sandbox-admin`);
 - `Firewall` (`peal-sandbox`) in front of the server's public addresses:
-  SSH (22, keys only), HTTPS (443, the uptime monitor's Caddy) and ping,
-  nothing else. It replaces ufw: a cloud firewall filters before the
+  HTTPS (443, the uptime monitor's Caddy) and ping, nothing else. SSH
+  comes only through its own tunnel (below); port 22 closed on
+  2026-12-01. It replaces ufw: a cloud firewall filters before the
   server, and a port Docker publishes cannot pass it;
 - `Server` (`peal-sandbox`): `cx23`, `ubuntu-24.04`, `nbg1`, with
   `deleteProtection` on, Alchemy's own bootstrap off (no Node, no deploy key
@@ -129,12 +130,20 @@ will be, so that production's way is proved on a real server first:
   configuration gives that name `ProxyCommand cloudflared access ssh
   --hostname %h` and `ControlMaster`, and checks the host key under the
   address's entry (`HostKeyAlias`).
-- Port 22 stays open at the firewall, to keys only, as the way in when the
-  tunnel or its connector is down, and 443 for the uptime monitor, whose
-  status page must answer when Cloudflare does not (the Uptime stack still
-  deploys at the address). Closing 22 is the owner's decision: it takes
-  the Uptime stack onto the SSH name first, and leaves the console's rescue
-  as the way in.
+- Port 22 is closed at the firewall (the owner's decision, 2026-12-01):
+  the tunnel is the sandbox's only way in over SSH, for the App, Uptime
+  and Servers stacks alike, and 443 stays open for the uptime monitor,
+  whose status page must answer when Cloudflare does not.
+- When the tunnel, its connector, Access or sshd is down, the way in is
+  Hetzner's console: its web console (the server's screen, signing in as
+  `ops` needs a password it does not have, so use the rescue system), or
+  the rescue system (Rescue in the server's page, then a reboot into it,
+  with the administrators' key; the server's disk mounted from there).
+  Neither needs Cloudflare or port 22. Opening port 22 again is one rule
+  in the stage's `inbound` and `ssh: { via: "address" }`, then a deploy:
+  but that deploy itself needs a way in, so a broken tunnel is mended
+  from the console, or the rule added in Hetzner's console by hand and
+  put back in code after.
 
 ## Production: a dedicated server
 

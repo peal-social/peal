@@ -55,7 +55,7 @@ describe("the sandbox's Hetzner server", () => {
     }),
   );
 
-  it.effect("lets in SSH, HTTPS and ping, and nothing else", () =>
+  it.effect("lets in HTTPS and ping, and nothing else: SSH comes only through its tunnel", () =>
     Effect.gen(function* () {
       const { recorded } = yield* record(serverSettings.sandbox, "sandbox");
       const firewall = recorded.find((resource) => resource.type === "Hetzner.Firewall")?.props as {
@@ -63,7 +63,7 @@ describe("the sandbox's Hetzner server", () => {
       };
       assert.deepStrictEqual(
         firewall.rules.map((rule) => `${rule.direction} ${rule.protocol} ${rule.port ?? ""}`.trim()),
-        ["in tcp 22", "in tcp 443", "in icmp"],
+        ["in tcp 443", "in icmp"],
       );
     }),
   );
@@ -94,7 +94,7 @@ describe("the sandbox's Hetzner server", () => {
     }),
   );
 
-  it.effect("can still be reached at its address, port 22 being open", () =>
+  it.effect("names its address when SSH goes straight to it, once port 22 is opened again", () =>
     Effect.gen(function* () {
       const settings = { ...serverSettings.sandbox, ssh: { via: "address" } } as ServerSettings;
       const { output } = yield* record(settings, "sandbox");

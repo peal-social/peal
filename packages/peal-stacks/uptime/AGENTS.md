@@ -58,8 +58,12 @@ settings and that stack follow.
   The values are in the owner's vault (the Ansible project's
   `uptime_credentials`); they reach the monitor's container environment.
 - `PEAL_UPTIME_DOCKER_HOST` (optional): `ssh://ops@<host>` for the server's
-  engine, an SSH alias for instance; without it, the Servers stack's
-  address.
+  engine, to reach it another way; without it, where the Servers stack
+  says SSH reaches the server (its `sshTarget`, `src/DockerHost.ts`):
+  `ssh://ops@sandbox-ssh.peal.social`, through SSH's own tunnel and
+  Access, since port 22 is closed at the sandbox's firewall. When the
+  tunnel is down, the way in is Hetzner's console (the Servers stack's
+  guide).
 
 ## Deploying
 

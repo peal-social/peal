@@ -133,10 +133,11 @@ export const serverSettings: Readonly<Record<ServerStage, ServerSettings>> = {
     serverType: "cx23",
     image: "ubuntu-24.04",
     location: "nbg1",
+    // No SSH: it comes only through its own tunnel behind Access (`ssh`
+    // below); port 22 closed on 2026-12-01. When the tunnel or its
+    // connector is down, the way in is Hetzner's console or rescue system
+    // (AGENTS.md, "Its running system, and SSH").
     inbound: [
-      // The App stack deploys over SSH, and the tunnel's connector it runs
-      // cannot carry the first deploy: SSH stays open, keys only.
-      { protocol: "tcp", port: "22", description: "SSH, keys only" },
       // The uptime monitor's Caddy (peal-stacks-uptime): the status page and
       // the heartbeats, outside Cloudflare, certificates by TLS-ALPN.
       { protocol: "tcp", port: "443", description: "HTTPS: the status page and the heartbeats" },
@@ -144,8 +145,8 @@ export const serverSettings: Readonly<Record<ServerStage, ServerSettings>> = {
     labels: { peal: "sandbox" },
     // Rebuilt and adopted with this script on 2026-11-30.
     firstBoot: "2026-11-30",
-    // SSH's own tunnel behind Access, as production (2026-12-01). Port 22
-    // stays open at Hetzner's firewall above, the way in if the tunnel fails.
+    // SSH's own tunnel behind Access, as production (2026-12-01), the only
+    // way SSH reaches it: port 22 is closed at Hetzner's firewall above.
     ssh: { via: "access", hostname: "sandbox-ssh.peal.social" },
     host: {
       hostname: "peal-sandbox",

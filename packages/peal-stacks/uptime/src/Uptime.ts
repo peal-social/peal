@@ -83,7 +83,7 @@ const hardened = {
 
 /** What the monitor reads of the stacks before it. */
 export interface UptimeInputs {
-  /** `ssh://ops@<address>` of the server it runs on. */
+  /** `ssh://ops@<host>` of the server it runs on: the Servers stack's `sshTarget`. */
   readonly host: Input<string>;
   /** Each environment's uptime service token, for the environments behind Access. */
   readonly accessTokens: Readonly<

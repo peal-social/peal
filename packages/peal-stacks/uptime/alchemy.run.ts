@@ -3,9 +3,9 @@ import * as Alchemy from "alchemy";
 import * as Output from "alchemy/Output";
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
-import * as Redacted from "effect/Redacted";
 import { Environment } from "peal-stacks-environment/Stack";
 import { Servers } from "peal-stacks-servers/Stack";
+import { dockerHostOf } from "./src/DockerHost.ts";
 import { providers } from "./src/Providers.ts";
 import { uptimeSettings } from "./src/Settings.ts";
 import { Uptime, uptimeStage } from "./src/Stack.ts";
@@ -32,13 +32,10 @@ export default Uptime.make(
     }
     const server = yield* Servers.stage.sandbox;
     const sandbox = yield* Environment.stage.sandbox;
-    // PEAL_UPTIME_DOCKER_HOST names the engine another way (an SSH alias);
-    // otherwise the server's address, as the Servers stack gives it.
+    // Where the Servers stack says SSH reaches the server: the sandbox's own
+    // tunnel behind Access. PEAL_UPTIME_DOCKER_HOST still wins over it.
     const configured = yield* Config.option(Config.String("PEAL_UPTIME_DOCKER_HOST"));
-    const host =
-      configured._tag === "Some"
-        ? configured.value
-        : server.address.pipe(Output.map((address) => `ssh://ops@${Redacted.value(address)}`));
+    const host = server.sshTarget.pipe(Output.map((target) => dockerHostOf(configured, target)));
     const token = sandbox.uptimeAccessToken;
     return yield* uptime(uptimeSettings, {
       host,

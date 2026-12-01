@@ -231,7 +231,7 @@ connection.
   connector): the rescue system from the console, or the BMC's console
   where the server has one. Neither needs Cloudflare.
 
-Rejected: port 22 open to keys only, as on the sandbox (the Dedibox has
+Rejected: port 22 open to keys only, as the sandbox had until 2026-12-01 (the Dedibox has
 no firewall in front, Access would no longer guard SSH, and the
 operators' addresses cannot be pinned); the App stack's connector
 reaching the host through the swarm's gateway (a deploy's own sessions

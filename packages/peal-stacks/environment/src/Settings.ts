@@ -156,7 +156,8 @@ export const environmentSettings: Readonly<
     // alone, since 2026-11-30: the routes are this stack's.
     tunnelIngress: "remote",
     // The way production reaches its server, tried here first
-    // (2026-12-01). Port 22 stays open at Hetzner's firewall meanwhile.
+    // (2026-12-01), and the sandbox's only SSH: port 22 is closed at
+    // Hetzner's firewall (the Servers stack's guide).
     sshTunnel: "serving",
     backupCopy: false,
     origins: edge,
