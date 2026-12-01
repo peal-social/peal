@@ -330,9 +330,7 @@ The web app forwards `/api/*` and the OAuth discovery documents to
 `PEAL_API_URL` (`http://localhost:8787` by default). `PUBLIC_URL` makes the
 server trust the web app's origin and put it in the emails' links. Open it
 on `localhost`: Next's dev server serves its scripts to that hostname only.
-Sign-in, workspaces, members, invitations, API keys, two-step, the audit
-log and short links are ported. The other pages answer "Not available
-yet" (`packages/peal-web/parked.ts`).
+Every page of the web app is ported to the domain models' Apis.
 
 ### Check a flow end to end
 

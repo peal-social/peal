@@ -39,10 +39,12 @@ export const movedPages: [string, string][] = [
  * The API reference's pages before the API named each group by its
  * namespace (2026-11-24), as `<tag>/<operation>` under /reference. Written
  * from the documents before and after, by Blume's rules for a tag's and an
- * operation id's slug: every operation whose page moved. Two old pages are
- * left out, as another operation's page now lives there:
- * posts/posts-list (the paged list, which was posts.search) and
- * posts/posts-create (create and send, which was posts.send).
+ * operation id's slug: every operation whose page moved. The old pages
+ * another operation's page now lives at are left out: posts/posts-list
+ * (the paged list, which was posts.search), posts/posts-create (create and
+ * send, which was posts.send), and the lists of connect links, lookups,
+ * queues, signatures and tags, and running a lookup, whose groups the
+ * public API has again.
  */
 export const movedReferencePages: [string, string][] = [
   ["activity/activity-list", "workspace/workspace-activity-list"],
@@ -73,7 +75,6 @@ export const movedReferencePages: [string, string][] = [
   ["channel-sets/channel-sets-delete", "channels/channels-sets-delete"],
   ["channel-sets/channel-sets-list", "channels/channels-sets-list"],
   ["channel-sets/channel-sets-update", "channels/channels-sets-update"],
-  ["connect-links/connect-links-list", "channels/channels-connect-links-list"],
   ["feeds/feeds-create", "automations/automations-feeds-create"],
   ["feeds/feeds-delete", "automations/automations-feeds-delete"],
   ["feeds/feeds-get", "automations/automations-feeds-get"],
@@ -179,8 +180,6 @@ export const movedReferencePages: [string, string][] = [
   ["invitations/invitations-create", "workspace/workspace-invitations-create"],
   ["invitations/invitations-list", "workspace/workspace-invitations-list"],
   ["invitations/invitations-revoke", "workspace/workspace-invitations-revoke"],
-  ["lookups/lookups-list", "channels/channels-lookups-list"],
-  ["lookups/lookups-run", "channels/channels-lookups-run"],
   ["media-audio/media-audio-create-voiceover", "media/media-voiceovers-create"],
   ["media-audio/media-audio-transcribe", "media/media-transcriptions-create"],
   ["members/members-list", "workspace/workspace-members-list"],
@@ -214,7 +213,6 @@ export const movedReferencePages: [string, string][] = [
   ["posts/posts-drafts", "posts/posts-drafts-list"],
   ["posts/posts-search", "posts/posts-list"],
   ["queues/queues-delete", "automations/automations-queues-delete"],
-  ["queues/queues-list", "automations/automations-queues-list"],
   ["queues/queues-reshuffle", "automations/automations-queues-reshuffle"],
   ["queues/queues-slots", "automations/automations-queues-slots"],
   ["queues/queues-update", "automations/automations-queues-update"],
@@ -240,7 +238,6 @@ export const movedReferencePages: [string, string][] = [
   ["short-links/short-links-set-default", "links/links-set-default"],
   ["short-links/short-links-status", "links/links-status"],
   ["signatures/signatures-delete", "posts/posts-signatures-delete"],
-  ["signatures/signatures-list", "posts/posts-signatures-list"],
   ["signatures/signatures-update", "posts/posts-signatures-update"],
   ["slideshows/slideshows-create", "media/media-slideshows-create"],
   [
@@ -250,7 +247,6 @@ export const movedReferencePages: [string, string][] = [
   ["slideshows/slideshows-get", "media/media-slideshows-get"],
   ["slideshows/slideshows-list", "media/media-slideshows-list"],
   ["tags/tags-delete", "posts/posts-tags-delete"],
-  ["tags/tags-list", "posts/posts-tags-list"],
   ["tags/tags-update", "posts/posts-tags-update"],
   ["tiktok/tiktok-creator", "channels/channels-tiktok-creator-get"],
   ["usage/usage-partner", "workspace/workspace-usage-partner"],

@@ -17,16 +17,15 @@ packages built on Alchemy (`@alchemy.run/domain` on Effect Cluster, and
 Alchemy's infrastructure as code). [`MIGRATION.md`](MIGRATION.md) is the map
 and the state of the work. `peal-e2e` and `peal-load` are parked until they
 are ported: tagged `parked`, which the root scripts and CI leave out, and
-listed in `parked` in `oxfmt.config.ts`. `peal-web` is ported in part: the
-screens not ported yet are listed in `packages/peal-web/parked.ts`, which its
-typecheck, tests and lint and the root format check leave out. The rules in
+listed in `parked` in `oxfmt.config.ts`. `peal-web` is ported whole: every
+screen calls the domain models' Apis or the server's own routes. The rules in
 this file that describe the old server apply to `main`, which keeps its code
 to port from, and say so.
 
 Until its rename, the product carried the placeholder name "acme". That name
 is gone from the repository and must not come back, in any case or form; the
 only `acme` left is Caddy's ACME certificate issuer, a protocol, in the
-uptime role's `Caddyfile.j2` and the Uptime stack's `src/Caddyfile.ts`.
+Uptime stack's `src/Caddyfile.ts`.
 
 Nx projects live directly under `packages/`, but for the domain models, one
 per model under `packages/peal-domain/`, and the stacks, which have

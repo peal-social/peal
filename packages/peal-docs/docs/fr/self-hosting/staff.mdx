@@ -159,10 +159,10 @@ L’équipe donne à un espace de travail sa propre limite sur demande, {{api-on
 
 Sur un serveur qui ne facture pas, le réglage vaut pour tous, et rien ne se fixe.
 
-| Point d’accès                                                   | Ce qu’il fait                                                       |
-| --------------------------------------------------------------- | ------------------------------------------------------------------- |
-| `GET /api/admin/workspaces/{workspaceId}/request-limit`         | Ce sous quoi l’espace de travail envoie                             |
-| `POST …/request-limit`, avec `requestsPerMinute` et un `reason` | Fixe sa limite propre, ou la retire avec `requestsPerMinute` à null |
+| Point d’accès                                                                   | Ce qu’il fait                                                                                                                                   |
+| ------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /staff/rate-limits`                                                        | Les limites du serveur, les appelants les plus actifs des dix dernières minutes, et la limite propre de chaque espace de travail avec sa raison |
+| `PUT /staff/rate-limits/{workspaceId}`, avec `requestsPerMinute` et un `reason` | Fixe sa limite propre, ou la retire avec `requestsPerMinute` à null                                                                             |
 
 ## Régler les remboursements qui n’ont pas abouti [#refunds]
 

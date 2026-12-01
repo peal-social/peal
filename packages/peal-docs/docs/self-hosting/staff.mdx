@@ -158,10 +158,10 @@ Staff give a workspace its own limit on request, usually {{api-on-request-en}}, 
 
 On a server that doesn't bill, the setting is everyone's, and nothing is set.
 
-| Endpoint                                                        | What it does                                                    |
-| --------------------------------------------------------------- | --------------------------------------------------------------- |
-| `GET /api/admin/workspaces/{workspaceId}/request-limit`         | What the workspace sends under now                              |
-| `POST …/request-limit`, with `requestsPerMinute` and a `reason` | Sets its own limit, or removes it with `requestsPerMinute` null |
+| Endpoint                                                                        | What it does                                                                                                     |
+| ------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `GET /staff/rate-limits`                                                        | The server's limits, the busiest callers of the last ten minutes, and each workspace's own limit with its reason |
+| `PUT /staff/rate-limits/{workspaceId}`, with `requestsPerMinute` and a `reason` | Sets its own limit, or removes it with `requestsPerMinute` null                                                  |
 
 ## Settle refunds that didn't go through [#refunds]
 
