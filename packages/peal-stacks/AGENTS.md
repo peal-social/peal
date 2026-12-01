@@ -17,6 +17,14 @@ Read the guide of the project a change touches:
   (`peal-stacks-environment`): what each environment, sandbox and
   production, has at Cloudflare: the tunnel, Access applications and R2
   buckets. Applied (stages `sandbox` and `production`, profile `peal`).
+- [`github/AGENTS.md`](github/AGENTS.md) (`peal-stacks-github`):
+  what Peal's GitHub organisation holds besides the main repository's
+  code: the Homebrew tap (`peal-social/homebrew-tap`, with the Scoop
+  bucket), its branch rule, and the repository variables the release
+  workflow reads. Applied (stage `peal`, profile `peal`). GitHub is a
+  stack of its own, not part of the Account stack, which holds what the
+  Cloudflare account shares: one provider per stack, as each stack's
+  state and credentials follow its provider.
 - [`servers/AGENTS.md`](servers/AGENTS.md) (`peal-stacks-servers`): Peal's
   two servers: the sandbox's Hetzner Cloud server, declared with its first
   boot, SSH key and firewall; production's dedicated server, looked up by

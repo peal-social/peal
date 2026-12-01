@@ -1,0 +1,46 @@
+# The GitHub stack
+
+What Peal's GitHub organisation (`peal-social`) holds besides the main
+repository's code, as an Alchemy stack on `@alchemy.run/github` with one
+stage, `peal`:
+
+- the Homebrew tap, `peal-social/homebrew-tap` (`HomebrewTap`), which
+  holds the Scoop bucket too: public, its settings and topics; issues and
+  pull requests go to the main repository;
+- its rule `main: keep its history` (`HomebrewTapMain`): `main` is never
+  force-pushed or deleted, and nothing asks for a pull request, because
+  the tap's Update workflow pushes each release's formula and manifest
+  with the repository's own token;
+- the main repository's variable `CLI_NPM` (`CliNpm`), read by the release
+  workflow's `cli-npm-build`, a job without an environment: `on` publishes
+  the command line to npm (`packages/peal-cli/AGENTS.md`).
+
+The provider manages no file of a repository. The tap's files (formula,
+manifest, scripts, workflows, README, licence) live in the tap itself, and
+its Update workflow writes the formula and the manifest from each release.
+
+- `alchemy.run.ts` is the stack; `src/Organisation.ts` its program, a
+  function of the settings (`src/Settings.ts`, public: nothing here is
+  secret). The stack refuses any stage but `peal`.
+- The tap is `RemovalPolicy.protect()`: a plan that would delete or
+  replace it fails before anything is applied. Its history is the
+  release's record for Homebrew and Scoop users.
+- Tests never reach GitHub: `test/Recording.ts` plans and applies the
+  program with Alchemy's engine against recording providers, and
+  `test/Organisation.test.ts` pins what it makes.
+
+## Deploying
+
+- **Credentials.** GitHub through the Alchemy profile `peal`'s GitHub
+  method `gh-cli`, which asks `gh auth token` at each run: nothing is
+  stored, printed or written. The operator's `gh` session needs `repo` and
+  an owner's or admin's role in the organisation (rulesets). The state is
+  in Cloudflare's encrypted store (`Cloudflare.state()`), as the other
+  stacks', which the same profile's Cloudflare sign-in reaches.
+- **Commands**, from this folder, each with `--profile peal`:
+  `bunx alchemy plan --stage peal`, then `bunx alchemy deploy --stage peal`
+  once the plan holds what you meant, then `bunx alchemy drift --stage
+  peal`.
+- `CLI_NPM` goes `on` (`cliNpm` in the settings) only once npm has the six
+  packages and each has its trusted publisher (`release.yml`, environment
+  `release`): otherwise the next release's npm job fails at publishing.

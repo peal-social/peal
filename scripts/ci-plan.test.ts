@@ -48,6 +48,7 @@ const roots = [
   "packages/peal-stacks/ansible",
   "packages/peal-stacks/app",
   "packages/peal-stacks/environment",
+  "packages/peal-stacks/github",
   "packages/peal-stacks/providers",
   "packages/peal-stacks/pulumi",
   "packages/peal-stacks/servers",
