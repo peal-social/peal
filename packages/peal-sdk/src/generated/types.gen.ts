@@ -4,6 +4,15 @@ export type ClientOptions = {
     baseUrl: 'https://app.peal.social' | (string & {});
 };
 
+export type RateLimitedEncoded = {
+    _tag: 'RateLimited';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    limit?: number;
+    retryAfterSeconds?: number;
+};
+
 export type InvalidRequestEncoded = {
     _tag: 'InvalidRequest';
     code?: string;
@@ -245,6 +254,10 @@ export type IdempotencyKeyReusedEncoded = {
     requestId?: string;
 };
 
+export type SocialAccountSetList = {
+    items: Array<SocialAccountSet>;
+};
+
 export type SignatureNotFoundEncoded = {
     _tag: 'SignatureNotFound';
     code?: string;
@@ -283,6 +296,10 @@ export type WriteSignature = {
     isDefault?: boolean;
 };
 
+export type SignatureList = {
+    items: Array<Signature>;
+};
+
 export type TagNotFoundEncoded = {
     _tag: 'TagNotFound';
     code?: string;
@@ -305,6 +322,10 @@ export type WriteTag = {
      */
     name: string;
     colour: TagColour;
+};
+
+export type TagList = {
+    items: Array<Tag>;
 };
 
 export type QueueNotFoundEncoded = {
@@ -342,6 +363,30 @@ export type WriteQueue = {
     socialAccountIds: Array<string>;
     isDefault?: boolean;
 };
+
+export type QueueList = {
+    items: Array<Queue>;
+};
+
+export type PostPage = {
+    items: Array<PostItem>;
+    nextCursor: string | null;
+};
+
+export type PostItem = {
+    id: string;
+    status: PostStatus;
+    result: PostResult | null;
+    scheduledAt: string | null;
+    createdAt: string;
+};
+
+/**
+ * How a finished post ended across its social accounts.
+ */
+export type PostResult = 'published' | 'partiallyPublished' | 'unconfirmed' | 'failed' | 'cancelled';
+
+export type PostStatus = 'draft' | 'pendingApproval' | 'scheduled' | 'publishing' | 'finished' | 'cancelled';
 
 export type ApprovalSettings = {
     /**
@@ -438,13 +483,6 @@ export type PostPart = {
         text: string;
     }>;
 };
-
-/**
- * How a finished post ended across its social accounts.
- */
-export type PostResult = 'published' | 'partiallyPublished' | 'unconfirmed' | 'failed' | 'cancelled';
-
-export type PostStatus = 'draft' | 'pendingApproval' | 'scheduled' | 'publishing' | 'finished' | 'cancelled';
 
 export type ApprovalDecision = {
     requestId: string;
@@ -645,19 +683,6 @@ export type NewPost = {
     allowDuplicate?: boolean;
 };
 
-export type PostPage = {
-    items: Array<PostItem>;
-    nextCursor: string | null;
-};
-
-export type PostItem = {
-    id: string;
-    status: PostStatus;
-    result: PostResult | null;
-    scheduledAt: string | null;
-    createdAt: string;
-};
-
 export type MediaInUseEncoded = {
     _tag: 'MediaInUse';
     code?: string;
@@ -798,6 +823,23 @@ export type UnsupportedMediaTypeEncoded = {
     contentType?: string;
 };
 
+export type ImportFailedEncoded = {
+    _tag: 'ImportFailed';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    reason: 'refused' | 'unreachable' | 'tooLarge';
+};
+
+export type ImportMedia = {
+    /**
+     * The file's public HTTPS address. Peal fetches it once, from its own servers, and stores what it answers.
+     */
+    url: string;
+    fileName?: string;
+    altText?: string;
+};
+
 export type CreatedMedia = {
     media: Media;
     upload: Upload;
@@ -893,6 +935,143 @@ export type NewConnectLink = {
     locale?: 'en' | 'fr' | null;
 };
 
+export type ConnectLinkList = {
+    items: Array<ConnectLink>;
+};
+
+export type PlatformRateLimitedEncoded = {
+    _tag: 'PlatformRateLimited';
+    code?: string;
+    message?: string;
+    requestId?: string;
+};
+
+export type PlatformUnreachableEncoded = {
+    _tag: 'PlatformUnreachable';
+    code?: string;
+    message?: string;
+    requestId?: string;
+};
+
+export type SocialAccountCannotPostEncoded = {
+    _tag: 'SocialAccountCannotPost';
+    code?: string;
+    message?: string;
+    requestId?: string;
+};
+
+export type TikTokAccount = {
+    posting: {
+        _tag: 'ready';
+        creator: TikTokCreator;
+    } | {
+        _tag: 'blocked';
+        reason: TikTokBlock;
+    };
+    takesPhotos: boolean;
+};
+
+export type TikTokBlock = 'postLimit' | 'banned' | 'clientLimit';
+
+export type TikTokCreator = {
+    avatarUrl: string | null;
+    nickname: string;
+    username: string;
+    privacyLevels: Array<string>;
+    commentDisabled: boolean;
+    duetDisabled: boolean;
+    stitchDisabled: boolean;
+    maxVideoDurationMs: number | null;
+};
+
+export type LookupInputInvalidEncoded = {
+    _tag: 'LookupInputInvalid';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    field?: string;
+};
+
+export type LookupNotFoundEncoded = {
+    _tag: 'LookupNotFound';
+    code?: string;
+    message?: string;
+    requestId?: string;
+};
+
+export type LookupResult = {
+    _tag: 'pinterestBoards';
+    items: Array<PinterestBoard>;
+    nextCursor: string | null;
+} | {
+    _tag: 'pinterestBoardSections';
+    items: Array<PinterestBoardSection>;
+    nextCursor: string | null;
+} | {
+    _tag: 'youtubePlaylists';
+    items: Array<YouTubePlaylist>;
+    nextCursor: string | null;
+} | {
+    _tag: 'youtubeVideoCategories';
+    items: Array<YouTubeVideoCategory>;
+    nextCursor: string | null;
+} | {
+    _tag: 'linkedinOrganizations';
+    items: Array<LinkedInOrganization>;
+    nextCursor: string | null;
+} | {
+    _tag: 'tiktokCreator';
+    items: Array<TikTokAccount>;
+    nextCursor: string | null;
+};
+
+export type LinkedInOrganization = {
+    name: string;
+    urn: string;
+    vanityName: string | null;
+};
+
+export type YouTubeVideoCategory = {
+    id: string;
+    title: string;
+};
+
+export type YouTubePlaylist = {
+    id: string;
+    title: string;
+    privacy: string | null;
+};
+
+export type PinterestBoardSection = {
+    id: string;
+    name: string;
+};
+
+export type PinterestBoard = {
+    id: string;
+    name: string;
+    privacy: string | null;
+};
+
+export type LookupList = {
+    items: Array<LookupDescription>;
+};
+
+export type LookupDescription = {
+    name: LookupName;
+    platform: string;
+    input: Array<{
+        field: LookupField;
+        required: boolean;
+    }>;
+    paged: boolean;
+    fills: Array<string>;
+};
+
+export type LookupField = 'cursor' | 'boardId' | 'regionCode' | 'language' | 'vanityName';
+
+export type LookupName = 'pinterestBoards' | 'pinterestBoardSections' | 'youtubePlaylists' | 'youtubeVideoCategories' | 'linkedinOrganizations' | 'tiktokCreator';
+
 export type SocialAccountDetails = {
     id: string;
     platform: string;
@@ -983,6 +1162,10 @@ export type WorkspaceGetErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
      */
     404: WorkspaceNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
 };
 
 export type WorkspaceGetError = WorkspaceGetErrors[keyof WorkspaceGetErrors];
@@ -1026,6 +1209,10 @@ export type WorkspaceMembersErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
      */
     404: WorkspaceNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
 };
 
 export type WorkspaceMembersError = WorkspaceMembersErrors[keyof WorkspaceMembersErrors];
@@ -1075,6 +1262,10 @@ export type SocialAccountsListErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
      */
     404: WorkspaceNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
 };
 
 export type SocialAccountsListError = SocialAccountsListErrors[keyof SocialAccountsListErrors];
@@ -1124,6 +1315,10 @@ export type SocialAccountsDisconnectErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No social account of the workspace has this id.
      */
     404: WorkspaceNotFoundEncoded | SocialAccountNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
 };
 
 export type SocialAccountsDisconnectError = SocialAccountsDisconnectErrors[keyof SocialAccountsDisconnectErrors];
@@ -1169,6 +1364,10 @@ export type SocialAccountsGetErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No social account of the workspace has this id.
      */
     404: WorkspaceNotFoundEncoded | SocialAccountNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
 };
 
 export type SocialAccountsGetError = SocialAccountsGetErrors[keyof SocialAccountsGetErrors];
@@ -1218,6 +1417,10 @@ export type SocialAccountsRenameErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No social account of the workspace has this id.
      */
     404: WorkspaceNotFoundEncoded | SocialAccountNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
 };
 
 export type SocialAccountsRenameError = SocialAccountsRenameErrors[keyof SocialAccountsRenameErrors];
@@ -1267,6 +1470,10 @@ export type SocialAccountsDisableErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No social account of the workspace has this id.
      */
     404: WorkspaceNotFoundEncoded | SocialAccountNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
 };
 
 export type SocialAccountsDisableError = SocialAccountsDisableErrors[keyof SocialAccountsDisableErrors];
@@ -1316,6 +1523,10 @@ export type SocialAccountsEnableErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No social account of the workspace has this id.
      */
     404: WorkspaceNotFoundEncoded | SocialAccountNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
 };
 
 export type SocialAccountsEnableError = SocialAccountsEnableErrors[keyof SocialAccountsEnableErrors];
@@ -1328,6 +1539,227 @@ export type SocialAccountsEnableResponses = {
 };
 
 export type SocialAccountsEnableResponse = SocialAccountsEnableResponses[keyof SocialAccountsEnableResponses];
+
+export type LookupsListData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path: {
+        socialAccountId: string;
+    };
+    query?: never;
+    url: '/api/v1/social-accounts/{socialAccountId}/lookups';
+};
+
+export type LookupsListErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No social account of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | SocialAccountNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+
+export type LookupsListError = LookupsListErrors[keyof LookupsListErrors];
+
+export type LookupsListResponses = {
+    /**
+     * LookupList
+     */
+    200: LookupList;
+};
+
+export type LookupsListResponse = LookupsListResponses[keyof LookupsListResponses];
+
+export type LookupsRunData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path: {
+        socialAccountId: string;
+        name: string;
+    };
+    query?: {
+        cursor?: string;
+        boardId?: string;
+        regionCode?: string;
+        language?: string;
+        vanityName?: string;
+    };
+    url: '/api/v1/social-accounts/{socialAccountId}/lookups/{name}';
+};
+
+export type LookupsRunErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No social account of the workspace has this id. | The social account's platform has no lookup of this name: list its lookups for those it has.
+     */
+    404: WorkspaceNotFoundEncoded | SocialAccountNotFoundEncoded | LookupNotFoundEncoded;
+    /**
+     * The social account is turned off, or its platform refused its token: reconnect it in the web app.
+     */
+    409: SocialAccountCannotPostEncoded;
+    /**
+     * The lookup refused its input: a field it does not take, one it needs left out (`field` names it), or a value the platform does not have for this account (a board of another account).
+     */
+    422: LookupInputInvalidEncoded;
+    /**
+     * The platform asked to slow down for this account: ask again in a few minutes. | The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: PlatformRateLimitedEncoded | RateLimitedEncoded;
+    /**
+     * The platform did not answer: ask again later.
+     */
+    502: PlatformUnreachableEncoded;
+};
+
+export type LookupsRunError = LookupsRunErrors[keyof LookupsRunErrors];
+
+export type LookupsRunResponses = {
+    /**
+     * LookupResult
+     */
+    200: LookupResult;
+};
+
+export type LookupsRunResponse = LookupsRunResponses[keyof LookupsRunResponses];
+
+export type LookupsTiktokCreatorData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path: {
+        socialAccountId: string;
+    };
+    query?: never;
+    url: '/api/v1/social-accounts/{socialAccountId}/tiktok-creator';
+};
+
+export type LookupsTiktokCreatorErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No social account of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | SocialAccountNotFoundEncoded;
+    /**
+     * The social account is turned off, or its platform refused its token: reconnect it in the web app.
+     */
+    409: SocialAccountCannotPostEncoded;
+    /**
+     * The platform asked to slow down for this account: ask again in a few minutes. | The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: PlatformRateLimitedEncoded | RateLimitedEncoded;
+    /**
+     * The platform did not answer: ask again later.
+     */
+    502: PlatformUnreachableEncoded;
+};
+
+export type LookupsTiktokCreatorError = LookupsTiktokCreatorErrors[keyof LookupsTiktokCreatorErrors];
+
+export type LookupsTiktokCreatorResponses = {
+    /**
+     * TikTokAccount
+     */
+    200: TikTokAccount;
+};
+
+export type LookupsTiktokCreatorResponse = LookupsTiktokCreatorResponses[keyof LookupsTiktokCreatorResponses];
+
+export type ConnectLinksListData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/connect-links';
+};
+
+export type ConnectLinksListErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
+     */
+    404: WorkspaceNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+
+export type ConnectLinksListError = ConnectLinksListErrors[keyof ConnectLinksListErrors];
+
+export type ConnectLinksListResponses = {
+    /**
+     * ConnectLinkList
+     */
+    200: ConnectLinkList;
+};
+
+export type ConnectLinksListResponse = ConnectLinksListResponses[keyof ConnectLinksListResponses];
 
 export type ConnectLinksCreateData = {
     body: NewConnectLink;
@@ -1367,6 +1799,10 @@ export type ConnectLinksCreateErrors = {
      * The workspace has as many connect links waiting as it may: revoke one first.
      */
     409: TooManyConnectLinksEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
 };
 
 export type ConnectLinksCreateError = ConnectLinksCreateErrors[keyof ConnectLinksCreateErrors];
@@ -1416,6 +1852,10 @@ export type ConnectLinksRevokeErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No connect link of the workspace has this id.
      */
     404: WorkspaceNotFoundEncoded | ConnectLinkNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
 };
 
 export type ConnectLinksRevokeError = ConnectLinksRevokeErrors[keyof ConnectLinksRevokeErrors];
@@ -1461,6 +1901,10 @@ export type ConnectLinksGetErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No connect link of the workspace has this id.
      */
     404: WorkspaceNotFoundEncoded | ConnectLinkNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
 };
 
 export type ConnectLinksGetError = ConnectLinksGetErrors[keyof ConnectLinksGetErrors];
@@ -1511,6 +1955,10 @@ export type MediaListErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
      */
     404: WorkspaceNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
 };
 
 export type MediaListError = MediaListErrors[keyof MediaListErrors];
@@ -1574,6 +2022,10 @@ export type MediaCreateErrors = {
      * Peal does not store files of this content type.
      */
     415: UnsupportedMediaTypeEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
 };
 
 export type MediaCreateError = MediaCreateErrors[keyof MediaCreateErrors];
@@ -1586,6 +2038,77 @@ export type MediaCreateResponses = {
 };
 
 export type MediaCreateResponse = MediaCreateResponses[keyof MediaCreateResponses];
+
+export type MediaImportData = {
+    body: ImportMedia;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something.
+         */
+        'idempotency-key'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/media/import';
+};
+
+export type MediaImportErrors = {
+    /**
+     * The description is longer than Peal keeps. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: AltTextTooLongEncoded | InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The workspace's storage has no room for this file: delete files, or move to a larger plan.
+     */
+    402: StorageFullEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
+     */
+    404: WorkspaceNotFoundEncoded;
+    /**
+     * The `Idempotency-Key` was sent before with another request: nothing was made. Send a new request under a new key.
+     */
+    409: IdempotencyKeyReusedEncoded;
+    /**
+     * The file is larger than Peal stores for its kind (`maxByteSize`).
+     */
+    413: MediaTooLargeEncoded;
+    /**
+     * Peal does not store files of this content type.
+     */
+    415: UnsupportedMediaTypeEncoded;
+    /**
+     * The file could not be fetched from its address: `reason` says why. Peal fetches public HTTPS addresses only, follows no redirect to a private one, and stops past the size the file's kind takes.
+     */
+    422: ImportFailedEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+
+export type MediaImportError = MediaImportErrors[keyof MediaImportErrors];
+
+export type MediaImportResponses = {
+    /**
+     * Media
+     */
+    200: Media;
+};
+
+export type MediaImportResponse = MediaImportResponses[keyof MediaImportResponses];
 
 export type MediaDeleteData = {
     body?: never;
@@ -1627,6 +2150,10 @@ export type MediaDeleteErrors = {
      * A post or an article on its way shows this file: it cannot be deleted until it went out or was taken off.
      */
     409: MediaInUseEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
 };
 
 export type MediaDeleteError = MediaDeleteErrors[keyof MediaDeleteErrors];
@@ -1672,6 +2199,10 @@ export type MediaGetErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No file of the workspace has this id.
      */
     404: WorkspaceNotFoundEncoded | MediaNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
 };
 
 export type MediaGetError = MediaGetErrors[keyof MediaGetErrors];
@@ -1721,6 +2252,10 @@ export type MediaDescribeErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No file of the workspace has this id.
      */
     404: WorkspaceNotFoundEncoded | MediaNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
 };
 
 export type MediaDescribeError = MediaDescribeErrors[keyof MediaDescribeErrors];
@@ -1774,6 +2309,10 @@ export type MediaUploadErrors = {
      * The upload was not finished in time. Create the file again.
      */
     410: UploadExpiredEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
 };
 
 export type MediaUploadError = MediaUploadErrors[keyof MediaUploadErrors];
@@ -1831,6 +2370,10 @@ export type MediaCompleteErrors = {
      * The stored file was not the one declared (`reason`), and was deleted.
      */
     422: MediaRejectedEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
 };
 
 export type MediaCompleteError = MediaCompleteErrors[keyof MediaCompleteErrors];
@@ -1881,6 +2424,10 @@ export type PostsListErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
      */
     404: WorkspaceNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
 };
 
 export type PostsListError = PostsListErrors[keyof PostsListErrors];
@@ -1940,6 +2487,10 @@ export type PostsCreateErrors = {
      * The time asked for passed more than a minute ago. | A queue's slot is a time: give one, not now. Only a queue has a next free time: name one. | A part of the post has neither text nor file. | The post names social accounts the workspace has not connected, or that take no posts. | The post shows files that are not the workspace's, or not ready yet. | What the post says breaks the rules of a platform it goes to: `violations` lists each rule, with the part and the social account.
      */
     422: ScheduleInPastEncoded | SlotNeedsTimeEncoded | EmptyPartEncoded | UnknownSocialAccountsEncoded | UnknownMediaEncoded | ContentRejectedEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
 };
 
 export type PostsCreateError = PostsCreateErrors[keyof PostsCreateErrors];
@@ -1993,6 +2544,10 @@ export type PostsDeleteErrors = {
      * Where the post stands (`status`) does not allow this (`action`). | A call to a platform is under way for this post. Try again in a moment.
      */
     409: InvalidTransitionEncoded | CallInFlightEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
 };
 
 export type PostsDeleteError = PostsDeleteErrors[keyof PostsDeleteErrors];
@@ -2038,6 +2593,10 @@ export type PostsGetErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No post of the workspace has this id.
      */
     404: WorkspaceNotFoundEncoded | PostNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
 };
 
 export type PostsGetError = PostsGetErrors[keyof PostsGetErrors];
@@ -2095,6 +2654,10 @@ export type PostsEditErrors = {
      * What the post says breaks the rules of a platform it goes to: `violations` lists each rule, with the part and the social account.
      */
     422: ContentRejectedEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
 };
 
 export type PostsEditError = PostsEditErrors[keyof PostsEditErrors];
@@ -2156,6 +2719,10 @@ export type PostsScheduleErrors = {
      * The time asked for passed more than a minute ago. | A queue's slot is a time: give one, not now. Only a queue has a next free time: name one. | A part of the post has neither text nor file. | The post names social accounts the workspace has not connected, or that take no posts. | The post shows files that are not the workspace's, or not ready yet. | What the post says breaks the rules of a platform it goes to: `violations` lists each rule, with the part and the social account.
      */
     422: ScheduleInPastEncoded | SlotNeedsTimeEncoded | EmptyPartEncoded | UnknownSocialAccountsEncoded | UnknownMediaEncoded | ContentRejectedEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
 };
 
 export type PostsScheduleError = PostsScheduleErrors[keyof PostsScheduleErrors];
@@ -2217,6 +2784,10 @@ export type PostsSendErrors = {
      * The time asked for passed more than a minute ago. | A queue's slot is a time: give one, not now. Only a queue has a next free time: name one. | A part of the post has neither text nor file. | The post names social accounts the workspace has not connected, or that take no posts. | The post shows files that are not the workspace's, or not ready yet. | What the post says breaks the rules of a platform it goes to: `violations` lists each rule, with the part and the social account.
      */
     422: ScheduleInPastEncoded | SlotNeedsTimeEncoded | EmptyPartEncoded | UnknownSocialAccountsEncoded | UnknownMediaEncoded | ContentRejectedEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
 };
 
 export type PostsSendError = PostsSendErrors[keyof PostsSendErrors];
@@ -2270,6 +2841,10 @@ export type PostsUnscheduleErrors = {
      * Where the post stands (`status`) does not allow this (`action`).
      */
     409: InvalidTransitionEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
 };
 
 export type PostsUnscheduleError = PostsUnscheduleErrors[keyof PostsUnscheduleErrors];
@@ -2323,6 +2898,10 @@ export type PostsCancelErrors = {
      * Where the post stands (`status`) does not allow this (`action`).
      */
     409: InvalidTransitionEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
 };
 
 export type PostsCancelError = PostsCancelErrors[keyof PostsCancelErrors];
@@ -2368,6 +2947,10 @@ export type PostsTagsErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No post of the workspace has this id.
      */
     404: WorkspaceNotFoundEncoded | PostNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
 };
 
 export type PostsTagsError = PostsTagsErrors[keyof PostsTagsErrors];
@@ -2421,6 +3004,10 @@ export type PostsTagErrors = {
      * A post has 10 tags at most, each once.
      */
     422: TooManyTagsEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
 };
 
 export type PostsTagError = PostsTagErrors[keyof PostsTagErrors];
@@ -2475,6 +3062,10 @@ export type PostsRetryTargetErrors = {
      * Where the post stands (`status`) does not allow this (`action`).
      */
     409: InvalidTransitionEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
 };
 
 export type PostsRetryTargetError = PostsRetryTargetErrors[keyof PostsRetryTargetErrors];
@@ -2529,6 +3120,10 @@ export type PostsConfirmTargetErrors = {
      * Where the post stands (`status`) does not allow this (`action`).
      */
     409: InvalidTransitionEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
 };
 
 export type PostsConfirmTargetError = PostsConfirmTargetErrors[keyof PostsConfirmTargetErrors];
@@ -2583,6 +3178,10 @@ export type PostsDropTargetErrors = {
      * Where the post stands (`status`) does not allow this (`action`). | The post would go out nowhere: cancel it instead.
      */
     409: InvalidTransitionEncoded | LastTargetLeftEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
 };
 
 export type PostsDropTargetError = PostsDropTargetErrors[keyof PostsDropTargetErrors];
@@ -2641,6 +3240,10 @@ export type PostsEditLiveErrors = {
      * What the post says breaks the rules of a platform it goes to: `violations` lists each rule, with the part and the social account.
      */
     422: ContentRejectedEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
 };
 
 export type PostsEditLiveError = PostsEditLiveErrors[keyof PostsEditLiveErrors];
@@ -2695,6 +3298,10 @@ export type PostsUnpublishErrors = {
      * The live post cannot be changed on this social account now: `reason` says why.
      */
     409: NotChangeableEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
 };
 
 export type PostsUnpublishError = PostsUnpublishErrors[keyof PostsUnpublishErrors];
@@ -2752,6 +3359,10 @@ export type PostsApproveErrors = {
      * The post or its approval request changed since it was read. Read it again.
      */
     409: ApprovalChangedEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
 };
 
 export type PostsApproveError = PostsApproveErrors[keyof PostsApproveErrors];
@@ -2805,6 +3416,10 @@ export type PostsRejectErrors = {
      * The post or its approval request changed since it was read. Read it again.
      */
     409: ApprovalChangedEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
 };
 
 export type PostsRejectError = PostsRejectErrors[keyof PostsRejectErrors];
@@ -2848,6 +3463,10 @@ export type ApprovalsGetErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
      */
     404: WorkspaceNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
 };
 
 export type ApprovalsGetError = ApprovalsGetErrors[keyof ApprovalsGetErrors];
@@ -2895,6 +3514,10 @@ export type ApprovalsSetErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
      */
     404: WorkspaceNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
 };
 
 export type ApprovalsSetError = ApprovalsSetErrors[keyof ApprovalsSetErrors];
@@ -2907,6 +3530,106 @@ export type ApprovalsSetResponses = {
 };
 
 export type ApprovalsSetResponse = ApprovalsSetResponses[keyof ApprovalsSetResponses];
+
+export type PendingApprovalsListData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path?: never;
+    query?: {
+        /**
+         * The `nextCursor` of the page before, as given. Leave it out for the first page.
+         */
+        cursor?: string;
+        limit?: string;
+    };
+    url: '/api/v1/approvals';
+};
+
+export type PendingApprovalsListErrors = {
+    /**
+     * The cursor is not one this list gave. Start again from the first page. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidCursorEncoded | InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
+     */
+    404: WorkspaceNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+
+export type PendingApprovalsListError = PendingApprovalsListErrors[keyof PendingApprovalsListErrors];
+
+export type PendingApprovalsListResponses = {
+    /**
+     * PostPage
+     */
+    200: PostPage;
+};
+
+export type PendingApprovalsListResponse = PendingApprovalsListResponses[keyof PendingApprovalsListResponses];
+
+export type QueuesListData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/queues';
+};
+
+export type QueuesListErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
+     */
+    404: WorkspaceNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+
+export type QueuesListError = QueuesListErrors[keyof QueuesListErrors];
+
+export type QueuesListResponses = {
+    /**
+     * QueueList
+     */
+    200: QueueList;
+};
+
+export type QueuesListResponse = QueuesListResponses[keyof QueuesListResponses];
 
 export type QueuesCreateData = {
     body: WriteQueue;
@@ -2946,6 +3669,10 @@ export type QueuesCreateErrors = {
      * The `Idempotency-Key` was sent before with another request: nothing was made. Send a new request under a new key. | Another of the workspace's things of this kind has this name, whatever its case. | The workspace keeps as many of these as it may (`maximum`): remove one first.
      */
     409: IdempotencyKeyReusedEncoded | NameInUseEncoded | LimitReachedEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
 };
 
 export type QueuesCreateError = QueuesCreateErrors[keyof QueuesCreateErrors];
@@ -2995,6 +3722,10 @@ export type QueuesRemoveErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No queue of the workspace has this id.
      */
     404: WorkspaceNotFoundEncoded | QueueNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
 };
 
 export type QueuesRemoveError = QueuesRemoveErrors[keyof QueuesRemoveErrors];
@@ -3040,6 +3771,10 @@ export type QueuesGetErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No queue of the workspace has this id.
      */
     404: WorkspaceNotFoundEncoded | QueueNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
 };
 
 export type QueuesGetError = QueuesGetErrors[keyof QueuesGetErrors];
@@ -3093,6 +3828,10 @@ export type QueuesReplaceErrors = {
      * Another of the workspace's things of this kind has this name, whatever its case.
      */
     409: NameInUseEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
 };
 
 export type QueuesReplaceError = QueuesReplaceErrors[keyof QueuesReplaceErrors];
@@ -3105,6 +3844,53 @@ export type QueuesReplaceResponses = {
 };
 
 export type QueuesReplaceResponse = QueuesReplaceResponses[keyof QueuesReplaceResponses];
+
+export type TagsListData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/tags';
+};
+
+export type TagsListErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
+     */
+    404: WorkspaceNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+
+export type TagsListError = TagsListErrors[keyof TagsListErrors];
+
+export type TagsListResponses = {
+    /**
+     * TagList
+     */
+    200: TagList;
+};
+
+export type TagsListResponse = TagsListResponses[keyof TagsListResponses];
 
 export type TagsCreateData = {
     body: WriteTag;
@@ -3144,6 +3930,10 @@ export type TagsCreateErrors = {
      * The `Idempotency-Key` was sent before with another request: nothing was made. Send a new request under a new key. | Another of the workspace's things of this kind has this name, whatever its case. | The workspace keeps as many of these as it may (`maximum`): remove one first.
      */
     409: IdempotencyKeyReusedEncoded | NameInUseEncoded | LimitReachedEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
 };
 
 export type TagsCreateError = TagsCreateErrors[keyof TagsCreateErrors];
@@ -3193,6 +3983,10 @@ export type TagsRemoveErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No tag of the workspace has this id.
      */
     404: WorkspaceNotFoundEncoded | TagNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
 };
 
 export type TagsRemoveError = TagsRemoveErrors[keyof TagsRemoveErrors];
@@ -3238,6 +4032,10 @@ export type TagsGetErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No tag of the workspace has this id.
      */
     404: WorkspaceNotFoundEncoded | TagNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
 };
 
 export type TagsGetError = TagsGetErrors[keyof TagsGetErrors];
@@ -3291,6 +4089,10 @@ export type TagsReplaceErrors = {
      * Another of the workspace's things of this kind has this name, whatever its case.
      */
     409: NameInUseEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
 };
 
 export type TagsReplaceError = TagsReplaceErrors[keyof TagsReplaceErrors];
@@ -3303,6 +4105,53 @@ export type TagsReplaceResponses = {
 };
 
 export type TagsReplaceResponse = TagsReplaceResponses[keyof TagsReplaceResponses];
+
+export type SignaturesListData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/signatures';
+};
+
+export type SignaturesListErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
+     */
+    404: WorkspaceNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+
+export type SignaturesListError = SignaturesListErrors[keyof SignaturesListErrors];
+
+export type SignaturesListResponses = {
+    /**
+     * SignatureList
+     */
+    200: SignatureList;
+};
+
+export type SignaturesListResponse = SignaturesListResponses[keyof SignaturesListResponses];
 
 export type SignaturesCreateData = {
     body: WriteSignature;
@@ -3342,6 +4191,10 @@ export type SignaturesCreateErrors = {
      * The `Idempotency-Key` was sent before with another request: nothing was made. Send a new request under a new key. | Another of the workspace's things of this kind has this name, whatever its case. | The workspace keeps as many of these as it may (`maximum`): remove one first.
      */
     409: IdempotencyKeyReusedEncoded | NameInUseEncoded | LimitReachedEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
 };
 
 export type SignaturesCreateError = SignaturesCreateErrors[keyof SignaturesCreateErrors];
@@ -3391,6 +4244,10 @@ export type SignaturesRemoveErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No signature of the workspace has this id.
      */
     404: WorkspaceNotFoundEncoded | SignatureNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
 };
 
 export type SignaturesRemoveError = SignaturesRemoveErrors[keyof SignaturesRemoveErrors];
@@ -3436,6 +4293,10 @@ export type SignaturesGetErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No signature of the workspace has this id.
      */
     404: WorkspaceNotFoundEncoded | SignatureNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
 };
 
 export type SignaturesGetError = SignaturesGetErrors[keyof SignaturesGetErrors];
@@ -3489,6 +4350,10 @@ export type SignaturesReplaceErrors = {
      * Another of the workspace's things of this kind has this name, whatever its case.
      */
     409: NameInUseEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
 };
 
 export type SignaturesReplaceError = SignaturesReplaceErrors[keyof SignaturesReplaceErrors];
@@ -3501,6 +4366,53 @@ export type SignaturesReplaceResponses = {
 };
 
 export type SignaturesReplaceResponse = SignaturesReplaceResponses[keyof SignaturesReplaceResponses];
+
+export type SocialAccountSetsListData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/social-account-sets';
+};
+
+export type SocialAccountSetsListErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
+     */
+    404: WorkspaceNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+
+export type SocialAccountSetsListError = SocialAccountSetsListErrors[keyof SocialAccountSetsListErrors];
+
+export type SocialAccountSetsListResponses = {
+    /**
+     * SocialAccountSetList
+     */
+    200: SocialAccountSetList;
+};
+
+export type SocialAccountSetsListResponse = SocialAccountSetsListResponses[keyof SocialAccountSetsListResponses];
 
 export type SocialAccountSetsCreateData = {
     body: WriteSocialAccountSet;
@@ -3544,6 +4456,10 @@ export type SocialAccountSetsCreateErrors = {
      * The set gives options for a social account it does not hold. | What the post says breaks the rules of a platform it goes to: `violations` lists each rule, with the part and the social account.
      */
     422: OptionsWithoutSocialAccountEncoded | ContentRejectedEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
 };
 
 export type SocialAccountSetsCreateError = SocialAccountSetsCreateErrors[keyof SocialAccountSetsCreateErrors];
@@ -3593,6 +4509,10 @@ export type SocialAccountSetsRemoveErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No social account set of the workspace has this id.
      */
     404: WorkspaceNotFoundEncoded | SocialAccountSetNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
 };
 
 export type SocialAccountSetsRemoveError = SocialAccountSetsRemoveErrors[keyof SocialAccountSetsRemoveErrors];
@@ -3638,6 +4558,10 @@ export type SocialAccountSetsGetErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No social account set of the workspace has this id.
      */
     404: WorkspaceNotFoundEncoded | SocialAccountSetNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
 };
 
 export type SocialAccountSetsGetError = SocialAccountSetsGetErrors[keyof SocialAccountSetsGetErrors];
@@ -3695,6 +4619,10 @@ export type SocialAccountSetsReplaceErrors = {
      * The set gives options for a social account it does not hold. | What the post says breaks the rules of a platform it goes to: `violations` lists each rule, with the part and the social account.
      */
     422: OptionsWithoutSocialAccountEncoded | ContentRejectedEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
 };
 
 export type SocialAccountSetsReplaceError = SocialAccountSetsReplaceErrors[keyof SocialAccountSetsReplaceErrors];
@@ -3743,6 +4671,10 @@ export type UsageGetErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
      */
     404: WorkspaceNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
 };
 
 export type UsageGetError = UsageGetErrors[keyof UsageGetErrors];
@@ -3786,6 +4718,10 @@ export type LinksStatusErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
      */
     404: WorkspaceNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
 };
 
 export type LinksStatusError = LinksStatusErrors[keyof LinksStatusErrors];
@@ -3833,6 +4769,10 @@ export type LinksSetDefaultErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
      */
     404: WorkspaceNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
 };
 
 export type LinksSetDefaultError = LinksSetDefaultErrors[keyof LinksSetDefaultErrors];
@@ -3886,6 +4826,10 @@ export type LinksListErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
      */
     404: WorkspaceNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
 };
 
 export type LinksListError = LinksListErrors[keyof LinksListErrors];
@@ -3934,6 +4878,10 @@ export type LinksGetErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | The workspace has no short link with this code.
      */
     404: WorkspaceNotFoundEncoded | ShortLinkNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
 };
 
 export type LinksGetError = LinksGetErrors[keyof LinksGetErrors];
@@ -3982,6 +4930,10 @@ export type AuditLogsListErrors = {
      * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
      */
     404: WorkspaceNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
 };
 
 export type AuditLogsListError = AuditLogsListErrors[keyof AuditLogsListErrors];

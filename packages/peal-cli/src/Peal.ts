@@ -106,6 +106,7 @@ export const publishingCommands = [
   "LeaveOutRest",
   "CreateQueue",
   "ChangeQueue",
+  "ReshuffleQueue",
   "RemoveQueue",
   "CreateTag",
   "ChangeTag",
@@ -128,12 +129,20 @@ export const publishingCommands = [
   "SignatureCard.get",
   "SetCard.get",
   "DefaultOptions.get",
+  "CheckImport",
+  "ImportPosts",
+  "ImportProgress.get",
+  // What each account's platform lets a post do, a post's approvals as they went, and its review threads.
+  "Abilities",
+  "ApprovalHistory.get",
+  "ReviewThreads.get",
 ] as const satisfies ReadonlyArray<DomainCli.Exposable<typeof PublishingApi>>;
 
 /**
  * What `peal inbox` gives: the threads and their comments, replying to a
  * comment or a review (and confirming one whose answer was lost), archiving
- * and reopening, the automations, private replies, and the conversations
+ * and reopening, hiding or deleting a comment, the reviews and withdrawing
+ * a location's reply, what each account can do, the automations, private replies, and the conversations
  * of the accounts whose messages are on, with sending and marking read.
  * Turning messages on or off and allowing an application are a person's,
  * in their own session in the web app.
@@ -154,6 +163,10 @@ export const inboxCommands = [
   "SendMessage",
   "ConfirmMessage",
   "MarkConversationRead",
+  "ModerateComment",
+  "ArchiveReview",
+  "OpenReview",
+  "WithdrawReviewReply",
   "Handling.get",
   "Details.get",
   "PrivateReplies.get",
@@ -164,6 +177,9 @@ export const inboxCommands = [
   "Matches",
   "Conversations",
   "Messages",
+  "Automations",
+  "Reviews",
+  "Abilities",
 ] as const satisfies ReadonlyArray<DomainCli.Exposable<typeof InboxApi>>;
 
 /** What `peal analytics` gives: every report the workspace reads. */
@@ -175,6 +191,8 @@ export const analyticsCommands = [
   "BestTimes",
   "Posts",
   "Days",
+  "Engagement",
+  "CountedPlatforms",
 ] as const satisfies ReadonlyArray<DomainCli.Exposable<typeof AnalyticsApi>>;
 
 /**
@@ -195,6 +213,10 @@ export const adsCommands = [
   "Campaigns",
   "Accounts",
   "Boosts",
+  "AccountInsights",
+  "CampaignInsights",
+  "PostInsights",
+  "Networks",
 ] as const satisfies ReadonlyArray<DomainCli.Exposable<typeof AdsApi>>;
 
 /** What `peal blogs` gives: every command on articles, one article's details and the list. */
@@ -224,6 +246,7 @@ export const webhooksCommands = [
   "ResendDelivery",
   "ResendDeliveries",
   "Endpoints.get",
+  "Standing.get",
   "List",
 ] as const satisfies ReadonlyArray<DomainCli.Exposable<typeof WebhooksApi>>;
 

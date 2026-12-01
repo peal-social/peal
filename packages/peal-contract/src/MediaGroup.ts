@@ -7,6 +7,7 @@ import { docsLink } from "./docs-link.ts";
 import {
   AltTextTooLong,
   commandHeaders,
+  ImportFailed,
   IdempotencyKeyReused,
   InvalidCursor,
   MediaInUse,
@@ -111,6 +112,14 @@ export const NewMediaSchema = Schema.Struct({
   altText: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(maxAltTextLength))),
 }).annotate({ identifier: "NewMedia" });
 
+export const ImportMediaSchema = Schema.Struct({
+  url: Schema.String.check(Schema.isMaxLength(2048)).annotate({
+    description: "The file's public HTTPS address. Peal fetches it once, from its own servers, and stores what it answers.",
+  }),
+  fileName: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(4096))),
+  altText: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(maxAltTextLength))),
+}).annotate({ identifier: "ImportMedia" });
+
 export const CreatedMediaSchema = Schema.Struct({
   media: MediaSchema,
   upload: UploadSchema,
@@ -153,6 +162,20 @@ export class MediaGroup extends HttpApiGroup.make("media")
         summary: "Create a file",
         description:
           "Declares a file before sending it: its content type, its exact size, its name and its description. Answers the file, `pending`, and the signed requests that send its bytes straight to the bucket: send each as it is, then complete the upload. Needs media:upload.",
+      }),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.post("import", "/import", {
+      headers: commandHeaders,
+      payload: ImportMediaSchema,
+      success: MediaSchema,
+      error: [...workspaceErrors, IdempotencyKeyReused, ImportFailed, UnsupportedMediaType, MediaTooLarge, AltTextTooLong, StorageFull],
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: "Import a file from an address",
+        description:
+          "Fetches a file from its public HTTPS address and stores it as the workspace's, as an upload would: answers the file, `uploaded` while it is probed, then `ready`. The type is the one the address answers with; a file larger than its kind takes is refused before it is stored. Needs media:upload.",
       }),
     ),
   )

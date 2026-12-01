@@ -63,17 +63,22 @@ export const mediaTools = ["List", "Details.get", "Usage.get", "DescribeAsset"] 
 >;
 
 /**
- * What an agent gets of publishing: writing, scheduling, taking back and
- * cancelling posts, retrying a target that failed, the list and a post's
- * details; saving queues, tags, signatures and social account sets, and tagging
+ * What an agent gets of publishing: writing, checking, copying, scheduling,
+ * changing a scheduled post, taking back and cancelling posts, retrying a
+ * target that failed, the list, a post's details, attempts and changes,
+ * what a workspace saved, and what an account's platform tells the
+ * composer; saving queues, tags, signatures and social account sets, and tagging
  * posts. Deleting, approving and rejecting, choosing which posts wait for
  * an approval, confirming what became of an unconfirmed target, changing
- * or deleting a live post on its platform, and removing what a workspace
- * saved are a person's.
+ * or deleting a live post on its platform, removing what a workspace
+ * saved, and review links (a link's id is the digest of its token, which
+ * acts as the link) are a person's.
  */
 export const publishingTools = [
   "CreatePost",
   "EditPost",
+  "RevisePost",
+  "CopyPost",
   "SchedulePost",
   "SendPost",
   "UnschedulePost",
@@ -81,6 +86,7 @@ export const publishingTools = [
   "RetryTarget",
   "CreateQueue",
   "ChangeQueue",
+  "ReshuffleQueue",
   "CreateTag",
   "TagPost",
   "CreateSignature",
@@ -88,22 +94,32 @@ export const publishingTools = [
   "CreateSocialAccountSet",
   "ChangeSocialAccountSet",
   "List",
+  "Validation",
+  "Lookup",
   "Details.get",
+  "PostAttempts.get",
+  "PostChanges.get",
+  "Shelf.get",
   "Approvals.get",
   "Timetable.get",
   "TagCard.get",
   "PostTagList.get",
   "SignatureCard.get",
   "SetCard.get",
+  // What each account's platform lets a post do, a post's approvals as they went, and its review threads: reads.
+  "Abilities",
+  "ApprovalHistory.get",
+  "ReviewThreads.get",
 ] as const satisfies ReadonlyArray<DomainAi.Exposable<typeof PublishingApi>>;
 
 /**
  * What an agent gets of the inbox: the threads, comments, reviews and
  * conversations, replying to a comment or a review, archiving and
- * reopening, private replies and messages (on the accounts whose messages
- * are on, and only for an application the workspace allowed). Automations,
- * confirming an answer that was lost, and turning messages on are a
- * person's.
+ * reopening, hiding or deleting a comment, what each account can do and
+ * the automations' list, private replies and messages (on the accounts whose messages
+ * are on, and only for an application the workspace allowed). Changing
+ * automations, confirming an answer that was lost, withdrawing a review's
+ * reply and turning messages on are a person's.
  */
 export const inboxTools = [
   "ReplyToComment",
@@ -113,12 +129,18 @@ export const inboxTools = [
   "ReplyPrivately",
   "SendMessage",
   "MarkConversationRead",
+  "ModerateComment",
+  "ArchiveReview",
+  "OpenReview",
   "Handling.get",
   "Details.get",
   "Threads",
   "Comments",
   "Conversations",
   "Messages",
+  "Automations",
+  "Reviews",
+  "Abilities",
 ] as const satisfies ReadonlyArray<DomainAi.Exposable<typeof InboxApi>>;
 
 /** What an agent gets of analytics: every report. */
@@ -130,11 +152,13 @@ export const analyticsTools = [
   "BestTimes",
   "Posts",
   "Days",
+  "Engagement",
+  "CountedPlatforms",
 ] as const satisfies ReadonlyArray<DomainAi.Exposable<typeof AnalyticsApi>>;
 
 /**
  * What an agent gets of ads: the ad accounts, their spending, the boosts
- * and their campaigns, and stopping a boost. Spending (a boost, allowing an
+ * and their campaigns and numbers, and stopping a boost. Spending (a boost, allowing an
  * account to spend) and disconnecting are a person's.
  */
 export const adsTools = [
@@ -145,6 +169,10 @@ export const adsTools = [
   "Campaigns",
   "Accounts",
   "Boosts",
+  "AccountInsights",
+  "CampaignInsights",
+  "PostInsights",
+  "Networks",
 ] as const satisfies ReadonlyArray<DomainAi.Exposable<typeof AdsApi>>;
 
 /** What an agent gets of blogs: writing, scheduling and updating articles, and the reads. Deleting and taking one off its site are a person's. */
@@ -160,7 +188,7 @@ export const blogsTools = [
 ] as const satisfies ReadonlyArray<DomainAi.Exposable<typeof BlogsApi>>;
 
 /** What an agent gets of webhooks: the endpoints, the delivery log, a test event and resending. Secrets, changes and deletions are a person's. */
-export const webhooksTools = ["SendTest", "ResendDelivery", "Endpoints.get", "List"] as const satisfies ReadonlyArray<
+export const webhooksTools = ["SendTest", "ResendDelivery", "Endpoints.get", "Standing.get", "List"] as const satisfies ReadonlyArray<
   DomainAi.Exposable<typeof WebhooksApi>
 >;
 

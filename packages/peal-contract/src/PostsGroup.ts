@@ -551,3 +551,22 @@ export class ApprovalsGroup extends HttpApiGroup.make("approvals")
   )
   .annotateMerge(OpenApi.annotations({ externalDocs: docsLink("/guides/posts/review", "Approvals") }))
   .prefix("/api/v1/approval-settings") {}
+
+/** The posts waiting for an approval, `/api/v1/approvals`. */
+export class PendingApprovalsGroup extends HttpApiGroup.make("pendingApprovals")
+  .add(
+    HttpApiEndpoint.get("list", "/", {
+      headers: workspaceHeaders,
+      query: pageQuery(maxPostPageSize),
+      success: PostPageSchema,
+      error: [...workspaceErrors, InvalidCursor],
+    }).annotateMerge(
+      doc(
+        "List the posts waiting for an approval",
+        `Lists the workspace's posts waiting for an approval, newest first, ${defaultPostPageSize} a page unless \`limit\` says otherwise: the same as listing the posts with \`status=pendingApproval\`. Approve or reject each. Needs post:read.`,
+        "/guides/posts/review",
+      ),
+    ),
+  )
+  .annotateMerge(OpenApi.annotations({ externalDocs: docsLink("/guides/posts/review", "Approvals") }))
+  .prefix("/api/v1/approvals") {}

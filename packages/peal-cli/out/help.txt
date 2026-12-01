@@ -17,9 +17,9 @@ SUBCOMMANDS
   logout             Forgets this terminal's sign-in to the server PEAL_URL names.
   short-links        The short links a workspace's posts went out with: the workspace's default for new posts, each link's clicks by day, and the list of its links with their clicks.
   audit-logs         A workspace's audit logs: every command its members sent, who sent it, through which surface and how it ended, kept 90 days.
-  billing            A paying workspace's billing: its plan and standing, its usage of each month meter by meter, and the spend caps of the writing assistant and of X.
+  billing            A paying workspace's billing: its plan and standing, its usage of each month meter by meter, and the spend caps of the writing assistant and of X; which customer pays for a workspace, its social accounts by day over a month, whether this server bills and at which rates, and cancelling its contract or withdrawing from it, with what became of each request.
   social-accounts    The social accounts a workspace connected (on social networks, chats and websites): the list, each one's details, and naming, turning off and on, and disconnecting them; and connect links, which let someone without a Peal account connect theirs.
-  media              A workspace's files: declare one, send its bytes straight to the bucket with the signed requests, complete it, follow it until it is ready, describe it, delete it, and read what the workspace's files count against its storage.
+  media              A workspace's files: declare one, send its bytes straight to the bucket with the signed requests, complete it, follow it until it is ready, describe it, say whether AI made it, delete it, and read what the workspace's files count against its storage.
   publishing         A workspace's posts: write them, give them a time or send them now, take them back, cancel or delete them, retry or confirm what did not go out, and approve what waits.
   inbox              The comments under a workspace's posts and its direct messages: answer them once each, settle a reply in doubt, archive comments, run automations, and turn messages on.
   analytics          The metrics Peal reads back from the platforms: each post's over time, each connected social account's followers and daily views, the workspace's summary over a range of days beside the range before, when each account's posts did best, and the posts and days a report lists.
@@ -238,7 +238,7 @@ GLOBAL FLAGS
 
 $ peal billing --help
 DESCRIPTION
-  A paying workspace's billing: its plan and standing, its usage of each month meter by meter, and the spend caps of the writing assistant and of X.
+  A paying workspace's billing: its plan and standing, its usage of each month meter by meter, and the spend caps of the writing assistant and of X; which customer pays for a workspace, its social accounts by day over a month, whether this server bills and at which rates, and cancelling its contract or withdrawing from it, with what became of each request.
 
 USAGE
   peal billing <subcommand> [flags]
@@ -252,7 +252,7 @@ GLOBAL FLAGS
 
 SUBCOMMANDS
   set-spend-cap    Sets what the writing assistant (`assistant`) or X (`x`) may spend past what is included each period, in US dollar cents, across every workspace the customer pays for. Sent on the workspace that pays. Needs billing:manage.
-  standing         Where the customer paying as this workspace stands: its plan, its standing for the meters (`free`, `payAsYouGo`, `pastDue`, `legacy`), whether it keeps its free tier, whether an invoice was paid, and its spend caps. Needs billing:read.
+  standing         Where the customer paying as this workspace stands: its plan, its standing for the meters (`free`, `payAsYouGo`, `pastDue`, `legacy`), whether it keeps its free tier, whether an invoice was paid, its spend caps, the social accounts connected across the workspaces it pays for and how many workspaces those are. Needs billing:read.
   usage            A customer's usage of one month (`<customer>.<YYYY-MM>`), meter by meter: units used, units billed past what is included, and what they cost in US dollar cents. Needs billing:read in the workspace that pays.
 
 $ peal billing set-spend-cap --help
@@ -279,7 +279,7 @@ GLOBAL FLAGS
 
 $ peal billing standing --help
 DESCRIPTION
-  Where the customer paying as this workspace stands: its plan, its standing for the meters (`free`, `payAsYouGo`, `pastDue`, `legacy`), whether it keeps its free tier, whether an invoice was paid, and its spend caps. Needs billing:read.
+  Where the customer paying as this workspace stands: its plan, its standing for the meters (`free`, `payAsYouGo`, `pastDue`, `legacy`), whether it keeps its free tier, whether an invoice was paid, its spend caps, the social accounts connected across the workspaces it pays for and how many workspaces those are. Needs billing:read.
 
 USAGE
   peal billing standing <subcommand> [flags]
@@ -373,7 +373,7 @@ SUBCOMMANDS
   create-link         Makes a connect link: whoever holds its address connects an account of each platform named, or connects one account again, to the workspace without a Peal account, for 1 to 720 hours (a week unless told). A workspace has 100 links waiting at most. Needs social-accounts:connect.
   revoke-link         Takes a connect link back, so its address connects nothing more. One used up, run out or taken back already records nothing. Needs social-accounts:connect.
   details             One account of the workspace: its platform, its handle, display name and picture, the name the workspace gave it, where it stands (pending, active, reconnectNeeded or disabled), what it allows and when its token runs out. Needs social-accounts:read.
-  roster              The workspace's accounts by id, each with its platform, handle, display name, picture, the name the workspace gave it and where it stands. Needs social-accounts:read.
+  roster              The workspace's accounts by id, each with its platform, handle, display name, picture, the name the workspace gave it, where it stands, whether it must be connected again, when its token runs out and when it was connected. Needs social-accounts:read.
   link-status         A connect link: pending, completed, revoked or expired, the platforms it waits on and those done, the accounts it connected, when it runs out and how many sign-ins it started. Needs social-accounts:connect.
 
 $ peal social-accounts rename-account --help
@@ -506,7 +506,7 @@ GLOBAL FLAGS
 
 $ peal social-accounts roster --help
 DESCRIPTION
-  The workspace's accounts by id, each with its platform, handle, display name, picture, the name the workspace gave it and where it stands. Needs social-accounts:read.
+  The workspace's accounts by id, each with its platform, handle, display name, picture, the name the workspace gave it, where it stands, whether it must be connected again, when its token runs out and when it was connected. Needs social-accounts:read.
 
 USAGE
   peal social-accounts roster <subcommand> [flags]
@@ -617,7 +617,7 @@ GLOBAL FLAGS
 
 $ peal media --help
 DESCRIPTION
-  A workspace's files: declare one, send its bytes straight to the bucket with the signed requests, complete it, follow it until it is ready, describe it, delete it, and read what the workspace's files count against its storage.
+  A workspace's files: declare one, send its bytes straight to the bucket with the signed requests, complete it, follow it until it is ready, describe it, say whether AI made it, delete it, and read what the workspace's files count against its storage.
 
 USAGE
   peal media <subcommand> [flags]
@@ -630,18 +630,18 @@ GLOBAL FLAGS
   --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
 
 SUBCOMMANDS
-  create-upload      Declares a file before sending it: its content type, its exact size in bytes, its name and its description, under an id the caller draws. Checks the type, the size limit of its kind and the room in the workspace's storage, which every file of the customer's workspaces shares. Answers how to send the bytes (one request, or parts) and until when; the signed requests come from the upload target. Needs media:upload.
+  create-upload      Declares a file before sending it: its content type, its exact size in bytes, its name, its description and whether AI made it, under an id the caller draws. Checks the type, the size limit of its kind and the room in the workspace's storage, which every file of the customer's workspaces shares. Answers how to send the bytes (one request, or parts) and until when; the signed requests come from the upload target. Needs media:upload.
   complete-upload    Says the file's bytes are sent. Peal checks that the bucket holds the declared size and type, then probes the file: its status goes from checking to uploaded to ready. Safe to send again; a file whose probe failed for a reason that may pass is probed again. Needs media:upload.
   describe-asset     Sets what a file shows, for people who cannot see it: the alternative text platforms attach to it, at most 2,000 characters. Empty text clears it. Needs media:upload.
   delete-asset       Deletes a file and its bytes. Refused while a post scheduled or publishing, or an article on its way, shows it; drafts that show it lose it. Needs media:delete.
-  details            One file of the workspace: its status (pending, checking, uploaded, ready or rejected), type, kind, size, name, description, what the probe read or why it could not, and the posts and articles on their way with it. Needs media:read.
+  details            One file of the workspace: its status (pending, checking, uploaded, ready or rejected), type, kind, size, name, description, whether AI made it, what the probe read or why it could not, and the posts and articles on their way with it. Needs media:read.
   usage              The bytes a workspace's files count against its storage, uploads not finished yet included. Needs media:read.
   target             Signs the requests that send a pending file's bytes straight to the bucket: one PUT, or one PUT per part, each with its exact size, and until when each can start. Ask again for fresh ones. A large file's parts can be signed a moment after it is declared. Needs media:upload.
-  list               Lists the caller's workspace's files, newest first: each file's id, content type, size, status (`pending`, `uploaded`, `ready`, `rejected`) and when it was declared. A file that expired or was deleted is not listed. Needs media:read.
+  list               Lists the caller's workspace's files, newest first: each file's id, content type, size, status (`pending`, `uploaded`, `ready`, `rejected`), whether AI made it and when it was declared, of one status, one kind, or whose name holds `name`. A file that expired or was deleted is not listed. Needs media:read.
 
 $ peal media create-upload --help
 DESCRIPTION
-  Declares a file before sending it: its content type, its exact size in bytes, its name and its description, under an id the caller draws. Checks the type, the size limit of its kind and the room in the workspace's storage, which every file of the customer's workspaces shares. Answers how to send the bytes (one request, or parts) and until when; the signed requests come from the upload target. Needs media:upload.
+  Declares a file before sending it: its content type, its exact size in bytes, its name, its description and whether AI made it, under an id the caller draws. Checks the type, the size limit of its kind and the room in the workspace's storage, which every file of the customer's workspaces shares. Answers how to send the bytes (one request, or parts) and until when; the signed requests come from the upload target. Needs media:upload.
 
 USAGE
   peal media create-upload [flags]
@@ -655,6 +655,7 @@ FLAGS
   --byte-size number       Required.
   --file-name string       
   --alt-text string        
+  --ai-generated           
   --consistency choice     (choices: strong, eventual)
 
 GLOBAL FLAGS
@@ -749,7 +750,7 @@ GLOBAL FLAGS
 
 $ peal media list --help
 DESCRIPTION
-  Lists the caller's workspace's files, newest first: each file's id, content type, size, status (`pending`, `uploaded`, `ready`, `rejected`) and when it was declared. A file that expired or was deleted is not listed. Needs media:read.
+  Lists the caller's workspace's files, newest first: each file's id, content type, size, status (`pending`, `uploaded`, `ready`, `rejected`), whether AI made it and when it was declared, of one status, one kind, or whose name holds `name`. A file that expired or was deleted is not listed. Needs media:read.
 
 USAGE
   peal media list [flags]
@@ -757,6 +758,8 @@ USAGE
 FLAGS
   --json json        The flags as one JSON object. Flags given as well override its fields.
   --status choice    (choices: pending, uploaded, ready, rejected)
+  --kind choice      (choices: image, video, document, audio)
+  --name string      
   --at-least json    A JSON value.
   --after string     
   --take number      
@@ -770,7 +773,7 @@ GLOBAL FLAGS
 
 $ peal media details --help
 DESCRIPTION
-  One file of the workspace: its status (pending, checking, uploaded, ready or rejected), type, kind, size, name, description, what the probe read or why it could not, and the posts and articles on their way with it. Needs media:read.
+  One file of the workspace: its status (pending, checking, uploaded, ready or rejected), type, kind, size, name, description, whether AI made it, what the probe read or why it could not, and the posts and articles on their way with it. Needs media:read.
 
 USAGE
   peal media details <subcommand> [flags]
@@ -857,8 +860,8 @@ GLOBAL FLAGS
   --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
 
 SUBCOMMANDS
-  create-post         Writes a draft for some of the workspace's social accounts, one target each. A draft is checked only when it gets a time. Needs post:create.
-  edit-post           Replaces what a draft says and the social accounts it goes to. Only a draft changes: take a post with a time back to draft first. Needs post:update.
+  create-post         Writes a draft for some of the workspace's social accounts, one target each, or for none yet. `defaultSignatures` signs it with the workspace's default signatures (each account's own or its platform's, and the workspace's), under its last part; `signed` in the answer says a text changed. A draft is checked only when it gets a time. Needs post:create.
+  edit-post           Replaces what a draft says and the social accounts it goes to. Only a draft changes: change a post with a time with RevisePost, which keeps it scheduled. Needs post:update.
   schedule-post       Gives a draft its time, or moves a post waiting for its time or for an approval. Where the workspace holds such posts, it waits for an approval instead. A time up to a minute ago means now. Needs post:schedule, or post:create where posts wait.
   send-post           Writes a post and gives it its time in one call; `Now` sends it at once. Refused when another post sends the same content to one of its social accounts within 23 hours, unless allowDuplicate. Sent again with the same command id, it answers the first post. Needs post:schedule, or post:create where posts wait for an approval.
   unschedule-post     Takes a post that waits for its time, or for an approval, back to draft: nothing sends it. A draft stays a draft. Needs post:schedule, or post:create for a post that waits for an approval.
@@ -867,7 +870,7 @@ SUBCOMMANDS
   retry-target        Sends a failed or unconfirmed target again, now, from the part after the last one live. Refused for a target whose every round would stop where this one did. Needs post:schedule.
   confirm-target      Records what a member found on the platform for an unconfirmed target: live, or not there. The post's result is revised. Needs post:schedule.
   approve-post        Approves a post that waits for an approval, naming the request and the subject the reviewer was shown. It gets its time, or goes back to draft, still approved, if its time passed meanwhile. A workspace now over its plan (more social accounts or members than it pays for) approves nothing that would go out. An application approves only what a member asked for in person; staff acting as a member never approve. Needs post:approve.
-  reject-post         Sends a post that waits for an approval back to draft for changes, naming the request and the subject the reviewer was shown. Needs post:approve.
+  reject-post         Sends a post that waits for an approval back to draft for changes, naming the request and the subject the reviewer was shown, with what to change. Needs post:approve.
   choose-approvals    Sets which of the workspace's posts wait for an approval before they get their time: never, those of contributors and applications, or always. Posts already waiting keep waiting. Needs organization:update.
   unpublish-target    Deletes a published post from one social account's platform, every part of it, the last first. Refused while a boost shows the post or another change of it is under way. A failed removal may be asked again: it takes up the parts left. Needs post:publish.
   edit-target         Replaces the text of one part of a published post on one social account's platform, checked as scheduling checks it. Refused where the member's posts wait for an approval, while a boost shows the post or another change of it is under way. Needs post:publish.
@@ -875,6 +878,7 @@ SUBCOMMANDS
   leave-out-rest      Gives up the parts after the first that did not go out on one account: the target counts as published, as the parts that are live, noted partsLeftOut. Only for a failed or unconfirmed target whose first part is live. Needs post:schedule.
   create-queue        Saves a queue: the times of the week its posts go out at, in a time zone, for some social accounts. A post added to it takes its next free time. Its name is the workspace's only queue of that name, whatever its case; a workspace keeps 20 queues. Needs post:update.
   change-queue        Replaces a queue's name, times, time zone and social accounts. The posts it placed keep their times. `isDefault` makes it the queue a post added to no queue in particular takes, or stops it being one. Needs post:update.
+  reshuffle-queue     Moves a queue's waiting posts onto its times as its week now is: in the order of their times, post n takes the n-th time from now, within a year. A post already on its time stays. Answers how many posts move. Needs post:schedule.
   remove-queue        Removes a queue. The posts it placed keep their times and go out as planned; none can be added to it again. Needs post:update.
   create-tag          Saves a tag: a name and a colour to label posts with. Its name is the workspace's only tag of that name, whatever its case; a workspace keeps 100 tags. Needs post:update.
   change-tag          Gives a tag another name or colour. The posts that have it keep it. Needs post:update.
@@ -888,6 +892,7 @@ SUBCOMMANDS
   remove-social-account-set Removes a social account set. Posts started from it keep what they took. Needs post:update.
   set-defaults        Keeps the options new posts take on a social account when they ask for its defaults, in place of any before. They may name no file of the library. Needs post:update.
   clear-defaults      Leaves a social account without default options. Needs post:update.
+  import-posts        Imports a CSV file of posts (columns text, social_accounts, at, and optionally media, time_zone, allow_duplicate, idempotency_key), up to 100 rows, under an idempotency key. Refused whole when the file or a row cannot be read, or a row repeats an earlier one; otherwise each row is sent in order and refused on its own, as ImportProgress tells. Check a file first with CheckImport. Needs post:create; each row needs what sending a post needs.
   details             A post: what it says, its time, where it stands on each social account, and the approval it waits for (its request id and subject hash, which approving names). Needs post:read.
   approvals           Which of the workspace's posts wait for an approval; never until it chooses. Needs post:read.
   timetable           A queue: its name, the times of the week its posts go out at, its time zone, its social accounts, and the times posts hold from now on. Needs post:read.
@@ -896,11 +901,16 @@ SUBCOMMANDS
   signature-card      A signature: its name, its text and the social accounts it is meant for. Needs post:read.
   set-card            A social account set: its name, its social accounts and the options posts take on some. Needs post:read.
   default-options     The options new posts take on a social account when they ask for its defaults. Needs post:read.
-  list                Lists the caller's workspace's posts, newest first: each post's id, its status (`draft`, `pendingApproval`, `scheduled`, `publishing`, `finished`, `cancelled`), how a finished one ended, and when it goes or went out. A deleted post is not listed; read a post's content and targets with its details. Needs post:read.
+  import-progress     An import: who sent it, how many rows, and what became of each row sent so far (its post made, or what refused it); done once every row has its outcome. Needs post:read.
+  approval-history    A post's approvals, oldest first: each request, who asked and for when, and whether it was approved, sent back with the reviewer's comment, or withdrawn. Needs post:read.
+  review-threads      A post's review threads, oldest first, by id; each thread's comments are its Discussion. Needs post:read.
+  list                Lists the caller's workspace's posts, newest written first unless `sort` says otherwise: each post's id, its status (`draft`, `pendingApproval`, `scheduled`, `publishing`, `finished`, `cancelled`), how a finished one ended, when it goes or went out, its social accounts, its tags and the queue that gave it its time. Filters by status, result, social accounts, tags and queues (a list matches a post that has one of its ids) and by a range of the post's time (`from` included, `before` excluded); a range, or an order by time, leaves out the posts with no time. A cursor is good in the order it was given in only. A deleted post is not listed; read a post's content and targets with its details. Needs post:read.
+  check-import        Checks a CSV file of posts without importing it: every row that cannot be read, and for each row read, what sending its post would come to and any earlier row it repeats. Under the key the file will be imported with. Needs post:create.
+  abilities           What Peal can do with a post on each of these social accounts: how many parts follow the first and whether they are comments, and whether a live post can be edited or deleted there. Accounts not connected to the workspace are left out. Needs post:read.
 
 $ peal publishing create-post --help
 DESCRIPTION
-  Writes a draft for some of the workspace's social accounts, one target each. A draft is checked only when it gets a time. Needs post:create.
+  Writes a draft for some of the workspace's social accounts, one target each, or for none yet. `defaultSignatures` signs it with the workspace's default signatures (each account's own or its platform's, and the workspace's), under its last part; `signed` in the answer says a text changed. A draft is checked only when it gets a time. Needs post:create.
 
 USAGE
   peal publishing create-post [flags]
@@ -912,6 +922,8 @@ FLAGS
   --workspace-id string    Required.
   --content json           A JSON value. Required.
   --targets json           A JSON value. Required.
+  --shorten-links          
+  --default-signatures     
   --consistency choice     (choices: strong, eventual)
 
 GLOBAL FLAGS
@@ -923,7 +935,7 @@ GLOBAL FLAGS
 
 $ peal publishing edit-post --help
 DESCRIPTION
-  Replaces what a draft says and the social accounts it goes to. Only a draft changes: take a post with a time back to draft first. Needs post:update.
+  Replaces what a draft says and the social accounts it goes to. Only a draft changes: change a post with a time with RevisePost, which keeps it scheduled. Needs post:update.
 
 USAGE
   peal publishing edit-post [flags]
@@ -934,6 +946,7 @@ FLAGS
   --post-id string        Required.
   --content json          A JSON value. Required.
   --targets json          A JSON value. Required.
+  --shorten-links         
   --consistency choice    (choices: strong, eventual)
 
 GLOBAL FLAGS
@@ -983,6 +996,8 @@ FLAGS
   --when json              A JSON value. Required.
   --queue-id json          A JSON value. Required.
   --allow-duplicate        Required.
+  --shorten-links          
+  --default-signatures     
   --consistency choice     (choices: strong, eventual)
 
 GLOBAL FLAGS
@@ -1121,7 +1136,7 @@ GLOBAL FLAGS
 
 $ peal publishing reject-post --help
 DESCRIPTION
-  Sends a post that waits for an approval back to draft for changes, naming the request and the subject the reviewer was shown. Needs post:approve.
+  Sends a post that waits for an approval back to draft for changes, naming the request and the subject the reviewer was shown, with what to change. Needs post:approve.
 
 USAGE
   peal publishing reject-post [flags]
@@ -1132,6 +1147,7 @@ FLAGS
   --post-id string         Required.
   --request-id string      Required.
   --subject-hash string    Required.
+  --comment string         
   --consistency choice     (choices: strong, eventual)
 
 GLOBAL FLAGS
@@ -1293,6 +1309,26 @@ FLAGS
   --time-zone string           Required.
   --social-account-ids json    A JSON value. Required.
   --consistency choice         (choices: strong, eventual)
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+$ peal publishing reshuffle-queue --help
+DESCRIPTION
+  Moves a queue's waiting posts onto its times as its week now is: in the order of their times, post n takes the n-th time from now, within a year. A post already on its time stays. Answers how many posts move. Needs post:schedule.
+
+USAGE
+  peal publishing reshuffle-queue [flags]
+
+FLAGS
+  --json json             The flags as one JSON object. Flags given as well override its fields.
+  --command-id string     
+  --queue-id string       Required.
+  --consistency choice    (choices: strong, eventual)
 
 GLOBAL FLAGS
   --help, -h                                                          Show help information
@@ -1592,17 +1628,24 @@ GLOBAL FLAGS
 
 $ peal publishing list --help
 DESCRIPTION
-  Lists the caller's workspace's posts, newest first: each post's id, its status (`draft`, `pendingApproval`, `scheduled`, `publishing`, `finished`, `cancelled`), how a finished one ended, and when it goes or went out. A deleted post is not listed; read a post's content and targets with its details. Needs post:read.
+  Lists the caller's workspace's posts, newest written first unless `sort` says otherwise: each post's id, its status (`draft`, `pendingApproval`, `scheduled`, `publishing`, `finished`, `cancelled`), how a finished one ended, when it goes or went out, its social accounts, its tags and the queue that gave it its time. Filters by status, result, social accounts, tags and queues (a list matches a post that has one of its ids) and by a range of the post's time (`from` included, `before` excluded); a range, or an order by time, leaves out the posts with no time. A cursor is good in the order it was given in only. A deleted post is not listed; read a post's content and targets with its details. Needs post:read.
 
 USAGE
   peal publishing list [flags]
 
 FLAGS
-  --json json        The flags as one JSON object. Flags given as well override its fields.
-  --status choice    (choices: draft, pendingApproval, scheduled, publishing, finished, cancelled)
-  --at-least json    A JSON value.
-  --after string     
-  --take number      
+  --json json                  The flags as one JSON object. Flags given as well override its fields.
+  --status choice              (choices: draft, pendingApproval, scheduled, publishing, finished, cancelled)
+  --result choice              (choices: published, partiallyPublished, unconfirmed, failed, cancelled)
+  --social-account-ids json    A JSON value.
+  --tag-ids json               A JSON value.
+  --queue-ids json             A JSON value.
+  --from json                  A JSON value.
+  --before json                A JSON value.
+  --sort choice                (choices: createdDesc, createdAsc, scheduledDesc, scheduledAsc)
+  --at-least json              A JSON value.
+  --after string               
+  --take number                
 
 GLOBAL FLAGS
   --help, -h                                                          Show help information
@@ -1907,6 +1950,179 @@ GLOBAL FLAGS
   --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
   --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
 
+$ peal publishing check-import --help
+DESCRIPTION
+  Checks a CSV file of posts without importing it: every row that cannot be read, and for each row read, what sending its post would come to and any earlier row it repeats. Under the key the file will be imported with. Needs post:create.
+
+USAGE
+  peal publishing check-import [flags]
+
+FLAGS
+  --json json              The flags as one JSON object. Flags given as well override its fields.
+  --workspace-id string    Required.
+  --import-key string      Required.
+  --csv string             Required.
+  --at-least json          A JSON value.
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+$ peal publishing import-posts --help
+DESCRIPTION
+  Imports a CSV file of posts (columns text, social_accounts, at, and optionally media, time_zone, allow_duplicate, idempotency_key), up to 100 rows, under an idempotency key. Refused whole when the file or a row cannot be read, or a row repeats an earlier one; otherwise each row is sent in order and refused on its own, as ImportProgress tells. Check a file first with CheckImport. Needs post:create; each row needs what sending a post needs.
+
+USAGE
+  peal publishing import-posts [flags]
+
+FLAGS
+  --json json              The flags as one JSON object. Flags given as well override its fields.
+  --command-id string      
+  --workspace-id string    Required.
+  --import-key string      Required.
+  --csv string             Required.
+  --consistency choice     (choices: strong, eventual)
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+$ peal publishing import-progress --help
+DESCRIPTION
+  An import: who sent it, how many rows, and what became of each row sent so far (its post made, or what refused it); done once every row has its outcome. Needs post:read.
+
+USAGE
+  peal publishing import-progress <subcommand> [flags]
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+SUBCOMMANDS
+  get    Print the key's current state.
+
+$ peal publishing import-progress get --help
+DESCRIPTION
+  Print the key's current state.
+
+USAGE
+  peal publishing import-progress get [flags]
+
+FLAGS
+  --json json        The flags as one JSON object. Flags given as well override its fields.
+  --key string       Required.
+  --at-least json    A JSON value.
+  --where json       A JSON value.
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+$ peal publishing abilities --help
+DESCRIPTION
+  What Peal can do with a post on each of these social accounts: how many parts follow the first and whether they are comments, and whether a live post can be edited or deleted there. Accounts not connected to the workspace are left out. Needs post:read.
+
+USAGE
+  peal publishing abilities [flags]
+
+FLAGS
+  --json json                  The flags as one JSON object. Flags given as well override its fields.
+  --social-account-ids json    A JSON value. Required.
+  --at-least json              A JSON value.
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+$ peal publishing approval-history --help
+DESCRIPTION
+  A post's approvals, oldest first: each request, who asked and for when, and whether it was approved, sent back with the reviewer's comment, or withdrawn. Needs post:read.
+
+USAGE
+  peal publishing approval-history <subcommand> [flags]
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+SUBCOMMANDS
+  get    Print the key's current state.
+
+$ peal publishing approval-history get --help
+DESCRIPTION
+  Print the key's current state.
+
+USAGE
+  peal publishing approval-history get [flags]
+
+FLAGS
+  --json json        The flags as one JSON object. Flags given as well override its fields.
+  --key string       Required.
+  --at-least json    A JSON value.
+  --where json       A JSON value.
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+$ peal publishing review-threads --help
+DESCRIPTION
+  A post's review threads, oldest first, by id; each thread's comments are its Discussion. Needs post:read.
+
+USAGE
+  peal publishing review-threads <subcommand> [flags]
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+SUBCOMMANDS
+  get    Print the key's current state.
+
+$ peal publishing review-threads get --help
+DESCRIPTION
+  Print the key's current state.
+
+USAGE
+  peal publishing review-threads get [flags]
+
+FLAGS
+  --json json        The flags as one JSON object. Flags given as well override its fields.
+  --key string       Required.
+  --at-least json    A JSON value.
+  --where json       A JSON value.
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
 $ peal inbox --help
 DESCRIPTION
   The comments under a workspace's posts and its direct messages: answer them once each, settle a reply in doubt, archive comments, run automations, and turn messages on.
@@ -1937,16 +2153,23 @@ SUBCOMMANDS
   send-message        Sends a direct message in a conversation, as its social account. Sent once; one whose outcome is unknown waits for a person to confirm it. Needs messages:send.
   confirm-message     Settles a message whose outcome Peal could not tell: found on the platform, it counts as sent; not found, as never sent. Needs messages:send.
   mark-conversation-read Marks a conversation read in Peal, until someone writes in it again. Needs messages:read.
+  moderate-comment    Hides someone's comment under the social account's post, shows it again, or deletes it, where the platform lets an app do it (Facebook Pages and Instagram hide and delete, YouTube and Bluesky hide). Needs inbox:reply.
+  archive-review      Sets a review aside: it needs no answer. Needs inbox:reply.
+  open-review         Brings an archived review back among those that wait. Needs inbox:reply.
+  withdraw-review-reply Takes the location's reply off a review, in person only. Google keeps one reply a review; the next read shows it gone. Needs inbox:reply.
   handling            How the workspace dealt with a comment: archived or not, and each reply sent to it, pending, sent, failed or in doubt. Needs inbox:read.
   details             An automation: where it answers, its keywords and reply, whether it is paused, today's replies and the comments it answered or left, or why it ended. Needs inbox:read.
   private-replies     The private replies sent to a comment's author, each pending, sent, failed or in doubt. Needs messages:read.
   messaging           Whether a social account's direct messages are on, who turned them on and when they are read next. Needs messages:read.
   outbox              The messages the workspace sent in a conversation, each pending, sent, failed or in doubt, and when it was last read. Needs messages:read.
-  threads             Lists the workspace's threads (the comments under one post on one social account), newest post first: whether each is still read, how many comments it holds and how many wait for an answer. Needs inbox:read.
+  threads             Lists the workspace's threads (the comments under one post on one social account), newest post first: whether each is still read, how many comments it holds and how many wait for an answer. Filters by status, social account, a thread's id, or threads with a comment waiting. Needs inbox:read.
   comments            Lists one thread's comments, newest first: author, text, link, and whether each was answered or archived. Needs inbox:read.
   matches             Lists an automation's latest matches, newest first: the comments it answered, with the reply, and those it left, with why. Needs inbox:read.
-  conversations       Lists the workspace's direct conversations, latest message first: who is in each, whether it is a request, and whether it waits to be read. Needs messages:read.
+  conversations       Lists the workspace's direct conversations, latest message first: who is in each, whether it is a request, and whether it waits to be read. Filters by social account, or reads the one a conversation's id names. Needs messages:read.
   messages            Lists one conversation's messages, latest first: who sent each, its text, when, and how many files it carried. Needs messages:read.
+  automations         Lists the workspace's automations still running or paused, oldest first: where each answers, its keywords and reply, whether it is paused and today's replies. Needs inbox:read.
+  reviews             Lists the reviews of the workspace's business locations from the last 29 days, latest first: who wrote each, the stars, the text, the location's reply, Peal's replies, and whether it waits. Filters by location, or reads one review. Needs inbox:read.
+  abilities           Says what the inbox can do for one social account now: answer its comments, hide or delete them, answer an author in private, its direct messages and automations, each available, needing a reconnect, or unsupported. Needs inbox:read.
 
 $ peal inbox reply-to-comment --help
 DESCRIPTION
@@ -2265,6 +2488,87 @@ GLOBAL FLAGS
   --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
   --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
 
+$ peal inbox moderate-comment --help
+DESCRIPTION
+  Hides someone's comment under the social account's post, shows it again, or deletes it, where the platform lets an app do it (Facebook Pages and Instagram hide and delete, YouTube and Bluesky hide). Needs inbox:reply.
+
+USAGE
+  peal inbox moderate-comment [flags]
+
+FLAGS
+  --json json             The flags as one JSON object. Flags given as well override its fields.
+  --command-id string     
+  --comment-id string     Required.
+  --action choice         Required. (choices: hide, unhide, delete)
+  --consistency choice    (choices: strong, eventual)
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+$ peal inbox archive-review --help
+DESCRIPTION
+  Sets a review aside: it needs no answer. Needs inbox:reply.
+
+USAGE
+  peal inbox archive-review [flags]
+
+FLAGS
+  --json json             The flags as one JSON object. Flags given as well override its fields.
+  --command-id string     
+  --review-id string      Required.
+  --consistency choice    (choices: strong, eventual)
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+$ peal inbox open-review --help
+DESCRIPTION
+  Brings an archived review back among those that wait. Needs inbox:reply.
+
+USAGE
+  peal inbox open-review [flags]
+
+FLAGS
+  --json json             The flags as one JSON object. Flags given as well override its fields.
+  --command-id string     
+  --review-id string      Required.
+  --consistency choice    (choices: strong, eventual)
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+$ peal inbox withdraw-review-reply --help
+DESCRIPTION
+  Takes the location's reply off a review, in person only. Google keeps one reply a review; the next read shows it gone. Needs inbox:reply.
+
+USAGE
+  peal inbox withdraw-review-reply [flags]
+
+FLAGS
+  --json json             The flags as one JSON object. Flags given as well override its fields.
+  --command-id string     
+  --review-id string      Required.
+  --consistency choice    (choices: strong, eventual)
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
 $ peal inbox handling --help
 DESCRIPTION
   How the workspace dealt with a comment: archived or not, and each reply sent to it, pending, sent, failed or in doubt. Needs inbox:read.
@@ -2452,17 +2756,20 @@ GLOBAL FLAGS
 
 $ peal inbox threads --help
 DESCRIPTION
-  Lists the workspace's threads (the comments under one post on one social account), newest post first: whether each is still read, how many comments it holds and how many wait for an answer. Needs inbox:read.
+  Lists the workspace's threads (the comments under one post on one social account), newest post first: whether each is still read, how many comments it holds and how many wait for an answer. Filters by status, social account, a thread's id, or threads with a comment waiting. Needs inbox:read.
 
 USAGE
   peal inbox threads [flags]
 
 FLAGS
-  --json json        The flags as one JSON object. Flags given as well override its fields.
-  --status choice    (choices: reading, ended)
-  --at-least json    A JSON value.
-  --after string     
-  --take number      
+  --json json                   The flags as one JSON object. Flags given as well override its fields.
+  --status choice               (choices: reading, ended)
+  --social-account-id string    
+  --thread-id string            
+  --waiting                     
+  --at-least json               A JSON value.
+  --after string                
+  --take number                 
 
 GLOBAL FLAGS
   --help, -h                                                          Show help information
@@ -2514,7 +2821,7 @@ GLOBAL FLAGS
 
 $ peal inbox conversations --help
 DESCRIPTION
-  Lists the workspace's direct conversations, latest message first: who is in each, whether it is a request, and whether it waits to be read. Needs messages:read.
+  Lists the workspace's direct conversations, latest message first: who is in each, whether it is a request, and whether it waits to be read. Filters by social account, or reads the one a conversation's id names. Needs messages:read.
 
 USAGE
   peal inbox conversations [flags]
@@ -2522,6 +2829,7 @@ USAGE
 FLAGS
   --json json                   The flags as one JSON object. Flags given as well override its fields.
   --social-account-id string    
+  --conversation-id string      
   --at-least json               A JSON value.
   --after string                
   --take number                 
@@ -2554,6 +2862,65 @@ GLOBAL FLAGS
   --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
   --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
 
+$ peal inbox automations --help
+DESCRIPTION
+  Lists the workspace's automations still running or paused, oldest first: where each answers, its keywords and reply, whether it is paused and today's replies. Needs inbox:read.
+
+USAGE
+  peal inbox automations [flags]
+
+FLAGS
+  --json json        The flags as one JSON object. Flags given as well override its fields.
+  --at-least json    A JSON value.
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+$ peal inbox reviews --help
+DESCRIPTION
+  Lists the reviews of the workspace's business locations from the last 29 days, latest first: who wrote each, the stars, the text, the location's reply, Peal's replies, and whether it waits. Filters by location, or reads one review. Needs inbox:read.
+
+USAGE
+  peal inbox reviews [flags]
+
+FLAGS
+  --json json                   The flags as one JSON object. Flags given as well override its fields.
+  --social-account-id string    
+  --review-id string            
+  --at-least json               A JSON value.
+  --after string                
+  --take number                 
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+$ peal inbox abilities --help
+DESCRIPTION
+  Says what the inbox can do for one social account now: answer its comments, hide or delete them, answer an author in private, its direct messages and automations, each available, needing a reconnect, or unsupported. Needs inbox:read.
+
+USAGE
+  peal inbox abilities [flags]
+
+FLAGS
+  --json json                   The flags as one JSON object. Flags given as well override its fields.
+  --social-account-id string    Required.
+  --at-least json               A JSON value.
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
 $ peal analytics --help
 DESCRIPTION
   The metrics Peal reads back from the platforms: each post's over time, each connected social account's followers and daily views, the workspace's summary over a range of days beside the range before, when each account's posts did best, and the posts and days a report lists.
@@ -2576,6 +2943,8 @@ SUBCOMMANDS
   best-times          When a social account's posts did best over the last 30, 90 or 180 days: for each weekday and hour (in the time zone given) the posts it published then and the median of their likes, comments, shares and quotes, and the five best hours. Posts younger than 48 hours are left out; an hour with fewer than 3 posts has no median, and nothing is ranked under 20 posts. Needs analytics:read.
   posts               The posts the caller's workspace published from `from` to `to` (UTC days, both included, at most 366), oldest first, each with where it lives, why it is no longer refreshed if it is not, and its latest metrics; a page of `take` (500 at most), and the cursor of the next, null at the end. A count the platform does not give is null, never zero. Needs analytics:read.
   days                Each day from `from` to `to` (UTC days, both included, at most 366) of every social account still connected to the caller's workspace, by account then day: its followers, following and posts as read that day, and the views and reach its platform counted for it. Null where nothing told it. Needs analytics:read.
+  engagement          What the posts the caller's workspace published from `from` to `to` (UTC days, both included, at most 366) gained on each of those days: the likes, comments, shares and quotes counted by the day's end beyond the day before. Every day of the range is listed, zero where nothing was gained. Needs analytics:read.
+  counted-platforms   The platforms this server reads post and account metrics on: a post on another platform gets no counts. Needs analytics:read.
 
 $ peal analytics post-snapshots --help
 DESCRIPTION
@@ -2721,6 +3090,44 @@ GLOBAL FLAGS
   --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
   --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
 
+$ peal analytics engagement --help
+DESCRIPTION
+  What the posts the caller's workspace published from `from` to `to` (UTC days, both included, at most 366) gained on each of those days: the likes, comments, shares and quotes counted by the day's end beyond the day before. Every day of the range is listed, zero where nothing was gained. Needs analytics:read.
+
+USAGE
+  peal analytics engagement [flags]
+
+FLAGS
+  --json json        The flags as one JSON object. Flags given as well override its fields.
+  --from string      Required.
+  --to string        Required.
+  --at-least json    A JSON value.
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+$ peal analytics counted-platforms --help
+DESCRIPTION
+  The platforms this server reads post and account metrics on: a post on another platform gets no counts. Needs analytics:read.
+
+USAGE
+  peal analytics counted-platforms [flags]
+
+FLAGS
+  --json json        The flags as one JSON object. Flags given as well override its fields.
+  --at-least json    A JSON value.
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
 $ peal ads --help
 DESCRIPTION
   A workspace's ad accounts: boost a published post within the monthly ceiling an owner allowed, allow or stop an account's spending, disconnect an account, and read accounts, ceilings and boosts.
@@ -2745,8 +3152,12 @@ SUBCOMMANDS
   spending            An ad account's monthly ceiling at its network and what each boost commits against it, for the workspace holding its spending. Needs ads:read.
   details             A boost: what was asked, what it commits against the ceiling, where it stands, and each request sent to the network. Needs ads:read.
   campaigns           An ad account's campaigns, as last read from its network. Needs ads:read.
-  accounts            Lists the caller's workspace's connected ad accounts: each one's network, name, currency, time zone and status as its network last gave them. Needs ads:read.
-  boosts              Lists the caller's workspace's boosts, newest first, or one ad account's: each one's post, status, what it commits and its run. Needs ads:read.
+  accounts            Lists the caller's workspace's connected ad accounts: each one's network, name, currency, time zone and status as its network last gave them, the spend cap set at the network and what it spent against it on the last read, and when that read was. Needs ads:read.
+  boosts              Lists the caller's workspace's boosts, newest first, or one ad account's, or one post's: each one's post, status, what it commits and its run. Needs ads:read.
+  account-insights    An ad account's numbers per day from `since` to `until` (days of the account's calendar, both included): spend in minor units of its currency, impressions, clicks and results, as last read from its network, with their totals. Days nothing was read of are left out. Needs ads:read.
+  campaign-insights   An ad account's campaigns that have numbers from `since` to `until` (days of the account's calendar, both included), each with its name, status, spend in minor units of the account's currency, impressions, clicks and results over the range, those that spent most first, 500 at most. Needs ads:read.
+  post-insights       A post's paid numbers: each boost of it in the caller's workspace, newest first (100 at most), with its status and what its campaign spent (minor units of its account's currency), showed, was clicked and the results counted, as last read from its network. Needs ads:read.
+  networks            What this server offers of each ad network: `off`, `read` (accounts connect and their numbers are read) or `spend` (boosts too), and whether the network can ever spend. Needs ads:read.
 
 $ peal ads request-boost --help
 DESCRIPTION
@@ -2994,7 +3405,7 @@ GLOBAL FLAGS
 
 $ peal ads accounts --help
 DESCRIPTION
-  Lists the caller's workspace's connected ad accounts: each one's network, name, currency, time zone and status as its network last gave them. Needs ads:read.
+  Lists the caller's workspace's connected ad accounts: each one's network, name, currency, time zone and status as its network last gave them, the spend cap set at the network and what it spent against it on the last read, and when that read was. Needs ads:read.
 
 USAGE
   peal ads accounts [flags]
@@ -3014,7 +3425,7 @@ GLOBAL FLAGS
 
 $ peal ads boosts --help
 DESCRIPTION
-  Lists the caller's workspace's boosts, newest first, or one ad account's: each one's post, status, what it commits and its run. Needs ads:read.
+  Lists the caller's workspace's boosts, newest first, or one ad account's, or one post's: each one's post, status, what it commits and its run. Needs ads:read.
 
 USAGE
   peal ads boosts [flags]
@@ -3022,9 +3433,89 @@ USAGE
 FLAGS
   --json json               The flags as one JSON object. Flags given as well override its fields.
   --ad-account-id string    
+  --post-id string          
   --at-least json           A JSON value.
   --after string            
   --take number             
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+$ peal ads account-insights --help
+DESCRIPTION
+  An ad account's numbers per day from `since` to `until` (days of the account's calendar, both included): spend in minor units of its currency, impressions, clicks and results, as last read from its network, with their totals. Days nothing was read of are left out. Needs ads:read.
+
+USAGE
+  peal ads account-insights [flags]
+
+FLAGS
+  --json json               The flags as one JSON object. Flags given as well override its fields.
+  --ad-account-id string    Required.
+  --since string            Required.
+  --until string            Required.
+  --at-least json           A JSON value.
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+$ peal ads campaign-insights --help
+DESCRIPTION
+  An ad account's campaigns that have numbers from `since` to `until` (days of the account's calendar, both included), each with its name, status, spend in minor units of the account's currency, impressions, clicks and results over the range, those that spent most first, 500 at most. Needs ads:read.
+
+USAGE
+  peal ads campaign-insights [flags]
+
+FLAGS
+  --json json               The flags as one JSON object. Flags given as well override its fields.
+  --ad-account-id string    Required.
+  --since string            Required.
+  --until string            Required.
+  --at-least json           A JSON value.
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+$ peal ads post-insights --help
+DESCRIPTION
+  A post's paid numbers: each boost of it in the caller's workspace, newest first (100 at most), with its status and what its campaign spent (minor units of its account's currency), showed, was clicked and the results counted, as last read from its network. Needs ads:read.
+
+USAGE
+  peal ads post-insights [flags]
+
+FLAGS
+  --json json         The flags as one JSON object. Flags given as well override its fields.
+  --post-id string    Required.
+  --at-least json     A JSON value.
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+$ peal ads networks --help
+DESCRIPTION
+  What this server offers of each ad network: `off`, `read` (accounts connect and their numbers are read) or `spend` (boosts too), and whether the network can ever spend. Needs ads:read.
+
+USAGE
+  peal ads networks [flags]
+
+FLAGS
+  --json json        The flags as one JSON object. Flags given as well override its fields.
+  --at-least json    A JSON value.
 
 GLOBAL FLAGS
   --help, -h                                                          Show help information
@@ -3305,6 +3796,7 @@ SUBCOMMANDS
   resend-delivery     Sends a delivery's event to its endpoint again, with the same event id, signed anew. Not while it is still on its way. Needs webhooks:manage.
   resend-deliveries   Resends up to 100 of an endpoint's deliveries at once, spaced out; those still on its way, or not the endpoint's, are skipped. 1000 an hour per workspace. Needs webhooks:manage.
   endpoints           The workspace's webhook endpoints by id (10 at most): each one's address, description, event types, social accounts, header names, status (enabled, or disabled by a member, after five days of failures, or because the receiver answered 410 Gone), and when it was created and changed. Never a secret or a header's value. Needs webhooks:read.
+  standing            How an endpoint stands: since when every attempt to it has failed (null since one went through; Peal disables it after five days), and until when its previous secret still signs beside the new one after a rotation. Needs webhooks:read.
   list                Lists the caller's workspace's webhook deliveries, newest first: the event each sent to which endpoint, every attempt with its time, duration and the receiver's status code (or why no answer came), and whether it is pending, succeeded or failed. A delivery stays 30 days after its last run started. Needs webhooks:read.
 
 $ peal webhooks update-endpoint --help
@@ -3445,6 +3937,43 @@ DESCRIPTION
 
 USAGE
   peal webhooks endpoints get [flags]
+
+FLAGS
+  --json json        The flags as one JSON object. Flags given as well override its fields.
+  --key string       Required.
+  --at-least json    A JSON value.
+  --where json       A JSON value.
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+$ peal webhooks standing --help
+DESCRIPTION
+  How an endpoint stands: since when every attempt to it has failed (null since one went through; Peal disables it after five days), and until when its previous secret still signs beside the new one after a rotation. Needs webhooks:read.
+
+USAGE
+  peal webhooks standing <subcommand> [flags]
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+SUBCOMMANDS
+  get    Print the key's current state.
+
+$ peal webhooks standing get --help
+DESCRIPTION
+  Print the key's current state.
+
+USAGE
+  peal webhooks standing get [flags]
 
 FLAGS
   --json json        The flags as one JSON object. Flags given as well override its fields.

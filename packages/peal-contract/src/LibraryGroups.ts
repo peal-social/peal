@@ -21,8 +21,9 @@ import {
 import { TargetOptionsSchema } from "./PostsGroup.ts";
 
 // What a workspace saves to write and file its posts: queues, tags,
-// signatures and social account sets. Each is read, created, replaced and
-// removed by id; the publishing model offers no list of them yet.
+// signatures and social account sets. Each is listed, read, created,
+// replaced and removed by id. A workspace keeps at most 20 queues, 100
+// tags, 50 signatures and 50 sets, so a list is one page.
 
 const name = (maximum: number) =>
   Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(maximum)).annotate({
@@ -62,6 +63,13 @@ export const QueueSchema = Schema.Struct({
 }).annotate({ identifier: "Queue" });
 
 export class QueuesGroup extends HttpApiGroup.make("queues")
+  .add(
+    HttpApiEndpoint.get("list", "/", {
+      headers: workspaceHeaders,
+      success: Schema.Struct({ items: Schema.Array(QueueSchema) }).annotate({ identifier: "QueueList" }),
+      error: workspaceErrors,
+    }).annotateMerge(doc("List the queues", "Lists the workspace's queues, oldest first: all of them, in one page. Needs post:read.")),
+  )
   .add(
     HttpApiEndpoint.post("create", "/", {
       headers: commandHeaders,
@@ -113,6 +121,13 @@ export const TagSchema = Schema.Struct({ id: Schema.String, name: Schema.String,
 });
 
 export class TagsGroup extends HttpApiGroup.make("tags")
+  .add(
+    HttpApiEndpoint.get("list", "/", {
+      headers: workspaceHeaders,
+      success: Schema.Struct({ items: Schema.Array(TagSchema) }).annotate({ identifier: "TagList" }),
+      error: workspaceErrors,
+    }).annotateMerge(doc("List the tags", "Lists the workspace's tags, oldest first: all of them, in one page. Needs post:read.")),
+  )
   .add(
     HttpApiEndpoint.post("create", "/", {
       headers: commandHeaders,
@@ -177,6 +192,13 @@ export const SignatureSchema = Schema.Struct({
 
 export class SignaturesGroup extends HttpApiGroup.make("signatures")
   .add(
+    HttpApiEndpoint.get("list", "/", {
+      headers: workspaceHeaders,
+      success: Schema.Struct({ items: Schema.Array(SignatureSchema) }).annotate({ identifier: "SignatureList" }),
+      error: workspaceErrors,
+    }).annotateMerge(doc("List the signatures", "Lists the workspace's signatures, oldest first: all of them, in one page. Needs post:read.")),
+  )
+  .add(
     HttpApiEndpoint.post("create", "/", {
       headers: commandHeaders,
       payload: WriteSignatureSchema,
@@ -234,6 +256,13 @@ export const SocialAccountSetSchema = Schema.Struct({
 }).annotate({ identifier: "SocialAccountSet" });
 
 export class SocialAccountSetsGroup extends HttpApiGroup.make("socialAccountSets")
+  .add(
+    HttpApiEndpoint.get("list", "/", {
+      headers: workspaceHeaders,
+      success: Schema.Struct({ items: Schema.Array(SocialAccountSetSchema) }).annotate({ identifier: "SocialAccountSetList" }),
+      error: workspaceErrors,
+    }).annotateMerge(doc("List the social account sets", "Lists the workspace's social account sets, oldest first: all of them, in one page. Needs post:read.")),
+  )
   .add(
     HttpApiEndpoint.post("create", "/", {
       headers: commandHeaders,

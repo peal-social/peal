@@ -1,13 +1,14 @@
 import * as HttpApi from "effect/http-api/HttpApi";
 import * as OpenApi from "effect/http-api/OpenApi";
 import { AuditLogsGroup } from "./AuditLogsGroup.ts";
-import { Authentication, RequestValidation } from "./Authentication.ts";
+import { Authentication, RateLimit, RequestValidation } from "./Authentication.ts";
 import { docsLink } from "./docs-link.ts";
 import { MediaGroup } from "./MediaGroup.ts";
 import { QueuesGroup, SignaturesGroup, SocialAccountSetsGroup, TagsGroup } from "./LibraryGroups.ts";
-import { ApprovalsGroup, PostsGroup } from "./PostsGroup.ts";
+import { ApprovalsGroup, PendingApprovalsGroup, PostsGroup } from "./PostsGroup.ts";
 import { ShortLinksGroup } from "./ShortLinksGroup.ts";
 import { ConnectLinksGroup, SocialAccountsGroup } from "./SocialAccountsGroup.ts";
+import { LookupsGroup } from "./LookupsGroup.ts";
 import { apiVersion } from "./Version.ts";
 import { UsageGroup, WorkspaceGroup } from "./WorkspaceGroups.ts";
 
@@ -23,10 +24,12 @@ import { UsageGroup, WorkspaceGroup } from "./WorkspaceGroups.ts";
 export class PublicApi extends HttpApi.make("PealPublic")
   .add(WorkspaceGroup)
   .add(SocialAccountsGroup)
+  .add(LookupsGroup)
   .add(ConnectLinksGroup)
   .add(MediaGroup)
   .add(PostsGroup)
   .add(ApprovalsGroup)
+  .add(PendingApprovalsGroup)
   .add(QueuesGroup)
   .add(TagsGroup)
   .add(SignaturesGroup)
@@ -36,6 +39,7 @@ export class PublicApi extends HttpApi.make("PealPublic")
   .add(AuditLogsGroup)
   .middleware(RequestValidation)
   .middleware(Authentication)
+  .middleware(RateLimit)
   .annotateMerge(
     OpenApi.annotations({
       title: "Peal API",

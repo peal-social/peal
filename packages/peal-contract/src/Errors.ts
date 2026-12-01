@@ -109,6 +109,23 @@ export class IdempotencyKeyReused extends Schema.TaggedError<IdempotencyKeyReuse
   },
 ) {}
 
+/** The caller sent more requests in the last minute than it may. Nothing was done. */
+export class RateLimited extends Schema.TaggedError<RateLimited>()(
+  "RateLimited",
+  {
+    ...errorEnvelope,
+    /** How many requests a minute the caller may send. */
+    limit: Schema.optionalKey(Schema.Int),
+    /** Seconds until the next minute starts, as `Retry-After` says too. */
+    retryAfterSeconds: Schema.optionalKey(Schema.Int),
+  },
+  {
+    httpApiStatus: 429,
+    description:
+      "The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.",
+  },
+) {}
+
 // Short links and audit logs.
 
 export class InvalidDateRange extends Schema.TaggedError<InvalidDateRange>()(
@@ -417,3 +434,18 @@ export const commandHeaders = {
 
 /** The errors every endpoint of a workspace answers, beside its own. */
 export const workspaceErrors = [Unauthenticated, Forbidden, WorkspaceNotFound] as const;
+
+/** A file to import could not be fetched from its address: nothing was stored. */
+export class ImportFailed extends Schema.TaggedError<ImportFailed>()(
+  "ImportFailed",
+  {
+    ...errorEnvelope,
+    /** `refused`: an address Peal does not fetch (not public, not HTTPS); `unreachable`: no answer, or not 200; `tooLarge`: more bytes than its kind takes. */
+    reason: Schema.Literals(["refused", "unreachable", "tooLarge"]),
+  },
+  {
+    httpApiStatus: 422,
+    description:
+      "The file could not be fetched from its address: `reason` says why. Peal fetches public HTTPS addresses only, follows no redirect to a private one, and stops past the size the file's kind takes.",
+  },
+) {}

@@ -206,6 +206,19 @@ const linkId = { connectLinkId: Schema.String };
 
 export class ConnectLinksGroup extends HttpApiGroup.make("connectLinks")
   .add(
+    HttpApiEndpoint.get("list", "/", {
+      headers: workspaceHeaders,
+      success: Schema.Struct({ items: Schema.Array(ConnectLinkSchema) }).annotate({ identifier: "ConnectLinkList" }),
+      error: workspaceErrors,
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: "List the connect links",
+        description:
+          "Lists the workspace's connect links waiting to be used, oldest first: 100 at most, in one page. Never their address. Needs social-accounts:connect.",
+      }),
+    ),
+  )
+  .add(
     HttpApiEndpoint.post("create", "/", {
       headers: commandHeaders,
       payload: NewConnectLinkSchema,

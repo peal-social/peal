@@ -1,5 +1,5 @@
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client/index.ts';
-import type { ApprovalsGetData, ApprovalsGetErrors, ApprovalsGetResponses, ApprovalsSetData, ApprovalsSetErrors, ApprovalsSetResponses, AuditLogsListData, AuditLogsListErrors, AuditLogsListResponses, ConnectLinksCreateData, ConnectLinksCreateErrors, ConnectLinksCreateResponses, ConnectLinksGetData, ConnectLinksGetErrors, ConnectLinksGetResponses, ConnectLinksRevokeData, ConnectLinksRevokeErrors, ConnectLinksRevokeResponses, LinksGetData, LinksGetErrors, LinksGetResponses, LinksListData, LinksListErrors, LinksListResponses, LinksSetDefaultData, LinksSetDefaultErrors, LinksSetDefaultResponses, LinksStatusData, LinksStatusErrors, LinksStatusResponses, MediaCompleteData, MediaCompleteErrors, MediaCompleteResponses, MediaCreateData, MediaCreateErrors, MediaCreateResponses, MediaDeleteData, MediaDeleteErrors, MediaDeleteResponses, MediaDescribeData, MediaDescribeErrors, MediaDescribeResponses, MediaGetData, MediaGetErrors, MediaGetResponses, MediaListData, MediaListErrors, MediaListResponses, MediaUploadData, MediaUploadErrors, MediaUploadResponses, PostsApproveData, PostsApproveErrors, PostsApproveResponses, PostsCancelData, PostsCancelErrors, PostsCancelResponses, PostsConfirmTargetData, PostsConfirmTargetErrors, PostsConfirmTargetResponses, PostsCreateData, PostsCreateErrors, PostsCreateResponses, PostsDeleteData, PostsDeleteErrors, PostsDeleteResponses, PostsDropTargetData, PostsDropTargetErrors, PostsDropTargetResponses, PostsEditData, PostsEditErrors, PostsEditLiveData, PostsEditLiveErrors, PostsEditLiveResponses, PostsEditResponses, PostsGetData, PostsGetErrors, PostsGetResponses, PostsListData, PostsListErrors, PostsListResponses, PostsRejectData, PostsRejectErrors, PostsRejectResponses, PostsRetryTargetData, PostsRetryTargetErrors, PostsRetryTargetResponses, PostsScheduleData, PostsScheduleErrors, PostsScheduleResponses, PostsSendData, PostsSendErrors, PostsSendResponses, PostsTagData, PostsTagErrors, PostsTagResponses, PostsTagsData, PostsTagsErrors, PostsTagsResponses, PostsUnpublishData, PostsUnpublishErrors, PostsUnpublishResponses, PostsUnscheduleData, PostsUnscheduleErrors, PostsUnscheduleResponses, QueuesCreateData, QueuesCreateErrors, QueuesCreateResponses, QueuesGetData, QueuesGetErrors, QueuesGetResponses, QueuesRemoveData, QueuesRemoveErrors, QueuesRemoveResponses, QueuesReplaceData, QueuesReplaceErrors, QueuesReplaceResponses, SignaturesCreateData, SignaturesCreateErrors, SignaturesCreateResponses, SignaturesGetData, SignaturesGetErrors, SignaturesGetResponses, SignaturesRemoveData, SignaturesRemoveErrors, SignaturesRemoveResponses, SignaturesReplaceData, SignaturesReplaceErrors, SignaturesReplaceResponses, SocialAccountsDisableData, SocialAccountsDisableErrors, SocialAccountsDisableResponses, SocialAccountsDisconnectData, SocialAccountsDisconnectErrors, SocialAccountsDisconnectResponses, SocialAccountsEnableData, SocialAccountsEnableErrors, SocialAccountsEnableResponses, SocialAccountSetsCreateData, SocialAccountSetsCreateErrors, SocialAccountSetsCreateResponses, SocialAccountSetsGetData, SocialAccountSetsGetErrors, SocialAccountSetsGetResponses, SocialAccountSetsRemoveData, SocialAccountSetsRemoveErrors, SocialAccountSetsRemoveResponses, SocialAccountSetsReplaceData, SocialAccountSetsReplaceErrors, SocialAccountSetsReplaceResponses, SocialAccountsGetData, SocialAccountsGetErrors, SocialAccountsGetResponses, SocialAccountsListData, SocialAccountsListErrors, SocialAccountsListResponses, SocialAccountsRenameData, SocialAccountsRenameErrors, SocialAccountsRenameResponses, TagsCreateData, TagsCreateErrors, TagsCreateResponses, TagsGetData, TagsGetErrors, TagsGetResponses, TagsRemoveData, TagsRemoveErrors, TagsRemoveResponses, TagsReplaceData, TagsReplaceErrors, TagsReplaceResponses, UsageGetData, UsageGetErrors, UsageGetResponses, WorkspaceGetData, WorkspaceGetErrors, WorkspaceGetResponses, WorkspaceMembersData, WorkspaceMembersErrors, WorkspaceMembersResponses } from './types.gen.ts';
+import type { ApprovalsGetData, ApprovalsGetErrors, ApprovalsGetResponses, ApprovalsSetData, ApprovalsSetErrors, ApprovalsSetResponses, AuditLogsListData, AuditLogsListErrors, AuditLogsListResponses, ConnectLinksCreateData, ConnectLinksCreateErrors, ConnectLinksCreateResponses, ConnectLinksGetData, ConnectLinksGetErrors, ConnectLinksGetResponses, ConnectLinksListData, ConnectLinksListErrors, ConnectLinksListResponses, ConnectLinksRevokeData, ConnectLinksRevokeErrors, ConnectLinksRevokeResponses, LinksGetData, LinksGetErrors, LinksGetResponses, LinksListData, LinksListErrors, LinksListResponses, LinksSetDefaultData, LinksSetDefaultErrors, LinksSetDefaultResponses, LinksStatusData, LinksStatusErrors, LinksStatusResponses, LookupsListData, LookupsListErrors, LookupsListResponses, LookupsRunData, LookupsRunErrors, LookupsRunResponses, LookupsTiktokCreatorData, LookupsTiktokCreatorErrors, LookupsTiktokCreatorResponses, MediaCompleteData, MediaCompleteErrors, MediaCompleteResponses, MediaCreateData, MediaCreateErrors, MediaCreateResponses, MediaDeleteData, MediaDeleteErrors, MediaDeleteResponses, MediaDescribeData, MediaDescribeErrors, MediaDescribeResponses, MediaGetData, MediaGetErrors, MediaGetResponses, MediaImportData, MediaImportErrors, MediaImportResponses, MediaListData, MediaListErrors, MediaListResponses, MediaUploadData, MediaUploadErrors, MediaUploadResponses, PendingApprovalsListData, PendingApprovalsListErrors, PendingApprovalsListResponses, PostsApproveData, PostsApproveErrors, PostsApproveResponses, PostsCancelData, PostsCancelErrors, PostsCancelResponses, PostsConfirmTargetData, PostsConfirmTargetErrors, PostsConfirmTargetResponses, PostsCreateData, PostsCreateErrors, PostsCreateResponses, PostsDeleteData, PostsDeleteErrors, PostsDeleteResponses, PostsDropTargetData, PostsDropTargetErrors, PostsDropTargetResponses, PostsEditData, PostsEditErrors, PostsEditLiveData, PostsEditLiveErrors, PostsEditLiveResponses, PostsEditResponses, PostsGetData, PostsGetErrors, PostsGetResponses, PostsListData, PostsListErrors, PostsListResponses, PostsRejectData, PostsRejectErrors, PostsRejectResponses, PostsRetryTargetData, PostsRetryTargetErrors, PostsRetryTargetResponses, PostsScheduleData, PostsScheduleErrors, PostsScheduleResponses, PostsSendData, PostsSendErrors, PostsSendResponses, PostsTagData, PostsTagErrors, PostsTagResponses, PostsTagsData, PostsTagsErrors, PostsTagsResponses, PostsUnpublishData, PostsUnpublishErrors, PostsUnpublishResponses, PostsUnscheduleData, PostsUnscheduleErrors, PostsUnscheduleResponses, QueuesCreateData, QueuesCreateErrors, QueuesCreateResponses, QueuesGetData, QueuesGetErrors, QueuesGetResponses, QueuesListData, QueuesListErrors, QueuesListResponses, QueuesRemoveData, QueuesRemoveErrors, QueuesRemoveResponses, QueuesReplaceData, QueuesReplaceErrors, QueuesReplaceResponses, SignaturesCreateData, SignaturesCreateErrors, SignaturesCreateResponses, SignaturesGetData, SignaturesGetErrors, SignaturesGetResponses, SignaturesListData, SignaturesListErrors, SignaturesListResponses, SignaturesRemoveData, SignaturesRemoveErrors, SignaturesRemoveResponses, SignaturesReplaceData, SignaturesReplaceErrors, SignaturesReplaceResponses, SocialAccountsDisableData, SocialAccountsDisableErrors, SocialAccountsDisableResponses, SocialAccountsDisconnectData, SocialAccountsDisconnectErrors, SocialAccountsDisconnectResponses, SocialAccountsEnableData, SocialAccountsEnableErrors, SocialAccountsEnableResponses, SocialAccountSetsCreateData, SocialAccountSetsCreateErrors, SocialAccountSetsCreateResponses, SocialAccountSetsGetData, SocialAccountSetsGetErrors, SocialAccountSetsGetResponses, SocialAccountSetsListData, SocialAccountSetsListErrors, SocialAccountSetsListResponses, SocialAccountSetsRemoveData, SocialAccountSetsRemoveErrors, SocialAccountSetsRemoveResponses, SocialAccountSetsReplaceData, SocialAccountSetsReplaceErrors, SocialAccountSetsReplaceResponses, SocialAccountsGetData, SocialAccountsGetErrors, SocialAccountsGetResponses, SocialAccountsListData, SocialAccountsListErrors, SocialAccountsListResponses, SocialAccountsRenameData, SocialAccountsRenameErrors, SocialAccountsRenameResponses, TagsCreateData, TagsCreateErrors, TagsCreateResponses, TagsGetData, TagsGetErrors, TagsGetResponses, TagsListData, TagsListErrors, TagsListResponses, TagsRemoveData, TagsRemoveErrors, TagsRemoveResponses, TagsReplaceData, TagsReplaceErrors, TagsReplaceResponses, UsageGetData, UsageGetErrors, UsageGetResponses, WorkspaceGetData, WorkspaceGetErrors, WorkspaceGetResponses, WorkspaceMembersData, WorkspaceMembersErrors, WorkspaceMembersResponses } from './types.gen.ts';
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
      * You can provide a client instance returned by `createClient()` instead of
@@ -62,6 +62,30 @@ export declare const socialAccountsDisable: <ThrowOnError extends boolean = fals
  */
 export declare const socialAccountsEnable: <ThrowOnError extends boolean = false>(options: Options<SocialAccountsEnableData, ThrowOnError>) => RequestResult<SocialAccountsEnableResponses, SocialAccountsEnableErrors, ThrowOnError>;
 /**
+ * List a social account's lookups
+ *
+ * Lists the lookups a social account has: what its platform tells about the account that a post's options refer to, such as the boards a Pinterest Pin is saved to or the categories a YouTube video is filed under. Each says the input it takes and the options it fills. Empty for a platform without lookups. Needs social-accounts:read.
+ */
+export declare const lookupsList: <ThrowOnError extends boolean = false>(options: Options<LookupsListData, ThrowOnError>) => RequestResult<LookupsListResponses, LookupsListErrors, ThrowOnError>;
+/**
+ * Run a social account's lookup
+ *
+ * Runs one of a social account's lookups: asks the platform now, with the account's token, and answers a page of items tagged by the lookup's name. It changes nothing, on Peal or on the platform. A paged lookup names the next page in `nextCursor`, to send back as `cursor`. A name the account's platform does not have is LookupNotFound; an input the lookup does not take, LookupInputInvalid; an account turned off or to reconnect, SocialAccountCannotPost; a platform that did not answer, PlatformUnreachable, and one that asked to slow down, PlatformRateLimited. Needs post:create.
+ */
+export declare const lookupsRun: <ThrowOnError extends boolean = false>(options: Options<LookupsRunData, ThrowOnError>) => RequestResult<LookupsRunResponses, LookupsRunErrors, ThrowOnError>;
+/**
+ * Read a TikTok creator's settings
+ *
+ * Reads a TikTok social account's creator from TikTok: their nickname, the audiences the account offers, the interactions they turned off and the longest video they may post, or why they cannot post now. TikTok asks a client to show them before a post. A social account that is not TikTok's is SocialAccountNotFound. Needs post:create.
+ */
+export declare const lookupsTiktokCreator: <ThrowOnError extends boolean = false>(options: Options<LookupsTiktokCreatorData, ThrowOnError>) => RequestResult<LookupsTiktokCreatorResponses, LookupsTiktokCreatorErrors, ThrowOnError>;
+/**
+ * List the connect links
+ *
+ * Lists the workspace's connect links waiting to be used, oldest first: 100 at most, in one page. Never their address. Needs social-accounts:connect.
+ */
+export declare const connectLinksList: <ThrowOnError extends boolean = false>(options?: Options<ConnectLinksListData, ThrowOnError>) => RequestResult<ConnectLinksListResponses, ConnectLinksListErrors, ThrowOnError>;
+/**
  * Create a connect link
  *
  * Makes a connect link: whoever holds its address connects an account of each platform named to the workspace, or connects one social account again, without a Peal account of their own. The address is answered once. A workspace has 100 links waiting at most. Needs social-accounts:connect.
@@ -91,6 +115,12 @@ export declare const mediaList: <ThrowOnError extends boolean = false>(options?:
  * Declares a file before sending it: its content type, its exact size, its name and its description. Answers the file, `pending`, and the signed requests that send its bytes straight to the bucket: send each as it is, then complete the upload. Needs media:upload.
  */
 export declare const mediaCreate: <ThrowOnError extends boolean = false>(options: Options<MediaCreateData, ThrowOnError>) => RequestResult<MediaCreateResponses, MediaCreateErrors, ThrowOnError>;
+/**
+ * Import a file from an address
+ *
+ * Fetches a file from its public HTTPS address and stores it as the workspace's, as an upload would: answers the file, `uploaded` while it is probed, then `ready`. The type is the one the address answers with; a file larger than its kind takes is refused before it is stored. Needs media:upload.
+ */
+export declare const mediaImport: <ThrowOnError extends boolean = false>(options: Options<MediaImportData, ThrowOnError>) => RequestResult<MediaImportResponses, MediaImportErrors, ThrowOnError>;
 /**
  * Delete a file
  *
@@ -242,6 +272,18 @@ export declare const approvalsGet: <ThrowOnError extends boolean = false>(option
  */
 export declare const approvalsSet: <ThrowOnError extends boolean = false>(options: Options<ApprovalsSetData, ThrowOnError>) => RequestResult<ApprovalsSetResponses, ApprovalsSetErrors, ThrowOnError>;
 /**
+ * List the posts waiting for an approval
+ *
+ * Lists the workspace's posts waiting for an approval, newest first, 30 a page unless `limit` says otherwise: the same as listing the posts with `status=pendingApproval`. Approve or reject each. Needs post:read.
+ */
+export declare const pendingApprovalsList: <ThrowOnError extends boolean = false>(options?: Options<PendingApprovalsListData, ThrowOnError>) => RequestResult<PendingApprovalsListResponses, PendingApprovalsListErrors, ThrowOnError>;
+/**
+ * List the queues
+ *
+ * Lists the workspace's queues, oldest first: all of them, in one page. Needs post:read.
+ */
+export declare const queuesList: <ThrowOnError extends boolean = false>(options?: Options<QueuesListData, ThrowOnError>) => RequestResult<QueuesListResponses, QueuesListErrors, ThrowOnError>;
+/**
  * Create a queue
  *
  * Saves a queue: the times of the week its posts go out at, in a time zone, for some social accounts. A post scheduled at its `nextSlot` takes its next free time. A workspace keeps 20. Needs post:update.
@@ -265,6 +307,12 @@ export declare const queuesGet: <ThrowOnError extends boolean = false>(options: 
  * Replaces what a queue holds. Posts it already served keep what they took. Needs post:update.
  */
 export declare const queuesReplace: <ThrowOnError extends boolean = false>(options: Options<QueuesReplaceData, ThrowOnError>) => RequestResult<QueuesReplaceResponses, QueuesReplaceErrors, ThrowOnError>;
+/**
+ * List the tags
+ *
+ * Lists the workspace's tags, oldest first: all of them, in one page. Needs post:read.
+ */
+export declare const tagsList: <ThrowOnError extends boolean = false>(options?: Options<TagsListData, ThrowOnError>) => RequestResult<TagsListResponses, TagsListErrors, ThrowOnError>;
 /**
  * Create a tag
  *
@@ -290,6 +338,12 @@ export declare const tagsGet: <ThrowOnError extends boolean = false>(options: Op
  */
 export declare const tagsReplace: <ThrowOnError extends boolean = false>(options: Options<TagsReplaceData, ThrowOnError>) => RequestResult<TagsReplaceResponses, TagsReplaceErrors, ThrowOnError>;
 /**
+ * List the signatures
+ *
+ * Lists the workspace's signatures, oldest first: all of them, in one page. Needs post:read.
+ */
+export declare const signaturesList: <ThrowOnError extends boolean = false>(options?: Options<SignaturesListData, ThrowOnError>) => RequestResult<SignaturesListResponses, SignaturesListErrors, ThrowOnError>;
+/**
  * Create a signature
  *
  * Saves a signature: text to end posts with, for the whole workspace, one platform or one social account. A workspace keeps 50. Needs post:update.
@@ -313,6 +367,12 @@ export declare const signaturesGet: <ThrowOnError extends boolean = false>(optio
  * Replaces what a signature holds. Posts it already served keep what they took. Needs post:update.
  */
 export declare const signaturesReplace: <ThrowOnError extends boolean = false>(options: Options<SignaturesReplaceData, ThrowOnError>) => RequestResult<SignaturesReplaceResponses, SignaturesReplaceErrors, ThrowOnError>;
+/**
+ * List the social account sets
+ *
+ * Lists the workspace's social account sets, oldest first: all of them, in one page. Needs post:read.
+ */
+export declare const socialAccountSetsList: <ThrowOnError extends boolean = false>(options?: Options<SocialAccountSetsListData, ThrowOnError>) => RequestResult<SocialAccountSetsListResponses, SocialAccountSetsListErrors, ThrowOnError>;
 /**
  * Create a social account set
  *

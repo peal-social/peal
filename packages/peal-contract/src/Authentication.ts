@@ -1,6 +1,6 @@
 import * as HttpApiMiddleware from "effect/http-api/HttpApiMiddleware";
 import * as HttpApiSecurity from "effect/http-api/HttpApiSecurity";
-import { InvalidRequest } from "./Errors.ts";
+import { InvalidRequest, RateLimited } from "./Errors.ts";
 
 /**
  * How a caller proves who it is: an API key, or an OAuth access token, as
@@ -21,3 +21,11 @@ export class RequestValidation extends HttpApiMiddleware.Service<RequestValidati
   "peal-contract/RequestValidation",
   { error: InvalidRequest },
 ) {}
+
+/**
+ * The requests a key or an application may send a minute, counted per key
+ * and per application on the server's database: past it, `RateLimited`
+ * (429) with `Retry-After`; every answer says where the caller stands
+ * (`RateLimit-Limit`, `RateLimit-Remaining`, `RateLimit-Reset`).
+ */
+export class RateLimit extends HttpApiMiddleware.Service<RateLimit>()("peal-contract/RateLimit", { error: RateLimited }) {}
