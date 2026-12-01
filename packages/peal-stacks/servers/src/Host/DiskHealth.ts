@@ -58,10 +58,12 @@ export const diskHealthScript: HostFile = {
     "}",
     `metrics="{\\"resourceMetrics\\": [{\\"resource\\": {\\"attributes\\": [{\\"key\\": \\"service.name\\", \\"value\\": {\\"stringValue\\": \\"peal-disk-health\\"}}]}, \\"scopeMetrics\\": [{\\"scope\\": {\\"name\\": \\"peal-disk-health\\"}, \\"metrics\\": [$(gauge peal_host_raid_arrays "The md arrays the server has" "$arrays"), $(gauge peal_host_raid_degraded "The md arrays missing a device" "$degraded"), $(gauge peal_host_disks_failing "The whole disks whose SMART says they are failing" "$failing")]}]}]}"`,
     "",
-    `service="$(docker service ls --quiet ${collectorLabels.map((label) => `--filter label=${label}`).join(" ")} 2>/dev/null | head -n 1 || true)"`,
+    // By the service's name: `service ls --quiet` cuts the id, which its
+    // tasks' `com.docker.swarm.service.id` label holds whole.
+    `service="$(docker service ls --format '{{.Name}}' ${collectorLabels.map((label) => `--filter label=${label}`).join(" ")} 2>/dev/null | head -n 1 || true)"`,
     'container=""',
     'if [ -n "$service" ]; then',
-    '  container="$(docker ps --quiet --filter "label=com.docker.swarm.service.id=$service" | head -n 1)"',
+    '  container="$(docker ps --quiet --filter "label=com.docker.swarm.service.name=$service" | head -n 1)"',
     "fi",
     'if [ -n "$container" ]; then',
     `  if ! refused="$(docker exec "$container" wget -q -O /dev/null --header 'Content-Type: application/json' --post-data "$metrics" http://127.0.0.1:4318/v1/metrics 2>&1)"; then`,

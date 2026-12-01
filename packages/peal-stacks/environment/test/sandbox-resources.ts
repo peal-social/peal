@@ -216,6 +216,39 @@ export const sandboxResources: ReadonlyArray<Recorded> = [
     },
     removalPolicy: "protect",
   },
+  // SSH's own tunnel, serving the SSH name since 2026-12-01, the way
+  // production will be reached, tried here first.
+  {
+    type: "Cloudflare.Tunnel.Tunnel",
+    id: "SshTunnel",
+    props: {
+      name: "peal-sandbox-ssh",
+      configSrc: "cloudflare",
+    },
+    removalPolicy: "protect",
+  },
+  {
+    type: "Cloudflare.Tunnel.Configuration",
+    id: "SshTunnelRoutes",
+    props: {
+      tunnelId: "SshTunnel-id",
+      ingress: [
+        {
+          hostname: "sandbox-ssh.peal.social",
+          service: "ssh://127.0.0.1:22",
+          originRequest: {
+            access: {
+              required: true,
+              teamName: "winter-resonance-b4ec",
+              audTag: ["AccessSsh-aud"],
+            },
+          },
+        },
+      ],
+      catchAllService: "http_status:404",
+    },
+    removalPolicy: "destroy",
+  },
   {
     type: "Cloudflare.DNS.Record",
     id: "Hostname-app",
@@ -279,7 +312,7 @@ export const sandboxResources: ReadonlyArray<Recorded> = [
       zoneId: "zone-synthetic",
       name: "sandbox-ssh.peal.social",
       type: "CNAME",
-      content: "Tunnel-id.cfargotunnel.com",
+      content: "SshTunnel-id.cfargotunnel.com",
       proxied: true,
       ttl: 1,
       comment: "",

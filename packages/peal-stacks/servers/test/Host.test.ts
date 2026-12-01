@@ -9,6 +9,7 @@ import * as Effect from "effect/Effect";
 import * as Redacted from "effect/Redacted";
 import { firstBoot, writeFileEntry } from "../src/Hetzner/FirstBoot.ts";
 import { sharedFiles, sshdConfig } from "../src/Host/Baseline.ts";
+import { diskHealthScript } from "../src/Host/DiskHealth.ts";
 import { runOnHost } from "../src/Host/Remote.ts";
 import { hostScript, statusesOf } from "../src/Host/Script.ts";
 import { hostSteps } from "../src/Host/Steps.ts";
@@ -91,6 +92,15 @@ describe("the steps of a server Peal does not create", () => {
     assert.isDefined(steps.find((step) => step.name === "firewall"));
     assert.isDefined(steps.find((step) => step.name === "disk-health-timer-on"));
     assert.strictEqual(steps.filter((step) => step.name.startsWith("masked-")).length, host.maskedUnits.length);
+  });
+
+  it("find the collector's container by its service's name: `service ls --quiet` cuts the id its tasks' label holds whole", () => {
+    // On the sandbox (2026-12-01) the id lookup found no container, and the
+    // report fell back to the old stack's port, which is not there.
+    const script = diskHealthScript.content;
+    assert.include(script, "docker service ls --format '{{.Name}}' --filter label=alchemy::stack=App --filter label=alchemy::id=Collector");
+    assert.include(script, '--filter "label=com.docker.swarm.service.name=$service"');
+    assert.notInclude(script, "com.docker.swarm.service.id");
   });
 
   it("leave what the Ansible roles made until the owner says it goes, and never a volume", () => {

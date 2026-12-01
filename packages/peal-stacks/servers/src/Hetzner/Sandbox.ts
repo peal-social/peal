@@ -3,6 +3,8 @@ import * as Output from "alchemy/Output";
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as Redacted from "effect/Redacted";
+import { Configuration } from "../Host/Configuration.ts";
+import { hostSteps } from "../Host/Steps.ts";
 import type { HetznerSettings } from "../Settings.ts";
 import { sshTargetOf } from "../Ssh.ts";
 import type { Architecture } from "../Stack.ts";
@@ -71,11 +73,15 @@ export const hetznerServer = (settings: HetznerSettings) =>
           : Effect.succeed(Redacted.make(ipv4)),
       ),
     );
+    const sshTarget = address.pipe(Output.map((ipv4) => sshTargetOf(settings.ssh, ipv4)));
+    // What the first boot wrote, kept up on the running server: production's
+    // configuration, from the same baseline (`Host/`).
+    yield* Configuration("Host", { target: sshTarget, steps: hostSteps(settings.host, keys) });
     return {
       serverId: server.id,
       hostname: server.name,
       address,
       architecture: architectureOf(settings.serverType),
-      sshTarget: address.pipe(Output.map((ipv4) => sshTargetOf(settings.ssh, ipv4))),
+      sshTarget,
     };
   });

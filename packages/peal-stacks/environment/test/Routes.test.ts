@@ -51,7 +51,7 @@ describe("the sandbox's routes", () => {
         "http://grafana:3000",
         "grafana-aud",
       ],
-      ["sandbox-ssh.peal.social", "*", "http_status:404", "ssh-aud"],
+      // The SSH name is SSH's own tunnel's (`sshTunnel: serving`).
       [
         "sandbox.peal.social",
         "^/+api/+channels/+oauth/",
@@ -315,8 +315,11 @@ describe("the sandbox's routes at the App stack", () => {
     assert.strictEqual(serviceOf("sandbox-docs.peal.social"), "http://site:8081");
     assert.strictEqual(serviceOf("sandbox-site.peal.social", "^/+blog(/|$)"), "http://blog:4324");
     assert.strictEqual(serviceOf("sandbox-grafana.peal.social"), "http://grafana:3000");
-    // SSH reaches the server directly now, not through the tunnel.
-    assert.strictEqual(serviceOf("sandbox-ssh.peal.social"), "http_status:404");
+    // SSH rides its own tunnel, never the main one, whose connector the App stack deploys over it.
+    assert.isUndefined(serviceOf("sandbox-ssh.peal.social"));
+    // Were SSH's tunnel off, the name would answer 404 here: the edge has no way to the host's sshd.
+    const without = ingressRules({ ...sandbox, sshTunnel: "none" }, { app: "app-aud", grafana: "grafana-aud", ssh: "ssh-aud" });
+    assert.strictEqual(without.find((rule) => rule.hostname === "sandbox-ssh.peal.social")?.service, "http_status:404");
   });
 
   it("keep production's on the loopback, untouched", () => {

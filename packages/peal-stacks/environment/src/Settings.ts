@@ -82,8 +82,8 @@ export interface EnvironmentSettings {
    * SSH on a tunnel of its own, `peal-<environment>-ssh`, whose connector
    * is a container on the host's network that this stack runs
    * (`SshConnector.ts`), so the App stack's deploy, which runs over SSH,
-   * never rides the connector it deploys. `none`: no such tunnel (the
-   * sandbox, reached on port 22). `standby`: the tunnel, its route and its
+   * never rides the connector it deploys. `none`: no such tunnel (a
+   * server reached on port 22). `standby`: the tunnel, its route and its
    * connector exist, the SSH name still points at the main tunnel (whose
    * host connector carries the connector's first deploy). `serving`: the SSH name points at the SSH tunnel, and the main
    * tunnel's routes leave SSH out.
@@ -155,8 +155,9 @@ export const environmentSettings: Readonly<
     // The App stack's sandbox stage runs the connector from the token
     // alone, since 2026-11-30: the routes are this stack's.
     tunnelIngress: "remote",
-    // Port 22 is open at Hetzner's firewall (the Servers stack).
-    sshTunnel: "none",
+    // The way production reaches its server, tried here first
+    // (2026-12-01). Port 22 stays open at Hetzner's firewall meanwhile.
+    sshTunnel: "serving",
     backupCopy: false,
     origins: edge,
   },

@@ -166,9 +166,21 @@ describe("SSH's own tunnel", () => {
       }
     ).ingress.map((rule) => rule.hostname);
 
-  it.effect("is none on the sandbox, reached on port 22", () =>
+  it.effect("serves the sandbox's SSH name, the way production will be reached", () =>
     Effect.gen(function* () {
       const { output, recorded } = yield* record(sandbox);
+
+      assert.strictEqual(sandbox.sshTunnel, "serving");
+      assert.isDefined(byId(recorded, "SshTunnel"));
+      assert.isDefined(output.sshTunnelToken);
+      assert.strictEqual(hostnameSsh(recorded), "SshTunnel-id.cfargotunnel.com");
+      assert.notInclude(mainRoutes(recorded), "sandbox-ssh.peal.social");
+    })
+  );
+
+  it.effect("is none where the settings say so: no tunnel, the SSH name on the main one", () =>
+    Effect.gen(function* () {
+      const { output, recorded } = yield* record({ ...sandbox, sshTunnel: "none" });
 
       assert.isUndefined(byId(recorded, "SshTunnel"));
       assert.isUndefined(output.sshTunnelToken);

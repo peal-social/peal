@@ -5,7 +5,7 @@ their settings alone (`src/Settings.ts`):
 
 | Stage | Hosting | What the stack does |
 | --- | --- | --- |
-| `sandbox` | a Hetzner Cloud server (`cx23`, Nuremberg), with `@alchemy.run/hetzner` | declares it whole: the server, its first boot, the administrators' SSH key and its firewall |
+| `sandbox` | a Hetzner Cloud server (`cx23`, Nuremberg), with `@alchemy.run/hetzner` | declares it whole: the server, its first boot, the administrators' SSH key and its firewall, and configures its running system over SSH, as production's |
 | `production` | a dedicated server at Scaleway's Dedibox offer | looks it up by host name, sets its tags and reverse DNS, registers the administrators' keys an install takes, and configures its system over SSH |
 
 Its typed handle (`src/Stack.ts`) gives the App and Uptime stacks the
@@ -110,15 +110,31 @@ the server the first time. The stack has no resource for it: done that
 way, deploy the stack afterwards with the same script, which then plans
 no change.
 
-### The departure from the old rule
+### Its running system, and SSH: as production's
 
-The old rule was "no inbound port, SSH included: the tunnel is the one
-entry", with the tunnel's connector a systemd unit on the host. The App
-stack now runs the connector as one of its services, and deploys over SSH:
-SSH through the tunnel could not bring up the first deploy, nor a deploy
-that fixes a broken connector. So port 22 is open, to keys only (the
-firewall and sshd), and so is 443, for the uptime monitor, whose status
-page must answer when Cloudflare does not.
+Since 2026-12-01 the sandbox is reached and configured the way production
+will be, so that production's way is proved on a real server first:
+
+- `Host`, the configuration production gets (below, "The system's
+  configuration"), keeps what the first boot wrote on the running server,
+  with the sandbox's own `host` settings: its swap file, no image account,
+  `firewall: "hosting"` (Hetzner's firewall filters in front; ufw is left
+  alone), and `ansibleLeftovers: "removed"` (Ansible never ran there, so
+  its checks pass as they are). A key, sshd or Docker change now reaches
+  the running server by a deploy, without a rebuild.
+- SSH rides the Environment stack's SSH tunnel behind Access's `ssh`
+  application, at `sandbox-ssh.peal.social` (`ssh: { via: "access" }`):
+  `sshTarget`, which the App stack's Docker context and `Host` sign in
+  with, is `ssh://ops@sandbox-ssh.peal.social`. The operator's SSH
+  configuration gives that name `ProxyCommand cloudflared access ssh
+  --hostname %h` and `ControlMaster`, and checks the host key under the
+  address's entry (`HostKeyAlias`).
+- Port 22 stays open at the firewall, to keys only, as the way in when the
+  tunnel or its connector is down, and 443 for the uptime monitor, whose
+  status page must answer when Cloudflare does not (the Uptime stack still
+  deploys at the address). Closing 22 is the owner's decision: it takes
+  the Uptime stack onto the SSH name first, and leaves the console's rescue
+  as the way in.
 
 ## Production: a dedicated server
 
@@ -151,10 +167,13 @@ below sets. Production keeps it closed: SSH rides the Environment
 stack's SSH tunnel behind Access, whose connector is a container on the
 host's network that the Environment stack runs (`app/CUTOVER.md`,
 "SSH"). The settings' `ssh` says which way each server is reached (`{
-via: "access", hostname }` for production, `{ via: "address" }` for the
-sandbox), and the stack's output `sshTarget` (`ssh://ops@ssh.peal.social`,
-or `ssh://ops@<address>`, `Redacted`) is where the App stack's Docker
-context, and this stack's configuration, sign in.
+via: "access", hostname }` for both today, `{ via: "address" }` for a
+server reached on port 22), and the stack's output `sshTarget`
+(`ssh://ops@ssh.peal.social`, or `ssh://ops@<address>`, `Redacted`) is
+where the App stack's Docker context, and this stack's configuration,
+sign in. The sandbox has been reached this way since 2026-12-01: its
+App stack deploys and `Host`'s runs arrive at sshd from the loopback,
+through the connector.
 
 ### The system's configuration
 
@@ -206,9 +225,25 @@ Destroying it changes nothing on the server. `test/Host.test.ts` runs the
 whole script twice in an Ubuntu 24.04 container, with stand-ins for
 systemd, apt, the network, sshd, ufw and swap (`test/HostShims.ts`): the
 first run makes everything, the second changes nothing, a file changed by
-hand shows as drift and comes back. It skips without Docker. What only
-the real server proves: Ubuntu's own `ufw`, `sshd -t`, `systemd-run` and
-apt against the pinned versions, the first time a deploy runs it.
+hand shows as drift and comes back. It skips without Docker.
+
+The first plan of a server shows `Host` as a creation, which runs nothing
+on it: read what its first deploy would change with `bun
+scripts/check-host.ts <stage>` (the checks alone, reading only; the keys
+from `PEAL_ADMIN_SSH_PUBLIC_KEYS`, and `PEAL_HOST_TARGET` for a server
+reached at its address). Every later plan runs the checks itself.
+
+On the sandbox, a real Ubuntu 24.04 server, it ran on 2026-12-01: the
+checks read 19 of 40 steps as drift (the first boot's files with other
+headers or layout, `10-admin`, smartmontools, the masks, the hosts
+line), the first deploy changed them and scheduled the engine's restart,
+which came about 50 seconds after the deploy returned (its apt runs
+first), stopped Docker for 19 seconds and had every service back within
+a minute; the next plan and deploy changed nothing, and a journal limit
+changed by hand showed as an update and came back. It found one fault,
+fixed: the disks' report looked the collector's container up by the
+swarm service's cut id and never found it. What only production proves:
+ufw (`firewall: "deny-incoming"`), the installer's account, and RAID.
 
 That is everything the Dedibox API changes on a running server without a
 reinstall or a reboot that Peal uses. Left out, each for a reason:

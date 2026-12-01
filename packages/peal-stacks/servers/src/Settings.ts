@@ -34,10 +34,13 @@ export interface HostSettings {
   /** Accounts the system's image or installer made, removed with their sudo rule once `ops` signs in. */
   readonly imageUsers: ReadonlyArray<string>;
   /**
-   * ufw refusing every incoming connection: on a server with no firewall in
-   * front of it, where SSH comes through a tunnel and nothing else comes in.
+   * `deny-incoming`: ufw refusing every incoming connection, on a server
+   * with no firewall in front of it, where SSH comes through a tunnel and
+   * nothing else comes in. `hosting`: the hosting company's firewall in
+   * front of the server filters (the sandbox's, this stack's), and ufw is
+   * left as it is.
    */
-  readonly firewall: "deny-incoming";
+  readonly firewall: "deny-incoming" | "hosting";
   /** The md arrays' and the disks' health, posted to the collector every 15 minutes (`peal-disk-health`). */
   readonly diskHealth: boolean;
   /**
@@ -112,6 +115,12 @@ export interface HetznerSettings {
   readonly firstBoot: FirstBootRevision;
   /** How SSH reaches it. */
   readonly ssh: SshRoute;
+  /**
+   * What the stack keeps on the running system over SSH, from the baseline
+   * its first boot wrote: the configuration production gets, so a change
+   * reaches the server without a rebuild.
+   */
+  readonly host: HostSettings;
 }
 
 export type ServerSettings = DediboxSettings | HetznerSettings;
@@ -135,8 +144,36 @@ export const serverSettings: Readonly<Record<ServerStage, ServerSettings>> = {
     labels: { peal: "sandbox" },
     // Rebuilt and adopted with this script on 2026-11-30.
     firstBoot: "2026-11-30",
-    // Port 22, open at Hetzner's firewall above.
-    ssh: { via: "address" },
+    // SSH's own tunnel behind Access, as production (2026-12-01). Port 22
+    // stays open at Hetzner's firewall above, the way in if the tunnel fails.
+    ssh: { via: "access", hostname: "sandbox-ssh.peal.social" },
+    host: {
+      hostname: "peal-sandbox",
+      // The first boot made it (first-boot.yaml).
+      swapFile: "/swapfile",
+      swapSizeMb: 2048,
+      // Production's list: a unit the cloud image does not have passes as it is.
+      maskedUnits: [
+        "named.service",
+        "ModemManager.service",
+        "udisks2.service",
+        "multipathd.service",
+        "multipathd.socket",
+        "fwupd.service",
+        "fwupd-refresh.timer",
+        "apport.service",
+        "apport-autoreport.path",
+        "apport-forward.socket",
+      ],
+      // Hetzner's image signs in as root, which the first boot turned off: no other account to remove.
+      imageUsers: [],
+      // Hetzner's firewall (above) filters in front of the server.
+      firewall: "hosting",
+      // No md array and no SMART on a cloud disk: the gauges say so, through the same way in as production's.
+      diskHealth: true,
+      // Never released by Ansible: nothing of it to find.
+      ansibleLeftovers: "removed",
+    },
   },
   production: {
     hosting: "dedibox",

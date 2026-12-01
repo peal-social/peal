@@ -46,8 +46,9 @@ describe("SSH's own tunnel's connector", () => {
     assert.include(dockerfile, `FROM ${sshConnectorImage}\n`);
   });
 
-  it("exists where SSH has its own tunnel, the sandbox having none", () => {
-    assert.strictEqual(environmentSettings.sandbox.sshTunnel, "none");
+  it("exists where SSH has its own tunnel: both environments", () => {
+    assert.strictEqual(environmentSettings.sandbox.sshTunnel, "serving");
     assert.notStrictEqual(production.sshTunnel, "none");
+    assert.strictEqual(sshConnectorEngine(environmentSettings.sandbox), "host=ssh://ops@sandbox-ssh.peal.social");
   });
 });

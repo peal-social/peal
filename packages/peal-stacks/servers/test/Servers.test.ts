@@ -37,12 +37,12 @@ const record = (settings: ServerSettings, stage: string) => {
 };
 
 describe("the sandbox's Hetzner server", () => {
-  it.effect("declares the administrators' key, a firewall and the server with its first boot, protected", () =>
+  it.effect("declares the administrators' key, a firewall, the server with its first boot, protected, and its system's configuration", () =>
     Effect.gen(function* () {
       const { recorded } = yield* record(serverSettings.sandbox, "sandbox");
       assert.deepStrictEqual(
         recorded.map(({ type, id }) => `${type}/${id}`).toSorted(),
-        ["Hetzner.Firewall/Firewall", "Hetzner.Server/Server", "Hetzner.SshKey/AdminKey"],
+        ["Hetzner.Firewall/Firewall", "Hetzner.Server/Server", "Hetzner.SshKey/AdminKey", "Peal.Host.Configuration/Host"],
       );
       const server = recorded.find((resource) => resource.type === "Hetzner.Server")?.props as Record<string, unknown>;
       assert.strictEqual(server["name"], "peal-sandbox");
@@ -77,9 +77,27 @@ describe("the sandbox's Hetzner server", () => {
     }),
   );
 
-  it.effect("is reached over SSH at its address, port 22 being open", () =>
+  it.effect("is reached over SSH through SSH's own tunnel, as production, its configuration too", () =>
     Effect.gen(function* () {
-      const { output } = yield* record(serverSettings.sandbox, "sandbox");
+      const { output, recorded } = yield* record(serverSettings.sandbox, "sandbox");
+      assert.strictEqual(Redacted.value(output.sshTarget), "ssh://ops@sandbox-ssh.peal.social");
+      const host = recorded.find((resource) => resource.type === "Peal.Host.Configuration")?.props as {
+        readonly target: Redacted.Redacted<string>;
+        readonly steps: ReadonlyArray<{ readonly name: string }>;
+      };
+      assert.strictEqual(Redacted.value(host.target), "ssh://ops@sandbox-ssh.peal.social");
+      // Hetzner's firewall filters in front of it: ufw is left alone, and no Ansible ever ran there.
+      const names = host.steps.map((step) => step.name);
+      assert.notInclude(names, "firewall");
+      assert.includeMembers(names, ["sshd", "admin-keys", "disk-health-timer-on", "ansible-stack"]);
+      assert.strictEqual(names.at(-1), "docker-engine");
+    }),
+  );
+
+  it.effect("can still be reached at its address, port 22 being open", () =>
+    Effect.gen(function* () {
+      const settings = { ...serverSettings.sandbox, ssh: { via: "address" } } as ServerSettings;
+      const { output } = yield* record(settings, "sandbox");
       assert.strictEqual(Redacted.value(output.sshTarget), "ssh://ops@192.0.2.20");
     }),
   );

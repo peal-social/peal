@@ -26,11 +26,16 @@ Turnstile widget in production. It replaces the Pulumi project's
   it.
 - `sshTunnel` gives SSH a tunnel of its own (`SshTunnel`,
   `peal-<environment>-ssh`, remotely managed, one route to the host's
-  sshd behind the `ssh` application) and its connector: `none` (the
-  sandbox, port 22 open), `standby` (made, the SSH name still on the main
+  sshd behind the `ssh` application) and its connector: `none` (a server
+  reached on port 22), `standby` (made, the SSH name still on the main
   tunnel) or `serving` (the SSH name on it, left out of the main tunnel's
   routes). Production moves from `standby` to `serving` once its
-  connector is healthy (`app/CUTOVER.md`, "SSH").
+  connector is healthy (`app/CUTOVER.md`, "SSH"). The sandbox went
+  through both on 2026-12-01 and is `serving`. Its main tunnel routes the
+  SSH name to 404 (the App stack's connector cannot reach the host's
+  sshd), so its `standby` deploy reached the engine through the SSH name
+  pointed at the address in the operator's SSH configuration; production's
+  reaches it through its host's old connector.
 - SSH's connector (`src/SshConnector.ts`, in `alchemy.run.ts` beside the
   program, as its tests record Cloudflare alone): cloudflared in a plain
   Docker container on the server's own network (`networkMode: host`, so
