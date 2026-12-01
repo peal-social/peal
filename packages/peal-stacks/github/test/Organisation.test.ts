@@ -86,21 +86,21 @@ describe("the GitHub stack", () => {
     })
   );
 
-  it.effect("turns the command line's npm publishing on only when told", () =>
+  it.effect("publishes the command line to npm, @peal-social/cli having its trusted publisher", () =>
     Effect.gen(function* () {
-      const off = byId((yield* record()).recorded, "CliNpm");
-      const on = byId(
-        (yield* record({ ...gitHubSettings, cliNpm: "on" })).recorded,
+      const on = byId((yield* record()).recorded, "CliNpm");
+      const off = byId(
+        (yield* record({ ...gitHubSettings, cliNpm: "off" })).recorded,
         "CliNpm"
       );
 
-      assert.deepInclude(off?.props, {
+      assert.deepInclude(on?.props, {
         owner: "peal-social",
         repository: "peal",
         name: "CLI_NPM",
-        value: "off",
+        value: "on",
       });
-      assert.deepInclude(on?.props, { value: "on" });
+      assert.deepInclude(off?.props, { value: "off" });
     })
   );
 });

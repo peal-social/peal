@@ -46,6 +46,6 @@ export const gitHubSettings: GitHubSettings = {
     homepage: "https://docs.peal.social/developers/cli",
     topics: ["homebrew", "homebrew-tap", "scoop", "scoop-bucket", "cli", "peal"],
   },
-  cliNpm: "off",
+  cliNpm: "on",
   release: { reviewers: ["maximebrmd"], branches: ["main"] },
 };

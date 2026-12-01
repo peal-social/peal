@@ -52,6 +52,7 @@ its Update workflow writes the formula and the manifest from each release.
   token as above: `bunx alchemy plan --stage peal`, then `bunx alchemy
   deploy --stage peal` once the plan holds what you meant, then `bunx
   alchemy drift --stage peal`.
-- `CLI_NPM` goes `on` (`cliNpm` in the settings) only once npm has the six
-  packages and each has its trusted publisher (`release.yml`, environment
-  `release`): otherwise the next release's npm job fails at publishing.
+- `CLI_NPM` is `on` (`cliNpm` in the settings) since 2026-12-02:
+  `@peal-social/cli` exists on npm with its trusted publisher
+  (`release.yml`, environment `release`). Turn it `off` before a release
+  if that ever stops being true, or the release's npm job fails.
