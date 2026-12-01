@@ -65,3 +65,11 @@ export const billsUsage = (customer: CustomerState): boolean => entitlementOf(cu
 
 /** The customer's id at the payment provider, for one that `billsUsage`; empty otherwise. */
 export const billedAsOf = (customer: CustomerState): string => entitlementOf(customer).billedAs ?? "";
+
+/**
+ * Whether the customer was closed with its paying workspace: it had
+ * workspaces, which only an opened customer takes, and reads as never
+ * opened since. It grants no more usage to any workspace it still pays
+ * for, which needs a payer of its own.
+ */
+export const isClosed = (customer: CustomerState): boolean => !customer.opened && customer.workspaces.length > 0;

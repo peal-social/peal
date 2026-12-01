@@ -16,6 +16,16 @@ commands (`StripeEvents.ts`), and checkout and the portal
   good is the model's rejection with the provider's code; unavailable and
   unknown answers are a defect (`ProviderUnavailable`), so the run is tried
   again. Never record the provider's message.
+- Never take a refusal as a subscription's end unless the provider says
+  it is gone (`resource_missing`) or, read again, ended
+  (`SubscriptionEnd.ts`); anything else fails the run.
+- Money goes back only from what is still refundable of an invoice: what
+  it took, less its post-payment credit notes, less refunds made outside
+  a note (`refundableOf` in `StripeContracts.ts`). A credit's key names
+  the subscription and the invoice, so a second request on a contract
+  credits nothing more, and `credit` answers what it credited.
+- A workspace's erasure closes its customer (`Erasure.ts`,
+  `CloseCustomer`): what the provider might still bill ends at once.
 - A delivery of the provider's events is verified with its signing secret
   before it is read, and becomes a command under `stripe:<eventId>`.
   Answer 400 for a bad signature or no secret, 200 once handled, ignored

@@ -30,6 +30,7 @@ import * as Redacted from "effect/Redacted";
 import * as Ref from "effect/Ref";
 import * as Schedule from "effect/Schedule";
 import { hostAds, MemoryAdsStores } from "../src/Ads/AdsHost.ts";
+import { ManagedAds } from "../src/Ads/ManagedAds.ts";
 import { fixedModes, modesConfig } from "../src/Ads/AdsSettings.ts";
 import { ConnectionTokens } from "../src/Ads/ConnectionTokens.ts";
 import { DrizzleAdsStores } from "../src/Ads/DrizzleStores.ts";
@@ -89,6 +90,22 @@ const stores = {
 } as const;
 
 /** The ads model, hosted as `hostAds` hosts it, with the fakes, for one test. */
+/**
+ * Billing's managed ads as a test sets them: paused or not (`paused`), and
+ * every count the sweep asked, by account.
+ */
+const meter = {
+  paused: null as { readonly reason: string; readonly resetsAt: DateTime.Utc } | null,
+  counted: [] as Array<{ readonly adAccountId: string; readonly running: ReadonlyArray<string> }>,
+};
+const managedAds = Layer.succeed(
+  ManagedAds,
+  ManagedAds.of({
+    allowance: () => Effect.sync(() => ({ paused: meter.paused })),
+    count: (adAccountId, running) => Effect.sync(() => void meter.counted.push({ adAccountId, running })).pipe(Effect.as(0)),
+  }),
+);
+
 const world = (where: keyof typeof stores, modes: Modes = spendMeta) => {
   const fake = FakeNetworkLive;
   const adapters = Layer.effect(
@@ -106,6 +123,7 @@ const world = (where: keyof typeof stores, modes: Modes = spendMeta) => {
     vault: TokenVaultLive.pipe(Layer.provide(Layer.mergeAll(MemoryTokenRows, tokenCipherOf(keyring)))),
     adapters,
     modes: fixedModes(modes),
+    managed: managedAds,
   });
   return Layer.mergeAll(host.ads, host.clients, host.sweeping, fake, held);
 };
@@ -230,6 +248,25 @@ for (const where of ["memory", "postgres"] as const) {
     );
 
     it.live(
+      "a boost asked while billing has the workspace's managed ads paused is refused, and nothing is recorded or sent",
+      () =>
+        Effect.gen(function* () {
+          const { adAccountId, owner } = yield* connected(3_000);
+          const boostId = BoostId.make(`boost-paused-${runs}`);
+          meter.paused = { reason: "paymentMethodRequired", resetsAt: DateTime.makeUnsafe("2027-01-01T00:00:00Z") };
+          const exit = yield* Effect.exit(owner.RequestBoost(yield* boostOf(adAccountId, boostId, 2_000))).pipe(
+            Effect.ensuring(Effect.sync(() => (meter.paused = null))),
+          );
+          assert.isTrue(Exit.isFailure(exit) && JSON.stringify(exit.cause).includes("LimitReached"));
+          assert.isUndefined(yield* statusOf(owner, boostId));
+          // Room again: the same boost goes through.
+          yield* owner.RequestBoost(yield* boostOf(adAccountId, boostId, 2_000));
+          yield* waitFor(statusOf(owner, boostId), (status) => status === "Active");
+        }).pipe(Effect.scoped, Effect.provide(world(where))),
+      60_000,
+    );
+
+    it.live(
       "a lost answer on the spending call ends unconfirmed, still counted, and nothing is sent again",
       () =>
         Effect.gen(function* () {
@@ -269,7 +306,11 @@ for (const where of ["memory", "postgres"] as const) {
           const signIns = yield* owner.SignIns.get(workspaceId);
           assert.deepInclude(signIns?.signIns[connectionId], { network: "meta", access: "working" });
           yield* fake.readsAs(networkAccountId, {
-            campaigns: [{ campaignId: "c-1", name: "Synthetic campaign", status: "active" }],
+            campaigns: [
+              { campaignId: "c-1", name: "Synthetic campaign", status: "active" },
+              { campaignId: "c-2", name: "Synthetic held campaign", status: "paused" },
+              { campaignId: "c-3", name: "Synthetic campaign in review", status: "inReview" },
+            ],
             days: [{ objectId: "ad-1", day: "2026-11-29", spend: 120, impressions: 1_000, reach: 800, clicks: 12, results: null }],
             complete: true,
           });
@@ -278,7 +319,12 @@ for (const where of ["memory", "postgres"] as const) {
           const ran = yield* sweep(now);
           assert.isAtLeast(ran.read, 1);
           const campaigns = yield* owner.Campaigns({ adAccountId });
-          assert.deepStrictEqual(campaigns.entries, [{ campaignId: "c-1", name: "Synthetic campaign", status: "active" }]);
+          assert.deepStrictEqual(campaigns.entries.map((each) => each.campaignId), ["c-1", "c-2", "c-3"]);
+          // Each campaign running or in review is counted on billing's managed ads meter.
+          assert.deepStrictEqual(
+            meter.counted.filter((each) => each.adAccountId === adAccountId).map((each) => each.running),
+            [["c-1", "c-3"]],
+          );
           // The status the network gave reaches the model.
           const listed = yield* waitFor(owner.Accounts({}), (page) =>
             page.entries.some((row) => row.adAccountId === adAccountId && row.status === "disabled"),

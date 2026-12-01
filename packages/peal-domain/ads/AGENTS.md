@@ -21,6 +21,15 @@ placed twice or a ceiling passed.
 - Peal never raises a ceiling on its own. A ceiling may always be lowered;
   stopping spending is refused while a boost is requested, active or
   unconfirmed, and disconnecting while one is paused too.
+- Where the server bills, each ad running on an account (a campaign seen
+  active or in review by the sweep) is counted on billing's `managedAds`
+  meter once a month, under `managedAds:<adAccountId>:<ad>@<YYYY-MM>`, and
+  a boost is refused (`LimitReached`) while billing says the meter is
+  paused (`Metering` provides `CurrentAllowance`, from billing's `Room`).
+  Nothing is reserved for a refused boost.
+- A call that lands once the boost is over (completed, stopped, failed)
+  records its `CallEnded` alone: a late pause or resume never moves a
+  closed boost or its commitment.
 - Ads are off unless the operator turns a network on to read or to spend
   (`Mode`, provided by the `Operator` middleware and read again from
   `Settings` before the step that spends). Google Ads never spends

@@ -295,8 +295,8 @@ describe("withdrawing in a member's session", () => {
           credits: [{ invoiceId: "in_synthetic_1", amount: 2_500 }],
         }),
       ),
-      Story.call(Contracts.credit, { invoiceId: "in_synthetic_1", amount: 2_500, idempotencyKey: "contract-req-synthetic-1-credit-in_synthetic_1" }),
-      Story.succeed(Contracts.credit, {}),
+      Story.call(Contracts.credit, { invoiceId: "in_synthetic_1", amount: 2_500, idempotencyKey: "credit-sub_synthetic_1-in_synthetic_1" }),
+      Story.succeed(Contracts.credit, { credited: 2_500 }),
       Story.call(Contracts.end, { invoiceNow: false, idempotencyKey: "contract-req-synthetic-1-end" }),
       Story.succeed(Contracts.end, {}),
       Story.then(
@@ -307,6 +307,59 @@ describe("withdrawing in a member's session", () => {
           plan: "pro",
           effectiveAt: at("2026-11-15T00:00:00Z"),
           refunded: { amount: 2_500, currency: "usd" },
+        }),
+      ),
+    ),
+  );
+
+  it.effect("an invoice credited already for the subscription credits nothing more: the request records what the provider credited", () =>
+    story(
+      ...subscribed("active", "pro", "2026-11-10T00:00:00Z"),
+      Story.provide(CurrentTerms, metered),
+      Story.provide(CurrentActor, inPerson),
+      Story.clock("2026-11-15T00:00:00Z"),
+      Story.when(new WithdrawContract({ requestId, customerId: payer })),
+      Story.then(request, withdrawal("2026-11-15T00:00:00Z")),
+      Story.call(Contracts.describe, {}),
+      Story.succeed(
+        Contracts.describe,
+        facts({
+          startedAt: at("2026-11-10T00:00:00Z"),
+          currentPeriodStart: at("2026-11-10T00:00:00Z"),
+          currentPeriodEnd: at("2026-12-10T00:00:00Z"),
+          invoices: [
+            {
+              invoiceId: "in_synthetic_1",
+              paid: 3_000,
+              currency: "usd",
+              lines: [{ amount: 2_500, start: at("2026-11-10T00:00:00Z"), end: at("2026-12-10T00:00:00Z") }],
+            },
+          ],
+        }),
+      ),
+      Story.then(
+        request,
+        decided({
+          kind: "withdrawal",
+          plan: "pro",
+          ending: null,
+          endsAt: at("2026-11-15T00:00:00Z"),
+          credits: [{ invoiceId: "in_synthetic_1", amount: 2_500 }],
+        }),
+      ),
+      // An earlier request on this subscription credited the invoice under the same key.
+      Story.call(Contracts.credit, { invoiceId: "in_synthetic_1", amount: 2_500, idempotencyKey: "credit-sub_synthetic_1-in_synthetic_1" }),
+      Story.succeed(Contracts.credit, { credited: 0 }),
+      Story.call(Contracts.end, {}),
+      Story.succeed(Contracts.end, {}),
+      Story.then(
+        request,
+        new RequestApplied({
+          customerId: payer,
+          kind: "withdrawal",
+          plan: "pro",
+          effectiveAt: at("2026-11-15T00:00:00Z"),
+          refunded: null,
         }),
       ),
     ),
@@ -432,8 +485,8 @@ describe("withdrawing in a member's session", () => {
         request,
         decided({ kind: "withdrawal", plan: "pro", ending: null, endsAt: at("2026-11-15T00:00:00Z"), credits: [{ invoiceId: "in_synthetic_1", amount: 2_500 }] }),
       ),
-      Story.call(Contracts.credit, { amount: 2_500, idempotencyKey: "contract-req-synthetic-1-credit-in_synthetic_1" }),
-      Story.succeed(Contracts.credit, {}),
+      Story.call(Contracts.credit, { amount: 2_500, idempotencyKey: "credit-sub_synthetic_1-in_synthetic_1" }),
+      Story.succeed(Contracts.credit, { credited: 2_500 }),
       Story.call(Contracts.end, {}),
       Story.succeed(Contracts.end, {}),
       Story.then(
@@ -500,8 +553,8 @@ describe("a request from the form", () => {
       ),
       // The renewal it should have stopped goes back, and the plan ends now.
       Story.then(request, decided({ ending: "now", endsAt: at("2026-12-03T09:00:00Z"), credits: [{ invoiceId: "in_synthetic_2", amount: 1_200 }] })),
-      Story.call(Contracts.credit, { invoiceId: "in_synthetic_2", amount: 1_200 }),
-      Story.succeed(Contracts.credit, {}),
+      Story.call(Contracts.credit, { invoiceId: "in_synthetic_2", amount: 1_200, idempotencyKey: "credit-sub_synthetic_1-in_synthetic_2" }),
+      Story.succeed(Contracts.credit, { credited: 1_200 }),
       Story.call(Contracts.end, {}),
       Story.succeed(Contracts.end, {}),
       Story.then(

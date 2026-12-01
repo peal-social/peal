@@ -2,6 +2,8 @@ import { Story } from "@alchemy.run/domain/Story";
 import { describe, it } from "@effect/vitest";
 import { MissingPermission } from "peal-domain-shared/MissingPermission.rejection";
 import { AdAccountNotFound } from "../src/AdAccount/AdAccountNotFound.rejection.ts";
+import { LimitReached } from "../src/Boost/LimitReached.rejection.ts";
+import * as DateTime from "effect/DateTime";
 import {
   AccountUnusable,
   BoostExists,
@@ -35,6 +37,7 @@ import {
   editorPermissions,
   euros,
   holdPutOff,
+  allowance,
   modes,
   month,
   now,
@@ -54,6 +57,7 @@ describe("a boost is counted against its account's ceiling when it is asked", ()
       ...ready,
       as(adminPermissions),
       modes(),
+      allowance(),
       Story.when(request(1, 6_000)),
       Story.then(boost(1), requested(request(1, 6_000), 6_000)),
       Story.then(ceiling, committed(1, 6_000)),
@@ -67,6 +71,7 @@ describe("a boost is counted against its account's ceiling when it is asked", ()
       ...ready,
       as(adminPermissions),
       modes(),
+      allowance(),
       Story.when(request(1, 6_000)),
       Story.then(boost(1), requested(request(1, 6_000), 6_000)),
       Story.then(ceiling, committed(1, 6_000)),
@@ -85,6 +90,7 @@ describe("a boost is counted against its account's ceiling when it is asked", ()
       ...ready,
       as(adminPermissions),
       modes(),
+      allowance(),
       Story.when(request(1, 10_001)),
       Story.rejected(
         new CeilingExceeded({ ceiling: euros(10_000), month: month("2026-12"), committed: 0, requested: 10_001 }),
@@ -102,6 +108,7 @@ describe("a boost is counted against its account's ceiling when it is asked", ()
       Story.given(ceiling, committed(9, 5_000, ["2027-01"])),
       as(adminPermissions),
       modes(),
+      allowance(),
       // 28 December to 3 January: December and January, in Paris.
       Story.when(request(1, 6_000, "2026-12-28T09:00:00Z", "2027-01-03T09:00:00Z")),
       Story.rejected(
@@ -123,6 +130,7 @@ describe("a boost is counted against its account's ceiling when it is asked", ()
       Story.given(ceiling, committed(9, 8_000, ["2027-01"])),
       as(adminPermissions),
       modes(),
+      allowance(),
       Story.when(request(1, 5_000, "2026-12-24T09:00:00Z", "2026-12-31T23:30:00Z")),
       Story.rejected(
         new CeilingExceeded({ ceiling: euros(10_000), month: month("2027-01"), committed: 8_000, requested: 5_000 }),
@@ -135,6 +143,7 @@ describe("a boost is counted against its account's ceiling when it is asked", ()
       ...ready,
       as(adminPermissions),
       modes(),
+      allowance(),
       // Tuesday 1 to Tuesday 8 December, Paris: 5 days in one week (875%, held to 700%), 3 in the next (525%).
       Story.when(request(1, 500, "2026-12-01T09:00:00Z", "2026-12-08T09:00:00Z", { _tag: "Daily", amount: 500 })),
       Story.then(
@@ -159,6 +168,7 @@ describe("a boost is counted against its account's ceiling when it is asked", ()
       ),
       as(adminPermissions),
       modes(),
+      allowance(),
       Story.when(request(1, 6_001)),
       Story.rejected(
         new CeilingExceeded({ ceiling: euros(10_000), month: month("2026-12"), committed: 4_000, requested: 6_001 }),
@@ -177,6 +187,7 @@ describe("a boost is counted against its account's ceiling when it is asked", ()
       Story.given(adAccount, new AdAccountDisconnected({ workspaceId: ws }), connected()),
       as(adminPermissions),
       modes(),
+      allowance(),
       Story.when(request(1, 4_000)),
       Story.rejected(
         new CeilingExceeded({ ceiling: euros(10_000), month: month("2026-12"), committed: 6_125, requested: 4_000 }),
@@ -189,6 +200,7 @@ describe("a boost is counted against its account's ceiling when it is asked", ()
       ...ready,
       as(adminPermissions),
       modes(),
+      allowance(),
       Story.when(request(1, 6_000)),
       Story.then(boost(1), requested(request(1, 6_000), 6_000)),
       Story.then(ceiling, committed(1, 6_000)),
@@ -208,6 +220,7 @@ describe("a boost is counted against its account's ceiling when it is asked", ()
       Story.given(ceiling, committed(1, 2_000)),
       as(adminPermissions),
       modes(),
+      allowance(),
       Story.when(request(1, 6_000)),
       Story.rejected(new BoostExists({ boostId: boostId(1) })),
       Story.then(boost(1)),
@@ -217,11 +230,30 @@ describe("a boost is counted against its account's ceiling when it is asked", ()
 });
 
 describe("a boost is refused before anything is counted", () => {
+  it.effect("while billing has the workspace's managed ads paused this month: nothing is reserved, and room again lets it through", () =>
+    story(
+      ...ready,
+      as(adminPermissions),
+      modes(),
+      allowance({ paused: { reason: "paymentMethodRequired", resetsAt: DateTime.makeUnsafe("2026-12-01T00:00:00Z") } }),
+      Story.when(request(1, 6_000)),
+      Story.rejected(new LimitReached({ reason: "paymentMethodRequired", resetsAt: DateTime.makeUnsafe("2026-12-01T00:00:00Z") })),
+      Story.then(boost(1)),
+      Story.then(ceiling),
+      allowance(),
+      Story.when(request(1, 6_000)),
+      Story.then(boost(1), requested(request(1, 6_000), 6_000)),
+      Story.then(ceiling, committed(1, 6_000)),
+      ...holdPutOff(),
+    ),
+  );
+
   it.effect("in another currency than the account's: never converted", () =>
     story(
       ...ready,
       as(adminPermissions),
       modes(),
+      allowance(),
       Story.when(new RequestBoost({ ...request(1, 6_000), currency: usd })),
       Story.rejected(new CurrencyMismatch({ expected: eur, given: usd })),
       Story.then(ceiling),
@@ -235,6 +267,7 @@ describe("a boost is refused before anything is counted", () => {
       Story.given(ceiling, new SpendingAllowed({ workspaceId: ws, ceiling: { amount: 10_000, currency: usd }, by: owner })),
       as(adminPermissions),
       modes(),
+      allowance(),
       Story.when(request(1, 6_000)),
       Story.rejected(new CurrencyMismatch({ expected: usd, given: eur })),
     ),
@@ -246,6 +279,7 @@ describe("a boost is refused before anything is counted", () => {
       Story.given(adAccount, connected()),
       as(adminPermissions),
       modes(),
+      allowance(),
       Story.when(request(1, 6_000)),
       Story.rejected(new SpendingOff()),
     ),
@@ -258,6 +292,7 @@ describe("a boost is refused before anything is counted", () => {
       Story.given(ceiling, allowed(10_000, otherWs)),
       as(adminPermissions),
       modes(),
+      allowance(),
       Story.when(request(1, 6_000)),
       Story.rejected(new HeldElsewhere()),
     ),
@@ -268,6 +303,7 @@ describe("a boost is refused before anything is counted", () => {
       ...ready,
       as(adminPermissions),
       modes({ meta: "read", google: "read" }),
+      allowance(),
       Story.when(request(1, 6_000)),
       Story.rejected(new SpendingUnavailable({ network: "meta" })),
     ),
@@ -279,6 +315,7 @@ describe("a boost is refused before anything is counted", () => {
       Story.given(adAccount, new AccountFactsRecorded({ name: "Synthetic ads", status: "unsettled" })),
       as(adminPermissions),
       modes(),
+      allowance(),
       Story.when(request(1, 6_000)),
       Story.rejected(new AccountUnusable({ status: "unsettled" })),
     ),
@@ -289,6 +326,7 @@ describe("a boost is refused before anything is counted", () => {
       Story.clock(now),
       as(adminPermissions),
       modes(),
+      allowance(),
       Story.when(request(1, 6_000)),
       Story.rejected(new AdAccountNotFound({ adAccountId })),
     ),
@@ -299,14 +337,17 @@ describe("a boost is refused before anything is counted", () => {
       ...ready,
       as(editorPermissions),
       modes(),
+      allowance(),
       Story.when(request(1, 6_000)),
       Story.rejected(new MissingPermission({ permission: "ads:spend" })),
       as(adminPermissions, { _tag: "Session", secondFactor: false, impersonatedBy: UserId.make("staff-1") }),
       modes(),
+      allowance(),
       Story.when(request(1, 6_000)),
       Story.rejected(new MissingPermission({ permission: "ads:spend" })),
       as(adminPermissions, { _tag: "Session", secondFactor: false }, otherWs),
       modes(),
+      allowance(),
       Story.when(request(1, 6_000)),
       Story.rejected(new MissingPermission({ permission: "ads:spend" })),
     ),
@@ -317,6 +358,7 @@ describe("a boost is refused before anything is counted", () => {
       ...ready,
       as(adminPermissions),
       modes(),
+      allowance(),
       Story.when(request(1, 0, "2026-12-01T09:00:00Z", "2026-12-01T20:00:00Z")),
       Story.rejected(new InvalidBoost({ violations: ["budgetEmpty", "runTooShort"] })),
       Story.when(request(1, 6_000, "2026-12-01T09:00:00Z", "2027-04-01T09:00:00Z")),
@@ -338,6 +380,7 @@ describe("a boost is refused before anything is counted", () => {
       ...ready,
       as(adminPermissions),
       modes(),
+      allowance(),
       Story.when(toFrance(request(1, 6_000), "Synthetic beneficiary", "Synthetic payer")),
       Story.then(boost(1), requested(toFrance(request(1, 6_000), "Synthetic beneficiary", "Synthetic payer"), 6_000)),
       Story.then(ceiling, committed(1, 6_000)),

@@ -26,6 +26,7 @@ import { SpendingAllowed } from "../src/Ceiling/AllowSpending.command.ts";
 import { Ceiling } from "../src/Ceiling/Ceiling.aggregate.ts";
 import { Month } from "../src/Ceiling/Month.ts";
 import { CurrentModes } from "../src/CurrentModes.context.ts";
+import { type Allowance, CurrentAllowance } from "../src/Boost/CurrentAllowance.context.ts";
 import type { Modes } from "../src/Mode.ts";
 import { Currency } from "../src/Money.ts";
 import { NetworkAccountId } from "../src/Network.ts";
@@ -92,6 +93,9 @@ export const as = (
 
 /** What the operator turned on, for the commands that follow. */
 export const modes = (value: Modes = spendMeta) => Story.provide(CurrentModes, value);
+
+/** Where billing has the workspace's managed ads, for the boosts that follow: room left, unless told. */
+export const allowance = (value: Allowance = { paused: null }) => Story.provide(CurrentAllowance, value);
 
 export const connected = (workspaceId = ws, currency = eur) =>
   new AdAccountConnected({

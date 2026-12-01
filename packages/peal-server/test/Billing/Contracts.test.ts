@@ -57,6 +57,13 @@ const keepingNotes = async (upstream: string) => {
         if (request.method === "POST" && path.startsWith("/v1/credit_notes")) {
           made.push(new URLSearchParams(body).get("metadata[peal_key]") ?? "");
         }
+        // The mock's invoice took nothing and its refunds are fixtures: this one took 10,000, none refunded.
+        if (request.method === "GET" && path.startsWith("/v1/invoices/")) {
+          json = { ...json, amount_paid: 10_000, post_payment_credit_notes_amount: 0 };
+        }
+        if (request.method === "GET" && path.startsWith("/v1/refunds")) {
+          json = { ...json, data: [] };
+        }
         if (request.method === "GET" && path.startsWith("/v1/credit_notes")) {
           const listed = json["data"];
           const template = Array.isArray(listed) ? decodeObject(listed[0] ?? {}) : {};

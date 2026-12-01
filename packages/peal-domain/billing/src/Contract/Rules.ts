@@ -44,6 +44,15 @@ export interface Decided {
 }
 
 /**
+ * `amount × part ÷ whole`, rounded down, in integers: a share worked out in
+ * floating point can land a hair below its cent (100 × 0.29 is
+ * 28.999…) and lose it. Every argument is a whole number, `part` no more
+ * than `whole`.
+ */
+const shareOf = (amount: number, part: number, whole: number): number =>
+  Number((BigInt(amount) * BigInt(part)) / BigInt(whole));
+
+/**
  * What goes back of a paid invoice when a cancellation received at `since`
  * is applied after the plan renewed: the lines for periods that began after
  * it, which the cancellation should have stopped, with their share of the
@@ -55,7 +64,7 @@ export const renewalRefund = (invoice: PaidInvoice, since: DateTime.Utc): number
   const total = invoice.lines.reduce((sum, { amount }) => sum + amount, 0);
   const renewed = invoice.lines.filter(({ start }) => after(start, since)).reduce((sum, { amount }) => sum + amount, 0);
   if (invoice.paid <= 0 || total <= 0 || renewed <= 0) return 0;
-  return Math.floor(invoice.paid * Math.min(renewed / total, 1));
+  return renewed >= total ? invoice.paid : shareOf(invoice.paid, renewed, total);
 };
 
 /**
@@ -67,8 +76,8 @@ export const renewalRefund = (invoice: PaidInvoice, since: DateTime.Utc): number
 export const unusedRefund = (paid: number, start: DateTime.Utc, end: DateTime.Utc, at: DateTime.Utc): number => {
   const length = millis(end) - millis(start);
   if (paid <= 0 || length <= 0) return 0;
-  const share = Math.min(Math.max((millis(end) - millis(at)) / length, 0), 1);
-  return Math.floor(paid * share);
+  const left = Math.min(Math.max(millis(end) - millis(at), 0), length);
+  return shareOf(paid, left, length);
 };
 
 const positive = (credits: ReadonlyArray<{ readonly invoiceId: string; readonly amount: number }>): ReadonlyArray<Credit> =>

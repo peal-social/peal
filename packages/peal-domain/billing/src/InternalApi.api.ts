@@ -4,8 +4,9 @@ import { Billing } from "./Billing.model.ts";
 /**
  * What the server and the other models reach, in process only: the
  * workspaces model bills each workspace to its customer, the payment
- * provider's webhook adapter reports subscriptions and payments, and the
- * models that spend a meter claim usage and give it back. Its commands
+ * provider's webhook adapter reports subscriptions and payments, the
+ * models that spend a meter claim usage, give it back and ask whether it
+ * has room (`Room`), and an erasure closes a customer (`CloseCustomer`). Its commands
  * carry no session, only `Pricing`, so it must never be served over the
  * network.
  */
@@ -29,10 +30,11 @@ export class InternalApi extends Domain.Api(
       "ReceiveRequest",
       "ConfirmRequest",
       "ReleaseSender",
+      "CloseCustomer",
     ],
     views: ["Payer", "Pool", "TiedSenders"],
     streams: [],
-    queries: ["Limits", "RequestDetails"],
+    queries: ["Limits", "Room", "RequestDetails"],
   },
   { description: "Billing as the server and the other models reach it, in process." },
 ) {}

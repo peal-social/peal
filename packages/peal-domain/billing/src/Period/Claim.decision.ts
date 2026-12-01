@@ -1,7 +1,7 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Effect from "effect/Effect";
 import { Customer } from "../Customer/Customer.aggregate.ts";
-import { billedAsOf, billsUsage, standingOf } from "../Customer/Entitlements.ts";
+import { billedAsOf, billsUsage, isClosed, standingOf } from "../Customer/Entitlements.ts";
 import { CurrentTerms } from "../CurrentTerms.context.ts";
 import { isBilled } from "../Meter.ts";
 import { Workspace } from "../Workspace/Workspace.aggregate.ts";
@@ -41,6 +41,17 @@ export class Claim extends Domain.Decision(ClaimUsage, {
     if (!counts || period.state.closed) return yield* new NotCurrentPeriod({ month });
     const standing = standingOf(customer.state);
     const count = period.state.meters[cmd.meter];
+    // A customer closed with its paying workspace grants nothing more to
+    // a workspace it still pays for, which needs a payer of its own.
+    if (isClosed(customer.state)) {
+      return yield* new LimitReached({
+        meter: cmd.meter,
+        allowed: 0,
+        used: count.used,
+        reason: "paymentMethodRequired",
+        resetsAt: endOf(cmd.month),
+      });
+    }
     const bound = boundOf(terms.card, cmd.meter, standing, customer.state, period.state);
     if (bound !== undefined && count.used + cmd.units > bound.most) {
       return yield* new LimitReached({

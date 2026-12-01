@@ -10,19 +10,23 @@ import { RecordApplied } from "./RecordApplied.command.ts";
 
 /**
  * Whenever a request is decided, carry it out at the payment provider as
- * decided, under keys made from the request: set the subscription to end
- * with its period or on the day asked; or credit each paid invoice what
- * goes back, then end it at once, its usage to then invoiced under
- * per-social-account pricing. A run again, after an answer was lost, asks
- * the same under the same keys, and the provider credits an invoice once
- * per key. A credit the provider refuses is left to staff as a credit
- * problem, and the rest goes on; a change it refuses leaves the request to
- * staff. Then the request is recorded as applied, with what went back.
+ * decided: set the subscription to end with its period or on the day
+ * asked, under a key made from the request; or credit each paid invoice
+ * what goes back, then end it at once, its usage to then invoiced under
+ * per-social-account pricing. A credit's key names the subscription and
+ * the invoice, not the request: a second request on the same contract (a
+ * withdrawal after a cancellation, the same statement sent twice) finds the
+ * invoice credited already and credits nothing more, and the provider
+ * never credits more than is still refundable of it. A run again, after an
+ * answer was lost, asks the same under the same keys. A credit the
+ * provider refuses is left to staff as a credit problem, and the rest goes
+ * on; a change it refuses leaves the request to staff. Then the request is
+ * recorded as applied, with what the provider credited.
  */
 export class RequestCarrying extends Domain.Policy(
   "RequestCarrying",
   { from: ContractRequest, on: [RequestDecided] },
-  { description: "Carries a decided request out at the payment provider, under keys made from the request, then records it applied." },
+  { description: "Carries a decided request out at the payment provider, each credit once per subscription and invoice, then records it applied." },
 ) {}
 
 export const RequestCarryingLive = RequestCarrying.toLayer(
@@ -57,8 +61,8 @@ export const RequestCarryingLive = RequestCarrying.toLayer(
         return;
       }
       const credited = yield* Effect.forEach(event.credits, ({ invoiceId, amount }) =>
-        contracts.credit({ invoiceId, amount, idempotencyKey: `${key}-credit-${invoiceId}` }).pipe(
-          Effect.as(amount),
+        contracts.credit({ invoiceId, amount, idempotencyKey: `credit-${event.subscriptionId}-${invoiceId}` }).pipe(
+          Effect.map(({ credited }) => credited),
           Effect.catchTag("CreditRefused", ({ code }) =>
             problems
               .send(

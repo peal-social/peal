@@ -2,6 +2,7 @@ import * as Domain from "@alchemy.run/domain";
 import * as Schema from "effect/Schema";
 import { Audited } from "peal-domain-shared/Audit.middleware";
 import { MissingPermission } from "peal-domain-shared/MissingPermission.rejection";
+import { PersonRequired } from "peal-domain-shared/PersonRequired.rejection";
 import { Session } from "peal-domain-shared/Session.middleware";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { Cents, SpendGroup } from "../Meter.ts";
@@ -26,7 +27,9 @@ export class SpendCapNotOffered extends Domain.Rejection(
  * Set what a group of meters may spend past what is included each period,
  * across every workspace the customer pays for. It may always be lowered,
  * below what the period spent too: what is spent stands, and nothing more
- * is granted.
+ * is granted. A member of the paying workspace with billing:manage, in
+ * their own session: never an API key, an application, the agent or staff
+ * acting as them, since raising a cap lets the customer spend more.
  */
 export class SetSpendCap extends Domain.Command(
   "SetSpendCap",
@@ -38,12 +41,12 @@ export class SetSpendCap extends Domain.Command(
       cents: Cents.check(Schema.isGreaterThanOrEqualTo(0)),
     },
     events: [SpendCapSet],
-    rejects: [MissingPermission, NotBillingWorkspace, SpendCapNotOffered, BillingOff],
+    rejects: [MissingPermission, PersonRequired, NotBillingWorkspace, SpendCapNotOffered, BillingOff],
     // The spend caps now in force; null keeps the rate card's.
     reply: { assistant: Schema.NullOr(Cents), x: Schema.NullOr(Cents) },
   },
   {
     description:
-      "Sets what the writing assistant (`assistant`) or X (`x`) may spend past what is included each period, in US dollar cents, across every workspace the customer pays for. Sent on the workspace that pays. Needs billing:manage.",
+      "Sets what the writing assistant (`assistant`) or X (`x`) may spend past what is included each period, in US dollar cents, across every workspace the customer pays for. Sent on the workspace that pays. In person, with billing:manage.",
   },
 ) {}

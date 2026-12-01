@@ -47,10 +47,11 @@ export const memoryContracts = (
       cancelAt: ({ idempotencyKey }) => Effect.sync(() => void calls.push({ operation: "cancelAt", key: idempotencyKey })).pipe(Effect.as({})),
       credit: ({ idempotencyKey, amount }) =>
         Effect.sync(() => {
-          if (!calls.some(({ operation, key }) => operation === "credit" && key === idempotencyKey)) {
-            calls.push({ operation: "credit", key: idempotencyKey, amount });
-          }
-        }).pipe(Effect.as({})),
+          const made = calls.find(({ operation, key }) => operation === "credit" && key === idempotencyKey);
+          if (made !== undefined) return { credited: made.amount ?? 0 };
+          calls.push({ operation: "credit", key: idempotencyKey, amount });
+          return { credited: amount };
+        }),
       end: ({ idempotencyKey }) => Effect.sync(() => void calls.push({ operation: "end", key: idempotencyKey })).pipe(Effect.as({})),
     }),
   );

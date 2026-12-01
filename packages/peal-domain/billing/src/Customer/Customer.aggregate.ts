@@ -1,7 +1,7 @@
 import * as Domain from "@alchemy.run/domain";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
-import { memberInPerson, memberWith, staffOnly } from "peal-domain-shared/Permission";
+import { memberInPerson, staffOnly } from "peal-domain-shared/Permission";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { CurrentTerms } from "../CurrentTerms.context.ts";
 import { capOffered } from "../RateCard.ts";
@@ -10,6 +10,7 @@ import { AlreadySubscribed } from "./AlreadySubscribed.rejection.ts";
 import { BillingOff } from "./BillingOff.rejection.ts";
 import { dayOf } from "./CalendarDay.ts";
 import { CarryCharge, ChargeCarried } from "./CarryCharge.command.ts";
+import { CloseCustomer, CustomerClosed } from "./CloseCustomer.command.ts";
 import { CustomerState, initialCustomer } from "./CustomerState.ts";
 import { NoProviderCustomer } from "./NoProviderCustomer.rejection.ts";
 import { NotBillingWorkspace } from "./NotBillingWorkspace.rejection.ts";
@@ -116,6 +117,7 @@ export class Customer extends Domain.Aggregate(
       PlaceOrder,
       OpenPortal,
       StartDay,
+      CloseCustomer,
     ],
     keyOf: (command) => command.customerId,
     decide: {
@@ -134,7 +136,7 @@ export class Customer extends Domain.Aggregate(
           ? []
           : [new ChargeCarried({ month: cmd.month, cents: cmd.cents, unpaidAfter: s.unpaid + cmd.cents })],
       SetSpendCap: Effect.fn(function* (s, cmd) {
-        yield* memberWith("billing:manage", cmd.customerId);
+        yield* memberInPerson("billing:manage", cmd.customerId);
         const terms = yield* CurrentTerms;
         if (terms._tag === "Unmetered") return yield* new BillingOff();
         if (!s.opened) return yield* new NotBillingWorkspace({ customerId: cmd.customerId });
@@ -184,6 +186,16 @@ export class Customer extends Domain.Aggregate(
         if (s.providerCustomerId === null) return yield* new NoProviderCustomer();
         return [];
       }),
+      CloseCustomer: (s) =>
+        s.opened
+          ? [
+              new CustomerClosed({
+                subscriptions: Object.entries(s.subscriptions)
+                  .filter(([, sub]) => billsAt(sub.status))
+                  .map(([id]) => id),
+              }),
+            ]
+          : [],
       StartDay: (s, cmd) => {
         // A day already counted, or one before it, counts nothing again.
         if (!s.opened || (s.today !== null && s.today.day >= cmd.day)) return [];
@@ -193,6 +205,7 @@ export class Customer extends Domain.Aggregate(
     },
     evolve: {
       CustomerOpened: (s) => ({ ...s, opened: true }),
+      CustomerClosed: (s) => ({ ...s, opened: false }),
       WorkspaceAdded: (s, e) =>
         s.workspaces.includes(e.workspaceId) ? s : { ...s, workspaces: [...s.workspaces, e.workspaceId] },
       SubscriptionChanged: withSubscription,

@@ -13,20 +13,20 @@ import * as Predicate from "effect/Predicate";
  *   whose code is none the caller knows): it may have been taken, so the
  *   same call goes again under the same idempotency key, and the operator
  *   is told.
+ *
+ * Only the error's tag and code are kept, never its message: the provider's
+ * words may name a customer, an address or an amount.
  */
 export type ProviderOutcome =
   | { readonly sort: "refused"; readonly code: string }
   | { readonly sort: "unavailable"; readonly tag: string }
-  | { readonly sort: "unknown"; readonly tag: string; readonly code: string | undefined; readonly message: string | undefined };
+  | { readonly sort: "unknown"; readonly tag: string; readonly code: string | undefined };
 
 const tagOf = (error: unknown): string =>
   Predicate.hasProperty(error, "_tag") && typeof error._tag === "string" ? error._tag : "unknown";
 
 const codeOf = (error: unknown): string | undefined =>
   Predicate.hasProperty(error, "code") && typeof error.code === "string" ? error.code : undefined;
-
-const messageOf = (error: unknown): string | undefined =>
-  Predicate.hasProperty(error, "message") && typeof error.message === "string" ? error.message : undefined;
 
 /**
  * Sorts an error of the provider's SDK. `refusals` are the codes of an
@@ -37,7 +37,7 @@ export const outcomeOf = (error: unknown, refusals: ReadonlySet<string>): Provid
   if (isTransientError(error) || isAuthError(error)) return { sort: "unavailable", tag: tagOf(error) };
   const code = codeOf(error);
   if (tagOf(error) === "InvalidRequestError" && code !== undefined && refusals.has(code)) return { sort: "refused", code };
-  return { sort: "unknown", tag: tagOf(error), code, message: messageOf(error) };
+  return { sort: "unknown", tag: tagOf(error), code };
 };
 
 /**

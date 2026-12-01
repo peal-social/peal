@@ -1,5 +1,5 @@
 import { Retry } from "@distilled.cloud/stripe";
-import { CreateBillingMeterEvent, DeleteSubscription } from "@distilled.cloud/stripe/stripe";
+import { CreateBillingMeterEvent } from "@distilled.cloud/stripe/stripe";
 import { isBilled } from "peal-domain-billing/Meter";
 import { Payments, UsageRefused } from "peal-domain-billing/Payments.external";
 import * as DateTime from "effect/DateTime";
@@ -7,6 +7,7 @@ import * as Effect from "effect/Effect";
 import { meterEventRefusals, outcomeOf } from "./ProviderOutcome.ts";
 import { ProviderUnavailable } from "./ProviderUnavailable.ts";
 import { type StripeSettings, stripeClient } from "./StripeSettings.ts";
+import { endSubscriptionAtProvider } from "./SubscriptionEnd.ts";
 
 /**
  * Sends one meter event: `value` under the meter's event name for the
@@ -44,9 +45,9 @@ const meterEvent =
 /**
  * The payment provider through its SDK: usage and account-days as meter
  * events of the catalogue's meters, and ending a subscription at once,
- * without proration or an invoice. A subscription the provider says it
- * cannot end (gone, or ended already) is done: Stripe ends a subscription
- * once, and a DELETE takes no idempotency key.
+ * without proration or an invoice. A subscription the provider no longer
+ * has, or that reads ended already, is done (`SubscriptionEnd.ts`); any
+ * other refusal fails the run, which runs again.
  */
 export const stripePayments = (settings: StripeSettings) => {
   const client = stripeClient(settings);
@@ -58,23 +59,12 @@ export const stripePayments = (settings: StripeSettings) => {
         isBilled(meter) ? send(settings.lookupKeys[meter], report) : Effect.die(new Error(`The meter ${meter} is never reported`)),
       reportAccountDays: (report) => send(settings.lookupKeys.accounts, report),
       endSubscription: ({ subscriptionId, idempotencyKey }) =>
-        DeleteSubscription({
-          subscription_exposed_id: subscriptionId,
-          invoice_now: false,
-          prorate: false,
-          cancellation_details: { comment: `Ended by Peal (${idempotencyKey})` },
+        endSubscriptionAtProvider("endSubscription", {
+          subscriptionId,
+          invoiceNow: false,
+          comment: `Ended by Peal (${idempotencyKey})`,
         }).pipe(
-          Effect.as({}),
-          Effect.catch((error) => {
-            const outcome = outcomeOf(error, new Set());
-            if (outcome.sort === "unknown" && outcome.tag === "InvalidRequestError") {
-              return Effect.logWarning("The payment provider had no subscription to end").pipe(
-                Effect.annotateLogs({ subscriptionId, code: outcome.code ?? "none" }),
-                Effect.as({}),
-              );
-            }
-            return Effect.die(new ProviderUnavailable({ operation: "endSubscription", outcome }));
-          }),
+          Effect.annotateLogs({ subscriptionId }),
           Retry.none,
           Effect.provide(client),
           Effect.withSpan("Peal.Billing.endSubscription"),

@@ -41,6 +41,19 @@ describe("what a late cancellation gives back", () => {
     expect(renewalRefund(invoice, at("2026-12-02T00:00:00Z"))).toBe(0);
     expect(renewalRefund({ ...invoice, lines: [] }, at("2026-11-20T00:00:00Z"))).toBe(0);
   });
+
+  it("is worked out in whole cents: a share that floats below its cent loses nothing", () => {
+    const invoice = {
+      invoiceId: "in_synthetic_1",
+      paid: 100,
+      currency: "usd",
+      lines: [
+        { amount: 71, start: at("2026-11-15T00:00:00Z"), end: at("2026-12-01T00:00:00Z") },
+        { amount: 29, start: at("2026-12-01T00:00:00Z"), end: at("2027-01-01T00:00:00Z") },
+      ],
+    };
+    expect(renewalRefund(invoice, at("2026-11-20T00:00:00Z"))).toBe(29);
+  });
 });
 
 describe("what a withdrawal gives back", () => {
@@ -51,6 +64,12 @@ describe("what a withdrawal gives back", () => {
     expect(unusedRefund(1_000, start, end, at("2026-11-01T00:00:01Z"))).toBe(999);
     expect(unusedRefund(3_000, start, end, at("2026-12-02T00:00:00Z"))).toBe(0);
     expect(unusedRefund(3_000, start, end, at("2026-10-01T00:00:00Z"))).toBe(3_000);
+  });
+
+  it("is worked out in whole cents: a share that floats below its cent loses nothing", () => {
+    const start = at("2026-11-01T00:00:00.000Z");
+    const end = at("2026-11-01T00:00:00.100Z");
+    expect(unusedRefund(100, start, end, at("2026-11-01T00:00:00.071Z"))).toBe(29);
   });
 
   it("counts 14 days from the start, to the millisecond", () => {

@@ -7,6 +7,8 @@ import { AccountDaysReporting, AccountDaysReportingLive } from "./Customer/Accou
 import { Customer } from "./Customer/Customer.aggregate.ts";
 import { DayStart, DayStartLive } from "./Customer/DayStart.policy.ts";
 import { DuplicateEnding, DuplicateEndingLive } from "./Customer/DuplicateEnding.policy.ts";
+import { Closing, ClosingLive } from "./Customer/Closing.policy.ts";
+import { Room, RoomLive } from "./Period/Room.query.ts";
 import { Oversight, OversightLive } from "./Customer/Oversight.view.ts";
 import { Pool } from "./Customer/Pool.view.ts";
 import { Standing, StandingLive } from "./Customer/Standing.view.ts";
@@ -58,6 +60,7 @@ export class Billing extends Domain.Model(
       ChargeCarry,
       UsageReporting,
       DuplicateEnding,
+      Closing,
       DayStart,
       AccountDaysReporting,
       Thresholding,
@@ -67,7 +70,7 @@ export class Billing extends Domain.Model(
       RequestTelling,
       SenderRetention,
     ],
-    queries: [Limits, Prices, RequestDetails, Senders],
+    queries: [Limits, Room, Prices, RequestDetails, Senders],
     rewrites: [DropPeriod],
   },
   { description: "Customers, their plans and standing from the payment provider, and the usage they claim each period." },
@@ -81,6 +84,7 @@ export const BillingHandlers = Layer.mergeAll(
   ChargeCarryLive,
   UsageReportingLive,
   DuplicateEndingLive,
+  ClosingLive,
   DayStartLive,
   AccountDaysReportingLive,
   StandingLive,
@@ -88,6 +92,7 @@ export const BillingHandlers = Layer.mergeAll(
   OversightLive,
   CreditProblemsLive,
   LimitsLive,
+  RoomLive,
   BilledLive,
   AccountDaysLive,
   PricesLive,

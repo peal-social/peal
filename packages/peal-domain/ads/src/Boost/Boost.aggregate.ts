@@ -95,6 +95,9 @@ export const fold = {
 const isRunning = (s: Asked) =>
   s.status._tag === "Active" || s.status._tag === "Paused" || s.status._tag === "Unconfirmed";
 
+/** A boost whose run is over: completed, stopped or failed. */
+const isOver = (s: Asked) => s.status._tag === "Completed" || s.status._tag === "Stopped" || s.status._tag === "Failed";
+
 /** A boost still being placed, with no call under way, that no member asked to stop. */
 const placeable = (s: BoostState): s is Asked =>
   s._tag === "Asked" && s.status._tag === "Requested" && s.stopAsked === null && callInFlight(s) === undefined;
@@ -224,6 +227,9 @@ export class Boost extends Domain.Aggregate(
         const call = s.calls.find((each) => each.seq === cmd.seq);
         if (call === undefined || call.outcome !== null) return [];
         const ended = new CallEnded({ seq: cmd.seq, outcome: cmd.outcome });
+        // Over (its run ended, stopped or failed) while the call was out: the call's end is all
+        // that is recorded, so a late pause or resume never moves a closed boost or its commitment.
+        if (isOver(s)) return [ended];
         const confirmed = cmd.outcome._tag === "Done" || cmd.outcome._tag === "Found";
         if (call.step === "pause" && s.stopAsked !== null) {
           return [ended, confirmed ? new BoostStopped({ committed: committedWhenStopped(s, now) }) : new StopNotConfirmed()];

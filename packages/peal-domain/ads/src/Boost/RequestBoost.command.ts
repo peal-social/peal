@@ -14,6 +14,8 @@ import { Month } from "../Ceiling/Month.ts";
 import { CurrencyMismatch } from "../CurrencyMismatch.rejection.ts";
 import { Amount, Currency, Money } from "../Money.ts";
 import { Operator } from "../Operator.middleware.ts";
+import { LimitReached } from "./LimitReached.rejection.ts";
+import { Metering } from "./Metering.middleware.ts";
 import { SpendingUnavailable } from "../SpendingUnavailable.rejection.ts";
 import { BoostId } from "./Boost.id.ts";
 import { Order, StatusName } from "./BoostState.ts";
@@ -83,12 +85,13 @@ export class SpendCommitted extends Domain.Event("SpendCommitted", {
  * every calendar month its run touches, or refused, and two boosts asked
  * together are counted one after the other, so they can never both pass a
  * ceiling only one fits. Its campaign is then made, paused, and turned on
- * only after the ceiling is checked again.
+ * only after the ceiling is checked again. Refused while billing has the
+ * workspace's managed ads paused this month (`LimitReached`).
  */
 export class RequestBoost extends Domain.Command(
   "RequestBoost",
   {
-    middleware: [Session, Audited, Operator],
+    middleware: [Session, Audited, Operator, Metering],
     input: {
       boostId: BoostId,
       adAccountId: AdAccountId,
@@ -115,6 +118,7 @@ export class RequestBoost extends Domain.Command(
       HeldElsewhere,
       CeilingExceeded,
       BoostExists,
+      LimitReached,
     ],
     reply: { committed: Amount, months: Schema.Array(Month), status: StatusName },
   },

@@ -5,7 +5,8 @@ import { BoostPaused, PauseAsked, PauseBoost, PauseNotConfirmed } from "../src/B
 import { BoostResumed, ResumeAsked, ResumeBoost, ResumeNotConfirmed, ResumeRefused } from "../src/Boost/ResumeBoost.command.ts";
 import { CommitmentAdjusted } from "../src/Ceiling/CommitmentAdjusted.event.ts";
 import { SpendingStopped } from "../src/Ceiling/SpendingStopped.event.ts";
-import { BoostStarted, BoostUnconfirmed } from "../src/Placement/EndCall.command.ts";
+import { BoostStarted, BoostUnconfirmed, EndCall } from "../src/Placement/EndCall.command.ts";
+import { BoostCompleted } from "../src/Boost/CompleteBoost.command.ts";
 import { Network } from "../src/Placement/Network.external.ts";
 import { NetworkRefused, OutcomeUnknown } from "../src/Placement/NetworkErrors.ts";
 import * as Effect from "effect/Effect";
@@ -169,6 +170,35 @@ describe("the account's gate does not take a call", () => {
       Story.when(pause),
       Story.then(one, new PauseAsked()),
       Story.then(one, started(7, "pause"), ended(7, { _tag: "Refused", kind: "unavailable", code: null }), new PauseNotConfirmed()),
+    ),
+  );
+});
+
+describe("a boost that ends while a pause or a resume is under way", () => {
+  // The run's end (8 December) came while the call was out: the boost is over.
+  it.effect("a pause that lands after the end records the call's end alone: the boost stays completed", () =>
+    story(
+      ...running,
+      Story.clock("2026-12-07T09:00:00Z"),
+      Story.given(one, new PauseAsked(), started(7, "pause")),
+      Story.clock("2026-12-08T09:00:00Z"),
+      Story.given(one, new BoostCompleted()),
+      Story.when(new EndCall({ boostId: boostId(1), seq: 7, outcome: done("campaign-1") })),
+      Story.then(one, ended(7, done("campaign-1"))),
+      Story.state(one, (s) => s._tag === "Asked" && s.status._tag === "Completed"),
+    ),
+  );
+
+  it.effect("a resume that lands after the end, confirmed or not, records the call's end alone", () =>
+    story(
+      ...pausedBoost,
+      Story.clock("2026-12-07T09:00:00Z"),
+      Story.given(one, new ResumeAsked(), started(8, "resume")),
+      Story.clock("2026-12-08T09:00:00Z"),
+      Story.given(one, new BoostCompleted()),
+      Story.when(new EndCall({ boostId: boostId(1), seq: 8, outcome: { _tag: "Unknown" } })),
+      Story.then(one, ended(8, { _tag: "Unknown" })),
+      Story.state(one, (s) => s._tag === "Asked" && s.status._tag === "Completed"),
     ),
   );
 });

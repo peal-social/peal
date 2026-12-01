@@ -3,6 +3,8 @@ import { InternalApi } from "peal-domain-billing/InternalApi.api";
 import { member } from "peal-domain-shared/Actor";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import * as Effect from "effect/Effect";
+import * as Logger from "effect/Logger";
+import * as References from "effect/References";
 import * as Option from "effect/Option";
 import { MemoryPayments } from "../../src/Billing/MemoryPayments.ts";
 import { planOf, receiveEvent, receiveThinEvent } from "../../src/Billing/StripeEvents.ts";
@@ -155,11 +157,43 @@ describe("the payment provider's events", () => {
         (outage) =>
           Effect.gen(function* () {
             yield* enrolled;
-            const answered = yield* deliver(outage.url, subscriptionEvent("evt_synthetic_bare", { metadata: {} }));
+            // Every log line's message and annotations, as text: the provider's words never reach them.
+            const logged: Array<string> = [];
+            const capture = Logger.make(({ message, fiber }) => {
+              logged.push(JSON.stringify({ message, annotations: fiber.getRef(References.CurrentLogAnnotations) }));
+            });
+            const answered = yield* deliver(outage.url, subscriptionEvent("evt_synthetic_bare", { metadata: {} })).pipe(
+              Effect.provide(Logger.layer([capture])),
+            );
             assert.deepStrictEqual(answered, { status: 503, outcome: "unavailable" });
             assert.strictEqual(outage.taken[0]?.path, "/v1/customers/cus_synthetic_1");
+            assert.isTrue(logged.some((line) => line.includes("could not be recorded")));
+            assert.isFalse(logged.some((line) => line.includes("synthetic outage")), logged.join("\n"));
           }),
         (outage) => Effect.promise(() => outage.close()),
+      ),
+    ),
+  );
+
+  it.effect("a read the provider refuses is answered 503, and its words are never logged", () =>
+    run(
+      Effect.acquireUseRelease(
+        Effect.promise(() => fakeProvider({ failWith: 400, code: "parameter_unknown" })),
+        (refusing) =>
+          Effect.gen(function* () {
+            yield* enrolled;
+            const logged: Array<string> = [];
+            const capture = Logger.make(({ message, fiber }) => {
+              logged.push(JSON.stringify({ message, annotations: fiber.getRef(References.CurrentLogAnnotations) }));
+            });
+            const answered = yield* deliver(refusing.url, subscriptionEvent("evt_synthetic_refused", { metadata: {} })).pipe(
+              Effect.provide(Logger.layer([capture])),
+            );
+            assert.deepStrictEqual(answered, { status: 503, outcome: "unavailable" });
+            assert.isTrue(logged.some((line) => line.includes("could not be recorded")));
+            assert.isFalse(logged.some((line) => line.includes("synthetic refusal")), logged.join("\n"));
+          }),
+        (refusing) => Effect.promise(() => refusing.close()),
       ),
     ),
   );

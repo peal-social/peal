@@ -6,9 +6,11 @@ import { LegacyPlan, type PaidPlan } from "peal-domain-billing/Plan";
 import { SubscriptionStatus } from "peal-domain-billing/Customer/Subscription";
 import { CalendarMonth } from "peal-domain-billing/Period/Period.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
+import * as Cause from "effect/Cause";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import {
@@ -198,6 +200,16 @@ const dispatchThin = (settings: StripeSettings, notification: typeof ThinNotific
     return handled("meterErrors");
   });
 
+/** What failed, by its tag alone (`ProviderUnavailable`, a model's rejection), never its words. */
+const failureOf = (cause: Cause.Cause<unknown>): string => {
+  const failed = Cause.squash(cause);
+  return Predicate.hasProperty(failed, "_tag") && typeof failed._tag === "string"
+    ? failed._tag
+    : failed instanceof Error
+      ? failed.name
+      : "unknown";
+};
+
 /**
  * One delivery, verified with the SDK's own verifier against the endpoint's
  * signing secret, then turned into the model's command. A signature that
@@ -221,8 +233,9 @@ const receive = <A, E, R>(
     if (Option.isNone(event)) return handled("unreadable");
     return yield* handle(event.value).pipe(
       Effect.catchCause((cause) =>
+        // The failure's tag only: a cause carries the provider's or a command's words, which may name a customer.
         Effect.logWarning("A payment provider's event could not be recorded; it will be sent again").pipe(
-          Effect.annotateLogs({ cause: String(cause) }),
+          Effect.annotateLogs({ failure: failureOf(cause) }),
           Effect.as({ status: 503, outcome: "unavailable" } satisfies Delivery),
         ),
       ),

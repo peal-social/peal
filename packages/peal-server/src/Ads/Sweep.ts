@@ -6,6 +6,7 @@ import { Insights, retentionDays } from "peal-domain-ads/Reads/Insights";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Metric from "effect/Metric";
+import { ManagedAds } from "./ManagedAds.ts";
 import { Reaching } from "./NetworkLive.ts";
 
 /** How often an account is read, and how many accounts one run reads at most. */
@@ -19,6 +20,8 @@ const notIndexedYet = 5 * 60_000;
 const day = 86_400_000;
 const dayOf = (at: number) => new Date(at).toISOString().slice(0, 10);
 const empty = { campaigns: [], days: [], complete: false } as const;
+/** The statuses of an ad billing counts as managed: delivering, or in review to deliver. */
+const running = new Set(["active", "inReview"]);
 
 const sweepRead = Metric.counter("peal.ads.sweep.read", { description: "Ad accounts the sweep read whole." });
 const sweepFailed = Metric.counter("peal.ads.sweep.failed", {
@@ -41,7 +44,10 @@ const sweepLeft = Metric.gauge("peal.ads.sweep.left", {
  * token marks the connection for its person (`RejectToken`); a network out
  * for now puts the account off to its next turn. Every command carries an
  * id made of the account and the run's time, so a run sent twice records
- * once. Answers how many were read, failed, and are still due.
+ * once. Each campaign seen running (active or in review) is counted on
+ * billing's managed ads meter once a month (`ManagedAds.count`): the
+ * snapshot names campaigns, each with one ad set and one ad when Peal made
+ * it. Answers how many were read, failed, and are still due.
  */
 export const sweep = (now: Date) =>
   Effect.gen(function* () {
@@ -50,6 +56,7 @@ export const sweep = (now: Date) =>
     const reaching = yield* Reaching;
     const gate = yield* Gate;
     const ads = yield* InternalApi.Client;
+    const managed = yield* ManagedAds;
     const at = now.getTime();
     const due = yield* insights.due(now, sweepTake);
     let read = 0;
@@ -79,6 +86,11 @@ export const sweep = (now: Date) =>
         yield* insights.save(workspaceId, adAccountId, outcome.success.snapshot, new Date(at + sweepEvery));
         const { spendCap, amountSpent } = outcome.success.facts;
         yield* insights.describe(adAccountId, { spendCap, amountSpent, readAt: DateTime.makeUnsafe(at) });
+        yield* managed.count(
+          adAccountId,
+          outcome.success.snapshot.campaigns.filter((each) => running.has(each.status)).map((each) => each.campaignId),
+          now,
+        );
         yield* ads
           .RecordAccountFacts({ adAccountId, name: row.name, status: outcome.success.facts.status }, { commandId: `sweep-facts:${run}` })
           .pipe(Effect.orDie);

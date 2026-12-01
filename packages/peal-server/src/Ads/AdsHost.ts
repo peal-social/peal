@@ -12,6 +12,7 @@ import * as Layer from "effect/Layer";
 import type { TokenVault } from "../SocialAccounts/TokenVault.ts";
 import { type AdsModes, OperatorLive, SettingsLive } from "./AdsSettings.ts";
 import { ConnectionTokensLive } from "./ConnectionTokens.ts";
+import { type ManagedAds, MeteringLive, NoManagedAds } from "./ManagedAds.ts";
 import type { NetworkAdapters } from "./NetworkAdapter.ts";
 import { NetworkLive, ReachingLive } from "./NetworkLive.ts";
 import { fillPlacings, NoPromotedPosts, PlacingsSlot, type PromotedPosts } from "./Placings.ts";
@@ -43,15 +44,19 @@ const adsModel = Ads.layer(AdsHandlers);
  *   in-process clients on the server, a fake in tests;
  * - `Settings` and the `Operator` middleware from the operator's modes
  *   (`AdsModesFromConfig` on the server);
+ * - the `Metering` middleware and the sweep's count over billing's
+ *   managed ads meter (`managed`: `ManagedAdsLive` over billing's client
+ *   on the server, `NoManagedAds` when not given);
  * - `Insights`, `ListingPace` and the projections' indexes from `shared`
  *   (`DrizzleAdsStores` or `MemoryAdsStores`, with the platform).
  *
  * `member` gives the `Session` and `Audited` middlewares every model's
  * member Api runs. It answers the model's Layer (`ads`), the long-lived
  * clients (`clients`), and what the sweep runs with (`sweeping`: the
- * stores, the same gate, the reach and the internal client).
+ * stores, the same gate, the reach, the internal client and the managed
+ * ads meter).
  */
-export const hostAds = <S, EM, RM, ES, RS, P, EP, RP, EV, RV, EA, RA, EO, RO, EPr = never, RPr = never>(options: {
+export const hostAds = <S, EM, RM, ES, RS, P, EP, RP, EV, RV, EA, RA, EO, RO, EPr = never, RPr = never, EMa = never, RMa = never>(options: {
   /** The platform (`Domain.InMemory` or the cluster's) merged with the {@link AdsStores}. */
   readonly shared: Layer.Layer<S, ES, RS>;
   readonly member: Layer.Layer<Session | Audited, EM, RM>;
@@ -64,17 +69,20 @@ export const hostAds = <S, EM, RM, ES, RS, P, EP, RP, EV, RV, EA, RA, EO, RO, EP
   readonly gate?: Layer.Layer<Gate, unknown>;
   /** The post a boost's ad shows (`PromotedPostsLive` on the server); none, and every ad is refused, when not given. */
   readonly promoted?: Layer.Layer<PromotedPosts, EPr, RPr>;
+  /** Billing's managed ads meter (`ManagedAdsLive` on the server); room always, nothing counted, when not given. */
+  readonly managed?: Layer.Layer<ManagedAds, EMa, RMa>;
 }) => {
   const { shared, member, posts, vault, adapters, modes } = options;
   // One gate value for the whole build: the placement and the sweep queue on the same one.
   const gate = options.gate ?? MemoryGate;
+  const managed = options.managed ?? NoManagedAds;
   const tokens = ConnectionTokensLive.pipe(Layer.provide(vault));
   const reaching = ReachingLive.pipe(Layer.provide(Layer.mergeAll(adapters, tokens, shared)));
   // The adapters read the `Placing` view through this port, handed the model's client once it is up (one per build).
   const placings = PlacingsSlot.pipe(Layer.provide(options.promoted ?? NoPromotedPosts));
   const network = NetworkLive.pipe(Layer.provide(Layer.mergeAll(reaching, placings)));
   const ports = Layer.mergeAll(network, posts, gate, SettingsLive.pipe(Layer.provide(modes)));
-  const core = Layer.mergeAll(member, OperatorLive.pipe(Layer.provide(modes))).pipe(
+  const core = Layer.mergeAll(member, OperatorLive.pipe(Layer.provide(modes)), MeteringLive.pipe(Layer.provide(managed))).pipe(
     Layer.provideMerge(adsModel),
     Layer.provide(ports),
     Layer.provide(shared),
@@ -85,6 +93,6 @@ export const hostAds = <S, EM, RM, ES, RS, P, EP, RP, EV, RV, EA, RA, EO, RO, EP
   );
   const internal = AdsInternalApi.layerClientInProcess.pipe(Layer.provide(ads));
   const clients = Layer.mergeAll(internal, AdsApi.layerClientInProcess.pipe(Layer.provide(ads)));
-  const sweeping = Layer.mergeAll(internal, reaching, gate, tokens, shared);
+  const sweeping = Layer.mergeAll(internal, reaching, gate, tokens, shared, managed);
   return { ads, clients, sweeping, tokens };
 };

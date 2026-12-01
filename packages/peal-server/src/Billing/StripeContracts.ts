@@ -1,10 +1,12 @@
 import { Retry } from "@distilled.cloud/stripe";
 import {
   CreateCreditNote,
-  DeleteSubscription,
   GetCreditNotes,
   GetCustomerTaxIds,
+  GetInvoicePayments,
   GetInvoices,
+  GetInvoice,
+  GetRefunds,
   GetSubscription,
   UpdateSubscription,
 } from "@distilled.cloud/stripe/stripe";
@@ -19,6 +21,7 @@ import { idOf } from "./ProviderEvent.ts";
 import { outcomeOf } from "./ProviderOutcome.ts";
 import { ProviderUnavailable } from "./ProviderUnavailable.ts";
 import { type StripeSettings, stripeClient } from "./StripeSettings.ts";
+import { endSubscriptionAtProvider } from "./SubscriptionEnd.ts";
 
 // What the contract functions read of the provider's objects, and nothing
 // more: a field the provider adds or drops elsewhere changes nothing here.
@@ -45,6 +48,8 @@ const SubscriptionRead = Schema.Struct({
 const InvoiceRead = Schema.Struct({
   id: Schema.NonEmptyString,
   amount_paid: Schema.Int,
+  /** What credit notes made after it was paid took back of it. */
+  post_payment_credit_notes_amount: Schema.optionalKey(Schema.NullOr(Schema.Int)),
   currency: Schema.NonEmptyString,
   lines: Schema.optionalKey(
     Schema.Struct({
@@ -63,12 +68,23 @@ const TaxIdRead = Schema.Struct({
   verification: Schema.optionalKey(Schema.NullOr(Schema.Struct({ status: Schema.String }))),
 });
 
-const CreditNoteRead = Schema.Struct({ metadata: Metadata });
+const CreditNoteRead = Schema.Struct({
+  amount: Schema.optionalKey(Schema.Int),
+  metadata: Metadata,
+  /** The refunds the note made, which are not refunds outside a note. */
+  refunds: Schema.optionalKey(Schema.NullOr(Schema.Array(Schema.Struct({ refund: Ref })))),
+});
+
+const PaymentRead = Schema.Struct({ payment: Schema.Struct({ payment_intent: Schema.optionalKey(Schema.NullOr(Ref)) }) });
+
+const RefundRead = Schema.Struct({ id: Schema.NonEmptyString, amount: Schema.Int, status: Schema.optionalKey(Schema.NullOr(Schema.String)) });
 
 const decodeSubscription = Schema.decodeUnknownOption(SubscriptionRead);
 const decodeInvoice = Schema.decodeUnknownOption(InvoiceRead);
 const decodeTaxId = Schema.decodeUnknownOption(TaxIdRead);
 const decodeCreditNote = Schema.decodeUnknownOption(CreditNoteRead);
+const decodePayment = Schema.decodeUnknownOption(PaymentRead);
+const decodeRefund = Schema.decodeUnknownOption(RefundRead);
 const decodeStatus = Schema.decodeUnknownOption(SubscriptionStatus);
 const decodeList = Schema.decodeUnknownOption(Schema.Struct({ data: Schema.Array(Schema.Unknown) }));
 
@@ -78,6 +94,9 @@ const seconds = (at: DateTime.Utc) => Math.floor(DateTime.toEpochMillis(at) / 10
 /** The items of a list the provider answered, each read as `decode` reads it; those it cannot read are left out. */
 const itemsOf = <A>(answer: unknown, decode: (item: unknown) => Option.Option<A>): ReadonlyArray<A> =>
   Option.match(decodeList(answer), { onNone: () => [], onSome: ({ data }) => data.flatMap((item) => Option.toArray(decode(item))) });
+
+/** A refund that took money back, or still may. */
+const refunding: ReadonlySet<string> = new Set(["pending", "requires_action", "succeeded"]);
 
 /** The codes of a change the provider refuses for good: the subscription or invoice gone, or in a state it cannot change. */
 const changeRefusals: ReadonlySet<string> = new Set(["resource_missing", "subscription_canceled"]);
@@ -97,7 +116,7 @@ const creditRefusals: ReadonlySet<string> = new Set([
 const unavailable = (operation: string) => (error: unknown) => Effect.die(new ProviderUnavailable({ operation, outcome: outcomeOf(error, new Set()) }));
 
 /** An answer the server cannot read: a defect too, so nothing is decided on half a subscription. */
-const unreadable = (operation: string) => Effect.die(new ProviderUnavailable({ operation, outcome: { sort: "unknown", tag: "Unreadable", code: undefined, message: undefined } }));
+const unreadable = (operation: string) => Effect.die(new ProviderUnavailable({ operation, outcome: { sort: "unknown", tag: "Unreadable", code: undefined } }));
 
 /**
  * The contract functions' calls to Stripe, through `@distilled.cloud/stripe`,
@@ -107,15 +126,19 @@ const unreadable = (operation: string) => Effect.die(new ProviderUnavailable({ o
  * - `describe` reads the subscription (its status, start, current period
  *   from its items, an end already set, when it ended), the customer's tax
  *   ids (a verified EU VAT number makes it a business) and its paid
- *   invoices with their lines.
+ *   invoices with their lines, each with what is still refundable of it as
+ *   `paid` (`refundableOf`): a second request on a contract whose invoice
+ *   went back already finds nothing left to give.
  * - `cancelAt` sets `cancel_at_period_end`, or `cancel_at` on a day, with
  *   prorations up to that day, under the key given.
  * - `credit` makes a credit note refunded to the payment method, its key in
- *   its metadata; it first lists the invoice's credit notes, so a key that
- *   made one already makes nothing more, whatever the provider's own
- *   idempotency window.
+ *   its metadata, for no more than is still refundable of the invoice; it
+ *   first lists the invoice's credit notes, so a key that made one already
+ *   makes nothing more, whatever the provider's own idempotency window, and
+ *   answers what that note credited.
  * - `end` deletes the subscription at once, without proration, its usage
- *   invoiced when asked; one the provider says is gone is done.
+ *   invoiced when asked; one the provider no longer has, or that reads
+ *   ended already, is done (`SubscriptionEnd.ts`).
  */
 export const stripeContracts = (settings: StripeSettings) => {
   const client = stripeClient(settings);
@@ -128,6 +151,40 @@ export const stripeContracts = (settings: StripeSettings) => {
       ),
       Effect.provide(client),
       Effect.withSpan(`Peal.Billing.contracts.${operation}`),
+    );
+
+  // What is still refundable of an invoice, as the former server read it:
+  // what it took, less the credit notes made after it was paid, less the
+  // refunds of its payments made outside a credit note (from the
+  // provider's dashboard), never below nothing.
+  const refundableOf = (
+    operation: string,
+    invoice: { readonly id: string; readonly amount_paid: number; readonly post_payment_credit_notes_amount?: number | null | undefined },
+    notes: ReadonlyArray<typeof CreditNoteRead.Type>,
+  ) =>
+    Effect.gen(function* () {
+      const payments = yield* GetInvoicePayments({ invoice: invoice.id, limit: 100 }).pipe(Effect.catch(unavailable(operation)));
+      const intents = itemsOf(payments, decodePayment).flatMap(({ payment }) =>
+        payment.payment_intent === undefined || payment.payment_intent === null ? [] : [idOf(payment.payment_intent)],
+      );
+      const refunds = yield* Effect.forEach(intents, (intent) =>
+        GetRefunds({ payment_intent: intent, limit: 100 }).pipe(
+          Effect.catch(unavailable(operation)),
+          Effect.map((answer) => itemsOf(answer, decodeRefund)),
+        ),
+      );
+      const fromNotes = new Set(notes.flatMap(({ refunds: made }) => (made ?? []).map(({ refund }) => idOf(refund))));
+      const outside = refunds
+        .flat()
+        .filter(({ id, status }) => !fromNotes.has(id) && status !== undefined && status !== null && refunding.has(status))
+        .reduce((sum, { amount }) => sum + amount, 0);
+      return Math.max(0, invoice.amount_paid - (invoice.post_payment_credit_notes_amount ?? 0) - outside);
+    });
+
+  const notesOf = (operation: string, invoiceId: string) =>
+    GetCreditNotes({ invoice: invoiceId, limit: 100 }).pipe(
+      Effect.catch(unavailable(operation)),
+      Effect.map((answer) => itemsOf(answer, decodeCreditNote)),
     );
 
   const describe = ({ subscriptionId }: { readonly subscriptionId: string }) =>
@@ -144,11 +201,19 @@ export const stripeContracts = (settings: StripeSettings) => {
         Effect.catch(unavailable("describe")),
       );
       const [item] = subscription.value.items.data;
-      const paid: ReadonlyArray<PaidInvoice> = itemsOf(invoices, decodeInvoice)
-        .filter(({ amount_paid }) => amount_paid > 0)
+      const read = yield* Effect.forEach(
+        itemsOf(invoices, decodeInvoice).filter(({ amount_paid }) => amount_paid > 0),
+        (invoice) =>
+          Effect.gen(function* () {
+            const left = yield* refundableOf("describe", invoice, yield* notesOf("describe", invoice.id));
+            return { ...invoice, left };
+          }),
+      );
+      const paid: ReadonlyArray<PaidInvoice> = read
+        .filter(({ left }) => left > 0)
         .map((invoice) => ({
           invoiceId: invoice.id,
-          paid: invoice.amount_paid,
+          paid: invoice.left,
           currency: invoice.currency,
           lines: (invoice.lines?.data ?? []).flatMap(({ amount, period }) =>
             period === undefined || period === null
@@ -197,16 +262,22 @@ export const stripeContracts = (settings: StripeSettings) => {
         run(
           "credit",
           Effect.gen(function* () {
-            const notes = yield* GetCreditNotes({ invoice: invoiceId, limit: 100 }).pipe(Effect.catch(unavailable("credit")));
-            if (itemsOf(notes, decodeCreditNote).some(({ metadata }) => metadata?.["peal_key"] === idempotencyKey)) return {};
+            const notes = yield* notesOf("credit", invoiceId);
+            const made = notes.find(({ metadata }) => metadata?.["peal_key"] === idempotencyKey);
+            if (made !== undefined) return { credited: made.amount ?? 0 };
+            const answered = yield* GetInvoice({ invoice: invoiceId }).pipe(Effect.catch(unavailable("credit")));
+            const invoice = decodeInvoice(answered);
+            if (Option.isNone(invoice)) return yield* unreadable("credit");
+            const credited = Math.min(amount, yield* refundableOf("credit", invoice.value, notes));
+            if (credited <= 0) return { credited: 0 };
             return yield* CreateCreditNote({
               invoice: invoiceId,
-              amount,
-              refund_amount: amount,
+              amount: credited,
+              refund_amount: credited,
               metadata: { peal_key: idempotencyKey },
               idempotencyKey,
             }).pipe(
-              Effect.as({}),
+              Effect.as({ credited }),
               Effect.catch(refusedOr("credit", creditRefusals, (code) => new CreditRefused({ code }))),
             );
           }),
@@ -214,21 +285,7 @@ export const stripeContracts = (settings: StripeSettings) => {
       end: ({ subscriptionId, invoiceNow, idempotencyKey }) =>
         run(
           "end",
-          DeleteSubscription({
-            subscription_exposed_id: subscriptionId,
-            invoice_now: invoiceNow,
-            prorate: false,
-            cancellation_details: { comment: `Ended by Peal (${idempotencyKey})` },
-          }).pipe(
-            Effect.as({}),
-            Effect.catch((error) => {
-              const outcome = outcomeOf(error, new Set());
-              // Gone, or ended already: the provider ends a subscription once.
-              return outcome.sort === "unknown" && outcome.tag === "InvalidRequestError"
-                ? Effect.logWarning("The payment provider had no subscription to end").pipe(Effect.as({}))
-                : Effect.die(new ProviderUnavailable({ operation: "end", outcome }));
-            }),
-          ),
+          endSubscriptionAtProvider("end", { subscriptionId, invoiceNow, comment: `Ended by Peal (${idempotencyKey})` }),
         ),
     }),
   );

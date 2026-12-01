@@ -43,7 +43,6 @@ describe("how a call to the payment provider failed", () => {
       sort: "unknown",
       tag: "InvalidRequestError",
       code: "resource_missing",
-      message: "",
     });
     assert.strictEqual(outcomeOf(new IdempotencyError({ message: "key reused" }), meterEventRefusals).sort, "unknown");
     assert.strictEqual(outcomeOf(new StripeParseError({ body: "<html>", cause: "not JSON" }), meterEventRefusals).sort, "unknown");

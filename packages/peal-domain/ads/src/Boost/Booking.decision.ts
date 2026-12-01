@@ -16,6 +16,8 @@ import { spendAds } from "../Permissions.ts";
 import { SpendingUnavailable } from "../SpendingUnavailable.rejection.ts";
 import { single } from "../Single.ts";
 import { Boost } from "./Boost.aggregate.ts";
+import { CurrentAllowance } from "./CurrentAllowance.context.ts";
+import { LimitReached } from "./LimitReached.rejection.ts";
 import type { Order } from "./BoostState.ts";
 import { committedOf, isValid, monthsOf, startOf, violationsOf } from "./Plan.ts";
 import {
@@ -69,6 +71,9 @@ export class Booking extends Domain.Decision(RequestBoost, {
     }
     if (a.status !== "active") return yield* new AccountUnusable({ status: a.status });
     if (cmd.currency !== a.currency) return yield* new CurrencyMismatch({ expected: a.currency, given: cmd.currency });
+    // Billing would count no more of the workspace's ads this month: nothing is reserved.
+    const { paused } = yield* CurrentAllowance;
+    if (paused !== null) return yield* new LimitReached(paused);
     if (!isValid(cmd, a.timeZone, now)) return yield* new InvalidBoost({ violations: violationsOf(cmd, a.timeZone, now) });
     const months = monthsOf(cmd, a.timeZone, now);
     const amount = committedOf(cmd, a.timeZone, now);

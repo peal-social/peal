@@ -3,6 +3,8 @@ import { assert, describe, it } from "@effect/vitest";
 import { member, staff } from "peal-domain-shared/Actor";
 import { CurrentActor } from "peal-domain-shared/CurrentActor.context";
 import { MissingPermission } from "peal-domain-shared/MissingPermission.rejection";
+import { PersonRequired } from "peal-domain-shared/PersonRequired.rejection";
+import { UserId } from "peal-domain-shared/User.id";
 import { StaffOnly } from "peal-domain-shared/StaffOnly.rejection";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { CurrentTerms } from "../src/CurrentTerms.context.ts";
@@ -67,7 +69,8 @@ const event = (
     startedAt: at(when),
   });
 
-const manager = member(payer, ["billing:read", "billing:manage"]);
+const inPerson = { _tag: "Session", secondFactor: false } as const;
+const manager = member(payer, ["billing:read", "billing:manage"], "user-1", inPerson);
 
 describe("enrolment", () => {
   it.effect("the paying workspace opens its customer; the person's other workspaces join it, once", () =>
@@ -212,7 +215,7 @@ describe("spend caps", () => {
       Story.provide(CurrentActor, member(payer, ["billing:read"])),
       Story.when(new SetSpendCap({ customerId: payer, group: "x", cents: 1 })),
       Story.rejected(new MissingPermission({ permission: "billing:manage" })),
-      Story.provide(CurrentActor, member(second, ["billing:manage"])),
+      Story.provide(CurrentActor, member(second, ["billing:manage"], "user-2", inPerson)),
       Story.when(new SetSpendCap({ customerId: second, group: "x", cents: 1 })),
       Story.rejected(new NotBillingWorkspace({ customerId: second })),
       Story.provide(CurrentActor, manager),
@@ -221,6 +224,26 @@ describe("spend caps", () => {
       Story.provide(CurrentTerms, unmetered),
       Story.when(new SetSpendCap({ customerId: payer, group: "x", cents: 1 })),
       Story.rejected(new BillingOff()),
+    ),
+  );
+
+  it.effect("refused to an API key, an application, the agent and staff acting as the member: raising a cap spends money", () =>
+    story(
+      ...enrolled,
+      Story.provide(CurrentTerms, metered),
+      Story.provide(CurrentActor, member(payer, ["billing:manage"], "user-1", { _tag: "ApiKey", keyId: "key-synthetic" })),
+      Story.when(new SetSpendCap({ customerId: payer, group: "x", cents: 100_000 })),
+      Story.rejected(new PersonRequired()),
+      Story.provide(CurrentActor, member(payer, ["billing:manage"], "user-1", { _tag: "OAuth", clientId: "client-synthetic" })),
+      Story.when(new SetSpendCap({ customerId: payer, group: "x", cents: 100_000 })),
+      Story.rejected(new PersonRequired()),
+      Story.provide(CurrentActor, member(payer, ["billing:manage"], "user-1", { _tag: "Agent", conversationId: "conversation-synthetic" })),
+      Story.when(new SetSpendCap({ customerId: payer, group: "x", cents: 100_000 })),
+      Story.rejected(new PersonRequired()),
+      Story.provide(CurrentActor, member(payer, ["billing:manage"], "user-1", { ...inPerson, impersonatedBy: UserId.make("staff-1") })),
+      Story.when(new SetSpendCap({ customerId: payer, group: "x", cents: 100_000 })),
+      Story.rejected(new PersonRequired()),
+      Story.then(customer),
     ),
   );
 });

@@ -9,6 +9,7 @@ import { LimitReached } from "../src/Period/LimitReached.rejection.ts";
 import { ReturnUsage, UsageReturned } from "../src/Period/ReturnUsage.command.ts";
 import { ForgiveUsage, UsageForgiven } from "../src/Period/ForgiveUsage.command.ts";
 import { endOf } from "../src/Period/Period.id.ts";
+import { PeriodClosed } from "../src/Period/ClosePeriod.command.ts";
 import type { Meter } from "../src/Meter.ts";
 import {
   book,
@@ -200,6 +201,19 @@ describe("giving usage back", () => {
         }),
       ),
       Story.when(new ReturnUsage({ workspaceId: payer, customerId: payer, month: november, meter: "outboundMessages", units: 1 })),
+      Story.then(book),
+    ),
+  );
+
+  it.effect("a closed month takes nothing back: what it billed was carried and reported", () =>
+    story(
+      ...enrolled,
+      Story.given(book, new PeriodOpened(), used("outboundMessages", 3), new PeriodClosed({ charge: 0 })),
+      Story.clock("2026-12-02T09:00:00Z"),
+      Story.provide(CurrentTerms, metered),
+      Story.when(new ReturnUsage({ workspaceId: payer, customerId: payer, month: november, meter: "outboundMessages", units: 2 })),
+      Story.then(book),
+      Story.when(new ForgiveUsage({ workspaceId: payer, customerId: payer, month: november, meter: "outboundMessages", units: 2 })),
       Story.then(book),
     ),
   );
