@@ -56,7 +56,7 @@ export const app = (inputs: AppInputs | undefined) =>
     const grafana = yield* Grafana;
     const api = yield* PealApi;
     // What the deploy builds on the server or loads into it, which the prune at its end waits for.
-    const built: Array<Output.Output<unknown>> = [collector.id, grafana.id, api.id];
+    const built: Array<Output.Output<unknown>> = [collector.id, grafana.id, api.name];
     // The server's scheduled jobs, on the runners' pool beside the models.
     yield* deployCrons;
     const dev = settings.devServices ? yield* DevServices : undefined;
