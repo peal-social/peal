@@ -5,11 +5,11 @@ sidebar:
   icon: shield-user
 ---
 
-Depuis la console de l’équipe, vous pouvez trouver un compte ou un espace de travail, voir comment va le serveur et agir sur les comptes. Elle se trouve à `/admin` sur votre adresse Peal (`/fr/admin` en français), et son API sous `/api/admin`.
+Depuis la console de l’équipe, vous pouvez trouver un compte ou un espace de travail, voir comment va le serveur et agir sur les comptes. Elle se trouve à `/admin` sur votre adresse Peal (`/fr/admin` en français), et son API sous `/api/staff`, que l’application web transmet aux routes `/staff` du serveur.
 
 ## Donner le rôle d’équipe [#make-staff]
 
-L’équipe, ce sont les comptes qui ont le rôle d’administrateur de Better Auth. Aucune page ne l’accorde. Donnez-le dans la base de données, puis reconnectez-vous, car une session garde le rôle qu’elle avait en commençant :
+L’équipe, ce sont les comptes qui ont le rôle d’administrateur de Better Auth. Aucune page ne l’accorde. Donnez-le dans la base de données, puis reconnectez-vous, car une session garde le rôle qu’elle avait en commençant. Sur la stack App, ouvrez `psql` dans le conteneur Postgres du stage (`docker exec -it <container> psql -U peal -d peal` sur son moteur) et lancez :
 
 ```sql
 UPDATE auth."user" SET role = 'admin' WHERE email = 'you@example.com';
@@ -21,7 +21,7 @@ La console refuse toute personne qui n’est pas de l’équipe dans sa propre s
 
 <Callout type="info" title="La console se restreint au niveau de votre frontal">
   Les serveurs de Peal placent aussi `/admin`, `/en/admin`, `/fr/admin` et
-  `/api/admin` derrière Cloudflare Access. Derrière votre propre frontal, vous
+  `/api/staff` derrière Cloudflare Access. Derrière votre propre frontal, vous
   pouvez de même les réserver aux adresses de votre équipe.
 </Callout>
 
@@ -142,14 +142,7 @@ La page d’un espace de travail liste ses liens courts, du plus récent au plus
 
 Chacune de ces actions est consignée dans le journal d’audit avant d’être faite, avec le motif, l’espace de travail du lien et son code. Un lien court ne répond par ailleurs que tant que la partie de la publication qui le contient est en ligne sur sa plateforme (`404` avant sa mise en ligne), et `410` dès que l’équipe a banni tous les comptes propriétaires de son espace de travail.
 
-Les points d’accès de la console, par l’API :
-
-| Point d’accès                                         | Ce qu’il fait                                   |
-| ----------------------------------------------------- | ----------------------------------------------- |
-| `GET /api/admin/short-links/{code}`                   | Trouve un lien court                            |
-| `POST …/disable` et `…/enable`, avec un `reason`      | Le désactive ou le réactive                     |
-| `GET /api/admin/workspaces/{workspaceId}/short-links` | Liste les liens courts d’un espace de travail   |
-| `POST …/short-links/disable`                          | Désactive tous les liens d’un espace de travail |
+La console appelle l’Api staff du modèle des liens courts sous `/api/staff/short-links`, en tant que membre de l’équipe dans sa propre session.
 
 ## Fixer la limite de débit de l’API d’un espace de travail [#rate-limits]
 
@@ -171,7 +164,7 @@ Sur un serveur qui facture, **Comptes de facturation** liste les sommes que Peal
 - Un avoir sur la part non utilisée d’un abonnement par paliers que Stripe a refusé définitivement. L’abonnement a pris fin quand même.
 - Un remboursement que Stripe a signalé échoué après coup, avec son événement `refund.failed`. Abonnez le point d’accès du webhook à cet événement.
 
-Chacun montre son montant, le code de Stripe, l’abonnement ou le remboursement, et l’espace de travail. L’alerte `peal-credit-problems` se déclenche pour chacun, et `GET /api/admin/billing/credit-problems` donne la même liste.
+Chacun montre son montant, le code de Stripe, l’abonnement ou le remboursement, et l’espace de travail.
 
 Le client a été informé que la somme lui revient, réglez donc chacun à la main, dans le tableau de bord de Stripe ou autrement. Cliquez ensuite sur **Marquer réglé** et dites comment. C’est d’abord inscrit au journal d’audit (`settleCreditProblem`), et l’entrée reste listée avec le jour.
 
@@ -187,7 +180,7 @@ Les entrées sont gardées pendant ces durées :
 | Un bannissement, ou sa levée     | 5 ans (le délai de prescription d’une action à son sujet, article 2224 du Code civil), ou 12 mois après la fin d’un bannissement plus long |
 | Un bannissement jusqu’à la levée | Tant qu’il s’applique. Il prend fin à sa levée ou à la fermeture du compte.                                                                |
 
-Une tâche quotidienne (`staff.audit-retention`, à 03 h 41 UTC) supprime les entrées plus anciennes.
+Chaque jour du journal expire de lui-même une fois sa durée passée.
 
 ### Pendant que l’équipe agit à la place d’un compte [#impersonation-log]
 
@@ -272,4 +265,4 @@ Chaque réponse est consignée avant d’être donnée, et cette trace est gard�
   faite par écrit, et conservez-la avec vos documents juridiques.
 </Callout>
 
-Les scripts peuvent faire de même, en tant que membre de l’équipe dans sa propre session. `POST /api/admin/legal-requests` répond à une demande, et `GET /api/admin/legal-requests` liste les réponses données.
+Les scripts peuvent faire de même, en tant que membre de l’équipe dans sa propre session, par l’Api staff du modèle légal sous `/api/staff/legal`.

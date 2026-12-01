@@ -6,61 +6,72 @@ sidebar:
   label: "Articles"
 ---
 
-## Ce que portent les événements des articles [#article-events]
-
-Un [article](/guides/channels/websites#articles) part vers un site web, par son canal. Ses événements nomment l’article et le canal, jamais ce que dit l’article. Pour cela, lisez-le par l’API, avec `GET /api/v1/articles/{articleId}`.
-
-Quand la réponse d’un site se perd et que Peal ne retrouve pas l’article sur le site, l’article finit `unconfirmed`, et aucun événement ne le signale. Si votre intégration attend la fin d’un article, lisez son état dans l’API.
-
-| Champ       | Type           | Contenu                                                                                                |
-| ----------- | -------------- | ------------------------------------------------------------------------------------------------------ |
-| `articleId` | chaîne         | L’article                                                                                              |
-| `channelId` | chaîne         | Le canal du site web                                                                                   |
-| `platform`  | chaîne ou null | Où est le site : `wordpress`, `wordpressCom`, `devto` ou `hashnode`. Null une fois le canal déconnecté |
+Un [article](/guides/channels/websites) part sur un seul site web, par le compte social de ce site. Ses événements nomment l’article et le compte social, jamais ce que dit l’article. Chacun liste ses champs et montre un exemple de corps.
 
 ## article.published [#article-published]
 
-Le site a pris l’article. `platformPostId` est l’identifiant de son article là-bas, et `permalink` son adresse (une adresse d’aperçu pour un brouillon). `siteStatus` dit ce qu’en a fait le site : `publish`, `draft`, ou `future`, programmé sur le site, qui le publie lui-même à son heure.
+Un article est parti sur son site web.
+
+| Champ             | Type           | Ce qu’il contient                                                                      |
+| ----------------- | -------------- | -------------------------------------------------------------------------------------- |
+| `workspaceId`     | chaîne         | L’espace de travail                                                                    |
+| `articleId`       | chaîne         | L’article                                                                              |
+| `socialAccountId` | chaîne         | Le compte social du site web                                                           |
+| `platform`        | chaîne ou null | La plateforme du site, comme `wordpress`, ou null une fois le compte social déconnecté |
+| `permalink`       | chaîne ou null | Son adresse sur le site, quand le site en a donné une                                  |
+| `platformPostId`  | chaîne         | Son id sur le site                                                                     |
+| `publishedAt`     | chaîne         | Le moment de la publication, en instant UTC                                            |
+| `siteStatus`      | chaîne         | Son statut sur le site, comme `published`                                              |
 
 ```json title="article.published"
 {
-  "id": "019a6f40-2f6b-7a1c-9d2e-5b4c3a2f1e31",
   "type": "article.published",
-  "version": 1,
-  "timestamp": "2026-11-17T09:00:03.000Z",
-  "workspaceExternalId": null,
   "data": {
-    "workspaceId": "7b1f6c1e-2d4a-4f0b-9c3e-5a8d2e6f1b90",
-    "articleId": "019a7b20-4e1d-7c30-8a52-1f3e5d7c9b01",
-    "channelId": "019a7b10-2c3d-7e40-9b61-3a5c7e9f1d02",
+    "workspaceId": "0190f3a0-0000-7000-8000-00000000a001",
+    "articleId": "0190f3a0-0000-7000-8000-00000000e201",
+    "socialAccountId": "0190f3a0-0000-7000-8000-00000000c001",
     "platform": "wordpress",
-    "platformPostId": "1042",
-    "permalink": "https://blog.example.com/2026/11/spring-sowing/",
-    "publishedAt": "2026-11-17T09:00:03.000Z",
-    "siteStatus": "publish"
-  }
+    "permalink": "https://site.example/a-synthetic-article",
+    "platformPostId": "42",
+    "publishedAt": "2026-12-02T08:00:01.000Z",
+    "siteStatus": "published"
+  },
+  "id": "0190f3a0-0000-7000-8000-00000000f029",
+  "timestamp": "2026-12-02T08:00:02.000Z",
+  "version": 1,
+  "workspaceExternalId": null
 }
 ```
 
 ## article.failed [#article-failed]
 
-L’article n’est pas parti vers son site, et rien n’y est. `reason` dit pourquoi, avec les raisons d’échec de l’API (`tokenExpired` quand le site web doit être reconnecté), et `code` est le code du site quand il en a donné un.
+Un article n’est pas parti sur son site web.
+
+| Champ             | Type           | Ce qu’il contient                                                                      |
+| ----------------- | -------------- | -------------------------------------------------------------------------------------- |
+| `workspaceId`     | chaîne         | L’espace de travail                                                                    |
+| `articleId`       | chaîne         | L’article                                                                              |
+| `socialAccountId` | chaîne         | Le compte social du site web                                                           |
+| `platform`        | chaîne ou null | La plateforme du site, comme `wordpress`, ou null une fois le compte social déconnecté |
+| `code`            | chaîne ou null | Le code d’erreur du site, quand il en a donné un                                       |
+| `failedAt`        | chaîne         | Le moment de l’échec, en instant UTC                                                   |
+| `reason`          | chaîne         | La raison, sous forme de code, comme `unavailable`                                     |
 
 ```json title="article.failed"
 {
-  "id": "019a6f40-2f6b-7a1c-9d2e-5b4c3a2f1e32",
   "type": "article.failed",
-  "version": 1,
-  "timestamp": "2026-11-17T09:00:03.000Z",
-  "workspaceExternalId": null,
   "data": {
-    "workspaceId": "7b1f6c1e-2d4a-4f0b-9c3e-5a8d2e6f1b90",
-    "articleId": "019a7b20-4e1d-7c30-8a52-1f3e5d7c9b01",
-    "channelId": "019a7b10-2c3d-7e40-9b61-3a5c7e9f1d02",
+    "workspaceId": "0190f3a0-0000-7000-8000-00000000a001",
+    "articleId": "0190f3a0-0000-7000-8000-00000000e201",
+    "socialAccountId": "0190f3a0-0000-7000-8000-00000000c001",
     "platform": "wordpress",
-    "code": "rest_cannot_create",
-    "failedAt": "2026-11-17T09:00:03.000Z",
-    "reason": "contentRejected"
-  }
+    "code": null,
+    "failedAt": "2026-12-02T08:00:01.000Z",
+    "reason": "unavailable"
+  },
+  "id": "0190f3a0-0000-7000-8000-00000000f030",
+  "timestamp": "2026-12-02T08:00:02.000Z",
+  "version": 1,
+  "workspaceExternalId": null
 }
 ```

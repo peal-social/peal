@@ -182,17 +182,18 @@ Peal keeps the name you gave, with your comments and decisions, for 24 months. A
 
 The [API](/developers) has the same operations, under `/api/v1`:
 
-| Path                                                                                 | What it is for      |
-| ------------------------------------------------------------------------------------ | ------------------- |
-| `approvals/settings`                                                                 | The policy          |
-| `approvals`                                                                          | The posts that wait |
-| `approvals/{postId}`, and `comments`, `approve`, `request-changes`, `links` under it | A post's review     |
+| Endpoint                               | What it is for                                                  |
+| -------------------------------------- | --------------------------------------------------------------- |
+| `GET`, `PUT /api/v1/approval-settings` | The policy (`never`, `contributorsAndApplications` or `always`) |
+| `GET /api/v1/approvals`                | The posts that wait                                             |
+| `POST /api/v1/posts/{postId}/approve`  | Approves a post that waits                                      |
+| `POST /api/v1/posts/{postId}/reject`   | Sends it back to draft for changes                              |
 
-A post that waits answers `"status": "awaitingApproval"` wherever posts are listed. Scheduling a post that needs an approval answers with the post, waiting, instead of an error, so check its `status`.
+A post that waits answers `"status": "pendingApproval"` wherever posts are listed. Scheduling a post that needs an approval answers with the post, waiting, instead of an error, so check its `status`.
 
-`approvals/{postId}` answers with the post as each channel will receive it, and the approval that waits. `approve` and `request-changes` take that approval's `id` (as `approvalId`) and its `subjectHash`, the fingerprint of what the post said then. If the post was asked again or says something else since, they answer `ApprovalChanged` (409) and decide nothing. Read `approvals/{postId}` again, then decide.
+A post that waits holds its `approval`: the request's `requestId` and its `subjectHash`, the fingerprint of what the post said then. `approve` and `reject` take both. If the post was asked again or says something else since, they answer `ApprovalChanged` (409) and decide nothing. Read the post again (`GET /api/v1/posts/{postId}`), then decide. Comments and review links are in the web app only.
 
-The [command line](/developers/cli/posts#review) has `peal approvals` and `peal review`. [AI assistants](/developers/mcp/tools#tools) have `list_approvals`, `get_post_review`, `approve_post` and `request_changes`.
+The [command line](/developers/cli) has `peal publishing approve-post`, `reject-post` (with a `--comment`), `choose-approvals` and `approvals get`. An [AI assistant](/developers/mcp) reads what waits (`publishing_Approvals_get`, `publishing_ApprovalHistory_get`) and never approves: approving stays with people and the API.
 
 ## On your own server [#self-hosting]
 

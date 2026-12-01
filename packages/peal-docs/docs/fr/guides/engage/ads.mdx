@@ -28,9 +28,9 @@ Quand la publicité est activée, vous pouvez :
 - Comparer l’organique et le payant : les chiffres propres d’une publication parue sur chaque canal, à côté de ce qu’ont donné les publicités qui la mettent en avant.
 - [Mettre en avant une publication parue](/guides/engage/boosts) sur une Page Facebook, ou sur un compte Instagram connecté par sa Page, avec un budget, une date de fin et une audience.
 - Mettre en pause, reprendre et arrêter une mise en avant.
-- Suivre chaque mise en avant : les propriétaires de l’espace de travail reçoivent des notifications, vos propres systèmes des [événements de webhook](/developers/ads#webhooks), et chaque décision qui touche à l’argent entre dans un [journal d’audit](/guides/engage/boosts#audit).
+- Suivre chaque mise en avant : les propriétaires de l’espace de travail reçoivent des notifications, vos propres systèmes des [événements de webhook](/developers/webhooks), et chaque décision qui touche à l’argent entre dans un [journal d’audit](/guides/engage/boosts#audit).
 
-L’[API](/developers/ads#api), les SDK, la [ligne de commande et les outils MCP](/developers/ads#clients) font la même chose, sauf que les outils MCP ne proposent pas les comptes Google Ads. [Ce qui n’est pas fait](#not-built) liste le reste.
+La [ligne de commande](/developers/cli) (`peal ads`) et les [outils MCP](/developers/mcp) font la même chose, sauf que mettre en avant, autoriser la dépense et déconnecter restent aux personnes et à la ligne de commande. L’API HTTP publique n’a pas encore de points d’accès pour les publicités. [Ce qui n’est pas fait](#not-built) liste le reste.
 
 ## Qui peut faire quoi [#access]
 
@@ -48,7 +48,7 @@ Deux actions demandent une personne connectée à Peal dans sa propre session. U
 - Se connecter au réseau publicitaire et choisir les comptes publicitaires à connecter (`ads:manage`). Seule la personne qui s’est connectée choisit des comptes dans sa connexion.
 - Autoriser un compte publicitaire à dépenser, et fixer ou changer son plafond (`ads:authorize`).
 
-Une [clé d’API](/guides/workspace#api-keys) fait ce que permettent ses permissions publicitaires, et ne porte jamais `ads:authorize`. Une application OAuth doit aussi porter le scope `workspace:ads`, qui n’ouvre rien seul. Il s’ajoute à `workspace:write` pour ce que `ads:manage` permet à une application, et à `workspace:publish` pour `ads:spend` ([Ce que permet chaque permission](/developers/agents#scopes)). L’équipe qui agit à la place d’un membre ne fait que lire.
+Une [clé d’API](/guides/workspace#api-keys) fait ce que permettent ses permissions publicitaires, et ne porte jamais `ads:authorize`. Une application OAuth doit aussi porter le scope `workspace:ads`, qui n’ouvre rien seul. Il s’ajoute à `workspace:write` pour ce que `ads:manage` permet à une application, et à `workspace:publish` pour `ads:spend` ([Ce que permet chaque permission](/developers/agents)). L’équipe qui agit à la place d’un membre ne fait que lire.
 
 ## Connecter des comptes publicitaires [#connect]
 

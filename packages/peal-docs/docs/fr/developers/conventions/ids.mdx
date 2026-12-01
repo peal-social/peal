@@ -5,26 +5,28 @@ sidebar:
   icon: fingerprint
 ---
 
-## Identifiants et instants [#ids]
+## Identifiants [#ids]
 
-Les identifiants sont des chaînes de caractères, écrites en minuscules. Traitez chaque identifiant comme une chaîne opaque : comparez-le, stockez-le et renvoyez-le, mais n’en déduisez rien. Leur forme dépend de l’objet :
+Chaque identifiant est une chaîne. La plupart ressemblent aujourd’hui à des UUID (`0190f3a0-0000-7000-8000-00000000b001`), mais traitez-les comme opaques : gardez-les tels quels, comparez-les en entier, et ne tirez rien de leur forme. Deux exceptions :
 
-| Objets                                           | Identifiant                                          |
-| ------------------------------------------------ | ---------------------------------------------------- |
-| Les publications, leurs cibles, canaux et médias | UUIDv7, comme `019a6c3f-1b72-7d3c-8e90-4f5a6b7c8d02` |
-| Les espaces de travail et les utilisateurs       | UUID aléatoires                                      |
-| Les clés d’API et les applications               | Identifiants d’une autre forme                       |
+- Un lien court se nomme par son `code`, la partie de son adresse après le domaine.
+- Une recherche se nomme par son `name`, comme `pinterestBoards` ([Recherches](/developers#lookups)).
 
-### Instants et fuseaux horaires [#instants]
+Les identifiants appartiennent à un espace de travail. Un identifiant d’un autre espace répond 404, comme un identifiant qui n’existe pas.
 
-Les heures s’écrivent de trois façons :
+Un identifiant créé sous une `Idempotency-Key` est tiré de la clé : la même clé avec la même requête nomme la même publication ou le même fichier ([Idempotence](/developers/conventions/idempotency#idempotency)).
 
-| Valeur                         | Comment elle s’écrit                                                                                                          |
-| ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------- |
-| Un instant                     | En ISO 8601, en UTC, comme `2026-11-16T08:00:00.000Z`. Les réponses donnent les instants ainsi. Envoyez-les de la même façon. |
-| Une heure de programmation     | Un instant et le fuseau horaire IANA dans lequel il a été choisi, comme `Europe/Paris`, que Peal garde avec la publication.   |
-| Un jour, pour les statistiques | Un jour calendaire, comme `2026-11-16`, avec le fuseau horaire dans lequel ces jours s’écoulent.                              |
+## Instants [#instants]
 
-Un décalage comme `+01:00` n’est pas un fuseau horaire, et répond 422 `invalid_time_zone`.
+Un instant est une chaîne ISO 8601 en UTC, comme `2026-12-24T08:30:00.000Z`. Envoyez les vôtres en UTC aussi, ou avec un décalage (`2026-12-24T09:30:00+01:00`).
 
-Une heure passée depuis moins d’une minute compte comme maintenant. Une heure plus ancienne répond 422 `schedule_in_past` : choisissez une heure à venir.
+## Fuseaux horaires et heures locales [#time-zones]
+
+Un fuseau horaire est un nom IANA, comme `Europe/Paris` ou `America/New_York`. Une publication peut recevoir son heure de deux façons :
+
+| Programmation | Exemple                                                                                      | Sens                                                        |
+| ------------- | -------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
+| `at`          | `{ "type": "at", "at": "2026-12-24T08:30:00Z" }`                                             | Cet instant, où que vous soyez                              |
+| `wallClock`   | `{ "type": "wallClock", "date": "2026-12-24", "time": "09:30", "timeZone": "Europe/Paris" }` | 09:30 à l’horloge de ce fuseau, changements d’heure compris |
+
+Une heure locale demande une règle deux nuits par an. Quand l’horloge avance, une heure sautée passe à l’heure du saut. Quand elle recule, une heure qui revient deux fois est la première. Une heure passée depuis moins d’une minute veut dire maintenant. Au-delà, l’API répond 422 `schedule_in_past`.

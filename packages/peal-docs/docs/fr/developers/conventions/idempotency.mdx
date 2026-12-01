@@ -5,299 +5,74 @@ sidebar:
   icon: repeat
 ---
 
-## Idempotence [#idempotency]
+## Renvoyer une requête sans la faire deux fois [#idempotency]
 
-Quand une requête dépasse son délai ou que la connexion se coupe, vous ne pouvez pas savoir si Peal a créé la publication. Envoyez un en-tête `Idempotency-Key`, et vous pourrez réessayer sans publier deux fois.
-
-La clé est un texte de votre choix, de 255 caractères au plus, comme un UUID. Prenez-en une nouvelle pour chaque publication. Les clés sont gardées par espace de travail.
-
-Sur `POST …/posts`, qui crée une publication et l’envoie, une clé fonctionne ainsi :
-
-- Dans les 24 heures, la même clé avec le même corps répond la publication créée par la première requête, dans son état du moment, sans en faire une autre.
-- La même clé avec un autre corps répond 409 `idempotency_key_reused`, et ne fait rien.
-- Une fois cette publication supprimée, la clé répond 404 `post_not_found`.
+Une connexion peut tomber après que le serveur a reçu votre requête et avant que sa réponse vous parvienne. Pour la renvoyer sans créer une deuxième publication, donnez à chaque requête qui change quelque chose un en-tête `Idempotency-Key` : une chaîne de 1 à 255 caractères que vous tirez une fois par changement voulu, comme un nouvel UUID.
 
 <CodeGroup>
 
-```ts Node.js
-import { PealClient } from "@peal-social/sdk";
+```ts TypeScript
+import { postsCreate } from "peal-sdk";
 
-const peal = new PealClient({ token: process.env.PEAL_API_KEY });
+// Tirez la clé une fois, avant le premier essai, et gardez-la pour chaque nouvel essai.
+const key = crypto.randomUUID();
 
-// Gardez la clé avec la publication, et renvoyez la requête sous la même clé.
-const post = await peal.posts.create({
-  "idempotency-key": "7d1c9a52-0b7e-4f0a-9c1e-3a5b8e2f6d44",
-  channelIds: ["019a5f10-2c41-7a08-b3d2-6e1f4a9c0b11"],
-  content: {
-    text: "Our spring catalogue is out. Read it at https://example.com/spring",
-    media: [],
-    overrides: [],
+const { data: post } = await postsCreate({
+  client,
+  headers: { "idempotency-key": key },
+  body: {
+    content: { parts: [{ text: "Doors open at 9 tomorrow." }] },
+    targets: [{ socialAccountId: "0190f3a0-0000-7000-8000-00000000c001" }],
+    schedule: { type: "now" },
   },
-  when: { _tag: "at", at: "2026-11-16T08:00:00Z", timeZone: "Europe/Paris" },
 });
-```
-
-```python Python
-import os
-
-from peal import Peal, PostContent, PostTiming_At
-
-peal = Peal(token=os.environ["PEAL_API_KEY"])
-
-# Gardez la clé avec la publication, et renvoyez la requête sous la même clé.
-post = peal.posts.create(
-    idempotency_key="7d1c9a52-0b7e-4f0a-9c1e-3a5b8e2f6d44",
-    channel_ids=["019a5f10-2c41-7a08-b3d2-6e1f4a9c0b11"],
-    content=PostContent(
-        text="Our spring catalogue is out. Read it at https://example.com/spring",
-        media=[],
-        overrides=[],
-    ),
-    when=PostTiming_At(at="2026-11-16T08:00:00Z", time_zone="Europe/Paris"),
-)
-```
-
-```go Go
-import (
-	"context"
-	"os"
-
-	peal "github.com/peal-social/peal/packages/peal-sdk/go"
-	"github.com/peal-social/peal/packages/peal-sdk/go/client"
-	"github.com/peal-social/peal/packages/peal-sdk/go/option"
-)
-
-// Le client s’appelle `client`, pour que `peal` reste le paquet des types de
-// requête.
-client := client.NewClient(option.WithToken(os.Getenv("PEAL_API_KEY")))
-
-// Gardez la clé avec la publication, et renvoyez la requête sous la même clé.
-post, err := client.Posts.Create(context.Background(), &peal.NewPost{
-	IdempotencyKey: peal.String("7d1c9a52-0b7e-4f0a-9c1e-3a5b8e2f6d44"),
-	ChannelIDs:     []string{"019a5f10-2c41-7a08-b3d2-6e1f4a9c0b11"},
-	Content: &peal.PostContent{
-		Text:      "Our spring catalogue is out. Read it at https://example.com/spring",
-		Media:     []*peal.MediaAttachment{},
-		Overrides: []*peal.TextOverride{},
-	},
-	When: &peal.PostTiming{
-		At: &peal.PostTimingAt{At: "2026-11-16T08:00:00Z", TimeZone: "Europe/Paris"},
-	},
-})
-```
-
-```ruby Ruby
-require "peal"
-
-peal = Peal::Client.new(token: ENV.fetch("PEAL_API_KEY"))
-
-# Gardez la clé avec la publication, et renvoyez la requête sous la même clé.
-post = peal.posts.create(
-  idempotency_key: "7d1c9a52-0b7e-4f0a-9c1e-3a5b8e2f6d44",
-  channel_ids: ["019a5f10-2c41-7a08-b3d2-6e1f4a9c0b11"],
-  content: {
-    text: "Our spring catalogue is out. Read it at https://example.com/spring",
-    media: [],
-    overrides: []
-  },
-  when: { _tag: "at", at: "2026-11-16T08:00:00Z", timeZone: "Europe/Paris" }
-)
-```
-
-```java Java
-import java.util.List;
-import social.peal.PealClient;
-import social.peal.resources.posts.requests.NewPost;
-import social.peal.types.Post;
-import social.peal.types.PostContent;
-import social.peal.types.PostTiming;
-import social.peal.types.PostTimingAt;
-
-PealClient peal = PealClient.builder()
-    .token(System.getenv("PEAL_API_KEY"))
-    .build();
-
-// Gardez la clé avec la publication, et renvoyez la requête sous la même clé.
-Post post = peal.posts().create(NewPost.builder()
-    .content(PostContent.builder()
-        .text("Our spring catalogue is out. Read it at https://example.com/spring")
-        .build())
-    .when(PostTiming.at(PostTimingAt.builder()
-        .at("2026-11-16T08:00:00Z")
-        .timeZone("Europe/Paris")
-        .build()))
-    .idempotencyKey("7d1c9a52-0b7e-4f0a-9c1e-3a5b8e2f6d44")
-    .channelIds(List.of("019a5f10-2c41-7a08-b3d2-6e1f4a9c0b11"))
-    .build());
-```
-
-```php PHP
-<?php
-use Peal\PealClient;
-use Peal\Posts\Requests\NewPost;
-use Peal\Types\PostContent;
-use Peal\Types\PostTiming;
-use Peal\Types\PostTimingAt;
-
-$peal = new PealClient(token: getenv('PEAL_API_KEY'));
-
-// Gardez la clé avec la publication, et renvoyez la requête sous la même clé.
-$post = $peal->posts->create(new NewPost([
-    'idempotencyKey' => '7d1c9a52-0b7e-4f0a-9c1e-3a5b8e2f6d44',
-    'channelIds' => ['019a5f10-2c41-7a08-b3d2-6e1f4a9c0b11'],
-    'content' => new PostContent([
-        'text' => 'Our spring catalogue is out. Read it at https://example.com/spring',
-        'media' => [],
-        'overrides' => [],
-    ]),
-    'when' => PostTiming::at(new PostTimingAt([
-        'at' => '2026-11-16T08:00:00Z',
-        'timeZone' => 'Europe/Paris',
-    ])),
-]));
-```
-
-```csharp .NET
-using Peal;
-
-var peal = new PealClient(Environment.GetEnvironmentVariable("PEAL_API_KEY")!);
-
-// Gardez la clé avec la publication, et renvoyez la requête sous la même clé.
-var post = await peal.Posts.CreateAsync(new NewPost
-{
-    IdempotencyKey = "7d1c9a52-0b7e-4f0a-9c1e-3a5b8e2f6d44",
-    ChannelIds = new List<string> { "019a5f10-2c41-7a08-b3d2-6e1f4a9c0b11" },
-    Content = new PostContent
-    {
-        Text = "Our spring catalogue is out. Read it at https://example.com/spring",
-        Media = new List<MediaAttachment>(),
-        Overrides = new List<TextOverride>(),
-    },
-    When = new PostTiming(new PostTiming.At(new PostTimingAt
-    {
-        At = "2026-11-16T08:00:00Z",
-        TimeZone = "Europe/Paris",
-    })),
-});
-```
-
-```rust Rust
-use peal_sdk::prelude::*;
-
-let peal = PealClient::new(ClientConfig {
-    token: std::env::var("PEAL_API_KEY").ok(),
-    ..Default::default()
-})?;
-
-// NewPost n’a pas de champ pour la clé : elle passe dans les en-têtes de la
-// requête. Gardez la clé avec la publication, et renvoyez la requête sous la
-// même clé.
-let post = peal
-    .posts
-    .create(
-        &NewPost::builder()
-            .channel_ids(vec!["019a5f10-2c41-7a08-b3d2-6e1f4a9c0b11".to_string()])
-            .content(PostContent {
-                text: "Our spring catalogue is out. Read it at https://example.com/spring"
-                    .to_string(),
-                ..Default::default()
-            })
-            .when(PostTiming::at(
-                "2026-11-16T08:00:00Z".to_string(),
-                "Europe/Paris".to_string(),
-            ))
-            .build()?,
-        Some(RequestOptions::new().additional_header(
-            "Idempotency-Key",
-            "7d1c9a52-0b7e-4f0a-9c1e-3a5b8e2f6d44",
-        )),
-    )
-    .await?;
 ```
 
 ```bash curl
-curl -X POST https://api.example.com/api/v1/posts \
+curl https://app.peal.social/api/v1/posts \
   -H "Authorization: Bearer $PEAL_API_KEY" \
   -H "Content-Type: application/json" \
-  -H "Idempotency-Key: 7d1c9a52-0b7e-4f0a-9c1e-3a5b8e2f6d44" \
+  -H "Idempotency-Key: 9c1e5a7d-2b4f-4c6e-8a0d-3f5b7d9e1c42" \
   -d '{
-    "channelIds": ["019a5f10-2c41-7a08-b3d2-6e1f4a9c0b11"],
-    "content": {
-      "text": "Our spring catalogue is out. Read it at https://example.com/spring",
-      "media": [],
-      "overrides": []
-    },
-    "when": { "_tag": "at", "at": "2026-11-16T08:00:00Z", "timeZone": "Europe/Paris" }
+    "content": { "parts": [{ "text": "Doors open at 9 tomorrow." }] },
+    "targets": [{ "socialAccountId": "0190f3a0-0000-7000-8000-00000000c001" }],
+    "schedule": { "type": "now" }
   }'
-```
-
-```sh CLI
-peal post "Our spring catalogue is out. Read it at https://example.com/spring" \
-  --channel 019a5f10-2c41-7a08-b3d2-6e1f4a9c0b11 \
-  --at 2026-11-16T08:00:00Z \
-  --idempotency-key 7d1c9a52-0b7e-4f0a-9c1e-3a5b8e2f6d44
-```
-
-```json MCP (create_post)
-{
-  "channelIds": ["019a5f10-2c41-7a08-b3d2-6e1f4a9c0b11"],
-  "content": {
-    "text": "Our spring catalogue is out. Read it at https://example.com/spring",
-    "media": [],
-    "overrides": []
-  },
-  "when": {
-    "_tag": "at",
-    "at": "2026-11-16T08:00:00Z",
-    "timeZone": "Europe/Paris"
-  },
-  "idempotencyKey": "7d1c9a52-0b7e-4f0a-9c1e-3a5b8e2f6d44"
-}
 ```
 
 </CodeGroup>
 
-[Publier depuis un agent IA](/developers/agents#api) montre une requête entière.
+Ce que le serveur fait de la clé dépend de ce que vous envoyez avec :
 
-### Les requêtes qui prennent une clé [#keyed]
+| Vous envoyez                                              | Dans les 30 jours | L’API                                                |
+| --------------------------------------------------------- | ----------------- | ---------------------------------------------------- |
+| La même clé et la même requête                            | Oui               | L’applique une fois, et renvoie la première réponse  |
+| La même clé et une autre requête qui crée quelque chose   | Oui               | Répond 409 `idempotency_key_reused`, et ne crée rien |
+| La même clé et une autre requête qui change quelque chose | Oui               | L’applique, comme un nouveau changement              |
+| N’importe quelle requête sans clé                         |                   | L’applique à chaque envoi                            |
 
-Ces requêtes prennent une clé :
+La clé est gardée par espace de travail et par opération. L’identifiant de ce qu’une requête crée est tiré de sa clé : un nouvel essai nomme donc la même publication ou le même fichier. Prenez une nouvelle clé pour chaque nouveau changement, jamais une clé pour deux publications.
 
-| Requête                                        | La clé                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `POST …/posts`                                 | Facultative, comme ci-dessus.                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| `POST …/posts/bulk`, `POST …/posts/import`     | Facultative, pour la requête entière, et chacun de leurs éléments ou de leurs lignes peut porter sa propre clé ([Publier par l’API](/developers/posting)).                                                                                                                                                                                                                                                                                                        |
-| La création de l’espace de travail d’un client | Facultative, par l’API partenaire ([Intégrer Peal](/developers/embedding)).                                                                                                                                                                                                                                                                                                                                                                                       |
-| `POST …/inbox/comments/{commentId}/replies`    | Facultative. La requête répond à un commentaire en public. Dans les 24 heures, la même clé avec le même commentaire et le même texte répond la réponse créée par la première requête, dans son état du moment, sans en écrire une autre. Avec un autre commentaire ou un autre texte, elle répond 409 `idempotency_key_reused`. Sans clé, une seconde requête n’est refusée (409 `reply_pending`) que tant que la première réponse est en route ou non confirmée. |
-| `POST …/ads/boosts`                            | Obligatoire, car la requête dépense de l’argent. La même clé avec la même requête répond la mise en avant qu’elle a créée sans jamais en créer une autre, et avec une autre requête répond 409 `boost_key_reused` ([Publicités](/developers/ads#api-boost)).                                                                                                                                                                                                      |
+## Quand réessayer [#retry]
 
-### Les requêtes sans clé [#unkeyed]
+Réessayez une requête restée sans réponse, ou qui a reçu un 500 ou un 503, avec la même clé. Réessayez un 429 après `retryAfterSeconds` ([Limites de débit](/developers/conventions/rate-limits#rate-limits)). Un 400 ou un 422 reçoit la même réponse à chaque fois : corrigez d’abord la requête.
 
-Les autres écritures ne prennent pas de clé. Ce que fait chacune décide si vous pouvez la renvoyer sans risque :
+## La même publication deux fois [#duplicates]
 
-| Requête                                                                                                | Renvoyée                                                                                                                                                                                                                                                              |
-| ------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Les lectures (`GET`)                                                                                   | Sans risque.                                                                                                                                                                                                                                                          |
-| `PUT`, `PATCH` et `DELETE`                                                                             | Sans risque : ils mettent une ressource dans l’état que dit la requête, ou la retirent. Un second `DELETE` répond 404, sauf le retrait d’un canal d’une publication, qui répond de nouveau la publication.                                                            |
-| Programmer, déplacer, déprogrammer ou annuler une publication, confirmer une cible                     | Sans risque : ils portent sur une seule publication, désignée par son identifiant, qui ne part qu’une fois, quel que soit le nombre de fois où elle est programmée. Une répétition ne change rien de plus, ou répond 409 avec le statut (`status`) de la publication. |
-| Créer un brouillon, importer un média, ajouter un point de terminaison de webhook, créer une clé d’API | En fait un de plus. Aucune ne fait rien partir : listez ce que l’espace de travail contient avant de renvoyer, et supprimez un doublon.                                                                                                                               |
-| Inviter quelqu’un                                                                                      | Remplace l’invitation en attente à cette adresse, et renvoie l’e-mail.                                                                                                                                                                                                |
-| Republier une cible (`POST …/posts/{postId}/targets/{targetId}/repost`)                                | Risqué : chaque republication renvoie la publication sur ce canal. Lisez d’abord la publication : seule une cible en échec ou non confirmée peut être republiée, et toute autre répond 409 `target_status_conflict`.                                                  |
+Une clé protège une requête. Une deuxième requête avec une autre clé et le même contenu est une deuxième publication : Peal vérifie donc cela aussi. Une publication qui envoie le même contenu à un compte social qu’une autre publication dans les 23 heures répond 409 `duplicate_post`, en nommant l’autre publication dans `postId`. Envoyez `allowDuplicate: true` quand c’est voulu.
 
-### Publications non confirmées [#unconfirmed]
+## Un résultat que la plateforme n’a pas confirmé [#unconfirmed]
 
-Peal a le même problème avec les plateformes. Quand la réponse d’une plateforme se perd, Peal y cherche la publication, là où la plateforme le permet. Quand il ne peut toujours pas savoir si elle est partie, la cible est non confirmée (`unconfirmed`). Peal ne la renvoie pas, car un second essai pourrait montrer la publication deux fois.
+Il arrive qu’une plateforme reçoive la publication sans que sa réponse revienne. La cible est alors `unconfirmed`, avec son `unconfirmedReason`. La publication est peut-être en ligne : Peal ne la renvoie donc jamais de lui-même. Regardez sur la plateforme, puis dites à Peal ce que vous avez trouvé :
+
+- Elle y est : [confirmez la cible](/reference/posts/posts-confirm-target) avec `found: true`, et son `permalink` si vous l’avez.
+- Elle n’y est pas, et vous voulez qu’elle parte : [réessayez la cible](/reference/posts/posts-retry-target), ce qui la renvoie tout de suite à partir de la partie qui suit la dernière en ligne.
+- Elle n’y est pas, et vous ne le voulez plus : confirmez la cible avec `found: false`.
 
 <Callout
   type="warning"
-  title="Ne republiez jamais à l’aveugle une cible non confirmée"
+  title="Réessayer une cible non confirmée peut publier deux fois"
 >
-  Si le premier essai est parti, une republication montre la publication deux
-  fois. Demandez à quelqu’un de regarder sur la plateforme, puis enregistrez ce
-  qu’il a trouvé avec `…/targets/{targetId}/confirm`, ou republiez ([Suivre une
-  publication](/guides/posts/schedule#follow-up)).
+  Ne réessayez une cible non confirmée qu’après avoir vérifié sur la plateforme.
+  Si le premier appel est passé, le nouvel essai publie une deuxième fois.
 </Callout>
-
-Chaque tentative de publication, dans `GET …/posts/{postId}/attempts`, dit comment elle a fini dans `result`. Son `refusalCode` porte le code qui accompagne un refus : celui de la plateforme, tel qu’elle l’a donné, ou celui de Peal quand Peal a refusé avant d’appeler la plateforme. Il vaut `null` quand il n’y en a pas.
-
-Les codes des plateformes leur appartiennent et changent avec elles. Affichez-les et journalisez-les, mais décidez d’après `result`.

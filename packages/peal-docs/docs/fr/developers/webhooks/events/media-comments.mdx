@@ -1,256 +1,243 @@
 ---
 title: Événements des médias, des commentaires, des avis et des messages
-description: "Les événements d’un fichier de la médiathèque, des commentaires sous une publication en ligne, des avis d’un établissement, et des messages privés d’un canal."
+description: "Les événements d’un fichier de la médiathèque, des commentaires sous une publication en ligne, des avis d’un établissement, et des messages privés d’un compte social."
 sidebar:
   icon: message-square
   label: "Médias, commentaires, avis, messages"
 ---
 
-Ces événements concernent les fichiers de la médiathèque, les commentaires sous une publication en ligne, les avis d’un établissement et les messages privés d’un canal. Chacun liste ses champs et montre un exemple de contenu. Les événements des médias ne concernent aucun canal : ils parviennent donc à un point de terminaison [quels que soient les canaux qu’il liste](/developers/webhooks#filters).
+Ces événements couvrent les fichiers de la médiathèque, les commentaires sous une publication en ligne, les avis d’un établissement et les messages privés d’un compte social. Chacun liste ses champs et montre un exemple de corps. Ils nomment ce qui s’est passé par son id, jamais ce que dit un commentaire ou un message : lisez-le dans la boîte de réception de l’application web. Les événements des médias ne portent sur aucun compte social, et arrivent donc à un point de terminaison [quels que soient les comptes sociaux qu’il liste](/developers/webhooks#filters).
 
 ## media.ready [#media-ready]
 
-Peal [a lu le fichier](/guides/media#library) après l’avoir stocké, et le fichier peut désormais aller dans des publications.
+Un fichier a été lu et vérifié, et peut aller dans des publications.
 
-| Champ         | Type   | Ce qu’il contient                                |
-| ------------- | ------ | ------------------------------------------------ |
-| `workspaceId` | chaîne | L’espace de travail                              |
-| `mediaId`     | chaîne | Le média                                         |
-| `contentType` | chaîne | Le type de contenu du fichier, comme `image/png` |
+| Champ         | Type   | Ce qu’il contient           |
+| ------------- | ------ | --------------------------- |
+| `workspaceId` | chaîne | L’espace de travail         |
+| `mediaId`     | chaîne | Le fichier                  |
+| `contentType` | chaîne | Son type, comme `image/png` |
 
 ```json title="media.ready"
 {
-  "id": "019a6f40-2f6b-7a1c-9d2e-5b4c3a2f1e0a",
   "type": "media.ready",
-  "version": 1,
-  "timestamp": "2026-11-09T16:30:55.000Z",
-  "workspaceExternalId": null,
   "data": {
-    "workspaceId": "7b1f6c1e-2d4a-4f0b-9c3e-5a8d2e6f1b90",
-    "mediaId": "019a6f21-0d5c-7a90-8e3b-4f5a6b7c8d9e",
+    "workspaceId": "0190f3a0-0000-7000-8000-00000000a001",
+    "mediaId": "0190f3a0-0000-7000-8000-00000000e101",
     "contentType": "image/png"
-  }
+  },
+  "id": "0190f3a0-0000-7000-8000-00000000f021",
+  "timestamp": "2026-12-01T09:12:00.000Z",
+  "version": 1,
+  "workspaceExternalId": null
 }
 ```
 
 ## media.failed [#media-failed]
 
-Le fichier a été refusé, ou Peal n’a pas pu le lire. Un fichier qui n’a pas pu être lu reste dans la médiathèque, et n’est pas prêt pour des publications.
+Un fichier a été refusé, ou n’a pas pu être lu.
 
-| Champ         | Type   | Ce qu’il contient                   |
-| ------------- | ------ | ----------------------------------- |
-| `workspaceId` | chaîne | L’espace de travail                 |
-| `mediaId`     | chaîne | Le média                            |
-| `reason`      | chaîne | Pourquoi, l’un des codes ci-dessous |
-
-| `reason`       | Ce qui s’est passé                                                                      |
-| -------------- | --------------------------------------------------------------------------------------- |
-| `sizeMismatch` | Le fichier stocké n’a pas la taille que l’import avait déclarée. Il a été refusé.       |
-| `typeMismatch` | Le fichier stocké n’est pas du type que l’import avait déclaré. Il a été refusé.        |
-| `unreadable`   | Le fichier est abîmé, ou dans un format que Peal ne lit pas.                            |
-| `timedOut`     | Lire le fichier a pris plus de temps que Peal n’en laisse.                              |
-| `tooLarge`     | Le stockage a servi plus d’octets que Peal n’en garde pour ce type de fichier.          |
-| `toolFailed`   | Le programme qui lit les fichiers n’a pas pu tourner, ou n’a rien affiché d’utilisable. |
-| `tooManyPages` | Un document PDF compte plus de 300 pages, ce qu’aucune plateforme n’affiche.            |
-| `unavailable`  | L’instance n’a rien pour lire ce type de fichier.                                       |
+| Champ         | Type   | Ce qu’il contient                                 |
+| ------------- | ------ | ------------------------------------------------- |
+| `workspaceId` | chaîne | L’espace de travail                               |
+| `mediaId`     | chaîne | Le fichier                                        |
+| `reason`      | chaîne | La raison, sous forme de code, comme `unreadable` |
 
 ```json title="media.failed"
 {
-  "id": "019a6f40-2f6b-7a1c-9d2e-5b4c3a2f1e0b",
   "type": "media.failed",
-  "version": 1,
-  "timestamp": "2026-11-09T16:31:20.000Z",
-  "workspaceExternalId": null,
   "data": {
-    "workspaceId": "7b1f6c1e-2d4a-4f0b-9c3e-5a8d2e6f1b90",
-    "mediaId": "019a6f21-0d5c-7a90-8e3b-4f5a6b7c8d9e",
-    "reason": "typeMismatch"
-  }
+    "workspaceId": "0190f3a0-0000-7000-8000-00000000a001",
+    "mediaId": "0190f3a0-0000-7000-8000-00000000e101",
+    "reason": "unreadable"
+  },
+  "id": "0190f3a0-0000-7000-8000-00000000f022",
+  "timestamp": "2026-12-01T09:12:00.000Z",
+  "version": 1,
+  "workspaceExternalId": null
 }
 ```
 
 ## comment.received [#comment-received]
 
-Peal a lu un nouveau commentaire sous une publication mise en ligne sur un canal (voir [Boîte de réception](/guides/engage/inbox)). L’événement ne porte que des identifiants. Pour savoir ce que dit le commentaire et qui l’a écrit, lisez-le par l’API, avec `engagement:read`.
+Peal a lu un nouveau commentaire sous une publication en ligne.
 
-| Champ         | Type   | Ce qu’il contient                                |
-| ------------- | ------ | ------------------------------------------------ |
-| `workspaceId` | chaîne | L’espace de travail                              |
-| `postId`      | chaîne | La publication                                   |
-| `channelId`   | chaîne | Le canal où la publication est en ligne          |
-| `threadId`    | chaîne | Le fil : les commentaires sous cette publication |
-| `commentId`   | chaîne | Le commentaire                                   |
-| `receivedAt`  | chaîne | Quand Peal l’a lu, sous forme d’instant en UTC   |
+| Champ             | Type   | Ce qu’il contient                                      |
+| ----------------- | ------ | ------------------------------------------------------ |
+| `workspaceId`     | chaîne | L’espace de travail                                    |
+| `postId`          | chaîne | La publication                                         |
+| `socialAccountId` | chaîne | Le compte social                                       |
+| `commentId`       | chaîne | Le commentaire                                         |
+| `threadId`        | chaîne | Le fil auquel il appartient dans la boîte de réception |
+| `receivedAt`      | chaîne | Le moment où Peal l’a lu, en instant UTC               |
 
 ```json title="comment.received"
 {
-  "id": "019a6f52-1c3d-7e4f-8a5b-6c7d8e9f0a1b",
   "type": "comment.received",
-  "version": 1,
-  "timestamp": "2026-11-10T09:13:02.000Z",
-  "workspaceExternalId": null,
   "data": {
-    "workspaceId": "7b1f6c1e-2d4a-4f0b-9c3e-5a8d2e6f1b90",
-    "postId": "019a6f1c-4b7e-7d3a-9f21-6a5c8e1d2b40",
-    "channelId": "019a6e02-9c1d-7b55-8a10-3e4f5a6b7c8d",
-    "threadId": "019a6f50-0a1b-7c2d-8e3f-4a5b6c7d8e9f",
-    "commentId": "019a6f52-1c3d-7e4f-8a5b-6c7d8e9f0a1a",
-    "receivedAt": "2026-11-10T09:13:02.000Z"
-  }
+    "workspaceId": "0190f3a0-0000-7000-8000-00000000a001",
+    "postId": "0190f3a0-0000-7000-8000-00000000b001",
+    "socialAccountId": "0190f3a0-0000-7000-8000-00000000c001",
+    "commentId": "0190f3a0-0000-7000-8000-00000000e401",
+    "threadId": "0190f3a0-0000-7000-8000-00000000e402",
+    "receivedAt": "2026-12-02T10:04:00.000Z"
+  },
+  "id": "0190f3a0-0000-7000-8000-00000000f023",
+  "timestamp": "2026-12-02T10:04:00.000Z",
+  "version": 1,
+  "workspaceExternalId": null
 }
 ```
 
 ## comment.replied [#comment-replied]
 
-Une réponse à un commentaire est partie depuis Peal, au nom du compte du canal. Une réponse qui a échoué, ou dont l’issue n’est pas connue, n’envoie rien : lisez-la alors par l’API.
+Une réponse à un commentaire est partie depuis Peal.
 
-| Champ         | Type           | Ce qu’il contient                                              |
-| ------------- | -------------- | -------------------------------------------------------------- |
-| `workspaceId` | chaîne         | L’espace de travail                                            |
-| `postId`      | chaîne         | La publication                                                 |
-| `channelId`   | chaîne         | Le canal                                                       |
-| `threadId`    | chaîne         | Le fil                                                         |
-| `commentId`   | chaîne         | Le commentaire auquel il a été répondu                         |
-| `replyId`     | chaîne         | La réponse                                                     |
-| `permalink`   | chaîne ou null | L’adresse de la réponse sur la plateforme, quand elle en donne |
-| `repliedAt`   | chaîne         | Quand elle est partie, sous forme d’instant en UTC             |
+| Champ             | Type           | Ce qu’il contient                                                    |
+| ----------------- | -------------- | -------------------------------------------------------------------- |
+| `workspaceId`     | chaîne         | L’espace de travail                                                  |
+| `postId`          | chaîne         | La publication                                                       |
+| `socialAccountId` | chaîne         | Le compte social                                                     |
+| `commentId`       | chaîne         | Le commentaire                                                       |
+| `threadId`        | chaîne         | Le fil auquel il appartient dans la boîte de réception               |
+| `replyId`         | chaîne         | La réponse                                                           |
+| `permalink`       | chaîne ou null | L’adresse de la réponse sur la plateforme, quand elle en a donné une |
+| `repliedAt`       | chaîne         | Le moment de la réponse, en instant UTC                              |
 
 ```json title="comment.replied"
 {
-  "id": "019a6f58-2d4e-7f5a-9b6c-7d8e9f0a1b2c",
   "type": "comment.replied",
-  "version": 1,
-  "timestamp": "2026-11-10T09:20:41.000Z",
-  "workspaceExternalId": null,
   "data": {
-    "workspaceId": "7b1f6c1e-2d4a-4f0b-9c3e-5a8d2e6f1b90",
-    "postId": "019a6f1c-4b7e-7d3a-9f21-6a5c8e1d2b40",
-    "channelId": "019a6e02-9c1d-7b55-8a10-3e4f5a6b7c8d",
-    "threadId": "019a6f50-0a1b-7c2d-8e3f-4a5b6c7d8e9f",
-    "commentId": "019a6f52-1c3d-7e4f-8a5b-6c7d8e9f0a1a",
-    "replyId": "019a6f57-3e5f-7a6b-8c7d-8e9f0a1b2c3d",
-    "permalink": "https://mastodon.example/@peal_example/113000000000000002",
-    "repliedAt": "2026-11-10T09:20:41.000Z"
-  }
+    "workspaceId": "0190f3a0-0000-7000-8000-00000000a001",
+    "postId": "0190f3a0-0000-7000-8000-00000000b001",
+    "socialAccountId": "0190f3a0-0000-7000-8000-00000000c001",
+    "commentId": "0190f3a0-0000-7000-8000-00000000e401",
+    "threadId": "0190f3a0-0000-7000-8000-00000000e402",
+    "replyId": "0190f3a0-0000-7000-8000-00000000e403",
+    "permalink": null,
+    "repliedAt": "2026-12-02T10:30:00.000Z"
+  },
+  "id": "0190f3a0-0000-7000-8000-00000000f024",
+  "timestamp": "2026-12-02T10:30:00.000Z",
+  "version": 1,
+  "workspaceExternalId": null
 }
 ```
 
 ## review.received [#review-received]
 
-Peal a lu un nouvel avis sur un établissement au nom duquel publie un canal Google Business Profile (voir [Boîte de réception](/guides/engage/inbox#reviews)). L’événement ne porte que des identifiants. Pour connaître les étoiles de l’avis, ce qu’il dit et qui l’a écrit, lisez-le par l’API, avec `engagement:read`. L’événement n’en contient pas plus parce que Google ne permet de stocker ce que fournit son API que 30 jours au plus, et un événement est conservé avec ses livraisons.
+Quelqu’un a laissé un avis sur un établissement au nom duquel publie un compte social. Aucun modèle n’envoie encore cet événement : un point de terminaison peut s’y abonner, et n’en reçoit pour l’instant que des exemples de test.
 
-| Champ         | Type   | Ce qu’il contient                              |
-| ------------- | ------ | ---------------------------------------------- |
-| `workspaceId` | chaîne | L’espace de travail                            |
-| `channelId`   | chaîne | Le canal dont l’établissement a reçu l’avis    |
-| `threadId`    | chaîne | Le fil : les avis de cet établissement         |
-| `reviewId`    | chaîne | L’avis                                         |
-| `receivedAt`  | chaîne | Quand Peal l’a lu, sous forme d’instant en UTC |
+| Champ             | Type   | Ce qu’il contient                        |
+| ----------------- | ------ | ---------------------------------------- |
+| `workspaceId`     | chaîne | L’espace de travail                      |
+| `socialAccountId` | chaîne | Le compte social                         |
+| `reviewId`        | chaîne | L’avis                                   |
+| `threadId`        | chaîne | Son fil dans la boîte de réception       |
+| `receivedAt`      | chaîne | Le moment où Peal l’a lu, en instant UTC |
 
 ```json title="review.received"
 {
-  "id": "019a8163-4a1b-7c2d-8e3f-4a5b6c7d8e01",
   "type": "review.received",
-  "version": 1,
-  "timestamp": "2026-11-14T09:27:04.000Z",
-  "workspaceExternalId": null,
   "data": {
-    "workspaceId": "7b1f6c1e-2d4a-4f0b-9c3e-5a8d2e6f1b90",
-    "channelId": "019a6e02-9c1d-7b55-8a10-3e4f5a6b7c8d",
-    "threadId": "019a8163-2c40-7e1b-a3d5-6f7a8b9c0d0f",
-    "reviewId": "019a8163-2c40-7e1b-a3d5-6f7a8b9c0d10",
-    "receivedAt": "2026-11-14T09:27:04.000Z"
-  }
+    "workspaceId": "0190f3a0-0000-7000-8000-00000000a001",
+    "socialAccountId": "0190f3a0-0000-7000-8000-00000000c001",
+    "reviewId": "0190f3a0-0000-7000-8000-00000000e501",
+    "threadId": "0190f3a0-0000-7000-8000-00000000e402",
+    "receivedAt": "2026-12-02T11:00:00.000Z"
+  },
+  "id": "0190f3a0-0000-7000-8000-00000000f025",
+  "timestamp": "2026-12-02T11:00:00.000Z",
+  "version": 1,
+  "workspaceExternalId": null
 }
 ```
 
 ## review.replied [#review-replied]
 
-Une réponse à un avis est partie depuis Peal, au nom de l’établissement. Une réponse qui a échoué, ou dont l’issue n’est pas encore connue, n’envoie rien : lisez-la alors par l’API.
+Une réponse à un avis est partie depuis Peal.
 
-| Champ         | Type   | Ce qu’il contient                                  |
-| ------------- | ------ | -------------------------------------------------- |
-| `workspaceId` | chaîne | L’espace de travail                                |
-| `channelId`   | chaîne | Le canal                                           |
-| `threadId`    | chaîne | Le fil                                             |
-| `reviewId`    | chaîne | L’avis auquel il a été répondu                     |
-| `replyId`     | chaîne | La réponse                                         |
-| `repliedAt`   | chaîne | Quand elle est partie, sous forme d’instant en UTC |
+| Champ             | Type   | Ce qu’il contient                       |
+| ----------------- | ------ | --------------------------------------- |
+| `workspaceId`     | chaîne | L’espace de travail                     |
+| `socialAccountId` | chaîne | Le compte social                        |
+| `reviewId`        | chaîne | L’avis                                  |
+| `threadId`        | chaîne | Son fil dans la boîte de réception      |
+| `replyId`         | chaîne | La réponse                              |
+| `repliedAt`       | chaîne | Le moment de la réponse, en instant UTC |
 
 ```json title="review.replied"
 {
-  "id": "019a8163-5b2c-7d3e-8f4a-5b6c7d8e9f02",
   "type": "review.replied",
-  "version": 1,
-  "timestamp": "2026-11-14T09:40:12.000Z",
-  "workspaceExternalId": null,
   "data": {
-    "workspaceId": "7b1f6c1e-2d4a-4f0b-9c3e-5a8d2e6f1b90",
-    "channelId": "019a6e02-9c1d-7b55-8a10-3e4f5a6b7c8d",
-    "threadId": "019a8163-2c40-7e1b-a3d5-6f7a8b9c0d0f",
-    "reviewId": "019a8163-2c40-7e1b-a3d5-6f7a8b9c0d10",
-    "replyId": "019a8163-2c40-7e1b-a3d5-6f7a8b9c0d1e",
-    "repliedAt": "2026-11-14T09:40:12.000Z"
-  }
+    "workspaceId": "0190f3a0-0000-7000-8000-00000000a001",
+    "socialAccountId": "0190f3a0-0000-7000-8000-00000000c001",
+    "reviewId": "0190f3a0-0000-7000-8000-00000000e501",
+    "threadId": "0190f3a0-0000-7000-8000-00000000e402",
+    "replyId": "0190f3a0-0000-7000-8000-00000000e403",
+    "repliedAt": "2026-12-02T11:20:00.000Z"
+  },
+  "id": "0190f3a0-0000-7000-8000-00000000f026",
+  "timestamp": "2026-12-02T11:20:00.000Z",
+  "version": 1,
+  "workspaceExternalId": null
 }
 ```
 
 ## message.received [#message-received]
 
-Peal a lu un nouveau message privé que quelqu’un a envoyé au compte d’un canal (voir [Boîte de réception](/guides/engage/inbox#direct-messages)). Cela se produit sur une plateforme dont le serveur lit les messages, pour un canal dont l’espace de travail a activé les messages. Les messages envoyés avant que Peal ne commence à lire le canal n’envoient rien.
+Quelqu’un a envoyé un message privé à un compte social. Aucun modèle n’envoie encore cet événement : un point de terminaison peut s’y abonner, et n’en reçoit pour l’instant que des exemples de test.
 
-L’événement ne porte que des identifiants. Pour savoir ce que dit le message et qui l’a envoyé, lisez-le par l’API, avec `engagement:readMessages`. Les messages sont une correspondance privée, et un événement est conservé avec ses livraisons plus longtemps qu’une conversation.
-
-| Champ            | Type   | Ce qu’il contient                              |
-| ---------------- | ------ | ---------------------------------------------- |
-| `workspaceId`    | chaîne | L’espace de travail                            |
-| `channelId`      | chaîne | Le canal auquel le message a été envoyé        |
-| `conversationId` | chaîne | La conversation                                |
-| `messageId`      | chaîne | Le message                                     |
-| `receivedAt`     | chaîne | Quand Peal l’a lu, sous forme d’instant en UTC |
+| Champ             | Type   | Ce qu’il contient                        |
+| ----------------- | ------ | ---------------------------------------- |
+| `workspaceId`     | chaîne | L’espace de travail                      |
+| `socialAccountId` | chaîne | Le compte social                         |
+| `conversationId`  | chaîne | La conversation                          |
+| `messageId`       | chaîne | Le message                               |
+| `receivedAt`      | chaîne | Le moment où Peal l’a lu, en instant UTC |
 
 ```json title="message.received"
 {
-  "id": "019a8203-6e70-7c4d-8e5f-6a7b8c9d0e01",
   "type": "message.received",
-  "version": 1,
-  "timestamp": "2026-11-14T10:02:00.000Z",
-  "workspaceExternalId": null,
   "data": {
-    "workspaceId": "7b1f6c1e-2d4a-4f0b-9c3e-5a8d2e6f1b90",
-    "channelId": "019a6e02-9c1d-7b55-8a10-3e4f5a6b7c8d",
-    "conversationId": "019a8203-4d50-7a2b-b3c4-5d6e7f8a9b01",
-    "messageId": "019a8203-4d50-7a2b-b3c4-5d6e7f8a9b02",
-    "receivedAt": "2026-11-14T10:02:00.000Z"
-  }
+    "workspaceId": "0190f3a0-0000-7000-8000-00000000a001",
+    "socialAccountId": "0190f3a0-0000-7000-8000-00000000c001",
+    "conversationId": "0190f3a0-0000-7000-8000-00000000e601",
+    "messageId": "0190f3a0-0000-7000-8000-00000000e602",
+    "receivedAt": "2026-12-02T12:00:00.000Z"
+  },
+  "id": "0190f3a0-0000-7000-8000-00000000f027",
+  "timestamp": "2026-12-02T12:00:00.000Z",
+  "version": 1,
+  "workspaceExternalId": null
 }
 ```
 
 ## message.sent [#message-sent]
 
-Un message privé est parti depuis Peal, au nom du compte du canal. Un message qui a échoué, ou dont l’issue n’est pas encore connue, n’envoie rien : lisez-le alors par l’API.
+Un message privé est parti depuis Peal.
 
-| Champ            | Type   | Ce qu’il contient                            |
-| ---------------- | ------ | -------------------------------------------- |
-| `workspaceId`    | chaîne | L’espace de travail                          |
-| `channelId`      | chaîne | Le canal                                     |
-| `conversationId` | chaîne | La conversation à laquelle il répond         |
-| `messageId`      | chaîne | Le message envoyé depuis Peal                |
-| `sentAt`         | chaîne | Quand il est parti, sous forme d’instant UTC |
+| Champ             | Type   | Ce qu’il contient                    |
+| ----------------- | ------ | ------------------------------------ |
+| `workspaceId`     | chaîne | L’espace de travail                  |
+| `socialAccountId` | chaîne | Le compte social                     |
+| `conversationId`  | chaîne | La conversation                      |
+| `messageId`       | chaîne | Le message                           |
+| `sentAt`          | chaîne | Le moment de l’envoi, en instant UTC |
 
 ```json title="message.sent"
 {
-  "id": "019a8203-7f80-7d5e-8f6a-7b8c9d0e1f02",
   "type": "message.sent",
-  "version": 1,
-  "timestamp": "2026-11-14T10:05:00.000Z",
-  "workspaceExternalId": null,
   "data": {
-    "workspaceId": "7b1f6c1e-2d4a-4f0b-9c3e-5a8d2e6f1b90",
-    "channelId": "019a6e02-9c1d-7b55-8a10-3e4f5a6b7c8d",
-    "conversationId": "019a8203-4d50-7a2b-b3c4-5d6e7f8a9b01",
-    "messageId": "019a8203-4d50-7a2b-b3c4-5d6e7f8a9b03",
-    "sentAt": "2026-11-14T10:05:00.000Z"
-  }
+    "workspaceId": "0190f3a0-0000-7000-8000-00000000a001",
+    "socialAccountId": "0190f3a0-0000-7000-8000-00000000c001",
+    "conversationId": "0190f3a0-0000-7000-8000-00000000e601",
+    "messageId": "0190f3a0-0000-7000-8000-00000000e602",
+    "sentAt": "2026-12-02T12:05:00.000Z"
+  },
+  "id": "0190f3a0-0000-7000-8000-00000000f028",
+  "timestamp": "2026-12-02T12:05:00.000Z",
+  "version": 1,
+  "workspaceExternalId": null
 }
 ```

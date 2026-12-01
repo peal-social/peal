@@ -51,7 +51,7 @@ Prices are in US dollars and exclude VAT. The VAT you pay depends on your countr
 
 At checkout you can pay in your own currency, converted by our payment provider at the day's rate. Otherwise your card is charged in US dollars. Invoices are in US dollars.
 
-The workspace's **Billing** page shows its plan and how much of each limit it uses. To open it, click **Settings** at the foot of the workspace's sidebar, then **Billing**, under **Administration**. `GET /api/v1/workspace/billing` answers the same.
+The workspace's **Billing** page shows its plan and how much of each limit it uses. To open it, click **Settings** at the foot of the workspace's sidebar, then **Billing**, under **Administration**. `GET /api/v1/usage` answers the month's usage and the plan's limits.
 
 ## Usage meters [#meters]
 
@@ -117,13 +117,13 @@ A server you run yourself bills nothing for X. Its operator's settings decide ([
 
 Ordering per-account pricing ([Ordering](#ordering)) adds a payment method to the billing account and moves it off the free tier. Here's what changes:
 
-| What                                                                                                  | Without a payment method                       | With a payment method                                                             |
-| ----------------------------------------------------------------------------------------------------- | ---------------------------------------------- | --------------------------------------------------------------------------------- |
-| Connected accounts                                                                                    | The first {{free-accounts}}, and no more       | Any number, billed by the ladder                                                  |
-| Meters                                                                                                | Each stops at its allowance                    | Use past the allowance is billed                                                  |
-| Writing assistant, on the instance's models                                                           | None                                           | A monthly allowance                                                               |
-| Media storage (fair use)                                                                              | {{free-storage-en}} across the billing account | {{storage-per-account-en}} per connected account, {{storage-minimum-en}} at least |
-| [API requests](/developers/conventions/rate-limits#rate-limits) a minute, per key and per application | {{api-without-en}}                             | {{api-with-en}}, or {{api-on-request-en}} on request                              |
+| What                                                                                      | Without a payment method                       | With a payment method                                                             |
+| ----------------------------------------------------------------------------------------- | ---------------------------------------------- | --------------------------------------------------------------------------------- |
+| Connected accounts                                                                        | The first {{free-accounts}}, and no more       | Any number, billed by the ladder                                                  |
+| Meters                                                                                    | Each stops at its allowance                    | Use past the allowance is billed                                                  |
+| Writing assistant, on the instance's models                                               | None                                           | A monthly allowance                                                               |
+| Media storage (fair use)                                                                  | {{free-storage-en}} across the billing account | {{storage-per-account-en}} per connected account, {{storage-minimum-en}} at least |
+| [API requests](/developers/conventions/rate-limits) a minute, per key and per application | {{api-without-en}}                             | {{api-with-en}}, or {{api-on-request-en}} on request                              |
 
 A billing account can make as many workspaces as it likes. They share one ladder, one set of free accounts and one allowance of each meter, so another workspace adds nothing free.
 
@@ -189,7 +189,7 @@ In the web app, a refusal opens a dialog that says which limit was reached, with
 - Owners and admins can add a payment method there, by card, as on the **Billing** page ([Ordering](#ordering)), and then go back to what they were doing.
 - Other members see who can.
 
-Over the API, each refusal answers 402 `PlanLimitReached`. It carries the `limit`, what the plan `allowed`, what the workspace holds (`used`), its `plan`, the plan with room and the billing page (`billingUrl`). The plan with room (`planWithRoom`) is `payAsYouGo` when a payment method gives room, and null when no plan holds that much.
+Over the API, a post the plan has no room for answers 402 `PlanLimitReached`, with its `reason`: `monthFull` when the month's posts are used up (and the `month`), `overPlan` when the workspace holds more social accounts or members than it pays for.
 
 The writing assistant's daily allowance answers 429 `AssistantQuotaExceeded`, with the same plan fields. The command line and MCP tools say the same in words, with the plan to order and the billing page.
 
@@ -224,13 +224,13 @@ A workspace on the free tier with more accounts than it includes keeps schedulin
 
 Three days before a trial ends, the reminder lists what the workspace holds beyond the free tier.
 
-`GET /api/v1/workspace/billing/standing` answers the same for every member. It gives what's over, whether the workspace has to come back within its plan, until when a grace keeps it publishing (`graceUntil`), and the plan that holds everything.
+The [command line](/developers/cli) answers the same with `peal billing standing get`, and an AI assistant with the MCP tool `billing_Standing_get`. `GET /api/v1/usage` gives the workspace's `standing` too.
 
 ## Usage [#usage]
 
 Under the plan, the workspace's **Billing** page shows what it did day by day over the last 7, 30 or 90 days. That's the posts that went out and the channels it had connected, as a chart and as a table, with the period's totals.
 
-You can get the same from `GET /api/v1/workspace/usage?from=2026-10-01&to=2026-10-31`, [`peal usage`](/developers/cli/workspace#usage) or the MCP tool [`get_usage`](/developers/mcp). They answer whoever reads the workspace's billing: owners and admins, an API key or an application given it, and a partner's keys in the workspaces the partner owns.
+A month's usage, meter by meter, comes from `GET /api/v1/usage?month=2026-10`, `peal billing usage get` on the [command line](/developers/cli) or the MCP tool `billing_Usage_get`. They answer whoever reads the workspace's billing (`billing:read`): owners and admins, and an API key or an application given it.
 
 They're counts only, and nothing is priced, charged or limited by them. A server that doesn't bill keeps and answers the same counts, with `plan` and `allowances` null.
 
@@ -247,7 +247,7 @@ They're counts only, and nothing is priced, charged or limited by them. A server
 - For each calendar month the period touches, the totals also give the posts on platforms that bill the server for each post (X), with how many held a link. These count each part of a thread, as X bills each: a thread of three parts is one of the day's posts, and three here.
 - `current` is what each limit counts now, as on the **Billing** page. A workspace a partner owns counts its channels against the partner's plan, and `sharedWith` names the partner's workspace.
 - The counts are kept {{keep-usage-en}}, then deleted. A range that starts earlier answers what's kept. They're deleted with the workspace, and its data export holds them.
-- A partner account reads the same across every workspace it holds, per customer: [Usage per customer](/developers/embedding/operate#usage).
+- A partner account reads the same across every workspace it holds, per customer: [Usage per customer](/developers/embedding/operate).
 
 </AccordionItem>
 

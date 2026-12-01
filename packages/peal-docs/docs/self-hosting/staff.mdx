@@ -5,11 +5,11 @@ sidebar:
   icon: shield-user
 ---
 
-From the staff console you can find an account or a workspace, see how the server is doing, and act on accounts. It lives at `/admin` on your Peal address (`/fr/admin` in French), and its API under `/api/admin`.
+From the staff console you can find an account or a workspace, see how the server is doing, and act on accounts. It lives at `/admin` on your Peal address (`/fr/admin` in French), and its API under `/api/staff`, which the web app forwards to the server's `/staff` routes.
 
 ## Make an account staff [#make-staff]
 
-Staff are accounts with Better Auth's admin role. No page grants it. Set it in the database, then sign in again, because a session keeps the role it started with:
+Staff are accounts with Better Auth's admin role. No page grants it. Set it in the database, then sign in again, because a session keeps the role it started with. On the App stack, open `psql` in the stage's Postgres container (`docker exec -it <container> psql -U peal -d peal` on its engine) and run:
 
 ```sql
 UPDATE auth."user" SET role = 'admin' WHERE email = 'you@example.com';
@@ -21,7 +21,7 @@ The console refuses anyone but staff in their own session, signed in or not, and
 
 <Callout type="info" title="Restrict the console at your edge">
   Peal's own servers also put `/admin`, `/en/admin`, `/fr/admin` and
-  `/api/admin` behind Cloudflare Access. Behind your own edge, you can restrict
+  `/api/staff` behind Cloudflare Access. Behind your own edge, you can restrict
   them to your team's addresses the same way.
 </Callout>
 
@@ -141,14 +141,7 @@ A workspace's page lists its short links, newest first. **Turn them all off** st
 
 Each of these is recorded in the audit log before it's done, with the reason, the link's workspace and its code. A short link also answers only while the part of the post that holds it is live on its platform (`404` before it went out), and `410` once staff banned every account that owns its workspace.
 
-The console's own endpoints, through the API:
-
-| Endpoint                                              | What it does                      |
-| ----------------------------------------------------- | --------------------------------- |
-| `GET /api/admin/short-links/{code}`                   | Finds a short link                |
-| `POST …/disable` and `…/enable`, with a `reason`      | Turns it off or back on           |
-| `GET /api/admin/workspaces/{workspaceId}/short-links` | Lists a workspace's short links   |
-| `POST …/short-links/disable`                          | Turns a workspace's links all off |
+The console calls the short links model's staff Api under `/api/staff/short-links`, as staff in their own session.
 
 ## Set a workspace's API rate limit [#rate-limits]
 
@@ -170,7 +163,7 @@ On a server that bills, **Billing accounts** lists the money Peal owes back that
 - A credit of a legacy plan's unused time that Stripe refused for good. The plan was ended all the same.
 - A refund that Stripe reported failed after it was made, with its `refund.failed` event. Subscribe the webhook endpoint to that event.
 
-Each shows its amount, Stripe's code, the subscription or the refund, and the workspace. The alert `peal-credit-problems` fires on each, and `GET /api/admin/billing/credit-problems` answers the same list.
+Each shows its amount, Stripe's code, the subscription or the refund, and the workspace.
 
 The customer was told the money goes back, so settle each one by hand, in Stripe's dashboard or another way. Then click **Mark settled** and say how. It's recorded in the audit log first (`settleCreditProblem`), and the entry stays listed with the day.
 
@@ -186,7 +179,7 @@ Entries are kept for these periods:
 | A ban, or the lifting of one | 5 years (the limitation period for a claim about it, art. 2224 of the French Code civil), or 12 months past the end of a ban that lasted longer |
 | A ban until lifted           | As long as it holds. It ends when it's lifted or the account is closed.                                                                         |
 
-A daily job (`staff.audit-retention`, at 03:41 UTC) deletes older entries.
+Each day of the log expires on its own once its period is over.
 
 ### While staff act as an account [#impersonation-log]
 
@@ -271,4 +264,4 @@ Each answer is recorded before it's given, and the record is kept {{keep-legal-d
   request itself with your legal records.
 </Callout>
 
-Scripts can do the same, as staff in their own session. `POST /api/admin/legal-requests` answers a request, and `GET /api/admin/legal-requests` lists the answers given.
+Scripts can do the same, as staff in their own session, through the legal model's staff Api under `/api/staff/legal`.

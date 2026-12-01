@@ -6,8 +6,8 @@ with OAuth) and the agent skills, in one folder that each client reads in
 its own format.
 
 - [`skills/peal/`](skills/peal/SKILL.md) teaches an agent to use Peal safely, through the
-  `peal` command line and the HTTP API: signing in or using a workspace API
-  key, drafting, scheduling and publishing posts, reading how they went, and
+  HTTP API, the `peal` command line and the MCP tools: using a workspace
+  API key or signing in, drafting, scheduling and publishing posts, reading how they went, and
   handling errors and rate limits. Its skills follow the
   [Agent Skills](https://agentskills.io) format.
 
@@ -52,9 +52,11 @@ change and share them.
 
 ## Keeping them true
 
-[`packages/peal-cli/test/skill.test.ts`](../peal-cli/test/skill.test.ts) checks every `peal` command and flag,
-every HTTP path and every error code a skill names against the command line
-and the API's contract. Change a skill and the command line together.
-[`packages/peal-cli/test/plugin.test.ts`](../peal-cli/test/plugin.test.ts) keeps the manifests saying the same
-thing, and `packages/peal-server/test/app/mcp-plugin.test.ts` that the
-review cases name tools the MCP server offers.
+`bun nx run peal-skills:test` ([`test/skill.test.ts`](test/skill.test.ts))
+checks every `peal` command and flag, every curl call, every error code
+and every MCP tool a skill names against the command line's help
+(`peal-cli/out/help.txt`), the API's document
+(`peal-contract/out/openapi.json`) and the server's tools
+(`peal-mcp/out/tools.json`), and that the manifests say the same thing
+and connect to one endpoint. Change a skill with the command, the endpoint
+or the tool it names.

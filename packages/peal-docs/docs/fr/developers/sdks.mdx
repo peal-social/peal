@@ -1,1169 +1,208 @@
 ---
-title: SDK
-description: "Les clients de l’API dans huit langages : en installer un, vérifier l’identifiant, publier et traiter les erreurs."
+title: SDK TypeScript
+description: "Le client TypeScript de l’API de Peal : l’installer, créer un client, publier, traiter les erreurs et lire les pages."
 sidebar:
   icon: package
 ---
 
-Les SDK de Peal appellent l’[API](/developers) depuis huit langages. Ils sont générés à partir du même contrat que le serveur : chaque méthode porte le nom d’une opération de l’API (`posts.create`, `inbox.messages.send`, `media.importFromUrl`), et chaque type celui d’un schéma. Comme le reste de Peal, ils sont open source, sous licence Apache 2.0.
+Le SDK de Peal appelle l’[API](/developers) depuis TypeScript. Il est généré à partir du [document OpenAPI](#openapi) de l’API : chaque fonction porte le nom d’une opération (`postsCreate`, `mediaCreate`, `socialAccountsList`), et chaque type celui d’un schéma du document. Il n’a aucune dépendance à l’exécution et, comme le reste de Peal, il est open source, sous licence Apache 2.0.
+
+TypeScript est le seul SDK. Depuis un autre langage, appelez l’API en HTTP simple, comme le font les exemples `curl` de chaque page, ou générez un client à partir du document.
 
 ## Installer [#install]
 
-Chaque SDK est publié sur le registre de son langage. Chaque commande installe une version exacte :
+Le SDK se trouve dans le dépôt de Peal, dans `packages/peal-sdk`, et n’est pas encore sur npm. Copiez ce dossier dans votre projet et ajoutez-le comme dépendance locale :
 
-| Langage               | Registre                                                                          | Installation                                                            |
-| --------------------- | --------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| TypeScript/JavaScript | [npm](https://www.npmjs.com/package/@peal-social/sdk)                             | `npm install --save-exact @peal-social/sdk@0.4.0-beta.1`                |
-| Python                | [PyPI](https://pypi.org/project/peal-sdk/)                                        | `pip install peal-sdk==0.4.0b1` (importé sous `peal`)                   |
-| Go                    | [Go modules](https://pkg.go.dev/github.com/peal-social/peal/packages/peal-sdk/go) | `go get github.com/peal-social/peal/packages/peal-sdk/go@v0.4.0-beta.1` |
-| Ruby                  | [RubyGems](https://rubygems.org/gems/peal)                                        | `gem install peal --version 0.4.0.beta.1`                               |
-| Java                  | [Maven Central](https://central.sonatype.com/artifact/social.peal/peal)           | `social.peal:peal:0.4.0-beta.1`                                         |
-| PHP                   | [Packagist](https://packagist.org/packages/peal-social/peal)                      | `composer require peal-social/peal:0.4.0-beta.1`                        |
-| .NET                  | [NuGet](https://www.nuget.org/packages/Peal)                                      | `dotnet add package Peal --version 0.4.0-beta.1`                        |
-| Rust                  | [crates.io](https://crates.io/crates/peal-sdk)                                    | `cargo add peal-sdk@=0.4.0-beta.1`                                      |
+```json
+{
+  "dependencies": {
+    "peal-sdk": "file:./vendor/peal-sdk"
+  }
+}
+```
 
-<Callout type="info">
-  Les SDK sont en bêta jusqu’à leur disponibilité générale. Une version bêta
-  peut modifier une méthode ou un type : chaque commande installe donc une
-  version exacte, que votre projet garde jusqu’à ce que vous la changiez. Les
-  versions 0.1 à 0.3 appellent l’API telle qu’elle était avant `/api/v1`, et non
-  celle que décrit cette page. Sur npm, ce sont celles du paquet `peal-sdk`.
-</Callout>
+Il est livré avec ses sources TypeScript et leurs types. Bun et Deno les exécutent telles quelles, comme tout bundler qui compile TypeScript. Node.js ne retire pas les types dans `node_modules` : avec Node.js, passez d’abord votre code dans un bundler.
 
-Le README de chaque paquet montre comment s’en servir, et son `reference.md` liste chaque méthode. Vous trouverez les deux dans [le dépôt](https://github.com/peal-social/peal/tree/main/packages/peal-sdk).
+## Créer un client [#client]
 
-Les SDK appellent tous les points d’accès qui acceptent un jeton porteur. C’est une [clé d’API](/guides/workspace#api-keys) (`peal_…`), une [clé partenaire](/developers/embedding) (`peal_partner_…`) ou un jeton d’accès OAuth. Ce que seule une personne fait dans sa propre session en est exclu : exporter ou supprimer un compte, et les applications connectées.
+Créez un client avec votre clé d’API, et passez-le comme `client` à chaque fonction :
 
-### Le diriger vers votre serveur [#base-url]
+```ts TypeScript
+import { createPeal, socialAccountsList } from "peal-sdk";
 
-Les SDK envoient leurs requêtes à `https://app.peal.social`. Sur votre propre serveur, donnez son adresse au client ([URL de base](/developers#base-url)) avec cette option :
+const client = createPeal({ apiKey: process.env.PEAL_API_KEY ?? "" });
 
-| Langage            | Option                         |
-| ------------------ | ------------------------------ |
-| TypeScript et PHP  | `baseUrl`, dans les options    |
-| Python, Ruby, Rust | `base_url`                     |
-| Go                 | `option.WithBaseURL`           |
-| Java               | `.url(…)` sur le constructeur  |
-| .NET               | `BaseUrl` dans `ClientOptions` |
+const { data } = await socialAccountsList({ client });
+```
+
+`createPeal` envoie la clé sous la forme `Authorization: Bearer <clé>`. Un jeton d’accès OAuth va lui aussi dans `apiKey`. Trois autres options existent :
+
+| Option      | Par défaut                | Sens                                                      |
+| ----------- | ------------------------- | --------------------------------------------------------- |
+| `baseUrl`   | `https://app.peal.social` | Le serveur à appeler                                      |
+| `workspace` | aucun                     | L’espace de travail où agir, envoyé dans `Peal-Workspace` |
+| `fetch`     | le `fetch` global         | La fonction qui envoie chaque requête                     |
+
+### Viser votre serveur [#base-url]
+
+Un serveur auto-hébergé passe sa propre adresse, celle où l’on ouvre Peal :
+
+```ts TypeScript
+const client = createPeal({
+  apiKey: process.env.PEAL_API_KEY ?? "",
+  baseUrl: "https://peal.example.com",
+});
+```
 
 ### Nommer l’espace de travail [#workspace]
 
-Une clé d’API agit dans son propre espace de travail : un client créé avec elle n’en nomme aucun. Une clé partenaire, ou un jeton OAuth lié à aucun espace de travail, n’appartient à aucun. Donnez à son client l’espace de travail où il agit : le client envoie alors l’identifiant de cet espace de travail dans l’en-tête `Peal-Workspace` de chaque requête ([L’espace de travail d’une requête](/developers/conventions#workspace)). Aucune méthode ne prend d’espace de travail : créez donc un client par espace de travail.
+Une clé d’API agit dans son propre espace de travail : elle n’a pas besoin de `workspace`. Un identifiant qui n’est lié à aucun, comme la connexion de la ligne de commande, le nomme ([L’espace de travail d’une requête](/developers/conventions#workspace)) :
 
-| Langage                       | Option                                 |
-| ----------------------------- | -------------------------------------- |
-| TypeScript, Python, Ruby, PHP | `workspace`                            |
-| Go                            | `option.WithWorkspace`                 |
-| Java                          | `.workspace(…)` sur le constructeur    |
-| .NET                          | `workspace`, après le jeton            |
-| Rust                          | `Peal-Workspace` dans `custom_headers` |
-
-Le SDK Rust n’a pas d’option pour cela : l’en-tête va dans les `custom_headers` du client.
-
-<CodeGroup>
-
-```ts Node.js
-const peal = new PealClient({
-  token: process.env.PEAL_PARTNER_KEY,
-  workspace: "7b1f6c1e-2d4a-4f0b-9c3e-5a8d2e6f1b90",
+```ts TypeScript
+const client = createPeal({
+  apiKey: process.env.PEAL_TOKEN ?? "",
+  workspace: "0190f3a0-0000-7000-8000-00000000a001",
 });
 ```
-
-```python Python
-peal = Peal(
-    token=os.environ["PEAL_PARTNER_KEY"],
-    workspace="7b1f6c1e-2d4a-4f0b-9c3e-5a8d2e6f1b90",
-)
-```
-
-```go Go
-client := client.NewClient(
-	option.WithToken(os.Getenv("PEAL_PARTNER_KEY")),
-	option.WithWorkspace(peal.String("7b1f6c1e-2d4a-4f0b-9c3e-5a8d2e6f1b90")),
-)
-```
-
-```ruby Ruby
-peal = Peal::Client.new(
-  token: ENV.fetch("PEAL_PARTNER_KEY"),
-  workspace: "7b1f6c1e-2d4a-4f0b-9c3e-5a8d2e6f1b90"
-)
-```
-
-```java Java
-PealClient peal = PealClient.builder()
-    .token(System.getenv("PEAL_PARTNER_KEY"))
-    .workspace("7b1f6c1e-2d4a-4f0b-9c3e-5a8d2e6f1b90")
-    .build();
-```
-
-```php PHP
-$peal = new PealClient(
-    token: getenv('PEAL_PARTNER_KEY'),
-    workspace: '7b1f6c1e-2d4a-4f0b-9c3e-5a8d2e6f1b90',
-);
-```
-
-```csharp .NET
-var peal = new PealClient(
-    Environment.GetEnvironmentVariable("PEAL_PARTNER_KEY")!,
-    workspace: "7b1f6c1e-2d4a-4f0b-9c3e-5a8d2e6f1b90"
-);
-```
-
-```rust Rust
-let peal = PealClient::new(ClientConfig {
-    token: std::env::var("PEAL_PARTNER_KEY").ok(),
-    custom_headers: HashMap::from([(
-        "Peal-Workspace".to_string(),
-        "7b1f6c1e-2d4a-4f0b-9c3e-5a8d2e6f1b90".to_string(),
-    )]),
-    ..Default::default()
-})?;
-```
-
-</CodeGroup>
 
 ## Vérifier d’abord l’identifiant [#credential]
 
-Commencez par `GET /api/v1/credential`. Il vous dit qui est la clé ou le jeton, et ce qu’il peut faire, sans lire aucune donnée. Une clé révoquée ou expirée reçoit 401 : votre programme sait donc si sa clé fonctionne avant de faire quoi que ce soit.
+Lisez l’espace de travail dans lequel l’identifiant agit avant toute autre chose. Une mauvaise clé échoue ici, sans que rien soit fait :
 
-La réponse dépend de l’identifiant :
+```ts TypeScript
+import { workspaceGet } from "peal-sdk";
 
-| Identifiant             | Répond       | Avec                                                                    |
-| ----------------------- | ------------ | ----------------------------------------------------------------------- |
-| Une clé d’API           | `apiKey`     | Son nom, son espace de travail, ses permissions et sa date d’expiration |
-| Une clé partenaire      | `partnerKey` | Son partenaire, ses portées et ses permissions                          |
-| Le jeton d’une personne | `user`       |                                                                         |
+const { data: workspace, error } = await workspaceGet({ client });
 
-Créez le client à partir de votre clé, puis demandez qui elle est :
-
-<CodeGroup>
-
-```ts Node.js
-import { PealClient } from "@peal-social/sdk";
-
-const peal = new PealClient({ token: process.env.PEAL_API_KEY });
-
-const credential = await peal.credential.get();
-
-if (credential._tag === "apiKey") {
-  console.log(credential.workspace.id, credential.permissions);
+if (error !== undefined) {
+  // 401 unauthenticated : une clé fausse, révoquée ou expirée.
+  throw new Error(`${error.code}: ${error.message}`);
 }
 ```
 
-```python Python
-import os
+## Publier, du début à la fin [#journey]
 
-from peal import Peal
+Ce programme trouve un compte social actif, importe une image déjà en ligne et envoie tout de suite une publication avec. La même `Idempotency-Key` lors d’un nouvel essai répond la même publication et n’en crée pas une deuxième ([Idempotence](/developers/conventions/idempotency#idempotency)).
 
-peal = Peal(token=os.environ["PEAL_API_KEY"])
+```ts TypeScript
+import {
+  createPeal,
+  mediaGet,
+  mediaImport,
+  postsCreate,
+  postsGet,
+  socialAccountsList,
+} from "peal-sdk";
 
-credential = peal.credential.get()
+const client = createPeal({ apiKey: process.env.PEAL_API_KEY ?? "" });
 
-if credential.type == "apiKey":
-    print(credential.workspace.id, credential.permissions)
-```
+// 1. Où elle peut aller : les comptes sociaux actifs.
+const { data: accounts } = await socialAccountsList({
+  client,
+  throwOnError: true,
+});
+const account = accounts.items.find(({ status }) => status === "active");
 
-```go Go
-import (
-	"context"
-	"fmt"
-	"os"
-
-	peal "github.com/peal-social/peal/packages/peal-sdk/go"
-	"github.com/peal-social/peal/packages/peal-sdk/go/client"
-	"github.com/peal-social/peal/packages/peal-sdk/go/option"
-)
-
-// Le client s’appelle `client`, pour que `peal` reste le paquet des types de
-// requête.
-client := client.NewClient(option.WithToken(os.Getenv("PEAL_API_KEY")))
-ctx := context.Background()
-
-credential, err := client.Credential.Get(ctx)
-if err != nil {
-	return err
+if (account === undefined) {
+  throw new Error("Connectez d’abord un compte social dans l’application.");
 }
-
-if credential.APIKey != nil {
-	fmt.Println(credential.APIKey.Workspace.ID, credential.APIKey.Permissions)
-}
-```
-
-```ruby Ruby
-require "peal"
-
-peal = Peal::Client.new(token: ENV.fetch("PEAL_API_KEY"))
-
-# Chaque sorte d’identifiant a sa propre classe.
-credential = peal.credential.get
-
-puts credential.workspace.id if credential.is_a?(Peal::Types::CredentialAPIKey)
-```
-
-```java Java
-import social.peal.PealClient;
-import social.peal.types.Credential;
-
-PealClient peal = PealClient.builder()
-    .token(System.getenv("PEAL_API_KEY"))
-    .build();
-
-Credential credential = peal.credential().get();
-
-credential.getApiKey().ifPresent(key ->
-    System.out.println(key.getWorkspace().getId() + " " + key.getPermissions()));
-```
-
-```php PHP
-<?php
-use Peal\PealClient;
-
-$peal = new PealClient(token: getenv('PEAL_API_KEY'));
-
-$credential = $peal->credential->get();
-
-if ($credential->isApiKey()) {
-    echo $credential->asApiKey()->workspace->id, PHP_EOL;
-}
-```
-
-```csharp .NET
-using Peal;
-
-var peal = new PealClient(Environment.GetEnvironmentVariable("PEAL_API_KEY")!);
-
-var credential = await peal.Credential.GetAsync();
-
-if (credential.IsApiKey)
-{
-    var key = credential.AsApiKey();
-    Console.WriteLine($"{key.Workspace.Id} {string.Join(", ", key.Permissions)}");
-}
-```
-
-```rust Rust
-use peal_sdk::prelude::*;
-
-let peal = PealClient::new(ClientConfig {
-    token: std::env::var("PEAL_API_KEY").ok(),
-    ..Default::default()
-})?;
-
-let credential = peal.credential.get(None).await?;
-
-if let Credential::ApiKey { workspace, permissions, .. } = &credential {
-    println!("{} {:?}", workspace.id, permissions);
-}
-```
-
-```bash curl
-curl https://app.peal.social/api/v1/credential \
-  -H "Authorization: Bearer $PEAL_API_KEY"
-```
-
-</CodeGroup>
-
-La réponse ne contient jamais la clé elle-même, et ne liste pas les espaces de travail qu’une clé partenaire atteint. `GET /api/v1/partner/workspaces` les liste.
-
-## Publier, de bout en bout [#journey]
-
-Ce programme suit les étapes de l’[API de publication](/developers/posting). Il trouve les canaux, importe une image depuis son adresse, vérifie la publication, l’envoie avec une `Idempotency-Key`, puis lit comment elle s’est passée. La clé agit dans son propre espace de travail : aucun appel n’en nomme.
-
-<CodeGroup>
-
-```ts Node.js
-import { randomUUID } from "node:crypto";
-
-import { PealClient } from "@peal-social/sdk";
-
-const peal = new PealClient({ token: process.env.PEAL_API_KEY });
-
-// 1. Où elle peut partir : les canaux qui peuvent publier.
-const channels = await peal.channels.list();
-const channelIds = channels
-  .filter(({ status }) => status._tag === "active")
-  .map(({ id }) => id);
 
 // 2. Une image déjà en ligne. Le serveur va la chercher lui-même.
-const image = await peal.media.importFromUrl({
-  url: "https://media.example.com/synthetic/launch.png",
-  altText: "A synthetic launch picture",
-});
-
-const post = {
-  channelIds,
-  content: {
-    text: "A synthetic post, sent with the SDK.",
-    media: [{ mediaId: image.id, altText: "A synthetic launch picture" }],
-    overrides: [],
+const { data: imported } = await mediaImport({
+  client,
+  throwOnError: true,
+  headers: { "idempotency-key": "4b6f0d2e-1c3a-4f5b-8e7d-9a0c2b4d6e81" },
+  body: {
+    url: "https://example.com/spring.png",
+    altText: "Trois vases en céramique sur une étagère",
   },
-  when: { _tag: "now" as const },
-};
-
-// 3. Vérifiée sans être créée, avec toutes les violations d’un coup.
-const check = await peal.posts.validate(post);
-
-if (!check.valid) {
-  throw new Error(JSON.stringify(check.violations));
-}
-
-// 4. Envoyée sous une clé : une nouvelle tentative avec la même clé dans les
-// 24 heures renvoie cette publication, sans en créer une deuxième.
-const sent = await peal.posts.create({
-  ...post,
-  "idempotency-key": randomUUID(),
-  wait: "30",
 });
 
-// 5. Comment elle s’est passée sur chaque canal, une fois que chacun a son
-// résultat.
-const outcome = await peal.posts.outcome({ postId: sent.id });
+// 3. Peal vérifie le fichier avant qu’une publication puisse le montrer.
+let media = imported;
 
-for (const target of outcome.targets) {
-  console.log(target.channelId, target.status, target.permalink);
-}
-```
-
-```python Python
-import os
-import uuid
-
-from peal import MediaAttachment, Peal, PostContent, PostTiming_Now
-
-peal = Peal(token=os.environ["PEAL_API_KEY"])
-
-# 1. Où elle peut partir : les canaux qui peuvent publier.
-channels = peal.channels.list()
-channel_ids = [channel.id for channel in channels if channel.status.type == "active"]
-
-# 2. Une image déjà en ligne. Le serveur va la chercher lui-même.
-image = peal.media.import_from_url(
-    url="https://media.example.com/synthetic/launch.png",
-    alt_text="A synthetic launch picture",
-)
-
-post = dict(
-    channel_ids=channel_ids,
-    content=PostContent(
-        text="A synthetic post, sent with the SDK.",
-        media=[MediaAttachment(media_id=image.id, alt_text="A synthetic launch picture")],
-        overrides=[],
-    ),
-    when=PostTiming_Now(),
-)
-
-# 3. Vérifiée sans être créée, avec toutes les violations d’un coup.
-check = peal.posts.validate(**post)
-
-if not check.valid:
-    raise RuntimeError(check.violations)
-
-# 4. Envoyée sous une clé : une nouvelle tentative avec la même clé dans les
-# 24 heures renvoie cette publication, sans en créer une deuxième.
-sent = peal.posts.create(**post, idempotency_key=str(uuid.uuid4()), wait="30")
-
-# 5. Comment elle s’est passée sur chaque canal, une fois que chacun a son
-# résultat.
-outcome = peal.posts.outcome(post_id=sent.id)
-
-for target in outcome.targets:
-    print(target.channel_id, target.status, target.permalink)
-```
-
-```go Go
-package main
-
-import (
-	"context"
-	"crypto/rand"
-	"fmt"
-	"os"
-
-	peal "github.com/peal-social/peal/packages/peal-sdk/go"
-	"github.com/peal-social/peal/packages/peal-sdk/go/client"
-	"github.com/peal-social/peal/packages/peal-sdk/go/option"
-)
-
-func main() {
-	ctx := context.Background()
-	client := client.NewClient(option.WithToken(os.Getenv("PEAL_API_KEY")))
-
-	// 1. Où elle peut partir : les canaux qui peuvent publier.
-	channels, err := client.Channels.List(ctx)
-	if err != nil {
-		panic(err)
-	}
-
-	var channelIDs []string
-	for _, channel := range channels {
-		if channel.Status.Active != nil {
-			channelIDs = append(channelIDs, channel.ID)
-		}
-	}
-
-	// 2. Une image déjà en ligne. Le serveur va la chercher lui-même.
-	image, err := client.Media.ImportFromURL(ctx, &peal.MediaImport{
-		URL:     "https://media.example.com/synthetic/launch.png",
-		AltText: peal.String("A synthetic launch picture"),
-	})
-	if err != nil {
-		panic(err)
-	}
-
-	content := &peal.PostContent{
-		Text: "A synthetic post, sent with the SDK.",
-		Media: []*peal.MediaAttachment{
-			{MediaID: image.ID, AltText: "A synthetic launch picture"},
-		},
-		Overrides: []*peal.TextOverride{},
-	}
-	now := &peal.PostTiming{Now: &peal.PostTimingNow{}}
-
-	// 3. Vérifiée sans être créée, avec toutes les violations d’un coup.
-	check, err := client.Posts.Validate(ctx, &peal.PostToValidate{
-		ChannelIDs: channelIDs,
-		Content:    content,
-		When:       now,
-	})
-	if err != nil {
-		panic(err)
-	}
-	if !check.Valid {
-		panic(fmt.Sprint(check.Violations))
-	}
-
-	// 4. Envoyée sous une clé : une nouvelle tentative avec la même clé dans
-	// les 24 heures renvoie cette publication, sans en créer une deuxième.
-	sent, err := client.Posts.Create(ctx, &peal.NewPost{
-		ChannelIDs:     channelIDs,
-		Content:        content,
-		When:           now,
-		IdempotencyKey: peal.String(rand.Text()),
-		Wait:           peal.String("30"),
-	})
-	if err != nil {
-		panic(err)
-	}
-
-	// 5. Comment elle s’est passée sur chaque canal, une fois que chacun a
-	// son résultat.
-	outcome, err := client.Posts.Outcome(ctx, &peal.OutcomePostsRequest{
-		PostID: sent.ID,
-	})
-	if err != nil {
-		panic(err)
-	}
-
-	for _, target := range outcome.Targets {
-		permalink := ""
-		if target.Permalink != nil {
-			permalink = *target.Permalink
-		}
-		fmt.Println(target.ChannelID, target.Status, permalink)
-	}
-}
-```
-
-```ruby Ruby
-require "peal"
-require "securerandom"
-
-peal = Peal::Client.new(token: ENV.fetch("PEAL_API_KEY"))
-
-# 1. Où elle peut partir : les canaux qui peuvent publier.
-channels = peal.channels.list
-channel_ids = channels.select { |channel| channel.status.is_a?(Peal::Types::ChannelStatusActive) }.map(&:id)
-
-# 2. Une image déjà en ligne. Le serveur va la chercher lui-même.
-image = peal.media.import_from_url(
-  url: "https://media.example.com/synthetic/launch.png",
-  alt_text: "A synthetic launch picture"
-)
-
-post = {
-  channel_ids: channel_ids,
-  content: {
-    text: "A synthetic post, sent with the SDK.",
-    media: [{ mediaId: image.id, altText: "A synthetic launch picture" }],
-    overrides: []
-  },
-  when: { _tag: "now" }
+while (media.status === "uploaded" || media.status === "checking") {
+  await new Promise((resolve) => setTimeout(resolve, 1000));
+  media = (
+    await mediaGet({ client, throwOnError: true, path: { mediaId: media.id } })
+  ).data;
 }
 
-# 3. Vérifiée sans être créée, avec toutes les violations d’un coup.
-check = peal.posts.validate(**post)
-
-raise check.violations.inspect unless check.valid
-
-# 4. Envoyée sous une clé : une nouvelle tentative avec la même clé dans les
-# 24 heures renvoie cette publication, sans en créer une deuxième.
-sent = peal.posts.create(**post, idempotency_key: SecureRandom.uuid, wait: "30")
-
-# 5. Comment elle s’est passée sur chaque canal, une fois que chacun a son
-# résultat.
-outcome = peal.posts.outcome(post_id: sent.id)
-
-outcome.targets.each do |target|
-  puts [target.channel_id, target.status, target.permalink].join(" ")
-end
-```
-
-```java Java
-import java.util.List;
-import java.util.UUID;
-import social.peal.PealClient;
-import social.peal.resources.media.requests.MediaImport;
-import social.peal.resources.posts.requests.NewPost;
-import social.peal.resources.posts.requests.PostToValidate;
-import social.peal.types.Channel;
-import social.peal.types.Media;
-import social.peal.types.MediaAttachment;
-import social.peal.types.Post;
-import social.peal.types.PostContent;
-import social.peal.types.PostTarget;
-import social.peal.types.PostTiming;
-import social.peal.types.PostTimingNow;
-import social.peal.types.PostValidation;
-
-PealClient peal = PealClient.builder()
-    .token(System.getenv("PEAL_API_KEY"))
-    .build();
-
-// 1. Où elle peut partir : les canaux qui peuvent publier.
-List<String> channelIds = peal.channels().list().stream()
-    .filter(channel -> channel.getStatus().isActive())
-    .map(Channel::getId)
-    .toList();
-
-// 2. Une image déjà en ligne. Le serveur va la chercher lui-même.
-Media image = peal.media().importFromUrl(MediaImport.builder()
-    .url("https://media.example.com/synthetic/launch.png")
-    .altText("A synthetic launch picture")
-    .build());
-
-PostContent content = PostContent.builder()
-    .text("A synthetic post, sent with the SDK.")
-    .media(List.of(MediaAttachment.builder()
-        .altText("A synthetic launch picture")
-        .mediaId(image.getId())
-        .build()))
-    .build();
-PostTiming now = PostTiming.now(PostTimingNow.builder().build());
-
-// 3. Vérifiée sans être créée, avec toutes les violations d’un coup.
-PostValidation check = peal.posts().validate(PostToValidate.builder()
-    .content(content)
-    .channelIds(channelIds)
-    .when(now)
-    .build());
-
-if (!check.getValid()) {
-    throw new IllegalStateException(check.getViolations().toString());
-}
-
-// 4. Envoyée sous une clé : une nouvelle tentative avec la même clé dans les
-// 24 heures renvoie cette publication, sans en créer une deuxième.
-Post sent = peal.posts().create(NewPost.builder()
-    .content(content)
-    .when(now)
-    .channelIds(channelIds)
-    .idempotencyKey(UUID.randomUUID().toString())
-    .wait("30")
-    .build());
-
-// 5. Comment elle s’est passée sur chaque canal, une fois que chacun a son
-// résultat.
-Post outcome = peal.posts().outcome(sent.getId());
-
-for (PostTarget target : outcome.getTargets()) {
-    System.out.println(target.getChannelId() + " " + target.getStatus() + " "
-        + target.getPermalink().orElse(""));
-}
-```
-
-```php PHP
-<?php
-use Peal\Media\Requests\MediaImport;
-use Peal\PealClient;
-use Peal\Posts\Requests\NewPost;
-use Peal\Posts\Requests\PostToValidate;
-use Peal\Types\MediaAttachment;
-use Peal\Types\PostContent;
-use Peal\Types\PostTiming;
-use Peal\Types\PostTimingNow;
-
-$peal = new PealClient(token: getenv('PEAL_API_KEY'));
-
-// 1. Où elle peut partir : les canaux qui peuvent publier.
-$channelIds = [];
-foreach ($peal->channels->list() as $channel) {
-    if ($channel->status->isActive()) {
-        $channelIds[] = $channel->id;
-    }
-}
-
-// 2. Une image déjà en ligne. Le serveur va la chercher lui-même.
-$image = $peal->media->importFromUrl(new MediaImport([
-    'url' => 'https://media.example.com/synthetic/launch.png',
-    'altText' => 'A synthetic launch picture',
-]));
-
-$content = new PostContent([
-    'text' => 'A synthetic post, sent with the SDK.',
-    'media' => [
-        new MediaAttachment(['mediaId' => $image->id, 'altText' => 'A synthetic launch picture']),
-    ],
-    'overrides' => [],
-]);
-$now = PostTiming::now(new PostTimingNow([]));
-
-// 3. Vérifiée sans être créée, avec toutes les violations d’un coup.
-$check = $peal->posts->validate(new PostToValidate([
-    'channelIds' => $channelIds,
-    'content' => $content,
-    'when' => $now,
-]));
-
-if (!$check->valid) {
-    throw new RuntimeException(json_encode($check->violations));
-}
-
-// 4. Envoyée sous une clé : une nouvelle tentative avec la même clé dans les
-// 24 heures renvoie cette publication, sans en créer une deuxième.
-$sent = $peal->posts->create(new NewPost([
-    'channelIds' => $channelIds,
-    'content' => $content,
-    'when' => $now,
-    'idempotencyKey' => bin2hex(random_bytes(16)),
-    'wait' => '30',
-]));
-
-// 5. Comment elle s’est passée sur chaque canal, une fois que chacun a son
-// résultat.
-$outcome = $peal->posts->outcome($sent->id);
-
-foreach ($outcome->targets as $target) {
-    echo $target->channelId, ' ', $target->status, ' ', $target->permalink ?? '', PHP_EOL;
-}
-```
-
-```csharp .NET
-using Peal;
-
-var peal = new PealClient(Environment.GetEnvironmentVariable("PEAL_API_KEY")!);
-
-// 1. Où elle peut partir : les canaux qui peuvent publier.
-var channels = await peal.Channels.ListAsync();
-var channelIds = channels.Where(channel => channel.Status.IsActive).Select(channel => channel.Id).ToList();
-
-// 2. Une image déjà en ligne. Le serveur va la chercher lui-même.
-var image = await peal.Media.ImportFromUrlAsync(new MediaImport
-{
-    Url = "https://media.example.com/synthetic/launch.png",
-    AltText = "A synthetic launch picture",
-});
-
-var content = new PostContent
-{
-    Text = "A synthetic post, sent with the SDK.",
-    Media = new List<MediaAttachment>
-    {
-        new MediaAttachment { MediaId = image.Id, AltText = "A synthetic launch picture" },
+// 4. Envoyée tout de suite, sous une clé : un nouvel essai avec la même clé ne crée pas de deuxième publication.
+const { data: post, error } = await postsCreate({
+  client,
+  headers: { "idempotency-key": "5f0c2b7e-3d1a-4e58-9a6b-2c4d8e1f7a90" },
+  body: {
+    content: {
+      parts: [{ text: "Our spring catalogue is out.", media: [media.id] }],
     },
-    Overrides = new List<TextOverride>(),
-};
-var now = new PostTiming(new PostTiming.Now(new PostTimingNow()));
-
-// 3. Vérifiée sans être créée, avec toutes les violations d’un coup.
-var check = await peal.Posts.ValidateAsync(new PostToValidate
-{
-    ChannelIds = channelIds,
-    Content = content,
-    When = now,
+    targets: [{ socialAccountId: account.id }],
+    schedule: { type: "now" },
+  },
 });
 
-if (!check.Valid)
-{
-    throw new InvalidOperationException(string.Join(", ", check.Violations));
+if (error !== undefined) {
+  throw new Error(`${error.code}: ${error.message}`);
 }
 
-// 4. Envoyée sous une clé : une nouvelle tentative avec la même clé dans les
-// 24 heures renvoie cette publication, sans en créer une deuxième.
-var sent = await peal.Posts.CreateAsync(new NewPost
-{
-    ChannelIds = channelIds,
-    Content = content,
-    When = now,
-    IdempotencyKey = Guid.NewGuid().ToString(),
-    Wait = "30",
+// 5. Comment elle s’est passée sur chaque compte social : relisez-la jusqu’à ce qu’elle soit terminée.
+const { data: latest } = await postsGet({
+  client,
+  throwOnError: true,
+  path: { postId: post.id },
 });
 
-// 5. Comment elle s’est passée sur chaque canal, une fois que chacun a son
-// résultat.
-var outcome = await peal.Posts.OutcomeAsync(new OutcomePostsRequest
-{
-    PostId = sent.Id,
+console.log(
+  latest.status,
+  latest.targets.map(({ status }) => status)
+);
+```
+
+## Erreurs et nouveaux essais [#errors]
+
+Chaque fonction répond `{ data, error, request, response }`. En cas de succès, `error` vaut `undefined`. En cas d’échec, c’est `data`, et `error` contient l’[enveloppe d’erreur](/developers/conventions/errors#errors) de l’API : `_tag`, `code`, `message` et `requestId`, avec les champs propres à l’erreur à côté. Décidez d’après `code`, qui ne change jamais :
+
+```ts TypeScript
+import { postsGet } from "peal-sdk";
+
+const { data, error, response } = await postsGet({
+  client,
+  path: { postId: "0190f3a0-0000-7000-8000-00000000b001" },
 });
 
-foreach (var target in outcome.Targets)
-{
-    Console.WriteLine($"{target.ChannelId} {target.Status} {target.Permalink}");
+if (error?.code === "post_not_found") {
+  // Supprimée, ou jamais dans cet espace de travail.
+} else if (error !== undefined) {
+  console.error(error.code, error.requestId, response.status);
 }
 ```
 
-```rust Rust
-// cargo add peal-sdk@=0.4.0-beta.1 tokio --features tokio/full
-// cargo add uuid --features v4
-use peal_sdk::prelude::*;
-
-#[tokio::main]
-async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let peal = PealClient::new(ClientConfig {
-        token: std::env::var("PEAL_API_KEY").ok(),
-        ..Default::default()
-    })?;
-
-    // 1. Où elle peut partir : les canaux qui peuvent publier.
-    let channel_ids: Vec<String> = peal
-        .channels
-        .list(None)
-        .await?
-        .into_iter()
-        .filter(|channel| matches!(channel.status, ChannelStatus::Active { .. }))
-        .map(|channel| channel.id)
-        .collect();
-
-    // 2. Une image déjà en ligne. Le serveur va la chercher lui-même.
-    let image = peal
-        .media
-        .import_from_url(
-            &MediaImport {
-                url: "https://media.example.com/synthetic/launch.png".to_string(),
-                alt_text: Some("A synthetic launch picture".to_string()),
-            },
-            None,
-        )
-        .await?;
-
-    let content = PostContent {
-        text: "A synthetic post, sent with the SDK.".to_string(),
-        media: vec![MediaAttachment {
-            media_id: image.id.clone(),
-            alt_text: "A synthetic launch picture".to_string(),
-        }],
-        ..Default::default()
-    };
-
-    // 3. Vérifiée sans être créée, avec toutes les violations d’un coup.
-    let check = peal
-        .posts
-        .validate(
-            &PostToValidate::builder()
-                .channel_ids(channel_ids.clone())
-                .content(content.clone())
-                .when(PostTiming::now())
-                .build()?,
-            None,
-        )
-        .await?;
-
-    if !check.valid {
-        return Err(format!("{:?}", check.violations).into());
-    }
-
-    // 4. Envoyée sous une clé : une nouvelle tentative avec la même clé dans
-    // les 24 heures renvoie cette publication, sans en créer une deuxième.
-    // NewPost n’a pas de champ pour la clé, qui passe donc dans les en-têtes
-    // de la requête.
-    let sent = peal
-        .posts
-        .create(
-            &NewPost::builder()
-                .channel_ids(channel_ids)
-                .content(content)
-                .when(PostTiming::now())
-                .wait("30")
-                .build()?,
-            Some(RequestOptions::new().additional_header(
-                "Idempotency-Key",
-                uuid::Uuid::new_v4().to_string(),
-            )),
-        )
-        .await?;
-
-    // 5. Comment elle s’est passée sur chaque canal, une fois que chacun a
-    // son résultat.
-    let outcome = peal
-        .posts
-        .outcome(&sent.id, &OutcomeQueryRequest::default(), None)
-        .await?;
-
-    for target in outcome.targets {
-        println!("{} {} {:?}", target.channel_id, target.status, target.permalink);
-    }
-
-    Ok(())
-}
-```
-
-</CodeGroup>
-
-Chaque SDK nomme les étapes à sa façon :
-
-| Étape                  | Python                            | Go                                | Ruby                               | Java                                | PHP                                | .NET                                   | Rust                                                               |
-| ---------------------- | --------------------------------- | --------------------------------- | ---------------------------------- | ----------------------------------- | ---------------------------------- | -------------------------------------- | ------------------------------------------------------------------ |
-| Vérifier l’identifiant | `credential.get`                  | `Credential.Get`                  | `credential.get`                   | `credential().get`                  | `credential->get`                  | `Credential.GetAsync`                  | `credential.get`                                                   |
-| Lister les canaux      | `channels.list`                   | `Channels.List`                   | `channels.list`                    | `channels().list`                   | `channels->list`                   | `Channels.ListAsync`                   | `channels.list`                                                    |
-| Importer un média      | `media.import_from_url`           | `Media.ImportFromURL`             | `media.import_from_url`            | `media().importFromUrl`             | `media->importFromUrl`             | `Media.ImportFromUrlAsync`             | `media.import_from_url`                                            |
-| Valider                | `posts.validate`                  | `Posts.Validate`                  | `posts.validate`                   | `posts().validate`                  | `posts->validate`                  | `Posts.ValidateAsync`                  | `posts.validate`                                                   |
-| Envoyer, avec une clé  | `posts.create(idempotency_key=…)` | `Posts.Create` (`IdempotencyKey`) | `posts.create(idempotency_key: …)` | `posts().create` (`idempotencyKey`) | `posts->create` (`idempotencyKey`) | `Posts.CreateAsync` (`IdempotencyKey`) | `posts.create`, l’en-tête dans `RequestOptions::additional_header` |
-| Lire le résultat       | `posts.outcome`                   | `Posts.Outcome`                   | `posts.outcome`                    | `posts().outcome`                   | `posts->outcome`                   | `Posts.OutcomeAsync`                   | `posts.outcome`                                                    |
-
-Ruby appelle `inbox.messages.send` `inbox.messages.send_`, parce que tout objet Ruby a déjà une méthode `send`. Le `NewPost` de Rust n’a pas de champ pour la clé : vous envoyez l’en-tête `Idempotency-Key` par les options de la requête.
-
-## Erreurs et nouvelles tentatives [#errors]
-
-Chaque SDK lève une erreur typée par statut d’erreur (Go et Rust la renvoient). Une clé refusée donne l’erreur 401 du SDK, une permission manquante sa 403. L’erreur porte l’[enveloppe](/developers/conventions/errors#errors) qu’a répondue l’API, avec son `code`, son `message` et son `requestId`. Journalisez l’identifiant de la requête, et citez-le quand vous demandez de l’aide.
-
-Le SDK renvoie ou non la requête selon son type :
-
-| Requête            | Le SDK                                                                                                                                                                                                                      |
-| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| GET, PUT ou DELETE | La renvoie, avec un délai croissant, quand l’API répond 408, 429 ou 5xx. Les options de chaque requête fixent combien de fois (`maxRetries`, `max_retries`, `option.WithMaxAttempts`, `MaxRetries` : chaque README le dit). |
-| POST ou PATCH      | Ne l’envoie jamais deux fois, parce que le premier envoi a pu créer la publication avant que sa réponse ne se perde.                                                                                                        |
-
-Pour renvoyer un POST sans risque, donnez-lui une `Idempotency-Key` ([Idempotence](/developers/conventions/idempotency#idempotency)). L’API répond alors la même publication, et n’en crée pas d’autre.
-
-Une clé peut envoyer {{api-with-fr}} requêtes par minute, ou {{api-without-fr}} pour un compte de facturation sans moyen de paiement ([Limites de débit](/developers/conventions/rate-limits#rate-limits)).
+Passez `throwOnError: true` à un appel pour que l’enveloppe soit levée à la place, et `data` typé comme présent. Le SDK ne réessaie pas de lui-même. Réessayez un 429 `rate_limited` après son `retryAfterSeconds`, et un 500 ou un 503 sous la même `Idempotency-Key` ([Limites de débit](/developers/conventions/rate-limits#rate-limits)). Les en-têtes de la réponse (`X-Request-Id`, `RateLimit-Remaining`) sont dans `response.headers`.
 
 ## Pages [#paging]
 
-Les listes qui grandissent sans fin se lisent page par page. Passez `limit` et `cursor`, puis passez le `nextCursor` de la réponse comme `cursor` suivant, jusqu’à ce qu’il vaille `null` ([Pagination](/developers/conventions/paging#paging)). Les listes de l’API partenaire (`/api/v1/partner/workspaces`, `/api/v1/partner/customer-usage`, `/api/v1/partner/overview`) prennent `before` à la place, et répondent `next`.
+Une liste répond une page et un `nextCursor`, que vous renvoyez comme `cursor` jusqu’à ce qu’il vaille `null` ([Pagination](/developers/conventions/paging#paging)) :
 
-Les SDK passent les deux tels quels. Aucun n’a d’aide qui lise toutes les pages pour vous, c’est donc à vous d’écrire la boucle :
+```ts TypeScript
+import { postsList } from "peal-sdk";
 
-<CodeGroup>
-
-```ts Node.js
 let cursor: string | undefined;
 
 do {
-  const page = await peal.media.list({ limit: "100", cursor });
+  const { data: page } = await postsList({
+    client,
+    throwOnError: true,
+    query: { status: "scheduled", limit: "100", cursor },
+  });
 
-  for (const media of page.items) {
-    console.log(media.id);
+  for (const post of page.items) {
+    console.log(post.id, post.scheduledAt);
   }
 
   cursor = page.nextCursor ?? undefined;
 } while (cursor !== undefined);
 ```
 
-```python Python
-cursor = None
+## Document OpenAPI [#openapi]
 
-while True:
-    page = peal.media.list(limit="100", cursor=cursor)
-
-    for media in page.items:
-        print(media.id)
-
-    cursor = page.next_cursor
-    if cursor is None:
-        break
-```
-
-```go Go
-var cursor *string
-
-for {
-	page, err := client.Media.List(ctx, &peal.ListMediaRequest{
-		Limit:  peal.String("100"),
-		Cursor: cursor,
-	})
-	if err != nil {
-		return err
-	}
-
-	for _, media := range page.Items {
-		fmt.Println(media.ID)
-	}
-
-	if page.NextCursor == nil {
-		break
-	}
-	cursor = page.NextCursor
-}
-```
-
-```ruby Ruby
-cursor = nil
-
-loop do
-  # N’envoyer `cursor` que s’il y en a un.
-  query = { limit: "100" }
-  query[:cursor] = cursor if cursor
-
-  page = peal.media.list(**query)
-
-  page.items.each { |media| puts media.id }
-
-  cursor = page.next_cursor
-  break if cursor.nil?
-end
-```
-
-```java Java
-import java.util.Optional;
-import social.peal.resources.media.requests.ListMediaRequest;
-import social.peal.types.Media;
-import social.peal.types.MediaPage;
-
-Optional<String> cursor = Optional.empty();
-
-do {
-    MediaPage page = peal.media().list(ListMediaRequest.builder()
-        .limit("100")
-        .cursor(cursor)
-        .build());
-
-    for (Media media : page.getItems()) {
-        System.out.println(media.getId());
-    }
-
-    cursor = page.getNextCursor();
-} while (cursor.isPresent());
-```
-
-```php PHP
-<?php
-use Peal\Media\Requests\ListMediaRequest;
-
-$cursor = null;
-
-do {
-    $page = $peal->media->list(new ListMediaRequest([
-        'limit' => '100',
-        'cursor' => $cursor,
-    ]));
-
-    foreach ($page->items as $media) {
-        echo $media->id, PHP_EOL;
-    }
-
-    $cursor = $page->nextCursor;
-} while ($cursor !== null);
-```
-
-```csharp .NET
-string? cursor = null;
-
-do
-{
-    var page = await peal.Media.ListAsync(new ListMediaRequest
-    {
-        Limit = "100",
-        Cursor = cursor,
-    });
-
-    foreach (var media in page.Items)
-    {
-        Console.WriteLine(media.Id);
-    }
-
-    cursor = page.NextCursor;
-} while (cursor != null);
-```
-
-```rust Rust
-let mut cursor: Option<String> = None;
-
-loop {
-    let page = peal
-        .media
-        .list(
-            &MediaListQueryRequest {
-                limit: Some("100".to_string()),
-                cursor: cursor.clone(),
-                ..Default::default()
-            },
-            None,
-        )
-        .await?;
-
-    for media in &page.items {
-        println!("{}", media.id);
-    }
-
-    cursor = page.next_cursor;
-    if cursor.is_none() {
-        break;
-    }
-}
-```
-
-</CodeGroup>
-
-## Vérifier un webhook [#webhooks]
-
-Les SDK appellent l’API, mais ne reçoivent pas les [webhooks](/developers/webhooks). Vérifiez chaque livraison avec la bibliothèque [Standard Webhooks](https://www.standardwebhooks.com) de votre langage avant d’agir. [Vérifier une livraison](/developers/webhooks/requests#verify) dit ce qui est signé. En bref :
-
-- Le secret du point de terminaison est `whsec_` suivi de base64. Il n’est affiché qu’une fois, à la création du point de terminaison ([Le secret de signature](/developers/webhooks/requests#secret)).
-- Chaque livraison porte `webhook-id`, `webhook-timestamp` et `webhook-signature` ([Ce que Peal envoie](/developers/webhooks/requests#request)).
-- Les bibliothèques refusent un horodatage à plus de cinq minutes du moment présent.
-- Pendant 24 heures après une rotation, `webhook-signature` contient deux signatures, une par secret. Les bibliothèques acceptent l’une ou l’autre.
-
-Vérifiez le corps tel qu’il est arrivé, octet par octet, avant de l’analyser :
-
-<CodeGroup>
-
-```ts Node.js
-// npm install standardwebhooks
-import { Webhook } from "standardwebhooks";
-
-const webhook = new Webhook(process.env.PEAL_WEBHOOK_SECRET ?? "");
-
-// `rawBody` est le corps de la requête tel que reçu, une chaîne ou un Buffer.
-// Lève une erreur quand la signature ou l’horodatage est faux.
-const event = webhook.verify(rawBody, {
-  "webhook-id": request.headers["webhook-id"],
-  "webhook-timestamp": request.headers["webhook-timestamp"],
-  "webhook-signature": request.headers["webhook-signature"],
-});
-```
-
-```python Python
-# pip install standardwebhooks
-import os
-
-from standardwebhooks.webhooks import Webhook
-
-webhook = Webhook(os.environ["PEAL_WEBHOOK_SECRET"])
-
-# `raw_body` est le corps de la requête tel que reçu, en bytes. Lève
-# WebhookVerificationError quand la signature ou l’horodatage est faux.
-event = webhook.verify(
-    raw_body,
-    {
-        "webhook-id": request.headers["webhook-id"],
-        "webhook-timestamp": request.headers["webhook-timestamp"],
-        "webhook-signature": request.headers["webhook-signature"],
-    },
-)
-```
-
-```go Go
-// go get github.com/standard-webhooks/standard-webhooks/libraries
-import (
-	"io"
-	"net/http"
-	"os"
-
-	standardwebhooks "github.com/standard-webhooks/standard-webhooks/libraries/go"
-)
-
-func handle(w http.ResponseWriter, r *http.Request) {
-	webhook, err := standardwebhooks.NewWebhook(os.Getenv("PEAL_WEBHOOK_SECRET"))
-	if err != nil {
-		http.Error(w, "misconfigured", http.StatusInternalServerError)
-		return
-	}
-
-	// Le corps de la requête tel que reçu.
-	rawBody, err := io.ReadAll(r.Body)
-	if err != nil {
-		http.Error(w, "unreadable", http.StatusBadRequest)
-		return
-	}
-
-	if err := webhook.Verify(rawBody, r.Header); err != nil {
-		http.Error(w, "invalid signature", http.StatusBadRequest)
-		return
-	}
-
-	w.WriteHeader(http.StatusNoContent)
-}
-```
-
-```ruby Ruby
-# gem install standardwebhooks
-require "standardwebhooks"
-
-webhook = StandardWebhooks::Webhook.new(ENV.fetch("PEAL_WEBHOOK_SECRET"))
-
-# `raw_body` est le corps de la requête tel que reçu, en chaîne. Lève
-# StandardWebhooks::WebhookVerificationError quand la signature ou
-# l’horodatage est faux.
-event = webhook.verify(raw_body, {
-  "webhook-id" => request.env.fetch("HTTP_WEBHOOK_ID"),
-  "webhook-timestamp" => request.env.fetch("HTTP_WEBHOOK_TIMESTAMP"),
-  "webhook-signature" => request.env.fetch("HTTP_WEBHOOK_SIGNATURE"),
-})
-```
-
-```java Java
-// Maven : com.standardwebhooks:standardwebhooks:1.2.0
-import com.standardwebhooks.Webhook;
-import com.standardwebhooks.exceptions.WebhookVerificationException;
-
-Webhook webhook = new Webhook(System.getenv("PEAL_WEBHOOK_SECRET"));
-
-// `rawBody` est le corps de la requête tel que reçu, en chaîne, et `headers`
-// les en-têtes de la requête, une Map<String, List<String>> (noms en toute
-// casse). Lève WebhookVerificationException quand la signature ou
-// l’horodatage est faux.
-webhook.verify(rawBody, headers);
-```
-
-```php PHP
-<?php
-// composer require standard-webhooks/standard-webhooks
-
-$webhook = new \StandardWebhooks\Webhook(getenv('PEAL_WEBHOOK_SECRET'));
-
-// Le corps de la requête tel que reçu.
-$rawBody = file_get_contents('php://input');
-
-// Lève \StandardWebhooks\Exception\WebhookVerificationException quand la
-// signature ou l’horodatage est faux.
-$event = $webhook->verify($rawBody, [
-    'webhook-id' => $_SERVER['HTTP_WEBHOOK_ID'],
-    'webhook-timestamp' => $_SERVER['HTTP_WEBHOOK_TIMESTAMP'],
-    'webhook-signature' => $_SERVER['HTTP_WEBHOOK_SIGNATURE'],
-]);
-```
-
-```csharp .NET
-// dotnet add package StandardWebhooks.StandardWebhooks
-using System.Net;
-using StandardWebhooks;
-
-var webhook = new Webhook(Environment.GetEnvironmentVariable("PEAL_WEBHOOK_SECRET"));
-
-// `rawBody` est le corps de la requête tel que reçu, et `headers` porte les
-// trois en-têtes webhook-. Lève WebhookVerificationException quand la
-// signature ou l’horodatage est faux.
-var headers = new WebHeaderCollection
-{
-    { "webhook-id", request.Headers["webhook-id"] },
-    { "webhook-timestamp", request.Headers["webhook-timestamp"] },
-    { "webhook-signature", request.Headers["webhook-signature"] },
-};
-
-webhook.Verify(rawBody, headers);
-```
-
-```rust Rust
-// cargo add standardwebhooks http
-use standardwebhooks::Webhook;
-
-let webhook = Webhook::new(&std::env::var("PEAL_WEBHOOK_SECRET")?)?;
-
-// `raw_body` est le corps de la requête tel que reçu, en octets, et `headers`
-// le http::HeaderMap de la requête. Échoue quand la signature ou l’horodatage
-// est faux.
-webhook.verify(&raw_body, &headers)?;
-```
-
-</CodeGroup>
+Le SDK est généré à partir du document OpenAPI de l’API, que le serveur répond à `/api/v1/openapi.json` et que le dépôt garde à `packages/peal-contract/out/openapi.json`. Pour appeler l’API depuis un autre langage, lisez ce document : générez-en un client avec vos propres outils, ou envoyez des requêtes HTTP simples comme le font les exemples `curl` ([Document OpenAPI](/developers#openapi)).

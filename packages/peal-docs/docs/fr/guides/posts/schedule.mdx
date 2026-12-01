@@ -28,10 +28,12 @@ Cliquez sur **Programmer**. Si le bouton reste inactif, la publication dépasse 
 <Tab title="CLI">
 
 ```sh
-peal posts schedule <post-id> --at 2026-11-20T10:00 --time-zone Europe/Paris
+peal publishing schedule-post --post-id 0190f3a0-0000-7000-8000-00000000d010 --workspace-id 0190f3a0-0000-7000-8000-00000000a001 \
+  --when '{"_tag":"WallClock","date":"2026-11-20","time":"10:00","timeZone":"Europe/Paris"}' \
+  --queue-id null
 ```
 
-Voyez [Les publications en ligne de commande](/developers/cli/posts#posts).
+Voyez [la ligne de commande](/developers/cli).
 
 </Tab>
 </Tabs>
@@ -88,10 +90,12 @@ Retirer un canal compte comme une modification :
 ### En ligne de commande [#move-cancel-cli]
 
 ```sh
-peal posts reschedule <post-id> --at 2026-11-21T10:00 --time-zone Europe/Paris
-peal posts unschedule <post-id>
-peal posts cancel <post-id>
-peal posts remove-target <post-id> <target-id>
+peal publishing schedule-post --post-id 0190f3a0-0000-7000-8000-00000000d010 --workspace-id 0190f3a0-0000-7000-8000-00000000a001 \
+  --when '{"_tag":"WallClock","date":"2026-11-21","time":"10:00","timeZone":"Europe/Paris"}' \
+  --queue-id null
+peal publishing unschedule-post --post-id 0190f3a0-0000-7000-8000-00000000d010
+peal publishing cancel-post --post-id 0190f3a0-0000-7000-8000-00000000d010
+peal publishing drop-target --post-id 0190f3a0-0000-7000-8000-00000000d010 --target-id 0190f3a0-0000-7000-8000-00000000e001
 ```
 
 ## Le calendrier [#calendar]

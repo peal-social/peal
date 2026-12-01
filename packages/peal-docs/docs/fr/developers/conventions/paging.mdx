@@ -5,355 +5,67 @@ sidebar:
   icon: list
 ---
 
-## Pagination [#paging]
+## Lire une liste page par page [#paging]
 
-Une liste qui peut grandir sans fin se lit page par page, les éléments les plus récents d’abord :
+Une longue liste répond une page : ses `items`, et un `nextCursor` qui nomme la page suivante. Renvoyez ce curseur comme `cursor` pour la page suivante, jusqu’à ce que `nextCursor` vaille `null`. `limit` fixe le nombre d’éléments d’une page.
 
-1. Envoyez `limit`, la taille d’une page, dans la requête.
-2. Lisez dans la réponse les éléments de la page (`items`) et son `nextCursor`.
-3. Passez `nextCursor` en `cursor` pour lire la page suivante, et arrêtez-vous quand il vaut `null`.
-
-Un curseur est une chaîne opaque. Il vaut pour la liste dont il vient, avec les mêmes filtres. Partout ailleurs, il répond 400 `bad_request`.
-
-Chaque liste a sa propre taille de page :
-
-| Liste                                    | Une page contient | Au plus |
-| ---------------------------------------- | ----------------- | ------- |
-| `GET …/posts/drafts`                     | 20                | 50      |
-| `GET …/media`                            | 30                | 100     |
-| `GET …/webhooks/{endpointId}/deliveries` | 30                | 100     |
-| `GET …/workspace/activity`               | 30                | 100     |
-
-Les chemins qui commencent par `…` sont sous `/api/v1`.
-
-Demandez la première page :
-
-<CodeGroup>
-
-```ts Node.js
-import { PealClient } from "@peal-social/sdk";
-
-const peal = new PealClient({ token: process.env.PEAL_API_KEY });
-
-const page = await peal.workspace.activity.list({ limit: "2" });
-```
-
-```python Python
-import os
-
-from peal import Peal
-
-peal = Peal(token=os.environ["PEAL_API_KEY"])
-
-page = peal.workspace.activity.list(limit="2")
-```
-
-```go Go
-import (
-	"context"
-	"os"
-
-	peal "github.com/peal-social/peal/packages/peal-sdk/go"
-	"github.com/peal-social/peal/packages/peal-sdk/go/client"
-	"github.com/peal-social/peal/packages/peal-sdk/go/option"
-	"github.com/peal-social/peal/packages/peal-sdk/go/workspace"
-)
-
-// Le client s’appelle `client`, pour que `peal` reste le paquet des types de
-// requête.
-client := client.NewClient(option.WithToken(os.Getenv("PEAL_API_KEY")))
-ctx := context.Background()
-
-page, err := client.Workspace.Activity.List(ctx, &workspace.ListActivityRequest{
-	Limit: peal.String("2"),
-})
-```
-
-```ruby Ruby
-require "peal"
-
-peal = Peal::Client.new(token: ENV.fetch("PEAL_API_KEY"))
-
-page = peal.workspace.activity.list(limit: "2")
-```
-
-```java Java
-import social.peal.PealClient;
-import social.peal.resources.workspace.activity.requests.ListActivityRequest;
-import social.peal.types.ActivityPage;
-
-PealClient peal = PealClient.builder()
-    .token(System.getenv("PEAL_API_KEY"))
-    .build();
-
-ActivityPage page = peal.workspace().activity().list(ListActivityRequest.builder()
-    .limit("2")
-    .build());
-```
-
-```php PHP
-<?php
-use Peal\Workspace\Activity\Requests\ListActivityRequest;
-use Peal\PealClient;
-
-$peal = new PealClient(token: getenv('PEAL_API_KEY'));
-
-$page = $peal->workspace->activity->list(new ListActivityRequest(['limit' => '2']));
-```
-
-```csharp .NET
-using Peal;
-using Peal.Workspace;
-
-var peal = new PealClient(Environment.GetEnvironmentVariable("PEAL_API_KEY")!);
-
-var page = await peal.Workspace.Activity.ListAsync(new ListActivityRequest
-{
-    Limit = "2",
-});
-```
-
-```rust Rust
-use peal_sdk::prelude::*;
-
-let peal = PealClient::new(ClientConfig {
-    token: std::env::var("PEAL_API_KEY").ok(),
-    ..Default::default()
-})?;
-
-let page = peal
-    .workspace
-    .activity
-    .list(
-        &WorkspaceActivityListQueryRequest {
-            limit: Some("2".to_string()),
-            ..Default::default()
-        },
-        None,
-    )
-    .await?;
-```
-
-```bash curl
-curl "https://api.example.com/api/v1/workspace/activity?limit=2" \
+```bash
+curl "https://app.peal.social/api/v1/posts?status=scheduled&limit=100" \
   -H "Authorization: Bearer $PEAL_API_KEY"
 ```
-
-</CodeGroup>
-
-La réponse contient deux entrées et un curseur :
 
 ```json
 {
   "items": [
     {
-      "id": "019a7b31-0d4e-7c22-b8a1-3f5e6d7c8b90",
-      "occurredAt": "2026-11-16T08:00:02.412Z",
-      "operation": "posts.create",
-      "status": 201,
-      "errorCode": null,
-      "actor": { "_tag": "apiKey", "apiKeyId": "k7Qp2mXvT9aLw3ZsB4nE" },
-      "via": "apiKey",
-      "application": {
-        "id": "k7Qp2mXvT9aLw3ZsB4nE",
-        "name": "Newsletter script"
-      },
-      "impersonated": false,
-      "objectIds": {},
-      "requestId": "nightly-sync:2026-11-16:0042"
-    },
-    {
-      "id": "019a7b30-6f18-7a95-9d07-1c2b3a4d5e6f",
-      "occurredAt": "2026-11-16T07:58:47.036Z",
-      "operation": "posts.drafts.delete",
-      "status": 404,
-      "errorCode": "post_not_found",
-      "actor": { "_tag": "apiKey", "apiKeyId": "k7Qp2mXvT9aLw3ZsB4nE" },
-      "via": "apiKey",
-      "application": {
-        "id": "k7Qp2mXvT9aLw3ZsB4nE",
-        "name": "Newsletter script"
-      },
-      "impersonated": false,
-      "objectIds": { "postId": "019a6c3f-1b72-7d3c-8e90-4f5a6b7c8d02" },
-      "requestId": "019a7b30-6f17-7e02-b6a4-9f8e7d6c5b4a"
+      "id": "0190f3a0-0000-7000-8000-00000000b001",
+      "status": "scheduled",
+      "result": null,
+      "scheduledAt": "2026-12-24T08:30:00.000Z",
+      "createdAt": "2026-12-01T10:12:44.000Z"
     }
   ],
-  "nextCursor": "MDE5YTdiMzAtNmYxOC03YTk1LTlkMDctMWMyYjNhNGQ1ZTZm"
+  "nextCursor": "eyJhZnRlciI6IjAxOTBmM2EwIn0"
 }
 ```
 
-Passez le `nextCursor` ci-dessus pour obtenir la page suivante. Les SDK n’ont pas d’aide qui lise toutes les pages pour vous. Chacun montre donc la boucle :
+La page suivante renvoie le curseur tel qu’il a été donné :
 
 <CodeGroup>
 
-```ts Node.js
-let cursor: string | undefined;
+```ts TypeScript
+import { postsList } from "peal-sdk";
 
-do {
-  const page = await peal.workspace.activity.list({ limit: "100", cursor });
-
-  for (const entry of page.items) {
-    console.log(entry.operation, entry.status);
-  }
-
-  cursor = page.nextCursor ?? undefined;
-} while (cursor !== undefined);
-```
-
-```python Python
-cursor = None
-
-while True:
-    page = peal.workspace.activity.list(limit="100", cursor=cursor)
-
-    for entry in page.items:
-        print(entry.operation, entry.status)
-
-    cursor = page.next_cursor
-    if cursor is None:
-        break
-```
-
-```go Go
-var cursor *string
-
-for {
-	page, err := client.Workspace.Activity.List(ctx, &workspace.ListActivityRequest{
-		Limit:  peal.String("100"),
-		Cursor: cursor,
-	})
-	if err != nil {
-		return err
-	}
-
-	for _, entry := range page.Items {
-		fmt.Println(entry.Operation)
-	}
-
-	if page.NextCursor == nil {
-		break
-	}
-	cursor = page.NextCursor
-}
-```
-
-```ruby Ruby
-cursor = nil
-
-loop do
-  # N’envoyer `cursor` que s’il y en a un.
-  query = { limit: "100" }
-  query[:cursor] = cursor if cursor
-
-  page = peal.workspace.activity.list(**query)
-
-  page.items.each { |entry| puts "#{entry.operation} #{entry.status}" }
-
-  cursor = page.next_cursor
-  break if cursor.nil?
-end
-```
-
-```java Java
-import java.util.Optional;
-import social.peal.types.ActivityEvent;
-
-Optional<String> cursor = Optional.empty();
-
-do {
-    ActivityPage page = peal.workspace().activity().list(ListActivityRequest.builder()
-        .limit("100")
-        .cursor(cursor)
-        .build());
-
-    for (ActivityEvent entry : page.getItems()) {
-        System.out.println(entry.getOperation() + " " + entry.getStatus().orElse(null));
-    }
-
-    cursor = page.getNextCursor();
-} while (cursor.isPresent());
-```
-
-```php PHP
-$cursor = null;
-
-do {
-    $page = $peal->workspace->activity->list(new ListActivityRequest([
-        'limit' => '100',
-        'cursor' => $cursor,
-    ]));
-
-    foreach ($page->items as $entry) {
-        echo $entry->operation, ' ', $entry->status, PHP_EOL;
-    }
-
-    $cursor = $page->nextCursor;
-} while ($cursor !== null);
-```
-
-```csharp .NET
-string? cursor = null;
-
-do
-{
-    var page = await peal.Workspace.Activity.ListAsync(new ListActivityRequest
-    {
-        Limit = "100",
-        Cursor = cursor,
-    });
-
-    foreach (var entry in page.Items)
-    {
-        Console.WriteLine($"{entry.Operation} {entry.Status}");
-    }
-
-    cursor = page.NextCursor;
-} while (cursor != null);
-```
-
-```rust Rust
-let mut cursor: Option<String> = None;
-
-loop {
-    let page = peal
-        .workspace
-        .activity
-        .list(
-            &WorkspaceActivityListQueryRequest {
-                limit: Some("100".to_string()),
-                cursor: cursor.clone(),
-                ..Default::default()
-            },
-            None,
-        )
-        .await?;
-
-    for entry in &page.items {
-        println!("{} {:?}", entry.operation, entry.status);
-    }
-
-    cursor = page.next_cursor;
-    if cursor.is_none() {
-        break;
-    }
-}
+const { data: next } = await postsList({
+  client,
+  query: {
+    status: "scheduled",
+    limit: "100",
+    cursor: "eyJhZnRlciI6IjAxOTBmM2EwIn0",
+  },
+});
 ```
 
 ```bash curl
-curl "https://api.example.com/api/v1/workspace/activity?limit=2&cursor=MDE5YTdiMzAtNmYxOC03YTk1LTlkMDctMWMyYjNhNGQ1ZTZm" \
+curl "https://app.peal.social/api/v1/posts?status=scheduled&limit=100&cursor=eyJhZnRlciI6IjAxOTBmM2EwIn0" \
   -H "Authorization: Bearer $PEAL_API_KEY"
 ```
 
 </CodeGroup>
 
-### Les listes qui prennent une plage [#ranges]
+Un curseur est opaque : n’en construisez pas et n’en modifiez pas. Gardez les autres paramètres de la requête identiques d’une page à l’autre. Un curseur que cette liste n’a pas donné répond 400 `invalid_cursor` : recommencez à la première page.
 
-Deux listes prennent plutôt une plage, et répondent d’un coup tout ce qu’elle contient :
+## Les listes [#lists]
 
-| Liste                                            | Ce qu’elle répond                                                              | Plage                       | Sinon                |
-| ------------------------------------------------ | ------------------------------------------------------------------------------ | --------------------------- | -------------------- |
-| `GET …/posts/calendar?from=…&to=…`               | Les publications programmées entre deux instants, `from` compris et `to` exclu | Séparés de 62 jours au plus | `invalid_time_range` |
-| `GET …/analytics/summary?from=…&to=…&timeZone=…` | Le résumé des publications parties sur une plage de jours, bornes comprises    | 366 jours au plus           | `invalid_date_range` |
+Les listes paginées, avec la taille de leurs pages :
 
-Les listes qu’un espace de travail garde courtes arrivent en entier, sous forme de tableau : ses canaux, ses membres, ses invitations en attente, ses clés d’API et ses points de terminaison de webhook.
+| Liste                                                                                        | Par défaut | Au plus | Ordre                     |
+| -------------------------------------------------------------------------------------------- | ---------- | ------- | ------------------------- |
+| [Publications](/reference/posts/posts-list)                                                  | 30         | 100     | Les plus récentes d’abord |
+| [Publications en attente de validation](/reference/pending-approvals/pending-approvals-list) | 30         | 100     | Les plus récentes d’abord |
+| [Médias](/reference/media/media-list)                                                        | 30         | 100     | Les plus récents d’abord  |
+| [Comptes sociaux](/reference/social-accounts/social-accounts-list)                           | 50         | 100     | Par identifiant           |
+| [Liens courts](/reference/links/links-list)                                                  | 50         | 100     | Les plus récents d’abord  |
+| [Journaux d’audit](/reference/audit-logs/audit-logs-list)                                    | 30         | 100     | Les plus récents d’abord  |
+
+Les files, les étiquettes, les signatures et les ensembles de comptes sociaux de l’espace de travail répondent tous les leurs en une page, les plus anciens d’abord, tout comme les liens de connexion en attente, 100 au plus. Ces réponses ont des `items` et pas de `nextCursor`.

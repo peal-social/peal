@@ -1,0 +1,298 @@
+// The skill and the plugin name only what exists: every `peal` command and
+// flag in the skill's code blocks is in the command line's help
+// (peal-cli/out/help.txt), every curl call is an operation of the public
+// API (peal-contract/out/openapi.json), every error code it lists is one
+// the API answers, every MCP tool it names is one the server offers
+// (peal-mcp/out/tools.json), and the three manifests say the same.
+import { describe, expect, it } from "bun:test";
+import { readdirSync, readFileSync } from "node:fs";
+import path from "node:path";
+
+import { Schema } from "effect";
+
+const root = path.join(import.meta.dirname, "..");
+const packages = path.join(root, "..");
+
+const read = (file: string): string => readFileSync(file, "utf-8");
+
+const decodeFile =
+  <A>(schema: Schema.Codec<A, unknown>) =>
+  (file: string): A =>
+    Schema.decodeUnknownSync(Schema.fromJsonString(schema))(read(file));
+
+const OpenApiSchema = Schema.Struct({
+  paths: Schema.Record(
+    Schema.String,
+    Schema.Record(Schema.String, Schema.Unknown)
+  ),
+});
+
+const ToolsSchema = Schema.Array(Schema.Struct({ name: Schema.String }));
+const ManifestSchema = Schema.Record(Schema.String, Schema.Unknown);
+
+const skill = path.join(root, "skills", "peal");
+
+const skillFiles = [
+  path.join(skill, "SKILL.md"),
+  ...readdirSync(path.join(skill, "references"))
+    .filter((file) => file.endsWith(".md"))
+    .map((file) => path.join(skill, "references", file)),
+];
+
+const texts = skillFiles.map((file) => ({
+  file: path.relative(root, file),
+  text: read(file),
+}));
+
+const fence =
+  /^(?<ticks>`{3,})(?<language>[\w-]*)[^\n]*\n(?<body>[\s\S]*?)^\k<ticks>[^\S\n]*$/gmu;
+
+const shellBlocks = texts.flatMap(({ file, text }) =>
+  [...text.matchAll(fence)].flatMap((match) =>
+    ["bash", "sh", "shell", ""].includes(match.groups?.["language"] ?? "")
+      ? [{ body: match.groups?.["body"] ?? "", file }]
+      : []
+  )
+);
+
+const lines = (body: string): readonly string[] =>
+  body.replaceAll("\\\n", " ").split("\n");
+
+// The command line's commands, each with the flags its help lists.
+const cliCommands = (): ReadonlyMap<string, ReadonlySet<string>> => {
+  const help = read(path.join(packages, "peal-cli", "out", "help.txt"));
+  const commands = new Map<string, ReadonlySet<string>>();
+
+  for (const section of help.split(/^\$ /mu).slice(1)) {
+    const command = (section.split("\n")[0] ?? "")
+      .replace(/\s+--help\s*$/u, "")
+      .trim();
+
+    const flags = new Set(
+      [...section.matchAll(/^\s+(?<flag>--[\w-]+)/gmu)].map(
+        (match) => match.groups?.["flag"] ?? ""
+      )
+    );
+
+    flags.add("--help");
+    commands.set(command, flags);
+  }
+
+  return commands;
+};
+
+const openApiFile = path.join(packages, "peal-contract", "out", "openapi.json");
+const openApi = decodeFile(OpenApiSchema)(openApiFile);
+
+const operations = Object.entries(openApi.paths).flatMap(([template, item]) =>
+  Object.keys(item)
+    .filter((method) =>
+      ["get", "put", "post", "delete", "patch"].includes(method)
+    )
+    .map((method) => ({
+      method: method.toUpperCase(),
+      pattern: new RegExp(
+        `^${template.replaceAll(/\{[^}]+\}/gu, "[^/]+")}$`,
+        "u"
+      ),
+    }))
+);
+
+const snakeCase = (tag: string): string =>
+  tag
+    .replaceAll("OAuth", "Oauth")
+    .replaceAll(/(?<lower>[a-z\d])(?<upper>[A-Z])/gu, "$<lower>_$<upper>")
+    .replaceAll(/(?<acronym>[A-Z]+)(?<word>[A-Z][a-z])/gu, "$<acronym>_$<word>")
+    .toLowerCase();
+
+// The codes the API answers: each declared error's, and the general ones
+// of the contract's catalogue.
+const errorCodes = (): ReadonlySet<string> => {
+  const document = JSON.stringify(JSON.parse(read(openApiFile)));
+
+  const declared = [
+    ...document.matchAll(
+      /"_tag":\{"type":"string","enum":\["(?<tag>[A-Z]\w+)"\]/gu
+    ),
+  ].map((match) => match.groups?.["tag"] ?? "");
+
+  const general = [
+    ...read(
+      path.join(packages, "peal-contract", "src", "ErrorCatalogue.ts")
+    ).matchAll(/tag: "(?<tag>[A-Z]\w+)"/gu),
+  ].map((match) => match.groups?.["tag"] ?? "");
+
+  return new Set([...declared, ...general].map(snakeCase));
+};
+
+const tools = new Set(
+  decodeFile(ToolsSchema)(
+    path.join(packages, "peal-mcp", "out", "tools.json")
+  ).map(({ name }) => name)
+);
+
+// A tool's name as the server gives it: `<domain>_<Name>_<send|get|ask>`.
+const toolName = /\b[a-z][a-z-]*_[A-Z]\w*_(?:send|get|ask)\b/gu;
+
+describe("the peal skill", () => {
+  it("runs only the command line's commands, with their own flags", () => {
+    const commands = cliCommands();
+
+    const calls = shellBlocks.flatMap(({ body, file }) =>
+      lines(body)
+        .map((line) => line.replace(/^\s*\$\s+/u, "").trim())
+        .filter((line) => /^peal(?:\s|$)/u.test(line))
+        .map((line) => ({ file, line }))
+    );
+
+    expect(calls.length).toBeGreaterThan(10);
+    expect(
+      calls.flatMap(({ file, line }) => {
+        const words = line.split(/\s+/u);
+        const command: string[] = [];
+
+        for (const word of words) {
+          if (!/^[a-z][\w-]*$/u.test(word)) {
+            break;
+          }
+
+          command.push(word);
+        }
+
+        const known = commands.get(command.join(" "));
+
+        if (known === undefined) {
+          return [`${file}: no command in ${line}`];
+        }
+
+        return words
+          .filter((word) => word.startsWith("--"))
+          .map((word) => word.split("=")[0] ?? word)
+          .filter((flag) => !known.has(flag))
+          .map((flag) => `${file}: ${command.join(" ")} has no ${flag}`);
+      })
+    ).toEqual([]);
+  });
+
+  it("calls with curl only the public API's operations", () => {
+    const calls = shellBlocks.flatMap(({ body, file }) =>
+      lines(body)
+        .filter((line) => /(?:^|\s)curl\s/u.test(line))
+        .flatMap((line) => {
+          const url = /\/api\/v1\/[^\s"'?#]*/u.exec(line)?.[0];
+
+          const method =
+            /-X\s+(?<method>[A-Z]+)/u.exec(line)?.groups?.["method"] ??
+            (/\s-d\s/u.test(line) ? "POST" : "GET");
+
+          return url === undefined ? [] : [{ file, line, method, url }];
+        })
+    );
+
+    expect(calls.length).toBeGreaterThan(30);
+    expect(
+      calls.flatMap(({ file, method, url }) =>
+        operations.some(
+          (operation) =>
+            operation.method === method && operation.pattern.test(url)
+        )
+          ? []
+          : [`${file}: ${method} ${url}`]
+      )
+    ).toEqual([]);
+  });
+
+  it("puts the key on a line of its own, never beside curl", () => {
+    expect(
+      shellBlocks.flatMap(({ body, file }) =>
+        body
+          .split("\n")
+          .filter(
+            (line) =>
+              /\bcurl\b/u.test(line) &&
+              /\$\{?\w*(?:KEY|TOKEN|SECRET|PASSWORD|CREDENTIAL)\b/u.test(line)
+          )
+          .map((line) => `${file}: ${line}`)
+      )
+    ).toEqual([]);
+  });
+
+  it("lists only the error codes the API answers", () => {
+    const codes = errorCodes();
+
+    const skillText =
+      texts.find(({ file }) => file.endsWith("SKILL.md"))?.text ?? "";
+
+    const table =
+      skillText.split("### Error codes")[1]?.split("\n## ")[0] ?? "";
+
+    const listed = [...table.matchAll(/^\| `(?<code>[a-z_]+)`/gmu)].map(
+      (match) => match.groups?.["code"] ?? ""
+    );
+
+    expect(listed.length).toBeGreaterThan(10);
+    expect(listed.filter((code) => !codes.has(code))).toEqual([]);
+  });
+
+  it("names only the MCP tools the server offers", () => {
+    const pluginText = read(path.join(root, "plugin.json"));
+
+    const named = [
+      ...texts.flatMap(({ file, text }) =>
+        [...text.matchAll(toolName)].map((match) => ({ file, tool: match[0] }))
+      ),
+      ...[...pluginText.matchAll(/"tools_triggered": \[(?<list>[^\]]*)\]/gu)]
+        .flatMap((match) =>
+          [
+            ...(match.groups?.["list"] ?? "").matchAll(/"(?<tool>[^"]+)"/gu),
+          ].map((tool) => tool.groups?.["tool"] ?? "")
+        )
+        .map((tool) => ({ file: "plugin.json", tool })),
+    ];
+
+    expect(named.length).toBeGreaterThan(5);
+    expect(
+      named.flatMap(({ file, tool }) =>
+        tools.has(tool) || tool.includes("*") ? [] : [`${file}: ${tool}`]
+      )
+    ).toEqual([]);
+  });
+});
+
+describe("the plugin's manifests", () => {
+  const decodeManifest = decodeFile(ManifestSchema);
+
+  const agentPlugin = decodeManifest(path.join(root, "plugin.json"));
+
+  const claude = decodeManifest(
+    path.join(root, ".claude-plugin", "plugin.json")
+  );
+
+  const cursor = decodeManifest(
+    path.join(root, ".cursor-plugin", "plugin.json")
+  );
+
+  it("say the same name, version, description and licence", () => {
+    for (const manifest of [claude, cursor]) {
+      for (const field of ["name", "version", "description", "license"]) {
+        expect(manifest[field]).toEqual(agentPlugin[field]);
+      }
+    }
+  });
+
+  it("connect to Peal Cloud's MCP endpoint alone", () => {
+    const endpoint = "https://app.peal.social/api/mcp";
+
+    const urls = [
+      read(path.join(root, "mcp.json")),
+      read(path.join(root, ".mcp.json")),
+      read(path.join(root, ".cursor-plugin", "plugin.json")),
+    ].flatMap((text) =>
+      [...text.matchAll(/"url": "(?<url>[^"]+)"/gu)].map(
+        (match) => match.groups?.["url"] ?? ""
+      )
+    );
+
+    expect(urls).toEqual([endpoint, endpoint, endpoint]);
+  });
+});

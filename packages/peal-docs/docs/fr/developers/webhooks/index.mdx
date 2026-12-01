@@ -1,460 +1,208 @@
 ---
 title: Webhooks
-description: "Faire dire par Peal à votre serveur ce qui se passe dans un espace de travail, sans interroger : qui gère les points de réception et comment en ajouter un."
+description: "Faire dire par Peal à votre serveur ce qui se passe dans un espace de travail, sans interroger : qui gère les points de terminaison et comment en ajouter un."
 sidebar:
   icon: webhook
 ---
 
-Un webhook est une requête que Peal envoie à une adresse à vous quand il se passe quelque chose dans un espace de travail : une publication est partie ou a échoué, un canal doit être reconnecté, un fichier est prêt. Votre produit ou votre automatisation l’apprend aussitôt, sans avoir à interroger l’[API](/developers) sans cesse.
+Un webhook est une requête que Peal envoie à une adresse à vous quand il se passe quelque chose dans un espace de travail : une publication est partie ou a échoué, un compte social doit être reconnecté, un fichier est prêt. Votre produit ou votre automatisation l’apprend aussitôt, sans avoir à interroger l’[API](/developers) sans cesse.
 
-Peal signe chaque requête comme le dit la spécification [Standard Webhooks](https://www.standardwebhooks.com) ([son texte](https://github.com/standard-webhooks/standard-webhooks/blob/main/spec/standard-webhooks.md)). Les bibliothèques écrites pour cette spécification vérifient les livraisons de Peal telles quelles.
+Peal signe chaque requête comme le dit la spécification [Standard Webhooks](https://www.standardwebhooks.com) ([son texte](https://github.com/standard-webhooks/standard-webhooks/blob/main/spec/standard-webhooks.md)) : une bibliothèque écrite pour cette spécification vérifie donc les livraisons de Peal telles quelles.
 
 ## Qui les gère [#access]
 
 Vous pouvez gérer les webhooks depuis quatre endroits :
 
-| Où                   | Comment                                                                                                                                                                                                                                                                        |
-| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| L’application web    | **Paramètres**, puis **Webhooks**                                                                                                                                                                                                                                              |
-| L’API                | Le groupe `webhooks`, [plus bas](#api)                                                                                                                                                                                                                                         |
-| La ligne de commande | `peal webhooks` ([ligne de commande](/developers/cli))                                                                                                                                                                                                                         |
-| MCP                  | Les outils [MCP](/developers/mcp) `list_webhooks` et `list_webhook_deliveries`, qui lisent, `create_webhook` et `update_webhook`, qui ajoutent et modifient un point de terminaison, puis `send_test_webhook` et `redeliver_webhooks`, qui font appeler votre serveur par Peal |
+| Où                   | Ce que vous pouvez y faire                                                                                                                                                                                                                                          |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| L’application web    | Tout, dans **Paramètres**, puis **Webhooks**                                                                                                                                                                                                                        |
+| HTTP                 | Ajouter un point de terminaison, renouveler son secret et le modifier, avec les [routes ci-dessous](#create). Elles tirent ou scellent un secret, et ont donc leurs propres routes                                                                                  |
+| La ligne de commande | Lire les points de terminaison et le journal des livraisons, modifier, supprimer, tester et renvoyer : `peal webhooks` ([ligne de commande](/developers/cli))                                                                                                       |
+| MCP                  | Lire les points de terminaison (`webhooks_Endpoints_get`, `webhooks_Standing_get`) et le journal (`webhooks_List_ask`), envoyer un événement de test (`webhooks_SendTest_send`) et renvoyer une livraison (`webhooks_ResendDelivery_send`) ([MCP](/developers/mcp)) |
 
-Deux permissions les couvrent :
+L’API publique sous `/api/v1` n’a pas encore de groupe pour les webhooks, et le SDK n’a pas de fonction pour eux.
 
-| Permission       | Ce qu’elle permet                                                                                                 | Qui l’a                          |
-| ---------------- | ----------------------------------------------------------------------------------------------------------------- | -------------------------------- |
-| `webhook:read`   | Lister les points de terminaison et lire leurs livraisons                                                         | Propriétaires et administrateurs |
-| `webhook:manage` | Ajouter, modifier, désactiver et supprimer des points de terminaison, renouveler les secrets, envoyer et renvoyer | Propriétaires et administrateurs |
+Deux permissions couvrent les webhooks :
 
-Une clé d’API fait ce que permettent ses permissions, et un client OAuth ce que vous lui permettez. Un client autorisé seulement à lire liste les points de terminaison et les livraisons, et ne change rien. L’équipe de Peal qui agit à la place d’un membre ne peut pas changer les webhooks d’un espace de travail.
+| Permission        | Ce qu’elle permet                                                                                                 | Qui la détient                             |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------- | ------------------------------------------ |
+| `webhooks:read`   | Lister les points de terminaison et lire leurs livraisons                                                         | Propriétaires, administrateurs et éditeurs |
+| `webhooks:manage` | Ajouter, modifier, désactiver et supprimer des points de terminaison, renouveler les secrets, envoyer et renvoyer | Propriétaires et administrateurs           |
 
-Tous les abonnements comprennent les webhooks, tout comme une instance qui ne facture pas.
+Une clé d’API fait ce que permet le rôle de la personne qui l’a créée, et un client OAuth ce que vous l’autorisez à faire. Un agent par MCP ne modifie ni ne supprime jamais un point de terminaison, et ne voit jamais un secret.
 
 ## Points de terminaison [#endpoints]
 
-Un point de terminaison est une adresse, les événements qu’il veut recevoir, une description et son état, activé ou non. Vous pouvez aussi le limiter à certains canaux et espaces de travail. Un espace de travail a 10 points de terminaison au plus, quel que soit son abonnement.
+Un point de terminaison est une adresse, les événements qu’il veut, une description et son état, activé ou non. Vous pouvez aussi le limiter à certains comptes sociaux et lui donner des en-têtes à vous. Un espace de travail a 10 points de terminaison au plus, quelle que soit son offre.
 
 Chaque point de terminaison a ces réglages :
 
-| Réglage                                           | Règles                                                                                                                                                                                                                                                                                                                                                 |
-| ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Adresse                                           | Une URL HTTPS sur le port par défaut (443), sur un hôte public, sans nom d’utilisateur ni mot de passe, de 2048 caractères au plus.                                                                                                                                                                                                                    |
-| Événements                                        | Les [types d’événements](/developers/webhooks/events#events) auxquels le point de terminaison est abonné, un au moins. Il reçoit ceux-là, et rien d’autre.                                                                                                                                                                                             |
-| Description                                       | À quoi sert le point de terminaison, en 200 caractères au plus.                                                                                                                                                                                                                                                                                        |
-| Activé ou désactivé                               | Tant qu’un point de terminaison est désactivé, Peal ne lui envoie rien et ses livraisons en attente échouent. Ce qui se passe entre-temps n’est pas gardé pour lui : le réactiver ne rejoue rien.                                                                                                                                                      |
-| Portée, par l’API                                 | `workspace`, par défaut, entend cet espace de travail. `partner` entend aussi chaque espace de travail que possède un [compte partenaire](/developers/embedding/operate#webhooks), et n’est permise que sur l’espace de travail principal du compte. Ailleurs, elle répond 404 `PartnerNotFound`. Vous la fixez à la création, et elle ne change plus. |
-| Seulement ces canaux (`channelIds`)               | 50 au plus. Sans liste, tous les canaux ([Filtres](#filters)).                                                                                                                                                                                                                                                                                         |
-| Seulement ces espaces de travail (`workspaceIds`) | 200 au plus, sur un point de terminaison `partner` seulement. Sans liste, tous les espaces de travail qu’il entend ([Filtres](#filters)).                                                                                                                                                                                                              |
+| Réglage            | Règles                                                                                                                                                                                            |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `url`              | Une URL HTTPS sur le port par défaut (443), sur un hôte public, sans nom d’utilisateur ni mot de passe, de 2 048 caractères au plus. Un `#fragment` est retiré.                                   |
+| `eventTypes`       | Les [types d’événements](/developers/webhooks/events#events) auxquels il s’abonne, au moins un. Il reçoit ceux-là et rien d’autre.                                                                |
+| `description`      | À quoi il sert, en 200 caractères au plus. Elle peut être vide.                                                                                                                                   |
+| `enabled`          | Tant qu’un point de terminaison est désactivé, Peal ne lui envoie rien et ses livraisons en attente échouent. Ce qui se passe entre-temps n’est pas gardé pour lui : le réactiver ne rejoue rien. |
+| `socialAccountIds` | Seulement ces comptes sociaux, 50 au plus. Sans liste, tous ([Filtres](#filters)).                                                                                                                |
+| `headers`          | Jusqu’à 5 en-têtes à vous ([Des en-têtes à vous](#headers)).                                                                                                                                      |
 
 <Callout type="warning" title="L’adresse doit rester publique">
-  Peal vérifie que l’hôte mène à des adresses publiques quand vous
-  l’enregistrez, et de nouveau avant chaque requête. Une adresse qui mène plus
-  tard dans un réseau privé ne reçoit rien. Peal ne suit pas non plus de
-  redirection, si bien qu’une réponse 3xx est un échec. Donnez l’adresse finale.
+  Peal vérifie que l’hôte pointe vers des adresses publiques quand vous
+  l’enregistrez, puis avant chaque requête. Une adresse qui mène ensuite dans un
+  réseau privé ne reçoit plus rien. Peal ne suit aucune redirection non plus :
+  une réponse en 300 est un échec. Donnez l’adresse finale.
 </Callout>
+
+Le chemin et la requête de l’adresse peuvent contenir un jeton à vous : Peal ne montre l’adresse qu’aux membres qui lisent les webhooks, et ses journaux et notifications nomment le point de terminaison par son hôte. C’est tout de même la [signature](/developers/webhooks/requests#verify) qui prouve qu’une requête vient de Peal.
 
 ### Filtres [#filters]
 
-Avec `channelIds`, le point de terminaison ne reçoit que les événements de ces canaux. Les événements qui passent dépendent de ce qu’ils concernent :
+Avec `socialAccountIds`, le point de terminaison ne reçoit que les événements qui portent sur ces comptes sociaux. Les événements qui passent dépendent de ce sur quoi ils portent :
 
-| L’événement concerne    | Événements                                                                                                                 | Envoyé quand                                                                                                   |
-| ----------------------- | -------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| Un canal                | `post.published`, `post.failed`, `post.unconfirmed`, `post.unpublished`, `post.unpublish_failed`, `channel.*`, `comment.*` | Son canal est listé                                                                                            |
-| Une publication entière | `post.scheduled`, `post.unscheduled`, `post.cancelled`, les événements d’approbation                                       | L’un des canaux de la publication est listé. Le corps est inchangé.                                            |
-| Aucun canal             | `media.*`, `boost.*`                                                                                                       | Toujours, quoi que liste le point de terminaison. Retirez ces types de ses événements si vous n’en voulez pas. |
+| L’événement porte sur   | Événements                                                                                                                                                                                                 | Envoyé quand                                                                                     |
+| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| Un compte social        | `post.published`, `post.failed`, `post.unconfirmed`, `post.unpublished`, `post.unpublish_failed`, `post.edited`, `post.edit_failed`, `social_account.*`, `comment.*`, `review.*`, `message.*`, `article.*` | Son compte social est dans la liste                                                              |
+| Une publication entière | `post.scheduled`, `post.unscheduled`, `post.cancelled`, les événements d’approbation                                                                                                                       | L’un des comptes sociaux de la publication est dans la liste. Le corps reste le même.            |
+| Aucun compte social     | `media.*`, `boost.*`                                                                                                                                                                                       | Toujours, quelle que soit la liste. Retirez ces types de ses événements si vous n’en voulez pas. |
 
-Avec `workspaceIds`, un point de terminaison `partner` n’entend que ces espaces de travail, et son espace de travail principal seulement s’il est listé. Un point de terminaison de portée `workspace` refuse le champ (`WebhookFilterRefused`, ou `InvalidRequest` à sa création).
+Les filtres s’appliquent au moment de chaque événement, avec le point de terminaison tel qu’il est alors. [Renvoyer une livraison](/developers/webhooks/delivery#resend) l’envoie à son point de terminaison quels que soient ses filtres actuels.
 
-Les filtres s’appliquent au moment où chaque événement se produit, avec le point de terminaison tel qu’il est alors. [Renvoyer une livraison](/developers/webhooks/delivery#log) l’envoie à son point de terminaison quoi que disent ses filtres aujourd’hui.
-
-Peal ne vérifie que la forme des identifiants d’un filtre : un identifiant qui ne désigne rien ne correspond à rien. Un filtre reste tel que vous l’avez enregistré quand un canal est déconnecté ou qu’un espace de travail quitte le compte partenaire. Le formulaire du point de terminaison liste un tel canal à part, coché, comme **Un canal qui n’est plus connecté**. Décochez-le pour le retirer.
+Peal ne vérifie que la forme des ids d’un filtre : un id qui ne désigne rien ne correspond à rien. Un filtre reste tel que vous l’avez enregistré quand un compte social est déconnecté.
 
 ### Des en-têtes à vous [#headers]
 
-Un point de terminaison peut porter jusqu’à 5 en-têtes de votre choix, envoyés avec chaque livraison à côté de ceux de Peal. Une passerelle devant votre serveur peut demander un jeton, par exemple, ou vous pouvez router sur un en-tête. Ils sont fixes : les mêmes à chaque livraison et à chaque tentative.
+Un point de terminaison peut porter jusqu’à 5 en-têtes de votre choix, envoyés avec chaque livraison à côté de ceux de Peal. Une passerelle devant votre serveur peut demander un jeton, par exemple, ou vous pouvez router selon un en-tête. Ils sont fixes : les mêmes à chaque livraison et à chaque tentative.
 
-Les noms et les valeurs suivent ces règles :
-
-- Un nom est un jeton HTTP (lettres, chiffres et ``!#$%&'*+.^_`|~-``), de 64 caractères au plus, et une seule fois par point de terminaison quelle que soit sa casse. `Authorization` est permis.
-- Une valeur est en ASCII visible sur une seule ligne, de 1 024 caractères au plus. Elle peut contenir des espaces, mais pas à ses extrémités.
-
-Peal refuse les noms qu’il pose lui-même, et ceux qui décrivent le corps, changent la façon dont la requête est livrée ou dont sa réponse est encodée : tout nom qui commence par `webhook-` ou `Content-`, `Host`, `User-Agent`, `Cookie`, `Connection`, `Keep-Alive`, `Proxy-Connection`, `TE`, `Trailer`, `Transfer-Encoding`, `Upgrade`, `Expect` et `Accept-Encoding`. Aucun des vôtres ne remplace jamais un de ceux de Peal.
+Un nom est un token HTTP (lettres, chiffres et ``!#$%&'*+.^_`|~-``), de 64 caractères au plus, et une seule fois par point de terminaison, quelle que soit la casse. `Authorization` est permis. Peal refuse les noms qu’il pose lui-même, et ceux qui décrivent le corps, changent la façon dont la requête est livrée ou dont sa réponse est encodée : tout nom qui commence par `webhook-` ou `content-`, `Host`, `User-Agent`, `Cookie`, `Connection`, `Keep-Alive`, `Proxy-Connection`, `TE`, `Trailer`, `Transfer-Encoding`, `Upgrade`, `Expect` et `Accept-Encoding`. Aucun des vôtres ne remplace jamais l’un de ceux de Peal.
 
 #### Changer les en-têtes [#headers-change]
 
-Les valeurs ne se relisent pas. Peal les garde chiffrées, comme le secret, et ne les montre plus jamais. Le point de terminaison liste leurs noms (`headerNames`), et Peal n’écrit jamais les valeurs dans ses journaux ni dans le journal des livraisons. Pour les changer, envoyez toute la liste du point de terminaison dans `headers` :
+Les valeurs s’écrivent sans se relire. Peal les garde chiffrées, comme le secret, et ne les montre plus jamais : le point de terminaison liste leurs noms (`headerNames`). Pour les changer, envoyez la liste entière du point de terminaison dans `headers` :
 
-| Dans `headers`                 | Résultat                                                                                                |
-| ------------------------------ | ------------------------------------------------------------------------------------------------------- |
-| Un en-tête avec sa `value`     | Le fixe                                                                                                 |
-| Un en-tête par son seul `name` | Garde la valeur que le point de terminaison a sous ce nom (422 `WebhookHeadersRefused` s’il n’en a pas) |
-| Un en-tête absent              | Le retire                                                                                               |
-| `[]`                           | Les retire tous                                                                                         |
-| Pas de champ `headers`         | Les garde                                                                                               |
+| Dans `headers`                  | Résultat                                                                                     |
+| ------------------------------- | -------------------------------------------------------------------------------------------- |
+| Un en-tête avec sa `value`      | Le pose                                                                                      |
+| Un en-tête avec `"value": null` | Garde la valeur que le point de terminaison a sous ce nom (`HeadersRefused` s’il n’en a pas) |
+| Un en-tête absent               | Le retire                                                                                    |
+| `[]`                            | Les retire tous                                                                              |
+| Pas de champ `headers`          | Les garde                                                                                    |
 
-Les valeurs restent attachées à leur origine. Peal n’envoie une valeur qu’à l’origine (schéma, hôte et port) de l’adresse avec laquelle elle est arrivée, et la garde scellée pour cette origine. Changer l’`url` pour un autre chemin du même hôte garde les valeurs.
-
-Passer à un autre hôte demande `headers` dans la même requête, avec la `value` de chaque en-tête, ou `[]` pour les retirer. Sinon, la requête répond 422 `WebhookHeaderValuesRequired` et rien n’est enregistré. La personne qui déplace le point de terminaison doit connaître de nouveau les valeurs : l’adresse seule ne les emporte jamais ailleurs.
+Les valeurs restent liées à leur origine. Peal n’envoie une valeur qu’à l’origine (schéma, hôte et port) de l’adresse avec laquelle elle est venue. Passer `url` à un autre chemin du même hôte garde les valeurs. Passer à un autre hôte demande `headers` dans la même requête, avec la `value` de chaque en-tête, ou `[]` pour les retirer. Sinon la modification est refusée avec `HeaderValuesRequired` et rien n’est enregistré : l’adresse seule n’emporte jamais les valeurs ailleurs.
 
 <Callout type="warning" title="Les en-têtes ne sont pas signés">
-  La [signature](/developers/webhooks/requests#verify) couvre l’identifiant,
-  l’horodatage et le corps de l’événement, comme le dit la spécification.
+  La [signature](/developers/webhooks/requests#verify) couvre l’id de
+  l’événement, l’horodatage et le corps, comme le dit la spécification.
   Vérifiez-la quels que soient les en-têtes reçus.
 </Callout>
 
-## Par l’API [#api]
+## Ajouter un point de terminaison [#create]
 
-Le groupe `webhooks` a ces points d’accès :
+Trois routes HTTP tirent ou scellent le secret et les valeurs d’en-têtes d’un point de terminaison. Chacune accepte une clé d’API ou une session connectée, comme l’API, et agit dans l’espace de travail de la clé, ou celui que nomme l’en-tête `Peal-Workspace` :
 
-| Point d’accès                                                          | Ce qu’il fait                                                                                                       |
-| ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| `GET /api/v1/webhooks`                                                 | Liste les points de terminaison, du plus ancien au plus récent                                                      |
-| `POST /api/v1/webhooks`                                                | Ajoute un point de terminaison, et renvoie son `secret` une seule fois                                              |
-| `GET /api/v1/webhooks/{endpointId}`                                    | En montre un                                                                                                        |
-| `PATCH /api/v1/webhooks/{endpointId}`                                  | Change son adresse, sa description, ses événements, ses filtres ou ses en-têtes, ou l’active ou le désactive        |
-| `DELETE /api/v1/webhooks/{endpointId}`                                 | Le supprime, avec son secret et son journal                                                                         |
-| `POST /api/v1/webhooks/{endpointId}/secret`                            | Renouvelle son secret, et renvoie le nouveau une seule fois                                                         |
-| `POST /api/v1/webhooks/{endpointId}/test`                              | Lui envoie un événement de test, ou un exemple de `eventType`                                                       |
-| `GET /api/v1/webhooks/{endpointId}/deliveries`                         | Liste ses livraisons, les plus récentes d’abord, 30 par page, par `status` et `eventType`                           |
-| `POST /api/v1/webhooks/{endpointId}/deliveries/{deliveryId}/redeliver` | Renvoie l’événement d’une livraison                                                                                 |
-| `GET /api/v1/webhooks/deliveries`                                      | Liste les livraisons de tous les points de terminaison, par `status`, `endpointId`, `eventType`, `since` et `until` |
-| `POST /api/v1/webhooks/deliveries/redeliver`                           | Renvoie plusieurs livraisons : `deliveryIds`, ou `endpointId` avec `since`, `until` et `eventType`                  |
+| Route                                              | Ce qu’elle fait                                                                                                                       |
+| -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST /api/webhooks/endpoints`                     | Ajoute un point de terminaison, et répond 201 avec le point de terminaison et son `secret`, montré cette fois seulement               |
+| `POST /api/webhooks/endpoints/{endpointId}/rotate` | Donne un nouveau secret au point de terminaison, montré cette fois seulement ([renouvellement](/developers/webhooks/requests#secret)) |
+| `PATCH /api/webhooks/endpoints/{endpointId}`       | Change les champs envoyés, et garde les autres. `"enabled": true` le réactive                                                         |
 
-Les requêtes `GET` demandent `webhook:read`. Tout le reste demande `webhook:manage`.
-
-### Ajouter un point de terminaison [#create]
-
-Ce point de terminaison apprend quand des publications partent, échouent ou restent non confirmées, et envoie un jeton pour la passerelle devant votre serveur :
+Ajoutez-en un avec l’adresse, les événements et, si vous voulez, une description, des comptes sociaux et des en-têtes :
 
 <CodeGroup>
 
-```ts Node.js
-import { PealClient } from "@peal-social/sdk";
-
-const peal = new PealClient({ token: process.env.PEAL_API_KEY });
-
-const { endpoint, secret } = await peal.webhooks.create({
-  url: "https://hooks.example.com/peal",
-  description: "Order system",
-  eventTypes: ["post.published", "post.failed", "post.unconfirmed"],
-  headers: [{ name: "Authorization", value: "Bearer <your gateway token>" }],
+```ts TypeScript
+const response = await fetch("https://app.peal.social/api/webhooks/endpoints", {
+  method: "POST",
+  headers: {
+    authorization: `Bearer ${process.env.PEAL_API_KEY}`,
+    "content-type": "application/json",
+    "peal-workspace": "0190f3a0-0000-7000-8000-00000000a001",
+  },
+  body: JSON.stringify({
+    url: "https://hooks.example.com/peal",
+    description: "Posts to the support dashboard",
+    eventTypes: ["post.published", "post.failed"],
+  }),
 });
-```
 
-```python Python
-import os
-
-from peal import Peal, WebhookHeader
-
-peal = Peal(token=os.environ["PEAL_API_KEY"])
-
-created = peal.webhooks.create(
-    url="https://hooks.example.com/peal",
-    description="Order system",
-    event_types=["post.published", "post.failed", "post.unconfirmed"],
-    headers=[WebhookHeader(name="Authorization", value="Bearer <your gateway token>")],
-)
-```
-
-```go Go
-import (
-	"context"
-	"os"
-
-	peal "github.com/peal-social/peal/packages/peal-sdk/go"
-	"github.com/peal-social/peal/packages/peal-sdk/go/client"
-	"github.com/peal-social/peal/packages/peal-sdk/go/option"
-)
-
-client := client.NewClient(option.WithToken(os.Getenv("PEAL_API_KEY")))
-
-created, err := client.Webhooks.Create(context.TODO(), &peal.NewWebhookEndpoint{
-	URL:         "https://hooks.example.com/peal",
-	Description: peal.String("Order system"),
-	EventTypes: []peal.SubscribableWebhookEventType{
-		peal.SubscribableWebhookEventTypePostPublished,
-		peal.SubscribableWebhookEventTypePostFailed,
-		peal.SubscribableWebhookEventTypePostUnconfirmed,
-	},
-	Headers: []*peal.WebhookHeader{
-		{Name: "Authorization", Value: "Bearer <your gateway token>"},
-	},
-})
-```
-
-```ruby Ruby
-require "peal"
-
-peal = Peal::Client.new(token: ENV.fetch("PEAL_API_KEY"))
-
-created = peal.webhooks.create(
-  url: "https://hooks.example.com/peal",
-  description: "Order system",
-  event_types: ["post.published", "post.failed", "post.unconfirmed"],
-  headers: [{ name: "Authorization", value: "Bearer <your gateway token>" }]
-)
-```
-
-```java Java
-import java.util.List;
-import social.peal.PealClient;
-import social.peal.resources.webhooks.requests.*;
-import social.peal.types.*;
-
-PealClient peal = PealClient.builder()
-    .token(System.getenv("PEAL_API_KEY"))
-    .build();
-
-WebhookEndpointSecret created = peal.webhooks().create(
-    NewWebhookEndpoint.builder()
-        .url("https://hooks.example.com/peal")
-        .description("Order system")
-        .eventTypes(List.of(
-            SubscribableWebhookEventType.POST_PUBLISHED,
-            SubscribableWebhookEventType.POST_FAILED,
-            SubscribableWebhookEventType.POST_UNCONFIRMED))
-        .headers(List.of(WebhookHeader.builder()
-            .name("Authorization")
-            .value("Bearer <your gateway token>")
-            .build()))
-        .build());
-```
-
-```php PHP
-<?php
-use Peal\PealClient;
-use Peal\Types\SubscribableWebhookEventType;
-use Peal\Types\WebhookHeader;
-use Peal\Webhooks\Requests\NewWebhookEndpoint;
-
-$peal = new PealClient(token: getenv('PEAL_API_KEY'));
-
-$created = $peal->webhooks->create(new NewWebhookEndpoint([
-    'url' => 'https://hooks.example.com/peal',
-    'description' => 'Order system',
-    'eventTypes' => [
-        SubscribableWebhookEventType::PostPublished->value,
-        SubscribableWebhookEventType::PostFailed->value,
-        SubscribableWebhookEventType::PostUnconfirmed->value,
-    ],
-    'headers' => [
-        new WebhookHeader([
-            'name' => 'Authorization',
-            'value' => 'Bearer <your gateway token>',
-        ]),
-    ],
-]));
-```
-
-```csharp .NET
-using Peal;
-
-var peal = new PealClient(Environment.GetEnvironmentVariable("PEAL_API_KEY")!);
-
-var created = await peal.Webhooks.CreateAsync(new NewWebhookEndpoint
-{
-    Url = "https://hooks.example.com/peal",
-    Description = "Order system",
-    EventTypes = new List<SubscribableWebhookEventType>
-    {
-        SubscribableWebhookEventType.PostPublished,
-        SubscribableWebhookEventType.PostFailed,
-        SubscribableWebhookEventType.PostUnconfirmed,
-    },
-    Headers = new List<WebhookHeader>
-    {
-        new WebhookHeader { Name = "Authorization", Value = "Bearer <your gateway token>" },
-    },
-});
-```
-
-```rust Rust
-use peal_sdk::prelude::*;
-
-let peal = PealClient::new(ClientConfig {
-    token: std::env::var("PEAL_API_KEY").ok(),
-    ..Default::default()
-})?;
-
-let created = peal
-    .webhooks
-    .create(
-        &NewWebhookEndpoint::builder()
-            .url("https://hooks.example.com/peal")
-            .description("Order system")
-            .event_types(vec![
-                SubscribableWebhookEventType::PostPublished,
-                SubscribableWebhookEventType::PostFailed,
-                SubscribableWebhookEventType::PostUnconfirmed,
-            ])
-            .headers(vec![WebhookHeader::builder()
-                .name("Authorization")
-                .value("Bearer <your gateway token>")
-                .build()?])
-            .build()?,
-        None,
-    )
-    .await?;
+// Montré cette fois seulement : gardez-le avec les autres secrets de votre serveur.
+const { endpoint, secret } = await response.json();
 ```
 
 ```bash curl
-curl https://api.example.com/api/v1/webhooks \
+curl -X POST https://app.peal.social/api/webhooks/endpoints \
   -H "Authorization: Bearer $PEAL_API_KEY" \
+  -H "Peal-Workspace: 0190f3a0-0000-7000-8000-00000000a001" \
   -H "Content-Type: application/json" \
   -d '{
     "url": "https://hooks.example.com/peal",
-    "description": "Order system",
-    "eventTypes": ["post.published", "post.failed", "post.unconfirmed"],
-    "headers": [{ "name": "Authorization", "value": "Bearer <your gateway token>" }]
+    "description": "Posts to the support dashboard",
+    "eventTypes": ["post.published", "post.failed"]
   }'
 ```
 
-```sh CLI
-peal webhooks create --url https://hooks.example.com/peal \
-  --description "Order system" \
-  --events post.published,post.failed,post.unconfirmed \
-  --header "Authorization: Bearer $GATEWAY_TOKEN"
-```
-
 </CodeGroup>
 
-La réponse contient l’`endpoint` et son `secret`. Copiez le secret tout de suite : les réponses suivantes ne le contiennent plus jamais, ni la valeur d’aucun en-tête. Le point de terminaison nomme ses [en-têtes](#headers) dans `headerNames`.
+La réponse contient le point de terminaison tel que ses membres le voient, et son secret de signature :
 
-### Renvoyer des livraisons [#redeliver]
-
-Après une panne, vous pouvez renvoyer les livraisons en échec d’un point de terminaison depuis un instant :
-
-<CodeGroup>
-
-```ts Node.js
-const result = await peal.webhooks.redeliverMany({
-  endpointId: "019a6e00-77aa-7f12-b0c4-1a2b3c4d5e6f",
-  since: "2026-11-10T00:00:00Z",
-});
-```
-
-```python Python
-from peal import WebhookRedeliveryOfFailed
-
-result = peal.webhooks.redeliver_many(
-    request=WebhookRedeliveryOfFailed(
-        endpoint_id="019a6e00-77aa-7f12-b0c4-1a2b3c4d5e6f",
-        since="2026-11-10T00:00:00Z",
-    ),
-)
-```
-
-```go Go
-result, err := client.Webhooks.RedeliverMany(context.TODO(), &peal.WebhookRedeliveryRequest{
-	WebhookRedeliveryOfFailed: &peal.WebhookRedeliveryOfFailed{
-		EndpointID: "019a6e00-77aa-7f12-b0c4-1a2b3c4d5e6f",
-		Since:      peal.String("2026-11-10T00:00:00Z"),
-	},
-})
-```
-
-```ruby Ruby
-# Le SDK enverrait ici `endpoint_id`, une clé que l'API ne lit pas :
-# l'id du point de terminaison passe donc sous le nom que lui donne l'API.
-result = peal.webhooks.redeliver_many(
-  since: "2026-11-10T00:00:00Z",
-  request_options: {
-    additional_body_parameters: { endpointId: "019a6e00-77aa-7f12-b0c4-1a2b3c4d5e6f" }
-  }
-)
-```
-
-```java Java
-WebhookBulkRedelivery result = peal.webhooks().redeliverMany(
-    WebhookRedeliveryRequest.of(WebhookRedeliveryOfFailed.builder()
-        .endpointId("019a6e00-77aa-7f12-b0c4-1a2b3c4d5e6f")
-        .since("2026-11-10T00:00:00Z")
-        .build()));
-```
-
-```php PHP
-use Peal\Types\WebhookRedeliveryOfFailed;
-
-$result = $peal->webhooks->redeliverMany(new WebhookRedeliveryOfFailed([
-    'endpointId' => '019a6e00-77aa-7f12-b0c4-1a2b3c4d5e6f',
-    'since' => '2026-11-10T00:00:00Z',
-]));
-```
-
-```csharp .NET
-var result = await peal.Webhooks.RedeliverManyAsync(new WebhookRedeliveryOfFailed
+```json
 {
-    EndpointId = "019a6e00-77aa-7f12-b0c4-1a2b3c4d5e6f",
-    Since = "2026-11-10T00:00:00Z",
-});
+  "endpoint": {
+    "endpointId": "0190f3a0-0000-7000-8000-00000000e001",
+    "url": "https://hooks.example.com/peal",
+    "description": "Posts to the support dashboard",
+    "eventTypes": ["post.published", "post.failed"],
+    "socialAccountIds": [],
+    "headerNames": [],
+    "status": { "_tag": "Enabled" },
+    "createdAt": "2026-12-01T08:00:00.000Z",
+    "updatedAt": "2026-12-01T08:00:00.000Z"
+  },
+  "secret": "whsec_synthetic0secret0for0the0docs000000000000000"
+}
 ```
 
-```rust Rust
-let result = peal
-    .webhooks
-    .redeliver_many(
-        &WebhookRedeliveryRequest::WebhookRedeliveryOfFailed(
-            WebhookRedeliveryOfFailed::builder()
-                .endpoint_id("019a6e00-77aa-7f12-b0c4-1a2b3c4d5e6f")
-                .since("2026-11-10T00:00:00Z")
-                .build()?,
-        ),
-        None,
-    )
-    .await?;
-```
+Le `status` d’un point de terminaison désactivé est `{ "_tag": "Disabled", "reason": …, "at": … }`, où `reason` vaut `manual` (un membre l’a désactivé), `failing` ou `gone` ([Quand Peal désactive un point de terminaison](/developers/webhooks/delivery#auto-disable)).
 
-```bash curl
-curl https://api.example.com/api/v1/webhooks/deliveries/redeliver \
-  -H "Authorization: Bearer $PEAL_API_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{ "endpointId": "019a6e00-77aa-7f12-b0c4-1a2b3c4d5e6f", "since": "2026-11-10T00:00:00Z" }'
-```
+### Lire, tester et supprimer [#manage]
+
+Les autres actions passent par l’application web, la ligne de commande ou MCP. En ligne de commande, par exemple :
 
 ```sh CLI
-peal webhooks redeliver --failed \
-  --endpoint 019a6e00-77aa-7f12-b0c4-1a2b3c4d5e6f \
-  --since 2026-11-10T00:00:00Z
+# Les points de terminaison de l’espace de travail, par id.
+peal webhooks endpoints get --key 0190f3a0-0000-7000-8000-00000000a001
+
+# Un événement de test, sous un id que vous tirez.
+peal webhooks send-test \
+  --workspace-id 0190f3a0-0000-7000-8000-00000000a001 \
+  --endpoint-id 0190f3a0-0000-7000-8000-00000000e001 \
+  --event-id 0190f3a0-0000-7000-8000-00000000f301
+
+# Supprimer un point de terminaison et ses secrets. Son journal reste jusqu’à expiration.
+peal webhooks delete-endpoint \
+  --workspace-id 0190f3a0-0000-7000-8000-00000000a001 \
+  --endpoint-id 0190f3a0-0000-7000-8000-00000000e001
 ```
-
-</CodeGroup>
-
-[Le journal des livraisons](/developers/webhooks/delivery#resend) explique ce qu’un renvoi saute et combien vous pouvez en envoyer par heure.
 
 ### Erreurs [#errors]
 
-Les erreurs suivent le format de l’API, chacune avec un `code` en snake case à côté de son nom, comme `webhook_url_refused` pour `WebhookUrlRefused` ([Erreurs](/developers/conventions/errors#errors)). Les requêtes d’une clé d’API comptent dans sa [limite de débit](/developers/conventions/rate-limits#rate-limits). Le groupe `webhooks` répond par ces erreurs qui lui sont propres :
+Une route refuse comme l’API, avec son [enveloppe d’erreur](/developers/conventions/errors) : `_tag` nomme le refus, `code` donne le même nom en snake case, à côté de `message`, `requestId` et des champs propres au refus :
 
-| Code | Erreur                        | Quand                                                                                                                         |
-| ---- | ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| 404  | `WebhookEndpointNotFound`     | L’espace de travail n’a pas de point de terminaison de cet identifiant.                                                       |
-| 404  | `WebhookDeliveryNotFound`     | Le point de terminaison n’a pas de livraison de cet identifiant, ou son journal ne la garde plus.                             |
-| 409  | `TooManyWebhookEndpoints`     | L’espace de travail a déjà 10 points de terminaison.                                                                          |
-| 409  | `WebhookEndpointDisabled`     | Vous avez demandé un test ou un renvoi à un point de terminaison désactivé.                                                   |
-| 422  | `WebhookFilterRefused`        | `workspaceIds` sur un point de terminaison de portée `workspace`. `field` le nomme.                                           |
-| 422  | `WebhookHeadersRefused`       | Un en-tête envoyé sans `value` que le point de terminaison n’a pas.                                                           |
-| 422  | `WebhookHeaderValuesRequired` | Une nouvelle `url` sur une autre origine, pour un point de terminaison qui a des en-têtes, sans la `value` de chacun ni `[]`. |
-| 422  | `WebhookUrlRefused`           | Peal ne livre pas à cette adresse. `reason` dit pourquoi, ci-dessous.                                                         |
-| 429  | `TooManyWebhookSends`         | Les tests et renvois de l’heure sont épuisés. Voir [le journal des livraisons](/developers/webhooks/delivery#log).            |
-| 503  | `WebhooksNotConfigured`       | L’instance ne peut pas garder de secret de signature. Voir [Auto-hébergement](#self-hosting).                                 |
-
-`WebhookUrlRefused` donne l’une de ces raisons :
-
-| `reason`      | L’adresse                                                             |
-| ------------- | --------------------------------------------------------------------- |
-| `malformed`   | n’est pas une URL.                                                    |
-| `notHttps`    | n’est pas en HTTPS, ou nomme un autre port que 443.                   |
-| `credentials` | porte un nom d’utilisateur ou un mot de passe.                        |
-| `tooLong`     | fait plus de 2048 caractères.                                         |
-| `notPublic`   | a un hôte qui est, ou qui mène à, une adresse qui n’est pas publique. |
-| `unknownHost` | a un nom d’hôte qui ne mène nulle part.                               |
-| `ownServer`   | est l’adresse du serveur Peal lui-même, où Peal ne livre jamais.      |
-
-La [référence de l’API](/reference) liste les paramètres et les réponses de chaque point d’accès.
+| Statut | `_tag`                 | Quand                                                                                                                                              |
+| ------ | ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 400    | `InvalidRequest`       | Le corps ne se lit pas. `issues` dit ce qui n’allait pas, et où.                                                                                   |
+| 401    | `Unauthenticated`      | Aucune clé d’API, session ou jeton que le serveur accepte.                                                                                         |
+| 403    | `Forbidden`            | La clé, la session ou le jeton n’a pas `webhooks:manage` (`permission`).                                                                           |
+| 404    | `WorkspaceNotFound`    | Aucun espace de travail n’est nommé, ou vous n’êtes pas membre de celui nommé.                                                                     |
+| 404    | `EndpointNotFound`     | L’espace de travail n’a pas de point de terminaison avec cet id.                                                                                   |
+| 409    | `TooManyEndpoints`     | L’espace de travail a déjà 10 points de terminaison (`allowed`). Supprimez-en un d’abord.                                                          |
+| 409    | `EndpointTaken`        | Un autre point de terminaison a cet id.                                                                                                            |
+| 422    | `InvalidUrl`           | L’adresse enfreint les règles ci-dessus. `problem` vaut `malformed`, `notHttps` (pas HTTPS, ou un port autre que 443), `credentials` ou `tooLong`. |
+| 422    | `UrlNotDeliverable`    | Peal ne livre pas à cette adresse. `reason` vaut `notPublic` (elle mène dans un réseau privé), `unknownHost` ou `ownServer` (c’est Peal lui-même). |
+| 422    | `HeadersRefused`       | Plus de 5 en-têtes, un nom deux fois ou un nom que Peal refuse, ou un en-tête gardé avec `null` que le point de terminaison n’a pas.               |
+| 422    | `HeaderValuesRequired` | Une nouvelle `url` sur une autre origine, pour un point de terminaison qui a des en-têtes, sans la `value` de chacun ni `[]`.                      |
 
 ## Auto-hébergement [#self-hosting]
 
-Les webhooks ne demandent aucun réglage propre. Les secrets de signature sont chiffrés avec les clés de [`PEAL_TOKEN_KEYS`](/self-hosting/environment-variables#channels), comme les jetons des canaux connectés. Sans elle, l’instance démarre quand même, mais ajouter un point de terminaison ou renouveler un secret répond 503 `WebhooksNotConfigured`.
+Les webhooks n’ont pas de réglage à eux. Les secrets de signature et les valeurs d’en-têtes sont chiffrés avec les clés de [`PEAL_TOKEN_KEYS`](/self-hosting/environment-variables), comme les jetons des comptes sociaux connectés.
 
-Les livraisons partent du serveur, qui doit donc pouvoir joindre vos récepteurs en HTTPS. Elles ne vont qu’à des adresses publiques : un point de terminaison sur `localhost` ou dans votre réseau privé est refusé, sur votre propre instance aussi.
+Les livraisons partent du serveur : il doit pouvoir joindre vos récepteurs en HTTPS. Elles ne vont qu’à des adresses publiques. Un point de terminaison sur `localhost` ou dans votre réseau privé est refusé, sur votre propre serveur aussi.

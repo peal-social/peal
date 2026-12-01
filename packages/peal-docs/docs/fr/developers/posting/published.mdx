@@ -1,354 +1,161 @@
 ---
 title: Après la publication
-description: Dépublier une publication, la modifier là où elle a été publiée, et raccourcir ses liens.
+description: Dépublier une publication, la modifier là où elle est parue, régler un résultat que personne ne connaît, et raccourcir ses liens.
 sidebar:
   icon: send
 ---
 
-Une fois une publication en ligne, vous pouvez encore la supprimer de ses plateformes ou corriger son texte là où elle est publiée. Vous pouvez aussi faire partir ses liens raccourcis. Les exemples créent le client comme l’explique [Publier par l’API](/developers/posting#start).
+Une fois une publication en ligne, vous pouvez encore la supprimer d’une plateforme ou corriger son texte là-bas. Vous pouvez aussi relancer une cible en échec, régler celle que Peal n’a pas pu confirmer, et choisir si les nouvelles publications raccourcissent leurs liens. Les exemples créent le client comme l’explique [Publier par l’API](/developers/posting#start).
 
 ## Dépublier une publication [#unpublish]
 
-Dépublier supprime une publication de la plateforme d’un canal, pour tout le monde. Sur un fil, toutes les parties sont supprimées, la dernière d’abord ([Dépublier une publication](/guides/posts/published#unpublish)). Trois requêtes s’en chargent :
-
-| Requête                                              | Ce qu’elle fait                                                                                                                                                                                                                                    |
-| ---------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `POST …/posts/{postId}/targets/{targetId}/unpublish` | Supprime la publication de la plateforme d’un canal.                                                                                                                                                                                               |
-| `POST …/posts/{postId}/unpublish`                    | Le demande pour chaque canal de la publication. Elle renvoie le changement de chaque canal (`changes`) à côté des raisons pour lesquelles les autres n’ont pas pu l’être (`refused`), si bien qu’un canal ne fait jamais échouer toute la requête. |
-| `GET …/posts/{postId}/changes`                       | Liste les changements d’une publication, du plus récent au plus ancien, avec post:read.                                                                                                                                                            |
-
-Les deux requêtes de dépublication demandent post:publish, et un client OAuth a besoin du scope `workspace:publish`.
-
-<Callout type="warning" title="Dépublier est définitif">
-  La publication est supprimée sur la plateforme, pour tout le monde.
-</Callout>
-
-La requête est acceptée (202) avec le changement. Une tâche supprime ensuite la publication, un appel à la fois avec les autres appels du canal. Ajoutez `?wait=<secondes>` (60 au plus) pour attendre qu’elle se termine et recevoir le changement tel qu’il est alors.
+`POST …/posts/{postId}/targets/{targetId}/unpublish` supprime une publication parue de la plateforme d’un compte social, pour tout le monde. Sur un fil, elle supprime chaque partie, la dernière d’abord ([Dépublier une publication](/guides/posts/published#unpublish)). Elle demande `post:publish`.
 
 <CodeGroup>
 
-```ts Node.js
-import { PealClient } from "@peal-social/sdk";
+```ts TypeScript
+import { postsUnpublish } from "peal-sdk";
 
-const peal = new PealClient({ token: process.env.PEAL_API_KEY });
-
-const change = await peal.posts.unpublishTarget({
-  postId: "019a6f3e-8c2a-7b1e-9f40-3d5a1c2b4e01",
-  targetId: "019a6f3e-8c2b-7d02-8a11-6e2f9b0c7d15",
-  wait: "30",
+const { data: post, error } = await postsUnpublish({
+  client,
+  path: {
+    postId: "0190f3a0-0000-7000-8000-0000000000b1",
+    targetId: "0190f3a0-0000-7000-8000-0000000000d1",
+  },
+  headers: { "idempotency-key": "2d4f6a8c-0e1b-4d3f-8a5c-7e9b1d3f5a7c" },
 });
-```
-
-```python Python
-import os
-
-from peal import Peal
-
-peal = Peal(token=os.environ["PEAL_API_KEY"])
-
-change = peal.posts.unpublish_target(
-    post_id="019a6f3e-8c2a-7b1e-9f40-3d5a1c2b4e01",
-    target_id="019a6f3e-8c2b-7d02-8a11-6e2f9b0c7d15",
-    wait="30",
-)
-```
-
-```go Go
-import (
-	"context"
-	"os"
-
-	peal "github.com/peal-social/peal/packages/peal-sdk/go"
-	"github.com/peal-social/peal/packages/peal-sdk/go/client"
-	"github.com/peal-social/peal/packages/peal-sdk/go/option"
-)
-
-client := client.NewClient(option.WithToken(os.Getenv("PEAL_API_KEY")))
-
-change, err := client.Posts.UnpublishTarget(context.TODO(), &peal.UnpublishTargetPostsRequest{
-	PostID:   "019a6f3e-8c2a-7b1e-9f40-3d5a1c2b4e01",
-	TargetID: "019a6f3e-8c2b-7d02-8a11-6e2f9b0c7d15",
-	Wait:     peal.String("30"),
-})
-```
-
-```ruby Ruby
-require "peal"
-
-peal = Peal::Client.new(token: ENV.fetch("PEAL_API_KEY"))
-
-change = peal.posts.unpublish_target(
-  post_id: "019a6f3e-8c2a-7b1e-9f40-3d5a1c2b4e01",
-  target_id: "019a6f3e-8c2b-7d02-8a11-6e2f9b0c7d15",
-  wait: "30"
-)
-```
-
-```java Java
-import social.peal.PealClient;
-import social.peal.resources.posts.requests.*;
-import social.peal.types.LivePostChange;
-
-PealClient peal = PealClient.builder()
-    .token(System.getenv("PEAL_API_KEY"))
-    .build();
-
-LivePostChange change = peal.posts().unpublishTarget(
-    "019a6f3e-8c2a-7b1e-9f40-3d5a1c2b4e01",
-    "019a6f3e-8c2b-7d02-8a11-6e2f9b0c7d15",
-    UnpublishTargetPostsRequest.builder().wait("30").build());
-```
-
-```php PHP
-<?php
-use Peal\PealClient;
-use Peal\Posts\Requests\UnpublishTargetPostsRequest;
-
-$peal = new PealClient(token: getenv('PEAL_API_KEY'));
-
-$change = $peal->posts->unpublishTarget(
-    '019a6f3e-8c2a-7b1e-9f40-3d5a1c2b4e01',
-    '019a6f3e-8c2b-7d02-8a11-6e2f9b0c7d15',
-    new UnpublishTargetPostsRequest(['wait' => '30']),
-);
-```
-
-```csharp .NET
-using Peal;
-
-var peal = new PealClient(Environment.GetEnvironmentVariable("PEAL_API_KEY")!);
-
-var change = await peal.Posts.UnpublishTargetAsync(new UnpublishTargetPostsRequest
-{
-    PostId = "019a6f3e-8c2a-7b1e-9f40-3d5a1c2b4e01",
-    TargetId = "019a6f3e-8c2b-7d02-8a11-6e2f9b0c7d15",
-    Wait = "30",
-});
-```
-
-```rust Rust
-use peal_sdk::prelude::*;
-
-let peal = PealClient::new(ClientConfig {
-    token: std::env::var("PEAL_API_KEY").ok(),
-    ..Default::default()
-})?;
-
-let change = peal
-    .posts
-    .unpublish_target(
-        "019a6f3e-8c2a-7b1e-9f40-3d5a1c2b4e01",
-        "019a6f3e-8c2b-7d02-8a11-6e2f9b0c7d15",
-        &UnpublishTargetQueryRequest::builder().wait("30").build()?,
-        None,
-    )
-    .await?;
 ```
 
 ```bash curl
-curl -X POST "https://peal.example/api/v1/posts/019a6f3e-8c2a-7b1e-9f40-3d5a1c2b4e01/targets/019a6f3e-8c2b-7d02-8a11-6e2f9b0c7d15/unpublish?wait=30" \
-  -H "Authorization: Bearer $PEAL_API_KEY"
-```
-
-```sh CLI
-peal posts unpublish <post-id> --channel <channel-id> --wait 30 --yes
+curl -X POST https://app.peal.social/api/v1/posts/0190f3a0-0000-7000-8000-0000000000b1/targets/0190f3a0-0000-7000-8000-0000000000d1/unpublish \
+  -H "Authorization: Bearer $PEAL_API_KEY" \
+  -H "Idempotency-Key: 2d4f6a8c-0e1b-4d3f-8a5c-7e9b1d3f5a7c"
 ```
 
 </CodeGroup>
 
-```json
-{
-  "id": "019a7b10-0c21-7d3e-8f41-2a6b5c4d3e10",
-  "kind": "unpublish",
-  "postId": "019a6f3e-8c2a-7b1e-9f40-3d5a1c2b4e01",
-  "targetId": "019a6f3e-8c2b-7d02-8a11-6e2f9b0c7d15",
-  "status": "done",
-  "partsLeft": 0,
-  "requestedAt": "2026-11-10T09:00:00.000Z",
-  "finishedAt": "2026-11-10T09:00:01.000Z",
-  "code": null
-}
-```
-
-Le `status` du changement dit où en est la suppression :
-
-| `status`  | Signification                                                                                                                                                   |
-| --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `pending` | Il reste des parties (`partsLeft`).                                                                                                                             |
-| `done`    | Il n’en reste plus. La cible garde `status: published` et reçoit `removedAt`. `GET …/posts?removed=true` liste les publications supprimées d’au moins un canal. |
-| `failed`  | Peal a renoncé, avec un `code` (`unavailable`, `rateLimited`, `channelUnavailable`, ou celui de la plateforme). Redemander supprime les parties restantes.      |
-
-`alreadyGone: true` indique que la plateforme n’avait déjà plus une partie.
+La suppression se fait en arrière-plan. Lisez la publication : le `removedAt` de la cible est rempli une fois qu’elle a quitté la plateforme. Si une suppression échoue, redemandez-la : elle reprend les parties restantes. `DELETE …/posts/{postId}` est autre chose, puisqu’il retire la publication de Peal et laisse sur les plateformes ce qui y est paru.
 
 ### Quand Peal ne peut pas dépublier [#unpublish-refused]
 
-Avant d’appeler la plateforme, Peal refuse une requête impossible avec 409 `live_post_not_changeable`. Sa `reason` est l’une de celles-ci :
+Une requête refusée avant tout envoi renvoie `not_changeable` (409), avec une raison, `reason` :
 
-- `notPublished`, `alreadyRemoved` ou `changeInProgress`
-- `noPlatformId`, pour une publication que quelqu’un a confirmée à la main
-- `notSupported`, là où les capacités de la plateforme disent pourquoi, dans `livePost`
-- `channelUnavailable` ou `boostRunning`
-- `deletionWindowPassed`, là où la plateforme ne supprime une publication que pendant un temps après sa mise en ligne (48 heures sur Telegram)
+| `reason`           | Signification                                                                             |
+| ------------------ | ----------------------------------------------------------------------------------------- |
+| `notPublished`     | La publication n’est pas en ligne sur ce compte social                                    |
+| `alreadyRemoved`   | Peal l’a déjà supprimée de la plateforme                                                  |
+| `noPlatformId`     | Peal n’a pas son identifiant sur la plateforme                                            |
+| `changeInProgress` | Une autre suppression ou modification est encore en cours                                 |
+| `boostRunning`     | Un boost pas encore terminé montre la publication                                         |
+| `approvalRequired` | Vos publications attendent une approbation, donc vous ne pouvez pas les modifier en ligne |
 
-`GET …/channels/capabilities` vous dit d’avance où Peal supprime des publications. `livePost.unpublish` dit s’il le fait, et `livePost.unpublishBlockedBy` (`noApi`, `permission` ou `unverified`) dit pourquoi il ne le fait pas. Les webhooks reçoivent `post.unpublished` ou `post.unpublish_failed` ([Webhooks](/developers/webhooks/events/posts#post-unpublished)).
+Une plateforme qui ne supprime rien, un compte social à reconnecter ou un délai de suppression dépassé terminent la suppression avec le code de la plateforme.
 
-## Modifier une publication en ligne [#edit-live]
+## Modifier une publication parue [#edit-live]
 
-`POST …/posts/{postId}/targets/{targetId}/edit` remplace le texte d’une partie d’une publication en ligne sur la plateforme d’un canal, pour tout le monde ([Modifier une publication en ligne](/guides/posts/published#edit-live)). Peal modifie sur Mastodon et Google Business Profile.
-
-Le corps prend deux champs :
-
-| Champ  | Ce qu’il contient                                                                 |
-| ------ | --------------------------------------------------------------------------------- |
-| `text` | Le nouveau texte                                                                  |
-| `part` | La partie, comptée depuis 0. Omise, c’est la publication elle-même (la partie 0). |
-
-Seul le texte change, jamais les médias, les options ni l’heure. Il faut post:publish, et un client OAuth a besoin du scope `workspace:publish`. Quelqu’un qui doit faire approuver ses publications ([approbations](/guides/posts/review)) ne peut pas modifier une publication en ligne.
+`POST …/posts/{postId}/targets/{targetId}/edit` remplace le texte d’une partie là où elle est parue. `part` compte à partir de 0, la publication elle-même. Le nouveau texte est vérifié avec les règles de la plateforme, comme une nouvelle publication, et un texte qui en enfreint une est refusé avec `content_rejected`. Elle demande `post:publish`.
 
 <CodeGroup>
 
-```ts Node.js
-const change = await peal.posts.editTarget({
-  postId: "019a6f3e-8c2a-7b1e-9f40-3d5a1c2b4e01",
-  targetId: "019a6f3e-8c2b-7d02-8a11-6e2f9b0c7d15",
-  wait: "30",
-  text: "Doors open at 7 pm, not 6.",
+```ts TypeScript
+import { postsEditLive } from "peal-sdk";
+
+const { data: post, error } = await postsEditLive({
+  client,
+  path: {
+    postId: "0190f3a0-0000-7000-8000-0000000000b1",
+    targetId: "0190f3a0-0000-7000-8000-0000000000d1",
+  },
+  headers: { "idempotency-key": "6b8d0f2a-4c6e-4a8b-9d1f-3a5c7e9b1d3f" },
+  body: {
+    part: 0,
+    text: "Our spring catalogue is out. Read it at https://example.com/spring-2027",
+  },
 });
-```
-
-```python Python
-change = peal.posts.edit_target(
-    post_id="019a6f3e-8c2a-7b1e-9f40-3d5a1c2b4e01",
-    target_id="019a6f3e-8c2b-7d02-8a11-6e2f9b0c7d15",
-    wait="30",
-    text="Doors open at 7 pm, not 6.",
-)
-```
-
-```go Go
-change, err := client.Posts.EditTarget(context.TODO(), &peal.LivePostEdit{
-	PostID:   "019a6f3e-8c2a-7b1e-9f40-3d5a1c2b4e01",
-	TargetID: "019a6f3e-8c2b-7d02-8a11-6e2f9b0c7d15",
-	Wait:     peal.String("30"),
-	Text:     "Doors open at 7 pm, not 6.",
-})
-```
-
-```ruby Ruby
-change = peal.posts.edit_target(
-  post_id: "019a6f3e-8c2a-7b1e-9f40-3d5a1c2b4e01",
-  target_id: "019a6f3e-8c2b-7d02-8a11-6e2f9b0c7d15",
-  wait: "30",
-  text: "Doors open at 7 pm, not 6."
-)
-```
-
-```java Java
-LivePostChange change = peal.posts().editTarget(
-    "019a6f3e-8c2a-7b1e-9f40-3d5a1c2b4e01",
-    "019a6f3e-8c2b-7d02-8a11-6e2f9b0c7d15",
-    LivePostEdit.builder()
-        .text("Doors open at 7 pm, not 6.")
-        .wait("30")
-        .build());
-```
-
-```php PHP
-use Peal\Posts\Requests\LivePostEdit;
-
-$change = $peal->posts->editTarget(
-    '019a6f3e-8c2a-7b1e-9f40-3d5a1c2b4e01',
-    '019a6f3e-8c2b-7d02-8a11-6e2f9b0c7d15',
-    new LivePostEdit([
-        'wait' => '30',
-        'text' => 'Doors open at 7 pm, not 6.',
-    ]),
-);
-```
-
-```csharp .NET
-var change = await peal.Posts.EditTargetAsync(new LivePostEdit
-{
-    PostId = "019a6f3e-8c2a-7b1e-9f40-3d5a1c2b4e01",
-    TargetId = "019a6f3e-8c2b-7d02-8a11-6e2f9b0c7d15",
-    Wait = "30",
-    Text = "Doors open at 7 pm, not 6.",
-});
-```
-
-```rust Rust
-let change = peal
-    .posts
-    .edit_target(
-        "019a6f3e-8c2a-7b1e-9f40-3d5a1c2b4e01",
-        "019a6f3e-8c2b-7d02-8a11-6e2f9b0c7d15",
-        &LivePostEdit::builder()
-            .text("Doors open at 7 pm, not 6.")
-            .wait("30")
-            .build()?,
-        None,
-    )
-    .await?;
 ```
 
 ```bash curl
-curl -X POST "https://peal.example/api/v1/posts/019a6f3e-8c2a-7b1e-9f40-3d5a1c2b4e01/targets/019a6f3e-8c2b-7d02-8a11-6e2f9b0c7d15/edit?wait=30" \
+curl -X POST https://app.peal.social/api/v1/posts/0190f3a0-0000-7000-8000-0000000000b1/targets/0190f3a0-0000-7000-8000-0000000000d1/edit \
   -H "Authorization: Bearer $PEAL_API_KEY" \
   -H "Content-Type: application/json" \
-  -d '{"text": "Doors open at 7 pm, not 6."}'
-```
-
-```sh CLI
-peal posts edit <post-id> --channel <channel-id> --text "Doors open at 7 pm, not 6." --wait 30
+  -H "Idempotency-Key: 6b8d0f2a-4c6e-4a8b-9d1f-3a5c7e9b1d3f" \
+  -d '{ "part": 0, "text": "Our spring catalogue is out. Read it at https://example.com/spring-2027" }'
 ```
 
 </CodeGroup>
 
-Peal vérifie le texte comme il vérifie le texte de ce canal quand une publication est programmée, avertissement de contenu Mastodon compris. Un texte que la plateforme refuserait répond 422 `post_content_invalid` avec chaque violation, tout comme un texte fait seulement d’espaces. Un `text` vide répond 400 `invalid_request`.
-
-La requête est acceptée (202) avec le changement (`kind: "edit"`). Une tâche fait la modification, et la relance comme une suppression. `?wait=<secondes>` attend qu’elle se termine. Le changement ne contient jamais le texte.
+Seules certaines plateformes permettent de modifier une publication parue ([Modifier une publication parue](/guides/posts/published#edit-live)). Si vos publications attendent une approbation, une modification en ligne est refusée avec la raison `approvalRequired`, puisqu’elle publierait tout de suite des mots que personne n’a relus.
 
 ### Quand la modification aboutit ou échoue [#edit-result]
 
-Une fois la modification faite, le nouveau texte devient celui de cette partie sur ce canal (dans `content.overrides`, ou dans l’entrée de la partie dans `content.followUps`). Les autres canaux gardent le leur, et la cible reçoit un `editedAt`. Peal ne garde aucun texte précédent.
+La modification se fait en arrière-plan. Lisez la publication : le `editedAt` de la cible change une fois que la plateforme a le nouveau texte. Si la plateforme est en panne ou demande d’attendre, Peal réessaie. Un refus qu’aucun nouvel essai ne changerait termine la modification avec le code de la plateforme, et vous pouvez la redemander.
 
-Un changement `failed` a son `code`, et vous pouvez le redemander. Le code est l’un de ceux-ci, ou celui de la plateforme :
+## Un résultat que personne ne connaît [#unconfirmed]
 
-- `postGone`, quand la plateforme n’a plus la publication
-- `pollNotEditable`, pour une publication Mastodon avec un sondage
-- `permissionDenied`, pour un canal Mastodon à reconnecter
+Une cible est `unconfirmed` quand Peal a appelé la plateforme sans recevoir de réponse : la publication est peut-être en ligne. Peal ne la renvoie jamais de lui-même, car elle pourrait paraître deux fois. Vérifiez sur la plateforme, puis faites l’une de ces deux choses :
 
-Avant d’appeler la plateforme, Peal refuse avec 409 `live_post_not_changeable`, comme pour une suppression, avec `approvalRequired` comme `reason` supplémentaire. Une partie qui n’est pas en ligne sur ce canal est `noPlatformId`.
+- Si elle est en ligne, envoyez `POST …/posts/{postId}/targets/{targetId}/confirm` avec `"found": true`, et le `platformPostId` et le `permalink` si vous les avez.
+- Si elle n’y est pas, confirmez-le avec `"found": false`, ou renvoyez-la avec `POST …/posts/{postId}/targets/{targetId}/retry`.
 
-Les webhooks reçoivent `post.edited` ou `post.edit_failed` ([Webhooks](/developers/webhooks/events/posts#post-edited)), avec la partie mais jamais le texte. `livePost.edit` et `livePost.editBlockedBy` dans les capacités vous disent d’avance où Peal modifie.
+<CodeGroup>
+
+```ts TypeScript
+import { postsConfirmTarget } from "peal-sdk";
+
+const { data: post, error } = await postsConfirmTarget({
+  client,
+  path: {
+    postId: "0190f3a0-0000-7000-8000-0000000000b1",
+    targetId: "0190f3a0-0000-7000-8000-0000000000d1",
+  },
+  headers: { "idempotency-key": "8f0a2c4e-6b8d-4f1a-9c3e-5b7d9f1a3c5e" },
+  body: {
+    found: true,
+    permalink: "https://bsky.app/profile/example.com/post/3lexample",
+  },
+});
+```
+
+```bash curl
+curl -X POST https://app.peal.social/api/v1/posts/0190f3a0-0000-7000-8000-0000000000b1/targets/0190f3a0-0000-7000-8000-0000000000d1/confirm \
+  -H "Authorization: Bearer $PEAL_API_KEY" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: 8f0a2c4e-6b8d-4f1a-9c3e-5b7d9f1a3c5e" \
+  -d '{ "found": true, "permalink": "https://bsky.app/profile/example.com/post/3lexample" }'
+```
+
+</CodeGroup>
+
+Le `result` de la publication est recalculé à partir de ce que vous avez confirmé. `retry` renvoie aussi une cible `failed` quand son `retryable` vaut `true` : elle part tout de suite, à partir de la partie qui suit la dernière en ligne. Les deux demandent `post:schedule`.
 
 ## Liens courts [#short-links]
 
-`shortenLinks` demande que les liens de la publication partent [raccourcis](/guides/posts/published#short-links), sur un serveur qui a des liens courts. `GET …/links/status` dit s’il en a, par quoi commence une adresse courte et quelle est sa longueur.
+Une publication peut partir avec ses liens raccourcis, pour que Peal compte leurs clics ([Raccourcir les liens](/guides/posts/published#short-links)). Une publication créée par l’API HTTP suit le réglage par défaut de l’espace de travail :
 
-Le champ fonctionne de la même façon sur `POST …/posts/drafts`, `PUT …/posts/{postId}`, `POST …/posts` et chaque élément de `bulk` :
+- `GET …/links/status` dit si ce serveur raccourcit les liens, par quoi commence une adresse courte, et le réglage par défaut de l’espace de travail (`byDefault`). Il demande `post:read`.
+- `PUT …/links/settings` avec `{ "byDefault": true }` règle le défaut des publications créées ensuite. Il demande `organization:update`.
+- `GET …/links` liste les liens courts de l’espace de travail, les plus récents d’abord, 50 par page, chacun avec ses clics. `postId` ou `socialAccountId` garde ceux d’une publication ou d’un compte. `GET …/links/{code}` renvoie un lien avec ses clics jour par jour. Les deux demandent `analytics:read`.
 
-| `shortenLinks` | Ce qui se passe                                                                                                                                                                  |
-| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `true`         | Les liens partent raccourcis.                                                                                                                                                    |
-| `false`        | Les liens partent tels qu’écrits.                                                                                                                                                |
-| Omis           | Une nouvelle publication prend le choix par défaut de l’espace de travail (`byDefault` dans le statut) à sa création, et le garde. Un brouillon modifié garde son choix d’avant. |
+<CodeGroup>
 
-Chaque publication porte `shortenLinks` dans sa réponse.
+```ts TypeScript
+import { linksSetDefault } from "peal-sdk";
 
-<Callout
-  type="warning"
-  title="Omettre le champ vaut désormais le choix de l’espace de travail"
->
-  Il valait `false` pour toute publication sauf celles de l’application web. Dès
-  qu’un espace de travail active le choix par défaut, les liens de ses
-  publications faites par l’API, MCP, la ligne de commande et les flux partent
-  raccourcis aussi. Envoyez `shortenLinks: false` quand les liens d’une
-  publication doivent partir tels qu’écrits.
-</Callout>
+const { data: status, error } = await linksSetDefault({
+  client,
+  headers: { "idempotency-key": "4a6c8e0b-2d4f-4b6d-8f0a-2c4e6a8c0e2b" },
+  body: { byDefault: true },
+});
+```
 
-Ailleurs, les liens courts fonctionnent ainsi :
+```bash curl
+curl -X PUT https://app.peal.social/api/v1/links/settings \
+  -H "Authorization: Bearer $PEAL_API_KEY" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: 4a6c8e0b-2d4f-4b6d-8f0a-2c4e6a8c0e2b" \
+  -d '{ "byDefault": true }'
+```
 
-- `validate` prend le champ, et vérifie le texte tel qu’écrit, puisqu’une adresse courte ne l’allonge jamais.
-- Un import CSV n’a pas de colonne pour lui : chaque ligne prend le choix par défaut de l’espace de travail.
-- `GET …/links` lit les liens et leurs clics ([Clics sur les liens courts](/guides/engage/analytics#short-links)). Aucun point d’accès ne raccourcit une adresse hors d’une publication.
+</CodeGroup>
+
+Les clics des lecteurs automatiques et des préchargements ne sont pas comptés, donc les chiffres sont approximatifs. Une plage de clics couvre 92 jours au plus, par défaut les 30 qui finissent aujourd’hui.

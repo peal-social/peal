@@ -5,26 +5,28 @@ sidebar:
   icon: fingerprint
 ---
 
-## Ids and instants [#ids]
+## Ids [#ids]
 
-Ids are strings, written in lowercase. Treat every id as opaque: compare it, store it and send it back, but read nothing from it. Their shape depends on the object:
+Every id is a string. Most look like UUIDs today (`0190f3a0-0000-7000-8000-00000000b001`), but treat each one as opaque: store it as it is, compare it as a whole, and never read anything into its shape. Two exceptions:
 
-| Objects                                  | Id                                                     |
-| ---------------------------------------- | ------------------------------------------------------ |
-| Posts, their targets, channels and media | UUIDv7, such as `019a6c3f-1b72-7d3c-8e90-4f5a6b7c8d02` |
-| Workspaces and users                     | Random UUIDs                                           |
-| API keys and applications                | Ids of another shape                                   |
+- A short link is named by its `code`, the part of its address after the domain.
+- A lookup is named by its `name`, such as `pinterestBoards` ([Lookups](/developers#lookups)).
 
-### Instants and time zones [#instants]
+Ids belong to one workspace. An id from another workspace answers 404, as an id that doesn't exist does.
 
-Times are written in one of three ways:
+An id you send under an `Idempotency-Key` is drawn from the key: the same key with the same request names the same post or file ([Idempotency](/developers/conventions/idempotency#idempotency)).
 
-| Value                | How it is written                                                                                             |
-| -------------------- | ------------------------------------------------------------------------------------------------------------- |
-| An instant           | ISO 8601, in UTC, such as `2026-11-16T08:00:00.000Z`. Answers give instants that way. Send them the same way. |
-| A time to schedule   | An instant and the IANA time zone it was chosen in, such as `Europe/Paris`, which Peal keeps with the post.   |
-| A day, for analytics | A calendar day, such as `2026-11-16`, with the time zone the days run in.                                     |
+## Instants [#instants]
 
-An offset such as `+01:00` isn't a time zone, and answers 422 `invalid_time_zone`.
+An instant is an ISO 8601 string in UTC, such as `2026-12-24T08:30:00.000Z`. Send yours in UTC too, or with an offset (`2026-12-24T09:30:00+01:00`).
 
-A time less than a minute in the past counts as now. Anything earlier answers 422 `schedule_in_past`, so pick a time that's still ahead.
+## Time zones and wall clocks [#time-zones]
+
+A time zone is an IANA name, such as `Europe/Paris` or `America/New_York`. A post can take its time in two ways:
+
+| Schedule    | Example                                                                                      | Meaning                                                         |
+| ----------- | -------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
+| `at`        | `{ "type": "at", "at": "2026-12-24T08:30:00Z" }`                                             | That instant, wherever you are                                  |
+| `wallClock` | `{ "type": "wallClock", "date": "2026-12-24", "time": "09:30", "timeZone": "Europe/Paris" }` | 09:30 on the clocks of that zone, daylight saving time included |
+
+A wall clock needs a rule for two nights a year. When the clocks skip forward, a time they skip moves to the jump. When they fall back, a time that happens twice is the first one. A time up to a minute ago means now. Older than that, the API answers 422 `schedule_in_past`.

@@ -1,0 +1,163 @@
+---
+title: Événements des comptes sociaux
+description: "Les événements d’un compte social : connecté, déconnecté, à reconnecter, désactivé ou réactivé, et bientôt expiré."
+sidebar:
+  icon: cable
+  label: "Comptes sociaux"
+---
+
+Un compte social est ce que l’application web appelle un canal : un compte sur un réseau social, une messagerie ou un site web que l’espace de travail a connecté. Chaque événement ci-dessous liste ses champs et montre un exemple de corps. Un point de terminaison [qui liste des comptes sociaux](/developers/webhooks#filters) les reçoit quand le compte social est dans sa liste.
+
+## social_account.connected [#social-account-connected]
+
+Un compte social a été connecté, ou connecté de nouveau.
+
+| Champ             | Type    | Ce qu’il contient                                |
+| ----------------- | ------- | ------------------------------------------------ |
+| `workspaceId`     | chaîne  | L’espace de travail                              |
+| `socialAccountId` | chaîne  | Le compte social                                 |
+| `platformKnown`   | chaîne  | La plateforme du compte social, comme `mastodon` |
+| `reconnected`     | booléen | Vrai quand il était déjà connecté auparavant     |
+
+```json title="social_account.connected"
+{
+  "type": "social_account.connected",
+  "data": {
+    "workspaceId": "0190f3a0-0000-7000-8000-00000000a001",
+    "socialAccountId": "0190f3a0-0000-7000-8000-00000000c001",
+    "platform": "mastodon",
+    "reconnected": false
+  },
+  "id": "0190f3a0-0000-7000-8000-00000000f015",
+  "timestamp": "2026-12-01T08:00:00.000Z",
+  "version": 1,
+  "workspaceExternalId": null
+}
+```
+
+## social_account.disconnected [#social-account-disconnected]
+
+Un compte social a été déconnecté. Ses publications ne partent plus.
+
+| Champ             | Type   | Ce qu’il contient                                |
+| ----------------- | ------ | ------------------------------------------------ |
+| `workspaceId`     | chaîne | L’espace de travail                              |
+| `socialAccountId` | chaîne | Le compte social                                 |
+| `platformKnown`   | chaîne | La plateforme du compte social, comme `mastodon` |
+
+```json title="social_account.disconnected"
+{
+  "type": "social_account.disconnected",
+  "data": {
+    "workspaceId": "0190f3a0-0000-7000-8000-00000000a001",
+    "socialAccountId": "0190f3a0-0000-7000-8000-00000000c001",
+    "platform": "mastodon"
+  },
+  "id": "0190f3a0-0000-7000-8000-00000000f016",
+  "timestamp": "2026-12-01T08:10:00.000Z",
+  "version": 1,
+  "workspaceExternalId": null
+}
+```
+
+## social_account.reconnect_needed [#social-account-reconnect-needed]
+
+La connexion d’un compte social ne fonctionne plus. Quelqu’un doit le reconnecter avant que ses publications partent.
+
+| Champ             | Type   | Ce qu’il contient                                |
+| ----------------- | ------ | ------------------------------------------------ |
+| `workspaceId`     | chaîne | L’espace de travail                              |
+| `socialAccountId` | chaîne | Le compte social                                 |
+| `platformKnown`   | chaîne | La plateforme du compte social, comme `mastodon` |
+
+```json title="social_account.reconnect_needed"
+{
+  "type": "social_account.reconnect_needed",
+  "data": {
+    "workspaceId": "0190f3a0-0000-7000-8000-00000000a001",
+    "socialAccountId": "0190f3a0-0000-7000-8000-00000000c001",
+    "platform": "mastodon"
+  },
+  "id": "0190f3a0-0000-7000-8000-00000000f017",
+  "timestamp": "2026-12-01T08:20:00.000Z",
+  "version": 1,
+  "workspaceExternalId": null
+}
+```
+
+## social_account.disabled [#social-account-disabled]
+
+Un membre a désactivé un compte social.
+
+| Champ             | Type   | Ce qu’il contient                                |
+| ----------------- | ------ | ------------------------------------------------ |
+| `workspaceId`     | chaîne | L’espace de travail                              |
+| `socialAccountId` | chaîne | Le compte social                                 |
+| `platformKnown`   | chaîne | La plateforme du compte social, comme `mastodon` |
+
+```json title="social_account.disabled"
+{
+  "type": "social_account.disabled",
+  "data": {
+    "workspaceId": "0190f3a0-0000-7000-8000-00000000a001",
+    "socialAccountId": "0190f3a0-0000-7000-8000-00000000c001",
+    "platform": "mastodon"
+  },
+  "id": "0190f3a0-0000-7000-8000-00000000f018",
+  "timestamp": "2026-12-01T08:30:00.000Z",
+  "version": 1,
+  "workspaceExternalId": null
+}
+```
+
+## social_account.enabled [#social-account-enabled]
+
+Un membre a réactivé un compte social.
+
+| Champ             | Type   | Ce qu’il contient                                |
+| ----------------- | ------ | ------------------------------------------------ |
+| `workspaceId`     | chaîne | L’espace de travail                              |
+| `socialAccountId` | chaîne | Le compte social                                 |
+| `platformKnown`   | chaîne | La plateforme du compte social, comme `mastodon` |
+
+```json title="social_account.enabled"
+{
+  "type": "social_account.enabled",
+  "data": {
+    "workspaceId": "0190f3a0-0000-7000-8000-00000000a001",
+    "socialAccountId": "0190f3a0-0000-7000-8000-00000000c001",
+    "platform": "mastodon"
+  },
+  "id": "0190f3a0-0000-7000-8000-00000000f019",
+  "timestamp": "2026-12-01T08:40:00.000Z",
+  "version": 1,
+  "workspaceExternalId": null
+}
+```
+
+## social_account.expiring [#social-account-expiring]
+
+La connexion d’un compte social prend bientôt fin et Peal ne peut pas la renouveler. Reconnectez-le avant `expiresAt`.
+
+| Champ             | Type   | Ce qu’il contient                                   |
+| ----------------- | ------ | --------------------------------------------------- |
+| `workspaceId`     | chaîne | L’espace de travail                                 |
+| `socialAccountId` | chaîne | Le compte social                                    |
+| `platformKnown`   | chaîne | La plateforme du compte social, comme `mastodon`    |
+| `expiresAt`       | chaîne | Le moment où la connexion prend fin, en instant UTC |
+
+```json title="social_account.expiring"
+{
+  "type": "social_account.expiring",
+  "data": {
+    "workspaceId": "0190f3a0-0000-7000-8000-00000000a001",
+    "socialAccountId": "0190f3a0-0000-7000-8000-00000000c001",
+    "platform": "mastodon",
+    "expiresAt": "2026-12-08T08:00:00.000Z"
+  },
+  "id": "0190f3a0-0000-7000-8000-00000000f020",
+  "timestamp": "2026-12-01T08:00:00.000Z",
+  "version": 1,
+  "workspaceExternalId": null
+}
+```

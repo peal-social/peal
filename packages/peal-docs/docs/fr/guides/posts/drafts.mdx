@@ -13,11 +13,11 @@ Pour les voir, cliquez sur **Publications** dans la barre latérale d’un espac
 
 Pour abandonner un brouillon, cliquez sur **Supprimer le brouillon** dans l’éditeur et confirmez. Le brouillon est supprimé, et ses images et vidéos restent dans la médiathèque. Les propriétaires, administrateurs et éditeurs peuvent supprimer tout brouillon. Un contributeur peut supprimer ceux qu’il a écrits.
 
-En ligne de commande ([Brouillons](/developers/cli/posts#drafts)) :
+En [ligne de commande](/developers/cli), listez les brouillons avec `--status draft` (`--take` et `--after` pour paginer), et supprimez-en un avec `delete-post` :
 
 ```sh
-peal drafts list                  # les plus récents d’abord, --limit et --cursor parcourent les pages
-peal drafts discard <post-id>
+peal publishing list --status draft --take 20
+peal publishing delete-post --post-id 0190f3a0-0000-7000-8000-00000000d010
 ```
 
 ## Toutes les publications [#all-posts]
@@ -35,7 +35,7 @@ Les onglets au-dessus de la liste montrent **Toutes** les publications, les **Br
 
 Dans **Toutes les publications**, cliquez sur **Importer depuis un fichier** pour programmer jusqu’à 100 publications d’un coup depuis un fichier CSV, une publication par ligne. L’import demande le droit de programmer : les propriétaires, administrateurs et éditeurs peuvent le faire.
 
-La page liste les colonnes que prend le fichier et propose un exemple pour commencer. Elle liste aussi les canaux de l’espace de travail avec leurs identifiants, à copier dans la colonne `channels` du fichier, et les noms de ses groupes de canaux. [Importer des publications depuis un fichier CSV](/developers/posting/bulk#import) décrit chaque colonne et chaque réponse.
+La page liste les colonnes que prend le fichier et propose un exemple pour commencer. Elle liste aussi les canaux de l’espace de travail avec leurs identifiants, à copier dans la colonne `channels` du fichier, et les noms de ses groupes de canaux. [En ligne de commande](#import-cli) montre le même import depuis un terminal.
 
 <Steps>
 <Step title="Choisissez un fichier">
@@ -72,9 +72,13 @@ Une ligne peut encore être refusée pendant l’import, quand quelque chose a c
 
 ### En ligne de commande [#import-cli]
 
-`--dry-run` vérifie seulement le fichier. `--idempotency-key` permet de relancer l’import sans risque pendant 24 heures ([Publications](/developers/cli/posts#posts)) :
+`check-import` vérifie seulement le fichier, et `import-posts` l’importe, jusqu’à 100 lignes. Les deux prennent le texte du fichier dans `--csv` et une clé de votre choix dans `--import-key` : importer de nouveau sous la même clé ne crée rien deux fois ([Ligne de commande](/developers/cli)) :
 
 ```sh
-peal posts import posts.csv --dry-run
-peal posts import posts.csv --idempotency-key spring-campaign-2026-11
+peal publishing check-import --workspace-id 0190f3a0-0000-7000-8000-00000000a001 \
+  --import-key spring-campaign-2026-11 --csv "$(cat posts.csv)"
+peal publishing import-posts --workspace-id 0190f3a0-0000-7000-8000-00000000a001 \
+  --import-key spring-campaign-2026-11 --csv "$(cat posts.csv)"
 ```
+
+Le fichier de la ligne de commande a les colonnes `text`, `social_accounts` et `at`, et en option `media`, `time_zone`, `allow_duplicate` et `idempotency_key`. `peal publishing import-progress get` suit un import.

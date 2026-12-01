@@ -23,13 +23,7 @@ import { entryOf, githubMark, siteEntries } from "peal-ui/lib/site/platforms";
 import {
   siClaude,
   siCursor,
-  siDotnet,
-  siGo,
-  siOpenjdk,
-  siPhp,
-  siPython,
-  siRuby,
-  siRust,
+  siOpenapiinitiative,
   siTypescript,
 } from "simple-icons";
 import type { SimpleIcon } from "simple-icons";
@@ -63,16 +57,22 @@ export const platformCount = siteEntries.filter(
   (entry) => entry.group !== "ads"
 ).length;
 
-// Each SDK by its folder under packages/peal-sdk/, its name and its mark.
+// The ways to call the API from code: the TypeScript SDK and the OpenAPI
+// document it is generated from, each with its docs page and its file in
+// the repository.
 const sdks = [
-  { folder: "node", mark: markOf(siTypescript), name: "TypeScript" },
-  { folder: "python", mark: markOf(siPython), name: "Python" },
-  { folder: "go", mark: markOf(siGo), name: "Go" },
-  { folder: "ruby", mark: markOf(siRuby), name: "Ruby" },
-  { folder: "java", mark: markOf(siOpenjdk), name: "Java" },
-  { folder: "php", mark: markOf(siPhp), name: "PHP" },
-  { folder: "dotnet", mark: markOf(siDotnet), name: ".NET" },
-  { folder: "rust", mark: markOf(siRust), name: "Rust" },
+  {
+    docs: "developers/sdks#install",
+    mark: markOf(siTypescript),
+    name: "TypeScript",
+    source: "packages/peal-sdk",
+  },
+  {
+    docs: "developers/sdks#openapi",
+    mark: markOf(siOpenapiinitiative),
+    name: "OpenAPI",
+    source: "packages/peal-contract/out/openapi.json",
+  },
 ] as const;
 
 const fill = (text: string, values: Readonly<Record<string, string>>) =>
@@ -491,10 +491,8 @@ export const apiRows = (
     {
       demo: {
         kind: "tiles",
-        tiles: sdks.map(({ folder, mark, name }) => ({
-          href:
-            settings.docs("developers/sdks#install") ??
-            `${repository}/tree/main/packages/peal-sdk/${folder}`,
+        tiles: sdks.map(({ docs, mark, name, source }) => ({
+          href: settings.docs(docs) ?? `${repository}/tree/main/${source}`,
           mark,
           title: name,
         })),

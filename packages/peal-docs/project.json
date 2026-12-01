@@ -2,7 +2,7 @@
   "$schema": "../../node_modules/nx/schemas/project-schema.json",
   "name": "peal-docs",
   "projectType": "application",
-  "implicitDependencies": ["peal-contract"],
+  "implicitDependencies": ["peal-contract", "peal-sdk", "peal-cli", "peal-mcp"],
   "targets": {
     "typecheck": {
       "command": "tsc --noEmit && blume check --strict --isolated",
@@ -10,7 +10,7 @@
       "dependsOn": ["peal-contract:generate"]
     },
     "validate": {
-      "command": "bun scripts/validate.ts",
+      "command": "blume validate --strict",
       "options": { "cwd": "{projectRoot}" },
       "dependsOn": ["peal-contract:generate"],
       "cache": false
@@ -20,14 +20,15 @@
       "options": { "cwd": "{projectRoot}" },
       "cache": false
     },
-    "redirects": {
-      "command": "bun scripts/test.ts",
+    "scripts": {
+      "command": "bun test scripts",
       "options": { "cwd": "{projectRoot}" },
+      "dependsOn": ["peal-contract:generate"],
       "cache": false
     },
     "test": {
       "executor": "nx:noop",
-      "dependsOn": ["validate", "typography", "redirects"]
+      "dependsOn": ["validate", "typography", "scripts"]
     },
     "build": {
       "command": "blume build",

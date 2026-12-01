@@ -13,24 +13,18 @@ La facturation est désactivée tant que vous n’avez pas défini `STRIPE_SECRE
 
 Avec une clé, chaque espace de travail commence avec l’offre gratuite, soit {{free-accounts}} comptes connectés sur tout son compte de facturation. Un abonnement Stripe mensuel au tarif par compte lui en donne autant qu’il veut, facturés au compte et à l’usage. Les abonnements par paliers de canaux ne sont plus vendus. [Abonnements et facturation](/guides/workspace/billing) présente les deux, avec ce que chacun limite, et explique la commande, la résiliation et la rétractation.
 
-<Callout type="warning" title="Le délai se définit avant d’activer la facturation">
-
-Activer la facturation met au-delà de l’offre gratuite chaque espace de travail qui compte plus de {{free-accounts}} comptes. Mettre à jour un serveur qui facturait avec les abonnements par paliers de canaux, dont l’offre gratuite comptait 3 comptes, fait de même. Définissez d’abord `PEAL_BILLING_GRACE_UNTIL`. Les espaces de travail continuent alors de publier sur les comptes qu’ils avaient jusqu’à ce jour, et ceux qui gèrent leur facturation sont prévenus ([Variables d’environnement](/self-hosting/environment-variables#billing)). Sans elle, le serveur l’avertit au démarrage.
-
-</Callout>
-
 La facturation prend ces réglages, sur le serveur et l’application web :
 
-| Réglage                    | Où              | Ce qu’il fait                                                                                                                |
-| -------------------------- | --------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| `STRIPE_SECRET_KEY`        | Serveur         | Active la facturation                                                                                                        |
-| `STRIPE_WEBHOOK_SECRET`    | Serveur         | Le secret de signature du webhook                                                                                            |
-| `STRIPE_LOOKUP_KEY_PREFIX` | Serveur         | Le préfixe des clés de recherche du catalogue                                                                                |
-| `PEAL_BILLING_GRACE_UNTIL` | Serveur         | Le jour jusqu’auquel les espaces de travail au-delà de l’offre gratuite continuent de publier sur les comptes qu’ils avaient |
-| `PEAL_TERMS_URL`           | Application web | Vos conditions d’utilisation, vers lesquelles la page de facturation renvoie avant une commande                              |
-| `PEAL_CONTACT_URL`         | Application web | L’adresse où écrire pour davantage que le plus grand abonnement                                                              |
+| Réglage                       | Où              | Ce qu’il fait                                                                                   |
+| ----------------------------- | --------------- | ----------------------------------------------------------------------------------------------- |
+| `STRIPE_SECRET_KEY`           | Serveur         | Active la facturation                                                                           |
+| `STRIPE_WEBHOOK_SECRET`       | Serveur         | Le secret de signature du webhook                                                               |
+| `STRIPE_LOOKUP_KEY_PREFIX`    | Serveur         | Le préfixe des clés de recherche du catalogue                                                   |
+| `STRIPE_METER_WEBHOOK_SECRET` | Serveur         | Le secret de signature de la destination des erreurs des compteurs                              |
+| `PEAL_TERMS_URL`              | Application web | Vos conditions d’utilisation, vers lesquelles la page de facturation renvoie avant une commande |
+| `PEAL_CONTACT_URL`            | Application web | L’adresse où écrire pour davantage que le plus grand abonnement                                 |
 
-[Variables d’environnement](/self-hosting/environment-variables#billing) donne les réglages du serveur avec leurs valeurs par défaut, ainsi que ceux de l’[application web](/self-hosting/environment-variables#web-app) et du [site](/self-hosting/environment-variables#compose).
+[Variables d’environnement](/self-hosting/environment-variables#billing) donne les réglages du serveur avec leurs valeurs par défaut, ainsi que ceux de l’[application web](/self-hosting/environment-variables#web-app).
 
 ### Ce qui compte dans les limites [#limits]
 
@@ -47,122 +41,53 @@ Une limite s’applique quand quelque chose est ajouté. Un espace de travail pa
 ### Configurer Stripe [#stripe-setup]
 
 <Steps>
-<Step title="Donner à Stripe le catalogue de Peal">
+<Step title="Donnez à Stripe le catalogue de Peal">
 
-Avec `STRIPE_SECRET_KEY` définie, une commande crée la tarification par compte ([Le catalogue](#catalogue)). Lancez-la depuis le dépôt, ou avec l’image et les réglages du serveur comme dans [Avec Docker Compose et Caddy](/self-hosting#compose), pour que la clé reste sur le serveur :
-
-<CodeGroup>
-
-```sh Depuis le dépôt
-bun nx run peal-server:stripe-catalogue
-```
-
-```sh Avec l’image du serveur
-docker compose --project-name peal --file compose.production.yaml \
-  --file compose.self-host.yaml --env-file /srv/peal/peal.env \
-  run --rm --no-deps server packages/peal-server/scripts/stripe-catalogue.ts
-```
-
-</CodeGroup>
+Créez un compteur, un produit et un prix mensuel au compteur pour chaque ligne de la grille tarifaire ([Le catalogue](#catalogue)), sous les clés de recherche que lit le serveur.
 
 </Step>
-<Step title="Garder les prix des anciens abonnements, s’il y en a">
+<Step title="Ajoutez le webhook">
 
-Un nouveau compte Stripe n’en a besoin d’aucun, car les abonnements par paliers de canaux ne sont plus vendus. Si un abonnement à l’un d’eux court encore sur votre serveur, gardez leurs prix, comme le dit [Les prix des abonnements](#plan-prices).
-
-</Step>
-<Step title="Ajouter le webhook">
-
-Ajoutez un webhook vers `PUBLIC_URL/api/auth/stripe/webhook` avec les événements `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`, `checkout.session.completed` et `refund.failed`. Le dernier signale à l’équipe un remboursement échoué. Définissez `STRIPE_WEBHOOK_SECRET` au secret de signature du webhook. Si quelque chose protège le reste de `/api/auth`, laissez ce chemin ouvert à Stripe.
+Ajoutez un webhook vers `PUBLIC_URL/api/stripe/events` avec les événements `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`, `customer.subscription.paused`, `customer.subscription.resumed`, `invoice.paid` et `refund.failed`. Mettez son secret de signature dans `STRIPE_WEBHOOK_SECRET`. Sans lui, le serveur refuse chaque envoi.
 
 </Step>
-<Step title="Ajouter la destination des erreurs de compteur">
+<Step title="Ajoutez la destination des erreurs des compteurs">
 
-Ajoutez une destination d’événements vers `PUBLIC_URL/api/stripe/meter-errors`, avec des événements légers comme contenu et les événements `v1.billing.meter.error_report_triggered` et `v1.billing.meter.no_meter_found`. Définissez `STRIPE_METER_WEBHOOK_SECRET` à son secret de signature. Stripe envoie ces événements quand il a accepté des événements de compteur sans pouvoir les compter, et cet usage n’est alors pas facturé. Sans la destination, personne ne l’apprend. Laissez aussi ce chemin ouvert à Stripe.
-
-</Step>
-<Step title="Activer Stripe Tax et l’espace client">
-
-Le paiement fait toujours ajouter la TVA par Stripe Tax, car les prix sont hors taxes et Peal affiche chacun HT et avec la TVA française.
-
-Activez l’espace client, où les membres changent de moyen de paiement et téléchargent leurs factures. Laissez de côté les offres de rétention, et désactivez le changement d’abonnement (mises à jour d’abonnement) et la résiliation. Les abonnements changent et prennent fin depuis la page de facturation seulement, où chaque changement demande une commande.
-
-Définissez ensuite `PEAL_TERMS_URL` et `PEAL_CONTACT_URL` de l’application web.
+Ajoutez une destination d’événements vers `PUBLIC_URL/api/stripe/events/thin`, avec des événements légers et les événements `v1.billing.meter.error_report_triggered` et `v1.billing.meter.no_meter_found`. Mettez son secret de signature dans `STRIPE_METER_WEBHOOK_SECRET`. Stripe envoie ces événements quand il a reçu des événements de compteur qu’il n’a pas pu compter, et cet usage n’est alors pas facturé.
 
 </Step>
-<Step title="Respecter vos obligations fiscales et de facturation">
+<Step title="Activez Stripe Tax et le portail client">
 
-Peal les laisse à Stripe :
+Le paiement fait toujours ajouter la TVA par Stripe Tax, car les prix sont hors taxes. Activez le portail client, où les membres mettent à jour leur moyen de paiement et téléchargent leurs factures, avec le changement d’abonnement et la résiliation désactivés. Mettez l’identifiant de sa configuration dans `STRIPE_PORTAL_CONFIGURATION`, sinon le serveur utilise celle du compte par défaut.
 
-- Dans Stripe Tax : votre adresse d’origine, une immatriculation pour chaque territoire où vous collectez la taxe (pour un vendeur de l’UE, son pays et le guichet unique OSS), et le code de taxe du produit de chaque abonnement.
-- Dans les paramètres de facturation : vos mentions légales (identifiants de la société, numéro de TVA, pied de page), une numérotation, et l’envoi par e-mail des factures et des reçus aux clients.
-- Dans l’espace client : l’historique des factures, pour que les membres puissent télécharger leurs factures depuis **Facturation**.
+</Step>
+<Step title="Respectez vos obligations fiscales et de facturation">
 
-Le code de taxe est celui du logiciel en tant que service : `txcd_10103001` pour un usage professionnel, ou `txcd_10103000` pour un usage personnel. La commande donne `txcd_10103001` aux produits du catalogue quand elle les crée. La distinction entre usage professionnel et personnel compte pour la taxe sur les ventes aux États-Unis, une question pour votre expert-comptable.
+Peal laisse ceci à Stripe :
 
-Le paiement demande alors à chaque client une adresse de facturation. Il propose aussi un champ pour le numéro fiscal d’une entreprise, que Stripe imprime sur la facture et utilise pour l’autoliquidation.
+- Dans Stripe Tax : votre adresse d’origine, un enregistrement pour chaque lieu où vous collectez la taxe (pour un vendeur de l’UE, le pays d’origine et le guichet unique OSS), et le code de taxe de chaque produit.
+- Dans les réglages des factures : vos mentions légales (identifiants de la société, numéro de TVA, pied de page), une numérotation, et l’envoi par e-mail des factures et des reçus aux clients.
+- Dans le portail client : l’historique des factures, pour que les membres téléchargent leurs factures depuis **Facturation**.
+
+Le code de taxe est celui du logiciel en tant que service : `txcd_10103001` pour un usage professionnel, ou `txcd_10103000` pour un usage personnel. La distinction compte pour la taxe sur les ventes américaine, une question pour votre expert-comptable.
 
 </Step>
 </Steps>
 
 ### Le catalogue [#catalogue]
 
-Un serveur qui facture vérifie le catalogue de Peal au démarrage :
+La tarification par compte est un compteur, un produit et un prix au compteur pour chaque ligne de la grille tarifaire, en dollars américains, hors taxes et facturé chaque mois. Leurs clés de recherche sont aussi les noms d’événements des compteurs. Ce sont celles-ci, ou elles commencent par le préfixe défini dans `STRIPE_LOOKUP_KEY_PREFIX` au lieu de `peal` :
 
-- Un compteur ou un prix absent ou qui facture autrement, ou un prix sur un produit archivé, arrête le serveur. Il énumère les écarts, et la commande qui crée le catalogue.
-- Les prix des abonnements par paliers de canaux, qui ne sont plus vendus, ne sont vérifiés que tant qu’un abonnement à l’un d’eux court encore. Un nouveau compte Stripe n’en a besoin d’aucun.
-- Si Stripe ne répond pas, le serveur démarre et consigne un avertissement.
-- Le serveur ne lit le catalogue qu’au démarrage. Après avoir lancé la commande, redémarrez tout serveur déjà démarré.
+| Clé de recherche          | Ligne de la grille tarifaire                               |
+| ------------------------- | ---------------------------------------------------------- |
+| `peal_accounts`           | Comptes connectés, par paliers progressifs de jours-compte |
+| `peal_assistant_requests` | Requêtes à l’assistant de rédaction                        |
+| `peal_assistant_images`   | Images de l’assistant de rédaction                         |
+| `peal_outbound_messages`  | Messages envoyés depuis la boîte de réception              |
+| `peal_managed_ads`        | Publicités gérées                                          |
+| `peal_x_api`              | Usage de l’API de X                                        |
 
-La tarification par compte, c’est un compteur (meter), un produit et un prix à l’usage pour chaque ligne de la grille tarifaire, en dollars américains, hors taxes et facturé chaque mois. Leurs clés de recherche (lookup keys) sont aussi les noms d’événements des compteurs. Ce sont celles-ci, ou elles commencent par le préfixe défini dans `STRIPE_LOOKUP_KEY_PREFIX` :
-
-| Clé de recherche          | Ligne de la grille tarifaire                                  |
-| ------------------------- | ------------------------------------------------------------- |
-| `peal_accounts`           | Les comptes connectés, par paliers progressifs au compte-jour |
-| `peal_assistant_requests` | Les requêtes de l’assistant de rédaction                      |
-| `peal_assistant_images`   | Les images de l’assistant de rédaction                        |
-| `peal_outbound_messages`  | Les messages envoyés depuis la boîte de réception             |
-| `peal_managed_ads`        | Les publicités gérées                                         |
-| `peal_x_api`              | L’usage de l’API de X                                         |
-
-La clé de la commande doit pouvoir écrire les compteurs, les produits et les prix. La commande affiche ce qu’elle crée, par nom et identifiant, et ne change rien si vous la relancez. Avec `--check`, elle compare seulement, et échoue si quelque chose changerait.
-
-<Callout
-  type="warning"
-  title="Une version d’avant le tarif par compte ne se réinstalle jamais"
->
-
-Une fois qu’un serveur facture au tarif par compte, ne revenez pas à une version d’avant. Elle donne aux abonnements au compte les limites de l’ancienne offre gratuite (3 canaux, 2 membres, 30 publications), si bien que chaque espace payant au-delà cesse de publier. Elle ne sait pas non plus lire les avis de moyen de paiement que la période de grâce enregistre, si bien que les avis et l’export des données échouent pour qui en a un.
-
-</Callout>
-
-<Accordion>
-<AccordionItem title="Quand les montants de la grille changent, et revenir en arrière">
-
-La commande crée un nouveau prix qui reprend la clé de recherche, et laisse l’ancien actif pour les abonnements qui l’utilisent. La version précédente ne trouve alors plus son propre prix sous cette clé, et ne démarre pas. Pour revenir en arrière, lancez le `stripe-catalogue` de la version précédente, qui ramène la clé, puis démarrez cette version.
-
-</AccordionItem>
-<AccordionItem title="Noms des produits et codes de taxe">
-
-La commande donne à chaque produit qu’elle crée son nom et le code de taxe `txcd_10103001`, et ne les change jamais ensuite. Si vous renommez un produit ou lui donnez un autre code de taxe chez Stripe, la commande le signale et les laisse tels quels.
-
-</AccordionItem>
-<AccordionItem title="Quand la commande s’arrête">
-
-Elle s’arrête, sans rien changer, sur un prix dont le produit est archivé. Restaurez le produit. Elle s’arrête aussi sur un compteur qui compte autrement que ce que Peal envoie, car Stripe ne permet pas de modifier un compteur. Désactivez le compteur chez Stripe et relancez la commande. Dès lors, les abonnements sur un prix qui lit l’ancien compteur ne comptent plus jusqu’à leur passage au nouveau prix.
-
-Si Stripe refuse au nouveau compteur le nom d’événement de l’ancien, définissez `STRIPE_LOOKUP_KEY_PREFIX` à un nouveau préfixe. Donnez ensuite à Stripe le catalogue et les prix des abonnements sous celui-ci.
-
-</AccordionItem>
-</Accordion>
-
-### Les prix des abonnements [#plan-prices]
-
-Les abonnements par paliers de canaux ne sont plus vendus, et un nouveau compte Stripe n’a besoin d’aucun de leurs prix. Le serveur ne les vérifie que tant qu’un abonnement à l’un d’eux court encore.
-
-Dans ce cas, gardez un produit pour chaque abonnement payant, avec un prix mensuel et un prix annuel en euros, tous deux hors taxes. Leurs clés de recherche sont `peal_<plan>_monthly` et `peal_<plan>_yearly` (`peal_starter_monthly`, `peal_pro_yearly`…), avec le même préfixe.
-
-Leurs montants sont ceux d’[Abonnements et facturation](/guides/workspace/billing#legacy-plans), et ils doivent rester égaux. Le serveur vérifie que chaque prix existe, est actif, coûte ce que Peal publie à la bonne périodicité et est hors taxes.
+Le catalogue de Peal, avec son webhook, sa destination d’événements et la configuration de son portail, est déclaré à partir de la grille tarifaire dans la stack Environment (`packages/peal-stacks/environment/src/Catalogue.ts`), pour que les prix y soient ceux du site. Ce fichier ne fait pas encore partie du programme de la stack, alors sur votre propre compte, vous créez le catalogue à la main, à partir des montants de la grille.
 
 ### Le comportement des abonnements [#subscriptions]
 
@@ -236,15 +161,13 @@ Créez-le, puis votre espace de travail, avant que l’adresse soit publique. De
 <Accordion>
 <AccordionItem title="Si le premier compte ne peut pas être confirmé">
 
-L’adresse est peut-être mal tapée, l’e-mail ne fonctionne peut-être pas encore, ou quelqu’un d’autre a pu prendre la place le premier. Personne ne peut alors se connecter pour inviter qui que ce soit. Tant qu’aucun compte n’est confirmé, supprimez les comptes non confirmés, puis inscrivez-vous à nouveau :
+L’adresse est peut-être mal tapée, l’e-mail ne fonctionne peut-être pas encore, ou quelqu’un d’autre a pu prendre la place le premier. Personne ne peut alors se connecter pour inviter qui que ce soit. Tant qu’aucun compte n’est confirmé, supprimez les comptes non confirmés dans la base, puis inscrivez-vous à nouveau. Sur la stack App, ouvrez `psql` dans le conteneur Postgres du stage (`docker exec -it <container> psql -U peal -d peal` sur son moteur) et lancez :
 
-```bash
-docker compose --project-name peal --file compose.production.yaml \
-  --file compose.self-host.yaml --env-file /srv/peal/peal.env exec postgres \
-  psql -U peal -d peal -c 'DELETE FROM auth."user" WHERE NOT email_verified AND NOT EXISTS (SELECT 1 FROM auth."user" WHERE email_verified);'
+```sql
+DELETE FROM auth."user" WHERE NOT email_verified AND NOT EXISTS (SELECT 1 FROM auth."user" WHERE email_verified);
 ```
 
-La commande ne supprime rien dès qu’un compte est confirmé.
+L’instruction ne supprime rien dès qu’un compte est confirmé.
 
 </AccordionItem>
 </Accordion>

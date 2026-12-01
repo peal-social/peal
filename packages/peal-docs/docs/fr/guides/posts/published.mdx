@@ -41,10 +41,10 @@ Là où Peal ne le peut pas, supprimez la publication sur la plateforme elle-mê
   ainsi un fil plus court qui se lit toujours depuis le début.
 </Callout>
 
-Les propriétaires, les administrateurs et les éditeurs peuvent dépublier, avec la permission qui publie (`post:publish`). Une clé d’API qui l’a reçue le peut aussi, comme une application autorisée à publier. En ligne de commande ([Publications](/developers/cli/posts#posts)) :
+Les propriétaires, les administrateurs et les éditeurs peuvent dépublier, avec la permission qui publie (`post:publish`). Une clé d’API qui l’a reçue le peut aussi, comme une application autorisée à publier. En ligne de commande ([Publications](/developers/cli)) :
 
 ```sh
-peal posts unpublish <post-id> --channel <channel-id> --yes
+peal publishing unpublish-target --post-id 0190f3a0-0000-7000-8000-00000000d010 --target-id 0190f3a0-0000-7000-8000-00000000e001
 ```
 
 ### Ce qui se passe ensuite [#unpublish-progress]
@@ -86,7 +86,8 @@ Corrigez le texte, puis cliquez sur **Enregistrer**. Le nouveau texte remplace l
 En ligne de commande :
 
 ```sh
-peal posts edit <post-id> --channel <channel-id> --text "Doors open at 7 pm, not 6."
+peal publishing edit-target --post-id 0190f3a0-0000-7000-8000-00000000d010 --workspace-id 0190f3a0-0000-7000-8000-00000000a001 --target-id 0190f3a0-0000-7000-8000-00000000e001 \
+  --part 0 --text "Doors open at 7 pm, not 6."
 ```
 
 Seul le texte change. Les médias, les options, l’audience et l’heure restent tels quels.

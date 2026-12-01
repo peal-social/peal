@@ -382,43 +382,42 @@ average (50 for the longest tenth) and a bold label every 36 words.
 
 ## Code samples
 
-A reader picks a language once. Every sample on the site then opens in it:
-Blume syncs the tabs of one page, and `components/sidebar.astro` keeps the
-choice in the browser for the next pages.
+Peal has one SDK, for TypeScript (`packages/peal-sdk`, generated from the
+contract's OpenAPI document), and plain HTTP. A reader picks one once.
+Every sample on the site then opens in it: Blume syncs the tabs of one
+page, and `components/sidebar.astro` keeps the choice in the browser for
+the next pages.
 
-1. **Every API call is shown in every SDK**, in one `<CodeGroup>`, with
-   the tabs in this order and spelled exactly so (the labels are what the
-   choice is remembered by):
+1. **Every API call is shown in TypeScript and curl**, in one
+   `<CodeGroup>`, with the tabs in this order and spelled exactly so (the
+   labels are what the choice is remembered by):
 
-   | Tab       | Fence                    |
-   | --------- | ------------------------ |
-   | `Node.js` | ` ```ts Node.js `        |
-   | `Python`  | ` ```python Python `     |
-   | `Go`      | ` ```go Go `             |
-   | `Ruby`    | ` ```ruby Ruby `         |
-   | `Java`    | ` ```java Java `         |
-   | `PHP`     | ` ```php PHP `           |
-   | `.NET`    | ` ```csharp .NET `       |
-   | `Rust`    | ` ```rust Rust `         |
-   | `curl`    | ` ```bash curl `         |
-   | `CLI`     | ` ```sh CLI `            |
-   | MCP       | ` ```json MCP (<tool>) ` |
+   | Tab          | Fence                    |
+   | ------------ | ------------------------ |
+   | `TypeScript` | ` ```ts TypeScript `     |
+   | `curl`       | ` ```bash curl `         |
+   | `CLI`        | ` ```sh CLI `            |
+   | MCP          | ` ```json MCP (<tool>) ` |
 
-   Node.js comes first, so it's what a new reader sees. `curl` follows the
-   SDKs, then `CLI` and MCP where the command line or a tool does the same
-   thing. A group that shows a request's answer keeps the answer in a
-   separate `json` block after the group.
+   TypeScript comes first, so it's what a new reader sees. `CLI` and MCP
+   follow where the command line or a tool does the same thing (they call
+   the domain models' Apis, so their names differ from the HTTP API's). A
+   group that shows a request's answer keeps the answer in a separate
+   `json` block after the group.
 
-2. **The SDK's names, never guessed.** Every method, argument, field and
-   type comes from `packages/peal-sdk/<language>/reference.md` and the
-   generated sources beside it.
+2. **The SDK's names, never guessed.** Every function, argument, field and
+   type comes from `packages/peal-sdk/src/generated/` (`sdk.gen.ts`,
+   `types.gen.ts`); every path from `packages/peal-contract/out/openapi.json`;
+   every command and flag from `packages/peal-cli/out/help.txt`; every tool
+   from `packages/peal-mcp/out/tools.json`. `scripts/samples.test.ts`
+   checks the names, paths, commands and tools the pages use.
 3. **Set the client up once per page.** The first group on a page shows
-   the import and the client built from `PEAL_API_KEY`, as on the SDKs
-   page. Later groups start from `peal` and show only the call.
+   the import and the client built from `PEAL_API_KEY`
+   (`createPeal({ apiKey })`), as on the SDKs page. Later groups import
+   only the function and pass `client`.
 4. **Short, and real.** A sample does one thing, with the page's own
    synthetic ids and values, and handles only the error the page is
-   about. A full program (a quickstart, a webhook handler) is written out
-   in every language too.
+   about. In curl, the `Authorization` header sits on a line of its own.
 5. **Comments say why, in the reader's language**, and the French page
    translates them.
 

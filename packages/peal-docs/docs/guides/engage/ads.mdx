@@ -24,9 +24,9 @@ With ads turned on, you can:
 - Compare organic and paid: a published post's own counts on each channel, beside what the ads that promote it did.
 - [Boost a published post](/guides/engage/boosts) on a Facebook Page, or on an Instagram account connected through its Page, with a budget, an end date and an audience.
 - Pause, resume and stop a boost.
-- Follow every boost: the workspace's owners get notifications, your own systems get [webhook events](/developers/ads#webhooks), and every decision about money goes in an [audit trail](/guides/engage/boosts#audit).
+- Follow every boost: the workspace's owners get notifications, your own systems get [webhook events](/developers/webhooks), and every decision about money goes in an [audit trail](/guides/engage/boosts#audit).
 
-The [API](/developers/ads#api), the SDKs, the [command line and MCP tools](/developers/ads#clients) do the same, except that the MCP tools don't offer Google Ads accounts. [What isn't built](#not-built) lists the rest.
+The [command line](/developers/cli) (`peal ads`) and the [MCP tools](/developers/mcp) do the same, except that boosting, allowing spending and disconnecting stay with people and the command line. The public HTTP API has no ads endpoints yet. [What isn't built](#not-built) lists the rest.
 
 ## Who can do what [#access]
 
@@ -44,7 +44,7 @@ Two things take a person signed in to Peal in their own session. An API key, an 
 - Signing in to the ad network and choosing the ad accounts to connect (`ads:manage`). Only the person who signed in picks accounts from their sign-in.
 - Allowing an ad account to spend, and setting or changing its ceiling (`ads:authorize`).
 
-An [API key](/guides/workspace#api-keys) does what its ads permissions allow, and it never holds `ads:authorize`. An OAuth application also needs the `workspace:ads` scope, which opens nothing on its own. It goes with `workspace:write` for what `ads:manage` allows an application, and with `workspace:publish` for `ads:spend` ([What each permission allows](/developers/agents#scopes)). Staff acting as a member can only read.
+An [API key](/guides/workspace#api-keys) does what its ads permissions allow, and it never holds `ads:authorize`. An OAuth application also needs the `workspace:ads` scope, which opens nothing on its own. It goes with `workspace:write` for what `ads:manage` allows an application, and with `workspace:publish` for `ads:spend` ([What each permission allows](/developers/agents)). Staff acting as a member can only read.
 
 ## Connect ad accounts [#connect]
 

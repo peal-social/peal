@@ -41,11 +41,11 @@ Click **Schedule**. The slot is decided when Peal receives the post, so two post
 <Tab title="CLI">
 
 ```sh
-peal post "An evergreen tip" --default-queue
-peal posts queue <post-id> --queue Weekdays
+peal publishing schedule-post --post-id 0190f3a0-0000-7000-8000-00000000d010 --workspace-id 0190f3a0-0000-7000-8000-00000000a001 \
+  --when '{"_tag":"NextSlot"}' --queue-id '"0190f3a0-0000-7000-8000-00000000b002"'
 ```
 
-See [Queues on the command line](/developers/cli/posts#queues).
+The queue goes by its id on the [command line](/developers/cli).
 
 </Tab>
 </Tabs>
@@ -114,15 +114,6 @@ Owners, admins and editors can repeat a post (`post:schedule` through the API). 
 
 **Settings › Repeating posts** lists the workspace's rules with their next three posts. Those who can schedule can pause, resume or stop a rule there.
 
-On the command line ([Repeating posts](/developers/cli/posts#recycling)):
-
-```sh
-peal recycling start <post-id> --every 2w --count 6 --variant "Open all summer, as before."
-peal recycling pause <rule-id>
-peal recycling resume <rule-id>
-peal recycling end <rule-id>
-```
-
 ### How the new posts are made [#recycling-posts]
 
 Each new post is an ordinary post, with its own channels' outcome, notifications and analytics. You can move, unschedule or cancel one like any other, and the rule goes on by its own clock.
@@ -162,7 +153,7 @@ Peal stops a rule instead of silently skipping a post, and tells those it concer
 
 While its post waits for an approval, a rule makes nothing and waits.
 
-Once you've put the cause right (room in the plan, other variants, a channel connected again, slots on its queue, its post scheduled again), click **Resume**. The rule starts again from the next due time after now, with the same variants. To give other variants for a refused text along with the resume, use the [command line](/developers/cli/posts#recycling) or the API.
+Once you've put the cause right (room in the plan, other variants, a channel connected again, slots on its queue, its post scheduled again), click **Resume**. The rule starts again from the next due time after now, with the same variants. To give other variants for a refused text along with the resume, use the [command line](/developers/cli) or the API.
 
 A rule doesn't resume if another rule repeats the post by then, or if the workspace has 100 rules going. For any other end, make the post repeat again.
 
@@ -252,20 +243,12 @@ To add one, click **Settings** at the foot of the sidebar, then **Feeds**, and g
 | What you give                  | What it holds                                                                                                                                                                     |
 | ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Its address                    | The feed's address, public HTTPS only                                                                                                                                             |
-| Its channels                   | The channels its posts go to (a channel set too, through the [command line](/developers/cli/posts#feeds) or the API)                                                              |
+| Its channels                   | The channels its posts go to                                                                                                                                                      |
 | **Template**                   | What its posts are written from: `{title}`, `{link}` and `{summary}` (the item's summary as plain text, 280 characters at most). By default the title, a blank line and the link. |
 | **Attach each item's picture** | Imports the image an item names (its enclosure, its media or its JSON Feed `image`) into the media library, as the person who added the feed, described by the item's title       |
 | What items become              | A **draft** each by default, or posts on a **queue**                                                                                                                              |
 
 **Preview** reads the address and shows its three newest items as the template would write them. It keeps nothing.
-
-On the command line ([Feeds](/developers/cli/posts#feeds)):
-
-```sh
-peal feeds preview https://blog.example/feed.xml --template "New on the blog: {title}"
-peal feeds add https://blog.example/feed.xml --channel <channel-id> --template $'{title}\n\n{link}'
-peal feeds add https://blog.example/feed.xml --mode queue --queue Weekdays
-```
 
 ### Drafts or a queue [#feed-mode]
 

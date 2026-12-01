@@ -45,13 +45,13 @@ Once someone says whether a post to check went out, or sends it again, its notif
 
 ### Channels and webhooks [#channel-events]
 
-| Notification                                | When                                                                                                                                                                                                                                                                       | Who hears it                                        |
-| ------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- |
-| A channel must be reconnected               | The platform no longer accepts Peal's access. Nothing goes out on the channel until someone reconnects it.                                                                                                                                                                 | Members who may connect channels: owners and admins |
-| A channel must be reconnected soon          | The channel's access can't be renewed, and ends on the date the notification gives.                                                                                                                                                                                        | The same                                            |
-| A channel's direct messages were turned off | The account was connected again without allowing its direct messages, so Peal turned them off and deleted their conversations. To read them again, turn on the channel's switch in **Settings** > **Direct messages**, then click **Allow**, on Bluesky.                   | The same                                            |
-| A webhook endpoint was turned off           | Every delivery to a [webhook](/developers/webhooks/delivery#delivery) endpoint failed for 5 days, or its receiver answered `410 Gone`. Peal sends it nothing more until someone turns it back on.                                                                          | Members who may manage webhooks: owners and admins  |
-| Webhook deliveries are failing              | A delivery to a [webhook](/developers/webhooks/delivery#delivery) endpoint that's still on failed for good, with every attempt used up. Send it again from the [delivery log](/developers/webhooks/delivery#log) once the receiver works. At most once a day per endpoint. | Members who may manage webhooks: owners and admins  |
+| Notification                                | When                                                                                                                                                                                                                                                          | Who hears it                                        |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- |
+| A channel must be reconnected               | The platform no longer accepts Peal's access. Nothing goes out on the channel until someone reconnects it.                                                                                                                                                    | Members who may connect channels: owners and admins |
+| A channel must be reconnected soon          | The channel's access can't be renewed, and ends on the date the notification gives.                                                                                                                                                                           | The same                                            |
+| A channel's direct messages were turned off | The account was connected again without allowing its direct messages, so Peal turned them off and deleted their conversations. To read them again, turn on the channel's switch in **Settings** > **Direct messages**, then click **Allow**, on Bluesky.      | The same                                            |
+| A webhook endpoint was turned off           | Every delivery to a [webhook](/developers/webhooks/delivery) endpoint failed for 5 days, or its receiver answered `410 Gone`. Peal sends it nothing more until someone turns it back on.                                                                      | Members who may manage webhooks: owners and admins  |
+| Webhook deliveries are failing              | A delivery to a [webhook](/developers/webhooks/delivery) endpoint that's still on failed for good, with every attempt used up. Send it again from the [delivery log](/developers/webhooks/delivery) once the receiver works. At most once a day per endpoint. | Members who may manage webhooks: owners and admins  |
 
 ### Ads and comments [#other-events]
 
@@ -142,16 +142,17 @@ The digest goes once a week. When the mail server turns it away for now, Peal tr
 
 ## From the API [#api]
 
-Your notifications and preferences belong to you, not to a workspace, so they live under `/api/me`. Peal's web app calls these endpoints. They aren't part of the public API, so the [API reference](/reference) and the SDKs leave them out:
+Your notifications and preferences belong to you, not to a workspace, so the public [HTTP API](/developers) leaves them out. The web app reads and changes them through the notifications model, and so does the [command line](/developers/cli), signed in as you with `peal login`:
 
-| Endpoint                                           | What it does                                                                                                                                   |
-| -------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /api/me/notices`                              | Lists them, newest first, 20 a page                                                                                                            |
-| `GET /api/me/notices/unread`                       | Counts the unread ones                                                                                                                         |
-| `POST /api/me/notices/read`                        | Marks up to 100 of them read                                                                                                                   |
-| `POST /api/me/notices/read-all`                    | Marks them all                                                                                                                                 |
-| `GET` and `PATCH /api/me/notification-preferences` | Read and change which ones are emailed, `email.weeklyDigest`, the [weekly digest](#digest), and `everyPost`, whether you hear about every post |
+| Command                                 | What it does                                                        |
+| --------------------------------------- | ------------------------------------------------------------------- |
+| `peal notifications list`               | Lists them, newest first                                            |
+| `peal notifications unread`             | Counts the unread ones                                              |
+| `peal notifications mark-read`          | Marks some of them read                                             |
+| `peal notifications mark-all-read`      | Marks them all                                                      |
+| `peal notifications choices get`        | Reads which ones are emailed, the [weekly digest](#digest) included |
+| `peal notifications choose-preferences` | Changes them                                                        |
 
 Each notification is data, such as a post's id, a channel and a reason, for the client to write in its reader's language.
 
-These endpoints take a session, or an OAuth token that isn't bound to one workspace, such as the command line's. API keys, which belong to a workspace, get 403, and so do MCP clients, which act in one workspace.
+They answer you alone. An API key, which belongs to a workspace, reaches none of them, and no MCP tool reads them.

@@ -37,31 +37,31 @@
             {
               "description": "Lists the channels the workspace can post to",
               "prompt": "Which social accounts can I post to from Peal?",
-              "tools_triggered": ["list_channels"],
+              "tools_triggered": ["social-accounts_Roster_get"],
               "expected_behavior": "Lists each connected channel with its platform and name, and changes nothing."
             },
             {
               "description": "Writes a draft without publishing it",
               "prompt": "Write a short post about our spring sale and save it as a draft in Peal for my Bluesky account.",
-              "tools_triggered": ["list_channels", "create_draft"],
+              "tools_triggered": ["social-accounts_Roster_get", "publishing_CreatePost_send"],
               "expected_behavior": "Saves one draft on the Bluesky channel and says it was not published."
             },
             {
               "description": "Checks a post against the platforms' rules",
               "prompt": "Would this text fit on X and on LinkedIn: \"We are hiring two engineers in Lyon. Apply on our site.\"",
-              "tools_triggered": ["list_channels", "validate_post"],
+              "tools_triggered": ["social-accounts_Roster_get", "publishing_Validation_ask"],
               "expected_behavior": "Reports, for each channel, whether the post is accepted, and makes nothing."
             },
             {
               "description": "Reads what is scheduled",
               "prompt": "What posts are scheduled in Peal for the next seven days?",
-              "tools_triggered": ["list_posts"],
+              "tools_triggered": ["publishing_List_ask"],
               "expected_behavior": "Lists the scheduled posts with their channels and times, and changes nothing."
             },
             {
               "description": "Reads how the workspace's posts did",
               "prompt": "Summarise how my posts performed over the last 30 days.",
-              "tools_triggered": ["analytics_summary"],
+              "tools_triggered": ["analytics_Summary_ask"],
               "expected_behavior": "Gives the workspace's totals for the period from Peal's analytics, and changes nothing."
             }
           ],

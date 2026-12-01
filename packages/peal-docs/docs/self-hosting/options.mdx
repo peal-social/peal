@@ -13,24 +13,18 @@ Billing is off until you set `STRIPE_SECRET_KEY`. Until then there are no plans,
 
 With a key, every workspace starts on the free tier, with {{free-accounts}} connected accounts across its billing account. A monthly Stripe subscription to per-account pricing gives it any number of accounts, billed by the account and by use. The plans priced by channels are no longer sold. [Plans and billing](/guides/workspace/billing) explains both, with what each one limits, and how ordering, cancelling and withdrawing work.
 
-<Callout type="warning" title="Set a grace before turning billing on">
-
-Turning billing on puts every workspace that holds more than {{free-accounts}} accounts over the free tier. So does upgrading a server that billed on the plans priced by channels, whose free plan held 3 accounts. Set `PEAL_BILLING_GRACE_UNTIL` first. The workspaces then keep publishing on the accounts they had until that day, and their billing managers are told ([Environment variables](/self-hosting/environment-variables#billing)). Without it, the server warns at startup.
-
-</Callout>
-
 Billing takes these settings, on the server and the web app:
 
-| Setting                    | Where   | What it does                                                                               |
-| -------------------------- | ------- | ------------------------------------------------------------------------------------------ |
-| `STRIPE_SECRET_KEY`        | Server  | Turns billing on                                                                           |
-| `STRIPE_WEBHOOK_SECRET`    | Server  | The signing secret of the webhook endpoint                                                 |
-| `STRIPE_LOOKUP_KEY_PREFIX` | Server  | The prefix of the catalogue's lookup keys                                                  |
-| `PEAL_BILLING_GRACE_UNTIL` | Server  | The day until which workspaces over the free tier keep publishing on the accounts they had |
-| `PEAL_TERMS_URL`           | Web app | Your terms of service, which the billing page links to before an order                     |
-| `PEAL_CONTACT_URL`         | Web app | Where people write for more than the largest plan                                          |
+| Setting                       | Where   | What it does                                                           |
+| ----------------------------- | ------- | ---------------------------------------------------------------------- |
+| `STRIPE_SECRET_KEY`           | Server  | Turns billing on                                                       |
+| `STRIPE_WEBHOOK_SECRET`       | Server  | The signing secret of the webhook endpoint                             |
+| `STRIPE_LOOKUP_KEY_PREFIX`    | Server  | The prefix of the catalogue's lookup keys                              |
+| `STRIPE_METER_WEBHOOK_SECRET` | Server  | The signing secret of the meter errors' destination                    |
+| `PEAL_TERMS_URL`              | Web app | Your terms of service, which the billing page links to before an order |
+| `PEAL_CONTACT_URL`            | Web app | Where people write for more than the largest plan                      |
 
-[Environment variables](/self-hosting/environment-variables#billing) has the server's settings with their defaults, and also the [web app's](/self-hosting/environment-variables#web-app) and the [site's](/self-hosting/environment-variables#compose).
+[Environment variables](/self-hosting/environment-variables#billing) has the server's settings with their defaults, and also the [web app's](/self-hosting/environment-variables#web-app).
 
 ### What counts toward the limits [#limits]
 
@@ -49,72 +43,40 @@ A limit applies when something is added. A workspace on a smaller plan than it n
 <Steps>
 <Step title="Give Stripe Peal's catalogue">
 
-With `STRIPE_SECRET_KEY` set, one command makes the per-account pricing ([The catalogue](#catalogue)). Run it from the repository, or with the server's image and settings as in [With Docker Compose and Caddy](/self-hosting#compose), so the key stays on the server:
-
-<CodeGroup>
-
-```sh From the repository
-bun nx run peal-server:stripe-catalogue
-```
-
-```sh With the server's image
-docker compose --project-name peal --file compose.production.yaml \
-  --file compose.self-host.yaml --env-file /srv/peal/peal.env \
-  run --rm --no-deps server packages/peal-server/scripts/stripe-catalogue.ts
-```
-
-</CodeGroup>
-
-</Step>
-<Step title="Keep the old plans' prices, if any">
-
-A new Stripe account needs none, because the plans priced by channels are no longer sold. If a subscription to one still runs on your server, keep their prices, as [The plans' prices](#plan-prices) says.
+Make a meter, a product and a monthly metered price for each line of the rate card ([The catalogue](#catalogue)), under the lookup keys the server reads.
 
 </Step>
 <Step title="Add the webhook endpoint">
 
-Add a webhook endpoint for `PUBLIC_URL/api/auth/stripe/webhook` with the `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`, `checkout.session.completed` and `refund.failed` events. The last one lists a refund that failed for staff. Set `STRIPE_WEBHOOK_SECRET` to the endpoint's signing secret. If something guards the rest of `/api/auth`, leave this path open to Stripe.
+Add a webhook endpoint for `PUBLIC_URL/api/stripe/events` with the `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`, `customer.subscription.paused`, `customer.subscription.resumed`, `invoice.paid` and `refund.failed` events. Set `STRIPE_WEBHOOK_SECRET` to its signing secret. Without it, the server refuses every delivery.
 
 </Step>
 <Step title="Add the meter errors destination">
 
-Add an event destination for `PUBLIC_URL/api/stripe/meter-errors`, with thin events as its payload and the `v1.billing.meter.error_report_triggered` and `v1.billing.meter.no_meter_found` events. Set `STRIPE_METER_WEBHOOK_SECRET` to its signing secret. Stripe sends these events when it took meter events it couldn't count, and that usage then isn't billed. Without the destination, nobody hears of it. Leave this path open to Stripe too.
+Add an event destination for `PUBLIC_URL/api/stripe/events/thin`, with thin events as its payload and the `v1.billing.meter.error_report_triggered` and `v1.billing.meter.no_meter_found` events. Set `STRIPE_METER_WEBHOOK_SECRET` to its signing secret. Stripe sends these events when it took meter events it couldn't count, and that usage then isn't billed.
 
 </Step>
 <Step title="Turn on Stripe Tax and the customer portal">
 
-Checkout always has Stripe Tax add the VAT, because the prices are tax-exclusive and Peal shows each one excluding VAT and with France's VAT.
-
-Turn on the customer portal, where members update their payment method and download invoices. Leave out retention offers, and turn plan switching (subscription updates) and cancellation off. Plans change and end on the billing page only, where each change takes an order.
-
-Then set the web app's `PEAL_TERMS_URL` and `PEAL_CONTACT_URL`.
+Checkout always has Stripe Tax add the VAT, because the prices are tax-exclusive. Turn on the customer portal, where members update their payment method and download invoices, with plan switching and cancellation off. Set `STRIPE_PORTAL_CONFIGURATION` to its configuration's id, or the server uses the account's default.
 
 </Step>
 <Step title="Match your tax and invoicing duties">
 
 Peal leaves these to Stripe:
 
-- In Stripe Tax: your origin address, a registration for each place you collect tax in (for an EU seller, the home country and the One-Stop Shop), and the product tax code of each plan's product.
+- In Stripe Tax: your origin address, a registration for each place you collect tax in (for an EU seller, the home country and the One-Stop Shop), and each product's tax code.
 - In the invoice settings: your legal mentions (company identifiers, VAT number, footer), a numbering scheme, and emailing customers their invoices and receipts.
 - In the customer portal: the invoice history, so members can download their invoices from **Billing**.
 
-The tax code is software as a service: `txcd_10103001` for business use, or `txcd_10103000` for personal use. The command gives the catalogue's products `txcd_10103001` when it makes them. The split between business and personal use matters for US sales tax, which is a question for your accountant.
-
-Checkout then asks every customer for a billing address. It also offers a field for a business's tax id, which Stripe prints on the invoice and uses for the reverse charge.
+The tax code is software as a service: `txcd_10103001` for business use, or `txcd_10103000` for personal use. The split matters for US sales tax, which is a question for your accountant.
 
 </Step>
 </Steps>
 
 ### The catalogue [#catalogue]
 
-A server that bills checks Peal's catalogue when it starts:
-
-- A meter or a price that's missing or bills differently, or a price on an archived product, stops the server. It lists what differs, and the command that gives the catalogue.
-- The prices of the plans priced by tiers of channels, which are no longer sold, are checked only while a subscription to one still runs. A new Stripe account needs none.
-- If Stripe doesn't answer, the server starts and logs a warning.
-- The server reads the catalogue only as it starts. After you run the command, restart any server that's already running.
-
-Per-account pricing is a meter, a product and a metered price for each line of the rate card, in US dollars, tax-exclusive and billed monthly. Their lookup keys are also the meters' event names. They're these, or they start with the prefix set in `STRIPE_LOOKUP_KEY_PREFIX`:
+Per-account pricing is a meter, a product and a metered price for each line of the rate card, in US dollars, tax-exclusive and billed monthly. Their lookup keys are also the meters' event names. They're these, or they start with the prefix set in `STRIPE_LOOKUP_KEY_PREFIX` instead of `peal`:
 
 | Lookup key                | Line of the rate card                                 |
 | ------------------------- | ----------------------------------------------------- |
@@ -125,44 +87,7 @@ Per-account pricing is a meter, a product and a metered price for each line of t
 | `peal_managed_ads`        | Managed ads                                           |
 | `peal_x_api`              | X API usage                                           |
 
-The command's key needs write access to meters, products and prices. The command prints what it makes, by name and id, and changes nothing when you run it again. With `--check`, it only compares, and fails when something would change.
-
-<Callout
-  type="warning"
-  title="Never go back to a release from before per-account pricing"
->
-
-Once a server bills on per-account pricing, don't go back to a release from before it. That release gives per-account subscriptions the old free plan's allowances (3 channels, 2 members, 30 posts), so every paying workspace above them stops publishing. It can't read the payment-method notices the grace stores either, so the notices and the data export fail for anyone who has one.
-
-</Callout>
-
-<Accordion>
-<AccordionItem title="When the rate card's amounts change, and rolling back">
-
-The command makes a new price that takes the lookup key, and leaves the old one active for the subscriptions on it. The release before then no longer finds its own price under that key, and doesn't start. To roll back, run the previous release's `stripe-catalogue`, which moves the key back, then start that release.
-
-</AccordionItem>
-<AccordionItem title="Product names and tax codes">
-
-The command gives each product it makes its name and the tax code `txcd_10103001`, and never changes them afterwards. If you rename a product or give it another tax code at Stripe, the command says so and leaves them as they are.
-
-</AccordionItem>
-<AccordionItem title="When the command stops">
-
-It stops, changing nothing, on a price whose product is archived. Restore the product. It also stops on a meter that counts differently from what Peal sends, because Stripe can't change a meter. Deactivate the meter at Stripe and run the command again. From then on, subscriptions on a price that reads the old meter stop counting until they move to the new price.
-
-If Stripe refuses the new meter the old one's event name, set `STRIPE_LOOKUP_KEY_PREFIX` to a new prefix. Then give Stripe the catalogue and the plans' prices under it.
-
-</AccordionItem>
-</Accordion>
-
-### The plans' prices [#plan-prices]
-
-The plans priced by channels are no longer sold, and a new Stripe account needs none of their prices. The server checks them only while a subscription to one still runs.
-
-In that case, keep a product for each paid plan, with a monthly and a yearly EUR price, both tax-exclusive. Their lookup keys are `peal_<plan>_monthly` and `peal_<plan>_yearly` (`peal_starter_monthly`, `peal_pro_yearly`…), with the same prefix.
-
-Their amounts are those of [Plans and billing](/guides/workspace/billing#legacy-plans), and they must stay equal. The server checks that each price exists, is active, costs what Peal publishes at the right interval, and is tax-exclusive.
+Peal's own catalogue, with its webhook endpoint, its event destination and its portal configuration, is declared from the rate card in the Environment stack (`packages/peal-stacks/environment/src/Catalogue.ts`), so the prices there and on the site can't differ. That file isn't part of the stack's program yet, so on your own account you make the catalogue by hand, from the rate card's amounts.
 
 ### How subscriptions behave [#subscriptions]
 
@@ -236,15 +161,13 @@ Make it, then your workspace, before the address is public. Two sign-ups at the 
 <Accordion>
 <AccordionItem title="If the first account can't be confirmed">
 
-The address may be mistyped, email may not work yet, or a stranger may have taken the slot first. Then nobody can sign in to invite anyone. As long as no account is confirmed, delete the unconfirmed ones, then sign up again:
+The address may be mistyped, email may not work yet, or a stranger may have taken the slot first. Then nobody can sign in to invite anyone. As long as no account is confirmed, delete the unconfirmed ones in the database, then sign up again. On the App stack, open `psql` in the stage's Postgres container (`docker exec -it <container> psql -U peal -d peal` on its engine) and run:
 
-```bash
-docker compose --project-name peal --file compose.production.yaml \
-  --file compose.self-host.yaml --env-file /srv/peal/peal.env exec postgres \
-  psql -U peal -d peal -c 'DELETE FROM auth."user" WHERE NOT email_verified AND NOT EXISTS (SELECT 1 FROM auth."user" WHERE email_verified);'
+```sql
+DELETE FROM auth."user" WHERE NOT email_verified AND NOT EXISTS (SELECT 1 FROM auth."user" WHERE email_verified);
 ```
 
-The command deletes nothing once an account is confirmed.
+The statement deletes nothing once an account is confirmed.
 
 </AccordionItem>
 </Accordion>

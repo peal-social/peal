@@ -58,7 +58,7 @@ Les [clés d’API](#api-keys) d’un membre suivent sa place dans l’espace :
 - Quand un membre est retiré, quitte l’espace de travail ou ferme son compte, les clés qu’il y a créées cessent aussitôt de fonctionner.
 - Quand vous donnez à un membre un rôle aux permissions plus restreintes, les clés qu’il a créées et qui portent une permission que le nouveau rôle n’a pas cessent de fonctionner.
 
-Dans l’espace de travail principal d’un [compte partenaire](/developers/embedding#keys), les clés partenaires qu’un membre a créées cessent aussi de fonctionner quand il part, ou quand son nouveau rôle ne gère pas le compte partenaire. Avant que vous confirmiez un retrait, ou un changement de rôle qui révoque des clés, Peal vous dit combien de ses clés cessent de fonctionner. Chaque clé révoquée ainsi est gardée dans le [journal d’activité](#activity) comme `workspace.apiKeys.revoke` (une clé partenaire comme `partner.account.revokeKey`), au nom de la personne qui a retiré le membre ou changé son rôle, ou du membre qui est parti.
+Dans l’espace de travail principal d’un [compte partenaire](/developers/embedding), les clés partenaires qu’un membre a créées cessent aussi de fonctionner quand il part, ou quand son nouveau rôle ne gère pas le compte partenaire. Avant que vous confirmiez un retrait, ou un changement de rôle qui révoque des clés, Peal vous dit combien de ses clés cessent de fonctionner. Chaque clé révoquée ainsi est gardée dans le [journal d’activité](#activity) comme `workspace.apiKeys.revoke` (une clé partenaire comme `partner.account.revokeKey`), au nom de la personne qui a retiré le membre ou changé son rôle, ou du membre qui est parti.
 
 ### Inviter des personnes [#invitations]
 
@@ -105,7 +105,7 @@ Chaque membre voit si elle est exigée. Ceux qui gèrent les membres voient qui 
 Un membre dont le compte ne l’a pas activée se voit refuser l’espace partout où il l’atteint :
 
 - L’application web lui montre ce qu’exigent les propriétaires et un chemin vers les paramètres de son compte, au lieu de toute page de l’espace.
-- La [ligne de commande](/developers/cli#login) et les [clients MCP](/developers/mcp#sign-in) sont refusés avec `twoStepRequired`.
+- La [ligne de commande](/developers/cli) et les [clients MCP](/developers/mcp) sont refusés avec `twoStepRequired`.
 - Les routes d’espace de travail du service de connexion le refusent aussi pour cet espace.
 
 Ses sessions et applications restent connectées, et tout fonctionne de nouveau dès qu’il l’active. Les invitations fonctionnent toujours : la personne rejoint l’espace, puis Peal lui demande de l’activer. Les [clés d’API](#api-keys) de l’espace et les clés d’un partenaire ne sont pas concernées, car elles appartiennent à l’espace, pas à une personne.
@@ -122,7 +122,7 @@ Sous **Clés d’API**, donnez un nom à la nouvelle clé, choisissez sa durée 
 </Step>
 <Step title="La copier">
 
-La clé s’affiche une seule fois, juste après sa création. Copiez-la à ce moment-là, car Peal n’en garde qu’une empreinte. [La présentation de l’API](/developers#authentication) montre comment l’envoyer.
+La clé s’affiche une seule fois, juste après sa création. Copiez-la à ce moment-là, car Peal n’en garde qu’une empreinte. [La présentation de l’API](/developers) montre comment l’envoyer.
 
 </Step>
 </Steps>
@@ -136,7 +136,7 @@ La liste indique pour chaque clé si elle **Peut programmer et publier des publi
 <Callout type="warning" title="Ce qu’une clé publie est public">
   Ne donnez ces permissions à une clé que si ce qui l’utilise doit publier. Ce
   qu’elle envoie est public sur les plateformes ([Publier depuis un agent
-  IA](/developers/agents#api)).
+  IA](/developers/agents)).
 </Callout>
 
 ### Ajouter des webhooks [#webhooks]
@@ -152,7 +152,7 @@ L’équipe qui agit à la place d’un membre ne peut pas changer les webhooks.
 
 ### Connecter vos fournisseurs d’IA [#providers]
 
-Sous **Assistant**, les propriétaires et les administrateurs connectent les fournisseurs d’IA propres à l’espace de travail, chacun avec la clé de votre compte chez lui. L’[assistant de rédaction](/guides/posts/assistant#assistant), l’[agent](/guides/agent) et les [images que crée l’assistant](/guides/media#generate) peuvent alors utiliser votre compte au lieu des modèles de l’instance, hors de l’allocation de l’instance, quel que soit l’abonnement. En connecter un demande `assistant:configure`, qu’une [clé d’API](#api-keys) ou une [clé partenaire](/developers/embedding#account) peut aussi recevoir.
+Sous **Assistant**, les propriétaires et les administrateurs connectent les fournisseurs d’IA propres à l’espace de travail, chacun avec la clé de votre compte chez lui. L’[assistant de rédaction](/guides/posts/assistant#assistant), l’[agent](/guides/agent) et les [images que crée l’assistant](/guides/media#generate) peuvent alors utiliser votre compte au lieu des modèles de l’instance, hors de l’allocation de l’instance, quel que soit l’abonnement. En connecter un demande `assistant:configure`, qu’une [clé d’API](#api-keys) ou une [clé partenaire](/developers/embedding) peut aussi recevoir.
 
 Dans **Fournisseurs d’IA**, cliquez sur **Connecter un fournisseur**, choisissez-le dans **Fournisseur** et ajoutez votre clé. Peal connaît ceux-ci par leur nom : Anthropic, OpenAI, Google Gemini, Mistral, xAI, Groq, Together AI, DeepSeek, OpenRouter, Cerebras, Fireworks AI, ElevenLabs et fal, qui n’écrivent pas de texte et créent des voix off, des transcriptions et, pour fal, des images, ainsi que [Shotstack](#shotstack), qui compose des vidéos de diapositives. Il remplit l’adresse de chacun, vous n’ajoutez que la clé. ElevenLabs, fal et Shotstack ne se joignent qu’à leur propre adresse : leur boîte de dialogue n’en a pas. Pour tout autre point d’accès qui parle l’API de complétions de conversation d’OpenAI, son API d’images ou les deux, choisissez **Un autre fournisseur** et saisissez son adresse. Chaque fournisseur connecté est une ligne, avec son adresse quand ce n’est pas celle du fournisseur et **Clé enregistrée**. Cliquez sur **Modifier** pour le changer. Les champs de la boîte de dialogue :
 
@@ -168,7 +168,7 @@ Peal ne montre plus jamais la clé et ne l’écrit jamais dans ses journaux. To
 - Quand les clés de l’instance changent et que la clé enregistrée ne peut plus être lue, la ligne indique **Clé illisible** et la boîte de dialogue la redemande.
 - Cliquez sur **Retirer** et confirmez pour supprimer la clé. Ce à quoi servait le fournisseur revient aux modèles de l’instance, s’il en a, dans l’allocation de l’espace de travail.
 
-La [ligne de commande](/developers/cli/posts#assistant) a `peal assistant providers`. Aucun outil MCP ne les lit ni ne les règle, car une clé saisie dans une conversation parvient à un modèle.
+La [ligne de commande](/developers/cli) les lit avec `peal assistant providers get`. Aucun outil MCP ne les lit ni ne les règle, car une clé saisie dans une conversation parvient à un modèle.
 
 <Accordion>
 <AccordionItem title="Les adresses que Peal refuse">
@@ -210,7 +210,7 @@ Les vidéos de diapositives sont composées par [Shotstack](https://shotstack.io
 - **Production**, par défaut, rend avec les crédits de votre compte et sans filigrane. Shotstack donne à un nouveau compte 10 crédits gratuits, un par minute de vidéo, valables 30 jours.
 - **Bac à sable**, sous **Avancé**, est gratuit et filigrane chaque vidéo. Il prend la clé du bac à sable de votre compte, pas celle de production, et Shotstack demande au moins un crédit sur le compte pour s’en servir.
 
-Sur Peal Cloud, les vidéos de diapositives sont réservées aux espaces de travail dont le compte de facturation a un moyen de paiement : avec l’offre gratuite, **Créer une vidéo de diapositives** ouvre à la place la fenêtre de passage à une offre payante. Une instance qui ne facture pas n’a pas cette limite. Un espace de travail crée une vidéo de diapositives à la fois et 20 par jour au plus. La [ligne de commande](/developers/cli/posts#media-slideshow) le connecte avec `peal assistant providers connect shotstack [--sandbox]`.
+Sur Peal Cloud, les vidéos de diapositives sont réservées aux espaces de travail dont le compte de facturation a un moyen de paiement : avec l’offre gratuite, **Créer une vidéo de diapositives** ouvre à la place la fenêtre de passage à une offre payante. Une instance qui ne facture pas n’a pas cette limite. Un espace de travail crée une vidéo de diapositives à la fois et 20 par jour au plus. La [ligne de commande](/developers/cli) le connecte avec `peal assistant providers connect shotstack [--sandbox]`.
 
 Une fois un usage sur votre fournisseur, ce que les membres envoient pour lui y part avec votre clé, selon les conditions de ce fournisseur. Le modèle de l’instance n’est jamais sollicité à sa place, même quand votre fournisseur refuse. À quoi vous attendre :
 
@@ -219,51 +219,45 @@ Une fois un usage sur votre fournisseur, ce que les membres envoient pour lui y 
 - Le modèle pour le texte doit donner une sortie structurée (une réponse qui suit un schéma JSON), sinon chaque demande échoue.
 - Quand votre fournisseur refuse la clé, le compte, le modèle ou l’adresse, rien n’est créé, la page le dit, et rien de l’allocation de l’instance n’est dépensé.
 
-La [ligne de commande](/developers/cli/posts#assistant) a `peal assistant models`.
+La [ligne de commande](/developers/cli) a `peal assistant choose-model` et `peal assistant clear-model`.
 
 ### Qui peut régler les fournisseurs [#providers-access]
 
 Seuls ceux-ci peuvent régler les fournisseurs d’images et de texte :
 
 - un membre, dans sa propre session
-- la [ligne de commande](/developers/cli/posts#assistant) de Peal (`peal assistant providers` et `peal assistant models`)
-- une [clé d’API](#api-keys) ou une [clé partenaire](/developers/embedding#account) à qui `assistant:configure` a été donné.
+- la [ligne de commande](/developers/cli) de Peal (`peal assistant choose-model`, `clear-model` et `disconnect-provider`)
+- une [clé d’API](#api-keys) ou une [clé partenaire](/developers/embedding) à qui `assistant:configure` a été donné.
 
 Aucune autre application connectée par OAuth ne détient cette permission, un client [MCP](/developers/mcp) compris, quelles que soient les permissions qui lui ont été accordées. Aucune ne peut donc envoyer les brouillons de l’espace de travail à une adresse à elle. L’équipe qui agit à la place d’un membre ne peut ni régler les fournisseurs ni leur demander quoi que ce soit, car le compte de l’espace de travail chez le fournisseur paierait.
 
-### Lire le journal d’activité [#activity]
+### Lire les journaux d’audit [#activity]
 
-Chaque espace de travail tient le journal de qui a changé quoi, et par quelle application. Il inscrit :
+Chaque espace de travail tient des journaux d’audit de qui a changé quoi, et par quel moyen. Ils inscrivent chaque commande qu’un membre, une clé d’API ou une application a envoyée par l’API publique, la ligne de commande ou un outil [MCP](/developers/mcp), qu’elle ait abouti ou été refusée. Les lectures n’y figurent pas.
 
-- chaque requête qui a demandé à changer quelque chose dans l’espace, qu’elle ait abouti ou été refusée
-- chaque appel d’un outil [MCP](/developers/mcp) qui change quelque chose.
+Seuls les propriétaires peuvent les lire, avec la permission `audit-logs:read`. Un propriétaire peut la donner à une [clé d’API](#api-keys), et une application qu’un propriétaire a connectée les lit comme lui.
 
-Les requêtes qui ne font que lire n’y figurent pas, ni celles qui vérifient sans rien créer, comme valider une publication ou importer un fichier à blanc. Une requête qui crée plusieurs publications d’un coup (`posts.bulk`, `posts.import`) est un seul événement, quoi qu’elle ait créé.
+Les journaux d’audit n’ont pas encore de page dans l’application web. Vous pouvez les lire de trois façons :
 
-Seuls les propriétaires peuvent lire le journal. Il demande la permission `activity:read`, que seul le rôle de propriétaire porte. Un propriétaire peut donner cette permission à une [clé d’API](#api-keys), et une application qu’un propriétaire a connectée lit le journal comme lui.
+- par l’API, avec `GET /api/v1/audit-logs`, les plus récents d’abord, 30 par page sauf si `limit` (100 au plus) dit autrement
+- depuis la [ligne de commande](/developers/cli), avec `peal audit-logs list`
+- depuis un client MCP, avec l’outil `audit-logs_List_ask`.
 
-Le journal n’a pas encore de page dans l’application web. Vous pouvez le lire de trois façons :
+Pour les restreindre, `action` ne garde qu’une action, comme `shortLinks.chooseDefault`. `actor` garde ce qu’a fait un membre ou une clé d’API.
 
-- par l’API, avec `GET /api/v1/workspace/activity`, les plus récents d’abord, page par page ([Pagination](/developers/conventions/paging#paging) montre une réponse)
-- depuis la [ligne de commande](/developers/cli/workspace#activity), avec `peal activity list`
-- depuis un client MCP, avec l’outil `list_activity`.
+Chaque journal d’audit a ces champs :
 
-Pour le restreindre, `operation` ne garde que les événements d’une opération, comme `posts.schedule`. `actor` garde ceux qu’a demandés un membre, désigné par son identifiant d’utilisateur, ou une clé d’API, désignée par le sien.
-
-Chaque événement a ces champs :
-
-| Champ          | Ce qu’il contient                                                                                                                                                                                                                                                                                                                                                                                 |
-| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `occurredAt`   | Quand.                                                                                                                                                                                                                                                                                                                                                                                            |
-| `operation`    | Le point d’accès, tel que la référence le nomme (`posts.schedule`, `channels.disconnect`). Pour un outil MCP, `mcp.` suivi de son nom (`mcp.create_draft`). Pour ce que les réglages de l’application web changent par le service de connexion (un rôle, un membre retiré, une invitation, l’abonnement), `auth:` suivi de son chemin (`auth:/organization/remove-member`).                       |
-| `status`       | Le statut HTTP répondu. `null` pour l’appel d’un outil MCP, qui n’en a pas.                                                                                                                                                                                                                                                                                                                       |
-| `errorCode`    | Le [code d’erreur](/developers/conventions/errors#error-codes) quand la requête a été refusée ou a échoué, `null` quand elle a abouti. Pour un outil MCP, `tool_refused` quand l’outil a répondu par une erreur, et `tool_failed` quand l’appel s’est terminé sans réponse.                                                                                                                       |
-| `actor`        | Qui a demandé : un membre (`user`, avec son `userId`) ou une clé (`apiKey`, avec son `apiKeyId`). Une clé est une clé d’API de l’espace de travail, une [clé partenaire](/developers/embedding), ou un [lien de connexion](/guides/channels#connect-links), noté `connect-link:` suivi de son identifiant. `via` dit laquelle. La personne qui a ouvert un lien de connexion n’est jamais nommée. |
-| `via`          | Le moyen d’authentification : `session` (l’application web), `apiKey`, `oauth` (une application passant par l’API, comme la ligne de commande), `mcp`, `partnerKey` (une clé partenaire, dans un espace de travail que possède son compte partenaire) ou `connectLink` (un compte connecté sur la page d’un lien de connexion).                                                                   |
-| `application`  | La clé ou l’application par laquelle la requête est passée, avec son `id` et le nom (`name`) qu’elle portait alors. `null` pour une personne dans l’application web.                                                                                                                                                                                                                              |
-| `impersonated` | Si c’est l’équipe, agissant à la place du membre, qui a demandé. Jamais qui.                                                                                                                                                                                                                                                                                                                      |
-| `objectIds`    | Les identifiants que nommait le chemin de la requête, comme `postId` ou `channelId`.                                                                                                                                                                                                                                                                                                              |
-| `requestId`    | L’identifiant de la requête, tel que le donnait son en-tête `X-Request-Id` ([Requêtes et réponses](/developers/conventions#requests)).                                                                                                                                                                                                                                                            |
+| Champ        | Ce qu’il contient                                                                                                 |
+| ------------ | ----------------------------------------------------------------------------------------------------------------- |
+| `id`         | L’identifiant du journal.                                                                                         |
+| `occurredAt` | Quand.                                                                                                            |
+| `action`     | La commande, sous la forme `<modèle>.<commande>` (`shortLinks.chooseDefault`).                                    |
+| `actor`      | Qui l’a envoyée : un membre (`user`) ou une clé (`apiKey`), avec son `id`.                                        |
+| `targets`    | Ce sur quoi elle a agi, chacun avec son `type` et son `id`.                                                       |
+| `result`     | `success` ou `failure`.                                                                                           |
+| `reason`     | Pourquoi elle a échoué, `null` quand elle a abouti.                                                               |
+| `surface`    | D’où elle vient : `api` (l’API publique), `rpc` (l’application web et la ligne de commande), `mcp` ou `internal`. |
+| `requestId`  | L’identifiant de la requête, quand elle en avait un.                                                              |
 
 Le journal ne contient rien de plus. Il ne garde jamais ce qu’une requête ou sa réponse contenait, ni le texte d’une publication, ni une adresse, ni un navigateur.
 
@@ -337,27 +331,6 @@ Chaque espace de travail garde ses propres publications, canaux, boîte de réce
 
 ## Par l’API [#api]
 
-Ces points d’accès gèrent votre espace de travail et votre compte :
+L’[API HTTP](/developers) publique répond l’espace de travail dans lequel agit une requête (`GET /api/v1/workspace`) et ses membres, chaque identifiant d’utilisateur avec son rôle (`GET /api/v1/members`). Chaque rôle peut lire les deux.
 
-| Point d’accès                            | Ce qu’il fait                                                        |
-| ---------------------------------------- | -------------------------------------------------------------------- |
-| `DELETE /api/v1/workspace`               | Supprime l’espace de travail, avec son nom en `name` (propriétaires) |
-| `GET /api/me/export`                     | Répond vos données sous forme de fichier JSON                        |
-| `DELETE /api/me`                         | Supprime votre compte, avec son mot de passe en `password`           |
-| `GET /api/me/connected-apps`             | Liste vos applications connectées                                    |
-| `DELETE /api/me/connected-apps/{client}` | En révoque une                                                       |
-
-Ils ne répondent qu’à vous, connecté à l’application web avec votre propre session. Les clés d’API, les jetons OAuth et l’équipe qui agit à votre place reçoivent 403. Vos données et la liste de vos applications connectées répondent aussi à la [ligne de commande](/developers/cli/workspace#account) (`peal account`), que vous connectez depuis votre propre terminal. Elles ne répondent jamais à un client MCP ni à un autre client OAuth.
-
-Ces points d’accès gèrent les membres et les invitations :
-
-| Point d’accès                                       | Ce qu’il fait                                                    |
-| --------------------------------------------------- | ---------------------------------------------------------------- |
-| `GET /api/v1/workspace/members`                     | Liste les membres, à chaque membre                               |
-| `GET /api/v1/workspace/invitations`                 | Liste les invitations en attente, à qui peut inviter             |
-| `POST /api/v1/workspace/invitations`                | Invite un `email` avec un `role`, comme **Envoyer l’invitation** |
-| `DELETE /api/v1/workspace/invitations/{invitation}` | Révoque une invitation en attente                                |
-
-Ils répondent aux membres en personne, par l’application web, la ligne de commande ou un client MCP autorisé. Ils ne répondent jamais à une clé d’API ni à l’équipe qui agit à votre place.
-
-Renommer un espace de travail, changer le rôle d’un membre et retirer un membre passent par les routes du service de connexion sous `/api/auth/organization/`. Les clés d’API passent par `/api/v1/workspace/api-keys`.
+Le reste passe par l’application web. Elle renomme un espace de travail, invite et retire des membres, change les rôles et supprime un espace de travail par le modèle des accès, qui ne répond qu’aux personnes elles-mêmes. Vos propres données viennent de `GET /api/me/export`, et les applications que vous avez connectées se révoquent avec `POST /api/me/applications/{consentId}/revoke`, les deux dans votre propre session seulement. Un membre crée une clé d’API avec `POST /api/keys`, qui montre son secret une fois ([Créer une clé d’API](#api-keys)).

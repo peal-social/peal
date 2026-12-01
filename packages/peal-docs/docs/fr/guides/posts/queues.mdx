@@ -41,11 +41,11 @@ Cliquez sur **Programmer**. Le créneau est décidé quand Peal reçoit la publi
 <Tab title="CLI">
 
 ```sh
-peal post "An evergreen tip" --default-queue
-peal posts queue <post-id> --queue Weekdays
+peal publishing schedule-post --post-id 0190f3a0-0000-7000-8000-00000000d010 --workspace-id 0190f3a0-0000-7000-8000-00000000a001 \
+  --when '{"_tag":"NextSlot"}' --queue-id '"0190f3a0-0000-7000-8000-00000000b002"'
 ```
 
-Voyez [Les files en ligne de commande](/developers/cli/posts#queues).
+La file se donne par son id dans la [ligne de commande](/developers/cli).
 
 </Tab>
 </Tabs>
@@ -118,15 +118,6 @@ Les propriétaires, administrateurs et éditeurs peuvent répéter une publicati
 
 **Paramètres › Répétitions** liste les règles de l’espace de travail avec leurs trois prochaines publications. Ceux qui peuvent programmer peuvent y mettre une règle en pause, la reprendre ou l’arrêter.
 
-En ligne de commande ([Répétitions](/developers/cli/posts#recycling)) :
-
-```sh
-peal recycling start <post-id> --every 2w --count 6 --variant "Open all summer, as before."
-peal recycling pause <rule-id>
-peal recycling resume <rule-id>
-peal recycling end <rule-id>
-```
-
 ### Comment les nouvelles publications sont créées [#recycling-posts]
 
 Chaque nouvelle publication est une publication ordinaire, avec le résultat de ses propres canaux, ses notifications et ses statistiques. Vous pouvez la déplacer, la repasser en brouillon ou l’annuler comme toute autre, et la règle continue selon sa propre horloge.
@@ -166,7 +157,7 @@ Peal arrête une règle au lieu de sauter une publication en silence, et prévie
 
 Tant que sa publication attend une approbation, une règle ne crée rien et attend.
 
-Une fois la cause réglée (de la place dans l’offre, d’autres variantes, un canal reconnecté, des créneaux sur sa file, sa publication programmée de nouveau), cliquez sur **Reprendre**. La règle repart à partir de la prochaine heure prévue, avec les mêmes variantes. Pour donner d’autres variantes à un texte refusé en même temps que la reprise, passez par la [ligne de commande](/developers/cli/posts#recycling) ou l’API.
+Une fois la cause réglée (de la place dans l’offre, d’autres variantes, un canal reconnecté, des créneaux sur sa file, sa publication programmée de nouveau), cliquez sur **Reprendre**. La règle repart à partir de la prochaine heure prévue, avec les mêmes variantes. Pour donner d’autres variantes à un texte refusé en même temps que la reprise, passez par la [ligne de commande](/developers/cli) ou l’API.
 
 Une règle ne reprend pas si une autre règle répète la publication entre-temps, ou si l’espace de travail en a 100 en cours. Pour toute autre fin, répétez de nouveau la publication.
 
@@ -256,20 +247,12 @@ Pour en ajouter un, cliquez sur **Paramètres** en bas de la barre latérale, pu
 | Ce que vous donnez                    | Ce qu’il contient                                                                                                                                                                                      |
 | ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Son adresse                           | L’adresse du flux, HTTPS publique uniquement                                                                                                                                                           |
-| Ses canaux                            | Les canaux où vont ses publications (un groupe de canaux aussi, par la [ligne de commande](/developers/cli/posts#feeds) ou l’API)                                                                      |
+| Ses canaux                            | Les canaux où vont ses publications                                                                                                                                                                    |
 | **Modèle**                            | Ce à partir de quoi ses publications sont écrites : `{title}`, `{link}` et `{summary}` (le résumé de l’élément en texte brut, 280 caractères au plus). Par défaut le titre, une ligne vide et le lien. |
 | **Joindre l’image de chaque élément** | Importe l’image que nomme un élément (sa pièce jointe, son média ou l’`image` de JSON Feed) dans la médiathèque, au nom de la personne qui a ajouté le flux, décrite par le titre de l’élément         |
 | Ce que deviennent les éléments        | Un **brouillon** chacun par défaut, ou des publications sur une **file d’attente**                                                                                                                     |
 
 **Aperçu** lit l’adresse et montre ses trois éléments les plus récents tels que le modèle les écrirait. Il ne garde rien.
-
-En ligne de commande ([Flux](/developers/cli/posts#feeds)) :
-
-```sh
-peal feeds preview https://blog.example/feed.xml --template "New on the blog: {title}"
-peal feeds add https://blog.example/feed.xml --channel <channel-id> --template $'{title}\n\n{link}'
-peal feeds add https://blog.example/feed.xml --mode queue --queue Weekdays
-```
 
 ### Brouillons ou file d’attente [#feed-mode]
 

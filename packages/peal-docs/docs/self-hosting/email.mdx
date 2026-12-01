@@ -14,7 +14,6 @@ These are the settings Peal reads:
 | Setting                           | Required       | What it does                                                                                                                                        |
 | --------------------------------- | -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `MAIL_FROM`                       | Yes            | The sender, as `Peal <noreply@example.com>` or an address your mail service may send from                                                           |
-| `PEAL_MAIL_PERSONAL_FROM`         | No             | The sender of the emails a person signs ([Send some emails as a person](#person))                                                                   |
 | `RESEND_API_KEY`                  | One of the two | Sends through Resend's API                                                                                                                          |
 | `SMTP_URL`                        | One of the two | Used without `RESEND_API_KEY`. An SMTP server, such as `smtp://user:password@mail.example.com:587`, or `smtps://…:465` for TLS from the first byte. |
 | `PEAL_MAIL_WELCOME_SIGNER`        | No             | Sends each new account a welcome, signed with this name ([Welcome new accounts](#welcome))                                                          |
@@ -36,18 +35,6 @@ Peal sends these emails, each in the reader's language:
 
 Sometimes the mail service turns an email away for now. Peal then tries an account email three more times, over about four seconds, and drops it, because people can ask for another. It tries a notification's email again for about five hours.
 
-## Send some emails as a person [#person]
-
-Peal sends everything from `MAIL_FROM`. If you want the emails a person signs to come from that person instead, give Peal a second sender:
-
-```sh
-PEAL_MAIL_PERSONAL_FROM=Ada at Example <ada@example.com>
-```
-
-Write one address, alone or after a name. If the name holds a comma, a colon, a semicolon, an `@`, parentheses or square brackets, put it in double quotes, as in `"Example, Ada" <ada@example.com>`. Anything else stops the server at startup. Your mail service must accept both addresses. Without the setting, these emails come from `MAIL_FROM` too.
-
-Peal sets no reply address, so a reply goes to the address the email came from. Make sure someone reads it.
-
 ## Welcome new accounts [#welcome]
 
 Peal can send each new account one welcome, signed by a person. It's off until you name who signs it:
@@ -56,7 +43,7 @@ Peal can send each new account one welcome, signed by a person. It's off until y
 PEAL_MAIL_WELCOME_SIGNER=Ada
 ```
 
-The welcome says the account is ready, suggests scheduling a first post, and asks the reader to reply if something doesn't work. It comes from `PEAL_MAIL_PERSONAL_FROM`, or from `MAIL_FROM` without it, so choose an address whose mail the signer reads and answers.
+The welcome says the account is ready, suggests scheduling a first post, and asks the reader to reply if something doesn't work. It comes from `MAIL_FROM`, so choose an address whose mail the signer reads and answers.
 
 An account gets it once, however it was made, and only after its address is confirmed. Peal looks five minutes after the account is made. If the address isn't confirmed by then, or your mail service refuses the welcome, Peal looks again after 15 minutes, then 1, 6, 24 and 72 hours, each counted from the last look. After that it gives up. If the mail service says the refusal is about the reader's own address, Peal gives up at once. Banned accounts and accounts made before you set the name get none.
 

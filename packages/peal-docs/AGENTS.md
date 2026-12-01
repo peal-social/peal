@@ -47,7 +47,7 @@ marks, as the app draws them.
 
 [`WRITING.md`](WRITING.md) is the voice, the layout and the code
 samples: read it before writing a page, and give the humanizer skill its
-sample for the kind of page. Every API call shows every SDK, Node.js first,
+sample for the kind of page. Every API call shows TypeScript (the SDK) then curl,
 under the tab labels it lists. The humanizer rules
 (github.com/blader/humanizer) apply to every page:
 
@@ -66,14 +66,21 @@ under the tab labels it lists. The humanizer rules
 
 ## Checks
 
-`nx run peal-docs:test` (`blume validate --strict`) fails on a broken link
-or anchor, and on a French page without French spacing: after editing one,
-run `bun scripts/french-typography.ts` here, which sets the no-break spaces
-before : ; ! ?, inside « » and in numbers (WRITING.md, French). Some tests read pages: the error codes table
-(`developers/conventions/errors.mdx`, the section `#error-codes`, a row per
-code), the webhook payload examples (`developers/webhooks/events/`, one
-` ```json title="<event>" ` block per event type), the table of deletes and
-edits (`guides/posts/published.mdx`, under `#unpublish`), the CLI's
-`--options` line (`developers/cli/posts.mdx`), the server settings table
-(`self-hosting/environment-variables.mdx`, first column under "Server").
-Keep each as it is shaped.
+`nx run peal-docs:test` runs `blume validate --strict`, which fails on a
+broken link or anchor; the French typography check, which fails on a
+French page without French spacing (after editing one, run
+`bun scripts/french-typography.ts` here, which sets the no-break spaces
+before : ; ! ?, inside « » and in numbers, as WRITING.md's French section
+says); and the tests of `scripts/`:
+
+- `samples.test.ts`: every name a TypeScript sample imports from
+  `peal-sdk` is one the SDK exports, every curl call is a path and method
+  of the contract's document, every `peal` command and flag is in the
+  command line's `out/help.txt`, and every `MCP (<tool>)` tab names a tool
+  of `peal-mcp/out/tools.json`. Regenerate those files with the change
+  that renames something, then fix the pages.
+- `redirects.test.ts`: no redirect hides a page and every one lands on a
+  page the docs serve (the reference's from the contract). A page that
+  moves or goes leaves a redirect in `redirects.ts`.
+- `external-docs.test.ts`: every docs link of the contract's document
+  names a page.

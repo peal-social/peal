@@ -51,7 +51,7 @@ Les prix sont fixés en dollars américains, hors taxes. La TVA que vous payez d
 
 Au paiement, vous pouvez régler dans votre propre devise, convertie par notre prestataire de paiement au taux du jour. Sinon, votre carte est débitée en dollars américains. Les factures sont en dollars américains.
 
-La page **Facturation** de l’espace de travail indique son abonnement et ce qu’il utilise de chaque limite. Pour l’ouvrir, cliquez sur **Paramètres** en bas de la barre latérale de l’espace de travail, puis sur **Facturation**, sous **Administration**. `GET /api/v1/workspace/billing` répond la même chose.
+La page **Facturation** de l’espace de travail indique son abonnement et ce qu’il utilise de chaque limite. Pour l’ouvrir, cliquez sur **Paramètres** en bas de la barre latérale de l’espace de travail, puis sur **Facturation**, sous **Administration**. `GET /api/v1/usage` répond la même chose.
 
 ## Les compteurs d’usage [#meters]
 
@@ -117,13 +117,13 @@ Un serveur que vous hébergez ne facture rien pour X. Les réglages de son opér
 
 Commander le tarif par compte ([Commander](#ordering)) ajoute un moyen de paiement au compte de facturation et le fait sortir de l’offre gratuite. Voici ce qui change :
 
-| Quoi                                                                                                       | Sans moyen de paiement                                | Avec un moyen de paiement                                                       |
-| ---------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- | ------------------------------------------------------------------------------- |
-| Comptes connectés                                                                                          | Les {{free-accounts}} premiers, et pas davantage      | Autant qu’il en faut, facturés selon le barème                                  |
-| Compteurs                                                                                                  | Chacun s’arrête à sa franchise                        | L’usage au-delà de la franchise est facturé                                     |
-| Assistant de rédaction, sur les modèles de l’instance                                                      | Aucun                                                 | Une franchise mensuelle                                                         |
-| Stockage des médias (usage raisonnable)                                                                    | {{free-storage-fr}} sur tout le compte de facturation | {{storage-per-account-fr}} par compte connecté, {{storage-minimum-fr}} au moins |
-| [Requêtes à l’API](/developers/conventions/rate-limits#rate-limits) par minute, par clé et par application | {{api-without-fr}}                                    | {{api-with-fr}}, ou {{api-on-request-fr}} sur demande                           |
+| Quoi                                                                                           | Sans moyen de paiement                                | Avec un moyen de paiement                                                       |
+| ---------------------------------------------------------------------------------------------- | ----------------------------------------------------- | ------------------------------------------------------------------------------- |
+| Comptes connectés                                                                              | Les {{free-accounts}} premiers, et pas davantage      | Autant qu’il en faut, facturés selon le barème                                  |
+| Compteurs                                                                                      | Chacun s’arrête à sa franchise                        | L’usage au-delà de la franchise est facturé                                     |
+| Assistant de rédaction, sur les modèles de l’instance                                          | Aucun                                                 | Une franchise mensuelle                                                         |
+| Stockage des médias (usage raisonnable)                                                        | {{free-storage-fr}} sur tout le compte de facturation | {{storage-per-account-fr}} par compte connecté, {{storage-minimum-fr}} au moins |
+| [Requêtes à l’API](/developers/conventions/rate-limits) par minute, par clé et par application | {{api-without-fr}}                                    | {{api-with-fr}}, ou {{api-on-request-fr}} sur demande                           |
 
 Un compte de facturation peut créer autant d’espaces de travail qu’il veut. Ils partagent un barème, un lot de comptes gratuits et une franchise de chaque compteur, si bien qu’un espace de plus n’apporte rien de gratuit.
 
@@ -189,7 +189,7 @@ Dans l’application web, un refus ouvre une fenêtre qui dit quelle limite est 
 - Les propriétaires et les administrateurs peuvent y ajouter un moyen de paiement, par carte, comme depuis la page **Facturation** ([Commander](#ordering)), puis revenir à ce qu’ils faisaient.
 - Les autres membres voient qui peut le faire.
 
-Par l’API, chaque refus répond 402 `PlanLimitReached`. Il contient la limite (`limit`), ce que l’abonnement permet (`allowed`), ce que l’espace de travail possède (`used`), son abonnement (`plan`), l’abonnement qui a de la place et la page de facturation (`billingUrl`). L’abonnement qui a de la place (`planWithRoom`) vaut `payAsYouGo` quand un moyen de paiement en donne, et nul quand aucun abonnement ne contient autant.
+Par l’API, une publication pour laquelle l’abonnement n’a pas de place répond 402 `PlanLimitReached`, avec sa raison (`reason`) : `monthFull` quand les publications du mois sont épuisées (et le mois, `month`), `overPlan` quand l’espace de travail a plus de comptes sociaux ou de membres qu’il n’en paie.
 
 Les demandes quotidiennes à l’assistant de rédaction répondent 429 `AssistantQuotaExceeded`, avec les mêmes champs d’abonnement. La ligne de commande et les outils MCP disent la même chose en toutes lettres, avec l’abonnement à commander et la page de facturation.
 
@@ -224,13 +224,13 @@ Un espace de travail de l’offre gratuite qui compte plus de comptes qu’elle 
 
 Trois jours avant la fin d’un essai, le rappel énumère ce que l’espace de travail possède au-delà de l’offre gratuite.
 
-`GET /api/v1/workspace/billing/standing` répond la même chose à chaque membre. Il donne ce qui dépasse, si l’espace de travail doit revenir dans son abonnement, jusqu’à quand un délai le laisse publier (`graceUntil`), et l’abonnement qui contient tout.
+La [ligne de commande](/developers/cli) répond la même chose avec `peal billing standing get`, et un assistant IA avec l’outil MCP `billing_Standing_get`. `GET /api/v1/usage` donne aussi la situation (`standing`) de l’espace de travail.
 
 ## Utilisation [#usage]
 
 Sous l’abonnement, la page **Facturation** de l’espace de travail montre ce qu’il a fait jour par jour sur les 7, 30 ou 90 derniers jours. Ce sont les publications parties et les canaux qu’il avait connectés, en graphique et en tableau, avec les totaux de la période.
 
-Vous obtenez la même chose avec `GET /api/v1/workspace/usage?from=2026-10-01&to=2026-10-31`, [`peal usage`](/developers/cli/workspace#usage) ou l’outil MCP [`get_usage`](/developers/mcp). Ils répondent à qui lit la facturation de l’espace de travail : les propriétaires et les administrateurs, une clé d’API ou une application à qui ce droit a été donné, et les clés d’un partenaire dans les espaces de travail qu’il possède.
+L’usage d’un mois, compteur par compteur, vient de `GET /api/v1/usage?month=2026-10`, de `peal billing usage get` dans la [ligne de commande](/developers/cli) ou de l’outil MCP `billing_Usage_get`. Ils répondent à qui lit la facturation de l’espace de travail (`billing:read`) : les propriétaires et les administrateurs, et une clé d’API ou une application à qui ce droit a été donné.
 
 Ce ne sont que des décomptes, et rien n’est facturé, prélevé ou limité d’après eux. Un serveur qui ne facture pas conserve et répond les mêmes décomptes, avec `plan` et `allowances` à null.
 
@@ -247,7 +247,7 @@ Ce ne sont que des décomptes, et rien n’est facturé, prélevé ou limité d�
 - Pour chaque mois civil que touche la période, les totaux donnent aussi les publications sur les plateformes qui facturent le serveur à la publication (X), avec combien contenaient un lien. Celles-ci comptent chaque partie d’un fil, comme X facture chacune : un fil de trois parties est une des publications du jour, et trois ici.
 - `current` est ce que compte chaque limite maintenant, comme sur la page **Facturation**. Un espace de travail qu’un partenaire possède compte ses canaux dans l’abonnement du partenaire, et `sharedWith` nomme l’espace de travail du partenaire.
 - Les décomptes sont conservés {{keep-usage-fr}}, puis supprimés. Une plage qui commence plus tôt répond ce qui est conservé. Ils sont supprimés avec l’espace de travail, et son export de données les contient.
-- Un compte partenaire lit la même chose pour tous les espaces de travail qu’il détient, par client : [Utilisation par client](/developers/embedding/operate#usage).
+- Un compte partenaire lit la même chose pour tous les espaces de travail qu’il détient, par client : [Utilisation par client](/developers/embedding/operate).
 
 </AccordionItem>
 

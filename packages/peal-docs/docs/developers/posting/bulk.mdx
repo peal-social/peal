@@ -1,580 +1,113 @@
 ---
 title: Many posts at once
-description: Send several posts in one request, or import them from a CSV file.
+description: Send many posts safely one request at a time, or import up to 100 from a CSV file with the command line.
 sidebar:
   icon: layers
 ---
 
-You can send up to 50 posts in one request, or import up to 100 from a CSV file, through the API, the SDKs or the command line. The samples build the client as [Posting through the API](/developers/posting#start) explains.
+The HTTP API makes one post per request. You can send many in a loop without making any twice, or import up to 100 posts from a CSV file with the command line. The samples build the client as [Posting through the API](/developers/posting#start) explains.
 
-## Send several posts in one request [#bulk]
+## Send several posts in a row [#bulk]
 
-`POST …/posts/bulk` creates and sends up to 50 posts, each as `create` would. Each item is one post, with its own channels, content, options and time. So the same content at two times is two items, and so is a post that goes out at a different time on each channel.
+Send one `POST …/posts` per post, each with an `Idempotency-Key` of its own. Draw the keys before the first request and keep them with your posts. If a request fails halfway or the script stops, run it again with the same keys: the posts already made come back as they were, and only the rest are made ([Idempotency](/developers/conventions/idempotency#idempotency)).
 
 <CodeGroup>
 
-```ts Node.js
-import { PealClient } from "@peal-social/sdk";
+```ts TypeScript
+import { postsCreate } from "peal-sdk";
 
-const peal = new PealClient({ token: process.env.PEAL_API_KEY });
+const posts = [
+  {
+    key: "c1a3e5f7-0b2d-4f4a-8c6e-0a2c4e6a8c01",
+    text: "Monday: our spring catalogue is out.",
+    at: "2026-12-07T08:30:00Z",
+  },
+  {
+    key: "c1a3e5f7-0b2d-4f4a-8c6e-0a2c4e6a8c02",
+    text: "Wednesday: three picks from the catalogue.",
+    at: "2026-12-09T08:30:00Z",
+  },
+];
 
-const result = await peal.posts.bulk({
-  "idempotency-key": "9b2e4d6f-1a3c-4b5d-8e7f-0a1b2c3d4e5f",
-  posts: [
-    {
-      channelIds: ["0190f3a0-0000-7000-8000-00000000c001"],
-      content: {
-        text: "Our spring catalogue is out. Read it at https://example.com/spring",
-        media: [],
-        overrides: [],
-      },
-      when: {
-        _tag: "at",
-        at: "2026-11-16T08:00:00Z",
-        timeZone: "Europe/Paris",
-      },
+for (const { key, text, at } of posts) {
+  const { error } = await postsCreate({
+    client,
+    headers: { "idempotency-key": key },
+    body: {
+      content: { parts: [{ text }] },
+      targets: [{ socialAccountId: "0190f3a0-0000-7000-8000-00000000c001" }],
+      schedule: { type: "at", at },
     },
-    {
-      channelIds: ["0190f3a0-0000-7000-8000-00000000c009"],
-      content: {
-        text: "Our spring catalogue is out. Read it at https://example.com/spring",
-        media: [],
-        overrides: [],
-      },
-      when: {
-        _tag: "at",
-        at: "2026-11-16T17:00:00Z",
-        timeZone: "America/New_York",
-      },
-    },
-  ],
-});
-```
+  });
 
-```python Python
-import os
-
-from peal import BulkPost, Peal, PostContent, PostTiming_At
-
-peal = Peal(token=os.environ["PEAL_API_KEY"])
-
-text = "Our spring catalogue is out. Read it at https://example.com/spring"
-
-result = peal.posts.bulk(
-    idempotency_key="9b2e4d6f-1a3c-4b5d-8e7f-0a1b2c3d4e5f",
-    posts=[
-        BulkPost(
-            channel_ids=["0190f3a0-0000-7000-8000-00000000c001"],
-            content=PostContent(text=text, media=[], overrides=[]),
-            when=PostTiming_At(at="2026-11-16T08:00:00Z", time_zone="Europe/Paris"),
-        ),
-        BulkPost(
-            channel_ids=["0190f3a0-0000-7000-8000-00000000c009"],
-            content=PostContent(text=text, media=[], overrides=[]),
-            when=PostTiming_At(at="2026-11-16T17:00:00Z", time_zone="America/New_York"),
-        ),
-    ],
-)
-```
-
-```go Go
-import (
-	"context"
-	"os"
-
-	peal "github.com/peal-social/peal/packages/peal-sdk/go"
-	"github.com/peal-social/peal/packages/peal-sdk/go/client"
-	"github.com/peal-social/peal/packages/peal-sdk/go/option"
-)
-
-client := client.NewClient(option.WithToken(os.Getenv("PEAL_API_KEY")))
-
-content := &peal.PostContent{
-	Text:      "Our spring catalogue is out. Read it at https://example.com/spring",
-	Media:     []*peal.MediaAttachment{},
-	Overrides: []*peal.TextOverride{},
+  // A post refused on its own (a rule of a platform, a duplicate) keeps no other from going out.
+  if (error !== undefined) console.error(key, error.code, error.message);
 }
-
-result, err := client.Posts.Bulk(context.TODO(), &peal.BulkPosts{
-	IdempotencyKey: peal.String("9b2e4d6f-1a3c-4b5d-8e7f-0a1b2c3d4e5f"),
-	Posts: []*peal.BulkPost{
-		{
-			ChannelIDs: []string{"0190f3a0-0000-7000-8000-00000000c001"},
-			Content:    content,
-			When: &peal.PostTiming{
-				At: &peal.PostTimingAt{At: "2026-11-16T08:00:00Z", TimeZone: "Europe/Paris"},
-			},
-		},
-		{
-			ChannelIDs: []string{"0190f3a0-0000-7000-8000-00000000c009"},
-			Content:    content,
-			When: &peal.PostTiming{
-				At: &peal.PostTimingAt{At: "2026-11-16T17:00:00Z", TimeZone: "America/New_York"},
-			},
-		},
-	},
-})
-```
-
-```ruby Ruby
-require "peal"
-
-peal = Peal::Client.new(token: ENV.fetch("PEAL_API_KEY"))
-
-content = {
-  text: "Our spring catalogue is out. Read it at https://example.com/spring",
-  media: [],
-  overrides: []
-}
-
-result = peal.posts.bulk(
-  idempotency_key: "9b2e4d6f-1a3c-4b5d-8e7f-0a1b2c3d4e5f",
-  posts: [
-    {
-      channelIds: ["0190f3a0-0000-7000-8000-00000000c001"],
-      content: content,
-      when: { _tag: "at", at: "2026-11-16T08:00:00Z", timeZone: "Europe/Paris" }
-    },
-    {
-      channelIds: ["0190f3a0-0000-7000-8000-00000000c009"],
-      content: content,
-      when: { _tag: "at", at: "2026-11-16T17:00:00Z", timeZone: "America/New_York" }
-    }
-  ]
-)
-```
-
-```java Java
-import java.util.List;
-import social.peal.PealClient;
-import social.peal.resources.posts.requests.*;
-import social.peal.types.*;
-
-PealClient peal = PealClient.builder()
-    .token(System.getenv("PEAL_API_KEY"))
-    .build();
-
-PostContent content = PostContent.builder()
-    .text("Our spring catalogue is out. Read it at https://example.com/spring")
-    .build();
-
-BulkResult result = peal.posts().bulk(
-    BulkPosts.builder()
-        .idempotencyKey("9b2e4d6f-1a3c-4b5d-8e7f-0a1b2c3d4e5f")
-        .posts(List.of(
-            BulkPost.builder()
-                .content(content)
-                .when(PostTiming.at(PostTimingAt.builder()
-                    .at("2026-11-16T08:00:00Z")
-                    .timeZone("Europe/Paris")
-                    .build()))
-                .channelIds(List.of("0190f3a0-0000-7000-8000-00000000c001"))
-                .build(),
-            BulkPost.builder()
-                .content(content)
-                .when(PostTiming.at(PostTimingAt.builder()
-                    .at("2026-11-16T17:00:00Z")
-                    .timeZone("America/New_York")
-                    .build()))
-                .channelIds(List.of("0190f3a0-0000-7000-8000-00000000c009"))
-                .build()))
-        .build());
-```
-
-```php PHP
-<?php
-use Peal\PealClient;
-use Peal\Posts\Requests\BulkPosts;
-use Peal\Types\BulkPost;
-use Peal\Types\PostContent;
-use Peal\Types\PostTiming;
-use Peal\Types\PostTimingAt;
-
-$peal = new PealClient(token: getenv('PEAL_API_KEY'));
-
-$content = new PostContent([
-    'text' => 'Our spring catalogue is out. Read it at https://example.com/spring',
-    'media' => [],
-    'overrides' => [],
-]);
-
-$result = $peal->posts->bulk(new BulkPosts([
-    'idempotencyKey' => '9b2e4d6f-1a3c-4b5d-8e7f-0a1b2c3d4e5f',
-    'posts' => [
-        new BulkPost([
-            'channelIds' => ['0190f3a0-0000-7000-8000-00000000c001'],
-            'content' => $content,
-            'when' => PostTiming::at(new PostTimingAt([
-                'at' => '2026-11-16T08:00:00Z',
-                'timeZone' => 'Europe/Paris',
-            ])),
-        ]),
-        new BulkPost([
-            'channelIds' => ['0190f3a0-0000-7000-8000-00000000c009'],
-            'content' => $content,
-            'when' => PostTiming::at(new PostTimingAt([
-                'at' => '2026-11-16T17:00:00Z',
-                'timeZone' => 'America/New_York',
-            ])),
-        ]),
-    ],
-]));
-```
-
-```csharp .NET
-using Peal;
-
-var peal = new PealClient(Environment.GetEnvironmentVariable("PEAL_API_KEY")!);
-
-var content = new PostContent
-{
-    Text = "Our spring catalogue is out. Read it at https://example.com/spring",
-};
-
-var result = await peal.Posts.BulkAsync(new BulkPosts
-{
-    IdempotencyKey = "9b2e4d6f-1a3c-4b5d-8e7f-0a1b2c3d4e5f",
-    Posts = new List<BulkPost>
-    {
-        new BulkPost
-        {
-            ChannelIds = new List<string> { "0190f3a0-0000-7000-8000-00000000c001" },
-            Content = content,
-            When = new PostTiming(new PostTiming.At(new PostTimingAt
-            {
-                At = "2026-11-16T08:00:00Z",
-                TimeZone = "Europe/Paris",
-            })),
-        },
-        new BulkPost
-        {
-            ChannelIds = new List<string> { "0190f3a0-0000-7000-8000-00000000c009" },
-            Content = content,
-            When = new PostTiming(new PostTiming.At(new PostTimingAt
-            {
-                At = "2026-11-16T17:00:00Z",
-                TimeZone = "America/New_York",
-            })),
-        },
-    },
-});
-```
-
-```rust Rust
-use peal_sdk::prelude::*;
-
-let peal = PealClient::new(ClientConfig {
-    token: std::env::var("PEAL_API_KEY").ok(),
-    ..Default::default()
-})?;
-
-let content = PostContent::builder()
-    .text("Our spring catalogue is out. Read it at https://example.com/spring")
-    .media(vec![])
-    .overrides(vec![])
-    .build()?;
-
-let result = peal
-    .posts
-    .bulk(
-        &BulkPosts::builder()
-            .posts(vec![
-                BulkPost::builder()
-                    .channel_ids(vec!["0190f3a0-0000-7000-8000-00000000c001".to_string()])
-                    .content(content.clone())
-                    .when(PostTiming::at(
-                        "2026-11-16T08:00:00Z".to_string(),
-                        "Europe/Paris".to_string(),
-                    ))
-                    .build()?,
-                BulkPost::builder()
-                    .channel_ids(vec!["0190f3a0-0000-7000-8000-00000000c009".to_string()])
-                    .content(content)
-                    .when(PostTiming::at(
-                        "2026-11-16T17:00:00Z".to_string(),
-                        "America/New_York".to_string(),
-                    ))
-                    .build()?,
-            ])
-            .build()?,
-        // The request's key goes in its headers.
-        Some(RequestOptions::new().additional_header(
-            "Idempotency-Key",
-            "9b2e4d6f-1a3c-4b5d-8e7f-0a1b2c3d4e5f",
-        )),
-    )
-    .await?;
 ```
 
 ```bash curl
-curl -X POST https://api.example.com/api/v1/posts/bulk \
+curl -X POST https://app.peal.social/api/v1/posts \
   -H "Authorization: Bearer $PEAL_API_KEY" \
   -H "Content-Type: application/json" \
-  -H "Idempotency-Key: 9b2e4d6f-1a3c-4b5d-8e7f-0a1b2c3d4e5f" \
+  -H "Idempotency-Key: c1a3e5f7-0b2d-4f4a-8c6e-0a2c4e6a8c01" \
   -d '{
-    "posts": [
-      {
-        "channelIds": ["0190f3a0-0000-7000-8000-00000000c001"],
-        "content": {
-          "text": "Our spring catalogue is out. Read it at https://example.com/spring",
-          "media": [],
-          "overrides": []
-        },
-        "when": { "_tag": "at", "at": "2026-11-16T08:00:00Z", "timeZone": "Europe/Paris" }
-      },
-      {
-        "channelIds": ["0190f3a0-0000-7000-8000-00000000c009"],
-        "content": {
-          "text": "Our spring catalogue is out. Read it at https://example.com/spring",
-          "media": [],
-          "overrides": []
-        },
-        "when": { "_tag": "at", "at": "2026-11-16T17:00:00Z", "timeZone": "America/New_York" }
-      }
-    ]
+    "content": { "parts": [{ "text": "Monday: our spring catalogue is out." }] },
+    "targets": [{ "socialAccountId": "0190f3a0-0000-7000-8000-00000000c001" }],
+    "schedule": { "type": "at", "at": "2026-12-07T08:30:00Z" }
   }'
 ```
 
 </CodeGroup>
 
-```json
-{
-  "created": 1,
-  "refused": 1,
-  "items": [
-    {
-      "_tag": "created",
-      "index": 0,
-      "replayed": false,
-      "post": {
-        "id": "0190f3a0-0000-7000-8000-00000000b002",
-        "status": "scheduled",
-        "schedule": {
-          "at": "2026-11-16T08:00:00.000Z",
-          "timeZone": "Europe/Paris"
-        }
-      }
-    },
-    {
-      "_tag": "refused",
-      "index": 1,
-      "refusal": {
-        "_tag": "UnknownChannels",
-        "channelIds": ["0190f3a0-0000-7000-8000-00000000c009"]
-      }
-    }
-  ]
-}
-```
-
-Peal takes the items in order, one at a time, and each stands on its own. A refused item doesn't stop the others from being made, and nothing is undone.
-
-The answer is 200 as long as Peal could read the request, even if it refused every item. `items` gives one result per item, by its place in the request (`index`, from 0):
-
-- `created`, with its post.
-- `refused`, with what `create` would have answered for that item alone, as data: its content's violations, unknown channels or media, a time that has passed, the plan's limit or a duplicate.
-
-A request Peal can't read at all (malformed, with no item, or with more than 50) answers 400 and makes nothing.
-
-The plan's limits hold across the whole request. Once the month has no room left, the remaining items are refused. Each item is also checked for the same content on the same channel against the posts made before it, the request's earlier items included ([Duplicate posts](/developers/posting#duplicates)).
+Each request counts against the key's [rate limit](/developers/conventions/rate-limits#rate-limits). When one is answered `rate_limited` (429), wait the `Retry-After` seconds and send it again under the same key.
 
 ### Send it again safely [#bulk-idempotency]
 
-An `Idempotency-Key` header makes the whole request safe to send again within 24 hours. Peal keeps each item under the key and its place:
-
-- The same request sent again answers the posts it made, with `replayed` true. It also makes the items that weren't made the first time, if they can be now.
-- An item that changed under the same key is refused with `IdempotencyKeyReused`.
-- An item can carry its own `idempotencyKey`, which then replaces the header's for that item.
+A key sent again with the same request answers the first result, within 30 days. The same key with a different request is refused with `idempotency_key_reused` (409) and makes nothing, so never reuse a key for another post.
 
 ## Import posts from a CSV file [#import]
 
-`POST …/posts/import` creates and sends the posts a CSV file lists, one per row. In the web app, [Import from a file](/guides/posts/drafts#import-screen) checks a file and imports it through this endpoint.
-
-The file's first line names the columns, in any order:
-
-| Column            | Required | What it holds                                                                                                                                             |
-| ----------------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `text`            | yes      | The post's text                                                                                                                                           |
-| `channels`        | yes      | Channel ids, separated by spaces, commas or semicolons                                                                                                    |
-| `at`              | yes      | `now`; an instant with its offset, such as `2026-11-20T09:00:00Z`; or a local time without one, such as `2026-11-20 10:00`, read in the row's `time_zone` |
-| `time_zone`       | no       | An IANA zone, such as `Europe/Paris`. UTC if left out.                                                                                                    |
-| `media`           | no       | Ids of ready media of the workspace                                                                                                                       |
-| `allow_duplicate` | no       | `true` or `false` ([Duplicate posts](/developers/posting#duplicates))                                                                                     |
-| `idempotency_key` | no       | The row's own idempotency key                                                                                                                             |
-
-A row is a single post, with one text for all its channels. A [thread](/guides/posts#threads), a different text on one channel or a platform's options don't fit in a cell, so send those through `create` or `bulk`. A file that names any other column is refused whole.
+The command line imports up to 100 posts from a CSV file in one command, under a key of your choosing. Nothing is imported unless every row can be read and no row repeats an earlier one. Then each row is sent in order, as one post, and refused on its own. It needs `post:create`, and each row needs what sending a post needs. The HTTP API and the MCP tools have no import.
 
 ### Write the file [#csv]
 
-Cells follow RFC 4180 strictly, so a text is never cut short. A cell that holds a comma, a quote or a line break goes between double quotes, and a quote inside it is doubled. A row ends after its last cell, with no trailing comma. A file holds at most 100 rows under its first line, and 1,000,000 characters.
+The first line names the columns, in any order. Cells are separated by commas, and a cell between double quotes may hold commas and line breaks:
 
-```csv title="posts.csv"
-text,channels,at,time_zone,media
-Our spring catalogue is out.,0190f3a0-0000-7000-8000-00000000c001 0190f3a0-0000-7000-8000-00000000c002,2026-11-20 10:00,Europe/Paris,0190f3a0-0000-7000-8000-00000000a001
-"Last days: the ""spring"" prices end on Sunday, at midnight.",0190f3a0-0000-7000-8000-00000000c001,2026-11-27T09:00:00Z,,
+| Column            | Needed | Holds                                                                                                                                    |
+| ----------------- | ------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `text`            | Yes    | The post's text. A row is a post of one part, with one text for all its accounts                                                         |
+| `social_accounts` | Yes    | The social accounts' ids, separated by spaces, commas or semicolons                                                                      |
+| `at`              | Yes    | `now`, an instant with its offset (`2026-12-07T08:30:00Z`), or a date and time to the minute (`2026-12-07 09:30`) on the row's time zone |
+| `media`           | No     | Files' ids, separated as the accounts are                                                                                                |
+| `time_zone`       | No     | An IANA time zone for `at`; UTC when empty                                                                                               |
+| `allow_duplicate` | No     | `true` to send a duplicate anyway ([Duplicate posts](/developers/posting#duplicates))                                                    |
+| `idempotency_key` | No     | A key of the row's own                                                                                                                   |
+
+```csv
+text,social_accounts,at,time_zone
+"Monday: our spring catalogue is out.",0190f3a0-0000-7000-8000-00000000c001,2026-12-07 09:30,Europe/Paris
+"Wednesday: three picks from the catalogue.",0190f3a0-0000-7000-8000-00000000c001 0190f3a0-0000-7000-8000-00000000c002,2026-12-09 09:30,Europe/Paris
 ```
+
+Threads, a text per social account and platform options don't fit in a row: send those posts through `POST …/posts`.
 
 ### Send it [#import-request]
 
-The request is JSON, with the file's text in `csv`. With curl, `jq` writes it from the file:
-
-<CodeGroup>
-
-```ts Node.js
-import { readFileSync } from "node:fs";
-
-const result = await peal.posts.import({
-  csv: readFileSync("posts.csv", "utf-8"),
-  dryRun: true,
-});
-```
-
-```python Python
-from pathlib import Path
-
-result = peal.posts.import_(
-    csv=Path("posts.csv").read_text(encoding="utf-8"),
-    dry_run=True,
-)
-```
-
-```go Go
-csv, err := os.ReadFile("posts.csv")
-if err != nil {
-	return err
-}
-
-result, err := client.Posts.Import(context.TODO(), &peal.PostImport{
-	Csv:    string(csv),
-	DryRun: peal.Bool(true),
-})
-```
-
-```ruby Ruby
-result = peal.posts.import(
-  csv: File.read("posts.csv", encoding: "utf-8"),
-  dry_run: true
-)
-```
-
-```java Java
-import java.nio.file.Files;
-import java.nio.file.Path;
-
-ImportResult result = peal.posts().import_(
-    PostImport.builder()
-        .csv(Files.readString(Path.of("posts.csv")))
-        .dryRun(true)
-        .build());
-```
-
-```php PHP
-use Peal\Posts\Requests\PostImport;
-
-$result = $peal->posts->import(new PostImport([
-    'csv' => file_get_contents('posts.csv'),
-    'dryRun' => true,
-]));
-```
-
-```csharp .NET
-var result = await peal.Posts.ImportAsync(new PostImport
-{
-    Csv = File.ReadAllText("posts.csv"),
-    DryRun = true,
-});
-```
-
-```rust Rust
-let result = peal
-    .posts
-    .import(
-        &PostImport::builder()
-            .csv(std::fs::read_to_string("posts.csv")?)
-            .dry_run(true)
-            .build()?,
-        None,
-    )
-    .await?;
-```
-
-```bash curl
-jq -Rs '{ csv: ., dryRun: true }' posts.csv |
-  curl -X POST https://api.example.com/api/v1/posts/import \
-    -H "Authorization: Bearer $PEAL_API_KEY" \
-    -H "Content-Type: application/json" \
-    -d @-
-```
+Check the file first with `peal publishing check-import`. It lists every row that can't be read, and for each row read, what sending its post would come to. Then import it with `peal publishing import-posts`, under the same `--import-key`. The commands take the file's text whole, and the workspace's id:
 
 ```sh CLI
-peal posts import posts.csv --dry-run
+peal publishing check-import --workspace-id "$PEAL_WORKSPACE" --import-key spring-2026 --csv "$(cat posts.csv)"
+peal publishing import-posts --workspace-id "$PEAL_WORKSPACE" --import-key spring-2026 --csv "$(cat posts.csv)"
 ```
 
-</CodeGroup>
-
-```json
-{
-  "created": 0,
-  "dryRun": true,
-  "rows": [
-    { "_tag": "valid", "row": 1 },
-    { "_tag": "valid", "row": 2 }
-  ]
-}
-```
-
-Peal checks every row first, the way `validate` checks a post, and then checks the file as a whole:
-
-- A row an earlier row leaves no room for in its month is refused with `PlanLimitReached`.
-- A row that repeats an earlier row on the same channel, less than 23 hours from it, is refused with `DuplicatePost`. Its `message` names that row, since there's no post to name yet.
-- A row that reuses an earlier row's `idempotency_key` with a different post is refused with `IdempotencyKeyReused`.
-
-<Callout type="info" title="One invalid row stops the whole import">
-  Peal makes nothing unless every row is valid. `dryRun: true` stops there even
-  when they all are. Otherwise Peal then makes the rows in order, as `bulk`
-  makes its items.
-</Callout>
+Sent again under the same key, the same file answers as the first time, and nothing is sent twice. Another file under that key is refused: import it under a new key.
 
 ### Read the result [#import-result]
 
-`rows` holds one result per row, by its place under the first line, from 1. Blank lines aren't rows, and aren't counted. Each result has one of these tags:
+`import-posts` answers the import's `importId` and its number of rows. A file refused whole names what's wrong: a fault of the file with its column (a missing column, an unknown one, more than 100 rows), the rows that can't be read, or the rows that repeat an earlier one. Read what became of each row with the `importId`:
 
-| `_tag`       | Meaning                                                                                                                                                                                                                                                                                                                |
-| ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `created`    | The row's post was made. `post` holds it, and `replayed` says whether its idempotency key answered a post made before.                                                                                                                                                                                                 |
-| `valid`      | The row was checked and not made, either in a dry run or because another row kept the file from being imported.                                                                                                                                                                                                        |
-| `refused`    | `refusal` holds what `create` would have answered for it. A row that passed the check is also refused when something changed since, or when it repeats an earlier row.                                                                                                                                                 |
-| `unreadable` | `problems` names the cells at fault: each `column`, `missing` when the row needs it, or `invalid` for what it holds. A row with more or fewer cells than the first line names isn't read at all, and `cells` says how many were `expected` and `found`. A comma in a text that isn't between double quotes causes one. |
-
-```json
-{
-  "created": 0,
-  "dryRun": false,
-  "rows": [
-    { "_tag": "valid", "row": 1 },
-    {
-      "_tag": "unreadable",
-      "row": 2,
-      "problems": [{ "column": "at", "problem": "invalid" }]
-    }
-  ]
-}
+```sh CLI
+peal publishing import-progress get --key import-3f0c2b7e3d1a4e589a6b2c4d8e1f7a90
 ```
 
-The answer is 200 once Peal could read the file. A file it can't read at all answers 422 `ImportUnreadable`, and nothing is made. `problem` says why, and `column` names the column when the problem is about one:
-
-| `problem`           | The file                                                                                  |
-| ------------------- | ----------------------------------------------------------------------------------------- |
-| `empty`             | is empty                                                                                  |
-| `unterminatedQuote` | has a quoted cell that never ends                                                         |
-| `strayQuote`        | has a double quote inside a cell that isn't between quotes, or text after a closing quote |
-| `unknownColumn`     | names a column Peal doesn't know                                                          |
-| `repeatedColumn`    | names the same column twice                                                               |
-| `missingColumn`     | lacks a column it needs                                                                   |
-| `tooManyRows`       | has more rows than one import takes                                                       |
-
-```json
-{ "_tag": "ImportUnreadable", "problem": "missingColumn", "column": "at" }
-```
-
-An `Idempotency-Key` header works as it does on `bulk`, row by row.
+The answer lists each row sent so far, with the post it made or what refused it, and says `done` once every row has its outcome.

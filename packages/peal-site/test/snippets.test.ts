@@ -1,10 +1,13 @@
-// The home page's code says what the SDKs really do: every way in has its
-// request, each the same post, and each SDK's names are the ones its
-// generated sources declare. The highlighted runs give back the source,
-// and the theme names only colours tokens.css defines.
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+// The home page's code says what Peal really answers: every way in sends
+// the same post, the TypeScript calls what the SDK generated from the
+// contract exports, the curl calls an operation of the contract's
+// document with fields its schema has, and the command line runs a
+// command its help lists, with its flags. The highlighted runs give back
+// the source, and the theme names only colours tokens.css defines.
+import { readFileSync } from "node:fs";
 import path from "node:path";
 
+import { Schema } from "effect";
 import {
   decodeHighlighted,
   highlightedSource,
@@ -13,7 +16,6 @@ import { describe, expect, it } from "vitest";
 
 import { homeCode } from "../src/code/home-code.ts";
 import {
-  channelIds,
   cliRequest,
   idempotencyKey,
   mcpConfig,
@@ -21,82 +23,154 @@ import {
   publishResponse,
   publishSnippets,
   requestLanguages,
-  waitSeconds,
+  socialAccountIds,
   webhookPayload,
-  workspaceId,
 } from "../src/code/snippets.ts";
 import { pealTheme } from "../src/code/theme.ts";
 
-const sdkRoot = path.join(import.meta.dirname, "../../peal-sdk");
+const packages = path.join(import.meta.dirname, "../..");
 
-const tokensFile = readFileSync(
-  path.join(import.meta.dirname, "../../peal-ui/src/styles/tokens.css"),
-  "utf-8"
+const read = (file: string): string =>
+  readFileSync(path.join(packages, file), "utf-8");
+
+const tokensFile = read("peal-ui/src/styles/tokens.css");
+
+const Document = Schema.Struct({
+  components: Schema.Struct({
+    schemas: Schema.Record(
+      Schema.String,
+      Schema.Struct({
+        properties: Schema.optional(
+          Schema.Record(Schema.String, Schema.Unknown)
+        ),
+      })
+    ),
+  }),
+  paths: Schema.Record(
+    Schema.String,
+    Schema.Record(Schema.String, Schema.Unknown)
+  ),
+});
+
+const document = Schema.decodeUnknownSync(Schema.fromJsonString(Document))(
+  read("peal-contract/out/openapi.json")
 );
+
+const propertiesOf = (schema: string): readonly string[] =>
+  Object.keys(document.components.schemas[schema]?.properties ?? {});
 
 const snippets = requestLanguages.map((language) => ({
   language,
   ...publishSnippets[language],
 }));
 
-const sdkSnippets = snippets.flatMap((snippet) =>
-  snippet.sdk === undefined ? [] : [{ ...snippet, sdk: snippet.sdk }]
-);
-
-const read = (folder: string, file: string) =>
-  readFileSync(path.join(sdkRoot, folder, file), "utf-8");
-
-// Every language's folder under packages/peal-sdk is an Nx project.
-const sdkFolders = readdirSync(sdkRoot, { withFileTypes: true })
-  .filter(
-    (entry) =>
-      entry.isDirectory() &&
-      existsSync(path.join(sdkRoot, entry.name, "project.json"))
-  )
-  .map((entry) => entry.name)
-  .toSorted();
-
 const code = await homeCode();
 
 describe("the home page's requests", () => {
-  it("shows curl, the CLI and every SDK", () => {
-    expect(sdkFolders).toHaveLength(8);
-    expect(sdkSnippets.map(({ sdk }) => sdk.folder).toSorted()).toStrictEqual(
-      sdkFolders
-    );
-    expect(
-      snippets.filter(({ sdk }) => sdk === undefined).map((s) => s.language)
-    ).toStrictEqual(["curl", "cli"]);
+  it("shows curl, the command line and the TypeScript SDK", () => {
+    expect(requestLanguages).toStrictEqual(["curl", "cli", "typescript"]);
   });
 
   it.each(snippets)(
-    "sends the same post, now, with its key, in $language",
-    ({ code: source, language }) => {
-      // A key acts in its own workspace: no request names it, nor does
-      // the command line.
-      expect(source, language).not.toContain(workspaceId);
-      expect(source, language).not.toContain("PEAL_WORKSPACE");
+    "sends the same post, now, in $language",
+    ({ code: source }) => {
       expect(source).toContain(idempotencyKey);
       expect(source).toContain(postText);
-      expect(source).toContain(String(waitSeconds));
 
-      for (const channel of channelIds) {
-        expect(source).toContain(channel);
+      for (const socialAccountId of socialAccountIds) {
+        expect(source).toContain(socialAccountId);
       }
     }
   );
 
-  it.each(sdkSnippets)(
-    "calls what the $language SDK declares",
-    ({ code: source, sdk }) => {
-      expect(source).toContain(sdk.call);
-      expect(read(sdk.folder, sdk.source)).toContain(sdk.declaration);
+  it("calls in TypeScript what the SDK exports", () => {
+    const exported = read("peal-sdk/src/generated/sdk.gen.ts");
+    const { code: source } = publishSnippets.typescript;
 
-      for (const { file, name } of sdk.names) {
-        expect(read(sdk.folder, file), `${file}: ${name}`).toContain(name);
-      }
+    const imported =
+      /import \{(?<names>[^}]+)\} from "peal-sdk"/u
+        .exec(source)
+        ?.groups?.["names"]?.split(",")
+        .map((name) => name.trim()) ?? [];
+
+    expect(imported).toStrictEqual(["createPeal", "postsCreate"]);
+    expect(exported).toContain("export const postsCreate = ");
+    expect(read("peal-sdk/src/index.ts")).toContain(
+      "export const createPeal = "
+    );
+    expect(source).toContain('"idempotency-key"');
+  });
+
+  it("calls with curl an operation of the contract, with its fields", () => {
+    const { code: source } = publishSnippets.curl;
+
+    expect(source).toContain("-X POST https://app.peal.social/api/v1/posts ");
+    expect(Object.keys(document.paths["/api/v1/posts"] ?? {})).toContain(
+      "post"
+    );
+
+    // The Authorization header on a line of its own (packages/peal-skills).
+    expect(source).toMatch(/^\s+-H "Authorization: Bearer \$PEAL_API_KEY"/mu);
+
+    for (const field of ["content", "targets", "schedule"]) {
+      expect(propertiesOf("NewPost")).toContain(field);
+      expect(source).toContain(`"${field}"`);
     }
-  );
+  });
+
+  it("runs a command the command line lists, with its flags", () => {
+    const help = read("peal-cli/out/help.txt");
+
+    const section =
+      help
+        .split(/^\$ /mu)
+        .find((part) => part.startsWith("peal publishing send-post --help")) ??
+      "";
+
+    const flags = [...cliRequest.matchAll(/\s(?<flag>--[a-z-]+)/gu)].map(
+      (match) => match.groups?.["flag"] ?? ""
+    );
+
+    expect(section).not.toBe("");
+    expect(flags.length).toBeGreaterThan(0);
+
+    for (const flag of flags) {
+      expect(section, flag).toContain(`  ${flag} `);
+    }
+
+    // The --json object names each flag the command requires.
+    const json = /--json '(?<object>[\s\S]*?)'/u.exec(cliRequest)?.groups?.[
+      "object"
+    ];
+
+    const fields = Object.keys(
+      Schema.decodeUnknownSync(
+        Schema.fromJsonString(Schema.Record(Schema.String, Schema.Unknown))
+      )(json ?? "{}")
+    );
+
+    const required = [
+      ...section.matchAll(/^\s+--(?<flag>[a-z-]+)\b.*Required\./gmu),
+    ].map((match) =>
+      (match.groups?.["flag"] ?? "").replaceAll(
+        /-(?<letter>[a-z])/gu,
+        (_, letter: string) => letter.toUpperCase()
+      )
+    );
+
+    expect(required.length).toBeGreaterThan(0);
+    expect(required.filter((flag) => !fields.includes(flag))).toStrictEqual([]);
+  });
+
+  it("reads back a post as the contract answers it", () => {
+    const answer = Schema.decodeUnknownSync(
+      Schema.fromJsonString(Schema.Record(Schema.String, Schema.Unknown))
+    )(publishResponse);
+
+    expect(Object.keys(answer).toSorted()).toStrictEqual(
+      propertiesOf("Post").toSorted()
+    );
+  });
 });
 
 describe("the home page's highlighted code", () => {

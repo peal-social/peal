@@ -1,888 +1,418 @@
 ---
 title: Publier par l’API
-description: Vérifier une publication avant de l’envoyer, publier tout de suite et attendre le résultat, et comprendre le refus des doublons.
+description: Créer une publication, la publier maintenant ou à une heure, la suivre jusqu’au résultat de chaque compte social, et gérer le refus des doublons.
 sidebar:
   icon: square-pen
 ---
 
-Vous pouvez envoyer des publications depuis votre propre code, par l’[API HTTP](/developers), les SDK, la ligne de commande ou MCP. Chaque requête ci-dessous a un exemple dans chaque langage, et la [référence de l’API](/reference) liste tous les champs.
+Vous pouvez écrire, programmer et publier depuis votre propre code, avec le SDK TypeScript ou en HTTP. Chaque requête ci-dessous a les deux, et la [référence de l’API](/reference/posts/posts-create) liste tous les champs.
 
 ## Avant de commencer [#start]
 
-Tous les points d’accès de cette page se trouvent sous `/api/v1/posts`. Il vous faut une [clé d’API](/guides/workspace#api-keys), de la forme `peal_…`. Elle agit dans son propre espace de travail : aucune requête ne le nomme ([L’espace de travail d’une requête](/developers/conventions#workspace)).
+Tous les points d’accès de cette page se trouvent sous `/api/v1/posts`. Il vous faut une [clé d’API](/guides/workspace#api-keys), envoyée en `Authorization: Bearer <clé>`. Une clé agit dans son propre espace de travail : aucune requête n’a besoin de le nommer ([L’espace de travail d’une requête](/developers/conventions#workspace)).
 
-Les exemples lisent la clé dans `$PEAL_API_KEY`. Le premier exemple crée le client, comme le montre [SDK](/developers/sdks#credential), et les suivants le réutilisent : `peal` dans chaque langage sauf Go, où il s’appelle `client`. Les commandes agissent dans l’espace de travail où `peal` est connecté ([Ligne de commande](/developers/cli)).
+Le premier exemple crée le client à partir de `PEAL_API_KEY`, comme le montre la [page du SDK](/developers/sdks). Les suivants importent seulement la fonction qu’ils appellent et passent le même `client`. Les identifiants sont inventés.
 
-Les identifiants sont inventés et les réponses abrégées. Une vraie réponse contient toujours la publication entière, telle que la renvoie `GET …/posts/{postId}`.
+<CodeGroup>
 
-Chaque requête demande ces permissions :
+```ts TypeScript
+import { createPeal, socialAccountsList } from "peal-sdk";
 
-| Requête                        | Ce qu’elle fait                                           | Demande                                      |
-| ------------------------------ | --------------------------------------------------------- | -------------------------------------------- |
-| `POST …/posts/validate`        | Vérifie une publication, sans rien créer                  | `post:read`, `channel:read`                  |
-| `POST …/posts`                 | Crée une publication et l’envoie, maintenant ou plus tard | `post:schedule`, `channel:read`              |
-| `GET …/posts/{postId}/outcome` | Attend qu’une publication soit partie                     | `post:read`                                  |
-| `POST …/posts/bulk`            | Crée et envoie jusqu’à 50 publications                    | `post:schedule`, `channel:read`              |
-| `POST …/posts/import`          | Crée et envoie les publications d’un fichier CSV          | `post:schedule`, `post:read`, `channel:read` |
-| `GET …/posts`                  | Liste les publications de l’espace de travail, filtrées   | `post:read`, `channel:read`                  |
+const client = createPeal({ apiKey: process.env.PEAL_API_KEY ?? "" });
 
-Une publication qui montre des médias demande aussi `media:read`. Un jeton d’accès OAuth a besoin du scope `workspace:publish` pour `create`, `bulk` et `import` ([Ce que permet chaque permission](/developers/agents#scopes)).
+// Les comptes sociaux où une publication peut partir, avec leurs identifiants.
+const { data, error } = await socialAccountsList({ client });
+```
+
+```bash curl
+curl https://app.peal.social/api/v1/social-accounts \
+  -H "Authorization: Bearer $PEAL_API_KEY"
+```
+
+</CodeGroup>
+
+Chaque requête demande une permission, que la clé tient du rôle de la personne qui l’a créée :
+
+| Requête                            | Ce qu’elle fait                                       | Demande                                                 |
+| ---------------------------------- | ----------------------------------------------------- | ------------------------------------------------------- |
+| `POST …/posts`                     | Crée une publication, en brouillon ou avec son heure  | `post:create`, et `post:schedule` pour donner une heure |
+| `GET …/posts/{postId}`             | Lit une publication et son résultat sur chaque compte | `post:read`                                             |
+| `PUT …/posts/{postId}`             | Remplace le contenu d’un brouillon                    | `post:update`                                           |
+| `POST …/posts/{postId}/schedule`   | Donne son heure à une publication, ou la déplace      | `post:schedule`                                         |
+| `POST …/posts/{postId}/send`       | Envoie une publication maintenant                     | `post:schedule`                                         |
+| `POST …/posts/{postId}/unschedule` | Remet une publication en brouillon                    | `post:schedule`                                         |
+| `POST …/posts/{postId}/cancel`     | Annule ce qui n’est pas encore parti                  | `post:schedule`                                         |
+| `DELETE …/posts/{postId}`          | Supprime une publication de Peal, pas des plateformes | `post:delete`                                           |
 
 <Callout
   type="warning"
   title="Peal ne peut pas reprendre une publication une fois partie"
 >
-  Ce que publient `create`, `bulk` et `import` atteint le public des
-  plateformes, et vous ne pouvez plus le reprendre depuis Peal une fois parti.
-  Avant son heure, vous pouvez encore annuler ou déprogrammer une publication.
+  Une publication partie atteint le public des plateformes, et la supprimer de
+  Peal l’y laisse. Avant son heure, vous pouvez encore la déprogrammer ou
+  l’annuler. Une fois en ligne,
+  [dépubliez-la](/developers/posting/published#unpublish) de chaque plateforme.
 </Callout>
 
-## Vérifier une publication sans la créer [#validate]
+## Écrire une publication [#create]
 
-`POST …/posts/validate` prend le même corps que `create`, ou celui d’un brouillon, qui n’a pas de `when`. Il n’écrit rien. La réponse est 200, que la publication puisse passer ou non, avec `valid` et toutes les raisons qui la feraient refuser, d’un coup.
+`POST …/posts` prend le contenu de la publication, `content`, et ses cibles, `targets`, une par compte social. Sans `schedule`, la publication est un brouillon. Une publication part sur 50 comptes sociaux au plus.
 
 <CodeGroup>
 
-```ts Node.js
-import { PealClient } from "@peal-social/sdk";
+```ts TypeScript
+import { postsCreate } from "peal-sdk";
 
-const peal = new PealClient({ token: process.env.PEAL_API_KEY });
-
-const check = await peal.posts.validate({
-  channelIds: ["0190f3a0-0000-7000-8000-00000000c001"],
-  content: {
-    text: "Our spring catalogue is out. Read it at https://example.com/spring #spring",
-    media: [],
-    overrides: [],
-  },
-  when: { _tag: "at", at: "2026-11-16T08:00:00Z", timeZone: "Europe/Paris" },
-});
-```
-
-```python Python
-import os
-
-from peal import Peal, PostContent, PostTiming_At
-
-peal = Peal(token=os.environ["PEAL_API_KEY"])
-
-check = peal.posts.validate(
-    channel_ids=["0190f3a0-0000-7000-8000-00000000c001"],
-    content=PostContent(
-        text="Our spring catalogue is out. Read it at https://example.com/spring #spring",
-        media=[],
-        overrides=[],
-    ),
-    when=PostTiming_At(at="2026-11-16T08:00:00Z", time_zone="Europe/Paris"),
-)
-```
-
-```go Go
-import (
-	"context"
-	"os"
-
-	peal "github.com/peal-social/peal/packages/peal-sdk/go"
-	"github.com/peal-social/peal/packages/peal-sdk/go/client"
-	"github.com/peal-social/peal/packages/peal-sdk/go/option"
-)
-
-client := client.NewClient(option.WithToken(os.Getenv("PEAL_API_KEY")))
-
-check, err := client.Posts.Validate(context.TODO(), &peal.PostToValidate{
-	ChannelIDs: []string{"0190f3a0-0000-7000-8000-00000000c001"},
-	Content: &peal.PostContent{
-		Text:      "Our spring catalogue is out. Read it at https://example.com/spring #spring",
-		Media:     []*peal.MediaAttachment{},
-		Overrides: []*peal.TextOverride{},
-	},
-	When: &peal.PostTiming{
-		At: &peal.PostTimingAt{At: "2026-11-16T08:00:00Z", TimeZone: "Europe/Paris"},
-	},
-})
-```
-
-```ruby Ruby
-require "peal"
-
-peal = Peal::Client.new(token: ENV.fetch("PEAL_API_KEY"))
-
-check = peal.posts.validate(
-  channel_ids: ["0190f3a0-0000-7000-8000-00000000c001"],
-  content: {
-    text: "Our spring catalogue is out. Read it at https://example.com/spring #spring",
-    media: [],
-    overrides: []
-  },
-  when_: { _tag: "at", at: "2026-11-16T08:00:00Z", timeZone: "Europe/Paris" }
-)
-```
-
-```java Java
-import java.util.List;
-import social.peal.PealClient;
-import social.peal.resources.posts.requests.*;
-import social.peal.types.*;
-
-PealClient peal = PealClient.builder()
-    .token(System.getenv("PEAL_API_KEY"))
-    .build();
-
-PostValidation check = peal.posts().validate(
-    PostToValidate.builder()
-        .content(PostContent.builder()
-            .text("Our spring catalogue is out. Read it at https://example.com/spring #spring")
-            .build())
-        .channelIds(List.of("0190f3a0-0000-7000-8000-00000000c001"))
-        .when(PostTiming.at(PostTimingAt.builder()
-            .at("2026-11-16T08:00:00Z")
-            .timeZone("Europe/Paris")
-            .build()))
-        .build());
-```
-
-```php PHP
-<?php
-use Peal\PealClient;
-use Peal\Posts\Requests\PostToValidate;
-use Peal\Types\PostContent;
-use Peal\Types\PostTiming;
-use Peal\Types\PostTimingAt;
-
-$peal = new PealClient(token: getenv('PEAL_API_KEY'));
-
-$check = $peal->posts->validate(new PostToValidate([
-    'channelIds' => ['0190f3a0-0000-7000-8000-00000000c001'],
-    'content' => new PostContent([
-        'text' => 'Our spring catalogue is out. Read it at https://example.com/spring #spring',
-        'media' => [],
-        'overrides' => [],
-    ]),
-    'when' => PostTiming::at(new PostTimingAt([
-        'at' => '2026-11-16T08:00:00Z',
-        'timeZone' => 'Europe/Paris',
-    ])),
-]));
-```
-
-```csharp .NET
-using Peal;
-
-var peal = new PealClient(Environment.GetEnvironmentVariable("PEAL_API_KEY")!);
-
-var check = await peal.Posts.ValidateAsync(new PostToValidate
-{
-    ChannelIds = new List<string> { "0190f3a0-0000-7000-8000-00000000c001" },
-    Content = new PostContent
-    {
-        Text = "Our spring catalogue is out. Read it at https://example.com/spring #spring",
-    },
-    When = new PostTiming(new PostTiming.At(new PostTimingAt
-    {
-        At = "2026-11-16T08:00:00Z",
-        TimeZone = "Europe/Paris",
-    })),
-});
-```
-
-```rust Rust
-use peal_sdk::prelude::*;
-
-let peal = PealClient::new(ClientConfig {
-    token: std::env::var("PEAL_API_KEY").ok(),
-    ..Default::default()
-})?;
-
-let check = peal
-    .posts
-    .validate(
-        &PostToValidate::builder()
-            .channel_ids(vec!["0190f3a0-0000-7000-8000-00000000c001".to_string()])
-            .content(
-                PostContent::builder()
-                    .text("Our spring catalogue is out. Read it at https://example.com/spring #spring")
-                    .media(vec![])
-                    .overrides(vec![])
-                    .build()?,
-            )
-            .when(PostTiming::at(
-                "2026-11-16T08:00:00Z".to_string(),
-                "Europe/Paris".to_string(),
-            ))
-            .build()?,
-        None,
-    )
-    .await?;
-```
-
-```bash curl
-curl -X POST https://api.example.com/api/v1/posts/validate \
-  -H "Authorization: Bearer $PEAL_API_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "channelIds": ["0190f3a0-0000-7000-8000-00000000c001"],
-    "content": {
-      "text": "Our spring catalogue is out. Read it at https://example.com/spring #spring",
-      "media": [],
-      "overrides": []
-    },
-    "when": { "_tag": "at", "at": "2026-11-16T08:00:00Z", "timeZone": "Europe/Paris" }
-  }'
-```
-
-```sh CLI
-peal post "Our spring catalogue is out. Read it at https://example.com/spring #spring" \
-  --channel 0190f3a0-0000-7000-8000-00000000c001 \
-  --at 2026-11-16T09:00 --time-zone Europe/Paris \
-  --dry-run
-```
-
-```json MCP (validate_post)
-{
-  "channelIds": ["0190f3a0-0000-7000-8000-00000000c001"],
-  "content": {
-    "text": "Our spring catalogue is out. Read it at https://example.com/spring #spring",
-    "media": [],
-    "overrides": []
-  },
-  "when": {
-    "_tag": "at",
-    "at": "2026-11-16T08:00:00Z",
-    "timeZone": "Europe/Paris"
-  }
-}
-```
-
-</CodeGroup>
-
-```json
-{
-  "valid": true,
-  "channels": [
-    {
-      "channelId": "0190f3a0-0000-7000-8000-00000000c001",
-      "platform": "bluesky",
-      "text": "Our spring catalogue is out. Read it at https://example.com/spring #spring",
-      "textCounts": [
-        { "length": 74, "maximum": 300, "unit": "graphemes" },
-        { "length": 74, "maximum": 3000, "unit": "utf8Bytes" }
-      ],
-      "hashtags": { "count": 1, "maximum": null },
-      "mentions": { "count": 0, "maximum": null },
-      "links": { "count": 1, "maximum": null },
-      "media": { "count": 0, "maximum": 4 },
-      "parts": [],
-      "violations": []
-    }
-  ],
-  "violations": [],
-  "unknownChannels": [],
-  "unknownMedia": [],
-  "schedule": "ok",
-  "planLimit": null,
-  "awaitsApproval": false,
-  "duplicates": []
-}
-```
-
-La réponse contient ces champs :
-
-| Champ             | Ce qu’il contient                                                                                                                                                                                                                |
-| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `valid`           | Vrai quand rien de ce qui suit ne refuse la publication                                                                                                                                                                          |
-| `channels`        | Une entrée pour chaque canal de l’espace de travail que nomme la publication, dans l’ordre où vous les donnez                                                                                                                    |
-| `violations`      | Ce qui ne va pas quel que soit le canal : aucun canal, ou un texte ou des options pour un canal où la publication ne va pas                                                                                                      |
-| `unknownChannels` | Les canaux qu’elle nomme et qui ne sont pas à l’espace de travail                                                                                                                                                                |
-| `unknownMedia`    | Les médias qu’elle montre et qui ne sont pas à l’espace de travail, ou pas encore prêts                                                                                                                                          |
-| `schedule`        | `ok`, `inPast` (plus d’une minute dans le passé) ou `invalidTimeZone` (pas un fuseau IANA). Null sans `when`.                                                                                                                    |
-| `planLimit`       | La limite de l’abonnement que la publication dépasserait, telle que la décrit `PlanLimitReached`. Null quand l’abonnement a de la place, sur une instance qui ne facture pas, ou sans `when`.                                    |
-| `awaitsApproval`  | Si la publication, envoyée telle quelle, attendrait une [approbation](/guides/posts/review) avant d’être programmée. Elle serait quand même créée, avec le statut `awaitingApproval`. False sans `when`.                         |
-| `duplicates`      | Les canaux qui reçoivent déjà le même contenu par une autre publication proche de son heure, chacun avec cette publication ([Publications en double](#duplicates)). Vide sans `when`, ou quand la requête autorise les doublons. |
-
-`awaitsApproval` ne refuse rien. Il vous dit ce que l’espace de travail demande à cet appelant.
-
-Chaque entrée de `channels` contient :
-
-| Champ                                      | Ce qu’il contient                                                                                                                                                                                                                                                                                                                                                                             |
-| ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `text`                                     | Le texte que reçoit le canal : le sien, ou celui de la publication                                                                                                                                                                                                                                                                                                                            |
-| `textCounts`                               | La longueur de ce texte face à chacune des limites de la plateforme, comptée comme la plateforme compte. Bluesky en a deux, en graphèmes et en octets.                                                                                                                                                                                                                                        |
-| `hashtags`, `mentions`, `links` et `media` | Combien la publication en contient (`count`) et le maximum que prend la plateforme (`maximum`, null quand Peal ne connaît pas de limite). `links` compte les liens différents. `media` compte ce que reçoit le canal : ses propres médias quand son entrée lui en donne ([Des médias propres sur un canal](#channel-media)), sinon ceux de la publication.                                    |
-| `parts`                                    | Les parties qui suivent la première d’un [fil](/guides/posts#threads), dans l’ordre, chacune avec son rang (`part`, à partir de 1), son texte (`text`) sur le canal et les mêmes décomptes. Vide pour une publication seule. Une plateforme qui ne prend que des publications seules les liste quand même, et les refuse avec `tooManyParts`.                                                 |
-| `violations`                               | Chaque règle de la plateforme que la publication enfreint, dans n’importe quelle partie (texte, formats, tailles, nombre et durées des médias, options), plus celles du compte quand sa plateforme les donne. Une violation qui porte sur une partie suivante la désigne par `part`. Elles se lisent comme dans `PostContentInvalid` ([Comment lire les refus](/developers/agents#refusals)). |
-
-Une publication qui serait refusée reçoit aussi un 200, avec `valid` à faux :
-
-```json
-{
-  "valid": false,
-  "channels": [
-    {
-      "channelId": "0190f3a0-0000-7000-8000-00000000c001",
-      "platform": "bluesky",
-      "textCounts": [
-        { "length": 342, "maximum": 300, "unit": "graphemes" },
-        { "length": 342, "maximum": 3000, "unit": "utf8Bytes" }
-      ],
-      "parts": [],
-      "violations": [
+const { data: post, error } = await postsCreate({
+  client,
+  headers: { "idempotency-key": "5f0c2b7e-3d1a-4e58-9a6b-2c4d8e1f7a90" },
+  body: {
+    content: {
+      parts: [
         {
-          "_tag": "textTooLong",
-          "channelId": "0190f3a0-0000-7000-8000-00000000c001",
-          "platform": "bluesky",
-          "length": 342,
-          "maximum": 300,
-          "unit": "graphemes"
-        }
-      ]
-    }
-  ],
-  "unknownChannels": ["0190f3a0-0000-7000-8000-00000000c009"],
-  "schedule": "inPast"
-}
-```
-
-Sans `when`, la requête est vérifiée comme un brouillon : ni l’heure, ni la place dans l’abonnement, ni les doublons ne sont vérifiés.
-
-<Callout
-  type="info"
-  title="Une publication valide maintenant peut encore être refusée plus tard"
->
-  C’est le cas si un canal est déconnecté ou si le mois de l’abonnement se
-  remplit entre-temps.
-</Callout>
-
-## Publier maintenant et attendre le résultat [#wait]
-
-`POST …/posts` répond dès que la publication est créée, pendant qu’elle se publie encore. Ajoutez `wait`, un nombre de secondes de 0 à 60, et une publication qui part maintenant reçoit sa réponse une fois que chaque canal a son résultat. Avec l’en-tête `Idempotency-Key`, vous pouvez renvoyer la requête sans risque si la réponse se perd ([Idempotence](/developers/conventions/idempotency#idempotency)).
-
-<CodeGroup>
-
-```ts Node.js
-const post = await peal.posts.create({
-  wait: "30",
-  "idempotency-key": "5f0c2b7e-3d1a-4e58-9a6b-2c4d8e1f7a90",
-  channelIds: [
-    "0190f3a0-0000-7000-8000-00000000c001",
-    "0190f3a0-0000-7000-8000-00000000c002",
-  ],
-  content: {
-    text: "Our spring catalogue is out. Read it at https://example.com/spring",
-    media: [],
-    overrides: [],
-  },
-  when: { _tag: "now" },
-});
-```
-
-```python Python
-from peal import PostTiming_Now
-
-post = peal.posts.create(
-    wait="30",
-    idempotency_key="5f0c2b7e-3d1a-4e58-9a6b-2c4d8e1f7a90",
-    channel_ids=[
-        "0190f3a0-0000-7000-8000-00000000c001",
-        "0190f3a0-0000-7000-8000-00000000c002",
-    ],
-    content=PostContent(
-        text="Our spring catalogue is out. Read it at https://example.com/spring",
-        media=[],
-        overrides=[],
-    ),
-    when=PostTiming_Now(),
-)
-```
-
-```go Go
-post, err := client.Posts.Create(context.TODO(), &peal.NewPost{
-	Wait:           peal.String("30"),
-	IdempotencyKey: peal.String("5f0c2b7e-3d1a-4e58-9a6b-2c4d8e1f7a90"),
-	ChannelIDs: []string{
-		"0190f3a0-0000-7000-8000-00000000c001",
-		"0190f3a0-0000-7000-8000-00000000c002",
-	},
-	Content: &peal.PostContent{
-		Text:      "Our spring catalogue is out. Read it at https://example.com/spring",
-		Media:     []*peal.MediaAttachment{},
-		Overrides: []*peal.TextOverride{},
-	},
-	When: &peal.PostTiming{Now: &peal.PostTimingNow{}},
-})
-```
-
-```ruby Ruby
-post = peal.posts.create(
-  wait: "30",
-  idempotency_key: "5f0c2b7e-3d1a-4e58-9a6b-2c4d8e1f7a90",
-  channel_ids: [
-    "0190f3a0-0000-7000-8000-00000000c001",
-    "0190f3a0-0000-7000-8000-00000000c002"
-  ],
-  content: {
-    text: "Our spring catalogue is out. Read it at https://example.com/spring",
-    media: [],
-    overrides: []
-  },
-  when_: { _tag: "now" }
-)
-```
-
-```java Java
-Post post = peal.posts().create(
-    NewPost.builder()
-        .content(PostContent.builder()
-            .text("Our spring catalogue is out. Read it at https://example.com/spring")
-            .build())
-        .when(PostTiming.now(PostTimingNow.builder().build()))
-        .wait("30")
-        .idempotencyKey("5f0c2b7e-3d1a-4e58-9a6b-2c4d8e1f7a90")
-        .channelIds(List.of(
-            "0190f3a0-0000-7000-8000-00000000c001",
-            "0190f3a0-0000-7000-8000-00000000c002"))
-        .build());
-```
-
-```php PHP
-use Peal\Posts\Requests\NewPost;
-use Peal\Types\PostTimingNow;
-
-$post = $peal->posts->create(new NewPost([
-    'wait' => '30',
-    'idempotencyKey' => '5f0c2b7e-3d1a-4e58-9a6b-2c4d8e1f7a90',
-    'channelIds' => [
-        '0190f3a0-0000-7000-8000-00000000c001',
-        '0190f3a0-0000-7000-8000-00000000c002',
-    ],
-    'content' => new PostContent([
-        'text' => 'Our spring catalogue is out. Read it at https://example.com/spring',
-        'media' => [],
-        'overrides' => [],
-    ]),
-    'when' => PostTiming::now(new PostTimingNow([])),
-]));
-```
-
-```csharp .NET
-var post = await peal.Posts.CreateAsync(new NewPost
-{
-    Wait = "30",
-    IdempotencyKey = "5f0c2b7e-3d1a-4e58-9a6b-2c4d8e1f7a90",
-    ChannelIds = new List<string>
-    {
-        "0190f3a0-0000-7000-8000-00000000c001",
-        "0190f3a0-0000-7000-8000-00000000c002",
+          text: "Our spring catalogue is out. Read it at https://example.com/spring",
+        },
+      ],
     },
-    Content = new PostContent
-    {
-        Text = "Our spring catalogue is out. Read it at https://example.com/spring",
-    },
-    When = new PostTiming(new PostTiming.Now(new PostTimingNow())),
+    targets: [
+      { socialAccountId: "0190f3a0-0000-7000-8000-00000000c001" },
+      { socialAccountId: "0190f3a0-0000-7000-8000-00000000c002" },
+    ],
+  },
 });
-```
-
-```rust Rust
-// NewPost n’a pas de champ pour la clé : elle passe dans les en-têtes de la requête.
-let post = peal
-    .posts
-    .create(
-        &NewPost::builder()
-            .channel_ids(vec![
-                "0190f3a0-0000-7000-8000-00000000c001".to_string(),
-                "0190f3a0-0000-7000-8000-00000000c002".to_string(),
-            ])
-            .content(
-                PostContent::builder()
-                    .text("Our spring catalogue is out. Read it at https://example.com/spring")
-                    .media(vec![])
-                    .overrides(vec![])
-                    .build()?,
-            )
-            .when(PostTiming::now())
-            .wait("30")
-            .build()?,
-        Some(RequestOptions::new().additional_header(
-            "Idempotency-Key",
-            "5f0c2b7e-3d1a-4e58-9a6b-2c4d8e1f7a90",
-        )),
-    )
-    .await?;
 ```
 
 ```bash curl
-curl -X POST "https://api.example.com/api/v1/posts?wait=30" \
+curl -X POST https://app.peal.social/api/v1/posts \
   -H "Authorization: Bearer $PEAL_API_KEY" \
   -H "Content-Type: application/json" \
   -H "Idempotency-Key: 5f0c2b7e-3d1a-4e58-9a6b-2c4d8e1f7a90" \
   -d '{
-    "channelIds": [
-      "0190f3a0-0000-7000-8000-00000000c001",
-      "0190f3a0-0000-7000-8000-00000000c002"
-    ],
     "content": {
-      "text": "Our spring catalogue is out. Read it at https://example.com/spring",
-      "media": [],
-      "overrides": []
+      "parts": [
+        { "text": "Our spring catalogue is out. Read it at https://example.com/spring" }
+      ]
     },
-    "when": { "_tag": "now" }
+    "targets": [
+      { "socialAccountId": "0190f3a0-0000-7000-8000-00000000c001" },
+      { "socialAccountId": "0190f3a0-0000-7000-8000-00000000c002" }
+    ]
   }'
 ```
 
-```sh CLI
-peal post "Our spring catalogue is out. Read it at https://example.com/spring" \
-  --channels 0190f3a0-0000-7000-8000-00000000c001,0190f3a0-0000-7000-8000-00000000c002 \
-  --now --wait 30 \
-  --idempotency-key 5f0c2b7e-3d1a-4e58-9a6b-2c4d8e1f7a90
-```
-
-```json MCP (create_post)
-{
-  "channelIds": [
-    "0190f3a0-0000-7000-8000-00000000c001",
-    "0190f3a0-0000-7000-8000-00000000c002"
-  ],
-  "content": {
-    "text": "Our spring catalogue is out. Read it at https://example.com/spring",
-    "media": [],
-    "overrides": []
-  },
-  "when": { "_tag": "now" },
-  "idempotencyKey": "5f0c2b7e-3d1a-4e58-9a6b-2c4d8e1f7a90",
-  "waitSeconds": 30
-}
-```
-
 </CodeGroup>
+
+La réponse est la publication entière. Gardez son `id`, et l’`id` de chaque cible si vous comptez relancer ou dépublier sur un compte plus tard :
 
 ```json
 {
-  "id": "0190f3a0-0000-7000-8000-00000000b001",
-  "status": "finished",
-  "outcome": "partiallyPublished",
+  "id": "0190f3a0-0000-7000-8000-0000000000b1",
+  "status": "draft",
+  "result": null,
+  "scheduledAt": null,
+  "timeZone": null,
+  "content": {
+    "parts": [
+      {
+        "text": "Our spring catalogue is out. Read it at https://example.com/spring"
+      }
+    ]
+  },
   "targets": [
     {
-      "id": "0190f3a0-0000-7000-8000-00000000d001",
-      "channelId": "0190f3a0-0000-7000-8000-00000000c001",
-      "status": "published",
-      "publishedAt": "2026-11-16T08:00:02.000Z",
-      "permalink": "https://social.example/@peal_example/115512345678901234",
-      "failureReason": null
-    },
-    {
-      "id": "0190f3a0-0000-7000-8000-00000000d002",
-      "channelId": "0190f3a0-0000-7000-8000-00000000c002",
-      "status": "failed",
+      "id": "0190f3a0-0000-7000-8000-0000000000d1",
+      "socialAccountId": "0190f3a0-0000-7000-8000-00000000c001",
+      "options": null,
+      "status": "pending",
       "publishedAt": null,
+      "platformPostId": null,
       "permalink": null,
-      "failureReason": "tokenExpired"
+      "failureReason": null,
+      "failureCode": null,
+      "unconfirmedReason": null,
+      "liveParts": [],
+      "retryable": false,
+      "removedAt": null,
+      "editedAt": null
     }
-  ]
-}
-```
-
-La réponse est 201 dans les deux cas, puisque la publication a été créée. Son contenu dépend de l’attente :
-
-- Quand chaque canal termine à temps, le `status` de la publication est `finished`, avec son `outcome`. Chaque cible est `published`, avec son `permalink`, ou `failed`, avec sa `failureReason`.
-- Quand le temps s’écoule avant, vous recevez la publication dans son état du moment, avec des cibles encore `pending` ou `publishing`. Elle continue de se publier.
-
-Un [fil](/guides/posts#threads) a son résultat sur un canal quand toutes ses parties y sont parties, ou que l’une a échoué. Entre deux parties, sa cible reste `publishing`, et `parts.live` liste les parties déjà en ligne. Si le fil attend plus longtemps entre deux parties que `wait`, le temps s’écoule avant.
-
-### Attendre la suite [#outcome]
-
-`GET …/posts/{postId}/outcome` prend le même `wait`. Il répond une fois que chaque canal a son résultat, ou avec la publication dans son état du moment quand le temps est écoulé, et vous redemandez alors.
-
-<CodeGroup>
-
-```ts Node.js
-const outcome = await peal.posts.outcome({
-  postId: "0190f3a0-0000-7000-8000-00000000b001",
-  wait: "30",
-});
-```
-
-```python Python
-outcome = peal.posts.outcome(
-    post_id="0190f3a0-0000-7000-8000-00000000b001",
-    wait="30",
-)
-```
-
-```go Go
-outcome, err := client.Posts.Outcome(context.TODO(), &peal.OutcomePostsRequest{
-	PostID: "0190f3a0-0000-7000-8000-00000000b001",
-	Wait:   peal.String("30"),
-})
-```
-
-```ruby Ruby
-outcome = peal.posts.outcome(
-  post_id: "0190f3a0-0000-7000-8000-00000000b001",
-  wait: "30"
-)
-```
-
-```java Java
-Post outcome = peal.posts().outcome(
-    "0190f3a0-0000-7000-8000-00000000b001",
-    OutcomePostsRequest.builder().wait("30").build());
-```
-
-```php PHP
-use Peal\Posts\Requests\OutcomePostsRequest;
-
-$outcome = $peal->posts->outcome(
-    '0190f3a0-0000-7000-8000-00000000b001',
-    new OutcomePostsRequest(['wait' => '30']),
-);
-```
-
-```csharp .NET
-var outcome = await peal.Posts.OutcomeAsync(new OutcomePostsRequest
-{
-    PostId = "0190f3a0-0000-7000-8000-00000000b001",
-    Wait = "30",
-});
-```
-
-```rust Rust
-let outcome = peal
-    .posts
-    .outcome(
-        "0190f3a0-0000-7000-8000-00000000b001",
-        &OutcomeQueryRequest::builder().wait("30").build()?,
-        None,
-    )
-    .await?;
-```
-
-```bash curl
-curl "https://api.example.com/api/v1/posts/0190f3a0-0000-7000-8000-00000000b001/outcome?wait=30" \
-  -H "Authorization: Bearer $PEAL_API_KEY"
-```
-
-```sh CLI
-peal posts wait 0190f3a0-0000-7000-8000-00000000b001 --seconds 30
-```
-
-```json MCP (await_post)
-{ "postId": "0190f3a0-0000-7000-8000-00000000b001", "waitSeconds": 30 }
-```
-
-</CodeGroup>
-
-Sans `wait`, il n’attend pas. Ces requêtes reçoivent aussi leur réponse aussitôt :
-
-- Une requête pour un brouillon, une publication annulée, ou une publication programmée pour après la fin de l’attente.
-- Une requête qui arrive alors que le serveur, ou l’espace de travail (10 à la fois), a déjà autant de requêtes en attente qu’il en accepte. Redemandez alors.
-
-Attendre ne change rien et ne retient rien. La publication part dans sa propre tâche dans tous les cas, et les [webhooks](/developers/webhooks/events#events) vous disent toujours ce qu’elle est devenue sur chaque canal.
-
-## Publications en double [#duplicates]
-
-Peal refuse une publication quand une autre publication de l’espace de travail envoie déjà le même contenu à l’un de ses canaux, à moins de 23 heures de son heure. La requête répond 409 `DuplicatePost`, et rien n’est créé :
-
-```json
-{
-  "_tag": "DuplicatePost",
-  "duplicates": [
-    {
-      "channelId": "0190f3a0-0000-7000-8000-00000000c001",
-      "postId": "0190f3a0-0000-7000-8000-00000000b001"
-    }
-  ]
-}
-```
-
-`duplicates` nomme chaque canal qui reçoit déjà le contenu, avec la première publication qui l’y envoie dans cet intervalle. La vérification suit ces règles :
-
-| Règle              | Détail                                                                                                                                                                                                                                           |
-| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Le même contenu    | Le texte que reçoit le canal, et les mêmes médias dans le même ordre.                                                                                                                                                                            |
-| 23 heures          | La journée la plus courte d’un fuseau horaire, si bien qu’une publication qui se répète chaque jour à la même heure locale n’est jamais refusée.                                                                                                 |
-| Ce qui compte      | Les publications qui vont partir ou sont parties, y compris celles qui attendent une approbation, puisqu’elles partent une fois approuvées. Les brouillons, les publications annulées et un canal où la publication a échoué ne comptent pas.    |
-| Ce qui est vérifié | `create`, chaque élément de `bulk`, chaque ligne d’`import`, les outils MCP `create_post` et `create_posts`, et `peal post`. Programmer un brouillon existant, déplacer une publication et republier là où elle a échoué ne sont jamais refusés. |
-| Quand c’est voulu  | Renvoyez la requête avec `allowDuplicate: true` sur la publication ou l’élément de `bulk`, ou avec `allow_duplicate` à `true` sur la ligne du CSV.                                                                                               |
-
-`validate` vous le dit à l’avance, dans `duplicates`.
-
-<Callout
-  type="info"
-  title="Cette vérification est distincte des clés d’idempotence"
->
-  Avec une clé, vous pouvez renvoyer une même requête sans risque. Le refus des
-  doublons rattrape la même publication demandée deux fois.
-</Callout>
-
-## Des médias propres sur un canal [#channel-media]
-
-Le texte d’une publication sur un canal, une entrée de `content.overrides` ou des `overrides` d’une partie, peut aussi donner à ce canal ses propres images et vidéos, dans `media`. Le canal les montre alors à la place de celles de la publication :
-
-| `media` sur une entrée | Ce que montre le canal                                                                                            |
-| ---------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| Absent                 | Les images et vidéos de la publication. Peal ne renvoie `media` que sur une entrée qui en donne.                  |
-| Une liste vide         | Aucune.                                                                                                           |
-| Une liste              | Celles-là, dans l’ordre, chacune avec son texte alternatif : 20 au plus, des médias prêts de l’espace de travail. |
-
-Une entrée a toujours un `text`, qui ne peut pas être vide. Pour donner à un canal ses propres médias sans rien d’autre, reprenez-y le texte de la publication. Ce texte appartient alors au canal : quand vous changez le texte de la publication, changez-le là aussi (l’application web le fait pour vous).
-
-```json
-{
-  "text": "Five pictures of the spring catalogue",
-  "media": [
-    {
-      "mediaId": "0190f3a0-0000-7000-8000-00000000f001",
-      "altText": "The cover"
-    },
-    { "mediaId": "0190f3a0-0000-7000-8000-00000000f002", "altText": "Page two" }
   ],
-  "overrides": [
-    {
-      "channelId": "0190f3a0-0000-7000-8000-00000000c001",
-      "text": "Five pictures of the spring catalogue",
-      "media": [
-        {
-          "mediaId": "0190f3a0-0000-7000-8000-00000000f002",
-          "altText": "Page two"
-        }
-      ]
-    }
-  ]
+  "approval": null,
+  "authorId": "0190f3a0-0000-7000-8000-00000000a101",
+  "revision": 0
 }
 ```
 
-Des médias propres changent quelques autres règles :
+Envoyez une `Idempotency-Key` avec chaque requête qui change quelque chose. Si la réponse se perd, renvoyez la même requête sous la même clé : Peal crée une seule publication et renvoie la première réponse ([Idempotence](/developers/conventions/idempotency#idempotency)).
 
-- Chaque canal est vérifié sur les médias qu’il reçoit, par `validate` (son nombre de `media` et ses `violations`) et quand la publication est programmée.
-- La [vérification des doublons](#duplicates) compare ce que reçoit chaque canal.
-- Une approbation couvre les médias de chaque canal. Changer les médias propres d’un canal après l’approbation de la publication en redemande une.
-- Tant qu’une publication programmée montre un fichier sur un canal, vous ne pouvez pas le supprimer de la médiathèque. Un brouillon ne le retient pas, sur aucun canal.
+### La vérifier avant qu’elle parte [#validate]
 
-## Retirer un canal d’une publication programmée [#remove-target]
+Aucun point d’accès HTTP ne vérifie une publication à part. Peal vérifie les règles de chaque plateforme visée à la création, et refuse une publication qui en enfreint une avec `content_rejected` (422). Le champ `violations` de l’erreur liste toutes les règles enfreintes d’un coup, chacune avec sa partie et son compte social : vous pouvez tout corriger en une fois.
 
-`DELETE …/posts/{postId}/targets/{targetId}` retire un canal d’une publication qui attend son heure, programmée ou en attente d’approbation. La publication part à son heure sur ses autres canaux, et jamais sur celui-ci. La cible devient `cancelled`, avec `"dropped": true`. La publication garde son heure et son créneau de file d’attente, et une fois partie, son `outcome` laisse ce canal de côté. La requête renvoie la publication.
+L’outil MCP `publishing_Validation_ask` vérifie une publication sans l’enregistrer ([Outils MCP](/developers/mcp/tools)).
+
+## Lui donner une heure [#schedule]
+
+Ajoutez un `schedule` à `POST …/posts`, ou envoyez-le plus tard à `POST …/posts/{postId}/schedule`. Il prend l’une de ces quatre formes :
+
+| `type`      | Champs                                       | Quand la publication part                                                                   |
+| ----------- | -------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `now`       | `timeZone` (facultatif)                      | Tout de suite                                                                               |
+| `at`        | `at`, un instant, puis `timeZone`, `queueId` | À cet instant                                                                               |
+| `wallClock` | `date`, `time`, `timeZone`, puis `queueId`   | À cette date et cette heure, à l’horloge du fuseau (`2026-12-24`, `09:30`)                  |
+| `nextSlot`  | `queueId`                                    | Au prochain créneau libre de la file ([Files d’attente](/developers/posting/queues#queues)) |
+
+Une heure passée depuis moins d’une minute vaut maintenant. Une heure plus ancienne est refusée avec `schedule_in_past`. À l’horloge, une heure que le changement d’heure saute part au moment du saut, et une heure qui revient deux fois part la première fois.
 
 <CodeGroup>
 
-```ts Node.js
-const post = await peal.posts.removeTarget({
-  postId: "0190f3a0-0000-7000-8000-00000000b001",
-  targetId: "0190f3a0-0000-7000-8000-00000000d002",
+```ts TypeScript
+import { postsSchedule } from "peal-sdk";
+
+const { data: post, error } = await postsSchedule({
+  client,
+  path: { postId: "0190f3a0-0000-7000-8000-0000000000b1" },
+  headers: { "idempotency-key": "9b1e4f2a-6c3d-4a7e-8f05-1d2c3b4a5e60" },
+  body: {
+    schedule: {
+      type: "wallClock",
+      date: "2026-12-24",
+      time: "09:30",
+      timeZone: "Europe/Paris",
+    },
+  },
 });
-```
-
-```python Python
-post = peal.posts.remove_target(
-    post_id="0190f3a0-0000-7000-8000-00000000b001",
-    target_id="0190f3a0-0000-7000-8000-00000000d002",
-)
-```
-
-```go Go
-post, err := client.Posts.RemoveTarget(context.TODO(), &peal.RemoveTargetPostsRequest{
-	PostID:   "0190f3a0-0000-7000-8000-00000000b001",
-	TargetID: "0190f3a0-0000-7000-8000-00000000d002",
-})
-```
-
-```ruby Ruby
-post = peal.posts.remove_target(
-  post_id: "0190f3a0-0000-7000-8000-00000000b001",
-  target_id: "0190f3a0-0000-7000-8000-00000000d002"
-)
-```
-
-```java Java
-Post post = peal.posts().removeTarget(
-    "0190f3a0-0000-7000-8000-00000000b001",
-    "0190f3a0-0000-7000-8000-00000000d002");
-```
-
-```php PHP
-$post = $peal->posts->removeTarget(
-    '0190f3a0-0000-7000-8000-00000000b001',
-    '0190f3a0-0000-7000-8000-00000000d002',
-);
-```
-
-```csharp .NET
-var post = await peal.Posts.RemoveTargetAsync(new RemoveTargetPostsRequest
-{
-    PostId = "0190f3a0-0000-7000-8000-00000000b001",
-    TargetId = "0190f3a0-0000-7000-8000-00000000d002",
-});
-```
-
-```rust Rust
-let post = peal
-    .posts
-    .remove_target(
-        "0190f3a0-0000-7000-8000-00000000b001",
-        "0190f3a0-0000-7000-8000-00000000d002",
-        None,
-    )
-    .await?;
 ```
 
 ```bash curl
-curl -X DELETE "https://api.example.com/api/v1/posts/0190f3a0-0000-7000-8000-00000000b001/targets/0190f3a0-0000-7000-8000-00000000d002" \
-  -H "Authorization: Bearer $PEAL_API_KEY"
-```
-
-```sh CLI
-peal posts remove-target 0190f3a0-0000-7000-8000-00000000b001 0190f3a0-0000-7000-8000-00000000d002
+curl -X POST https://app.peal.social/api/v1/posts/0190f3a0-0000-7000-8000-0000000000b1/schedule \
+  -H "Authorization: Bearer $PEAL_API_KEY" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: 9b1e4f2a-6c3d-4a7e-8f05-1d2c3b4a5e60" \
+  -d '{
+    "schedule": {
+      "type": "wallClock",
+      "date": "2026-12-24",
+      "time": "09:30",
+      "timeZone": "Europe/Paris"
+    }
+  }'
 ```
 
 </CodeGroup>
 
-La requête peut être refusée avec ces erreurs :
+Si l’espace de travail retient les publications pour une approbation, une publication qui reçoit une heure attend en `pendingApproval` à la place ([Approbations](#approvals)).
 
-| Statut | Code                     | Quand                                                                                                                          |
-| ------ | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------ |
-| 409    | `last_target_left`       | Le canal est le dernier sur lequel la publication part encore. Annulez plutôt la publication (`POST …/posts/{postId}/cancel`). |
-| 409    | `post_status_conflict`   | La publication est en cours d’envoi ou terminée, ou c’est un brouillon, dont les canaux se changent par une mise à jour.       |
-| 409    | `target_status_conflict` | Le canal a été annulé avec sa publication.                                                                                     |
+## Publier maintenant et suivre le résultat [#wait]
 
-Un canal déjà retiré renvoie la publication telle qu’elle est. Vous pouvez donc renvoyer la requête sans risque après une réponse perdue.
+Envoyez `schedule: { "type": "now" }` avec `POST …/posts`, ou appelez `POST …/posts/{postId}/send` sur un brouillon. La réponse arrive dès que Peal a la publication, avant que les plateformes répondent.
 
-Retirer un canal compte comme une modification de la publication :
+<CodeGroup>
 
-- Là où vos publications demandent une [approbation](/guides/posts/review), l’approbation ne la couvre plus. La réponse porte `awaitingApproval`, et la publication attend une nouvelle approbation. Une publication déjà en attente d’approbation garde sa demande, qui couvre désormais la publication telle qu’elle est.
-- Les webhooks reçoivent un [`post.cancelled`](/developers/webhooks/events/posts#post-cancelled) qui nomme ce seul canal, avec `scope` `target`.
-- Une publication repassée en brouillon (`unschedule`, des changements demandés, ou une approbation après son heure) garde les canaux qu’elle avait encore. Le canal retiré part avec sa cible et ses entrées d’`overrides` dans chaque partie. Si vous le nommez de nouveau dans `channelIds`, il reçoit une nouvelle cible, en attente.
+```ts TypeScript
+import { postsCreate } from "peal-sdk";
 
-Il faut post:schedule, ou, sur une publication en attente d’approbation, le droit de demander que des publications partent. Un client OAuth a besoin du scope `workspace:publish`.
+const { data: post, error } = await postsCreate({
+  client,
+  headers: { "idempotency-key": "5f0c2b7e-3d1a-4e58-9a6b-2c4d8e1f7a90" },
+  body: {
+    content: {
+      parts: [
+        {
+          text: "Our spring catalogue is out. Read it at https://example.com/spring",
+        },
+      ],
+    },
+    targets: [
+      { socialAccountId: "0190f3a0-0000-7000-8000-00000000c001" },
+      { socialAccountId: "0190f3a0-0000-7000-8000-00000000c002" },
+    ],
+    schedule: { type: "now" },
+  },
+});
+```
 
-## Sondages et premiers commentaires [#polls]
+```bash curl
+curl -X POST https://app.peal.social/api/v1/posts \
+  -H "Authorization: Bearer $PEAL_API_KEY" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: 5f0c2b7e-3d1a-4e58-9a6b-2c4d8e1f7a90" \
+  -d '{
+    "content": {
+      "parts": [
+        { "text": "Our spring catalogue is out. Read it at https://example.com/spring" }
+      ]
+    },
+    "targets": [
+      { "socialAccountId": "0190f3a0-0000-7000-8000-00000000c001" },
+      { "socialAccountId": "0190f3a0-0000-7000-8000-00000000c002" }
+    ],
+    "schedule": { "type": "now" }
+  }'
+```
 
-`content.poll` ajoute un sondage à la première partie de la publication, dont le texte est la question. Il a des `choices` (2 à 4), une `durationMinutes`, et `multipleChoice` (faux quand il est omis). Peal ne le renvoie que sur une publication qui en a un. Envoyez `null`, ou omettez-le, pour aucun.
+</CodeGroup>
 
-Les capacités d’une plateforme décrivent son `poll` : le nombre de choix, leur `choiceLimit`, `durationMinutes` (`null` là où la plateforme décide de la durée) et `multipleChoice`. Là où elles n’en décrivent pas, une publication avec un sondage est refusée avec `pollNotSupported`. Chaque limite dépassée a sa propre violation : `pollChoiceCount`, `pollChoiceLength`, `pollDurationOutOfRange`, `pollMultipleChoice` ou `pollWithMedia`. Un choix répété est `pollChoiceRepeated`, et Peal retire les espaces autour de chaque choix.
+### Lire le résultat [#outcome]
 
-Un premier commentaire est l’unique partie après la première (`content.followUps`), sur les plateformes dont les capacités donnent des `followUps` de type `comment`. C’est du texte seul, dans les `commentTextLimits`. Les capacités ne le proposent que là où le serveur lit les commentaires de cette plateforme, si bien qu’un canal connecté avant est refusé avec `partsNeedReconnect`. Ses capacités le disent à l’avance, dans `account.restrictions`. Certaines plateformes ajoutent leurs propres règles :
+Lisez la publication avec `GET …/posts/{postId}` jusqu’à ce que son `status` soit `finished` ou `cancelled`. Relisez-la toutes les quelques secondes.
 
-- Sur une page LinkedIn, `commentNeeds` dit que l’administrateur de la page doit l’avoir connectée.
-- Une vidéo YouTube conçue pour les enfants ne prend pas de commentaire (`commentsTurnedOff`).
+<CodeGroup>
 
-Un commentaire peut échouer après la mise en ligne de la publication. Celle-ci est alors `partiallyPublished`, et sa cible compte toujours comme en ligne pour les statistiques, la boîte de réception et les publicités. Une republication envoie le commentaire seul. `POST …/posts/{postId}/targets/{targetId}/leave-out-rest` publie la cible comme une publication sans lui (`partsLeftOut`). Le [guide des publications](/guides/posts#first-comment) explique comment une réponse perdue est tranchée.
+```ts TypeScript
+import { postsGet } from "peal-sdk";
+
+const { data: post, error } = await postsGet({
+  client,
+  path: { postId: "0190f3a0-0000-7000-8000-0000000000b1" },
+});
+```
+
+```bash curl
+curl https://app.peal.social/api/v1/posts/0190f3a0-0000-7000-8000-0000000000b1 \
+  -H "Authorization: Bearer $PEAL_API_KEY"
+```
+
+</CodeGroup>
+
+Une publication passe par ces statuts :
+
+| `status`          | Signification                                             |
+| ----------------- | --------------------------------------------------------- |
+| `draft`           | Pas encore d’heure : rien ne l’envoie                     |
+| `pendingApproval` | Attend qu’un membre l’approuve                            |
+| `scheduled`       | Attend son heure, `scheduledAt`                           |
+| `publishing`      | Part vers ses comptes sociaux                             |
+| `finished`        | Chaque cible a son résultat, et `result` en fait la somme |
+| `cancelled`       | Annulée avant d’être partie partout                       |
+
+Une fois `finished`, `result` vaut `published`, `partiallyPublished`, `unconfirmed`, `failed` ou `cancelled`. Chaque cible dit comment c’est allé sur son compte :
+
+- `published` : en ligne, avec son `permalink`, son `platformPostId` et chaque partie dans `liveParts`.
+- `failed` : elle n’est pas partie. `failureReason` dit pourquoi (`tokenExpired`, `contentRejected`…), avec le code de la plateforme dans `failureCode` quand elle en a donné un. `retryable` dit si vous pouvez la renvoyer.
+- `unconfirmed` : Peal a appelé la plateforme sans recevoir de réponse, donc la publication est peut-être en ligne. Peal ne la renvoie jamais de lui-même ([Un résultat que personne ne connaît](/developers/posting/published#unconfirmed)).
+
+## Les doublons [#duplicates]
+
+Peal refuse une publication qui envoie le même contenu qu’une autre au même compte social à moins de 23 heures d’écart. Le même contenu, c’est le même texte dans chaque partie (aux espaces près autour) et les mêmes fichiers dans le même ordre. Le refus est `duplicate_post` (409), et son `postId` nomme l’autre publication.
+
+Une publication qui revient chaque jour à la même heure locale n’est jamais prise pour un doublon, puisque le jour le plus court d’un fuseau dure 23 heures. Pour envoyer un doublon exprès, ajoutez `"allowDuplicate": true` à `POST …/posts`.
+
+## Un texte et des fichiers pour un seul compte social [#channel-media]
+
+Les `overrides` d’une partie donnent à un compte social son propre texte, et ses propres fichiers, à la place de ceux de la partie :
+
+```json
+{
+  "content": {
+    "parts": [
+      {
+        "text": "Our spring catalogue is out: https://example.com/spring",
+        "media": ["0190f3a0-0000-7000-8000-0000000000f1"],
+        "overrides": [
+          {
+            "socialAccountId": "0190f3a0-0000-7000-8000-00000000c002",
+            "text": "Spring catalogue out now. Link in bio.",
+            "media": ["0190f3a0-0000-7000-8000-0000000000f2"]
+          }
+        ]
+      }
+    ]
+  }
+}
+```
+
+Une partie montre 20 fichiers au plus, par les identifiants de fichiers que l’espace de travail a envoyés et qui sont prêts ([Médias](/guides/media)). Un fichier qui n’est pas à l’espace de travail, ou pas encore prêt, est refusé avec `unknown_media`. `altTexts` donne la description d’un fichier pour cette publication seulement.
+
+Ce que seule une plateforme connaît (le titre d’une vidéo, un tableau, une confidentialité) va dans les `options` de la cible, que les règles de cette plateforme vérifient ([Les options par l’API](/guides/posts#options-api)).
+
+## Fils, premiers commentaires et sondages [#polls]
+
+`content.parts` contient d’abord la publication, puis jusqu’à 24 parties qui la suivent sur la plateforme : la suite d’un fil, ou un premier commentaire. Le `delaySeconds` d’une partie (de 0 à 86 400) attend ce temps après la mise en ligne de la partie d’avant. Une partie a besoin d’un texte ou d’un fichier, sinon elle est refusée avec `empty_part`.
+
+`content.poll` ajoute un sondage à la première partie, sur les plateformes qui en prennent : jusqu’à 4 `choices` de 200 caractères au plus, `durationMinutes` de 1 à 43 829, et `multipleChoice`.
+
+## Changer une publication avant son départ [#change]
+
+Ce que vous pouvez faire dépend du statut de la publication :
+
+- Pour modifier un brouillon, envoyez `PUT …/posts/{postId}`, qui remplace son `content` et ses `targets`. Seul un brouillon change : déprogrammez d’abord une publication qui a une heure.
+- Pour déprogrammer, envoyez `POST …/posts/{postId}/unschedule`, qui remet en brouillon une publication `scheduled` ou `pendingApproval`.
+- Pour annuler, envoyez `POST …/posts/{postId}/cancel`, qui arrête ce qui n’est pas parti. Un appel déjà fait à une plateforme va quand même au bout.
+- Pour supprimer, envoyez `DELETE …/posts/{postId}`, qui retire la publication de Peal et l’annule d’abord si elle a une heure. Ce qui est en ligne reste sur les plateformes.
+
+Une requête que le statut de la publication ne permet pas est refusée avec `invalid_transition` (409), qui nomme le `status` et l’`action`.
+
+### Retirer un compte social [#remove-target]
+
+`DELETE …/posts/{postId}/targets/{targetId}` retire une cible d’une publication qui attend son heure ou une approbation. Elle part sur les autres. Retirer la dernière est refusé avec `last_target_left` : annulez plutôt la publication.
+
+<CodeGroup>
+
+```ts TypeScript
+import { postsDropTarget } from "peal-sdk";
+
+const { data: post, error } = await postsDropTarget({
+  client,
+  path: {
+    postId: "0190f3a0-0000-7000-8000-0000000000b1",
+    targetId: "0190f3a0-0000-7000-8000-0000000000d2",
+  },
+  headers: { "idempotency-key": "3c7d9e1f-2a4b-4c6d-8e0f-1a2b3c4d5e6f" },
+});
+```
+
+```bash curl
+curl -X DELETE https://app.peal.social/api/v1/posts/0190f3a0-0000-7000-8000-0000000000b1/targets/0190f3a0-0000-7000-8000-0000000000d2 \
+  -H "Authorization: Bearer $PEAL_API_KEY" \
+  -H "Idempotency-Key: 3c7d9e1f-2a4b-4c6d-8e0f-1a2b3c4d5e6f"
+```
+
+</CodeGroup>
+
+## Les approbations [#approvals]
+
+Un espace de travail peut retenir les publications pour une approbation avant qu’elles reçoivent leur heure. `GET` et `PUT …/approval-settings` lisent et règlent lesquelles : `never`, `contributorsAndApplications` (celles des contributeurs et des applications) ou `always`. Le régler demande `organization:update`.
+
+Une publication qui attend a une `approval` avec un `requestId` et un `subjectHash`. Approuvez-la avec `POST …/posts/{postId}/approve`, ou renvoyez-la en brouillon avec `POST …/posts/{postId}/reject`, en nommant les deux. Si la publication a changé depuis votre lecture, la requête est refusée avec `approval_changed` : relisez-la. Une clé d’API n’approuve que ce qu’un membre a demandé en personne ([Approuver](/guides/posts/review#approve)).
+
+<CodeGroup>
+
+```ts TypeScript
+import { postsApprove } from "peal-sdk";
+
+const { data: post, error } = await postsApprove({
+  client,
+  path: { postId: "0190f3a0-0000-7000-8000-0000000000b1" },
+  headers: { "idempotency-key": "7e8f9a0b-1c2d-4e3f-9a5b-6c7d8e9f0a1b" },
+  body: {
+    requestId: "0190f3a0-0000-7000-8000-0000000000a7",
+    subjectHash: "b3f1c2…",
+  },
+});
+```
+
+```bash curl
+curl -X POST https://app.peal.social/api/v1/posts/0190f3a0-0000-7000-8000-0000000000b1/approve \
+  -H "Authorization: Bearer $PEAL_API_KEY" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: 7e8f9a0b-1c2d-4e3f-9a5b-6c7d8e9f0a1b" \
+  -d '{ "requestId": "0190f3a0-0000-7000-8000-0000000000a7", "subjectHash": "b3f1c2…" }'
+```
+
+</CodeGroup>
+
+`GET …/approvals` liste les publications qui attendent ([Lister les publications](/developers/posting/list#search)).
 
 ## Depuis MCP et la ligne de commande [#tools]
 
-Chaque requête a un outil MCP ou une commande, ou les deux :
+Les [outils MCP](/developers/mcp/tools) et la [ligne de commande](/developers/cli) appellent directement le modèle de publication, donc leurs noms diffèrent de ceux de l’API HTTP. Pour publier :
 
-| Requête                                         | Outil MCP                         | Commande                                         |
-| ----------------------------------------------- | --------------------------------- | ------------------------------------------------ |
-| `POST …/posts/validate`                         | `validate_post`                   | `peal post … --dry-run`                          |
-| `POST …/posts?wait=…`                           | `create_post`, avec `waitSeconds` | `peal post … --now --wait <seconds>`             |
-| `GET …/posts/{postId}/outcome`                  | `await_post`                      | `peal posts wait <post-id>`                      |
-| `POST …/posts/bulk`                             | `create_posts`                    |                                                  |
-| `POST …/posts/import`                           |                                   | `peal posts import <file.csv>`                   |
-| `GET …/posts`                                   | `list_posts`                      | `peal posts list`                                |
-| `POST …/posts/{postId}/queue`                   | `queue_post`                      | `peal posts queue <post-id>`                     |
-| `POST …/posts/{postId}/unpublish`               | `unpublish_post`                  | `peal posts unpublish <post-id>`                 |
-| `POST …/targets/{targetId}/edit`                | `edit_published_post`             | `peal posts edit <post-id>`                      |
-| `GET …/posts/{postId}/changes`                  | `list_post_changes`               | `peal posts changes <post-id>`                   |
-| `DELETE …/posts/{postId}/targets/{targetId}`    | `remove_post_target`              | `peal posts remove-target <post-id> <target-id>` |
-| `GET …/automations/queues/{queueId}/slots`      | `preview_queue`                   | `peal queues preview <queue>`                    |
-| `POST …/automations/queues/{queueId}/reshuffle` | `reshuffle_queue`                 | `peal queues reshuffle <queue>`                  |
+| Pour                               | Outil MCP                      | Commande                        |
+| ---------------------------------- | ------------------------------ | ------------------------------- |
+| Écrire un brouillon                | `publishing_CreatePost_send`   | `peal publishing create-post`   |
+| Écrire et envoyer en un appel      | `publishing_SendPost_send`     | `peal publishing send-post`     |
+| Donner son heure à une publication | `publishing_SchedulePost_send` | `peal publishing schedule-post` |
+| Vérifier sans enregistrer          | `publishing_Validation_ask`    | (aucune)                        |
+| Lire une publication               | `publishing_Details_get`       | `peal publishing details get`   |
 
-[Connecter un client MCP](/developers/mcp/tools#tools) décrit les outils, et [Ligne de commande](/developers/cli/posts#post) les commandes.
+Approuver, refuser et supprimer restent aux personnes : aucun outil MCP ne le fait.

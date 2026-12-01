@@ -328,8 +328,8 @@ Une publication peut montrer des images et des vidéos de la médiathèque de l�
 
 ## Depuis un agent, la ligne de commande ou l’API [#api]
 
-Un [client MCP](/developers/mcp/tools#tools), la [ligne de commande](/developers/cli/posts#posts) et l’[API HTTP](/developers) font ce que fait l’éditeur, avec les mêmes vérifications. Ils peuvent rédiger un brouillon, le programmer, le publier maintenant, le déplacer, en retirer un canal, le repasser en brouillon et l’annuler.
+Un [client MCP](/developers/mcp), la [ligne de commande](/developers/cli) et l’[API HTTP](/developers) font ce que fait l’éditeur, avec les mêmes vérifications. Ils peuvent rédiger un brouillon, le programmer, le publier maintenant, le déplacer, en retirer un canal, le repasser en brouillon et l’annuler.
 
-`POST /api/v1/posts` crée une publication et l’envoie en une seule requête, maintenant ou à un instant donné. Si la publication enfreint une règle de la plateforme de l’un de ses canaux, la requête refuse toute la publication et liste toutes les violations d’un coup. [Publier par l’API](/developers/posting) montre comment vérifier d’abord une publication, en envoyer plusieurs d’un coup, les importer depuis un fichier CSV et les lister.
+`POST /api/v1/posts` crée une publication pour ses comptes sociaux (les canaux de l’application) et, avec un `schedule`, lui donne son heure dans la même requête : maintenant, un instant, une heure locale ou le prochain créneau libre d’une file. Si la publication enfreint une règle de la plateforme de l’un de ses canaux, la requête refuse toute la publication et liste toutes les violations d’un coup. [Publier par l’API](/developers/posting) montre comment en envoyer une et la suivre.
 
 Une application que vous avez connectée ne programme et ne publie que si vous l’y autorisez. Publier est une permission à part, que vous pouvez lui refuser pour qu’elle rédige des brouillons que vous relisez. Une clé d’API ne fait que ce que permettent ses permissions. [Publier depuis un agent IA](/developers/agents) explique les deux, avec un exemple.

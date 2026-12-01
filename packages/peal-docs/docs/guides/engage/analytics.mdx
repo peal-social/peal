@@ -31,7 +31,7 @@ Each platform names its counts its own way. Here's what Peal reads on each one:
 
 A dash is a count the platform doesn't give, or one Peal may not read there. It shows as missing, never as zero. **Engagement** is likes, reposts, replies and quotes together. On Facebook Pages, comments include the replies to comments.
 
-A channel's [capabilities](/developers#capabilities) list the counts it has.
+A channel's [capabilities](/developers) list the counts it has.
 
 ### Platforms that need more [#needs-more]
 
@@ -175,9 +175,8 @@ It tells you what happened on this channel, never what will. These rules shape t
 
 You can get the same figures elsewhere:
 
-- The API: `GET /api/v1/analytics/best-times?channelId=…&days=90&timeZone=Europe/Paris` answers with `buckets`, `best`, `enough`, `counted` and `recent`.
-- The [command line](/developers/cli/workspace#analytics): `peal analytics best-times`.
-- MCP clients: `best_times` ([MCP](/developers/mcp/tools#tools)).
+- The [command line](/developers/cli): `peal analytics best-times --social-account-id … --days 90 --time-zone Europe/Paris`.
+- MCP clients: the tool `analytics_BestTimes_ask` ([MCP](/developers/mcp)).
 
 ## A post's counts [#post]
 
@@ -198,30 +197,31 @@ The post's page lists its links and their clicks over the last 30 days to member
 
 Through the API, short links have these requests:
 
-| Request                | What it does                                                                                                                                                           | Permission            |
-| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------- |
-| `GET /api/v1/links`    | Lists the workspace's links by cursor, newest first, those of a `postId` or a `channelId`, with their clicks from `from` to `to` (UTC days, 30 by default, 92 at most) | `analytics:read`      |
-| `GET …/links/{linkId}` | Answers one link with its clicks day by day                                                                                                                            | `analytics:read`      |
-| `GET …/links/status`   | Says whether the server has short links                                                                                                                                | `post:read`           |
-| `PUT …/links/settings` | Sets the workspace's default                                                                                                                                           | `organization:update` |
+| Request                      | What it does                                                                                                                                                                 | Permission            |
+| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------- |
+| `GET /api/v1/links`          | Lists the workspace's links by cursor, newest first, those of a `postId` or a `socialAccountId`, with their clicks from `from` to `to` (UTC days, 30 by default, 92 at most) | `analytics:read`      |
+| `GET /api/v1/links/{code}`   | Answers one link, by its code, with its clicks day by day                                                                                                                    | `analytics:read`      |
+| `GET /api/v1/links/status`   | Says whether the server has short links, and the workspace's default                                                                                                         | `post:read`           |
+| `PUT /api/v1/links/settings` | Sets the workspace's default (`byDefault`)                                                                                                                                   | `organization:update` |
 
-The [command line](/developers/cli/workspace#short-links) and the [MCP tools](/developers/mcp/tools#tools) read the same.
+The [command line](/developers/cli) has the same under `peal short-links` (`list`, `clicks get`, `default get`, `choose-default`), and so do the [MCP tools](/developers/mcp) (`short-links_List_ask`, `short-links_Clicks_get`, `short-links_Default_get`, `short-links_ChooseDefault_send`).
 
 ## Through the API [#api]
 
-Every endpoint is under `/api/v1/analytics` and needs the `analytics:read` permission. A range is `days=7`, `30` or `90`, ending today in `timeZone`. Or it's `from` and `to`, at most 366 days, with days running in an IANA `timeZone`.
+The public [HTTP API](/developers) has one analytics endpoint: `GET /api/v1/analytics/export?kind=posts&format=csv&from=2026-11-01&to=2026-11-30` answers a file, `kind=posts` or `days`, `format=csv` or `ndjson` (one object a line). It needs the `analytics:read` permission, as every figure does. A file covers 366 days at most. The [API reference](/reference/analytics/analytics-export) describes it, and the TypeScript SDK calls it as `analyticsExport`.
 
-The endpoints are:
+The rest is on the [command line](/developers/cli), under `peal analytics`:
 
-| Endpoint                                                                        | Answers                                                                                                                                                                  |
-| ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `GET /dashboard?days=30&timeZone=Europe/Paris`                                  | The range and the one before it in one call: totals and followers of each, the same by channel and by platform, each day, and the `topPosts` (5 unless said, 25 at most) |
-| `GET /channels/{channelId}?from=2026-11-01&to=2026-11-30&timeZone=Europe/Paris` | One channel day by day: followers, following, posts, views, reach, and what its posts gained                                                                             |
-| `GET /export?kind=posts&format=csv&days=90&timeZone=UTC`                        | A file, streamed: `kind=posts` or `accounts`, `format=csv` (RFC 4180, a header line first) or `json` (one object a line)                                                 |
-| `GET /summary?from=…&to=…&timeZone=…`                                           | The posts of a range summed up, by channel and day, with the five that did best                                                                                          |
-| `GET /posts/{postId}`                                                           | A post's counts on each channel, every reading                                                                                                                           |
-| `GET /best-times?channelId=…&days=90&timeZone=Europe/Paris`                     | When one channel's posts did best, by weekday and hour ([When posts did best](#best-times))                                                                              |
+| Command                    | Answers                                                                       |
+| -------------------------- | ----------------------------------------------------------------------------- |
+| `summary`                  | The workspace over a range of days                                            |
+| `comparison`               | The same range beside the one before it                                       |
+| `days`                     | Each day of a range                                                           |
+| `posts`                    | The posts published in a range                                                |
+| `engagement`               | What the posts of a range gained                                              |
+| `post-snapshots`           | One post on one social account, every reading                                 |
+| `social-account-snapshots` | One social account: its followers and daily views                             |
+| `best-times`               | When one social account's posts did best ([When posts did best](#best-times)) |
+| `counted-platforms`        | The platforms this server reads counts on                                     |
 
-A number a platform doesn't give is `null` in JSON and empty in CSV, never `0`.
-
-The [command line](/developers/cli/workspace#analytics) has the same (`peal analytics dashboard`, `channel`, `export`), and so do the [MCP tools](/developers/mcp) (`analytics_dashboard`, `channel_analytics`). See the [API reference](/reference).
+The [MCP tools](/developers/mcp) have the same, as `analytics_Summary_ask`, `analytics_Comparison_ask`, `analytics_Days_ask` and the others. A number a platform doesn't give is `null`, never `0`.

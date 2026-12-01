@@ -44,9 +44,8 @@ Peal reads nothing else of the people who comment: no picture, no profile, no fo
   Peal uses comments only to show them to the workspace's members and let them
   answer. No profile of their authors, no automation and no writing assistant
   reads them, and they're never used to train anything. A workspace's
-  [webhooks](/developers/webhooks/events/media-comments#comment-received) and
-  notices say that comments arrived, with ids and counts, never their text or
-  their authors.
+  [webhooks](/developers/webhooks/events/media-comments) and notices say that
+  comments arrived, with ids and counts, never their text or their authors.
 </Callout>
 
 ## When comments are read [#schedule]
@@ -114,7 +113,7 @@ The thread shows where each reply is:
 
 A reply still on its way an hour after you wrote it becomes unconfirmed too. Peal stops sending it for good at that moment, so nothing goes out for it afterwards, whatever you then find on the platform.
 
-A comment has one reply on its way at a time. If two requests to answer it are sent together, one is refused. Through the API, an `Idempotency-Key` header makes a request safe to send again after a lost answer ([Idempotency](/developers/conventions/idempotency#idempotency)).
+A comment has one reply on its way at a time. If two requests to answer it are sent together, one is refused. Through the API, an `Idempotency-Key` header makes a request safe to send again after a lost answer ([Idempotency](/developers/conventions/idempotency)).
 
 ### Withdraw a reply [#withdraw]
 
@@ -137,7 +136,7 @@ What you can do with a comment depends on its platform:
 | Hide someone's comment under your post | No: Mastodon offers it to no account         | Not yet: Peal doesn't ask for the permission | Yes                                | Yes                             | Yes: it is rejected                   | No: the pages API has no hide               |
 | Delete someone else's comment          | No: Mastodon offers it to no account         | No: nobody deletes another account's post    | Not yet                            | Not yet                         | No: only its author deletes a comment | No: nobody deletes another member's comment |
 
-`GET /api/v1/inbox/comments/channels/{channelId}/abilities` and each thread give the same for one channel, as one of these values:
+`peal inbox abilities` on the [command line](/developers/cli) and the MCP tool `inbox_Abilities_ask` give the same for one social account (a channel), as one of these values:
 
 - `available`.
 - `reconnect`: the account was connected before Peal asked for what the ability takes. [Reconnect the channel](/guides/channels#reconnect), or connect the same account again, without disconnecting it. The channel then stays with its history, which disconnecting would erase.
@@ -325,8 +324,8 @@ Google's policies ask that review replies never be automated or triggered withou
 
 A webhook endpoint hears these, by ids only:
 
-- [`review.received`](/developers/webhooks/events/media-comments#review-received), for each review read for the first time.
-- [`review.replied`](/developers/webhooks/events/media-comments#review-replied), for each reply that went out.
+- [`review.received`](/developers/webhooks/events/media-comments), for each review read for the first time.
+- [`review.replied`](/developers/webhooks/events/media-comments), for each reply that went out.
 
 ## Answer by keyword [#comment-rules]
 
@@ -412,7 +411,7 @@ Peal never keeps anyone's picture or profile, or the files.
 
 Messages are private correspondence that the workspace receives, and Peal keeps them for the workspace only. Staff who act as a member to help them never read them. No writing assistant is given them. No log, notice or webhook event holds what they say or who sent them.
 
-Reading messages takes its own permission, `engagement:readMessages`, which owners, admins and editors hold. Viewers and contributors see the comments and reviews, not the messages.
+Reading messages takes its own permission, `messages:read`, which owners, admins and editors hold. Viewers and contributors see the comments and reviews, not the messages.
 
 ### When messages are read and how long they're kept [#messages-retention]
 
@@ -490,8 +489,8 @@ A message whose outcome is unknown is never sent again. Check the platform, then
 
 A webhook endpoint hears these, by ids only:
 
-- [`message.received`](/developers/webhooks/events/media-comments#message-received), for each message read for the first time.
-- [`message.sent`](/developers/webhooks/events/media-comments#message-sent), for each one that went out.
+- [`message.received`](/developers/webhooks/events/media-comments), for each message read for the first time.
+- [`message.sent`](/developers/webhooks/events/media-comments), for each one that went out.
 
 Members who answer messages are told "a new message on" the channel, once a conversation and day, never from whom. Members who may connect channels are told when Peal turned a channel's messages off because its account no longer allows them.
 
@@ -509,62 +508,45 @@ A private reply is private correspondence, so the comment shows it only to membe
 
 Otherwise it works like a message. On a server that bills, it counts as one inbox message, and it's never sent twice. If its outcome is unknown, Peal never sends it again: check the person's conversation, then say what you found.
 
-## With the API, the command line and AI assistants [#api]
+## With the command line and AI assistants [#api]
 
 Each action takes a permission:
 
-| Action                                                             | Permission                | Who has it                   |
-| ------------------------------------------------------------------ | ------------------------- | ---------------------------- |
-| Read comments and reviews                                          | `engagement:read`         | Every role                   |
-| Answer, mark, moderate and take a reply back                       | `engagement:reply`        | Owners, admins and editors   |
-| List and read direct messages                                      | `engagement:readMessages` | Owners, admins and editors   |
-| Send a direct message or a private reply, mark a conversation read | `engagement:message`      | Owners, admins and editors   |
-| See and switch which channels' messages are read                   | `channel:connect`         | Owners and admins, in person |
-| Let an application read and answer messages                        | `organization:secure`     | Owners, in person            |
+| Action                                                                     | Permission        | Who has it                   |
+| -------------------------------------------------------------------------- | ----------------- | ---------------------------- |
+| Read comments, reviews and automations                                     | `inbox:read`      | Every role                   |
+| Answer, archive, moderate, confirm a reply, run automations                | `inbox:reply`     | Owners, admins and editors   |
+| List and read direct messages                                              | `messages:read`   | Owners, admins and editors   |
+| Send a direct message or a private reply, and confirm one in doubt         | `messages:send`   | Owners, admins and editors   |
+| Turn a channel's messages on or off, let an application read and send them | `messages:manage` | Owners and admins, in person |
 
-An API key carries what its creator gave it. Only an owner gives a key `engagement:readMessages` and `engagement:message`, in person, as it lets an application into the messages, and a partner key never holds them.
+An API key carries what its creator gave it. Staff acting as a member hold none of these.
 
 An application connected through OAuth needs the `workspace:publish` scope to do anything but read, as for publishing a post. The `workspace:read` scope never carries the messages. Without an owner's leave, an application lists conversations (who is in each, how many messages) and is refused reading or answering them, with a refusal that says why. An owner gives that leave under **Applications that may read and answer them**, with the client id the application shows.
 
 Staff who act as a member to help them neither read the inbox nor answer.
 
-The inbox has these requests:
+The public [HTTP API](/developers) has no inbox endpoints yet. The web app, the [command line](/developers/cli) and AI assistants reach the inbox through the inbox model.
 
-| Request                                                                | What it does                                                                                                                                                                                                                                                                                  |
-| ---------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /api/v1/inbox/comments/threads`                                   | Lists the threads that have comments, those waiting for an answer first. `channelId`, `postId` and `unanswered=true` narrow the list. `cursor` and `limit` page it.                                                                                                                           |
-| `GET /api/v1/inbox/comments/threads/{threadId}`                        | A thread whole: comments, replies, and what the channel can do.                                                                                                                                                                                                                               |
-| `POST /api/v1/inbox/comments/{commentId}/replies`                      | Answers a comment. Answers `202` with the reply, `sending`.                                                                                                                                                                                                                                   |
-| `POST /api/v1/inbox/comments/{commentId}/answered`                     | Marks a comment answered, or waiting again.                                                                                                                                                                                                                                                   |
-| `POST /api/v1/inbox/comments/{commentId}/moderation`                   | Hides, shows, likes, unlikes or deletes, where the platform allows.                                                                                                                                                                                                                           |
-| `POST /api/v1/inbox/comments/replies/{replyId}/confirmation`           | Records what someone found for an unconfirmed reply.                                                                                                                                                                                                                                          |
-| `DELETE /api/v1/inbox/comments/replies/{replyId}`                      | Takes a sent reply back.                                                                                                                                                                                                                                                                      |
-| `GET /api/v1/inbox/reviews/threads`                                    | Lists the locations that have reviews, those waiting for an answer first.                                                                                                                                                                                                                     |
-| `GET /api/v1/inbox/reviews/threads/{threadId}`                         | A location's reviews whole, the replies sent from Peal, and what the channel can do.                                                                                                                                                                                                          |
-| `PUT /api/v1/inbox/reviews/{reviewId}/reply`                           | Answers a review, replacing its reply, in person only. Answers `202` with the reply, `sending`. With an `Idempotency-Key`, it's safe to send again.                                                                                                                                           |
-| `DELETE /api/v1/inbox/reviews/{reviewId}/reply`                        | Deletes the location's reply to a review.                                                                                                                                                                                                                                                     |
-| `POST /api/v1/inbox/reviews/{reviewId}/answered`                       | Marks a review answered, or waiting again.                                                                                                                                                                                                                                                    |
-| `POST /api/v1/automations/comment-rules`                               | Starts a [comment rule](#comment-rules) on a post (`postId`) or a channel (`channelId`), with `keywords`, a `reply` and, optionally, a `privateReply`. `GET`, `PATCH` (keywords, reply, private reply, `paused`) and `DELETE …/automations/comment-rules/{ruleId}` read, change and stop one. |
-| `GET /api/v1/automations/comment-rules/platforms`                      | Says, for each platform, whether a rule can answer there on this server and send its private message.                                                                                                                                                                                         |
-| `GET /api/v1/inbox/messages/conversations`                             | Lists the conversations, the latest message first. `channelId` and `unread=true` narrow the list. `cursor` and `limit` page it.                                                                                                                                                               |
-| `GET /api/v1/inbox/messages/conversations/{conversationId}`            | A conversation: a page of its messages (the latest 100 unless `limit` says fewer, with `nextCursor` as `cursor` for older ones), those sent from Peal, and what the channel can do.                                                                                                           |
-| `POST /api/v1/inbox/messages/conversations/{conversationId}/messages`  | Sends a direct message. Answers `202` with the message, `sending`. With an `Idempotency-Key`, it's safe to send again.                                                                                                                                                                        |
-| `POST /api/v1/inbox/messages/conversations/{conversationId}/read`      | Marks a conversation read, or unread again.                                                                                                                                                                                                                                                   |
-| `POST /api/v1/inbox/messages/outgoing/{messageId}/confirmation`        | Records what someone found for an unconfirmed message.                                                                                                                                                                                                                                        |
-| `POST /api/v1/inbox/messages/private-replies`                          | Sends a comment's author its one [private reply](#private-replies) (`commentId`, `text`). Answers `201` with it, `sending`. With an `Idempotency-Key`, it's safe to send again.                                                                                                               |
-| `GET /api/v1/inbox/messages/private-replies/{privateReplyId}`          | A private reply, and where it stands.                                                                                                                                                                                                                                                         |
-| `POST /api/v1/inbox/messages/private-replies/{privateReplyId}/confirm` | Records what someone found for an unconfirmed private reply (`went`).                                                                                                                                                                                                                         |
-| `GET /api/v1/inbox/messages/settings`                                  | The channels whose messages are read, and the applications an owner let read them.                                                                                                                                                                                                            |
-| `PUT /api/v1/inbox/messages/channels/{channelId}`                      | Turns a channel's messages on or off (`enabled`), in person.                                                                                                                                                                                                                                  |
-| `PUT /api/v1/inbox/messages/applications`                              | Lets an application read and answer messages, or takes that back (`clientId`, `allowed`), in person.                                                                                                                                                                                          |
+The command line has these under `peal inbox`:
 
-The [command line](/developers/cli) has the same under `peal inbox`, with `peal inbox reviews` to read reviews and mark them, and `peal inbox messages` for direct messages.
+| What                  | Commands                                                                                                                          |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| Comments              | `threads`, `comments`, `reply-to-comment`, `confirm-reply`, `archive-comment`, `open-comment`, `moderate-comment`, `handling get` |
+| Reviews               | `reviews`, `reply-to-review`, `archive-review`, `open-review`, `withdraw-review-reply`                                            |
+| Direct messages       | `conversations`, `messages`, `send-message`, `confirm-message`, `mark-conversation-read`, `messaging get`, `outbox get`           |
+| Private replies       | `reply-privately`, `confirm-private-reply`, `private-replies get`                                                                 |
+| Automations           | `automations`, `details get`, `start-automation`, `change-automation`, `pause-automation`, `resume-automation`, `stop-automation` |
+| What a channel can do | `abilities`                                                                                                                       |
 
 AI assistants connected through [MCP](/developers/mcp) have these tools:
 
-- For comments: `list_comment_threads`, `get_comment_thread`, `reply_to_comment`, `confirm_comment_reply`, `withdraw_comment_reply`, `mark_comment_answered` and `moderate_comment`.
-- For reviews: `list_location_reviews`, `get_location_reviews` and `mark_location_review_answered`. `reply_to_location_review` and `delete_location_review_reply` refuse, because only a person answers a review.
-- For direct messages: `list_conversations`, `get_conversation`, `send_message` and `send_private_reply`.
+- For comments: `inbox_Threads_ask`, `inbox_Comments_ask`, `inbox_Handling_get`, `inbox_ReplyToComment_send`, `inbox_ArchiveComment_send`, `inbox_OpenComment_send` and `inbox_ModerateComment_send`.
+- For reviews: `inbox_Reviews_ask`, `inbox_ArchiveReview_send` and `inbox_OpenReview_send`. `inbox_ReplyToReview_send` refuses, because only a person answers a review.
+- For direct messages: `inbox_Conversations_ask`, `inbox_Messages_ask`, `inbox_SendMessage_send`, `inbox_MarkConversationRead_send` and `inbox_ReplyPrivately_send`.
+- For automations and abilities: `inbox_Automations_ask`, `inbox_Details_get` and `inbox_Abilities_ask`.
+
+Confirming a reply or a message in doubt is left to people.
 
 A connected assistant lists conversations, and reads or answers them only once an owner let its application in. Allow only an assistant that may read the workspace's private messages.
 

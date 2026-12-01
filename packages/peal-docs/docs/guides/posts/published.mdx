@@ -41,10 +41,10 @@ Where Peal can't, delete the post on the platform itself. Peal also can't unpubl
   reads from its start.
 </Callout>
 
-Owners, admins and editors can unpublish, with the permission that publishes (`post:publish`). So can an API key that was given it, and an application allowed to publish. On the command line ([Posts](/developers/cli/posts#posts)):
+Owners, admins and editors can unpublish, with the permission that publishes (`post:publish`). So can an API key that was given it, and an application allowed to publish. On the command line ([Posts](/developers/cli)):
 
 ```sh
-peal posts unpublish <post-id> --channel <channel-id> --yes
+peal publishing unpublish-target --post-id 0190f3a0-0000-7000-8000-00000000d010 --target-id 0190f3a0-0000-7000-8000-00000000e001
 ```
 
 ### What happens next [#unpublish-progress]
@@ -82,7 +82,8 @@ Correct the text, then click **Save**. The new text replaces the old one on the 
 On the command line:
 
 ```sh
-peal posts edit <post-id> --channel <channel-id> --text "Doors open at 7 pm, not 6."
+peal publishing edit-target --post-id 0190f3a0-0000-7000-8000-00000000d010 --workspace-id 0190f3a0-0000-7000-8000-00000000a001 --target-id 0190f3a0-0000-7000-8000-00000000e001 \
+  --part 0 --text "Doors open at 7 pm, not 6."
 ```
 
 Only the text changes. The media, the options, the audience and the time stay as they are.

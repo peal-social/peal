@@ -78,7 +78,7 @@ Billing, captcha, AI and telemetry are optional. [Self-hosting](/self-hosting) e
 Peal is open source under the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0). Here's what it lets you do:
 
 - Use, modify, self-host and share Peal for any purpose, a commercial one included.
-- Build on the server, the web app, the command line, the SDKs and the API contract alike: they're all under the same licence.
+- Build on the server, the web app, the command line, the SDK and the API contract alike: they're all under the same licence.
 
 ## Licensing [#licensing]
 
@@ -86,4 +86,4 @@ Peal publishes the source on [GitHub](https://github.com/peal-social/peal) under
 
 ## Build on the API [#api]
 
-Everything the web app does goes through the same HTTP API. [The API overview](/developers) explains how it's organised and how to authenticate, and the [API reference](/reference) lists every endpoint.
+The HTTP API schedules posts, uploads their media and reads what went out, under `/api/v1`, with a TypeScript SDK generated from it. [The API overview](/developers) explains how it's organised and how to authenticate, and the [API reference](/reference) lists every endpoint. The command line and MCP reach more of Peal, through the same rules.

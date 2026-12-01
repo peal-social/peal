@@ -13,18 +13,7 @@ import { pealTheme } from "./theme.ts";
 // runs of text with their kind, and no highlighter reaches the browser.
 
 /** The grammars the site's code is written in. */
-export const codeGrammars = [
-  "bash",
-  "csharp",
-  "go",
-  "java",
-  "json",
-  "php",
-  "python",
-  "ruby",
-  "rust",
-  "typescript",
-] as const;
+export const codeGrammars = ["bash", "json", "typescript"] as const;
 
 export type CodeGrammar = (typeof codeGrammars)[number];
 

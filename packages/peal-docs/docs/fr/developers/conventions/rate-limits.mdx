@@ -5,92 +5,45 @@ sidebar:
   icon: gauge
 ---
 
-## Limites de débit [#rate-limits]
+## Requêtes par minute [#rate-limits]
 
-Chaque moyen d’authentification peut envoyer un nombre fixé de requêtes par minute. La façon de les compter dépend du moyen :
+Chaque clé d’API, et chaque application OAuth pour chaque personne qui l’a connectée, peut envoyer un certain nombre de requêtes par minute. Le compte repart de zéro au début de chaque minute. Il couvre l’API HTTP, la ligne de commande et le point d’accès MCP de la même façon, puisqu’ils partagent les mêmes identifiants. Les requêtes propres à l’application web ne comptent pas.
 
-| Moyen                                       | Compté                                                                                               |
-| ------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| Une clé d’API                               | Seule                                                                                                |
-| Une [clé partenaire](/developers/embedding) | Tous espaces de travail où elle agit confondus                                                       |
-| Une application                             | Pour chaque membre au nom duquel elle agit, quel que soit celui de ses jetons d’accès qu’elle envoie |
-| Une session de l’application web            | Pas comptée                                                                                          |
+| Qui                                                                   | Limite par minute                                                                                                 |
+| --------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| Une clé ou une application, sur un serveur auto-hébergé               | `PEAL_API_REQUESTS_PER_MINUTE`, 600 par défaut ([Variables d’environnement](/self-hosting/environment-variables)) |
+| Un espace de travail sans moyen de paiement, là où le serveur facture | 60, ou la limite du serveur si elle est plus basse                                                                |
+| Un espace de travail dont l’équipe du serveur a fixé la limite        | La sienne, comme les 1 200 que Peal Cloud accorde sur demande                                                     |
 
-Sur un serveur qui facture, un compte de facturation sans moyen de paiement compte tous ses moyens d’authentification ensemble ([Selon le compte de facturation](#standing)).
+## Où vous en êtes [#standing]
 
-L’API, le [point d’accès MCP](/developers/mcp) et les appels de la [ligne de commande](/developers/cli) partagent un seul compte. Il est tenu par fenêtres fixes d’une minute, qui commencent à la minute ronde. Sur votre propre serveur, `PEAL_API_REQUESTS_PER_MINUTE` fixe ce nombre, {{api-with-fr}} par défaut ([Variables d’environnement](/self-hosting/environment-variables#core)).
+Chaque réponse dit où en est l’identifiant dans la minute en cours :
 
-### Selon le compte de facturation [#standing]
+| En-tête               | Sens                                                                 |
+| --------------------- | -------------------------------------------------------------------- |
+| `RateLimit-Limit`     | Les requêtes qu’il peut envoyer cette minute                         |
+| `RateLimit-Remaining` | Combien il en reste                                                  |
+| `RateLimit-Reset`     | Les secondes avant la fin de la minute et la remise à zéro du compte |
 
-Sur un serveur qui facture, comme Peal Cloud, le nombre dépend du [compte de facturation](/guides/workspace/billing#accounts) qui paie l’espace de travail où le moyen d’authentification agit. Trois règles s’appliquent :
+Ralentissez quand `RateLimit-Remaining` approche de 0, plutôt que d’attendre un refus.
 
-| Règle      | Requêtes par minute                         | Quand                                                                                                                 |
-| ---------- | ------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| `free`     | {{api-without-fr}}                          | Le compte de facturation n’a pas de moyen de paiement                                                                 |
-| `default`  | {{api-with-fr}}, le réglage du serveur      | Il en a un ([Un moyen de paiement](/guides/workspace/billing#payment-method)), ou un abonnement par paliers de canaux |
-| `override` | Ce que Peal a fixé pour l’espace de travail | Sur demande, {{api-on-request-fr}} en général : écrivez-nous                                                          |
+## Au-delà de la limite [#refused]
 
-Le compte de facturation retenu dépend du moyen. Une clé d’API prend le compte de son espace de travail, une clé partenaire celui de l’espace principal de son partenaire, et une application l’espace de travail auquel son jeton est lié. Un jeton lié à aucun espace de travail, comme celui de la ligne de commande, prend le compte que son membre paie (l’offre gratuite s’il n’en paie aucun), et la limite que Peal a fixée pour l’espace de travail qu’une requête nomme, s’il y en a une.
-
-Sous la règle `free`, toutes les clés, clés partenaires et applications d’un compte de facturation partagent un seul compte, et un membre qui ne paie aucun compte a le sien. Davantage de moyens d’authentification n’envoient pas davantage. Avec un moyen de paiement, chacun compte seul.
-
-Quand vous ajoutez un moyen de paiement, la limite monte dans la minute. Un serveur qui ne facture pas applique son seul réglage à tous.
-
-Chaque réponse à une clé ou à un jeton compté dit où il en est, dans les en-têtes du brouillon de l’IETF « RateLimit header fields for HTTP » :
-
-| En-tête            | Exemple                | Ce qu’il dit                                                                                   |
-| ------------------ | ---------------------- | ---------------------------------------------------------------------------------------------- |
-| `RateLimit-Policy` | `"default";q=600;w=60` | La règle : `q` requêtes toutes les `w` secondes.                                               |
-| `RateLimit`        | `"default";r=412;t=23` | Ce qui reste : `r` requêtes, pendant encore `t` secondes, après quoi le compte repart de zéro. |
-| `Retry-After`      | `23`                   | Sur un 429 seulement : combien de secondes attendre.                                           |
-
-<Callout type="info" title="Le 429 d’une plateforme n’est pas cette limite">
-  Un 429 `platform_rate_limited` veut dire qu’une plateforme a demandé à Peal de
-  ralentir, comme une [recherche](/developers) peut le constater, et ce compte
-  n’y est pour rien. Les pages hébergées des liens de connexion et des liens de
-  relecture, qui ne prennent aucune clé, ont leurs propres limites par adresse.
-</Callout>
-
-### Au-delà de la limite [#too-many-requests]
-
-Passé la limite, la requête répond 429 `too_many_requests`, et rien n’a été fait :
-
-```http
-HTTP/1.1 429 Too Many Requests
-Content-Type: application/json
-RateLimit-Policy: "default";q=600;w=60
-RateLimit: "default";r=0;t=17
-Retry-After: 17
-X-Request-Id: 019a7b33-41c7-7d50-a2e9-6b8c0d1e2f3a
-```
+Une requête au-delà de la limite répond 429 `rate_limited`, et rien n’est fait. Son en-tête `Retry-After` et son champ `retryAfterSeconds` disent combien de secondes attendre, et `limit` donne la limite :
 
 ```json
 {
-  "_tag": "TooManyRequests",
-  "code": "too_many_requests",
-  "message": "This credential sent more than `limit` requests in `windowSeconds` seconds: nothing was done. Wait `retryAfterSeconds` seconds, as the `Retry-After` header says, then send the request again. Every answer to a key or a token carries the `RateLimit-Policy` and `RateLimit` headers, which say how many requests are left. `policy` says which limit applied: on a server that bills, a billing account without a payment method sends fewer (`free`), and `withPaymentMethod` is what a payment method gives.",
-  "requestId": "019a7b33-41c7-7d50-a2e9-6b8c0d1e2f3a",
+  "_tag": "RateLimited",
+  "code": "rate_limited",
+  "message": "The key or application sent more requests this minute than it may…",
+  "requestId": "0190f3a1-7c2e-7b4a-9d1f-3e5a7c9b1d22",
   "limit": 600,
-  "policy": "default",
-  "windowSeconds": 60,
-  "retryAfterSeconds": 17
+  "retryAfterSeconds": 18
 }
 ```
 
-Attendez `retryAfterSeconds`, puis renvoyez la requête. Un client qui lit `RateLimit` ralentit avant d’être refusé.
+Attendez ce temps, puis renvoyez la requête, sous la même `Idempotency-Key` si elle en avait une ([Idempotence](/developers/conventions/idempotency#retry)).
 
-Sous la règle `free`, l’erreur porte aussi `withPaymentMethod`, la limite qu’un moyen de paiement donne, et son `message` le dit. Les serveurs plus anciens que ces deux champs n’envoient ni `policy` ni `withPaymentMethod`.
+## Les limites des plateformes [#platforms]
 
-Le point d’accès MCP répond le même statut et les mêmes en-têtes, avec une erreur JSON-RPC. Quand le serveur ne parvient pas à tenir le compte, il laisse passer la requête.
-
-### Les limites d’une fonction [#feature-limits]
-
-Certaines fonctions ont leur propre limite, en plus de celle-ci :
-
-| Limite                                                                     | Erreur                     | Voir                                                                               |
-| -------------------------------------------------------------------------- | -------------------------- | ---------------------------------------------------------------------------------- |
-| Les demandes à l’assistant de rédaction, par espace de travail et par jour | `assistant_quota_exceeded` | [Demander de l’aide à l’assistant de rédaction](/guides/posts/assistant#assistant) |
-| Les imports, et les lectures de fichiers envoyés, en cours en même temps   | `media_import_busy`        | [Médias](/guides/media)                                                            |
-| Les événements de test et les renvois de webhooks, par heure               | `too_many_webhook_sends`   | [Le journal des livraisons](/developers/webhooks/delivery#log)                     |
-| Les invitations en attente, et les e-mails d’invitation par jour           | `too_many_invitations`     | [Invitations](/guides/workspace#invitations)                                       |
-| Ce que permet un abonnement, sur un serveur qui facture                    | `plan_limit_reached`       | [Abonnements et facturation](/guides/workspace/billing#limits)                     |
+Les plateformes limitent aussi Peal. Quand l’une d’elles demande à Peal de ralentir pour un compte social, une [recherche](/developers#lookups) répond 429 `platform_rate_limited` : redemandez dans quelques minutes. Les publications ne répondent pas cette erreur. Peal les envoie à leur heure, et leur résultat s’affiche sur chaque cible.

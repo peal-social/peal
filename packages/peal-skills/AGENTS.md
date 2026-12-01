@@ -4,15 +4,20 @@
 format, one folder each under `skills/`, and is Peal's plugin: the same
 folder, with a manifest for each client's format around them. A skill is
 installed by copying its folder, so each keeps its own `LICENSE`. The
-package has no build: the Nx project exists so that `peal-cli` and
-`peal-site`, which read the skills, depend on it (`implicitDependencies`).
+package has no build: the Nx project exists so that `peal-site`, which
+serves the skills, depends on it, and runs the test that keeps them true
+(it depends on `peal-contract`, `peal-cli` and `peal-mcp`, whose
+generated files it reads).
 
 - `skills/peal/` is the agent skill: `SKILL.md` under 500 lines, more in
-  `references/`. `packages/peal-cli/test/skill.test.ts` checks its
-  frontmatter, that every `peal` command line and flag in its code blocks
-  exists, that every HTTP path of its curl reference is in the contract, and
-  that the error codes it lists are the catalogue's: change a command, the
-  skill and the docs' command line page together. The site publishes it at
+  `references/`. `test/skill.test.ts` (`nx run peal-skills:test`)
+  checks that every `peal` command line and flag in its code blocks is in
+  `peal-cli/out/help.txt`, that every curl call is an operation of
+  `peal-contract/out/openapi.json`, that the error codes it lists are ones
+  the API answers and that every MCP tool it names is in
+  `peal-mcp/out/tools.json`: change a command, an endpoint or a tool, the
+  skill and the docs together. It prefers the HTTP API for posts and media,
+  and the command line or MCP for what the API does not cover yet. The site publishes it at
   `/.well-known/agent-skills/` (a draft's path: index 0.2.0, a `skill-md`
   with its SHA-256), from copies under `packages/peal-site/public/` that
   `bun packages/peal-site/src/write-agent-skills.ts` writes and a test
@@ -29,8 +34,8 @@ package has no build: the Nx project exists so that `peal-cli` and
   `plugin.json` and `mcp.json` (Agent Plugins 1.0.0, `streamable-http`),
   `.claude-plugin/plugin.json` and `.mcp.json` (Claude's, `http`), and
   `.cursor-plugin/plugin.json` (Cursor's, the server inline, so Cursor reads
-  no other file for it). `packages/peal-cli/test/plugin.test.ts` keeps them
-  equal and the ChatGPT listing inside its directory's limits; the
+  no other file for it). `test/skill.test.ts` keeps their name, version,
+  description, licence and endpoint equal; the
   repository's `.claude-plugin/marketplace.json` and
   `.cursor-plugin/marketplace.json` point at this folder. Raise the version
   in all three for every release a directory should pick up.
@@ -39,8 +44,8 @@ package has no build: the Nx project exists so that `peal-cli` and
   words, in English and French (`publication.translations`), and the
   review's five cases that use Peal and three that do not. Each case's
   `tools_triggered` names a tool the endpoint offers
-  (`packages/peal-server/test/app/mcp-plugin.test.ts`): renaming an MCP
-  tool changes them too. Never put a reviewer's credentials or
+  (`test/skill.test.ts`, against `peal-mcp/out/tools.json`): renaming an
+  MCP tool changes them too. Never put a reviewer's credentials or
   instructions in the file: the portal takes them.
 - Hermes Agent's are under `extensions."com.nousresearch.hermes"`: the
   server is `untrusted`, as its tools publish, send messages and spend.

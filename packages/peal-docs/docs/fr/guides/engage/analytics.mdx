@@ -31,7 +31,7 @@ Chaque plateforme nomme ses chiffres à sa façon. Voici ce que Peal relève sur
 
 Un tiret est un chiffre que la plateforme ne fournit pas, ou que Peal ne peut pas y lire. Il apparaît comme manquant, jamais comme zéro. L’**engagement** additionne j’aime, partages, réponses et citations. Sur les Pages Facebook, les commentaires comprennent les réponses aux commentaires.
 
-Les [capacités](/developers#capabilities) d’un canal listent les chiffres qu’il a.
+Les [capacités](/developers) d’un canal listent les chiffres qu’il a.
 
 ### Les plateformes qui demandent plus [#needs-more]
 
@@ -175,9 +175,8 @@ Cela dit ce qui s’est passé sur ce canal, jamais ce qui se passera. Ces règl
 
 Vous retrouvez les mêmes chiffres ailleurs :
 
-- L’API : `GET /api/v1/analytics/best-times?channelId=…&days=90&timeZone=Europe/Paris` répond avec `buckets`, `best`, `enough`, `counted` et `recent`.
-- La [ligne de commande](/developers/cli/workspace#analytics) : `peal analytics best-times`.
-- Les clients MCP : `best_times` ([MCP](/developers/mcp/tools#tools)).
+- La [ligne de commande](/developers/cli) : `peal analytics best-times --social-account-id … --days 90 --time-zone Europe/Paris`.
+- Les clients MCP : l’outil `analytics_BestTimes_ask` ([MCP](/developers/mcp)).
 
 ## Les chiffres d’une publication [#post]
 
@@ -198,30 +197,31 @@ La page de la publication liste ses liens et leurs clics des 30 derniers jours a
 
 Par l’API, les liens courts ont ces requêtes :
 
-| Requête                | Ce qu’elle fait                                                                                                                                                                                     | Permission            |
-| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------- |
-| `GET /api/v1/links`    | Liste les liens de l’espace de travail par curseur, du plus récent au plus ancien, ceux d’un `postId` ou d’un `channelId`, avec leurs clics de `from` à `to` (jours UTC, 30 par défaut, 92 au plus) | `analytics:read`      |
-| `GET …/links/{linkId}` | Donne un lien avec ses clics jour par jour                                                                                                                                                          | `analytics:read`      |
-| `GET …/links/status`   | Indique si le serveur a des liens courts                                                                                                                                                            | `post:read`           |
-| `PUT …/links/settings` | Règle la valeur par défaut de l’espace de travail                                                                                                                                                   | `organization:update` |
+| Requête                      | Ce qu’elle fait                                                                                                                                                                                      | Permission            |
+| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------- |
+| `GET /api/v1/links`          | Liste les liens de l’espace de travail par curseur, les plus récents d’abord, ceux d’un `postId` ou d’un `socialAccountId`, avec leurs clics de `from` à `to` (jours UTC, 30 par défaut, 92 au plus) | `analytics:read`      |
+| `GET /api/v1/links/{code}`   | Répond un lien, par son code, avec ses clics jour par jour                                                                                                                                           | `analytics:read`      |
+| `GET /api/v1/links/status`   | Indique si le serveur a des liens courts, et le réglage par défaut de l’espace de travail                                                                                                            | `post:read`           |
+| `PUT /api/v1/links/settings` | Règle le choix par défaut de l’espace de travail (`byDefault`)                                                                                                                                       | `organization:update` |
 
-La [ligne de commande](/developers/cli/workspace#short-links) et les [outils MCP](/developers/mcp/tools#tools) lisent les mêmes.
+La [ligne de commande](/developers/cli) a les mêmes sous `peal short-links` (`list`, `clicks get`, `default get`, `choose-default`), comme les [outils MCP](/developers/mcp) (`short-links_List_ask`, `short-links_Clicks_get`, `short-links_Default_get`, `short-links_ChooseDefault_send`).
 
 ## Par l’API [#api]
 
-Chaque point d’accès est sous `/api/v1/analytics` et demande la permission `analytics:read`. Une période est `days=7`, `30` ou `90`, jusqu’à aujourd’hui dans `timeZone`. Ou bien c’est `from` et `to`, 366 jours au plus, les jours suivant un fuseau IANA `timeZone`.
+L’[API HTTP](/developers) publique a un point d’accès de statistiques : `GET /api/v1/analytics/export?kind=posts&format=csv&from=2026-11-01&to=2026-11-30` répond un fichier, `kind=posts` ou `days`, `format=csv` ou `ndjson` (un objet par ligne). Il demande la permission `analytics:read`, comme chaque chiffre. Un fichier couvre 366 jours au plus. La [référence de l’API](/reference/analytics/analytics-export) le décrit, et le SDK TypeScript l’appelle `analyticsExport`.
 
-Les points d’accès sont :
+Le reste est dans la [ligne de commande](/developers/cli), sous `peal analytics` :
 
-| Point d’accès                                                                   | Réponse                                                                                                                                                                     |
-| ------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /dashboard?days=30&timeZone=Europe/Paris`                                  | La période et la précédente en un appel : totaux et abonnés de chacune, de même par canal et par plateforme, chaque jour, et les `topPosts` (5 sauf indication, 25 au plus) |
-| `GET /channels/{channelId}?from=2026-11-01&to=2026-11-30&timeZone=Europe/Paris` | Un canal jour par jour : abonnés, abonnements, publications, vues, portée, et ce que ses publications ont gagné                                                             |
-| `GET /export?kind=posts&format=csv&days=90&timeZone=UTC`                        | Un fichier, envoyé au fil de l’eau : `kind=posts` ou `accounts`, `format=csv` (RFC 4180, une ligne d’en-tête d’abord) ou `json` (un objet par ligne)                        |
-| `GET /summary?from=…&to=…&timeZone=…`                                           | Les publications d’une période additionnées, par canal et par jour, avec les cinq meilleures                                                                                |
-| `GET /posts/{postId}`                                                           | Les chiffres d’une publication sur chaque canal, à chaque relevé                                                                                                            |
-| `GET /best-times?channelId=…&days=90&timeZone=Europe/Paris`                     | Quand les publications d’un canal ont le mieux marché, par jour de la semaine et par heure ([Quand les publications ont le mieux marché](#best-times))                      |
+| Commande                   | Répond                                                                                                                    |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `summary`                  | L’espace de travail sur une période                                                                                       |
+| `comparison`               | La même période à côté de la précédente                                                                                   |
+| `days`                     | Chaque jour d’une période                                                                                                 |
+| `posts`                    | Les publications publiées sur une période                                                                                 |
+| `engagement`               | Ce qu’ont gagné les publications d’une période                                                                            |
+| `post-snapshots`           | Une publication sur un compte social, chaque relevé                                                                       |
+| `social-account-snapshots` | Un compte social : ses abonnés et ses vues par jour                                                                       |
+| `best-times`               | Quand les publications d’un compte social ont le mieux marché ([Quand les publications ont le mieux marché](#best-times)) |
+| `counted-platforms`        | Les plateformes dont ce serveur lit les chiffres                                                                          |
 
-Un chiffre qu’une plateforme ne fournit pas est `null` en JSON et vide en CSV, jamais `0`.
-
-La [ligne de commande](/developers/cli/workspace#analytics) a la même chose (`peal analytics dashboard`, `channel`, `export`), tout comme les [outils MCP](/developers/mcp) (`analytics_dashboard`, `channel_analytics`). Voir la [référence de l’API](/reference).
+Les [outils MCP](/developers/mcp) ont les mêmes, sous la forme `analytics_Summary_ask`, `analytics_Comparison_ask`, `analytics_Days_ask` et les autres. Un chiffre qu’une plateforme ne donne pas vaut `null`, jamais `0`.

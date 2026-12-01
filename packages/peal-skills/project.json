@@ -2,5 +2,13 @@
   "$schema": "../../node_modules/nx/schemas/project-schema.json",
   "name": "peal-skills",
   "projectType": "library",
-  "targets": {}
+  "implicitDependencies": ["peal-contract", "peal-cli", "peal-mcp"],
+  "targets": {
+    "test": {
+      "command": "bun test test",
+      "options": {
+        "cwd": "{projectRoot}"
+      }
+    }
+  }
 }

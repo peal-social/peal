@@ -56,34 +56,20 @@ An image the assistant made has no name, and neither does a file added before Pe
 
 You can run the same search from any of these:
 
-- The [command line](/developers/cli/posts#media): `peal media list --search "…" --kind image`.
-- An [MCP client](/developers/mcp/tools#tools): the `list_media` tool's `q` and `kind`.
-- The API: `GET /api/v1/media?q=…&kind=…`, with `fileName` in each media it answers.
+- The [command line](/developers/cli): `peal media list --name "…" --kind image`.
+- An [MCP client](/developers/mcp): the `media_List_ask` tool, with its `name` and `kind`.
+- The API: `GET /api/v1/media?status=ready` lists the files of one status, with `fileName` in each. It doesn't search by name or kind.
 
-An upload gives the name as `fileName` when it starts (`POST …/media`). The name is the member's own text, so show it as text.
+An upload gives the name as `fileName` when it starts (`POST /api/v1/media`). The name is the member's own text, so show it as text.
 
 ## Import from an address [#import]
 
-A file that's already online can come into the library without passing through your computer, because the Peal server fetches it itself. All three ways need the right to upload.
+A file that's already online can come into the library without passing through your computer, because the Peal server fetches it itself. It needs the right to upload.
 
 <Tabs>
-<Tab title="CLI">
-
-```sh
-peal media import https://files.example/spring/cover.jpg --alt "A paper catalogue open on a wooden table"
-```
-
-See [`peal media import`](/developers/cli/posts#media).
-
-</Tab>
-<Tab title="MCP">
-
-The `import_media` tool, from an [MCP client](/developers/mcp/tools#tools).
-
-</Tab>
 <Tab title="API">
 
-`POST /api/v1/media/import`, with the file's `url` and, if you like, its `altText`.
+`POST /api/v1/media/import`, with the file's `url` and, if you like, its `fileName` and `altText`. The command line and MCP don't import.
 
 </Tab>
 </Tabs>
@@ -98,9 +84,9 @@ The server sends no credentials or cookies. It follows at most three redirects, 
 
 Peal reads the file's type from the file itself, whatever its name or what its host says, and the formats and sizes above apply. A link to a page that shows a picture isn't the picture.
 
-The file must arrive within 90 seconds, so upload larger or slower files instead. A workspace imports two files at once, and a server eight. One more is refused (`MediaImportBusy`, 429) until one has finished, so ask again a moment later.
+The file must arrive within 90 seconds, so upload larger or slower files instead. A workspace imports two files at once, and a server eight. One more is refused until one has finished, so ask again a moment later.
 
-Each import adds a new file, read the same way as an upload. On an instance that bills, it must fit the plan's media storage.
+Each import adds a new file, read the same way as an upload. On an instance that bills, it must fit the plan's media storage (402 when it doesn't).
 
 ## Generate an image [#generate]
 
@@ -112,23 +98,9 @@ When the workspace has its own [image provider](/guides/workspace#providers), or
 Click **Generate an image** on the **Media** page, or in the composer's **Choose from the library** dialog, where the new image is then selected.
 
 </Tab>
-<Tab title="CLI">
-
-```sh
-peal media generate --prompt "A paper catalogue open on a wooden table, morning light" --aspect landscape
-```
-
-See [`peal media generate`](/developers/cli/posts#media).
-
-</Tab>
-<Tab title="MCP">
-
-The `generate_image` tool, from an [MCP client](/developers/mcp/tools#tools).
-
-</Tab>
 <Tab title="API">
 
-`POST /api/v1/media/images`, with the `prompt` and the `aspect` (`square`, `landscape` or `portrait`).
+The web app calls the server's `POST /api/assistant/images`, which isn't part of the public API: the [reference](/reference), the SDK, the command line and MCP don't make images.
 
 </Tab>
 </Tabs>
@@ -168,7 +140,7 @@ A workspace makes two images at once, and a server eight. One more is refused (`
 
 Peal stores the image exactly as the provider made it, and never re-encodes it, so whatever the provider wrote in the file stays in it. The image gets no description, so say what it shows in its alt text when you attach it.
 
-The library marks it **Made by AI**, and the API's media answers `aiGenerated: true`.
+The library marks it **Made by AI**.
 
 When you attach it in the web app, the composer turns on the AI label of each channel whose platform has one, once, and tells you. Those labels are YouTube's synthetic content, TikTok's AI-generated content and X's made with AI. You can turn the label off in the channel's options.
 
@@ -189,15 +161,13 @@ Click **Generate a video** on the **Media** page. Describe the video, pick its a
 <Tab title="CLI">
 
 ```sh
-peal media video generate --prompt "The catalogue's pages turning slowly in the wind" --aspect portrait --wait
+peal assistant request-generation --workspace-id 0190f3a0-0000-7000-8000-00000000a001 \
+  --generation-id 0190f3a0-0000-7000-8000-00000000f001 \
+  --brief '{"_tag":"Video","prompt":"The catalogue'"'"'s pages turning slowly in the wind","aspect":"9:16","seconds":null,"firstFrame":null}'
+peal assistant progress get --key 0190f3a0-0000-7000-8000-00000000f001
 ```
 
-See [`peal media video`](/developers/cli/posts#media-video).
-
-</Tab>
-<Tab title="API">
-
-`POST /api/v1/media/videos/generations`, with the `prompt`, the `aspect` and, optionally, `durationSeconds` and `imageMediaId`. The answer is `202` with the job. Follow it with `GET /api/v1/media/videos/generations/{id}` until its `status` is `succeeded`, with the video's `mediaId`, or `failed`, with its `reason`.
+The [command line](/developers/cli) names the generation's id itself and follows it with `progress get`.
 
 </Tab>
 </Tabs>
@@ -248,7 +218,7 @@ A video is a job that runs on the server, so you can leave the page. It's `queue
 </AccordionItem>
 </Accordion>
 
-The video is an MP4 file in the library, marked **Made by AI** (`aiGenerated: true` in the API), with no description. As for an image, set the platform's AI label in the post's options when Peal doesn't. No MCP tool makes videos, because each one is paid by the workspace's account at the provider.
+The video is an MP4 file in the library, marked **Made by AI**, with no description. As for an image, set the platform's AI label in the post's options when Peal doesn't. No MCP tool makes videos, because each one is paid by the workspace's account at the provider.
 
 ## Create a voice-over [#voiceover]
 
@@ -258,20 +228,6 @@ When the workspace chose a provider and a model for [voice-overs](/guides/worksp
 <Tab title="Web app">
 
 Click **Create a voice-over** on the **Media** page. Write the text and, when the provider takes one, pick a voice, or type a voice's ID for ElevenLabs. The audio file shows in the library once it's made.
-
-</Tab>
-<Tab title="CLI">
-
-```sh
-peal media voiceover --text "Welcome to the spring catalogue." --voice nova
-```
-
-See [`peal media voiceover`](/developers/cli/posts#media-audio).
-
-</Tab>
-<Tab title="API">
-
-`POST /api/v1/media/voiceovers`, with the `text` and, optionally, a `voice`. The answer is `201` with the new file of the library.
 
 </Tab>
 </Tabs>
@@ -299,18 +255,6 @@ When the workspace chose a provider and a model for [transcription](/guides/work
 <Tab title="Web app">
 
 On an audio or video file of the **Media** page, click the transcript button, then **Transcribe**. The transcript shows in the dialog, with **Copy** and **Use as description**.
-
-</Tab>
-<Tab title="CLI">
-
-```sh
-peal media transcribe <media-id> --save-description
-```
-
-</Tab>
-<Tab title="API">
-
-`POST /api/v1/media/{mediaId}/transcriptions`, with `saveAsDescription` when the transcript should become the file's description. The answer holds the `text`, the `language` and the `durationSeconds` when the provider gives them, and `descriptionSaved`.
 
 </Tab>
 </Tabs>
@@ -350,18 +294,14 @@ To build a video yourself, open **Studio** > **Editor** in the sidebar instead. 
 <Tab title="CLI">
 
 ```sh
-peal media slideshow create \
-  --image <media-id> --caption "Spring catalogue" --motion zoomIn \
-  --image <media-id> --caption "Out on Friday" --motion slide \
-  --voiceover <media-id> --aspect portrait --wait
+peal assistant request-generation --workspace-id 0190f3a0-0000-7000-8000-00000000a001 \
+  --generation-id 0190f3a0-0000-7000-8000-00000000f002 \
+  --brief '{"_tag":"Slideshow","aspect":"9:16","plan":{"_tag":"Slides","voiceOver":null,"slides":[
+    {"assetId":"0190f3a0-0000-7000-8000-00000000f101","caption":"Spring is here","seconds":null},
+    {"assetId":"0190f3a0-0000-7000-8000-00000000f102","caption":"Order the catalogue","seconds":null}]}}'
 ```
 
-See [`peal media slideshow`](/developers/cli/posts#media-slideshow).
-
-</Tab>
-<Tab title="API">
-
-`POST /api/v1/media/slideshows`, with the `aspect` and the `slides`, each a `mediaId` with an optional `caption` and `motion`, and optionally `secondsPerSlide`, `transition` and `voiceoverMediaId`. The answer is `202` with the job. Follow it with `GET /api/v1/media/slideshows/{id}` until its `status` is `succeeded`, with the video's `mediaId`, or `failed`, with its `reason`.
+Follow it with `peal assistant progress get`, as for a [video](#generate-video).
 
 </Tab>
 </Tabs>
@@ -384,7 +324,7 @@ The video is 1080 pixels on its short side, at 25 frames a second. With a voice-
   Peal bills nothing for slide videos, and your Shotstack account pays for each
   one at its prices. On Peal Cloud, they also need a payment method on the
   workspace's billing account: on the free tier, **Make a slide video** opens
-  the upgrade dialog, and the API answers `CompositionNeedsPayment` (402).
+  the upgrade dialog, and the command line is refused.
 </Callout>
 
 ### How a slide video is made [#slideshow-job]
@@ -422,11 +362,11 @@ A slide video is a job that runs on the server, so you can leave the page. It's 
 
 The video is an MP4 file in the library, with no description. It's marked **Made by AI** when one of the files it's made of is, or when an edit asks Shotstack to generate something. Peal never writes the captions or the video to its logs, and keeps the captions only while the video is made. No MCP tool makes slide videos, because each one is paid by the workspace's Shotstack account.
 
-### Render an edit through the API [#render-an-edit]
+### Render an edit from the command line [#render-an-edit]
 
 A program, or a video editor that writes Shotstack's format, can send a whole [Shotstack Edit](https://shotstack.io/docs/api/#tocs_edit) instead of a list of images. Peal checks it and renders it with the workspace's Shotstack connection, as the same job as a slide video, with the same rights.
 
-Send `POST /api/v1/media/slideshows/edits` with the edit in `edit`. The answer is `202` with the job, which you follow as above. The job's `durationSeconds` is the latest end of a clip whose start and length are numbers, and its `imageMediaIds` lists every library file the edit names, images or not.
+Send it with `peal assistant request-generation`, as a slideshow whose `plan` is `{"_tag":"Edit","edit":…,"assetIds":[…]}`, with every library file the edit names in `assetIds`. You follow it as above. This is the edit:
 
 ```json
 {
@@ -475,7 +415,7 @@ Name each file of the library `peal:media/<media-id>`. It must be a ready file o
 | Clips                | up to 200 in all                                                       |                     |
 | Length               | every clip whose start and length are numbers ends by 300 seconds      |                     |
 
-The output takes no `size`, `range`, `scaleTo`, `repeat`, `poster` or `thumbnail`. Peal replaces the destinations so that Shotstack hosts no copy, turns the timeline's cache off, and drops `callback` and `disk`. A refused edit is `SlideshowRequestRejected` (422), and nothing is asked or counted:
+The output takes no `size`, `range`, `scaleTo`, `repeat`, `poster` or `thumbnail`. Peal replaces the destinations so that Shotstack hosts no copy, turns the timeline's cache off, and drops `callback` and `disk`. A refused edit names its reason, and nothing is asked or counted:
 
 | Reason               | What happened                                                                                |
 | -------------------- | -------------------------------------------------------------------------------------------- |

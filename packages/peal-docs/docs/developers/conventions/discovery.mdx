@@ -7,76 +7,37 @@ sidebar:
 
 ## Discovery [#discovery]
 
-A program that knows only the address of a Peal server can find the rest from these documents. None of them needs a credential.
+A program that knows only the address of a Peal server can find the rest from these documents:
 
-| Address                                     | What it is                                                                                                                                                                    |
-| ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `/.well-known/api-catalog`                  | The API catalogue (RFC 9727), as `application/linkset+json`: the API and the MCP endpoint, each with its description, its documentation and where to get a credential for it. |
-| `/api/openapi.json`                         | The OpenAPI 3.1 document of the API: every endpoint, its parameters, answers and errors.                                                                                      |
-| `/api/mcp/server-card`                      | The MCP endpoint's server card, as `application/mcp-server-card+json`: its address, the protocol revisions it speaks and the header that carries the credential.              |
-| `/llms.txt`                                 | The same places as Markdown, for a language model.                                                                                                                            |
-| `/.well-known/oauth-protected-resource/api` | Where an OAuth client gets a token for the API, and the scopes (RFC 9728). `…/api/mcp` is the MCP endpoint's.                                                                 |
-| `/api/changelog`                            | What each release of the API added ([Changelog](/developers/conventions/versioning#changelog)).                                                                               |
-| `/api/health`                               | Answers 204 while the server is up.                                                                                                                                           |
+| Address                                            | What it is                                                                                                                                                        |
+| -------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/api/v1/openapi.json`                             | The OpenAPI 3.1 document of the API: every endpoint, its parameters, answers and errors ([OpenAPI document](/developers#openapi)).                                |
+| `/.well-known/oauth-protected-resource/api`        | Where an OAuth client gets a token for the API, and the scopes it may ask for (RFC 9728).                                                                         |
+| `/.well-known/oauth-protected-resource/mcp`        | The same for the MCP endpoint.                                                                                                                                    |
+| `/.well-known/oauth-authorization-server/api/auth` | The sign-in server's own metadata (RFC 8414): where to authorize, get and revoke tokens. `/.well-known/openid-configuration/api/auth` is its OpenID Connect twin. |
+| `/api/health`                                      | Answers 204 while the server's process is up.                                                                                                                     |
+| `/api/ready`                                       | Answers 204 while the server can serve requests, its database included, and 503 otherwise.                                                                        |
 
-The API catalogue lists the API and the MCP endpoint:
+The protected resource's document names the resource, the server that issues its tokens, and the scopes:
 
 ```bash
-curl https://api.example.com/.well-known/api-catalog
+curl https://app.peal.social/.well-known/oauth-protected-resource/api
 ```
 
 ```json
 {
-  "linkset": [
-    {
-      "anchor": "https://api.example.com/api",
-      "service-desc": [
-        {
-          "href": "https://api.example.com/api/openapi.json",
-          "type": "application/openapi+json"
-        }
-      ],
-      "service-doc": [
-        {
-          "href": "https://docs.example.com/api-overview",
-          "type": "text/html"
-        }
-      ],
-      "service-meta": [
-        {
-          "href": "https://api.example.com/.well-known/oauth-protected-resource/api",
-          "type": "application/json"
-        }
-      ],
-      "status": [{ "href": "https://api.example.com/api/health" }]
-    },
-    {
-      "anchor": "https://api.example.com/api/mcp",
-      "service-desc": [
-        {
-          "href": "https://api.example.com/api/mcp/server-card",
-          "type": "application/mcp-server-card+json"
-        }
-      ],
-      "service-doc": [
-        { "href": "https://docs.example.com/mcp", "type": "text/html" }
-      ],
-      "service-meta": [
-        {
-          "href": "https://api.example.com/.well-known/oauth-protected-resource/api/mcp",
-          "type": "application/json"
-        }
-      ]
-    }
+  "resource": "https://app.peal.social/api",
+  "authorization_servers": ["https://app.peal.social/api/auth"],
+  "bearer_methods_supported": ["header"],
+  "scopes_supported": [
+    "workspace:read",
+    "workspace:write",
+    "workspace:publish",
+    "workspace:ads"
   ]
 }
 ```
 
-<Callout type="info" title="Documentation links need PEAL_DOCS_URL">
-  The links to the documentation (`service-doc`, and a section of `llms.txt`)
-  are there only on a server that knows where its documentation is, through
-  `PEAL_DOCS_URL` ([Environment
-  variables](/self-hosting/environment-variables#core)).
-</Callout>
+A token is issued for one resource, the API or the MCP endpoint, and the scopes say what it may do there ([Authentication](/developers/conventions#authentication)).
 
-This documentation has an `llms.txt` of its own at its root, with every page as Markdown.
+This documentation has an `llms.txt` at its root, with every page as Markdown, for a language model.

@@ -1,63 +1,63 @@
 ---
 title: Database
-description: The Postgres database a self-hosted Peal needs, and how its schema is kept up to date.
+description: The Postgres database the App stack deploys for Peal, how it's backed up, and how to restore it.
 sidebar:
   icon: database
 ---
 
-You give Peal one Postgres database, named by `DATABASE_URL`, and it keeps its data and its durable jobs there. You don't run migrations yourself: the server does.
+The App stack deploys Postgres for you, with production's image and pgBackRest, and every process of Peal reads and writes one database there. You don't run migrations yourself: the server does.
 
-## What the server does at startup [#database]
+## What the database holds [#database]
 
-At startup, the server applies the database migrations it hasn't applied yet, one server at a time. It only starts listening once they're done.
+The database is `peal`, and the role `peal` owns it. It holds every domain model's events and stores, and Effect Cluster's tables, which hold the commands and jobs in flight. Each model keeps its tables in a Postgres schema of its own, such as `publishing`, `media`, `social_accounts` or `auth` for sign-in.
 
-Each part of Peal keeps its tables in a Postgres schema of its own: `assistant`, `auth`, `channels`, `legal`, `media`, `notifications` and `publishing`. The job runner's tables (`cluster_*`) are in `public`.
+When the Api starts, it applies the migrations it hasn't applied yet, and builds the stores once they're done.
 
-### Let it create `pg_trgm` [#pg-trgm]
+The stack gives the processes two addresses of the same database:
 
-The migrations create the `pg_trgm` extension, which the media library's search reads. It ships with PostgreSQL, and since it's a trusted extension, the database's owner may create it.
+| Setting                | What it is                                                                        |
+| ---------------------- | --------------------------------------------------------------------------------- |
+| `CLUSTER_DATABASE_URL` | The database the runners keep Effect Cluster's tables in                          |
+| `INDEX_DATABASE_URL`   | The database the stores and the Api's queries read. Unset, `CLUSTER_DATABASE_URL` |
 
-On a managed Postgres, you have two ways to make that work:
+Without either, as in the local entry (`bun nx run peal-server:dev`), everything stays in memory.
 
-- Connect the server as the database's owner.
-- Create the extension once beforehand, with `CREATE EXTENSION pg_trgm;`.
+### Connections [#connections]
 
-Its operator classes must also be reachable through the search path of the role that migrates. Some providers keep extensions in a schema of their own, such as `extensions`. Put that schema in the role's `search_path` before the server starts:
+Each runner holds two pools of 5 connections, one for the cluster and one for the models' stores, and both runners hold theirs during a rollout. Sign-in holds a pool of 5 more. Connect the processes to Postgres directly: the stack does.
 
-```sql
-ALTER ROLE … SET search_path = "$user", public, extensions;
+### Which cluster it runs on [#cluster-identity]
+
+The media sweep reads which Postgres cluster and timeline the database runs on, to tell a restored database from the one it was ([Which database the folder belongs to](/self-hosting/storage#media-owner)). It calls `pg_control_system()` and `pg_walfile_name(pg_current_wal_lsn())`, which stock PostgreSQL lets any role call.
+
+## Backups [#backups]
+
+Postgres archives each write-ahead log segment as it fills, or after 5 minutes, with pgBackRest. A scheduler beside it takes a full backup each week and a differential one each day, and keeps four full ones with the log between them. You can restore to any point of the last three to four weeks.
+
+The backups are encrypted with `PEAL_BACKUP_CIPHER_PASS`, which the stack makes at the first deploy. Keep a copy of it apart from the stack's state: a backup without it can't be read.
+
+| Stage           | Where the backups go                                               |
+| --------------- | ------------------------------------------------------------------ |
+| On a server     | The backups bucket the Environment stack makes, under `/app-stack` |
+| On your machine | A volume of the stage's own                                        |
+
+The scheduler reports when the last backup succeeded and failed every 10 minutes, and Grafana alerts when the newest is more than 25 hours old or one failed ([Monitoring](/self-hosting/monitoring)).
+
+## Check a restore [#restore-drill]
+
+The restore drill restores the latest backup into a throwaway container on the stage's engine, replays the archived log to its end, and compares the migrations applied and the cluster's messages with the live database. It changes nothing on the stage. From `packages/peal-stacks/app`, run:
+
+```sh
+bun scripts/restore-drill.ts <stage>
 ```
 
-Without it, the migration stops with "operator class gin_trgm_ops does not exist".
-
-### Let it read which cluster it runs on [#cluster-identity]
-
-The media sweeps read which Postgres cluster the database runs on, to tell a restored database from the one it was ([Which database the folder belongs to](/self-hosting/storage#media-owner)). They call `pg_control_system()`, and read the timeline from `pg_walfile_name(pg_current_wal_lsn())`.
-
-Stock PostgreSQL lets any role call them. A managed Postgres that refuses them leaves the two deleting sweeps failing at each run. They delete nothing, and the `peal-media-sweep-failing` alert fires.
-
-A provider's clone or branch that keeps the system identifier and the timeline is caught only by the sweeps' epoch. Point a clone at a media prefix of its own.
-
-## Connect it directly [#connections]
-
-The server runs its durable jobs from the same database. It holds them with session advisory locks for as long as it runs.
+Run it after the first deploy of a stage, then once a month.
 
 <Callout
   type="warning"
-  title="Don't connect through a pooler in transaction mode"
+  title="Turn the media sweep off before you start on a restored database"
 >
-  Connect the server to Postgres directly, or through a pooler in session mode.
-  A pooler in transaction mode gives each statement another connection, and the
-  server loses those locks.
+  A restored database doesn't know the files uploaded since the backup. Set
+  `PEAL_MEDIA_SWEEPS=off` until you've handed the media folder over to it ([Hand
+  the folder over](/self-hosting/storage#claim-media-folder)).
 </Callout>
-
-These settings size the connections and the job records:
-
-| Setting                  | Default   | What it does                                                                                                        |
-| ------------------------ | --------- | ------------------------------------------------------------------------------------------------------------------- |
-| `DATABASE_URL`           | none      | The Postgres database. Each server process opens up to `DATABASE_POOL_MAX` connections to it.                       |
-| `DATABASE_POOL_MAX`      | `20`      | The connections each server process opens to it at most, for the API and the jobs.                                  |
-| `AUTH_DB_POOL_MAX`       | `5`       | The connections each server process opens on top of those, for sign-in.                                             |
-| `PEAL_CLUSTER_RETENTION` | `30 days` | A daily cleanup deletes the records of jobs that finished longer ago than this. Jobs still waiting are always kept. |
-
-[Environment variables](/self-hosting/environment-variables#core) has the details of each, with `AUTH_DB_POOL_MAX` under [Sign-in](/self-hosting/environment-variables#sign-in).

@@ -13,11 +13,11 @@ To see them, click **Posts** in a workspace's sidebar, then the **Drafts** tab a
 
 To drop a draft, click **Discard the draft** in the composer and confirm. The draft is deleted, and its images and videos stay in the media library. Owners, admins and editors can discard any draft. A contributor can discard the ones they wrote.
 
-On the command line ([Drafts](/developers/cli/posts#drafts)):
+On the [command line](/developers/cli), list the drafts with `--status draft` (`--take` and `--after` page through them), and delete one with `delete-post`:
 
 ```sh
-peal drafts list                  # newest first; --limit and --cursor page through them
-peal drafts discard <post-id>
+peal publishing list --status draft --take 20
+peal publishing delete-post --post-id 0190f3a0-0000-7000-8000-00000000d010
 ```
 
 ## All posts [#all-posts]
@@ -35,7 +35,7 @@ The tabs above the list show **All** posts, the **Drafts**, the **Scheduled** po
 
 On **All posts**, click **Import from a file** to schedule up to 100 posts at once from a CSV file, one post a row. Importing needs the right to schedule, so owners, admins and editors can do it.
 
-The page lists the columns the file takes and offers a sample to start from. It also lists the workspace's channels with their ids, to copy into the file's `channels` column, and its channel sets' names. [Import posts from a CSV file](/developers/posting/bulk#import) describes each column and every answer.
+The page lists the columns the file takes and offers a sample to start from. It also lists the workspace's channels with their ids, to copy into the file's `channels` column, and its channel sets' names. [On the command line](#import-cli) shows the same import from a terminal.
 
 <Steps>
 <Step title="Choose a file">
@@ -71,9 +71,13 @@ A row can still be refused during the import when something changed since the ch
 
 ### On the command line [#import-cli]
 
-`--dry-run` only checks the file. `--idempotency-key` makes the import safe to run again within 24 hours ([Posts](/developers/cli/posts#posts)):
+`check-import` only checks the file, and `import-posts` imports it, up to 100 rows. Both take the file's text in `--csv` and a key of your choice in `--import-key`: importing again under the same key makes nothing twice ([Command line](/developers/cli)):
 
 ```sh
-peal posts import posts.csv --dry-run
-peal posts import posts.csv --idempotency-key spring-campaign-2026-11
+peal publishing check-import --workspace-id 0190f3a0-0000-7000-8000-00000000a001 \
+  --import-key spring-campaign-2026-11 --csv "$(cat posts.csv)"
+peal publishing import-posts --workspace-id 0190f3a0-0000-7000-8000-00000000a001 \
+  --import-key spring-campaign-2026-11 --csv "$(cat posts.csv)"
 ```
+
+The command line's file has the columns `text`, `social_accounts` and `at`, and optionally `media`, `time_zone`, `allow_duplicate` and `idempotency_key`. `peal publishing import-progress get` follows an import.

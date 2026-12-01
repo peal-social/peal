@@ -82,7 +82,7 @@ La facturation, le captcha, l’IA et la télémétrie sont facultatifs. La page
 Peal est open source, sous la [licence Apache 2.0](https://www.apache.org/licenses/LICENSE-2.0). Voici ce qu’elle vous permet :
 
 - Utiliser, modifier, auto-héberger et partager Peal pour tout usage, commercial compris.
-- Construire sur le serveur, l’application web, la ligne de commande, les SDK et le contrat de l’API de la même façon : tous sont sous la même licence.
+- Construire sur le serveur, l’application web, la ligne de commande, le SDK et le contrat de l’API de la même façon : tous sont sous la même licence.
 
 ## Licence [#licensing]
 
@@ -90,4 +90,4 @@ Peal publie le code source sur [GitHub](https://github.com/peal-social/peal) sou
 
 ## Construire sur l’API [#api]
 
-Tout ce que fait l’application web passe par la même API HTTP. [La présentation de l’API](/developers) explique son organisation et comment s’authentifier, et la [référence de l’API](/reference) liste chaque point d’accès.
+L’API HTTP programme des publications, envoie leurs médias et lit ce qui est parti, sous `/api/v1`, avec un SDK TypeScript généré à partir d’elle. [La présentation de l’API](/developers) explique son organisation et comment s’authentifier, et la [référence de l’API](/reference) liste chaque point d’accès. La ligne de commande et MCP atteignent davantage de Peal, avec les mêmes règles.

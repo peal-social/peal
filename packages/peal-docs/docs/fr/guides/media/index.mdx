@@ -56,34 +56,20 @@ Une image créée par l’assistant n’a pas de nom, pas plus qu’un fichier a
 
 Vous pouvez lancer la même recherche depuis chacun de ces outils :
 
-- La [ligne de commande](/developers/cli/posts#media) : `peal media list --search "…" --kind image`.
-- Un [client MCP](/developers/mcp/tools#tools) : les paramètres `q` et `kind` de l’outil `list_media`.
-- L’API : `GET /api/v1/media?q=…&kind=…`, avec `fileName` dans chaque média qu’elle renvoie.
+- La [ligne de commande](/developers/cli) : `peal media list --name "…" --kind image`.
+- Un [client MCP](/developers/mcp) : l’outil `media_List_ask`, avec son `name` et son `kind`.
+- L’API : `GET /api/v1/media?status=ready` liste les fichiers d’un statut, avec `fileName` dans chacun. Elle ne cherche ni par nom ni par type.
 
-Un envoi donne le nom dans `fileName` quand il commence (`POST …/media`). Le nom est le texte du membre lui-même : affichez-le comme du texte.
+Un envoi donne le nom dans `fileName` quand il commence (`POST /api/v1/media`). Le nom est le texte du membre lui-même : affichez-le comme du texte.
 
 ## Récupérer depuis une adresse [#import]
 
-Un fichier déjà en ligne peut rejoindre la médiathèque sans passer par votre ordinateur, car le serveur Peal va le chercher lui-même. Les trois façons demandent le droit d’envoyer des médias.
+Un fichier déjà en ligne peut rejoindre la médiathèque sans passer par votre ordinateur, car le serveur Peal va le chercher lui-même. Il faut le droit d’envoyer des médias.
 
 <Tabs>
-<Tab title="CLI">
-
-```sh
-peal media import https://files.example/spring/cover.jpg --alt "A paper catalogue open on a wooden table"
-```
-
-Voyez [`peal media import`](/developers/cli/posts#media).
-
-</Tab>
-<Tab title="MCP">
-
-L’outil `import_media`, depuis un [client MCP](/developers/mcp/tools#tools).
-
-</Tab>
 <Tab title="API">
 
-`POST /api/v1/media/import`, avec l’adresse du fichier (`url`) et, si vous le souhaitez, son texte alternatif (`altText`).
+`POST /api/v1/media/import`, avec l’adresse du fichier (`url`) et, si vous le souhaitez, son nom (`fileName`) et son texte alternatif (`altText`). La ligne de commande et MCP ne récupèrent pas de fichiers.
 
 </Tab>
 </Tabs>
@@ -98,9 +84,9 @@ Le serveur n’envoie ni identifiants ni cookies. Il suit trois redirections au 
 
 Peal lit le type du fichier dans le fichier lui-même, quels que soient son nom ou ce qu’en dit son hôte, et les formats et tailles ci-dessus s’appliquent. Un lien vers une page qui montre une image n’est pas l’image.
 
-Le fichier doit arriver en 90 secondes au plus. Envoyez donc depuis votre ordinateur les fichiers plus lourds ou plus lents. Un espace de travail récupère deux fichiers à la fois, et un serveur huit. Un de plus est refusé (`MediaImportBusy`, 429) tant qu’aucun n’est terminé : redemandez-le un instant plus tard.
+Le fichier doit arriver en 90 secondes au plus. Envoyez donc depuis votre ordinateur les fichiers plus lourds ou plus lents. Un espace de travail récupère deux fichiers à la fois, et un serveur huit. Un de plus est refusé tant qu’aucun n’est terminé : redemandez-le un instant plus tard.
 
-Chaque récupération ajoute un nouveau fichier, lu comme un fichier envoyé. Sur une instance qui facture, il doit tenir dans le stockage de médias de l’abonnement.
+Chaque récupération ajoute un nouveau fichier, lu comme un fichier envoyé. Sur une instance qui facture, il doit tenir dans le stockage de médias de l’abonnement (402 sinon).
 
 ## Générer une image [#generate]
 
@@ -112,23 +98,9 @@ Quand l’espace de travail a son propre [fournisseur d’images](/guides/worksp
 Cliquez sur **Générer une image** sur la page **Médias**, ou dans la fenêtre **Choisir dans la médiathèque** de l’éditeur, où la nouvelle image est alors sélectionnée.
 
 </Tab>
-<Tab title="CLI">
-
-```sh
-peal media generate --prompt "A paper catalogue open on a wooden table, morning light" --aspect landscape
-```
-
-Voyez [`peal media generate`](/developers/cli/posts#media).
-
-</Tab>
-<Tab title="MCP">
-
-L’outil `generate_image`, depuis un [client MCP](/developers/mcp/tools#tools).
-
-</Tab>
 <Tab title="API">
 
-`POST /api/v1/media/images`, avec la description (`prompt`) et le format (`aspect` : `square`, `landscape` ou `portrait`).
+L’application web appelle `POST /api/assistant/images` sur le serveur, qui ne fait pas partie de l’API publique : la [référence](/reference), le SDK, la ligne de commande et MCP ne créent pas d’images.
 
 </Tab>
 </Tabs>
@@ -168,7 +140,7 @@ Un espace de travail crée deux images à la fois, et un serveur huit. Une de pl
 
 Peal stocke l’image telle que le fournisseur l’a créée, et ne la réencode jamais. Ce que le fournisseur a écrit dans le fichier y reste donc. L’image n’a pas de description : dites ce qu’elle montre dans son texte alternatif quand vous la joignez.
 
-La médiathèque la marque **Créé par IA**, et les médias de l’API indiquent `aiGenerated: true`.
+La médiathèque la marque **Créé par IA**.
 
 Quand vous la joignez dans l’application web, l’éditeur active, une fois, la mention IA de chaque canal dont la plateforme en a une, et vous le dit. Ces mentions sont le contenu synthétique sur YouTube, le contenu généré par IA sur TikTok et le créé avec l’IA sur X. Vous pouvez désactiver la mention dans les options du canal.
 
@@ -189,15 +161,13 @@ Cliquez sur **Générer une vidéo** dans la page **Médias**. Décrivez la vid�
 <Tab title="CLI">
 
 ```sh
-peal media video generate --prompt "Les pages du catalogue qui tournent lentement au vent" --aspect portrait --wait
+peal assistant request-generation --workspace-id 0190f3a0-0000-7000-8000-00000000a001 \
+  --generation-id 0190f3a0-0000-7000-8000-00000000f001 \
+  --brief '{"_tag":"Video","prompt":"The catalogue'"'"'s pages turning slowly in the wind","aspect":"9:16","seconds":null,"firstFrame":null}'
+peal assistant progress get --key 0190f3a0-0000-7000-8000-00000000f001
 ```
 
-Voyez [`peal media video`](/developers/cli/posts#media-video).
-
-</Tab>
-<Tab title="API">
-
-`POST /api/v1/media/videos/generations`, avec le `prompt`, l’`aspect` et, au besoin, `durationSeconds` et `imageMediaId`. La réponse est `202` avec la tâche. Suivez-la avec `GET /api/v1/media/videos/generations/{id}` jusqu’à ce que son `status` soit `succeeded`, avec le `mediaId` de la vidéo, ou `failed`, avec sa `reason`.
+La [ligne de commande](/developers/cli) choisit elle-même l’identifiant de la génération et la suit avec `progress get`.
 
 </Tab>
 </Tabs>
@@ -249,7 +219,7 @@ Une vidéo est une tâche qui tourne sur le serveur : vous pouvez quitter la pa
 </AccordionItem>
 </Accordion>
 
-La vidéo est un fichier MP4 de la médiathèque, marqué **Créé par IA** (`aiGenerated: true` dans l’API), sans description. Comme pour une image, réglez la mention IA de la plateforme dans les options de la publication quand Peal ne le fait pas. Aucun outil MCP ne crée de vidéo, car chacune est payée par le compte de l’espace de travail chez le fournisseur.
+La vidéo est un fichier MP4 de la médiathèque, marqué **Créé par IA**, sans description. Comme pour une image, réglez la mention IA de la plateforme dans les options de la publication quand Peal ne le fait pas. Aucun outil MCP ne crée de vidéo, car chacune est payée par le compte de l’espace de travail chez le fournisseur.
 
 ## Créer une voix off [#voiceover]
 
@@ -259,20 +229,6 @@ Quand l’espace de travail a choisi un fournisseur et un modèle pour les [voix
 <Tab title="Application web">
 
 Cliquez sur **Créer une voix off** dans la page **Médias**. Écrivez le texte et, quand le fournisseur en prend une, choisissez une voix, ou saisissez l’identifiant d’une voix pour ElevenLabs. Le fichier audio apparaît dans la médiathèque une fois créé.
-
-</Tab>
-<Tab title="CLI">
-
-```sh
-peal media voiceover --text "Bienvenue dans le catalogue de printemps." --voice nova
-```
-
-Voir [`peal media voiceover`](/developers/cli/posts#media-audio).
-
-</Tab>
-<Tab title="API">
-
-`POST /api/v1/media/voiceovers`, avec le `text` et, au choix, une `voice`. La réponse est `201` avec le nouveau fichier de la médiathèque.
 
 </Tab>
 </Tabs>
@@ -300,18 +256,6 @@ Quand l’espace de travail a choisi un fournisseur et un modèle pour la [trans
 <Tab title="Application web">
 
 Sur un fichier audio ou vidéo de la page **Médias**, cliquez sur le bouton de transcription, puis sur **Transcrire**. La transcription s’affiche dans la boîte de dialogue, avec **Copier** et **Utiliser comme description**.
-
-</Tab>
-<Tab title="CLI">
-
-```sh
-peal media transcribe <media-id> --save-description
-```
-
-</Tab>
-<Tab title="API">
-
-`POST /api/v1/media/{mediaId}/transcriptions`, avec `saveAsDescription` quand la transcription doit devenir la description du fichier. La réponse contient le `text`, la `language` et la `durationSeconds` quand le fournisseur les donne, et `descriptionSaved`.
 
 </Tab>
 </Tabs>
@@ -351,18 +295,14 @@ Pour monter une vidéo vous-même, ouvrez plutôt **Studio** > **Montage** dans 
 <Tab title="CLI">
 
 ```sh
-peal media slideshow create \
-  --image <media-id> --caption "Catalogue de printemps" --motion zoomIn \
-  --image <media-id> --caption "En ligne vendredi" --motion slide \
-  --voiceover <media-id> --aspect portrait --wait
+peal assistant request-generation --workspace-id 0190f3a0-0000-7000-8000-00000000a001 \
+  --generation-id 0190f3a0-0000-7000-8000-00000000f002 \
+  --brief '{"_tag":"Slideshow","aspect":"9:16","plan":{"_tag":"Slides","voiceOver":null,"slides":[
+    {"assetId":"0190f3a0-0000-7000-8000-00000000f101","caption":"Spring is here","seconds":null},
+    {"assetId":"0190f3a0-0000-7000-8000-00000000f102","caption":"Order the catalogue","seconds":null}]}}'
 ```
 
-Voir [`peal media slideshow`](/developers/cli/posts#media-slideshow).
-
-</Tab>
-<Tab title="API">
-
-`POST /api/v1/media/slideshows`, avec `aspect` et `slides`, chacune un `mediaId` avec `caption` et `motion` facultatifs, et au besoin `secondsPerSlide`, `transition` et `voiceoverMediaId`. La réponse est `202` avec la tâche. Suivez-la avec `GET /api/v1/media/slideshows/{id}` jusqu’à ce que son `status` soit `succeeded`, avec le `mediaId` de la vidéo, ou `failed`, avec sa raison (`reason`).
+Suivez-la avec `peal assistant progress get`, comme pour une [vidéo](#generate-video).
 
 </Tab>
 </Tabs>
@@ -386,7 +326,7 @@ La vidéo fait 1080 pixels sur son petit côté, à 25 images par seconde. Avec 
   Shotstack paie chacune à ses tarifs. Sur Peal Cloud, elles demandent aussi un
   moyen de paiement sur le compte de facturation de l’espace de travail : avec
   l’offre gratuite, **Créer une vidéo de diapositives** ouvre la fenêtre de
-  passage à une offre payante, et l’API répond `CompositionNeedsPayment` (402).
+  passage à une offre payante, et la ligne de commande est refusée.
 </Callout>
 
 ### Comment une vidéo de diapositives est créée [#slideshow-job]
@@ -424,11 +364,11 @@ Une vidéo de diapositives est une tâche qui tourne sur le serveur, vous pouvez
 
 La vidéo est un fichier MP4 de la médiathèque, sans description. Elle est marquée **Créé par IA** quand l’un de ses fichiers l’est, ou quand un montage demande à Shotstack de générer quelque chose. Peal n’écrit jamais les légendes ni la vidéo dans ses journaux, et ne garde les légendes que le temps de créer la vidéo. Aucun outil MCP ne crée de vidéo de diapositives, car chacune est payée par le compte Shotstack de l’espace de travail.
 
-### Rendre un montage par l’API [#render-an-edit]
+### Rendre un montage depuis la ligne de commande [#render-an-edit]
 
 Un programme, ou un éditeur vidéo qui écrit le format de Shotstack, peut envoyer un [montage Shotstack](https://shotstack.io/docs/api/#tocs_edit) entier plutôt qu’une liste d’images. Peal le vérifie et le fait rendre par la connexion Shotstack de l’espace de travail, comme la même tâche qu’une vidéo de diapositives, avec les mêmes droits.
 
-Envoyez `POST /api/v1/media/slideshows/edits` avec le montage dans `edit`. La réponse est `202` avec la tâche, que vous suivez comme plus haut. Le `durationSeconds` de la tâche est la fin la plus tardive d’un clip dont le début et la durée sont des nombres, et son `imageMediaIds` liste chaque fichier de la médiathèque que le montage nomme, images ou non.
+Envoyez-le avec `peal assistant request-generation`, comme une vidéo de diapositives dont le `plan` est `{"_tag":"Edit","edit":…,"assetIds":[…]}`, avec dans `assetIds` chaque fichier de la médiathèque que le montage nomme. Vous la suivez comme plus haut. Voici le montage :
 
 ```json
 {
@@ -477,7 +417,7 @@ Nommez chaque fichier de la médiathèque `peal:media/<media-id>`. Ce doit être
 | Clips                | jusqu’à 200 en tout                                                             |                    |
 | Durée                | chaque clip dont le début et la durée sont des nombres finit avant 300 secondes |                    |
 
-La sortie ne prend ni `size`, ni `range`, ni `scaleTo`, ni `repeat`, ni `poster`, ni `thumbnail`. Peal remplace les destinations pour que Shotstack n’héberge aucune copie, désactive le cache du montage, et retire `callback` et `disk`. Un montage refusé est `SlideshowRequestRejected` (422), et rien n’est demandé ni compté :
+La sortie ne prend ni `size`, ni `range`, ni `scaleTo`, ni `repeat`, ni `poster`, ni `thumbnail`. Peal remplace les destinations pour que Shotstack n’héberge aucune copie, désactive le cache du montage, et retire `callback` et `disk`. Un montage refusé donne sa raison, et rien n’est demandé ni compté :
 
 | Raison               | Ce qui s’est passé                                                                                |
 | -------------------- | ------------------------------------------------------------------------------------------------- |

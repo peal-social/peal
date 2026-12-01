@@ -72,28 +72,30 @@ Each platform's page says how to connect an account there: [Mastodon](/platforms
 
 The account you need may belong to a client, a colleague or a customer. Send them a **connect link**. It opens a hosted page where they sign in on the platform and connect the account to the workspace. They don't need a Peal account, and they never see the workspace.
 
-Members who may connect channels, and API keys with `channel:connect`, can create a link for one platform:
+Members who may connect channels, and API keys with `social-accounts:connect`, can create a link for one platform:
 
 <Tabs>
 <Tab title="CLI">
 
 ```sh
-peal links create --platform linkedin
+peal social-accounts create-link --workspace-id 0190f3a0-0000-7000-8000-00000000a001 \
+  --link-id 0190f3a0-0000-7000-8000-00000000c101 \
+  --platforms '["linkedin"]' --account-id null --login null \
+  --hours 168 --return-url null --locale null
 ```
 
-See [`peal links create`](/developers/cli/workspace#links).
+See [the command line](/developers/cli).
 
 </Tab>
 <Tab title="API">
 
-```http
-POST /api/v1/channels/connect-links
+```bash
+curl -X POST "https://app.peal.social/api/v1/connect-links" \
+  -H "Authorization: Bearer $PEAL_API_KEY" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: 3c9e1a7b-5d2f-4b80-8e61-7f0a2c4d9b13" \
+  -d '{ "platforms": ["linkedin"], "hours": 168 }'
 ```
-
-</Tab>
-<Tab title="MCP">
-
-The [MCP](/developers/mcp/tools#tools) tool `create_connect_link`.
 
 </Tab>
 </Tabs>
@@ -102,16 +104,16 @@ The link's address is shown once. Hand it over a channel you trust.
 
 Here's how a link behaves:
 
-| Question                | Answer                                                                                                                                                                                             |
-| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| How many times it works | Once. Opening it uses nothing up, but a sign-in that connects an account does.                                                                                                                     |
-| How long it works       | A week, unless you set otherwise (1 hour to 30 days). You can revoke it.                                                                                                                           |
-| What its holder can do  | Connect an account of theirs to the workspace while the link waits, and nothing else. It reads no channel and no post.                                                                             |
-| Reconnecting a channel  | With `channelId`, the link reconnects that channel, and only a sign-in to the same account completes it.                                                                                           |
-| What the page shows     | It's in English or French, and names the workspace's [partner account](/developers/embedding) if it has one, or the workspace otherwise.                                                           |
-| How to follow it        | Its `status` (`pending`, `completed` with the channels it connected, `revoked` or `expired`), and [`channel.connected`](/developers/webhooks/events/channels#channel-connected) tells your server. |
+| Question                | Answer                                                                                                                                                                                    |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| How many times it works | Once. Opening it uses nothing up, but a sign-in that connects an account does.                                                                                                            |
+| How long it works       | A week, unless you set otherwise (1 hour to 30 days). You can revoke it.                                                                                                                  |
+| What its holder can do  | Connect an account of theirs to the workspace while the link waits, and nothing else. It reads no channel and no post.                                                                    |
+| Reconnecting a channel  | With `channelId`, the link reconnects that channel, and only a sign-in to the same account completes it.                                                                                  |
+| What the page shows     | It's in English or French, and names the workspace's [partner account](/developers/embedding) if it has one, or the workspace otherwise.                                                  |
+| How to follow it        | Its `status` (`pending`, `completed` with the channels it connected, `revoked` or `expired`), and the [webhook](/developers/webhooks) event `social_account.connected` tells your server. |
 
-[Embedding Peal](/developers/embedding#connect) shows how a product sends its own customers through such a page and back.
+[Embedding Peal](/developers/embedding) shows how a product sends its own customers through such a page and back.
 
 ## Statuses [#statuses]
 
@@ -257,23 +259,22 @@ To stop posting to an account without disconnecting it, click **Turn off** next 
 
 Click **Turn on** to post to the account again. If the platform stopped accepting Peal's access while the channel was off, it shows **Reconnect needed**, so [reconnect](#reconnect) it.
 
-Naming a channel and turning it off or on need the right to connect channels. You can do the same on the command line or through the API:
+Naming a channel and turning it off or on need the right to connect channels. You can do the same on the command line or through the API, where a channel is a social account:
 
 <Tabs>
 <Tab title="CLI">
 
 ```sh
-peal channels list --platform youtube --status disabled --search "client a"
-peal channels rename <channel-id> "Client A"
-peal channels rename <channel-id> --clear
-peal channels disable <channel-id>
-peal channels enable <channel-id>
+peal social-accounts rename-account --account-id 0190f3a0-0000-7000-8000-00000000c001 --label '"Client A"'
+peal social-accounts rename-account --account-id 0190f3a0-0000-7000-8000-00000000c001 --label null
+peal social-accounts disable-account --account-id 0190f3a0-0000-7000-8000-00000000c001
+peal social-accounts enable-account --account-id 0190f3a0-0000-7000-8000-00000000c001
 ```
 
 </Tab>
 <Tab title="API">
 
-`PATCH …/channels/{channelId}`, `POST …/channels/{channelId}/disable` and `…/enable`. `GET …/channels/search` lists a workspace's channels a page at a time, by platform, status or text, with how many are in each status.
+`PATCH /api/v1/social-accounts/{socialAccountId}` with a `label` (or `null`), `POST …/{socialAccountId}/disable` and `…/enable`. `GET /api/v1/social-accounts` lists the workspace's social accounts a page at a time.
 
 </Tab>
 </Tabs>

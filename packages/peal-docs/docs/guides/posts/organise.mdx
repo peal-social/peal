@@ -81,7 +81,7 @@ Once added, a signature is part of the post's text like the rest:
 - On a post in several parts (a [thread](/guides/posts#threads)), it goes under the last part, and the parts before it stay as they are.
 - If you change or delete the signature later, the posts that hold it stay as they are.
 
-Posts made through the API, MCP or the command line take a signature only when they ask for one. Nothing is added to a text unasked.
+Posts made through the command line or MCP take the default signatures only when they ask for them (`defaultSignatures`), and posts made through the HTTP API take none. Nothing is added to a text unasked.
 
 ## Channel sets [#sets]
 
@@ -98,7 +98,7 @@ Here's how you work with sets:
 A set keeps the channels it was given. When one of them is disconnected later:
 
 - The set still lists it, marked as no longer connected.
-- A post that uses the set goes to the set's other channels. Peal says which channel was left out, in the composer and in the API's answer (`warnings`), never silently.
+- A post that uses the set goes to the set's other channels. Peal says which channel was left out, in the composer, never silently.
 - A post whose set has no connected channel left, and that names no other channel, is refused.
 - Saving the set again takes the disconnected channel out of it.
 
@@ -110,12 +110,16 @@ Defaults may be unfinished. A post that takes them is checked when it's schedule
 
 Options are taken in this order: the post's own, then a channel set's, then the channel's defaults. Only a new post takes them, and a draft you change keeps what you give it.
 
-You set them through the API, MCP or the command line:
+You set them on the [command line](/developers/cli), where a channel is a social account:
 
 ```sh
-peal channels defaults set 0190f3a0-0000-7000-8000-00000000c004 \
+peal publishing set-defaults \
+  --workspace-id 0190f3a0-0000-7000-8000-00000000a001 \
+  --social-account-id 0190f3a0-0000-7000-8000-00000000c004 \
   --options '{"platform":"youtube","privacy":"unlisted"}'
 ```
+
+`peal publishing clear-defaults` takes them off. The HTTP API doesn't set them yet.
 
 ## Duplicate a post [#duplicate]
 
@@ -127,57 +131,24 @@ To send the same post at several times, duplicate it and schedule each copy.
 
 ## Through the API [#api]
 
-Everything above is in the [HTTP API](/developers), under `/api/v1`, in the [MCP tools](/developers/mcp/tools#tools) and on the [command line](/developers/cli). These are the endpoints:
+The [HTTP API](/developers) has tags, signatures, channel sets and queues under `/api/v1`, where a channel is a social account. These are the endpoints:
 
-| What                    | Endpoints                                                                                                                             |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| Tags                    | `GET`, `POST …/posts/tags`, `PATCH`, `DELETE …/posts/tags/{tagId}`, `PUT …/posts/{postId}/tags`                                       |
-| Signatures              | `GET`, `POST …/posts/signatures`, `PUT`, `DELETE …/posts/signatures/{signatureId}`                                                    |
-| Channel sets            | `GET`, `POST …/channels/sets`, `PUT`, `DELETE …/channels/sets/{channelSetId}`                                                         |
-| Queues                  | `GET`, `POST …/automations/queues`, `GET`, `PUT`, `DELETE …/automations/queues/{queueId}`, `GET …/automations/queues/{queueId}/slots` |
-| Default options         | `GET`, `PUT`, `DELETE …/channels/{channelId}/default-options`                                                                         |
-| Duplicate               | `POST …/posts/{postId}/duplicate`                                                                                                     |
-| Posts filed under a tag | `GET …/posts?tagId=…`                                                                                                                 |
+| What          | Endpoints                                                                                 |
+| ------------- | ----------------------------------------------------------------------------------------- |
+| Tags          | `GET`, `POST /api/v1/tags`, `GET`, `PUT`, `DELETE /api/v1/tags/{tagId}`                   |
+| A post's tags | `GET`, `PUT /api/v1/posts/{postId}/tags`                                                  |
+| Signatures    | `GET`, `POST /api/v1/signatures`, `GET`, `PUT`, `DELETE /api/v1/signatures/{signatureId}` |
+| Channel sets  | `GET`, `POST /api/v1/social-account-sets`, `GET`, `PUT`, `DELETE …/{socialAccountSetId}`  |
+| Queues        | `GET`, `POST /api/v1/queues`, `GET`, `PUT`, `DELETE /api/v1/queues/{queueId}`             |
 
-A post names what it takes when it's made. This one goes to the channels of the set "Launch", takes each channel's default signature, and is filed under a tag:
+A post made through the API names its social accounts itself: it doesn't take a set, a signature or the channels' default options. File it under its tags once it's made, which replaces the tags it had (10 at most, an empty list takes them all off):
 
-```sh
-curl -X POST "https://peal.example/api/v1/posts" \
+```bash
+curl -X PUT "https://app.peal.social/api/v1/posts/0190f3a0-0000-7000-8000-00000000d010/tags" \
   -H "Authorization: Bearer $PEAL_API_KEY" \
   -H "Content-Type: application/json" \
-  -d '{
-    "channelIds": [],
-    "channelSets": ["Launch"],
-    "content": { "text": "We are live.", "media": [], "overrides": [] },
-    "defaultSignatures": true,
-    "tagIds": ["0190f3a0-0000-7000-8000-00000000a001"],
-    "when": { "_tag": "now" }
-  }'
+  -H "Idempotency-Key: 6b1d2f4e-8c3a-4f7e-9d20-1a5b7c9e3f10" \
+  -d '{ "tagIds": ["0190f3a0-0000-7000-8000-00000000a001"] }'
 ```
 
-The fields work like this:
-
-- `channelSets` names sets by id or by name, whatever the case, and `channelIds` may then be empty. The post goes to the sets' connected channels and to the channels it lists.
-- `defaultSignatures` puts each channel's default signature under its text. `signatureId` puts one signature on every channel.
-- `tagIds` files the post. Updating a draft without `tagIds` keeps its tags.
-
-When a set lists a channel that's no longer connected, the post is made without it, and the answer says so:
-
-```json
-{
-  "id": "0190f3a0-0000-7000-8000-00000000d010",
-  "status": "scheduled",
-  "warnings": [
-    {
-      "_tag": "channelsDropped",
-      "channelSetId": "0190f3a0-0000-7000-8000-00000000b001",
-      "channelSetName": "Launch",
-      "channelIds": ["0190f3a0-0000-7000-8000-00000000c001"]
-    }
-  ]
-}
-```
-
-`POST …/posts/validate` takes the same fields and answers the same `warnings`, so a script knows before it sends. In a [CSV import](/developers/posting/bulk#import), the `channels` column takes a set's id, or its name when the name has no space, comma or semicolon.
-
-A [partner key](/developers/embedding) uses the sets, signatures and tags of each workspace its partner owns, as that workspace's own key does.
+The [command line](/developers/cli) has the same under `peal publishing` (`create-tag`, `tag-post`, `create-signature`, `create-social-account-set`, `create-queue` and the rest), with `--default-signatures` on `create-post` and `send-post`, and the default options (`set-defaults`). An AI assistant connected through [MCP](/developers/mcp) can save tags, signatures, sets and queues, tag a post (`publishing_TagPost_send`) and duplicate one (`publishing_CopyPost_send`). Duplicating a post is in the web app and MCP only.

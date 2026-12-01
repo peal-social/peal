@@ -6,51 +6,51 @@ sidebar:
   label: "Publications"
 ---
 
-Chaque événement ci-dessous liste ses champs et montre un exemple de contenu. Les événements qui nomment un canal portent aussi les [champs d’un canal](/developers/webhooks/events#per-channel).
+Chaque événement ci-dessous liste ses champs et montre un exemple de corps. Les événements qui portent sur un compte social ont aussi les [champs d’un compte social](/developers/webhooks/events#per-social-account).
 
 ## post.scheduled [#post-scheduled]
 
-Une publication a été programmée, ou déplacée à une autre heure. Une publication en attente d’[approbation](/guides/posts/review) n’est pas encore programmée. Elle envoie `post.approval_requested` à la place, et cet événement seulement une fois approuvée.
+Une publication a reçu son heure, ou a été déplacée à une autre heure. Une publication qui attend une [approbation](/guides/posts/review) envoie `post.approval_requested` à la place.
 
-| Champ         | Type    | Ce qu’il contient                                                          |
-| ------------- | ------- | -------------------------------------------------------------------------- |
-| `workspaceId` | chaîne  | L’espace de travail                                                        |
-| `postId`      | chaîne  | La publication                                                             |
-| `scheduledAt` | chaîne  | Le moment où elle part, en instant UTC                                     |
-| `timeZone`    | chaîne  | Le fuseau horaire IANA où elle a été programmée, comme `Europe/Paris`      |
-| `targets`     | tableau | Les canaux où elle part, chacun avec `targetId`, `channelId` et `platform` |
+| Champ         | Type    | Ce qu’il contient                                                                         |
+| ------------- | ------- | ----------------------------------------------------------------------------------------- |
+| `workspaceId` | chaîne  | L’espace de travail                                                                       |
+| `postId`      | chaîne  | La publication                                                                            |
+| `scheduledAt` | chaîne  | Le moment où elle part, en instant UTC                                                    |
+| `timeZone`    | chaîne  | Le fuseau horaire IANA où elle a été programmée, comme `Europe/Paris`                     |
+| `targets`     | tableau | Les comptes sociaux où elle part, chacun avec `socialAccountId`, `platform` et `targetId` |
 
 ```json title="post.scheduled"
 {
-  "id": "019a6f40-2f6b-7a1c-9d2e-5b4c3a2f1e01",
   "type": "post.scheduled",
-  "version": 1,
-  "timestamp": "2026-11-09T16:42:10.000Z",
-  "workspaceExternalId": null,
   "data": {
-    "workspaceId": "7b1f6c1e-2d4a-4f0b-9c3e-5a8d2e6f1b90",
-    "postId": "019a6f3e-8c2a-7b1e-9f40-3d5a1c2b4e01",
-    "scheduledAt": "2026-11-10T09:00:00.000Z",
+    "workspaceId": "0190f3a0-0000-7000-8000-00000000a001",
+    "postId": "0190f3a0-0000-7000-8000-00000000b001",
+    "scheduledAt": "2026-12-02T09:00:00.000Z",
     "timeZone": "Europe/Paris",
     "targets": [
       {
-        "targetId": "019a6f3e-8c2b-7d02-8a11-6e2f9b0c7d15",
-        "channelId": "019a5d10-41f7-7c3a-a2b9-8d6e0f1a2b3c",
-        "platform": "mastodon"
+        "socialAccountId": "0190f3a0-0000-7000-8000-00000000c001",
+        "platform": "mastodon",
+        "targetId": "0190f3a0-0000-7000-8000-00000000d001"
       },
       {
-        "targetId": "019a6f3e-8c2b-7d03-b5c2-0f4e8a1d3c26",
-        "channelId": "019a5d12-9b0e-7e44-9d1f-2c3b4a5d6e7f",
-        "platform": "bluesky"
+        "socialAccountId": "0190f3a0-0000-7000-8000-00000000c002",
+        "platform": "bluesky",
+        "targetId": "0190f3a0-0000-7000-8000-00000000d002"
       }
     ]
-  }
+  },
+  "id": "0190f3a0-0000-7000-8000-00000000f001",
+  "timestamp": "2026-12-01T16:42:10.000Z",
+  "version": 1,
+  "workspaceExternalId": null
 }
 ```
 
 ## post.unscheduled [#post-unscheduled]
 
-Une publication programmée, ou en attente d’approbation, est repassée en brouillon. Elle ne part nulle part tant que personne ne la programme de nouveau.
+Une publication qui attendait son heure, ou une approbation, est revenue au brouillon. Rien ne l’envoie tant que personne ne lui redonne une heure.
 
 | Champ         | Type   | Ce qu’il contient   |
 | ------------- | ------ | ------------------- |
@@ -59,486 +59,425 @@ Une publication programmée, ou en attente d’approbation, est repassée en bro
 
 ```json title="post.unscheduled"
 {
-  "id": "019a6f40-2f6b-7a1c-9d2e-5b4c3a2f1e02",
   "type": "post.unscheduled",
-  "version": 1,
-  "timestamp": "2026-11-09T17:05:44.000Z",
-  "workspaceExternalId": null,
   "data": {
-    "workspaceId": "7b1f6c1e-2d4a-4f0b-9c3e-5a8d2e6f1b90",
-    "postId": "019a6f3e-8c2a-7b1e-9f40-3d5a1c2b4e01"
-  }
+    "workspaceId": "0190f3a0-0000-7000-8000-00000000a001",
+    "postId": "0190f3a0-0000-7000-8000-00000000b001"
+  },
+  "id": "0190f3a0-0000-7000-8000-00000000f002",
+  "timestamp": "2026-12-01T17:05:44.000Z",
+  "version": 1,
+  "workspaceExternalId": null
 }
 ```
 
 ## post.published [#post-published]
 
-La publication est en ligne sur le canal.
+La publication est en ligne sur le compte social.
 
-| Champ         | Type           | Ce qu’il contient                                                                                             |
-| ------------- | -------------- | ------------------------------------------------------------------------------------------------------------- |
-| `workspaceId` | chaîne         | L’espace de travail                                                                                           |
-| `postId`      | chaîne         | La publication                                                                                                |
-| `targetId`    | chaîne         | La publication sur ce canal                                                                                   |
-| `channelId`   | chaîne         | Le canal                                                                                                      |
-| `platform`    | chaîne ou null | La plateforme du canal, ou null une fois le canal déconnecté                                                  |
-| `round`       | entier         | Combien de fois la publication y a été envoyée                                                                |
-| `publishedAt` | chaîne         | Le moment où elle a été mise en ligne, en instant UTC                                                         |
-| `permalink`   | chaîne ou null | Son adresse sur la plateforme, quand la plateforme en a donné une, ou le membre qui l’a confirmée. Null sinon |
+| Champ             | Type           | Ce qu’il contient                                                                               |
+| ----------------- | -------------- | ----------------------------------------------------------------------------------------------- |
+| `workspaceId`     | chaîne         | L’espace de travail                                                                             |
+| `postId`          | chaîne         | La publication                                                                                  |
+| `socialAccountId` | chaîne         | Le compte social                                                                                |
+| `platform`        | chaîne ou null | La plateforme du compte social, comme `mastodon`, ou null une fois le compte déconnecté         |
+| `targetId`        | chaîne         | La publication sur ce compte social : l’id de la cible, comme le liste `targets` dans l’API     |
+| `parts`           | objet          | `count`, le nombre de parties de la publication sur ce compte, et `live`, combien sont en ligne |
+| `round`           | entier         | Combien de fois la publication y a été envoyée : 1, et un de plus à chaque nouvel envoi         |
+| `permalink`       | chaîne ou null | Son adresse sur la plateforme, quand la plateforme en a donné une ; null sinon                  |
+| `publishedAt`     | chaîne         | Le moment où elle est passée en ligne, en instant UTC                                           |
 
 ```json title="post.published"
 {
-  "id": "019a6f40-2f6b-7a1c-9d2e-5b4c3a2f1e03",
   "type": "post.published",
-  "version": 1,
-  "timestamp": "2026-11-10T09:00:03.000Z",
-  "workspaceExternalId": null,
   "data": {
-    "workspaceId": "7b1f6c1e-2d4a-4f0b-9c3e-5a8d2e6f1b90",
-    "postId": "019a6f3e-8c2a-7b1e-9f40-3d5a1c2b4e01",
-    "targetId": "019a6f3e-8c2b-7d02-8a11-6e2f9b0c7d15",
-    "channelId": "019a5d10-41f7-7c3a-a2b9-8d6e0f1a2b3c",
+    "workspaceId": "0190f3a0-0000-7000-8000-00000000a001",
+    "postId": "0190f3a0-0000-7000-8000-00000000b001",
+    "socialAccountId": "0190f3a0-0000-7000-8000-00000000c001",
     "platform": "mastodon",
+    "targetId": "0190f3a0-0000-7000-8000-00000000d001",
+    "parts": {
+      "count": 1,
+      "live": 1
+    },
     "round": 1,
-    "publishedAt": "2026-11-10T09:00:02.000Z",
-    "permalink": "https://social.example/@peal_example/115512345678901234"
-  }
+    "permalink": "https://social.example/@peal_example/115512345678901234",
+    "publishedAt": "2026-12-02T09:00:02.000Z"
+  },
+  "id": "0190f3a0-0000-7000-8000-00000000f003",
+  "timestamp": "2026-12-02T09:00:03.000Z",
+  "version": 1,
+  "workspaceExternalId": null
 }
 ```
 
 ## post.failed [#post-failed]
 
-La publication n’est pas partie sur le canal.
+La publication n’est pas partie sur le compte social. Une publication en plusieurs parties s’est arrêtée à la partie qui suit la dernière en ligne (`parts.live`).
 
-| Champ         | Type           | Ce qu’il contient                                            |
-| ------------- | -------------- | ------------------------------------------------------------ |
-| `workspaceId` | chaîne         | L’espace de travail                                          |
-| `postId`      | chaîne         | La publication                                               |
-| `targetId`    | chaîne         | La publication sur ce canal                                  |
-| `channelId`   | chaîne         | Le canal                                                     |
-| `platform`    | chaîne ou null | La plateforme du canal, ou null une fois le canal déconnecté |
-| `round`       | entier         | Combien de fois la publication y a été envoyée               |
-| `failedAt`    | chaîne         | Le moment où elle a échoué, en instant UTC                   |
-| `reason`      | chaîne         | Pourquoi, l’un des codes ci-dessous                          |
-
-| `reason`                    | Ce qui s’est passé                                                                                                                                                                               |
-| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `contentRejected`           | La plateforme a refusé le texte ou le format de la publication.                                                                                                                                  |
-| `channelDisconnected`       | Le canal a été déconnecté de l’espace de travail avant le départ de la publication. Rien n’a été envoyé.                                                                                         |
-| `channelDisabled`           | Le canal a été désactivé avant le départ de la publication. Rien n’a été envoyé.                                                                                                                 |
-| `mediaRemoved`              | L’une de ses images ou vidéos a été supprimée, ou n’était plus prête, avant le départ de la publication. Rien n’a été envoyé.                                                                    |
-| `mediaRejected`             | La plateforme a refusé l’une de ses images ou vidéos.                                                                                                                                            |
-| `missed`                    | Le serveur était arrêté à l’heure prévue, et la publication est arrivée trop tard pour partir à son retour.                                                                                      |
-| `notPublished`              | Un membre a vérifié une publication non confirmée sur la plateforme et ne l’a pas trouvée.                                                                                                       |
-| `rateLimited`               | La plateforme a limité Peal jusqu’à ce que l’envoi abandonne.                                                                                                                                    |
-| `tokenExpired`              | La plateforme a refusé l’autorisation du canal : le canal doit être reconnecté.                                                                                                                  |
-| `unavailable`               | La plateforme était injoignable. Rien n’a été envoyé.                                                                                                                                            |
-| `appNotAudited`             | La plateforme n’accepte que certaines publications de l’application du serveur tant qu’elle ne l’a pas approuvée. Rien n’a été envoyé.                                                           |
-| `quotaExceeded`             | Une allocation quotidienne de mises en ligne sur la plateforme est restée épuisée jusqu’à ce que l’envoi abandonne.                                                                              |
-| `appBillingLimit`           | La plateforme a refusé l’application du serveur tant que son opérateur ne l’a pas réglée. Rien n’a été envoyé.                                                                                   |
-| `planLimit`                 | L’abonnement de l’espace de travail n’avait pas de place pour la publication à son heure : trop de canaux, ou les publications du mois épuisées. Rien n’a été envoyé.                            |
-| `partsNotSent`              | Des parties de la publication sont en ligne, et Peal ne peut pas envoyer les suivantes : il n’a pas de publication à laquelle répondre. Elle ne peut pas être republiée.                         |
-| `repliesNotAllowed`         | Les premières parties sont en ligne, et X n’a pas laissé l’application de ce serveur publier la suite en réponse ([Fils](/guides/posts#threads)). Elle ne peut pas être republiée.               |
-| `paymentMethodRequired`     | Sur un serveur qui facture, les publications sur X sont facturées aux tarifs de X, et le compte de facturation n’a pas de moyen de paiement. Rien n’a été envoyé.                                |
-| `paymentFailed`             | Sur un serveur qui facture, les publications sur X sont facturées aux tarifs de X, et le dernier paiement du compte de facturation a échoué. Rien n’a été envoyé.                                |
-| `perAccountPricingRequired` | Sur un serveur qui facture, les publications sur X sont facturées aux tarifs de X, et l’espace de travail a un abonnement antérieur au tarif par compte. Rien n’a été envoyé.                    |
-| `xThreadCut`                | Sur un serveur qui facture, un fil sur X a été coupé : ses premières parties sont en ligne, et le compteur de X a refusé la suivante. Republiez pour envoyer la suite.                           |
-| `xCeilingReached`           | Sur un serveur qui facture, la publication aurait dépassé le plafond mensuel du compte de facturation pour X. Rien n’a été envoyé.                                                               |
-| `forumThreadNameRequired`   | Le salon Discord est un forum, chacune de ses publications demande un titre, et celle-ci n’en avait pas ([Discord](/platforms/discord)). Rien n’a été envoyé.                                    |
-| `chatMigrated`              | Le groupe Telegram est devenu un supergroupe, avec un nouvel identifiant. Connectez à nouveau la discussion ([Telegram](/platforms/telegram)). Rien n’a été envoyé.                              |
-| `cannotPost`                | L’application n’a pas le droit de publier dans le canal, par exemple une application Slack qui n’y a pas été ajoutée. Invitez-la dans le canal ([Slack](/platforms/slack)). Rien n’a été envoyé. |
-
-[Notifications](/guides/workspace/notifications#events) explique que faire dans chaque cas.
+| Champ             | Type           | Ce qu’il contient                                                                               |
+| ----------------- | -------------- | ----------------------------------------------------------------------------------------------- |
+| `workspaceId`     | chaîne         | L’espace de travail                                                                             |
+| `postId`          | chaîne         | La publication                                                                                  |
+| `socialAccountId` | chaîne         | Le compte social                                                                                |
+| `platform`        | chaîne ou null | La plateforme du compte social, comme `mastodon`, ou null une fois le compte déconnecté         |
+| `targetId`        | chaîne         | La publication sur ce compte social : l’id de la cible, comme le liste `targets` dans l’API     |
+| `parts`           | objet          | `count`, le nombre de parties de la publication sur ce compte, et `live`, combien sont en ligne |
+| `round`           | entier         | Combien de fois la publication y a été envoyée : 1, et un de plus à chaque nouvel envoi         |
+| `failedAt`        | chaîne         | Le moment de l’échec, en instant UTC                                                            |
+| `reason`          | chaîne         | La raison, sous forme de code, comme `mediaRejected`                                            |
 
 ```json title="post.failed"
 {
-  "id": "019a6f40-2f6b-7a1c-9d2e-5b4c3a2f1e04",
   "type": "post.failed",
-  "version": 1,
-  "timestamp": "2026-11-10T09:00:04.000Z",
-  "workspaceExternalId": null,
   "data": {
-    "workspaceId": "7b1f6c1e-2d4a-4f0b-9c3e-5a8d2e6f1b90",
-    "postId": "019a6f3e-8c2a-7b1e-9f40-3d5a1c2b4e01",
-    "targetId": "019a6f3e-8c2b-7d03-b5c2-0f4e8a1d3c26",
-    "channelId": "019a5d12-9b0e-7e44-9d1f-2c3b4a5d6e7f",
-    "platform": "bluesky",
+    "workspaceId": "0190f3a0-0000-7000-8000-00000000a001",
+    "postId": "0190f3a0-0000-7000-8000-00000000b001",
+    "socialAccountId": "0190f3a0-0000-7000-8000-00000000c001",
+    "platform": "mastodon",
+    "targetId": "0190f3a0-0000-7000-8000-00000000d001",
+    "parts": {
+      "count": 1,
+      "live": 0
+    },
     "round": 1,
-    "failedAt": "2026-11-10T09:00:04.000Z",
-    "reason": "tokenExpired"
-  }
+    "failedAt": "2026-12-02T09:00:04.000Z",
+    "reason": "mediaRejected"
+  },
+  "id": "0190f3a0-0000-7000-8000-00000000f004",
+  "timestamp": "2026-12-02T09:00:05.000Z",
+  "version": 1,
+  "workspaceExternalId": null
 }
 ```
 
 ## post.unconfirmed [#post-unconfirmed]
 
-Peal ne peut pas savoir si la publication est en ligne sur le canal, et ne la renvoie jamais de lui-même. Quelqu’un doit vérifier sur la plateforme, puis [la confirmer ou la republier](/guides/posts/schedule#follow-up).
+Peal ne peut pas savoir si la publication est passée en ligne sur le compte social : la réponse de la plateforme s’est perdue. Peal ne la renvoie pas de lui-même, pour qu’elle ne parte pas deux fois. Vérifiez sur la plateforme, puis confirmez-la ou renvoyez-la depuis l’application web ou l’API.
 
-Dès qu’un membre indique ce qu’il a trouvé, un `post.published` suit pour le même `round`, ou un `post.failed` avec la raison `notPublished`. Une republication amène les événements du tour suivant.
-
-| Champ         | Type           | Ce qu’il contient                                            |
-| ------------- | -------------- | ------------------------------------------------------------ |
-| `workspaceId` | chaîne         | L’espace de travail                                          |
-| `postId`      | chaîne         | La publication                                               |
-| `targetId`    | chaîne         | La publication sur ce canal                                  |
-| `channelId`   | chaîne         | Le canal                                                     |
-| `platform`    | chaîne ou null | La plateforme du canal, ou null une fois le canal déconnecté |
-| `round`       | entier         | Combien de fois la publication y a été envoyée               |
-| `attemptedAt` | chaîne         | Le moment de l’envoi, en instant UTC                         |
-| `reason`      | chaîne         | Pourquoi Peal ne peut pas savoir, l’un des codes ci-dessous  |
-
-| `reason`             | Ce qui s’est passé                                                                                                                                                                |
-| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `noResponse`         | La requête a peut-être atteint la plateforme, et aucune réponse n’est revenue.                                                                                                    |
-| `unreadableResponse` | Une réponse est revenue, que Peal n’a pas pu lire.                                                                                                                                |
-| `interrupted`        | Le serveur s’est arrêté pendant l’appel : on ne sait pas si elle est partie.                                                                                                      |
-| `adapterFailure`     | Le code de Peal a échoué pendant l’appel, après que la requête a pu partir.                                                                                                       |
-| `stillProcessing`    | La plateforme a pris la publication et la traitait encore quand Peal a cessé de vérifier.                                                                                         |
-| `searchRefused`      | Le site d’un article a refusé que Peal cherche un article qu’un envoi précédent a pu faire.                                                                                       |
-| `severalOnSite`      | Le site d’un article a un autre article de ce titre, que Peal ne peut pas distinguer de celui qu’il a pu faire : regardez, puis renommez ou retirez l’autre avant de le renvoyer. |
+| Champ             | Type           | Ce qu’il contient                                                                               |
+| ----------------- | -------------- | ----------------------------------------------------------------------------------------------- |
+| `workspaceId`     | chaîne         | L’espace de travail                                                                             |
+| `postId`          | chaîne         | La publication                                                                                  |
+| `socialAccountId` | chaîne         | Le compte social                                                                                |
+| `platform`        | chaîne ou null | La plateforme du compte social, comme `mastodon`, ou null une fois le compte déconnecté         |
+| `targetId`        | chaîne         | La publication sur ce compte social : l’id de la cible, comme le liste `targets` dans l’API     |
+| `parts`           | objet          | `count`, le nombre de parties de la publication sur ce compte, et `live`, combien sont en ligne |
+| `round`           | entier         | Combien de fois la publication y a été envoyée : 1, et un de plus à chaque nouvel envoi         |
+| `attemptedAt`     | chaîne         | Le moment où Peal l’a envoyée, en instant UTC                                                   |
+| `reason`          | chaîne         | Pourquoi Peal ne peut pas savoir, sous forme de code, comme `noResponse`                        |
 
 ```json title="post.unconfirmed"
 {
-  "id": "019a6f40-2f6b-7a1c-9d2e-5b4c3a2f1e05",
   "type": "post.unconfirmed",
-  "version": 1,
-  "timestamp": "2026-11-10T09:00:21.000Z",
-  "workspaceExternalId": null,
   "data": {
-    "workspaceId": "7b1f6c1e-2d4a-4f0b-9c3e-5a8d2e6f1b90",
-    "postId": "019a6f3e-8c2a-7b1e-9f40-3d5a1c2b4e01",
-    "targetId": "019a6f3e-8c2b-7d02-8a11-6e2f9b0c7d15",
-    "channelId": "019a5d10-41f7-7c3a-a2b9-8d6e0f1a2b3c",
-    "platform": "linkedin",
+    "workspaceId": "0190f3a0-0000-7000-8000-00000000a001",
+    "postId": "0190f3a0-0000-7000-8000-00000000b001",
+    "socialAccountId": "0190f3a0-0000-7000-8000-00000000c001",
+    "platform": "mastodon",
+    "targetId": "0190f3a0-0000-7000-8000-00000000d001",
+    "parts": {
+      "count": 1,
+      "live": 0
+    },
     "round": 1,
-    "attemptedAt": "2026-11-10T09:00:01.000Z",
+    "attemptedAt": "2026-12-02T09:00:01.000Z",
     "reason": "noResponse"
-  }
+  },
+  "id": "0190f3a0-0000-7000-8000-00000000f005",
+  "timestamp": "2026-12-02T09:00:31.000Z",
+  "version": 1,
+  "workspaceExternalId": null
 }
 ```
 
 ## post.cancelled [#post-cancelled]
 
-La publication a été annulée. `targets` liste les canaux où elle ne partira pas. Un canal qu’elle avait déjà atteint garde son propre événement.
+Une publication a été annulée avant d’être partie partout : la publication entière (`scope` vaut `post`), ou ce qu’il en restait sur certains comptes sociaux (`target`).
 
-Un canal vers lequel Peal envoyait à ce moment-là se termine par son propre événement. C’est `post.published`, `post.failed` ou `post.unconfirmed` si Peal avait appelé la plateforme, ou un `post.cancelled` qui nomme ce seul canal sinon.
-
-Quand quelqu’un retire un canal d’une publication qui attend son heure, Peal envoie un `post.cancelled` qui nomme ce seul canal, avec `scope` `target`. La publication garde son heure et part toujours sur ses autres canaux. Un `post.scheduled` envoyé quand elle est déplacée ne nomme plus ce canal, et son `post.finished` le liste comme `cancelled`.
-
-| Champ         | Type    | Ce qu’il contient                                                                                                                                                                                        |
-| ------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `workspaceId` | chaîne  | L’espace de travail                                                                                                                                                                                      |
-| `postId`      | chaîne  | La publication                                                                                                                                                                                           |
-| `cancelledAt` | chaîne  | Le moment où elle a été annulée, en instant UTC                                                                                                                                                          |
-| `scope`       | chaîne  | `post` quand la publication a été annulée, `target` quand un canal a été retiré d’une publication qui part toujours. Absent des événements faits avant qu’il soit envoyé, qui portent sur la publication |
-| `targets`     | tableau | Les canaux où elle ne partira pas, chacun avec `targetId`, `channelId` et `platform`                                                                                                                     |
+| Champ         | Type    | Ce qu’il contient                                                                                 |
+| ------------- | ------- | ------------------------------------------------------------------------------------------------- |
+| `workspaceId` | chaîne  | L’espace de travail                                                                               |
+| `postId`      | chaîne  | La publication                                                                                    |
+| `cancelledAt` | chaîne  | Le moment de l’annulation, en instant UTC                                                         |
+| `scope`       | chaîne  | `post` ou `target`                                                                                |
+| `targets`     | tableau | Les comptes sociaux où elle ne part plus, chacun avec `socialAccountId`, `platform` et `targetId` |
 
 ```json title="post.cancelled"
 {
-  "id": "019a6f40-2f6b-7a1c-9d2e-5b4c3a2f1e06",
   "type": "post.cancelled",
-  "version": 1,
-  "timestamp": "2026-11-09T18:30:00.000Z",
-  "workspaceExternalId": null,
   "data": {
-    "workspaceId": "7b1f6c1e-2d4a-4f0b-9c3e-5a8d2e6f1b90",
-    "postId": "019a6f3e-8c2a-7b1e-9f40-3d5a1c2b4e01",
-    "cancelledAt": "2026-11-09T18:30:00.000Z",
+    "workspaceId": "0190f3a0-0000-7000-8000-00000000a001",
+    "postId": "0190f3a0-0000-7000-8000-00000000b001",
+    "cancelledAt": "2026-12-01T18:20:00.000Z",
     "scope": "post",
     "targets": [
       {
-        "targetId": "019a6f3e-8c2b-7d02-8a11-6e2f9b0c7d15",
-        "channelId": "019a5d10-41f7-7c3a-a2b9-8d6e0f1a2b3c",
-        "platform": "mastodon"
+        "socialAccountId": "0190f3a0-0000-7000-8000-00000000c001",
+        "platform": "mastodon",
+        "targetId": "0190f3a0-0000-7000-8000-00000000d001"
+      },
+      {
+        "socialAccountId": "0190f3a0-0000-7000-8000-00000000c002",
+        "platform": "bluesky",
+        "targetId": "0190f3a0-0000-7000-8000-00000000d002"
       }
     ]
-  }
+  },
+  "id": "0190f3a0-0000-7000-8000-00000000f006",
+  "timestamp": "2026-12-01T18:20:00.000Z",
+  "version": 1,
+  "workspaceExternalId": null
 }
 ```
 
 ## post.finished [#post-finished]
 
-Chaque canal de la publication a son résultat : elle y est en ligne, y a échoué, y est peut-être partie, ou y a été annulée. `post.published`, `post.failed` et `post.unconfirmed` annoncent chaque canal à mesure qu’il se termine. Cet événement annonce la publication entière une fois le dernier canal terminé, avec `outcome`, ce que les canaux donnent ensemble.
+Chaque compte social de la publication a son résultat. Aucun modèle n’envoie encore cet événement : un point de terminaison peut s’y abonner, et n’en reçoit pour l’instant que des exemples de test.
 
-Il peut arriver plus d’une fois :
-
-- Une publication renvoyée sur un canal se termine de nouveau à la fin de ce tour, et amène un autre `post.finished` avec son `round`.
-- Un membre qui confirme un canal non confirmé en amène un de plus, quand cela change `outcome`.
-
-Un point de terminaison qui écoute certains canaux le reçoit quand l’un des canaux de la publication en fait partie.
-
-| Champ         | Type    | Ce qu’il contient                                                                                                                                                                                                                                            |
-| ------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `workspaceId` | chaîne  | L’espace de travail                                                                                                                                                                                                                                          |
-| `postId`      | chaîne  | La publication                                                                                                                                                                                                                                               |
-| `outcome`     | chaîne  | Ce que donnent ses canaux : `published` (chaque canal l’a en entier), `partiallyPublished` (certains l’ont), `unconfirmed` (au moins un l’a peut-être : vérifiez avant toute chose), `failed` (aucun ne l’a) ou `cancelled` (chaque canal a été annulé)      |
-| `finishedAt`  | chaîne  | Quand elle s’est terminée, sous forme d’instant en UTC                                                                                                                                                                                                       |
-| `round`       | entier  | Le dernier tour de la publication : 1, et un de plus chaque fois que l’un de ses canaux a été renvoyé                                                                                                                                                        |
-| `targets`     | tableau | Le résultat de chaque canal : `targetId`, `channelId`, `platform`, `status` (`published`, `failed`, `unconfirmed` ou `cancelled`), `failureReason` ([pourquoi](#post-failed) elle a échoué, ou null) et `permalink` (son adresse sur la plateforme, ou null) |
+| Champ         | Type    | Ce qu’il contient                                                                                                                                                   |
+| ------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `workspaceId` | chaîne  | L’espace de travail                                                                                                                                                 |
+| `postId`      | chaîne  | La publication                                                                                                                                                      |
+| `finishedAt`  | chaîne  | Le moment du dernier résultat, en instant UTC                                                                                                                       |
+| `outcome`     | chaîne  | Le résultat de la publication sur tous ses comptes sociaux, comme `published`                                                                                       |
+| `round`       | entier  | L’envoi de la publication que ce résultat clôt                                                                                                                      |
+| `targets`     | tableau | Chaque compte social avec `socialAccountId`, `platform`, `targetId`, `status` (`published`, `failed`, `unconfirmed` ou `cancelled`), `failureReason` et `permalink` |
 
 ```json title="post.finished"
 {
-  "id": "019a6f40-2f6b-7a1c-9d2e-5b4c3a2f1e1a",
   "type": "post.finished",
-  "version": 1,
-  "timestamp": "2026-11-10T09:00:04.000Z",
-  "workspaceExternalId": null,
   "data": {
-    "workspaceId": "7b1f6c1e-2d4a-4f0b-9c3e-5a8d2e6f1b90",
-    "postId": "019a6f3e-8c2a-7b1e-9f40-3d5a1c2b4e01",
-    "outcome": "partiallyPublished",
-    "finishedAt": "2026-11-10T09:00:04.000Z",
+    "workspaceId": "0190f3a0-0000-7000-8000-00000000a001",
+    "postId": "0190f3a0-0000-7000-8000-00000000b001",
+    "finishedAt": "2026-12-02T09:00:06.000Z",
+    "outcome": "published",
     "round": 1,
     "targets": [
       {
-        "targetId": "019a6f3e-8c2b-7d02-8a11-6e2f9b0c7d15",
-        "channelId": "019a5d10-41f7-7c3a-a2b9-8d6e0f1a2b3c",
+        "socialAccountId": "0190f3a0-0000-7000-8000-00000000c001",
         "platform": "mastodon",
+        "targetId": "0190f3a0-0000-7000-8000-00000000d001",
         "status": "published",
         "failureReason": null,
-        "permalink": "https://mastodon.example/@peal_example/113456789012345678"
-      },
-      {
-        "targetId": "019a6f3e-8c2b-7d02-8a11-6e2f9b0c7d16",
-        "channelId": "019a5d12-9b0e-7e44-9d1f-2c3b4a5d6e7f",
-        "platform": "bluesky",
-        "status": "failed",
-        "failureReason": "rateLimited",
-        "permalink": null
+        "permalink": "https://social.example/@peal_example/115512345678901234"
       }
     ]
-  }
+  },
+  "id": "0190f3a0-0000-7000-8000-00000000f007",
+  "timestamp": "2026-12-02T09:00:06.000Z",
+  "version": 1,
+  "workspaceExternalId": null
 }
 ```
 
 ## post.unpublished [#post-unpublished]
 
-Peal a supprimé toutes les parties de la publication de la plateforme du canal, à la demande d’un membre, d’une clé ou d’une application ([Dépublier une publication](/guides/posts/published#unpublish)). La publication reste `published` dans Peal. Sa cible reçoit `removedAt` et garde son lien permanent pour mémoire.
+Une publication a été supprimée de la plateforme d’un compte social, à la demande de quelqu’un dans Peal.
 
-| Champ         | Type           | Ce qu’il contient                                                             |
-| ------------- | -------------- | ----------------------------------------------------------------------------- |
-| `workspaceId` | chaîne         | L’espace de travail                                                           |
-| `postId`      | chaîne         | La publication                                                                |
-| `targetId`    | chaîne         | La publication sur ce canal                                                   |
-| `channelId`   | chaîne         | Le canal                                                                      |
-| `platform`    | chaîne ou null | La plateforme du canal, ou null une fois le canal déconnecté                  |
-| `removedAt`   | chaîne         | Le moment où la dernière partie a été supprimée, en instant UTC               |
-| `alreadyGone` | booléen        | Si la plateforme n’avait déjà plus une partie, supprimée chez elle auparavant |
+| Champ             | Type           | Ce qu’il contient                                                                           |
+| ----------------- | -------------- | ------------------------------------------------------------------------------------------- |
+| `workspaceId`     | chaîne         | L’espace de travail                                                                         |
+| `postId`          | chaîne         | La publication                                                                              |
+| `socialAccountId` | chaîne         | Le compte social                                                                            |
+| `platform`        | chaîne ou null | La plateforme du compte social, comme `mastodon`, ou null une fois le compte déconnecté     |
+| `targetId`        | chaîne         | La publication sur ce compte social : l’id de la cible, comme le liste `targets` dans l’API |
+| `alreadyGone`     | booléen        | Vrai quand la plateforme ne l’avait déjà plus                                               |
+| `removedAt`       | chaîne         | Le moment de la suppression, en instant UTC                                                 |
 
 ```json title="post.unpublished"
 {
-  "id": "019a6f40-2f6b-7a1c-9d2e-5b4c3a2f1e21",
   "type": "post.unpublished",
-  "version": 1,
-  "timestamp": "2026-11-10T09:00:00.000Z",
-  "workspaceExternalId": null,
   "data": {
-    "workspaceId": "7b1f6c1e-2d4a-4f0b-9c3e-5a8d2e6f1b90",
-    "postId": "019a6f3e-8c2a-7b1e-9f40-3d5a1c2b4e01",
-    "targetId": "019a6f3e-8c2b-7d02-8a11-6e2f9b0c7d15",
-    "channelId": "019a5d10-41f7-7c3a-a2b9-8d6e0f1a2b3c",
+    "workspaceId": "0190f3a0-0000-7000-8000-00000000a001",
+    "postId": "0190f3a0-0000-7000-8000-00000000b001",
+    "socialAccountId": "0190f3a0-0000-7000-8000-00000000c001",
     "platform": "mastodon",
-    "removedAt": "2026-11-10T09:00:00.000Z",
-    "alreadyGone": false
-  }
+    "targetId": "0190f3a0-0000-7000-8000-00000000d001",
+    "alreadyGone": false,
+    "removedAt": "2026-12-03T10:15:00.000Z"
+  },
+  "id": "0190f3a0-0000-7000-8000-00000000f008",
+  "timestamp": "2026-12-03T10:15:00.000Z",
+  "version": 1,
+  "workspaceExternalId": null
 }
 ```
 
 ## post.unpublish_failed [#post-unpublish-failed]
 
-Peal n’a pas pu supprimer la publication de la plateforme du canal, après toutes les tentatives d’une suppression. `code` dit pourquoi, comme le `code` du changement : `unavailable`, `rateLimited`, `channelUnavailable`, ou celui de la plateforme.
+Peal n’a pas pu supprimer une publication de la plateforme d’un compte social. Elle y reste en ligne.
 
-La publication y est peut-être encore, entière ou en partie. Un membre peut redemander, ce qui supprime les parties restantes.
-
-| Champ         | Type           | Ce qu’il contient                                            |
-| ------------- | -------------- | ------------------------------------------------------------ |
-| `workspaceId` | chaîne         | L’espace de travail                                          |
-| `postId`      | chaîne         | La publication                                               |
-| `targetId`    | chaîne         | La publication sur ce canal                                  |
-| `channelId`   | chaîne         | Le canal                                                     |
-| `platform`    | chaîne ou null | La plateforme du canal, ou null une fois le canal déconnecté |
-| `code`        | chaîne         | Pourquoi la suppression s’est arrêtée                        |
-| `failedAt`    | chaîne         | Le moment où Peal a renoncé, en instant UTC                  |
+| Champ             | Type           | Ce qu’il contient                                                                           |
+| ----------------- | -------------- | ------------------------------------------------------------------------------------------- |
+| `workspaceId`     | chaîne         | L’espace de travail                                                                         |
+| `postId`          | chaîne         | La publication                                                                              |
+| `socialAccountId` | chaîne         | Le compte social                                                                            |
+| `platform`        | chaîne ou null | La plateforme du compte social, comme `mastodon`, ou null une fois le compte déconnecté     |
+| `targetId`        | chaîne         | La publication sur ce compte social : l’id de la cible, comme le liste `targets` dans l’API |
+| `code`            | chaîne         | La raison, sous forme de code, comme `unavailable`                                          |
+| `failedAt`        | chaîne         | Le moment de l’échec, en instant UTC                                                        |
 
 ```json title="post.unpublish_failed"
 {
-  "id": "019a6f40-2f6b-7a1c-9d2e-5b4c3a2f1e22",
   "type": "post.unpublish_failed",
-  "version": 1,
-  "timestamp": "2026-11-10T11:22:00.000Z",
-  "workspaceExternalId": null,
   "data": {
-    "workspaceId": "7b1f6c1e-2d4a-4f0b-9c3e-5a8d2e6f1b90",
-    "postId": "019a6f3e-8c2a-7b1e-9f40-3d5a1c2b4e01",
-    "targetId": "019a6f3e-8c2b-7d02-8a11-6e2f9b0c7d15",
-    "channelId": "019a5d10-41f7-7c3a-a2b9-8d6e0f1a2b3c",
+    "workspaceId": "0190f3a0-0000-7000-8000-00000000a001",
+    "postId": "0190f3a0-0000-7000-8000-00000000b001",
+    "socialAccountId": "0190f3a0-0000-7000-8000-00000000c001",
     "platform": "mastodon",
+    "targetId": "0190f3a0-0000-7000-8000-00000000d001",
     "code": "unavailable",
-    "failedAt": "2026-11-10T11:22:00.000Z"
-  }
+    "failedAt": "2026-12-03T10:15:00.000Z"
+  },
+  "id": "0190f3a0-0000-7000-8000-00000000f009",
+  "timestamp": "2026-12-03T10:15:01.000Z",
+  "version": 1,
+  "workspaceExternalId": null
 }
 ```
 
 ## post.edited [#post-edited]
 
-Peal a remplacé le texte d’une partie de la publication sur la plateforme du canal, à la demande de quelqu’un ([Modifier une publication en ligne](/guides/posts/published#edit-live)). Dans Peal aussi, le texte de cette partie sur le canal est désormais le nouveau, et la cible a son `editedAt`. L’événement ne porte pas le texte : lisez la publication si vous en avez besoin.
+Le texte d’une publication en ligne a été modifié sur la plateforme d’un compte social.
 
-| Champ         | Type           | Ce qu’il contient                                            |
-| ------------- | -------------- | ------------------------------------------------------------ |
-| `workspaceId` | chaîne         | L’espace de travail                                          |
-| `postId`      | chaîne         | La publication                                               |
-| `targetId`    | chaîne         | La publication sur ce canal                                  |
-| `channelId`   | chaîne         | Le canal                                                     |
-| `platform`    | chaîne ou null | La plateforme du canal, ou null une fois le canal déconnecté |
-| `part`        | entier         | La partie modifiée, depuis 0 (la publication elle-même)      |
-| `editedAt`    | chaîne         | Le moment où la plateforme a pris le texte, en instant UTC   |
+| Champ             | Type           | Ce qu’il contient                                                                           |
+| ----------------- | -------------- | ------------------------------------------------------------------------------------------- |
+| `workspaceId`     | chaîne         | L’espace de travail                                                                         |
+| `postId`          | chaîne         | La publication                                                                              |
+| `socialAccountId` | chaîne         | Le compte social                                                                            |
+| `platform`        | chaîne ou null | La plateforme du compte social, comme `mastodon`, ou null une fois le compte déconnecté     |
+| `targetId`        | chaîne         | La publication sur ce compte social : l’id de la cible, comme le liste `targets` dans l’API |
+| `editedAt`        | chaîne         | Le moment de la modification, en instant UTC                                                |
+| `part`            | entier         | La partie modifiée, comptée à partir de 0                                                   |
 
 ```json title="post.edited"
 {
-  "id": "019a6f40-2f6b-7a1c-9d2e-5b4c3a2f1e23",
   "type": "post.edited",
-  "version": 1,
-  "timestamp": "2026-11-10T12:05:00.000Z",
-  "workspaceExternalId": null,
   "data": {
-    "workspaceId": "7b1f6c1e-2d4a-4f0b-9c3e-5a8d2e6f1b90",
-    "postId": "019a6f3e-8c2a-7b1e-9f40-3d5a1c2b4e01",
-    "targetId": "019a6f3e-8c2b-7d02-8a11-6e2f9b0c7d15",
-    "channelId": "019a5d10-41f7-7c3a-a2b9-8d6e0f1a2b3c",
+    "workspaceId": "0190f3a0-0000-7000-8000-00000000a001",
+    "postId": "0190f3a0-0000-7000-8000-00000000b001",
+    "socialAccountId": "0190f3a0-0000-7000-8000-00000000c001",
     "platform": "mastodon",
-    "part": 0,
-    "editedAt": "2026-11-10T12:05:00.000Z"
-  }
+    "targetId": "0190f3a0-0000-7000-8000-00000000d001",
+    "editedAt": "2026-12-03T11:02:00.000Z",
+    "part": 0
+  },
+  "id": "0190f3a0-0000-7000-8000-00000000f010",
+  "timestamp": "2026-12-03T11:02:00.000Z",
+  "version": 1,
+  "workspaceExternalId": null
 }
 ```
 
 ## post.edit_failed [#post-edit-failed]
 
-Peal n’a pas pu modifier la partie de la publication sur la plateforme du canal, après toutes les tentatives d’une modification. `code` dit pourquoi, comme le `code` du changement : `postGone` quand la plateforme n’a plus la publication, `pollNotEditable` pour une publication Mastodon avec un sondage, `permissionDenied`, `unavailable`, `rateLimited`, `channelUnavailable`, ou celui de la plateforme.
+Peal n’a pas pu modifier le texte d’une publication en ligne sur la plateforme d’un compte social. Le texte y reste le même.
 
-Le texte de Peal n’a pas changé, et la publication dit très probablement toujours ce qu’elle disait.
-
-<Callout
-  type="warning"
-  title="Après unavailable ou rateLimited, regardez d’abord la plateforme"
->
-  Une réponse a pu se perdre, si bien que la plateforme affiche peut-être le
-  nouveau texte. Regardez-y avant qu’un membre ne redemande.
-</Callout>
-
-| Champ         | Type           | Ce qu’il contient                                            |
-| ------------- | -------------- | ------------------------------------------------------------ |
-| `workspaceId` | chaîne         | L’espace de travail                                          |
-| `postId`      | chaîne         | La publication                                               |
-| `targetId`    | chaîne         | La publication sur ce canal                                  |
-| `channelId`   | chaîne         | Le canal                                                     |
-| `platform`    | chaîne ou null | La plateforme du canal, ou null une fois le canal déconnecté |
-| `part`        | entier         | La partie que Peal devait modifier, depuis 0                 |
-| `code`        | chaîne         | Pourquoi la modification s’est arrêtée                       |
-| `failedAt`    | chaîne         | Le moment où Peal a renoncé, en instant UTC                  |
+| Champ             | Type           | Ce qu’il contient                                                                           |
+| ----------------- | -------------- | ------------------------------------------------------------------------------------------- |
+| `workspaceId`     | chaîne         | L’espace de travail                                                                         |
+| `postId`          | chaîne         | La publication                                                                              |
+| `socialAccountId` | chaîne         | Le compte social                                                                            |
+| `platform`        | chaîne ou null | La plateforme du compte social, comme `mastodon`, ou null une fois le compte déconnecté     |
+| `targetId`        | chaîne         | La publication sur ce compte social : l’id de la cible, comme le liste `targets` dans l’API |
+| `code`            | chaîne         | La raison, sous forme de code, comme `postGone`                                             |
+| `failedAt`        | chaîne         | Le moment de l’échec, en instant UTC                                                        |
+| `part`            | entier         | La partie, comptée à partir de 0                                                            |
 
 ```json title="post.edit_failed"
 {
-  "id": "019a6f40-2f6b-7a1c-9d2e-5b4c3a2f1e24",
   "type": "post.edit_failed",
-  "version": 1,
-  "timestamp": "2026-11-10T12:07:00.000Z",
-  "workspaceExternalId": null,
   "data": {
-    "workspaceId": "7b1f6c1e-2d4a-4f0b-9c3e-5a8d2e6f1b90",
-    "postId": "019a6f3e-8c2a-7b1e-9f40-3d5a1c2b4e01",
-    "targetId": "019a6f3e-8c2b-7d02-8a11-6e2f9b0c7d15",
-    "channelId": "019a5d10-41f7-7c3a-a2b9-8d6e0f1a2b3c",
+    "workspaceId": "0190f3a0-0000-7000-8000-00000000a001",
+    "postId": "0190f3a0-0000-7000-8000-00000000b001",
+    "socialAccountId": "0190f3a0-0000-7000-8000-00000000c001",
     "platform": "mastodon",
-    "part": 0,
+    "targetId": "0190f3a0-0000-7000-8000-00000000d001",
     "code": "postGone",
-    "failedAt": "2026-11-10T12:07:00.000Z"
-  }
+    "failedAt": "2026-12-03T11:02:00.000Z",
+    "part": 0
+  },
+  "id": "0190f3a0-0000-7000-8000-00000000f011",
+  "timestamp": "2026-12-03T11:02:01.000Z",
+  "version": 1,
+  "workspaceExternalId": null
 }
 ```
 
 ## post.approval_requested [#post-approval-requested]
 
-Quelqu’un a demandé que la publication parte dans un espace de travail qui demande des [approbations](/guides/posts/review), alors elle attend. Elle garde son heure, et aucun `post.scheduled` n’est envoyé tant qu’elle n’est pas approuvée. Tout ce qu’une application y envoie ou y programme commence ainsi.
+Une publication attend une [approbation](/guides/posts/review) avant de partir.
 
-L’événement suivant vous dit ce qu’elle est devenue :
-
-- `post.approval_requested` de nouveau, avec son nouveau `scheduledAt` : elle a été déplacée à une autre heure, et attend toujours.
-- [`post.approved`](#post-approved), puis `post.scheduled` sauf si l’approbation est arrivée en retard (`late`).
-- [`post.changes_requested`](#post-changes-requested) : elle est de nouveau un brouillon.
-- `post.unscheduled` : quelqu’un l’a remise en brouillon avant toute décision.
-- `post.cancelled` : elle a été annulée pendant qu’elle attendait.
-- `post.scheduled` seul : un membre qui peut programmer sans approbation l’a programmée.
-
-| Champ         | Type   | Ce qu’il contient                                 |
-| ------------- | ------ | ------------------------------------------------- |
-| `workspaceId` | chaîne | L’espace de travail                               |
-| `postId`      | chaîne | La publication                                    |
-| `scheduledAt` | chaîne | Le moment demandé pour son départ, en instant UTC |
+| Champ         | Type   | Ce qu’il contient                             |
+| ------------- | ------ | --------------------------------------------- |
+| `workspaceId` | chaîne | L’espace de travail                           |
+| `postId`      | chaîne | La publication                                |
+| `scheduledAt` | chaîne | Le moment où elle doit partir, en instant UTC |
 
 ```json title="post.approval_requested"
 {
-  "id": "019a6f40-2f6b-7a1c-9d2e-5b4c3a2f1e0a",
   "type": "post.approval_requested",
-  "version": 1,
-  "timestamp": "2026-11-09T16:40:00.000Z",
-  "workspaceExternalId": null,
   "data": {
-    "workspaceId": "7b1f6c1e-2d4a-4f0b-9c3e-5a8d2e6f1b90",
-    "postId": "019a6f3e-8c2a-7b1e-9f40-3d5a1c2b4e01",
-    "scheduledAt": "2026-11-12T08:00:00.000Z"
-  }
+    "workspaceId": "0190f3a0-0000-7000-8000-00000000a001",
+    "postId": "0190f3a0-0000-7000-8000-00000000b001",
+    "scheduledAt": "2026-12-02T09:00:00.000Z"
+  },
+  "id": "0190f3a0-0000-7000-8000-00000000f012",
+  "timestamp": "2026-12-01T16:42:10.000Z",
+  "version": 1,
+  "workspaceExternalId": null
 }
 ```
 
 ## post.approved [#post-approved]
 
-La publication a été approuvée. Si elle l’a été à temps, elle est programmée, et un `post.scheduled` suit. Si elle l’a été après son heure (`late`), rien ne part en retard : elle repasse en brouillon, et aucun `post.scheduled` ne suit.
+Une publication qui attendait a été approuvée.
 
-| Champ         | Type    | Ce qu’il contient                                                                                                               |
-| ------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| `workspaceId` | chaîne  | L’espace de travail                                                                                                             |
-| `postId`      | chaîne  | La publication                                                                                                                  |
-| `by`          | chaîne  | Qui l’a approuvée, par type : `member`, `visitor` (une personne venue par un lien de relecture) ou `application`. Jamais un nom |
-| `late`        | booléen | Si son heure était passée                                                                                                       |
+| Champ         | Type    | Ce qu’il contient                                                                             |
+| ------------- | ------- | --------------------------------------------------------------------------------------------- |
+| `workspaceId` | chaîne  | L’espace de travail                                                                           |
+| `postId`      | chaîne  | La publication                                                                                |
+| `by`          | chaîne  | Qui l’a approuvée, par type : `member`, `visitor` (par un lien de relecture) ou `application` |
+| `late`        | booléen | Vrai quand son heure était déjà passée                                                        |
 
 ```json title="post.approved"
 {
-  "id": "019a6f40-2f6b-7a1c-9d2e-5b4c3a2f1e0b",
   "type": "post.approved",
-  "version": 1,
-  "timestamp": "2026-11-09T17:00:00.000Z",
-  "workspaceExternalId": null,
   "data": {
-    "workspaceId": "7b1f6c1e-2d4a-4f0b-9c3e-5a8d2e6f1b90",
-    "postId": "019a6f3e-8c2a-7b1e-9f40-3d5a1c2b4e01",
-    "by": "visitor",
+    "workspaceId": "0190f3a0-0000-7000-8000-00000000a001",
+    "postId": "0190f3a0-0000-7000-8000-00000000b001",
+    "by": "member",
     "late": false
-  }
+  },
+  "id": "0190f3a0-0000-7000-8000-00000000f013",
+  "timestamp": "2026-12-01T17:30:00.000Z",
+  "version": 1,
+  "workspaceExternalId": null
 }
 ```
 
 ## post.changes_requested [#post-changes-requested]
 
-Quelqu’un a demandé des modifications sur une publication en attente, qui repasse donc en brouillon. La demande elle-même est un commentaire sur la publication, que l’événement ne porte pas. Lisez la relecture de la publication par l’API pour la voir.
+Des changements ont été demandés sur une publication qui attendait une approbation.
 
-| Champ         | Type   | Ce qu’il contient                                              |
-| ------------- | ------ | -------------------------------------------------------------- |
-| `workspaceId` | chaîne | L’espace de travail                                            |
-| `postId`      | chaîne | La publication                                                 |
-| `by`          | chaîne | Qui a demandé, par type : `member`, `visitor` ou `application` |
+| Champ         | Type   | Ce qu’il contient                                                   |
+| ------------- | ------ | ------------------------------------------------------------------- |
+| `workspaceId` | chaîne | L’espace de travail                                                 |
+| `postId`      | chaîne | La publication                                                      |
+| `by`          | chaîne | Qui les a demandés, par type : `member`, `visitor` ou `application` |
 
 ```json title="post.changes_requested"
 {
-  "id": "019a6f40-2f6b-7a1c-9d2e-5b4c3a2f1e0c",
   "type": "post.changes_requested",
-  "version": 1,
-  "timestamp": "2026-11-09T17:00:00.000Z",
-  "workspaceExternalId": null,
   "data": {
-    "workspaceId": "7b1f6c1e-2d4a-4f0b-9c3e-5a8d2e6f1b90",
-    "postId": "019a6f3e-8c2a-7b1e-9f40-3d5a1c2b4e01",
-    "by": "member"
-  }
+    "workspaceId": "0190f3a0-0000-7000-8000-00000000a001",
+    "postId": "0190f3a0-0000-7000-8000-00000000b001",
+    "by": "visitor"
+  },
+  "id": "0190f3a0-0000-7000-8000-00000000f014",
+  "timestamp": "2026-12-01T17:31:00.000Z",
+  "version": 1,
+  "workspaceExternalId": null
 }
 ```

@@ -1,697 +1,368 @@
 ---
 title: Démarrage rapide de l’API
-description: Créer une clé d’API, trouver vos canaux, vérifier une publication, l’envoyer et savoir comment elle s’est passée, en cinq requêtes.
+description: Créer une clé d’API, trouver vos comptes sociaux, envoyer une image, programmer une publication avec et la relire, en TypeScript ou avec curl.
 sidebar:
   icon: terminal
   order: 3
 ---
 
-Dans ce démarrage rapide, vous allez envoyer une publication sur l’un de vos canaux avec l’API, puis recevoir un webhook quand elle sera partie. Chaque étape montre la même requête dans chaque SDK, avec `curl` et avec la ligne de commande `peal`.
+Dans ce démarrage rapide, vous programmez par l’API une publication avec une image sur l’un de vos comptes sociaux, puis vous la relisez pour voir où elle en est. Chaque étape montre la requête avec le [SDK TypeScript](/developers/sdks) et avec `curl`.
 
 ## Avant de commencer [#before]
 
 Il vous faut trois choses :
 
-- Un espace de travail avec au moins un canal connecté dans l’application ([Démarrage rapide](/quickstart), [Connecter des canaux](/guides/channels)).
-- `curl`, la [ligne de commande](/developers/cli) ou un [SDK](/developers/sdks) (`npm install --save-exact @peal-social/sdk@0.4.0-beta.1` pour Node.js, une bêta).
-- L’adresse de votre instance. Les exemples utilisent `https://api.example.com`, et celle de Peal Cloud est `https://app.peal.social` ([URL de base](/developers#base-url)).
+- Un espace de travail avec au moins un compte social connecté dans l’application ([Démarrage rapide](/quickstart), [Connecter des canaux](/guides/channels)). L’application les appelle des canaux.
+- Bun, Deno ou un bundler pour le SDK, écrit en TypeScript ([Installer](/developers/sdks#install)), ou `curl`.
+- L’adresse de votre serveur. Peal Cloud est à `https://app.peal.social`, et les exemples l’utilisent ([URL de base](/developers#base-url)).
 
-Les identifiants de cette page sont inventés, les vôtres seront donc différents. Les réponses sont abrégées.
+Les identifiants de cette page sont inventés : les vôtres seront différents. Les réponses sont abrégées.
 
 <Prompt description="Vous utilisez un agent de code ? Donnez-lui cette consigne." actions={["copy"]}>
 
 Ajoute l’API de Peal à ce projet, en suivant le démarrage rapide de l’API de Peal.
 
 1. Lis la clé d’API dans la variable d’environnement `PEAL_API_KEY`. Ne l’écris jamais en dur et ne la commite jamais.
-2. Appelle `GET /api/v1/credential` pour vérifier la clé. Il répond l’espace de travail de la clé et ses permissions. La clé agit dans cet espace de travail : aucune requête ne le nomme.
-3. Liste les canaux avec `GET /api/v1/channels` et demande-moi sur lesquels publier.
-4. Vérifie la publication avec `POST /api/v1/posts/validate`. Si `valid` vaut false, montre-moi chaque violation et arrête-toi.
-5. Envoie le même corps à `POST /api/v1/posts`, avec un en-tête `Idempotency-Key` qui contient un nouvel UUID.
-6. Crée un point de réception de webhooks avec `POST /api/v1/webhooks` pour `post.published` et `post.failed`, et conserve son secret de signature, qui n’est montré qu’une fois.
+2. Appelle `GET /api/v1/workspace` pour vérifier la clé. La clé agit dans son propre espace de travail : aucune requête n’a besoin de le nommer.
+3. Liste les comptes sociaux avec `GET /api/v1/social-accounts` et demande-moi sur lesquels publier.
+4. Envoie l’image avec `POST /api/v1/media`, envoie ses octets avec les requêtes signées de la réponse, puis `POST /api/v1/media/{mediaId}/complete`, et relis le fichier jusqu’à ce qu’il soit `ready`.
+5. Crée la publication avec `POST /api/v1/posts`, un `schedule` et un en-tête `Idempotency-Key` qui contient un nouvel UUID. Si elle est refusée avec `content_rejected`, montre-moi chaque violation et arrête-toi.
 
-Ce qui part atteint le public des plateformes et ne peut plus être repris depuis Peal. Montre-moi la publication et attends mon accord avant de l’envoyer. Arrête-toi pour me demander si un appel renvoie une erreur.
+Ce qui part atteint le public des plateformes, et Peal ne peut pas le reprendre. Montre-moi la publication et attends mon accord avant de l’envoyer. Arrête-toi et demande-moi si un appel répond une erreur.
 
 </Prompt>
 
 ## 1. Créer une clé d’API [#key]
 
 <Steps>
-  <Step title="Ouvrir les clés d’API">
-    Dans l’application, ouvrez les **Paramètres** de l’espace de travail, puis
-    **Clés d’API**.
-  </Step>
-  <Step title="Lui donner ce dont cette page a besoin">
-    Nommez la clé et réglez sa durée. Pour cette page, il lui faut
-    `channel:read`, `post:read` et `post:schedule`, plus `webhook:manage` pour
-    la dernière étape.
-  </Step>
-  <Step title="La copier">
-    Cliquez sur **Créer la clé** et copiez-la. Vous ne la verrez qu’une fois
-    ([Clés d’API](/guides/workspace#api-keys)).
-  </Step>
+<Step title="Ouvrez les clés d’API">
+
+Dans l’application, ouvrez les **Paramètres** de l’espace de travail, puis **Clés d’API**.
+
+</Step>
+<Step title="Donnez-lui ce dont cette page a besoin">
+
+Sous **Créer une clé**, remplissez le **Nom** et choisissez la **Validité**. Sous **Ce qu’elle peut faire**, sélectionnez `member:read`, `social-accounts:read`, `media:upload`, `media:read`, `post:create`, `post:schedule` et `post:read`.
+
+</Step>
+<Step title="Copiez-la">
+
+Cliquez sur **Créer la clé** et copiez-la. Vous ne la verrez qu’une fois ([Clés d’API](/guides/workspace#api-keys)).
+
+</Step>
 </Steps>
 
-Configurez ensuite votre client avec la clé :
+Gardez-la dans une variable d’environnement, puis créez votre client avec :
 
 <CodeGroup>
 
-```ts Node.js
-import { PealClient } from "@peal-social/sdk";
+```ts TypeScript
+import { createPeal } from "peal-sdk";
 
-const peal = new PealClient({
-  token: process.env.PEAL_API_KEY,
-  baseUrl: "https://api.example.com",
-});
-```
-
-```python Python
-import os
-
-from peal import Peal
-
-peal = Peal(token=os.environ["PEAL_API_KEY"], base_url="https://api.example.com")
-```
-
-```go Go
-import (
-	"context"
-	"fmt"
-	"os"
-
-	peal "github.com/peal-social/peal/packages/peal-sdk/go"
-	"github.com/peal-social/peal/packages/peal-sdk/go/client"
-	"github.com/peal-social/peal/packages/peal-sdk/go/option"
-)
-
-// Le client s’appelle `client`, pour que `peal` reste le paquet des types de
-// requête.
-client := client.NewClient(
-	option.WithToken(os.Getenv("PEAL_API_KEY")),
-	option.WithBaseURL("https://api.example.com"),
-)
-ctx := context.Background()
-```
-
-```ruby Ruby
-require "peal"
-
-peal = Peal::Client.new(
-  token: ENV.fetch("PEAL_API_KEY"),
-  base_url: "https://api.example.com"
-)
-```
-
-```java Java
-import social.peal.PealClient;
-
-PealClient peal = PealClient.builder()
-    .token(System.getenv("PEAL_API_KEY"))
-    .url("https://api.example.com")
-    .build();
-```
-
-```php PHP
-<?php
-use Peal\PealClient;
-
-$peal = new PealClient(
-    token: getenv('PEAL_API_KEY'),
-    options: ['baseUrl' => 'https://api.example.com'],
-);
-```
-
-```csharp .NET
-using Peal;
-
-var peal = new PealClient(
-    Environment.GetEnvironmentVariable("PEAL_API_KEY")!,
-    clientOptions: new ClientOptions { BaseUrl = "https://api.example.com" }
-);
-```
-
-```rust Rust
-use peal_sdk::prelude::*;
-
-let peal = PealClient::new(ClientConfig {
-    token: std::env::var("PEAL_API_KEY").ok(),
-    base_url: "https://api.example.com".to_string(),
-    ..Default::default()
-})?;
+const client = createPeal({ apiKey: process.env.PEAL_API_KEY ?? "" });
 ```
 
 ```bash curl
-export PEAL_API_KEY="peal_…"
-```
-
-```sh CLI
-export PEAL_API_URL="https://api.example.com"
-export PEAL_API_KEY="peal_…"
+export PEAL_API_KEY="<votre clé>"
 ```
 
 </CodeGroup>
 
 ## 2. Vérifier la clé [#credential]
 
-`GET /api/v1/credential` vous dit qui est la clé et ce qu’elle peut faire, sans lire aucune donnée. Son `workspace.id` est l’espace de travail auquel la clé appartient. Toutes les requêtes de la clé agissent dans celui-ci : aucune n’envoie son identifiant ([L’espace de travail d’une requête](/developers/conventions#workspace)).
+Demandez l’espace de travail dans lequel la clé agit. Une clé ne fonctionne que dans son propre espace de travail : vous n’avez donc à le nommer sur aucune requête.
 
 <CodeGroup>
 
-```ts Node.js
-const credential = await peal.credential.get();
+```ts TypeScript
+import { workspaceGet } from "peal-sdk";
 
-if (credential._tag === "apiKey") {
-  console.log(credential.workspace.id, credential.permissions);
-}
-```
+const { data: workspace, error } = await workspaceGet({ client });
 
-```python Python
-credential = peal.credential.get()
-
-if credential.type == "apiKey":
-    print(credential.workspace.id, credential.permissions)
-
-```
-
-```go Go
-credential, err := client.Credential.Get(ctx)
-if err != nil {
-	return err
+if (error !== undefined) {
+  throw new Error(`${error.code}: ${error.message}`);
 }
 
-if credential.APIKey != nil {
-	fmt.Println(credential.APIKey.Workspace.ID, credential.APIKey.Permissions)
-}
-
+console.log(workspace.name);
 ```
 
-```ruby Ruby
-# Chaque sorte d’identifiant a sa propre classe.
-credential = peal.credential.get
-
-puts credential.workspace.id if credential.is_a?(Peal::Types::CredentialAPIKey)
-
+```bash curl
+curl https://app.peal.social/api/v1/workspace \
+  -H "Authorization: Bearer $PEAL_API_KEY"
 ```
 
-```java Java
-import social.peal.types.Credential;
+</CodeGroup>
 
-Credential credential = peal.credential().get();
-
-credential.getApiKey().ifPresent(key ->
-    System.out.println(key.getWorkspace().getId() + " " + key.getPermissions()));
-
-```
-
-```php PHP
-$credential = $peal->credential->get();
-
-if ($credential->isApiKey()) {
-    echo $credential->asApiKey()->workspace->id, PHP_EOL;
-}
-
-```
-
-```csharp .NET
-var credential = await peal.Credential.GetAsync();
-
-if (credential.IsApiKey)
+```json
 {
-    var key = credential.AsApiKey();
-    Console.WriteLine($"{key.Workspace.Id} {string.Join(", ", key.Permissions)}");
+  "id": "0190f3a0-0000-7000-8000-00000000a001",
+  "name": "Spring Studio",
+  "slug": "spring-studio",
+  "twoStepRequired": false
 }
-
 ```
 
-```rust Rust
-let credential = peal.credential.get(None).await?;
+Un 401 `unauthenticated` veut dire que la clé est fausse, révoquée ou expirée. Un 403 `forbidden` nomme dans `permission` la permission qui lui manque ([Erreurs](/developers/conventions/errors#forbidden)).
 
-if let Credential::ApiKey { workspace, permissions, .. } = &credential {
-    println!("{} {:?}", workspace.id, permissions);
-}
+## 3. Trouver vos comptes sociaux [#social-accounts]
 
+Listez les comptes sociaux que l’espace de travail a connectés, et gardez l’identifiant de chacun de ceux sur lesquels vous publierez. Seul un compte `active` accepte des publications.
+
+<CodeGroup>
+
+```ts TypeScript
+import { socialAccountsList } from "peal-sdk";
+
+const { data: accounts } = await socialAccountsList({ client });
+
+const active = accounts?.items.filter(({ status }) => status === "active");
 ```
 
 ```bash curl
-curl https://api.example.com/api/v1/credential \
+curl https://app.peal.social/api/v1/social-accounts \
   -H "Authorization: Bearer $PEAL_API_KEY"
-```
-
-```sh CLI
-peal whoami
 ```
 
 </CodeGroup>
 
-## 3. Trouver vos canaux [#channels]
+```json
+{
+  "items": [
+    {
+      "id": "0190f3a0-0000-7000-8000-00000000c001",
+      "platform": "mastodon",
+      "login": null,
+      "handle": "@springstudio@mastodon.social",
+      "displayName": "Spring Studio",
+      "avatarUrl": null,
+      "label": null,
+      "status": "active"
+    }
+  ],
+  "nextCursor": null
+}
+```
 
-Un canal est un compte sur lequel l’espace de travail publie. Connectez-en un dans l’application d’abord ([Connecter des canaux](/guides/channels)). Listez-les ensuite, et vous obtiendrez l’`id` et la `platform` de chacun :
+## 4. Envoyer l’image [#media]
+
+Un fichier demande trois requêtes. Vous le déclarez, vous envoyez ses octets directement au bucket avec les requêtes signées que Peal répond, puis vous dites à Peal que l’envoi est terminé. Peal vérifie ensuite le fichier et lit sa taille et son type : le fichier est `ready` quand c’est fait.
 
 <CodeGroup>
 
-```ts Node.js
-const channels = await peal.channels.list();
-```
+```ts TypeScript
+import { readFile } from "node:fs/promises";
 
-```python Python
-channels = peal.channels.list()
-```
+import { mediaComplete, mediaCreate, mediaGet } from "peal-sdk";
 
-```go Go
-channels, err := client.Channels.List(ctx)
-```
+const bytes = await readFile("spring.png");
 
-```ruby Ruby
-channels = peal.channels.list
-```
-
-```java Java
-import java.util.List;
-import social.peal.types.Channel;
-
-List<Channel> channels = peal.channels().list();
-```
-
-```php PHP
-$channels = $peal->channels->list();
-```
-
-```csharp .NET
-var channels = await peal.Channels.ListAsync();
-```
-
-```rust Rust
-let channels = peal.channels.list(None).await?;
-```
-
-```bash curl
-curl https://api.example.com/api/v1/channels \
-  -H "Authorization: Bearer $PEAL_API_KEY"
-```
-
-```sh CLI
-peal channels list
-```
-
-</CodeGroup>
-
-## 4. Vérifier la publication, puis l’envoyer [#post]
-
-`POST …/posts/validate` vous dit si une publication passerait, avec tout ce qui la ferait refuser. Il ne crée rien ([Vérifier une publication](/developers/posting#validate)).
-
-<CodeGroup>
-
-```ts Node.js
-const post = {
-  channelIds: ["0190f3a0-0000-7000-8000-00000000c001"],
-  content: { text: "Bonjour depuis l’API", media: [], overrides: [] },
-  when: {
-    _tag: "at" as const,
-    at: "2026-11-16T08:00:00Z",
-    timeZone: "Europe/Paris",
+const { data: created, error } = await mediaCreate({
+  client,
+  headers: { "idempotency-key": crypto.randomUUID() },
+  body: {
+    contentType: "image/png",
+    byteSize: bytes.byteLength,
+    fileName: "spring.png",
+    altText: "Trois vases en céramique sur une étagère",
   },
-};
-
-const check = await peal.posts.validate(post);
-```
-
-```python Python
-from peal import PostContent, PostTiming_At
-
-post = dict(
-    channel_ids=["0190f3a0-0000-7000-8000-00000000c001"],
-    content=PostContent(text="Bonjour depuis l’API", media=[], overrides=[]),
-    when=PostTiming_At(at="2026-11-16T08:00:00Z", time_zone="Europe/Paris"),
-)
-
-check = peal.posts.validate(**post)
-```
-
-```go Go
-channelIDs := []string{"0190f3a0-0000-7000-8000-00000000c001"}
-content := &peal.PostContent{
-	Text:      "Bonjour depuis l’API",
-	Media:     []*peal.MediaAttachment{},
-	Overrides: []*peal.TextOverride{},
-}
-when := &peal.PostTiming{
-	At: &peal.PostTimingAt{At: "2026-11-16T08:00:00Z", TimeZone: "Europe/Paris"},
-}
-
-check, err := client.Posts.Validate(ctx, &peal.PostToValidate{
-	ChannelIDs: channelIDs,
-	Content:    content,
-	When:       when,
-})
-```
-
-```ruby Ruby
-post = {
-  channel_ids: ["0190f3a0-0000-7000-8000-00000000c001"],
-  content: { text: "Bonjour depuis l’API", media: [], overrides: [] },
-  when: { _tag: "at", at: "2026-11-16T08:00:00Z", timeZone: "Europe/Paris" }
-}
-
-check = peal.posts.validate(**post)
-```
-
-```java Java
-import social.peal.resources.posts.requests.PostToValidate;
-import social.peal.types.PostContent;
-import social.peal.types.PostTiming;
-import social.peal.types.PostTimingAt;
-import social.peal.types.PostValidation;
-
-List<String> channelIds = List.of("0190f3a0-0000-7000-8000-00000000c001");
-PostContent content = PostContent.builder().text("Bonjour depuis l’API").build();
-PostTiming when = PostTiming.at(PostTimingAt.builder()
-    .at("2026-11-16T08:00:00Z")
-    .timeZone("Europe/Paris")
-    .build());
-
-PostValidation check = peal.posts().validate(PostToValidate.builder()
-    .content(content)
-    .channelIds(channelIds)
-    .when(when)
-    .build());
-```
-
-```php PHP
-use Peal\Posts\Requests\PostToValidate;
-use Peal\Types\PostContent;
-use Peal\Types\PostTiming;
-use Peal\Types\PostTimingAt;
-
-$channelIds = ['0190f3a0-0000-7000-8000-00000000c001'];
-$content = new PostContent(['text' => 'Bonjour depuis l’API', 'media' => [], 'overrides' => []]);
-$when = PostTiming::at(new PostTimingAt([
-    'at' => '2026-11-16T08:00:00Z',
-    'timeZone' => 'Europe/Paris',
-]));
-
-$check = $peal->posts->validate(new PostToValidate([
-    'channelIds' => $channelIds,
-    'content' => $content,
-    'when' => $when,
-]));
-```
-
-```csharp .NET
-var channelIds = new List<string> { "0190f3a0-0000-7000-8000-00000000c001" };
-var content = new PostContent
-{
-    Text = "Bonjour depuis l’API",
-    Media = new List<MediaAttachment>(),
-    Overrides = new List<TextOverride>(),
-};
-var when = new PostTiming(new PostTiming.At(new PostTimingAt
-{
-    At = "2026-11-16T08:00:00Z",
-    TimeZone = "Europe/Paris",
-}));
-
-var check = await peal.Posts.ValidateAsync(new PostToValidate
-{
-    ChannelIds = channelIds,
-    Content = content,
-    When = when,
 });
-```
 
-```rust Rust
-let channel_ids = vec!["0190f3a0-0000-7000-8000-00000000c001".to_string()];
-let content = PostContent {
-    text: "Bonjour depuis l’API".to_string(),
-    ..Default::default()
-};
-let when = PostTiming::at("2026-11-16T08:00:00Z".to_string(), "Europe/Paris".to_string());
+if (error !== undefined) {
+  throw new Error(`${error.code}: ${error.message}`);
+}
 
-let check = peal
-    .posts
-    .validate(
-        &PostToValidate::builder()
-            .channel_ids(channel_ids.clone())
-            .content(content.clone())
-            .when(when.clone())
-            .build()?,
-        None,
-    )
-    .await?;
+// Une requête pour un petit fichier, une par partie pour un gros, dans l’ordre.
+let offset = 0;
+
+for (const { byteSize, request } of created.upload.requests) {
+  await fetch(request.url, {
+    method: request.method,
+    headers: request.headers,
+    body: bytes.subarray(offset, offset + byteSize),
+  });
+  offset += byteSize;
+}
+
+const mediaId = created.media.id;
+
+await mediaComplete({ client, path: { mediaId } });
+
+// Peal vérifie le fichier après l’envoi : relisez-le jusqu’à ce qu’il soit prêt.
+let media = (await mediaGet({ client, path: { mediaId } })).data;
+
+while (media?.status === "checking" || media?.status === "uploaded") {
+  await new Promise((resolve) => setTimeout(resolve, 1000));
+  media = (await mediaGet({ client, path: { mediaId } })).data;
+}
 ```
 
 ```bash curl
-curl -X POST https://api.example.com/api/v1/posts/validate \
+# 1. Déclarez le fichier : son type et sa taille exacte en octets.
+curl https://app.peal.social/api/v1/media \
   -H "Authorization: Bearer $PEAL_API_KEY" \
   -H "Content-Type: application/json" \
+  -H "Idempotency-Key: 7d9e4c1a-8b2f-4e6d-9a3c-1f5b7e2d4a60" \
   -d '{
-    "channelIds": ["0190f3a0-0000-7000-8000-00000000c001"],
-    "content": { "text": "Bonjour depuis l’API", "media": [], "overrides": [] },
-    "when": { "_tag": "at", "at": "2026-11-16T08:00:00Z", "timeZone": "Europe/Paris" }
+    "contentType": "image/png",
+    "byteSize": 482113,
+    "fileName": "spring.png",
+    "altText": "Trois vases en céramique sur une étagère"
   }'
-```
 
-```sh CLI
-peal post "Bonjour depuis l’API" --channel 0190f3a0-0000-7000-8000-00000000c001 \
-  --at 2026-11-16T09:00 --time-zone Europe/Paris --dry-run
+# 2. Envoyez les octets avec la requête signée de la réponse,
+#    avec chaque en-tête qu’elle liste.
+curl -X PUT "<upload.requests[0].request.url>" \
+  -H "Content-Type: image/png" \
+  --upload-file spring.png
+
+# 3. Dites que l’envoi est terminé, puis relisez le fichier jusqu’à ce qu’il soit prêt.
+curl -X POST https://app.peal.social/api/v1/media/0190f3a0-0000-7000-8000-00000000d001/complete \
+  -H "Authorization: Bearer $PEAL_API_KEY"
+
+curl https://app.peal.social/api/v1/media/0190f3a0-0000-7000-8000-00000000d001 \
+  -H "Authorization: Bearer $PEAL_API_KEY"
 ```
 
 </CodeGroup>
 
-Quand il répond `"valid": true`, envoyez le même corps à `POST …/posts`. Avec une `Idempotency-Key`, vous pouvez le renvoyer après un délai dépassé sans publier deux fois ([Idempotence](/developers/conventions/idempotency)).
+L’URL signée vaut un identifiant jusqu’à son `expiresAt` : ne l’écrivez pas dans vos journaux. Si elle expire avant que vous n’envoyiez les octets, [signez l’envoi à nouveau](/reference/media/media-upload). Un fichier déjà en ligne peut se passer des trois étapes avec [Importer un fichier depuis une adresse](/reference/media/media-import).
+
+## 5. Programmer la publication [#post]
+
+Envoyez la publication avec son texte, l’image, les comptes sociaux où elle va, et quand. Peal la vérifie d’abord selon les règles de chaque plateforme et répond tous les problèmes d’un coup.
 
 <CodeGroup>
 
-```ts Node.js
-const sent = await peal.posts.create({
-  ...post,
-  "idempotency-key": "5f0c2b7e-3d1a-4e58-9a6b-2c4d8e1f7a90",
+```ts TypeScript
+import { postsCreate } from "peal-sdk";
+
+const { data: post, error } = await postsCreate({
+  client,
+  // Un nouvel essai avec la même clé crée une publication, pas deux.
+  headers: { "idempotency-key": "5f0c2b7e-3d1a-4e58-9a6b-2c4d8e1f7a90" },
+  body: {
+    content: {
+      parts: [
+        {
+          text: "Our spring catalogue is out. Read it at https://example.com/spring",
+          media: ["0190f3a0-0000-7000-8000-00000000d001"],
+        },
+      ],
+    },
+    targets: [{ socialAccountId: "0190f3a0-0000-7000-8000-00000000c001" }],
+    schedule: {
+      type: "wallClock",
+      date: "2026-12-24",
+      time: "09:30",
+      timeZone: "Europe/Paris",
+    },
+  },
 });
-```
 
-```python Python
-sent = peal.posts.create(**post, idempotency_key="5f0c2b7e-3d1a-4e58-9a6b-2c4d8e1f7a90")
-```
-
-```go Go
-sent, err := client.Posts.Create(ctx, &peal.NewPost{
-	ChannelIDs:     channelIDs,
-	Content:        content,
-	When:           when,
-	IdempotencyKey: peal.String("5f0c2b7e-3d1a-4e58-9a6b-2c4d8e1f7a90"),
-})
-```
-
-```ruby Ruby
-sent = peal.posts.create(**post, idempotency_key: "5f0c2b7e-3d1a-4e58-9a6b-2c4d8e1f7a90")
-```
-
-```java Java
-import social.peal.resources.posts.requests.NewPost;
-import social.peal.types.Post;
-
-Post sent = peal.posts().create(NewPost.builder()
-    .content(content)
-    .when(when)
-    .channelIds(channelIds)
-    .idempotencyKey("5f0c2b7e-3d1a-4e58-9a6b-2c4d8e1f7a90")
-    .build());
-```
-
-```php PHP
-use Peal\Posts\Requests\NewPost;
-
-$sent = $peal->posts->create(new NewPost([
-    'channelIds' => $channelIds,
-    'content' => $content,
-    'when' => $when,
-    'idempotencyKey' => '5f0c2b7e-3d1a-4e58-9a6b-2c4d8e1f7a90',
-]));
-```
-
-```csharp .NET
-var sent = await peal.Posts.CreateAsync(new NewPost
-{
-    ChannelIds = channelIds,
-    Content = content,
-    When = when,
-    IdempotencyKey = "5f0c2b7e-3d1a-4e58-9a6b-2c4d8e1f7a90",
-});
-```
-
-```rust Rust
-// NewPost n’a pas de champ pour la clé : elle passe dans les en-têtes de la
-// requête.
-let sent = peal
-    .posts
-    .create(
-        &NewPost::builder()
-            .channel_ids(channel_ids)
-            .content(content)
-            .when(when)
-            .build()?,
-        Some(RequestOptions::new().additional_header(
-            "Idempotency-Key",
-            "5f0c2b7e-3d1a-4e58-9a6b-2c4d8e1f7a90",
-        )),
-    )
-    .await?;
+if (error?.code === "content_rejected") {
+  console.log(error);
+}
 ```
 
 ```bash curl
-curl -X POST https://api.example.com/api/v1/posts \
+curl https://app.peal.social/api/v1/posts \
   -H "Authorization: Bearer $PEAL_API_KEY" \
   -H "Content-Type: application/json" \
   -H "Idempotency-Key: 5f0c2b7e-3d1a-4e58-9a6b-2c4d8e1f7a90" \
   -d '{
-    "channelIds": ["0190f3a0-0000-7000-8000-00000000c001"],
-    "content": { "text": "Bonjour depuis l’API", "media": [], "overrides": [] },
-    "when": { "_tag": "at", "at": "2026-11-16T08:00:00Z", "timeZone": "Europe/Paris" }
+    "content": {
+      "parts": [
+        {
+          "text": "Our spring catalogue is out. Read it at https://example.com/spring",
+          "media": ["0190f3a0-0000-7000-8000-00000000d001"]
+        }
+      ]
+    },
+    "targets": [{ "socialAccountId": "0190f3a0-0000-7000-8000-00000000c001" }],
+    "schedule": {
+      "type": "wallClock",
+      "date": "2026-12-24",
+      "time": "09:30",
+      "timeZone": "Europe/Paris"
+    }
   }'
-```
-
-```sh CLI
-peal post "Bonjour depuis l’API" --channel 0190f3a0-0000-7000-8000-00000000c001 \
-  --at 2026-11-16T09:00 --time-zone Europe/Paris \
-  --idempotency-key 5f0c2b7e-3d1a-4e58-9a6b-2c4d8e1f7a90
 ```
 
 </CodeGroup>
 
-La publication est maintenant programmée. Elle apparaît sur le calendrier de l’espace de travail et part à son heure.
+```json
+{
+  "id": "0190f3a0-0000-7000-8000-00000000b001",
+  "status": "scheduled",
+  "result": null,
+  "scheduledAt": "2026-12-24T08:30:00.000Z",
+  "timeZone": "Europe/Paris",
+  "targets": [
+    {
+      "id": "0190f3a0-0000-7000-8000-00000000e001",
+      "socialAccountId": "0190f3a0-0000-7000-8000-00000000c001",
+      "status": "pending",
+      "permalink": null
+    }
+  ],
+  "approval": null,
+  "revision": 1
+}
+```
 
-<Callout type="info" title="Une publication peut partir tout de suite">
-  Avec `"when": { "_tag": "now" }`, la publication part tout de suite. Ajoutez
-  `?wait=30` et la réponse attend que chaque canal ait son résultat ([Publier
-  tout de suite](/developers/posting#wait)).
+Une publication que les règles des plateformes refusent répond 422 `content_rejected`, avec chaque règle enfreinte dans `violations`. Sans `schedule`, la publication est un brouillon. `{ "type": "now" }` l’envoie tout de suite ([Publier par l’API](/developers/posting)).
+
+<Callout type="warning" title="Ce qui part est public">
+  Une fois une publication en ligne sur une plateforme, Peal ne peut pas la
+  retirer partout à votre place. Vérifiez le texte et les comptes sociaux avant
+  de lui donner son heure.
 </Callout>
 
-## 5. Savoir comment elle s’est passée [#webhook]
+## 6. La relire [#read]
 
-Plutôt que de demander, laissez Peal prévenir votre serveur. Créez un point de réception de webhooks pour les événements voulus. La réponse contient son secret de signature, que vous ne verrez qu’une fois : gardez-le pour [vérifier chaque livraison](/developers/webhooks/requests).
+Lisez la publication par son identifiant pour voir où elle en est, sur chaque compte social.
 
 <CodeGroup>
 
-```ts Node.js
-const endpoint = await peal.webhooks.create({
-  url: "https://example.com/peal-events",
-  eventTypes: ["post.published", "post.failed"],
+```ts TypeScript
+import { postsGet } from "peal-sdk";
+
+const { data: post } = await postsGet({
+  client,
+  path: { postId: "0190f3a0-0000-7000-8000-00000000b001" },
 });
-```
 
-```python Python
-endpoint = peal.webhooks.create(
-    url="https://example.com/peal-events",
-    event_types=["post.published", "post.failed"],
-)
-```
-
-```go Go
-endpoint, err := client.Webhooks.Create(ctx, &peal.NewWebhookEndpoint{
-	URL: "https://example.com/peal-events",
-	EventTypes: []peal.SubscribableWebhookEventType{
-		peal.SubscribableWebhookEventTypePostPublished,
-		peal.SubscribableWebhookEventTypePostFailed,
-	},
-})
-```
-
-```ruby Ruby
-endpoint = peal.webhooks.create(
-  url: "https://example.com/peal-events",
-  event_types: ["post.published", "post.failed"]
-)
-```
-
-```java Java
-import social.peal.resources.webhooks.requests.NewWebhookEndpoint;
-import social.peal.types.SubscribableWebhookEventType;
-import social.peal.types.WebhookEndpointSecret;
-
-WebhookEndpointSecret endpoint = peal.webhooks().create(NewWebhookEndpoint.builder()
-    .url("https://example.com/peal-events")
-    .eventTypes(List.of(
-        SubscribableWebhookEventType.POST_PUBLISHED,
-        SubscribableWebhookEventType.POST_FAILED))
-    .build());
-```
-
-```php PHP
-use Peal\Types\SubscribableWebhookEventType;
-use Peal\Webhooks\Requests\NewWebhookEndpoint;
-
-$endpoint = $peal->webhooks->create(new NewWebhookEndpoint([
-    'url' => 'https://example.com/peal-events',
-    'eventTypes' => [
-        SubscribableWebhookEventType::PostPublished->value,
-        SubscribableWebhookEventType::PostFailed->value,
-    ],
-]));
-```
-
-```csharp .NET
-var endpoint = await peal.Webhooks.CreateAsync(new NewWebhookEndpoint
-{
-    Url = "https://example.com/peal-events",
-    EventTypes = new List<SubscribableWebhookEventType>
-    {
-        SubscribableWebhookEventType.PostPublished,
-        SubscribableWebhookEventType.PostFailed,
-    },
-});
-```
-
-```rust Rust
-let endpoint = peal
-    .webhooks
-    .create(
-        &NewWebhookEndpoint::builder()
-            .url("https://example.com/peal-events")
-            .event_types(vec![
-                SubscribableWebhookEventType::PostPublished,
-                SubscribableWebhookEventType::PostFailed,
-            ])
-            .build()?,
-        None,
-    )
-    .await?;
+for (const target of post?.targets ?? []) {
+  console.log(target.socialAccountId, target.status, target.permalink);
+}
 ```
 
 ```bash curl
-curl -X POST https://api.example.com/api/v1/webhooks \
-  -H "Authorization: Bearer $PEAL_API_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "url": "https://example.com/peal-events",
-    "eventTypes": ["post.published", "post.failed"]
-  }'
-```
-
-```sh CLI
-peal webhooks create --url https://example.com/peal-events \
-  --events post.published,post.failed
+curl https://app.peal.social/api/v1/posts/0190f3a0-0000-7000-8000-00000000b001 \
+  -H "Authorization: Bearer $PEAL_API_KEY"
 ```
 
 </CodeGroup>
 
-Quand la publication part, votre serveur reçoit [`post.published`](/developers/webhooks/events/posts#post-published) pour chaque canal qu’elle a atteint, ou [`post.failed`](/developers/webhooks/events/posts#post-failed) avec la raison.
+Chaque cible passe de `pending` à `publishing`, puis à `published` avec son `permalink`, ou à `failed` avec sa `failureReason`. `unconfirmed` veut dire que la plateforme a reçu l’appel sans que sa réponse revienne : Peal ne la renvoie jamais de lui-même ([Idempotence](/developers/conventions/idempotency#idempotency)). Quand chaque cible a son résultat, la publication est `finished` et `result` les résume.
 
-## Ensuite [#next]
+## Pour continuer [#next]
 
 <CardGroup cols={2}>
-  <Card title="SDK" href="/developers/sdks" icon="package">
-    Installer un client, et publier de bout en bout.
+  <Card title="Publier par l’API" href="/developers/posting" icon="send">
+    Fils, sondages, options par plateforme, files et validations.
   </Card>
   <Card
-    title="Erreurs"
-    href="/developers/conventions/errors"
-    icon="circle-alert"
+    title="Conventions de l’API"
+    href="/developers/conventions"
+    icon="book-open"
   >
-    Chaque code d’erreur, et que faire de chacun.
+    Erreurs, pagination, idempotence et limites de débit.
   </Card>
-  <Card title="API de publication" href="/developers/posting" icon="send">
-    Vérifier, envoyer, créer en lot et importer des publications, et lire leur
-    résultat.
+  <Card title="SDK TypeScript" href="/developers/sdks" icon="package">
+    Créer le client, traiter les erreurs et lire les pages.
   </Card>
-  <Card title="Référence de l’API" href="/reference" icon="book-open">
-    Chaque point d’accès et chaque champ.
+  <Card title="Référence de l’API" href="/reference" icon="book-marked">
+    Chaque point d’accès, ce qu’il attend et ce qu’il répond.
   </Card>
 </CardGroup>

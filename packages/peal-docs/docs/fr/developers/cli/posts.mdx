@@ -1,661 +1,238 @@
 ---
-title: Publications en ligne de commande
-description: Canaux, brouillons, publications et leur programmation, files, flux, médias et relectures, depuis un terminal.
+title: Publications et médias en ligne de commande
+description: Trouver vos comptes sociaux, envoyer des fichiers, écrire, programmer et suivre des publications, et tenir files, étiquettes, signatures et ensembles, depuis un terminal.
 sidebar:
   icon: square-pen
 ---
 
-Chaque commande de cette page agit dans un espace de travail, celui que nomme `--workspace` ou `PEAL_WORKSPACE` ([Choisir l’espace de travail](/developers/cli#workspace)). Elle y fait ce que permettent votre rôle, ou les permissions de votre clé.
+Tout ce qu'il faut pour publier depuis un terminal : les sous-commandes `social-accounts`, `media` et `publishing`. Les exemples supposent `PEAL_URL`, une connexion ou `PEAL_API_KEY`, et `PEAL_WORKSPACE`, comme les règle [Ligne de commande](/developers/cli).
 
-## Canaux [#channels]
+Un changement prend de vous l'identifiant de ce qu'il crée (`--post-id`, `--asset-id`). Tirez-en un neuf avec `uuidgen` et gardez-le : c'est avec lui que vous relisez ce que vous avez créé, et le [`--command-id`](/developers/cli#command-id) du changement rend un nouvel essai sans risque.
 
-Ces commandes lisent et gèrent les canaux de l’espace de travail :
+## Comptes sociaux [#social-accounts]
 
-```sh
-peal channels list
-peal channels list --platform youtube --status disabled --search "client a"
-peal channels rename <channel-id> "Client A"
-peal channels rename <channel-id> --clear
-peal channels disable <channel-id>
-peal channels enable <channel-id>
-peal channels capabilities [<channel-id>] [--json]
-peal channels lookup <channel-id> [<lookup>] [--region <country>] [--language <tag>] [--vanity-name <name>] [--limit <n>] [--cursor <cursor>] [--json]
-peal channels tiktok <channel-id>
-peal channels defaults show <channel-id>
-```
-
-Vous connectez un canal dans l’application web.
-
-### Les lister [#channels-list]
-
-`peal channels list` liste les canaux de l’espace de travail avec leurs identifiants, que les brouillons et les publications prennent. Chacun montre le [nom que l’espace de travail lui a donné](/guides/channels#name) devant son identifiant sur la plateforme, et indique s’il publie, est désactivé ou est à reconnecter. Une dernière ligne les compte par état.
-
-Ces options restreignent la liste. Tous les filtres donnés doivent être vrais, et vous obtenez une page à la fois (`--limit`, puis le `--cursor` qu’affiche la page précédente) :
-
-| Option       | Garde                                                            |
-| ------------ | ---------------------------------------------------------------- |
-| `--platform` | Les canaux d’une plateforme                                      |
-| `--status`   | `active`, `disabled` ou `refreshNeeded`                          |
-| `--search`   | Les canaux dont l’identifiant ou l’un des noms contient le texte |
-
-Les nombres portent toujours sur tous les états, quel que soit celui que demande `--status`. Avec l’une de ces options, `--json` affiche la page (`items`, `nextCursor`, `counts`). Sans aucune, il affiche la liste des canaux, comme toujours.
-
-### Renommer ou désactiver un canal [#channels-settings]
-
-Ces trois commandes demandent le droit de connecter des canaux :
-
-- `peal channels rename` donne à un canal le nom par lequel votre espace de travail le désigne, de 60 caractères au plus. Peal l’affiche à côté de l’identifiant que la plateforme donne au compte, et ne l’envoie à aucune plateforme. Sans nom, ou avec `--clear`, la commande retire ce nom.
-- `peal channels disable` [désactive un canal](/guides/channels#turn-off) : plus rien ne part sur lui. Le canal garde sa connexion, son historique et sa place dans votre formule.
-- `peal channels enable` le réactive. Il publie de nouveau, ou indique qu’il est à reconnecter si sa plateforme a cessé d’accepter l’accès de Peal entre-temps.
-
-Une publication dont l’heure arrive pendant que son canal est désactivé échoue sur ce canal et part sur les autres. Elle n’y est pas envoyée plus tard.
-
-### Voir ce qu’un canal accepte [#channels-capabilities]
-
-`peal channels capabilities` montre [ce qu’un canal accepte](/developers#capabilities), lu sur la plateforme à ce moment-là. Vous voyez comment son texte est compté et limité, les médias qu’il accepte avec les limites de chaque type de fichier, les options de sa plateforme (que règle `peal drafts save --options`) et ce que le compte lui-même restreint. Sans canal, la commande résume chaque plateforme en une ligne.
-
-### Chercher des données du compte [#channels-lookup]
-
-`peal channels lookup` demande à la plateforme d’un canal les données du compte auxquelles ses options se rapportent. Elle ne change rien :
-
-- Sans recherche, la commande liste les recherches du canal.
-- Avec une recherche, elle la lance. `peal channels lookup <channel-id> youtubeVideoCategories --region FR` donne les catégories où une vidéo YouTube peut être classée en France.
-- `peal channels lookup <channel-id> pinterestBoards` liste les tableaux d’un compte Pinterest, et `pinterestBoardSections --board <board-id>` les sections d’un tableau.
-- Une recherche paginée se termine par le `--cursor` qui lit sa page suivante.
-
-Avec `--json`, `capabilities` et `lookup` affichent la réponse du serveur en JSON, pour les scripts.
-
-### Lire les réglages d’un canal TikTok [#channels-tiktok]
-
-`peal channels tiktok` lit les réglages d’un canal TikTok sur TikTok, comme TikTok le demande avant chaque publication. Vous voyez sous quel nom il publie, et les audiences qu’une publication peut choisir (son `privacyLevel`, qui n’a pas de valeur par défaut). Vous voyez aussi les interactions que le compte a désactivées, qui restent désactivées, et sa vidéo la plus longue, ou pourquoi il ne peut pas publier aujourd’hui.
-
-Publier sur TikTok vaut acceptation de sa confirmation d’utilisation de la musique, et de sa politique sur le contenu de marque pour un contenu de marque.
-
-`peal channels defaults` montre, enregistre et efface les [options par défaut](#default-options) d’un canal, que prend une nouvelle publication sur ce canal quand elle n’en donne pas.
-
-## Brouillons [#drafts]
-
-Un brouillon n’a pas d’heure, et rien ne le vérifie auprès des plateformes avant que vous le programmiez :
+Les comptes connectés de l'espace, et leurs identifiants, forment sa liste. Sa clé est l'identifiant de l'espace :
 
 ```sh
-peal drafts list                  # du plus récent au plus ancien ; --limit et --cursor les parcourent
-peal drafts save --text "Le catalogue de printemps est sorti" --channel <channel-id> --channel <channel-id>
-peal drafts save --post <post-id> --text "Le catalogue de printemps sort aujourd’hui"
-peal drafts save --post <post-id> --options '<channel-id>={"platform":"youtube","title":"Catalogue de printemps","madeForKids":false}'
-peal drafts save --post <post-id> --tag "Campagne de printemps"
-peal drafts save --text "Le catalogue de printemps est sorti" --set Lancement --default-signatures
-peal drafts discard <post-id>
+peal social-accounts roster get --key "$PEAL_WORKSPACE"
 ```
 
-### Enregistrer un brouillon [#drafts-save]
-
-Sans `--post`, `peal drafts save` écrit un nouveau brouillon pour les canaux que nomme `--channel`. Aucun canal pour l’instant, c’est possible. Avec `--post`, la commande modifie ce brouillon : le texte quand vous donnez `--text`, et les canaux quand vous donnez un `--channel`. Ce que vous laissez de côté reste tel quel, y compris ses médias et ses [options des plateformes](/guides/posts#options) sur les canaux qu’il garde.
-
-Elle prend aussi ces options :
-
-- `--then <text>`, répété, donne au brouillon les parties qui le suivent, comme les prend `peal post`, avec `--then-delay <seconds>` entre elles. Un brouillon que vous modifiez garde ses parties sans `--then`, et prend les nouvelles avec.
-- `--poll-choice <text>`, répété, avec `--poll-minutes` et `--poll-multiple`, donne au brouillon un sondage, comme les prend `peal post`. Un brouillon que vous modifiez garde son sondage sans `--poll-choice`.
-- `--options <channel-id>=<json>` règle les options de la plateforme d’un canal, en JSON avec sa `platform` : pour YouTube, `title` et `madeForKids` (tous deux nécessaires pour programmer), `privacy`, `tags`, `categoryId`, `notifySubscribers`, `containsSyntheticMedia`, `license`, `embeddable`, `publicStatsViewable`, `defaultLanguage`, `recordingDate` (comme `2026-11-27`), `thumbnailMediaId` (un JPEG ou un PNG de la [médiathèque](/guides/media), par son identifiant). Pour TikTok, `privacyLevel` (nécessaire, l’un de ceux que liste `peal channels tiktok`), `disableComment`, `disableDuet`, `disableStitch`, `commercialContent`, `brandOrganic`, `brandContent`, `aiGenerated`, le `videoCoverTimestampMs` d’une vidéo, le `photoTitle`, l’`autoAddMusic` et le `photoCoverIndex` d’une publication photo. Pour Pinterest, `boardId` (nécessaire, l’un de ceux que liste `peal channels lookup`), `boardSectionId`, `title`, `link`, `coverSecond`, `dominantColor`. Pour LinkedIn, `visibility` (`public` par défaut, `connections` sur un profil, ou `loggedIn`), `disableReshare`, `mentions` (des pages d’entreprise, chacune un `name` et un `urn` que `peal channels lookup` trouve sur un canal de page d’entreprise), `linkUrl` avec son `linkTitle` et une `linkDescription`, et le `documentTitle` d’un document PDF. Pour Google Business Profile, `postType` (`standard` par défaut, `event` ou `offer`), `title`, `startsAt` et `endsAt` (nécessaires pour un événement ou une offre, comme `2026-11-27T09:00`, à l’heure de l’établissement), `callToAction` avec `callToActionUrl`, et pour une offre `couponCode`, `redeemUrl` et `terms`. Pour Mastodon, `visibility`, `contentWarning`, `sensitive`, `language`, `quotePolicy`. Pour Bluesky, `languages`, `contentLabel`, `replies` (`everyone`, `nobody`, ou `limited` à ceux de `replyFollowers`, `replyFollowing` et `replyMentioned` qui valent `true`), `disableQuotes`. Pour Threads, `replyControl`, `topicTag`, `linkAttachment`. Pour X, `replySettings`, `communityId`, `shareWithFollowers`, `paidPartnership`, `madeWithAi` (voir [les options de Mastodon, Bluesky, Threads et X](/platforms)). Pour Instagram, `format` (`story`, envoyée sans le texte), le `shareToFeed`, le `coverMediaId` (un JPEG de la médiathèque), le `thumbOffsetMs`, l’`audioName` et le `trialReel` d’un reel, et `collaborators` (des noms d’utilisateur, chacun invité). Pour Facebook, `format` (`story` ou `reel`) et le `videoTitle` d’une vidéo ou d’un reel (voir [les formats de publication](/guides/posts#formats) et [les options de YouTube, TikTok, Instagram et Facebook](/platforms)). Pour Discord, `mentions`, `silent`, `suppressEmbeds` et `threadName` (le titre qu’un salon forum demande pour chaque publication). Pour Telegram, `silent` et `linkPreview`. Pour Slack, `unfurlLinks`. Pour Snapchat, `locale`. Répétez-la pour plusieurs canaux. Elle remplace en entier les options de ce canal.
-- `--tag <id-ou-nom>` range le brouillon sous l’une des [étiquettes](#tags) de l’espace de travail. Répétez-la pour plusieurs. Sans elle, un brouillon que vous modifiez garde ses étiquettes. Avec elle, il prend à leur place celles que vous donnez.
-- `--set <id-ou-nom>` nomme l’un des [groupes de canaux](#sets) de l’espace de travail au lieu d’en lister les canaux. Répétez-la pour plusieurs. Le brouillon part aussi sur les canaux connectés du groupe, avec les options que le groupe garde pour eux là où `--options` n’en donne pas. Un canal du groupe qui n’est plus connecté est laissé de côté, et `peal` dit lequel.
-- `--signature <id-ou-nom>` place l’une des [signatures](#signatures) de l’espace de travail sous le texte du brouillon, sur tous les canaux, et `--default-signatures` place celle par défaut de chaque canal. La signature fait alors partie du texte du brouillon, et n’est jamais ajoutée sous un texte qui se termine déjà par elle.
-
-Un nouveau brouillon prend les [options par défaut](#default-options) d’un canal sur chaque canal où il n’en donne pas. Un brouillon que vous modifiez garde ce qu’il a.
-
-Un brouillon ne part à aucune heure. Son texte, ses médias et ses options sont vérifiés contre les règles de chaque plateforme quand vous le programmez, avec `peal posts schedule` ou dans l’application web.
-
-### Supprimer un brouillon [#drafts-discard]
-
-`peal drafts discard` supprime un brouillon pour de bon. Une publication programmée ou partie n’est pas un brouillon : déprogrammez-la ou annulez-la plutôt.
-
-## Écrire et envoyer une publication [#post]
-
-`peal post` écrit une publication et l’envoie en une seule commande, au public des comptes que connectent ses canaux :
+Chaque compte a sa plateforme, son identifiant public, le nom que l'espace lui a donné et son état (activé ou désactivé). Lisez le détail d'un compte avec son identifiant :
 
 ```sh
-peal post "Le catalogue de printemps est sorti" --channel <channel-id> --at 2026-11-20T10:00 --time-zone Europe/Paris
-peal post "Le catalogue de printemps est sorti" --channels <channel-id>,<channel-id> --now
-peal post "Le catalogue de printemps est sorti" --channel <channel-id> --at 2026-11-20T09:00:00Z \
-  --media ./couverture.jpg --alt "Un catalogue papier ouvert sur une table en bois" \
-  --idempotency-key catalogue-printemps-2026-11-20
-peal post "Le catalogue de printemps est sorti" --channel <channel-id> --at 2026-11-20T10:00 --time-zone Europe/Paris --dry-run
-peal post "Le catalogue de printemps est sorti" --channel <channel-id> --now --wait 30
+peal social-accounts details get --key "0190f3a0-0000-7000-8000-00000000c001"
 ```
 
-<Callout type="warning" title="Ce qui part ne peut pas être repris depuis Peal">
-  Lancez d’abord la commande avec `--dry-run` pour vérifier la publication sans
-  l’envoyer.
-</Callout>
+Vous pouvez renommer un compte, le désactiver et le réactiver, ou le déconnecter :
 
-Elle prend ces options :
+| Commande                              | Ce qu'elle fait                                                                |
+| ------------------------------------- | ------------------------------------------------------------------------------ |
+| `rename-account --account-id --label` | Lui donne le nom que l'espace utilise. Jamais envoyé à la plateforme.          |
+| `disable-account --account-id`        | Plus rien n'est publié, lu ou signalé par lui tant qu'il n'est pas réactivé.   |
+| `enable-account --account-id`         | Le réactive. Un compte dont le jeton ne marche plus demande à être reconnecté. |
+| `disconnect-account --account-id`     | Supprime son jeton et le retire de l'offre.                                    |
 
-| Options                                                               | Ce qu’elles font                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| --------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--at`, `--now`, `--queue <nom-ou-identifiant>`, `--default-queue`    | Quand elle part. `--at` la programme, `--now` la publie aussitôt, et `--queue` ou `--default-queue` la place sur le prochain créneau libre d’une [file d’attente](#queues). Vous devez en donner une, car publier n’est jamais le comportement par défaut.                                                                                                                                                                                                                                                                                                                                           |
-| `--time-zone` (ou `--zone`)                                           | Le fuseau IANA, comme `Europe/Paris`, dans lequel est lue une heure locale de `--at`. `--at` prend un instant avec son décalage, comme `2026-11-20T09:00:00Z` ou `2026-11-20T10:00:00+01:00`, ou une heure locale sans décalage, comme `2026-11-20T10:00`. Sans l’option, le fuseau est `TZ`, puis celui de votre ordinateur. Une heure locale que les horloges sautent ou répètent dans ce fuseau est refusée : donnez alors l’instant avec son décalage.                                                                                                                                           |
-| `--channel` (ou `--channels`), `--set <id-ou-nom>`                    | Où elle part. `--channel` nomme un canal par son identifiant. Répétez-la, ou séparez les identifiants par des virgules. `--set` nomme un [groupe de canaux](#sets), et vaut pour ses canaux connectés. Donnez au moins un canal ou un groupe. Un canal d’un groupe qui n’est plus connecté est laissé de côté, et `peal` dit lequel après la publication. S’il n’en reste aucun et que vous n’avez donné aucun `--channel`, rien n’est publié.                                                                                                                                                       |
-| `--media`, `--alt`                                                    | Chaque `--media` est un fichier, importé d’abord, une adresse `https://`, que le serveur va chercher, ou l’identifiant d’un média que l’espace de travail a déjà, tel que `peal media list` le montre. Ils s’affichent dans l’ordre donné, 20 au plus. Le premier `--alt` décrit le premier `--media`, le deuxième le deuxième.                                                                                                                                                                                                                                                                      |
-| `--then <text>`, `--then-delay <seconds>`                             | Un fil. Chaque `--then` ajoute une partie à la suite de la publication, dans l’ordre donné, en texte seul. Sur les plateformes qui ont des [fils](/guides/posts#threads), c’est une réponse à la partie précédente. `--then-delay` fait attendre chaque partie ce temps-là après le départ de la précédente, un jour (86400) au plus. Sans elle, les parties se suivent. Sur les Pages Facebook, Instagram, les pages LinkedIn et YouTube, l’unique `--then` est plutôt un [premier commentaire](/guides/posts#first-comment). Une plateforme qui prend une publication seule refuse la publication. |
-| `--poll-choice <text>`, `--poll-minutes <minutes>`, `--poll-multiple` | Un [sondage](/guides/posts#polls), dont la question est le texte de la publication. Chaque `--poll-choice` ajoute un choix, dans l’ordre, 4 au plus. `--poll-minutes` le garde ouvert ce temps-là, un jour (1440) sauf indication, et `--poll-multiple` permet de choisir plusieurs réponses. X, Mastodon et Threads prennent un sondage, sans médias, et toute autre plateforme refuse la publication. Une durée ou plusieurs réponses sans aucun choix sont refusées avant tout envoi.                                                                                                             |
-| `--options <channel-id>=<json>`                                       | Les [options de la plateforme](/guides/posts#options) d’un canal, comme les prend `peal drafts save`. Sur un canal où vous n’en donnez pas, la publication prend les options d’un groupe que vous nommez, puis les [options par défaut](#default-options) du canal.                                                                                                                                                                                                                                                                                                                                  |
-| `--signature <id-ou-nom>`, `--default-signatures`                     | `--signature` place l’une des [signatures](#signatures) de l’espace de travail sous le texte, sur tous les canaux. `--default-signatures` place celle par défaut de chaque canal. Une signature fait partie du texte de la publication, donc elle compte dans la limite de chaque plateforme. Elle n’est jamais ajoutée deux fois.                                                                                                                                                                                                                                                                   |
-| `--tag <id-ou-nom>`                                                   | Range la publication sous l’une des [étiquettes](#tags) de l’espace de travail. Répétez-la pour plusieurs.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
-| `--shorten-links`, `--no-shorten-links`                               | `--shorten-links` envoie les liens de la publication raccourcis, sur un serveur qui a des [liens courts](/guides/posts/published#short-links), et `--no-shorten-links` les envoie tels qu’écrits. Sans l’une ni l’autre, la publication prend le choix par défaut de l’espace de travail. `peal short-links list` lit ensuite leurs clics.                                                                                                                                                                                                                                                           |
-| `--idempotency-key`                                                   | Rend une relance sans risque. Elle prend le texte de votre choix, de 255 caractères au plus, comme un UUID. Dans les 24 heures, la même clé avec la même publication renvoie la publication créée la première fois, sans en faire une autre. Avec une autre publication, elle est refusée. Sans elle, `peal` n’envoie aucune clé. Pour relancer une publication avec des médias, donnez à `--media` des identifiants de médias, car fichiers et adresses sont stockés de nouveau à chaque lancement, ce qui en fait une autre publication.                                                           |
-| `--allow-duplicate`                                                   | Laisse passer un doublon. En dehors des clés, une publication est refusée quand son contenu (le texte que reçoit le canal, et les mêmes médias dans le même ordre) part déjà sur l’un de ses canaux à moins de 23 heures de son heure, et `peal` nomme la publication qui l’a déjà. Utilisez cette option quand vous voulez vraiment publier deux fois la même chose ([Publications en double](/developers/posting#duplicates)).                                                                                                                                                                     |
-| `--dry-run`                                                           | Vérifie la publication et ne publie rien. Elle vous dit ce qui serait refusé, et quels canaux d’un groupe seraient laissés de côté.                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| `--wait <seconds>`                                                    | Avec `--now`, attend que chaque canal ait son résultat avant de répondre, 60 au plus. Si le temps s’écoule avant, la publication continue de partir, et `peal posts wait` attend la suite.                                                                                                                                                                                                                                                                                                                                                                                                           |
+Connecter un compte passe par la connexion à la plateforme : cela se fait dans l'application web ou avec un lien de connexion.
 
-La publication est d’abord vérifiée contre la plateforme de chaque canal. Si elle enfreint une règle, rien n’est publié, et `peal` liste chaque violation sur sa propre ligne, avec son canal, sa plateforme, son option ou son média, et la limite.
+### Liens de connexion [#links]
 
-## Publications [#posts]
-
-Ces commandes agissent sur des publications qui existent déjà, quel que soit leur état :
+Un lien de connexion permet à quelqu'un sans compte Peal de connecter le sien à votre espace, pendant 1 à 720 heures. Son adresse contient un jeton et n'est donnée qu'une fois :
 
 ```sh
-peal posts list
-peal posts list --from 2026-11-01T00:00:00Z --to 2026-12-01T00:00:00Z
-peal posts list --tag "Campagne de printemps"
-peal posts show <post-id>
-peal posts attempts <post-id>
-peal posts wait <post-id> --seconds 30
-peal posts import publications.csv --dry-run
-peal posts import publications.csv --idempotency-key campagne-printemps-2026-11
-peal posts schedule <post-id> --at 2026-11-20T10:00 --time-zone Europe/Paris
-peal posts schedule <post-id> --at 2026-11-20T09:00:00Z --channels <channel-id>,<channel-id>
-peal posts publish <post-id>
-peal posts reschedule <post-id> --at 2026-11-21T10:00 --time-zone Europe/Paris
-peal posts unschedule <post-id>
-peal posts cancel <post-id>
-peal posts remove-target <post-id> <target-id>
-peal posts repost <post-id> <target-id>
-peal posts leave-out-rest <post-id> <target-id>
-peal posts confirm <post-id> <target-id> published --permalink https://mastodon.example/@studio/1
-peal posts confirm <post-id> <target-id> not-published
-peal posts unpublish <post-id> --channel <channel-id> --yes
-peal posts edit <post-id> --channel <channel-id> --text "Ouverture des portes à 19 h, pas 18 h."
-peal posts changes <post-id>
-peal posts tag <post-id> --tag "Campagne de printemps" --tag Intemporel
-peal posts duplicate <post-id>
+peal social-accounts create-link --json '{
+  "linkId": "0190f3a0-0000-7000-8000-000000000f01",
+  "workspaceId": "0190f3a0-0000-7000-8000-00000000a001",
+  "platforms": ["bluesky", "linkedin"],
+  "accountId": null,
+  "login": null,
+  "hours": 168,
+  "returnUrl": null,
+  "locale": "fr"
+}'
 ```
 
-<Callout
-  type="warning"
-  title="Certaines de ces commandes agissent aussitôt en public"
->
-  `peal posts publish`, `peal posts repost` et `peal posts edit` atteignent le
-  public immédiatement, et ce qu’elles envoient ne peut pas être repris depuis
-  Peal. `peal posts unpublish` supprime une publication pour tout le monde, et
-  c’est définitif.
-</Callout>
-
-### Lire les publications [#posts-read]
-
-Quatre commandes lisent les publications et ne changent rien :
-
-- `peal posts list` liste les publications de l’espace de travail, quel que soit leur état, une page à la fois, avec ce que chacune est devenue ([Lister les publications](/developers/posting/list#search)). `--tag` garde les publications rangées sous une [étiquette](#tags).
-- `peal posts show` affiche le statut et l’heure de la publication, et ses étiquettes si elle en a. Viennent ensuite une ligne par canal, qui commence par l’identifiant de sa cible, avec ce qui s’y est passé, et enfin les options de la publication sur chaque canal qui en a.
-- `peal posts attempts` liste chaque tentative de Peal pour publier la publication, par canal, envoi et tentative. Chacune dit quand elle a commencé, comment elle a fini, le code qui accompagne un refus (celui de la plateforme ou celui de Peal), et quand Peal a réessayé.
-- `peal posts wait` attend que chaque canal d’une publication ait son résultat, jusqu’à `--seconds` (60 au plus), puis montre la publication dans son état du moment. Attendre ne change rien : relancez la commande si le temps s’est écoulé avant.
-
-Sur chaque canal, `peal posts show` dit si la publication a échoué et pourquoi, n’est pas confirmée et pourquoi, ou a été publiée à son adresse. Elle signale aussi quand YouTube a gardé privée une vidéo publique ou non répertoriée.
-
-### Importer des publications depuis un fichier CSV [#posts-import]
-
-`peal posts import` crée et envoie les publications que liste un fichier CSV, une par ligne ([Importer des publications depuis un fichier CSV](/developers/posting/bulk#import)). Elle lit ces colonnes :
-
-- `text`, `channels` et `at`, que chaque ligne demande. `channels` contient des identifiants de canaux, ou un [groupe de canaux](#sets) par son identifiant ou par un nom sans espace, virgule ni point-virgule.
-- `media`, `time_zone`, `allow_duplicate` et `idempotency_key`, facultatives.
-
-Chaque ligne est d’abord vérifiée, et rien n’est créé si une seule n’est pas valide. `--dry-run` ne fait que vérifier le fichier. Avec `--idempotency-key`, vous pouvez relancer l’import sans risque pendant 24 heures, car les lignes déjà créées ne le sont pas deux fois.
-
-### Programmer ou publier un brouillon [#posts-schedule]
-
-`peal posts schedule` programme un brouillon pour `--at`, qu’elle lit comme `peal post`. La publication part sur les canaux qu’elle a, ou sur ceux que nomme `--channel`. Son texte, ses médias et ses options doivent respecter les règles de chaque plateforme, sinon rien n’est programmé.
-
-`peal posts publish` publie maintenant un brouillon, ou une publication programmée, sur ses canaux. Elle atteint le public des comptes, et ne peut pas être reprise depuis Peal une fois partie.
-
-### Déplacer, déprogrammer ou annuler une publication [#posts-change]
-
-Tant qu’une publication n’est pas partie, vous pouvez encore changer quand et où elle part :
-
-- `peal posts reschedule` déplace une publication programmée à une autre heure. Sur un brouillon, elle le programme sur les canaux qu’il a.
-- `peal posts unschedule` ramène une publication programmée à l’état de brouillon. Elle ne part plus à aucune heure tant que vous ne la reprogrammez pas. Une publication déjà en cours de publication ne peut pas être déprogrammée.
-- `peal posts cancel` annule pour de bon un brouillon ou une publication programmée, qui ne part alors sur aucun canal. Pour modifier une publication programmée et la garder, déprogrammez-la plutôt.
-- `peal posts remove-target` retire un canal d’une publication qui attend son heure, programmée ou en attente d’approbation. La publication part sur ses autres canaux et jamais sur celui-ci. `peal posts show` liste les identifiants des cibles.
-
-Si une publication est déjà en cours de publication quand vous l’annulez, elle finit avec ce que ses canaux ont fait, et les canaux qui n’ont pas encore reçu l’envoi sont annulés.
-
-`peal posts remove-target` refuse le dernier canal : annulez plutôt la publication. Là où vos publications demandent une approbation, la publication en attend de nouveau une.
-
-### Renvoyer ou confirmer une publication [#posts-repost]
-
-Quand une publication a échoué ou que Peal n’a pas pu la confirmer sur un canal, vous avez trois commandes :
-
-- `peal posts repost` renvoie la publication, maintenant, sur un canal où elle a échoué ou n’est pas confirmée. Si elle n’est pas confirmée, vérifiez d’abord sur la plateforme, car elle est peut-être déjà en ligne.
-- `peal posts leave-out-rest` publie une publication sur un canal sans les parties qui ne sont pas parties après la première : un premier commentaire refusé par la plateforme, ou la suite d’un fil. Sa première partie est en ligne, et rien de plus n’y est envoyé.
-- `peal posts confirm` enregistre ce que vous avez trouvé sur la plateforme : `published`, avec son adresse si vous l’avez, ou `not-published`, qui la marque en échec sur ce canal pour que `peal posts repost` puisse la renvoyer.
-
-[Programmer des publications](/guides/posts) explique comment finissent les publications.
-
-### Dépublier ou modifier une publication en ligne [#posts-live]
-
-`peal posts unpublish` supprime une publication partie de ses plateformes, pour tout le monde, avec toutes les parties d’un fil ([Dépublier une publication](/guides/posts/published#unpublish)). C’est définitif, donc la commande demande d’abord, sauf si vous passez `--yes`. Avec `--json`, elle exige `--yes`.
-
-Sans `--channel`, elle supprime la publication de chaque canal où c’est possible. Avec `--channel`, elle la supprime d’un seul canal, désigné par son identifiant, son nom d’utilisateur exact, ou sa plateforme et son nom d’utilisateur, comme dans `--channel "bluesky studio.example"`. Un nom d’utilisateur que partagent deux canaux de la publication est refusé, et `peal` les liste. `--wait <secondes>`, avec `--channel`, attend la fin de la suppression.
-
-`peal posts edit` remplace le texte d’une publication en ligne sur un canal, sur Mastodon et Google Business Profile ([Modifier une publication en ligne](/guides/posts/published#edit-live)). Seul le texte change, et la modification est publique immédiatement. La commande prend ces options :
-
-- `--channel` désigne le canal, comme pour `peal posts unpublish`.
-- `--text` est le nouveau texte.
-- `--part <n>` est la partie d’un fil, depuis 0 pour la publication elle-même.
-- `--wait <secondes>` attend la fin de la modification.
-
-`peal posts changes` liste ce qui a été demandé à la publication une fois partie, et dit comment chaque modification s’est passée. `peal posts list --removed` liste les publications retirées d’un canal.
-
-### Dupliquer une publication [#posts-duplicate]
-
-`peal posts duplicate` crée un nouveau brouillon qui dit ce que dit une publication, quel que soit son statut ([Dupliquer une publication](/guides/posts/organise#duplicate)). Le brouillon reprend son texte, ses médias, ses canaux avec leur texte et leurs options, et ses étiquettes. Ce que l’espace de travail n’a plus (un canal déconnecté, un média ou une étiquette supprimés) est laissé de côté, et `peal` le dit. Le brouillon n’a pas d’heure, et la publication d’origine ne change pas.
-
-## Étiquettes [#tags]
-
-Les étiquettes sont les libellés sous lesquels un espace de travail range ses publications, 100 au plus. Rien d’une étiquette ne part avec une publication : les plateformes ne les voient jamais.
-
-```sh
-peal tags list
-peal tags create "Campagne de printemps" --colour green
-peal tags update "Campagne de printemps" --name "Printemps 2027" --colour teal
-peal tags delete "Printemps 2027"
-peal posts tag <post-id> --tag Intemporel
-```
-
-`peal tags create` prend un nom de 40 caractères au plus, qu’aucune autre étiquette de l’espace de travail ne porte, quelle que soit sa casse. Sa couleur, avec `--colour`, est `gray` sauf indication contraire, ou `red`, `orange`, `amber`, `green`, `teal`, `blue`, `purple` ou `pink`.
-
-Partout où une commande prend une étiquette, donnez son identifiant ou son nom, quelle que soit sa casse. `peal tags list` montre les deux.
-
-Les autres commandes modifient les étiquettes et leurs publications :
-
-- `peal tags update` change le nom, la couleur ou les deux, et garde ce que vous laissez de côté. Ses publications gardent l’étiquette.
-- `peal tags delete` supprime définitivement une étiquette et la retire de chaque publication qui la portait. Les publications restent.
-- `peal posts tag` range une publication sous les étiquettes que nomme `--tag`, 10 au plus, à la place de celles qu’elle avait. Sans `--tag`, elle les retire toutes. Une publication prend des étiquettes quel que soit son statut, partie ou non.
-
-Tout membre qui lit les publications lit les étiquettes. Créer, modifier et supprimer une étiquette, et étiqueter une publication, demandent le droit de modifier les publications.
-
-## Signatures [#signatures]
-
-Une signature est un texte qu’un espace de travail garde pour terminer ses publications, de 2000 caractères au plus. Un espace de travail en garde 50.
-
-```sh
-peal signatures list
-peal signatures create "Formule de fin" --text "L’équipe du Studio" --default
-peal signatures create "Fédivers" --text "#studio" --platform mastodon
-peal signatures update "Formule de fin" --text "À la semaine prochaine"
-peal signatures delete "Fédivers"
-```
-
-Une signature est faite pour tous les canaux, pour les canaux d’une plateforme (`--platform`) ou pour un seul canal (`--channel <channel-id>`).
-
-`--default` en fait la signature par défaut là où elle s’applique. Les publications qui demandent les signatures par défaut (`--default-signatures`) la prennent à cet endroit : celle de l’espace de travail va sous le texte de la publication, et celle d’une plateforme ou d’un canal sous le texte que ce canal a à la place. La signature qui était celle par défaut à cet endroit ne l’est plus.
-
-Une fois sous le texte d’une publication, une signature fait partie de ce texte. Elle compte dans la limite de chaque plateforme quand la publication est programmée, et n’est jamais ajoutée sous un texte qui se termine déjà par elle. Une publication en plusieurs parties (`--then`) est signée sous sa dernière partie.
-
-Partout où une commande prend une signature, donnez son identifiant ou son nom, quelle que soit sa casse. `peal signatures list` montre les deux.
-
-Modifier ou supprimer une signature laisse tel quel le texte des publications qui la portent déjà :
-
-- `peal signatures update` change ce que nomment ses options (`--name`, `--text`, `--whole-workspace`, `--platform` ou `--channel`, `--default` ou `--no-default`) et garde le reste.
-- `peal signatures delete` supprime définitivement une signature.
-
-Tout membre qui lit les publications lit les signatures. En créer, en modifier et en supprimer une demandent le droit de modifier les publications.
-
-## Groupes de canaux [#sets]
-
-Un groupe de canaux est une sélection des canaux de l’espace de travail gardée sous un nom, de 50 canaux au plus. Il peut aussi garder les options que prennent les publications sur certains d’entre eux (`--options`, comme les prend `peal drafts save`). Un espace de travail garde 50 groupes.
-
-```sh
-peal sets list
-peal sets create "Lancement" --channel <channel-id> --channel <channel-id>
-peal sets create "Vidéos" --channel <channel-id> --options '<channel-id>={"platform":"youtube","madeForKids":false}'
-peal sets update "Lancement" --name "Jour du lancement"
-peal sets delete "Vidéos"
-peal post "Le catalogue de printemps est sorti" --set Lancement --at 2026-11-20T09:00:00Z
-```
-
-`peal post --set` et `peal drafts save --set` nomment un groupe au lieu d’en lister les canaux. Partout où une commande prend un groupe, donnez son identifiant ou son nom, quelle que soit sa casse. `peal sets list` montre les deux. Un import CSV ne nomme un groupe que par son identifiant, ou par un nom sans espace, virgule ni point-virgule.
-
-`peal sets list` montre les canaux de chaque groupe, et dit lesquels ne sont plus connectés. Une publication créée avec le groupe les laisse de côté et le dit. Elle ne part jamais sur moins de canaux en silence.
-
-`peal sets update` change le nom, les canaux (ceux que nomme `--channel` remplacent ceux du groupe) ou les options, et garde ce que vous laissez de côté. Elle retire les canaux qui ne sont plus connectés, car un groupe n’est enregistré qu’avec des canaux connectés. C’est donc aussi ainsi que vous en retirez un. Les publications créées avec le groupe auparavant gardent leurs canaux.
-
-`peal sets delete` supprime définitivement un groupe. Ses canaux, et les publications créées avec lui, restent.
-
-## Files d’attente [#queues]
-
-Une [file d’attente](/guides/posts/queues#queues) est un emploi du temps hebdomadaire de créneaux dans un fuseau horaire, pour certains canaux et au plus un groupe de canaux (`--set`). Une publication que vous y ajoutez prend son prochain créneau libre.
-
-```sh
-peal queues list
-peal queues create "Weekdays" --slot mon@09:30 --slot wed@09:30 --slot fri@17:00 --zone Europe/Paris --channel <channel-id>
-peal queues update "Weekdays" --slot tue@12:00 --default
-peal queues show "Weekdays"
-peal queues preview "Weekdays" --count 5
-peal queues reshuffle "Weekdays"
-peal queues delete "Weekdays"
-peal post "Un conseil intemporel" --default-queue
-peal post "Un conseil intemporel" --queue Weekdays --channel <channel-id> --dry-run
-peal posts queue <post-id> --queue Weekdays
-peal posts list --queue Weekdays
-```
-
-### Créer une file [#queues-setup]
-
-`--slot` prend un jour (`mon` ou `monday`…, en anglais) et une heure sur 24 heures, comme `mon@09:30`. Répétez-la, 100 fois au plus. `--zone` est le fuseau IANA de la file, et sans elle, `TZ` ou celui de votre ordinateur. Un espace de travail garde 20 files, et vous nommez une file par son identifiant ou son nom, quelle que soit sa casse.
-
-`peal queues update` garde ce que vous laissez de côté, sauf les canaux qui ne sont plus connectés. Elle prend ces options :
-
-- `--slot` remplace la semaine, et `--clear-slots` la vide.
-- `--channel` remplace les canaux, et `--clear-channels` les retire tous.
-- `--no-set` retire le groupe de canaux.
-- `--default` en fait la file par défaut.
-
-Les publications placées par la file gardent leur heure, et `peal queues delete` les laisse programmées.
-
-`peal queues preview` liste les prochains créneaux, libres ou pris, et où irait une publication ajoutée maintenant. Rien n’est retenu.
-
-### Redistribuer une file [#queues-reshuffle]
-
-`peal queues reshuffle` place les publications en attente dans une file sur ses créneaux tels qu’ils sont maintenant, dans l’ordre de leurs heures, y compris celles déplacées à la main ([comment](/guides/posts/queues#reshuffle)). Elle dit combien ont été déplacées et combien sont restées, en anglais comme toute la ligne de commande.
-
-Elle peut s’arrêter à un mois où l’abonnement n’a plus de place, faute de créneau, ou parce que la file a été enregistrée entre-temps. Elle le dit alors, avec le nombre de publications restantes, et vous la relancez. Avec `--json`, elle affiche la réponse de l’API.
-
-### Ajouter une publication à une file [#queues-add]
-
-`peal post --queue <nom-ou-identifiant>` place une publication sur le prochain créneau libre de cette file (`--queue=<nom-ou-identifiant>` marche aussi), et `peal post --default-queue` sur celui de la file par défaut. Chacune est l’une de `--at`, `--now`, `--queue` et `--default-queue`. Sans `--channel` ni `--set`, la publication va sur les canaux de la file. Avec `--dry-run`, la commande affiche le créneau qu’elle prendrait.
-
-`peal posts queue` place un brouillon, ou une publication programmée, sur le prochain créneau libre d’une file (`--queue`, ou celle par défaut). `peal posts list --queue` liste les publications placées par une file.
-
-## Publications répétées [#recycling]
-
-Une règle de répétition fait [répéter](/guides/posts/queues#recycling) une publication programmée ou en ligne :
-
-```sh
-peal recycling start <post-id> --every 2w --count 6 --variant "Ouvert tout l’été, comme avant."
-peal recycling list --status active
-peal recycling show <rule-id>
-peal recycling update <rule-id> --until 2026-12-31 --variant "Une autre façon de le dire"
-peal recycling pause <rule-id>
-peal recycling resume <rule-id>
-peal recycling end <rule-id>
-peal posts list --recycling <rule-id>
-```
-
-`peal recycling start` affiche les trois prochaines publications et la variante de chacune. Elle prend ces options :
-
-| Option      | Prend                                                                            |
-| ----------- | -------------------------------------------------------------------------------- |
-| `--every`   | Un nombre et `d`, `w` ou `m` (1d à 365d, 1w à 52w, 1m à 12m)                     |
-| `--count`   | Le nombre de publications en tout, celle-ci comprise (2 à 100)                   |
-| `--until`   | Le dernier jour                                                                  |
-| `--variant` | Répété, les textes dits à tour de rôle après celui de la publication, 10 au plus |
-| `--queue`   | Une file d’attente, par nom ou identifiant                                       |
-
-Un nombre, un jour ou plus de 10 variantes hors limites est refusé avant tout envoi.
-
-`peal recycling update` change le nombre (`--no-count` le retire), la date de fin (`--no-until`) ou les variantes (`--variant` les remplace toutes, `--no-variants` les retire).
-
-`pause` arrête une règle et `resume` la relance. `resume` relance aussi une règle terminée faute de place dans l’offre, pour un texte refusé, ses canaux, les créneaux de sa file, ou sa publication annulée ou remise en brouillon (une fois programmée de nouveau). `resume --variant` lui donne d’autres variantes, comme un texte refusé le demande. `end` l’arrête pour de bon, et les publications créées restent.
-
-`peal recycling list` affiche 50 règles par page (`--limit`, 100 au plus), et une ligne `More:` avec le `--cursor` de la suivante. `peal posts list --recycling` liste les publications créées par une règle.
-
-## Relances [#follow-ups]
-
-Une [règle de relance](/guides/posts/queues#follow-ups) commente une publication, la repartage ou les deux, une fois qu’elle atteint un nombre de mentions J’aime :
-
-```sh
-peal follow-ups start --post <post-id> --likes 50 --comment "Merci à toutes et à tous !" --repost
-peal follow-ups start --channel <channel-id> --likes 100 --repost
-peal follow-ups list --post <post-id>
-peal follow-ups platforms
-peal follow-ups show <rule-id>
-peal follow-ups update <rule-id> --likes 80 --no-repost
-peal follow-ups pause <rule-id>
-peal follow-ups resume <rule-id>
-peal follow-ups approve <rule-id>
-peal follow-ups stop <rule-id>
-```
-
-`peal follow-ups start` crée une règle sur une publication (`--post`), ou sur chaque publication qu’un canal met en ligne ensuite (`--channel`). Donnez l’un des deux, avec `--comment`, `--repost` ou les deux, et `--likes` de 1 à 1 000 000. La commande refuse une règle qui ne fait rien avant de demander au serveur. Elle affiche ensuite ce que chaque canal peut porter, sorte par sorte, et pourquoi non.
-
-`peal follow-ups show` affiche les canaux de la règle et chaque relance. Une relance est en attente des mentions J’aime, envoyée avec son adresse, échouée avec le code de la plateforme, non confirmée, expirée ou abandonnée, et la commande dit pourquoi.
-
-`peal follow-ups approve` demande un membre qui approuve les publications, connecté en personne. Une clé d’API n’approuve jamais.
-
-`peal follow-ups platforms` liste les plateformes où les règles commentent et repartagent sur votre serveur, et pourquoi non ailleurs.
-
-## Flux [#feeds]
-
-Peal peut suivre un [flux](/guides/posts/queues#feeds) et changer ses nouveaux éléments en publications :
-
-```sh
-peal feeds preview https://blog.example/feed.xml --template "Nouveau sur le blog : {title}"
-peal feeds add https://blog.example/feed.xml --channel <channel-id> --template $'{title}\n\n{link}'
-peal feeds add https://blog.example/feed.xml --mode queue --queue Semaine
-peal feeds list
-peal feeds show <feed-id>
-peal feeds items <feed-id>
-peal feeds update <feed-id> --template "{title} : {link}"
-peal feeds pause <feed-id>
-peal feeds resume <feed-id>
-peal feeds remove <feed-id>
-```
-
-`peal feeds add` suit un flux. Ce qu’il contient à ce moment n’est jamais publié. Chaque élément qui paraît ensuite devient un brouillon, ou avec `--mode queue`, une publication sur le prochain créneau libre de la file, sans que personne le lise avant. `--queue` nomme la file par nom ou identifiant, et la file par défaut sert sinon.
-
-Elle prend ces options pour les publications qu’elle crée :
-
-- `--channel` (répété, ou des identifiants séparés par des virgules) et `--set` disent où elles vont.
-- `--template` dit ce qu’elles disent, avec `{title}`, `{link}` et `{summary}`.
-- `--picture` joint l’image de chaque élément, importée dans la médiathèque.
-
-`peal feeds preview` lit une adresse et affiche ses trois éléments les plus récents tels que le modèle les écrirait, sans rien garder. `peal feeds items` affiche ce que sont devenus les 50 éléments les plus récents d’un flux, jamais ce qu’ils disaient.
-
-`peal feeds update` change les canaux, le mode, la file, le groupe (`--no-set` le retire), le modèle ou l’adresse, qu’elle lit aussitôt. `--default-queue` prend la file par défaut de l’espace de travail. Une file, d’une façon ou de l’autre, va avec `--mode queue` ou avec un flux déjà sur une file.
-
-`pause` arrête un flux et `resume` le relance en le lisant aussitôt. `remove` cesse de le suivre, et ses brouillons et publications restent.
-
-## Options par défaut [#default-options]
-
-Les options par défaut d’un canal sont celles que prend une nouvelle publication sur ce canal quand elle n’y donne aucune [option de plateforme](/guides/posts#options), et qu’aucun groupe de canaux qu’elle nomme n’en donne. C’est le cas d’un nouveau brouillon, ou d’une publication créée en une seule commande. Un brouillon que vous modifiez garde ce qu’il a.
-
-```sh
-peal channels defaults show <channel-id>
-peal channels defaults set <channel-id> --options '{"platform":"youtube","madeForKids":false,"privacy":"unlisted"}'
-peal channels defaults clear <channel-id>
-```
-
-`--options <json>` prend les options de la plateforme du canal, en JSON avec sa `platform`, comme `peal drafts save --options` les prend après l’identifiant du canal. Elles remplacent celles que le canal avait, et peuvent être incomplètes.
-
-Les options par défaut sont un point de départ, jamais un moyen de contourner les règles. Une publication qui les prend est vérifiée quand elle est programmée, comme une publication qui les aurait écrites elle-même.
-
-`peal channels defaults clear` laisse le canal sans options par défaut. Les publications déjà créées gardent les leurs.
+`link-status get --key <identifiant du lien>` indique s'il attend, s'il est terminé, révoqué ou expiré, et `revoke-link --link-id` le retire. Donnez à `accountId` l'identifiant d'un compte pour faire un lien qui reconnecte ce compte. Un espace a au plus 100 liens en attente.
 
 ## Médias [#media]
 
-Ces commandes remplissent et gèrent la médiathèque de l’espace de travail. Chacune affiche l’identifiant du média, et seul un média `ready` peut aller dans une publication.
+Un fichier s'envoie en trois temps : le déclarer, envoyer ses octets directement au stockage, puis dire qu'ils sont envoyés. Peal le vérifie ensuite, et son état passe de `checking` à `uploaded` puis `ready`.
+
+<Steps>
+<Step title="Déclarez le fichier">
+
+Donnez son type et sa taille exacte en octets :
 
 ```sh
-peal media upload ./couverture.jpg --alt "Un catalogue papier ouvert sur une table en bois"
-peal media import https://files.example/printemps/couverture.jpg --alt "Un catalogue papier ouvert sur une table en bois"
-peal media generate --prompt "Un catalogue papier ouvert sur une table en bois, lumière du matin" --aspect landscape
-peal media video generate --prompt "Les pages du catalogue qui tournent lentement" --aspect portrait --wait
-peal media voiceover --text "Bienvenue dans le catalogue de printemps." --voice nova
-peal media transcribe <media-id> --save-description
-peal media list                   # du plus récent au plus ancien ; --search, --kind, --limit et --cursor
-peal media show <media-id>
-peal media describe <media-id> --text "Un catalogue papier ouvert sur une table en bois"
-peal media delete <media-id>
+peal media create-upload \
+  --asset-id "0190f3a0-0000-7000-8000-000000000b01" \
+  --workspace-id "$PEAL_WORKSPACE" \
+  --content-type image/jpeg \
+  --byte-size 482133 \
+  --file-name spring.jpg \
+  --alt-text "La couverture du catalogue de printemps"
 ```
 
-`--alt` dit ce que montre le fichier, pour les personnes qui ne peuvent pas le voir.
+Peal vérifie le type, la taille maximale de sa sorte et la place restante dans le stockage de l'espace.
 
-### Envoyer un fichier [#media-upload]
+</Step>
+<Step title="Envoyez les octets">
 
-`peal media upload` envoie un fichier dans les médias de l’espace de travail, et reconnaît son type à son extension. Le fichier va directement au stockage des médias, puis Peal le vérifie et le lit. La commande accepte ces fichiers :
-
-| Type     | Formats                | Au plus            |
-| -------- | ---------------------- | ------------------ |
-| Image    | JPEG, PNG, GIF ou WebP | 16 Mio             |
-| Vidéo    | MP4 ou QuickTime       | 1 Gio              |
-| Document | PDF                    | 100 Mio, 300 pages |
-| Audio    | MP3, M4A ou WAV        | 100 Mio            |
-
-`peal media import` fait récupérer au serveur une image, une vidéo ou un document PDF à une adresse `https://` publique, sans identifiants, en 90 secondes au plus ([Images et vidéos](/guides/media#import)). Pour les fichiers plus lourds ou plus lents, utilisez `peal media upload`.
-
-### Générer une image [#media-generate]
-
-`peal media generate` crée une image d’après `--prompt` dans les médias de l’espace de travail ([Générer une image](/guides/media#generate)). C’est le [fournisseur d’images](/guides/workspace#providers) de l’espace de travail qui la crée, ou sinon le modèle d’images de l’instance. Le prompt fait de 1 à 1 000 caractères, envoyés tels quels à ce fournisseur. `--aspect` vaut `square` (par défaut), `landscape` ou `portrait`.
-
-Avec le modèle de l’instance, la commande coûte 5 des demandes à l’assistant du jour de l’espace de travail. Avec le fournisseur de l’espace de travail, elle n’en coûte aucune. Un espace de travail sans fournisseur à lui, sur une instance sans modèle d’images, est refusé.
-
-L’image est marquée comme créée par IA. Réglez la mention IA de la plateforme dans les options de la publication, et décrivez l’image avec `--alt` quand vous la joignez.
-
-### Générer une vidéo [#media-video]
-
-`peal media video generate` demande une vidéo d’après `--prompt` au fournisseur que l’espace de travail a choisi pour les vidéos ([Générer une vidéo](/guides/media#generate-video)). Choisissez d’abord ce fournisseur avec `peal assistant models set video`. La commande prend ces options :
-
-| Option                 | Valeurs                                                 | Par défaut                | Rôle                                                                       |
-| ---------------------- | ------------------------------------------------------- | ------------------------- | -------------------------------------------------------------------------- |
-| `--prompt <texte>`     | 1 à 1 000 caractères                                    | obligatoire               | Ce que montre la vidéo, envoyé tel quel au fournisseur                     |
-| `--aspect`             | `landscape`, `portrait` ou `square`                     | `landscape`               | La forme de la vidéo. Google Gemini ne fait pas `square`                   |
-| `--duration <seconds>` | des secondes entières, dans ce que prend le fournisseur | le fournisseur la choisit | xAI prend de 1 à 15 secondes. Google Gemini n’en prend aucune : laissez-la |
-| `--image <media-id>`   | une image prête des médias de l’espace de travail       | aucune                    | La première image de la vidéo                                              |
-| `--wait`               |                                                         | désactivée                | Attend que la vidéo soit prête ou échoue, pendant 30 minutes au plus       |
-
-Une vidéo prend plusieurs minutes. Sans `--wait`, la commande affiche aussitôt l’identifiant de la vidéo. `peal media video status <id>` dit où elle en est : en attente, en cours, prête avec l’identifiant de son média, ou en échec avec la raison. `peal media video list` liste les vidéos de l’espace de travail, de la plus récente à la plus ancienne. Avec `--wait`, une vidéo en échec termine la commande avec le code de sortie 1 et la raison.
-
-C’est la clé de l’espace de travail qui paie le fournisseur, et Peal ne facture rien pour elle. Un espace de travail crée une vidéo à la fois, et en demande 20 par jour au plus.
-
-### Créer une vidéo de diapositives [#media-slideshow]
-
-`peal media slideshow create` demande au compte Shotstack de l’espace de travail de composer 2 à 10 images de la médiathèque en une vidéo ([Créer une vidéo de diapositives](/guides/media#make-a-slide-video)). Connectez d’abord Shotstack avec `peal assistant providers connect shotstack` (ajoutez `--sandbox` pour son bac à sable gratuit et filigrané, avec la clé du bac à sable), puis choisissez-le avec `peal assistant models set composition --provider shotstack`, qui ne prend pas de `--model`. La commande prend ces options :
-
-| Option                   | Valeurs                                 | Par défaut                    | Ce qu’elle fait                                                             |
-| ------------------------ | --------------------------------------- | ----------------------------- | --------------------------------------------------------------------------- |
-| `--image <media-id>`     | 2 à 10 images JPEG ou PNG prêtes        | obligatoire                   | Les diapositives, dans l’ordre donné                                        |
-| `--caption <texte>`      | jusqu’à 120 caractères                  | aucune                        | La légende de l’image à la même position. Une légende vide n’en est pas une |
-| `--motion`               | `none`, `zoomIn`, `zoomOut` ou `slide`  | `none`                        | Le mouvement de l’image à la même position. Un seul les anime toutes        |
-| `--transition`           | `fade` ou `none`                        | `fade`                        | Comment une diapositive laisse place à la suivante                          |
-| `--voiceover <media-id>` | un fichier audio prêt de la médiathèque | aucune                        | Joue de la première diapositive à la fin de la dernière                     |
-| `--aspect`               | `portrait`, `landscape` ou `square`     | `portrait`                    | Le format de la vidéo, à 1080 pixels sur son petit côté                     |
-| `--seconds <secondes>`   | 2 à 10, 90 secondes en tout             | la voix off partagée, sinon 4 | La durée de chaque diapositive                                              |
-| `--wait`                 |                                         | non                           | Attend que la vidéo soit prête ou en échec, jusqu’à 30 minutes              |
-
-Sans `--wait`, la commande affiche tout de suite l’identifiant de la vidéo de diapositives. `peal media slideshow status <id>` dit où elle en est, et `peal media slideshow list` liste les vidéos de diapositives de l’espace de travail, les plus récentes d’abord. Avec `--wait`, une vidéo en échec termine la commande avec le code de sortie 1 et la raison. Le compte Shotstack de l’espace de travail paie chaque rendu, et Peal ne facture rien. Sur Peal Cloud, le compte de facturation de l’espace de travail doit avoir un moyen de paiement.
-
-`peal media slideshow render <fichier-edit>` rend tout un Edit Shotstack, le document que fait l’éditeur de montage de l’application web, depuis un fichier JSON : ses pistes d’images, de vidéos, de sons et de textes, chaque fichier de la médiathèque nommé `peal:media/<media-id>` ([Rendre un Edit par l’API](/guides/media#render-an-edit)). Elle prend `--wait` et `--json` comme `create`, et les mêmes limites et refus que l’API. Un fichier qui ne contient pas d’objet JSON, ou plus de 1 Mio, est refusé avant tout envoi.
+Demandez les requêtes signées :
 
 ```sh
-peal media slideshow render edit.json --wait
+peal media target --asset-id "0190f3a0-0000-7000-8000-000000000b01"
 ```
 
-### Voix off et transcriptions [#media-audio]
+Un petit fichier reçoit une requête (`Single`), un gros fichier une requête par partie (`Multipart`). Envoyez chacune avec sa méthode, son URL et chaque en-tête qu'elle liste. Redemandez des requêtes neuves quand elles expirent.
 
-`peal media voiceover --text <texte> [--voice <voix>]` fait dire le texte, de 1 à 4 000 caractères, par le fournisseur que l’espace de travail a choisi pour les voix off, dans les médias de l’espace de travail ([Créer une voix off](/guides/media#voiceover)). `--voice` est le nom que le fournisseur donne à une voix (`nova` chez OpenAI, l’identifiant d’une voix ElevenLabs) ; sans elle, c’est la voix par défaut du fournisseur, et fal n’en prend aucune. Le fichier audio est marqué comme créé par IA.
-
-`peal media transcribe <media-id> [--save-description]` fait écrire ce qui est dit dans un fichier audio ou vidéo prêt de 25 Mo au plus par le fournisseur que l’espace de travail a choisi pour les transcriptions, et l’affiche ([Transcrire un fichier](/guides/media#transcribe)). `--save-description` en fait la description du fichier quand elle y tient.
-
-Choisissez d’abord les fournisseurs avec `peal assistant models set speech` et `peal assistant models set transcription`. C’est la clé de l’espace de travail qui paie le fournisseur, et Peal ne facture rien. Un espace de travail crée 50 voix off et 50 transcriptions par jour au plus.
-
-### Trouver et gérer les médias [#media-manage]
-
-`peal media list` liste les images, vidéos et documents de l’espace de travail, du plus récent au plus ancien. Chacun vient avec l’identifiant que les publications joignent, s’il est prêt, son nom de fichier et sa description. La commande prend ces options :
-
-- `--search <texte>` garde ceux dont le nom ou la description contient le texte, quelle que soit la casse (100 caractères au plus). `peal media upload` envoie le nom du fichier, que la recherche retrouve donc.
-- `--kind image|video|document` garde ceux d’un type.
-- `--limit` prend 100 au plus.
-
-`peal media show` affiche un média : son type, sa taille, quand il a été stocké, s’il est prêt à être joint, et sa description. Après un envoi ou une récupération, elle vous dit quand une vidéo que Peal lit encore devient `ready`.
-
-`peal media describe` règle la description d’un média dans la médiathèque avec `--text`, ou la retire avec `--clear`. Les publications qui l’ont déjà joint gardent leur texte alternatif.
-
-`peal media delete` supprime un média définitivement. Elle dit d’abord quels brouillons le montrent et vont le perdre, puis demande confirmation. Passez `--yes` pour répondre d’avance, ce qui est obligatoire avec `--json`. Un média qu’une publication programmée montre est refusé, et `peal` liste ces publications.
-
-## Les fournisseurs de l’assistant [#assistant]
-
-Un espace de travail peut connecter ses propres fournisseurs d’IA pour l’assistant, puis choisir un fournisseur et un modèle pour chaque usage. Ces commandes demandent `assistant:configure`, que détiennent les propriétaires, les administrateurs et les clés qui l’ont reçue.
-
-### Fournisseurs [#assistant-providers]
-
-Ces commandes gèrent les [fournisseurs connectés](/guides/workspace#providers) de l’espace de travail :
+</Step>
+<Step title="Dites qu'il est envoyé">
 
 ```sh
-peal assistant providers list
-peal assistant providers connect anthropic < key.txt
-peal assistant providers connect openai-compatible --base-url https://ai.example.com/v1 < key.txt
-peal assistant providers connect openai --base-url https://proxy.example.com/v1 --keep-key
-peal assistant providers test anthropic
-peal assistant providers disconnect anthropic
+peal media complete-upload \
+  --asset-id "0190f3a0-0000-7000-8000-000000000b01" \
+  --workspace-id "$PEAL_WORKSPACE"
 ```
 
-Le fournisseur est `anthropic`, `openai`, `google`, `mistral`, `xai`, `groq`, `togetherai`, `deepseek`, `openrouter`, `cerebras` ou `fireworks`, ou `openai-compatible` pour tout autre point d’accès qui sert `/chat/completions`, `/images/generations` ou les deux. Un fournisseur nommé est joint à sa propre adresse : `--base-url` ne sert que pour un proxy, ou avec `openai-compatible`.
-
-`connect` ne prend jamais la clé en argument, que l’historique du shell et la liste des processus garderaient. Dans un terminal, il la demande sans afficher ce que vous tapez. Sinon, il la lit sur l’entrée standard, jusqu’à sa fin, sans son dernier saut de ligne. `--keep-key` garde la clé déjà enregistrée, ce que le serveur accepte seulement tant que l’adresse reste exactement la même.
-
-`test` envoie au fournisseur une courte demande de texte, avec `--model` ou le modèle avec lequel l’espace de travail y rédige, sinon le premier que Peal suggère, et dit s’il a répondu par une suggestion que l’assistant peut utiliser. Elle compte parmi les demandes propres de l’espace de travail ce jour-là, et dans aucune de celles de Peal. `disconnect` retire le fournisseur, supprime sa clé et désactive les usages qu’il servait, après avoir demandé (passez `--yes` sinon).
-
-### Modèles [#assistant-models]
-
-Ces commandes choisissent le [modèle de chaque usage](/guides/workspace#models), `text`, `image` ou `video` :
+Puis lisez son état jusqu'à `ready` :
 
 ```sh
-peal assistant models list
-peal assistant models set text --provider anthropic --model <your-provider-model>
-peal assistant models set image --provider openai --model <your-provider-model>
-peal assistant models set video --provider xai --model <your-provider-model>
-peal assistant models unset image
+peal media details get --key "0190f3a0-0000-7000-8000-000000000b01"
 ```
 
-`set` prend un fournisseur connecté qui propose l’usage. `unset` laisse l’usage au modèle du serveur, s’il en a un, et garde le fournisseur connecté. `list` affiche le fournisseur et le modèle de chaque usage, ou le modèle du serveur, ou désactivé.
+</Step>
+</Steps>
 
-### Commandes précédentes [#assistant-earlier]
+`media list` liste les fichiers de l'espace, du plus récent au plus ancien, filtrés par `--status`, `--kind` et `--name`. `describe-asset` règle le texte alternatif d'un fichier, `delete-asset` le supprime (refusé tant qu'une publication en route le montre), et `usage get --key <identifiant de l'espace>` indique la place que prennent les fichiers.
 
-`peal assistant image-provider` (show, set, clear) et `peal assistant text-provider` (show, set, test, clear) fonctionnent toujours, sur les mêmes connexions : chacune règle un usage et son fournisseur ensemble. Elles sont dépréciées, comme leurs points d’accès, et `providers` et `models` les remplacent.
+## Publications [#posts]
 
-Parmi les applications connectées par OAuth, le serveur ne donne `assistant:configure` qu’à cette ligne de commande, que vous connectez vous-même dans votre terminal. Un client MCP ne peut régler aucun fournisseur.
+### Écrire et envoyer une publication [#post]
 
-## Relectures et approbations [#review]
-
-Ces commandes décident des publications qui attendent une [approbation](/guides/posts/review), et les partagent avec des relecteurs :
+`send-post` écrit une publication et lui donne son heure en un seul appel. Celle-ci part tout de suite sur deux comptes :
 
 ```sh
-peal approvals list
-peal approvals approve <post-id> --approval <approval-id> --subject <fingerprint>
-peal approvals request-changes <post-id> --approval <approval-id> --subject <fingerprint> --comment "Dites jeudi, pas vendredi."
-peal approvals policy
-peal approvals policy --set always
-peal review show <post-id>
-peal review comment <post-id> --text "Très bien." --reply-to <comment-id>
-peal review link <post-id> --access comment --hours 48
-peal review links <post-id>
-peal review revoke <link-id>
+peal publishing send-post \
+  --command-id "send-0190f3a0-0000-7000-8000-000000000d01" \
+  --json '{
+  "postId": "0190f3a0-0000-7000-8000-000000000d01",
+  "workspaceId": "0190f3a0-0000-7000-8000-00000000a001",
+  "content": {
+    "parts": [
+      {
+        "text": "Notre catalogue de printemps est sorti. Lisez-le sur https://example.com/spring",
+        "media": ["0190f3a0-0000-7000-8000-000000000b01"],
+        "delaySeconds": 0
+      }
+    ]
+  },
+  "targets": [
+    { "targetId": "0190f3a0-0000-7000-8000-000000001001", "socialAccountId": "0190f3a0-0000-7000-8000-00000000c001" },
+    { "targetId": "0190f3a0-0000-7000-8000-000000001002", "socialAccountId": "0190f3a0-0000-7000-8000-00000000c002" }
+  ],
+  "when": { "_tag": "Now", "timeZone": "Europe/Paris" },
+  "queueId": null,
+  "allowDuplicate": false
+}'
 ```
 
-### Approuver ou renvoyer une publication [#review-approve]
+Une publication a de 1 à 25 parties. La première est la publication, les autres la suivent sur la plateforme (la suite d'un fil, un premier commentaire), chacune `delaySeconds` après la mise en ligne de la précédente. Les `overrides` d'une partie donnent à certains comptes un texte à eux.
 
-`peal approvals list` affiche les publications qui attendent une approbation, avec l’heure de chaque demande et qui l’a faite. `approve` en programme une. Si vous l’approuvez après son heure, elle redevient un brouillon. `request-changes` la renvoie en brouillon avec votre commentaire.
+`when` prend l'une de ces formes :
 
-Les deux décident de ce que vous avez lu. Pour chaque publication qui attend, `list` et `peal review show` affichent les `--approval` et `--subject` qu’une décision prend. Une publication qui a changé depuis n’est pas décidée, et `peal` le dit : relisez-la.
+| `_tag`      | Champs                                                                 | Quand elle part                            |
+| ----------- | ---------------------------------------------------------------------- | ------------------------------------------ |
+| `Now`       | `timeZone`                                                             | Tout de suite.                             |
+| `Instant`   | `at` (UTC), `timeZone`                                                 | À cet instant.                             |
+| `WallClock` | `date` (`year`, `month`, `day`), `time` (`hour`, `minute`), `timeZone` | À cette heure, sur l'horloge de ce fuseau. |
+| `NextSlot`  | aucun, avec `queueId`                                                  | Au prochain créneau libre de la file.      |
 
-La ligne de commande est une application. Sous la politique qui retient les publications des applications, ce qu’elle programme attend, et elle n’approuve que ce qu’un membre a demandé dans l’application web.
+La publication est refusée quand une autre envoie le même contenu à l'un de ses comptes à moins de 23 heures d'écart, sauf si `allowDuplicate` vaut `true`. Si l'espace fait valider ses publications, elle attend une validation au lieu de recevoir son heure.
 
-`peal approvals policy` montre quelles publications attendent. Les propriétaires et les administrateurs la changent avec `--set never`, `contributorsAndApplications` ou `always`.
+<Callout type="warning" title="Une publication partie reste en ligne">
+  `Now` publie tout de suite, et ce qui est en ligne sur une plateforme est
+  public. Écrivez d'abord un brouillon quand quelqu'un doit le relire.
+</Callout>
 
-### Lire et partager une publication à relire [#review-share]
+### Brouillons [#drafts]
 
-`peal review show` affiche la publication telle que chaque canal la recevra, avec ses approbations et ses commentaires, fil par fil. Ce que les personnes invitées ont tapé est affiché comme du texte, les caractères de contrôle remplacés.
+`create-post` prend les mêmes `postId`, `workspaceId`, `content` et `targets`, et écrit un brouillon que rien n'envoie. `edit-post` remplace le contenu d'un brouillon et ses destinations. `schedule-post --post-id --workspace-id --when --queue-id` donne son heure à un brouillon.
 
-`peal review link` crée un lien de relecture et affiche son adresse, une seule fois. `--access` vaut `view` ou `comment` (par défaut), et `--hours` règle sa durée, 14 jours sinon.
+### Lire les publications [#posts-read]
 
-Un lien qui permet d’approuver se crée dans l’application web seulement. La ligne de commande est une application, et approuverait ainsi ses propres publications.
+`list` liste les publications de l'espace, de la plus récente à la plus ancienne, avec `--status`, `--result`, `--social-account-ids`, `--tag-ids`, `--queue-ids`, une plage d'heures (`--from`, `--before`) et `--sort` :
 
-`links` liste les liens d’une publication sans leur adresse, et `revoke` en termine un.
+```sh
+peal publishing list --status scheduled --sort scheduledAsc --take 20
+```
+
+`details get --key <identifiant de la publication>` lit une publication : son contenu, son heure, et où elle en est sur chaque compte.
+
+### Changer une publication avant son départ [#posts-change]
+
+| Commande                            | Ce qu'elle fait                                                     |
+| ----------------------------------- | ------------------------------------------------------------------- |
+| `schedule-post`                     | Déplace une publication qui attend son heure ou une validation.     |
+| `unschedule-post --post-id`         | La remet en brouillon.                                              |
+| `cancel-post --post-id`             | L'annule, ou ce qui n'en est pas encore parti.                      |
+| `drop-target --post-id --target-id` | En retire un compte.                                                |
+| `delete-post --post-id`             | La supprime de Peal. Ce qui est en ligne reste sur les plateformes. |
+
+### Après son départ [#posts-live]
+
+| Commande                                                                      | Ce qu'elle fait                                                                    |
+| ----------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| `retry-target --post-id --target-id`                                          | Renvoie tout de suite une cible en échec ou non confirmée.                         |
+| `confirm-target --post-id --target-id --found --platform-post-id --permalink` | Enregistre ce que vous avez trouvé sur la plateforme pour une cible non confirmée. |
+| `leave-out-rest --post-id --target-id`                                        | Abandonne les parties après la première qui ne sont pas parties sur un compte.     |
+| `edit-target --post-id --workspace-id --target-id --part --text`              | Remplace le texte d'une partie sur la plateforme.                                  |
+| `unpublish-target --post-id --target-id`                                      | Supprime la publication de la plateforme d'un compte.                              |
+
+<Callout
+  type="warning"
+  title="Vérifiez la plateforme avant de renvoyer une cible non confirmée"
+>
+  Une cible non confirmée est peut-être déjà en ligne : Peal a perdu la réponse
+  de la plateforme. Regardez sur la plateforme, puis confirmez-la, ou
+  renvoyez-la seulement si elle n'y est pas.
+</Callout>
+
+### Validations [#review]
+
+`choose-approvals --workspace-id --approvals` règle quelles publications attendent une validation. `approvals get --key <identifiant de l'espace>` liste celles qui attendent. `approve-post` et `reject-post` prennent l'identifiant de la publication, celui de la demande et l'empreinte du contenu montré au relecteur, lus avec `details get`. `approval-history get` et `review-threads get` lisent les validations et les commentaires d'une publication.
+
+### Importer des publications d'un fichier CSV [#posts-import]
+
+`check-import --workspace-id --import-key --csv` lit un fichier CSV de publications et signale chaque ligne illisible, sans rien importer. `import-posts` prend les mêmes options et importe jusqu'à 100 lignes, sous `--import-key` : la même clé dans le même espace désigne le même import, donc un fichier renvoyé après une réponse perdue n'est jamais importé deux fois. La commande répond l'identifiant de l'import, que `import-progress get --key` suit ligne par ligne. Les colonnes sont `text`, `social_accounts` et `at`, avec `media`, `time_zone`, `allow_duplicate` et `idempotency_key` en option.
+
+## Files [#queues]
+
+Une file est une semaine de créneaux, dans un fuseau, pour certains comptes. Une publication envoyée avec `NextSlot` et l'identifiant de la file prend son prochain créneau libre :
+
+```sh
+peal publishing create-queue --json '{
+  "queueId": "0190f3a0-0000-7000-8000-000000002001",
+  "workspaceId": "0190f3a0-0000-7000-8000-00000000a001",
+  "isDefault": true,
+  "name": "Semaine",
+  "week": [
+    { "day": "monday", "time": { "hour": 9, "minute": 30 } },
+    { "day": "wednesday", "time": { "hour": 9, "minute": 30 } }
+  ],
+  "timeZone": "Europe/Paris",
+  "socialAccountIds": ["0190f3a0-0000-7000-8000-00000000c001"]
+}'
+```
+
+`change-queue` remplace une file, et les publications qu'elle a placées gardent leur heure. `reshuffle-queue --queue-id` déplace ses publications en attente sur ses nouveaux créneaux. `remove-queue` la supprime. `timetable get --key <identifiant de la file>` la lit.
+
+## Étiquettes, signatures et ensembles [#saved]
+
+| Élément                        | Commandes                                                                             | Pour le lire                        |
+| ------------------------------ | ------------------------------------------------------------------------------------- | ----------------------------------- |
+| Étiquettes                     | `create-tag`, `change-tag`, `remove-tag`, `tag-post`                                  | `tag-card get`, `post-tag-list get` |
+| Signatures                     | `create-signature`, `change-signature`, `remove-signature`                            | `signature-card get`                |
+| Ensembles de comptes           | `create-social-account-set`, `change-social-account-set`, `remove-social-account-set` | `set-card get`                      |
+| Options par défaut d'un compte | `set-defaults`, `clear-defaults`                                                      | `default-options get`               |
+
+Une publication prend les signatures par défaut de l'espace avec `--default-signatures` sur `create-post` ou `send-post`. `abilities --social-account-ids` indique ce que Peal peut faire d'une publication sur chaque compte : combien de parties suivent la première, et les fichiers et options que chacun accepte.

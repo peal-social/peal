@@ -1,6 +1,6 @@
 ---
 title: Platform apps
-description: "Register Peal's app on each platform a self-hosted server offers, with the addresses it prints for them."
+description: "Register Peal's app on each platform a self-hosted server offers, with the addresses to give each one."
 sidebar:
   icon: layout-grid
 ---
@@ -75,37 +75,26 @@ The platforms send people back to `PUBLIC_URL/connect/<platform>/callback`, thro
 
 ### Addresses to register [#platform-addresses]
 
-Each platform's app gets addresses on your server. One is where the platform sends people back after they sign in. For Meta, others are where its servers call yours.
+Each platform's app gets addresses on your server. One is where the platform sends people back after they sign in. For Meta and Bluesky, others are where their servers call yours:
 
-One command prints them all for your `PUBLIC_URL`, each next to the setting it goes in, from the paths the server itself answers and sends. Run it from the repository, or on a running server, which answers for its own `PUBLIC_URL`, with the stack's files and settings as in [With Docker Compose and Caddy](/self-hosting#compose):
-
-<CodeGroup>
-
-```sh From the repository
-PUBLIC_URL=https://peal.example.com bun nx run peal-server:platform-addresses
-```
-
-```sh On a running server
-docker compose --project-name peal --file compose.production.yaml \
-  --file compose.self-host.yaml --env-file /srv/peal/peal.env \
-  exec server bun packages/peal-server/scripts/platform-addresses.ts
-```
-
-</CodeGroup>
-
-With `--json`, it prints the same list for a program to read. Run it again after you change `PUBLIC_URL`, and after an upgrade that adds a platform.
+| Address                                                                        | For                                                                                                                                                                                                |
+| ------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PUBLIC_URL/connect/<platform>/callback`                                       | Where each platform sends people back: `linkedin`, `x`, `tiktok`, `youtube`, `pinterest`, `googleBusiness`, `slack`, `snapchat`, `wordpress-com`, and Meta's `facebook`, `instagram` and `threads` |
+| `PUBLIC_URL/api/data-deletion/<app>`                                           | Meta's data deletion request URL, for `facebook`, `instagram` and `threads`                                                                                                                        |
+| `PUBLIC_URL/api/data-deletion/<app>/deauthorize`                               | Meta's deauthorize callback URL, for the same three                                                                                                                                                |
+| `PUBLIC_URL/api/platform-events/meta/<app>`                                    | Meta's Webhooks callback URL, for `facebook` and `instagram`                                                                                                                                       |
+| `PUBLIC_URL/api/channels/oauth/bluesky/client-metadata.json` and `…/jwks.json` | Bluesky's client description and its public keys, which Bluesky's servers read                                                                                                                     |
 
 <Callout type="warning" title="Copy the addresses exactly">
-  Register what the command prints, copied, never addresses typed by hand. A
-  platform refuses a sign-in whose redirect address differs from the registered
-  one by a single character, a trailing slash included.
+  A platform refuses a sign-in whose redirect address differs from the
+  registered one by a single character, a trailing slash included.
 </Callout>
 
-The command marks the addresses that the platform's servers call: Meta's two callbacks and its webhooks, and Bluesky's client documents. These must answer the internet with no sign-in in front of them, so let them through any login page or allow list you put before the server. People's browsers open the others.
+The addresses Meta's and Bluesky's servers call must answer the internet with no sign-in in front of them, so let them through any login page or allow list you put before the server. People's browsers open the others.
 
 ## Bluesky [#bluesky]
 
-A production server connects Bluesky accounts only with keys of its own, which identify it to Bluesky. You don't register anything with Bluesky. Its servers read Peal's client description, and the public keys beside it, at the addresses [the command](#platform-addresses) prints for Bluesky.
+A production server connects Bluesky accounts only with keys of its own, which identify it to Bluesky. You don't register anything with Bluesky. Its servers read Peal's client description, and the public keys beside it, at the [addresses](#platform-addresses) under `/api/channels/oauth/bluesky/`. A server's stage of the App stack makes the key at its first deploy and keeps it in the stack's state, so you can skip these steps there.
 
 <Steps>
 <Step title="Check the address">
@@ -145,7 +134,7 @@ Add the **Sign In with LinkedIn using OpenID Connect** and **Share on LinkedIn**
 </Step>
 <Step title="Add the redirect URL">
 
-Under **Auth**, add the address [the command](#platform-addresses) prints for LinkedIn as an authorized redirect URL.
+Under **Auth**, add the address [the table](#platform-addresses) gives for LinkedIn as an authorized redirect URL.
 
 </Step>
 <Step title="Set the credentials">
@@ -225,7 +214,7 @@ Under the app's user authentication settings, turn on OAuth 2.0, as a **Web App,
 </Step>
 <Step title="Add the callback URI">
 
-Add the address [the command](#platform-addresses) prints for X as a callback URI, exactly. X refuses `localhost`, so in development use `http://127.0.0.1` and its port.
+Add the address [the table](#platform-addresses) gives for X as a callback URI, exactly. X refuses `localhost`, so in development use `http://127.0.0.1` and its port.
 
 </Step>
 <Step title="Set the credentials">
@@ -257,7 +246,7 @@ To connect TikTok creators, register an app on TikTok for Developers.
 <Steps>
 <Step title="Add Login Kit">
 
-Add the **Login Kit** product, with the address [the command](#platform-addresses) prints for TikTok as its redirect URI for the web. TikTok takes HTTPS redirect URIs only, so in development use an HTTPS tunnel.
+Add the **Login Kit** product, with the address [the table](#platform-addresses) gives for TikTok as its redirect URI for the web. TikTok takes HTTPS redirect URIs only, so in development use an HTTPS tunnel.
 
 </Step>
 <Step title="Add the posting and display APIs">
@@ -276,7 +265,7 @@ Until TikTok audits the app, it takes up to five creators a day, whose accounts 
 
 Before scheduling, Peal shows the creator's nickname, the audiences their account offers, the interactions they allow and TikTok's consent, as TikTok's guidelines ask.
 
-TikTok fetches photos only from a URL prefix or a domain you verified for the app, under **URL properties**. Serve the media store at a public address (`PEAL_MEDIA_PUBLIC_BASE_URL`), verify it, and set `TIKTOK_MEDIA_URL_PREFIX` to it. TikTok then fetches videos too, as its guidelines prefer for media already on a server. Without it, Peal sends videos in parts of 10 MB, holding one part at a time, and refuses TikTok posts with photos when they're scheduled.
+TikTok fetches photos only from a URL prefix or a domain you verified for the app, under **URL properties**. Serve the media store at a public address, verify it, and set `TIKTOK_MEDIA_URL_PREFIX` to it. TikTok then fetches videos too, as its guidelines prefer for media already on a server. Without it, Peal sends videos in parts of 10 MB, holding one part at a time, and refuses TikTok posts with photos when they're scheduled.
 
 ## Threads, Instagram and Facebook Pages [#meta]
 
@@ -297,7 +286,7 @@ A platform whose settings are missing isn't offered. Instagram is offered with t
 | Instagram Login (`INSTAGRAM_APP_ID`)          | A professional account, no Page                         | 60 days, renewed by Peal a week ahead                                                                                | Publishing (images, reels, carousels) and insights; calls `graph.instagram.com`                                                                                            |
 | Facebook Login through a Page (`META_APP_ID`) | A professional account linked to a Page                 | The Page's, which doesn't expire                                                                                     | The same, plus what only that API has (product tags, collaborators, hashtag search), which Peal doesn't use yet; calls `graph.facebook.com`                                |
 
-In the dashboard, give each use case the addresses [the command](#platform-addresses) prints for it:
+In the dashboard, give each use case the addresses [the table](#platform-addresses) gives for it:
 
 | Use case       | Settings the addresses go in                                                                                                                   |
 | -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -318,7 +307,7 @@ Unified login is Meta's business sign-in for Instagram. A member signs in with I
   Ask for Instagram accounts, with a system user token that never expires. Keep `instagram_basic`, `instagram_content_publish` and `instagram_manage_comments`, and add `instagram_manage_insights` under **Edit permissions**, or analytics reads nothing for these channels. Peal doesn't use `ads_management` or `ads_read` through this sign-in, so leave them out if Meta's editor lets you.
 </Step>
 <Step title="Register the redirect URL">
-  Give the configuration the address [the command](#platform-addresses) prints as **Redirect URL (API setup with Unified login)**.
+  Give the configuration the address [the table](#platform-addresses) gives as **Redirect URL (API setup with Unified login)**.
 </Step>
 <Step title="Set the configuration's id">
   Copy the configuration's id into `META_INSTAGRAM_CONFIG_ID` and restart the server. It isn't a secret: it's in the sign-in's address.
@@ -333,11 +322,11 @@ To test in development mode, invite the Instagram account as an Instagram tester
 
 A configuration set to give tokens for 60 days makes its channels need reconnecting when they end, because renewing them would take `business_management`, which Peal doesn't ask. Unsetting `META_INSTAGRAM_CONFIG_ID` stops new connections that way. Channels already connected through it keep publishing, but can't be reconnected until it's set again.
 
-The command also prints a **Webhooks** callback URL for Facebook Login and one for Instagram. Meta calls it to tell your server that an account's direct messages changed. The server takes those events only once `META_WEBHOOK_VERIFY_TOKEN` is set, and you give its value as the **Verify Token** next to the address.
+Facebook Login and Instagram each take a **Webhooks** callback URL, `PUBLIC_URL/api/platform-events/meta/facebook` and `…/instagram`. Meta calls it to tell your server that an account's direct messages changed. The server takes those events only once `META_WEBHOOK_VERIFY_TOKEN` is set, and you give its value as the **Verify Token** next to the address.
 
 The address must answer Meta with no login page in front of it, and Meta sends events only from a published (Live) app. The server checks each event's signature with its app's secret before reading it, and reads nothing from it but ids.
 
-Meta fetches the images and videos it publishes from links to the media store, valid for two hours. The store must answer Meta's servers on the internet, through presigned links or `PEAL_MEDIA_PUBLIC_BASE_URL`.
+Meta fetches the images and videos it publishes from links to the media store, valid for two hours. The store must answer Meta's servers on the internet, through the presigned links the server gives.
 
 The server signs every call through Facebook Login and Unified login with the main app's secret, so you can turn on **Require App Secret** in the app's advanced settings. Calls with an Instagram Login token carry no proof.
 
@@ -367,7 +356,7 @@ To read and answer Messenger's and Instagram's direct messages in the [inbox](/g
 
 A sign-in asks for them only when a member turns a channel's messages on. Peal doesn't read direct messages through Unified login, so a channel connected that way has no switch in the message settings.
 
-In the Webhooks settings, give each of the two callback addresses [the command](#platform-addresses) prints the Verify Token. Subscribe to the `messages` and `message_echoes` fields for the Page object and the Instagram object of Facebook Login, and for Instagram Login. The address must answer Meta with no login page in front of it, and the app must be published (Live), because Meta sends events only from a published app.
+In the Webhooks settings, give each of the two callback addresses [the table](#platform-addresses) gives the Verify Token. Subscribe to the `messages` and `message_echoes` fields for the Page object and the Instagram object of Facebook Login, and for Instagram Login. The address must answer Meta with no login page in front of it, and the app must be published (Live), because Meta sends events only from a published app.
 
 Peal asks Meta to send each account's events (`subscribed_apps`) when it first reads the account, then once a day. It asks Meta to stop when the channel's messages are turned off or the channel is disconnected.
 
@@ -419,7 +408,7 @@ Under **Google Auth Platform**, set up the consent screen for **External** users
 </Step>
 <Step title="Create the client">
 
-Under **Clients**, create a **Web application** client, with the address [the command](#platform-addresses) prints for YouTube as an authorized redirect URI.
+Under **Clients**, create a **Web application** client, with the address [the table](#platform-addresses) gives for YouTube as an authorized redirect URI.
 
 </Step>
 <Step title="Set the credentials">
@@ -516,7 +505,7 @@ To publish for real, ask Pinterest for **Standard access** from the app's page. 
   connect their accounts again. A Sandbox token works nowhere else.
 </Callout>
 
-Pinterest fetches a Pin's images from links to the media store, valid for two hours. The store must answer Pinterest's servers on the internet, through presigned links or `PEAL_MEDIA_PUBLIC_BASE_URL`.
+Pinterest fetches a Pin's images from links to the media store, valid for two hours. The store must answer Pinterest's servers on the internet, through the presigned links the server gives.
 
 Pinterest's developer guidelines ask that the member who publishes a Pin chooses it, which scheduling a post does. They also limit what an app may keep of what it reads. Peal keeps a Pin's id and its counts, for the workspace that published it.
 
@@ -574,7 +563,7 @@ Peal's access lasts an hour. It renews it whenever it posts, and at least once a
 
 While the project has no access, Google answers every call with 429. Connecting fails as if the platform weren't answering, and the server's log says to check the project. While the consent screen is in **Testing**, only its test users can sign in, and Google ends their access after seven days, as for YouTube.
 
-Google fetches each photo from a link to the media store, valid for two hours. The store must answer Google's servers on the internet, through presigned links or `PEAL_MEDIA_PUBLIC_BASE_URL`. Every call draws on the project's 300 requests a minute. Past them, a post waits and goes out a little later.
+Google fetches each photo from a link to the media store, valid for two hours. The store must answer Google's servers on the internet, through the presigned links the server gives. Every call draws on the project's 300 requests a minute. Past them, a post waits and goes out a little later.
 
 <Callout type="warning" title="Google's policies bind you">
   Google's [policies for these
@@ -623,7 +612,7 @@ Members add the app to their Slack workspace, and on Slack's page they pick the 
 
 The bot's token doesn't expire. If Slack refuses it, as it does once the app is removed from the workspace, the channel shows **Reconnect**. Disconnecting a channel revokes nothing, because the same token serves every channel of that Slack workspace.
 
-These settings have nothing to do with `SLACK_ALERTS_WEBHOOK_URL`, where the monitoring sends its alerts.
+These settings have nothing to do with `SLACK_ALERTS_WEBHOOK_URL`, where the App stack sends its alerts.
 
 ## Snapchat [#snapchat]
 
@@ -639,7 +628,7 @@ In Snap's Ads Manager, make a business account (an organization) for your servic
 
 In Business Manager, under **Business Details**, open **OAuth Apps** and click **+ OAuth App**. Only an Organization Admin sees it, and the first time Snap asks you to accept the Snap Developer Terms and the Snap Business Tools Terms for the organization. Don't make the app in Snap's Developer Portal: the Public Profile API refuses its client ids.
 
-Give it a name and, under **Snap Redirect URIs**, the address [the command](#platform-addresses) prints, `PUBLIC_URL/connect/snapchat/callback`, such as `https://peal.example.com/connect/snapchat/callback`. The field takes one address a line, up to 10, so one app can serve several servers. Check them first: Snap warns that the name and the redirect URIs can't be changed once the app is made.
+Give it a name and, under **Snap Redirect URIs**, the address [the table](#platform-addresses) gives, `PUBLIC_URL/connect/snapchat/callback`, such as `https://peal.example.com/connect/snapchat/callback`. The field takes one address a line, up to 10, so one app can serve several servers. Check them first: Snap warns that the name and the redirect URIs can't be changed once the app is made.
 
 </Step>
 <Step title="Keep the credentials">

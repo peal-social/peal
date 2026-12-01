@@ -1,17 +1,6 @@
 import type { CodeSample } from "peal-ui/components/code-block";
 import type { SiteIcon, SiteMark } from "peal-ui/components/site-icons";
-import {
-  siCurl,
-  siDotnet,
-  siGo,
-  siJson,
-  siOpenjdk,
-  siPhp,
-  siPython,
-  siRuby,
-  siRust,
-  siTypescript,
-} from "simple-icons";
+import { siCurl, siJson, siTypescript } from "simple-icons";
 import type { SimpleIcon } from "simple-icons";
 
 import { highlight } from "./highlight.ts";
@@ -58,13 +47,6 @@ const marks: Readonly<
 > = {
   cli: { icon: "terminal" },
   curl: { mark: path(siCurl) },
-  dotnet: { mark: path(siDotnet) },
-  go: { mark: path(siGo) },
-  java: { mark: path(siOpenjdk) },
-  php: { mark: path(siPhp) },
-  python: { mark: path(siPython) },
-  ruby: { mark: path(siRuby) },
-  rust: { mark: path(siRust) },
   typescript: { mark: path(siTypescript) },
 };
 
@@ -97,7 +79,7 @@ export const homeCode = async (): Promise<HomeCode> => {
   return {
     cli: await sample(cliRequest, "bash", {
       ...marks.cli,
-      filename: "peal post",
+      filename: publishSnippets.cli.filename,
       label: publishSnippets.cli.label,
       value: "cli",
     }),
@@ -105,7 +87,7 @@ export const homeCode = async (): Promise<HomeCode> => {
     publish: {
       response: await sample(publishResponse, "json", {
         ...json,
-        filename: "201 Created",
+        filename: "GET /api/v1/posts/{postId}",
       }),
       samples,
     },

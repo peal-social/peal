@@ -1,236 +1,89 @@
 ---
 title: List posts
-description: "List a workspace's posts, filtered by state, channel, tag or time."
+description: "List a workspace's posts, all of them or those of one status, a page at a time."
 sidebar:
   icon: list-filter
 ---
 
-You can find the posts that failed last week, everything still scheduled on one channel, or the posts a key created. The samples build the client as [Posting through the API](/developers/posting#start) explains.
+You can list every post of the workspace, or only those of one status, such as everything still scheduled or everything waiting for an approval. The samples build the client as [Posting through the API](/developers/posting#start) explains.
 
-## Filter the posts [#search]
+## List the posts [#search]
 
-`GET …/posts` lists the workspace's posts, whatever their state, a page at a time. A page holds 20 posts unless `limit` says otherwise, and 100 at most. When you give several filters, a post must match all of them. The [MCP tool](/developers/mcp/tools#tools) `list_posts` takes the same filters, and `peal posts list` lists the same posts ([Command line](/developers/cli/posts#posts)).
-
-The request takes these parameters:
-
-| Parameter     | What it keeps                                                                                                                                                   |
-| ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `status`      | `draft`, `awaitingApproval` (waiting for an [approval](/guides/posts/review), with its time kept), `scheduled`, `publishing`, `finished` or `cancelled`         |
-| `outcome`     | How a finished post ended: `published`, `partiallyPublished`, `unconfirmed`, `failed` or `cancelled`                                                            |
-| `channelId`   | Posts with a target on that channel                                                                                                                             |
-| `platform`    | Posts with a target on a connected channel of that platform                                                                                                     |
-| `tagId`       | Posts filed under that tag                                                                                                                                      |
-| `queueId`     | Posts that queue placed ([Queues](/developers/posting/queues#queues))                                                                                           |
-| `recyclingId` | Posts that recycling rule made ([Repeat a post](/developers/posting/queues#recycling))                                                                          |
-| `removed`     | `true`: posts Peal deleted from at least one channel's platform; `false`: posts deleted from none ([Unpublish a post](/developers/posting/published#unpublish)) |
-| `from`, `to`  | Posts scheduled from `from` (included) to `to` (excluded). Either one leaves out posts without a time.                                                          |
-| `createdVia`  | `web`, `apiKey` or `application`                                                                                                                                |
-| `authorId`    | Posts that user created                                                                                                                                         |
-| `sort`        | `createdDesc` (the default) or `createdAsc`, by creation; `scheduledDesc` or `scheduledAsc`, by scheduled instant, which list only posts with a time            |
-| `limit`       | How many posts a page holds, from 1 to 100                                                                                                                      |
-| `cursor`      | The `nextCursor` of the previous page                                                                                                                           |
-
-This request lists the failed Bluesky posts, the latest scheduled first:
+`GET …/posts` lists the workspace's posts, newest first, a page at a time. A page holds 30 posts unless `limit` says otherwise, and 100 at most. `status` keeps the posts of one status: `draft`, `pendingApproval`, `scheduled`, `publishing`, `finished` or `cancelled`. Listing needs `post:read`.
 
 <CodeGroup>
 
-```ts Node.js
-import { PealClient } from "@peal-social/sdk";
+```ts TypeScript
+import { postsList } from "peal-sdk";
 
-const peal = new PealClient({ token: process.env.PEAL_API_KEY });
-
-const page = await peal.posts.list({
-  status: "finished",
-  outcome: "failed",
-  platform: "bluesky",
-  sort: "scheduledDesc",
-  limit: "50",
+const { data: page, error } = await postsList({
+  client,
+  query: { status: "scheduled", limit: "50" },
 });
-```
-
-```python Python
-import os
-
-from peal import Peal
-
-peal = Peal(token=os.environ["PEAL_API_KEY"])
-
-page = peal.posts.list(
-    status="finished",
-    outcome="failed",
-    platform="bluesky",
-    sort="scheduledDesc",
-    limit="50",
-)
-```
-
-```go Go
-import (
-	"context"
-	"os"
-
-	peal "github.com/peal-social/peal/packages/peal-sdk/go"
-	"github.com/peal-social/peal/packages/peal-sdk/go/client"
-	"github.com/peal-social/peal/packages/peal-sdk/go/option"
-)
-
-client := client.NewClient(option.WithToken(os.Getenv("PEAL_API_KEY")))
-
-page, err := client.Posts.List(context.TODO(), &peal.ListPostsRequest{
-	Status:   peal.PostStatusFinished.Ptr(),
-	Outcome:  peal.PostOutcomeFailed.Ptr(),
-	Platform: peal.PlatformBluesky.Ptr(),
-	Sort:     peal.PostSortScheduledDesc.Ptr(),
-	Limit:    peal.String("50"),
-})
-```
-
-```ruby Ruby
-require "peal"
-
-peal = Peal::Client.new(token: ENV.fetch("PEAL_API_KEY"))
-
-page = peal.posts.list(
-  status: "finished",
-  outcome: "failed",
-  platform: "bluesky",
-  sort: "scheduledDesc",
-  limit: "50"
-)
-```
-
-```java Java
-import social.peal.PealClient;
-import social.peal.resources.posts.requests.ListPostsRequest;
-import social.peal.types.*;
-
-PealClient peal = PealClient.builder()
-    .token(System.getenv("PEAL_API_KEY"))
-    .build();
-
-PostPage page = peal.posts().list(
-    ListPostsRequest.builder()
-        .status(PostStatus.FINISHED)
-        .outcome(PostOutcome.FAILED)
-        .platform(Platform.BLUESKY)
-        .sort(PostSort.SCHEDULED_DESC)
-        .limit("50")
-        .build());
-```
-
-```php PHP
-<?php
-use Peal\PealClient;
-use Peal\Posts\Requests\ListPostsRequest;
-
-$peal = new PealClient(token: getenv('PEAL_API_KEY'));
-
-$page = $peal->posts->list(new ListPostsRequest([
-    'status' => 'finished',
-    'outcome' => 'failed',
-    'platform' => 'bluesky',
-    'sort' => 'scheduledDesc',
-    'limit' => '50',
-]));
-```
-
-```csharp .NET
-using Peal;
-
-var peal = new PealClient(Environment.GetEnvironmentVariable("PEAL_API_KEY")!);
-
-var page = await peal.Posts.ListAsync(new ListPostsRequest
-{
-    Status = PostStatus.Finished,
-    Outcome = PostOutcome.Failed,
-    Platform = Platform.Bluesky,
-    Sort = PostSort.ScheduledDesc,
-    Limit = "50",
-});
-```
-
-```rust Rust
-use peal_sdk::prelude::*;
-
-let peal = PealClient::new(ClientConfig {
-    token: std::env::var("PEAL_API_KEY").ok(),
-    ..Default::default()
-})?;
-
-let page = peal
-    .posts
-    .list(
-        &PostsListQueryRequest::builder()
-            .status(PostStatus::Finished)
-            .outcome(PostOutcome::Failed)
-            .platform(Platform::Bluesky)
-            .sort(PostSort::ScheduledDesc)
-            .limit("50")
-            .build()?,
-        None,
-    )
-    .await?;
 ```
 
 ```bash curl
-curl "https://api.example.com/api/v1/posts?status=finished&outcome=failed&platform=bluesky&sort=scheduledDesc&limit=50" \
+curl "https://app.peal.social/api/v1/posts?status=scheduled&limit=50" \
   -H "Authorization: Bearer $PEAL_API_KEY"
 ```
 
-```json MCP (list_posts)
-{
-  "status": "finished",
-  "outcome": "failed",
-  "platform": "bluesky",
-  "sort": "scheduledDesc",
-  "limit": 50
-}
-```
-
 </CodeGroup>
+
+Each item is a summary of a post: its `id`, `status`, `result`, `scheduledAt` and `createdAt`. Read a post with `GET …/posts/{postId}` for its content and how it went on each social account ([Read the result](/developers/posting#outcome)).
 
 ```json
 {
   "items": [
     {
-      "id": "0190f3a0-0000-7000-8000-00000000b003",
-      "status": "finished",
-      "outcome": "failed",
-      "schedule": {
-        "at": "2026-11-12T08:00:00.000Z",
-        "timeZone": "Europe/Paris"
-      },
-      "targets": [
-        {
-          "id": "0190f3a0-0000-7000-8000-00000000d003",
-          "channelId": "0190f3a0-0000-7000-8000-00000000c001",
-          "status": "failed",
-          "permalink": null,
-          "failureReason": "tokenExpired"
-        }
-      ]
+      "id": "0190f3a0-0000-7000-8000-0000000000b1",
+      "status": "scheduled",
+      "result": null,
+      "scheduledAt": "2026-12-24T08:30:00.000Z",
+      "createdAt": "2026-12-01T10:12:04.000Z"
     }
   ],
-  "channels": [
-    {
-      "channelId": "0190f3a0-0000-7000-8000-00000000c001",
-      "platform": "bluesky"
-    }
-  ],
-  "nextCursor": "eyJhZnRlciI6IjAxOTBmM2EwIn0"
+  "nextCursor": "eyJhZnRlciI6…"
 }
 ```
 
-Each post comes whole, with its targets, their status, address and failure reason. `channels` gives the platform of each channel on the page that's still connected, so you can label each target without another request.
+`GET …/approvals` lists the posts waiting for an approval, a page at a time in the same way. It answers what `GET …/posts?status=pendingApproval` answers.
+
+### Filter by more than the status [#filters]
+
+The HTTP API filters by status only. The command line's `peal publishing list` and the MCP tool `publishing_List_ask` also filter by result, social accounts, tags, queues and a range of times, and sort by when posts were written or when they go out:
+
+```sh CLI
+peal publishing list --result failed --sort scheduledDesc --take 20
+```
 
 ## Read the next page [#next-page]
 
-Pass `nextCursor` as `cursor`, with the same filters and sort. It's null on the last page.
+While `nextCursor` isn't `null`, pass it as `cursor` to read the next page, with the same `status` and `limit`. The last page has `nextCursor: null`. A cursor this list didn't give is refused with `invalid_cursor` (400): start again from the first page ([Paging](/developers/conventions/paging#paging)).
 
-A cursor marks where its page ended, so posts created, moved or deleted in the meantime never make a page repeat a post or skip one. A cursor from another sort, or one no page returned, answers 400.
+<CodeGroup>
 
-<Callout type="info" title="A calendar can read a whole range in one request">
-  `GET …/posts/calendar?from=…&to=…` lists the posts scheduled between two
-  instants, at most 62 days apart, by scheduled instant, in one answer. Drafts
-  aren't included.
-</Callout>
+```ts TypeScript
+import { postsList } from "peal-sdk";
+
+let cursor: string | undefined;
+
+do {
+  const { data: page, error } = await postsList({
+    client,
+    query: { status: "scheduled", ...(cursor === undefined ? {} : { cursor }) },
+  });
+
+  if (error !== undefined) throw new Error(error.message);
+
+  for (const post of page.items) console.log(post.id, post.scheduledAt);
+
+  cursor = page.nextCursor ?? undefined;
+} while (cursor !== undefined);
+```
+
+```bash curl
+curl "https://app.peal.social/api/v1/posts?status=scheduled&cursor=eyJhZnRlciI6…" \
+  -H "Authorization: Bearer $PEAL_API_KEY"
+```
+
+</CodeGroup>

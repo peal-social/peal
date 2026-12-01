@@ -58,7 +58,7 @@ A member's [API keys](#api-keys) follow them:
 - When a member is removed, leaves the workspace or closes their account, the keys they made in it stop working at once.
 - When you give a member a role with fewer permissions, the keys they made that hold a permission the new role doesn't have stop working.
 
-In a [partner account](/developers/embedding#keys)'s home workspace, the partner keys a member made stop working too when they go, or when their new role can't manage the partner account. Before you confirm a removal, or a role change that revokes keys, Peal tells you how many of their keys stop working. Each key revoked this way is kept in the [activity log](#activity) as `workspace.apiKeys.revoke` (a partner key as `partner.account.revokeKey`), by whoever removed the member or changed the role, or by the member who left.
+In a [partner account](/developers/embedding)'s home workspace, the partner keys a member made stop working too when they go, or when their new role can't manage the partner account. Before you confirm a removal, or a role change that revokes keys, Peal tells you how many of their keys stop working. Each key revoked this way is kept in the [activity log](#activity) as `workspace.apiKeys.revoke` (a partner key as `partner.account.revokeKey`), by whoever removed the member or changed the role, or by the member who left.
 
 ### Invite people [#invitations]
 
@@ -101,7 +101,7 @@ Every member sees whether it's required. Those who manage members see who has it
 A member whose account doesn't have it on is refused the workspace everywhere they reach it:
 
 - The web app shows them what the owners require and a way to their account settings, instead of any page of the workspace.
-- The [command line](/developers/cli#login) and [MCP clients](/developers/mcp#sign-in) are refused with `twoStepRequired`.
+- The [command line](/developers/cli) and [MCP clients](/developers/mcp) are refused with `twoStepRequired`.
 - The sign-in service's own workspace routes refuse them for that workspace too.
 
 Their sessions and applications stay signed in, so everything works again as soon as they turn it on. Invitations still work: the person joins, then is asked to turn it on. The workspace's [API keys](#api-keys) and a partner's keys aren't affected, because they belong to the workspace, not to a person.
@@ -118,7 +118,7 @@ Under **API keys**, give the new key a name, choose how long it works (30, 90 or
 </Step>
 <Step title="Copy it">
 
-The key appears once, right after you create it. Copy it then, because Peal keeps only a hash of it. [The API overview](/developers#authentication) shows how to send it.
+The key appears once, right after you create it. Copy it then, because Peal keeps only a hash of it. [The API overview](/developers) shows how to send it.
 
 </Step>
 </Steps>
@@ -132,7 +132,7 @@ The list says whether each key **Can schedule and publish posts**. It can when i
 <Callout type="warning" title="What a key publishes is public">
   Give a key those permissions only when whatever uses it has to publish. What
   it sends is public on the platforms ([Posting from an AI
-  agent](/developers/agents#api)).
+  agent](/developers/agents)).
 </Callout>
 
 ### Add webhooks [#webhooks]
@@ -148,7 +148,7 @@ Staff acting as a member can't change webhooks. [Webhooks](/developers/webhooks)
 
 ### Connect your AI providers [#providers]
 
-Under **Assistant**, owners and admins connect the workspace's own AI providers, each with your account's key there. The [writing assistant](/guides/posts/assistant#assistant), the [agent](/guides/agent) and the [images the assistant makes](/guides/media#generate) can then use your account instead of the instance's models, outside the instance's allowance, on any plan. Connecting one takes `assistant:configure`, which an [API key](#api-keys) or a [partner key](/developers/embedding#account) can also be given.
+Under **Assistant**, owners and admins connect the workspace's own AI providers, each with your account's key there. The [writing assistant](/guides/posts/assistant#assistant), the [agent](/guides/agent) and the [images the assistant makes](/guides/media#generate) can then use your account instead of the instance's models, outside the instance's allowance, on any plan. Connecting one takes `assistant:configure`, which an [API key](#api-keys) or a [partner key](/developers/embedding) can also be given.
 
 In **AI providers**, click **Connect a provider**, pick it in **Provider** and add your key. Peal knows these by name: Anthropic, OpenAI, Google Gemini, Mistral, xAI, Groq, Together AI, DeepSeek, OpenRouter, Cerebras, Fireworks AI, ElevenLabs and fal, which write no text and make voice-overs, transcripts and, for fal, images, and [Shotstack](#shotstack), which composes slide videos. It fills in each one's address, so you only add the key. ElevenLabs, fal and Shotstack are reached at their own addresses alone, so their dialog has no address. For any other endpoint that speaks the OpenAI chat completions API, the OpenAI images API or both, pick **Another provider** and type its address. Each provider connected is a row, with its address when it isn't the provider's own and **Key saved**. Click **Edit** to change it. The dialog's fields:
 
@@ -164,7 +164,7 @@ Peal never shows the key again and never writes it to its logs. Any change to th
 - When the instance's keys change and the saved key can't be read any more, the row says **Key unreadable** and the dialog asks for it again.
 - Click **Remove** and confirm to delete the key. What the provider was used for goes back to the instance's models, if it has them, within the workspace's allowance.
 
-The [command line](/developers/cli/posts#assistant) has `peal assistant providers`. No MCP tool reads or sets them, because a key typed into a chat reaches a model.
+The [command line](/developers/cli) reads them with `peal assistant providers get`. No MCP tool reads or sets them, because a key typed into a chat reaches a model.
 
 <Accordion>
 <AccordionItem title="Addresses Peal refuses">
@@ -206,7 +206,7 @@ Slide videos are composed by [Shotstack](https://shotstack.io), with your Shotst
 - **Production**, the default, renders with your account's credits and no watermark. Shotstack gives a new account 10 free credits, one per minute of video, valid for 30 days.
 - **Sandbox**, under **Advanced**, is free and watermarks every video. It takes your account's sandbox key, not the production one, and Shotstack asks for at least one credit in the account to use it.
 
-On Peal Cloud, slide videos are for workspaces whose billing account has a payment method: on the free tier, **Make a slide video** opens the upgrade dialog instead. An instance that doesn't bill has no such limit. A workspace makes one slide video at a time and 20 a day at most. The [command line](/developers/cli/posts#media-slideshow) connects it with `peal assistant providers connect shotstack [--sandbox]`.
+On Peal Cloud, slide videos are for workspaces whose billing account has a payment method: on the free tier, **Make a slide video** opens the upgrade dialog instead. An instance that doesn't bill has no such limit. A workspace makes one slide video at a time and 20 a day at most. The [command line](/developers/cli) connects it with `peal assistant providers connect shotstack [--sandbox]`.
 
 Once a use is on your provider, what members send for it goes there with your key, under that provider's terms. The instance's model is never asked instead, even when your provider refuses. What to expect:
 
@@ -215,51 +215,45 @@ Once a use is on your provider, what members send for it goes there with your ke
 - The model for text must give structured output (an answer that follows a JSON schema), or every request fails.
 - When your provider refuses the key, the account, the model or the address, nothing is made, the page says so, and none of the instance's allowance is spent.
 
-The [command line](/developers/cli/posts#assistant) has `peal assistant models`.
+The [command line](/developers/cli) has `peal assistant choose-model` and `peal assistant clear-model`.
 
 ### Who can set the providers [#providers-access]
 
 Only these can connect providers and choose their models:
 
 - a member, in their own session;
-- Peal's [command line](/developers/cli/posts#assistant) (`peal assistant providers` and `peal assistant models`);
-- an [API key](#api-keys) or a [partner key](/developers/embedding#account) given `assistant:configure`.
+- Peal's [command line](/developers/cli) (`peal assistant choose-model`, `clear-model` and `disconnect-provider`);
+- an [API key](#api-keys) or a [partner key](/developers/embedding) given `assistant:configure`.
 
 No other application connected over OAuth holds that permission, an [MCP](/developers/mcp) client included, whatever it was granted. So none of them can send the workspace's drafts to an address of its own. Staff acting as a member can't set the providers or ask them anything, because the workspace's account at the provider would pay.
 
-### Read the activity log [#activity]
+### Read the audit logs [#activity]
 
-Each workspace keeps a log of who changed what, and through which application. It records:
+Each workspace keeps audit logs of who changed what, and through which surface. They record every command a member, an API key or an application sent through the public API, the command line or an [MCP](/developers/mcp) tool, whether it was done or refused. Reads aren't kept.
 
-- every request that asked to change something in the workspace, whether it was done or refused;
-- every call of an [MCP](/developers/mcp) tool that changes something.
+Only owners can read them, with the permission `audit-logs:read`. An owner can give it to an [API key](#api-keys), and an application an owner connected reads them as they do.
 
-Requests that only read aren't kept, and nor are those that check and make nothing, such as validating a post or importing a file as a dry run. A request that makes several posts at once (`posts.bulk`, `posts.import`) is one event, whatever it made.
+The audit logs have no page in the web app yet. You can read them in three ways:
 
-Only owners can read the log. It needs the permission `activity:read`, which only the owner role holds. An owner can give that permission to an [API key](#api-keys), and an application an owner connected reads the log as they do.
+- through the API, with `GET /api/v1/audit-logs`, newest first, 30 a page unless `limit` (at most 100) says otherwise;
+- from the [command line](/developers/cli), with `peal audit-logs list`;
+- from an MCP client, with the tool `audit-logs_List_ask`.
 
-The log has no page in the web app yet. You can read it in three ways:
+To narrow them, `action` keeps one action, such as `shortLinks.chooseDefault`. `actor` keeps what one member or one API key did.
 
-- through the API, with `GET /api/v1/workspace/activity`, newest first, a page at a time ([Paging](/developers/conventions/paging#paging) shows an answer);
-- from the [command line](/developers/cli/workspace#activity), with `peal activity list`;
-- from an MCP client, with the tool `list_activity`.
+Each audit log has these fields:
 
-To narrow it, `operation` keeps the events of one operation, such as `posts.schedule`. `actor` keeps those one member asked for, by their user id, or one API key, by its id.
-
-Each event has these fields:
-
-| Field          | What it holds                                                                                                                                                                                                                                                                                                                                            |
-| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `occurredAt`   | When.                                                                                                                                                                                                                                                                                                                                                    |
-| `operation`    | The endpoint, as the reference names it (`posts.schedule`, `channels.disconnect`). For an MCP tool, `mcp.` followed by its name (`mcp.create_draft`). For what the web app's settings change through the sign-in service (a role, a member removed, an invitation, the subscription), `auth:` followed by its path (`auth:/organization/remove-member`). |
-| `status`       | The HTTP status answered. `null` for an MCP tool call, which has none.                                                                                                                                                                                                                                                                                   |
-| `errorCode`    | The [error code](/developers/conventions/errors#error-codes) when the request was refused or failed, `null` when it was done. For an MCP tool, `tool_refused` when the tool answered an error, and `tool_failed` when the call ended without an answer.                                                                                                  |
-| `actor`        | Who asked: a member (`user`, with their `userId`) or a key (`apiKey`, with its `apiKeyId`). A key is an API key of the workspace, a [partner key](/developers/embedding), or a [connect link](/guides/channels#connect-links), as `connect-link:` followed by its id. `via` tells which. Whoever opened a connect link is never named.                   |
-| `via`          | How they authenticated: `session` (the web app), `apiKey`, `oauth` (an application through the API, such as the command line), `mcp`, `partnerKey` (a partner key, in a workspace its partner account owns) or `connectLink` (an account connected on a connect link's page).                                                                            |
-| `application`  | The key or the application it came through, with its `id` and the `name` it had then. `null` for a person in the web app.                                                                                                                                                                                                                                |
-| `impersonated` | Whether staff acting as the member asked. Never who.                                                                                                                                                                                                                                                                                                     |
-| `objectIds`    | The ids the request's path named, such as `postId` or `channelId`.                                                                                                                                                                                                                                                                                       |
-| `requestId`    | The request's id, as its `X-Request-Id` header gave it ([Requests and answers](/developers/conventions#requests)).                                                                                                                                                                                                                                       |
+| Field        | What it holds                                                                                              |
+| ------------ | ---------------------------------------------------------------------------------------------------------- |
+| `id`         | The audit log's id.                                                                                        |
+| `occurredAt` | When.                                                                                                      |
+| `action`     | The command, as `<model>.<command>` (`shortLinks.chooseDefault`).                                          |
+| `actor`      | Who sent it: a member (`user`) or a key (`apiKey`), with its `id`.                                         |
+| `targets`    | What it acted on, each with its `type` and `id`.                                                           |
+| `result`     | `success` or `failure`.                                                                                    |
+| `reason`     | Why it failed, `null` when it was done.                                                                    |
+| `surface`    | Where it came from: `api` (the public API), `rpc` (the web app and the command line), `mcp` or `internal`. |
+| `requestId`  | The request's id, when it had one.                                                                         |
 
 The log holds nothing more. It never keeps what a request or its answer carried, a post's text, an address or a browser.
 
@@ -329,27 +323,6 @@ Each workspace keeps its own posts, channels, inbox and analytics, and you see t
 
 ## Through the API [#api]
 
-These endpoints handle your workspace and your account:
+The public [HTTP API](/developers) answers the workspace a request acts in (`GET /api/v1/workspace`) and its members, each user id with their role (`GET /api/v1/members`). Every role may read both.
 
-| Endpoint                                 | What it does                                     |
-| ---------------------------------------- | ------------------------------------------------ |
-| `DELETE /api/v1/workspace`               | Deletes the workspace, given its `name` (owners) |
-| `GET /api/me/export`                     | Answers your data as a JSON file                 |
-| `DELETE /api/me`                         | Deletes your account, given its `password`       |
-| `GET /api/me/connected-apps`             | Lists your connected applications                |
-| `DELETE /api/me/connected-apps/{client}` | Revokes one                                      |
-
-They answer only you, signed in to the web app with your own session. API keys, OAuth tokens and staff acting as you get 403. Your data and the list of your connected applications also answer the [command line](/developers/cli/workspace#account) (`peal account`), which you sign in at your own terminal. They never answer an MCP client or another OAuth client.
-
-These endpoints handle members and invitations:
-
-| Endpoint                                            | What it does                                                      |
-| --------------------------------------------------- | ----------------------------------------------------------------- |
-| `GET /api/v1/workspace/members`                     | Lists the members, to every member                                |
-| `GET /api/v1/workspace/invitations`                 | Lists the pending invitations, to those who may invite            |
-| `POST /api/v1/workspace/invitations`                | Invites an `email` with a `role`, as **Send the invitation** does |
-| `DELETE /api/v1/workspace/invitations/{invitation}` | Revokes a pending invitation                                      |
-
-They answer members in person, through the web app, the command line or an MCP client allowed to. They never answer an API key or staff acting as you.
-
-Renaming a workspace, changing a member's role and removing a member go through the sign-in service's routes under `/api/auth/organization/`. API keys go through `/api/v1/workspace/api-keys`.
+The rest goes through the web app. It renames a workspace, invites and removes members, changes roles and deletes a workspace through the access model, which answers people in person. Your own data comes from `GET /api/me/export`, and the applications you connected are revoked with `POST /api/me/applications/{consentId}/revoke`, both in your own session only. A member issues an API key with `POST /api/keys`, which shows its secret once ([Create an API key](#api-keys)).

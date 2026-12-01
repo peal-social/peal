@@ -81,7 +81,7 @@ Une fois ajoutée, une signature fait partie du texte de la publication comme le
 - Sur une publication en plusieurs parties (un [fil](/guides/posts#threads)), elle se place sous la dernière partie, et les parties qui la précèdent restent telles quelles.
 - Si vous modifiez ou supprimez la signature plus tard, les publications qui la portent restent telles quelles.
 
-Les publications créées par l’API, MCP ou la ligne de commande ne prennent une signature que si elles la demandent. Rien n’est ajouté à un texte sans demande.
+Les publications créées par la ligne de commande ou MCP ne prennent les signatures par défaut que si elles les demandent (`defaultSignatures`), et celles créées par l’API HTTP n’en prennent aucune. Rien n’est ajouté à un texte sans demande.
 
 ## Groupes de canaux [#sets]
 
@@ -98,7 +98,7 @@ Voici comment utiliser les groupes :
 Un groupe garde les canaux que vous lui avez donnés. Quand l’un d’eux est déconnecté par la suite :
 
 - Le groupe le liste toujours, signalé comme n’étant plus connecté.
-- Une publication qui utilise le groupe part sur ses autres canaux. Peal dit quel canal a été laissé de côté, dans l’éditeur et dans la réponse de l’API (`warnings`), jamais en silence.
+- Une publication qui utilise le groupe part sur ses autres canaux. Peal dit quel canal a été laissé de côté, dans l’éditeur, jamais en silence.
 - Une publication dont le groupe n’a plus aucun canal connecté, et qui ne nomme aucun autre canal, est refusée.
 - Enregistrer de nouveau le groupe en retire le canal déconnecté.
 
@@ -110,12 +110,16 @@ Elles peuvent être incomplètes. Une publication qui les prend est vérifiée �
 
 Les options sont prises dans cet ordre : celles de la publication, puis celles d’un groupe de canaux, puis celles par défaut du canal. Seule une nouvelle publication les prend, et un brouillon que vous modifiez garde ce que vous lui donnez.
 
-Vous les définissez par l’API, MCP ou la ligne de commande :
+Vous les définissez dans la [ligne de commande](/developers/cli), où un canal est un compte social :
 
 ```sh
-peal channels defaults set 0190f3a0-0000-7000-8000-00000000c004 \
+peal publishing set-defaults \
+  --workspace-id 0190f3a0-0000-7000-8000-00000000a001 \
+  --social-account-id 0190f3a0-0000-7000-8000-00000000c004 \
   --options '{"platform":"youtube","privacy":"unlisted"}'
 ```
+
+`peal publishing clear-defaults` les retire. L’API HTTP ne les définit pas encore.
 
 ## Dupliquer une publication [#duplicate]
 
@@ -127,57 +131,24 @@ Pour envoyer la même publication à plusieurs moments, dupliquez-la et programm
 
 ## Par l’API [#api]
 
-Tout ce qui précède se trouve dans l’[API HTTP](/developers), sous `/api/v1`, dans les [outils MCP](/developers/mcp/tools#tools) et dans la [ligne de commande](/developers/cli). Voici les points d’accès :
+L’[API HTTP](/developers) a les étiquettes, les signatures, les groupes de canaux et les files d’attente sous `/api/v1`, où un canal est un compte social. Voici les points d’accès :
 
-| Quoi                                     | Points d’accès                                                                                                                        |
-| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| Étiquettes                               | `GET`, `POST …/posts/tags`, `PATCH`, `DELETE …/posts/tags/{tagId}`, `PUT …/posts/{postId}/tags`                                       |
-| Signatures                               | `GET`, `POST …/posts/signatures`, `PUT`, `DELETE …/posts/signatures/{signatureId}`                                                    |
-| Groupes de canaux                        | `GET`, `POST …/channels/sets`, `PUT`, `DELETE …/channels/sets/{channelSetId}`                                                         |
-| Files d’attente                          | `GET`, `POST …/automations/queues`, `GET`, `PUT`, `DELETE …/automations/queues/{queueId}`, `GET …/automations/queues/{queueId}/slots` |
-| Options par défaut                       | `GET`, `PUT`, `DELETE …/channels/{channelId}/default-options`                                                                         |
-| Dupliquer                                | `POST …/posts/{postId}/duplicate`                                                                                                     |
-| Publications classées sous une étiquette | `GET …/posts?tagId=…`                                                                                                                 |
+| Quoi                         | Points d’accès                                                                            |
+| ---------------------------- | ----------------------------------------------------------------------------------------- |
+| Étiquettes                   | `GET`, `POST /api/v1/tags`, `GET`, `PUT`, `DELETE /api/v1/tags/{tagId}`                   |
+| Étiquettes d’une publication | `GET`, `PUT /api/v1/posts/{postId}/tags`                                                  |
+| Signatures                   | `GET`, `POST /api/v1/signatures`, `GET`, `PUT`, `DELETE /api/v1/signatures/{signatureId}` |
+| Groupes de canaux            | `GET`, `POST /api/v1/social-account-sets`, `GET`, `PUT`, `DELETE …/{socialAccountSetId}`  |
+| Files d’attente              | `GET`, `POST /api/v1/queues`, `GET`, `PUT`, `DELETE /api/v1/queues/{queueId}`             |
 
-Une publication nomme ce qu’elle prend à sa création. Celle-ci part sur les canaux du groupe « Launch », prend la signature par défaut de chaque canal, et est classée sous une étiquette :
+Une publication créée par l’API nomme elle-même ses comptes sociaux : elle ne prend ni groupe, ni signature, ni les options par défaut des canaux. Classez-la sous ses étiquettes une fois créée, ce qui remplace celles qu’elle avait (10 au plus, une liste vide les retire toutes) :
 
-```sh
-curl -X POST "https://peal.example/api/v1/posts" \
+```bash
+curl -X PUT "https://app.peal.social/api/v1/posts/0190f3a0-0000-7000-8000-00000000d010/tags" \
   -H "Authorization: Bearer $PEAL_API_KEY" \
   -H "Content-Type: application/json" \
-  -d '{
-    "channelIds": [],
-    "channelSets": ["Launch"],
-    "content": { "text": "We are live.", "media": [], "overrides": [] },
-    "defaultSignatures": true,
-    "tagIds": ["0190f3a0-0000-7000-8000-00000000a001"],
-    "when": { "_tag": "now" }
-  }'
+  -H "Idempotency-Key: 6b1d2f4e-8c3a-4f7e-9d20-1a5b7c9e3f10" \
+  -d '{ "tagIds": ["0190f3a0-0000-7000-8000-00000000a001"] }'
 ```
 
-Les champs fonctionnent ainsi :
-
-- `channelSets` nomme des groupes par leur identifiant ou par leur nom, quelle que soit la casse, et `channelIds` peut alors être vide. La publication part sur les canaux connectés des groupes et sur les canaux qu’elle liste.
-- `defaultSignatures` place sous son texte la signature par défaut de chaque canal. `signatureId` place une signature sur tous les canaux.
-- `tagIds` classe la publication. Mettre à jour un brouillon sans `tagIds` garde ses étiquettes.
-
-Quand un groupe liste un canal qui n’est plus connecté, la publication est créée sans lui, et la réponse le dit :
-
-```json
-{
-  "id": "0190f3a0-0000-7000-8000-00000000d010",
-  "status": "scheduled",
-  "warnings": [
-    {
-      "_tag": "channelsDropped",
-      "channelSetId": "0190f3a0-0000-7000-8000-00000000b001",
-      "channelSetName": "Launch",
-      "channelIds": ["0190f3a0-0000-7000-8000-00000000c001"]
-    }
-  ]
-}
-```
-
-`POST …/posts/validate` prend les mêmes champs et répond les mêmes `warnings`, et un script le sait donc avant d’envoyer. Dans un [import CSV](/developers/posting/bulk#import), la colonne `channels` prend l’identifiant d’un groupe, ou son nom quand celui-ci ne contient ni espace, ni virgule, ni point-virgule.
-
-Une [clé de partenaire](/developers/embedding) utilise les groupes, signatures et étiquettes de chaque espace de travail que son partenaire possède, comme le fait la clé propre à cet espace.
+La [ligne de commande](/developers/cli) a les mêmes sous `peal publishing` (`create-tag`, `tag-post`, `create-signature`, `create-social-account-set`, `create-queue` et les autres), avec `--default-signatures` sur `create-post` et `send-post`, et les options par défaut (`set-defaults`). Un assistant IA connecté par [MCP](/developers/mcp) peut enregistrer étiquettes, signatures, groupes et files d’attente, étiqueter une publication (`publishing_TagPost_send`) et en dupliquer une (`publishing_CopyPost_send`). Dupliquer une publication se fait dans l’application web et par MCP seulement.

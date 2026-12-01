@@ -169,11 +169,9 @@ Les brouillons peuvent toujours être écrits, et un article peut toujours quitt
 
 ## Dans l’API [#api]
 
-Les [points d’accès des articles](/reference) font de même :
+L’[API HTTP](/developers) publique n’a pas encore de points d’accès pour les articles. Vous connectez un site dans l’application web, et les articles passent aussi par :
 
-- `POST /api/v1/channels/websites` connecte un site WordPress.
-- `…/channels/websites/keys` connecte un compte DEV ou Hashnode.
-- `…/channels/websites/sign-in/wordpressCom` commence la connexion à WordPress.com.
-- `/api/v1/articles` écrit, programme, renvoie, met à jour et dépublie les articles.
+- la [ligne de commande](/developers/cli), sous `peal blogs` : `create-article`, `edit-article`, `schedule-article`, `retry-article`, `unschedule-article`, `delete-article`, `update-article`, `unpublish-article`, `list` et `details get`
+- un assistant IA connecté par [MCP](/developers/mcp), avec les outils `blogs_`, qui écrivent, programment, renvoient, reprennent et mettent à jour les articles, et n’en suppriment ni n’en dépublient jamais.
 
-Les événements webhook [`article.published` et `article.failed`](/developers/webhooks/events/articles) disent comment chacun a fini. La ligne de commande a `peal channels connect-website`, `peal channels connect-website-key` et `peal articles`.
+Les événements [webhook](/developers/webhooks) `article.published` et `article.failed` disent comment chacun s’est terminé.
