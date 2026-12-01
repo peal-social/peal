@@ -24,6 +24,8 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Ref from "effect/Ref";
+import * as Stream from "effect/Stream";
+import * as SubscriptionRef from "effect/SubscriptionRef";
 import * as TestClock from "effect/testing/TestClock";
 import { inMemorySecret } from "../src/Auth/Auth.ts";
 import { type Email, Mailer } from "../src/Mail/Mailer.ts";
@@ -66,13 +68,25 @@ const people = memoryPeople({
   [newcomer]: someone("newcomer", { confirmed: false }),
 });
 
-/** The transport: keeps what it is given, refusing for now while `refuse` holds. */
+/**
+ * The transport: keeps what it is given, refusing for now while `refuse`
+ * holds. An email reaches it only after a real promise (its render), which
+ * the test clock does not wait for: a test reads what was sent through
+ * `sentAtLeast`, once that many emails are there.
+ */
 const recording = Effect.gen(function* () {
-  const sent = yield* Ref.make<ReadonlyArray<Email>>([]);
+  const sent = yield* SubscriptionRef.make<ReadonlyArray<Email>>([]);
   const refuse = yield* Ref.make(false);
   return { sent, refuse };
 });
 type Recording = Effect.Success<typeof recording>;
+/** The emails sent, once there are at least `count`: nothing left to move on the clock, only the transport to reach. */
+const sentAtLeast = (recorded: Recording, count: number) =>
+  SubscriptionRef.changes(recorded.sent).pipe(
+    Stream.filter((all) => all.length >= count),
+    Stream.runHead,
+    Effect.map(Option.getOrElse((): ReadonlyArray<Email> => [])),
+  );
 const transport = (recorded: Recording) =>
   Layer.succeed(
     Mailer,
@@ -81,7 +95,7 @@ const transport = (recorded: Recording) =>
         Effect.flatMap(Ref.get(recorded.refuse), (refused) =>
           refused
             ? Effect.fail(new MailDeliveryFailed({ cause: "synthetic refusal", retryable: true }))
-            : Ref.update(recorded.sent, (all) => [...all, email]),
+            : SubscriptionRef.update(recorded.sent, (all) => [...all, email]),
         ),
     }),
   );
@@ -247,9 +261,9 @@ describe("notifications, hosted", () => {
         const listed = yield* mine.List({ userId: owner }, {});
         assert.deepStrictEqual(listed.entries.map((row) => row.noticeId), [second, first]);
         assert.deepStrictEqual(yield* mine.Unread({ userId: owner }), { count: 2 });
-        assert.deepStrictEqual(yield* Ref.get(recorded.sent), []);
+        assert.deepStrictEqual(yield* SubscriptionRef.get(recorded.sent), []);
         yield* advance("5 minutes");
-        const sent = yield* Ref.get(recorded.sent);
+        const sent = yield* sentAtLeast(recorded, 2);
         assert.deepStrictEqual(sent.map((email) => email.to), ["owner@peal.example", "owner@peal.example"]);
         assert.match(sent[0]?.html ?? "", /Synthetic Studio/u);
         assert.match(sent[0]?.text ?? "", /https:\/\/app\.peal\.example\/ws-notifications\/posts\/post-notify-/u);
@@ -274,7 +288,7 @@ describe("notifications, hosted", () => {
         );
         assert.deepStrictEqual(counts.map((count) => count.count), [1, 1, 0]);
         yield* advance("5 minutes");
-        const sent = yield* Ref.get(recorded.sent);
+        const sent = yield* sentAtLeast(recorded, 2);
         assert.deepStrictEqual(sent.map((email) => email.to).toSorted(), ["editor@peal.example", "owner@peal.example"]);
         // The editor reads French.
         assert.match(sent.find((email) => email.to === "editor@peal.example")?.text ?? "", /app\.peal\.example\/fr\//u);
@@ -292,10 +306,10 @@ describe("notifications, hosted", () => {
         yield* issue(4);
         yield* settle;
         yield* advance("5 minutes");
-        assert.deepStrictEqual(yield* Ref.get(recorded.sent), []);
+        assert.deepStrictEqual(yield* SubscriptionRef.get(recorded.sent), []);
         yield* Ref.set(recorded.refuse, false);
         yield* advance("1 minute");
-        const sent = yield* Ref.get(recorded.sent);
+        const sent = yield* sentAtLeast(recorded, 1);
         assert.strictEqual(sent.length, 1);
         assert.match(sent[0]?.idempotencyKey ?? "", /^notices:u-notify-owner#1:[0-9a-z]+#0$/u);
       }).pipe(Effect.provide(world(recorded)), Effect.scoped);
@@ -312,7 +326,7 @@ describe("notifications, hosted", () => {
         yield* mine.ChoosePreferences({ userId: owner, email: { weeklyDigest: true } });
         yield* settle;
         yield* advance("8 days");
-        const sent = yield* Ref.get(recorded.sent);
+        const sent = yield* sentAtLeast(recorded, 2);
         // Turned on this Monday before the owner's minute: last week's goes today, then this week's next Monday.
         assert.deepStrictEqual(
           sent.map((one) => one.idempotencyKey),
@@ -352,14 +366,14 @@ describe("notifications, hosted", () => {
         yield* hook.created(owner);
         yield* settle;
         yield* advance("5 minutes");
-        const sent = yield* Ref.get(recorded.sent);
+        const sent = yield* sentAtLeast(recorded, 1);
         assert.deepStrictEqual(sent.map((email) => [email.to, email.idempotencyKey]), [["owner@peal.example", `welcome:${owner}`]]);
         assert.match(sent[0]?.text ?? "", /Synthetic Signer/u);
         // Not confirmed: no welcome yet.
         yield* hook.created(newcomer);
         yield* settle;
         yield* advance("5 minutes");
-        assert.strictEqual((yield* Ref.get(recorded.sent)).length, 1);
+        assert.strictEqual((yield* SubscriptionRef.get(recorded.sent)).length, 1);
       }).pipe(Effect.provide(world(recorded)), Effect.scoped);
     }),
   );
