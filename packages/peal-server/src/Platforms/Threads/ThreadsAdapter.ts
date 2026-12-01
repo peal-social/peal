@@ -3,11 +3,9 @@ import {
   createUserThreads,
   createUserThreadsPublish,
   deleteMedia,
-  getAccessToken,
   getContainer,
   getDebugToken,
   getMedia,
-  getRefreshAccessToken,
   getUser,
   getUserThreadsPublishingLimit,
   listUserReplies,
@@ -37,6 +35,7 @@ import {
   decoded,
   defaultPolling,
   type Failed,
+  getQuery,
   IdText,
   instantOf,
   type Listed,
@@ -60,9 +59,12 @@ import {
 // "Troubleshooting", "Publishing Limits", "Get Access Tokens and
 // Permissions" and "Long-Lived Access Tokens" pages (old server's
 // `threads-client.ts` and `threads-authorizer.ts`, on this contract). The
-// code buys a short-lived token (an hour, its exchange written over
-// `PlatformHttp`), which buys a long-lived one (60 days), renewed with
-// itself; `debug_token`, with the app's own token, says what was granted.
+// code buys a short-lived token (an hour), which buys a long-lived one (60
+// days), renewed with itself: these three token calls are written over
+// `PlatformHttp`, because Threads' `access_token` and `refresh_access_token`
+// read the token from the query alone, and the SDK sends it as a bearer
+// header (refused 452 and 100, seen on production on 2026-12-01).
+// `debug_token`, with the app's own token, says what was granted.
 // A post is a container (text, an image, a video, or a carousel whose
 // items come first), processed, then published; a thread's next part
 // answers the part before it (`reply_to_id`). The publish is noted first
@@ -144,6 +146,14 @@ const signInFailed = (failed: Failed): SignInRefused | Unavailable => {
   return refusal._tag === "rateLimited" || refusal._tag === "unavailable" ? new Unavailable({ code: null }) : new SignInRefused({ reason: "failed" });
 };
 
+/** What a log may say of a failed call: its kind, its status and Meta's codes. */
+const failedFields = (failed: Failed) => ({
+  "peal.platform": "threads",
+  "peal.failed": failed._tag,
+  ...(failed._tag === "Answered" ? { "http.status": failed.status, "meta.code": failed.code ?? "none", "meta.subcode": failed.subcode ?? "none" } : {}),
+  ...(failed._tag === "NoAnswer" ? { "peal.sent": failed.noAnswer.sent } : {}),
+});
+
 export const threadsAdapter = (settings: ThreadsSettings) =>
   Effect.gen(function* () {
     const http = yield* PlatformHttp;
@@ -175,10 +185,11 @@ export const threadsAdapter = (settings: ThreadsSettings) =>
             { client_id: app.appId, client_secret: Redacted.value(app.appSecret), code, grant_type: "authorization_code", redirect_uri: redirectUri },
             ShortLived,
           );
-          const long = yield* call(
-            reveal(shortLived.access_token),
-            getAccessToken({ grant_type: "th_exchange_token", client_secret: Redacted.value(app.appSecret) }),
-          ).pipe(Effect.flatMap(decoded(LongLived)));
+          const long = yield* getQuery(
+            new URL("/access_token", hosts.threadsGraph),
+            { grant_type: "th_exchange_token", client_secret: Redacted.value(app.appSecret), access_token: reveal(shortLived.access_token) },
+            LongLived,
+          );
           const token = reveal(long.access_token);
           // What the user granted, read with the app's own token; one Threads will not describe keeps what was asked.
           const granted = yield* call(`TH|${app.appId}|${Redacted.value(app.appSecret)}`, getDebugToken({ input_token: token })).pipe(
@@ -202,7 +213,15 @@ export const threadsAdapter = (settings: ThreadsSettings) =>
           };
           return [reached];
         }).pipe(
-          Effect.catch((failure) => Effect.fail(failure._tag === "SignInRefused" ? failure : signInFailed(failure))),
+          Effect.catch((failure) =>
+            failure._tag === "SignInRefused"
+              ? Effect.fail(failure)
+              : // Why, as Meta's status and codes (never its message): a refusal says no more to the member.
+                Effect.logWarning("Threads refused the sign-in").pipe(
+                  Effect.annotateLogs(failedFields(failure)),
+                  Effect.andThen(Effect.fail(signInFailed(failure))),
+                ),
+          ),
           Effect.provideService(PlatformHttp, http),
         ),
     };
@@ -210,10 +229,11 @@ export const threadsAdapter = (settings: ThreadsSettings) =>
     /** The long-lived token renews itself; refused, it can no longer be, and the member connects again. */
     const renew = (grant: Grant) =>
       Effect.gen(function* () {
-        const renewed = yield* call(grant.secret.accessToken, getRefreshAccessToken({ grant_type: "th_refresh_token" })).pipe(
-          Effect.flatMap(decoded(LongLived)),
-          Effect.mapError(renewalRefusal),
-        );
+        const renewed = yield* getQuery(
+          new URL("/refresh_access_token", hosts.threadsGraph),
+          { grant_type: "th_refresh_token", access_token: grant.secret.accessToken },
+          LongLived,
+        ).pipe(Effect.mapError(renewalRefusal), Effect.provideService(PlatformHttp, http));
         const answer: Renewed = {
           secret: { ...grant.secret, accessToken: reveal(renewed.access_token) },
           lifetime: lifetimeOf(renewed.expires_in, yield* DateTime.now),

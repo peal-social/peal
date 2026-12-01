@@ -28,13 +28,20 @@ export const fakeThreads = (options: { readonly processingReads?: number } = {})
         ? { status: 200, body: { access_token: "synthetic-threads-short-token", user_id: accountId } }
         : { status: 400, body: { error_type: "OAuthException", code: 100, error_message: "synthetic: invalid code" } };
     }
+    // The two token endpoints read the token from the query alone, as Threads does (checked on
+    // production on 2026-12-01): sent as a bearer header, the exchange answers 452 ("Session key
+    // invalid") and the renewal 100 ("The parameter access_token is required").
     if (path === "/access_token") {
-      return tokenOf(request) === "synthetic-threads-short-token" && request.query.get("client_secret") === metaAppSecret
+      const short = request.query.get("access_token");
+      if (short === null) return graphError(400, 452, 4_279_019);
+      return short === "synthetic-threads-short-token" && request.query.get("client_secret") === metaAppSecret
         ? { status: 200, body: { access_token: token, token_type: "bearer", expires_in: 5_183_944 } }
         : graphError(400, 190);
     }
     if (path === "/refresh_access_token") {
-      if (tokenOf(request) !== token) return graphError(400, 190);
+      const current = request.query.get("access_token");
+      if (current === null) return graphError(400, 100);
+      if (current !== token) return graphError(400, 190);
       renewals += 1;
       token = `synthetic-threads-long-token-${renewals}`;
       return { status: 200, body: { access_token: token, token_type: "bearer", expires_in: 5_183_944 } };
