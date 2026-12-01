@@ -3,6 +3,7 @@ import type { TokenLifetime } from "peal-domain-social-accounts/Token/TokenLifet
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 import * as Schedule from "effect/Schedule";
 import { type OpenSet, TokenVault } from "../SocialAccounts/TokenVault.ts";
 import type { PlatformAdapter } from "./Adapter.ts";
@@ -36,29 +37,54 @@ export const isRunningOut = (set: OpenSet, now: DateTime.Utc): boolean => {
  * (the platform's call is bounded by its own time limit), and the save is
  * tried again before it gives up: only a dying process loses a renewed set.
  * A platform with no renewal refuses, as its token cannot be renewed.
+ *
+ * The gate's turn may end while a renewal runs (its runner gone, its time
+ * up), and the next caller's turn begin with the same set: so the renewal
+ * holds the account's renewal lock (`TokenVault.exclusive`, across every
+ * runner) from before it reads the vault again to after the save, and a
+ * set renewed meanwhile is answered as it was saved, the platform not
+ * asked again with a refresh token already spent.
  */
 export const renewAndSave = (adapter: Pick<PlatformAdapter, "renew">, socialAccountId: SocialAccountId, set: OpenSet) =>
   Effect.gen(function* () {
     const vault = yield* TokenVault;
     if (adapter.renew === undefined) return yield* new TokenRefused();
     const renew = adapter.renew;
-    return yield* Effect.uninterruptible(
+    return yield* vault.exclusive(
+      socialAccountId,
       Effect.gen(function* () {
-        const renewed = yield* renew({ socialAccountId, secret: set.secret });
-        const generation = yield* vault
-          .save(
-            socialAccountId,
-            set.platform,
-            { ...renewed.secret, lifetime: renewed.lifetime, scopes: renewed.scopes },
-            "renewal",
-          )
-          .pipe(
-            Effect.catchDefect((defect) => Effect.fail(defect)),
-            Effect.retry({ schedule: Schedule.spaced("200 millis"), times: 5 }),
-            Effect.orDie,
-          );
-        const saved: Saved = { generation, lifetime: renewed.lifetime, scopes: renewed.scopes };
-        return saved;
+        const newest = yield* vault.current(socialAccountId);
+        if (Option.isSome(newest) && newest.value.generation > set.generation && newest.value.source === "renewal") {
+          const already: Saved = {
+            generation: newest.value.generation,
+            lifetime: newest.value.secret.lifetime ?? { _tag: "Lasting" },
+            scopes: newest.value.secret.scopes ?? [],
+          };
+          return already;
+        }
+        return yield* renewed(renew, vault, socialAccountId, set);
       }),
     );
   }) satisfies Effect.Effect<Saved, TokenRefused | Unavailable, TokenVault>;
+
+/** The platform's renewal and its save, uninterruptible: a rotating refresh token works once. */
+const renewed = (
+  renew: NonNullable<PlatformAdapter["renew"]>,
+  vault: TokenVault["Service"],
+  socialAccountId: SocialAccountId,
+  set: OpenSet,
+): Effect.Effect<Saved, TokenRefused | Unavailable> =>
+  Effect.uninterruptible(
+    Effect.gen(function* () {
+      const answer = yield* renew({ socialAccountId, secret: set.secret });
+      const generation = yield* vault
+        .save(socialAccountId, set.platform, { ...answer.secret, lifetime: answer.lifetime, scopes: answer.scopes }, "renewal")
+        .pipe(
+          Effect.catchDefect((defect) => Effect.fail(defect)),
+          Effect.retry({ schedule: Schedule.spaced("200 millis"), times: 5 }),
+          Effect.orDie,
+        );
+      const saved: Saved = { generation, lifetime: answer.lifetime, scopes: answer.scopes };
+      return saved;
+    }),
+  );

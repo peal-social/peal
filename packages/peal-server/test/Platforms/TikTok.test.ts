@@ -18,7 +18,7 @@ import type { Secret } from "../../src/SocialAccounts/TokenVault.ts";
 import type { TikTokSettings } from "../../src/Platforms/TikTok/TikTokApi.ts";
 import { tiktokMetrics } from "../../src/Platforms/TikTok/TikTokMetrics.ts";
 import { fakeHttp } from "./fakeServers.ts";
-import { callOf, socialAccountId, workspaceId } from "./support.ts";
+import { callOf, scripted, socialAccountId, workspaceId } from "./support.ts";
 import { bigPostId, fakeTikTok, type TikTokFakeOptions, tiktokApi, withInt64s } from "./tiktokFake.ts";
 
 // The TikTok adapter against a fake of TikTok's API: Login Kit's sign-in
@@ -101,13 +101,15 @@ const withTikTok = <A, E>(
   body: (context: {
     readonly fake: ReturnType<typeof fakeTikTok>;
     readonly http: ReturnType<typeof fakeHttp>;
+    readonly api: ReturnType<typeof scripted>;
     readonly adapter: Effect.Success<ReturnType<typeof tiktokAdapter>>;
     readonly secret: Secret;
     readonly call: (key: string, overrides?: Partial<PublishCall>) => Effect.Effect<PublishCall>;
   }) => Effect.Effect<A, E, CallNotes | MediaFiles | PlatformHttp>,
 ) => {
   const fake = fakeTikTok(options.fake);
-  const http = fakeHttp(fake.servers);
+  const api = scripted(fake.servers[tiktokApi]);
+  const http = fakeHttp({ ...fake.servers, [tiktokApi]: api.handler });
   return Effect.gen(function* () {
     const adapter = yield* tiktokAdapter(settingsOf(options.pullFrom ?? null));
     if (adapter.signIn._tag !== "Redirect") return yield* Effect.die("TikTok signs in on a page");
@@ -116,7 +118,7 @@ const withTikTok = <A, E>(
     const secret = reached.secret;
     const call = (key: string, overrides: Partial<PublishCall> = {}) =>
       callOf(secret, key, { media: [{ assetId: video, altText: "" }], options: optionsOf(), ...overrides });
-    return yield* body({ fake, http, adapter, secret, call });
+    return yield* body({ fake, api, http, adapter, secret, call });
   }).pipe(Effect.provide(Layer.mergeAll(withInt64s(http.layer), Files, MemoryCallNotes)));
 };
 
@@ -152,6 +154,19 @@ describe("TikTok", () => {
         if (adapter.signIn._tag !== "Redirect") return assert.fail("a page");
         const refused = yield* adapter.signIn.complete({ code: "not-the-code", redirectUri, kept: "", server: null }).pipe(Effect.flip);
         assert.deepStrictEqual(refused._tag === "SignInRefused" ? refused.reason : refused._tag, "denied");
+      }),
+    ),
+  );
+
+  it.effect("a renewal answered by something else than TikTok's OAuth refusal keeps the token; a 400 or 401 is the token's", () =>
+    withTikTok({}, ({ api, adapter, secret }) =>
+      Effect.gen(function* () {
+        api.answerNext((request) => request.path === "/v2/oauth/token/", { status: 403, text: "<html>synthetic</html>" }, { status: 404 }, { status: 400 }, { status: 401 });
+        const answers: Array<string> = [];
+        for (let attempt = 0; attempt < 4; attempt += 1) {
+          answers.push((yield* adapter.renew!({ socialAccountId, secret }).pipe(Effect.flip))._tag);
+        }
+        assert.deepStrictEqual(answers, ["Unavailable", "Unavailable", "TokenRefused", "TokenRefused"]);
       }),
     ),
   );
@@ -294,6 +309,19 @@ describe("TikTok", () => {
       Effect.gen(function* () {
         const refused = yield* adapter.publish(yield* call("key-failed")).pipe(Effect.flip);
         assert.strictEqual(refused._tag === "MediaRefused" ? refused.code : null, "frame_rate_check_failed");
+      }),
+    ),
+  );
+
+  it.live("a processing TikTok failed for a reason that passes is published anew on resume, never read again", () =>
+    withTikTok({ fake: { failReason: "internal" } }, ({ fake, adapter, call }) =>
+      Effect.gen(function* () {
+        const publishCall = yield* call("key-failed-passing");
+        const first = yield* adapter.publish(publishCall).pipe(Effect.flip);
+        assert.strictEqual(first._tag === "Unavailable" ? first.code : null, "internal");
+        // Nothing went live: the resume sends the post again, as a new publish_id.
+        yield* adapter.resume(publishCall).pipe(Effect.flip);
+        assert.strictEqual(fake.posts().length, 2);
       }),
     ),
   );

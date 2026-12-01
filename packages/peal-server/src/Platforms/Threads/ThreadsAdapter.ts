@@ -48,6 +48,7 @@ import {
   type Polling,
   postForm,
   readRefusal,
+  renewalRefusal,
   refusalOf,
   reveal,
   threads,
@@ -111,7 +112,13 @@ const ContainerStatus = Schema.Struct({
 });
 const Posts = Schema.Struct({
   data: Schema.Array(
-    Schema.Struct({ id: Schema.String, text: Schema.optional(Schema.String), timestamp: Schema.optional(Schema.String), permalink: Schema.optional(Schema.String) }),
+    Schema.Struct({
+      id: Schema.String,
+      text: Schema.optional(Schema.String),
+      timestamp: Schema.optional(Schema.String),
+      permalink: Schema.optional(Schema.String),
+      replied_to: Schema.optional(Schema.Struct({ id: Schema.String })),
+    }),
   ),
 });
 const Permalink = Schema.Struct({ permalink: Schema.optional(Schema.String) });
@@ -205,11 +212,7 @@ export const threadsAdapter = (settings: ThreadsSettings) =>
       Effect.gen(function* () {
         const renewed = yield* call(grant.secret.accessToken, getRefreshAccessToken({ grant_type: "th_refresh_token" })).pipe(
           Effect.flatMap(decoded(LongLived)),
-          Effect.mapError((failed) => {
-            if (failed._tag === "NoAnswer") return unanswered(failed.noAnswer);
-            if (failed._tag === "Unreadable") return new Unavailable({ code: "unreadableAnswer" });
-            return failed.status === 429 || failed.status >= 500 ? new Unavailable({ code: `http${failed.status}` }) : new TokenRefused();
-          }),
+          Effect.mapError(renewalRefusal),
         );
         const answer: Renewed = {
           secret: { ...grant.secret, accessToken: reveal(renewed.access_token) },
@@ -329,10 +332,14 @@ export const threadsAdapter = (settings: ThreadsSettings) =>
         return id;
       });
 
-    /** The account's latest posts (its replies, for a thread's later part), by their text. */
-    const lookUp = (secret: Secret, accountId: string, text: string, startedAt: DateTime.Utc, replies: boolean) =>
-      (replies
-        ? call(secret.accessToken, listUserReplies({ threads_user_id: accountId, fields: ["id", "text", "timestamp", "permalink"], limit: 25 }))
+    /**
+     * The account's latest posts by their text; for a reply (a thread's
+     * later part, a reply under a post), its latest replies to `parent`
+     * alone, so the same words answering another post are never taken.
+     */
+    const lookUp = (secret: Secret, accountId: string, text: string, startedAt: DateTime.Utc, parent: string | null) =>
+      (parent !== null
+        ? call(secret.accessToken, listUserReplies({ threads_user_id: accountId, fields: ["id", "text", "timestamp", "permalink", "replied_to"], limit: 25 }))
         : call(secret.accessToken, listUserThreads({ threads_user_id: accountId, fields: ["id", "text", "timestamp", "permalink"], limit: 25 }))
       ).pipe(
         Effect.flatMap(decoded(Posts)),
@@ -340,7 +347,9 @@ export const threadsAdapter = (settings: ThreadsSettings) =>
           matching(
             text,
             DateTime.toEpochMillis(startedAt),
-            data.map((each): Listed => ({ id: each.id, text: each.text ?? "", at: instantOf(each.timestamp), permalink: each.permalink ?? null })),
+            data
+              .filter((each) => parent === null || each.replied_to?.id === parent)
+              .map((each): Listed => ({ id: each.id, text: each.text ?? "", at: instantOf(each.timestamp), permalink: each.permalink ?? null })),
           ),
         ),
         Effect.orElseSucceed(() => null),
@@ -366,8 +375,9 @@ export const threadsAdapter = (settings: ThreadsSettings) =>
         const status = yield* statusOf(secret, containerId).pipe(Effect.option);
         if (status._tag === "None") return unknown;
         if (status.value.status === "PUBLISHED") {
+          // Published, but only a post the lookup found is named: a container's id is no post's.
           const listed = yield* found();
-          return { _tag: "Live", platformPostId: listed?.id ?? containerId, permalink: listed?.permalink ?? null } satisfies Outcome;
+          return listed === null ? unknown : ({ _tag: "Live", platformPostId: listed.id, permalink: listed.permalink } satisfies Outcome);
         }
         if (status.value.status === "FINISHED") return yield* publishContainer(secret, accountId, containerId);
         return unknown;
@@ -387,7 +397,7 @@ export const threadsAdapter = (settings: ThreadsSettings) =>
         yield* quotaCheck(secret, accountId);
         const containerId = yield* prepared(publishCall, accountId);
         return yield* publishOnce(secret, accountId, publishCall.idempotencyKey, containerId, () =>
-          lookUp(secret, accountId, publishCall.text, publishCall.startedAt, publishCall.replyTo !== null),
+          lookUp(secret, accountId, publishCall.text, publishCall.startedAt, publishCall.replyTo?.parent ?? null),
         );
       });
 
@@ -400,7 +410,7 @@ export const threadsAdapter = (settings: ThreadsSettings) =>
         const note = Schema.decodeUnknownOption(Note)(kept.value);
         if (Option.isNone(note)) return { _tag: "Unknown", reason: "noResponse" } satisfies Outcome;
         return yield* settle(secret, accountId, note.value.containerId, () =>
-          lookUp(secret, accountId, publishCall.text, publishCall.startedAt, publishCall.replyTo !== null),
+          lookUp(secret, accountId, publishCall.text, publishCall.startedAt, publishCall.replyTo?.parent ?? null),
         );
       });
 
@@ -410,9 +420,8 @@ export const threadsAdapter = (settings: ThreadsSettings) =>
         Effect.catch((failed) =>
           failed._tag === "Answered" && refusalOf(failed)._tag === "gone"
             ? Effect.succeed({ alreadyGone: true })
-            : failed._tag === "NoAnswer" && failed.noAnswer.sent === "lost"
-              ? Effect.die(failed.noAnswer)
-              : Effect.fail(callRefusal(failed)),
+            : // A delete whose answer was lost is made again (a post gone says so): unavailable, never a defect.
+              Effect.fail(callRefusal(failed)),
         ),
       );
 
@@ -435,7 +444,7 @@ export const threadsAdapter = (settings: ThreadsSettings) =>
         const containerId = yield* container(secret, accountId, { media_type: "TEXT", text, reply_to_id: replyCall.platformPostId });
         yield* processed(secret, [containerId]);
         return yield* publishOnce(secret, accountId, replyCall.idempotencyKey, containerId, () =>
-          lookUp(secret, accountId, text, replyCall.startedAt, true),
+          lookUp(secret, accountId, text, replyCall.startedAt, replyCall.platformPostId),
         );
       });
 
@@ -448,7 +457,9 @@ export const threadsAdapter = (settings: ThreadsSettings) =>
         if (Option.isNone(kept)) return yield* reply(replyCall);
         const note = Schema.decodeUnknownOption(Note)(kept.value);
         if (replyCall.kind === "repost" || Option.isNone(note)) return { _tag: "Unknown", reason: "noResponse" } satisfies Outcome;
-        return yield* settle(secret, accountId, note.value.containerId, () => lookUp(secret, accountId, replyCall.text ?? "", replyCall.startedAt, true));
+        return yield* settle(secret, accountId, note.value.containerId, () =>
+          lookUp(secret, accountId, replyCall.text ?? "", replyCall.startedAt, replyCall.platformPostId),
+        );
       });
 
     const adapter: PlatformAdapter = {

@@ -2,6 +2,7 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Semaphore from "effect/Semaphore";
 import type { Platform } from "peal-domain-social-accounts/Platform";
 import type { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 
@@ -41,14 +42,29 @@ export class TokenRows extends Context.Service<
     readonly remove: (accountId: SocialAccountId) => Effect.Effect<void>;
     /** Deletes one set of the account, by its generation. */
     readonly removeOne: (accountId: SocialAccountId, generation: number) => Effect.Effect<void>;
+    /**
+     * Runs `effect` while no other `exclusive` of the account runs, in any
+     * process that shares the rows (a Postgres advisory lock held by a
+     * transaction, released at its end): what keeps two renewals of one
+     * set from both spending its refresh token, even once the gate's turn
+     * that began the first has ended.
+     */
+    readonly exclusive: <A, E>(accountId: SocialAccountId, effect: Effect.Effect<A, E>) => Effect.Effect<A, E>;
   }
 >()("Peal/SocialAccounts/TokenRows") {}
 
 /** The rows in memory, fresh each time the Layer is built. */
 export const MemoryTokenRows = Layer.sync(TokenRows, () => {
   const rows = new Map<string, Array<TokenRow>>();
+  const locks = new Map<string, Semaphore.Semaphore>();
   const of = (accountId: SocialAccountId) => rows.get(accountId) ?? [];
+  const lockOf = (accountId: SocialAccountId) => {
+    const found = locks.get(accountId) ?? Semaphore.makeUnsafe(1);
+    locks.set(accountId, found);
+    return found;
+  };
   return {
+    exclusive: (accountId, effect) => Effect.suspend(() => lockOf(accountId).withPermit(effect)),
     insert: (row) =>
       Effect.sync(() => {
         const sets = of(row.accountId);

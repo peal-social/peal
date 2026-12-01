@@ -75,6 +75,8 @@ export const fakeTelegram = () => {
   const requests: Array<{ readonly method: string; readonly params: Params; readonly path: string }> = [];
   let next = 100;
   let revoked = false;
+  // The bot was removed from the chats, or may no longer post there: Telegram's 403.
+  let kicked = false;
   const chats: Record<string, { readonly id: number; readonly type: string; readonly title?: string; readonly username?: string }> = {
     "@peal_synthetic": { id: -1001234, type: "channel", title: "Peal synthetic", username: "peal_synthetic" },
     "-1001234": { id: -1001234, type: "channel", title: "Peal synthetic", username: "peal_synthetic" },
@@ -155,6 +157,7 @@ export const fakeTelegram = () => {
       case "sendVideo":
       case "sendAnimation": {
         if (chat === undefined) return refused(400, { migrate_to_chat_id: -1007777 });
+        if (kicked) return refused(403);
         next += 1;
         messages.push({ id: next, method, params, text: params.fields["text"] ?? params.fields["caption"] ?? "", deleted: false });
         return ok(messageOf(chat, next));
@@ -194,6 +197,10 @@ export const fakeTelegram = () => {
     requests: () => requests,
     revoke: () => {
       revoked = true;
+    },
+    /** The bot is removed from its chats: each send is refused 403, its token still good. */
+    kick: () => {
+      kicked = true;
     },
   };
 };

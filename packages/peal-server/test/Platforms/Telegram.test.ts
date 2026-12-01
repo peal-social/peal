@@ -43,7 +43,8 @@ const Files = Layer.succeed(MediaFiles, {
         })
       : Effect.fail(new MediaRefused({ code: "mediaUnavailable" }));
   },
-  bytes: () => Effect.succeed(png),
+  // A video is never read whole: it is streamed into its request.
+  bytes: (file) => (file.kind === "video" ? Effect.die("a video read whole") : Effect.succeed(png)),
   slice: (_, { start, end }) => Effect.succeed(png.subarray(start, end)),
 });
 
@@ -217,6 +218,15 @@ describe("Telegram", () => {
       telegram.revoke();
       const refused = yield* adapter.publish(yield* callOf(secret, "key-revoked", { media: [] })).pipe(Effect.flip);
       assert.strictEqual(refused._tag, "TokenRefused");
+    }),
+  );
+
+  it.effect("a bot removed from its chat is refused as the post's, never as its token's: renewing mends nothing", () =>
+    Effect.gen(function* () {
+      const { adapter, secret, telegram } = yield* connected;
+      telegram.kick();
+      const refused = yield* adapter.publish(yield* callOf(secret, "key-kicked", { media: [] })).pipe(Effect.flip);
+      assert.strictEqual(refused._tag === "ContentRefused" ? refused.code : refused._tag, "cannotPost");
     }),
   );
 

@@ -9,6 +9,9 @@ import { MemberApi as MediaApi } from "peal-domain-media/MemberApi.api";
 import { MemberApi as PublishingApi } from "peal-domain-publishing/MemberApi.api";
 import { TimeZone } from "peal-domain-publishing/Schedule/TimeZone";
 import { InternalApi as SocialAccountsInternalApi } from "peal-domain-social-accounts/InternalApi.api";
+import { MemberApi as SocialAccountsApi } from "peal-domain-social-accounts/MemberApi.api";
+import { ConnectLinkId } from "peal-domain-social-accounts/ConnectLink/ConnectLink.id";
+import { createHash } from "node:crypto";
 import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
 import { PostId } from "peal-domain-shared/Post.id";
 import { PostTargetId } from "peal-domain-shared/PostTarget.id";
@@ -28,7 +31,7 @@ import { MemoryStores, hostPeal } from "../../src/PealLive.ts";
 import { outsideInMemory } from "../../src/Outside.ts";
 import { RealPlatforms } from "../../src/Platforms/Adapters.ts";
 import { ConnectFlowLive } from "../../src/Platforms/Connect/ConnectFlow.ts";
-import { ConnectRoutes } from "../../src/Platforms/Connect/ConnectRoutes.ts";
+import { ConnectRoutes, LinkRoutes } from "../../src/Platforms/Connect/ConnectRoutes.ts";
 import { MemorySignInStore } from "../../src/Platforms/Connect/SignInStore.ts";
 import { fillMediaFiles, MediaFilesSlot, MemoryBytes } from "../../src/Platforms/MediaFiles.ts";
 import { MemoryMastodonApps } from "../../src/Platforms/Mastodon/MastodonApps.ts";
@@ -208,8 +211,9 @@ const served = (options: { readonly accessSeconds?: number } = {}) => {
   const outside = Layer.mergeAll(base, files, real, blueskyReads.pipe(Layer.provide(Layer.mergeAll(real, files, http.layer))));
   const host = hostPeal(Domain.InMemory, MemoryStores, AuthLive(Memory(), { secret: inMemorySecret }), outside);
   const flow = ConnectFlowLive.pipe(Layer.provide(Layer.mergeAll(MemorySignInStore, host.clients, outside)));
-  const routes = HttpRouter.serve(Layer.mergeAll(AuthRoutes, ConnectRoutes)).pipe(
-    Layer.provide(Layer.mergeAll(flow, real, host.clients, PlatformCallsLive.pipe(Layer.provide(Layer.mergeAll(real, host.clients))))),
+  const routes = HttpRouter.serve(Layer.mergeAll(AuthRoutes, ConnectRoutes, LinkRoutes)).pipe(
+    // The host's serving pieces (the connect link's clients), then this flow in its place.
+    Layer.provide(Layer.mergeAll(host.serving, flow, real, host.clients, PlatformCallsLive.pipe(Layer.provide(Layer.mergeAll(real, host.clients))))),
   );
   // Analytics' reader as its host builds it, for the test to read through.
   const reader = ReaderLive.pipe(Layer.provide(PlatformCallsLive));
@@ -415,6 +419,58 @@ describe("connecting and publishing on the real adapters", () => {
         assert.strictEqual(resultOf(refused), "failed");
         const marked = yield* waitFor(socialAccounts.Access.get(blueskyId), (access) => access?._tag === "Connected" && access.reconnectNeeded);
         assert.isTrue(marked?._tag === "Connected" && marked.reconnectNeeded);
+      }).pipe(Effect.provide(layer));
+    },
+    60_000,
+  );
+
+  it.live(
+    "a connect link's sign-in is finished by the browser that started it, and another browser spends nothing",
+    () => {
+      const { instance, layer } = served();
+      return Effect.gen(function* () {
+        const { workspaceId, headers } = yield* opened("link-browser");
+        const token = "synthetic-connect-link-token-browser";
+        yield* (yield* SocialAccountsApi.Client)
+          .CreateLink(
+            {
+              linkId: ConnectLinkId.make(createHash("sha256").update(token).digest("hex")),
+              workspaceId,
+              platforms: ["mastodon"],
+              accountId: null,
+              login: null,
+              hours: 2,
+              returnUrl: null,
+              locale: null,
+            },
+            { headers, consistency: "strong" },
+          )
+          .pipe(Effect.orDie);
+        const linkHeaders = { "x-connect-link-token": token, origin };
+        const started = yield* HttpClient.execute(
+          HttpClientRequest.post("/api/connect-links/start").pipe(
+            HttpClientRequest.setHeaders(linkHeaders),
+            HttpClientRequest.bodyJsonUnsafe({ platform: "mastodon", server: "mastodon.test" }),
+          ),
+        ).pipe(Effect.orDie);
+        assert.strictEqual(started.status, 200);
+        const nonce = /peal_connect_link=([^;]+)/u.exec(String(started.headers["set-cookie"]))?.[1];
+        assert.isDefined(nonce);
+        const url = ((yield* started.json.pipe(Effect.orDie)) as { readonly url: string }).url;
+        const back = instance.approve(url);
+        // Another browser, with the code: refused before the code is exchanged or the attempt spent.
+        const stranger = yield* post("/api/connect-links/complete", { ...linkHeaders, cookie: "peal_connect_link=synthetic-other-browser" }, {
+          platform: "mastodon",
+          ...back,
+        });
+        assert.notStrictEqual(stranger.status, 200);
+        // The browser that started it still finishes it.
+        const own = yield* post("/api/connect-links/complete", { ...linkHeaders, cookie: `peal_connect_link=${nonce}` }, {
+          platform: "mastodon",
+          ...back,
+        });
+        assert.strictEqual(own.status, 200, JSON.stringify(own.json));
+        assert.strictEqual((own.json["socialAccountIds"] as ReadonlyArray<string>).length, 1);
       }).pipe(Effect.provide(layer));
     },
     60_000,

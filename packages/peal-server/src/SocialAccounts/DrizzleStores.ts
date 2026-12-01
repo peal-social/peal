@@ -1,4 +1,5 @@
 import * as Drizzle from "@alchemy.run/drizzle/Postgres";
+import * as SQL from "@alchemy.run/sql/Postgres";
 import { and, desc, eq, inArray, lte, ne, sql } from "drizzle-orm";
 import * as DateTime from "effect/DateTime";
 import { SignInStore } from "../Platforms/Connect/SignInStore.ts";
@@ -217,6 +218,9 @@ export const DrizzleTokenRows = <E, R>(url: Effect.Effect<Redacted.Redacted<stri
     Effect.gen(function* () {
       const db = yield* Drizzle.Postgres(url);
       const run = yield* runner;
+      const scope = yield* Effect.scope;
+      // A small pool of its own for the renewals' locks, each held by a transaction for one renewal.
+      const locks = yield* SQL.Postgres({ url, maxConnections: 4 });
       const rowOf = (row: typeof tokens.$inferSelect) => ({
         accountId: SocialAccountId.make(row.accountId),
         generation: row.generation,
@@ -264,6 +268,21 @@ export const DrizzleTokenRows = <E, R>(url: Effect.Effect<Redacted.Redacted<stri
           run(db.delete(tokens).where(and(eq(tokens.accountId, accountId), eq(tokens.generation, generation)))).pipe(
             Effect.asVoid,
           ),
+        // An advisory lock per account, held by a transaction around the effect and released at its end
+        // (or when its connection drops): every runner on the database waits its turn.
+        exclusive: <A, E>(accountId: SocialAccountId, effect: Effect.Effect<A, E>) =>
+          locks
+            .withTransaction(
+              locks`SELECT pg_advisory_xact_lock(hashtext(${`peal/token-renewal/${accountId}`}))`.pipe(
+                Effect.orDie,
+                Effect.andThen(Effect.result(effect)),
+              ),
+            )
+            .pipe(
+              Scope.provide(scope),
+              Effect.orDie,
+              Effect.flatMap((result) => (result._tag === "Success" ? Effect.succeed(result.success) : Effect.fail(result.failure))),
+            ),
       };
     }),
   );

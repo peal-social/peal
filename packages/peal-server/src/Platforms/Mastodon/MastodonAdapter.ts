@@ -365,10 +365,21 @@ export const mastodonPlatform = (settings: MastodonSettings) =>
         return outcome;
       });
 
-    const publish = (call: PublishCall) =>
+    /** Within the key's hour, sending again with it answers the status the first call made, if it did. */
+    const withinKey = (startedAt: DateTime.Utc) =>
+      Effect.map(DateTime.now, (at) => DateTime.isLessThan(at, DateTime.addDuration(startedAt, idempotencyWindow)));
+
+    /**
+     * The files, then the status under the call's key. A resumed call
+     * checks the key's hour again just before the status goes: the
+     * uploads may outlast it, and past it the instance no longer knows
+     * the key, so the status would be made twice.
+     */
+    const publishWith = (call: PublishCall, resumed: boolean) =>
       Effect.gen(function* () {
         // "If media_ids[] is provided, poll cannot be used": scheduling keeps a poll's post without files.
         const mediaIds = call.poll === null ? yield* uploads(call) : [];
+        if (resumed && !(yield* withinKey(call.startedAt))) return { _tag: "Unknown", reason: "noResponse" } satisfies Outcome;
         return yield* postStatus(call.grant.secret, call.idempotencyKey, {
           status: call.text,
           ...(mediaIds.length > 0 ? { media_ids: mediaIds } : {}),
@@ -386,13 +397,11 @@ export const mastodonPlatform = (settings: MastodonSettings) =>
         });
       });
 
-    /** Within the key's hour, sending again with it answers the status the first call made, if it did. */
-    const withinKey = (startedAt: DateTime.Utc) =>
-      Effect.map(DateTime.now, (at) => DateTime.isLessThan(at, DateTime.addDuration(startedAt, idempotencyWindow)));
+    const publish = (call: PublishCall) => publishWith(call, false);
 
     const resume = (call: PublishCall) =>
       Effect.gen(function* () {
-        if (yield* withinKey(call.startedAt)) return yield* publish(call);
+        if (yield* withinKey(call.startedAt)) return yield* publishWith(call, true);
         const unknown: Outcome = { _tag: "Unknown", reason: "noResponse" };
         return unknown;
       });
@@ -403,7 +412,8 @@ export const mastodonPlatform = (settings: MastodonSettings) =>
         const answer = yield* api(call.grant.secret, {
           method: "DELETE",
           path: `/api/v1/statuses/${call.platformPostId}`,
-        }).pipe(Effect.catchTag("NoAnswer", (noAnswer) => (noAnswer.sent === "unsent" ? Effect.fail(unanswered(noAnswer)) : Effect.die(noAnswer))));
+          // A delete whose answer was lost is made again (a status gone says so): unavailable, never a defect.
+        }).pipe(Effect.catchTag("NoAnswer", (noAnswer) => Effect.fail(unanswered(noAnswer))));
         if (answer.status === 404) return { alreadyGone: true };
         if (answer.status !== 200) return yield* refusalOf(answer);
         return { alreadyGone: false };
@@ -429,7 +439,8 @@ export const mastodonPlatform = (settings: MastodonSettings) =>
             ...(shown.spoiler_text === undefined ? {} : { spoiler_text: shown.spoiler_text }),
             ...(shown.sensitive === undefined ? {} : { sensitive: shown.sensitive }),
           }),
-        }).pipe(Effect.catchTag("NoAnswer", (noAnswer) => (noAnswer.sent === "unsent" ? Effect.fail(unanswered(noAnswer)) : Effect.die(noAnswer))));
+          // An edit whose answer was lost puts the same text again when made again: unavailable, never a defect.
+        }).pipe(Effect.catchTag("NoAnswer", (noAnswer) => Effect.fail(unanswered(noAnswer))));
         if (answer.status !== 200) return yield* refusalOf(answer);
       });
 

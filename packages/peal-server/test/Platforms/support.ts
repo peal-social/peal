@@ -9,6 +9,7 @@ import type { PublishCall } from "../../src/Platforms/Adapter.ts";
 import { MediaFiles } from "../../src/Platforms/MediaFiles.ts";
 import { MediaRefused } from "../../src/Platforms/Refusal/MediaRefused.ts";
 import type { Secret } from "../../src/SocialAccounts/TokenVault.ts";
+import type { Handler, Incoming, Reply } from "./fakeServers.ts";
 
 /** A 1×1 PNG. */
 export const png = new Uint8Array(
@@ -57,3 +58,24 @@ export const callOf = (secret: Secret, key: string, overrides: Partial<PublishCa
       ...overrides,
     }),
   );
+
+/**
+ * A fake server whose next requests that `match` accepts get the replies
+ * given (a refusal the fake never makes on its own), in order; every other
+ * request reaches the fake.
+ */
+export const scripted = (handler: Handler) => {
+  const waiting: Array<{ readonly match: (request: Incoming) => boolean; readonly reply: Reply }> = [];
+  return {
+    handler: (request: Incoming): Reply => {
+      const index = waiting.findIndex((each) => each.match(request));
+      const found = waiting[index];
+      if (found === undefined) return handler(request);
+      waiting.splice(index, 1);
+      return found.reply;
+    },
+    answerNext: (match: (request: Incoming) => boolean, ...replies: ReadonlyArray<Reply>) => {
+      for (const reply of replies) waiting.push({ match, reply });
+    },
+  };
+};

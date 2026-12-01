@@ -278,10 +278,21 @@ export const oauthClient = (settings: OAuthSettings, http: PlatformHttp["Service
       return metadata;
     });
 
+  /**
+   * The key a confidential client signs with: the one a session began with
+   * (`kid`, sealed with its set), as the server binds the session to it;
+   * else the first, which signs every new sign-in. Rotating the keys (a new
+   * one first, the old kept until its sessions are renewed under the new
+   * sign-ins) so leaves every session working.
+   */
+  const signingKey = (kid: string | undefined) =>
+    settings.mode._tag === "loopback"
+      ? undefined
+      : (settings.mode.keys.find((each) => kid !== undefined && each.kid === kid) ?? settings.mode.keys[0]);
+
   /** The client's authentication at a server: a signed assertion for a confidential client, its id alone otherwise. */
-  const clientAuth = (issuer: string): Record<string, string> => {
-    if (settings.mode._tag === "loopback") return { client_id: clientId };
-    const [first] = settings.mode.keys;
+  const clientAuth = (issuer: string, kid?: string): Record<string, string> => {
+    const first = signingKey(kid);
     if (first === undefined) return { client_id: clientId };
     const now = Math.floor(Date.now() / 1000);
     return {
@@ -310,7 +321,14 @@ export const oauthClient = (settings: OAuthSettings, http: PlatformHttp["Service
       accessToken: token.access_token,
       refreshToken: token.refresh_token ?? null,
       account: { id: identity.did, server: identity.pds },
-      dpop: { key: key.sealed, issuer: server.issuer, tokenEndpoint: server.token_endpoint, clientId },
+      dpop: {
+        key: key.sealed,
+        issuer: server.issuer,
+        tokenEndpoint: server.token_endpoint,
+        clientId,
+        // The client key the session began with, which its renewals sign with.
+        ...Option.match(Option.fromUndefinedOr(signingKey(undefined)), { onNone: () => ({}), onSome: ({ kid }) => ({ kid }) }),
+      },
     },
     expiresAt: DateTime.addDuration(at, Duration.seconds(token.expires_in ?? 3600)),
     scopes: (token.scope ?? "").split(" ").filter((scope) => scope !== ""),
@@ -352,10 +370,23 @@ export const oauthClient = (settings: OAuthSettings, http: PlatformHttp["Service
       return { url: url.href, kept, server: null };
     });
 
-  const complete = ({ code, redirectUri, kept }: { readonly code: string; readonly redirectUri: string; readonly kept: string }) =>
+  const complete = ({
+    code,
+    redirectUri,
+    kept,
+    issuer,
+  }: {
+    readonly code: string;
+    readonly redirectUri: string;
+    readonly kept: string;
+    readonly issuer?: string | null;
+  }) =>
     Effect.gen(function* () {
       const pending = Schema.decodeUnknownOption(Kept)(kept);
       if (Option.isNone(pending)) return yield* new SignInRefused({ reason: "failed" });
+      // The way back names the server that issued the code (RFC 9207, which the AT Protocol requires):
+      // a code another server sent the browser back with is never handed to this one.
+      if (issuer !== pending.value.issuer) return yield* new SignInRefused({ reason: "failed" });
       const key = keyFrom(pending.value.key);
       if (Option.isNone(key)) return yield* new SignInRefused({ reason: "failed" });
       const redirect = settings.mode._tag === "loopback" ? redirectOf(settings) : redirectUri;
@@ -379,9 +410,10 @@ export const oauthClient = (settings: OAuthSettings, http: PlatformHttp["Service
     });
 
   /**
-   * Renews a set with its refresh token, under the key it is bound to. The
-   * server's own refusal (`invalid_grant`, a 400 or 401) is the token's;
-   * no answer, a 429 or a 5xx keeps it.
+   * Renews a set with its refresh token, under the key it is bound to and
+   * the client key its session began with. Only the server's refusal of
+   * the grant (`invalid_grant`) is the token's; any other refusal (the
+   * client's, a proof's), no answer, a 429 or a 5xx keeps it.
    */
   const renew = (secret: Secret) =>
     Effect.gen(function* () {
@@ -393,13 +425,13 @@ export const oauthClient = (settings: OAuthSettings, http: PlatformHttp["Service
       // A set issued to another client (the server changed modes) cannot be renewed by this one.
       if (bound.clientId !== clientId) return yield* new TokenRefused();
       const answer = yield* post(bound.tokenEndpoint, key.value, {
-        ...clientAuth(bound.issuer),
+        ...clientAuth(bound.issuer, bound.kid),
         grant_type: "refresh_token",
         refresh_token: secret.refreshToken,
       }).pipe(Effect.mapError((noAnswer) => new Unavailable({ code: noAnswer.reason ?? "noAnswer" })));
       if (answer.status === 429 || answer.status >= 500) return yield* new Unavailable({ code: `http${answer.status}` });
       if (answer.status !== 200) {
-        return yield* Option.isSome(bodyAs(TokenError)(answer)) || answer.status === 400 || answer.status === 401
+        return yield* Option.exists(bodyAs(TokenError)(answer), ({ error }) => error === "invalid_grant")
           ? new TokenRefused()
           : new Unavailable({ code: `http${answer.status}` });
       }

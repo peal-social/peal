@@ -6,7 +6,7 @@ import { threadsAdapter } from "../../src/Platforms/Threads/ThreadsAdapter.ts";
 import { fakeHttp } from "./fakeServers.ts";
 import { hosts } from "./metaFake.ts";
 import { app, jpeg, jpegToo, MetaFiles, quick } from "./metaSupport.ts";
-import { callOf, socialAccountId } from "./support.ts";
+import { callOf, scripted, socialAccountId } from "./support.ts";
 import { fakeThreads } from "./threadsFake.ts";
 
 // The Threads adapter against a fake Threads API: its sign-in (the code,
@@ -20,7 +20,8 @@ const redirectUri = "https://app.peal.test/connect/threads/callback";
 const setUp = (options: Parameters<typeof fakeThreads>[0] = {}) =>
   Effect.gen(function* () {
     const api = fakeThreads(options);
-    const http = fakeHttp({ [hosts.threadsGraph]: api.handler });
+    const graph = scripted(api.handler);
+    const http = fakeHttp({ [hosts.threadsGraph]: graph.handler });
     const adapter = yield* threadsAdapter({ app, hosts, optionalScopes: [], polling: quick }).pipe(
       Effect.provide(Layer.mergeAll(http.layer, MetaFiles, MemoryCallNotes)),
     );
@@ -29,7 +30,7 @@ const setUp = (options: Parameters<typeof fakeThreads>[0] = {}) =>
     const started = yield* signIn.start({ state: "synthetic-state", redirectUri, server: null });
     const [account] = yield* signIn.complete({ code: api.approve(), redirectUri, kept: started.kept, server: null });
     if (account === undefined) return yield* Effect.die("one account reached");
-    return { api, http, adapter, signIn, started, account, grant: { socialAccountId, secret: account.secret } };
+    return { api, graph, http, adapter, signIn, started, account, grant: { socialAccountId, secret: account.secret } };
   });
 
 describe("Threads", () => {
@@ -45,6 +46,25 @@ describe("Threads", () => {
       assert.notStrictEqual(renewed.secret.accessToken, account.secret.accessToken);
       const again = yield* adapter.renew!({ socialAccountId, secret: account.secret }).pipe(Effect.flip);
       assert.strictEqual(again._tag, "TokenRefused");
+    }),
+  );
+
+  it.effect("a renewal Meta refuses for a rate limit, an outage or a permission keeps the token; only its refusal of the token is the token's", () =>
+    Effect.gen(function* () {
+      const { account, adapter, graph } = yield* setUp();
+      const renewal = (request: { readonly path: string }) => request.path.endsWith("/refresh_access_token");
+      graph.answerNext(
+        renewal,
+        { status: 400, body: { error: { code: 613 } } },
+        { status: 400, body: { error: { code: 1 } } },
+        { status: 403, body: { error: { code: 10 } } },
+        { status: 400, body: { error: { code: 190 } } },
+      );
+      const tags: Array<string> = [];
+      for (let attempt = 0; attempt < 4; attempt += 1) {
+        tags.push((yield* adapter.renew!({ socialAccountId, secret: account.secret }).pipe(Effect.flip))._tag);
+      }
+      assert.deepStrictEqual(tags, ["Unavailable", "Unavailable", "Unavailable", "TokenRefused"]);
     }),
   );
 
@@ -99,6 +119,31 @@ describe("Threads", () => {
     }),
   );
 
+  it.effect("a later part whose answer was lost is found among the replies to its own parent, never another with its text", () =>
+    Effect.gen(function* () {
+      const { api, http, adapter, account } = yield* setUp();
+      const first = yield* adapter.publish(yield* callOf(account.secret, "key-root-a", { media: [] }));
+      const second = yield* adapter.publish(yield* callOf(account.secret, "key-root-b", { media: [] }));
+      const [a, b] = [first, second].map((each) => (each._tag === "Live" ? each.platformPostId : ""));
+      const reply = { media: [], text: "The same synthetic follow-up" };
+      yield* adapter.publish(yield* callOf(account.secret, "key-reply-a", { ...reply, replyTo: { parent: a ?? "", root: a ?? "" } }));
+      yield* http.next(hosts.threadsGraph, (request) => request.path.endsWith("/threads_publish"), "loseAnswer");
+      const lost = yield* adapter.publish(yield* callOf(account.secret, "key-reply-b", { ...reply, replyTo: { parent: b ?? "", root: b ?? "" } }));
+      const underB = api.store.media.find((each) => each.replyTo === b);
+      assert.deepInclude(lost, { _tag: "Live", platformPostId: underB?.id ?? "" });
+    }),
+  );
+
+  it.effect("a post whose answer was lost and that no lookup finds is unknown, never live under its container's id", () =>
+    Effect.gen(function* () {
+      const { http, adapter, account } = yield* setUp();
+      yield* http.next(hosts.threadsGraph, (request) => request.path.endsWith("/threads_publish"), "loseAnswer");
+      yield* http.next(hosts.threadsGraph, (request) => request.method === "GET" && request.path.endsWith("/threads"), "unreachable");
+      const outcome = yield* adapter.publish(yield* callOf(account.secret, "key-lost-unfound", { media: [] }));
+      assert.deepStrictEqual(outcome, { _tag: "Unknown", reason: "noResponse" });
+    }),
+  );
+
   it.effect("a call that never reached its publish is made anew on resume", () =>
     Effect.gen(function* () {
       const { api, adapter, account } = yield* setUp();
@@ -113,6 +158,19 @@ describe("Threads", () => {
       api.refuseTokens();
       const refused = yield* adapter.publish(yield* callOf(account.secret, "key-refused", { media: [] })).pipe(Effect.flip);
       assert.strictEqual(refused._tag, "TokenRefused");
+    }),
+  );
+
+  it.effect("a delete whose answer was lost is unavailable, to be made again: never a defect", () =>
+    Effect.gen(function* () {
+      const { http, adapter, account, grant } = yield* setUp();
+      const live = yield* adapter.publish(yield* callOf(account.secret, "key-delete-lost", { media: [] }));
+      const platformPostId = live._tag === "Live" ? live.platformPostId : "";
+      yield* http.next(hosts.threadsGraph, (request) => request.method === "DELETE", "loseAnswer");
+      const lost = yield* adapter.remove!({ grant, platformPostId, resumed: false }).pipe(Effect.flip);
+      assert.strictEqual(lost._tag, "Unavailable");
+      // Made again, it finds the post gone.
+      assert.deepStrictEqual(yield* adapter.remove!({ grant, platformPostId, resumed: true }), { alreadyGone: true });
     }),
   );
 

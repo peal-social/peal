@@ -15,6 +15,9 @@ const Open = Schema.TaggedStruct("Open", {
   locale: Schema.NullOr(Locale),
   returnUrl: Schema.NullOr(Schema.String),
   expiresAt: Schema.DateTimeUtc,
+  /** The digest of the browser that started the last sign-in, and its platform: the server checks them before the platform sees a code. Never shown. */
+  browser: Schema.NullOr(Schema.String),
+  startedPlatform: Schema.NullOr(SocialPlatform),
 });
 
 export const HostedState = Schema.Union([
@@ -55,7 +58,10 @@ export class Hosted extends Domain.View(
         locale: e.locale,
         returnUrl: e.returnUrl,
         expiresAt: e.expiresAt,
+        browser: null,
+        startedPlatform: null,
       }),
+      LinkStarted: (v, e) => (v._tag === "Open" ? { ...v, browser: e.browser, startedPlatform: e.platform } : v),
       LinkProgressed: (v, e) =>
         v._tag === "Open" ? { ...v, waiting: v.waiting.filter((platform) => platform !== e.platform) } : v,
       LinkCompleted: (v) => close(v, "completed"),

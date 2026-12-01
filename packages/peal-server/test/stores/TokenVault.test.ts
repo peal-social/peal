@@ -4,6 +4,8 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import { TokenRefused } from "../../src/Platforms/Refusal/TokenRefused.ts";
+import { renewAndSave } from "../../src/Platforms/Renewal.ts";
 import { DrizzleTokenRows } from "../../src/SocialAccounts/DrizzleStores.ts";
 import { TokenCipher, tokenCipherOf } from "../../src/SocialAccounts/TokenCipher.ts";
 import { MemoryTokenRows, TokenRows } from "../../src/SocialAccounts/TokenRows.ts";
@@ -109,6 +111,33 @@ for (const [name, rows, available] of implementations) {
           yield* vault.save(two, "googleBusiness", { ...secret(4), grant }, "signIn");
           yield* vault.save(two, "googleBusiness", { ...secret(5), grant: "someone-else" }, "signIn");
           assert.isFalse(yield* vault.grantHeldElsewhere(one, "googleBusiness", grant));
+        }),
+      );
+
+      it.effect("two renewals of one set, as when a gate's turn ends during the first, ask the platform once", () =>
+        Effect.gen(function* () {
+          const vault = yield* TokenVault;
+          const account = SocialAccountId.make(`acc-${unique()}`);
+          yield* vault.save(account, "x", secret(1), "signIn");
+          const set = Option.getOrThrow(yield* vault.current(account));
+          // A rotating refresh token: it works once, and the platform takes its time.
+          const used: Array<string | null> = [];
+          const adapter = {
+            renew: ({ secret: sent }: { readonly secret: { readonly refreshToken: string | null } }) =>
+              Effect.gen(function* () {
+                const spent = used.includes(sent.refreshToken);
+                used.push(sent.refreshToken);
+                yield* Effect.promise(() => new Promise((resolve) => setTimeout(resolve, 100)));
+                if (spent) return yield* new TokenRefused();
+                return { secret: secret(2), lifetime: { _tag: "Lasting" as const }, scopes: [] };
+              }),
+          };
+          const [first, second] = yield* Effect.all([renewAndSave(adapter, account, set), renewAndSave(adapter, account, set)], {
+            concurrency: 2,
+          });
+          assert.deepStrictEqual(used, [secret(1).refreshToken]);
+          assert.strictEqual(first.generation, 2);
+          assert.strictEqual(second.generation, 2);
         }),
       );
     });

@@ -261,6 +261,19 @@ export const callRefusal = (
   }
 };
 
+/**
+ * A renewal's failure: only Meta's refusal of the token itself (102, 190,
+ * 492, a bare 401) is the token's; a rate limit, a transient code, a
+ * permission or anything else Meta answers as a 400 or 403 keeps the set,
+ * and is unavailable, so the account is never marked for it.
+ */
+export const renewalRefusal = (failed: Failed): Unavailable | TokenRefused => {
+  if (failed._tag === "NoAnswer") return unanswered(failed.noAnswer);
+  if (failed._tag === "Unreadable") return new Unavailable({ code: "unreadableAnswer" });
+  const refusal = refusalOf(failed);
+  return refusal._tag === "token" && !refusal.permission ? new TokenRefused() : new Unavailable({ code: codeName(failed) });
+};
+
 /** A read's failure: the token refused, a rate limit, else the platform unavailable. */
 export const readRefusal = (failed: Failed): Unavailable | RateLimited | TokenRefused => {
   const refusal = callRefusal(failed);

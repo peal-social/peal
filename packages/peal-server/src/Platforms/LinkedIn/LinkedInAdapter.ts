@@ -382,7 +382,11 @@ export const linkedinAdapter = (settings: LinkedInSettings) =>
         if (answer.status === 429 || answer.status >= 500) return yield* new Unavailable({ code: `http${answer.status}` });
         if (answer.status !== 200) {
           const error = Option.getOrNull(Option.map(bodyAs(TokenError)(answer), ({ error: name }) => name));
-          return yield* error !== null && clientErrors.has(error) ? new Unavailable({ code: "clientRefused" }) : new TokenRefused();
+          if (error !== null && clientErrors.has(error)) return yield* new Unavailable({ code: "clientRefused" });
+          // Only LinkedIn's OAuth refusal, or a 400 or 401, is the refresh token's; another status is something on the way.
+          return yield* error !== null || answer.status === 400 || answer.status === 401
+            ? new TokenRefused()
+            : new Unavailable({ code: `http${answer.status}` });
         }
         // The refresh token still works: an answer that cannot be read is tried again later.
         const token = yield* readAs(TokenAnswer)(answer);

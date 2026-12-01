@@ -1,7 +1,9 @@
 import { assert, describe, it } from "@effect/vitest";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
+import * as TestClock from "effect/testing/TestClock";
 import type { PublishCall } from "../../src/Platforms/Adapter.ts";
 import { metricsOf } from "../../src/Platforms/CountMetrics.ts";
 import { mastodonInbox } from "../../src/Platforms/Mastodon/MastodonInbox.ts";
@@ -88,6 +90,35 @@ describe("Mastodon", () => {
       const resumed = yield* adapter.resume(call);
       assert.strictEqual(resumed._tag === "Live" ? resumed.platformPostId : null, instance.statuses()[0]?.id);
       assert.strictEqual(instance.statuses().length, 1);
+    }),
+  );
+
+  it.effect("a resume whose uploads outlast the key's hour sends no status: the instance no longer keeps its key", () =>
+    Effect.gen(function* () {
+      const { instance, adapter, reached } = yield* setUp({ processing: true });
+      // The call began a second short of the key's window when resumed; its file processed (a poll of two seconds), it is past.
+      const startedAt = DateTime.subtract(yield* DateTime.now, { minutes: 49, seconds: 59 });
+      const call = yield* callOf(reached.secret, "key-late", { startedAt });
+      const resumed = yield* Effect.forkChild(adapter.resume(call));
+      yield* TestClock.adjust("2 minutes");
+      const outcome = yield* Fiber.join(resumed);
+      assert.deepStrictEqual(outcome, { _tag: "Unknown", reason: "noResponse" });
+      assert.strictEqual(instance.statuses().length, 0);
+    }),
+  );
+
+  it.effect("a delete or an edit whose answer was lost is unavailable, to be made again: never a defect", () =>
+    Effect.gen(function* () {
+      const { http, adapter, reached } = yield* setUp();
+      const grant = { socialAccountId, secret: reached.secret };
+      const live = yield* adapter.publish(yield* callOf(reached.secret, "key-lost-change", { media: [] }));
+      const platformPostId = live._tag === "Live" ? live.platformPostId : "";
+      yield* http.next(origin, (request) => request.method === "PUT", "loseAnswer");
+      const edited = yield* adapter.edit!({ grant, platformPostId, resumed: false, text: "Edited, synthetically" }).pipe(Effect.flip);
+      assert.strictEqual(edited._tag, "Unavailable");
+      yield* http.next(origin, (request) => request.method === "DELETE", "loseAnswer");
+      const removed = yield* adapter.remove!({ grant, platformPostId, resumed: false }).pipe(Effect.flip);
+      assert.strictEqual(removed._tag, "Unavailable");
     }),
   );
 

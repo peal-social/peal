@@ -33,7 +33,14 @@ const Conversation = Schema.Struct({
   paging: Paging,
 });
 const Replies = Schema.Struct({
-  data: Schema.Array(Schema.Struct({ id: Schema.String, text: Schema.optional(Schema.String), timestamp: Schema.optional(Schema.String) })),
+  data: Schema.Array(
+    Schema.Struct({
+      id: Schema.String,
+      text: Schema.optional(Schema.String),
+      timestamp: Schema.optional(Schema.String),
+      replied_to: Schema.optional(Schema.Struct({ id: Schema.String })),
+    }),
+  ),
 });
 const ContainerStatus = Schema.Struct({ status: Schema.String });
 
@@ -127,7 +134,9 @@ export const threadsInbox = (settings: { readonly hosts: MetaHosts; readonly pol
                   Effect.flatMap((status) =>
                     status.status === "FINISHED" ? publishContainer(secret, containerId) : Effect.succeed(unconfirmed),
                   ),
-                  Effect.catch((again) => sendFailed(again, replyCodes)),
+                  // The publish may have gone: whatever stops the status read (a token refused, no answer),
+                  // the reply is unconfirmed, never refused, so nothing sends it again.
+                  Effect.catch(() => Effect.succeed(unconfirmed)),
                 )
               : sendFailed(failed, replyCodes),
           ),
@@ -150,11 +159,20 @@ export const threadsInbox = (settings: { readonly hosts: MetaHosts; readonly pol
       });
     };
 
-    /** The account's own reply with the call's text since it began, among its latest replies. */
-    const findReply: CommentCalls["findReply"] = ({ secret, text, startedAt }) =>
-      on(secret, listUserReplies({ threads_user_id: accountOf(secret), fields: ["id", "text", "timestamp"], limit: 25 })).pipe(
+    /** The account's own reply to the comment with the call's text since it began, among its latest replies. */
+    const findReply: CommentCalls["findReply"] = ({ secret, platformCommentId, text, startedAt }) =>
+      on(secret, listUserReplies({ threads_user_id: accountOf(secret), fields: ["id", "text", "timestamp", "replied_to"], limit: 25 })).pipe(
         Effect.flatMap(decoded(Replies)),
-        Effect.map(({ data }) => foundAmong(data.map((each) => ({ id: each.id, fromAccount: true, text: each.text ?? "", at: instantOf(each.timestamp) })), text, startedAt)),
+        Effect.map(({ data }) =>
+          foundAmong(
+            // Only the replies to this comment: the same words answering another are not this answer.
+            data
+              .filter((each) => each.replied_to?.id === platformCommentId)
+              .map((each) => ({ id: each.id, fromAccount: true, text: each.text ?? "", at: instantOf(each.timestamp) })),
+            text,
+            startedAt,
+          ),
+        ),
         Effect.orElseSucceed((): Sending => ({ _tag: "Unconfirmed", reason: "interrupted" })),
       );
 

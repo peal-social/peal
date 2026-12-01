@@ -80,7 +80,7 @@ describe("connecting an account", () => {
         });
         assert.isNotNull(roster.accounts[a1]?.connectedAt);
       }),
-      Story.view(Access, account1, { _tag: "Connected", generation: 1, disabled: false, reconnectNeeded: false }),
+      Story.view(Access, account1, { _tag: "Connected", generation: 1, disabled: false, reconnectNeeded: false, claim: claim1 }),
     ),
   );
 

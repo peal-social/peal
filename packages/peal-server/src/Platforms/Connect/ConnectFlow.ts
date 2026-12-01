@@ -147,7 +147,14 @@ export class ConnectFlow extends Context.Service<
     readonly callback: (
       client: SocialAccountsClient,
       headers: Headers.Headers,
-      request: { readonly platform: Platform; readonly state: string; readonly code: string | null; readonly error: string | null },
+      request: {
+        readonly platform: Platform;
+        readonly state: string;
+        readonly code: string | null;
+        readonly error: string | null;
+        /** The `iss` the browser came back with, if any (RFC 9207). */
+        readonly issuer?: string | null;
+      },
     ) => Effect.Effect<Ended, ConnectFailure>;
     readonly choose: (
       client: SocialAccountsClient,
@@ -315,7 +322,7 @@ const ConnectFlowOverLedger = Layer.effect(
           yield* keep(`attempt:${attemptId}`, JSON.stringify({ kept: answer.kept, server: answer.server }));
           return { url: answer.url, expiresAt: started.reply.expiresAt };
         }),
-      callback: (client, headers, { platform, state, code, error }) =>
+      callback: (client, headers, { platform, state, code, error, issuer }) =>
         Effect.gen(function* () {
           const signIn = yield* redirectOf(platform);
           const attemptId = AttemptId.make(digestOf(state));
@@ -333,6 +340,7 @@ const ConnectFlowOverLedger = Layer.effect(
             kept: value,
             server,
             login: reply.login,
+            issuer: issuer ?? null,
           });
           return yield* ended(
             client,

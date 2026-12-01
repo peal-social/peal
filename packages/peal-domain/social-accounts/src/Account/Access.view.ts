@@ -3,11 +3,14 @@ import * as Schema from "effect/Schema";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { Login, Platform } from "../Platform.ts";
 import { Account } from "./Account.aggregate.ts";
+import { ClaimKey } from "./Claim.id.ts";
 
 const fields = {
   workspaceId: WorkspaceId,
   platform: Platform,
   login: Schema.NullOr(Login),
+  // Which platform account it is, as a digest (`Claim.id.ts`): a reconnect's sign-in is checked against it before its set is kept.
+  claim: ClaimKey,
   // The token set in force: the one the gate reads from the Tokens store.
   generation: Schema.Int,
   scopes: Schema.Array(Schema.String),
@@ -31,7 +34,7 @@ const whileLive = (v: AccessState, f: (live: Live) => Live): AccessState =>
 /**
  * What the server needs before it calls a platform for an account, in the
  * gate and in other models' adapters: whose it is, which platform and way
- * in, the token set in force and what it allows, and whether it may be
+ * in, which platform account it is (its claim), the token set in force and what it allows, and whether it may be
  * used at all (connected, not turned off, not waiting for a reconnect).
  * The old `ChannelAccess.account`, `workspaceOf` and `platformOf`.
  * Internal: no middleware, so only the in-process InternalApi serves it.
@@ -49,6 +52,7 @@ export class Access extends Domain.View(
         workspaceId: e.workspaceId,
         platform: e.platform,
         login: e.login,
+        claim: e.claim,
         generation: 0,
         scopes: [],
         disabled: false,
@@ -61,6 +65,7 @@ export class Access extends Domain.View(
         workspaceId: e.workspaceId,
         platform: e.platform,
         login: e.login,
+        claim: e.claim,
         generation: e.generation,
         scopes: e.scopes,
         disabled: e.disabled,

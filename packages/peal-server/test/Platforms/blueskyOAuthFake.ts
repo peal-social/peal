@@ -71,7 +71,14 @@ export interface StoredRecord {
  * The network, for one account. `clientKey` is the public JWK the client's
  * assertions must verify with (a confidential client); none for a public one.
  */
-export const fakeOAuthWorld = (options: { readonly clientKey?: Record<string, unknown>; readonly accessSeconds?: number } = {}) => {
+export const fakeOAuthWorld = (
+  options: {
+    readonly clientKey?: Record<string, unknown>;
+    /** More of the client's public keys, by `kid` (a rotation): a session is bound to the key that authenticated its sign-in. */
+    readonly clientKeys?: Readonly<Record<string, Record<string, unknown>>>;
+    readonly accessSeconds?: number;
+  } = {},
+) => {
   const w = oauthWorld;
   let nonceCount = 0;
   let authNonce = "auth-nonce-0";
@@ -79,7 +86,7 @@ export const fakeOAuthWorld = (options: { readonly clientKey?: Record<string, un
   const pars = new Map<string, { readonly fields: URLSearchParams; readonly jkt: string }>();
   const codes = new Map<string, { readonly fields: URLSearchParams; readonly jkt: string }>();
   const access = new Map<string, { readonly jkt: string; readonly expires: number }>();
-  const refreshTokens = new Map<string, { readonly jkt: string; used: boolean }>();
+  const refreshTokens = new Map<string, { readonly jkt: string; readonly kid: string | null; used: boolean }>();
   const records: Array<StoredRecord> = [];
   const blobs: Array<{ readonly size: number }> = [];
   const videos: Array<{ readonly name: string; readonly did: string; readonly size: number }> = [];
@@ -105,24 +112,27 @@ export const fakeOAuthWorld = (options: { readonly clientKey?: Record<string, un
     return { jkt: thumbprintOf(jwk) };
   };
 
-  const clientChecked = (fields: URLSearchParams) => {
-    if (options.clientKey === undefined) return fields.get("client_assertion") === null;
+  /** The key id the client authenticated with (null for a public client), or false when it did not. */
+  const clientChecked = (fields: URLSearchParams): string | null | false => {
+    if (options.clientKey === undefined) return fields.get("client_assertion") === null ? null : false;
     const assertion = jwtOf(fields.get("client_assertion") ?? "");
-    return (
-      assertion !== null &&
-      fields.get("client_assertion_type") === "urn:ietf:params:oauth:client-assertion-type:jwt-bearer" &&
-      assertion.valid(options.clientKey) &&
+    if (assertion === null) return false;
+    const kid = typeof assertion.header["kid"] === "string" ? assertion.header["kid"] : null;
+    const key = (kid === null ? undefined : options.clientKeys?.[kid]) ?? options.clientKey;
+    return fields.get("client_assertion_type") === "urn:ietf:params:oauth:client-assertion-type:jwt-bearer" &&
+      assertion.valid(key) &&
       assertion.claims["iss"] === fields.get("client_id") &&
       assertion.claims["aud"] === w.auth
-    );
+      ? kid
+      : false;
   };
 
-  const issue = (jkt: string, scope: string): Reply => {
+  const issue = (jkt: string, kid: string | null, scope: string): Reply => {
     issued += 1;
     const token = `synthetic-access-${issued}`;
     const refresh = `synthetic-refresh-${issued}`;
     access.set(token, { jkt, expires: Date.now() + (options.accessSeconds ?? 3600) * 1000 });
-    refreshTokens.set(refresh, { jkt, used: false });
+    refreshTokens.set(refresh, { jkt, kid, used: false });
     return {
       status: 200,
       body: { access_token: token, token_type: "DPoP", refresh_token: refresh, expires_in: options.accessSeconds ?? 3600, scope, sub: w.did },
@@ -145,7 +155,8 @@ export const fakeOAuthWorld = (options: { readonly clientKey?: Record<string, un
     const fields = new URLSearchParams(request.text);
     const checked = proofOf(request, w.auth, authNonce);
     if ("error" in checked) return { status: 400, body: { error: checked.error }, headers: { "dpop-nonce": authNonce } };
-    if (!clientChecked(fields)) return { status: 401, body: { error: "invalid_client" } };
+    const kid = clientChecked(fields);
+    if (kid === false) return { status: 401, body: { error: "invalid_client" } };
     if (request.path === "/oauth/par") {
       asked.push(fields);
       const requestUri = `urn:ietf:params:oauth:request_uri:synthetic-${pars.size + 1}`;
@@ -164,13 +175,15 @@ export const fakeOAuthWorld = (options: { readonly clientKey?: Record<string, un
         ) {
           return { status: 400, body: { error: "invalid_grant" } };
         }
-        return issue(checked.jkt, code.fields.get("scope") ?? "");
+        return issue(checked.jkt, kid, code.fields.get("scope") ?? "");
       }
       if (fields.get("grant_type") === "refresh_token") {
         const refresh = refreshTokens.get(fields.get("refresh_token") ?? "");
         if (refresh === undefined || refresh.used || refresh.jkt !== checked.jkt) return { status: 400, body: { error: "invalid_grant" } };
+        // A confidential client's session is bound to the key that authenticated it.
+        if (refresh.kid !== kid) return { status: 400, body: { error: "invalid_client" } };
         refresh.used = true;
-        return issue(checked.jkt, "atproto repo:app.bsky.feed.post?action=create&action=delete");
+        return issue(checked.jkt, kid, "atproto repo:app.bsky.feed.post?action=create&action=delete");
       }
     }
     return { status: 404, body: { error: "not_found" } };
@@ -387,7 +400,8 @@ export const fakeOAuthWorld = (options: { readonly clientKey?: Record<string, un
       if (par === undefined || par.fields.get("client_id") !== url.searchParams.get("client_id")) return null;
       const code = `synthetic-code-${codes.size + 1}`;
       codes.set(code, par);
-      return { code, state: par.fields.get("state") ?? "" };
+      // The authorization server names itself on the way back (RFC 9207), as the AT Protocol asks.
+      return { code, state: par.fields.get("state") ?? "", iss: w.auth };
     },
     /** Each server asks a fresh nonce from now on. */
     rotateNonces: () => {

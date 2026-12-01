@@ -72,6 +72,7 @@ const MessageAnswer = Schema.Struct({
 });
 type MessageAnswer = { readonly message_id: number; readonly chat: { readonly username?: string | undefined } };
 const AlbumAnswer = Schema.Struct({ ok: Schema.Literal(true), result: Schema.NonEmptyArray(MessageAnswer) });
+const OneAnswer = Schema.Struct({ ok: Schema.Literal(true), result: MessageAnswer });
 const ErrorAnswer = Schema.Struct({
   ok: Schema.Literal(false),
   error_code: Schema.Number,
@@ -223,31 +224,79 @@ export const telegramAdapter = (settings: TelegramSettings) =>
       );
     };
 
-    const sendOne = (call: PublishCall, chatId: string, file: File, bytes: Uint8Array) => {
-      const kind = kinds.get(file.contentType);
-      const fields = { chat_id: chatId, ...caption(call.text), ...commonOf(call) };
-      const sent =
-        kind?.method === "photo"
-          ? Telegram.sendPhoto({ ...fields, photo: asFile(file, bytes) })
-          : kind?.method === "video"
-            ? Telegram.sendVideo({ ...fields, ...videoFacts(file), video: asFile(file, bytes) })
-            : kind?.method === "animation"
-              ? Telegram.sendAnimation({ ...fields, animation: asFile(file, bytes) })
-              : undefined;
-      if (sent === undefined) return Effect.fail(new MediaRefused({ code: "unsupportedType" }));
-      return sent.pipe(
+    /** A photo, through the SDK's form: an image is read whole (the Bot API takes 10 MB of one at most). */
+    const sendPhoto = (call: PublishCall, chatId: string, file: File, bytes: Uint8Array) =>
+      Telegram.sendPhoto({ chat_id: chatId, ...caption(call.text), ...commonOf(call), photo: asFile(file, bytes) }).pipe(
         onBot(http, api, call.grant.secret.accessToken, upload),
         Effect.map((message) => live(`m:${message.message_id}`, message)),
         Effect.catch(sendFailure),
       );
-    };
 
     /**
-     * An album, hand-written: the SDK cannot upload the files an album's
-     * items name (`attach://<field>`), so the request is a multipart form
-     * of its own over `PlatformHttp`, the token in its path as the Bot API
-     * asks. One request: the step that makes the post visible.
+     * A send with files, hand-written as a multipart form of its own over
+     * `PlatformHttp`, the token in its path as the Bot API asks: the files
+     * streamed into the form, a chunk in memory at a time, never a video
+     * read whole (the SDK's form takes a file's bytes, and cannot upload
+     * the files an album's items name, `attach://<field>`). One request:
+     * the step that makes the post visible. Answers the 200 to read, or
+     * the outcome of any other answer.
      */
+    const sendStreamed = (
+      call: PublishCall,
+      method: "sendVideo" | "sendAnimation" | "sendMediaGroup",
+      fields: Readonly<Record<string, unknown>>,
+      parts: ReadonlyArray<{ readonly name: string; readonly file: File }>,
+    ) =>
+      Effect.gen(function* () {
+        const form = streamedForm(
+          Object.entries(fields).map(([name, value]) => ({ name, value: typeof value === "string" ? value : JSON.stringify(value) })),
+          parts.map(({ name, file }) => ({ name, fileName: file.fileName, contentType: file.contentType, upload: streamOf(files, file) })),
+        );
+        const answer = yield* http
+          .send({
+            url: new URL(`${api}/bot${call.grant.secret.accessToken}/${method}`),
+            method: "POST",
+            headers: { "content-type": form.contentType, accept: "application/json" },
+            body: null,
+            stream: form.upload,
+            timeout: upload.timeout,
+          })
+          .pipe(Effect.catchTag("NoAnswer", (noAnswer) => Effect.succeed(noAnswer)));
+        if ("_tag" in answer) return { _tag: "Ended" as const, outcome: yield* unknownOutcome(answer) };
+        if (answer.status === 200) return { _tag: "Answered" as const, answer };
+        const refused = bodyAs(ErrorAnswer)(answer);
+        const outcome = yield* sendFailure(
+          Option.isNone(refused)
+            ? { _tag: "Answered", status: answer.status >= 500 ? answer.status : 502, code: null, body: undefined, retryAfterMillis: null }
+            : {
+                _tag: "Answered",
+                status: refused.value.error_code,
+                code: null,
+                body: refused.value,
+                retryAfterMillis: refused.value.parameters?.retry_after === undefined ? null : refused.value.parameters.retry_after * 1000,
+              },
+        );
+        return { _tag: "Ended" as const, outcome };
+      });
+
+    /** One video or GIF, streamed into its request. */
+    const sendOne = (call: PublishCall, chatId: string, file: File) =>
+      Effect.gen(function* () {
+        const method = kinds.get(file.contentType)?.method;
+        if (method !== "video" && method !== "animation") return yield* new MediaRefused({ code: "unsupportedType" });
+        const sent = yield* sendStreamed(
+          call,
+          method === "video" ? "sendVideo" : "sendAnimation",
+          { chat_id: chatId, ...caption(call.text), ...commonOf(call), ...(method === "video" ? videoFacts(file) : {}) },
+          [{ name: method, file }],
+        );
+        if (sent._tag === "Ended") return sent.outcome;
+        const message = bodyAs(OneAnswer)(sent.answer);
+        if (Option.isNone(message)) return { _tag: "Unknown", reason: "unreadableResponse" } satisfies Outcome;
+        return live(`m:${message.value.result.message_id}`, message.value.result);
+      });
+
+    /** An album: two to ten photos and videos in one request, streamed (an album may hold ten videos). */
     const sendAlbum = (call: PublishCall, chatId: string, held: ReadonlyArray<{ readonly file: File }>) =>
       Effect.gen(function* () {
         const items: Array<Record<string, unknown>> = [];
@@ -261,45 +310,17 @@ export const telegramAdapter = (settings: TelegramSettings) =>
             ...(index === 0 ? caption(call.text) : {}),
           });
         }
-        const common = commonOf(call);
-        // The files streamed into the form, a chunk in memory at a time: an album may hold ten videos.
-        const form = streamedForm(
-          [
-            { name: "chat_id", value: chatId },
-            { name: "media", value: JSON.stringify(items) },
-            ...Object.entries(common).map(([name, value]) => ({ name, value: typeof value === "string" ? value : JSON.stringify(value) })),
-          ],
-          held.map(({ file }, index) => ({ name: `file${index}`, fileName: file.fileName, contentType: file.contentType, upload: streamOf(files, file) })),
+        const sent = yield* sendStreamed(
+          call,
+          "sendMediaGroup",
+          { chat_id: chatId, media: JSON.stringify(items), ...commonOf(call) },
+          held.map(({ file }, index) => ({ name: `file${index}`, file })),
         );
-        const answer = yield* http
-          .send({
-            url: new URL(`${api}/bot${call.grant.secret.accessToken}/sendMediaGroup`),
-            method: "POST",
-            headers: { "content-type": form.contentType, accept: "application/json" },
-            body: null,
-            stream: form.upload,
-            timeout: upload.timeout,
-          })
-          .pipe(Effect.catchTag("NoAnswer", (noAnswer) => Effect.succeed(noAnswer)));
-        if ("_tag" in answer) return yield* unknownOutcome(answer);
-        if (answer.status === 200) {
-          const album = bodyAs(AlbumAnswer)(answer);
-          if (Option.isNone(album)) return { _tag: "Unknown", reason: "unreadableResponse" } satisfies Outcome;
-          const [first] = album.value.result;
-          return live(`m:${album.value.result.map((message) => message.message_id).join(",")}`, first);
-        }
-        const refused = bodyAs(ErrorAnswer)(answer);
-        return yield* sendFailure(
-          Option.isNone(refused)
-            ? { _tag: "Answered", status: answer.status >= 500 ? answer.status : 502, code: null, body: undefined, retryAfterMillis: null }
-            : {
-                _tag: "Answered",
-                status: refused.value.error_code,
-                code: null,
-                body: refused.value,
-                retryAfterMillis: refused.value.parameters?.retry_after === undefined ? null : refused.value.parameters.retry_after * 1000,
-              },
-        );
+        if (sent._tag === "Ended") return sent.outcome;
+        const album = bodyAs(AlbumAnswer)(sent.answer);
+        if (Option.isNone(album)) return { _tag: "Unknown", reason: "unreadableResponse" } satisfies Outcome;
+        const [first] = album.value.result;
+        return live(`m:${album.value.result.map((message) => message.message_id).join(",")}`, first);
       });
 
     const delivered = (call: PublishCall, attached: Attached) =>
@@ -319,12 +340,14 @@ export const telegramAdapter = (settings: TelegramSettings) =>
             const largest = held.reduce<File | undefined>((found, { file }) => (found === undefined || file.byteSize > found.byteSize ? file : found), undefined);
             if (largest !== undefined) yield* files.hold(largest);
             const [only] = held;
-            // One file goes through the SDK's form, read before the note (50 MB at most, the Bot API's bound).
-            const bytes = held.length === 1 && only !== undefined ? yield* files.bytes(only.file) : null;
+            // One photo goes through the SDK's form, read before the note (10 MB at most, the Bot API's bound for one).
+            const photo = held.length === 1 && only !== undefined && kinds.get(only.file.contentType)?.method === "photo" ? only.file : null;
+            const bytes = photo === null ? null : yield* files.bytes(photo);
             // The send that makes the post visible goes next: noted first, or nothing is sent.
             yield* notes.note(call.idempotencyKey, "send");
             if (held.length === 0) return yield* sendText(call, chatId);
-            if (only !== undefined && bytes !== null) return yield* sendOne(call, chatId, only.file, bytes);
+            if (photo !== null && bytes !== null) return yield* sendPhoto(call, chatId, photo, bytes);
+            if (held.length === 1 && only !== undefined) return yield* sendOne(call, chatId, only.file);
             return yield* sendAlbum(call, chatId, held);
           }),
         );

@@ -100,6 +100,12 @@ export interface RedirectSignIn {
     readonly server: string | null;
     /** The way in the sign-in was started with, as `start` was given it. */
     readonly login?: Login | null;
+    /**
+     * The `iss` the platform sent the browser back with (RFC 9207), null when
+     * none came: a platform whose servers name themselves (Bluesky's) refuses
+     * a code another server sent back, before exchanging it.
+     */
+    readonly issuer?: string | null;
   }) => Effect.Effect<ReadonlyArray<Reached>, SignInRefused | Unavailable>;
 }
 

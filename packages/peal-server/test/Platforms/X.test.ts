@@ -11,7 +11,7 @@ import type { XSettings } from "../../src/Platforms/X/XSettings.ts";
 import { MemoryCallNotes } from "../../src/Platforms/CallNotes.ts";
 import { fakeHttp } from "./fakeServers.ts";
 import { gif, manyFiles, video, videoBytes } from "./manyFiles.ts";
-import { callOf, image, socialAccountId } from "./support.ts";
+import { callOf, image, scripted, socialAccountId } from "./support.ts";
 import { fakeX } from "./xFake.ts";
 
 // The X adapters against a fake X: a sign-in with PKCE and Basic
@@ -34,7 +34,8 @@ const settings: XSettings = {
 
 const setUp = Effect.gen(function* () {
   const x = fakeX({ id: "4242", username: "synthetic" }, app);
-  const http = fakeHttp({ [origin]: x.handler });
+  const api = scripted(x.handler);
+  const http = fakeHttp({ [origin]: api.handler });
   const files = manyFiles();
   const context = Layer.mergeAll(http.layer, files.layer, MemoryCallNotes);
   const adapter = yield* xAdapter(settings).pipe(Effect.provide(context));
@@ -46,7 +47,7 @@ const setUp = Effect.gen(function* () {
   const { code } = x.approve(started.url);
   const [reached] = yield* signIn.complete({ code, redirectUri, kept: started.kept, server: null });
   if (reached === undefined) return yield* Effect.die("one account reached");
-  return { x, http, files, adapter, metrics, inbox, signIn, started, reached };
+  return { x, api, http, files, adapter, metrics, inbox, signIn, started, reached };
 });
 
 const grantOf = (reached: Reached) => ({ socialAccountId, secret: reached.secret });
@@ -221,6 +222,32 @@ describe("X", () => {
       yield* adapter.reply(repost);
       yield* adapter.findReply(repost);
       assert.deepStrictEqual(x.reposts(), [live.platformPostId]);
+    }),
+  );
+
+  it.effect("a bare 401 from something on the way is not the token's; X's own 401 is", () =>
+    Effect.gen(function* () {
+      const { api, adapter, reached } = yield* setUp;
+      const post = (request: { readonly method: string; readonly path: string }) => request.method === "POST" && request.path === "/2/tweets";
+      api.answerNext(post, { status: 401, text: "<html>synthetic proxy</html>" });
+      const bare = yield* adapter.publish(yield* callOf(reached.secret, "key-bare-401", { media: [] })).pipe(Effect.flip);
+      assert.strictEqual(bare._tag, "Unavailable");
+      api.answerNext(post, { status: 401, body: { title: "Unauthorized", type: "about:blank", status: 401, detail: "Unauthorized" } });
+      const own = yield* adapter.publish(yield* callOf(reached.secret, "key-own-401", { media: [] })).pipe(Effect.flip);
+      assert.strictEqual(own._tag, "TokenRefused");
+    }),
+  );
+
+  it.effect("a renewal answered by something else than the platform's OAuth refusal keeps the token; a 400 or 401 is the token's", () =>
+    Effect.gen(function* () {
+      const { api, adapter, reached } = yield* setUp;
+      api.answerNext((request) => request.path === "/2/oauth2/token", { status: 403, text: "<html>synthetic</html>" }, { status: 404 }, { status: 400 }, { status: 401 });
+      const answers: Array<string> = [];
+      for (let attempt = 0; attempt < 4; attempt += 1) {
+        answers.push((yield* adapter.renew!(grantOf(reached)).pipe(Effect.flip))._tag);
+      }
+      // A 403 page and a 404 from something on the way (a proxy), then a bare 400 and 401.
+      assert.deepStrictEqual(answers, ["Unavailable", "Unavailable", "TokenRefused", "TokenRefused"]);
     }),
   );
 

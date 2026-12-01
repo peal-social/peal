@@ -7,7 +7,7 @@ import { fakeHttp } from "./fakeServers.ts";
 import { fakeInstagram } from "./instagramFake.ts";
 import { fakeFacebook, hosts } from "./metaFake.ts";
 import { app, jpeg, jpegToo, MetaFiles, quick, video } from "./metaSupport.ts";
-import { callOf, socialAccountId } from "./support.ts";
+import { callOf, scripted, socialAccountId } from "./support.ts";
 
 // The Instagram adapter against fakes of both ways in: Instagram Login
 // (the account's own renewable token on Instagram's host, no proof) and
@@ -21,7 +21,8 @@ const setUp = (way: "instagramLogin" | "facebookLogin", options: { readonly proc
   Effect.gen(function* () {
     const facebook = fakeFacebook();
     const instagram = fakeInstagram(facebook.graphHandler, { ...options, pageToken: facebook.pageToken, accountId: facebook.instagramId });
-    const http = fakeHttp({ ...facebook.handlers, ...instagram.handlers, [hosts.facebookGraph]: instagram.facebookGraph });
+    const instagramGraph = scripted(instagram.handlers[hosts.instagramGraph] ?? (() => ({ status: 404 })));
+    const http = fakeHttp({ ...facebook.handlers, ...instagram.handlers, [hosts.instagramGraph]: instagramGraph.handler, [hosts.facebookGraph]: instagram.facebookGraph });
     const adapter = yield* instagramAdapter({ instagramApp: app, metaApp: app, hosts, comments: true, messages: true, polling: quick }).pipe(
       Effect.provide(Layer.mergeAll(http.layer, MetaFiles, MemoryCallNotes)),
     );
@@ -32,7 +33,7 @@ const setUp = (way: "instagramLogin" | "facebookLogin", options: { readonly proc
     const [account] = yield* signIn.complete({ code, redirectUri, kept: started.kept, server: null, login: way });
     if (account === undefined) return yield* Effect.die("one account reached");
     const store = way === "instagramLogin" ? instagram.login : instagram.page;
-    return { facebook, instagram, store, http, adapter, signIn, started, account, grant: { socialAccountId, secret: account.secret } };
+    return { facebook, instagram, instagramGraph, store, http, adapter, signIn, started, account, grant: { socialAccountId, secret: account.secret } };
   });
 
 describe("Instagram", () => {
@@ -48,6 +49,26 @@ describe("Instagram", () => {
       assert.notStrictEqual(renewed.secret.accessToken, account.secret.accessToken);
       const again = yield* adapter.renew!({ socialAccountId, secret: account.secret }).pipe(Effect.flip);
       assert.strictEqual(again._tag, "TokenRefused");
+    }),
+  );
+
+  it.effect("a renewal Meta refuses for a rate limit, an outage or a permission keeps the token; only its refusal of the token is the token's", () =>
+    Effect.gen(function* () {
+      const { account, adapter, instagramGraph } = yield* setUp("instagramLogin");
+      const renewal = (request: { readonly path: string }) => request.path === "/refresh_access_token";
+      instagramGraph.answerNext(
+        renewal,
+        { status: 400, body: { error: { code: 4 } } },
+        { status: 403, body: { error: { code: 17 } } },
+        { status: 400, body: { error: { code: 2, is_transient: true } } },
+        { status: 403, body: { error: { code: 200 } } },
+        { status: 400, body: { error: { code: 190 } } },
+      );
+      const tags: Array<string> = [];
+      for (let attempt = 0; attempt < 5; attempt += 1) {
+        tags.push((yield* adapter.renew!({ socialAccountId, secret: account.secret }).pipe(Effect.flip))._tag);
+      }
+      assert.deepStrictEqual(tags, ["Unavailable", "Unavailable", "Unavailable", "Unavailable", "TokenRefused"]);
     }),
   );
 
@@ -134,6 +155,29 @@ describe("Instagram", () => {
       assert.strictEqual(outcome._tag === "Live" ? outcome.platformPostId : "", store.media[0]?.id);
       assert.strictEqual((yield* adapter.resume(call))._tag, "Live");
       assert.strictEqual(store.media.length, 1);
+    }),
+  );
+
+  it.effect("a post whose answer was lost and that no lookup finds is unknown, never live under its container's id", () =>
+    Effect.gen(function* () {
+      const { http, adapter, account } = yield* setUp("facebookLogin");
+      const call = yield* callOf(account.secret, "key-lost-unfound", { media: [{ assetId: jpeg, altText: "" }] });
+      yield* http.next(hosts.facebookGraph, (request) => request.path.endsWith("/media_publish"), "loseAnswer");
+      yield* http.next(hosts.facebookGraph, (request) => request.method === "GET" && request.path.endsWith("/media"), "unreachable");
+      assert.deepStrictEqual(yield* adapter.publish(call), { _tag: "Unknown", reason: "noResponse" });
+    }),
+  );
+
+  it.effect("a story whose publish answer was lost is unknown, for a person to confirm: no listing finds a story", () =>
+    Effect.gen(function* () {
+      const { http, adapter, account } = yield* setUp("facebookLogin");
+      const call = yield* callOf(account.secret, "key-story-lost", {
+        media: [{ assetId: jpeg, altText: "" }],
+        options: { platform: "instagram", format: "story" },
+      });
+      yield* http.next(hosts.facebookGraph, (request) => request.path.endsWith("/media_publish"), "loseAnswer");
+      assert.deepStrictEqual(yield* adapter.publish(call), { _tag: "Unknown", reason: "noResponse" });
+      assert.deepStrictEqual(yield* adapter.resume(call), { _tag: "Unknown", reason: "noResponse" });
     }),
   );
 

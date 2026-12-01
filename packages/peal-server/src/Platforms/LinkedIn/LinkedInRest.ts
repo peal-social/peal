@@ -67,7 +67,7 @@ const untilMidnight = (answer: PlatformAnswer, now: number) => {
 };
 
 /**
- * What LinkedIn's refusal means. A 401 is the token's (LinkedIn renews a
+ * What LinkedIn's refusal means. A 401 in LinkedIn's own body is the token's (LinkedIn renews a
  * page's only with a refresh token). A 403 is about the member's role or
  * the app's permissions, never the token: refused with LinkedIn's code. A
  * 426 is the operator's version to move (`LINKEDIN_API_VERSION`); a 409 or
@@ -77,7 +77,8 @@ const untilMidnight = (answer: PlatformAnswer, now: number) => {
 export const refusalOf = (answer: PlatformAnswer, call: "media" | "post", now: number): CallRefusal => {
   const { status } = answer;
   const error = errorOf(answer);
-  if (status === 401) return new TokenRefused();
+  // LinkedIn's own 401 carries its error body; a bare one is a page from something on the way, not the token's.
+  if (status === 401) return isLinkedInError(answer) ? new TokenRefused() : new Unavailable({ code: "http401" });
   if (status === 429) return new RateLimited({ code: null, retryAfterMillis: untilMidnight(answer, now) });
   if (status >= 500) return new Unavailable({ code: `http${status}` });
   if (status === 426) return new Unavailable({ code: "apiVersionRetired" });

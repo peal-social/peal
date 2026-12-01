@@ -77,6 +77,8 @@ describe("a connect link", () => {
       Story.when(new StartLink({ linkId, platform: "facebook", browser: "browser-1" })),
       Story.then(link, new LinkStarted({ platform: "facebook", browser: "browser-1", starts: 1 })),
       Story.replied({ starts: 1 }),
+      // The server checks the browser before the platform sees the code: the view says which started it.
+      Story.view(Hosted, link, { _tag: "Open", browser: "browser-1", startedPlatform: "facebook" }),
       Story.when(new RecordLinkConnection({ linkId, platform: "facebook", browser: "browser-1", accountIds: [a1] })),
       Story.then(link, new LinkProgressed({ platform: "facebook", accountIds: [a1] })),
       Story.view(Hosted, link, { _tag: "Open", waiting: ["instagram"] }),

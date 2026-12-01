@@ -104,7 +104,7 @@ describe("moving an account to another workspace of its plan", () => {
       ...follows,
       Story.view(Roster, ws, { accounts: {} }),
       Story.view(Roster, otherWs, (roster) => assert.deepInclude(roster.accounts[a2], { status: "active", label: null })),
-      Story.view(Access, account2, { _tag: "Connected", workspaceId: otherWs, generation: 1 }),
+      Story.view(Access, account2, { _tag: "Connected", workspaceId: otherWs, generation: 1, claim: claim2 }),
       // Sent again, it records nothing and answers the same account.
       Story.when(move()),
       Story.then(account1),

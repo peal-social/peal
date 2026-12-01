@@ -55,6 +55,7 @@ import {
   type Polling,
   postForm,
   readRefusal,
+  renewalRefusal,
   refusalOf,
   TokenText,
   reveal,
@@ -472,10 +473,7 @@ export const instagramAdapter = (settings: InstagramSettings) =>
           LongLived,
         ).pipe(
           Effect.provideService(PlatformHttp, http),
-          Effect.mapError((failed) => {
-            const refusal = readRefusal(failed);
-            return refusal._tag === "TokenRefused" ? refusal : failed._tag === "Answered" && failed.status < 500 && failed.status !== 429 ? new TokenRefused() : new Unavailable({ code: refusal._tag === "Unavailable" ? refusal.code : null });
-          }),
+          Effect.mapError(renewalRefusal),
         );
         const answer: Renewed = {
           secret: { ...grant.secret, accessToken: reveal(renewed.access_token) },
@@ -644,8 +642,8 @@ export const instagramAdapter = (settings: InstagramSettings) =>
 
     /**
      * What a container whose publish may have gone says: published, the
-     * post is found among the account's latest by its caption (a story,
-     * which no listing tells, by the container's id); only finished, it
+     * post is found among the account's latest by its caption, else it is
+     * unknown (a story, which no listing tells, always is); only finished, it
      * was never published, and publishing it again posts it once at most;
      * anything else is not known.
      */
@@ -655,9 +653,11 @@ export const instagramAdapter = (settings: InstagramSettings) =>
         const status = yield* statusOf(publishCall.grant.secret, containerId).pipe(Effect.option);
         if (status._tag === "None") return unknown;
         if (status.value.status_code === "PUBLISHED") {
-          if (isStory(publishCall)) return { _tag: "Live", platformPostId: containerId, permalink: null } satisfies Outcome;
+          // No listing finds a story, and a container's id is no post's: a person confirms it.
+          if (isStory(publishCall)) return unknown;
+          // Published, but only a post the lookup found is named: a container's id is no post's.
           const found = yield* lookUp(publishCall, accountId);
-          return { _tag: "Live", platformPostId: found?.id ?? containerId, permalink: found?.permalink ?? null } satisfies Outcome;
+          return found === null ? unknown : ({ _tag: "Live", platformPostId: found.id, permalink: found.permalink } satisfies Outcome);
         }
         if (status.value.status_code === "FINISHED" && again) return yield* publishContainer(publishCall, accountId, containerId);
         return unknown;

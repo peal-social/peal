@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 import { ConnectLinkId } from "peal-domain-social-accounts/ConnectLink/ConnectLink.id";
+import { LinkUnusable } from "peal-domain-social-accounts/ConnectLink/LinkUnusable.rejection";
 import { InternalApi as SocialAccountsInternalApi } from "peal-domain-social-accounts/InternalApi.api";
 import { InternalApi as AccessInternalApi } from "peal-domain-access/InternalApi.api";
 import { Login, Platform, SocialPlatform } from "peal-domain-social-accounts/Platform";
@@ -35,6 +36,8 @@ const Callback = Schema.Struct({
   state: Schema.String.check(Schema.isBetweenLength(1, 256)),
   code: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(2048))),
   error: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(256))),
+  // The authorization server that sent the browser back (RFC 9207), where it names itself: Bluesky's.
+  iss: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(2048))),
 });
 const Choose = Schema.Struct({
   selection: Schema.String.check(Schema.isBetweenLength(1, 256)),
@@ -210,7 +213,7 @@ export const ConnectRoutes = Layer.mergeAll(
     "/api/v1/social-accounts/connect/:platform/callback",
     asMember(Callback, (client, headers, body, platform) =>
       Effect.flatMap(ConnectFlowService, (flow) =>
-        flow.callback(client, headers, { platform, state: body.state, code: body.code ?? null, error: body.error ?? null }),
+        flow.callback(client, headers, { platform, state: body.state, code: body.code ?? null, error: body.error ?? null, issuer: body.iss ?? null }),
       ).pipe(Effect.flatMap(answered)),
     ),
   ),
@@ -341,7 +344,7 @@ export const LinkRoutes = Layer.mergeAll(
     }).pipe(Effect.scoped, Effect.catch((failure) => refused(failure))),
   ),
   HttpRouter.add("POST", "/api/connect-links/complete", linkStep(Callback, (flow, client, body, platform) =>
-    flow.callback(client, Headers.empty, { platform, state: body.state, code: body.code ?? null, error: body.error ?? null }),
+    flow.callback(client, Headers.empty, { platform, state: body.state, code: body.code ?? null, error: body.error ?? null, issuer: body.iss ?? null }),
   )),
   HttpRouter.add("POST", "/api/connect-links/accounts", linkStep(Choose, (flow, client, body, platform) =>
     flow.choose(client, Headers.empty, { platform, selection: body.selection, picked: body.picked }),
@@ -409,6 +412,11 @@ function linkStep<A>(
     const internal = yield* SocialAccountsInternalApi.Client;
     const hosted = yield* internal.Hosted.get(linkId, { atLeast: [] });
     if (hosted === null || hosted._tag !== "Open") return yield* refused({ _tag: "LinkNotFound" });
+    // Only the browser that started the platform's sign-in, checked before the platform sees the
+    // code: another browser holding the address must spend neither the code nor the attempt.
+    if (hosted.browser !== sha256(nonce) || hosted.startedPlatform !== platform) {
+      return yield* refused(new LinkUnusable({ reason: "browser" }));
+    }
     const client = yield* (yield* LinkClients).as({ linkId, workspaceId: hosted.workspaceId });
     const ended = yield* act(yield* ConnectFlow, client, body, platform);
     if (ended._tag === "Connected") {

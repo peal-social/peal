@@ -152,7 +152,10 @@ export const xAdapter = (settings: XSettings) =>
       // nothing from it until the operator pays. Never the account's fault.
       if (kind === "usage-capped") return new Unavailable({ code: operatorRefusalCodes.usageCapped });
       if (status === 402) return new Unavailable({ code: operatorRefusalCodes.creditsDepleted });
-      if (status === 401) return new TokenRefused();
+      // X's own 401 comes as its problem; a bare one is a page from something on the way, not the token's.
+      if (status === 401) {
+        return problem.type !== undefined || problem.title !== undefined ? new TokenRefused() : new Unavailable({ code: "http401" });
+      }
       if (status === 429) return new RateLimited({ code: null, retryAfterMillis: xRetryAfter(headers, now()) });
       if (status >= 500) return new Unavailable({ code: `http${status}` });
       // On self-serve access X takes a reply only from an account the post's author mentioned or quoted.
@@ -262,7 +265,11 @@ export const xAdapter = (settings: XSettings) =>
         if (answer.status === 402) return yield* new Unavailable({ code: operatorRefusalCodes.creditsDepleted });
         if (answer.status !== 200) {
           const error = errorOf(answer);
-          return yield* error !== null && clientErrors.has(error) ? new Unavailable({ code: "clientRefused" }) : new TokenRefused();
+          if (error !== null && clientErrors.has(error)) return yield* new Unavailable({ code: "clientRefused" });
+          // Only X's OAuth refusal, or a 400 or 401, is the refresh token's; another status is something on the way.
+          return yield* error !== null || answer.status === 400 || answer.status === 401
+            ? new TokenRefused()
+            : new Unavailable({ code: `http${answer.status}` });
         }
         // The refresh token sent is spent: an answer that cannot be read lost the session.
         const token = yield* readAs(TokenAnswer)(answer).pipe(Effect.mapError(() => new TokenRefused()));

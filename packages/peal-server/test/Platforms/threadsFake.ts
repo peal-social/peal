@@ -64,7 +64,14 @@ export const fakeThreads = (options: { readonly processingReads?: number } = {})
         return {
           status: 200,
           body: {
-            data: listed.map((each) => ({ id: each.id, text: each.caption, timestamp: each.timestamp, permalink: `https://www.threads.test/@syntheticthreads/post/${each.id}` })),
+            data: listed.map((each) => ({
+              id: each.id,
+              text: each.caption,
+              timestamp: each.timestamp,
+              permalink: `https://www.threads.test/@syntheticthreads/post/${each.id}`,
+              // A reply names the post or reply it answers, when `replied_to` is asked for.
+              ...(each.replyTo === null || !(request.query.get("fields") ?? "").includes("replied_to") ? {} : { replied_to: { id: each.replyTo } }),
+            })),
           },
         };
       }

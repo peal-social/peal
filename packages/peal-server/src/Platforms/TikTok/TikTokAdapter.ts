@@ -111,6 +111,8 @@ const Step = Schema.Union([
   Schema.TaggedStruct("pulled", { kind: Schema.Literals(["photo", "video"]), publishId: Schema.NonEmptyString }),
   Schema.TaggedStruct("uploading", { publishId: Schema.NonEmptyString }),
   Schema.TaggedStruct("finishing", { publishId: Schema.NonEmptyString }),
+  // TikTok failed the publish it was given: nothing went live, and a resume publishes anew.
+  Schema.TaggedStruct("failed", {}),
 ]);
 type Step = typeof Step.Type;
 const StepJson = Schema.fromJsonString(Step);
@@ -348,7 +350,9 @@ export const tiktokAdapter = (settings: TikTokSettings) =>
         if (Option.exists(error, (name) => name === "server_error" || name === "temporarily_unavailable")) {
           return yield* new Unavailable({ code: Option.getOrElse(error, () => "server_error") });
         }
-        if (answer.status !== 200 || Option.isSome(error)) return yield* new TokenRefused();
+        // Only TikTok's OAuth refusal, or a 400 or 401, is the refresh token's; another status is something on the way.
+        if (Option.isSome(error) || answer.status === 400 || answer.status === 401) return yield* new TokenRefused();
+        if (answer.status !== 200) return yield* new Unavailable({ code: `http${answer.status}` });
         // The old refresh token no longer works: an answer that cannot be read loses the session.
         const token = bodyAs(Token)(answer);
         if (Option.isNone(token)) return yield* new TokenRefused();
@@ -419,7 +423,7 @@ export const tiktokAdapter = (settings: TikTokSettings) =>
      * passed it; a post only its creator sees, or one whose id does not
      * come in time, is live under its `publish_id`, without an address.
      */
-    const awaitPublished = (secret: Secret, publishId: string, kind: PostKind, username: string | null, onlyMe: boolean) =>
+    const awaitPublished = (key: string, secret: Secret, publishId: string, kind: PostKind, username: string | null, onlyMe: boolean) =>
       Effect.gen(function* () {
         let wait = timing.firstPoll;
         let waited = Duration.zero;
@@ -429,7 +433,15 @@ export const tiktokAdapter = (settings: TikTokSettings) =>
           waited = Duration.sum(waited, Duration.min(wait, timing.longestPoll));
           wait = Duration.min(Duration.times(wait, 2), timing.longestPoll);
           const looked = yield* lookAt(secret, publishId);
-          if (looked._tag === "failed") return yield* processingFailure(looked.reason);
+          if (looked._tag === "failed") {
+            // Nothing went live: the note no longer names the publish_id, so a resume after a
+            // failure that passes (TikTok's own, a pull it could not make) publishes anew.
+            yield* notes.note(key, encodeStep({ _tag: "failed" })).pipe(
+              Effect.retry({ schedule: Schedule.exponential("200 millis"), times: 3 }),
+              Effect.catch(() => Effect.logWarning("Could not note a TikTok publish that failed")),
+            );
+            return yield* processingFailure(looked.reason);
+          }
           if (looked._tag === "complete") {
             const [id] = looked.postIds;
             if (id !== undefined) return { _tag: "Live", platformPostId: id, permalink: permalinkOf(kind, id, username) } satisfies Outcome;
@@ -506,7 +518,7 @@ export const tiktokAdapter = (settings: TikTokSettings) =>
         // Refused on its first try: nothing goes live. Unanswered: sent again; its status tells.
         if (first !== "taken" && first !== "unanswered") return yield* first.refused;
         if (first === "unanswered") yield* putChunk(uploadUrl, file, lastBytes, lastStart, chunkTries - 1);
-        return yield* awaitPublished(call.grant.secret, publishId, "video", nonBlank(creator.username), onlyMe);
+        return yield* awaitPublished(call.idempotencyKey, call.grant.secret, publishId, "video", nonBlank(creator.username), onlyMe);
       }),
       );
 
@@ -525,7 +537,7 @@ export const tiktokAdapter = (settings: TikTokSettings) =>
         if (sent === null) return { _tag: "Unknown", reason: "noResponse" } satisfies Outcome;
         if (Option.isNone(sent)) return { _tag: "Unknown", reason: "unreadableResponse" } satisfies Outcome;
         yield* noteAfter(call, { _tag: "pulled", kind, publishId: sent.value });
-        return yield* awaitPublished(call.grant.secret, sent.value, kind, nonBlank(creator.username), onlyMe);
+        return yield* awaitPublished(call.idempotencyKey, call.grant.secret, sent.value, kind, nonBlank(creator.username), onlyMe);
       });
 
     /** The address TikTok may pull a file from: its download, when it starts with the verified prefix and needs no header. */
@@ -624,14 +636,15 @@ export const tiktokAdapter = (settings: TikTokSettings) =>
         const onlyMe = optionsOf(call)?.privacyLevel === "SELF_ONLY";
         switch (step.value._tag) {
           case "uploading":
-            // Its last chunk never went: nothing goes live.
+          case "failed":
+            // Its last chunk never went, or TikTok failed it: nothing went live.
             return yield* publish(call);
           case "pulling":
             return { _tag: "Unknown", reason: "noResponse" } satisfies Outcome;
           case "pulled":
-            return yield* awaitPublished(call.grant.secret, step.value.publishId, step.value.kind, yield* usernameOf(call.grant.secret), onlyMe);
+            return yield* awaitPublished(call.idempotencyKey, call.grant.secret, step.value.publishId, step.value.kind, yield* usernameOf(call.grant.secret), onlyMe);
           case "finishing":
-            return yield* awaitPublished(call.grant.secret, step.value.publishId, "video", yield* usernameOf(call.grant.secret), onlyMe);
+            return yield* awaitPublished(call.idempotencyKey, call.grant.secret, step.value.publishId, "video", yield* usernameOf(call.grant.secret), onlyMe);
         }
       });
 

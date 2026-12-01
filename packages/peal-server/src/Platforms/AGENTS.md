@@ -45,6 +45,13 @@ ported; this guide is how to port the others onto the same pattern.
   under the key is refused), or send again only where the platform keeps
   the call's key (Mastodon's `Idempotency-Key`, for 50 minutes of its hour),
   and answer `Unknown` otherwise.
+- A lookup that finds the call's post (Meta's, by its text since the call
+  began) answers it `Live` under the post's own id, and `Unknown` when it
+  finds none or several: never a container's id. An Instagram story,
+  which no listing shows, is `Unknown` for a person to confirm. A reply's
+  lookup reads only the replies to its own parent (`replied_to`). A
+  delete or an edit whose answer was lost is unavailable, made again,
+  never a defect.
 - A publish of several steps whose ids the platform gives on the way
   (TikTok's `publish_id`), or whose visible step no lookup can find
   (Snapchat's Spotlight, Facebook's posts), notes them under the call's
@@ -55,7 +62,16 @@ ported; this guide is how to port the others onto the same pattern.
   Ids and step names only.
 - Only a refused token (`TokenRefused`, from the platform's 401 or its
   error name for an expired or revoked token) may lead to marking an
-  account. A 5xx, a 429 and an operator's unpaid bill never do.
+  account. A 5xx, a 429 and an operator's unpaid bill never do. A 401 is
+  the token's only in the platform's own error body (X's problem,
+  LinkedIn's error, Meta's code): a bare one is a page from something on
+  the way, unavailable. A renewal is refused as the token's only on the
+  platform's OAuth error for the grant (`invalid_grant`, Meta's 102, 190,
+  492; a 400 or 401 where the platform names nothing else): a rate limit,
+  a transient code, a permission, the client's refusal or another status
+  keeps the set (`Meta/Graph.ts` `renewalRefusal`). A chat's bot removed
+  from its chat (Telegram's 403) is `cannotPost`, refused as sent: its
+  token is good, and renewing mends nothing.
 - A token set carries, sealed with it (`Secret` in `TokenVault.ts`), the
   account it reaches (`account.id`, and `account.server` where a platform
   has many: Mastodon's instance, Bluesky's PDS), its `lifetime` and
@@ -72,7 +88,9 @@ ported; this guide is how to port the others onto the same pattern.
   address).
   A platform that binds its tokens to a key the client holds (Bluesky's
   OAuth, DPoP) seals that key with them (`dpop`: the key, the
-  authorization server, its token endpoint and the client id), and every
+  authorization server, its token endpoint, the client id and the client
+  key's `kid` that authenticated the session, which its renewals sign
+  with, so adding a client key never strands a session), and every
   call under the set carries a proof (`Bluesky/Dpop.ts`); the nonce a
   server asks for is fetched once, since it refuses before acting.
 - Files: a part names its files (`media`), and the adapter asks
@@ -197,8 +215,14 @@ ported; this guide is how to port the others onto the same pattern.
   saved is recorded (`RecordRenewal`).
 - `renewAndSave` (`Renewal.ts`) is the only place a token is renewed: the
   platform's call and the save in one uninterruptible step, the save
-  retried, because a rotating refresh token works once. `Tokens.renew`
-  (the model's renewal deadlines) uses it too, inside the same gate.
+  retried, because a rotating refresh token works once. It holds the
+  account's renewal lock (`TokenVault.exclusive`: a Postgres advisory
+  lock in a transaction, across every runner) and reads the vault again
+  under it, so a renewal that outlives its gate's turn (the turn ended,
+  the call stopped as `Lost`) is never repeated by the next caller with
+  the spent refresh token: a set renewed meanwhile is answered as saved.
+  `Tokens.renew` (the model's renewal deadlines) uses it too, inside the
+  same gate.
 - The gate is the domain's `Gate` port (`serial`). On the pool it is the
   `SocialAccountGate` cluster entity: one instance per account, one call at
   a time in arrival order, idle after ten minutes, a defect answered to its
@@ -312,7 +336,16 @@ interface, and a family adds one entry per registry, from its own folder
   the browser; the server keeps their SHA-256 and, in `SignInStore`, what
   it needs sealed for 15 minutes, taken once.
 - The token set is saved before `ConnectAccount` or `ReconnectAccount`; a
-  refused command drops the set it saved.
+  refused command drops the set it saved. A reconnect's sign-in is first
+  checked against the platform account the account is (its claim, in the
+  `Access` view): the vault answers its newest set to the gate, so a set
+  of another platform account is never saved, not even for a moment.
+- A link's `/complete` and `/accounts` check the browser (the cookie's
+  digest against the `Hosted` view's `browser`, and its platform) before
+  the platform sees the code: another browser spends neither the code nor
+  the attempt. The callback carries the platform's `iss` (RFC 9207) where
+  it sends one, and Bluesky's sign-in refuses a code whose `iss` is not
+  the authorization server it asked, before exchanging it.
 - A secret sign-in hands the platform what the member typed: a workspace
   tries 30 an hour (`ConnectFlow.ts` `secretTriesPerHour`, counted on the
   quota ledger), then `ConnectLimited` (429), nothing sent.

@@ -13,7 +13,7 @@ import { fakeHttp } from "./fakeServers.ts";
 import { fakeInstagram } from "./instagramFake.ts";
 import { fakeFacebook, hosts } from "./metaFake.ts";
 import { app, jpeg, MetaFiles, quick } from "./metaSupport.ts";
-import { callOf } from "./support.ts";
+import { callOf, scripted } from "./support.ts";
 import { fakeThreads } from "./threadsFake.ts";
 
 // The inbox's adapters of Facebook Pages, Instagram and Threads against
@@ -207,7 +207,8 @@ describe("Threads' inbox", () => {
   it.effect("reads the replies under a post at every depth, and answers one; a lost answer's container tells", () =>
     Effect.gen(function* () {
       const api = fakeThreads();
-      const { http, layer } = layers({ [hosts.threadsGraph]: api.handler });
+      const graph = scripted(api.handler);
+      const { http, layer } = layers({ [hosts.threadsGraph]: graph.handler });
       const adapter = yield* threadsAdapter({ app, hosts, optionalScopes: [], polling: quick }).pipe(Effect.provide(layer));
       const inbox = yield* threadsInbox({ hosts, polling: quick }).pipe(Effect.provide(layer));
       if (adapter.signIn._tag !== "Redirect") return yield* Effect.die("a page");
@@ -229,6 +230,26 @@ describe("Threads' inbox", () => {
       assert.isTrue(again._tag === "Read" && again.comments.some((each) => each.fromSocialAccount && each.parentId === top));
       // Threads has no messages: its adapter has none, which the inbox refuses before any call.
       assert.isFalse("messages" in inbox);
+
+      // The same words answered under another comment are never taken for this answer.
+      const other = api.comment(postId, "Another synthetic question");
+      const elsewhere = { ...call, platformCommentId: other, idempotencyKey: "t-other" };
+      assert.strictEqual((yield* inbox.comments.findReply(elsewhere))._tag, "Unconfirmed");
+
+      // A publish that may have gone, whose container's status the token's refusal hides: unconfirmed, never sent again.
+      const third = api.comment(postId, "A third synthetic question");
+      yield* http.next(hosts.threadsGraph, (request) => request.path.endsWith("/threads_publish"), "loseAnswer");
+      // The container's status is read once while it processes, then once after the lost publish: the second is refused.
+      let statusReads = 0;
+      graph.answerNext(
+        (request) => request.method === "GET" && request.query.get("fields") === "status" && (statusReads += 1) === 2,
+        { status: 400, body: { error: { code: 190 } } },
+      );
+      const published = api.store.media.length;
+      const hidden = yield* inbox.comments.reply({ ...call, platformCommentId: third, idempotencyKey: "t-third" });
+      assert.strictEqual(statusReads, 2);
+      assert.strictEqual(hidden._tag, "Unconfirmed");
+      assert.strictEqual(api.store.media.length, published + 1);
     }),
   );
 });

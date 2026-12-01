@@ -1,6 +1,7 @@
 import { check, Credentials } from "@distilled.cloud/telegram/Credentials";
 import { Retry } from "@distilled.cloud/telegram/Retry";
 import * as Effect from "effect/Effect";
+import { platformRefusalCodes } from "peal-domain-publishing/Send/RefusalCodes";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
@@ -53,15 +54,18 @@ const isMigrated = Schema.is(Migrated);
 
 /**
  * A refusal Telegram answered, from its status (its `error_code`) and its
- * `parameters`: 401 (the token revoked) and 403 (the bot removed from the
- * chat, or no longer allowed to post there) are the token's, which only
- * connecting again mends; 429 a rate limit, for `retry_after`; a 400 with
+ * `parameters`: 401 (the token revoked) is the token's, which only
+ * connecting again mends; 403 (the bot removed from the chat, or no longer
+ * allowed to post there) is `cannotPost`, refused as sent: the token is
+ * good, so renewing it mends nothing, and the member puts the bot back;
+ * 429 a rate limit, for `retry_after`; a 400 with
  * `migrate_to_chat_id` `chatMigrated` (the group became a supergroup with
  * a new id); 413 a file too large; any other 4xx what was sent
  * (`telegram<code>`). A 5xx is null: the caller decides.
  */
 export const refusalOf = (failure: Extract<SdkFailure, { readonly _tag: "Answered" }>) => {
-  if (failure.status === 401 || failure.status === 403) return new TokenRefused();
+  if (failure.status === 401) return new TokenRefused();
+  if (failure.status === 403) return new ContentRefused({ code: platformRefusalCodes.cannotPost });
   if (failure.status === 429) return new RateLimited({ code: null, retryAfterMillis: failure.retryAfterMillis });
   if (failure.status >= 500) return null;
   if (failure.status === 413) return new MediaRefused({ code: "tooLarge" });

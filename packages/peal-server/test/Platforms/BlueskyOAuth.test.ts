@@ -75,10 +75,17 @@ const setUp = (options: { readonly accessSeconds?: number } = {}) =>
     const started = yield* adapter.signIn.start({ state: "synthetic-state", redirectUri, server: `@${oauthWorld.handle}` });
     const approved = world.approve(started.url);
     if (approved === null) return yield* Effect.die("the authorization server knows the request");
-    const [reached] = yield* adapter.signIn.complete({ code: approved.code, redirectUri, kept: started.kept, server: started.server });
+    const [reached] = yield* adapter.signIn.complete({ code: approved.code, redirectUri, kept: started.kept, server: started.server, issuer: approved.iss });
     if (reached === undefined) return yield* Effect.die("one account reached");
     return { world, http, adapter, inbox, reached, started, approved };
   });
+
+/** The client's settings with these keys, the first one signing. */
+const withKeys = (keys: ReadonlyArray<{ readonly kid: string; readonly key: ReturnType<typeof newKey> }>): BlueskySettings => {
+  const oauth = settings.oauth;
+  if (oauth === undefined) throw new Error("OAuth is set");
+  return { ...settings, oauth: { ...oauth, mode: { _tag: "confidential", keys } } };
+};
 
 describe("Bluesky with OAuth", () => {
   it("publishes the client's metadata and public keys, never the private half", () => {
@@ -119,8 +126,50 @@ describe("Bluesky with OAuth", () => {
     Effect.gen(function* () {
       const { adapter, started, approved } = yield* setUp();
       if (adapter.signIn._tag !== "Redirect") return;
-      const again = yield* adapter.signIn.complete({ code: approved.code, redirectUri, kept: started.kept, server: null }).pipe(Effect.flip);
+      const again = yield* adapter.signIn.complete({ code: approved.code, redirectUri, kept: started.kept, server: null, issuer: approved.iss }).pipe(Effect.flip);
       assert.strictEqual(again._tag === "SignInRefused" ? again.reason : again._tag, "denied");
+    }),
+  );
+
+  it.effect("a way back that names another authorization server, or none, is refused before the code is exchanged", () =>
+    Effect.gen(function* () {
+      const world = fakeOAuthWorld({ clientKey: clientKey.publicJwk });
+      const { adapter } = yield* blueskyPlatform(settings).pipe(Effect.provide(Layer.merge(fakeHttp(world.servers).layer, Files)));
+      if (adapter.signIn._tag !== "Redirect") return;
+      const started = yield* adapter.signIn.start({ state: "synthetic-state", redirectUri, server: `@${oauthWorld.handle}` });
+      const approved = world.approve(started.url);
+      if (approved === null) return assert.fail("the authorization server knows the request");
+      const request = { code: approved.code, redirectUri, kept: started.kept, server: started.server };
+      const other = yield* adapter.signIn.complete({ ...request, issuer: "https://auth.other.test" }).pipe(Effect.flip);
+      assert.strictEqual(other._tag === "SignInRefused" ? other.reason : other._tag, "failed");
+      const none = yield* adapter.signIn.complete({ ...request, issuer: null }).pipe(Effect.flip);
+      assert.strictEqual(none._tag === "SignInRefused" ? none.reason : none._tag, "failed");
+      // The code was never spent: the issuer the request went to finishes it.
+      const [reached] = yield* adapter.signIn.complete({ ...request, issuer: approved.iss });
+      assert.strictEqual(reached?.platformAccountId, oauthWorld.did);
+    }),
+  );
+
+  it.effect("rotating the client's keys keeps every session; a refusal of the client is not the token's", () =>
+    Effect.gen(function* () {
+      const newer = newKey();
+      const world = fakeOAuthWorld({ clientKey: clientKey.publicJwk, clientKeys: { "synthetic-key-1": clientKey.publicJwk, "synthetic-key-2": newer.publicJwk } });
+      const layer = Layer.merge(fakeHttp(world.servers).layer, Files);
+      const { adapter } = yield* blueskyPlatform(settings).pipe(Effect.provide(layer));
+      if (adapter.signIn._tag !== "Redirect") return;
+      const started = yield* adapter.signIn.start({ state: "synthetic-state", redirectUri, server: `@${oauthWorld.handle}` });
+      const approved = world.approve(started.url);
+      if (approved === null) return assert.fail("the authorization server knows the request");
+      const [reached] = yield* adapter.signIn.complete({ code: approved.code, redirectUri, kept: started.kept, server: started.server, issuer: approved.iss });
+      if (reached === undefined) return assert.fail("one account reached");
+      // The operator added a key, which signs new sign-ins first: the session renews under the key it began with.
+      const rotated = (yield* blueskyPlatform(withKeys([{ kid: "synthetic-key-2", key: newer }, { kid: "synthetic-key-1", key: clientKey }])).pipe(Effect.provide(layer))).adapter;
+      const renewed = yield* rotated.renew!({ socialAccountId, secret: reached.secret });
+      assert.notStrictEqual(renewed.secret.refreshToken, reached.secret.refreshToken);
+      // The key the session began with is gone: the server refuses the client, which marks nothing.
+      const without = (yield* blueskyPlatform(withKeys([{ kid: "synthetic-key-2", key: newer }])).pipe(Effect.provide(layer))).adapter;
+      const refused = yield* without.renew!({ socialAccountId, secret: renewed.secret }).pipe(Effect.flip);
+      assert.strictEqual(refused._tag, "Unavailable");
     }),
   );
 

@@ -15,7 +15,7 @@ import { fakeHttp } from "./fakeServers.ts";
 import { fakeLinkedIn } from "./linkedinFake.ts";
 import { MemoryQuotaLedger } from "../../src/Platforms/Google/Quota.ts";
 import { manyFiles, pdf, video, videoBytes } from "./manyFiles.ts";
-import { callOf, image, socialAccountId } from "./support.ts";
+import { callOf, image, scripted, socialAccountId } from "./support.ts";
 
 // The LinkedIn adapters against a fake LinkedIn: a member's profile and a
 // company page signed in through their two apps on one redirect; a post
@@ -45,7 +45,9 @@ const settings: LinkedInSettings = {
 const setUp = (options: { readonly refreshTokens?: boolean; readonly dailyCalls?: number } = {}) =>
   Effect.gen(function* () {
     const linkedin = fakeLinkedIn(api, apps, options);
-    const http = fakeHttp({ [api]: linkedin.apiHandler, [www]: linkedin.tokenHandler });
+    const tokens = scripted(linkedin.tokenHandler);
+    const rest = scripted(linkedin.apiHandler);
+    const http = fakeHttp({ [api]: rest.handler, [www]: tokens.handler });
     const files = manyFiles();
     // One quota ledger, as every runner of a cluster shares one.
     const ledger = yield* Layer.build(MemoryQuotaLedger);
@@ -71,7 +73,7 @@ const setUp = (options: { readonly refreshTokens?: boolean; readonly dailyCalls?
     const [member] = profile.reached;
     const [page] = pages.reached;
     if (member === undefined || page === undefined) return yield* Effect.die("a profile and a page reached");
-    return { linkedin, http, files, adapter, metrics, inbox, elsewhere, lookups, profile, pages, member, page };
+    return { linkedin, tokens, rest, http, files, adapter, metrics, inbox, elsewhere, lookups, profile, pages, member, page };
   });
 
 const grantOf = (reached: Reached) => ({ socialAccountId, secret: reached.secret });
@@ -234,6 +236,32 @@ describe("LinkedIn", () => {
       assert.strictEqual(linkedin.comments()[0]?.actor, linkedin.page);
       const refused = yield* adapter.reply({ ...call, grant: grantOf(member) }).pipe(Effect.flip);
       assert.deepStrictEqual([refused._tag, "code" in refused ? refused.code : null], ["ContentRefused", "partsNotSupported"]);
+    }),
+  );
+
+  it.effect("a bare 401 from something on the way is not the token's; LinkedIn's own 401 is", () =>
+    Effect.gen(function* () {
+      const { rest, adapter, page } = yield* setUp();
+      const post = (request: { readonly method: string; readonly path: string }) => request.method === "POST" && request.path === "/rest/posts";
+      rest.answerNext(post, { status: 401, text: "<html>synthetic proxy</html>" });
+      const bare = yield* adapter.publish(yield* callOf(page.secret, "key-bare-401", { media: [] })).pipe(Effect.flip);
+      assert.strictEqual(bare._tag, "Unavailable");
+      rest.answerNext(post, { status: 401, body: { status: 401, serviceErrorCode: 65_600, code: "REVOKED_ACCESS_TOKEN" } });
+      const own = yield* adapter.publish(yield* callOf(page.secret, "key-own-401", { media: [] })).pipe(Effect.flip);
+      assert.strictEqual(own._tag, "TokenRefused");
+    }),
+  );
+
+  it.effect("a renewal answered by something else than the platform's OAuth refusal keeps the token; a 400 or 401 is the token's", () =>
+    Effect.gen(function* () {
+      const { tokens, adapter, page } = yield* setUp({ refreshTokens: true });
+      tokens.answerNext(() => true, { status: 403, text: "<html>synthetic</html>" }, { status: 404 }, { status: 400 }, { status: 401 });
+      const answers: Array<string> = [];
+      for (let attempt = 0; attempt < 4; attempt += 1) {
+        answers.push((yield* adapter.renew!(grantOf(page)).pipe(Effect.flip))._tag);
+      }
+      // A 403 page and a 404 from something on the way (a proxy), then a bare 400 and 401.
+      assert.deepStrictEqual(answers, ["Unavailable", "Unavailable", "TokenRefused", "TokenRefused"]);
     }),
   );
 

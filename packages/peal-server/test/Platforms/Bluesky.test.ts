@@ -128,6 +128,19 @@ describe("Bluesky", () => {
     }),
   );
 
+  it.effect("a delete whose answer was lost is unavailable, to be made again: never a defect", () =>
+    Effect.gen(function* () {
+      const { http, adapter, reached } = yield* setUp;
+      const live = yield* adapter.publish(yield* callOf(reached.secret, "key-delete-lost"));
+      const platformPostId = live._tag === "Live" ? live.platformPostId : "";
+      yield* http.next(origin, (request) => request.path.endsWith("deleteRecord"), "loseAnswer");
+      const lost = yield* adapter.remove!({ grant: { socialAccountId, secret: reached.secret }, platformPostId, resumed: false }).pipe(Effect.flip);
+      assert.strictEqual(lost._tag, "Unavailable");
+      // Made again, it finds the post gone.
+      assert.deepStrictEqual(yield* adapter.remove!({ grant: { socialAccountId, secret: reached.secret }, platformPostId, resumed: true }), { alreadyGone: true });
+    }),
+  );
+
   it.effect("a post's counts, the account's, and the comments under a post are read", () =>
     Effect.gen(function* () {
       const { pds, adapter, reached } = yield* setUp;

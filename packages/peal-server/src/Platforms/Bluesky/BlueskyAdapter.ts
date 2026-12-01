@@ -631,8 +631,9 @@ export const blueskyPlatform = (settings: BlueskySettings) =>
           Effect.catch((failed) =>
             failed._tag === "TokenRefused"
               ? Effect.fail(failed)
-              : failed._tag === "NoAnswer"
-                ? Effect.die(failed.noAnswer)
+              : // A delete whose answer was lost is made again (a post gone says so): unavailable, never a defect.
+                failed._tag === "NoAnswer"
+                ? Effect.fail(unanswered(failed.noAnswer))
                 : failed._tag === "Unreadable"
                   ? Effect.void
                   : Effect.fail(refusalOf(failed)),

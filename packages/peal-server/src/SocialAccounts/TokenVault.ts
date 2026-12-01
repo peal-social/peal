@@ -33,10 +33,17 @@ export const Secret = Schema.Struct({
   /**
    * Where a platform binds its tokens to a key the client holds (Bluesky's
    * OAuth, DPoP): the key (a private JWK, as JSON), the authorization server
-   * and its token endpoint that renew them, and the client id they were issued to.
+   * and its token endpoint that renew them, the client id they were issued to,
+   * and the client key (`kid`) that authenticated the session, which its renewals sign with.
    */
   dpop: Schema.optionalKey(
-    Schema.Struct({ key: Schema.String, issuer: Schema.String, tokenEndpoint: Schema.String, clientId: Schema.String }),
+    Schema.Struct({
+      key: Schema.String,
+      issuer: Schema.String,
+      tokenEndpoint: Schema.String,
+      clientId: Schema.String,
+      kid: Schema.optionalKey(Schema.String),
+    }),
   ),
 });
 export type Secret = typeof Secret.Type;
@@ -86,6 +93,8 @@ export class TokenVault extends Context.Service<
     readonly discard: (accountId: SocialAccountId) => Effect.Effect<void>;
     /** Forgets one set the account never recorded (a sign-in whose command was refused). */
     readonly drop: (accountId: SocialAccountId, generation: number) => Effect.Effect<void>;
+    /** Runs `effect` while no other `exclusive` of the account runs, across the processes (`TokenRows.exclusive`): a renewal. */
+    readonly exclusive: <A, E>(accountId: SocialAccountId, effect: Effect.Effect<A, E>) => Effect.Effect<A, E>;
   }
 >()("Peal/SocialAccounts/TokenVault") {}
 
@@ -151,6 +160,7 @@ export const TokenVaultLive = Layer.effect(
         }),
       discard: (accountId) => rows.remove(accountId),
       drop: (accountId, generation) => rows.removeOne(accountId, generation),
+      exclusive: rows.exclusive,
     });
   }),
 );

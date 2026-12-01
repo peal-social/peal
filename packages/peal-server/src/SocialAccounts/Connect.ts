@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { ClaimKey } from "peal-domain-social-accounts/Account/Claim.id";
+import { ReconnectMismatch } from "peal-domain-social-accounts/Account/ReconnectAccount.command";
 import type { InternalApi as SocialAccountsInternalApi } from "peal-domain-social-accounts/InternalApi.api";
 import type { Login, Platform } from "peal-domain-social-accounts/Platform";
 import { Generation } from "peal-domain-social-accounts/Token/Generation";
@@ -48,9 +49,13 @@ const secretOf = (reached: Reached) => ({ ...reached.secret, lifetime: reached.l
  * (or a client that already acts for someone), so the session judges them
  * and the audit log records them.
  *
- * - Connecting again (`accountId`): the set is saved under that account
- *   and `ReconnectAccount` sent; refused (another platform account, the
- *   account gone), the set just saved is dropped.
+ * - Connecting again (`accountId`): the sign-in must have reached the
+ *   platform account the account is (its claim, from `Access`), checked
+ *   before the set is saved: the vault answers an account's newest set to
+ *   the gate, so a set of another platform account is never kept, not
+ *   even for a moment. Then the set is saved under that account and
+ *   `ReconnectAccount` sent; refused (the account gone), the set just
+ *   saved is dropped.
  * - Connecting: under a new account id, `ConnectAccount`; an account the
  *   workspace has already keeps its id, and is connected again there with
  *   this set. The account counts as connected once billing found it a place.
@@ -66,6 +71,13 @@ export const connectReached = Effect.fn("Peal.connectReached")(function* (
   const vault = yield* TokenVault;
   const reconnect = (accountId: SocialAccountId) =>
     Effect.gen(function* () {
+      const access = yield* client.Access.get(accountId, { atLeast: [] }).pipe(Effect.orDie);
+      if (
+        (access?._tag === "Connected" || access?._tag === "Pending") &&
+        access.claim !== claimOf(access.workspaceId, access.platform, reached.platformAccountId)
+      ) {
+        return yield* new ReconnectMismatch({ accountId });
+      }
       const generation = yield* vault.save(accountId, destination.platform, secretOf(reached), "signIn");
       yield* client
         .ReconnectAccount(
