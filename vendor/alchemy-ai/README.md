@@ -2,7 +2,7 @@
 
 `alchemy.run-ai.tgz` is `@alchemy.run/ai` and `alchemy.run-pi.tgz` is `@alchemy.run/pi` (the Pi harness), built from [Alchemy's sources](https://github.com/alchemy-run/alchemy). Alchemy's preview registry (pkg.alchemy.run) serves its other packages but not these two yet, and they are not on npm, so Peal builds them from the same commit as the Alchemy packages it installs.
 
-Built from commit `449ba5c01d34686a6ecf0c3438007ee238b58ecc` of `alchemy-run/alchemy`. `manifest.json` names it too, with each tarball's sha256.
+Built from commit `0cd4236547bc6bd3e53e5a9285ed7a3107769f1a` of `alchemy-run/alchemy`. `manifest.json` names it too, with each tarball's sha256.
 
 They are built and packed the way Alchemy's CI publishes a build: its `pnpm install`, each package's `build:package`, and its own `pkg pack` code, which links each dependency on another Alchemy package to the tarball pkg.alchemy.run serves for that commit. A package of the workspace depends on one by path (`"@alchemy.run/ai": "file:../../vendor/alchemy-ai/alchemy.run-ai.tgz"`, as `packages/peal-ai` does). `@alchemy.run/pi` names `@alchemy.run/ai` by its version, which no registry serves: the first package to install it also adds `"@alchemy.run/ai": "file:./vendor/alchemy-ai/alchemy.run-ai.tgz"` to the root `package.json`'s `overrides`.
 

@@ -1,17 +1,17 @@
 {
-  "commit": "449ba5c01d34686a6ecf0c3438007ee238b58ecc",
+  "commit": "0cd4236547bc6bd3e53e5a9285ed7a3107769f1a",
   "packages": [
     {
       "file": "alchemy.run-ai.tgz",
       "name": "@alchemy.run/ai",
-      "sha256": "6913e5fa38896af78661d97e18cad9312c9204ba1f1da94903dd4c6647fddd66",
-      "size": 324191
+      "sha256": "3eaab9413d5bfbacf6c78ef9de4e059521924250e38df5b4fc411c6923e4e745",
+      "size": 324829
     },
     {
       "file": "alchemy.run-pi.tgz",
       "name": "@alchemy.run/pi",
-      "sha256": "96eb0a138a06615f3d8efba2483428aebfdc4e124421d725be29ca8bb67f25fd",
-      "size": 102931
+      "sha256": "b1166d5031d4e6cd0423e1d1d7539e7f38daa365e8bca1cd5e1d1aaa709288ce",
+      "size": 102932
     }
   ]
 }

@@ -47,6 +47,50 @@ ported; this guide is how to port the others onto the same pattern.
   that fetches files itself is given `download.url`, a credential until it
   expires: never log it.
 
+## Calling the platform: its SDK, else `PlatformHttp`
+
+- Where `@distilled.cloud` publishes an SDK for the platform, the adapter
+  calls it, and writes no request of its own. Bluesky is the example
+  (`Bluesky/Xrpc.ts`, `Bluesky/BlueskyAdapter.ts`). The SDK goes in
+  `package.json` pinned to the commit the other distilled packages are on;
+  `scripts/upstream-builds.ts` then moves it with them.
+- The client: every SDK takes Effect's `HttpClient` from its context. Give
+  it the one `PlatformClient.ts` builds over `PlatformHttp` (`onPlatform`),
+  never `FetchHttpClient`: the outbound guard checks each address, no
+  redirect is followed, answers are cut at their limit, and no span or
+  trace header is made (`onPlatform` turns the tracer off for the call, the
+  SDK's own operation spans included). Why no answer came back stays in
+  the transport error's cause: `noAnswerOf` reads it, so `unsent` and
+  `lost` still decide between unavailable and unknown.
+- The credentials: Peal holds the tokens (`TokenVault`) and renews them
+  (`renewAndSave`, inside the gate), never the SDK. Provide the SDK's
+  `Credentials` service per call with the grant's token and server (the
+  account's PDS, an instance), never its sign-in or environment layers,
+  which would keep a session of their own. A renewal is the SDK's refresh
+  operation under the refresh token, called from the adapter's `renew`.
+- No retry of the SDK's: provide its `Retry.none` on every call. Its
+  default retries a transport error on any method, which sends a write
+  that may have landed a second time; sending again is `resume`'s
+  decision, after a lookup.
+- The answers: provide core's `ResponseValidation.additionalProperties`,
+  so a 2xx that is not the documented shape fails as the SDK's parse error
+  (unavailable for a read, `Unknown` for a write) instead of a typed value
+  that lies. A field the spec leaves open (a record's `value`) is decoded
+  with the adapter's own schema.
+- Errors to refusals: read the SDK's failure as a status and the
+  platform's error name (core's status classes carry the body, a typed
+  error its class name and status, the unknown error its `code`), then
+  decide as above. Never pass on its `message`.
+- What stays Peal's whatever the SDK: the gate, the renewal and its save,
+  the record key or idempotency key a call is made under, `resume`'s
+  lookup, the journal's dispatch step, the refusals and what marks an
+  account.
+- Where no SDK exists (Mastodon, LinkedIn, TikTok, Pinterest, Snapchat,
+  the sites), the adapter keeps the hand-written requests over `PlatformHttp`
+  and `Exchange.ts`, as Mastodon does.
+- A fake server answers as the platform documents, `$type`s and required
+  fields included: the SDK checks the shape the fake answers.
+
 ## The gate (`Gate/SocialAccountGate.ts`, `Calls.ts`)
 
 - Every platform call goes through `PlatformCalls.through(socialAccountId,
@@ -98,7 +142,8 @@ ported; this guide is how to port the others onto the same pattern.
 ## Testing a platform
 
 - A fake server per platform in `test/Platforms/fakeServers.ts`, behind
-  the adapters' own port (`fakeHttp`): it speaks the platform's shapes,
+  the adapters' own port (`fakeHttp`, which an SDK reaches through
+  `PlatformClient`): it speaks the platform's shapes,
   keeps what it was sent, and can lose an answer after acting
   (`loseAnswer`) or never be reached (`unreachable`). No network.
 - Each adapter has a test file: sign-in (and its refusal), publish with a
@@ -141,6 +186,19 @@ context's `AGENTS.md`. Lines are the old code's, to size the work.
 | Telegram | `telegram` (784 / 190 / – / –) | Secret sign-in (the member's bot and a chat, checked with `getMe`, `getChat`, `getChatMember`); the token in the path; `chatMigrated` | S |
 | Slack | `slack` (991 / 231 / – / –) | OAuth v2 installing the operator's app, the channel picked on Slack's page; `ok: false` answers read by code; no `revoke` | M |
 | Snapchat | none | Not on `main`: the app is being made (sandbox first); design from the platform's documentation | M |
+
+The SDKs distilled publishes for them (`@distilled.cloud/<name>`, at the
+pinned commit): X `x` (posts, chunked media, messages; no OAuth token
+calls); Facebook Pages, Instagram and Meta's ads `meta-business` (no token
+calls, no `appsecret_proof`, Instagram Login's host and resumable upload
+missing); YouTube, Google Business Profile and Google Ads `gcp`
+(`youtube_v3` without the resumable upload, `mybusiness_v4` and the
+account and information APIs, `googleads_v26` without its developer-token
+header); Discord `discord` (webhook calls carry no files); Telegram
+`telegram`; Slack `slack`; Threads `meta-threads` (containers, publish,
+replies, insights, long-lived token exchange and refresh). None for
+LinkedIn, TikTok, Pinterest, Snapchat or the sites: those stay
+hand-written over `PlatformHttp`.
 
 The websites (WordPress, DEV, Hashnode, WordPress.com) are the blogs
 model's `Site`, not this contract's `publish`: their adapter shares

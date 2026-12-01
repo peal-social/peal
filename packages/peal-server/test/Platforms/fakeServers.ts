@@ -96,6 +96,16 @@ const base64url = (value: unknown) => Buffer.from(JSON.stringify(value)).toStrin
 export const syntheticJwt = (subject: string, expiresInSeconds: number, nonce: number) =>
   `${base64url({ alg: "none" })}.${base64url({ sub: subject, exp: Math.floor(Date.now() / 1000) + expiresInSeconds, n: nonce })}.synthetic`;
 
+/** A post as the AppView shows it (`app.bsky.feed.defs#postView`). */
+const postView = (uri: string, author: { readonly did: string; readonly handle: string }, record: unknown) => ({
+  $type: "app.bsky.feed.defs#postView",
+  uri,
+  cid: `bafy-synthetic-cid-${uri.slice(uri.lastIndexOf("/") + 1)}`,
+  author: { $type: "app.bsky.actor.defs#profileViewBasic", ...author },
+  record,
+  indexedAt: new Date().toISOString(),
+});
+
 /** A record the fake PDS keeps. */
 export interface BlueskyRecord {
   readonly collection: string;
@@ -187,17 +197,32 @@ export const fakeBluesky = (origin: string, account: { readonly did: string; rea
         const found = records.find((each) => each.uri === uri);
         return {
           status: 200,
-          body: { posts: found === undefined ? [] : [{ uri, likeCount: 7, repostCount: 2, replyCount: replies.filter((each) => each.parent === uri).length, quoteCount: 1 }] },
+          body: {
+            posts:
+              found === undefined
+                ? []
+                : [
+                    {
+                      ...postView(uri, { did: account.did, handle: account.handle }, found.value),
+                      likeCount: 7,
+                      repostCount: 2,
+                      replyCount: replies.filter((each) => each.parent === uri).length,
+                      quoteCount: 1,
+                    },
+                  ],
+          },
         };
       }
       case "app.bsky.feed.getPostThread": {
         const uri = request.query.get("uri") ?? "";
         const node = (at: string): unknown => ({
-          post: { uri: at, author: { did: account.did, handle: account.handle }, record: { text: "", createdAt: new Date().toISOString() } },
+          $type: "app.bsky.feed.defs#threadViewPost",
+          post: postView(at, { did: account.did, handle: account.handle }, { $type: "app.bsky.feed.post", text: "", createdAt: new Date().toISOString() }),
           replies: replies
             .filter((each) => each.parent === at)
             .map((each) => ({
-              post: { uri: each.uri, author: { did: each.did, handle: each.handle }, record: { text: each.text, createdAt: new Date().toISOString() } },
+              $type: "app.bsky.feed.defs#threadViewPost",
+              post: postView(each.uri, { did: each.did, handle: each.handle }, { $type: "app.bsky.feed.post", text: each.text, createdAt: new Date().toISOString() }),
               replies: [],
             })),
         });

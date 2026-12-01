@@ -162,6 +162,16 @@
           "@effect/platform-bun/BunDns",
           "effect/ai/McpClient",
           "effect/net/Dns"
+        ],
+        // Alchemy's packages name their own copies of these distilled
+        // packages (built from its submodule, served by pkg.alchemy.run, by
+        // URL, which Bun's overrides cannot replace), and Peal installs
+        // distilled's main beside them: two copies wherever the stacks import
+        // both. The language service warns once their version labels differ.
+        "allowedDuplicatedPackages": [
+          "@distilled.cloud/aws4signer",
+          "@distilled.cloud/core",
+          "@distilled.cloud/s3"
         ]
       }
     ]
