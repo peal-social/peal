@@ -87,13 +87,14 @@ export const hostSteps = (host: HostSettings, keys: ReadonlyArray<string>, optio
       check: [
         `[ -e ${quoted(host.swapFile)} ]`,
         `swapon --show=NAME --noheadings | grep -qx ${quoted(host.swapFile)}`,
-        `grep -q ${quoted(`^${host.swapFile} `)} /etc/fstab`,
+        // Any blank after the name: the Dedibox installer writes a tab (production, 2026-12-01).
+        `grep -qE ${quoted(`^${host.swapFile}[[:space:]]`)} /etc/fstab`,
       ].join(" && "),
       // Made under another name and renamed once it is a swap area, so a run cut short leaves none half made.
       apply: [
         `{ [ -e ${quoted(host.swapFile)} ] || { umask 077; rm -f ${quoted(`${host.swapFile}.new`)}; fallocate -l ${host.swapSizeMb}M ${quoted(`${host.swapFile}.new`)}; mkswap ${quoted(`${host.swapFile}.new`)}; mv ${quoted(`${host.swapFile}.new`)} ${quoted(host.swapFile)}; }; }`,
         `{ swapon --show=NAME --noheadings | grep -qx ${quoted(host.swapFile)} || swapon ${quoted(host.swapFile)}; }`,
-        `{ grep -q ${quoted(`^${host.swapFile} `)} /etc/fstab || echo ${quoted(`${host.swapFile} none swap sw 0 0`)} >> /etc/fstab; }`,
+        `{ grep -qE ${quoted(`^${host.swapFile}[[:space:]]`)} /etc/fstab || echo ${quoted(`${host.swapFile} none swap sw 0 0`)} >> /etc/fstab; }`,
       ].join(" && "),
     },
     fileStep("swappiness", swappiness, { after: "sysctl --quiet --system" }),

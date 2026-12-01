@@ -64,6 +64,11 @@ export interface DediboxSettings {
   readonly hostname: string;
   /** The hosting company's zone the server is in. */
   readonly zone: string;
+  /**
+   * The project the server is in, which the API needs to list servers and
+   * where the administrators' keys are registered. Not a secret: an id.
+   */
+  readonly projectId: string;
   /** The tags this stack puts on the server, beside any a person added. */
   readonly tags: ReadonlyArray<string>;
   /**
@@ -180,6 +185,8 @@ export const serverSettings: Readonly<Record<ServerStage, ServerSettings>> = {
     hosting: "dedibox",
     hostname: "peal-production",
     zone: "fr-par-1",
+    // The Organization's default project, whose id is the Organization's.
+    projectId: "6347965f-f902-425b-890a-b1d6ed2680d8",
     tags: ["peal", "peal-production"],
     reverse: undefined,
     // No inbound port: SSH rides a tunnel of its own behind Access's `ssh`

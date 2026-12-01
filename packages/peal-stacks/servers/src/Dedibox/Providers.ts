@@ -1,9 +1,12 @@
 import { Credentials } from "@distilled.cloud/scaleway/Credentials";
+import { CredentialsStoreLive } from "alchemy/Auth/Credentials";
+import { ProfileStoreLive } from "alchemy/Auth/Profile";
+import { lazyCredentials } from "alchemy/Auth/Resolve";
 import * as Provider from "alchemy/Provider";
-import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Layer from "effect/Layer";
+import { SCALEWAY_AUTH_PROVIDER_NAME, ScalewayAuth, type ScalewayResolvedCredentials } from "./AuthProvider.ts";
 import { ReverseDns, ReverseDnsProvider } from "./ReverseDns.ts";
 import { Server, ServerProvider } from "./Server.ts";
 import { ServerTags, ServerTagsProvider } from "./ServerTags.ts";
@@ -12,25 +15,19 @@ import { SshKey, SshKeyProvider } from "./SshKey.ts";
 export class Providers extends Provider.ProviderCollection<Providers>()("Peal.Dedibox") {}
 
 /**
- * The hosting company's key, read when an operation first runs, not when
+ * The hosting company's key, resolved when an operation first runs, not when
  * the providers are built: a plan of another stack, or a test, never asks
- * for it. `SCW_SECRET_KEY` comes from the stack's secret sources (the
- * operator's environment), never from Git; `SCW_DEFAULT_ZONE` and
- * `SCW_API_URL` as the SDK reads them.
+ * for it. It comes from the Alchemy profile (`Scaleway`, `AuthProvider.ts`),
+ * or from `SCW_SECRET_KEY` in the environment, which wins; never from Git.
  */
-const LazyCredentials = Layer.succeed(
+const LazyCredentials = Layer.effect(
   Credentials,
-  Effect.gen(function* () {
-    const secretKey = yield* Config.Redacted("SCW_SECRET_KEY");
-    const zone = yield* Config.String("SCW_DEFAULT_ZONE").pipe(Config.withDefault("fr-par-1"));
-    const apiUrl = yield* Config.option(Config.String("SCW_API_URL"));
-    return {
-      secretKey,
-      region: "fr-par",
-      zone,
-      ...(apiUrl._tag === "Some" ? { apiUrl: apiUrl.value } : {}),
-    };
-  }).pipe(Effect.orDie),
+  lazyCredentials<ScalewayResolvedCredentials>()(SCALEWAY_AUTH_PROVIDER_NAME, (resolved) => ({
+    secretKey: resolved.secretKey,
+    region: "fr-par",
+    zone: resolved.zone,
+    ...(resolved.apiUrl === undefined ? {} : { apiUrl: resolved.apiUrl }),
+  })).pipe(Effect.map(Effect.orDie)),
 );
 
 /**
@@ -44,5 +41,9 @@ export const providers = () =>
   Layer.effect(Providers, Provider.collection([Server, ServerTags, ReverseDns, SshKey])).pipe(
     Layer.provide(Layer.mergeAll(ServerProvider(), ServerTagsProvider(), ReverseDnsProvider(), SshKeyProvider())),
     Layer.provideMerge(LazyCredentials),
+    Layer.provideMerge(ScalewayAuth),
+    Layer.provideMerge(ProfileStoreLive),
+    Layer.provideMerge(CredentialsStoreLive),
     Layer.provideMerge(FetchHttpClient.layer),
+    Layer.orDie,
   );

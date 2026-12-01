@@ -281,11 +281,24 @@ string).
   `peal` (`alchemy profile edit --profile peal --add Hetzner --method stored
   --set token=-`, the token on standard input). Revoke it in the console's
   Security › API tokens.
-- Dedibox: `SCW_SECRET_KEY` from the operator's environment, read when an
-  operation first runs, an API key whose permissions cover the Dedibox
-  servers and the project's SSH keys. Not in the profile `peal` yet: no
-  plan of `production` has run.
-- The administrators' keys: `PEAL_ADMIN_SSH_PUBLIC_KEYS`.
+- Dedibox: the secret key of the IAM application `peal-alchemy-stacks`'s
+  API key (policy `peal-alchemy-stacks`: `DediboxFullAccess` and
+  `SSHKeysFullAccess` on the project `peal` only; it expires on
+  2027-12-01), stored in the Alchemy profile `peal` through the stack's
+  own auth provider (`src/Dedibox/AuthProvider.ts`: `alchemy profile edit
+  --profile peal --add Scaleway --method stored --set secretKey=-`, the
+  key on standard input), copied in Proton Pass (`Scaleway · production`).
+  `SCW_SECRET_KEY` in the environment wins over the profile. Read when an
+  operation first runs. The API lists servers only within a project:
+  production's settings name it (`projectId`, the Organization's default
+  project). Revoke it in the console's IAM › API keys.
+- The administrators' keys: `PEAL_ADMIN_SSH_PUBLIC_KEYS`, kept in Proton
+  Pass (`Admin SSH keys · production`) and referenced by
+  `app/production.pass.env`, so a production plan or deploy runs as
+  `pass-cli run --env-file ../app/production.pass.env -- alchemy plan
+  --stage production --profile peal` (`pass-cli run` refuses while any
+  reference there is missing, `Blog · production` until the cutover's
+  EmDash step: until then, a file holding that one line).
 
 ```sh
 cd packages/peal-stacks/servers

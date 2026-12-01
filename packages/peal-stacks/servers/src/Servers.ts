@@ -26,7 +26,7 @@ import type { ServersOutputs } from "./Stack.ts";
 const dediboxServer = (settings: DediboxSettings) =>
   Effect.gen(function* () {
     const keys = publicKeysOf(yield* Config.String("PEAL_ADMIN_SSH_PUBLIC_KEYS"));
-    const server = Server.lookup({ hostname: settings.hostname, zone: settings.zone });
+    const server = Server.lookup({ hostname: settings.hostname, zone: settings.zone, projectId: settings.projectId });
     yield* ServerTags("Tags", { serverId: server.serverId, zone: settings.zone, tags: settings.tags });
     for (const key of keys) {
       const label = keyLabelOf(key);

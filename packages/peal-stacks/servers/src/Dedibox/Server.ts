@@ -37,16 +37,22 @@ export interface ServerAttributes {
   readonly bmc: boolean;
 }
 
-/** How a server is found: its host name at the hosting company, in its zone. */
+/**
+ * How a server is found: its host name at the hosting company, in its zone
+ * and project. The API refuses to list servers without a project
+ * (`project_id: This value should not be blank`, the first live run,
+ * 2026-12-01).
+ */
 export interface ServerLookup {
   readonly hostname: string;
   readonly zone: string;
+  readonly projectId: string;
 }
 
 /**
  * A dedicated server at the hosting company (its Dedibox offer). Peal's
  * servers are made by hand: this resource is only ever looked up
- * (`Server.lookup({ hostname, zone })`), which reads, binds like a declared
+ * (`Server.lookup({ hostname, zone, projectId })`), which reads, binds like a declared
  * resource and writes no state. Declaring one is refused: creating a
  * server is a paid order, and installing one wipes its disks.
  *
@@ -89,8 +95,10 @@ export const attributesOf = (server: Dedibox.Server, zone: string): ServerAttrib
  * matches parts of names, so the exact name is checked here; two servers of
  * the same name are refused rather than one picked.
  */
-export const findServer = Effect.fn(function* ({ hostname, zone }: ServerLookup) {
-  const summaries = yield* Dedibox.listServers.items({ zone, search: hostname }).pipe(Stream.runCollect);
+export const findServer = Effect.fn(function* ({ hostname, zone, projectId }: ServerLookup) {
+  const summaries = yield* Dedibox.listServers
+    .items({ zone, project_id: projectId, search: hostname })
+    .pipe(Stream.runCollect);
   const matches = Array.from(summaries).filter((summary) => summary.hostname === hostname);
   if (matches.length > 1) {
     return yield* Effect.die(new Error(`More than one server is named ${hostname} in ${zone}.`));
