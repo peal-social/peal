@@ -200,7 +200,12 @@ http://127.0.0.1:13000 http://127.0.0.1:13002 https://sandbox.peal.social`.
 It signs a made-up person up, confirms the address from the mail catcher,
 opens a workspace, issues a key, uploads and deletes an image, and uses no
 test route. With `PEAL_S3_*` in its environment it also checks the object
-in the bucket.
+in the bucket. Production has no mail catcher: `bun
+packages/peal-server/scripts/smoke.ts https://app.peal.social` signs up at
+Resend's address that accepts mail and reaches no one
+(`delivered+<run>@resend.dev`), checks that the sign-in waits for the
+confirmation, and runs the file's steps with `PEAL_SMOKE_KEY` (a key of a
+workspace kept for it), skipping them without.
 
 The sandbox's are kept in a file of mode 600 outside the repository on the
 operator's machine and exported into the deploy's environment. Its

@@ -19,11 +19,13 @@ configures and runs it changes.
 | Backups | `peal-backup` timers on the host, under `/peal` | the App stack's scheduler, under `/app-stack` |
 | Secrets | `/srv/peal/secrets.env`, made on the server | Proton Pass, given at each deploy |
 
-Nothing here has run on production. The Servers stack's `Host`
-configuration and SSH's own tunnel (standby, then serving, with an App
-stack deploy through it) ran on the sandbox on 2026-12-01, as written
-below. Every step is the owner's. Production has no customers. Read this before each step, and stop at the first check that
-fails: the way back is at the end.
+This ran on production on 2026-12-01 (`.local/migration/reports/cutover.md`
+on the operator's machine), after the sandbox had run the Servers stack's
+`Host` configuration and SSH's own tunnel. It stays for a later move of
+the same kind (another server, a self-hoster leaving Compose), with what
+production taught written in. Every step is the owner's. Read this before
+each step, and stop at the first check that fails: the way back is at the
+end.
 
 ## What moves, and what does not
 
@@ -80,16 +82,28 @@ restart of Docker.
    - Docker's settings lose `live-restore`, which `docker swarm init`
      refuses: the engine restarts after the deploy has returned (the
      `docker-engine` step, scheduled 15 seconds out; its apt runs first,
-     so on the sandbox the restart came 50 seconds after the deploy,
-     Docker was down 19 seconds and every service back within a minute).
-     The old Compose stack's containers stop with it and start again
-     (`restart: unless-stopped`): about a minute without the app. The
-     host's `cloudflared` unit is no container, and SSH stays up.
+     so the restart comes about 30 to 50 seconds after the deploy).
+     **The old Compose stack stays down after it**, whatever its
+     `restart: unless-stopped`: the old daemon, with `live-restore` on,
+     leaves its containers running as it stops; the new one, without it,
+     finds them, stops their restart managers and kills them, and does
+     not start what it killed that way (production, 2026-12-01: all 11
+     containers `Exited`). A daemon that had no `live-restore` (the
+     sandbox's) stops and starts them as usual. So be at the server's
+     console when it restarts, and start them again at once:
+
+     ```sh
+     ssh ops@ssh.peal.social 'sudo peal-compose start'
+     ```
+
+     About three minutes without the app on production. The host's
+     `cloudflared` unit is no container, and SSH stays up.
 
    Two minutes later, plan again: `Host` has nothing to do (`noop`). On the
    server, `docker info --format '{{.LiveRestoreEnabled}}'` says `false`,
-   `id ops` lists `docker`, and `sudo peal-compose ps` shows the old stack
-   up.
+   `id ops` lists `docker` (in a new SSH connection: a multiplexed one keeps
+   the groups it started with), and `sudo peal-compose ps` shows the old
+   stack up, healthy.
 4. **SSH on its own tunnel** ("SSH", below, "What to do"): the tunnel and
    its connector, standing by, then the name moved.
 5. **The settings, from Proton Pass**: the next section, done once.
@@ -327,6 +341,16 @@ once, and no stack owns them.
    It initialises a swarm on the engine, which the old Compose stack and
    SSH's connector ignore, and publishes nothing. `docker service ls`
    shows every service 1/1 and the runners 2/2.
+
+   Run it in a shell with the usual umask (`scripts/production.sh` sets
+   `umask 022` itself, and the stack writes its files' modes): a deploy
+   run under `umask 077` wrote Grafana's provisioning file 600 into its
+   image, and Grafana crash-looped on "permission denied" (2026-12-01).
+   The first deploy sends every image the deploying machine builds (the
+   blog's and the docs server's are about 600 MB each) over the SSH
+   tunnel, one at a time (`peal-server/Docker/EngineLock`): two sent
+   together broke there. A load cut midway fails its step; deploy again,
+   and the loads already on the server are skipped.
 3. **Check it from inside.** `docker exec` into the Api's task:
    `node -e 'fetch("http://127.0.0.1:3000/api/ready").then(r => console.log(r.status))'`
    answers 204 once a runner is up. The scheduler's log (`docker service
@@ -373,11 +397,17 @@ once, and no stack owns them.
    `/login` 200, `https://peal.social`, `/blog/`, `https://docs.peal.social`,
    `https://peal.link/0000000` 404 with `{"code":"not_found"}`. The uptime
    monitor's production group turns green, and its Grafana heartbeat
-   with it. Run the smoke test against `https://app.peal.social` with an
-   address of the owner's, and confirm the mail arrives. Within 15
-   minutes, Grafana's Explore shows `peal_host_raid_degraded` from the
-   new collector (`servers/runbooks/failed-disk.md`, "Check it
-   reports").
+   with it. Run the smoke test from `packages/peal-server`, without a mail
+   catcher: `bun scripts/smoke.ts https://app.peal.social`. It signs a
+   made-up person up at Resend's address that accepts mail and reaches no
+   one, checks the sign-up and that the sign-in waits for the
+   confirmation, then, with `PEAL_SMOKE_KEY` in its environment (a key
+   with `media:read`, `media:upload` and `media:delete` of a workspace kept
+   for it, from Proton Pass), uploads and deletes an image; without the
+   key it says it skipped that. The mail's own delivery is the owner's
+   sign-up (step 11). Within 15 minutes, Grafana's Explore shows
+   `peal_host_raid_degraded` from the new collector
+   (`servers/runbooks/failed-disk.md`, "Check it reports").
 10. **Stop the old stack**, its containers kept with their volumes, and
     its backups' timers:
 
@@ -418,7 +448,11 @@ volumes stay:
    uses its file's routes.
 3. On the server: `sudo systemctl enable --now cloudflared.service`,
    `sudo peal-compose start`, and `sudo systemctl enable --now
-   peal-backup-full.timer peal-backup-diff.timer`. If the main tunnel's
+   peal-backup-full.timer peal-backup-diff.timer`. Docker starts none of
+   the old containers by itself after a restart since `live-restore` went
+   (a Servers deploy that changes the engine, a reboot): `sudo
+   peal-compose start` again after each, and check `sudo peal-compose
+   ps`. If the main tunnel's
    secret was rotated in between, write its token first, through a pipe,
    never shown, from `packages/peal-stacks/environment`:
 

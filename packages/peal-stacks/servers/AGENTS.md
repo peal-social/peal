@@ -222,7 +222,11 @@ replaces the Ansible roles `system`, `ssh`, `docker`, `firewall` and
 - last, Docker Engine at its pinned versions with the baseline's daemon
   settings (local, rotated logs; no `live-restore`, which Docker refuses
   in swarm mode). Its change restarts the engine, which stops every
-  container on it, SSH's connector among them: it is written to a file
+  container on it, SSH's connector among them. Where the engine ran with
+  `live-restore`, the restart that drops it kills the containers left
+  running and starts none of them again, `restart: unless-stopped` or
+  not (production's old Compose stack, 2026-12-01): start them by hand
+  (`app/CUTOVER.md`). It is written to a file
   and run by a transient unit 15 seconds after the run has returned
   (`detached`), and the next deploy's check confirms it;
 - once the owner sets `host.ansibleLeftovers` to `removed`, after the

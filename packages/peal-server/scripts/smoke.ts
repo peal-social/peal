@@ -8,6 +8,16 @@
  *    stage's mail catcher (Mailpit's API), and its link's token is posted
  *    back as the web app's page does.
  * 2. They sign in, open a workspace and issue an API key.
+ *
+ * A stage without a mail catcher (production, which sends through Resend)
+ * is checked without one: the made-up person signs up at
+ * `delivered+<run>@resend.dev`, Resend's own address that accepts every
+ * mail and reaches no one (`PEAL_SMOKE_EMAIL` names another), the sign-up
+ * must answer 200 and the sign-in be refused until the address is
+ * confirmed, which only the mail's link does. The steps after it run with
+ * `PEAL_SMOKE_KEY`, a key of a workspace kept for this (`media:read`,
+ * `media:upload`, `media:delete`), from the environment, never printed;
+ * without it they are skipped, and said so.
  * 3. With the key, a PNG is uploaded through the public API to its signed
  *    address (the bucket's), completed and probed until ready, then
  *    deleted; the file then reads as not found. With `PEAL_S3_*` in the
@@ -21,8 +31,10 @@
  * Through the operators' door: `bun scripts/smoke.ts
  * http://127.0.0.1:13000 http://127.0.0.1:13002 https://sandbox.peal.social`
  * (the door answers as at the public name, so the origin is the stage's
- * `PUBLIC_URL`). On a developer's stage, its Api's URL is enough. Exits 1 if
- * a check failed. Prints no secret, cookie or token.
+ * `PUBLIC_URL`). On a developer's stage, its Api's URL is enough. On
+ * production: `PEAL_SMOKE_KEY=… bun scripts/smoke.ts
+ * https://app.peal.social`. Exits 1 if a check failed. Prints no secret,
+ * cookie or token.
  */
 import * as Domain from "@alchemy.run/domain";
 import * as S3 from "@distilled.cloud/s3";
@@ -49,7 +61,9 @@ const url = (process.argv[2] ?? process.env["PEAL_URL"] ?? "http://localhost:878
 const mail = process.argv[3] ?? process.env["PEAL_MAIL_URL"];
 const origin = process.argv[4] ?? process.env["PEAL_ORIGIN"] ?? new URL(url).origin;
 const run = `smoke-${Date.now()}`;
-const email = `owner-${run}@example.test`;
+// Without a mail catcher the mail goes out for real: to Resend's address that accepts it and reaches no one.
+const email = process.env["PEAL_SMOKE_EMAIL"] ?? (mail === undefined ? `delivered+${run}@resend.dev` : `owner-${run}@example.test`);
+const givenKey = process.env["PEAL_SMOKE_KEY"];
 const password = "synthetic-password-for-scripts";
 
 let failures = 0;
@@ -93,12 +107,8 @@ check("an unknown short link answers 404 not_found", unknown.status === 404 && u
 const signUp = await post("/api/auth/sign-up/email", { name: `owner-${run}`, email, password });
 check("sign-up answers 200", signUp.status === 200, signUp.status);
 let signIn = await post("/api/auth/sign-in/email", { email, password });
-if (signIn.status === 403) {
-  check("sign-in is refused before the address is confirmed", true);
-  if (mail === undefined) {
-    check("a mail catcher's URL is given, to read the confirmation", false, "pass it as the second argument");
-    process.exit(1);
-  }
+if (signIn.status === 403) check("sign-in is refused before the address is confirmed", true);
+if (signIn.status === 403 && mail !== undefined) {
   let token: string | undefined;
   for (let attempt = 0; attempt < 30 && token === undefined; attempt++) {
     const found = await json(await fetch(`${mail}/api/v1/search?query=${encodeURIComponent(`to:${email}`)}`));
@@ -116,38 +126,62 @@ if (signIn.status === 403) {
   check("the confirmation answers 200", confirmed.status === 200, confirmed.status);
   signIn = await post("/api/auth/sign-in/email", { email, password });
 }
-check("sign-in answers 200", signIn.status === 200, signIn.status);
+const signedIn = signIn.status === 200;
+if (mail !== undefined || signedIn) {
+  check("sign-in answers 200", signedIn, signIn.status);
+  check("sign-in sets the last sign-in cookie", cookieOf(signIn).includes("peal.last-sign-in=email"));
+} else if (signIn.status !== 403) {
+  check("sign-in is refused before the address is confirmed", false, signIn.status);
+}
+if (!signedIn && givenKey === undefined) {
+  console.log("skipped: the workspace, the key and the file (no mail catcher to confirm the address, and no PEAL_SMOKE_KEY)");
+  console.log(failures === 0 ? "all checks passed" : `${failures} check(s) failed`);
+  process.exit(failures === 0 ? 0 : 1);
+}
 const cookie = cookieOf(signIn);
-check("sign-in sets the last sign-in cookie", cookie.includes("peal.last-sign-in=email"));
 
-// 2. A workspace, and a key in it.
-const workspaceId = `ws-${run}`;
-// Over the Domain protocol, as the web app sends it: the cookie on the HTTP request.
-const asBrowser = Layer.effect(
-  HttpClient.HttpClient,
-  Effect.map(HttpClient.HttpClient, (client) => client.pipe(HttpClient.mapRequest(HttpClientRequest.setHeaders({ cookie, origin })))),
-).pipe(Layer.provide(FetchHttpClient.layer));
-const opened = await Effect.runPromise(
-  Effect.gen(function* () {
-    const access = yield* AccessApi.Client;
-    yield* access.CreateWorkspace(
-      { workspaceId: WorkspaceId.make(workspaceId), name: `Workspace ${run}`, slug: Slug.make(`ws-${run}`) },
-      { consistency: "strong" },
-    );
-  }).pipe(
-    Effect.provide(AccessApi.layerClient.pipe(Layer.provide(Domain.protocolHttp(`${url}/rpc/access`)), Layer.provide(asBrowser))),
-    Effect.match({ onFailure: (error) => String(error), onSuccess: () => "opened" }),
-  ),
-);
-check("a workspace is opened", opened === "opened", opened);
-const keyResponse = await post(
-  "/api/keys",
-  { name: "Smoke", permissions: ["media:read", "media:upload", "media:delete"] },
-  { cookie, "peal-workspace": workspaceId },
-);
-const key: string | undefined = (await json(keyResponse))?.key;
-check("a key is issued", keyResponse.status === 201 && key !== undefined, keyResponse.status);
+// 2. A workspace, and a key in it: the given one, else made by the person who signed in.
+let workspaceId = `ws-${run}`;
+const opened = signedIn ? await openWorkspace() : "given";
+if (signedIn) check("a workspace is opened", opened === "opened", opened);
+const key = signedIn ? await issueKey() : givenKey;
+if (!signedIn) {
+  const workspace = await json(await fetch(`${url}/api/v1/workspace`, { headers: { authorization: `Bearer ${givenKey}` } }));
+  check("the given key reads its workspace", typeof workspace?.id === "string", workspace?.code);
+  workspaceId = String(workspace?.id ?? "");
+}
 const bearer = { authorization: `Bearer ${key}` };
+
+async function openWorkspace() {
+  // Over the Domain protocol, as the web app sends it: the cookie on the HTTP request.
+  const asBrowser = Layer.effect(
+    HttpClient.HttpClient,
+    Effect.map(HttpClient.HttpClient, (client) => client.pipe(HttpClient.mapRequest(HttpClientRequest.setHeaders({ cookie, origin })))),
+  ).pipe(Layer.provide(FetchHttpClient.layer));
+  return Effect.runPromise(
+    Effect.gen(function* () {
+      const access = yield* AccessApi.Client;
+      yield* access.CreateWorkspace(
+        { workspaceId: WorkspaceId.make(workspaceId), name: `Workspace ${run}`, slug: Slug.make(`ws-${run}`) },
+        { consistency: "strong" },
+      );
+    }).pipe(
+      Effect.provide(AccessApi.layerClient.pipe(Layer.provide(Domain.protocolHttp(`${url}/rpc/access`)), Layer.provide(asBrowser))),
+      Effect.match({ onFailure: (error) => String(error), onSuccess: () => "opened" }),
+    ),
+  );
+}
+
+async function issueKey(): Promise<string | undefined> {
+  const keyResponse = await post(
+    "/api/keys",
+    { name: "Smoke", permissions: ["media:read", "media:upload", "media:delete"] },
+    { cookie, "peal-workspace": workspaceId },
+  );
+  const issued: string | undefined = (await json(keyResponse))?.key;
+  check("a key is issued", keyResponse.status === 201 && issued !== undefined, keyResponse.status);
+  return issued;
+}
 
 // 3. An image through the public API, into the stage's bucket, then deleted.
 const png = Uint8Array.from(
