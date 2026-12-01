@@ -1,8 +1,6 @@
 import { defineConfig } from "oxfmt";
 import ultracite from "ultracite/oxfmt";
 
-import { parkedGlobs as webParkedGlobs } from "./packages/peal-web/parked.ts";
-
 // Generated files and the reference clones in .local stay as their tools wrote
 // them. Trail-code writes .trail/ (its hook shim and the learnings) and
 // rewrites it on upgrade.
@@ -42,13 +40,8 @@ export const alchemyPackages = [
 
 // The packages that need the old server, parked until they are ported to
 // the new one: tagged `parked` in their project.json too, which the root
-// scripts and CI leave out. The web app is ported screen by screen: its
-// screens not yet ported are in its own list (packages/peal-web/parked.ts).
-export const parked = [
-  ...webParkedGlobs("packages/peal-web/"),
-  "packages/peal-e2e/**",
-  "packages/peal-load/**",
-];
+// scripts and CI leave out.
+export const parked = ["packages/peal-e2e/**", "packages/peal-load/**"];
 
 export default defineConfig({
   ...ultracite,

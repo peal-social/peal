@@ -271,11 +271,8 @@ describe("the CI plan", () => {
     ).toEqual(none);
   });
 
-  it("runs Ansible's tests for DESIGN.md, which the uptime page's test reads", () => {
-    expect(plan({ affected: [], files: ["DESIGN.md"], roots })).toEqual({
-      ...none,
-      ansible: true,
-    });
+  it("runs no long job for DESIGN.md, which no long job's tests read", () => {
+    expect(plan({ affected: [], files: ["DESIGN.md"], roots })).toEqual(none);
   });
 
   it("fails a change that moves the public API's document without generating the SDK again", () => {

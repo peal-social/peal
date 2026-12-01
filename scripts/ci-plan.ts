@@ -8,8 +8,7 @@
 // in another package, so each job also names the folders its tests read. A
 // change outside every project (the workflows, a root configuration, these
 // scripts) runs every job, as the merge queue, the nightly and the manual
-// runs do, but for prose: the only Markdown outside a project that a test
-// reads is DESIGN.md.
+// runs do, but for prose, which no long job's tests read.
 import { appendFile, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -46,13 +45,11 @@ const compose = "packages/peal-docker/compose.yaml";
 
 export const rules: Readonly<Record<Job, Rule>> = {
   ansible: {
-    // The release, backup, tunnel and uptime tests read the compose files,
-    // the server's catalogue, the emails' pictures, the web app's routes and
-    // icons, the Geist fonts peal-ui installs, the Pulumi stack, the design
-    // system's colours and who the legal pages name, and run the site's
-    // changelog generator.
+    // The release, backup and tunnel tests read the compose files, the
+    // server's catalogue, the emails' pictures, the web app's routes and
+    // icons, the Geist fonts peal-ui installs, the Pulumi stack and who the
+    // legal pages name, and run the site's changelog generator.
     paths: [
-      "DESIGN.md",
       "packages/peal-docker/",
       "packages/peal-emails/src/assets/",
       "packages/peal-server/",
