@@ -12,6 +12,7 @@ import { ServerHost } from "peal-server/Docker/Engine";
 import { withoutImageSettings } from "peal-server/Docker/ImageSettings";
 import { BackupRepository, ServerPlatform } from "peal-server/Docker/Postgres";
 import { kindOf } from "peal-server/Docker/Settings";
+import { SteadyBuilds } from "peal-server/Docker/SteadyBuild";
 import * as Grafana from "peal-stacks-providers/Grafana/Providers";
 import { Environment } from "peal-stacks-environment/Stack";
 import { Servers } from "peal-stacks-servers/Stack";
@@ -45,7 +46,9 @@ export default App.make(
   {
     // Command runs what a deploy does on this machine: loading the images it
     // builds here into a server's engine (`peal-server/Docker/ShippedImage`).
-    providers: Layer.mergeAll(Docker.providers(), Cluster.providers(), Grafana.providers(), Command.providers()),
+    // SteadyBuilds: every build without BuildKit's default attestations, the
+    // runners' image included, so a plan that changes nothing updates nothing.
+    providers: Layer.mergeAll(Docker.providers(), Cluster.providers(), Grafana.providers(), Command.providers(), SteadyBuilds),
     state,
     secrets: [StageSettings, Alchemy.Secrets.DotEnv(), Alchemy.Secrets.ProcessEnv()],
   },

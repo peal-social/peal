@@ -1,10 +1,12 @@
 import * as Alchemy from "alchemy";
 import { provideProcessTelemetry } from "alchemy/Telemetry";
 import * as ConfigProvider from "effect/ConfigProvider";
+import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as HttpMiddleware from "effect/http/HttpMiddleware";
 import * as Layer from "effect/Layer";
+import * as Logger from "effect/Logger";
 import * as Tracer from "effect/Tracer";
 
 /** The `service.name` every process of the server exports under, unless `OTEL_SERVICE_NAME` says otherwise. */
@@ -82,9 +84,55 @@ const exportOrphanSpans = Layer.effectDiscard(
   }),
 );
 
-/** See `RunnerTelemetry`: the exporters themselves, on a runner only, the gateway's spans included. */
+/** The line Effect's HTTP logger writes for each answer without a failure, which the gateway's spans already hold. */
+const answeredLine = "Sent HTTP response";
+
+/** Whether a root line is the gateway's answer to a call: one per command, which its span and the Api's `answered` line carry. */
+const isGatewayAnswer = (message: unknown): boolean =>
+  (Array.isArray(message) && message.length === 1 ? message[0] : message) === answeredLine;
+
+/**
+ * `telemetry`, built, with its loggers added to the set its builder's
+ * fiber logs with, that is the root's on a runner, but for each line the
+ * gateway writes per call.
+ *
+ * A runner's bootstrap logs with the pretty console logger alone, and
+ * what it builds at its root logs there: its own lines (which classes the
+ * runner hosts, where it listens), Effect Cluster's sharding and the
+ * gateway. They reached `docker service logs` and never Loki, where only
+ * the models' lines, under `telemetry`'s loggers, arrived; a runner whose
+ * models had nothing to say had no line there at all (2026-12-01). The
+ * bootstrap provides that set before it builds anything, so a set the root
+ * already holds is the one its later fibers read, and adding to it is the
+ * one way to reach them from a runner's module, as `exportOrphanSpans`
+ * does for spans. The models' fibers keep `telemetry`'s own set: a line is
+ * exported once.
+ */
+export const exportingRootLines = (telemetry: Layer.Layer<never>): Layer.Layer<never> =>
+  Layer.effectContext(
+    Effect.gen(function* () {
+      const root = yield* Logger.CurrentLoggers;
+      const built = yield* Layer.build(telemetry);
+      const exporting = Context.get(built, Logger.CurrentLoggers);
+      // A telemetry that sets no loggers leaves the Reference's default, which is no exporter.
+      const unset = Context.get(Context.empty(), Logger.CurrentLoggers);
+      if (root instanceof Set && exporting !== unset && root !== exporting) {
+        for (const logger of exporting) {
+          if (root.has(logger)) continue;
+          root.add(
+            Logger.make((options) => {
+              if (!isGatewayAnswer(options.message)) logger.log(options);
+            }),
+          );
+        }
+      }
+      return built;
+    }),
+  );
+
+/** See `RunnerTelemetry`: the exporters themselves, on a runner only, the gateway's spans and the root's lines included. */
 export const RunnerExporters: Layer.Layer<never> = globalThis.__ALCHEMY_RUNTIME__
-  ? Layer.provideMerge(exportOrphanSpans, ProcessTelemetry)
+  ? Layer.provideMerge(exportOrphanSpans, exportingRootLines(ProcessTelemetry))
   : Layer.empty;
 
 /**

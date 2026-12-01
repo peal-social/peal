@@ -1,5 +1,6 @@
 import * as Command from "alchemy/Command";
 import * as Output from "alchemy/Output";
+import { Stack } from "alchemy/Stack";
 import * as Effect from "effect/Effect";
 import { Engine } from "./Engine.ts";
 
@@ -8,23 +9,73 @@ import { Engine } from "./Engine.ts";
  * this, so the next deploy's builds on the server (the runtime, Postgres,
  * configuration and door images, the Api's and the runners' bundles) still
  * find their steps.
+ *
+ * BuildKit counts only the records no image holds (`docker buildx du`'s
+ * "Private"): a step whose layers a tagged image keeps is "Shared", never
+ * counted and never freed. On the sandbox 4.8 of its 5.4 GB of cache were
+ * shared with the old images every deploy left tagged, so the bound freed
+ * nothing (2026-12-01): the old tags go first, then the cache they held
+ * counts and is freed past the bound.
  */
 export const keptBuildCache = "2gb";
 
 /**
- * Frees what deploys leave on the engine of the Docker context `TARGET`:
- * the build cache past `KEEP_CACHE`, newest kept (BuildKit never removes a
- * record a running build holds), and the images no tag names and no
- * container uses, the ones a new build or load took the name from.
- * `docker image prune` without `--all` keeps every image a tag names or a
- * container runs; volumes and networks are never touched. A client whose
- * Buildx has not `--max-used-space` takes the older `--keep-storage`.
+ * The repositories of the images a stage builds or loads on its server:
+ * Alchemy's names (`<stack>-<id>-<stage>-<suffix>`, the stack's name in
+ * lower case) and the ones Peal names itself (`peal-door`, the uptime
+ * monitor's `peal-uptime-*`), as an extended regular expression.
+ */
+export const ownRepositories = (stack: string): string => `^(${stack.toLowerCase()}|peal)-`;
+
+/**
+ * Frees what deploys leave on the engine of the Docker context `TARGET`,
+ * in this order:
+ *
+ * 1. The old tags of the repositories `OWN_REPOSITORIES` matches. Each
+ *    deploy that changes an image tags it anew, and the old tag stays: 9
+ *    runner and 3 runtime images piled up on the sandbox. Kept, per
+ *    repository: the two newest tags (the one the deploy made or kept, and
+ *    the one before it, which a rollback to the service's previous spec
+ *    runs), every tag a service names, and every tag a container was made
+ *    from, running or stopped (`docker image rm`, never forced, refuses
+ *    those anyway; the swarm drops its stopped tasks on its own). Images of
+ *    other repositories (pulled ones) and untagged ones are never named.
+ * 2. The build cache past `KEEP_CACHE`, newest kept (BuildKit never
+ *    removes a record a running build holds). A client whose Buildx has
+ *    not `--max-used-space` takes the older `--keep-storage`.
+ * 3. The images no tag names and no container uses, the ones a new build
+ *    or load took the name from (`docker image prune` without `--all`).
+ *
+ * Volumes, networks and containers are never touched.
  */
 export const pruneScript = [
   "set -euo pipefail",
-  'docker --context "$TARGET" builder prune --force --max-used-space "$KEEP_CACHE" ||',
-  '  docker --context "$TARGET" builder prune --force --keep-storage "$KEEP_CACHE"',
-  'docker --context "$TARGET" image prune --force',
+  'engine() { docker --context "$TARGET" "$@"; }',
+  // What the swarm's services name, and what each container was made from.
+  "named=$(engine service ls --format '{{.Image}}' 2>/dev/null | sed 's/@sha256:.*//' | sort -u || true)",
+  "containers=$(engine ps --all --quiet)",
+  'used=""',
+  'if [ -n "$containers" ]; then',
+  "  used=$(engine container inspect --format '{{.Config.Image}}' $containers | sed 's/@sha256:.*//' | sort -u)",
+  "fi",
+  'has() { printf "%s\\n" "$1" | grep -Fqx -- "$2"; }',
+  // The repositories whose newest tag, then the one before it, were seen.
+  'newest=" "',
+  'previous=" "',
+  "engine image ls --format '{{.CreatedAt}}\t{{.Repository}}\t{{.Tag}}' | sort -r |",
+  "  while IFS=$'\\t' read -r _ repository tag; do",
+  '    [ "$tag" = "<none>" ] && continue',
+  '    printf "%s\\n" "$repository" | grep -Eq -- "$OWN_REPOSITORIES" || continue',
+  '    ref="$repository:$tag"',
+  '    case "$newest" in *" $repository "*) ;; *) newest="$newest$repository "; continue;; esac',
+  '    case "$previous" in *" $repository "*) ;; *) previous="$previous$repository "; continue;; esac',
+  '    has "$named" "$ref" && continue',
+  '    has "$used" "$ref" && continue',
+  '    engine image rm "$ref" || echo "kept $ref"',
+  "  done",
+  'engine builder prune --force --max-used-space "$KEEP_CACHE" ||',
+  '  engine builder prune --force --keep-storage "$KEEP_CACHE"',
+  "engine image prune --force",
 ].join("\n");
 
 /**
@@ -38,6 +89,7 @@ export const ServerPrune = (after: ReadonlyArray<Output.Output<unknown>>) =>
   Effect.gen(function* () {
     const engine = yield* Engine;
     if (engine.context === undefined) return;
+    const stack = yield* Stack;
     yield* Command.Exec("ServerPrune", {
       command: pruneScript,
       shell: "/bin/bash",
@@ -46,6 +98,7 @@ export const ServerPrune = (after: ReadonlyArray<Output.Output<unknown>>) =>
       env: {
         TARGET: engine.context.name,
         KEEP_CACHE: keptBuildCache,
+        OWN_REPOSITORIES: ownRepositories(stack.name),
         // Orders the prune after what it names; the value itself is unused.
         AFTER: Output.map(Output.all(...after), (done) => `${done.length}`),
       },

@@ -52,9 +52,21 @@ The stack itself is `packages/peal-stacks/app` ([its guide](../../../peal-stacks
   hit keeps the image's id, so a deploy that changed nothing updates no
   image and sends none to the server again. A shipped image is sent only
   when the server's copy differs in content (layers and configuration),
-  never by id. A server's deploy ends with `ServerPrune`
-  (`ServerPrune.ts`): the build cache past `keptBuildCache` and the images
-  no tag names and no container uses, never anything else.
+  never by id. The builds whose options Peal does not write (Alchemy's
+  runner image, the Api's bundle) get the same through `SteadyBuilds`,
+  given with the App stack's providers: without it every plan showed
+  `RunnersRunnerImage` and `RunnersPool` to update. A server's deploy ends
+  with `ServerPrune` (`ServerPrune.ts`): the old tags of the stage's own
+  repositories (all but the two newest and those a service or a container
+  names), then the build cache past `keptBuildCache` (BuildKit counts only
+  the cache no image holds, so the old tags go first), then the images no
+  tag names and no container uses; never volumes, networks or containers.
+- A runner's bootstrap and what it builds at its root (Effect Cluster,
+  the gateway) log with the console logger alone. `RunnerExporters` adds
+  the process's exporting loggers to that set (`exportingRootLines` in
+  `src/Telemetry.ts`), but for the gateway's `Sent HTTP response` line per
+  call; never drop it, or the runner's own lines and Effect Cluster's
+  warnings stay on `docker service logs` and out of Loki.
 - A setting the runtime image sets (`NODE_ENV`, `ImageSettings.ts`) is
   never read from the deploying machine (`withoutImageSettings`, around
   the App stack's program): a read at deploy would bind it, wrapped, over
