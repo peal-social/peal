@@ -17,7 +17,7 @@ import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import { ConnectionTokens } from "./Ads/ConnectionTokens.ts";
 import { FakeSite } from "./Blogs/FakeSite.ts";
-import { FakeInbox } from "./Inbox/FakeInbox.ts";
+import { FakeInbox, plantComments } from "./Inbox/FakeInbox.ts";
 import { type JobName, jobs, runNow } from "./Jobs.ts";
 import { FakeReceivers } from "./Outbound/FakeReceivers.ts";
 
@@ -83,19 +83,19 @@ export const TestFakeRoutes = Layer.unwrap(
             const request = yield* HttpServerRequest;
             const planted = yield* Schema.decodeUnknownEffect(PlantedComment)(yield* request.json);
             const fake = yield* FakeInbox;
-            const under = fake.state.comments.get(planted.platformPostId) ?? [];
-            fake.state.comments.set(planted.platformPostId, [
-              ...under,
-              {
-                platformCommentId: planted.platformCommentId,
-                parentId: null,
-                author: { platformId: "synthetic-reader", handle: "@reader@fake.invalid", displayName: null },
-                fromSocialAccount: false,
-                text: planted.text,
-                permalink: null,
-                writtenAt: yield* DateTime.now,
-              },
-            ]);
+            yield* fake.change(
+              plantComments(planted.platformPostId, [
+                {
+                  platformCommentId: planted.platformCommentId,
+                  parentId: null,
+                  author: { platformId: "synthetic-reader", handle: "@reader@fake.invalid", displayName: null },
+                  fromSocialAccount: false,
+                  text: planted.text,
+                  permalink: null,
+                  writtenAt: yield* DateTime.now,
+                },
+              ]),
+            );
             return HttpServerResponse.empty({ status: 204 });
           }).pipe(Effect.catch(() => Effect.succeed(badRequest))),
         ),
@@ -105,8 +105,8 @@ export const TestFakeRoutes = Layer.unwrap(
         "/test/inbox",
         guarded(
           Effect.gen(function* () {
-            const fake = yield* FakeInbox;
-            return yield* HttpServerResponse.json({ sent: fake.state.sent, reads: fake.state.reads });
+            const { sent, reads } = yield* (yield* FakeInbox).state;
+            return yield* HttpServerResponse.json({ sent, reads });
           }).pipe(
             Effect.orDie,
           ),

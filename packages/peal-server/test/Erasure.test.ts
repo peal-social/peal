@@ -31,7 +31,7 @@ import * as Schema from "effect/Schema";
 import pg from "pg";
 import { AuthLive, inMemorySecret } from "../src/Auth/Auth.ts";
 import { PostgresAuthDatabase } from "../src/Auth/AuthDatabase.ts";
-import { FakeInbox } from "../src/Inbox/FakeInbox.ts";
+import { FakeInbox, plantComments } from "../src/Inbox/FakeInbox.ts";
 import { DrizzleStores } from "../src/DrizzleStores.ts";
 import { servePeal } from "../src/Http.ts";
 import { MemoryFiles } from "../src/Media/MemoryBucket.ts";
@@ -216,17 +216,19 @@ describe.skipIf(databaseUrl === "")(`erasure, on Postgres${databaseUrl === "" ? 
         const inbox = yield* InboxApi.Client;
         yield* waitFor(inbox.Threads({}, { headers }), (page) => page.entries.some((row) => row.threadId === ThreadId.make(targetId)));
         const fakeInbox = yield* FakeInbox;
-        fakeInbox.state.comments.set(platformPostId, [
-          {
-            platformCommentId: `comment-${tag}`,
-            parentId: null,
-            author: { platformId: `reader-${tag}`, handle: `@reader-${tag}@fake.invalid`, displayName: null },
-            fromSocialAccount: false,
-            text: markers.comment,
-            permalink: null,
-            writtenAt: yield* DateTime.now,
-          },
-        ]);
+        yield* fakeInbox.change(
+          plantComments(platformPostId, [
+            {
+              platformCommentId: `comment-${tag}`,
+              parentId: null,
+              author: { platformId: `reader-${tag}`, handle: `@reader-${tag}@fake.invalid`, displayName: null },
+              fromSocialAccount: false,
+              text: markers.comment,
+              permalink: null,
+              writtenAt: yield* DateTime.now,
+            },
+          ]),
+        );
         assert.strictEqual((yield* post("/test/jobs/inboxComments", {}, {})).status, 204);
         yield* waitFor(inbox.Comments({ threadId: ThreadId.make(targetId) }, { headers }), (page) => page.entries.length === 1);
 

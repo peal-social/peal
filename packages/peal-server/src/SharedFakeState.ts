@@ -36,7 +36,8 @@ export const fakeStateOnPostgres = <S, E, R>(
   initial: S,
 ) =>
   Effect.gen(function* () {
-    const json = Schema.fromJsonString(schema);
+    // Through the schema's JSON codec, so instants (`DateTimeUtc`) are kept as strings.
+    const json = Schema.fromJsonString(Schema.toCodecJson(schema));
     const decode = Schema.decodeUnknownEffect(json);
     const encode = Schema.encodeEffect(json);
     const client = yield* SQL.Postgres({ url, maxConnections: 2 });

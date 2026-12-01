@@ -41,7 +41,7 @@ import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import { type FakeMode, FakePlatform } from "../src/SocialAccounts/FakePlatform.ts";
 import { FakeSite } from "../src/Blogs/FakeSite.ts";
-import { FakeInbox } from "../src/Inbox/FakeInbox.ts";
+import { FakeInbox, plantComments } from "../src/Inbox/FakeInbox.ts";
 import { FakeReceivers, type Received } from "../src/Outbound/FakeReceivers.ts";
 import { AuthLive, inMemorySecret } from "../src/Auth/Auth.ts";
 import { DrizzleStores } from "../src/DrizzleStores.ts";
@@ -560,23 +560,27 @@ for (const where of ["memory", "postgres"] as const) {
           const inbox = yield* InboxApi.Client;
           yield* waitFor(inbox.Threads({}, { headers }), (page) => page.entries.some((row) => row.threadId === ThreadId.make(targetId)));
           const fakeInbox = yield* FakeInbox;
-          fakeInbox.state.comments.set(platformPostId, [
-            {
-              platformCommentId: `comment-${name}`,
-              parentId: null,
-              author: { platformId: "synthetic-reader", handle: "@reader@fake.invalid", displayName: null },
-              fromSocialAccount: false,
-              text: "A synthetic question",
-              permalink: null,
-              writtenAt: yield* DateTime.now,
-            },
-          ]);
+          yield* fakeInbox.change(
+            plantComments(platformPostId, [
+              {
+                platformCommentId: `comment-${name}`,
+                parentId: null,
+                author: { platformId: "synthetic-reader", handle: "@reader@fake.invalid", displayName: null },
+                fromSocialAccount: false,
+                text: "A synthetic question",
+                permalink: null,
+                writtenAt: yield* DateTime.now,
+              },
+            ]),
+          );
           assert.strictEqual((yield* post("/test/jobs/inboxComments", {}, {})).status, 204);
           const comments = yield* waitFor(inbox.Comments({ threadId: ThreadId.make(targetId) }, { headers }), (page) => page.entries.length === 1);
           const commentId = comments.entries[0]?.commentId;
           assert.isDefined(commentId);
           if (commentId !== undefined) yield* inbox.ReplyToComment({ commentId, text: "A synthetic answer" }, { headers });
-          const answers = Effect.sync(() => fakeInbox.state.sent.filter((each) => each.kind === "reply" && each.text === "A synthetic answer").length);
+          const answers = fakeInbox.state.pipe(
+            Effect.map((state) => state.sent.filter((each) => each.kind === "reply" && each.text === "A synthetic answer").length),
+          );
           yield* waitFor(answers, (n) => n >= 1);
           yield* Effect.sleep("1 second");
           assert.strictEqual(yield* answers, 1);

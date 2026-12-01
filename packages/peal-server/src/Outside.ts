@@ -11,10 +11,10 @@ import { fakeMetrics } from "./Analytics/FakeMetrics.ts";
 import { ServerModelsFromConfig } from "./Assistant/ServerModels.ts";
 import { MemoryPayments } from "./Billing/MemoryPayments.ts";
 import { PaymentsLive } from "./Billing/PaymentsLive.ts";
-import { fakeSite } from "./Blogs/FakeSite.ts";
+import { fakeSite, fakeSiteOnPostgres, fakeSiteOver } from "./Blogs/FakeSite.ts";
 import { indexDatabaseUrl } from "./DrizzleStores.ts";
 import { MemoryReadiness, PostgresReadiness } from "./Health.ts";
-import { FakeInbox, FakeInboxLive } from "./Inbox/FakeInbox.ts";
+import { FakeInbox, FakeInboxLive, fakeInboxOnPostgres, fakeInboxOver } from "./Inbox/FakeInbox.ts";
 import { InboxPlatforms, NoInboxPlatforms } from "./Inbox/InboxPlatforms.ts";
 import { inboxSettingsFor, InboxSettingsLive } from "./Inbox/InboxSettings.ts";
 import { mediaOutside } from "./Media/MediaOutside.ts";
@@ -36,10 +36,13 @@ import { fakeStoreOnPostgres } from "./SocialAccounts/FakeStoreOnPostgres.ts";
 import { TokenCipherLive } from "./SocialAccounts/TokenCipher.ts";
 
 /** The inbox's adapters: the fake inbox's for every platform, with the fake itself for the test routes. */
-const fakeInbox = Layer.effect(
-  InboxPlatforms,
-  Effect.map(FakeInbox, (fake) => InboxPlatforms.of({ of: () => fake.adapter })),
-).pipe(Layer.provideMerge(FakeInboxLive));
+const fakeInboxWith = <E, R>(fake: Layer.Layer<FakeInbox, E, R>) =>
+  Layer.effect(
+    InboxPlatforms,
+    Effect.map(FakeInbox, (inbox) => InboxPlatforms.of({ of: () => inbox.adapter })),
+  ).pipe(Layer.provideMerge(fake));
+
+const fakeInbox = fakeInboxWith(FakeInboxLive);
 
 /** The ads networks' adapters: the fake network's for each network, with the fake itself for the test routes. */
 const fakeNetwork = Layer.effect(
@@ -151,6 +154,28 @@ const sharedFakeReceivers = Layer.unwrap(
   ),
 );
 
+/**
+ * The fake inbox where the fakes are on: its state in the index database
+ * where the server has one (a developer's stage: the Api's test route
+ * plants a comment and reads what was sent, the runners' sweeps read and
+ * their sagas reply), in memory otherwise.
+ */
+const sharedFakeInbox = Layer.unwrap(
+  Effect.map(Config.option(indexDatabaseUrl), (url) =>
+    Option.isSome(url) ? fakeInboxWith(fakeInboxOver(fakeInboxOnPostgres(Effect.succeed(url.value)))) : fakeInbox,
+  ),
+);
+
+/**
+ * The fake site where the fakes are on, shared the same way: the runners'
+ * sagas publish an article, the Api's test route reads the site.
+ */
+const sharedFakeSite = Layer.unwrap(
+  Effect.map(Config.option(indexDatabaseUrl), (url) =>
+    Option.isSome(url) ? fakeSiteOver(true, fakeSiteOnPostgres(Effect.succeed(url.value))) : fakeSite(true),
+  ),
+);
+
 /** From the server's settings: see {@link inMemory}. */
 export const OutsideFromConfig: Layer.Layer<OutsideServices> = Layer.unwrap(
   Effect.gen(function* () {
@@ -173,8 +198,8 @@ export const OutsideFromConfig: Layer.Layer<OutsideServices> = Layer.unwrap(
       fake ? sharedFakePlatform : Layer.mergeAll(fakePlatform(false), real),
       files,
       bytes,
-      fakeSite(fake),
-      fake ? fakeInbox : Layer.merge(NoInboxPlatforms, FakeInboxLive),
+      fake ? sharedFakeSite : fakeSite(false),
+      fake ? sharedFakeInbox : Layer.merge(NoInboxPlatforms, FakeInboxLive),
       InboxSettingsLive,
       fakeMetrics(fake),
       fake ? fakeNetwork : Layer.merge(noNetworks, FakeNetworkLive),

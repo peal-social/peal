@@ -1,16 +1,18 @@
 import * as Context from "effect/Context";
-import * as Duration from "effect/Duration";
+import type * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import type { FailureReason } from "peal-domain-inbox/Comment/Reply";
+import type * as Redacted from "effect/Redacted";
+import * as Schema from "effect/Schema";
+import { Author } from "peal-domain-inbox/Comment/CommentStore";
+import { FailureReason } from "peal-domain-inbox/Comment/Reply";
+import { Participant } from "peal-domain-inbox/Conversation/ConversationStore";
+import { type FakeStateStore, fakeStateOnPostgres, memoryFakeState } from "../SharedFakeState.ts";
 import {
   type CommentsRead,
   type InboxAdapter,
   InboxRefused,
   type MessagesRead,
-  type ReadComment,
-  type ReadConversation,
-  type ReadReview,
   type Sending,
 } from "./InboxPlatforms.ts";
 
@@ -19,147 +21,272 @@ import {
  *
  * - `answer`: it takes the call and says so;
  * - `refuse`: it takes nothing and says why (`reason`);
- * - `late`: it takes the call and answers after `after`;
+ * - `late`: it takes the call and answers after `millis`;
  * - `lose`: it takes the call, then the answer is lost (the adapter
  *   breaks): the call reached the platform, and nobody was told.
  */
-export type FakeInboxMode =
-  | { readonly _tag: "answer" }
-  | { readonly _tag: "refuse"; readonly reason: FailureReason }
-  | { readonly _tag: "late"; readonly after: Duration.Input }
-  | { readonly _tag: "lose" };
+export const FakeInboxMode = Schema.Union([
+  Schema.TaggedStruct("answer", {}),
+  Schema.TaggedStruct("refuse", { reason: FailureReason }),
+  Schema.TaggedStruct("late", { millis: Schema.Int }),
+  Schema.TaggedStruct("lose", {}),
+]);
+export type FakeInboxMode = typeof FakeInboxMode.Type;
+
+/** A comment the fake platform shows under a post (`ReadComment`). */
+export const FakeComment = Schema.Struct({
+  platformCommentId: Schema.String,
+  parentId: Schema.NullOr(Schema.String),
+  author: Schema.NullOr(Author),
+  fromSocialAccount: Schema.Boolean,
+  text: Schema.String,
+  permalink: Schema.NullOr(Schema.String),
+  writtenAt: Schema.DateTimeUtc,
+});
+export type FakeComment = typeof FakeComment.Type;
+
+/** A review of a location the fake platform shows (`ReadReview`). */
+export const FakeReview = Schema.Struct({
+  platformReviewId: Schema.String,
+  reviewer: Schema.NullOr(Schema.String),
+  stars: Schema.NullOr(Schema.Number),
+  text: Schema.String,
+  photos: Schema.Int,
+  updatedAt: Schema.DateTimeUtc,
+  locationReply: Schema.NullOr(Schema.String),
+});
+export type FakeReview = typeof FakeReview.Type;
+
+/** A conversation the fake platform shows (`ReadConversation`). */
+export const FakeConversation = Schema.Struct({
+  platformConversationId: Schema.String,
+  participants: Schema.Array(Participant),
+  request: Schema.Boolean,
+  revision: Schema.NullOr(Schema.String),
+  complete: Schema.Boolean,
+  messages: Schema.Array(
+    Schema.Struct({
+      platformMessageId: Schema.String,
+      fromSocialAccount: Schema.Boolean,
+      senderId: Schema.NullOr(Schema.String),
+      text: Schema.String,
+      sentAt: Schema.DateTimeUtc,
+      files: Schema.Int,
+    }),
+  ),
+  deleted: Schema.Array(Schema.String),
+});
+export type FakeConversation = typeof FakeConversation.Type;
+
+const SentKind = Schema.Literals(["reply", "review", "message", "private"]);
+type SentKind = typeof SentKind.Type;
 
 /** What the fake platform holds, and what it was sent. Synthetic content only. */
-export interface FakeInboxState {
+export const FakeInboxState = Schema.Struct({
   /** Comments under each post, by the post's id on the platform. */
-  readonly comments: Map<string, Array<ReadComment>>;
-  readonly reviews: Array<ReadReview>;
-  readonly conversations: Map<string, ReadConversation>;
+  comments: Schema.Record(Schema.String, Schema.Array(FakeComment)),
+  reviews: Schema.Array(FakeReview),
+  /** Conversations, by their id on the platform. */
+  conversations: Schema.Record(Schema.String, FakeConversation),
   /** Every call that sent something, in order: the kind, the key it was sent under, and its text. */
-  readonly sent: Array<{ readonly kind: "reply" | "review" | "message" | "private"; readonly key: string; readonly text: string }>;
+  sent: Schema.Array(Schema.Struct({ kind: SentKind, key: Schema.String, text: Schema.String })),
   /** Every read made, by kind: how many calls reached the platform. */
-  readonly reads: Array<"comments" | "reviews" | "messages">;
-  mode: FakeInboxMode;
+  reads: Schema.Array(Schema.Literals(["comments", "reviews", "messages"])),
+  mode: FakeInboxMode,
   /** Whether reads are put off (the platform slowing the account). */
-  putOff: boolean;
+  putOff: Schema.Boolean,
   /** Whether a read of messages finds the sign-in no longer grants them. */
-  ungranted: boolean;
-}
+  ungranted: Schema.Boolean,
+});
+export type FakeInboxState = typeof FakeInboxState.Type;
 
-/** The fake platform, for tests and the local entry: its adapter, and its state to set and look at. */
+/** The fake inbox as it starts: nothing shown, nothing sent. */
+export const emptyFakeInbox: FakeInboxState = {
+  comments: {},
+  reviews: [],
+  conversations: {},
+  sent: [],
+  reads: [],
+  mode: { _tag: "answer" },
+  putOff: false,
+  ungranted: false,
+};
+
+/**
+ * The fake platform, for tests and the local entry: its adapter, its state
+ * to look at, and the changes a test makes to what it shows (`change`).
+ */
 export class FakeInbox extends Context.Service<
   FakeInbox,
-  { readonly adapter: InboxAdapter; readonly state: FakeInboxState; readonly set: (mode: FakeInboxMode) => Effect.Effect<void> }
+  {
+    readonly adapter: InboxAdapter;
+    /** What it holds and was sent, now. */
+    readonly state: Effect.Effect<FakeInboxState>;
+    /** Changes what it holds, as one step: a comment, a review or a conversation planted. */
+    readonly change: (change: (state: FakeInboxState) => FakeInboxState) => Effect.Effect<void>;
+    readonly set: (mode: FakeInboxMode) => Effect.Effect<void>;
+  }
 >()("Peal/Inbox/FakeInbox") {}
 
-export const makeFakeInbox = (): FakeInbox["Service"] => {
-  const state: FakeInboxState = {
-    comments: new Map(),
-    reviews: [],
-    conversations: new Map(),
-    sent: [],
-    reads: [],
-    mode: { _tag: "answer" },
-    putOff: false,
-    ungranted: false,
-  };
-  const found = (kind: FakeInboxState["sent"][number]["kind"], key: string) =>
-    state.sent.find((each) => each.kind === kind && each.key === key);
+/** Where the fake inbox keeps its state: this process's memory, or a row every process shares. */
+export type FakeInboxStore = FakeStateStore<FakeInboxState>;
+
+/** Comments planted under a post, after those it shows already. */
+export const plantComments =
+  (platformPostId: string, comments: ReadonlyArray<FakeComment>) =>
+  (state: FakeInboxState): FakeInboxState => ({
+    ...state,
+    comments: { ...state.comments, [platformPostId]: [...(state.comments[platformPostId] ?? []), ...comments] },
+  });
+
+/** A conversation planted, in place of one with the same id. */
+export const plantConversation =
+  (conversation: FakeConversation) =>
+  (state: FakeInboxState): FakeInboxState => ({
+    ...state,
+    conversations: { ...state.conversations, [conversation.platformConversationId]: conversation },
+  });
+
+/** A review planted, after those it shows already. */
+export const plantReview =
+  (review: FakeReview) =>
+  (state: FakeInboxState): FakeInboxState => ({ ...state, reviews: [...state.reviews, review] });
+
+const reading = (kind: FakeInboxState["reads"][number]) => (state: FakeInboxState) => ({
+  ...state,
+  reads: [...state.reads, kind],
+});
+
+/** The fake inbox over a store of its state: the same answers in memory or shared. */
+export const makeFakeInbox = (store: FakeInboxStore): FakeInbox["Service"] => {
+  const putOff = { _tag: "PutOff" as const, until: null };
+  // One step: the mode read, and the call taken (or not) with what it changes.
   const sending = (
-    kind: FakeInboxState["sent"][number]["kind"],
+    kind: SentKind,
     key: string,
     text: string,
-    made: () => void,
+    made: (state: FakeInboxState, platformReplyId: string) => FakeInboxState,
   ): Effect.Effect<Sending, InboxRefused> =>
-    Effect.suspend(() => {
-      const mode = state.mode;
-      if (mode._tag === "refuse") return Effect.fail(new InboxRefused({ reason: mode.reason }));
-      state.sent.push({ kind, key, text });
-      made();
-      const answer: Sending = { _tag: "Sent", platformReplyId: `fake-${kind}-${state.sent.length}`, permalink: null };
-      if (mode._tag === "lose") return Effect.die(new Error("the fake platform lost its answer"));
-      if (mode._tag === "late") return Effect.as(Effect.sleep(mode.after), answer);
-      return Effect.succeed(answer);
-    });
+    store
+      .update((state): readonly [{ readonly mode: FakeInboxMode; readonly platformReplyId: string }, FakeInboxState] => {
+        if (state.mode._tag === "refuse") return [{ mode: state.mode, platformReplyId: "" }, state];
+        const platformReplyId = `fake-${kind}-${state.sent.length + 1}`;
+        const sent = { ...state, sent: [...state.sent, { kind, key, text }] };
+        return [{ mode: state.mode, platformReplyId }, made(sent, platformReplyId)];
+      })
+      .pipe(
+        Effect.flatMap(({ mode, platformReplyId }) => {
+          if (mode._tag === "refuse") return Effect.fail(new InboxRefused({ reason: mode.reason }));
+          const answer: Sending = { _tag: "Sent", platformReplyId, permalink: null };
+          if (mode._tag === "lose") return Effect.die(new Error("the fake platform lost its answer"));
+          if (mode._tag === "late") return Effect.as(Effect.sleep(`${mode.millis} millis` as Duration.Input), answer);
+          return Effect.succeed(answer);
+        }),
+      );
+  const read = <A>(pick: (state: FakeInboxState) => A) => store.update((state) => [pick(state), state] as const);
   // A call never seen to end: found under its key, or proven never made.
-  const finding = (kind: FakeInboxState["sent"][number]["kind"], key: string): Effect.Effect<Sending, InboxRefused> =>
-    Effect.sync(() => found(kind, key)).pipe(
+  const finding = (kind: SentKind, key: string): Effect.Effect<Sending, InboxRefused> =>
+    read((state) => state.sent.some((each) => each.kind === kind && each.key === key)).pipe(
       Effect.flatMap((made) =>
-        made === undefined
-          ? Effect.fail(new InboxRefused({ reason: "platformUnavailable" }))
-          : Effect.succeed<Sending>({ _tag: "Sent", platformReplyId: `fake-${kind}-found`, permalink: null }),
+        made
+          ? Effect.succeed<Sending>({ _tag: "Sent", platformReplyId: `fake-${kind}-found`, permalink: null })
+          : Effect.fail(new InboxRefused({ reason: "platformUnavailable" })),
       ),
     );
-  const putOff = { _tag: "PutOff" as const, until: null };
   const adapter: InboxAdapter = {
     readComments: ({ platformPostId }) =>
-      Effect.sync((): CommentsRead => {
-        state.reads.push("comments");
-        if (state.putOff) return putOff;
-        const comments = state.comments.get(platformPostId);
-        return comments === undefined
-          ? { _tag: "Missing" }
-          : { _tag: "Read", complete: true, comments: [...comments], refreshBy: null };
+      store.update((before): readonly [CommentsRead, FakeInboxState] => {
+        const state = reading("comments")(before);
+        if (state.putOff) return [putOff, state];
+        const comments = state.comments[platformPostId];
+        return [
+          comments === undefined ? { _tag: "Missing" } : { _tag: "Read", complete: true, comments: [...comments], refreshBy: null },
+          state,
+        ];
       }),
     reply: ({ platformCommentId, idempotencyKey, text }) =>
-      sending("reply", idempotencyKey, text, () => {
-        for (const [, comments] of state.comments) {
-          const parent = comments.find((each) => each.platformCommentId === platformCommentId);
-          if (parent === undefined) continue;
-          comments.push({ ...parent, platformCommentId: `own-${idempotencyKey}`, parentId: platformCommentId, fromSocialAccount: true, text, author: null });
-        }
-      }),
+      sending("reply", idempotencyKey, text, (state) => ({
+        ...state,
+        comments: Object.fromEntries(
+          Object.entries(state.comments).map(([post, comments]) => {
+            const parent = comments.find((each) => each.platformCommentId === platformCommentId);
+            return [
+              post,
+              parent === undefined
+                ? comments
+                : [
+                    ...comments,
+                    { ...parent, platformCommentId: `own-${idempotencyKey}`, parentId: platformCommentId, fromSocialAccount: true, text, author: null },
+                  ],
+            ];
+          }),
+        ),
+      })),
     findReply: ({ idempotencyKey }) => finding("reply", idempotencyKey),
     readReviews: () =>
-      Effect.sync(() => {
-        state.reads.push("reviews");
-        return state.putOff ? putOff : { _tag: "Read" as const, complete: true, reviews: [...state.reviews] };
+      store.update((before) => {
+        const state = reading("reviews")(before);
+        return [state.putOff ? putOff : { _tag: "Read" as const, complete: true, reviews: [...state.reviews] }, state] as const;
       }),
     replyToReview: ({ platformReviewId, idempotencyKey, text }) =>
-      sending("review", idempotencyKey, text, () => {
-        const index = state.reviews.findIndex((each) => each.platformReviewId === platformReviewId);
-        const review = state.reviews[index];
-        if (review !== undefined) state.reviews[index] = { ...review, locationReply: text.trim() };
-      }),
+      sending("review", idempotencyKey, text, (state) => ({
+        ...state,
+        reviews: state.reviews.map((review) =>
+          review.platformReviewId === platformReviewId ? { ...review, locationReply: text.trim() } : review,
+        ),
+      })),
     findReviewReply: ({ platformReviewId, text }) =>
-      Effect.sync(() => {
+      read((state) => {
         const review = state.reviews.find((each) => each.platformReviewId === platformReviewId);
         if (review === undefined) return "Unknown" as const;
         return review.locationReply === text.trim() ? ("Shown" as const) : ("NotShown" as const);
       }),
     readMessages: () =>
-      Effect.sync((): MessagesRead => {
-        state.reads.push("messages");
-        if (state.ungranted) return { _tag: "Ungranted" };
-        if (state.putOff) return putOff;
-        return { _tag: "Read", listedWhole: true, conversations: [...state.conversations.values()] };
+      store.update((before): readonly [MessagesRead, FakeInboxState] => {
+        const state = reading("messages")(before);
+        if (state.ungranted) return [{ _tag: "Ungranted" }, state];
+        if (state.putOff) return [putOff, state];
+        return [{ _tag: "Read", listedWhole: true, conversations: Object.values(state.conversations) }, state];
       }),
     sendMessage: ({ platformConversationId, idempotencyKey, text, startedAt }) =>
-      sending("message", idempotencyKey, text, () => {
-        const conversation = state.conversations.get(platformConversationId);
-        if (conversation === undefined) return;
-        state.conversations.set(platformConversationId, {
+      sending("message", idempotencyKey, text, (state) => {
+        const conversation = state.conversations[platformConversationId];
+        if (conversation === undefined) return state;
+        return plantConversation({
           ...conversation,
           revision: `${conversation.revision ?? ""}+`,
           messages: [
             ...conversation.messages,
             { platformMessageId: `own-${idempotencyKey}`, fromSocialAccount: true, senderId: null, text, sentAt: startedAt, files: 0 },
           ],
-        });
+        })(state);
       }),
     findMessage: ({ idempotencyKey }) => finding("message", idempotencyKey),
-    replyPrivately: ({ idempotencyKey, text }) => sending("private", idempotencyKey, text, () => undefined),
+    replyPrivately: ({ idempotencyKey, text }) => sending("private", idempotencyKey, text, (state) => state),
     findPrivateReply: ({ idempotencyKey }) => finding("private", idempotencyKey),
   };
   return {
     adapter,
-    state,
-    set: (mode) => Effect.sync(() => void (state.mode = mode)),
+    state: read((state) => state),
+    change: (change) => store.update((state) => [undefined, change(state)] as const),
+    set: (mode) => store.update((state) => [undefined, { ...state, mode }] as const),
   };
 };
 
-/** A fresh fake platform each time the Layer is built. */
-export const FakeInboxLive = Layer.sync(FakeInbox, makeFakeInbox);
+/** The fake inbox over the store `makeStore` builds. */
+export const fakeInboxOver = <E, R>(makeStore: Effect.Effect<FakeInboxStore, E, R>) =>
+  Layer.effect(FakeInbox, Effect.map(makeStore, makeFakeInbox));
+
+/** A fresh fake platform in this process's memory each time the Layer is built. */
+export const FakeInboxLive = fakeInboxOver(Effect.sync(() => memoryFakeState(emptyFakeInbox)));
+
+/**
+ * The fake inbox's state shared by every process of a developer's stage
+ * (`SharedFakeState.ts`): the test routes plant comments and read what was
+ * sent on the Api, while the runners' sweeps read and their sagas reply.
+ */
+export const fakeInboxOnPostgres = <E, R>(url: Effect.Effect<Redacted.Redacted<string>, E, R>) =>
+  fakeStateOnPostgres(url, "inbox", FakeInboxState, emptyFakeInbox);
 
 /** A short wait, for `late`. */
-export const lateBy = (millis: number): FakeInboxMode => ({ _tag: "late", after: Duration.millis(millis) });
+export const lateBy = (millis: number): FakeInboxMode => ({ _tag: "late", millis });

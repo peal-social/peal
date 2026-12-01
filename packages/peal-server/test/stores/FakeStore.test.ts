@@ -5,6 +5,12 @@ import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import { ArticleId } from "peal-domain-blogs/Article/Article.id";
+import { FakeSite, fakeSiteOnPostgres, fakeSiteOver } from "../../src/Blogs/FakeSite.ts";
+import { type SiteCall, SiteAdapters, type TakenFiles } from "../../src/Blogs/SiteAdapters.ts";
+import type { SiteFile } from "../../src/Blogs/SiteFiles.ts";
+import { FakeInbox, fakeInboxOnPostgres, fakeInboxOver, plantComments } from "../../src/Inbox/FakeInbox.ts";
 import type { PublishCall } from "../../src/Platforms/Adapter.ts";
 import { PlatformAdapters } from "../../src/Platforms/Registry.ts";
 import { FakePlatform, fakePlatformOver } from "../../src/SocialAccounts/FakePlatform.ts";
@@ -72,6 +78,123 @@ describe.skipIf(databaseUrl === "")(`the fake platform shared on Postgres${datab
       const posts = yield* Context.get(second, FakePlatform).posts;
       assert.strictEqual(posts.length, before + 10);
       assert.strictEqual(new Set(posts.map((post) => post.platformPostId)).size, posts.length);
+    }).pipe(Effect.scoped),
+  );
+});
+
+// The fake inbox and the fake site, shared the same way: the Api's test
+// route plants a comment and reads what was sent, or reads the site, while
+// a runner's sweep reads and its saga replies or publishes.
+
+const inboxProcess = () => Layer.build(fakeInboxOver(fakeInboxOnPostgres(url))).pipe(Effect.map((built) => Context.get(built, FakeInbox)));
+
+const siteProcess = () =>
+  Layer.build(fakeSiteOver(true, fakeSiteOnPostgres(url))).pipe(
+    Effect.map((built) => ({ site: Context.get(built, FakeSite), adapter: Context.get(built, SiteAdapters).of("wordpress") })),
+  );
+
+const granted = { secret: { accessToken: "synthetic-token", refreshToken: null } };
+
+/** The files a site took, kept by the test. */
+const takenFiles = (): TakenFiles => {
+  const files = new Map<string, SiteFile>();
+  return {
+    get: (assetId) => Effect.sync(() => Option.fromNullishOr(files.get(assetId))),
+    put: (assetId, file) => Effect.sync(() => void files.set(assetId, file)),
+  };
+};
+
+const siteCall = (socialAccountId: string, title: string, key: string): SiteCall => ({
+  socialAccountId: SocialAccountId.make(socialAccountId),
+  platform: "wordpress",
+  secret: granted.secret,
+  files: takenFiles(),
+  articleId: ArticleId.make(`article-${key}`),
+  content: {
+    title,
+    body: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "A synthetic body." }] }] },
+    excerpt: null,
+    tags: [],
+    categories: [],
+    coverId: null,
+    siteStatus: "publish",
+  },
+  idempotencyKey: key,
+  startedAt: DateTime.makeUnsafe(0),
+  since: DateTime.makeUnsafe(0),
+});
+
+describe.skipIf(databaseUrl === "")(`the fake inbox and the fake site shared on Postgres${databaseUrl === "" ? ` (${databaseMissing})` : ""}`, () => {
+  it.live("a comment one process plants is read and answered once by another, and the first sees the answer", () =>
+    Effect.gen(function* () {
+      const api = yield* inboxProcess();
+      const runner = yield* inboxProcess();
+      const post = `status-${unique()}`;
+      const writtenAt = yield* DateTime.now;
+      yield* api.change(
+        plantComments(post, [
+          { platformCommentId: `c-${post}`, parentId: null, author: null, fromSocialAccount: false, text: "A synthetic question", permalink: null, writtenAt },
+        ]),
+      );
+      const read = yield* runner.adapter.readComments({ ...granted, platformPostId: post });
+      assert.strictEqual(read._tag, "Read");
+      const [comment] = read._tag === "Read" ? read.comments : [];
+      assert.strictEqual(comment?.text, "A synthetic question");
+      // The instant comes back as it went in.
+      assert.strictEqual(comment === undefined ? null : DateTime.toEpochMillis(comment.writtenAt), DateTime.toEpochMillis(writtenAt));
+      const key = `reply-${post}`;
+      const call = { ...granted, platformCommentId: `c-${post}`, idempotencyKey: key, text: "A synthetic answer", startedAt: writtenAt };
+      const sent = yield* runner.adapter.reply(call);
+      assert.strictEqual(sent._tag, "Sent");
+      // The Api finds the reply under its key, and under the comment.
+      assert.strictEqual(((yield* api.state).sent).filter((each) => each.key === key).length, 1);
+      assert.strictEqual((yield* api.adapter.findReply(call))._tag, "Sent");
+      const again = yield* api.adapter.readComments({ ...granted, platformPostId: post });
+      assert.deepStrictEqual(again._tag === "Read" ? again.comments.map((each) => each.parentId) : [], [null, `c-${post}`]);
+    }).pipe(Effect.scoped),
+  );
+
+  it.live("counts every reply once when processes send at once", () =>
+    Effect.gen(function* () {
+      const [first, second] = [yield* inboxProcess(), yield* inboxProcess()];
+      const run = unique();
+      yield* Effect.forEach(
+        Array.from({ length: 10 }, (_, index) => index),
+        (index) =>
+          (index % 2 === 0 ? first : second).adapter.reply({
+            ...granted,
+            platformCommentId: `c-${run}`,
+            idempotencyKey: `reply-${run}-${index}`,
+            text: "A synthetic answer",
+            startedAt: DateTime.makeUnsafe(0),
+          }),
+        { concurrency: "unbounded" },
+      );
+      const mine = (yield* second.state).sent.filter((each) => each.key.startsWith(`reply-${run}-`));
+      assert.strictEqual(mine.length, 10);
+    }).pipe(Effect.scoped),
+  );
+
+  it.live("an article one process publishes is held once by the site another reads, and found again", () =>
+    Effect.gen(function* () {
+      const api = yield* siteProcess();
+      const runner = yield* siteProcess();
+      const account = `site-${unique()}`;
+      const title = `A synthetic article ${account}`;
+      assert.isDefined(runner.adapter);
+      if (runner.adapter === undefined) return;
+      const before = (yield* api.site.calls).publish;
+      const live = yield* runner.adapter.publish(siteCall(account, title, `key-${account}`));
+      assert.strictEqual(live._tag, "Live");
+      if (live._tag !== "Live") return;
+      const posts = (yield* api.site.posts).filter((each) => each.socialAccountId === account);
+      assert.deepStrictEqual(posts.map((each) => each.title), [title]);
+      assert.isAtLeast((yield* api.site.calls).publish, before + 1);
+      // A resumed call on the Api finds the post the runner made.
+      assert.isDefined(api.adapter);
+      if (api.adapter === undefined) return;
+      const resumed = yield* api.adapter.resume(siteCall(account, title, `key-${account}`));
+      assert.deepStrictEqual(resumed, { ...live, found: true });
     }).pipe(Effect.scoped),
   );
 });
