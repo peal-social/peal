@@ -9,14 +9,17 @@ import { Announcements, type Fact } from "../src/Announcements.ts";
 import { Reader } from "../src/Feeds/Reader.external.ts";
 import { Likes } from "../src/FollowUps/Likes.external.ts";
 import { Responder } from "../src/FollowUps/Responder.external.ts";
+import { Lookups } from "../src/Lookup/Lookups.external.ts";
 import { Files } from "../src/Post/Files.external.ts";
 import { Members } from "../src/Post/Members.external.ts";
 import { MemoryPostIndex } from "../src/Post/PostIndex.ts";
 import { Publishing, PublishingHandlers } from "../src/Publishing.model.ts";
 import { Directory } from "../src/Rules/Directory.external.ts";
 import { Platform } from "../src/Send/Platform.external.ts";
+import { Reach } from "../src/Rules/Reach.external.ts";
 import { ApprovalChanged } from "../src/Approval/ApprovalChanged.rejection.ts";
 import { Approvals } from "../src/Approval/Approvals.view.ts";
+import { ApprovalHistory } from "../src/Approval/ApprovalHistory.view.ts";
 import { ApprovePost, PostApproved } from "../src/Approval/ApprovePost.command.ts";
 import { type Approvals as Choice, ApprovalsChosen, ChooseApprovals } from "../src/Approval/ChooseApprovals.command.ts";
 import { PostRejected, RejectPost } from "../src/Approval/RejectPost.command.ts";
@@ -161,7 +164,7 @@ describe("who waits", () => {
       granted(),
       known(),
       Story.when(schedule),
-      Story.then(post, requested("application")),
+      Story.then(post, new ApprovalRequested({ ...requested("application"), via: { _tag: "ApiKey", keyId: "key-synthetic-1" } })),
       Story.then(fingerprints, kept(ten)),
     ),
   );
@@ -343,6 +346,30 @@ describe("a post that waits", () => {
       Story.then(post),
     ),
   );
+
+  it.effect("rejected with what to change, the comment is kept in the post's approval history", () =>
+    story(
+      ...waiting,
+      asReviewer,
+      Story.when(new RejectPost({ postId, requestId: request1, subjectHash: subject, comment: "  Shorter, please " })),
+      Story.then(
+        post,
+        new PostRejected({ requestId: request1, by: reviewerId, revision: 2, freed: { slot: null, month: november }, comment: "Shorter, please" }),
+      ),
+      Story.call(Allowance.release, { claimId: "post-1@2026-11" }),
+      Story.succeed(Allowance.release, undefined),
+      Story.then(fingerprints, new FingerprintDropped({ postId })),
+      Story.view(
+        ApprovalHistory,
+        post,
+        (state) =>
+          state.pending === null &&
+          state.steps.map((step) => step._tag).join(",") === "Requested,Rejected" &&
+          state.steps[1]?._tag === "Rejected" &&
+          state.steps[1].comment === "Shorter, please",
+      ),
+    ),
+  );
 });
 
 describe("a review, told to the workspace's endpoints and members", () => {
@@ -354,7 +381,7 @@ describe("a review, told to the workspace's endpoints and members", () => {
     );
     const recorded = Story.make(Publishing, {
       layer: PublishingHandlers.pipe(Layer.provide(recording), Layer.provide(MemoryPostIndex), Layer.provide(told)),
-      stub: [Platform, Allowance, Files, Directory, Members, Reader, Likes, Responder],
+      stub: [Platform, Allowance, Files, Directory, Members, Reader, Likes, Responder, Lookups, Reach],
     });
     return recorded(
       ...waiting,

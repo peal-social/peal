@@ -91,7 +91,8 @@ export const GenerateLive = Generate.toLayer(
           const { reply } = yield* starting.send(new StartGeneration({ generationId: key, workspaceId }));
           if (reply.call._tag === "Stop") return { _tag: "Stopped" } as Called;
           const { _tag, ...caller } = reply.call;
-          return yield* generators.generate({ generationId: key, workspaceId, brief: generation.brief, ...caller }).pipe(
+          return yield* generators
+            .generate({ generationId: key, workspaceId, requestedBy: generation.requestedBy, brief: generation.brief, ...caller }).pipe(
             Effect.map(({ assetId }): Called => ({ _tag: "Called", ending: { _tag: "Succeeded", assetId } })),
             Effect.catchTag("GenerationRefused", ({ reason }) =>
               Effect.succeed<Called>({ _tag: "Called", ending: { _tag: "Failed", reason } }),

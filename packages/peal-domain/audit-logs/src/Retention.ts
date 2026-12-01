@@ -15,3 +15,22 @@ export const retentionDays = 90;
  */
 export const expiryOf = (day: CalendarDay): DateTime.Utc =>
   DateTime.add(instantOf(day), { days: retentionDays + 1 });
+
+/**
+ * How many days the staff's audit log keeps an entry: a year, the span the
+ * CNIL recommends for logs of what authorised users did (délibération
+ * 2021-122), as the former staff log kept them.
+ */
+export const staffRetentionDays = 365;
+
+/**
+ * How many years the staff's audit log keeps a ban, and the lifting of
+ * one: five, as the former staff log kept them, since a person may sue
+ * over a restriction for five years from the day they learnt of it
+ * (art. 2224 of the Code civil), and Peal must then show what it did and
+ * why.
+ */
+export const banRetentionYears = 5;
+
+/** The staff's actions kept as long as bans are (`StaffBook`). */
+export const keptAsBans: ReadonlySet<string> = new Set(["accountsStaff.ban", "accountsStaff.unban"]);

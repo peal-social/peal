@@ -7,6 +7,7 @@ import { AssetNotFound } from "../src/Asset/AssetNotFound.rejection.ts";
 import { CloseUpload, UploadWindowClosed } from "../src/Asset/CloseUpload.command.ts";
 import { AssetDeleted, DeleteAsset, InUse } from "../src/Asset/DeleteAsset.command.ts";
 import { Delivery } from "../src/Asset/Delivery.query.ts";
+import { Download } from "../src/Asset/Download.query.ts";
 import { AssetDescribed, DescribeAsset } from "../src/Asset/DescribeAsset.command.ts";
 import { Details } from "../src/Asset/Details.view.ts";
 import { AssetHeld, HoldAsset, NotPublishable } from "../src/Asset/HoldAsset.command.ts";
@@ -242,6 +243,32 @@ describe("delivery to platforms", () => {
       ...readyImage(a1, "audio/wav"),
       Story.query(Delivery, { workspaceId: ws, assetId: a1 }),
       Story.rejected(new NotPublishable({ assetId: a1, reason: "audio", status: "ready" })),
+    ),
+  );
+});
+
+describe("a member's read of a file's address", () => {
+  it.effect("a member with media:read gets a ready file of their workspace, for a quarter of an hour; another's reads as none", () =>
+    onDay(at)(
+      story(
+        ...readyImage(a1, "audio/wav"),
+        Story.given(asset2, created({ assetId: a2 })),
+        as(ws, ["media:read"]),
+        Story.query(Download, { assetId: a1 }, (read) => {
+          assert.strictEqual(read.contentType, "audio/wav");
+          assert.strictEqual(read.download.method, "GET");
+          assert.isTrue(DateTime.Equivalence(read.download.expiresAt, DateTime.makeUnsafe("2026-11-20T10:15:00Z")));
+          assert.notProperty(read, "key");
+        }),
+        Story.query(Download, { assetId: a2 }),
+        Story.rejected(new NotPublishable({ assetId: a2, reason: "notReady", status: "pending" })),
+        as(otherWs, ["media:read"]),
+        Story.query(Download, { assetId: a1 }),
+        Story.rejected(new AssetNotFound({ assetId: a1 })),
+        as(ws, []),
+        Story.query(Download, { assetId: a1 }),
+        Story.rejected(new MissingPermission({ permission: "media:read" })),
+      ),
     ),
   );
 });

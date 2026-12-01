@@ -10,6 +10,8 @@ export const KnownSocialAccount = Schema.Struct({
   socialAccountId: SocialAccountId,
   platform: PlatformName,
   login: Schema.NullOr(Login),
+  // The name it shows under (the workspace's, its display name, its handle), when known: for a review page.
+  name: Schema.optionalKey(Schema.NullOr(Schema.String)),
 });
 export type KnownSocialAccount = typeof KnownSocialAccount.Type;
 
@@ -35,6 +37,12 @@ export type KnownFile = typeof KnownFile.Type;
 export const Facts = Schema.Struct({
   socialAccounts: Schema.Array(KnownSocialAccount),
   files: Schema.Array(KnownFile),
+  /**
+   * Whether the workspace's new posts go out with their links shortened
+   * unless they say, as the short links model keeps it; false when not
+   * told.
+   */
+  shortenLinks: Schema.optionalKey(Schema.Boolean),
 });
 export type Facts = typeof Facts.Type;
 

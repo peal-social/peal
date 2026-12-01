@@ -13,7 +13,9 @@ const settled = (v: MessageOutgoingState, messageId: MessageId): MessageOutgoing
 const MessageOutgoingState = Schema.Struct({
   workspaceId: Schema.NullOr(WorkspaceId),
   socialAccountId: Schema.NullOr(SocialAccountId),
-  messages: Schema.Array(Schema.Struct({ messageId: MessageId, text: Schema.String, pending: Schema.Boolean })),
+  messages: Schema.Array(
+    Schema.Struct({ messageId: MessageId, text: Schema.String, pending: Schema.Boolean, humanAgent: Schema.Boolean }),
+  ),
 });
 type MessageOutgoingState = typeof MessageOutgoingState.Type;
 
@@ -34,7 +36,7 @@ export class MessageOutgoing extends Domain.View(
       MessageWritten: (v, e) => ({
         workspaceId: e.workspaceId,
         socialAccountId: e.socialAccountId,
-        messages: [...v.messages, { messageId: e.messageId, text: e.text, pending: true }],
+        messages: [...v.messages, { messageId: e.messageId, text: e.text, pending: true, humanAgent: e.humanAgent ?? false }],
       }),
       MessageSent: (v, e) => settled(v, e.messageId),
       MessageFailed: (v, e) => settled(v, e.messageId),

@@ -16,6 +16,7 @@ import {
 import { UploadCreated } from "./CreateUpload.command.ts";
 import { AssetDeleted, DeleteAsset, InUse } from "./DeleteAsset.command.ts";
 import { AssetDescribed, DescribeAsset } from "./DescribeAsset.command.ts";
+import { AiGeneratedMarked, MarkAiGenerated } from "./MarkAiGenerated.command.ts";
 import { contentTypeOf, kindOf, maxPages } from "./Format.ts";
 import { AssetHeld, HoldAsset, NotPublishable } from "./HoldAsset.command.ts";
 import { sameHolder } from "./Holder.ts";
@@ -71,6 +72,7 @@ export class Asset extends Domain.Aggregate(
       RecordArrival,
       RecordProbe,
       DescribeAsset,
+      MarkAiGenerated,
       DeleteAsset,
       HoldAsset,
       ReleaseAsset,
@@ -159,6 +161,13 @@ export class Asset extends Domain.Aggregate(
         return altText === file.facts.altText ? [] : [new AssetDescribed({ altText })];
       }),
 
+      MarkAiGenerated: Effect.fn(function* (s, cmd) {
+        const file = yield* memberOn("media:upload", s, cmd.assetId, cmd.workspaceId);
+        return (file.facts.aiGenerated === true) === cmd.aiGenerated
+          ? []
+          : [new AiGeneratedMarked({ aiGenerated: cmd.aiGenerated })];
+      }),
+
       DeleteAsset: Effect.fn(function* (s, cmd) {
         const file = yield* memberOn("media:delete", s, cmd.assetId, cmd.workspaceId);
         if (file._tag === "Ready" && file.holders.length > 0) {
@@ -215,6 +224,7 @@ export class Asset extends Domain.Aggregate(
           key: e.key,
           fileName: e.fileName,
           altText: e.altText,
+          ...(e.aiGenerated === true ? { aiGenerated: true } : {}),
           createdAt: at,
         },
         plan: e.plan,
@@ -234,6 +244,7 @@ export class Asset extends Domain.Aggregate(
         s._tag === "Uploaded" ? { _tag: "Ready" as const, facts: s.facts, metadata: e.metadata, holders: [] } : s,
       ProbeFailed: (s, e) => (s._tag === "Uploaded" ? { ...s, probe: e.reason, unreadable: e.unreadable } : s),
       AssetDescribed: (s, e) => withFacts(s, (facts) => ({ ...facts, altText: e.altText })),
+      AiGeneratedMarked: (s, e) => withFacts(s, (facts) => ({ ...facts, aiGenerated: e.aiGenerated })),
       AssetDeleted: (s) => (isLive(s) ? { _tag: "Deleted" as const, facts: s.facts } : s),
       AssetHeld: (s, e) => (s._tag === "Ready" ? { ...s, holders: [...s.holders, e.holder] } : s),
       AssetReleased: (s, e) =>
@@ -245,6 +256,7 @@ export class Asset extends Domain.Aggregate(
       RecordParts: (s) => ({ uploadId: s._tag === "Pending" ? s.uploadId : null }),
       CompleteUpload: replyStatus,
       DescribeAsset: (s) => ({ altText: isLive(s) ? s.facts.altText : null }),
+      MarkAiGenerated: (s) => ({ aiGenerated: isLive(s) && s.facts.aiGenerated === true }),
     },
     invariants: {
       /** A holder holds a file once, so one release lets it go. */

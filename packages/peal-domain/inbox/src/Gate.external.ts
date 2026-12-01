@@ -5,6 +5,7 @@ import { CommentId } from "./Comment/Comment.id.ts";
 import { ConversationId } from "./Conversation/Conversation.id.ts";
 import { MessageId } from "./Conversation/Message.id.ts";
 import { FailureReason } from "./Comment/Reply.ts";
+import { ModerationAction } from "./Platform.ts";
 import { ReplyId } from "./Comment/Reply.id.ts";
 import { ReviewId } from "./Review/Review.id.ts";
 
@@ -85,6 +86,15 @@ const Unconfirmed = Schema.TaggedStruct("Unconfirmed", {
  *   platform allows (Meta's), and `findPrivateReply` looks one up, never
  *   sending; the gate checks the reply is still pending in `Outgoing`,
  *   the comment still shown, and the social account's messages still on.
+ * - `moderate` hides someone's comment, shows it again, or deletes it: a
+ *   state on the platform, so asking twice changes nothing more. A comment
+ *   the platform no longer has is `commentGone` for a hide, and done for a
+ *   delete.
+ * - `withdrawReviewReply` deletes the location's reply to a review: Google
+ *   keeps one a review, so deleting twice changes nothing more.
+ * - `stopMessages` asks the platform to stop telling the server of the
+ *   social account's messages (Meta's webhook subscription), once its
+ *   messages are off: a state, done where the platform has none.
  */
 export class Gate extends Domain.ExternalSystem(
   "Gate",
@@ -108,6 +118,13 @@ export class Gate extends Domain.ExternalSystem(
     findMessage: { args: MessageCallArgs, success: Schema.Union([Sent, Unconfirmed]), error: ReplyRefused },
     replyPrivately: { args: CallArgs, success: Schema.Union([Sent, Unconfirmed]), error: ReplyRefused },
     findPrivateReply: { args: CallArgs, success: Schema.Union([Sent, Unconfirmed]), error: ReplyRefused },
+    moderate: {
+      args: { socialAccountId: SocialAccountId, commentId: CommentId, action: ModerationAction },
+      success: {},
+      error: ReplyRefused,
+    },
+    withdrawReviewReply: { args: { socialAccountId: SocialAccountId, reviewId: ReviewId }, success: {}, error: ReplyRefused },
+    stopMessages: { args: { socialAccountId: SocialAccountId }, success: {}, error: ReplyRefused },
   },
   { description: "The social platforms, through the connected social accounts' gate: send a reply, or find out what became of one." },
 ) {}

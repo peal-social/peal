@@ -5,8 +5,10 @@ import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
 /**
  * A fact of an endpoint, as the workspace's members hear it: Peal turned
  * it off (`failing` too long, or `gone`), or a delivery to it failed for
- * good today (told once a day per endpoint). Its id only: its address may
- * hold a secret.
+ * good today (told once a day per endpoint). Its id, and its `host`, the
+ * one part of its address that names no secret of the receiver's (null
+ * once the endpoint is gone); never its whole address, whose path or
+ * query may hold one.
  */
 export type Fact =
   | {
@@ -14,6 +16,7 @@ export type Fact =
       readonly eventId: string;
       readonly workspaceId: WorkspaceId;
       readonly endpointId: string;
+      readonly host: string | null;
       readonly reason: "failing" | "gone";
     }
   | {
@@ -21,6 +24,7 @@ export type Fact =
       readonly eventId: string;
       readonly workspaceId: WorkspaceId;
       readonly endpointId: string;
+      readonly host: string | null;
       readonly day: string;
     };
 

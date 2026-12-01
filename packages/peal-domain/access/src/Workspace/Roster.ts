@@ -29,6 +29,12 @@ export const rosterEvolve = {
     slug: e.slug,
     members: { [e.owner]: "owner" },
   }),
+  // A partner's customer's workspace has no member.
+  CustomerWorkspaceCreated: (_: Roster, e: { readonly name: string; readonly slug: string }): Roster => ({
+    ...emptyRoster,
+    name: e.name,
+    slug: e.slug,
+  }),
   MemberAdded: (v: Roster, e: { readonly userId: string; readonly role: Role }): Roster => ({
     ...v,
     members: { ...v.members, [e.userId]: e.role },

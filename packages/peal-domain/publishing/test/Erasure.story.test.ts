@@ -8,7 +8,7 @@ import { CreatePost } from "../src/Post/CreatePost.command.ts";
 import { AddComment, ThreadStarted } from "../src/Review/AddComment.command.ts";
 import { Thread } from "../src/Review/Thread.aggregate.ts";
 import { ThreadId } from "../src/Review/Thread.id.ts";
-import { as, author, created, hello, oneTarget, post, postId, story, ws } from "./fixtures.ts";
+import { as, author, created, hello, known, oneTarget, post, postId, story, ws } from "./fixtures.ts";
 
 // A deleted workspace's posts, erased: each post and its review threads
 // removed, with what they said. Synthetic ids and text only.
@@ -21,6 +21,7 @@ describe("a deleted workspace's posts", () => {
     story(
       Story.clock("2026-11-30T09:00:00Z"),
       as(["post:create", "post:read"], author),
+      known(),
       Story.when(new CreatePost({ postId, workspaceId: ws, content: hello, targets: oneTarget })),
       Story.then(post, created()),
       Story.when(new AddComment({ threadId, postId, anchor: null, text: "A synthetic remark" })),

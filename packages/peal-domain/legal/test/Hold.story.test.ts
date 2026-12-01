@@ -9,6 +9,8 @@ import { Hold } from "../src/Hold/Hold.aggregate.ts";
 import { Identifiers, Identity, Payments, accountSubject, identitySubject } from "../src/Hold/Identification.ts";
 import { PlaceHold, SealedUnderAnotherKey } from "../src/Hold/PlaceHold.command.ts";
 import { HoldTrimmed } from "../src/Hold/TrimHold.command.ts";
+import { Held } from "../src/Hold/Held.query.ts";
+import { UserId } from "peal-domain-shared/User.id";
 import { Answer } from "../src/Request/Answer.query.ts";
 import { AnswerRequest, RequestAnswered } from "../src/Request/AnswerRequest.command.ts";
 import { AnswerCounted } from "../src/Request/CountAnswer.command.ts";
@@ -49,6 +51,20 @@ const answered = (id: string, accounts: number) =>
   );
 
 describe("a closed account's hold", () => {
+  it.effect("is told to a copy of the person's data by its existence and closing alone", () =>
+    story(
+      Story.query(Held, { userId: sam }, { held: false, closedAt: null }),
+      Story.clock("2026-11-30T10:00:00Z"),
+      Story.when(placeHold("2026-11-30T10:00:00Z")),
+      Story.then(hold, holdPlaced("2026-11-30T10:00:00Z")),
+      Story.query(Held, { userId: sam }, (answer) => {
+        assert.isTrue(answer.held);
+        assert.deepStrictEqual(Object.keys(answer).toSorted(), ["closedAt", "held"]);
+      }),
+      Story.query(Held, { userId: UserId.make("user-another") }, { held: false, closedAt: null }),
+    ),
+  );
+
   it.effect("is placed sealed under its own keys, once: a closure run again keeps the first", () =>
     story(
       Story.clock("2026-11-30T10:00:00Z"),

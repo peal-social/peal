@@ -67,7 +67,8 @@ export type StatusName = typeof StatusName.Type;
  * `create` steps make objects that are paused and spend nothing; the
  * `activate` steps turn them on from the innermost out, and only the last,
  * `activateCampaign`, starts spending. `pause` holds the campaign, and
- * everything under it. Persisted: add one, never rename one.
+ * everything under it; `resume` turns a paused one back on, and spends.
+ * Persisted: add one, never rename one.
  */
 export const Step = Schema.Literals([
   "createCampaign",
@@ -77,6 +78,7 @@ export const Step = Schema.Literals([
   "activateAdSet",
   "activateCampaign",
   "pause",
+  "resume",
 ]);
 export type Step = typeof Step.Type;
 
@@ -158,6 +160,10 @@ export const BoostState = Schema.Union([
     cap: Schema.NullOr(Cap),
     /** When a member asked to stop it while it runs, until the network confirms or cannot. */
     stopAsked: Schema.NullOr(Schema.DateTimeUtc),
+    /** When a member asked to pause it while it runs, until the network confirms or cannot. */
+    pauseAsked: Schema.NullOr(Schema.DateTimeUtc),
+    /** When a member asked to resume it while paused, until the ceiling refuses or the network answers. */
+    resumeAsked: Schema.NullOr(Schema.DateTimeUtc),
     activatedAt: Schema.NullOr(Schema.DateTimeUtc),
   }),
 ]);
@@ -180,7 +186,7 @@ export const standingOf = (status: Status): "open" | "paused" | "closed" =>
 
 /** The object a step makes, or turns on. */
 export const objectOf = (objects: Objects, step: Step): string | null =>
-  step === "createCampaign" || step === "activateCampaign" || step === "pause"
+  step === "createCampaign" || step === "activateCampaign" || step === "pause" || step === "resume"
     ? objects.campaignId
     : step === "createAdSet" || step === "activateAdSet"
       ? objects.adSetId

@@ -13,7 +13,7 @@ import { Metadata } from "./Metadata.ts";
 import { ProbeState, RejectionReason, Status } from "./State.ts";
 import { AltText, FileName } from "./Text.ts";
 
-const DetailsState = Schema.Struct({
+export const DetailsState = Schema.Struct({
   workspaceId: Schema.NullOr(WorkspaceId),
   /** Null once the file is gone: never created, expired or deleted. */
   status: Schema.NullOr(Status),
@@ -22,6 +22,11 @@ const DetailsState = Schema.Struct({
   byteSize: Schema.Int,
   fileName: Schema.NullOr(FileName),
   altText: Schema.NullOr(AltText),
+  /**
+   * Whether the file was made or changed by AI: what the platforms' AI
+   * labels are offered from. A view kept before it was read says not.
+   */
+  aiGenerated: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
   createdAt: Schema.NullOr(Schema.DateTimeUtc),
   /** While uploaded: the probe running (`pending`), or why it could not read the file yet. */
   probe: Schema.NullOr(ProbeState),
@@ -51,6 +56,7 @@ export class Details extends Domain.View(
       byteSize: 0,
       fileName: null,
       altText: null,
+      aiGenerated: false,
       createdAt: null,
       probe: null,
       probeFinal: false,
@@ -68,6 +74,7 @@ export class Details extends Domain.View(
         byteSize: e.byteSize,
         fileName: e.fileName,
         altText: e.altText,
+        aiGenerated: e.aiGenerated === true,
         createdAt: at,
       }),
       UploadFinished: (v) => ({ ...v, status: "checking" as const }),
@@ -78,6 +85,7 @@ export class Details extends Domain.View(
       AssetReady: (v, e) => ({ ...v, status: "ready" as const, probe: null, metadata: e.metadata }),
       UploadRejected: (v, e) => ({ ...v, status: "rejected" as const, probe: null, rejection: e.reason }),
       AssetDescribed: (v, e) => ({ ...v, altText: e.altText }),
+      AiGeneratedMarked: (v, e) => ({ ...v, aiGenerated: e.aiGenerated }),
       AssetHeld: (v, e) => ({ ...v, holders: [...v.holders, e.holder] }),
       AssetReleased: (v, e) => ({
         ...v,
@@ -89,7 +97,7 @@ export class Details extends Domain.View(
   },
   {
     description:
-      "One file of the workspace: its status (pending, checking, uploaded, ready or rejected), type, kind, size, name, description, what the probe read or why it could not, and the posts and articles on their way with it. Needs media:read.",
+      "One file of the workspace: its status (pending, checking, uploaded, ready or rejected), type, kind, size, name, description, whether AI made it, what the probe read or why it could not, and the posts and articles on their way with it. Needs media:read.",
   },
 ) {}
 

@@ -27,6 +27,8 @@ const Present = Schema.TaggedStruct("Present", {
   reconnectNeeded: Schema.Boolean,
   scopes: Schema.Array(Schema.String),
   tokenExpiresAt: Schema.NullOr(Schema.DateTimeUtc),
+  /** Whether Peal renews the token before `tokenExpiresAt`, so no member has to connect it again by then. */
+  tokenRenews: Schema.Boolean,
   connectedAt: Schema.NullOr(Schema.DateTimeUtc),
 });
 type Present = typeof Present.Type;
@@ -74,14 +76,15 @@ export class Details extends Domain.View(
         reconnectNeeded: false,
         scopes: [],
         tokenExpiresAt: null,
+        tokenRenews: false,
         connectedAt: null,
       }),
       ProfileReceived: (v, e) =>
         whilePresent(v, (p) => ({ ...p, handle: e.handle, displayName: e.displayName, avatarUrl: e.avatarUrl })),
       TokenIssued: (v, e) =>
-        whilePresent(v, (p) => ({ ...p, scopes: e.scopes, tokenExpiresAt: expiryOf(e.lifetime) })),
+        whilePresent(v, (p) => ({ ...p, scopes: e.scopes, tokenExpiresAt: expiryOf(e.lifetime), tokenRenews: e.lifetime._tag === "Renewable" })),
       TokenRenewed: (v, e) =>
-        whilePresent(v, (p) => ({ ...p, scopes: e.scopes, tokenExpiresAt: expiryOf(e.lifetime) })),
+        whilePresent(v, (p) => ({ ...p, scopes: e.scopes, tokenExpiresAt: expiryOf(e.lifetime), tokenRenews: e.lifetime._tag === "Renewable" })),
       AccountMovedIn: (_, e, { at }) => ({
         _tag: "Present" as const,
         workspaceId: e.workspaceId,
@@ -95,6 +98,7 @@ export class Details extends Domain.View(
         reconnectNeeded: e.reconnectNeeded,
         scopes: e.scopes,
         tokenExpiresAt: expiryOf(e.lifetime),
+        tokenRenews: e.lifetime._tag === "Renewable",
         connectedAt: at,
       }),
       AccountConnected: (v, _, { at }) =>

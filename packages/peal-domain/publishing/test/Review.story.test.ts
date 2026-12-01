@@ -45,6 +45,7 @@ import { LinkUncounted, PostLinks } from "../src/Review/PostLinks.aggregate.ts";
 import { ResolveThread, ThreadReopened, ThreadResolved } from "../src/Review/ResolveThread.command.ts";
 import { LinkRevoked, RevokeLink } from "../src/Review/RevokeLink.command.ts";
 import { Thread } from "../src/Review/Thread.aggregate.ts";
+import { ReviewThreads } from "../src/Review/ReviewThreads.view.ts";
 import { ThreadId } from "../src/Review/Thread.id.ts";
 import { Visitor } from "../src/Review/Visitor.context.ts";
 import { VisitorRefused } from "../src/Review/VisitorRefused.rejection.ts";
@@ -281,6 +282,7 @@ describe("members' comments", () => {
       as(contributor),
       Story.when(new AddComment({ threadId, postId, anchor: null, text: "Agreed" })),
       Story.then(thread, new CommentAdded({ author: { _tag: "Member", userId: maker }, text: "Agreed" })),
+      Story.view(ReviewThreads, postId, { workspaceId: ws, threads: [threadId] }),
       Story.when(new AddComment({ threadId, postId, anchor: { socialAccountId: mastodon, selection: null }, text: "Here" })),
       Story.rejected(new CommentRejected({ problem: "anchor" })),
       Story.when(new AddComment({ threadId, postId, anchor: null, text: " \u0007 " })),

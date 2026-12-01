@@ -6,6 +6,7 @@ import { Allowance } from "../src/Allowance/Allowance.external.ts";
 import { Reader } from "../src/Feeds/Reader.external.ts";
 import { Likes } from "../src/FollowUps/Likes.external.ts";
 import { Responder } from "../src/FollowUps/Responder.external.ts";
+import { Lookups } from "../src/Lookup/Lookups.external.ts";
 import { Files } from "../src/Post/Files.external.ts";
 import { Members } from "../src/Post/Members.external.ts";
 import { type FailedRound, Notices } from "../src/Post/Notices.ts";
@@ -20,6 +21,7 @@ import { Publishing, PublishingHandlers } from "../src/Publishing.model.ts";
 import { Directory } from "../src/Rules/Directory.external.ts";
 import { CallEnded } from "../src/Send/EndCall.command.ts";
 import { Platform } from "../src/Send/Platform.external.ts";
+import { Reach } from "../src/Rules/Reach.external.ts";
 import { SendTarget } from "../src/Send/SendTarget.saga.ts";
 import { CallStarted } from "../src/Send/StartCall.command.ts";
 import { TokenExpired } from "../src/Send/TokenExpired.rejection.ts";
@@ -54,7 +56,7 @@ const recording = () => {
   );
   const story = Story.make(Publishing, {
     layer: PublishingHandlers.pipe(Layer.provide(MemoryPostIndex), Layer.provide(ports)),
-    stub: [Platform, Allowance, Files, Directory, Members, Reader, Likes, Responder],
+    stub: [Platform, Allowance, Files, Directory, Members, Reader, Likes, Responder, Lookups, Reach],
   });
   return { told, story };
 };

@@ -20,6 +20,7 @@ import { Post } from "../src/Post/Post.aggregate.ts";
 import { PostTracked, TrackPost } from "../src/Post/TrackPost.command.ts";
 import { Reader } from "../src/Reader.external.ts";
 import { MemorySnapshots } from "../src/Snapshots.ts";
+import { countingOf } from "../src/Counting.ts";
 import { Usage } from "../src/Usage.external.ts";
 import { Workspace } from "../src/Workspace/Workspace.aggregate.ts";
 
@@ -47,7 +48,7 @@ export const workspace = Workspace.ref(ws);
 export const time = (iso: string) => DateTime.makeUnsafe(iso);
 
 export const story = Story.make(Analytics, {
-  layer: AnalyticsHandlers.pipe(Layer.provide(MemorySnapshots)),
+  layer: AnalyticsHandlers.pipe(Layer.provide(Layer.mergeAll(MemorySnapshots, countingOf(["mastodon", "bluesky"])))),
   stub: [Reader, Usage],
 });
 

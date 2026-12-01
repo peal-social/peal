@@ -40,6 +40,8 @@ import { Notices } from "../src/Post/Notices.ts";
 import { Watching } from "../src/Post/Watching.ts";
 import { Webhooks } from "../src/Post/Webhooks.ts";
 import { Announcements } from "../src/Announcements.ts";
+import { Lookups } from "../src/Lookup/Lookups.external.ts";
+import { Reach } from "../src/Rules/Reach.external.ts";
 
 // Synthetic ids and text only.
 
@@ -53,7 +55,7 @@ export const told = Layer.mergeAll(
 
 export const story = Story.make(Publishing, {
   layer: PublishingHandlers.pipe(Layer.provide(MemoryPostIndex), Layer.provide(told)),
-  stub: [Platform, Allowance, Files, Directory, Members, Reader, Likes, Responder],
+  stub: [Platform, Allowance, Files, Directory, Members, Reader, Likes, Responder, Lookups, Reach],
 });
 
 export const ws = WorkspaceId.make("ws-1");
@@ -101,7 +103,11 @@ export const socialAccounts: ReadonlyArray<KnownSocialAccount> = [
 
 /** The social accounts and files a post names, as `LookUp` found them. */
 export const known = (facts: Partial<Facts> = {}) =>
-  Story.provide(Known, { socialAccounts: facts.socialAccounts ?? socialAccounts, files: facts.files ?? [] });
+  Story.provide(Known, {
+    socialAccounts: facts.socialAccounts ?? socialAccounts,
+    files: facts.files ?? [],
+    ...(facts.shortenLinks === undefined ? {} : { shortenLinks: facts.shortenLinks }),
+  });
 
 /** A ready file of the workspace's. */
 export const file = (assetId: string, over: Partial<Omit<KnownFile, "assetId">> = {}): KnownFile => ({
@@ -124,13 +130,14 @@ export const as = (permissions: ReadonlyArray<string>, userId = "user-of-ws-1", 
 export const created = (content: Content = hello, targets: ReadonlyArray<Destination> = oneTarget) =>
   new PostCreated({ workspaceId: ws, authorId: author, content, targets });
 
-export const scheduled = (iso: string, revision = 1) =>
+export const scheduled = (iso: string, revision = 1, scheduledBy: string = author) =>
   new PostScheduled({
     schedule: scheduleAt(iso),
     revision,
     slot: null,
     month: Month.make(iso.slice(0, 7)),
     freed: { slot: null, month: null },
+    scheduledBy: UserId.make(scheduledBy),
   });
 
 export const started = (revision = 1) => new PublishingStarted({ revision });

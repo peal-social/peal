@@ -19,13 +19,18 @@ export class MemberApi extends Domain.Api(
       "RevokeKey",
       "DeleteWorkspace",
       "CloseAccount",
+      "OpenPartner",
+      "UpdatePartner",
+      "ClosePartner",
+      "CreatePartnerKey",
+      "RevokePartnerKey",
     ],
-    views: ["Members", "Keys"],
+    views: ["Members", "Keys", "Closure", "Partnership", "PartnerKeys"],
     streams: [],
-    queries: ["Workspaces", "BySlug"],
+    queries: ["Workspaces", "BySlug", "SelfService"],
   },
   {
     description:
-      "Who may act in a workspace: creating one, the workspaces you are in, finding one by its slug, its name and slug, inviting people, its members and their roles, its API keys, whether it requires two-step verification, deleting it, and closing your own account.",
+      "Who may act in a workspace: creating one, the workspaces you are in, finding one by its slug, its name and slug, inviting people, its members and their roles, its API keys, whether it requires two-step verification, deleting it, and closing your own account and how that closing stands.",
   },
 ) {}

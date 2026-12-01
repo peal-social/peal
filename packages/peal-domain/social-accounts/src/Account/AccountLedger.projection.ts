@@ -33,11 +33,25 @@ export const AccountLedgerLive = AccountLedger.toLayer(
           const accountId = key.id;
           switch (event._tag) {
             case "AccountRequested":
-              yield* index.put({ accountId, workspaceId: event.workspaceId, platform: event.platform, held: "pending" });
+              yield* index.put({
+                accountId,
+                workspaceId: event.workspaceId,
+                platform: event.platform,
+                held: "pending",
+                platformAccountId: event.platformAccountId,
+              });
               break;
             case "AccountConnected":
-            case "AccountMovedIn":
               yield* index.put({ accountId, workspaceId: event.workspaceId, platform: event.platform, held: "connected" });
+              break;
+            case "AccountMovedIn":
+              yield* index.put({
+                accountId,
+                workspaceId: event.workspaceId,
+                platform: event.platform,
+                held: "connected",
+                platformAccountId: event.platformAccountId,
+              });
               break;
             case "AccountRefused":
             case "AccountDisconnected":

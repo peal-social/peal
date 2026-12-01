@@ -58,6 +58,8 @@ export class AccountIndex extends Context.Service<
     ) => Effect.Effect<Domain.Query.Page<AccountRow>>;
     /** The connected accounts that reach one account at its network, from any workspace. */
     readonly reaching: (networkAccountId: NetworkAccountId) => Effect.Effect<ReadonlyArray<AccountRow>>;
+    /** Every account reached through one connection, from any workspace, disconnected ones too: what its token's drop holds. */
+    readonly ofConnection: (connectionId: ConnectionId) => Effect.Effect<ReadonlyArray<AccountRow>>;
     /** Every row of a workspace, disconnected ones too: what its erasure goes through. */
     readonly ofWorkspace: (workspaceId: WorkspaceId) => Effect.Effect<ReadonlyArray<AccountRow>>;
     /** Forgets every row of a workspace, once it is erased. */
@@ -92,6 +94,7 @@ export const MemoryAccountIndex = Layer.sync(AccountIndex, () => {
       }),
     reaching: (networkAccountId) =>
       Effect.sync(() => [...rows.values()].filter((row) => row.networkAccountId === networkAccountId && row.connected)),
+    ofConnection: (connectionId) => Effect.sync(() => [...rows.values()].filter((row) => row.connectionId === connectionId)),
     ofWorkspace: (workspaceId) => Effect.sync(() => [...rows.values()].filter((row) => row.workspaceId === workspaceId)),
     removeWorkspace: (workspaceId) =>
       Effect.sync(() => {

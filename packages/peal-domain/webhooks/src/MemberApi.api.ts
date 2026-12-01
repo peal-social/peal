@@ -15,7 +15,7 @@ export class MemberApi extends Domain.Api(
       "ResendDelivery",
       "ResendDeliveries",
     ],
-    views: ["Endpoints"],
+    views: ["Endpoints", "Standing"],
     streams: [],
     queries: ["List"],
   },

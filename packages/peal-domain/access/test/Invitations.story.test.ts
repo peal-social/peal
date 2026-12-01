@@ -15,6 +15,7 @@ import { InvitationId } from "../src/Invitation/Invitation.id.ts";
 import { InvitationMail } from "../src/Invitation/InvitationMail.external.ts";
 import { InvitationNotFound } from "../src/Invitation/InvitationNotFound.rejection.ts";
 import { Invitations } from "../src/Invitation/Invitations.view.ts";
+import { InvitationsFor } from "../src/Invitation/InvitationsFor.view.ts";
 import { InvitationCancelled, InvitationSent, InvitationTaken, Invite, NoRoom } from "../src/Invitation/Invite.command.ts";
 import { Bearer } from "../src/Key/Bearer.view.ts";
 import { Key } from "../src/Key/Key.aggregate.ts";
@@ -135,6 +136,8 @@ describe("inviting", () => {
       Story.succeed(InvitationMail.send, undefined),
       Story.view(Invitations, inv, { _tag: "Pending", workspaceId: ws, email: address, role: "editor" }),
       Story.view(Members, workspace, (v) => v.invitations[inv]?.email === address),
+      // What waits for the address, found by the address in any case.
+      Story.view(InvitationsFor, address, { invitations: [{ invitationId: inv, workspaceName: "Studio" }] }),
     ),
   );
 

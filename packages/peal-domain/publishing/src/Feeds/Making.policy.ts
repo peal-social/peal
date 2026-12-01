@@ -8,8 +8,9 @@ import type { PostId } from "peal-domain-shared/Post.id";
 import { sendOnBehalf } from "../Post/Behalf.ts";
 import type { Content } from "../Post/Content.ts";
 import { CreatePost } from "../Post/CreatePost.command.ts";
+import { Creating } from "../Post/Creating.decision.ts";
+import { Known } from "../Rules/Known.context.ts";
 import { Members } from "../Post/Members.external.ts";
-import { Post } from "../Post/Post.aggregate.ts";
 import { SendPost } from "../Post/SendPost.command.ts";
 import type { Destination } from "../Post/Target.ts";
 import { QueueId } from "../Queue/Slot.id.ts";
@@ -79,7 +80,7 @@ export const MakingLive = Making.toLayer(
   Effect.gen(function* () {
     const feeds = yield* Feed;
     const items = yield* Item;
-    const posts = yield* Post;
+    const creating = yield* Creating;
     const members = yield* Members;
     const saved = yield* Saved;
     // What sending a post on the starter's behalf reaches, provided to each run.
@@ -97,9 +98,9 @@ export const MakingLive = Making.toLayer(
         permissions: member.permissions,
         ...(feed.starter.via === undefined ? {} : { via: feed.starter.via }),
       };
-      const made = yield* posts
+      const made = yield* creating
         .send(new CreatePost({ postId, workspaceId: feed.workspaceId, content, targets: targetsOf(feed, postId) }), { commandId })
-        .pipe(Effect.provideService(CurrentActor, actor), Effect.result);
+        .pipe(Effect.provideService(CurrentActor, actor), Effect.provideService(Known, { socialAccounts: [], files: [] }), Effect.result);
       return Result.isSuccess(made) || made.failure._tag === "PostExists";
     });
 

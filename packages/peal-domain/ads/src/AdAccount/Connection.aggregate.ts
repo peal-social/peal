@@ -10,6 +10,10 @@ import { AdsUnavailable } from "./ConnectAdAccount.command.ts";
 import { ConnectionId } from "./Connection.id.ts";
 import { RecordSignIn, SignedIn } from "./RecordSignIn.command.ts";
 import { ReconnectNeeded, RejectToken } from "./RejectToken.command.ts";
+import { RemoveSignIn, SignInRemoved } from "./RemoveSignIn.command.ts";
+import { SignInNotFound } from "./SignInNotFound.rejection.ts";
+import { memberWith } from "peal-domain-shared/Permission";
+import { manageAds } from "../Permissions.ts";
 
 /** A connection: never signed in, or signed in and working or waiting for its person. */
 export const ConnectionState = Schema.Union([
@@ -34,7 +38,7 @@ export class Connection extends Domain.Aggregate(
     id: ConnectionId,
     state: ConnectionState,
     initial: { _tag: "Absent" },
-    commands: [RecordSignIn, RejectToken],
+    commands: [RecordSignIn, RejectToken, RemoveSignIn],
     keyOf: (cmd) => cmd.connectionId,
     decide: {
       RecordSignIn: Effect.fn(function* (s, cmd) {
@@ -42,7 +46,12 @@ export class Connection extends Domain.Aggregate(
         if (s._tag === "SignedIn" && s.access === "working") return [];
         return [new SignedIn({ workspaceId: cmd.workspaceId, network: cmd.network, userId: cmd.userId })];
       }),
-      RejectToken: (s) => (s._tag === "SignedIn" && s.access === "working" ? [new ReconnectNeeded()] : []),
+      RejectToken: (s) => (s._tag === "SignedIn" && s.access === "working" ? [new ReconnectNeeded({ workspaceId: s.workspaceId })] : []),
+      RemoveSignIn: Effect.fn(function* (s, cmd) {
+        if (s._tag !== "SignedIn") return yield* new SignInNotFound({ connectionId: cmd.connectionId });
+        yield* memberWith(manageAds, s.workspaceId);
+        return [new SignInRemoved({ workspaceId: s.workspaceId })];
+      }),
     },
     evolve: {
       SignedIn: (_, e) => ({
@@ -53,6 +62,7 @@ export class Connection extends Domain.Aggregate(
         access: "working" as const,
       }),
       ReconnectNeeded: (s) => (s._tag === "SignedIn" ? { ...s, access: "reconnectNeeded" as const } : s),
+      SignInRemoved: () => ({ _tag: "Absent" as const }),
     },
   },
   { description: "A person's sign-in to an ad network for a workspace: working, or waiting for them to sign in again." },

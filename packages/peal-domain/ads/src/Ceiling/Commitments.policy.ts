@@ -9,6 +9,8 @@ import { BoostStopped } from "../Boost/StopBoost.command.ts";
 import { BoostStarted, BoostUnconfirmed } from "../Placement/EndCall.command.ts";
 import { AdjustCommitment } from "./AdjustCommitment.command.ts";
 import { Ceiling } from "./Ceiling.aggregate.ts";
+import { BoostPaused } from "../Boost/PauseBoost.command.ts";
+import { BoostResumed } from "../Boost/ResumeBoost.command.ts";
 
 /**
  * Whenever a boost changes where it stands, its account's ceiling follows:
@@ -17,7 +19,7 @@ import { Ceiling } from "./Ceiling.aggregate.ts";
  */
 export class Commitments extends Domain.Policy(
   "Commitments",
-  { from: Boost, on: [BoostStarted, BoostUnconfirmed, BoostFailed, BoostCompleted, BoostStopped] },
+  { from: Boost, on: [BoostStarted, BoostUnconfirmed, BoostFailed, BoostCompleted, BoostStopped, BoostPaused, BoostResumed] },
   { description: "Keeps each ad account's ceiling in step with its boosts." },
 ) {}
 

@@ -1,4 +1,5 @@
 import * as Domain from "@alchemy.run/domain";
+import { isInPerson } from "peal-domain-shared/Credential";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -130,7 +131,9 @@ export class Conversation extends Domain.Aggregate(
         }
         if (!facts.messagesOn) return yield* new MessagesOff();
         if (facts.sending !== "available") return yield* new MessagesUnavailable({ standing: facts.sending });
-        const window = windowOf(facts.platform, facts.lastFromOthersAt);
+        // Meta's Human Agent tag is a person's own, in their session: the seven days for them alone.
+        const humanAgent = facts.humanAgent && isInPerson(actor.via);
+        const window = windowOf(facts.platform, facts.lastFromOthersAt, humanAgent);
         if (!windowOpen(window, now)) return yield* new WindowClosed({ closedAt: window._tag === "Until" ? window.at : null });
         // A message is held to the inbox's 5,000 characters (`maxMessageLength`, as a reply's) and the platform's.
         const refused = checkText(cmd.text, facts.maxLength);
@@ -144,6 +147,7 @@ export class Conversation extends Domain.Aggregate(
             socialAccountId: facts.socialAccountId,
             text: cmd.text,
             authorId: actor.via?._tag === "ApiKey" ? null : actor.userId,
+            humanAgent,
           }),
         ];
       }),

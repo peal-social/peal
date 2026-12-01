@@ -21,6 +21,7 @@ import type { CallEnded } from "../Send/EndCall.command.ts";
 import type { CallStarted } from "../Send/StartCall.command.ts";
 import type { PostCancelled } from "./CancelPost.command.ts";
 import { Content } from "./Content.ts";
+import { Origin } from "./Origin.ts";
 import { dispatched, ended, retried, started } from "./Journal.ts";
 import type { PostCreated } from "./CreatePost.command.ts";
 import type { PostDeleted } from "./DeletePost.command.ts";
@@ -74,8 +75,25 @@ const Written = Schema.TaggedStruct("Created", {
   // What shows the post outside publishing (a boost), by the holder's id:
   // while one holds it, it is neither deleted nor edited on a platform.
   holds: Schema.optionalKey(Schema.Array(Schema.String)),
+  // Its links go out shortened, through the short links model.
+  shortenLinks: Schema.optionalKey(Schema.Boolean),
+  // How its author reached Peal, when known.
+  createdVia: Schema.optionalKey(Origin),
+  // Who last gave it its time, or asked for one, and how: none while it is a draft.
+  scheduledBy: Schema.optionalKey(UserId),
+  scheduledVia: Schema.optionalKey(Origin),
 });
 export type Written = typeof Written.Type;
+
+// A post back to draft keeps no one who scheduled it.
+const unscheduled = ({ scheduledBy: _by, scheduledVia: _via, ...post }: Written): Written => post;
+
+// Who gave the post its time, and how, as an event says it.
+const scheduledFrom = (post: Written, by: UserId | undefined, via: Origin | undefined): Written => ({
+  ...unscheduled(post),
+  ...(by === undefined ? {} : { scheduledBy: by }),
+  ...(via === undefined ? {} : { scheduledVia: via }),
+});
 
 export const PostState = Schema.Union([
   Schema.TaggedStruct("Absent", {}),
@@ -142,18 +160,25 @@ export const fold = {
     requests: 0,
     approvedSubject: null,
     status: { _tag: "Draft" },
+    ...(e.via === undefined ? {} : { createdVia: e.via }),
+    ...(e.shortenLinks === true ? { shortenLinks: true } : {}),
   }),
   PostEdited: (s: PostState, e: PostEdited): PostState =>
-    written(s, (post) => ({ ...post, content: e.content, targets: e.targets.map(pendingTarget) })),
-  PostScheduled: (s: PostState, e: PostScheduled): PostState =>
     written(s, (post) => ({
       ...post,
+      content: e.content,
+      targets: e.targets.map(pendingTarget),
+      ...(e.shortenLinks === undefined ? {} : { shortenLinks: e.shortenLinks }),
+    })),
+  PostScheduled: (s: PostState, e: PostScheduled): PostState =>
+    written(s, (post) => ({
+      ...scheduledFrom(post, e.scheduledBy, e.via),
       revision: e.revision,
       status: { _tag: "Scheduled", schedule: e.schedule, slot: e.slot, month: e.month },
     })),
   ApprovalRequested: (s: PostState, e: ApprovalRequested): PostState =>
     written(s, (post) => ({
-      ...post,
+      ...scheduledFrom(post, e.requestedBy, e.via),
       revision: e.revision,
       requests: post.requests + 1,
       status: {
@@ -178,9 +203,9 @@ export const fold = {
           : { _tag: "Scheduled", schedule: post.status.schedule, slot: post.status.slot, month: post.status.month },
     })),
   PostRejected: (s: PostState, e: PostRejected): PostState =>
-    written(s, (post) => ({ ...post, revision: e.revision, status: { _tag: "Draft" } })),
+    written(s, (post) => ({ ...unscheduled(post), revision: e.revision, status: { _tag: "Draft" } })),
   PostUnscheduled: (s: PostState, e: PostUnscheduled): PostState =>
-    written(s, (post) => ({ ...post, revision: e.revision, status: { _tag: "Draft" } })),
+    written(s, (post) => ({ ...unscheduled(post), revision: e.revision, status: { _tag: "Draft" } })),
   PostCancelled: (s: PostState, _: PostCancelled, at: DateTime.Utc): PostState =>
     written(s, (post) =>
       post.status._tag === "Publishing"

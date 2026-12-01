@@ -8,7 +8,9 @@ import { memberActing } from "../Acting.ts";
 import { messagesActing } from "../Conversation/Messaging.ts";
 import { MessagesOff } from "../Conversation/MessagesOff.rejection.ts";
 import { replyInInbox, sendMessages } from "../Permissions.ts";
-import { privateRepliesAllowed, privateReplyWindow } from "../Platform.ts";
+import { moderationAllowed, ModerationAction, privateRepliesAllowed, privateReplyWindow } from "../Platform.ts";
+import { CommentModerated, EndModeration, ModerationFailed } from "./EndModeration.command.ts";
+import { ModerateComment, ModerationPending, ModerationRequested, ModerationUnavailable } from "./ModerateComment.command.ts";
 import { ConfirmPrivateReply, PrivateReplyConfirmed } from "./ConfirmPrivateReply.command.ts";
 import { EndPrivateReply, PrivateReplySent, PrivateReplyUnconfirmed } from "./EndPrivateReply.command.ts";
 import { HandOverPrivateReply } from "./HandOverPrivateReply.command.ts";
@@ -30,7 +32,7 @@ import { EndReply, ReplySent, ReplyUnconfirmed } from "./EndReply.command.ts";
 import { Facts } from "./Facts.context.ts";
 import { HandOverReply } from "./HandOverReply.command.ts";
 import { CommentOpened, OpenComment } from "./OpenComment.command.ts";
-import { blocks, maxReplyLength, Reply, type ReplyStatus, webAddress } from "./Reply.ts";
+import { blocks, FailureReason, maxReplyLength, Reply, type ReplyStatus, webAddress } from "./Reply.ts";
 import { privateReplyIdOf, ReplyId, replyIdOf } from "./Reply.id.ts";
 import { ReplyEmpty } from "./ReplyEmpty.rejection.ts";
 import { ReplyFailed } from "./ReplyFailed.event.ts";
@@ -40,8 +42,22 @@ import { ReplyWritten } from "./ReplyWritten.event.ts";
 import { ReplyAttempted, StartReply } from "./StartReply.command.ts";
 
 /**
+ * The last action a member asked of the platform about the comment: on its
+ * way, done, or refused and why.
+ */
+export const Moderation = Schema.Struct({
+  action: ModerationAction,
+  status: Schema.Union([
+    Schema.TaggedStruct("Pending", {}),
+    Schema.TaggedStruct("Done", { at: Schema.DateTimeUtc }),
+    Schema.TaggedStruct("Failed", { at: Schema.DateTimeUtc, reason: FailureReason }),
+  ]),
+});
+export type Moderation = typeof Moderation.Type;
+
+/**
  * What the workspace decided about one comment: whether it is archived,
- * and the replies it sent. A comment nobody acted on has no history here:
+ * the replies it sent, and the last action asked of the platform. A comment nobody acted on has no history here:
  * what it says, and who wrote it, are in the comments' store.
  */
 export const CommentState = Schema.Union([
@@ -54,6 +70,8 @@ export const CommentState = Schema.Union([
     replies: Schema.Array(Reply),
     /** The private replies to the comment's author: one a comment, unless it failed. */
     privateReplies: Schema.Array(Reply),
+    /** The last hide, show again or delete a member asked for; absent until one did. */
+    moderation: Schema.optionalKey(Moderation),
   }),
 ]);
 export type CommentState = typeof CommentState.Type;
@@ -141,6 +159,32 @@ export const fold = {
           privateReplies: [],
         },
   CommentOpened: (s: CommentState): CommentState => (s._tag === "Known" ? { ...s, archived: false } : s),
+  ModerationRequested: (s: CommentState, e: ModerationRequested): CommentState => {
+    const moderation: Moderation = { action: e.action, status: { _tag: "Pending" } };
+    return s._tag === "Known"
+      ? { ...s, moderation }
+      : {
+          _tag: "Known",
+          workspaceId: e.workspaceId,
+          socialAccountId: e.socialAccountId,
+          threadId: e.threadId,
+          archived: false,
+          replies: [],
+          privateReplies: [],
+          moderation,
+        };
+  },
+  CommentModerated: (s: CommentState, e: CommentModerated, at: DateTime.Utc): CommentState =>
+    s._tag === "Known" ? { ...s, moderation: { action: e.action, status: { _tag: "Done", at } } } : s,
+  ModerationFailed: (s: CommentState, e: ModerationFailed, at: DateTime.Utc): CommentState =>
+    s._tag === "Known" ? { ...s, moderation: { action: e.action, status: { _tag: "Failed", at, reason: e.reason } } } : s,
+};
+
+/** Whether the platform shows the comment as the members last left it: hidden, or deleted. */
+export const moderatedAs = (s: CommentState): "hidden" | "deleted" | null => {
+  if (s._tag !== "Known" || s.moderation === undefined || s.moderation.status._tag !== "Done") return null;
+  if (s.moderation.action === "delete") return "deleted";
+  return s.moderation.action === "hide" ? "hidden" : null;
 };
 
 const withPrivateStatus = (s: CommentState, replyId: ReplyId, status: ReplyStatus): CommentState =>
@@ -237,6 +281,8 @@ export class Comment extends Domain.Aggregate(
       EndPrivateReply,
       HandOverPrivateReply,
       ConfirmPrivateReply,
+      ModerateComment,
+      EndModeration,
     ],
     keyOf: (command) => command.commentId,
     decide: {
@@ -355,6 +401,36 @@ export class Comment extends Domain.Aggregate(
           }),
         ];
       }),
+      ModerateComment: Effect.fn(function* (s, cmd) {
+        const facts = yield* Facts;
+        yield* memberActing(replyInInbox);
+        if (facts._tag !== "Known") return yield* new CommentNotFound({ commentId: cmd.commentId });
+        yield* ownComment(facts.workspaceId, cmd.commentId);
+        const now = moderatedAs(s);
+        if (now === "deleted" || !facts.shown) return yield* new CommentGone({ commentId: cmd.commentId });
+        if (!moderationAllowed(facts.platform, cmd.action)) return yield* new ModerationUnavailable({ standing: "unsupported" });
+        if (facts.moderating !== "available") return yield* new ModerationUnavailable({ standing: facts.moderating });
+        const last = s._tag === "Known" ? s.moderation : undefined;
+        if (last?.status._tag === "Pending") {
+          return last.action === cmd.action ? [] : yield* new ModerationPending({ action: last.action });
+        }
+        if ((cmd.action === "hide" && now === "hidden") || (cmd.action === "unhide" && now === null && last !== undefined)) return [];
+        return [
+          new ModerationRequested({
+            action: cmd.action,
+            workspaceId: facts.workspaceId,
+            socialAccountId: facts.socialAccountId,
+            threadId: facts.threadId,
+          }),
+        ];
+      }),
+      EndModeration: (s, cmd) => {
+        const last = s._tag === "Known" ? s.moderation : undefined;
+        if (last?.status._tag !== "Pending" || last.action !== cmd.action) return [];
+        return cmd.outcome._tag === "Done"
+          ? [new CommentModerated({ action: cmd.action })]
+          : [new ModerationFailed({ action: cmd.action, reason: cmd.outcome.reason })];
+      },
       StartPrivateReply: (s, cmd) => {
         const status = privatePending(s, cmd.replyId);
         return status !== undefined && status.attemptedAt === null ? [new PrivateReplyAttempted({ replyId: cmd.replyId })] : [];
@@ -392,6 +468,9 @@ export class Comment extends Domain.Aggregate(
       }),
     },
     evolve: {
+      ModerationRequested: (s, e) => fold.ModerationRequested(s, e),
+      CommentModerated: (s, e, { at }) => fold.CommentModerated(s, e, at),
+      ModerationFailed: (s, e, { at }) => fold.ModerationFailed(s, e, at),
       ReplyWritten: (s, e, { at }) => fold.ReplyWritten(s, e, at),
       ReplyAttempted: (s, e, { at }) => fold.ReplyAttempted(s, e, at),
       ReplySent: (s, e, { at }) => fold.ReplySent(s, e, at),

@@ -119,6 +119,7 @@ describe("the text each platform takes", () => {
   it.effect("a draft may be longer than its platforms take: the rules wait for its time", () =>
     story(
       as(scheduler),
+      known(),
       Story.when(new CreatePost({ postId, workspaceId: ws, content: { parts: [part("a".repeat(900))] }, targets: [on(mastodon)] })),
       Story.then(post, created({ parts: [part("a".repeat(900))] })),
     ),
@@ -127,6 +128,7 @@ describe("the text each platform takes", () => {
   it.effect("an override for a social account the post does not go to is refused, even on a draft", () =>
     story(
       as(scheduler),
+      known(),
       Story.when(
         new CreatePost({
           postId,

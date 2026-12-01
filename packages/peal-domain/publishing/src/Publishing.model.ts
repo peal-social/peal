@@ -57,6 +57,7 @@ import { Outgoing } from "./Post/Outgoing.view.ts";
 import { Post } from "./Post/Post.aggregate.ts";
 import { Holding, HoldingLive } from "./Post/Holding.policy.ts";
 import { List, ListLive } from "./Post/List.query.ts";
+import { Due, DueLive } from "./Post/Due.query.ts";
 import { PostLedger, PostLedgerLive } from "./Post/PostLedger.projection.ts";
 import { Release, ReleaseLive } from "./Post/Release.policy.ts";
 import { Noticing, NoticingLive } from "./Post/Noticing.policy.ts";
@@ -72,6 +73,7 @@ import { QueueTidying, QueueTidyingLive } from "./Queue/Tidying.policy.ts";
 import { Timetable, TimetableLive } from "./Queue/Timetable.view.ts";
 import { Name } from "./Saved/Name.aggregate.ts";
 import { Saved } from "./Saved/Saved.aggregate.ts";
+import { Shelf, ShelfLive } from "./Saved/Shelf.view.ts";
 import { Defaults } from "./Defaults/Defaults.aggregate.ts";
 import { DefaultOptions, DefaultOptionsLive } from "./Defaults/DefaultOptions.view.ts";
 import { SocialAccountSet } from "./Set/SocialAccountSet.aggregate.ts";
@@ -108,6 +110,29 @@ import { Thread } from "./Review/Thread.aggregate.ts";
 import { VisitorCommenting } from "./Review/VisitorCommenting.decision.ts";
 import { VisitorDeciding } from "./Review/VisitorDeciding.decision.ts";
 import { VisitorWindow } from "./Review/VisitorWindow.aggregate.ts";
+import { PostChanges, PostChangesLive } from "./Change/PostChanges.view.ts";
+import { Lookup, LookupLive } from "./Lookup/Lookup.query.ts";
+import { Copying } from "./Post/Copying.decision.ts";
+import { PostAttempts, PostAttemptsLive } from "./Post/PostAttempts.view.ts";
+import { Revising } from "./Post/Revising.decision.ts";
+import { Creating } from "./Post/Creating.decision.ts";
+import { Maker, MakerLive } from "./Post/Maker.view.ts";
+import { FeedItems, FeedItemsLive } from "./Feeds/FeedItems.view.ts";
+import { PreviewFeed, PreviewFeedLive } from "./Feeds/PreviewFeed.query.ts";
+import { RuleFollowUps, RuleFollowUpsLive } from "./FollowUps/RuleFollowUps.view.ts";
+import { RuleReach, RuleReachLive } from "./FollowUps/RuleReach.query.ts";
+import { Moving } from "./Queue/Moving.decision.ts";
+import { Reshuffling, ReshufflingLive } from "./Queue/Reshuffling.policy.ts";
+import { Abilities, AbilitiesLive } from "./Rules/Abilities.query.ts";
+import { ApprovalHistory, ApprovalHistoryLive } from "./Approval/ApprovalHistory.view.ts";
+import { ReviewThreads, ReviewThreadsLive } from "./Review/ReviewThreads.view.ts";
+import { Validation, ValidationLive } from "./Post/Validation.query.ts";
+import { PostLinkList, PostLinkListLive } from "./Review/PostLinkList.view.ts";
+import { Visit, VisitLive } from "./Review/Visit.query.ts";
+import { CheckImport, CheckImportLive } from "./Import/CheckImport.query.ts";
+import { Import } from "./Import/Import.aggregate.ts";
+import { Importing, ImportingLive } from "./Import/Importing.policy.ts";
+import { ImportProgress, ImportProgressLive } from "./Import/ImportProgress.view.ts";
 
 /**
  * Peal's publishing: posts and their targets on each connected social account,
@@ -118,13 +143,13 @@ import { VisitorWindow } from "./Review/VisitorWindow.aggregate.ts";
 export class Publishing extends Domain.Model(
   "Publishing",
   {
-    aggregates: [Post, FollowUpRule, Followed, RuleCount, FollowUp, SocialAccountDay,Feed, Follows, Item, RecyclingRule, Repeated, RecyclingRules, Settings, Queue, Name, Saved, Fingerprints, Tag, PostTags, Signature, SocialAccountSet, Defaults, Link, PostLinks, Thread, VisitorWindow, Erasure],
-    decisions: [Scheduling, StartingFollowUpRule, ChangingFollowUpRule, StartingFollowUpCall,StartingFeed, MovingFeed, ResumingFeed, Starting, Resuming, Sending, Editing, CreatingQueue, ChangingQueue, CreatingTag, ChangingTag, Tagging, CreatingSignature, ChangingSignature, CreatingSocialAccountSet, ChangingSocialAccountSet, MakingLink, Commenting, VisitorCommenting, VisitorDeciding],
-    views: [ErasureStatus, PostThreads, Details, RuleDetails, FollowUpDetails, RuleOutgoing,FeedCard, RecyclingCard, Outgoing, Approvals, Timetable, TagCard, PostTagList, SignatureCard, SetCard, DefaultOptions, LinkPage, Discussion],
-    policies: [Timing, FollowUpArming, RuleArming, FollowUpTiming, FollowUpTriggering, FollowUpTidying, Completion,FeedTiming, Fetching, Making, Recycler, RecyclingTiming, RecyclingTidying, Dispatch, Release, Holding, Changes, QueueTidying, TagTidying, SignatureTidying, SocialAccountSetTidying, Expiry, Telling, Noticing, Watchers, Announcing, ReviewTelling, RecyclingEnding, FeedStopping, FollowUpEnding, Erasing],
+    aggregates: [Post, FollowUpRule, Followed, RuleCount, FollowUp, SocialAccountDay,Feed, Follows, Item, RecyclingRule, Repeated, RecyclingRules, Settings, Queue, Name, Saved, Fingerprints, Tag, PostTags, Signature, SocialAccountSet, Defaults, Link, PostLinks, Thread, VisitorWindow, Erasure, Import],
+    decisions: [Creating, Moving, Scheduling, Revising, Copying, StartingFollowUpRule, ChangingFollowUpRule, StartingFollowUpCall,StartingFeed, MovingFeed, ResumingFeed, Starting, Resuming, Sending, Editing, CreatingQueue, ChangingQueue, CreatingTag, ChangingTag, Tagging, CreatingSignature, ChangingSignature, CreatingSocialAccountSet, ChangingSocialAccountSet, MakingLink, Commenting, VisitorCommenting, VisitorDeciding],
+    views: [ErasureStatus, PostThreads, Details, PostAttempts, PostChanges, PostLinkList, RuleDetails, FollowUpDetails, RuleOutgoing,FeedCard, RecyclingCard, Outgoing, Approvals, Timetable, TagCard, PostTagList, SignatureCard, SetCard, Shelf, DefaultOptions, LinkPage, Discussion, ImportProgress, ApprovalHistory, ReviewThreads, Maker, FeedItems, RuleFollowUps],
+    policies: [Timing, FollowUpArming, RuleArming, FollowUpTiming, FollowUpTriggering, FollowUpTidying, Completion,FeedTiming, Fetching, Making, Recycler, RecyclingTiming, RecyclingTidying, Dispatch, Release, Holding, Changes, QueueTidying, TagTidying, SignatureTidying, SocialAccountSetTidying, Expiry, Telling, Noticing, Watchers, Announcing, ReviewTelling, RecyclingEnding, FeedStopping, FollowUpEnding, Erasing, Importing, Reshuffling],
     projections: [PostLedger],
     rewrites: [DropPost, DropThread],
-    queries: [List],
+    queries: [List, Validation, Lookup, Visit, Due, CheckImport, Abilities, PreviewFeed, RuleReach],
     sagas: [SendTarget, SendFollowUp, ChangeTarget, WorkspaceErasure],
   },
   {
@@ -135,11 +160,29 @@ export class Publishing extends Domain.Model(
 
 /**
  * The policies, the saga and who may read each guarded view. They require
- * the `Platform`, `Allowance` and `Files` external systems, and the
- * `PostIndex`.
+ * the `Platform`, `Allowance`, `Files`, `Directory` and `Lookups` external
+ * systems, and the `PostIndex`.
  */
 export const PublishingHandlers = Layer.mergeAll(
   DetailsLive,
+  MakerLive,
+  FeedItemsLive,
+  PreviewFeedLive,
+  RuleFollowUpsLive,
+  RuleReachLive,
+  ReshufflingLive,
+  AbilitiesLive,
+  ApprovalHistoryLive,
+  ReviewThreadsLive,
+  PostAttemptsLive,
+  PostChangesLive,
+  PostLinkListLive,
+  ValidationLive,
+  LookupLive,
+  VisitLive,
+  CheckImportLive,
+  ImportingLive,
+  ImportProgressLive,
   RuleDetailsLive,
   FollowUpDetailsLive,
   FollowUpArmingLive,
@@ -180,9 +223,11 @@ export const PublishingHandlers = Layer.mergeAll(
   HoldingLive,
   PostLedgerLive,
   ListLive,
+  DueLive,
   TimetableLive,
   QueueTidyingLive,
   TagCardLive,
+  ShelfLive,
   PostTagListLive,
   TagTidyingLive,
   SignatureCardLive,

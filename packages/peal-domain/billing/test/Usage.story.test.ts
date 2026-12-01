@@ -104,7 +104,7 @@ describe("claiming usage without a payment method", () => {
   it.effect("once staff required a payment method, nothing is included", () =>
     story(
       ...enrolled,
-      Story.given(customer, new PaymentMethodRequired({ by: "staff-1" })),
+      Story.given(customer, new PaymentMethodRequired({ by: "staff-1", reason: "Free tier abused" })),
       Story.clock("2026-11-20T09:00:00Z"),
       Story.provide(CurrentTerms, metered),
       Story.when(claim("outboundMessages", 1)),

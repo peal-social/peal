@@ -56,7 +56,7 @@ describe("saving a signature", () => {
       Story.then(
         saved,
         new Shelved({ kind: "signature", itemId: signatureId }),
-        new DefaultSignatureChosen({ scope: "platform:mastodon", signatureId }),
+        new DefaultSignatureChosen({ scope: "platform:mastodon", signatureId, text }),
       ),
       Story.replied({ name: "Sign-off" }),
     ),
@@ -97,7 +97,7 @@ describe("a scope's default", () => {
       Story.then(
         saved,
         new DefaultSignatureChosen({ scope: "workspace", signatureId: null }),
-        new DefaultSignatureChosen({ scope: "social-account:social-account-mastodon", signatureId }),
+        new DefaultSignatureChosen({ scope: "social-account:social-account-mastodon", signatureId, text }),
       ),
     ),
   );

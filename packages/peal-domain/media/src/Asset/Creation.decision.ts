@@ -58,6 +58,7 @@ export class Creation extends Domain.Decision(CreateUpload, {
           key: keyOf(cmd.workspaceId, cmd.assetId, contentType),
           fileName: cmd.fileName === undefined ? null : fileNameOf(cmd.fileName),
           altText,
+          ...(cmd.aiGenerated === true ? { aiGenerated: true } : {}),
           plan: planOf(cmd.byteSize),
           windowEndsAt: DateTime.addDuration(now, window),
         }),

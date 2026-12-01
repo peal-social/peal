@@ -10,6 +10,8 @@ import { Claim } from "./Account/Claim.aggregate.ts";
 import { Connection } from "./Account/Connection.decision.ts";
 import { Departure, DepartureLive } from "./Account/Departure.policy.ts";
 import { Details, DetailsLive } from "./Account/Details.view.ts";
+import { Shown } from "./Account/Shown.view.ts";
+import { Reconnecting } from "./Account/Reconnecting.view.ts";
 import { DropAccount } from "./Account/DropAccount.rewrite.ts";
 import { Forgetting, ForgettingLive } from "./Account/Forgetting.policy.ts";
 import { Move } from "./Account/Move.decision.ts";
@@ -28,6 +30,7 @@ import { LinkCreation } from "./ConnectLink/LinkCreation.decision.ts";
 import { LinkLifetime, LinkLifetimeLive } from "./ConnectLink/LinkLifetime.policy.ts";
 import { LinkSlots } from "./ConnectLink/LinkSlots.aggregate.ts";
 import { LinkStatus, LinkStatusLive } from "./ConnectLink/LinkStatus.view.ts";
+import { PendingLinks, PendingLinksLive } from "./ConnectLink/PendingLinks.view.ts";
 import { Renewal, RenewalLive } from "./Token/Renewal.policy.ts";
 import { TokenDeadlines, TokenDeadlinesLive } from "./Token/TokenDeadlines.policy.ts";
 
@@ -42,7 +45,7 @@ export class SocialAccounts extends Domain.Model(
   {
     aggregates: [Account, Claim, Attempt, Choice, ConnectLink, LinkSlots],
     decisions: [Connection, Move, LinkCreation],
-    views: [Details, Roster, Access, Offer, LinkStatus, Hosted, Holdings],
+    views: [Details, Roster, Access, Offer, LinkStatus, PendingLinks, Hosted, Holdings, Shown, Reconnecting],
     policies: [
       Admission,
       Announcing,
@@ -70,6 +73,7 @@ export const SocialAccountsHandlers = Layer.mergeAll(
   RosterLive,
   OfferLive,
   LinkStatusLive,
+  PendingLinksLive,
   AdmissionLive,
   AnnouncingLive,
   DepartureLive,

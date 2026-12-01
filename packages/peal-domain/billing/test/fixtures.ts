@@ -10,6 +10,9 @@ import { SubscriptionChanged } from "../src/Customer/RecordSubscription.command.
 import type { SubscriptionStatus } from "../src/Customer/Subscription.ts";
 import type { Meter } from "../src/Meter.ts";
 import { Payments } from "../src/Payments.external.ts";
+import { Contracts } from "../src/Contract/Contracts.external.ts";
+import { Holders } from "../src/Contract/Holders.external.ts";
+import { RequestMail } from "../src/Contract/RequestMail.external.ts";
 import { Period } from "../src/Period/Period.aggregate.ts";
 import { CalendarMonth, periodId } from "../src/Period/Period.id.ts";
 import { UsageClaimed } from "../src/Period/ClaimUsage.command.ts";
@@ -102,5 +105,5 @@ export const story = Story.make(Billing, {
   layer: BillingHandlers.pipe(
     Layer.provide(Layer.succeed(Announcements, Announcements.of({ announce: (fact) => Effect.sync(() => void told.push(fact)) }))),
   ),
-  stub: [Payments],
+  stub: [Payments, Contracts, Holders, RequestMail],
 });

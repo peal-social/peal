@@ -1,3 +1,4 @@
+import type * as Domain from "@alchemy.run/domain";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
@@ -8,6 +9,7 @@ import * as Schema from "effect/Schema";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { ReplyId } from "../Comment/Reply.id.ts";
+import { afterEnd, cursorOf, newestFirst, type PageEnd } from "../Page.ts";
 import { ReviewId } from "./Review.id.ts";
 
 /** How long a review is kept from Google's own `updateTime`, so no version is held 30 days. */
@@ -32,6 +34,12 @@ export const ReviewFact = Schema.Struct({
   locationReply: Schema.NullOr(Schema.String),
 });
 export type ReviewFact = typeof ReviewFact.Type;
+
+/** Which of a workspace's reviews a page holds: every one, those of one location, or the one `reviewId` names. */
+export interface ReviewFilter {
+  readonly socialAccountId?: SocialAccountId;
+  readonly reviewId?: ReviewId;
+}
 
 /** One read of one location's reviews, as the collector writes it. */
 export interface ReviewRead {
@@ -92,6 +100,14 @@ export class ReviewStore extends Context.Service<
     readonly settle: (replyId: ReplyId) => Effect.Effect<void>;
     /** The location's replies in doubt. */
     readonly doubts: (socialAccountId: SocialAccountId) => Effect.Effect<ReadonlyArray<Doubt>>;
+    /** Google took the location's reply off the review (`Withdrawal`): it shows none until a read finds one. */
+    readonly withdrawn: (reviewId: ReviewId) => Effect.Effect<void>;
+    /** One page of a workspace's reviews, latest `updateTime` first, those `filter` keeps. */
+    readonly page: (
+      workspaceId: WorkspaceId,
+      filter: ReviewFilter,
+      page: { readonly after: Option.Option<PageEnd>; readonly take: number },
+    ) => Effect.Effect<Domain.Query.Page<ReviewFact>>;
   }
 >()("Peal/Inbox/ReviewStore") {}
 
@@ -146,6 +162,30 @@ export const memoryReviewStore = (rows: ReviewRows = { reviews: new Map(), doubt
     settle: (replyId) => Effect.sync(() => void rows.doubts.delete(replyId)),
     doubts: (socialAccountId) =>
       Effect.sync(() => [...rows.doubts.values()].filter((doubt) => doubt.socialAccountId === socialAccountId)),
+    withdrawn: (reviewId) =>
+      Effect.sync(() => {
+        const review = rows.reviews.get(reviewId);
+        if (review !== undefined) rows.reviews.set(reviewId, { ...review, locationReply: null });
+      }),
+    page: (workspaceId, filter, page) =>
+      Effect.sync(() => {
+        const all = [...rows.reviews.values()]
+          .filter(
+            (review) =>
+              review.workspaceId === workspaceId &&
+              (filter.socialAccountId === undefined || review.socialAccountId === filter.socialAccountId) &&
+              (filter.reviewId === undefined || review.reviewId === filter.reviewId),
+          )
+          .map((review) => ({ at: review.updatedAt, id: review.reviewId, review }))
+          .sort(newestFirst)
+          .filter((entry) => Option.match(page.after, { onNone: () => true, onSome: (end) => afterEnd(end)(entry) }));
+        const entries = all.slice(0, page.take);
+        const last = entries.at(-1);
+        return {
+          entries: entries.map((entry) => entry.review),
+          cursor: all.length > page.take && last !== undefined ? cursorOf(last) : null,
+        };
+      }),
   });
   return { layer, calls, rows };
 };

@@ -22,6 +22,7 @@ import { Destinations, DuplicateSocialAccount, PostCreated, PostExists } from ".
 import {
   ApprovalRequested,
   EmptyPart,
+  NoSocialAccounts,
   PlanLimitReached,
   PostScheduled,
   ScheduleInPast,
@@ -60,12 +61,17 @@ export class SendPost extends Domain.Command(
       queueId: Schema.NullOr(QueueId),
       // Send it even if another post sends the same content near its time.
       allowDuplicate: Schema.Boolean,
+      // Sign it with the workspace's default signatures before it is checked, as `CreatePost` does.
+      // Whether its links go out shortened; the workspace's default when left out.
+      shortenLinks: Schema.optionalKey(Schema.Boolean),
+      defaultSignatures: Schema.optionalKey(Schema.Boolean),
     },
     events: [PostCreated, PostScheduled, ApprovalRequested, SlotHeld, FingerprintKept],
     rejects: [
       MissingPermission,
       PostExists,
       DuplicateSocialAccount,
+      NoSocialAccounts,
       ScheduleInPast,
       SlotTaken,
       SlotNeedsTime,

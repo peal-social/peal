@@ -18,6 +18,7 @@ import { QueueNotFound } from "../Queue/QueueNotFound.rejection.ts";
 import { SlotHeld } from "../Queue/SlotHeld.event.ts";
 import { Month, Schedule, When } from "../Schedule/Schedule.ts";
 import { Freed } from "./Freed.ts";
+import { Origin } from "./Origin.ts";
 import { InvalidTransition } from "./InvalidTransition.rejection.ts";
 import { PostNotFound } from "./PostNotFound.rejection.ts";
 import { Standing } from "./Standing.ts";
@@ -71,6 +72,9 @@ export class PostScheduled extends Domain.Event("PostScheduled", {
   slot: Schema.NullOr(SlotId),
   month: Month,
   freed: Freed,
+  // Who gave it its time, and how they reached Peal, when known.
+  scheduledBy: Schema.optionalKey(UserId),
+  via: Schema.optionalKey(Origin),
 }) {}
 
 /**
@@ -88,7 +92,16 @@ export class ApprovalRequested extends Domain.Event("ApprovalRequested", {
   slot: Schema.NullOr(SlotId),
   month: Month,
   freed: Freed,
+  // How whoever asked reached Peal, when known.
+  via: Schema.optionalKey(Origin),
 }) {}
+
+/** The post goes to no social account yet: a draft needs one before it gets a time. */
+export class NoSocialAccounts extends Domain.Rejection(
+  "NoSocialAccounts",
+  {},
+  { httpApiStatus: 422, description: "The post goes to no social account: choose at least one before giving it a time." },
+) {}
 
 /**
  * Give a draft its time, or move a post that has one. `Scheduling` decides
@@ -110,6 +123,7 @@ export class SchedulePost extends Domain.Command(
       MissingPermission,
       PostNotFound,
       InvalidTransition,
+      NoSocialAccounts,
       ScheduleInPast,
       SlotTaken,
       SlotNeedsTime,

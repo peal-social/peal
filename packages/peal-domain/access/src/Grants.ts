@@ -24,6 +24,11 @@ export const cancelInvitations: Permission = "invitation:cancel";
 /** Require two-step verification of every member: an owner, in person. */
 export const secureWorkspace: Permission = "organization:secure";
 
+/** Read the workspace's partner account, its keys and the workspaces it owns. */
+export const readPartner: Permission = "partner:read";
+/** Open, change and close the workspace's partner account, and make and revoke its keys. */
+export const managePartner: Permission = "partner:manage";
+
 /** Delete the workspace and everything every model holds of it, for good: owners, in person. */
 export const deleteWorkspace: Permission = "organization:delete";
 
@@ -44,6 +49,8 @@ const managers = [
   updateWorkspace,
   inviteMembers,
   cancelInvitations,
+  readPartner,
+  managePartner,
 ];
 
 /** What each role holds of this model's permissions. */

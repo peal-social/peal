@@ -34,7 +34,11 @@ export class ChangingSignature extends Domain.Decision(ChangeSignature, {
     const newScope = scopeKeyOf(cmd.scope);
     const wasDefault = defaultOf(saved.state, oldScope) === cmd.signatureId;
     const givesUp = wasDefault && (oldScope !== newScope || !cmd.isDefault);
-    const takes = cmd.isDefault && defaultOf(saved.state, newScope) !== cmd.signatureId;
+    // Made the default, or kept as the default under another text: new posts sign with the text it has now.
+    const takes =
+      cmd.isDefault &&
+      (defaultOf(saved.state, newScope) !== cmd.signatureId ||
+        saved.state.defaultSignatures.find((each: { readonly scope: string }) => each.scope === newScope)?.text !== cmd.text);
     return [
       signature.record(
         new SignatureChanged({
@@ -46,7 +50,7 @@ export class ChangingSignature extends Domain.Decision(ChangeSignature, {
       ),
       ...(name.state._tag === "Free" ? [name.record(new NameTaken({ itemId: cmd.signatureId }))] : []),
       ...(givesUp ? [saved.record(new DefaultSignatureChosen({ scope: oldScope, signatureId: null }))] : []),
-      ...(takes ? [saved.record(new DefaultSignatureChosen({ scope: newScope, signatureId: cmd.signatureId }))] : []),
+      ...(takes ? [saved.record(new DefaultSignatureChosen({ scope: newScope, signatureId: cmd.signatureId, text: cmd.text }))] : []),
     ];
   }),
   reply: ({ signature }) => ({ name: nameOfSignature(signature) }),

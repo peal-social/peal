@@ -116,7 +116,7 @@ const occurrencePosted = (content: Content = hello) =>
     Story.then(
       Post.ref(second),
       new PostCreated({ workspaceId: ws, authorId: author, content, targets: secondTargets }),
-      new PostScheduled({
+      new PostScheduled({ scheduledBy: author,
         schedule: scheduleAt("2026-12-07T09:00:00Z"),
         revision: 1,
         slot: null,

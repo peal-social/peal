@@ -23,6 +23,7 @@ import { LinkRevoked, RevokeLink } from "../src/ConnectLink/RevokeLink.command.t
 import { LinkStarted, StartLink } from "../src/ConnectLink/StartLink.command.ts";
 import type { SocialPlatform } from "../src/Platform.ts";
 import { a1, a2, as, at, connector, otherWs, story, time, ws } from "./fixtures.ts";
+import { PendingLinks } from "../src/ConnectLink/PendingLinks.view.ts";
 
 const linkId = ConnectLinkId.make("d".repeat(64));
 const link = ConnectLink.ref(linkId);
@@ -71,6 +72,8 @@ describe("a connect link", () => {
       ...made(),
       Story.view(LinkStatus, link, { _tag: "Known", status: "pending", platforms: ["facebook", "instagram"] }),
       Story.view(Hosted, link, { _tag: "Open", waiting: ["facebook", "instagram"], locale: "fr" }),
+      // The workspace's links waiting, as the public API lists them.
+      Story.view(PendingLinks, slots, { pending: [linkId] }),
       Story.when(new StartLink({ linkId, platform: "facebook", browser: "browser-1" })),
       Story.then(link, new LinkStarted({ platform: "facebook", browser: "browser-1", starts: 1 })),
       Story.replied({ starts: 1 }),

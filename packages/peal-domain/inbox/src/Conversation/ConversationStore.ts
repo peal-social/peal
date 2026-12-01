@@ -98,6 +98,12 @@ export const ConversationRow = Schema.Struct({
 });
 export type ConversationRow = typeof ConversationRow.Type;
 
+/** Which of a workspace's conversations a page holds. */
+export interface ConversationFilter {
+  readonly socialAccountId?: SocialAccountId;
+  readonly conversationId?: ConversationId;
+}
+
 /** A message on its conversation's page. */
 export const MessageRow = Schema.Struct({
   platformMessageId: Schema.String,
@@ -156,10 +162,10 @@ export class ConversationStore extends Context.Service<
     readonly removeWorkspace: (workspaceId: WorkspaceId) => Effect.Effect<void>;
     /** A member read the conversation at `at` (the `Reading` projection). */
     readonly markRead: (conversationId: ConversationId, at: DateTime.Utc) => Effect.Effect<void>;
-    /** One page of a workspace's conversations, latest message first, of one social account or all. */
+    /** One page of a workspace's conversations, latest message first: all, those of one social account, or the one `conversationId` names. */
     readonly page: (
       workspaceId: WorkspaceId,
-      socialAccountId: Option.Option<SocialAccountId>,
+      filter: ConversationFilter,
       page: { readonly after: Option.Option<PageEnd>; readonly take: number },
     ) => Effect.Effect<Domain.Query.Page<ConversationRow>>;
     /** One page of a conversation's messages, latest first. */
@@ -296,13 +302,14 @@ export const memoryConversationStore = () => {
         const before = rows.reads.get(conversationId);
         if (before === undefined || ms(before) < ms(at)) rows.reads.set(conversationId, at);
       }),
-    page: (workspaceId, socialAccountId, page) =>
+    page: (workspaceId, filter, page) =>
       Effect.sync(() => {
         const all = [...rows.conversations.values()]
           .filter(
             (fact) =>
               fact.workspaceId === workspaceId &&
-              Option.match(socialAccountId, { onNone: () => true, onSome: (id) => fact.socialAccountId === id }),
+              (filter.socialAccountId === undefined || fact.socialAccountId === filter.socialAccountId) &&
+              (filter.conversationId === undefined || fact.conversationId === filter.conversationId),
           )
           .map((fact) => ({ at: fact.lastMessageAt, id: fact.conversationId, row: rowOf(fact) }))
           .sort(newestFirst)

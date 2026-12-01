@@ -8,6 +8,11 @@ import * as Domain from "@alchemy.run/domain";
 import * as Layer from "effect/Layer";
 import { Answering } from "./Automation/Answering.decision.ts";
 import { Automation } from "./Automation/Automation.aggregate.ts";
+import { Automations, AutomationsLive } from "./Automation/Automations.query.ts";
+import { Moderation, ModerationLive } from "./Comment/Moderation.policy.ts";
+import { Reviews, ReviewsLive } from "./Review/Reviews.query.ts";
+import { Withdrawal, WithdrawalLive } from "./Review/Withdrawal.policy.ts";
+import { Abilities, AbilitiesLive } from "./SocialAccount/Abilities.query.ts";
 import { Details, DetailsLive } from "./Automation/Details.view.ts";
 import { DropAutomation } from "./Automation/DropAutomation.rewrite.ts";
 import { Ending } from "./Automation/Ending.decision.ts";
@@ -126,10 +131,12 @@ export class Inbox extends Domain.Model(
       ConversationRetention,
       ConversationRemoval,
       Enlisting,
+      Moderation,
+      Withdrawal,
     ],
     projections: [Schedule, Marking, Matching, ReviewDoubts, MailboxSchedule, Reading],
     sagas: [Delivery, Erasure, ReviewDelivery, ReviewCheck, PrivateDelivery, MessageDelivery],
-    queries: [Due, DueMailboxes, Threads, Comments, Matches, Conversations, Messages],
+    queries: [Due, DueMailboxes, Threads, Comments, Matches, Conversations, Messages, Automations, Reviews, Abilities],
     rewrites: [DropComment, DropThread, DropSocialAccount, DropAutomation, DropReview, DropConversation],
   },
   {
@@ -193,4 +200,9 @@ export const InboxHandlers = Layer.mergeAll(
   ReviewCheckLive,
   PrivateDeliveryLive,
   MessageDeliveryLive,
+  ModerationLive,
+  WithdrawalLive,
+  AutomationsLive,
+  ReviewsLive,
+  AbilitiesLive,
 );

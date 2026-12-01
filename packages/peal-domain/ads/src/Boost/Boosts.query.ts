@@ -3,6 +3,7 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { MissingPermission } from "peal-domain-shared/MissingPermission.rejection";
+import { PostId } from "peal-domain-shared/Post.id";
 import { memberWith } from "peal-domain-shared/Permission";
 import { Session } from "peal-domain-shared/Session.middleware";
 import { AdAccountId } from "../AdAccount/AdAccount.id.ts";
@@ -21,7 +22,7 @@ export class InvalidCursor extends Domain.Rejection(
 export class Boosts extends Domain.Query(
   "Boosts",
   {
-    input: { adAccountId: Schema.optionalKey(AdAccountId) },
+    input: { adAccountId: Schema.optionalKey(AdAccountId), postId: Schema.optionalKey(PostId) },
     success: BoostRow,
     paged: true,
     waitsFor: [BoostLedger],
@@ -30,7 +31,7 @@ export class Boosts extends Domain.Query(
   },
   {
     description:
-      "Lists the caller's workspace's boosts, newest first, or one ad account's: each one's post, status, what it commits and its run. Needs ads:read.",
+      "Lists the caller's workspace's boosts, newest first, or one ad account's, or one post's: each one's post, status, what it commits and its run. Needs ads:read.",
   },
 ) {}
 
@@ -42,7 +43,12 @@ export const BoostsLive = Boosts.toLayer(
       const actor = yield* memberWith(readAds);
       const after = page.after === undefined ? Option.none() : parseCursor(page.after);
       if (page.after !== undefined && Option.isNone(after)) return yield* new InvalidCursor();
-      return yield* index.page(actor.workspaceId, Option.fromUndefinedOr(input.adAccountId), { after, take: page.take });
+      return yield* index.page(
+        actor.workspaceId,
+        Option.fromUndefinedOr(input.adAccountId),
+        { after, take: page.take },
+        Option.fromUndefinedOr(input.postId),
+      );
     });
   }),
   { take: { default: 30, max: 100 } },

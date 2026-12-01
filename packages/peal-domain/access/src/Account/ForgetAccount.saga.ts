@@ -84,7 +84,7 @@ export const ForgetAccountLive = ForgetAccount.toLayer(
       if (plan.lastOwnerOf.length > 0) {
         yield* Activity.make({
           name: "refuse",
-          execute: accounts.send(new EndClosing({ userId: key, outcome: "lastOwner" }), { commandId: `closing:${key}:refused` }).pipe(Effect.orDie),
+          execute: accounts.send(new EndClosing({ userId: key, outcome: "lastOwner", workspaceIds: plan.lastOwnerOf }), { commandId: `closing:${key}:refused` }).pipe(Effect.orDie),
         });
         return;
       }
@@ -123,7 +123,7 @@ export const ForgetAccountLive = ForgetAccount.toLayer(
       yield* Activity.make({ name: "close", execute: erasure.close({ userId: key }).pipe(Effect.orDie) });
       yield* Activity.make({
         name: "closed",
-        execute: accounts.send(new EndClosing({ userId: key, outcome: "closed" }), { commandId: `closing:${key}:closed` }).pipe(Effect.orDie),
+        execute: accounts.send(new EndClosing({ userId: key, outcome: "closed", workspaceIds: [] }), { commandId: `closing:${key}:closed` }).pipe(Effect.orDie),
       });
     });
   }),

@@ -71,6 +71,13 @@ const caller = {
   keyGeneration: 1,
 };
 
+const composer = {
+  provider: "shotstack" as const,
+  model: "edit",
+  address: "https://api.shotstack.io/edit/v1",
+  keyGeneration: 1,
+};
+
 const requested = (brief: Brief = video) => new GenerationRequested({ workspaceId: ws, requestedBy: alice, brief });
 const admitted = (kind: "video" | "slideshow" = "video", generationId = g1) =>
   new GenerationAdmitted({ generationId, kind, day: today });
@@ -87,7 +94,7 @@ const asked = [
   Story.then(studio, admitted()),
   Story.replied({ status: "queued" as const } as const),
   Story.then(server, new SlotTaken({ holder: g1, lane: "generation", until: at("2026-11-30T09:30:00Z") })),
-  Story.call(Generators.generate, { generationId: g1, workspaceId: ws, brief: video, ...caller }),
+  Story.call(Generators.generate, { generationId: g1, workspaceId: ws, requestedBy: alice, brief: video, ...caller }),
 ] as const;
 
 const ended = (ending: Ending) => [
@@ -213,6 +220,68 @@ describe("asking for a generation", () => {
       Story.rejected(new PaymentMethodRequired()),
     ),
   );
+
+  it.effect("composes the editor's whole edit, every file it names the workspace's, and refuses one Peal does not render", () => {
+    const edit = (over: Record<string, unknown> = {}, src = `peal:media/${image}`) => ({
+      timeline: { tracks: [{ clips: [{ asset: { type: "image", src }, start: 0, length: 5 }] }] },
+      output: { format: "mp4", resolution: "hd", aspectRatio: "9:16" },
+      ...over,
+    });
+    const editBrief = (value: unknown, assetIds: ReadonlyArray<MediaAssetId> = [image]): Brief => ({
+      _tag: "Slideshow",
+      aspect: "9:16",
+      plan: { _tag: "Edit", edit: value, assetIds },
+    });
+    return story(
+      Story.clock(morning),
+      Story.given(setup, connected("shotstack", "https://api.shotstack.io/edit/v1"), chosen("composition", "shotstack", "edit")),
+      as(),
+      standing(false, false),
+      Story.when(ask(editBrief(edit(undefined, "https://example.com/cat.png")), g2)),
+      Story.rejected(new BriefRejected({ problem: "editInvalid" })),
+      Story.when(ask(editBrief(edit({ merge: [{ find: "name", replace: "x" }] })), g2)),
+      Story.rejected(new BriefRejected({ problem: "editInvalid" })),
+      Story.when(ask(editBrief(edit(), []), g2)),
+      Story.rejected(new BriefRejected({ problem: "editInvalid" })),
+      Story.when(ask(editBrief(edit({ output: { format: "gif", aspectRatio: "9:16" } })), g2)),
+      Story.rejected(new BriefRejected({ problem: "outputNotSupported" })),
+      Story.when(
+        ask(
+          editBrief({
+            ...edit(),
+            timeline: { tracks: [{ clips: [{ asset: { type: "image", src: `peal:media/${image}` }, start: 290, length: 20 }] }] },
+          }),
+          g2,
+        ),
+      ),
+      Story.rejected(new BriefRejected({ problem: "editTooLong" })),
+      Story.when(ask(editBrief(edit()))),
+      Story.then(
+        generation,
+        new GenerationRequested({ workspaceId: ws, requestedBy: alice, brief: editBrief(edit()) }),
+        new GenerationStarted(composer),
+      ),
+      Story.then(studio, admitted("slideshow")),
+      Story.replied({ status: "queued" } as const),
+      Story.then(server, new SlotTaken({ holder: g1, lane: "generation", until: at("2026-11-30T09:40:00Z") })),
+      Story.call(Generators.generate, { generationId: g1, workspaceId: ws, requestedBy: alice, brief: editBrief(edit()), ...composer }),
+      // A file it names turned out to be of a kind its place does not take: the composer is never asked.
+      Story.fail(Generators.generate, new GenerationRefused({ reason: "mediaNotSupported" })),
+      Story.then(generation, new GenerationEnded({ ending: { _tag: "Failed", reason: "mediaNotSupported" } })),
+      Story.then(server, new SlotFreed({ holder: g1 })),
+      Story.then(studio, new StudioFreed({ generationId: g1, kind: "slideshow" })),
+      Story.call(Notices.tell, {
+        key: "generation:generation-1",
+        workspaceId: ws,
+        userId: alice,
+        generationId: g1,
+        kind: "slideshow",
+        ending: { _tag: "Failed", reason: "mediaNotSupported" },
+      }),
+      Story.succeed(Notices.tell, {}),
+      Story.saga(Generate, g1, { _tag: "Completed", result: undefined }),
+    );
+  });
 
   it.effect("refuses a brief that does not hold, an id asked for already, a reader, and staff acting as a member", () =>
     story(

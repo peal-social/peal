@@ -1,4 +1,6 @@
+import type * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
@@ -11,8 +13,9 @@ import { SendPost } from "../Post/SendPost.command.ts";
 import { sha256 } from "../Post/Sha256.ts";
 import type { QueueId } from "../Queue/Slot.id.ts";
 import type { TargetOptions } from "../Rules/TargetOptions.ts";
-import type { When } from "../Schedule/Schedule.ts";
-import type { ImportedPost } from "./Rows.ts";
+import { digestOf, isWithinWindow } from "../Duplicates/Digest.ts";
+import { scheduleOf, type When } from "../Schedule/Schedule.ts";
+import { type ImportedPost, readImport } from "./Rows.ts";
 
 // From packages/peal-server/src/publishing/application/post-batches.ts on
 // main: several posts in one request, each sent as one post is.
@@ -102,3 +105,78 @@ export const sendBatch = Effect.fn(function* (
   }
   return outcomes;
 });
+
+/**
+ * An item that sends the same content as an earlier one of the same batch
+ * to one of its social accounts, less than the duplicate window from it:
+ * the item's place and the earlier one's, from 0, and the social accounts
+ * both name. An item that allows duplicates, or whose time is a queue's or
+ * already past, is compared with none. The posts the workspace already has
+ * are the check's (`Validation`): this compares a file's rows with each
+ * other, which no post knows yet.
+ */
+export const repeatsWithin = (
+  items: ReadonlyArray<BatchItem>,
+  now: DateTime.Utc,
+): ReadonlyArray<{ readonly index: number; readonly earlier: number; readonly socialAccountIds: ReadonlyArray<SocialAccountId> }> => {
+  const timed = items.map((item) => {
+    const schedule = item.when._tag === "NextSlot" ? undefined : scheduleOf(item.when, now);
+    return schedule === undefined ? undefined : { at: schedule.at, digest: digestOf(item.content) };
+  });
+  return items.flatMap((item, index) => {
+    const mine = timed[index];
+    if (mine === undefined || item.allowDuplicate) return [];
+    for (let earlier = 0; earlier < index; earlier += 1) {
+      const theirs = timed[earlier];
+      if (theirs === undefined || theirs.digest !== mine.digest || !isWithinWindow(theirs.at, mine.at)) continue;
+      const shared = item.targets
+        .map((target) => target.socialAccountId)
+        .filter((id) => items[earlier]?.targets.some((target) => target.socialAccountId === id) === true);
+      if (shared.length > 0) return [{ index, earlier, socialAccountIds: shared }];
+    }
+    return [];
+  });
+};
+
+/** One row of a file, as the client imports it: unreadable, or the post it sends and how. */
+export type PlannedRow =
+  | {
+      readonly _tag: "Unreadable";
+      readonly row: number;
+      readonly problems: ReadonlyArray<{ readonly column: string; readonly problem: "invalid" | "missing" }>;
+      readonly cellCount: { readonly expected: number; readonly found: number } | null;
+    }
+  | {
+      readonly _tag: "Read";
+      readonly row: number;
+      readonly item: BatchItem;
+      readonly command: SendPost;
+      readonly commandId: string;
+    };
+
+/**
+ * A file's posts, as a client imports them: each row read (`readImport`),
+ * and for each one read, its item, the key it is sent under (its own, or
+ * the import's key and its row), the `SendPost` that key makes and the
+ * command id it is sent under, so a file sent twice makes each post once.
+ * A dry run checks each command with `Validation` and the items against
+ * each other with `repeatsWithin`; the import sends each command, in
+ * order, only once every row passed. A file that cannot be read at all
+ * fails with why (`ImportFault`).
+ */
+export const planOf = (workspaceId: WorkspaceId, importKey: string, file: string) =>
+  Result.map(readImport(file), (rows) =>
+    rows.map((row, index): PlannedRow => {
+      if (Result.isFailure(row.post) || row.cellCount !== null) {
+        return {
+          _tag: "Unreadable",
+          row: row.row,
+          problems: Result.isFailure(row.post) ? row.post.failure : [],
+          cellCount: row.cellCount,
+        };
+      }
+      const item = itemOf(row.post.success);
+      const key = keyOf(importKey, index, item);
+      return { _tag: "Read", row: row.row, item, command: commandOf(workspaceId, key, item), commandId: commandIdOf(workspaceId, key) };
+    }),
+  );

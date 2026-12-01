@@ -5,6 +5,7 @@ import { PostNotFound } from "../src/Post/PostNotFound.rejection.ts";
 import { Name, NameFreed, NameInUse, NameTaken } from "../src/Saved/Name.aggregate.ts";
 import { nameKeyOf } from "../src/Saved/Name.id.ts";
 import { LimitReached, Saved, Shelved, Unshelved } from "../src/Saved/Saved.aggregate.ts";
+import { Shelf } from "../src/Saved/Shelf.view.ts";
 import { ChangeTag, TagChanged } from "../src/Tag/ChangeTag.command.ts";
 import { CreateTag, TagCreated } from "../src/Tag/CreateTag.command.ts";
 import { PostTags } from "../src/Tag/PostTags.aggregate.ts";
@@ -37,6 +38,8 @@ describe("saving a tag", () => {
       Story.then(name("launch"), new NameTaken({ itemId: tagId })),
       Story.then(saved, new Shelved({ kind: "tag", itemId: tagId })),
       Story.replied({ name: "Launch" }),
+      // The workspace's shelf lists it, as the public API's list reads it.
+      Story.view(Shelf, saved, (v) => v.tag.includes(tagId)),
     ),
   );
 
@@ -102,6 +105,7 @@ describe("saving a tag", () => {
       Story.then(tag, new TagRemoved({ freedName: nameKeyOf(ws, "tag", "Launch") })),
       Story.then(name("launch"), new NameFreed({ itemId: tagId })),
       Story.then(saved, new Unshelved({ kind: "tag", itemId: tagId })),
+      Story.view(Shelf, saved, (v) => !v.tag.includes(tagId)),
       Story.when(new RemoveTag({ tagId })),
       Story.rejected(new TagNotFound({ tagId })),
     ),

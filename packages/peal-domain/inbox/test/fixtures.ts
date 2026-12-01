@@ -73,6 +73,7 @@ export const known = (overrides: Partial<Extract<CommentFacts, { _tag: "Known" }
   platform: "mastodon",
   shown: true,
   replying: "available",
+  moderating: "available",
   maxLength: 500,
   writtenAt: at("2026-11-30T12:05:00Z"),
   fromSocialAccount: false,

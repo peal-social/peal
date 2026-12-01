@@ -27,7 +27,18 @@ import { Placement, PlacementLive } from "./Placement/Placement.saga.ts";
 import { Release, ReleaseLive } from "./Placement/Release.policy.ts";
 import { Stopping, StoppingLive } from "./Placement/Stopping.saga.ts";
 import { Stops, StopsLive } from "./Placement/Stops.policy.ts";
+import { Pausing, PausingLive } from "./Placement/Pausing.saga.ts";
+import { Pauses, PausesLive } from "./Placement/Pauses.policy.ts";
+import { Resuming, ResumingLive } from "./Placement/Resuming.saga.ts";
+import { Resumes, ResumesLive } from "./Placement/Resumes.policy.ts";
+import { Resumption } from "./Placement/Resumption.decision.ts";
 import { Campaigns, CampaignsLive } from "./Reads/Campaigns.query.ts";
+import { AccountInsights, AccountInsightsLive } from "./Reads/AccountInsights.query.ts";
+import { CampaignInsights, CampaignInsightsLive } from "./Reads/CampaignInsights.query.ts";
+import { PostInsights, PostInsightsLive } from "./Reads/PostInsights.query.ts";
+import { Networks, NetworksLive } from "./AdAccount/Networks.query.ts";
+import { Signer, SignerLive } from "./AdAccount/Signer.query.ts";
+import { SignIns, SignInsLive } from "./AdAccount/SignIns.view.ts";
 import { Forgetting, ForgettingLive } from "./Reads/Forgetting.policy.ts";
 import { Syncing, SyncingLive } from "./Reads/Syncing.policy.ts";
 
@@ -40,12 +51,12 @@ export class Ads extends Domain.Model(
   "Ads",
   {
     aggregates: [Connection, AdAccount, Ceiling, Boost],
-    decisions: [Booking, Authorization, Revocation, Disconnection, Activation],
-    views: [Account, Spending, Details, Placing],
-    policies: [Dispatch, Commitments, Ending, Release, Stops, Forgetting, Reconnection, Syncing, Announcing, ReconnectTelling],
+    decisions: [Booking, Authorization, Revocation, Disconnection, Activation, Resumption],
+    views: [Account, Spending, Details, Placing, SignIns],
+    policies: [Dispatch, Commitments, Ending, Release, Stops, Pauses, Resumes, Forgetting, Reconnection, Syncing, Announcing, ReconnectTelling],
     projections: [AccountLedger, BoostLedger],
-    sagas: [Placement, Stopping],
-    queries: [Campaigns, Accounts, Boosts],
+    sagas: [Placement, Stopping, Pausing, Resuming],
+    queries: [Campaigns, Accounts, Boosts, AccountInsights, CampaignInsights, PostInsights, Networks, Signer],
   },
   {
     description:
@@ -72,9 +83,19 @@ export const AdsHandlers = Layer.mergeAll(
   PlacementLive,
   StopsLive,
   StoppingLive,
+  PausesLive,
+  PausingLive,
+  ResumesLive,
+  ResumingLive,
   ForgettingLive,
   ReconnectionLive,
   CampaignsLive,
+  AccountInsightsLive,
+  CampaignInsightsLive,
+  PostInsightsLive,
+  NetworksLive,
+  SignerLive,
+  SignInsLive,
   SyncingLive,
   AccountLedgerLive,
   AccountsLive,

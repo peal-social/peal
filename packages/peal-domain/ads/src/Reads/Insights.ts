@@ -22,8 +22,9 @@ export const Campaign = Schema.Struct({
 export type Campaign = typeof Campaign.Type;
 
 /**
- * One day's numbers of one ad (Meta) or one campaign (Google Ads) on one
- * day of the account's calendar: counts and money only, never who saw it.
+ * One day's numbers of one ad (Meta) or one campaign (both networks: an
+ * adapter gives each campaign's own days under its id too) on one day of
+ * the account's calendar: counts and money only, never who saw it.
  * `spend` in minor units, rounded up once where a network gives fractions.
  * "Insights", the word of the three APIs compared that read ads, and of
  * Meta's API.
@@ -51,8 +52,34 @@ export const Snapshot = Schema.Struct({
 });
 export type Snapshot = typeof Snapshot.Type;
 
+/**
+ * What the network said of the account's own money when it was last read:
+ * the spend cap its owner set there (null when none) and what it spent
+ * against it (null when the network does not say), in minor units, with
+ * when it was read.
+ */
+export const Described = Schema.Struct({
+  spendCap: Schema.NullOr(Amount),
+  amountSpent: Schema.NullOr(Amount),
+  readAt: Schema.DateTimeUtc,
+});
+export type Described = typeof Described.Type;
+
 /** How long a day's numbers are kept: thirteen months and a month, to compare a month with the same month a year before. */
 export const retentionDays = 396;
+
+/** The days a read covers, both included, as `YYYY-MM-DD` of the account's calendar. */
+export interface DayRange {
+  readonly since: string;
+  readonly until: string;
+}
+
+/**
+ * Which objects' days a read answers: the account's campaigns (each
+ * campaign's own days, which a network's adapter gives under the
+ * campaign's id beside its ads'), or the objects named.
+ */
+export type ObjectsRead = { readonly _tag: "Campaigns" } | { readonly _tag: "Objects"; readonly objectIds: ReadonlyArray<string> };
 
 /** A page of campaigns, by campaign id. */
 export interface CampaignPage {
@@ -88,12 +115,18 @@ export class Insights extends Context.Service<
     readonly schedule: (workspaceId: WorkspaceId, adAccountId: AdAccountId, at: Date) => Effect.Effect<void>;
     /** The accounts due at `now`, earliest first, at most `take`: the sweep's cursor. */
     readonly due: (now: Date, take: number) => Effect.Effect<ReadonlyArray<AdAccountId>>;
+    /** Keeps what the network said of the account's own money on its last read, replacing what was kept. */
+    readonly describe: (adAccountId: AdAccountId, described: Described) => Effect.Effect<void>;
+    /** What was last kept of each account's own money; an account never read is left out. */
+    readonly described: (adAccountIds: ReadonlyArray<AdAccountId>) => Effect.Effect<ReadonlyMap<AdAccountId, Described>>;
     /** One account's campaigns, a page at a time. */
     readonly campaigns: (
       adAccountId: AdAccountId,
       page: { readonly after: string | null; readonly take: number },
     ) => Effect.Effect<CampaignPage>;
-    /** Forget everything read of an account: it was disconnected, or its workspace erased. */
+    /** The days kept of an account's objects in the range, by object then day. */
+    readonly days: (adAccountId: AdAccountId, range: DayRange, objects: ObjectsRead) => Effect.Effect<ReadonlyArray<InsightDay>>;
+    /** Forget everything read of an account, its money's facts too: it was disconnected, or its workspace erased. */
     readonly forget: (adAccountId: AdAccountId) => Effect.Effect<void>;
     /** Deletes the days before `day` (`YYYY-MM-DD`), of every account: the retention sweep. Answers how many went. */
     readonly purge: (day: string) => Effect.Effect<number>;
@@ -103,7 +136,19 @@ export class Insights extends Context.Service<
 /** The store in one process's memory: for stories and the local entry. */
 export const MemoryInsights = Layer.sync(Insights, () => {
   const accounts = new Map<string, { campaigns: Map<string, Campaign>; days: Map<string, InsightDay>; nextAt: Date }>();
+  const facts = new Map<AdAccountId, Described>();
   return Insights.of({
+    describe: (adAccountId, described) => Effect.sync(() => void facts.set(adAccountId, described)),
+    described: (adAccountIds) =>
+      Effect.sync(
+        () =>
+          new Map(
+            adAccountIds.flatMap((id) => {
+              const kept = facts.get(id);
+              return kept === undefined ? [] : [[id, kept] as const];
+            }),
+          ),
+      ),
     save: (_, adAccountId, snapshot, nextAt) =>
       Effect.sync(() => {
         const kept = accounts.get(adAccountId) ?? { campaigns: new Map(), days: new Map(), nextAt };
@@ -141,7 +186,20 @@ export const MemoryInsights = Layer.sync(Insights, () => {
         const entries = rest.slice(0, page.take);
         return { entries, cursor: rest.length > page.take ? (entries.at(-1)?.campaignId ?? null) : null };
       }),
-    forget: (adAccountId) => Effect.sync(() => void accounts.delete(adAccountId)),
+    days: (adAccountId, range, objects) =>
+      Effect.sync(() => {
+        const kept = accounts.get(adAccountId);
+        if (kept === undefined) return [];
+        const wanted = objects._tag === "Campaigns" ? new Set(kept.campaigns.keys()) : new Set(objects.objectIds);
+        return [...kept.days.values()]
+          .filter((each) => wanted.has(each.objectId) && each.day >= range.since && each.day <= range.until)
+          .sort((a, b) => a.objectId.localeCompare(b.objectId) || a.day.localeCompare(b.day));
+      }),
+    forget: (adAccountId) =>
+      Effect.sync(() => {
+        accounts.delete(adAccountId);
+        facts.delete(adAccountId);
+      }),
     purge: (day) =>
       Effect.sync(() => {
         let gone = 0;

@@ -1,7 +1,9 @@
 import { Story } from "@alchemy.run/domain/Story";
-import { describe, it } from "@effect/vitest";
+import { assert, describe, it } from "@effect/vitest";
 import { Access } from "../src/Account/Access.view.ts";
 import { Details } from "../src/Account/Details.view.ts";
+import { Roster } from "../src/Account/Roster.view.ts";
+import { everyWorkspace, Reconnecting } from "../src/Account/Reconnecting.view.ts";
 import { AccountDisabled, DisableAccount } from "../src/Account/DisableAccount.command.ts";
 import { AccountEnabled, EnableAccount } from "../src/Account/EnableAccount.command.ts";
 import { ProfileReceived } from "../src/Account/ProfileReceived.event.ts";
@@ -91,6 +93,16 @@ describe("renewing a token unasked", () => {
       ),
       Story.view(Details, account1, { status: "reconnectNeeded", reconnectNeeded: true }),
       Story.view(Access, account1, { reconnectNeeded: true }),
+      // The list says it too, with when the token ran out and when the account was connected.
+      Story.view(Roster, ws, (roster) => {
+        assert.deepInclude(roster.accounts[a1], {
+          status: "reconnectNeeded",
+          reconnectNeeded: true,
+          tokenExpiresAt: time("2026-11-20T12:00:00Z"),
+          tokenRenews: true,
+          connectedAt: time(at),
+        });
+      }),
     ),
   );
 
@@ -238,11 +250,14 @@ describe("a token the platform refused", () => {
       ),
       Story.when(new RejectToken({ accountId: a1, generation: 1, cause: "tokenRefused", issuedAt: null })),
       Story.then(account1),
+      // The staff's health page lists it, across workspaces, until it is connected again.
+      Story.view(Reconnecting, everyWorkspace, { accounts: { [a1]: { workspaceId: ws, platform: "mastodon" } } }),
       // Connected again, the account works; the old set's refusal arrives late.
       as(ws, connector),
       Story.when(reconnect(2, { _tag: "Lasting" })),
       Story.then(account1, ...reconnected(2, { _tag: "Lasting" })),
       Story.replied({ status: "active", reconnectNeeded: false }),
+      Story.view(Reconnecting, everyWorkspace, { accounts: {} }),
       Story.when(new RejectToken({ accountId: a1, generation: 1, cause: "tokenRefused", issuedAt: null })),
       Story.then(account1),
     ),

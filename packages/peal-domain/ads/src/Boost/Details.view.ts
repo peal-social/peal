@@ -35,6 +35,13 @@ export class Details extends Domain.View(
       StopAsked: (s, e, { at }) => fold.StopAsked(s, e, at),
       StopNotConfirmed: (s) => fold.StopNotConfirmed(s),
       BoostStopped: (s, e, { at }) => fold.BoostStopped(s, e, at),
+      PauseAsked: (s, e, { at }) => fold.PauseAsked(s, e, at),
+      PauseNotConfirmed: (s) => fold.PauseNotConfirmed(s),
+      BoostPaused: (s, e, { at }) => fold.BoostPaused(s, e, at),
+      ResumeAsked: (s, e, { at }) => fold.ResumeAsked(s, e, at),
+      ResumeNotConfirmed: (s) => fold.ResumeNotConfirmed(s),
+      ResumeRefused: (s, e) => fold.ResumeRefused(s, e),
+      BoostResumed: (s, e, { at }) => fold.BoostResumed(s, e, at),
     },
   },
   {

@@ -13,6 +13,7 @@ import { PostCancelled } from "./CancelPost.command.ts";
 import { TargetDropped } from "./DropTarget.command.ts";
 import { Post } from "./Post.aggregate.ts";
 import { isDropped } from "./Target.ts";
+import { PostEdited } from "./EditPost.command.ts";
 import { ApprovalRequested, PostScheduled } from "./SchedulePost.command.ts";
 import { PostUnscheduled } from "./UnschedulePost.command.ts";
 
@@ -28,7 +29,7 @@ export class Release extends Domain.Policy(
   "Release",
   {
     from: Post,
-    on: [PostScheduled, ApprovalRequested, PostApproved, PostRejected, PostUnscheduled, PostCancelled, TargetDropped],
+    on: [PostScheduled, ApprovalRequested, PostApproved, PostRejected, PostUnscheduled, PostCancelled, TargetDropped, PostEdited],
   },
   { description: "Gives back the slot and the month a post let go of, and keeps its fingerprints in step." },
 ) {}
@@ -42,6 +43,13 @@ export const ReleaseLive = Release.toLayer(
     return Effect.fn(function* ({ source, event }) {
       const post = yield* posts.get(source);
       if (post._tag !== "Created") return;
+      if (event._tag === "PostEdited") {
+        // A post with a time changed in place no longer goes to these: their fingerprints of it go.
+        for (const socialAccountId of event.leftSocialAccounts ?? []) {
+          yield* fingerprints.send(new DropFingerprint({ socialAccountId, postId: source.id }));
+        }
+        return;
+      }
       if (event._tag === "TargetDropped") {
         // A social account taken off the post holds no fingerprint of it.
         const dropped = post.targets.find((target) => target.targetId === event.targetId);

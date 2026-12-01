@@ -62,11 +62,11 @@ export class Link extends Domain.Aggregate(
     decide: {
       DisableLink: Effect.fn(function* (s, cmd) {
         const { link, by } = yield* staffOn(s, cmd.code);
-        return link.disabledAt === null ? [new LinkDisabled({ by })] : [];
+        return link.disabledAt === null ? [new LinkDisabled({ by, reason: cmd.reason })] : [];
       }),
       EnableLink: Effect.fn(function* (s, cmd) {
         const { link, by } = yield* staffOn(s, cmd.code);
-        return link.disabledAt === null ? [] : [new LinkEnabled({ by })];
+        return link.disabledAt === null ? [] : [new LinkEnabled({ by, reason: cmd.reason })];
       }),
     },
     evolve: {

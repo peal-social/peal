@@ -6,7 +6,7 @@ import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { memberWith } from "peal-domain-shared/Permission";
 import { PostId } from "peal-domain-shared/Post.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
-import { updatePosts } from "../Permissions.ts";
+import { schedulePosts, updatePosts } from "../Permissions.ts";
 import { nameKeyOf } from "../Saved/Name.id.ts";
 import { TimeZone } from "../Schedule/TimeZone.ts";
 import { firstInstant, WeeklyTime } from "../Schedule/Week.ts";
@@ -15,6 +15,8 @@ import { QueueCreated } from "./CreateQueue.command.ts";
 import { FreeSlot, SlotFreed } from "./FreeSlot.command.ts";
 import { QueueNotFound } from "./QueueNotFound.rejection.ts";
 import { QueueRemoved, RemoveQueue } from "./RemoveQueue.command.ts";
+import { type Move, PutBack, QueueReshuffled, ReshuffleQueue } from "./ReshuffleQueue.command.ts";
+import { QueueHasNoRoom } from "./QueueHasNoRoom.rejection.ts";
 import { instantOfSlot, QueueId, queueOfSlot } from "./Slot.id.ts";
 import { SlotHeld } from "./SlotHeld.event.ts";
 
@@ -67,6 +69,34 @@ export const nextSlotOf = (
   return at === undefined ? { _tag: "None", reason: "full" } : { _tag: "Free", at };
 };
 
+// From packages/peal-server/src/publishing/domain/queue-reshuffle.ts on main.
+// By time, then by id, so two posts on one instant keep one order.
+const byTimeThenId = (one: Held, other: Held): number =>
+  DateTime.toEpochMillis(one.at) - DateTime.toEpochMillis(other.at) || (one.postId < other.postId ? -1 : one.postId > other.postId ? 1 : 0);
+
+/**
+ * Where a reshuffle puts the queue's waiting posts (those holding a time
+ * after `now`): in the order of their times, then ids, post n takes the
+ * n-th time of the week after `now`, within `horizonDays`. Where they are
+ * plays no part but their order, so the plan is the same however often
+ * it is made; a post already on its time is not moved. `noSlots` for a
+ * week without times.
+ */
+export const reshufflePlan = (queue: Kept, now: DateTime.Utc): ReadonlyArray<Move> | "noSlots" => {
+  if (queue.week.length === 0) return "noSlots";
+  const until = DateTime.add(now, { days: horizonDays });
+  const waiting = queue.held.filter((held) => DateTime.isGreaterThan(held.at, now)).toSorted(byTimeThenId);
+  const moves: Array<Move> = [];
+  let after = now;
+  for (const post of waiting) {
+    const at = firstInstant(queue.week, queue.timeZone, after, until, () => true);
+    if (at === undefined) break;
+    if (!DateTime.Equivalence(at, post.at)) moves.push({ postId: post.postId, from: post.at, to: at });
+    after = at;
+  }
+  return moves;
+};
+
 // Folding the queue's events. The aggregate and its view share these.
 export const queueFold = {
   QueueCreated: (_: QueueState, e: QueueCreated): QueueState => ({
@@ -97,6 +127,17 @@ export const queueFold = {
     s._tag === "Kept"
       ? { ...s, held: s.held.filter((held) => !(held.postId === e.postId && DateTime.Equivalence(held.at, e.at))) }
       : s,
+  // The queue holds the plan's times at once: each post moved takes its new time in place of its old.
+  QueueReshuffled: (s: QueueState, e: QueueReshuffled): QueueState =>
+    s._tag === "Kept"
+      ? {
+          ...s,
+          held: s.held.map((held) => {
+            const move = e.moves.find((each) => each.postId === held.postId && DateTime.Equivalence(each.from, held.at));
+            return move === undefined ? held : { at: move.to, postId: held.postId };
+          }),
+        }
+      : s,
 };
 
 /** The queue's name, as a decision's reply says it. */
@@ -122,7 +163,7 @@ export class Queue extends Domain.Aggregate(
     state: QueueState,
     initial: { _tag: "Absent" },
     events: [QueueCreated, QueueChanged, SlotHeld],
-    commands: [RemoveQueue, FreeSlot],
+    commands: [RemoveQueue, FreeSlot, ReshuffleQueue, PutBack],
     keyOf: (command) => ("queueId" in command ? command.queueId : queueOfSlot(command.slotId)),
     decide: {
       RemoveQueue: Effect.fn(function* (s, cmd) {
@@ -135,6 +176,28 @@ export class Queue extends Domain.Aggregate(
         const at = instantOfSlot(cmd.slotId);
         return holderOf(s, at) === cmd.postId ? [new SlotFreed({ postId: cmd.postId, at })] : [];
       },
+      ReshuffleQueue: Effect.fn(function* (s, cmd, { now }) {
+        if (s._tag !== "Kept") return yield* new QueueNotFound({ queueId: cmd.queueId });
+        const actor = yield* memberWith(schedulePosts, s.workspaceId);
+        const moves = reshufflePlan(s, now);
+        if (moves === "noSlots") return yield* new QueueHasNoRoom({ queueId: cmd.queueId, reason: "noSlots" });
+        if (moves.length === 0) return [];
+        return [
+          new QueueReshuffled({
+            moves,
+            by: { userId: actor.userId, ...(actor.via === undefined ? {} : { via: actor.via }) },
+          }),
+        ];
+      }),
+      PutBack: (s, cmd) => {
+        if (s._tag !== "Kept") return [];
+        const holdsNew = holderOf(s, cmd.to) === cmd.postId;
+        const oldFree = holderOf(s, cmd.from) === undefined;
+        return [
+          ...(holdsNew ? [new SlotFreed({ postId: cmd.postId, at: cmd.to })] : []),
+          ...(oldFree ? [new SlotHeld({ postId: cmd.postId, at: cmd.from })] : []),
+        ];
+      },
     },
     evolve: {
       QueueCreated: (s, e) => queueFold.QueueCreated(s, e),
@@ -142,6 +205,12 @@ export class Queue extends Domain.Aggregate(
       QueueRemoved: (s, e) => queueFold.QueueRemoved(s, e),
       SlotHeld: (s, e, { at }) => queueFold.SlotHeld(s, e, at),
       SlotFreed: (s, e) => queueFold.SlotFreed(s, e),
+      QueueReshuffled: (s, e) => queueFold.QueueReshuffled(s, e),
+    },
+    reply: {
+      ReshuffleQueue: (_s, events) => ({
+        moved: events.reduce((count, event) => count + (event._tag === "QueueReshuffled" ? event.moves.length : 0), 0),
+      }),
     },
   },
   { description: "A workspace's queue: the times of the week its posts go out at, in a zone, and the times posts hold." },

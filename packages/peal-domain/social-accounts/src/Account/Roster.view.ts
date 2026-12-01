@@ -21,6 +21,14 @@ export const Entry = Schema.Struct({
   avatarUrl: Schema.NullOr(Schema.String),
   label: Schema.NullOr(Label),
   status: Status,
+  /** Set while the platform refused its token, kept beside `status`, which shows `disabled` first. */
+  reconnectNeeded: Schema.Boolean,
+  /** When its token runs out, where the platform says; null for one that lasts until revoked. */
+  tokenExpiresAt: Schema.NullOr(Schema.DateTimeUtc),
+  /** Whether Peal renews the token before then: only a token that does not must be connected again by `tokenExpiresAt`. */
+  tokenRenews: Schema.Boolean,
+  /** When it was first let in; null while it waits for its place. */
+  connectedAt: Schema.NullOr(Schema.DateTimeUtc),
 });
 export type Entry = typeof Entry.Type;
 
@@ -65,6 +73,10 @@ export class Roster extends Domain.View(
                   avatarUrl: state.avatarUrl,
                   label: state.label,
                   status: state.status,
+                  reconnectNeeded: state.reconnectNeeded,
+                  tokenExpiresAt: state.tokenExpiresAt,
+                  tokenRenews: state.tokenRenews,
+                  connectedAt: state.connectedAt,
                 },
               },
             }
@@ -73,7 +85,7 @@ export class Roster extends Domain.View(
   },
   {
     description:
-      "The workspace's accounts by id, each with its platform, handle, display name, picture, the name the workspace gave it and where it stands. Needs social-accounts:read.",
+      "The workspace's accounts by id, each with its platform, handle, display name, picture, the name the workspace gave it, where it stands, whether it must be connected again, when its token runs out and when it was connected. Needs social-accounts:read.",
   },
 ) {}
 

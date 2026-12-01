@@ -5,6 +5,7 @@ import { AssetIndex } from "./AssetIndex.ts";
 import { UploadExpired } from "./CloseUpload.command.ts";
 import { UploadCreated } from "./CreateUpload.command.ts";
 import { AssetDeleted } from "./DeleteAsset.command.ts";
+import { AiGeneratedMarked } from "./MarkAiGenerated.command.ts";
 import { UploadRejected, UploadStored } from "./RecordArrival.command.ts";
 import { AssetReady } from "./RecordProbe.command.ts";
 
@@ -14,7 +15,7 @@ export class AssetLedger extends Domain.Projection(
   {
     from: [Asset],
     key: Asset,
-    on: [UploadCreated, UploadStored, AssetReady, UploadRejected, UploadExpired, AssetDeleted],
+    on: [UploadCreated, AiGeneratedMarked, UploadStored, AssetReady, UploadRejected, UploadExpired, AssetDeleted],
   },
   { description: "Every workspace's files and where each stands, for the list." },
 ) {}
@@ -37,8 +38,13 @@ export const AssetLedgerLive = AssetLedger.toLayer(
                 contentType: event.contentType,
                 byteSize: event.byteSize,
                 status: "pending",
+                aiGenerated: event.aiGenerated === true,
                 createdAt: envelope.at,
+                fileName: event.fileName,
               });
+              break;
+            case "AiGeneratedMarked":
+              yield* index.setAiGenerated(key.id, event.aiGenerated);
               break;
             case "UploadStored":
               yield* index.setStatus(key.id, "uploaded");

@@ -16,6 +16,8 @@ export const AccountRow = Schema.Struct({
   workspaceId: WorkspaceId,
   platform: Platform,
   held: Held,
+  /** The account's own id at its platform (a Facebook Page's, an Instagram account's); absent keeps the one the index has. */
+  platformAccountId: Schema.optionalKey(Schema.String),
 });
 export type AccountRow = typeof AccountRow.Type;
 
@@ -38,6 +40,12 @@ export class AccountIndex extends Context.Service<
       workspaces: ReadonlyArray<WorkspaceId>,
       except: SocialAccountId | null,
     ) => Effect.Effect<number>;
+    /**
+     * The connected accounts, in every workspace, that one account at its
+     * platform is (a Page connected in several workspaces): what a
+     * platform's events, which name the account by its own id, reach.
+     */
+    readonly holding: (platform: Platform, platformAccountId: string) => Effect.Effect<ReadonlyArray<SocialAccountId>>;
   }
 >()("Peal/SocialAccounts/AccountIndex") {}
 
@@ -45,7 +53,11 @@ export class AccountIndex extends Context.Service<
 export const memoryAccountIndex = () => {
   const rows = new Map<string, AccountRow>();
   return Layer.succeed(AccountIndex, {
-    put: (row) => Effect.sync(() => void rows.set(row.accountId, row)),
+    put: (row) =>
+      Effect.sync(() => {
+        const kept = rows.get(row.accountId)?.platformAccountId;
+        rows.set(row.accountId, row.platformAccountId === undefined && kept !== undefined ? { ...row, platformAccountId: kept } : row);
+      }),
     remove: (accountId) => Effect.sync(() => void rows.delete(accountId)),
     connected: (workspaces, except) =>
       Effect.sync(
@@ -53,6 +65,12 @@ export const memoryAccountIndex = () => {
           [...rows.values()].filter(
             (row) => row.held === "connected" && row.accountId !== except && workspaces.includes(row.workspaceId),
           ).length,
+      ),
+    holding: (platform, platformAccountId) =>
+      Effect.sync(() =>
+        [...rows.values()]
+          .filter((row) => row.held === "connected" && row.platform === platform && row.platformAccountId === platformAccountId)
+          .map((row) => row.accountId),
       ),
   });
 };

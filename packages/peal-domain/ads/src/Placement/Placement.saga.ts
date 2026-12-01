@@ -180,6 +180,8 @@ export const PlacementLive = Placement.toLayer(
           ),
           Effect.catchTag("TokenRejected", () => fail("reconnectNeeded")),
           Effect.catchTag("NetworkUnavailable", () => Effect.succeed<Next>("Retry")),
+          // A read the gate did not take, or lost, changed nothing: tried again later.
+          Effect.catchTag(["NotTaken", "Lost"], () => Effect.succeed<Next>("Retry")),
           Effect.catchTag("NetworkRefused", (refused) =>
             refused.kind === "unavailable"
               ? Effect.succeed<Next>("Retry")

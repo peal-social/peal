@@ -8,7 +8,7 @@ import { PostId } from "peal-domain-shared/Post.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { DropPost } from "../Post/DropPost.rewrite.ts";
 import { Post } from "../Post/Post.aggregate.ts";
-import { PostIndex } from "../Post/PostIndex.ts";
+import { type PageEnd, PostIndex } from "../Post/PostIndex.ts";
 import { hasCallInFlight } from "../Post/Target.ts";
 import { DropThread } from "../Review/DropThread.rewrite.ts";
 import { PostThreads } from "../Review/PostThreads.view.ts";
@@ -48,13 +48,13 @@ export const WorkspaceErasureLive = WorkspaceErasure.toLayer(
         success: Schema.Array(PostId),
         execute: Effect.gen(function* () {
           const found: Array<PostId> = [];
-          let after = Option.none<{ readonly createdAt: number; readonly id: string }>();
+          let after = Option.none<PageEnd>();
           for (;;) {
-            const page = yield* index.page(key, Option.none(), { after, take: 500 });
+            const page = yield* index.page(key, {}, { after, take: 500 });
             for (const row of page.entries) found.push(row.postId);
             const last = page.entries.at(-1);
             if (page.entries.length < 500 || last === undefined) return found;
-            after = Option.some({ createdAt: last.createdAt.epochMilliseconds, id: last.postId });
+            after = Option.some({ sort: "createdDesc", at: last.createdAt.epochMilliseconds, id: last.postId });
           }
         }),
       });

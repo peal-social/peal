@@ -4,15 +4,64 @@ import { Connection } from "../src/AdAccount/Connection.aggregate.ts";
 import { AdsUnavailable } from "../src/AdAccount/ConnectAdAccount.command.ts";
 import { RecordSignIn, SignedIn } from "../src/AdAccount/RecordSignIn.command.ts";
 import { ReconnectNeeded, RejectToken } from "../src/AdAccount/RejectToken.command.ts";
+import { SignIns } from "../src/AdAccount/SignIns.view.ts";
+import { RemoveSignIn, SignInRemoved } from "../src/AdAccount/RemoveSignIn.command.ts";
+import { SignInNotFound } from "../src/AdAccount/SignInNotFound.rejection.ts";
+import { MissingPermission } from "peal-domain-shared/MissingPermission.rejection";
 import { Network } from "../src/Placement/Network.external.ts";
 import { TokenRejected } from "../src/Placement/NetworkErrors.ts";
 import { Placement } from "../src/Placement/Placement.saga.ts";
-import { boostId, connectionId, modes, owner, story, ws } from "./fixtures.ts";
+import { adminPermissions, as, at, boostId, connectionId, editorPermissions, modes, now, otherWs, owner, story, ws } from "./fixtures.ts";
 import { askedBoost, boostFailed, held, letGo, one, place } from "./placing.ts";
 
 const connection = Connection.ref(connectionId);
 const signIn = new RecordSignIn({ connectionId, workspaceId: ws, network: "meta", userId: owner });
 const signedIn = new SignedIn({ workspaceId: ws, network: "meta", userId: owner });
+
+describe("a workspace's sign-ins", () => {
+  it.effect("the list holds each sign-in, who made it and when, marked once the network refuses it", () =>
+    story(
+      Story.clock(now),
+      Story.given(connection, signedIn),
+      Story.view(SignIns, ws, {
+        signIns: { [connectionId]: { network: "meta", userId: owner, access: "working", signedInAt: at(now) } },
+      }),
+      Story.when(new RejectToken({ connectionId })),
+      Story.then(connection, new ReconnectNeeded({ workspaceId: ws })),
+      Story.view(SignIns, ws, {
+        signIns: { [connectionId]: { network: "meta", userId: owner, access: "reconnectNeeded", signedInAt: at(now) } },
+      }),
+      // Another workspace's list holds none of it.
+      Story.view(SignIns, otherWs, Story.none),
+    ),
+  );
+
+  it.effect("a member who manages ads removes a sign-in, working or not: it leaves the list, and is gone", () =>
+    story(
+      Story.clock(now),
+      Story.given(connection, signedIn, new ReconnectNeeded({ workspaceId: ws })),
+      as(adminPermissions),
+      Story.when(new RemoveSignIn({ connectionId })),
+      Story.then(connection, new SignInRemoved({ workspaceId: ws })),
+      Story.view(SignIns, ws, { signIns: {} }),
+      Story.when(new RemoveSignIn({ connectionId })),
+      Story.rejected(new SignInNotFound({ connectionId })),
+    ),
+  );
+
+  it.effect("a member who only reads ads, or another workspace's, removes nothing", () =>
+    story(
+      Story.given(connection, signedIn),
+      as(editorPermissions),
+      Story.when(new RemoveSignIn({ connectionId })),
+      Story.rejected(new MissingPermission({ permission: "ads:manage" })),
+      as(adminPermissions, undefined, otherWs),
+      Story.when(new RemoveSignIn({ connectionId })),
+      Story.rejected(new MissingPermission({ permission: "ads:manage" })),
+      Story.then(connection),
+    ),
+  );
+});
 
 describe("a person's connection to a network", () => {
   it.effect("a sign-in makes it work; signing in again while it works records nothing", () =>
@@ -33,7 +82,7 @@ describe("a person's connection to a network", () => {
     story(
       Story.given(connection, signedIn),
       Story.when(new RejectToken({ connectionId })),
-      Story.then(connection, new ReconnectNeeded()),
+      Story.then(connection, new ReconnectNeeded({ workspaceId: ws })),
       Story.when(new RejectToken({ connectionId })),
       Story.then(connection),
       modes(),
@@ -52,7 +101,7 @@ describe("a person's connection to a network", () => {
       Story.fail(Network.describe, new TokenRejected()),
       Story.then(one, boostFailed("reconnectNeeded")),
       ...letGo(),
-      Story.then(connection, new ReconnectNeeded()),
+      Story.then(connection, new ReconnectNeeded({ workspaceId: ws })),
       Story.saga(Placement, boostId(1), { _tag: "Completed", result: undefined }),
     ),
   );

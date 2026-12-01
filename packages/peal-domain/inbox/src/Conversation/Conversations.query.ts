@@ -10,6 +10,7 @@ import { defaultPageSize, InvalidCursor, maxPageSize, parseCursor } from "../Pag
 import { readMessages } from "../Permissions.ts";
 import { Workspace } from "../Workspace/Workspace.aggregate.ts";
 import { ConsentNeeded } from "./ConsentNeeded.rejection.ts";
+import { ConversationId } from "./Conversation.id.ts";
 import { ConversationRow, ConversationStore } from "./ConversationStore.ts";
 import { messagesActing } from "./Messaging.ts";
 import { Reading } from "./Reading.projection.ts";
@@ -22,7 +23,7 @@ import { Reading } from "./Reading.projection.ts";
 export class Conversations extends Domain.Query(
   "Conversations",
   {
-    input: { socialAccountId: Schema.optionalKey(SocialAccountId) },
+    input: { socialAccountId: Schema.optionalKey(SocialAccountId), conversationId: Schema.optionalKey(ConversationId) },
     success: ConversationRow,
     paged: true,
     waitsFor: [Reading],
@@ -31,7 +32,7 @@ export class Conversations extends Domain.Query(
   },
   {
     description:
-      "Lists the workspace's direct conversations, latest message first: who is in each, whether it is a request, and whether it waits to be read. Needs messages:read.",
+      "Lists the workspace's direct conversations, latest message first: who is in each, whether it is a request, and whether it waits to be read. Filters by social account, or reads the one a conversation's id names. Needs messages:read.",
   },
 ) {}
 
@@ -47,7 +48,7 @@ export const ConversationsLive = Conversations.toLayer(
       if (actor._tag !== "Member") return yield* new MissingPermission({ permission: readMessages });
       const after = page.after === undefined ? Option.none() : parseCursor(page.after);
       if (page.after !== undefined && Option.isNone(after)) return yield* new InvalidCursor();
-      return yield* store.page(actor.workspaceId, Option.fromUndefinedOr(input.socialAccountId), { after, take: page.take });
+      return yield* store.page(actor.workspaceId, input, { after, take: page.take });
     });
   }),
   { take: { default: defaultPageSize, max: maxPageSize } },

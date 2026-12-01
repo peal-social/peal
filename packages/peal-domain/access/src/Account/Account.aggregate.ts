@@ -46,7 +46,7 @@ export class Account extends Domain.Aggregate(
           ? []
           : cmd.outcome === "closed"
             ? [new AccountClosed()]
-            : [new ClosureRefused({ reason: cmd.outcome })],
+            : [new ClosureRefused({ reason: cmd.outcome, workspaceIds: cmd.workspaceIds })],
     },
     evolve: {
       AccountClosing: () => ({ _tag: "Closing" as const }),

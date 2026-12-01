@@ -29,7 +29,7 @@ import { CurrentModes } from "../src/CurrentModes.context.ts";
 import type { Modes } from "../src/Mode.ts";
 import { Currency } from "../src/Money.ts";
 import { NetworkAccountId } from "../src/Network.ts";
-import { MemoryGate } from "../src/Placement/Gate.ts";
+import { type Gate, MemoryGate } from "../src/Placement/Gate.ts";
 import { Network } from "../src/Placement/Network.external.ts";
 import { Posts, PostsUnavailable } from "../src/Placement/Posts.external.ts";
 import { fixedSettings } from "../src/Placement/Settings.ts";
@@ -45,11 +45,11 @@ export const announcing = (told: Array<Fact>) =>
 export const spendMeta: Modes = { meta: "spend", google: "read" };
 
 /** The story runner, on a server that spends on Meta, with the network and publishing answered by each story. */
-export const storyWith = (modes: Modes = spendMeta, told: Array<Fact> = []) =>
+export const storyWith = (modes: Modes = spendMeta, told: Array<Fact> = [], gate: Layer.Layer<Gate> = MemoryGate) =>
   Story.make(Ads, {
     layer: AdsHandlers.pipe(
       Layer.provide(
-        Layer.mergeAll(MemoryGate, fixedSettings(modes), MemoryInsights, MemoryAccountIndex, MemoryBoostIndex, announcing(told)),
+        Layer.mergeAll(gate, fixedSettings(modes), MemoryInsights, MemoryAccountIndex, MemoryBoostIndex, announcing(told)),
       ),
     ),
     stub: [Network, Posts],

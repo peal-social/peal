@@ -6,6 +6,8 @@ import { Boost } from "./Boost.aggregate.ts";
 import { BoostFailed } from "./BoostFailed.event.ts";
 import { BoostCompleted } from "./CompleteBoost.command.ts";
 import { BoostStopped } from "./StopBoost.command.ts";
+import { BoostPaused } from "./PauseBoost.command.ts";
+import { BoostResumed } from "./ResumeBoost.command.ts";
 
 /**
  * Whenever a boost starts, may be spending, fails, is stopped or
@@ -14,7 +16,7 @@ import { BoostStopped } from "./StopBoost.command.ts";
  */
 export class Announcing extends Domain.Policy(
   "Announcing",
-  { from: Boost, on: [BoostStarted, BoostUnconfirmed, BoostFailed, BoostStopped, BoostCompleted] },
+  { from: Boost, on: [BoostStarted, BoostUnconfirmed, BoostFailed, BoostStopped, BoostCompleted, BoostPaused, BoostResumed] },
   { description: "Tells the webhooks and notifications what became of a boost." },
 ) {}
 
@@ -38,6 +40,10 @@ export const AnnouncingLive = Announcing.toLayer(
             return "stopped" as const;
           case "BoostCompleted":
             return "completed" as const;
+          case "BoostPaused":
+            return "paused" as const;
+          case "BoostResumed":
+            return "resumed" as const;
         }
       })();
       yield* announcements.announce({

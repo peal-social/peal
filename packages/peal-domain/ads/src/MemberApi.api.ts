@@ -6,10 +6,10 @@ export class MemberApi extends Domain.Api(
   "ads",
   {
     model: Ads,
-    commands: ["RequestBoost", "StopBoost", "AllowSpending", "StopSpending", "DisconnectAdAccount"],
-    views: ["Account", "Spending", "Details"],
+    commands: ["RequestBoost", "StopBoost", "PauseBoost", "ResumeBoost", "AllowSpending", "StopSpending", "DisconnectAdAccount", "RemoveSignIn"],
+    views: ["Account", "Spending", "Details", "SignIns"],
     streams: [],
-    queries: ["Campaigns", "Accounts", "Boosts"],
+    queries: ["Campaigns", "Accounts", "Boosts", "AccountInsights", "CampaignInsights", "PostInsights", "Networks", "Signer"],
   },
   {
     description:

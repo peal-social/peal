@@ -6,7 +6,11 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { PostId } from "peal-domain-shared/Post.id";
+import { PostTargetId } from "peal-domain-shared/PostTarget.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
+import { QueueId } from "../Queue/Slot.id.ts";
+import { TagId } from "../Tag/Tag.id.ts";
 
 /** Where a post stands on the list: its status, by the names of `Status`. */
 export const Listed = Schema.Literals(["draft", "pendingApproval", "scheduled", "publishing", "finished", "cancelled"]);
@@ -14,6 +18,15 @@ export type Listed = typeof Listed.Type;
 
 /** How a finished post ended, as `Status` names it. */
 export const Result = Schema.Literals(["published", "partiallyPublished", "unconfirmed", "failed", "cancelled"]);
+export type Result = typeof Result.Type;
+
+/**
+ * How a list is ordered: by when each post was written, or by its time
+ * (when it goes or went out), newest or oldest first. A list ordered by
+ * time leaves out the posts that have none, as drafts never given one.
+ */
+export const Sort = Schema.Literals(["createdDesc", "createdAsc", "scheduledDesc", "scheduledAsc"]);
+export type Sort = typeof Sort.Type;
 
 /** One post on its workspace's list: never its text, which its `Details` holds. */
 export const PostRow = Schema.Struct({
@@ -24,19 +37,61 @@ export const PostRow = Schema.Struct({
   /** When it goes or went out; null for a draft that never had a time. */
   scheduledAt: Schema.NullOr(Schema.DateTimeUtc),
   createdAt: Schema.DateTimeUtc,
+  /** The social accounts it goes or went to, without those taken off it. */
+  socialAccountIds: Schema.Array(SocialAccountId),
+  /** Its tags, by id: one removed since may still be listed. */
+  tagIds: Schema.Array(TagId),
+  /** The queue whose slot gave it its time, kept once it went out; null for a time given by hand. */
+  queueId: Schema.NullOr(QueueId),
 });
 export type PostRow = typeof PostRow.Type;
 
-/** What a change of a post writes: the fields it moves. */
-export type PostChange = Partial<Pick<PostRow, "status" | "result" | "scheduledAt">>;
+/** One of a post's targets, as the index keeps it to take one off. */
+export interface IndexedTarget {
+  readonly targetId: PostTargetId;
+  readonly socialAccountId: SocialAccountId;
+}
 
-/** Where a page ends, newest first: the last post's time, then its id. */
-const PageEnd = Schema.Struct({ createdAt: Schema.Number, id: Schema.String });
+/** What a change of a post writes: the fields it moves; `targets` sets its social accounts. */
+export type PostChange = Partial<Pick<PostRow, "status" | "result" | "scheduledAt" | "tagIds" | "queueId">> & {
+  readonly targets?: ReadonlyArray<IndexedTarget>;
+};
+
+/**
+ * Which of a workspace's posts a list holds: every condition given holds.
+ * A list of ids matches a post that has one of them at least; an empty one
+ * matches none. The time range is on the post's time, from `from`
+ * included to `before` excluded, and leaves out the posts with none.
+ */
+export interface PostFilter {
+  readonly status?: Listed;
+  readonly result?: Result;
+  readonly socialAccountIds?: ReadonlyArray<SocialAccountId>;
+  readonly tagIds?: ReadonlyArray<TagId>;
+  readonly queueIds?: ReadonlyArray<QueueId>;
+  readonly from?: DateTime.Utc;
+  readonly before?: DateTime.Utc;
+  readonly sort?: Sort;
+}
+
+/**
+ * Where a page ends: the order it was read in, the last post's instant
+ * by that order (its creation, or its time), then its id, which breaks
+ * ties. A page never repeats nor skips a post, whatever is written meanwhile.
+ */
+const PageEnd = Schema.Struct({ sort: Sort, at: Schema.Number, id: Schema.String });
 export type PageEnd = typeof PageEnd.Type;
 const PageCursor = Schema.StringFromBase64Url.pipe(Schema.decodeTo(Schema.fromJsonString(PageEnd)));
 
-export const cursorOf = (row: PostRow): string =>
-  Schema.encodeSync(PageCursor)({ createdAt: DateTime.toEpochMillis(row.createdAt), id: row.postId });
+const isByTime = (sort: Sort): boolean => sort === "scheduledDesc" || sort === "scheduledAsc";
+const isAscending = (sort: Sort): boolean => sort === "createdAsc" || sort === "scheduledAsc";
+
+/** The instant a row is ordered by: its time when the list is ordered by it, else when it was written. */
+export const instantOf = (row: PostRow, sort: Sort): number =>
+  DateTime.toEpochMillis(isByTime(sort) ? (row.scheduledAt ?? row.createdAt) : row.createdAt);
+
+export const cursorOf = (row: PostRow, sort: Sort = "createdDesc"): string =>
+  Schema.encodeSync(PageCursor)({ sort, at: instantOf(row, sort), id: row.postId });
 
 /** Where the next page starts; none for a string that is no cursor of this list. */
 export const parseCursor = Schema.decodeUnknownOption(PageCursor);
@@ -49,54 +104,138 @@ export const parseCursor = Schema.decodeUnknownOption(PageCursor);
 export class PostIndex extends Context.Service<
   PostIndex,
   {
-    /** Keeps a post just written; one the index has stays as it is. */
-    readonly insert: (row: PostRow) => Effect.Effect<void>;
+    /** Keeps a post just written, with its targets; one the index has stays as it is. */
+    readonly insert: (row: PostRow, targets: ReadonlyArray<IndexedTarget>) => Effect.Effect<void>;
     /** Moves a post; an unknown post changes nothing. */
     readonly update: (postId: PostId, change: PostChange) => Effect.Effect<void>;
+    /** Takes one target off a post: its social account no longer lists it. */
+    readonly dropTarget: (postId: PostId, targetId: PostTargetId) => Effect.Effect<void>;
     /** Forgets a deleted post. */
     readonly remove: (postId: PostId) => Effect.Effect<void>;
-    /** One page of a workspace's posts, newest first, of one status or all. */
+    /** One page of a workspace's posts that the filter holds, in its order (newest written first unless it says). */
     readonly page: (
       workspaceId: WorkspaceId,
-      status: Option.Option<Listed>,
+      filter: PostFilter,
       page: { readonly after: Option.Option<PageEnd>; readonly take: number },
     ) => Effect.Effect<Domain.Query.Page<PostRow>>;
+    /**
+     * The posts still waiting for their time, in every workspace, whose
+     * time is from `from` (when given) and before `to`: how many, and the
+     * first `take` of them, soonest first. The staff's read of the
+     * server's health.
+     */
+    readonly waiting: (
+      range: { readonly from: Option.Option<DateTime.Utc>; readonly to: DateTime.Utc },
+      take: number,
+    ) => Effect.Effect<{ readonly total: number; readonly entries: ReadonlyArray<PostRow> }>;
   }
 >()("Peal/Publishing/PostIndex") {}
 
-const newestFirst = (a: PostRow, b: PostRow): number =>
-  DateTime.toEpochMillis(b.createdAt) - DateTime.toEpochMillis(a.createdAt) ||
-  (a.postId < b.postId ? 1 : a.postId > b.postId ? -1 : 0);
+/** Whether a row is a post waiting for its time, from `from` and before `to`. */
+export const waitsWithin =
+  (range: { readonly from: Option.Option<DateTime.Utc>; readonly to: DateTime.Utc }) =>
+  (row: PostRow): boolean => {
+    const at = row.scheduledAt;
+    return (
+      row.status === "scheduled" &&
+      at !== null &&
+      DateTime.isLessThan(at, range.to) &&
+      Option.match(range.from, { onNone: () => true, onSome: (from) => !DateTime.isLessThan(at, from) })
+    );
+  };
 
-const after = (end: PageEnd) => (row: PostRow): boolean => {
-  const at = DateTime.toEpochMillis(row.createdAt);
-  return at < end.createdAt || (at === end.createdAt && row.postId < end.id);
+const anyOf = <A>(wanted: ReadonlyArray<A> | undefined, has: ReadonlyArray<A>): boolean =>
+  wanted === undefined || wanted.some((id) => has.includes(id));
+
+/** Whether the filter holds a row: what the memory index applies, as the store's query does. */
+export const holds = (filter: PostFilter) => (row: PostRow): boolean => {
+  const sort = filter.sort ?? "createdDesc";
+  const at = row.scheduledAt === null ? null : DateTime.toEpochMillis(row.scheduledAt);
+  const ranged = filter.from !== undefined || filter.before !== undefined || isByTime(sort);
+  return (
+    (filter.status === undefined || row.status === filter.status) &&
+    (filter.result === undefined || row.result === filter.result) &&
+    anyOf(filter.socialAccountIds, row.socialAccountIds) &&
+    anyOf(filter.tagIds, row.tagIds) &&
+    (filter.queueIds === undefined || (row.queueId !== null && filter.queueIds.includes(row.queueId))) &&
+    (!ranged || at !== null) &&
+    (filter.from === undefined || (at !== null && at >= DateTime.toEpochMillis(filter.from))) &&
+    (filter.before === undefined || (at !== null && at < DateTime.toEpochMillis(filter.before)))
+  );
+};
+
+/** The order of a sort, then by id the same way. */
+export const ordered = (sort: Sort) => (a: PostRow, b: PostRow): number => {
+  const sign = isAscending(sort) ? 1 : -1;
+  const byAt = instantOf(a, sort) - instantOf(b, sort);
+  return sign * (byAt !== 0 ? byAt : a.postId < b.postId ? -1 : a.postId > b.postId ? 1 : 0);
+};
+
+/** Whether a row comes after where a page ended, in that page's order. */
+export const comesAfter = (end: PageEnd) => (row: PostRow): boolean => {
+  const at = instantOf(row, end.sort);
+  const later = isAscending(end.sort)
+    ? at > end.at || (at === end.at && row.postId > end.id)
+    : at < end.at || (at === end.at && row.postId < end.id);
+  return later;
 };
 
 /** An index in memory, for stories and tests. */
 export const memoryPostIndex = () => {
   const rows = new Map<string, PostRow>();
+  const targets = new Map<string, ReadonlyArray<IndexedTarget>>();
   return Layer.succeed(PostIndex, {
-    insert: (row) => Effect.sync(() => void (rows.has(row.postId) ? undefined : rows.set(row.postId, row))),
-    update: (postId, change) =>
+    insert: (row, kept) =>
+      Effect.sync(() => {
+        if (rows.has(row.postId)) return;
+        rows.set(row.postId, { ...row, socialAccountIds: kept.map((target) => target.socialAccountId) });
+        targets.set(row.postId, kept);
+      }),
+    update: (postId, { targets: moved, ...change }) =>
       Effect.sync(() => {
         const row = rows.get(postId);
-        if (row !== undefined) rows.set(postId, { ...row, ...change });
+        if (row === undefined) return;
+        rows.set(postId, {
+          ...row,
+          ...change,
+          ...(moved === undefined ? {} : { socialAccountIds: moved.map((target) => target.socialAccountId) }),
+        });
+        if (moved !== undefined) targets.set(postId, moved);
       }),
-    remove: (postId) => Effect.sync(() => void rows.delete(postId)),
-    page: (workspaceId, status, page) =>
+    dropTarget: (postId, targetId) =>
       Effect.sync(() => {
+        const row = rows.get(postId);
+        if (row === undefined) return;
+        const left = (targets.get(postId) ?? []).filter((target) => target.targetId !== targetId);
+        targets.set(postId, left);
+        rows.set(postId, { ...row, socialAccountIds: left.map((target) => target.socialAccountId) });
+      }),
+    remove: (postId) =>
+      Effect.sync(() => {
+        rows.delete(postId);
+        targets.delete(postId);
+      }),
+    page: (workspaceId, filter, page) =>
+      Effect.sync(() => {
+        const sort = filter.sort ?? "createdDesc";
         const found = [...rows.values()]
-          .filter(
-            (row) =>
-              row.workspaceId === workspaceId &&
-              Option.match(status, { onNone: () => true, onSome: (wanted) => wanted === row.status }),
-          )
-          .sort(newestFirst)
-          .filter(Option.match(page.after, { onNone: () => () => true, onSome: after }));
+          .filter((row) => row.workspaceId === workspaceId && holds(filter)(row))
+          .sort(ordered(sort))
+          .filter(Option.match(page.after, { onNone: () => () => true, onSome: comesAfter }));
         const entries = found.slice(0, page.take);
         const last = entries.at(-1);
-        return { entries, cursor: found.length > page.take && last !== undefined ? cursorOf(last) : null };
+        return { entries, cursor: found.length > page.take && last !== undefined ? cursorOf(last, sort) : null };
+      }),
+    waiting: (range, take) =>
+      Effect.sync(() => {
+        const found = [...rows.values()]
+          .filter(waitsWithin(range))
+          .sort(
+            (a, b) =>
+              DateTime.toEpochMillis(a.scheduledAt ?? a.createdAt) - DateTime.toEpochMillis(b.scheduledAt ?? b.createdAt) ||
+              (a.postId < b.postId ? -1 : a.postId > b.postId ? 1 : 0),
+          );
+        return { total: found.length, entries: found.slice(0, take) };
       }),
   });
 };

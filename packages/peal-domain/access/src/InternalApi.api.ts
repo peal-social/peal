@@ -13,10 +13,10 @@ export class InternalApi extends Domain.Api(
   "access-internal",
   {
     model: Access,
-    commands: ["AddMember", "AcceptInvitation", "RetireKey"],
-    views: ["Standing", "Bearer", "Invitations"],
+    commands: ["AddMember", "AcceptInvitation", "RetireKey", "AddCustomer", "OffboardCustomer"],
+    views: ["Standing", "Bearer", "Invitations", "InvitationsFor", "PartnerBearer"],
     streams: [],
-    queries: ["WorkspacesOf"],
+    queries: ["WorkspacesOf", "Tenancy"],
   },
   { description: "Access as the server's session, sign-in and invitation route reach it, in process." },
 ) {}

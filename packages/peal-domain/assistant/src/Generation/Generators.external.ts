@@ -1,6 +1,7 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Schema from "effect/Schema";
 import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
+import { UserId } from "peal-domain-shared/User.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { ModelName, ProviderId } from "../Provider/Catalogue.ts";
 import { Brief, FailureReason } from "./Brief.ts";
@@ -36,6 +37,8 @@ export class Generators extends Domain.ExternalSystem(
       args: {
         generationId: GenerationId,
         workspaceId: WorkspaceId,
+        // The member who asked: what is made is kept in the workspace's media as theirs.
+        requestedBy: UserId,
         brief: Brief,
         provider: ProviderId,
         model: ModelName,

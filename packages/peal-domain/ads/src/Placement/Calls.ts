@@ -51,9 +51,12 @@ export const callsOf = (
       Effect.map((value) => ({ _tag: "Done" as const, value })),
       Effect.catch((error) =>
         Effect.succeed(
-          error._tag === "OutcomeUnknown"
+          error._tag === "OutcomeUnknown" || error._tag === "Lost"
             ? ({ _tag: "Lost" } as const)
-            : ({ _tag: "Refused" as const, outcome: refusedOf(error) }),
+            : error._tag === "NotTaken"
+              ? // Never sent: refused for now, tried again later.
+                ({ _tag: "Refused" as const, outcome: { _tag: "Refused" as const, kind: "unavailable", code: null } })
+              : ({ _tag: "Refused" as const, outcome: refusedOf(error) }),
         ),
       ),
       Effect.catchDefect(() => Effect.succeed({ _tag: "Lost" } as const)),

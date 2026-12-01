@@ -1,8 +1,23 @@
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 import type { NetworkAccountId } from "../Network.ts";
+
+/**
+ * The gate did not take the call: no runner held the account's turn, or
+ * its queue was full, after the client's retries. Nothing reached the
+ * network: a write is refused for now (`unavailable`), tried again later.
+ */
+export class NotTaken extends Schema.TaggedError<NotTaken>()("NotTaken", {}) {}
+
+/**
+ * The gate took the call and lost it before it answered (its runner
+ * stopped). The network may have acted: the call is looked up, never sent
+ * again as it was.
+ */
+export class Lost extends Schema.TaggedError<Lost>()("Lost", {}) {}
 
 /**
  * One call at a time per ad account at its network: two boosts of one
@@ -20,7 +35,7 @@ import type { NetworkAccountId } from "../Network.ts";
 export class Gate extends Context.Service<
   Gate,
   {
-    readonly serial: <A, E, R>(account: NetworkAccountId, call: Effect.Effect<A, E, R>) => Effect.Effect<A, E, R>;
+    readonly serial: <A, E, R>(account: NetworkAccountId, call: Effect.Effect<A, E, R>) => Effect.Effect<A, E | NotTaken | Lost, R>;
   }
 >()("Peal/Ads/Gate") {}
 

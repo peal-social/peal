@@ -27,6 +27,7 @@ import {
   contributor,
   created,
   hello,
+  known,
   mastodon,
   november,
   oneTarget,
@@ -51,9 +52,10 @@ describe("writing a draft", () => {
   it.effect("a member writes one target per social account", () =>
     story(
       as(contributor),
+      known(),
       Story.when(new CreatePost({ postId, workspaceId: ws, content: hello, targets: twoTargets })),
       Story.then(post, created(hello, twoTargets)),
-      standing("Draft", 0),
+      Story.replied({ status: "Draft" as const, revision: 0, signed: false }),
       Story.view(Details, post, { _tag: "Created", status: { _tag: "Draft" } }),
     ),
   );
@@ -62,9 +64,11 @@ describe("writing a draft", () => {
     story(
       Story.given(post, created()),
       as(contributor),
+      known(),
       Story.when(new CreatePost({ postId, workspaceId: ws, content: hello, targets: oneTarget })),
       Story.rejected(new PostExists({ postId })),
       as(["post:read"]),
+      known(),
       Story.when(new CreatePost({ postId, workspaceId: ws, content: hello, targets: oneTarget })),
       Story.rejected(new MissingPermission({ permission: "post:create" })),
     ),
@@ -73,6 +77,7 @@ describe("writing a draft", () => {
   it.effect("a social account named twice is refused", () =>
     story(
       as(contributor),
+      known(),
       Story.when(
         new CreatePost({
           postId,

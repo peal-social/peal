@@ -34,7 +34,7 @@ export class CreatingSignature extends Domain.Decision(CreateSignature, {
       name.record(new NameTaken({ itemId: cmd.signatureId })),
       saved.record(new Shelved({ kind: "signature", itemId: cmd.signatureId })),
       ...(cmd.isDefault
-        ? [saved.record(new DefaultSignatureChosen({ scope: scopeKeyOf(cmd.scope), signatureId: cmd.signatureId }))]
+        ? [saved.record(new DefaultSignatureChosen({ scope: scopeKeyOf(cmd.scope), signatureId: cmd.signatureId, text: cmd.text }))]
         : []),
     ];
   }),

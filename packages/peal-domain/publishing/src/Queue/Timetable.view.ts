@@ -28,6 +28,7 @@ export class Timetable extends Domain.View(
       QueueRemoved: (s, e) => queueFold.QueueRemoved(s, e),
       SlotHeld: (s, e, { at }) => queueFold.SlotHeld(s, e, at),
       SlotFreed: (s, e) => queueFold.SlotFreed(s, e),
+      QueueReshuffled: (s, e) => queueFold.QueueReshuffled(s, e),
     },
   },
   {

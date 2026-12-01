@@ -14,6 +14,7 @@ import {
 } from "../src/Asset/CompleteUpload.command.ts";
 import { AssetExists, InvalidAssetId, StorageFull, TooLarge, UnsupportedType } from "../src/Asset/CreateUpload.command.ts";
 import { Details } from "../src/Asset/Details.view.ts";
+import { List } from "../src/Asset/List.query.ts";
 import { UploadIncomplete, UploadRejected, UploadStored } from "../src/Asset/RecordArrival.command.ts";
 import { PartsOpened, RecordParts } from "../src/Asset/RecordParts.command.ts";
 import { AssetReady, ProbeFailed, RecordProbe } from "../src/Asset/RecordProbe.command.ts";
@@ -497,4 +498,37 @@ describe("a multipart upload opened twice", () => {
       Story.replied({ uploadId: "upload-1" }),
     );
   });
+});
+
+describe("the list", () => {
+  it.effect("finds a file by its name, letter case aside, or by its kind, never answering the name", () =>
+    story(
+      Story.clock(at),
+      as(),
+      allowing(10 * mebibyte),
+      Story.when(create({ fileName: "Cat on a mat.png" })),
+      Story.then(asset1, created({ fileName: "Cat on a mat.png" })),
+      Story.then(storage, roomTaken(1000)),
+      Story.replied({ plan: { _tag: "Single" as const }, windowEndsAt: DateTime.makeUnsafe(windowEnd) }),
+      Story.when(create({ assetId: a2, contentType: "application/pdf", fileName: "Brochure.pdf" })),
+      Story.then(asset2, created({ assetId: a2, contentType: "application/pdf", fileName: "Brochure.pdf" })),
+      Story.then(storage, roomTaken(1000, 2000, a2)),
+      Story.replied({ plan: { _tag: "Single" as const }, windowEndsAt: DateTime.makeUnsafe(windowEnd) }),
+      Story.query(List, { name: "CAT" }, (page) => {
+        assert.deepStrictEqual(
+          page.entries.map((row) => row.assetId),
+          [a1],
+        );
+        assert.notProperty(page.entries[0], "fileName");
+      }),
+      Story.query(List, { kind: "document" }, (page) => {
+        assert.deepStrictEqual(
+          page.entries.map((row) => row.assetId),
+          [a2],
+        );
+      }),
+      Story.query(List, { kind: "video" }, (page) => assert.deepStrictEqual(page.entries, [])),
+      Story.query(List, {}, (page) => assert.strictEqual(page.entries.length, 2)),
+    ),
+  );
 });

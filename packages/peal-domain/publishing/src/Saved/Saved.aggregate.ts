@@ -21,10 +21,13 @@ export class DefaultQueueChosen extends Domain.Event("DefaultQueueChosen", { que
 /**
  * The default signature of a scope (`workspace`, `platform:<name>`,
  * `social-account:<id>`), added to new posts that ask for defaults; null for none.
+ * `text` is the signature's text then: chosen again when a default's text
+ * changes, so a new post is signed from the workspace's saved things alone.
  */
 export class DefaultSignatureChosen extends Domain.Event("DefaultSignatureChosen", {
   scope: Schema.String,
   signatureId: Schema.NullOr(Schema.String),
+  text: Schema.optionalKey(Schema.String),
 }) {}
 
 /** Stop counting a thing that was removed. Sent by the `Tidying` policy; one not counted changes nothing. */
@@ -47,7 +50,9 @@ export const SavedState = Schema.Struct({
   signature: Schema.Array(Schema.String),
   set: Schema.Array(Schema.String),
   defaultQueue: Schema.NullOr(Schema.String),
-  defaultSignatures: Schema.Array(Schema.Struct({ scope: Schema.String, signatureId: Schema.String })),
+  defaultSignatures: Schema.Array(
+    Schema.Struct({ scope: Schema.String, signatureId: Schema.String, text: Schema.optionalKey(Schema.String) }),
+  ),
 });
 export type SavedState = typeof SavedState.Type;
 
@@ -83,7 +88,9 @@ export class Saved extends Domain.Aggregate(
         ...s,
         defaultSignatures: [
           ...s.defaultSignatures.filter((each) => each.scope !== e.scope),
-          ...(e.signatureId === null ? [] : [{ scope: e.scope, signatureId: e.signatureId }]),
+          ...(e.signatureId === null
+            ? []
+            : [{ scope: e.scope, signatureId: e.signatureId, ...(e.text === undefined ? {} : { text: e.text }) }]),
         ],
       }),
     },

@@ -11,7 +11,7 @@ export class InternalApi extends Domain.Api(
   {
     model: ShortLinks,
     commands: ["CreateLink", "RecordClick"],
-    views: ["Redirect"],
+    views: ["Redirect", "Setting"],
     streams: [],
     queries: [],
   },

@@ -26,6 +26,7 @@ import { Registration } from "./Endpoint/Registration.decision.ts";
 import { Removal } from "./Endpoint/Removal.decision.ts";
 import { Reporting } from "./Endpoint/Reporting.decision.ts";
 import { Roster } from "./Endpoint/Roster.aggregate.ts";
+import { Standing, StandingLive } from "./Endpoint/Standing.view.ts";
 import { DropEvent } from "./Event/DropEvent.rewrite.ts";
 import { Event } from "./Event/Event.aggregate.ts";
 import { EventRemoval, EventRemovalLive } from "./Event/EventRemoval.policy.ts";
@@ -43,7 +44,7 @@ export class Webhooks extends Domain.Model(
   {
     aggregates: [Endpoint, Roster, Event, Delivery],
     decisions: [Registration, Change, Removal, Reporting, Publication, Trial, Resending, BulkResending],
-    views: [Endpoints, Oversight],
+    views: [Endpoints, Oversight, Standing],
     policies: [Fanout, Dispatch, Health, Retention, DeliveryRemoval, EventRemoval, Disposal, Erasure, Warning],
     projections: [DeliveryLog],
     queries: [List, Deliveries],
@@ -64,6 +65,7 @@ export class Webhooks extends Domain.Model(
 export const WebhooksHandlers = Layer.mergeAll(
   WarningLive,
   EndpointsLive,
+  StandingLive,
   OversightLive,
   FanoutLive,
   DispatchLive,

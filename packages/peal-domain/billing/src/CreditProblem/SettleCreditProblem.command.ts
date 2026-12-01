@@ -3,11 +3,12 @@ import * as Schema from "effect/Schema";
 import { Audited } from "peal-domain-shared/Audit.middleware";
 import { Session } from "peal-domain-shared/Session.middleware";
 import { StaffOnly } from "peal-domain-shared/StaffOnly.rejection";
+import { StaffReason } from "peal-domain-shared/StaffReason";
 
 /** Staff settled the problem by hand: how, in `reason`, and the refund made, if one was. */
 export class CreditProblemSettled extends Domain.Event("CreditProblemSettled", {
   by: Schema.String,
-  reason: Schema.NonEmptyString,
+  reason: StaffReason,
   refundId: Schema.NullOr(Schema.NonEmptyString),
 }) {}
 
@@ -23,7 +24,7 @@ export class SettleCreditProblem extends Domain.Command(
   "SettleCreditProblem",
   {
     middleware: [Session, Audited],
-    input: { key: Schema.NonEmptyString, reason: Schema.NonEmptyString, refundId: Schema.NullOr(Schema.NonEmptyString) },
+    input: { key: Schema.NonEmptyString, reason: StaffReason, refundId: Schema.NullOr(Schema.NonEmptyString) },
     events: [CreditProblemSettled],
     rejects: [StaffOnly, CreditProblemNotFound],
     reply: { settled: Schema.Boolean },

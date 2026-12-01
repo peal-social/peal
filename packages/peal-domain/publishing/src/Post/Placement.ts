@@ -19,10 +19,12 @@ import { UnknownSocialAccounts } from "../Rules/UnknownSocialAccounts.rejection.
 import { UnknownMedia } from "../Rules/UnknownMedia.rejection.ts";
 import { instantOf, monthOf, type Month, type Schedule, scheduleOf, type When } from "../Schedule/Schedule.ts";
 import { type Content, isEmpty } from "./Content.ts";
+import { viaOf } from "./Origin.ts";
 import type { PostState, Status } from "./PostState.ts";
 import {
   ApprovalRequested,
   EmptyPart,
+  NoSocialAccounts,
   PlanLimitReached,
   PostScheduled,
   ScheduleInPast,
@@ -94,6 +96,7 @@ export const place = Effect.fn(function* (asked: Asked) {
     subject,
     asked.approvedSubject,
   );
+  if (asked.targets.length === 0) return yield* new NoSocialAccounts();
   const empty = asked.content.parts.findIndex(isEmpty);
   if (empty >= 0) return yield* new EmptyPart({ part: empty + 1 });
   const known = yield* Known;
@@ -125,7 +128,7 @@ export const place = Effect.fn(function* (asked: Asked) {
   const revision = asked.revision + 1;
   const postEvent =
     admission === "admitted"
-      ? new PostScheduled({ schedule, revision, slot: newSlot, month, freed })
+      ? new PostScheduled({ schedule, revision, slot: newSlot, month, freed, scheduledBy: actor.userId, ...viaOf(actor.via) })
       : new ApprovalRequested({
           requestId: requestIdOf(asked.postId, asked.requests + 1),
           subjectHash: subject,
@@ -136,6 +139,7 @@ export const place = Effect.fn(function* (asked: Asked) {
           slot: newSlot,
           month,
           freed,
+          ...viaOf(actor.via),
         });
   const slotEvent = newSlot !== null && holder === undefined ? new SlotHeld({ postId: asked.postId, at: schedule.at }) : undefined;
   return { postEvent, slotEvent, schedule, actor };

@@ -9,7 +9,8 @@ export class InternalApi extends Domain.Api(
   "publishing-internal",
   {
     model: Publishing,
-    commands: ["TakeHold", "ReleaseHold", "DispatchCall", "EraseWorkspace"],
+    // `MakeLink` keeps its session: the server's review link route sends it with the member's own headers, having drawn the token.
+    commands: ["TakeHold", "ReleaseHold", "DispatchCall", "EraseWorkspace", "MakeLink"],
     views: ["Outgoing", "RuleOutgoing", "ErasureStatus"],
     streams: [],
     queries: [],

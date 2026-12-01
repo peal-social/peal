@@ -2,6 +2,7 @@ import * as Duration from "effect/Duration";
 import * as Schema from "effect/Schema";
 import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
 import type { Use } from "../Provider/Catalogue.ts";
+import { editProblemOf } from "./Edit.ts";
 
 /** What a generation makes: a video from a prompt, or a slideshow from the workspace's own files. Persisted names. */
 export const Kind = Schema.Literals(["video", "slideshow"]);
@@ -55,7 +56,18 @@ export const forgotten = (brief: Brief): Brief =>
     : { ...brief, plan: { _tag: "Slides", slides: [], voiceOver: null } };
 
 /** Why a brief is refused before anything is asked. Persisted names. */
-export const BriefProblem = Schema.Literals(["prompt", "slides", "slideLength", "tooLong"]);
+export const BriefProblem = Schema.Literals([
+  "prompt",
+  "slides",
+  "slideLength",
+  "tooLong",
+  // An edit's (`Edit.ts`).
+  "editInvalid",
+  "mediaNotSupported",
+  "outputNotSupported",
+  "editTooLarge",
+  "editTooLong",
+]);
 export type BriefProblem = typeof BriefProblem.Type;
 
 /** The longest prompt. */
@@ -71,7 +83,7 @@ export const problemOf = (brief: Brief): BriefProblem | undefined => {
     const length = brief.prompt.trim().length;
     return length < 1 || length > maxPromptLength ? "prompt" : undefined;
   }
-  if (brief.plan._tag === "Edit") return brief.plan.assetIds.length === 0 ? "slides" : undefined;
+  if (brief.plan._tag === "Edit") return editProblemOf(brief.plan.edit, brief.plan.assetIds, brief.aspect);
   const slides = brief.plan.slides;
   if (slides.length === 0 || slides.length > maxSlides) return "slides";
   if (slides.some(({ seconds }) => seconds !== null && (seconds < slideSeconds.min || seconds > slideSeconds.max))) {
@@ -105,6 +117,8 @@ export const FailureReason = Schema.Literals([
   "notStored",
   "storageFull",
   "mediaUnavailable",
+  // A file an edit names is of a kind its place does not take.
+  "mediaNotSupported",
 ]);
 export type FailureReason = typeof FailureReason.Type;
 

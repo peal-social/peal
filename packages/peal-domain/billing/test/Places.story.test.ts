@@ -76,7 +76,7 @@ describe("places for social accounts", () => {
   it.effect("once staff required a payment method, the free tier holds none", () =>
     story(
       opened,
-      Story.given(customer, new PaymentMethodRequired({ by: "staff-1" })),
+      Story.given(customer, new PaymentMethodRequired({ by: "staff-1", reason: "Free tier abused" })),
       Story.provide(CurrentTerms, metered),
       Story.when(reserve("social-account:a")),
       Story.rejected(new NoPlace({ limit: 0 })),

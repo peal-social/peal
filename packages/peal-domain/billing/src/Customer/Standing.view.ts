@@ -4,6 +4,7 @@ import * as Schema from "effect/Schema";
 import { MissingPermission } from "peal-domain-shared/MissingPermission.rejection";
 import { memberWith } from "peal-domain-shared/Permission";
 import { Session } from "peal-domain-shared/Session.middleware";
+import { Units } from "../Meter.ts";
 import { Plan } from "../Plan.ts";
 import { Customer } from "./Customer.aggregate.ts";
 import { CustomerState, initialCustomer } from "./CustomerState.ts";
@@ -16,6 +17,10 @@ const StandingState = Schema.Struct({
   paid: Schema.Boolean,
   spendCaps: CustomerState.fields.spendCaps,
   subscriptions: CustomerState.fields.subscriptions,
+  /** The social accounts connected across the workspaces it pays for: the places they hold. */
+  connected: Units,
+  /** The workspaces it pays for, itself included. */
+  workspaces: Units,
 });
 type StandingState = typeof StandingState.Type;
 
@@ -36,6 +41,8 @@ export class Standing extends Domain.View(
     key: Customer,
     middleware: [Session],
     rejects: [MissingPermission],
+    // 1: the social accounts connected and the workspaces paid for.
+    version: 1,
     state: StandingState,
     initial: {
       plan: "free",
@@ -44,9 +51,14 @@ export class Standing extends Domain.View(
       paid: false,
       spendCaps: initialCustomer.spendCaps,
       subscriptions: {},
+      connected: 0,
+      workspaces: 0,
     },
     evolve: {
       CustomerOpened: (v) => v,
+      WorkspaceAdded: (v) => ({ ...v, workspaces: v.workspaces + 1 }),
+      PlaceReserved: (v) => ({ ...v, connected: v.connected + 1 }),
+      PlaceReleased: (v) => ({ ...v, connected: Math.max(0, v.connected - 1) }),
       SubscriptionChanged: (v, e) =>
         entitled(v, {
           ...v.subscriptions,
@@ -66,7 +78,7 @@ export class Standing extends Domain.View(
   },
   {
     description:
-      "Where the customer paying as this workspace stands: its plan, its standing for the meters (`free`, `payAsYouGo`, `pastDue`, `legacy`), whether it keeps its free tier, whether an invoice was paid, and its spend caps. Needs billing:read.",
+      "Where the customer paying as this workspace stands: its plan, its standing for the meters (`free`, `payAsYouGo`, `pastDue`, `legacy`), whether it keeps its free tier, whether an invoice was paid, its spend caps, the social accounts connected across the workspaces it pays for and how many workspaces those are. Needs billing:read.",
   },
 ) {}
 

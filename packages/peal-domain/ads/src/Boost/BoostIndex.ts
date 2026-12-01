@@ -61,11 +61,12 @@ export class BoostIndex extends Context.Service<
     readonly insert: (row: BoostRow) => Effect.Effect<void>;
     /** Sets the status (and what it commits, when named) of a boost the index has. */
     readonly update: (boostId: BoostId, change: BoostChange) => Effect.Effect<void>;
-    /** One page of a workspace's boosts, newest first, of one account when named. */
+    /** One page of a workspace's boosts, newest first, of one account and of one post when named. */
     readonly page: (
       workspaceId: WorkspaceId,
       adAccountId: Option.Option<AdAccountId>,
       page: { readonly after: Option.Option<PageEnd>; readonly take: number },
+      postId?: Option.Option<PostId>,
     ) => Effect.Effect<Domain.Query.Page<BoostRow>>;
   }
 >()("Peal/Ads/BoostIndex") {}
@@ -89,11 +90,12 @@ export const MemoryBoostIndex = Layer.sync(BoostIndex, () => {
           ...(change.committed === undefined ? {} : { committed: change.committed }),
         });
       }),
-    page: (workspaceId, adAccountId, page) =>
+    page: (workspaceId, adAccountId, page, postId = Option.none()) =>
       Effect.sync(() => {
         const all = [...rows.values()]
           .filter((row) => row.workspaceId === workspaceId)
           .filter((row) => Option.isNone(adAccountId) || row.adAccountId === adAccountId.value)
+          .filter((row) => Option.isNone(postId) || row.postId === postId.value)
           .filter((row) =>
             Option.match(page.after, {
               onNone: () => true,

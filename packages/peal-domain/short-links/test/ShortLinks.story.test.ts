@@ -17,6 +17,7 @@ import { CurrentActor } from "peal-domain-shared/CurrentActor.context";
 import { PostId } from "peal-domain-shared/Post.id";
 import { MissingPermission } from "peal-domain-shared/MissingPermission.rejection";
 import { DisableLink, LinkDisabled } from "../src/Link/DisableLink.command.ts";
+import { Oversight } from "../src/Link/Oversight.view.ts";
 import { EnableLink, LinkEnabled } from "../src/Link/EnableLink.command.ts";
 import { CodeTaken } from "../src/Link/CreateLink.command.ts";
 import { PartLinks } from "../src/Link/PartLinks.aggregate.ts";
@@ -28,6 +29,7 @@ import { StaffOnly } from "peal-domain-shared/StaffOnly.rejection";
 import { ShortLinks, ShortLinksHandlers } from "../src/ShortLinks.model.ts";
 import { ChooseDefault, DefaultChosen } from "../src/Settings/ChooseDefault.command.ts";
 import { Default } from "../src/Settings/Default.view.ts";
+import { Setting } from "../src/Settings/Setting.view.ts";
 import { Settings } from "../src/Settings/Settings.aggregate.ts";
 import {
   claimed,
@@ -104,20 +106,32 @@ describe("turning a link off and on", () => {
       Story.given(link1, created()),
       as(staff("staff-7")),
       Story.clock(at),
-      Story.when(new DisableLink({ code: code1 })),
-      Story.then(link1, new LinkDisabled({ by: "staff-7" })),
+      Story.when(new DisableLink({ code: code1, reason: "Reported as phishing" })),
+      Story.then(link1, new LinkDisabled({ by: "staff-7", reason: "Reported as phishing" })),
       Story.replied({ disabled: true, disabledAt: DateTime.makeUnsafe(at) }),
       Story.view(Redirect, link1, { _tag: "Disabled" }),
+      // Staff read who turned it off, why and when.
+      Story.view(Oversight, link1, (v) => {
+        assert.strictEqual(v._tag, "Known");
+        if (v._tag !== "Known") return;
+        assert.strictEqual(v.lastSwitch?.reason, "Reported as phishing");
+        assert.strictEqual(v.lastSwitch?.disabled, true);
+        assert.strictEqual(v.lastSwitch?.by, "staff-7");
+      }),
       Story.clock("2026-11-20T11:00:00Z"),
-      Story.when(new DisableLink({ code: code1 })),
+      Story.when(new DisableLink({ code: code1, reason: "Reported as phishing" })),
       Story.then(link1),
       // Off since the first time.
       Story.replied({ disabled: true, disabledAt: DateTime.makeUnsafe(at) }),
-      Story.when(new EnableLink({ code: code1 })),
-      Story.then(link1, new LinkEnabled({ by: "staff-7" })),
+      Story.when(new EnableLink({ code: code1, reason: "Report withdrawn" })),
+      Story.then(link1, new LinkEnabled({ by: "staff-7", reason: "Report withdrawn" })),
       Story.replied({ disabled: false, disabledAt: null }),
       Story.view(Redirect, link1, { _tag: "Active" }),
-      Story.when(new EnableLink({ code: code1 })),
+      Story.view(Oversight, link1, (v) => {
+        assert.strictEqual(v._tag === "Known" ? v.disabledAt : "unknown", null);
+        assert.strictEqual(v._tag === "Known" ? v.lastSwitch?.reason : undefined, "Report withdrawn");
+      }),
+      Story.when(new EnableLink({ code: code1, reason: "Report withdrawn" })),
       Story.then(link1),
       Story.replied({ disabled: false, disabledAt: null }),
     ),
@@ -127,10 +141,10 @@ describe("turning a link off and on", () => {
     story(
       Story.given(link1, created()),
       as(ws, ["organization:update", "analytics:read"]),
-      Story.when(new DisableLink({ code: code1 })),
+      Story.when(new DisableLink({ code: code1, reason: "Reported as phishing" })),
       Story.rejected(new StaffOnly()),
       Story.provide(CurrentActor, system("publishing")),
-      Story.when(new EnableLink({ code: code1 })),
+      Story.when(new EnableLink({ code: code1, reason: "Report withdrawn" })),
       Story.rejected(new StaffOnly()),
     ),
   );
@@ -138,7 +152,7 @@ describe("turning a link off and on", () => {
   it.effect("a code no link was created under is not found", () =>
     story(
       as(staff("staff-7")),
-      Story.when(new DisableLink({ code: code2 })),
+      Story.when(new DisableLink({ code: code2, reason: "Reported as phishing" })),
       Story.rejected(new LinkNotFound({ code: code2 })),
     ),
   );
@@ -154,6 +168,7 @@ describe("the workspace's default", () => {
       Story.then(settings, new DefaultChosen({ byDefault: true })),
       Story.replied({ byDefault: true }),
       Story.view(Default, settings, { byDefault: true }),
+      Story.view(Setting, settings, { byDefault: true }),
       Story.when(new ChooseDefault({ workspaceId: ws, byDefault: true })),
       Story.then(settings),
       Story.replied({ byDefault: true }),

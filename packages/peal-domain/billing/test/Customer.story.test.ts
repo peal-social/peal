@@ -14,6 +14,7 @@ import { FirstInvoicePaid, RecordPayment } from "../src/Customer/RecordPayment.c
 import { DuplicateSubscriptionFound, RecordSubscription } from "../src/Customer/RecordSubscription.command.ts";
 import { PaymentMethodRequired, RequirePaymentMethod } from "../src/Customer/RequirePaymentMethod.command.ts";
 import { FreeTierRestored, RestoreFreeTier } from "../src/Customer/RestoreFreeTier.command.ts";
+import { Oversight } from "../src/Customer/Oversight.view.ts";
 import { SetSpendCap, SpendCapNotOffered, SpendCapSet } from "../src/Customer/SetSpendCap.command.ts";
 import { Standing } from "../src/Customer/Standing.view.ts";
 import type { SubscriptionStatus } from "../src/Customer/Subscription.ts";
@@ -229,18 +230,29 @@ describe("staff and the free tier", () => {
     story(
       ...enrolled,
       Story.provide(CurrentActor, staff("staff-7")),
-      Story.when(new RequirePaymentMethod({ customerId: payer })),
-      Story.then(customer, new PaymentMethodRequired({ by: "staff-7" })),
+      Story.when(new RequirePaymentMethod({ customerId: payer, reason: "Free tier abused" })),
+      Story.then(customer, new PaymentMethodRequired({ by: "staff-7", reason: "Free tier abused" })),
       Story.replied({ freeTier: false }),
-      Story.when(new RequirePaymentMethod({ customerId: payer })),
+      Story.when(new RequirePaymentMethod({ customerId: payer, reason: "Free tier abused" })),
       Story.then(customer),
-      Story.when(new RestoreFreeTier({ customerId: payer })),
-      Story.then(customer, new FreeTierRestored({ by: "staff-7" })),
+      Story.view(Oversight, customer, (v) => {
+        assert.strictEqual(v.freeTier, false);
+        assert.deepStrictEqual(v.workspaces, [payer]);
+        assert.strictEqual(v.lastFreeTierChange?.reason, "Free tier abused");
+        assert.strictEqual(v.lastFreeTierChange?.by, "staff-7");
+      }),
+      Story.when(new RestoreFreeTier({ customerId: payer, reason: "Cleared after review" })),
+      Story.then(customer, new FreeTierRestored({ by: "staff-7", reason: "Cleared after review" })),
       Story.replied({ freeTier: true }),
-      Story.when(new RestoreFreeTier({ customerId: WorkspaceId.make("ws-none") })),
+      Story.view(Oversight, customer, (v) => {
+        assert.strictEqual(v.freeTier, true);
+        assert.strictEqual(v.lastFreeTierChange?.freeTier, true);
+        assert.strictEqual(v.lastFreeTierChange?.reason, "Cleared after review");
+      }),
+      Story.when(new RestoreFreeTier({ customerId: WorkspaceId.make("ws-none"), reason: "Cleared after review" })),
       Story.rejected(new NotBillingWorkspace({ customerId: WorkspaceId.make("ws-none") })),
       Story.provide(CurrentActor, manager),
-      Story.when(new RequirePaymentMethod({ customerId: payer })),
+      Story.when(new RequirePaymentMethod({ customerId: payer, reason: "Free tier abused" })),
       Story.rejected(new StaffOnly()),
     ),
   );
@@ -270,7 +282,7 @@ describe("limits", () => {
         limits: { socialAccounts: 2, members: null, scheduledPosts: null, assistantRequests: 0, mediaStorage: 1_000_000_000 },
         connectable: 2,
       }),
-      Story.given(customer, new PaymentMethodRequired({ by: "staff-7" })),
+      Story.given(customer, new PaymentMethodRequired({ by: "staff-7", reason: "Free tier abused" })),
       Story.query(Limits, { workspaceId: second, socialAccounts: 0 }, (result) => assert.strictEqual(result.connectable, 0)),
     ),
   );

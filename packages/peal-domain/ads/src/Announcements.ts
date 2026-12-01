@@ -27,7 +27,7 @@ interface Told {
 export type Fact =
   | (Told & {
       readonly _tag: "BoostChanged";
-      readonly change: "started" | "unconfirmed" | "failed" | "stopped" | "completed";
+      readonly change: "started" | "unconfirmed" | "failed" | "stopped" | "completed" | "paused" | "resumed";
       readonly boostId: string;
       readonly postId: PostId;
       readonly adAccountId: string;

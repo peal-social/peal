@@ -6,13 +6,13 @@ export class MemberApi extends Domain.Api(
   "media",
   {
     model: Media,
-    commands: ["CreateUpload", "CompleteUpload", "DescribeAsset", "DeleteAsset"],
+    commands: ["CreateUpload", "CompleteUpload", "DescribeAsset", "MarkAiGenerated", "DeleteAsset"],
     views: ["Details", "Usage"],
     streams: [],
-    queries: ["Target", "List"],
+    queries: ["Target", "Download", "List"],
   },
   {
     description:
-      "A workspace's files: declare one, send its bytes straight to the bucket with the signed requests, complete it, follow it until it is ready, describe it, delete it, and read what the workspace's files count against its storage.",
+      "A workspace's files: declare one, send its bytes straight to the bucket with the signed requests, complete it, follow it until it is ready, describe it, say whether AI made it, delete it, and read what the workspace's files count against its storage.",
   },
 ) {}

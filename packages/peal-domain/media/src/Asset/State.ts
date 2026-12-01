@@ -53,7 +53,7 @@ export const isFinal = (kind: Kind, failure: ProbeFailure, unreadableReads: numb
   failure === "tooManyPages" ||
   (failure === "unreadable" && (kind === "image" || kind === "document" || unreadableReads >= maxUnreadable));
 
-/** What a file is, from its creation: only its description changes. */
+/** What a file is, from its creation: only its description and whether it was made by AI change. */
 export const Facts = Schema.Struct({
   workspaceId: WorkspaceId,
   contentType: ContentType,
@@ -61,6 +61,12 @@ export const Facts = Schema.Struct({
   key: Key,
   fileName: Schema.NullOr(FileName),
   altText: Schema.NullOr(AltText),
+  /**
+   * Whether the file was made or changed by AI, as whoever declared or
+   * marked it says: what the platforms' AI labels are offered from. Absent
+   * on a file declared before Peal kept it, which reads as not.
+   */
+  aiGenerated: Schema.optionalKey(Schema.Boolean),
   createdAt: Schema.DateTimeUtc,
 });
 export type Facts = typeof Facts.Type;

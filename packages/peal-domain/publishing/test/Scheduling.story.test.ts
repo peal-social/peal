@@ -44,6 +44,7 @@ import {
   ws,
   standing,
   known,
+  author,
 } from "./fixtures.ts";
 
 const instant = (iso: string): When => ({ _tag: "Instant", at: at(iso), timeZone: paris });
@@ -70,7 +71,7 @@ describe("wall-clock times", () => {
       known(),
       // 02:30 on 29 March 2026 does not exist in Paris: 03:00 CEST, 01:00 UTC.
       Story.when(schedule({ _tag: "WallClock", date: { year: 2026, month: 3, day: 29 }, time: { hour: 2, minute: 30 }, timeZone: paris })),
-      Story.then(post, new PostScheduled({ schedule: scheduleAt("2026-03-29T01:00:00Z"), revision: 1, slot: null, month: Month.make("2026-03"), freed: { slot: null, month: null } })),
+      Story.then(post, new PostScheduled({ scheduledBy: author, schedule: scheduleAt("2026-03-29T01:00:00Z"), revision: 1, slot: null, month: Month.make("2026-03"), freed: { slot: null, month: null } })),
       Story.then(fingerprints, kept("2026-03-29T01:00:00Z")),
     ),
   );
@@ -84,7 +85,7 @@ describe("wall-clock times", () => {
       known(),
       // 02:30 on 25 October 2026 happens twice in Paris: the first is 00:30 UTC.
       Story.when(schedule({ _tag: "WallClock", date: { year: 2026, month: 10, day: 25 }, time: { hour: 2, minute: 30 }, timeZone: paris })),
-      Story.then(post, new PostScheduled({ schedule: scheduleAt("2026-10-25T00:30:00Z"), revision: 1, slot: null, month: Month.make("2026-10"), freed: { slot: null, month: null } })),
+      Story.then(post, new PostScheduled({ scheduledBy: author, schedule: scheduleAt("2026-10-25T00:30:00Z"), revision: 1, slot: null, month: Month.make("2026-10"), freed: { slot: null, month: null } })),
       Story.then(fingerprints, kept("2026-10-25T00:30:00Z")),
     ),
   );
@@ -229,7 +230,7 @@ describe("moving a post", () => {
       Story.when(schedule(instant("2026-12-02T10:00:00Z"))),
       Story.then(
         post,
-        new PostScheduled({
+        new PostScheduled({ scheduledBy: author,
           schedule: scheduleAt("2026-12-02T10:00:00Z"),
           revision: 2,
           slot: null,

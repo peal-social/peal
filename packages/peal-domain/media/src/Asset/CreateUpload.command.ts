@@ -69,6 +69,8 @@ export class UploadCreated extends Domain.Event("UploadCreated", {
   key: Key,
   fileName: Schema.NullOr(FileName),
   altText: Schema.NullOr(AltText),
+  /** Made or changed by AI; absent when the declaration did not say so. */
+  aiGenerated: Schema.optionalKey(Schema.Boolean),
   plan: Plan,
   windowEndsAt: Schema.DateTimeUtc,
 }) {}
@@ -100,6 +102,8 @@ export class CreateUpload extends Domain.Command(
       byteSize: ByteSize,
       fileName: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(4096))),
       altText: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(20_000))),
+      /** Whether the file was made or changed by AI: what the platforms' AI labels are offered from. */
+      aiGenerated: Schema.optionalKey(Schema.Boolean),
     },
     events: [UploadCreated, RoomTaken],
     rejects: [MissingPermission, InvalidAssetId, AssetExists, UnsupportedType, TooLarge, AltTextTooLong, StorageFull],
@@ -107,6 +111,6 @@ export class CreateUpload extends Domain.Command(
   },
   {
     description:
-      "Declares a file before sending it: its content type, its exact size in bytes, its name and its description, under an id the caller draws. Checks the type, the size limit of its kind and the room in the workspace's storage, which every file of the customer's workspaces shares. Answers how to send the bytes (one request, or parts) and until when; the signed requests come from the upload target. Needs media:upload.",
+      "Declares a file before sending it: its content type, its exact size in bytes, its name, its description and whether AI made it, under an id the caller draws. Checks the type, the size limit of its kind and the room in the workspace's storage, which every file of the customer's workspaces shares. Answers how to send the bytes (one request, or parts) and until when; the signed requests come from the upload target. Needs media:upload.",
   },
 ) {}

@@ -35,7 +35,18 @@ describe("a workspace lists its ad accounts", () => {
       Story.given(adAccount, connected(), new AccountFactsRecorded({ name: "Synthetic ads renamed", status: "active" })),
       as(editorPermissions),
       Story.query(Accounts, {}, [
-        { adAccountId, workspaceId: ws, networkAccountId: metaAccount, connectionId, name: "Synthetic ads renamed", connected: true },
+        {
+          adAccountId,
+          workspaceId: ws,
+          networkAccountId: metaAccount,
+          connectionId,
+          name: "Synthetic ads renamed",
+          connected: true,
+          // Not read from its network yet.
+          spendCap: null,
+          amountSpent: null,
+          readAt: null,
+        },
       ]),
     ),
   );

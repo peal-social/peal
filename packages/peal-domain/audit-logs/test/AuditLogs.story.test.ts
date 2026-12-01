@@ -10,6 +10,7 @@ import * as Layer from "effect/Layer";
 import { LogDay } from "../src/LogDay.aggregate.ts";
 import { logDayId } from "../src/LogDay.id.ts";
 import { MemoryEntryIndex } from "../src/EntryIndex.ts";
+import { MemoryStaffIndex } from "../src/Staff/StaffIndex.ts";
 import { List, InvalidCursor } from "../src/List.query.ts";
 import { AuditLogs, AuditLogsHandlers } from "../src/AuditLogs.model.ts";
 import { ExpireLogDay } from "../src/ExpireLogDay.command.ts";
@@ -22,7 +23,7 @@ const owner = UserId.make("user-owner");
 const day = CalendarDay.make("2026-11-20");
 const book = LogDay.ref(logDayId(ws, day));
 
-const story = Story.make(AuditLogs, { layer: AuditLogsHandlers.pipe(Layer.provide(MemoryEntryIndex)) });
+const story = Story.make(AuditLogs, { layer: AuditLogsHandlers.pipe(Layer.provide([MemoryEntryIndex, MemoryStaffIndex])) });
 
 // A failure names its reason; a success has none.
 const log = (action: string, requestId: string, reason: string | null = null) => ({

@@ -2,10 +2,11 @@ import * as Domain from "@alchemy.run/domain";
 import { Inbox } from "./Inbox.model.ts";
 
 /**
- * What a workspace's members reach: answering and archiving comments,
- * their automations, replies to reviews, private replies, direct messages
- * and the two switches, and the lists of threads, comments, matches and
- * conversations.
+ * What a workspace's members reach: answering, archiving and moderating
+ * comments, their automations, reviews (replies, withdrawals, archiving),
+ * private replies, direct messages and the two switches, the lists of
+ * threads, comments, automations, matches, reviews and conversations, and
+ * what each social account can do.
  */
 export class MemberApi extends Domain.Api(
   "inbox",
@@ -31,10 +32,14 @@ export class MemberApi extends Domain.Api(
       "SendMessage",
       "ConfirmMessage",
       "MarkConversationRead",
+      "ModerateComment",
+      "ArchiveReview",
+      "OpenReview",
+      "WithdrawReviewReply",
     ],
     views: ["Handling", "Details", "PrivateReplies", "Messaging", "Applications", "Outbox"],
     streams: [],
-    queries: ["Threads", "Comments", "Matches", "Conversations", "Messages"],
+    queries: ["Threads", "Comments", "Matches", "Conversations", "Messages", "Automations", "Reviews", "Abilities"],
   },
   {
     description:

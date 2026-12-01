@@ -1,0 +1,174 @@
+import { Story } from "@alchemy.run/domain/Story";
+import { describe, it } from "@effect/vitest";
+import { MissingPermission } from "peal-domain-shared/MissingPermission.rejection";
+import { BoostPaused, PauseAsked, PauseBoost, PauseNotConfirmed } from "../src/Boost/PauseBoost.command.ts";
+import { BoostResumed, ResumeAsked, ResumeBoost, ResumeNotConfirmed, ResumeRefused } from "../src/Boost/ResumeBoost.command.ts";
+import { CommitmentAdjusted } from "../src/Ceiling/CommitmentAdjusted.event.ts";
+import { SpendingStopped } from "../src/Ceiling/SpendingStopped.event.ts";
+import { BoostStarted, BoostUnconfirmed } from "../src/Placement/EndCall.command.ts";
+import { Network } from "../src/Placement/Network.external.ts";
+import { NetworkRefused, OutcomeUnknown } from "../src/Placement/NetworkErrors.ts";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import { Gate, NotTaken } from "../src/Placement/Gate.ts";
+import { adAccount, adminPermissions, allowed, as, boostId, ceiling, committed, connected, editorPermissions, request, requested, story, storyWith } from "./fixtures.ts";
+import { builtHistory, done, ended, one, started } from "./placing.ts";
+
+// A member pauses a running boost and resumes it: its campaign held and
+// turned back on at the network, each request recorded before it leaves
+// and when it ends, the boost counted whole all along, and a resume decided
+// with the ceiling as it is then. Synthetic ids and amounts only.
+
+const lifetime = request(1, 6_000);
+
+// Boost 1 asked, then placed and running since 1 December, 09:00.
+const running = [
+  Story.clock("2026-11-30T09:00:00Z"),
+  Story.given(adAccount, connected()),
+  Story.given(ceiling, allowed(10_000), committed(1, 6_000)),
+  Story.given(one, requested(lifetime, 6_000), ...builtHistory, started(6, "activateCampaign")),
+  Story.clock("2026-12-01T09:00:00Z"),
+  Story.given(one, ended(6, done("campaign-1")), new BoostStarted()),
+] as const;
+
+// The same, paused since 2 December.
+const pausedBoost = [
+  ...running,
+  Story.clock("2026-12-02T09:00:00Z"),
+  Story.given(one, new PauseAsked(), started(7, "pause"), ended(7, done("campaign-1")), new BoostPaused()),
+  Story.given(ceiling, new CommitmentAdjusted({ boostId: boostId(1), committed: 6_000, standing: "paused" })),
+] as const;
+
+const turned = (running: boolean) =>
+  [
+    Story.call(Network.setRunning, { objectId: "campaign-1", running }),
+    Story.succeed(Network.setRunning, undefined),
+  ] as const;
+
+const pause = new PauseBoost({ boostId: boostId(1) });
+const resume = new ResumeBoost({ boostId: boostId(1) });
+
+describe("a member pauses a boost", () => {
+  it.effect("its campaign is held once the network confirms; it stays counted whole, paused on the ceiling", () =>
+    story(
+      ...running,
+      Story.clock("2026-12-02T09:00:00Z"),
+      as(adminPermissions),
+      Story.when(pause),
+      Story.then(one, new PauseAsked()),
+      Story.replied({ status: "Active" as const, pausing: true }),
+      ...turned(false),
+      Story.then(one, started(7, "pause"), ended(7, done("campaign-1")), new BoostPaused()),
+      Story.then(ceiling, new CommitmentAdjusted({ boostId: boostId(1), committed: 6_000, standing: "paused" })),
+    ),
+  );
+
+  it.effect("a pause the network refuses leaves the boost running, and asking again tries again", () =>
+    story(
+      ...running,
+      as(adminPermissions),
+      Story.when(pause),
+      Story.then(one, new PauseAsked()),
+      Story.call(Network.setRunning, { running: false }),
+      Story.fail(Network.setRunning, new NetworkRefused({ kind: "other", code: "100" })),
+      Story.then(one, started(7, "pause"), ended(7, { _tag: "Refused", kind: "other", code: "100" }), new PauseNotConfirmed()),
+      Story.when(pause),
+      Story.then(one, new PauseAsked()),
+      ...turned(false),
+      Story.then(one, started(8, "pause"), ended(8, done("campaign-1")), new BoostPaused()),
+      Story.then(ceiling, new CommitmentAdjusted({ boostId: boostId(1), committed: 6_000, standing: "paused" })),
+    ),
+  );
+
+  it.effect("asked twice, done once; a member who may only read pauses nothing", () =>
+    story(
+      ...running,
+      as(adminPermissions),
+      Story.when(pause),
+      Story.then(one, new PauseAsked()),
+      Story.call(Network.setRunning, { running: false }),
+      Story.then(one, started(7, "pause")),
+      Story.when(pause),
+      Story.then(one),
+      Story.replied({ status: "Active" as const, pausing: true }),
+      Story.succeed(Network.setRunning, undefined),
+      Story.then(one, ended(7, done("campaign-1")), new BoostPaused()),
+      Story.then(ceiling, new CommitmentAdjusted({ boostId: boostId(1), committed: 6_000, standing: "paused" })),
+      as(editorPermissions),
+      Story.when(pause),
+      Story.rejected(new MissingPermission({ permission: "ads:spend" })),
+    ),
+  );
+});
+
+describe("a member resumes a paused boost", () => {
+  it.effect("the ceiling decides again, then its campaign runs once the network confirms", () =>
+    story(
+      ...pausedBoost,
+      Story.clock("2026-12-03T09:00:00Z"),
+      as(adminPermissions),
+      Story.when(resume),
+      Story.then(one, new ResumeAsked()),
+      Story.replied({ status: "Paused" as const, resuming: true }),
+      ...turned(true),
+      Story.then(one, started(8, "resume"), ended(8, done("campaign-1")), new BoostResumed()),
+      Story.then(ceiling, new CommitmentAdjusted({ boostId: boostId(1), committed: 6_000, standing: "open" })),
+    ),
+  );
+
+  it.effect("spending stopped by the owner while it was paused: nothing is sent, and it stays paused, counted", () =>
+    story(
+      ...pausedBoost,
+      Story.given(ceiling, new SpendingStopped({ cause: "owner" })),
+      as(adminPermissions),
+      Story.when(resume),
+      Story.then(one, new ResumeAsked(), new ResumeRefused({ reason: "spendingOff" })),
+    ),
+  );
+
+  it.effect("a lost answer the network cannot settle leaves it unconfirmed, counted, for a person; never sent again", () =>
+    story(
+      ...pausedBoost,
+      as(adminPermissions),
+      Story.when(resume),
+      Story.then(one, new ResumeAsked()),
+      Story.call(Network.setRunning, { running: true }),
+      Story.fail(Network.setRunning, new OutcomeUnknown()),
+      Story.call(Network.isRunning, { objectId: "campaign-1" }),
+      Story.succeed(Network.isRunning, { _tag: "Unknown" }),
+      Story.then(one, started(8, "resume"), ended(8, { _tag: "Unknown" }), new BoostUnconfirmed()),
+      // It may be spending: open again on the ceiling, still counted whole.
+      Story.then(ceiling, new CommitmentAdjusted({ boostId: boostId(1), committed: 6_000, standing: "open" })),
+    ),
+  );
+
+  it.effect("a resume the network refuses leaves it paused; one who may only manage ads resumes nothing", () =>
+    story(
+      ...pausedBoost,
+      as(adminPermissions),
+      Story.when(resume),
+      Story.then(one, new ResumeAsked()),
+      Story.call(Network.setRunning, { running: true }),
+      Story.fail(Network.setRunning, new NetworkRefused({ kind: "other", code: "100" })),
+      Story.then(one, started(8, "resume"), ended(8, { _tag: "Refused", kind: "other", code: "100" }), new ResumeNotConfirmed()),
+      as(["ads:read", "ads:manage"]),
+      Story.when(resume),
+      Story.rejected(new MissingPermission({ permission: "ads:spend" })),
+    ),
+  );
+});
+
+describe("the account's gate does not take a call", () => {
+  // No runner holds the account's turn: nothing is sent.
+  const closedGate = Layer.succeed(Gate, Gate.of({ serial: () => Effect.fail(new NotTaken()) }));
+
+  it.effect("a pause it does not take is never sent: refused for now, the boost runs on, and the member asks again", () =>
+    storyWith(undefined, [], closedGate)(
+      ...running,
+      as(adminPermissions),
+      Story.when(pause),
+      Story.then(one, new PauseAsked()),
+      Story.then(one, started(7, "pause"), ended(7, { _tag: "Refused", kind: "unavailable", code: null }), new PauseNotConfirmed()),
+    ),
+  );
+});

@@ -184,10 +184,15 @@ export const Kind = Schema.Union([
     refunded: Money,
     withdrawnAt: Schema.DateTimeUtc,
   }),
-  // Webhooks: Peal turned an endpoint off. Its id only: its address may hold a secret.
-  Schema.TaggedStruct("WebhookEndpointDisabled", { endpointId: Id, reason: Schema.Literals(["failing", "gone"]) }),
+  // Webhooks: Peal turned an endpoint off. Its id and its host, the one part of its address
+  // that names no secret of the receiver's (absent once the endpoint is gone); never the address.
+  Schema.TaggedStruct("WebhookEndpointDisabled", {
+    endpointId: Id,
+    host: Schema.optionalKey(Schema.NonEmptyString),
+    reason: Schema.Literals(["failing", "gone"]),
+  }),
   // Webhooks: deliveries to an endpoint still on failed for good. Told once a day per endpoint.
-  Schema.TaggedStruct("WebhookDeliveriesFailing", { endpointId: Id }),
+  Schema.TaggedStruct("WebhookDeliveriesFailing", { endpointId: Id, host: Schema.optionalKey(Schema.NonEmptyString) }),
   // Publishing: a recycling rule stopped repeating its source post.
   Schema.TaggedStruct("RecyclingEnded", { ruleId: Id, sourcePostId: PostId, reason: RecyclingEndReason }),
   // Publishing: a feed stopped making posts. Its id only: what a feed says is other people's text.

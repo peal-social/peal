@@ -13,7 +13,15 @@ import { Platform } from "../Platform.ts";
  */
 export const AccountFactsValue = Schema.Union([
   Schema.TaggedStruct("Unknown", {}),
-  Schema.TaggedStruct("Known", { workspaceId: WorkspaceId, platform: Platform, messaging: Standing }),
+  Schema.TaggedStruct("Known", {
+    workspaceId: WorkspaceId,
+    platform: Platform,
+    /** Whether the inbox reads and answers its comments and reviews now. */
+    replying: Standing,
+    /** Whether it can hide or delete others' comments now, where its platform lets it. */
+    moderating: Standing,
+    messaging: Standing,
+  }),
 ]);
 export type AccountFactsValue = typeof AccountFactsValue.Type;
 

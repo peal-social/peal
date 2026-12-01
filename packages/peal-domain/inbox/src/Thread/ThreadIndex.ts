@@ -33,6 +33,15 @@ export type DueRow = typeof DueRow.Type;
 export const ThreadStatus = Schema.Literals(["reading", "ended"]);
 export type ThreadStatus = typeof ThreadStatus.Type;
 
+/** Which of a workspace's threads a page holds: every one, or those of one status, social account or id, or with a comment waiting. */
+export interface ThreadFilter {
+  readonly status?: ThreadStatus;
+  readonly socialAccountId?: SocialAccountId;
+  readonly threadId?: ThreadId;
+  /** Only the threads with a comment nobody answered or archived (true), or only those without (false). */
+  readonly waiting?: boolean;
+}
+
 /** A thread on its workspace's list: its post, whether it is read, and how many of its comments wait. */
 export const ThreadRow = Schema.Struct({
   threadId: ThreadId,
@@ -67,10 +76,10 @@ export class ThreadIndex extends Context.Service<
     readonly due: (before: DateTime.Utc, limit: number) => Effect.Effect<ReadonlyArray<DueRow>>;
     /** One thread's row, to check whose it is. */
     readonly get: (threadId: ThreadId) => Effect.Effect<Option.Option<DueRow>>;
-    /** One page of a workspace's threads, newest post first, of one status or all. */
+    /** One page of a workspace's threads, newest post first, those `filter` keeps. */
     readonly page: (
       workspaceId: WorkspaceId,
-      status: Option.Option<ThreadStatus>,
+      filter: ThreadFilter,
       page: { readonly after: Option.Option<PageEnd>; readonly take: number },
     ) => Effect.Effect<Domain.Query.Page<ThreadRow>>;
   }
@@ -96,7 +105,7 @@ export const memoryThreadIndexOf = (rows: Map<string, DueRow>, comments: Comment
           .slice(0, limit),
       ),
     get: (threadId) => Effect.sync(() => Option.fromUndefinedOr(rows.get(threadId))),
-    page: (workspaceId, status, page) =>
+    page: (workspaceId, filter, page) =>
       Effect.sync(() => {
         const all = [...rows.values()]
           .filter((row) => row.workspaceId === workspaceId)
@@ -117,7 +126,13 @@ export const memoryThreadIndexOf = (rows: Map<string, DueRow>, comments: Comment
               lastCommentAt: last,
             };
           })
-          .filter((row) => Option.match(status, { onNone: () => true, onSome: (wanted) => row.status === wanted }))
+          .filter(
+            (row) =>
+              (filter.status === undefined || row.status === filter.status) &&
+              (filter.socialAccountId === undefined || row.socialAccountId === filter.socialAccountId) &&
+              (filter.threadId === undefined || row.threadId === filter.threadId) &&
+              (filter.waiting === undefined || row.unanswered > 0 === filter.waiting),
+          )
           .map((row) => ({ at: row.publishedAt, id: row.threadId, row }))
           .sort(newestFirst)
           .filter((entry) => Option.match(page.after, { onNone: () => true, onSome: (end) => afterEnd(end)(entry) }));

@@ -71,7 +71,14 @@ describe("connecting an account", () => {
       Story.then(account1, connected()),
       Story.view(Details, account1, { _tag: "Present", status: "active", scopes: ["write:statuses"] }),
       Story.view(Roster, ws, (roster) => {
-        assert.deepInclude(roster.accounts[a1], { platform: "mastodon", status: "active", label: null });
+        assert.deepInclude(roster.accounts[a1], {
+          platform: "mastodon",
+          status: "active",
+          label: null,
+          reconnectNeeded: false,
+          tokenExpiresAt: null,
+        });
+        assert.isNotNull(roster.accounts[a1]?.connectedAt);
       }),
       Story.view(Access, account1, { _tag: "Connected", generation: 1, disabled: false, reconnectNeeded: false }),
     ),

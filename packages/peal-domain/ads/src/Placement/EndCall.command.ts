@@ -4,6 +4,8 @@ import { BoostId } from "../Boost/Boost.id.ts";
 import { BoostFailed } from "../Boost/BoostFailed.event.ts";
 import { Outcome } from "../Boost/BoostState.ts";
 import { BoostStopped, StopNotConfirmed } from "../Boost/StopBoost.command.ts";
+import { BoostPaused, PauseNotConfirmed } from "../Boost/PauseBoost.command.ts";
+import { BoostResumed, ResumeNotConfirmed } from "../Boost/ResumeBoost.command.ts";
 
 /** How call `seq` ended. */
 export class CallEnded extends Domain.Event("CallEnded", { seq: Schema.Int, outcome: Outcome }) {}
@@ -37,7 +39,18 @@ export class EndCall extends Domain.Command(
   "EndCall",
   {
     input: { boostId: BoostId, seq: Schema.Int, outcome: Outcome },
-    events: [CallEnded, BoostStarted, BoostUnconfirmed, BoostFailed, BoostStopped, StopNotConfirmed],
+    events: [
+      CallEnded,
+      BoostStarted,
+      BoostUnconfirmed,
+      BoostFailed,
+      BoostStopped,
+      StopNotConfirmed,
+      BoostPaused,
+      PauseNotConfirmed,
+      BoostResumed,
+      ResumeNotConfirmed,
+    ],
     reply: { next: Next },
   },
   { description: "Records how a request to the network ended, and what follows for the boost." },

@@ -28,7 +28,7 @@ import { countsAsRateLimited, countsAsUnavailable, nextAfter } from "../Send/Ret
 import { CallStarted, idempotencyKeyOf, StartCall } from "../Send/StartCall.command.ts";
 import { CancelPost, PostCancelled } from "./CancelPost.command.ts";
 import { ConfirmTarget } from "./ConfirmTarget.command.ts";
-import { CreatePost, DuplicateSocialAccount, PostCreated, PostExists, repeats } from "./CreatePost.command.ts";
+import { DuplicateSocialAccount, PostCreated, repeats } from "./CreatePost.command.ts";
 import { CallInFlight, DeletePost, PostDeleted } from "./DeletePost.command.ts";
 import { EditPost, PostEdited } from "./EditPost.command.ts";
 import { type Freed, nothingFreed } from "./Freed.ts";
@@ -129,9 +129,8 @@ export class Post extends Domain.Aggregate(
     id: PostId,
     state: PostState,
     initial: { _tag: "Absent" },
-    events: [PostScheduled, ApprovalRequested, ChangeRequested],
+    events: [PostCreated, PostScheduled, ApprovalRequested, ChangeRequested],
     commands: [
-      CreatePost,
       EditPost,
       UnschedulePost,
       CancelPost,
@@ -169,21 +168,6 @@ export class Post extends Domain.Aggregate(
       AnUnconfirmedTargetStaysQuiet: ({ before, after }) => quiet(before, after),
     },
     decide: {
-      CreatePost: Effect.fn(function* (s, cmd) {
-        const actor = yield* memberWith(createPosts, cmd.workspaceId);
-        if (s._tag !== "Absent") return yield* new PostExists({ postId: cmd.postId });
-        if (repeats(cmd.targets)) return yield* new DuplicateSocialAccount();
-        const violations = draftViolations(cmd.content, cmd.targets);
-        if (violations.length > 0) return yield* new ContentRejected({ violations });
-        return [
-          new PostCreated({
-            workspaceId: cmd.workspaceId,
-            authorId: actor.userId,
-            content: cmd.content,
-            targets: cmd.targets,
-          }),
-        ];
-      }),
       EditPost: Effect.fn(function* (s, cmd) {
         const post = found(s, cmd.postId);
         if (post._tag !== "Created") return yield* post;
@@ -192,7 +176,13 @@ export class Post extends Domain.Aggregate(
         if (repeats(cmd.targets)) return yield* new DuplicateSocialAccount();
         const violations = draftViolations(cmd.content, cmd.targets);
         if (violations.length > 0) return yield* new ContentRejected({ violations });
-        return [new PostEdited({ content: cmd.content, targets: cmd.targets })];
+        return [
+          new PostEdited({
+            content: cmd.content,
+            targets: cmd.targets,
+            ...(cmd.shortenLinks === undefined ? {} : { shortenLinks: cmd.shortenLinks }),
+          }),
+        ];
       }),
       UnschedulePost: Effect.fn(function* (s, cmd) {
         const post = found(s, cmd.postId);
@@ -473,7 +463,13 @@ export class Post extends Domain.Aggregate(
           return yield* new ApprovalChanged();
         }
         return [
-          new PostRejected({ requestId: pending.requestId, by: actor.userId, revision: post.revision + 1, freed: freedBy(post) }),
+          new PostRejected({
+            requestId: pending.requestId,
+            by: actor.userId,
+            revision: post.revision + 1,
+            freed: freedBy(post),
+            ...(cmd.comment === undefined ? {} : { comment: cmd.comment.trim() }),
+          }),
         ];
       }),
     },
@@ -506,7 +502,6 @@ export class Post extends Domain.Aggregate(
       TargetDropped: (s, e, { at }) => liveFold.TargetDropped(s, e, at),
     },
     reply: {
-      CreatePost: replyOf,
       EditPost: replyOf,
       UnschedulePost: replyOf,
       CancelPost: replyOf,

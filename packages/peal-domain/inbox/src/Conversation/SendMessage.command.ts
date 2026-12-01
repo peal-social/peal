@@ -27,6 +27,13 @@ export class MessageWritten extends Domain.Event("MessageWritten", {
   socialAccountId: SocialAccountId,
   text: Schema.String,
   authorId: Schema.NullOr(UserId),
+  /**
+   * Whether it may go under Meta's Human Agent tag: written by a person in
+   * their own session where the operator's app holds the feature. The
+   * delivery reads it, so a message let through inside the 24 hours and
+   * delivered after them is refused rather than tagged. Absent: false.
+   */
+  humanAgent: Schema.optionalKey(Schema.Boolean),
 }) {}
 
 /** A message of the conversation is on its way or in doubt: never two at once. Confirm the one in doubt, or wait for it. */

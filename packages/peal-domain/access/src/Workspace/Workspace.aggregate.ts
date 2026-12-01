@@ -37,6 +37,7 @@ import { AddMember, AlreadyMember, MemberAdded } from "./AddMember.command.ts";
 import { SlugChanged } from "./ChangeSlug.command.ts";
 import { ChangeRole, RoleChanged } from "./ChangeRole.command.ts";
 import { WorkspaceCreated } from "./CreateWorkspace.command.ts";
+import { CustomerWorkspaceCreated } from "../Partner/AddCustomer.command.ts";
 import { LastOwner } from "./LastOwner.rejection.ts";
 import { MemberNotFound } from "./MemberNotFound.rejection.ts";
 import { Membership, ownersIn } from "./Membership.ts";
@@ -121,7 +122,7 @@ export class Workspace extends Domain.Aggregate(
       AcceptInvitation,
       DeleteWorkspace,
     ],
-    events: [WorkspaceCreated, SlugChanged],
+    events: [WorkspaceCreated, SlugChanged, CustomerWorkspaceCreated],
     keyOf: (command) => command.workspaceId,
     decide: {
       AddMember: Effect.fn(function* (s, cmd) {
@@ -230,6 +231,15 @@ export class Workspace extends Domain.Aggregate(
         name: e.name,
         slug: e.slug,
         members: { [e.owner]: "owner" as const },
+        twoStepRequired: false,
+        invitations: {},
+      }),
+      // A partner's customer's workspace: no member; the partner's keys act in it.
+      CustomerWorkspaceCreated: (_, e) => ({
+        _tag: "Active" as const,
+        name: e.name,
+        slug: e.slug,
+        members: {},
         twoStepRequired: false,
         invitations: {},
       }),

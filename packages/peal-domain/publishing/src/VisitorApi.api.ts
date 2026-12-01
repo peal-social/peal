@@ -2,10 +2,11 @@ import * as Domain from "@alchemy.run/domain";
 import { Publishing } from "./Publishing.model.ts";
 
 /**
- * What someone without a social account reaches through a review link: the link
- * itself, and comments and decisions on its post. No session: the link's
- * token, sent as its digest, is the credential, and `VisitorCheck` stands
- * in front of every write.
+ * What someone without a social account reaches through a review link: the
+ * link itself, its post as it would go out (`Visit`), and comments and
+ * decisions on its post. No session: the link's token, sent as its digest,
+ * is the credential, and `VisitorCheck` stands in front of every read and
+ * write.
  */
 export class VisitorApi extends Domain.Api(
   "publishing-visitor",
@@ -14,7 +15,7 @@ export class VisitorApi extends Domain.Api(
     commands: ["AddVisitorComment", "DecideThroughLink"],
     views: ["LinkPage"],
     streams: [],
-    queries: [],
+    queries: ["Visit"],
   },
   {
     description:

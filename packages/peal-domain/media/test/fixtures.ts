@@ -77,6 +77,7 @@ export const create = (
     byteSize: number;
     fileName: string;
     altText: string;
+    aiGenerated: boolean;
   }> = {},
 ) =>
   new CreateUpload({
@@ -86,6 +87,7 @@ export const create = (
     byteSize: over.byteSize ?? 1000,
     ...(over.fileName === undefined ? {} : { fileName: over.fileName }),
     ...(over.altText === undefined ? {} : { altText: over.altText }),
+    ...(over.aiGenerated === undefined ? {} : { aiGenerated: over.aiGenerated }),
   });
 
 export const created = (
@@ -95,6 +97,7 @@ export const created = (
     byteSize: number;
     fileName: string | null;
     altText: string | null;
+    aiGenerated: boolean;
     windowEndsAt: string;
   }> = {},
 ) => {
@@ -107,6 +110,7 @@ export const created = (
     key: keyFor(over.assetId ?? a1, contentType),
     fileName: over.fileName ?? null,
     altText: over.altText ?? null,
+    ...(over.aiGenerated === true ? { aiGenerated: true } : {}),
     plan: planOf(byteSize),
     windowEndsAt: DateTime.makeUnsafe(over.windowEndsAt ?? windowEnd),
   });

@@ -12,6 +12,7 @@ import {
   CloseAccount,
   NotYourAccount,
 } from "../src/Account/CloseAccount.command.ts";
+import { Closure } from "../src/Account/Closure.view.ts";
 import { ForgetAccount } from "../src/Account/ForgetAccount.saga.ts";
 import { Access, AccessHandlers } from "../src/Access.model.ts";
 import { Erasure } from "../src/Erasure/Erasure.external.ts";
@@ -142,6 +143,8 @@ describe("closing an account", () => {
       Story.when(new CloseAccount({ userId: editor })),
       Story.then(Account.ref(editor), new AccountClosing()),
       Story.replied({ closing: true }),
+      // Under way until every model forgot them.
+      Story.view(Closure, Account.ref(editor), { _tag: "Closing" }),
       Story.call(Erasure.hold, { userId: editor }),
       Story.succeed(Erasure.hold, undefined),
       Story.then(workspace, new MemberRemoved({ userId: editor })),
@@ -153,6 +156,7 @@ describe("closing an account", () => {
       Story.succeed(Erasure.close, undefined),
       Story.then(Account.ref(editor), new AccountClosed()),
       Story.saga(ForgetAccount, editor, { _tag: "Completed", result: undefined }),
+      Story.view(Closure, Account.ref(editor), { _tag: "Closed" }),
     ),
   );
 
@@ -162,8 +166,10 @@ describe("closing an account", () => {
       acting(someone(owner)),
       Story.when(new CloseAccount({ userId: owner })),
       Story.then(Account.ref(owner), new AccountClosing()),
-      Story.then(Account.ref(owner), new ClosureRefused({ reason: "lastOwner" })),
+      Story.then(Account.ref(owner), new ClosureRefused({ reason: "lastOwner", workspaceIds: [ws] })),
       Story.state(Account.ref(owner), { _tag: "Open" }),
+      // The person reads why, and which workspaces need another owner first.
+      Story.view(Closure, Account.ref(owner), { _tag: "Refused", reason: "lastOwner", workspaceIds: [ws] }),
       Story.then(workspace),
     ),
   );

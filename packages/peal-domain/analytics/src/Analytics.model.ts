@@ -1,4 +1,6 @@
 import * as Domain from "@alchemy.run/domain";
+import { CountedPlatforms, CountedPlatformsLive } from "./Workspace/CountedPlatforms.query.ts";
+import { Engagement, EngagementLive } from "./Workspace/Engagement.query.ts";
 import * as Layer from "effect/Layer";
 import { SocialAccount } from "./SocialAccount/SocialAccount.aggregate.ts";
 import { SocialAccountDeadlines, SocialAccountDeadlinesLive } from "./SocialAccount/SocialAccountDeadlines.policy.ts";
@@ -53,7 +55,7 @@ export class Analytics extends Domain.Model(
       Erasure,
     ],
     projections: [PostLedger, SocialAccountLedger],
-    queries: [PostSnapshots, SocialAccountSnapshots, Summary, Comparison, BestTimes, Posts, Days, PostLikes],
+    queries: [PostSnapshots, SocialAccountSnapshots, Summary, Comparison, BestTimes, Posts, Days, PostLikes, Engagement, CountedPlatforms],
     rewrites: [DropPost, DropSocialAccount],
     compactions: [Condense],
   },
@@ -62,7 +64,7 @@ export class Analytics extends Domain.Model(
 
 /**
  * The policies, projections and queries. They require the `Reader` and
- * `Usage` external systems and the `Snapshots` store.
+ * `Usage` external systems, the `Snapshots` store and `Counting`.
  */
 export const AnalyticsHandlers = Layer.mergeAll(
   PostDeadlinesLive,
@@ -84,5 +86,7 @@ export const AnalyticsHandlers = Layer.mergeAll(
   BestTimesLive,
   PostsLive,
   DaysLive,
+  EngagementLive,
+  CountedPlatformsLive,
   PostLikesLive,
 );

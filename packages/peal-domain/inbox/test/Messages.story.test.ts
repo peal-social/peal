@@ -36,6 +36,7 @@ import { AllowApplication, ApplicationAllowed } from "../src/Workspace/AllowAppl
 import { ApplicationDisallowed, DisallowApplication } from "../src/Workspace/DisallowApplication.command.ts";
 import { WorkspaceErased } from "../src/Workspace/EraseWorkspace.command.ts";
 import { SocialAccountAdded } from "../src/Workspace/SocialAccountAdded.event.ts";
+import { SocialAccount } from "../src/SocialAccount/SocialAccount.aggregate.ts";
 import { as, at, makeStory, mastodon, otherWs, socialAccount, userId, workspace, ws } from "./fixtures.ts";
 
 // Synthetic ids and text only.
@@ -46,7 +47,16 @@ const manager = ["messages:read", "messages:send", "messages:manage"];
 const sender = ["messages:read", "messages:send"];
 const instagram = SocialAccountId.make("social-account-instagram");
 
-const accountFacts = (value: AccountFactsValue = { _tag: "Known", workspaceId: ws, platform: "mastodon", messaging: "available" }) =>
+const accountFacts = (
+  value: AccountFactsValue = {
+    _tag: "Known",
+    workspaceId: ws,
+    platform: "mastodon",
+    replying: "available",
+    moderating: "unsupported",
+    messaging: "available",
+  },
+) =>
   Story.provide(AccountFacts, value);
 
 const turnedOn = new MessagesTurnedOn({ workspaceId: ws, platform: "mastodon", by: userId });
@@ -94,7 +104,7 @@ describe("turning a social account's messages on", () => {
   it.effect("another workspace's social account, or one not connected, reads as not found", () =>
     makeStory().story(
       as(manager, inPerson),
-      accountFacts({ _tag: "Known", workspaceId: otherWs, platform: "mastodon", messaging: "available" }),
+      accountFacts({ _tag: "Known", workspaceId: otherWs, platform: "mastodon", replying: "available", moderating: "unsupported", messaging: "available" }),
       Story.when(turnOn),
       Story.rejected(new SocialAccountNotFound({ socialAccountId: mastodon })),
       accountFacts({ _tag: "Unknown" }),
@@ -116,10 +126,10 @@ describe("turning a social account's messages on", () => {
   it.effect("a sign-in without the messages, or a platform without them, cannot", () =>
     makeStory().story(
       as(manager, inPerson),
-      accountFacts({ _tag: "Known", workspaceId: ws, platform: "mastodon", messaging: "reconnect" }),
+      accountFacts({ _tag: "Known", workspaceId: ws, platform: "mastodon", replying: "available", moderating: "unsupported", messaging: "reconnect" }),
       Story.when(turnOn),
       Story.rejected(new MessagesUnavailable({ standing: "reconnect" })),
-      accountFacts({ _tag: "Known", workspaceId: ws, platform: "x", messaging: "available" }),
+      accountFacts({ _tag: "Known", workspaceId: ws, platform: "x", replying: "available", moderating: "unsupported", messaging: "available" }),
       Story.when(turnOn),
       Story.rejected(new MessagesUnavailable({ standing: "unsupported" })),
     ),
@@ -149,6 +159,9 @@ describe("turning them off", () => {
       accountFacts(),
       Story.when(new TurnOffMessages({ socialAccountId: mastodon })),
       Story.then(socialAccount, new MessagesTurnedOff({ reason: "member" })),
+      // The platform is asked to stop telling the server of its messages.
+      Story.call(Gate.stopMessages, { socialAccountId: mastodon }),
+      Story.succeed(Gate.stopMessages, {}),
       Story.when(new TurnOffMessages({ socialAccountId: mastodon })),
       Story.then(socialAccount),
     ).pipe(
@@ -219,6 +232,9 @@ describe("reading a social account's messages", () => {
       Story.when(new RecordMessagesRead({ socialAccountId: mastodon, result: { _tag: "Ungranted" } })),
       Story.replied({ kept: false }),
       Story.then(socialAccount, new MessagesTurnedOff({ reason: "ungranted" })),
+      // A platform that refuses to stop leaves things as they are: nothing kept.
+      Story.call(Gate.stopMessages, { socialAccountId: mastodon }),
+      Story.fail(Gate.stopMessages, new ReplyRefused({ reason: "reconnectNeeded" })),
     ),
   );
 
@@ -301,12 +317,13 @@ const knownConversation = (overrides: Partial<Extract<ConversationFactsValue, { 
   lastFromOthersAt: at("2026-11-30T11:00:00Z"),
   messagesOn: true,
   applications: [],
+  humanAgent: false,
   ...overrides,
 });
 const conversationFacts = (value: ConversationFactsValue = knownConversation()) => Story.provide(ConversationFacts, value);
 
 const written = (messageId = m1, text = "Thanks for writing!", authorId: typeof userId | null = userId) =>
-  new MessageWritten({ messageId, workspaceId: ws, socialAccountId: mastodon, text, authorId });
+  new MessageWritten({ messageId, workspaceId: ws, socialAccountId: mastodon, text, authorId, humanAgent: false });
 const claimOf = (messageId = m1) => ({ claimId: `message:${messageId}`, workspaceId: ws, at: at(noon) });
 const callOf = (messageId = m1) => ({ socialAccountId: mastodon, conversationId, messageId, startedAt: at(noon) });
 const sentOut = { _tag: "Sent" as const, platformReplyId: "status-9", permalink: null };
@@ -398,6 +415,37 @@ describe("a member sends a direct message", () => {
   );
 });
 
+describe("Meta's Human Agent tag", () => {
+  it.effect("lets a person, in person, answer up to seven days after the person's last message where the server holds it", () =>
+    makeStory().story(
+      Story.clock(noon),
+      as(sender, inPerson),
+      conversationFacts(
+        knownConversation({ platform: "instagram", socialAccountId: instagram, lastFromOthersAt: at("2026-11-27T12:00:00Z"), humanAgent: true }),
+      ),
+      Story.when(new SendMessage({ conversationId, text: "Sorry for the wait" })),
+      Story.replied({ messageId: m1 }),
+      Story.then(
+        conversation,
+        // Let go under the Human Agent tag, which its delivery reads.
+        new MessageWritten({ messageId: m1, workspaceId: ws, socialAccountId: instagram, text: "Sorry for the wait", authorId: userId, humanAgent: true }),
+      ),
+      Story.then(SocialAccount.ref(instagram), new ConversationListed({ conversationId })),
+      // Its delivery is the saga's, as any message's: here billing has no room, which ends it.
+      ...refusedByBilling(),
+    ),
+  );
+  it.effect("is not the server's to give where it does not hold Meta's feature: the 24 hours stand", () =>
+    makeStory().story(
+      Story.clock(noon),
+      as(sender, inPerson),
+      conversationFacts(knownConversation({ platform: "instagram", socialAccountId: instagram, lastFromOthersAt: at("2026-11-27T12:00:00Z") })),
+      Story.when(new SendMessage({ conversationId, text: "Sorry for the wait" })),
+      Story.rejected(new WindowClosed({ closedAt: at("2026-11-28T11:59:00Z") })),
+    ),
+  );
+});
+
 describe("a message is refused before anything is written", () => {
   const refused = (facts: ConversationFactsValue, rejection: unknown, text = "Hi", permissions = sender) =>
     makeStory().story(
@@ -436,6 +484,31 @@ describe("a message is refused before anything is written", () => {
     refused(
       knownConversation({ platform: "instagram", socialAccountId: instagram, lastFromOthersAt: at("2026-11-29T12:00:30Z") }),
       new WindowClosed({ closedAt: at("2026-11-30T11:59:30Z") }),
+    ),
+  );
+  it.effect("with Meta's Human Agent tag, but from an API key, an application or a policy: the 24 hours stand", () =>
+    Effect.gen(function* () {
+      const late = knownConversation({ platform: "instagram", socialAccountId: instagram, lastFromOthersAt: at("2026-11-28T12:00:00Z"), humanAgent: true, applications: ["client-synthetic"] });
+      for (const via of [{ _tag: "ApiKey", keyId: "key-1" } as const, { _tag: "OAuth", clientId: "client-synthetic" } as const, undefined]) {
+        yield* makeStory().story(
+          Story.clock(noon),
+          as(sender, via),
+          conversationFacts(late),
+          Story.when(new SendMessage({ conversationId, text: "Hi" })),
+          Story.rejected(new WindowClosed({ closedAt: at("2026-11-29T11:59:00Z") })),
+        );
+      }
+    }),
+  );
+  it.effect("with Meta's Human Agent tag in person, seven days after the person's last message, less a minute", () =>
+    makeStory().story(
+      Story.clock(noon),
+      as(sender, inPerson),
+      conversationFacts(
+        knownConversation({ platform: "instagram", socialAccountId: instagram, lastFromOthersAt: at("2026-11-23T12:00:30Z"), humanAgent: true }),
+      ),
+      Story.when(new SendMessage({ conversationId, text: "Hi" })),
+      Story.rejected(new WindowClosed({ closedAt: at("2026-11-30T11:59:30Z") })),
     ),
   );
   it.effect("when it is empty", () => refused(knownConversation(), new ReplyEmpty(), "   "));

@@ -17,6 +17,8 @@ import { BoostId } from "./Boost.id.ts";
 import { BoostFailed } from "./BoostFailed.event.ts";
 import { type Asked, BoostState, type Call, callInFlight, noObjects, type Objects, type Outcome } from "./BoostState.ts";
 import { BoostCompleted, CompleteBoost } from "./CompleteBoost.command.ts";
+import { BoostPaused, PauseAsked, PauseBoost, PauseNotConfirmed } from "./PauseBoost.command.ts";
+import { BoostResumed, ResumeAsked, ResumeBoost, ResumeNotConfirmed, ResumeRefused } from "./ResumeBoost.command.ts";
 import { BoostRequested } from "./RequestBoost.command.ts";
 
 const asked = (s: BoostState, f: (s: Asked) => Asked): BoostState => (s._tag === "Asked" ? f(s) : s);
@@ -45,12 +47,23 @@ export const fold = {
     calls: [],
     cap: null,
     stopAsked: null,
+    pauseAsked: null,
+    resumeAsked: null,
     activatedAt: null,
   }),
   StopAsked: (s: BoostState, _: StopAsked, at: DateTime.Utc): BoostState => asked(s, (b) => ({ ...b, stopAsked: at })),
   StopNotConfirmed: (s: BoostState): BoostState => asked(s, (b) => ({ ...b, stopAsked: null })),
   BoostStopped: (s: BoostState, e: BoostStopped, at: DateTime.Utc): BoostState =>
-    asked(s, (b) => ({ ...b, committed: e.committed, stopAsked: null, status: { _tag: "Stopped", at } })),
+    asked(s, (b) => ({ ...b, committed: e.committed, stopAsked: null, pauseAsked: null, resumeAsked: null, status: { _tag: "Stopped", at } })),
+  PauseAsked: (s: BoostState, _: PauseAsked, at: DateTime.Utc): BoostState => asked(s, (b) => ({ ...b, pauseAsked: at })),
+  PauseNotConfirmed: (s: BoostState): BoostState => asked(s, (b) => ({ ...b, pauseAsked: null })),
+  BoostPaused: (s: BoostState, _: BoostPaused, at: DateTime.Utc): BoostState =>
+    asked(s, (b) => ({ ...b, pauseAsked: null, status: { _tag: "Paused", since: at } })),
+  ResumeAsked: (s: BoostState, _: ResumeAsked, at: DateTime.Utc): BoostState => asked(s, (b) => ({ ...b, resumeAsked: at })),
+  ResumeNotConfirmed: (s: BoostState): BoostState => asked(s, (b) => ({ ...b, resumeAsked: null })),
+  ResumeRefused: (s: BoostState, _: ResumeRefused): BoostState => asked(s, (b) => ({ ...b, resumeAsked: null })),
+  BoostResumed: (s: BoostState, _: BoostResumed, at: DateTime.Utc): BoostState =>
+    asked(s, (b) => ({ ...b, resumeAsked: null, status: { _tag: "Active", since: at } })),
   AccountChecked: (s: BoostState, e: AccountChecked): BoostState => asked(s, (b) => ({ ...b, cap: e.cap })),
   CallStarted: (s: BoostState, e: CallStarted, at: DateTime.Utc): BoostState =>
     asked(s, (b) => ({ ...b, calls: [...b.calls, { seq: e.seq, step: e.step, startedAt: at, outcome: null }] })),
@@ -66,7 +79,13 @@ export const fold = {
   BoostStarted: (s: BoostState, _: BoostStarted, at: DateTime.Utc): BoostState =>
     asked(s, (b) => ({ ...b, status: { _tag: "Active", since: at }, activatedAt: b.activatedAt ?? at })),
   BoostUnconfirmed: (s: BoostState, _: BoostUnconfirmed, at: DateTime.Utc): BoostState =>
-    asked(s, (b) => ({ ...b, status: { _tag: "Unconfirmed", since: at }, activatedAt: b.activatedAt ?? at })),
+    asked(s, (b) => ({
+      ...b,
+      pauseAsked: null,
+      resumeAsked: null,
+      status: { _tag: "Unconfirmed", since: at },
+      activatedAt: b.activatedAt ?? at,
+    })),
   BoostFailed: (s: BoostState, e: BoostFailed, at: DateTime.Utc): BoostState =>
     asked(s, (b) => ({ ...b, committed: 0, status: { _tag: "Failed", at, reason: e.reason, code: e.code } })),
   BoostCompleted: (s: BoostState, _: BoostCompleted, at: DateTime.Utc): BoostState =>
@@ -96,6 +115,23 @@ export const committedWhenStopped = (s: Asked, now: DateTime.Utc): number => {
   const until = DateTime.isLessThan(now, s.order.endsAt) ? now : s.order.endsAt;
   return Math.min(s.committed, commitmentOf(s.order.budget, s.activatedAt, until, s.order.timeZone));
 };
+
+/**
+ * Who may pause or resume a boost: a member of its workspace holding one of
+ * `permissions`, in their own name (staff acting as a member only read).
+ * Another workspace's boost reads as none.
+ */
+const judged = (s: BoostState, boostId: BoostId, permissions: ReadonlyArray<string>) =>
+  Effect.gen(function* () {
+    if (s._tag !== "Asked") return yield* new BoostNotFound({ boostId });
+    const actor = yield* CurrentActor;
+    if (actor._tag !== "Member" || actor.workspaceId !== s.order.workspaceId) return yield* new BoostNotFound({ boostId });
+    const holds = permissions.some((permission) => actor.permissions.includes(permission));
+    if (!holds || (actor.via?._tag === "Session" && actor.via.impersonatedBy !== undefined)) {
+      return yield* new MissingPermission({ permission: permissions[0] ?? spendAds });
+    }
+    return s;
+  });
 
 /** What follows a call's end for the boost, besides the end itself. */
 const consequenceOf = (step: Call["step"], outcome: Outcome) => {
@@ -133,8 +169,8 @@ export class Boost extends Domain.Aggregate(
     id: BoostId,
     state: BoostState,
     initial: { _tag: "Absent" },
-    commands: [StopBoost, CheckAccount, StartCall, EndCall, FailBoost, CompleteBoost],
-    events: [BoostRequested, CallStarted],
+    commands: [StopBoost, PauseBoost, ResumeBoost, CheckAccount, StartCall, EndCall, FailBoost, CompleteBoost],
+    events: [BoostRequested, CallStarted, ResumeRefused],
     keyOf: (cmd) => cmd.boostId,
     decide: {
       CheckAccount: (s, cmd) => {
@@ -164,19 +200,43 @@ export class Boost extends Domain.Aggregate(
         if (callInFlight(s) !== undefined) return yield* new CallInFlight();
         return mayRun(s) ? [new StopAsked()] : [new BoostStopped({ committed: committedWhenStopped(s, now) })];
       }),
+      PauseBoost: Effect.fn(function* (s, cmd) {
+        const b = yield* judged(s, cmd.boostId, [spendAds, manageAds]);
+        if (b.status._tag !== "Active" || b.stopAsked !== null || b.pauseAsked !== null) return [];
+        if (callInFlight(b) !== undefined) return yield* new CallInFlight();
+        return [new PauseAsked()];
+      }),
+      ResumeBoost: Effect.fn(function* (s, cmd) {
+        const b = yield* judged(s, cmd.boostId, [spendAds]);
+        if (b.status._tag !== "Paused" || b.stopAsked !== null || b.resumeAsked !== null) return [];
+        if (callInFlight(b) !== undefined) return yield* new CallInFlight();
+        return [new ResumeAsked()];
+      }),
       StartCall: (s, cmd) => {
         if (s._tag !== "Asked") return [];
-        const stopping = cmd.step === "pause" && s.stopAsked !== null && callInFlight(s) === undefined;
-        return placeable(s) || stopping ? [new CallStarted({ seq: s.calls.length + 1, step: cmd.step })] : [];
+        const idle = callInFlight(s) === undefined;
+        const stopping = cmd.step === "pause" && s.stopAsked !== null && idle;
+        const pausing = cmd.step === "pause" && s.pauseAsked !== null && s.status._tag === "Active" && idle;
+        return placeable(s) || stopping || pausing ? [new CallStarted({ seq: s.calls.length + 1, step: cmd.step })] : [];
       },
       EndCall: (s, cmd, { now }) => {
         if (s._tag !== "Asked") return [];
         const call = s.calls.find((each) => each.seq === cmd.seq);
         if (call === undefined || call.outcome !== null) return [];
         const ended = new CallEnded({ seq: cmd.seq, outcome: cmd.outcome });
+        const confirmed = cmd.outcome._tag === "Done" || cmd.outcome._tag === "Found";
         if (call.step === "pause" && s.stopAsked !== null) {
-          const confirmed = cmd.outcome._tag === "Done" || cmd.outcome._tag === "Found";
           return [ended, confirmed ? new BoostStopped({ committed: committedWhenStopped(s, now) }) : new StopNotConfirmed()];
+        }
+        if (call.step === "pause" && s.pauseAsked !== null) {
+          return [ended, confirmed ? new BoostPaused() : new PauseNotConfirmed()];
+        }
+        if (call.step === "resume" && s.resumeAsked !== null) {
+          // Turned on, it spends; no answer it can read is the start's lost answer: counted, for a person.
+          return [
+            ended,
+            confirmed ? new BoostResumed() : cmd.outcome._tag === "Unknown" ? new BoostUnconfirmed() : new ResumeNotConfirmed(),
+          ];
         }
         return s.status._tag === "Requested" ? [ended, ...consequenceOf(call.step, cmd.outcome)] : [ended];
       },
@@ -200,8 +260,23 @@ export class Boost extends Domain.Aggregate(
       StopAsked: (s, e, { at }) => fold.StopAsked(s, e, at),
       StopNotConfirmed: (s) => fold.StopNotConfirmed(s),
       BoostStopped: (s, e, { at }) => fold.BoostStopped(s, e, at),
+      PauseAsked: (s, e, { at }) => fold.PauseAsked(s, e, at),
+      PauseNotConfirmed: (s) => fold.PauseNotConfirmed(s),
+      BoostPaused: (s, e, { at }) => fold.BoostPaused(s, e, at),
+      ResumeAsked: (s, e, { at }) => fold.ResumeAsked(s, e, at),
+      ResumeNotConfirmed: (s) => fold.ResumeNotConfirmed(s),
+      ResumeRefused: (s, e) => fold.ResumeRefused(s, e),
+      BoostResumed: (s, e, { at }) => fold.BoostResumed(s, e, at),
     },
     reply: {
+      PauseBoost: (s) => ({
+        status: s._tag === "Asked" ? s.status._tag : "Requested",
+        pausing: s._tag === "Asked" && s.pauseAsked !== null,
+      }),
+      ResumeBoost: (s) => ({
+        status: s._tag === "Asked" ? s.status._tag : "Requested",
+        resuming: s._tag === "Asked" && s.resumeAsked !== null,
+      }),
       StopBoost: (s) => ({
         status: s._tag === "Asked" ? s.status._tag : "Requested",
         stopping: s._tag === "Asked" && s.stopAsked !== null,

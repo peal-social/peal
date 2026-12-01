@@ -1,0 +1,85 @@
+import * as Domain from "@alchemy.run/domain";
+import * as Effect from "effect/Effect";
+import { CreditProblem } from "../CreditProblem/CreditProblem.aggregate.ts";
+import { RecordCreditProblem } from "../CreditProblem/RecordCreditProblem.command.ts";
+import { Contracts } from "./Contracts.external.ts";
+import { ContractRequest } from "./ContractRequest.aggregate.ts";
+import { RequestDecided } from "./DecideRequest.command.ts";
+import { LeaveToStaff } from "./LeaveToStaff.command.ts";
+import { RecordApplied } from "./RecordApplied.command.ts";
+
+/**
+ * Whenever a request is decided, carry it out at the payment provider as
+ * decided, under keys made from the request: set the subscription to end
+ * with its period or on the day asked; or credit each paid invoice what
+ * goes back, then end it at once, its usage to then invoiced under
+ * per-social-account pricing. A run again, after an answer was lost, asks
+ * the same under the same keys, and the provider credits an invoice once
+ * per key. A credit the provider refuses is left to staff as a credit
+ * problem, and the rest goes on; a change it refuses leaves the request to
+ * staff. Then the request is recorded as applied, with what went back.
+ */
+export class RequestCarrying extends Domain.Policy(
+  "RequestCarrying",
+  { from: ContractRequest, on: [RequestDecided] },
+  { description: "Carries a decided request out at the payment provider, under keys made from the request, then records it applied." },
+) {}
+
+export const RequestCarryingLive = RequestCarrying.toLayer(
+  Effect.gen(function* () {
+    const contracts = yield* Contracts;
+    const requests = yield* ContractRequest;
+    const problems = yield* CreditProblem;
+    return Effect.fn(function* ({ source, event }) {
+      const requestId = source.id;
+      const key = `contract-${requestId}`;
+      if (event.ending === "atPeriodEnd" || event.ending === "onDate") {
+        const set = yield* contracts
+          .cancelAt({
+            subscriptionId: event.subscriptionId,
+            at: event.ending === "onDate" ? event.endsAt : null,
+            idempotencyKey: `${key}-cancel`,
+          })
+          .pipe(
+            Effect.as(true),
+            Effect.catchTag("ContractRefused", ({ code }) =>
+              Effect.logError("The payment provider refused to set a subscription's end").pipe(
+                Effect.annotateLogs({ requestId, code }),
+                Effect.as(false),
+              ),
+            ),
+          );
+        if (!set) {
+          yield* requests.send(new LeaveToStaff({ requestId, why: "providerRefused" }));
+          return;
+        }
+        yield* requests.send(new RecordApplied({ requestId, refunded: null }));
+        return;
+      }
+      const credited = yield* Effect.forEach(event.credits, ({ invoiceId, amount }) =>
+        contracts.credit({ invoiceId, amount, idempotencyKey: `${key}-credit-${invoiceId}` }).pipe(
+          Effect.as(amount),
+          Effect.catchTag("CreditRefused", ({ code }) =>
+            problems
+              .send(
+                new RecordCreditProblem({
+                  key: `credit:${requestId}:${invoiceId}`,
+                  kind: "creditRefused",
+                  amount,
+                  currency: event.currency,
+                  code,
+                  reference: invoiceId,
+                }),
+              )
+              .pipe(Effect.as(0)),
+          ),
+        ),
+      );
+      yield* contracts.end({ subscriptionId: event.subscriptionId, invoiceNow: event.invoiceNow, idempotencyKey: `${key}-end` });
+      const refunded = credited.reduce((sum, amount) => sum + amount, 0);
+      yield* requests.send(
+        new RecordApplied({ requestId, refunded: refunded > 0 ? { amount: refunded, currency: event.currency } : null }),
+      );
+    });
+  }),
+);

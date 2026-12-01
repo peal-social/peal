@@ -144,7 +144,7 @@ export class Customer extends Domain.Aggregate(
       RequirePaymentMethod: Effect.fn(function* (s, cmd) {
         const staff = yield* staffOnly();
         if (!s.opened) return yield* new NotBillingWorkspace({ customerId: cmd.customerId });
-        return s.freeTier ? [new PaymentMethodRequired({ by: staff.staffId })] : [];
+        return s.freeTier ? [new PaymentMethodRequired({ by: staff.staffId, reason: cmd.reason })] : [];
       }),
       ReservePlace: Effect.fn(function* (s, cmd, { now }) {
         const terms = yield* CurrentTerms;
@@ -165,7 +165,7 @@ export class Customer extends Domain.Aggregate(
       RestoreFreeTier: Effect.fn(function* (s, cmd) {
         const staff = yield* staffOnly();
         if (!s.opened) return yield* new NotBillingWorkspace({ customerId: cmd.customerId });
-        return s.freeTier ? [] : [new FreeTierRestored({ by: staff.staffId })];
+        return s.freeTier ? [] : [new FreeTierRestored({ by: staff.staffId, reason: cmd.reason })];
       }),
       RecordProviderCustomer: (s, cmd) =>
         s.providerCustomerId === null ? [new ProviderCustomerRecorded({ providerCustomerId: cmd.providerCustomerId })] : [],

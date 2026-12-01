@@ -36,6 +36,8 @@ export const CommentFacts = Schema.Union([
     platform: Platform,
     shown: Schema.Boolean,
     replying: Standing,
+    /** Whether the social account can hide or delete others' comments now, where its platform lets it. */
+    moderating: Standing,
     maxLength: Schema.NullOr(Schema.Int),
     writtenAt: Schema.DateTimeUtc,
     fromSocialAccount: Schema.Boolean,

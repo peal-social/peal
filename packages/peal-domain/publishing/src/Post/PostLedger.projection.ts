@@ -2,24 +2,39 @@ import * as Domain from "@alchemy.run/domain";
 import * as Effect from "effect/Effect";
 import { PostApproved } from "../Approval/ApprovePost.command.ts";
 import { PostRejected } from "../Approval/RejectPost.command.ts";
+import { queueOfSlot } from "../Queue/Slot.id.ts";
+import { PostTags } from "../Tag/PostTags.aggregate.ts";
+import { PostTagged } from "../Tag/TagPost.command.ts";
 import { PostCancelled } from "./CancelPost.command.ts";
 import { PostCreated } from "./CreatePost.command.ts";
 import { PostDeleted } from "./DeletePost.command.ts";
+import { TargetDropped } from "./DropTarget.command.ts";
+import { PostEdited } from "./EditPost.command.ts";
 import { Post } from "./Post.aggregate.ts";
 import { PostFinished } from "./PostFinished.event.ts";
 import { PostIndex } from "./PostIndex.ts";
 import { ApprovalRequested, PostScheduled } from "./SchedulePost.command.ts";
 import { PublishingStarted } from "./StartPublishing.command.ts";
+import type { Destination } from "./Target.ts";
 import { PostUnscheduled } from "./UnschedulePost.command.ts";
 
-/** Every workspace's posts and where each stands, one row each, in the index outside the model. */
+/**
+ * Every workspace's posts and where each stands, one row each, in the
+ * index outside the model: its status and time, its social accounts, its
+ * tags (from `PostTags`, kept apart from the post) and its queue.
+ */
 export class PostLedger extends Domain.Projection(
   "PostLedger",
   {
-    from: [Post],
+    from: [Post, PostTags],
     key: Post,
+    keyOf: {
+      PostTagged: ({ source }) => Post.ref(source.id),
+    },
     on: [
       PostCreated,
+      PostEdited,
+      TargetDropped,
       PostScheduled,
       ApprovalRequested,
       PostApproved,
@@ -29,15 +44,20 @@ export class PostLedger extends Domain.Projection(
       PublishingStarted,
       PostFinished,
       PostDeleted,
+      PostTagged,
     ],
   },
-  { description: "Every workspace's posts and their status, for the list." },
+  { description: "Every workspace's posts, their status, social accounts, tags and queue, for the list." },
 ) {}
+
+const targetsOf = (targets: ReadonlyArray<Destination>) =>
+  targets.map(({ targetId, socialAccountId }) => ({ targetId, socialAccountId }));
 
 /**
  * Moves each post's row as its status moves: one post's events arrive in
  * order, so a replay ends where the first run did. A deleted post leaves
- * the list.
+ * the list. A post keeps the queue that gave it its time once it went
+ * out; a time given by hand takes it off the queue.
  */
 export const PostLedgerLive = PostLedger.toLayer(
   Effect.gen(function* () {
@@ -48,20 +68,43 @@ export const PostLedgerLive = PostLedger.toLayer(
           const postId = key.id;
           switch (event._tag) {
             case "PostCreated":
-              yield* index.insert({
-                postId,
-                workspaceId: event.workspaceId,
-                status: "draft",
-                result: null,
-                scheduledAt: null,
-                createdAt: envelope.at,
-              });
+              yield* index.insert(
+                {
+                  postId,
+                  workspaceId: event.workspaceId,
+                  status: "draft",
+                  result: null,
+                  scheduledAt: null,
+                  createdAt: envelope.at,
+                  socialAccountIds: [],
+                  tagIds: [],
+                  queueId: null,
+                },
+                targetsOf(event.targets),
+              );
+              break;
+            case "PostEdited":
+              yield* index.update(postId, { targets: targetsOf(event.targets) });
+              break;
+            case "TargetDropped":
+              yield* index.dropTarget(postId, event.targetId);
+              break;
+            case "PostTagged":
+              yield* index.update(postId, { tagIds: event.tagIds });
               break;
             case "PostScheduled":
-              yield* index.update(postId, { status: "scheduled", scheduledAt: event.schedule.at });
+              yield* index.update(postId, {
+                status: "scheduled",
+                scheduledAt: event.schedule.at,
+                queueId: event.slot === null ? null : queueOfSlot(event.slot),
+              });
               break;
             case "ApprovalRequested":
-              yield* index.update(postId, { status: "pendingApproval", scheduledAt: event.schedule.at });
+              yield* index.update(postId, {
+                status: "pendingApproval",
+                scheduledAt: event.schedule.at,
+                queueId: event.slot === null ? null : queueOfSlot(event.slot),
+              });
               break;
             case "PostApproved":
               // An approval past the post's time sends it back to draft, approved.
@@ -87,10 +130,11 @@ export const PostLedgerLive = PostLedger.toLayer(
         }
       }),
       // A rewrite of a post: removed (a deleted workspace's erasure), its row goes; otherwise
-      // no field the row keeps is rewritten, so the row stays.
+      // no field the row keeps is rewritten, so the row stays. Tags rewritten away leave the
+      // row to the post's own events.
       rewrite: Effect.fn(function* (batch) {
         for (const input of batch) {
-          if (input.after === undefined) yield* index.remove(input.key.id);
+          if (input.after === undefined && input.before?._tag !== "PostTagged") yield* index.remove(input.key.id);
         }
       }),
     };

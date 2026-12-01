@@ -253,5 +253,4 @@ OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:14318 bun nx run peal-server:dev
 - The ads' `AdGate` cluster entity: two runners do not serialise two placements on one ad account.
 - Six webhook events (`post.finished`, `review.received`, `message.received`, `boost.paused`, `boost.resumed`, `boost.budget_reached`) and ten notice kinds (the subscription's, `PaymentMethodNeeded`, `FollowUpsNotSent`, `MessagesReceived`) that no model's fact feeds yet, and billing's reminders, grace and plan retirement.
 - Partner keys: a request carrying one is refused with 401 until the session knows them.
-- The assistant's and the agent's own HTTP routes (suggestions, a provider's key, a session's transcript, images): their Apis are served.
-- The web app's screens listed in `packages/peal-web/parked.ts`, which answer "Not available yet".
+- The assistant's and the agent's own HTTP routes (suggestions, a provider's key, a session's transcript): their Apis are served.

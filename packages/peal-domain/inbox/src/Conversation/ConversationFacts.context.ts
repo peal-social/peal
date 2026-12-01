@@ -26,6 +26,8 @@ export const ConversationFactsValue = Schema.Union([
     lastFromOthersAt: Schema.NullOr(Schema.DateTimeUtc),
     messagesOn: Schema.Boolean,
     applications: Schema.Array(Schema.String),
+    /** Whether the server holds Meta's Human Agent feature (`PEAL_META_HUMAN_AGENT`): a person's own late answer may go out tagged. */
+    humanAgent: Schema.Boolean,
   }),
 ]);
 export type ConversationFactsValue = typeof ConversationFactsValue.Type;

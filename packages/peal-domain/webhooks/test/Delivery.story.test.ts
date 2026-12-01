@@ -189,8 +189,9 @@ describe("retrying a delivery", () => {
       Effect.andThen(
         Effect.sync(() => {
           assert.deepStrictEqual(
-            warned.map((fact) => [fact._tag, fact.endpointId]),
-            [["Disabled", ep1]],
+            warned.map((fact) => [fact._tag, fact.endpointId, fact.host]),
+            // By its host, never the address, whose query holds a secret.
+            [["Disabled", ep1, "receiver.example"]],
           );
           assert.ok(warned[0]?.eventId.startsWith(`Endpoint/${ep1}:`));
         }),

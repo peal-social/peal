@@ -9,7 +9,7 @@ import type { Content } from "../src/Post/Content.ts";
 import { Files, FileUnavailable } from "../src/Post/Files.external.ts";
 import { PostScheduled, SchedulePost } from "../src/Post/SchedulePost.command.ts";
 import { PostUnscheduled, UnschedulePost } from "../src/Post/UnschedulePost.command.ts";
-import { at, as, created, granted, mastodon, november, paris, post, postId, scheduleAt, scheduler, standing, story, ws, known, file } from "./fixtures.ts";
+import { at, as, author, created, granted, mastodon, november, paris, post, postId, scheduleAt, scheduler, standing, story, ws, known, file } from "./fixtures.ts";
 
 // Synthetic ids and text only.
 
@@ -28,7 +28,7 @@ const scheduling = new SchedulePost({
   when: { _tag: "Instant", at: at("2026-11-20T10:00:00Z"), timeZone: paris },
   queueId: null,
 });
-const scheduledEvent = new PostScheduled({
+const scheduledEvent = new PostScheduled({ scheduledBy: author,
   schedule: scheduleAt("2026-11-20T10:00:00Z"),
   revision: 1,
   slot: null,

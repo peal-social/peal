@@ -5,6 +5,7 @@ import { NotSignedIn } from "peal-domain-shared/NotSignedIn.rejection";
 import { PersonRequired } from "peal-domain-shared/PersonRequired.rejection";
 import { Session } from "peal-domain-shared/Session.middleware";
 import { UserId } from "peal-domain-shared/User.id";
+import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 
 /** A person asked to close their account: it is being forgotten. */
 export class AccountClosing extends Domain.Event("AccountClosing", {}) {}
@@ -19,6 +20,7 @@ export class AccountClosed extends Domain.Event("AccountClosed", {}) {}
  */
 export class ClosureRefused extends Domain.Event("ClosureRefused", {
   reason: Schema.Literals(["lastOwner"]),
+  workspaceIds: Schema.Array(WorkspaceId),
 }) {}
 
 /** Someone else's account: a person closes only their own. */
@@ -53,7 +55,12 @@ export class CloseAccount extends Domain.Command(
 export class EndClosing extends Domain.Command(
   "EndClosing",
   {
-    input: { userId: UserId, outcome: Schema.Literals(["closed", "lastOwner"]) },
+    input: {
+      userId: UserId,
+      outcome: Schema.Literals(["closed", "lastOwner"]),
+      /** For `lastOwner`: the workspaces the person is the only owner of, which others use. */
+      workspaceIds: Schema.Array(WorkspaceId),
+    },
     events: [AccountClosed, ClosureRefused],
   },
   { description: "Records how an account's closing ended." },

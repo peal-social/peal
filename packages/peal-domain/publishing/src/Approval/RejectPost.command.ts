@@ -20,20 +20,31 @@ export class PostRejected extends Domain.Event("PostRejected", {
   by: UserId,
   revision: Schema.Int,
   freed: Freed,
+  // What the reviewer asks to change, as they wrote it: plain text.
+  comment: Schema.optionalKey(Schema.String),
 }) {}
+
+/** The longest comment a rejection keeps. */
+export const maxRejectionComment = 5000;
 
 /** Send a post that waits back to draft for changes, as the reviewer was shown it. */
 export class RejectPost extends Domain.Command(
   "RejectPost",
   {
     middleware: [Session, Audited],
-    input: { postId: PostId, requestId: RequestId, subjectHash: Schema.String },
+    input: {
+      postId: PostId,
+      requestId: RequestId,
+      subjectHash: Schema.String,
+      // What to change, for whoever asked: kept with the decision, in the post's approval history.
+      comment: Schema.optionalKey(Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(maxRejectionComment))),
+    },
     events: [PostRejected],
     rejects: [MissingPermission, PostNotFound, ApprovalChanged],
     reply: Standing,
   },
   {
     description:
-      "Sends a post that waits for an approval back to draft for changes, naming the request and the subject the reviewer was shown. Needs post:approve.",
+      "Sends a post that waits for an approval back to draft for changes, naming the request and the subject the reviewer was shown, with what to change. Needs post:approve.",
   },
 ) {}

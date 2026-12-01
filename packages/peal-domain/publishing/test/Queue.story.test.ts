@@ -21,6 +21,7 @@ import { DefaultQueueChosen, LimitReached, Saved, Shelved, Unshelved } from "../
 import { Month, type When } from "../src/Schedule/Schedule.ts";
 import type { WeeklyTime } from "../src/Schedule/Week.ts";
 import {
+  author,
   as,
   at,
   contributor,
@@ -79,7 +80,7 @@ const next: When = { _tag: "NextSlot" };
 const instant = (iso: string): When => ({ _tag: "Instant", at: at(iso), timeZone: paris });
 const kept = (iso: string) => Story.then(fingerprints, new FingerprintKept({ postId, digest: digestOf(hello), at: at(iso) }));
 const scheduledOn = (iso: string, month = november, revision = 1, freed = { slot: null, month: null }) =>
-  new PostScheduled({ schedule: scheduleAt(iso), revision, slot: slotIdOf(queueId, at(iso)), month, freed });
+  new PostScheduled({ scheduledBy: author, schedule: scheduleAt(iso), revision, slot: slotIdOf(queueId, at(iso)), month, freed });
 
 describe("saving a queue", () => {
   it.effect("the workspace's first queue takes its name, counts, and is the default", () =>
@@ -280,7 +281,7 @@ describe("a post at a time of its own in a queue", () => {
       Story.when(new SchedulePost({ postId, workspaceId: ws, when: instant("2026-11-30T11:00:00Z"), queueId: null })),
       Story.then(
         post,
-        new PostScheduled({
+        new PostScheduled({ scheduledBy: author,
           schedule: scheduleAt("2026-11-30T11:00:00Z"),
           revision: 2,
           slot: null,
