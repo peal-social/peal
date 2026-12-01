@@ -9,7 +9,6 @@
     "src/**/*.ts",
     "test/**/*.ts",
     "scripts/**/*.ts",
-    "npm/**/*.ts",
     "vitest.config.ts"
   ]
 }

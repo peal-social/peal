@@ -23,8 +23,8 @@ name: Release
 # from the release's SHA256SUMS: this workflow only asks it to, with a
 # GitHub App's token limited to starting that repository's workflows. Once
 # the repository variable CLI_NPM is `on` (the GitHub stack,
-# packages/peal-stacks/github), npm gets `peal` and its five platform
-# packages, by trusted publishing too.
+# packages/peal-stacks/github), npm gets `@peal-social/cli`, the command
+# line on Node.js, by trusted publishing too.
 on:
   push:
     branches: [main]
@@ -211,17 +211,6 @@ jobs:
           path: packages/peal-cli/dist/
           if-no-files-found: error
           retention-days: 7
-      # The `peal` npm package's command, compiled from npm/Launcher.ts with
-      # Effect bundled in; not a release file.
-      - if: runner.os == 'Linux'
-        run: bun packages/peal-cli/scripts/npm-launcher.ts --out "$RUNNER_TEMP/launcher/peal.js"
-      - if: runner.os == 'Linux'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: npm-launcher
-          path: ${{ runner.temp }}/launcher/peal.js
-          if-no-files-found: error
-          retention-days: 7
 
   # The command line's GitHub release, the latest: every executable and the
   # install scripts, their SHA-256 checksums, and a provenance attestation
@@ -401,12 +390,12 @@ jobs:
           GH_TOKEN: ${{ steps.token.outputs.token }}
         run: gh workflow run update.yml --repo "${GITHUB_REPOSITORY_OWNER}/homebrew-tap" -f "version=${VERSION}"
 
-  # The command line's npm packages (packages/peal-cli/scripts/npm.ts):
-  # `peal` and one `@peal-social/peal-<os>-<arch>` per executable, the
-  # release's own files checked against its SHA256SUMS, packed, and `peal`
-  # installed with Linux's from the tarballs and run before anything is
-  # published. Off until the repository variable CLI_NPM is `on` (the
-  # GitHub stack, packages/peal-stacks/github).
+  # `@peal-social/cli`: the command line on Node.js, its sources bundled by
+  # Bun into one file (scripts/npm.ts), packed, installed from the tarball
+  # and run before anything is published. The release's executables stay
+  # for the install scripts, Homebrew, Scoop and the image. Off until the
+  # repository variable CLI_NPM is `on` (the GitHub stack,
+  # packages/peal-stacks/github).
   cli-npm-build:
     needs: [plan, cli-release]
     if: vars.CLI_NPM == 'on'
@@ -416,39 +405,25 @@ jobs:
       contents: read
     env:
       VERSION: ${{ needs.plan.outputs.cli-version }}
-      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          sparse-checkout: |
-            packages/peal-cli/scripts
-            LICENSE.md
-            .bun-version
-          sparse-checkout-cone-mode: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
           bun-version-file: .bun-version
           no-cache: true
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 26.13.1
+          node-version: 22.19.0
           package-manager-cache: false
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: npm-launcher
-          path: ${{ runner.temp }}/launcher
+      - run: bun install --frozen-lockfile --ignore-scripts
+      # Built and run on the oldest Node.js the package accepts.
       - run: |
-          mkdir -p "$RUNNER_TEMP/release" "$RUNNER_TEMP/npm"
-          gh release download "peal-cli-v${VERSION}" --repo "$GITHUB_REPOSITORY" \
-            --dir "$RUNNER_TEMP/release" --pattern 'peal-*' --pattern SHA256SUMS
-          bun packages/peal-cli/scripts/npm.ts --from "$RUNNER_TEMP/release" \
-            --launcher "$RUNNER_TEMP/launcher/peal.js" \
-            --out "$RUNNER_TEMP/packages" --version "$VERSION"
-          for folder in "$RUNNER_TEMP"/packages/@peal-social/* "$RUNNER_TEMP/packages/peal"; do
-            npm pack "$folder" --pack-destination "$RUNNER_TEMP/npm"
-          done
-          sh packages/peal-cli/scripts/npm-smoke.sh "$RUNNER_TEMP/npm" "$VERSION" linux-x64
+          mkdir -p "$RUNNER_TEMP/npm"
+          bun packages/peal-cli/scripts/npm.ts --out "$RUNNER_TEMP/packages" --version "$VERSION"
+          npm pack "$RUNNER_TEMP/packages/@peal-social/cli" --pack-destination "$RUNNER_TEMP/npm"
+          sh packages/peal-cli/scripts/npm-smoke.sh "$RUNNER_TEMP/npm" "$VERSION"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: peal-cli-npm
@@ -457,15 +432,15 @@ jobs:
           retention-days: 7
 
   # The only job that holds npm's OIDC identity for the command line: it
-  # runs no code of the repository, and publishes the platform packages
-  # before `peal`, which names them, skipping a version npm has.
+  # runs no code of the repository, and publishes @peal-social/cli unless
+  # npm has the version.
   cli-npm-publish:
     needs: [plan, cli-npm-build]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment:
       name: release
-      url: https://www.npmjs.com/package/peal/v/${{ needs.plan.outputs.cli-version }}
+      url: https://www.npmjs.com/package/@peal-social/cli/v/${{ needs.plan.outputs.cli-version }}
     permissions:
       contents: read
       id-token: write
@@ -481,17 +456,8 @@ jobs:
           node-version: 26.13.1
           package-manager-cache: false
       - run: |
-          for os_cpu in darwin-arm64 darwin-x64 linux-arm64 linux-x64 win32-x64 ""; do
-            if [ -z "$os_cpu" ]; then
-              name=@peal-social/cli
-              tarball="./npm/peal-social-cli-${VERSION}.tgz"
-            else
-              name="@peal-social/peal-${os_cpu}"
-              tarball="./npm/peal-social-peal-${os_cpu}-${VERSION}.tgz"
-            fi
-            if [ "$(npm view "${name}@${VERSION}" version 2>/dev/null)" = "$VERSION" ]; then
-              echo "${name} ${VERSION} is on npm already."
-            else
-              npm publish "$tarball" --access public --provenance
-            fi
-          done
+          if [ "$(npm view "@peal-social/cli@${VERSION}" version 2>/dev/null)" = "$VERSION" ]; then
+            echo "@peal-social/cli ${VERSION} is on npm already."
+          else
+            npm publish "./npm/peal-social-cli-${VERSION}.tgz" --access public --provenance
+          fi

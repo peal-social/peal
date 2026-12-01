@@ -56,16 +56,20 @@ line").
     stack's (`packages/peal-stacks/cli-image`, on Alchemy): built from the
     release's own Linux executables, with no `RUN`, pushed by the Release
     workflow's `cli-image` and attested. No Dockerfile lives here.
-  - npm: `scripts/npm.ts` writes `@peal-social/cli` (npm refuses the bare
-    name `peal`, as too close to other packages') and one
-    `@peal-social/peal-<os>-<arch>` per executable, from a release folder
-    whose `SHA256SUMS` it checks. Its command, `peal`, is `npm/Launcher.ts`,
-    TypeScript on Effect, which `scripts/npm-launcher.ts` compiles with
-    Bun into the package's `bin/peal.js` (Effect bundled in, for Node.js
-    22.19 and later, as `@effect/platform-node` asks): no JavaScript is written by hand. `scripts/npm-smoke.sh`
-    installs two of them from their tarballs and runs `npx peal`. The
-    Release workflow publishes them once the repository variable
-    `CLI_NPM` (the GitHub stack's) is `on`, platform packages first.
+  - npm: one package, `@peal-social/cli` (npm refuses the bare name
+    `peal`, as too close to other packages'), the command line on Node.js:
+    `scripts/npm.ts` bundles `src/node.ts` (the same command as
+    `src/bin.ts`, on `@effect/platform-node`) with Bun into the package's
+    `bin/peal.js`, Effect and the Apis inside, no dependency, for Node.js
+    22.19 and later (`@effect/platform-node`'s floor). No JavaScript is
+    written by hand, and nothing here may use Bun's own APIs outside
+    `src/bin.ts`. `test/npm.test.ts` packs it, installs the tarball and runs
+    `peal` on Node; `scripts/npm-smoke.sh` does the same in the Release
+    workflow, on Node.js 22.19, before `cli-npm-publish` publishes it, once
+    the repository variable `CLI_NPM` (the GitHub stack's) is `on`. The
+    executables stay for the install scripts, Homebrew, Scoop and the
+    image. The five `@peal-social/peal-<os>-<arch>` packages of an earlier
+    design are deprecated on npm.
   - Homebrew and Scoop live in `peal-social/homebrew-tap`, which writes
     its formula and manifest from `SHA256SUMS` and tests them; the Release
     workflow starts its `update.yml` with a GitHub App's token limited to

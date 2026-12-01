@@ -10,7 +10,7 @@ Each release is a set of executables for macOS, Linux and Windows on [Peal's Git
 | PowerShell     | `irm https://cli.peal.social/install.ps1 \| iex`      | the same                                                                                    |
 | Homebrew       | `brew install peal-social/tap/peal`                  | [peal-social/homebrew-tap](https://github.com/peal-social/homebrew-tap), from `SHA256SUMS` |
 | Scoop          | `scoop install peal/peal`, after adding that bucket  | the same repository's `bucket/`                                                             |
-| npm            | `npm install --global @peal-social/cli`, `npx @peal-social/cli` | [`scripts/npm.ts`](scripts/npm.ts): `@peal-social/cli` and `@peal-social/peal-<os>-<arch>` |
+| npm            | `npm install --global @peal-social/cli`, `npx @peal-social/cli` | [`scripts/npm.ts`](scripts/npm.ts): the command on Node.js 22.19+, one bundled file |
 | Container      | `docker run ghcr.io/peal-social/peal-cli`            | the [CLI image stack](../peal-stacks/cli-image), from the release's Linux executables       |
 
 How to install it is in the [docs](https://docs.peal.social/developers/cli#install), and what changed in each release in [`CHANGELOG.md`](CHANGELOG.md).
