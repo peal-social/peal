@@ -43,6 +43,7 @@ import {
 } from "#inbox/collection.ts";
 import {
   conversationSegmentOf,
+  threadSegmentOf,
   everyThread,
   inboxStateOf,
   knownThreadFilter,
@@ -186,7 +187,9 @@ const ThreadPages = ({
         <>
           <Rows>
             {shown.map((thread) => {
-              const href = place.hrefOf(`/inbox/${thread.threadId}`);
+              const href = place.hrefOf(
+                `/inbox/${threadSegmentOf(thread.threadId)}`
+              );
 
               return (
                 <ThreadRowView

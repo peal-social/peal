@@ -4,6 +4,7 @@ import type { Kind } from "peal-domain-notifications/Notice/Kind";
 import { disableAfterFailingFor } from "peal-domain-webhooks/Limits";
 
 import { useWorkspaceHref } from "#components/shell/workspace-addresses.tsx";
+import { threadSegmentOf } from "#inbox/inbox-query.ts";
 import type { NoticeNames } from "#notices/atoms.ts";
 
 // What a notice says, and where the reader acts on it, written in the
@@ -197,7 +198,7 @@ export const useNoticeText = (names: NoticeNames) => {
         ),
       CommentsReceived: ({ count, threadId }) =>
         page(
-          `/inbox/${threadId}`,
+          `/inbox/${threadSegmentOf(threadId)}`,
           "inbox",
           t("event.CommentsReceived", { count, workspace })
         ),

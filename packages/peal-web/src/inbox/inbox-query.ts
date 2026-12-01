@@ -136,9 +136,21 @@ export const knownThreadFilter = (
     : { ...filter, channelId: null };
 
 // A conversation's id names its social account and the platform's own id
-// (`<socialAccountId>/<id>`): a slash a path segment cannot carry, as the
-// proxy refuses an encoded one. Its address carries it in base64url.
+// (`<socialAccountId>/<id>`), and a thread's is its post's target
+// (`<postId>/<socialAccountId>`, as the composer writes it): a slash a path
+// segment cannot carry, as the proxy refuses an encoded one. Their
+// addresses carry them in base64url, which the server's emails write too.
 const Segment = Schema.StringFromBase64Url;
+
+/** A thread's id as its address's segment. */
+export const threadSegmentOf = (threadId: string): string =>
+  Schema.encodeSync(Segment)(threadId);
+
+/** The thread an address's segment names, or the segment as it is. */
+export const threadIdOf = (segment: string): string =>
+  Schema.decodeUnknownOption(Segment)(segment).pipe(
+    Option.getOrElse(() => segment)
+  );
 
 /** A conversation's id as its address's segment. */
 export const conversationSegmentOf = (conversationId: string): string =>

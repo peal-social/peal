@@ -40,7 +40,9 @@ export interface HeadersChange {
 }
 
 /**
- * A refusal the routes answered: the model's tag as `code`, with the
+ * A refusal the routes answered: its tag as `code` (the model's
+ * rejection's, or the API's own: `Unauthenticated`, `Forbidden`,
+ * `WorkspaceNotFound`, `InvalidRequest`), with the
  * fields its rejection carries (`InvalidUrl`'s `problem`,
  * `UrlNotDeliverable`'s `reason`, `TooManyEndpoints`' `allowed`,
  * `TooManySends`' `retryAfterSeconds`).
@@ -60,12 +62,14 @@ export type Issued =
   | ({ readonly _tag: "Refused" } & RouteRefusal);
 
 /**
- * What the routes answer: a secret shown once, or a refusal's tag and
- * fields (`{ "code": "InvalidUrl", "problem": "notHttps" }`).
+ * What the routes answer: a secret shown once, or a refusal in the API's
+ * envelope, its tag and fields beside its `code`, `message` and
+ * `requestId` (`{ "_tag": "InvalidUrl", "code": "invalid_url", "problem":
+ * "notHttps", … }`).
  */
 const Answer = Schema.Struct({
+  _tag: Schema.optionalKey(Schema.String),
   allowed: Schema.optionalKey(Schema.Number),
-  code: Schema.optionalKey(Schema.String),
   problem: Schema.optionalKey(Schema.String),
   reason: Schema.optionalKey(Schema.String),
   retryAfterSeconds: Schema.optionalKey(Schema.Number),
@@ -82,13 +86,12 @@ export const issuedOf = (
   withSecret: boolean
 ): Issued => {
   const read = Option.getOrUndefined(answer);
-  const code = read?.code;
   const secret = read?.secret;
 
   if (!ok) {
-    const { secret: _secret, ...fields } = read ?? {};
+    const { secret: _secret, _tag: tag, ...fields } = read ?? {};
 
-    return { ...fields, _tag: "Refused", code: code ?? "unknown" };
+    return { ...fields, _tag: "Refused", code: tag ?? "unknown" };
   }
 
   if (!withSecret) {

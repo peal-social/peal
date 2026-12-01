@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
+
 import { describe, expect, it } from "@effect/vitest";
 
 import { agents, endpointOf, genericSetupOf, setupOf } from "#home/agents.ts";
@@ -41,9 +44,18 @@ describe("the agents' setup", () => {
     });
   });
 
-  it("gives other clients the configuration peal mcp prints", () => {
+  it("gives other clients the configuration the docs' MCP page gives", () => {
     expect(JSON.parse(genericSetupOf(endpoint))).toStrictEqual({
       mcpServers: { peal: { type: "http", url: endpoint } },
     });
+  });
+
+  it("names no `peal mcp`: the command line has no such command, the docs' MCP page gives the setups", () => {
+    const source = readFileSync(
+      path.join(import.meta.dirname, "../../src/home/agents.ts"),
+      "utf-8"
+    );
+
+    expect(source).not.toMatch(/peal mcp/u);
   });
 });

@@ -103,6 +103,12 @@ describe(webhookErrorOfRefusal, () => {
     });
   });
 
+  it("explains the API's own refusal of a permission, as the routes word it", () => {
+    expect(webhookErrorOfRefusal({ code: "Forbidden" })).toStrictEqual({
+      key: "forbidden",
+    });
+  });
+
   it("falls back to the limit and a generic reason when a field is missing", () => {
     expect(webhookErrorOfRefusal({ code: "TooManyEndpoints" })).toStrictEqual({
       allowed: 10,

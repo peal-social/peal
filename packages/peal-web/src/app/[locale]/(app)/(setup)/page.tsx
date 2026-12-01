@@ -8,7 +8,7 @@ import { FirstWorkspace } from "#components/first-workspace.tsx";
 import { redirect } from "#i18n/navigation.ts";
 import { routing } from "#i18n/routing.ts";
 import { workspacePath } from "#shell/workspace-path.ts";
-import { membershipOf } from "#workspaces/membership.ts";
+import { homeOf, membershipOf } from "#workspaces/membership.ts";
 import { elidesBefore, firstNameOf } from "#workspaces/new-workspace.ts";
 
 // `/` opens the person's workspace, for someone signed in: the one the
@@ -44,6 +44,14 @@ const AppPage = async ({ params }: PageProps<"/[locale]">) => {
   }
 
   if (impersonatedBy !== null) {
+    // The session staff act in keeps no workspace active: they land in the
+    // person's own, as the access model lists them.
+    const theirs = await homeOf(activeWorkspaceId);
+
+    if (Option.isSome(theirs)) {
+      return redirect({ href: workspacePath(theirs.value), locale });
+    }
+
     const t = await getTranslations("AppPage");
 
     return (

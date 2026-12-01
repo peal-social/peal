@@ -8,7 +8,11 @@ import { ThreadScreen } from "#components/inbox/thread-screen.tsx";
 import { SplitDetail } from "#components/shell/frame-view.tsx";
 import { Link } from "#i18n/navigation.ts";
 import { routing } from "#i18n/routing.ts";
-import { inboxStateOfParams, withInboxQuery } from "#inbox/inbox-query.ts";
+import {
+  inboxStateOfParams,
+  threadIdOf,
+  withInboxQuery,
+} from "#inbox/inbox-query.ts";
 import { workspacePageTitle } from "#shell/page-title.ts";
 import { workspacePath } from "#shell/workspace-path.ts";
 import { viewerOf } from "#workspaces/membership.ts";
@@ -61,7 +65,7 @@ const InboxThreadPage = async ({
         mayMessage={may.has("messages:send")}
         mayReadMessages={may.has("messages:read")}
         mayReply={may.has("inbox:reply")}
-        threadId={threadId}
+        threadId={threadIdOf(threadId)}
         workspaceId={membership.id}
       />
     </SplitDetail>

@@ -17,6 +17,7 @@ import { domainRuntime, liveView, sendOnce } from "#api/atoms.ts";
 import { inWorkspace, MediaApi, PublishingApi } from "#api/domain.ts";
 
 import type { File } from "./draft.ts";
+import { keepWrites, lastWrites, waitingFor } from "./written.ts";
 
 // The publishing model as the posts' screens read and change it: a page
 // of the workspace's posts with what each says, one post followed live,
@@ -56,14 +57,18 @@ export const postsPageAtom = Atom.family((key: string) => {
   const options = inWorkspace(workspaceId);
 
   return domainRuntime
-    .atom(
+    .atom((get) =>
       PublishingApi.Client.pipe(
         Effect.flatMap((publishing) =>
           publishing
             .List(
               listed === "" ? {} : { status: listedOf(listed) },
               after === ""
-                ? { ...options, take: postsPageSize }
+                ? {
+                    ...options,
+                    ...waitingFor(get(lastWrites(workspaceId))),
+                    take: postsPageSize,
+                  }
                 : { ...options, after, take: postsPageSize }
             )
             .pipe(
@@ -156,7 +161,7 @@ const postCommand = <I extends Sent, A, E>(
     options: SendOptions
   ) => Effect.Effect<A, E>
 ) =>
-  domainRuntime.fn((input: I) =>
+  domainRuntime.fn((input: I, get) =>
     PublishingApi.Client.pipe(
       Effect.flatMap((publishing) =>
         sendOnce(
@@ -168,7 +173,9 @@ const postCommand = <I extends Sent, A, E>(
             }),
           input.commandId
         )
-      )
+      ),
+      // The lists wait for the index to hold it (`#publishing/written.ts`).
+      Effect.tap(keepWrites(get, input.workspaceId))
     ).pipe(Reactivity.mutation(postsChanged(input.workspaceId)))
   );
 

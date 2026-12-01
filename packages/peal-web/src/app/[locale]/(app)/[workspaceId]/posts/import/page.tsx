@@ -42,7 +42,7 @@ const PostImportPage = async ({
   return (
     <div className="flex flex-col gap-8">
       <Link
-        href={workspacePath(membership.slug, "/posts")}
+        href={workspacePath(membership.id, "/posts")}
         className="text-muted-foreground self-start text-sm underline-offset-4 hover:underline"
       >
         {t("allPosts")}

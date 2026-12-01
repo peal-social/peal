@@ -178,12 +178,12 @@ describe("what leaves the site", () => {
 });
 
 // The words the server refuses in a property's key
-// (packages/peal-server/src/shared/domain/product-event.ts).
+// (packages/peal-server/src/ProductAnalytics/ProductEvent.ts).
 const refusedKeyWords = (): readonly string[] => {
   const source = readFileSync(
     path.join(
       import.meta.dirname,
-      "../../peal-server/src/shared/domain/product-event.ts"
+      "../../peal-server/src/ProductAnalytics/ProductEvent.ts"
     ),
     "utf-8"
   );

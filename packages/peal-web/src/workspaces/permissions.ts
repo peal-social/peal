@@ -1,5 +1,11 @@
-import { grants as accessGrants } from "peal-domain-access/Grants";
-import { grants as adsGrants } from "peal-domain-ads/Permissions";
+import {
+  grants as accessGrants,
+  personOnly as accessPersonOnly,
+} from "peal-domain-access/Grants";
+import {
+  grants as adsGrants,
+  personOnly as adsPersonOnly,
+} from "peal-domain-ads/Permissions";
 import { grants as agentGrants } from "peal-domain-agent/Grants";
 import { grants as analyticsGrants } from "peal-domain-analytics/Permissions";
 import { grants as assistantGrants } from "peal-domain-assistant/Grants";
@@ -9,6 +15,7 @@ import { grants as inboxGrants } from "peal-domain-inbox/Grants";
 import { grants as mediaGrants } from "peal-domain-media/Grants";
 import { grants as publishingGrants } from "peal-domain-publishing/Grants";
 import { joinGrants } from "peal-domain-shared/Grants";
+import { withheldWhileActingAs } from "peal-domain-shared/Impersonation";
 import type { Role } from "peal-domain-shared/Role";
 import { grants as socialAccountsGrants } from "peal-domain-social-accounts/Grants";
 import { grants as webhooksGrants } from "peal-domain-webhooks/Grants";
@@ -36,3 +43,24 @@ const roleTable = joinGrants(
 
 /** The permissions a role holds, across the models the app reads. */
 export const permissionsOf = (role: Role): readonly string[] => roleTable[role];
+
+/** What staff acting as someone never hold, as the server's session strips it. */
+const withheld: ReadonlySet<string> = new Set([
+  ...accessPersonOnly,
+  ...adsPersonOnly,
+  ...withheldWhileActingAs,
+]);
+
+/**
+ * The permissions a role holds for whoever opens the page: all of them in
+ * the person's own session; while staff act as them, none the server
+ * withholds then (the inbox, messages, keys, publishing…), so no screen
+ * offers what the server would refuse.
+ */
+export const permissionsFor = (
+  role: Role,
+  impersonated: boolean
+): readonly string[] =>
+  impersonated
+    ? permissionsOf(role).filter((permission) => !withheld.has(permission))
+    : permissionsOf(role);

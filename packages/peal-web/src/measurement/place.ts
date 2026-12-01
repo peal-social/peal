@@ -13,7 +13,10 @@ export interface Place {
   readonly workspaceId: string | null;
 }
 
-const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
+// A workspace's id: the access model draws `ws_` and letters and digits,
+// which no slug holds (a slug has no underscore); older ones are UUIDs.
+const workspaceIdPattern =
+  /^(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|ws_[A-Za-z0-9]+)$/iu;
 
 // The path without the language before it: French is under /fr.
 const withoutLocale = (pathname: string): string => {
@@ -58,5 +61,8 @@ export const placeOf = (
   const first = segments.at(1) ?? "";
   const named = workspaceAt(workspaces, first)?.id ?? first;
 
-  return { pattern, workspaceId: uuid.test(named) ? named : null };
+  return {
+    pattern,
+    workspaceId: workspaceIdPattern.test(named) ? named : null,
+  };
 };

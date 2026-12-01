@@ -207,6 +207,37 @@ describe("a connect link's page", () => {
     expect(html).toContain(text);
   });
 
+  // The server's answer for a link that is over names no workspace
+  // (`hostedLinkFrom` leaves the name empty): the page says who to ask
+  // without one.
+  it.each([
+    ["expired", "This link has expired. Ask whoever sent it for a new one."],
+    [
+      "revoked",
+      "This link no longer works. Ask whoever sent it for a new one.",
+    ],
+  ] as const)(
+    "says a link that is %s is over without naming its workspace",
+    async (status, text) => {
+      const closed = hostedLinkFrom({ returnUrl: null, status });
+
+      expect(closed?.host.name).toBe("");
+
+      const html = await inMessages(
+        "en",
+        <HostedOver
+          host={closed?.host ?? link.host}
+          returnTo="https://app.example.test/social"
+          status={status}
+        />
+      );
+
+      expect(html).toContain(text);
+      expect(html).not.toContain("Ask  for");
+      expect(html).toContain("Go back");
+    }
+  );
+
   it("says what was connected, and goes back where the link says", async () => {
     const back = await inMessages(
       "en",

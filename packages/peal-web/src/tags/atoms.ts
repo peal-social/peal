@@ -7,6 +7,7 @@ import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { domainRuntime, liveView, sendOnce } from "#api/atoms.ts";
 import { inWorkspace, PublishingApi } from "#api/domain.ts";
 import { postsChanged } from "#publishing/atoms.ts";
+import { keepWrites } from "#publishing/written.ts";
 
 import type { Tag, TagDetails } from "./post-tags.ts";
 
@@ -98,7 +99,7 @@ const tagCommand = <I extends Sent, A, E>(
     }
   ) => Effect.Effect<A, E>
 ) =>
-  domainRuntime.fn((input: I) =>
+  domainRuntime.fn((input: I, get) =>
     PublishingApi.Client.pipe(
       Effect.flatMap((publishing) =>
         sendOnce(
@@ -110,7 +111,9 @@ const tagCommand = <I extends Sent, A, E>(
             }),
           input.commandId
         )
-      )
+      ),
+      // A post's tags reach the posts' lists a moment later: they wait for them.
+      Effect.tap(keepWrites(get, input.workspaceId))
     ).pipe(Reactivity.mutation(tagsChanged(input.workspaceId)))
   );
 

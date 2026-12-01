@@ -1,5 +1,6 @@
-import { Duration, Effect, Stream } from "effect";
+import { Duration, Effect, Option, Schedule } from "effect";
 import { Reactivity } from "effect/reactivity";
+import type { Progress } from "peal-domain-publishing/Import/ImportState";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 
 import { domainRuntime, sendOnce } from "#api/atoms.ts";
@@ -19,6 +20,42 @@ import type { ImportResult, ImportUnreadable } from "./import-result.ts";
 
 /** How long the page follows an import before saying it cannot tell. */
 export const importFollowFor = Duration.minutes(2);
+
+/** How often the page reads an import's progress while it runs. */
+export const importReadEvery = Duration.millis(500);
+
+type Accepted = Extract<Progress, { readonly _tag: "Accepted" }>;
+
+const notYet = { _tag: "NotYet" } as const;
+
+/**
+ * An import's progress once every row has its outcome, read again every
+ * `every` until then, one read at a time, for `within` at most: none when
+ * it never finished, or was never accepted. Read over HTTP, never followed
+ * over a live read: a browser's WebSocket carries no workspace, so the
+ * server refuses it, which read as the member's role taken away.
+ */
+export const progressWhenDone = <E, R>(
+  read: Effect.Effect<Progress | null, E, R>,
+  every: Duration.Input,
+  within: Duration.Input
+): Effect.Effect<Option.Option<Accepted>, E, R> =>
+  read.pipe(
+    Effect.flatMap((progress) =>
+      progress?._tag === "Accepted" && progress.done
+        ? Effect.succeed(progress)
+        : Effect.fail(notYet)
+    ),
+    Effect.retry({
+      schedule: Schedule.spaced(every),
+      while: (failure) => failure === notYet,
+    }),
+    Effect.timeoutOption(within),
+    Effect.catchIf(
+      (failure): failure is typeof notYet => failure === notYet,
+      () => Effect.succeedNone
+    )
+  );
 
 // The model's refusal of a file it cannot read, as the screen's state reads it.
 const flat = (failure: {
@@ -93,19 +130,13 @@ export const runImport = domainRuntime.fn(
         )
       );
 
-      const done = yield* publishing.ImportProgress.watch(
-        reply.importId,
-        options
-      ).pipe(
-        Stream.map(({ state }) => state),
-        Stream.filter(
-          (progress) => progress?._tag === "Accepted" && progress.done
-        ),
-        Stream.runHead,
-        Effect.timeout(importFollowFor)
+      const done = yield* progressWhenDone(
+        publishing.ImportProgress.get(reply.importId, options),
+        importReadEvery,
+        importFollowFor
       );
 
-      if (done._tag === "None" || done.value?._tag !== "Accepted") {
+      if (Option.isNone(done)) {
         return yield* Effect.fail({ _tag: "ImportNotFollowed" as const });
       }
 

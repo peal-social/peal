@@ -10,7 +10,8 @@ import { serverClients } from "#api/server-clients.ts";
 import { currentUser, requestCookie } from "#auth/session.ts";
 import type { Me } from "#auth/session.ts";
 import { redirect } from "#i18n/navigation.ts";
-import { permissionsOf } from "#workspaces/permissions.ts";
+import { homeOfEffect } from "#workspaces/home.ts";
+import { permissionsFor } from "#workspaces/permissions.ts";
 
 /** A workspace as its pages need it, for the person signed in. */
 export interface Membership {
@@ -33,7 +34,9 @@ export interface Membership {
 export const membershipEffect = (
   cookie: string,
   workspaceId: string,
-  userId: string
+  userId: string,
+  /** Whether staff act as the person: the server withholds some permissions then. */
+  impersonated = false
 ) =>
   Effect.gen(function* membership() {
     const access = yield* AccessApi.Client;
@@ -50,7 +53,7 @@ export const membershipEffect = (
           id: workspaceId,
           members: found.members,
           name: found.name,
-          permissions: permissionsOf(role),
+          permissions: permissionsFor(role, impersonated),
           role,
           slug: found.slug,
           twoStepRequired: found.twoStepRequired,
@@ -67,6 +70,23 @@ export const membershipEffect = (
       )
     )
   );
+
+/** {@link homeOfEffect} with the request's cookie. */
+export const homeOf = async (
+  active: string | null
+): Promise<Option.Option<string>> => {
+  const cookie = await requestCookie();
+
+  return cookie === null
+    ? Option.none()
+    : await Effect.runPromise(
+        homeOfEffect(active).pipe(
+          Effect.scoped,
+          Effect.provide(serverClients(cookie)),
+          Effect.catchCause(() => Effect.succeed(Option.none<string>()))
+        )
+      );
+};
 
 /** Who opens a workspace's page, and their membership in it. */
 export interface Viewer {
@@ -106,8 +126,19 @@ export const membershipOf = cache(
   ): Promise<Option.Option<Membership>> => {
     const cookie = await requestCookie();
 
-    return cookie === null
-      ? Option.none()
-      : await Effect.runPromise(membershipEffect(cookie, workspaceId, userId));
+    if (cookie === null) {
+      return Option.none();
+    }
+
+    // Staff acting as the person: the pages offer what the server lets
+    // them do, which is less than the person's role.
+    const impersonated = Option.match(await currentUser(), {
+      onNone: () => false,
+      onSome: ({ impersonatedBy }) => impersonatedBy !== null,
+    });
+
+    return await Effect.runPromise(
+      membershipEffect(cookie, workspaceId, userId, impersonated)
+    );
   }
 );

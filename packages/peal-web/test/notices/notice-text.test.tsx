@@ -7,6 +7,7 @@ import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { loadMessages } from "#i18n/messages.ts";
+import { threadSegmentOf } from "#inbox/inbox-query.ts";
 import { useNoticeText } from "#notices/notice-text.ts";
 
 const workspaceId = "5b1c5f7e-3d2a-4c1b-9e8f-7a6b5c4d3e2f";
@@ -179,7 +180,7 @@ describe(useNoticeText, () => {
     });
 
     await expect(render("en", event(1))).resolves.toContain(
-      `1 new comment under a post of Studio Nord. | Open the comments | /${workspaceId}/inbox/${threadId}`
+      `1 new comment under a post of Studio Nord. | Open the comments | /${workspaceId}/inbox/${threadSegmentOf(threadId)}`
     );
     await expect(render("en", event(3))).resolves.toContain(
       "3 new comments under a post of Studio Nord."

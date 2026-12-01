@@ -77,6 +77,15 @@ describe(placeOf, () => {
     expect(placeOf(path)).toStrictEqual(place);
   });
 
+  it("reads a workspace's page by the id the access model draws (`ws_…`)", () => {
+    const drawn = "ws_0c337e4c90e44f0db508cb7f8b8afabf";
+
+    expect(placeOf(`/${drawn}/posts/import`)).toStrictEqual({
+      pattern: "/:id/posts/import",
+      workspaceId: drawn,
+    });
+  });
+
   it("reads a workspace's page by its slug, as its id", () => {
     expect(
       placeOf("/fr/synthetic-studio/posts?status=draft", [

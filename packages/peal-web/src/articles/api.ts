@@ -77,8 +77,50 @@ export const everyArticle = <A, E, R>(
     return { items };
   });
 
+/** A command's receipt: the stream it wrote and its version there. */
+interface AtLeast {
+  readonly stream: string;
+  readonly version: number;
+}
+
+/**
+ * The last article command this tab sent in each workspace, by its receipt:
+ * the list's first page waits until the list holds what it wrote, as the
+ * list is a projection the model writes a moment after the command (a
+ * second at most), so an article saved and its blog opened at once shows.
+ */
+export const lastWritten = Atom.family((_workspaceId: string) =>
+  // Kept while the tab lives: written by a command while no list reads
+  // it, it must still hold the receipt when the next list asks.
+  Atom.make<AtLeast | null>(null).pipe(Atom.keepAlive)
+);
+
+/** A command's receipt, as a read waits for it: its stream and version. */
+export const receiptOf = (answer: AtLeast): AtLeast => ({
+  stream: answer.stream,
+  version: answer.version,
+});
+
 /** How many articles a page of the list holds: the most the model gives. */
 const pageSize = 100;
+
+/**
+ * How a page of the list is asked: the next one after its cursor; the
+ * first one waiting for what this tab wrote last, when it wrote anything.
+ */
+export const listOptionsOf = (
+  workspaceId: string,
+  after: string | undefined,
+  written: AtLeast | null
+) => {
+  const options = { ...inWorkspace(workspaceId), take: pageSize };
+
+  if (after !== undefined) {
+    return { ...options, after };
+  }
+
+  return written === null ? options : { ...options, atLeast: written };
+};
 
 /**
  * The workspace's articles, newest first, every page of them, of one
@@ -88,22 +130,22 @@ export const articlesAtom = Atom.family((key: string) => {
   const [workspaceId = "", site = ""] = key.split(" ");
 
   return domainRuntime
-    .atom(
-      BlogsApi.Client.pipe(
+    .atom((get) => {
+      const written = get(lastWritten(workspaceId));
+
+      return BlogsApi.Client.pipe(
         Effect.flatMap((blogs) =>
           everyArticle((after) =>
             blogs.List(
               site === ""
                 ? {}
                 : { socialAccountId: SocialAccountId.make(site) },
-              after === undefined
-                ? { ...inWorkspace(workspaceId), take: pageSize }
-                : { ...inWorkspace(workspaceId), after, take: pageSize }
+              listOptionsOf(workspaceId, after, written)
             )
           )
         )
-      )
-    )
+      );
+    })
     .pipe(Atom.withReactivity(articleListKeys(workspaceId)));
 });
 
@@ -163,9 +205,15 @@ interface Command {
   readonly commandId?: string;
 }
 
-const sent = <A, E, R>(
+/** What a command's function is given to keep its receipt. */
+interface Keeper {
+  readonly set: (atom: Atom.Writable<AtLeast | null>, value: AtLeast) => void;
+}
+
+const sent = <A extends AtLeast, E, R>(
   input: Command,
   keys: readonly string[],
+  keeper: Keeper,
   send: (
     articleId: ArticleId,
     options: ReturnType<typeof inWorkspace> & { readonly commandId: string }
@@ -178,23 +226,38 @@ const sent = <A, E, R>(
         commandId,
       }),
     input.commandId
-  ).pipe(Reactivity.mutation(keys));
+  ).pipe(
+    // The lists read again wait for what this command wrote.
+    Effect.tap((answer) =>
+      Effect.sync(() => {
+        keeper.set(lastWritten(input.workspaceId), receiptOf(answer));
+      })
+    ),
+    Reactivity.mutation(keys)
+  );
 
 /** Writes a new article for a website, as a draft. */
 export const createArticle = domainRuntime.fn(
-  (input: Command & { readonly site: string; readonly content: Content }) =>
+  (
+    input: Command & { readonly site: string; readonly content: Content },
+    get
+  ) =>
     BlogsApi.Client.pipe(
       Effect.flatMap((blogs) =>
-        sent(input, articlesKeys(input.workspaceId), (articleId, options) =>
-          blogs.CreateArticle(
-            {
-              articleId,
-              content: input.content,
-              socialAccountId: SocialAccountId.make(input.site),
-              workspaceId: WorkspaceId.make(input.workspaceId),
-            },
-            options
-          )
+        sent(
+          input,
+          articlesKeys(input.workspaceId),
+          get,
+          (articleId, options) =>
+            blogs.CreateArticle(
+              {
+                articleId,
+                content: input.content,
+                socialAccountId: SocialAccountId.make(input.site),
+                workspaceId: WorkspaceId.make(input.workspaceId),
+              },
+              options
+            )
         )
       )
     )
@@ -202,11 +265,15 @@ export const createArticle = domainRuntime.fn(
 
 /** Changes what a draft, or an article that failed, says. */
 export const editArticle = domainRuntime.fn(
-  (input: Command & { readonly content: Content }) =>
+  (input: Command & { readonly content: Content }, get) =>
     BlogsApi.Client.pipe(
       Effect.flatMap((blogs) =>
-        sent(input, articlesKeys(input.workspaceId), (articleId, options) =>
-          blogs.EditArticle({ articleId, content: input.content }, options)
+        sent(
+          input,
+          articlesKeys(input.workspaceId),
+          get,
+          (articleId, options) =>
+            blogs.EditArticle({ articleId, content: input.content }, options)
         )
       )
     )
@@ -214,21 +281,25 @@ export const editArticle = domainRuntime.fn(
 
 /** Gives an article its time: now, or an instant in a zone. */
 export const scheduleArticle = domainRuntime.fn(
-  (input: Command & { readonly when: When }) =>
+  (input: Command & { readonly when: When }, get) =>
     BlogsApi.Client.pipe(
       Effect.flatMap((blogs) =>
-        sent(input, articlesKeys(input.workspaceId), (articleId, options) =>
-          blogs.ScheduleArticle({ articleId, when: input.when }, options)
+        sent(
+          input,
+          articlesKeys(input.workspaceId),
+          get,
+          (articleId, options) =>
+            blogs.ScheduleArticle({ articleId, when: input.when }, options)
         )
       )
     )
 );
 
 /** Sends an article that failed, or is left to check, again now. */
-export const retryArticle = domainRuntime.fn((input: Command) =>
+export const retryArticle = domainRuntime.fn((input: Command, get) =>
   BlogsApi.Client.pipe(
     Effect.flatMap((blogs) =>
-      sent(input, articlesKeys(input.workspaceId), (articleId, options) =>
+      sent(input, articlesKeys(input.workspaceId), get, (articleId, options) =>
         blogs.RetryArticle({ articleId }, options)
       )
     )
@@ -236,10 +307,10 @@ export const retryArticle = domainRuntime.fn((input: Command) =>
 );
 
 /** Takes a scheduled article back to draft. */
-export const unscheduleArticle = domainRuntime.fn((input: Command) =>
+export const unscheduleArticle = domainRuntime.fn((input: Command, get) =>
   BlogsApi.Client.pipe(
     Effect.flatMap((blogs) =>
-      sent(input, articlesKeys(input.workspaceId), (articleId, options) =>
+      sent(input, articlesKeys(input.workspaceId), get, (articleId, options) =>
         blogs.UnscheduleArticle({ articleId }, options)
       )
     )
@@ -247,11 +318,14 @@ export const unscheduleArticle = domainRuntime.fn((input: Command) =>
 );
 
 /** Deletes an article from Peal; what is on the site stays. */
-export const deleteArticle = domainRuntime.fn((input: Command) =>
+export const deleteArticle = domainRuntime.fn((input: Command, get) =>
   BlogsApi.Client.pipe(
     Effect.flatMap((blogs) =>
-      sent(input, articleListChanged(input.workspaceId), (articleId, options) =>
-        blogs.DeleteArticle({ articleId }, options)
+      sent(
+        input,
+        articleListChanged(input.workspaceId),
+        get,
+        (articleId, options) => blogs.DeleteArticle({ articleId }, options)
       )
     )
   )
@@ -259,21 +333,25 @@ export const deleteArticle = domainRuntime.fn((input: Command) =>
 
 /** Asks the site to change what a published article's post says. */
 export const updateArticleOnSite = domainRuntime.fn(
-  (input: Command & { readonly content: Content }) =>
+  (input: Command & { readonly content: Content }, get) =>
     BlogsApi.Client.pipe(
       Effect.flatMap((blogs) =>
-        sent(input, articlesKeys(input.workspaceId), (articleId, options) =>
-          blogs.UpdateArticle({ articleId, content: input.content }, options)
+        sent(
+          input,
+          articlesKeys(input.workspaceId),
+          get,
+          (articleId, options) =>
+            blogs.UpdateArticle({ articleId, content: input.content }, options)
         )
       )
     )
 );
 
 /** Asks the site to take a published article's post off. */
-export const unpublishArticle = domainRuntime.fn((input: Command) =>
+export const unpublishArticle = domainRuntime.fn((input: Command, get) =>
   BlogsApi.Client.pipe(
     Effect.flatMap((blogs) =>
-      sent(input, articlesKeys(input.workspaceId), (articleId, options) =>
+      sent(input, articlesKeys(input.workspaceId), get, (articleId, options) =>
         blogs.UnpublishArticle({ articleId }, options)
       )
     )

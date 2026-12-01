@@ -3,7 +3,7 @@ import { describe, expect, it } from "@effect/vitest";
 import { decodeAnswer, issuedOf } from "#webhooks/issue.ts";
 
 // What the server's webhook routes answer, read: the secret shown once,
-// a change done, or the model's refusal by its tag and fields.
+// a change done, or a refusal in the API's envelope, by its tag and fields.
 describe(issuedOf, () => {
   it("reads the secret a creation or a rotation answers", () => {
     expect(
@@ -23,11 +23,17 @@ describe(issuedOf, () => {
     );
   });
 
-  it("reads a refusal's fields beside its code", () => {
+  it("reads a refusal's fields beside its tag, and leaves the envelope", () => {
     expect(
       issuedOf(
         false,
-        decodeAnswer({ code: "UrlNotDeliverable", reason: "notPublic" }),
+        decodeAnswer({
+          _tag: "UrlNotDeliverable",
+          code: "url_not_deliverable",
+          message: "Synthetic words.",
+          requestId: "req-synthetic",
+          reason: "notPublic",
+        }),
         true
       )
     ).toStrictEqual({
@@ -38,7 +44,13 @@ describe(issuedOf, () => {
     expect(
       issuedOf(
         false,
-        decodeAnswer({ code: "TooManySends", retryAfterSeconds: 30 }),
+        decodeAnswer({
+          _tag: "TooManySends",
+          code: "too_many_sends",
+          message: "Synthetic words.",
+          requestId: "req-synthetic",
+          retryAfterSeconds: 30,
+        }),
         true
       )
     ).toStrictEqual({
@@ -48,12 +60,20 @@ describe(issuedOf, () => {
     });
   });
 
-  it("reads a refusal by its code, and anything unreadable as unknown", () => {
+  it("reads a refusal by its tag, and anything unreadable as unknown", () => {
     expect(
-      issuedOf(false, decodeAnswer({ code: "InvalidUrl" }), true)
+      issuedOf(
+        false,
+        decodeAnswer({
+          _tag: "Forbidden",
+          code: "forbidden",
+          permission: "webhooks:manage",
+        }),
+        true
+      )
     ).toStrictEqual({
       _tag: "Refused",
-      code: "InvalidUrl",
+      code: "Forbidden",
     });
     expect(issuedOf(false, decodeAnswer(null), true)).toStrictEqual({
       _tag: "Refused",

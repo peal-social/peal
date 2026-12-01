@@ -19,6 +19,7 @@ import type { ListInput, PostListFilters } from "#posts/post-list-filter.ts";
 import { postOf } from "#posts/shapes.ts";
 import type { Post } from "#posts/shapes.ts";
 import { postsChanged } from "#publishing/atoms.ts";
+import { keepWrites, lastWrites, waitingFor } from "#publishing/written.ts";
 import type { Tag } from "#tags/post-tags.ts";
 
 // The posts list and the calendar as they read the publishing model: a
@@ -155,14 +156,18 @@ export const listPageAtom = Atom.family((key: string) => {
   const options = inWorkspace(workspaceId);
 
   return domainRuntime
-    .atom(
+    .atom((get) =>
       PublishingApi.Client.pipe(
         Effect.flatMap((publishing) =>
           publishing
             .List(
               listInputOf(filters),
               after === null
-                ? { ...options, take: listPageSize }
+                ? {
+                    ...options,
+                    ...waitingFor(get(lastWrites(workspaceId))),
+                    take: listPageSize,
+                  }
                 : { ...options, after, take: listPageSize }
             )
             .pipe(
@@ -307,13 +312,14 @@ export const spanAtom = Atom.family((key: string) => {
   const rows = (
     publishing: Publishing,
     input: ListInput,
-    after: string | null
+    after: string | null,
+    writes: ReturnType<typeof waitingFor>
   ): Effect.Effect<readonly PostRow[], unknown> =>
     publishing
       .List(
         input,
         after === null
-          ? { ...options, take: spanPageSize }
+          ? { ...options, ...writes, take: spanPageSize }
           : { ...options, after, take: spanPageSize }
       )
       .pipe(
@@ -322,7 +328,7 @@ export const spanAtom = Atom.family((key: string) => {
 
           return page.cursor === null
             ? Effect.succeed(here)
-            : rows(publishing, input, page.cursor).pipe(
+            : rows(publishing, input, page.cursor, writes).pipe(
                 Effect.map((rest) => [...here, ...rest])
               );
         })
@@ -332,14 +338,16 @@ export const spanAtom = Atom.family((key: string) => {
   const filtering = Object.keys(asked).length > Object.keys(span).length;
 
   return domainRuntime
-    .atom(
-      PublishingApi.Client.pipe(
+    .atom((get) => {
+      const writes = waitingFor(get(lastWrites(workspaceId)));
+
+      return PublishingApi.Client.pipe(
         Effect.flatMap((publishing) =>
           Effect.all(
             [
-              rows(publishing, asked, null),
+              rows(publishing, asked, null, writes),
               filtering
-                ? rows(publishing, span, null)
+                ? rows(publishing, span, null, writes)
                 : Effect.succeed<readonly PostRow[] | null>(null),
             ],
             { concurrency: 2 }
@@ -358,8 +366,8 @@ export const spanAtom = Atom.family((key: string) => {
             )
           )
         )
-      )
-    )
+      );
+    })
     .pipe(Atom.withReactivity(listingChanged(workspaceId)));
 });
 
@@ -454,7 +462,8 @@ export const setPostTags = domainRuntime.fn(
     input: Sent & {
       readonly postId: string;
       readonly tagIds: readonly string[];
-    }
+    },
+    get
   ) =>
     PublishingApi.Client.pipe(
       Effect.flatMap((publishing) =>
@@ -474,7 +483,8 @@ export const setPostTags = domainRuntime.fn(
             ),
           input.commandId
         )
-      )
+      ),
+      Effect.tap(keepWrites(get, input.workspaceId))
     ).pipe(Reactivity.mutation(listingChanged(input.workspaceId)))
 );
 

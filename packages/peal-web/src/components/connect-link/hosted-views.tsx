@@ -305,14 +305,22 @@ export const HostedOver = ({
   readonly status: Exclude<HostedLink["status"], "pending">;
 }) => {
   const t = useTranslations("ConnectLink");
+  // The server names no workspace for a link that is over: its words then
+  // say who to ask without a name, never "Ask  for a new one."
+  const named = host.name !== "";
+
+  const why =
+    named || status === "completed"
+      ? t(`over.${status}`, { host: host.name })
+      : t(status === "expired" ? "errors.linkExpired" : "errors.linkRevoked");
 
   return (
     <div className="flex flex-col gap-4">
-      <p>{t(`over.${status}`, { host: host.name })}</p>
+      <p>{why}</p>
       {returnTo === null ? null : (
         <div>
           <ReturnLink
-            label={t("backTo", { host: host.name })}
+            label={named ? t("backTo", { host: host.name }) : t("back")}
             returnTo={returnTo}
           />
         </div>

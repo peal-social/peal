@@ -39,6 +39,8 @@ const reasons = new Map<string, WebhookErrorKey>([
   ["HeaderValuesRequired", "headerValuesRequired"],
   ["HeadersRefused", "headersRefused"],
   ["MissingPermission", "forbidden"],
+  // The API's own, which the webhook routes answer for a missing permission.
+  ["Forbidden", "forbidden"],
   ["NotConfigured", "notConfigured"],
   ["TooManySends", "tooManySends"],
   ["UnknownOutcome", "lost"],

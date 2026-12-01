@@ -8,7 +8,7 @@ import { SetupCard } from "#components/setup/setup-card.tsx";
 import { setupHiddenPlatformsConfig } from "#home/setup-config.ts";
 import { redirect } from "#i18n/navigation.ts";
 import { routing } from "#i18n/routing.ts";
-import { setupChannelsPath, workspacePath } from "#shell/workspace-path.ts";
+import { workspacePath } from "#shell/workspace-path.ts";
 import { viewerOf } from "#workspaces/membership.ts";
 
 // A new workspace's second step, once it is made: its channels, connected
@@ -25,15 +25,10 @@ const SetupChannelsPage = async ({
 
   const { membership } = await viewerOf(locale, workspaceId);
 
+  // A workspace's addresses hold its id, which the page reads the
+  // membership by: never its slug, which no page reads.
   if (!membership.permissions.includes(connectSocialAccounts)) {
-    return redirect({ href: workspacePath(membership.slug), locale });
-  }
-
-  // A sign-in's callback page names the workspace by its id, as it is
-  // outside the app's frame, which knows the slugs: the address shows the
-  // slug, as every other one does.
-  if (workspaceId !== membership.slug) {
-    return redirect({ href: setupChannelsPath(membership.slug), locale });
+    return redirect({ href: workspacePath(membership.id), locale });
   }
 
   const hidden = await Effect.runPromise(setupHiddenPlatformsConfig);

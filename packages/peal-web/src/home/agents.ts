@@ -72,7 +72,10 @@ const setups: Readonly<Record<Agent, (endpoint: string) => Setup>> = {
 export const setupOf = (agent: Agent, endpoint: string): Setup =>
   setups[agent](endpoint);
 
-/** The configuration most other MCP clients take, as `peal mcp` prints it. */
+/**
+ * The configuration most other MCP clients take, as the docs' MCP page
+ * gives it ("Other clients"): a remote server over HTTP at the endpoint.
+ */
 export const genericSetupOf = (endpoint: string): string =>
   JSON.stringify(
     { mcpServers: { peal: { type: "http", url: endpoint } } },
