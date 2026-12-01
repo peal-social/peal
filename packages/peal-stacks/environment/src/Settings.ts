@@ -79,12 +79,26 @@ export interface EnvironmentSettings {
    */
   readonly tunnelIngress: "local" | "remote";
   /**
+   * SSH on a tunnel of its own, `peal-<environment>-ssh`, whose connector
+   * is a container on the host's network that this stack runs
+   * (`SshConnector.ts`), so the App stack's deploy, which runs over SSH,
+   * never rides the connector it deploys. `none`: no such tunnel (the
+   * sandbox, reached on port 22). `standby`: the tunnel, its route and its
+   * connector exist, the SSH name still points at the main tunnel (whose
+   * host connector carries the connector's first deploy). `serving`: the SSH name points at the SSH tunnel, and the main
+   * tunnel's routes leave SSH out.
+   */
+  readonly sshTunnel: "none" | "standby" | "serving";
+  /**
    * The backup copy's locked bucket and its key, a paid resource the
    * owner approves.
    */
   readonly backupCopy: boolean;
   readonly origins: Origins;
 }
+
+/** The host's sshd, as a connector on the host's network reaches it. */
+export const hostSsh = "ssh://127.0.0.1:22";
 
 const loopback: Origins = {
   server: "http://127.0.0.1:3000",
@@ -94,7 +108,7 @@ const loopback: Origins = {
   docsServer: "http://127.0.0.1:4323",
   blog: "http://127.0.0.1:4324",
   grafana: "http://127.0.0.1:13000",
-  ssh: "ssh://127.0.0.1:22",
+  ssh: hostSsh,
 };
 
 /**
@@ -141,6 +155,8 @@ export const environmentSettings: Readonly<
     // The App stack's sandbox stage runs the connector from the token
     // alone, since 2026-11-30: the routes are this stack's.
     tunnelIngress: "remote",
+    // Port 22 is open at Hetzner's firewall (the Servers stack).
+    sshTunnel: "none",
     backupCopy: false,
     origins: edge,
   },
@@ -162,6 +178,9 @@ export const environmentSettings: Readonly<
     docsServer: true,
     docsWidget: "Peal docs assistant",
     tunnelIngress: "local",
+    // Made beside the main tunnel; `serving` once the host's unit runs
+    // (packages/peal-stacks/app/CUTOVER.md, "SSH").
+    sshTunnel: "standby",
     backupCopy: false,
     origins: loopback,
   },

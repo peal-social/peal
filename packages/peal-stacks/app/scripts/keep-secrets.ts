@@ -21,10 +21,18 @@
 // deploy does. A setting with neither is left out (the blog's key on a
 // stage without the blog).
 //
-// The values go from Alchemy's answer to `pass-cli`'s standard input and
-// nowhere else: nothing is written to a file, and the script prints the
-// item's title and each field's name and source only. It refuses an item
-// that exists already: delete it in Proton Pass first to write it again.
+// The values go from Alchemy's answer to `pass-cli` and nowhere else:
+// nothing is written to a file, and the script prints the item's title and
+// each field's name and source only. A new item is made from a template on
+// `pass-cli`'s standard input. An item that exists is never deleted: its
+// fields are updated in place (`pass-cli item update`), and a field it
+// lacks is added. `pass-cli` 2.7 takes an update's values only as
+// arguments (`--field NAME=value`), so for that call they are in its own
+// argument list, which other processes of this user can read while it
+// runs, never on a terminal or in a shell's history. With `--new`, a field
+// the item holds already keeps its value: a secret a stage runs with is
+// never replaced by a new one, whose old tokens and backups it would no
+// longer open; only the missing ones are made.
 
 import { execFileSync, spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
@@ -74,10 +82,10 @@ if (passCli(["info"]).status !== 0) {
   console.error("pass-cli is not signed in: run `pass-cli login` first.");
   process.exit(2);
 }
-if (passCli(["item", "view", "--vault-name", vault, "--item-title", title, "--field", "BETTER_AUTH_SECRET"]).status === 0) {
-  console.error(`"${title}" exists already in the vault "${vault}": delete it in Proton Pass first to write it again.`);
-  process.exit(2);
-}
+/** Whether the item holds the field: its value goes nowhere. */
+const holds = (field: string) =>
+  passCli(["item", "view", "--vault-name", vault, "--item-title", title, "--field", field]).status === 0;
+const exists = passCli(["item", "view", "--vault-name", vault, "--item-title", title]).status === 0;
 
 // `pass-cli folder list` prints `- <name>: <id>` per folder.
 const folderId = passCli(["folder", "list", "--vault-name", vault])
@@ -116,6 +124,10 @@ const generatedHex = (random: string): string | undefined => {
 
 const fields: Array<{ field_name: string; field_type: "hidden"; value: string }> = [];
 for (const secret of fresh ? stageSecrets : []) {
+  if (exists && holds(secret.name)) {
+    console.log(`${secret.name}: kept, the item holds it already`);
+    continue;
+  }
   fields.push({ field_name: secret.name, field_type: "hidden", value: secret.format(randomBytes(32).toString("hex")) });
   console.log(`${secret.name}: made now`);
 }
@@ -139,8 +151,29 @@ for (const secret of fresh ? [] : kept) {
   console.log(`${secret.name}: generated, from the stack's state`);
 }
 if (fields.length === 0) {
-  console.error("Nothing to keep: no field.");
-  process.exit(1);
+  console.error(exists ? "Nothing to change: the item holds every field." : "Nothing to keep: no field.");
+  process.exit(exists ? 0 : 1);
+}
+
+if (exists) {
+  // One call, every field: an existing one keeps its type, a new one is hidden.
+  const updated = passCli([
+    "item",
+    "update",
+    "--vault-name",
+    vault,
+    "--item-title",
+    title,
+    "--field-type",
+    "hidden",
+    ...fields.flatMap((field) => ["--field", `${field.field_name}=${field.value}`]),
+  ]);
+  if (updated.status !== 0) {
+    console.error(`pass-cli refused the update (exit ${updated.status}).`);
+    process.exit(1);
+  }
+  console.log(`Updated "${title}" in the vault "${vault}" in place: ${fields.map((field) => field.field_name).join(", ")}.`);
+  process.exit(0);
 }
 
 const template = {

@@ -8,7 +8,8 @@
 # line per answer (`answered`, with `http.status`), every one of them; Alchemy Domain's metrics (`domain_*`); the crons'
 # `peal_cron_last_success` (src/Jobs.ts); the backups' gauges, posted by
 # the backups' scheduler (src/Docker/Backups.ts); the host's disk and
-# memory, read by the collector on a server's stage. Never spans.
+# memory, read by the collector on a server's stage; the RAID arrays' and
+# the disks' health, posted by a dedicated server's own timer. Never spans.
 # test/AlertRules.test.ts ties each name to what reports it.
 
 apiVersion: 1
@@ -286,6 +287,75 @@ groups:
                 - evaluator:
                     type: lt
                     params: [0.1]
+
+      # The host posts these every 15 minutes (`peal-disk-health`, the
+      # Servers stack's configuration of a dedicated server,
+      # peal-stacks-servers/src/Host/DiskHealth.ts); a server without it,
+      # as the sandbox, never does.
+      - uid: peal-raid-degraded
+        title: A RAID array is degraded
+        condition: B
+        for: 0s
+        noDataState: OK
+        execErrState: Error
+        annotations:
+          summary: An md array of the server is missing a disk, and runs on the other alone; peal-reboot holds the nightly reboot until it is whole. Read `cat /proc/mdstat` and `sudo mdadm --detail` of the array on the server, then follow the Servers stack's failed-disk runbook.
+        labels:
+          severity: critical
+        data:
+          - refId: A
+            datasourceUid: prometheus
+            relativeTimeRange:
+              from: 2700
+              to: 0
+            model:
+              refId: A
+              instant: true
+              # The last report, over three of its 15-minute posts: it clears
+              # at the first one that says the array is whole.
+              expr: max(last_over_time(peal_host_raid_degraded[45m]))
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [0]
+
+      - uid: peal-disk-failing
+        title: A disk reports that it is failing
+        condition: B
+        for: 0s
+        # Zero on a disk without SMART, as a virtual machine's.
+        noDataState: OK
+        execErrState: Error
+        annotations:
+          summary: A disk's SMART says it is failing, or a prefail attribute is at its threshold. Read `sudo smartctl -a /dev/<disk>` for each disk of `lsblk` on the server, then follow the Servers stack's failed-disk runbook.
+        labels:
+          severity: critical
+        data:
+          - refId: A
+            datasourceUid: prometheus
+            relativeTimeRange:
+              from: 2700
+              to: 0
+            model:
+              refId: A
+              instant: true
+              expr: max(last_over_time(peal_host_disks_failing[45m]))
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [0]
 
       - uid: peal-backup-stale
         title: The database has no recent backup

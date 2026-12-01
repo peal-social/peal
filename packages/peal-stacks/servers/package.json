@@ -1,7 +1,7 @@
 {
   "name": "peal-stacks-servers",
   "private": true,
-  "description": "The Servers stack: Peal's servers at their hosting companies: the sandbox's Hetzner Cloud server, declared with its first boot, SSH key and firewall; production's dedicated server, looked up, with its tags and reverse DNS.",
+  "description": "The Servers stack: Peal's servers at their hosting companies: the sandbox's Hetzner Cloud server, declared with its first boot, SSH key and firewall; production's dedicated server, looked up, with its tags, reverse DNS, the keys an install takes, and its system configured over SSH.",
   "homepage": "https://peal.social",
   "bugs": "https://github.com/peal-social/peal/issues",
   "license": "Apache-2.0",

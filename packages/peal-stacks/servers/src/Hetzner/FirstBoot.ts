@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { dockerPackageSpecs, forRelease, type HostFile, sharedFiles } from "../Host/Baseline.ts";
 
 /**
  * The first-boot scripts a server is built with, by revision: `next`
@@ -48,6 +49,33 @@ export const publicKeysOf = (setting: string): ReadonlyArray<string> => {
   return keys;
 };
 
-/** A revision's first-boot script for these administrators' keys. */
+/** The system the first boot's image runs: Docker's pins name its release. */
+export const firstBootRelease = { version: "24.04", codename: "noble" } as const;
+
+/** A file as a `write_files` entry of the script, its content a literal block. */
+export const writeFileEntry = (file: HostFile): string =>
+  [
+    `  - path: ${file.path}`,
+    `    permissions: "0${file.mode}"`,
+    ...(file.owner === "root" && file.group === "root" ? [] : [`    owner: "${file.owner}:${file.group}"`]),
+    "    content: |",
+    ...forRelease(file, firstBootRelease)
+      .replace(/\n$/u, "")
+      .split("\n")
+      .map((line) => (line === "" ? "" : `      ${line}`)),
+  ].join("\n");
+
+/**
+ * A revision's first-boot script for these administrators' keys. The next
+ * one takes the files every server holds and Docker's pinned packages
+ * from the baseline (`src/Host/Baseline.ts`), which production's
+ * configuration applies too; a dated one holds them written out, as built.
+ */
 export const firstBoot = (keys: ReadonlyArray<string>, revision: FirstBootRevision = "next"): string =>
-  firstBootTemplate(revision).replace(keysLine, keys.map((key) => `      - "${key}"`).join("\n"));
+  firstBootTemplate(revision)
+    // Replacers, never replacement strings, in which `$` would be read as a pattern.
+    .replace(keysLine, () => keys.map((key) => `      - "${key}"`).join("\n"))
+    .replace(/^\{\{BASELINE_FILES\}\}$/mu, () => sharedFiles.map(writeFileEntry).join("\n"))
+    .replace("{{DOCKER_PACKAGES}}", () =>
+      dockerPackageSpecs(`~ubuntu.${firstBootRelease.version}~${firstBootRelease.codename}`).join(" "),
+    );

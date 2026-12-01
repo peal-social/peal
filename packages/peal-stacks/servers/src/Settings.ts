@@ -7,6 +7,48 @@ export type ServerStage = (typeof serverStages)[number];
 export const isServerStage = (stage: string): stage is ServerStage =>
   (serverStages as ReadonlyArray<string>).includes(stage);
 
+/** The account every administrator signs in as, on both servers. */
+export const adminUser = "ops";
+
+/**
+ * How SSH, and with it a deploy's Docker context, reaches a server:
+ * straight to its public address (port 22 open, keys only), or through
+ * the Environment stack's SSH tunnel behind Cloudflare Access, at a host
+ * name the operator's `~/.ssh/config` proxies with `cloudflared access
+ * ssh` (no inbound port).
+ */
+export type SshRoute = { readonly via: "address" } | { readonly via: "access"; readonly hostname: string };
+
+/**
+ * How the Servers stack configures a server it does not create, over SSH
+ * (`src/Host/`), beside what every server holds (`src/Host/Baseline.ts`).
+ */
+export interface HostSettings {
+  /** The system's host name, and its line in `/etc/hosts`. */
+  readonly hostname: string;
+  /** The swap file, made of `swapSizeMb` when missing; a file the installer made is kept as it is. */
+  readonly swapFile: string;
+  readonly swapSizeMb: number;
+  /** Units the system's image runs for nothing, masked and stopped (`.service`, `.socket`, `.timer`, `.path`). */
+  readonly maskedUnits: ReadonlyArray<string>;
+  /** Accounts the system's image or installer made, removed with their sudo rule once `ops` signs in. */
+  readonly imageUsers: ReadonlyArray<string>;
+  /**
+   * ufw refusing every incoming connection: on a server with no firewall in
+   * front of it, where SSH comes through a tunnel and nothing else comes in.
+   */
+  readonly firewall: "deny-incoming";
+  /** The md arrays' and the disks' health, posted to the collector every 15 minutes (`peal-disk-health`). */
+  readonly diskHealth: boolean;
+  /**
+   * What the Ansible roles left on the server: `kept` until the App stack
+   * serves and the rollback window has closed, then `removed` (their units,
+   * scripts, `cloudflared`'s package and folder, the old Compose project's
+   * containers and `/srv/peal`; never a volume): `app/CUTOVER.md`.
+   */
+  readonly ansibleLeftovers: "kept" | "removed";
+}
+
 /**
  * A dedicated server at Scaleway's Dedibox offer, ordered and installed by
  * hand: the stack looks it up and sets what the API changes without a
@@ -27,6 +69,14 @@ export interface DediboxSettings {
    * must exist first: the hosting company checks it.
    */
   readonly reverse: string | undefined;
+  /**
+   * How SSH reaches it. The Dedibox API has no firewall and no setting for
+   * a running server's SSH: the host's sshd and ufw decide, which `host`
+   * configures.
+   */
+  readonly ssh: SshRoute;
+  /** What the stack keeps on the system itself, over SSH: the configuration that replaced the Ansible roles. */
+  readonly host: HostSettings;
 }
 
 /** An inbound port the server's firewall lets in from anywhere. */
@@ -60,6 +110,8 @@ export interface HetznerSettings {
    * to `first-boot.yaml` plans no replacement. `next` builds it again.
    */
   readonly firstBoot: FirstBootRevision;
+  /** How SSH reaches it. */
+  readonly ssh: SshRoute;
 }
 
 export type ServerSettings = DediboxSettings | HetznerSettings;
@@ -83,6 +135,8 @@ export const serverSettings: Readonly<Record<ServerStage, ServerSettings>> = {
     labels: { peal: "sandbox" },
     // Rebuilt and adopted with this script on 2026-11-30.
     firstBoot: "2026-11-30",
+    // Port 22, open at Hetzner's firewall above.
+    ssh: { via: "address" },
   },
   production: {
     hosting: "dedibox",
@@ -90,5 +144,33 @@ export const serverSettings: Readonly<Record<ServerStage, ServerSettings>> = {
     zone: "fr-par-1",
     tags: ["peal", "peal-production"],
     reverse: undefined,
+    // No inbound port: SSH rides a tunnel of its own behind Access's `ssh`
+    // application, whose connector is a container on the host's network,
+    // the Environment stack's (app/CUTOVER.md, "SSH").
+    ssh: { via: "access", hostname: "ssh.peal.social" },
+    host: {
+      hostname: "peal-production",
+      // Ubuntu's installer made it; 8 GiB, as the Ansible inventory said.
+      swapFile: "/swap.img",
+      swapSizeMb: 8192,
+      // What the Dedibox's Ubuntu image runs for nothing (the Ansible inventory's list).
+      maskedUnits: [
+        "named.service",
+        "ModemManager.service",
+        "udisks2.service",
+        "multipathd.service",
+        "multipathd.socket",
+        "fwupd.service",
+        "fwupd-refresh.timer",
+        "apport.service",
+        "apport-autoreport.path",
+        "apport-forward.socket",
+      ],
+      // The installer's account, which the Ansible `ssh` role removed already.
+      imageUsers: ["install"],
+      firewall: "deny-incoming",
+      diskHealth: true,
+      ansibleLeftovers: "kept",
+    },
   },
 };

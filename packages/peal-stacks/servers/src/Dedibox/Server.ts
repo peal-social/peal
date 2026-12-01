@@ -26,6 +26,15 @@ export interface ServerAttributes {
   readonly datacenter: string | undefined;
   /** The server's tags at the hosting company, as observed. */
   readonly tags: ReadonlyArray<string>;
+  /** The project the server belongs to, where the administrators' keys are registered. */
+  readonly projectId: string;
+  /**
+   * Whether the server has a BMC, whose console (`startBMCAccess`, for one
+   * address, for a while) is a way in when SSH is not. Without one, the
+   * way in is the rescue system (`startRescue`: a reboot into a system
+   * reached by SSH with a password of the hosting company's).
+   */
+  readonly bmc: boolean;
 }
 
 /** How a server is found: its host name at the hosting company, in its zone. */
@@ -70,6 +79,8 @@ export const attributesOf = (server: Dedibox.Server, zone: string): ServerAttrib
     architecture: architectureOf(server.os?.arch),
     datacenter: server.location?.datacenter_name,
     tags: server.tags ?? [],
+    projectId: server.project_id ?? "",
+    bmc: server.has_bmc === true,
   };
 };
 

@@ -4,6 +4,7 @@ import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as Redacted from "effect/Redacted";
 import type { HetznerSettings } from "../Settings.ts";
+import { sshTargetOf } from "../Ssh.ts";
 import type { Architecture } from "../Stack.ts";
 import { firstBoot, publicKeysOf } from "./FirstBoot.ts";
 
@@ -63,16 +64,18 @@ export const hetznerServer = (settings: HetznerSettings) =>
       deleteProtection: true,
       labels: settings.labels,
     });
+    const address = server.ipv4.pipe(
+      Output.mapEffect((ipv4) =>
+        ipv4 === undefined
+          ? Effect.die(new Error(`${settings.name} has no public IPv4 address.`))
+          : Effect.succeed(Redacted.make(ipv4)),
+      ),
+    );
     return {
       serverId: server.id,
       hostname: server.name,
-      address: server.ipv4.pipe(
-        Output.mapEffect((ipv4) =>
-          ipv4 === undefined
-            ? Effect.die(new Error(`${settings.name} has no public IPv4 address.`))
-            : Effect.succeed(Redacted.make(ipv4)),
-        ),
-      ),
+      address,
       architecture: architectureOf(settings.serverType),
+      sshTarget: address.pipe(Output.map((ipv4) => sshTargetOf(settings.ssh, ipv4))),
     };
   });

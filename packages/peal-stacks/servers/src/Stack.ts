@@ -16,6 +16,13 @@ export interface ServersOutputs {
   readonly hostname: string;
   readonly address: Redacted.Redacted<string>;
   readonly architecture: Architecture;
+  /**
+   * Where a deploy's Docker context reaches the engine over SSH:
+   * `ssh://ops@<address>` while port 22 is open, or `ssh://ops@<host
+   * name>` through the SSH tunnel and Access (the settings' `ssh`).
+   * Redacted, as it may hold the address.
+   */
+  readonly sshTarget: Redacted.Redacted<string>;
 }
 
 /** The typed handle of the Servers stack (`yield* Servers.stage.sandbox`). */

@@ -25,6 +25,9 @@ export interface BucketWithKey {
 export interface EnvironmentOutputs {
   readonly tunnelId: string;
   readonly tunnelToken: Redacted.Redacted<string>;
+  /** SSH's own tunnel, where the environment has one (`sshTunnel`), whose connector this stack runs. */
+  readonly sshTunnelId: string | undefined;
+  readonly sshTunnelToken: Redacted.Redacted<string> | undefined;
   readonly accessAud: Readonly<Record<string, string>>;
   readonly r2Endpoint: string;
   readonly media: BucketWithKey;

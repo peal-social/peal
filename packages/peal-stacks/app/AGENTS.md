@@ -9,8 +9,8 @@ the stage's settings, one typed record per kind
 | Kind | Stage | Engine | State |
 | --- | --- | --- | --- |
 | local | one per checkout (`live_<user>_<folder>`, `scripts/stage.sh`) | the Docker CLI's current context | `.alchemy/` here |
-| sandbox | `sandbox` | the server's, over SSH (`PEAL_DOCKER_HOST`) | Cloudflare's state store |
-| production | `production` | the server's, over SSH (`PEAL_DOCKER_HOST`) | Cloudflare's state store |
+| sandbox | `sandbox` | the server's, over SSH at its address (the Servers stack's `sshTarget`) | Cloudflare's state store |
+| production | `production` | the server's, over SSH through SSH's own tunnel and Access (`ssh://ops@ssh.peal.social`, the Servers stack's `sshTarget`) | Cloudflare's state store |
 | self-host | any other, deployed with `PEAL_STAGE_KIND=self-host` | `PEAL_DOCKER_HOST` when set, else the current context | `.alchemy/` here |
 
 A self-hoster's stage takes its addresses and sender from the deploy's
@@ -173,7 +173,7 @@ exposed.
 
 | Setting | From | Without it |
 | --- | --- | --- |
-| `PEAL_DOCKER_HOST` | `ssh://ops@<host>`, the server's SSH address | the Servers stack's address |
+| `PEAL_DOCKER_HOST` | `ssh://ops@<host>`, to reach the engine another way | the Servers stack's `sshTarget`: the address on the sandbox, `ssh.peal.social` on production |
 | `PEAL_S3_ENDPOINT`, `PEAL_S3_BUCKET`, `PEAL_S3_REGION` (`auto`), `PEAL_S3_ACCESS_KEY_ID`, `PEAL_S3_SECRET_ACCESS_KEY`, `PEAL_S3_KEY_PREFIX` | the Environment stack's media bucket and key (`alchemy state read Environment/<stage>/output --reveal`) | no media on a server's stage |
 | `RESEND_API_KEY` | Resend | mail to the mail catcher (sandbox) |
 | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_METER_WEBHOOK_SECRET`, `STRIPE_PORTAL_CONFIGURATION` | Stripe | billing off |
@@ -251,8 +251,10 @@ on a server's stage, where Grafana provisions its data sources itself
 (`src/GrafanaAlerting.ts`): requests failing (the Api's `answered` lines),
 publishing late or failing (`domain_lag` and `domain_runs` of `Dispatch`
 and `SendTarget`), a cron that stopped (`peal_cron_last_success`), the
-disk and the memory (the collector's host metrics), errors logged, and
-backups older than 25 hours or failing. The Grafana SDK cannot write
+disk and the memory (the collector's host metrics), a degraded RAID
+array or a failing disk (the host's `peal-disk-health`, posted on a
+dedicated server), errors logged, and backups older than 25 hours or
+failing. The Grafana SDK cannot write
 rules or contact points, so they stay files. Where alerts go is the
 stage's settings: `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`, with
 `SLACK_ALERTS_WEBHOOK_URL` for Slack too
@@ -308,8 +310,9 @@ environment; read it into a variable, never print it.
   of its server.
 - A swarm service publishes on every address, never the loopback alone, so
   on a server nothing is published. The backups' gauges come from the
-  scheduler on the stack's network; the host's own (RAID, SMART, `main`'s
-  `peal_disks`) have no way in yet.
+  scheduler on the stack's network; the host's own (RAID, SMART) from the
+  host's `peal-disk-health` timer (the Servers stack's configuration),
+  which posts them through the collector's container (`docker exec`).
 - A service's command is joined with spaces on an update and split again
   as shell words: a command with a space inside one word (the archive
   command, a script) breaks on the second deploy. The scheduler runs its

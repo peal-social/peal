@@ -60,11 +60,12 @@ export default App.make(
     const server = yield* Servers.stage[kind];
     const environment = yield* Environment.stage[kind];
     return yield* app(environment).pipe(
-      // The engine at the server's address, unless PEAL_DOCKER_HOST names
-      // the tunnel's SSH host instead.
+      // The engine where the Servers stack says SSH reaches it: the address
+      // on the sandbox (port 22 open), SSH's own tunnel's host name behind
+      // Access on production. PEAL_DOCKER_HOST still wins over it.
       Effect.provideService(
         ServerHost,
-        server.address.pipe(Output.map((address) => `ssh://ops@${Redacted.value(address)}`)),
+        server.sshTarget.pipe(Output.map((target) => Redacted.value(target))),
       ),
       // The backups go to the environment's backups bucket, with its key.
       Effect.provideService(BackupRepository, {

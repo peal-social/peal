@@ -7,6 +7,7 @@ import * as Layer from "effect/Layer";
 import { ReverseDns, ReverseDnsProvider } from "./ReverseDns.ts";
 import { Server, ServerProvider } from "./Server.ts";
 import { ServerTags, ServerTagsProvider } from "./ServerTags.ts";
+import { SshKey, SshKeyProvider } from "./SshKey.ts";
 
 export class Providers extends Provider.ProviderCollection<Providers>()("Peal.Dedibox") {}
 
@@ -35,12 +36,13 @@ const LazyCredentials = Layer.succeed(
 /**
  * The providers of Peal's own over `@distilled.cloud/scaleway`'s Dedibox
  * API, for what that API changes on a running dedicated server without a
- * reinstall or a reboot: its tags and its address's reverse DNS; and the
- * lookup of the server itself.
+ * reinstall or a reboot: its tags and its address's reverse DNS; the
+ * administrators' SSH keys an install authorizes (the project's IAM keys);
+ * and the lookup of the server itself.
  */
 export const providers = () =>
-  Layer.effect(Providers, Provider.collection([Server, ServerTags, ReverseDns])).pipe(
-    Layer.provide(Layer.mergeAll(ServerProvider(), ServerTagsProvider(), ReverseDnsProvider())),
+  Layer.effect(Providers, Provider.collection([Server, ServerTags, ReverseDns, SshKey])).pipe(
+    Layer.provide(Layer.mergeAll(ServerProvider(), ServerTagsProvider(), ReverseDnsProvider(), SshKeyProvider())),
     Layer.provideMerge(LazyCredentials),
     Layer.provideMerge(FetchHttpClient.layer),
   );

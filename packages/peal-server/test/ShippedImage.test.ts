@@ -3,7 +3,7 @@ import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "@effect/vitest";
-import { loadScript } from "../src/Docker/ShippedImage.ts";
+import { shipProps, shipScript } from "../src/Docker/ShippedImage.ts";
 import { steadyBuild } from "../src/Docker/SteadyBuild.ts";
 
 // An image a server's stage runs is built on the deploying machine and
@@ -21,7 +21,7 @@ afterEach(() => {
 
 const builtHere = '["sha256:synthetic-layer"] {"Cmd":["node","server.js"]}';
 
-const run = (onServer: string | undefined) => {
+const run = (onServer: string | undefined, settings: Readonly<Record<string, string>> = {}) => {
   const folder = mkdtempSync(join(tmpdir(), "peal-shipped-image-"));
   folders.push(folder);
   const log = join(folder, "calls");
@@ -43,21 +43,29 @@ const run = (onServer: string | undefined) => {
     ].join("\n"),
   );
   chmodSync(docker, 0o755);
-  execFileSync("/bin/bash", ["-c", loadScript], {
+  execFileSync("/bin/bash", ["-c", shipScript], {
     env: {
       PATH: `${folder}:/usr/bin:/bin`,
-      IMAGE: "app-webimage-sandbox:0123456789abcdef",
-      IMAGE_ID: "sha256:synthetic-built-here",
-      TARGET: "peal-sandbox",
+      PEAL_SHIP_IMAGE: "peal-sandbox-webimage:0123456789abcdef",
+      PEAL_SHIP_TARGET: "peal-sandbox",
+      PEAL_SHIP_PLATFORM: "",
+      PEAL_SHIP_DOCKERFILE: "/repo/packages/peal-docker/web.Dockerfile",
+      PEAL_SHIP_CONTEXT: "/repo/",
+      PEAL_SHIP_OPTIONS: "--provenance=false",
+      PEAL_SHIP_ARGS: "",
+      ...settings,
     },
   });
   return readFileSync(log, "utf8").trim().split("\n");
 };
 
 describe("an image built here for a server's engine", () => {
-  it("is saved here and loaded into the server's engine when the server has not that build", () => {
+  it("is built here, then saved and loaded into the server's engine when the server has not that build", () => {
     const calls = run(undefined);
-    expect(calls).toContain("save app-webimage-sandbox:0123456789abcdef");
+    expect(calls[0]).toBe(
+      "build --provenance=false --tag peal-sandbox-webimage:0123456789abcdef --file /repo/packages/peal-docker/web.Dockerfile /repo/",
+    );
+    expect(calls).toContain("save peal-sandbox-webimage:0123456789abcdef");
     expect(calls).toContain("--context peal-sandbox load");
   });
 
@@ -69,6 +77,65 @@ describe("an image built here for a server's engine", () => {
   it("is not sent again when the server holds the same content, whatever its id", () => {
     const calls = run(builtHere);
     expect(calls.filter((call) => call.startsWith("save") || call.endsWith("load"))).toEqual([]);
+  });
+});
+
+describe("the build a server's stage runs here", () => {
+  it("is for the server's platform, with each option, and each build argument read from its variable", () => {
+    const [build] = run(builtHere, {
+      PEAL_SHIP_PLATFORM: "linux/amd64",
+      PEAL_SHIP_OPTIONS: "--build-context\nsite=/repo/site\n--provenance=false",
+      PEAL_SHIP_ARGS: "DOCS_SITE_URL SITE_URL",
+      SITE_URL: "https://site.example.test",
+      DOCS_SITE_URL: "https://docs.example.test",
+    });
+    expect(build).toBe(
+      "build --platform linux/amd64 --build-context site=/repo/site --provenance=false --build-arg DOCS_SITE_URL --build-arg SITE_URL --tag peal-sandbox-webimage:0123456789abcdef --file /repo/packages/peal-docker/web.Dockerfile /repo/",
+    );
+  });
+});
+
+// The web app's image took two deploys to settle after a new commit (the
+// sandbox, 2026-12-01): `Docker.Image`'s plan builds the image again and
+// compares ids, and the second build's id moved, so the second deploy
+// updated the image, sent it again and rolled the service. The shipping
+// command's plan compares its props alone: what the image is built from,
+// never what a build gave. Same props, no change: one deploy settles it.
+describe("what decides that a server's image is built and sent again", () => {
+  const props = {
+    tag: "0123456789abcdef",
+    build: { context: "/repo/", dockerfile: "/repo/web.Dockerfile", args: { SITE_URL: "https://site.example.test" } },
+  };
+
+  it("is the same for the same sources, settings and server: a second plan sees nothing to do", () => {
+    expect(shipProps("peal-sandbox-webimage:0123456789abcdef", props, "peal-sandbox", "linux/amd64")).toEqual(
+      shipProps("peal-sandbox-webimage:0123456789abcdef", props, "peal-sandbox", "linux/amd64"),
+    );
+  });
+
+  it("holds nothing a build produces, only what the image is built from", () => {
+    const shipped = shipProps("peal-sandbox-webimage:0123456789abcdef", props, "peal-sandbox", "linux/amd64");
+    expect(Object.keys(shipped.env).toSorted()).toEqual([
+      "PEAL_SHIP_ARGS",
+      "PEAL_SHIP_CONTEXT",
+      "PEAL_SHIP_DOCKERFILE",
+      "PEAL_SHIP_IMAGE",
+      "PEAL_SHIP_OPTIONS",
+      "PEAL_SHIP_PLATFORM",
+      "PEAL_SHIP_TARGET",
+      "SITE_URL",
+    ]);
+    expect(shipped.memo).toEqual({ include: [] });
+    expect(JSON.stringify(shipped)).not.toMatch(/sha256:|IMAGE_ID/u);
+  });
+
+  it("changes with the sources' tag, a build argument or the server", () => {
+    const base = shipProps("peal-sandbox-webimage:0123456789abcdef", props, "peal-sandbox", "linux/amd64");
+    expect(shipProps("peal-sandbox-webimage:fedcba9876543210", props, "peal-sandbox", "linux/amd64")).not.toEqual(base);
+    expect(
+      shipProps("peal-sandbox-webimage:0123456789abcdef", { ...props, build: { ...props.build, args: { SITE_URL: "https://other.example.test" } } }, "peal-sandbox", "linux/amd64"),
+    ).not.toEqual(base);
+    expect(shipProps("peal-sandbox-webimage:0123456789abcdef", props, "peal-production", "linux/amd64")).not.toEqual(base);
   });
 });
 

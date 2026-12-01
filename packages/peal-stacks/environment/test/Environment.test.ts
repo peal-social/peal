@@ -147,9 +147,100 @@ describe("an environment's protection", () => {
             "Hostname-short-links",
             "Hostname-site",
             "Hostname-ssh",
+            ...(settings.sshTunnel === "none" ? [] : ["SshTunnel"]),
             "Tunnel",
           ]);
         }
+      })
+  );
+});
+
+describe("SSH's own tunnel", () => {
+  const hostnameSsh = (recorded: ReadonlyArray<Recorded>) =>
+    (byId(recorded, "Hostname-ssh")?.props as { readonly content: string })
+      .content;
+  const mainRoutes = (recorded: ReadonlyArray<Recorded>) =>
+    (
+      byId(recorded, "TunnelRoutes")?.props as {
+        readonly ingress: ReadonlyArray<{ readonly hostname: string }>;
+      }
+    ).ingress.map((rule) => rule.hostname);
+
+  it.effect("is none on the sandbox, reached on port 22", () =>
+    Effect.gen(function* () {
+      const { output, recorded } = yield* record(sandbox);
+
+      assert.isUndefined(byId(recorded, "SshTunnel"));
+      assert.isUndefined(output.sshTunnelToken);
+      assert.strictEqual(hostnameSsh(recorded), "Tunnel-id.cfargotunnel.com");
+    })
+  );
+
+  it.effect(
+    "stands by in production: made, with its token, while the SSH name stays on the main tunnel",
+    () =>
+      Effect.gen(function* () {
+        const { output, recorded } = yield* record(production);
+
+        assert.strictEqual(production.sshTunnel, "standby");
+        assert.strictEqual(output.sshTunnelId, "SshTunnel-id");
+        assert.strictEqual(
+          Redacted.value(output.sshTunnelToken ?? Redacted.make("")),
+          "SshTunnel-token-synthetic"
+        );
+        assert.strictEqual(hostnameSsh(recorded), "Tunnel-id.cfargotunnel.com");
+      })
+  );
+
+  it.effect(
+    "once serving, takes the SSH name, and the main tunnel's routes leave SSH out",
+    () =>
+      Effect.gen(function* () {
+        const serving = {
+          ...production,
+          sshTunnel: "serving",
+          tunnelIngress: "remote",
+        } as const;
+        const { recorded } = yield* record(serving);
+
+        assert.strictEqual(
+          hostnameSsh(recorded),
+          "SshTunnel-id.cfargotunnel.com"
+        );
+        assert.notInclude(mainRoutes(recorded), "ssh.peal.social");
+        assert.include(mainRoutes(recorded), "app.peal.social");
+        // Every other name stays on the main tunnel.
+        assert.strictEqual(
+          (byId(recorded, "Hostname-app")?.props as { readonly content: string })
+            .content,
+          "Tunnel-id.cfargotunnel.com"
+        );
+      })
+  );
+
+  it.effect(
+    "carries only the SSH name to the host's sshd, behind the ssh application",
+    () =>
+      Effect.gen(function* () {
+        const { recorded } = yield* record(production);
+
+        assert.deepStrictEqual(byId(recorded, "SshTunnelRoutes")?.props, {
+          tunnelId: "SshTunnel-id",
+          ingress: [
+            {
+              hostname: "ssh.peal.social",
+              service: "ssh://127.0.0.1:22",
+              originRequest: {
+                access: {
+                  required: true,
+                  teamName: "winter-resonance-b4ec",
+                  audTag: ["AccessSsh-aud"],
+                },
+              },
+            },
+          ],
+          catchAllService: "http_status:404",
+        });
       })
   );
 });

@@ -51,7 +51,7 @@ export const RepositoryImage = (
       build: {
         context: repositoryRoot,
         dockerfile: `${repositoryRoot}packages/peal-docker/${name}.Dockerfile`,
-        args: { ...args, ...lateArgs } as Record<string, string>,
+        args: { ...args, ...lateArgs },
       },
     });
   });

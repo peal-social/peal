@@ -24,7 +24,32 @@ Turnstile widget in production. It replaces the Pulumi project's
   `remote`, once it runs from the token alone. The tunnel itself is
   declared remotely managed from the start, so switching never replaces
   it.
-- The tunnel, its host names and the buckets are
+- `sshTunnel` gives SSH a tunnel of its own (`SshTunnel`,
+  `peal-<environment>-ssh`, remotely managed, one route to the host's
+  sshd behind the `ssh` application) and its connector: `none` (the
+  sandbox, port 22 open), `standby` (made, the SSH name still on the main
+  tunnel) or `serving` (the SSH name on it, left out of the main tunnel's
+  routes). Production moves from `standby` to `serving` once its
+  connector is healthy (`app/CUTOVER.md`, "SSH").
+- SSH's connector (`src/SshConnector.ts`, in `alchemy.run.ts` beside the
+  program, as its tests record Cloudflare alone): cloudflared in a plain
+  Docker container on the server's own network (`networkMode: host`, so
+  the route's `ssh://127.0.0.1:22` is the host's sshd), `restart:
+  always`, read-only, no capability, run from `sshTunnelToken`. This
+  stack holds the token, so it runs it, over SSH to the server's engine
+  (`ssh://ops@ssh.<domain>`, a Docker context of its own,
+  `peal-<environment>-ssh-connector`): a plan and a deploy of a stage
+  with the tunnel need that SSH, and `ops` in the `docker` group (the
+  Servers stack's configuration). Never the App stack, whose deploy rides
+  it. Its name carries a digest of its image and command: a new
+  cloudflared release starts the new connector beside the old one, both
+  on the tunnel at once, and Alchemy removes the old one last. That
+  removal can cut the deploy's own SSH session when it rode the old
+  connector: the deploy then ends on an error, and the next one, through
+  the new connector, removes what is left and changes nothing else. Its
+  image is the App stack's connector's release, pinned by the same digest
+  (`test/SshConnector.test.ts`).
+- The tunnels, their host names and the buckets are
   `RemovalPolicy.protect()`. R2 refuses to delete a bucket that holds
   objects anyway.
 - A bucket key is an account token: its id is the access key id, the

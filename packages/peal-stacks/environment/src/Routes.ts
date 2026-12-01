@@ -1,7 +1,7 @@
 import type { Input } from "alchemy/Input";
 import { linkRoutePrefix } from "peal-stacks-account/LinkZone";
 
-import { type EnvironmentSettings, hostOf, type Origins } from "./Settings.ts";
+import { type EnvironmentSettings, hostOf, hostSsh, type Origins } from "./Settings.ts";
 
 /**
  * A path of the app's host name that Access treats apart: `prefixes` are
@@ -192,11 +192,16 @@ export const ingressRules = (
       service: origins.grafana,
       ...guarded(audiences.grafana),
     },
-    {
-      hostname: host(hostnames.ssh),
-      service: origins.ssh,
-      ...guarded(audiences.ssh),
-    },
+    // Once the SSH tunnel serves the SSH name, the main tunnel leaves it out.
+    ...(settings.sshTunnel === "serving"
+      ? []
+      : [
+          {
+            hostname: host(hostnames.ssh),
+            service: origins.ssh,
+            ...guarded(audiences.ssh),
+          },
+        ]),
     // Behind Access throughout, what carries no credentials stays open; on
     // a public environment, the admin is for the team only.
     ...(settings.behindAccess
@@ -244,3 +249,26 @@ export const ingressRules = (
     { hostname: settings.shortLinkHost, service: "http_status:404" },
   ];
 };
+
+/**
+ * The SSH tunnel's routes: the SSH name to the host's sshd, which its
+ * connector, a unit on the host's network, reaches on the loopback,
+ * checked against the `ssh` Access application. Anything else gets the
+ * configuration's catch-all 404.
+ */
+export const sshIngressRules = (
+  settings: EnvironmentSettings,
+  audiences: Pick<Audiences, "ssh">
+): ReadonlyArray<IngressRule> => [
+  {
+    hostname: hostOf(settings, settings.hostnames.ssh),
+    service: hostSsh,
+    originRequest: {
+      access: {
+        required: true,
+        teamName: settings.accessTeam,
+        audTag: [audiences.ssh],
+      },
+    },
+  },
+];

@@ -147,6 +147,37 @@ export const productionResources: ReadonlyArray<Recorded> = [
     removalPolicy: "protect",
   },
   {
+    type: "Cloudflare.Tunnel.Tunnel",
+    id: "SshTunnel",
+    props: {
+      name: "peal-production-ssh",
+      configSrc: "cloudflare",
+    },
+    removalPolicy: "protect",
+  },
+  {
+    type: "Cloudflare.Tunnel.Configuration",
+    id: "SshTunnelRoutes",
+    props: {
+      tunnelId: "SshTunnel-id",
+      ingress: [
+        {
+          hostname: "ssh.peal.social",
+          service: "ssh://127.0.0.1:22",
+          originRequest: {
+            access: {
+              required: true,
+              teamName: "winter-resonance-b4ec",
+              audTag: ["AccessSsh-aud"],
+            },
+          },
+        },
+      ],
+      catchAllService: "http_status:404",
+    },
+    removalPolicy: "destroy",
+  },
+  {
     type: "Cloudflare.DNS.Record",
     id: "Hostname-app",
     props: {

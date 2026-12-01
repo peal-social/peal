@@ -13,9 +13,10 @@ import { goMemoryLimit } from "peal-server/Docker/Memory";
  * joins each origin's edge network and reaches each origin by its alias
  * (`peal-server/Docker/Edge`), so no service publishes a port.
  *
- * SSH is not among its routes: the App stack itself deploys over SSH
- * through the tunnel, so the connector that carries SSH stays on the host,
- * outside any stack it could break (the Ansible role `cloudflared`).
+ * SSH is not among its routes: the App stack itself deploys over SSH, so
+ * the connector that carries SSH is SSH's own tunnel's, a container on the
+ * host's network that the Environment stack runs, outside any stack it
+ * could break (`environment/src/SshConnector.ts`).
  */
 export const Tunnel = (token: AppInputs["tunnelToken"], networks: ReadonlyArray<EdgeNetworkId>) =>
   Effect.gen(function* () {

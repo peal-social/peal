@@ -19,6 +19,7 @@ import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import { Providers as HetznerProviders } from "@alchemy.run/hetzner/Providers";
 import { Providers } from "../src/Dedibox/Providers.ts";
+import { Providers as HostProviders } from "../src/Host/Providers.ts";
 import type { ServerAttributes } from "../src/Dedibox/Server.ts";
 
 /** A resource the program declared, as the engine persisted it once applied. */
@@ -41,6 +42,8 @@ export const syntheticServer = (hostname: string): ServerAttributes => ({
   architecture: "amd64",
   datacenter: "DC-synthetic",
   tags: ["by-hand"],
+  projectId: "project-synthetic",
+  bmc: false,
 });
 
 /**
@@ -76,6 +79,7 @@ const recordingCollection: ProviderCollectionService = {
 const recordingProviders = Layer.mergeAll(
   Layer.succeed(Providers, recordingCollection),
   Layer.succeed(HetznerProviders, recordingCollection),
+  Layer.succeed(HostProviders, recordingCollection),
 );
 
 const toRecorded = (row: ResourceState): Recorded => ({

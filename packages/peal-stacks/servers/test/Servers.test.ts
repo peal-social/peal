@@ -6,6 +6,7 @@ import * as Effect from "effect/Effect";
 import * as Redacted from "effect/Redacted";
 import { attributesOf } from "../src/Dedibox/Server.ts";
 import { desiredTags } from "../src/Dedibox/ServerTags.ts";
+import { keyBodyOf, keyLabelOf, matchingKey } from "../src/Dedibox/SshKey.ts";
 import { firstBoot, publicKeysOf } from "../src/Hetzner/FirstBoot.ts";
 import { servers } from "../src/Servers.ts";
 import { type ServerSettings, serverSettings } from "../src/Settings.ts";
@@ -75,6 +76,13 @@ describe("the sandbox's Hetzner server", () => {
       assert.strictEqual(output.architecture, "amd64");
     }),
   );
+
+  it.effect("is reached over SSH at its address, port 22 being open", () =>
+    Effect.gen(function* () {
+      const { output } = yield* record(serverSettings.sandbox, "sandbox");
+      assert.strictEqual(Redacted.value(output.sshTarget), "ssh://ops@192.0.2.20");
+    }),
+  );
 });
 
 describe("the sandbox's first boot, once the server runs", () => {
@@ -135,13 +143,30 @@ describe("the first-boot script", () => {
 });
 
 describe("production's dedicated server", () => {
-  it.effect("looks the server up and declares only its tags, never the server", () =>
+  it.effect("looks the server up and declares its tags and the keys an install authorizes, never the server", () =>
     Effect.gen(function* () {
       const { recorded } = yield* record(serverSettings.production, "production");
+      const label = keyLabelOf(syntheticKey);
+      // The system's own configuration is Host.test.ts's.
       assert.deepStrictEqual(
-        recorded.map(({ type, id, props }) => ({ type, id, props })),
-        [{ type: "Peal.Dedibox.ServerTags", id: "Tags", props: { serverId: 1001, zone: "fr-par-1", tags: ["peal", "peal-production"] } }],
+        recorded.filter(({ type }) => type !== "Peal.Host.Configuration").map(({ type, id, props }) => ({ type, id, props })),
+        [
+          { type: "Peal.Dedibox.ServerTags", id: "Tags", props: { serverId: 1001, zone: "fr-par-1", tags: ["peal", "peal-production"] } },
+          {
+            type: "Peal.Dedibox.SshKey",
+            id: `AdminKey-${label}`,
+            props: { name: `peal-production-admin-${label}`, publicKey: syntheticKey, projectId: "project-synthetic" },
+          },
+        ],
       );
+    }),
+  );
+
+  it.effect("is reached over SSH through the tunnel's host name and Access, never its address", () =>
+    Effect.gen(function* () {
+      const { output } = yield* record(serverSettings.production, "production");
+      assert.isTrue(Redacted.isRedacted(output.sshTarget));
+      assert.strictEqual(Redacted.value(output.sshTarget), "ssh://ops@ssh.peal.social");
     }),
   );
 
@@ -186,6 +211,24 @@ describe("the tags a server is given", () => {
       "peal",
       "peal-sandbox",
     ]);
+  });
+});
+
+describe("an administrator's key at the hosting company", () => {
+  it("is named after its body, whatever its comment or its place in the list", () => {
+    assert.strictEqual(keyLabelOf(syntheticKey), keyLabelOf("ssh-ed25519 AAAAsyntheticTestKeyNotARealKey000000000000000000 renamed"));
+    assert.notStrictEqual(keyLabelOf(syntheticKey), keyLabelOf("ssh-ed25519 AAAAsyntheticSecondKey other@test"));
+    assert.match(keyLabelOf(syntheticKey), /^[0-9a-f]{12}$/u);
+  });
+
+  it("is found by the id it was made with, else by its name and body, else not at all", () => {
+    const wanted = { name: "peal-production-admin-x", publicKey: syntheticKey };
+    const made = { id: "key-1", name: "renamed by hand", public_key: syntheticKey };
+    const byName = { id: "key-2", name: "peal-production-admin-x", public_key: `${keyBodyOf(syntheticKey)} other-comment` };
+    const otherBody = { id: "key-3", name: "peal-production-admin-x", public_key: "ssh-ed25519 AAAAsyntheticSecondKey" };
+    assert.strictEqual(matchingKey([byName, made], wanted, "key-1")?.id, "key-1");
+    assert.strictEqual(matchingKey([otherBody, byName], wanted, undefined)?.id, "key-2");
+    assert.isUndefined(matchingKey([otherBody], wanted, "key-gone"));
   });
 });
 

@@ -31,7 +31,11 @@ The stack itself is `packages/peal-stacks/app` ([its guide](../../../peal-stacks
   one.
 - No image is built on a server. An image a stage runs is a
   `ShippedImage` (`ShippedImage.ts`): built on the deploying machine for
-  the server's platform, then loaded into the server's engine. The
+  the server's platform, then loaded into the server's engine, by one
+  `Command.Exec` whose plan compares the image's tag (a hash of its
+  sources) and its build's settings, never a rebuild's id: a
+  `Docker.Image` there took a second deploy to settle after each commit,
+  its plan's rebuild giving the web app's image a new id. The
   exceptions are the small ones Alchemy builds on the service's own
   engine (the Api's and the runners' bundles over the runtime image) and
   the runtime, Postgres, configuration and door images, which compile

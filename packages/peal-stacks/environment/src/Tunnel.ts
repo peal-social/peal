@@ -4,7 +4,7 @@ import * as Output from "alchemy/Output";
 import * as RemovalPolicy from "alchemy/RemovalPolicy";
 import * as Effect from "effect/Effect";
 
-import { type Audiences, ingressRules } from "./Routes.ts";
+import { type Audiences, ingressRules, sshIngressRules } from "./Routes.ts";
 import { type EnvironmentSettings, hostnameKeys, hostOf } from "./Settings.ts";
 
 /** The Account stack's zones the tunnel's host names go on. */
@@ -14,10 +14,33 @@ export interface AccountZones {
 }
 
 /**
+ * SSH's own tunnel, where the settings want one (`sshTunnel`): remotely
+ * managed from the start, with the SSH name's route alone, protected like
+ * the main one. Its connector is a container on the host's network, run
+ * from its token alone by this stack (`SshConnector.ts`), never the App
+ * stack's: a deploy runs over this SSH.
+ */
+const sshTunnel = (settings: EnvironmentSettings, audiences: Audiences) =>
+  Effect.gen(function* () {
+    const tunnel = yield* Cloudflare.Tunnel.Tunnel("SshTunnel", {
+      name: `peal-${settings.environment}-ssh`,
+      configSrc: "cloudflare",
+    }).pipe(RemovalPolicy.protect());
+    yield* Cloudflare.Tunnel.Configuration("SshTunnelRoutes", {
+      tunnelId: tunnel.tunnelId,
+      ingress: sshIngressRules(settings, audiences),
+      catchAllService: "http_status:404",
+    });
+    return tunnel;
+  });
+
+/**
  * The environment's tunnel, the host names that point to it, and its
  * routes. The tunnel is declared remotely managed, its target; while
  * `tunnelIngress` is `local`, its routes stay in the connector's own file,
- * and this stack writes none (Settings.ts).
+ * and this stack writes none (Settings.ts). Where `sshTunnel` is not
+ * `none`, SSH's own tunnel too, and once it is `serving`, the SSH name
+ * points at it.
  */
 export const tunnel = (
   settings: EnvironmentSettings,
@@ -29,14 +52,25 @@ export const tunnel = (
       name: `peal-${settings.environment}`,
       configSrc: "cloudflare",
     }).pipe(RemovalPolicy.protect());
+    const ssh =
+      settings.sshTunnel === "none"
+        ? undefined
+        : yield* sshTunnel(settings, audiences);
 
-    const target = Output.interpolate`${tunnel.tunnelId}.cfargotunnel.com`;
-    const toTunnel = (id: string, name: string, zoneId: Input<string>) =>
+    const targetOf = (tunnelId: Input<string>) =>
+      Output.interpolate`${tunnelId}.cfargotunnel.com`;
+    const target = targetOf(tunnel.tunnelId);
+    const toTunnel = (
+      id: string,
+      name: string,
+      zoneId: Input<string>,
+      content: Input<string> = target
+    ) =>
       Cloudflare.DNS.Record(id, {
         zoneId,
         name,
         type: "CNAME",
-        content: target,
+        content,
         proxied: true,
         ttl: 1,
         comment: "",
@@ -47,7 +81,10 @@ export const tunnel = (
       yield* toTunnel(
         `Hostname-${key}`,
         hostOf(settings, settings.hostnames[key]),
-        zones.zoneId
+        zones.zoneId,
+        key === "ssh" && ssh !== undefined && settings.sshTunnel === "serving"
+          ? targetOf(ssh.tunnelId)
+          : target
       );
     }
     // Short links are on a zone of their own, whose rules rewrite /<code>
@@ -66,5 +103,10 @@ export const tunnel = (
       });
     }
 
-    return { tunnelId: tunnel.tunnelId, tunnelToken: tunnel.token };
+    return {
+      tunnelId: tunnel.tunnelId,
+      tunnelToken: tunnel.token,
+      sshTunnelId: ssh?.tunnelId,
+      sshTunnelToken: ssh?.token,
+    };
   });

@@ -4,6 +4,7 @@ import * as Alchemy from "alchemy";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { providers } from "./src/Dedibox/Providers.ts";
+import { providers as hostProviders } from "./src/Host/Providers.ts";
 import { servers } from "./src/Servers.ts";
 import { isServerStage, serverSettings, serverStages } from "./src/Settings.ts";
 import { Servers } from "./src/Stack.ts";
@@ -15,11 +16,12 @@ import { Servers } from "./src/Stack.ts";
  * the Environment stack's, where the App stack reads it. Any other stage is
  * refused, so a deploy without `--stage` touches nothing. Each provider
  * reads its credential when an operation first runs: Hetzner's token from
- * the Alchemy profile, the Dedibox key from `SCW_SECRET_KEY`.
+ * the Alchemy profile, the Dedibox key from `SCW_SECRET_KEY`; the host's
+ * configuration signs in with the operator's own `ssh`.
  */
 export default Servers.make(
   {
-    providers: Layer.mergeAll(providers(), Hetzner.providers()),
+    providers: Layer.mergeAll(providers(), hostProviders(), Hetzner.providers()),
     state: Cloudflare.state(),
     secrets: [Alchemy.Secrets.DotEnv(), Alchemy.Secrets.ProcessEnv()],
   },

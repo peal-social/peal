@@ -20,7 +20,8 @@ Read the guide of the project a change touches:
 - [`servers/AGENTS.md`](servers/AGENTS.md) (`peal-stacks-servers`): Peal's
   two servers: the sandbox's Hetzner Cloud server, declared with its first
   boot, SSH key and firewall; production's dedicated server, looked up by
-  host name, with its tags and reverse DNS.
+  host name, with its tags and reverse DNS, and its system configured over
+  SSH from the baseline the sandbox's first boot shares.
 - [`uptime/AGENTS.md`](uptime/AGENTS.md) (`peal-stacks-uptime`): the uptime
   monitor and the public status page, on the sandbox's server, watching
   production and the sandbox from outside. Replaces the `uptime` role.
@@ -31,8 +32,10 @@ Read the guide of the project a change touches:
   The Account and Environment stacks adopted everything it made: never run
   `pulumi up` again, or the two owners undo each other. Its stacks stay
   until the owner retires them.
-- [`ansible/AGENTS.md`](ansible/AGENTS.md) (`peal-stacks-ansible`): the
-  servers, configured and released with Ansible.
+- [`ansible/AGENTS.md`](ansible/AGENTS.md) (`peal-stacks-ansible`): what
+  configured and released production's old server. No step of the move to
+  the App stack runs it; it is deleted once the move's rollback window has
+  closed (`app/CUTOVER.md`, "After the window"). Change nothing there.
 
 A new stack or tool gets a folder and an Nx project of its own
 (`peal-stacks-<name>`), not a subfolder of another project.

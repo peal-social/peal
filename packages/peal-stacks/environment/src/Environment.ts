@@ -38,7 +38,7 @@ export const environment = (
 ) =>
   Effect.gen(function* () {
     const access = yield* accessApplications(settings, account);
-    const { tunnelId, tunnelToken } = yield* tunnel(
+    const { tunnelId, tunnelToken, sshTunnelId, sshTunnelToken } = yield* tunnel(
       settings,
       account,
       access.audiences
@@ -52,6 +52,9 @@ export const environment = (
     return {
       tunnelId,
       tunnelToken,
+      // SSH's own tunnel, whose token its connector runs from (`SshConnector.ts`).
+      sshTunnelId,
+      sshTunnelToken,
       accessAud: access.audiences,
       ...stored,
       uptimeAccessToken: access.uptimeAccessToken,

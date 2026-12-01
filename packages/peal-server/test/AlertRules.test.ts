@@ -36,6 +36,8 @@ describe("the App stack's alert rules", () => {
       "peal-memory-low",
       "peal-backup-stale",
       "peal-backup-failed",
+      "peal-raid-degraded",
+      "peal-disk-failing",
     ]) {
       expect(rules).toContain(`uid: ${uid}\n`);
     }
@@ -73,6 +75,18 @@ describe("the App stack's alert rules", () => {
     expect(answers).toContain('Effect.logInfo("answered")');
     expect(answers).toContain('"http.status": response.status');
     expect(readFileSync(join(root, "src/Docker/PealApi.ts"), "utf8")).toContain('ExportToCollector("peal-api")');
+  });
+
+  it("read the RAID arrays' and the disks' health under the names a dedicated server's timer posts", () => {
+    const script = readFileSync(join(root, "../peal-stacks/servers/src/Host/DiskHealth.ts"), "utf8");
+    for (const name of ["peal_host_raid_degraded", "peal_host_disks_failing"]) {
+      expect(script).toContain(`gauge ${name} `);
+      expect(expressions.some((expr) => expr.includes(`${name}[45m]`))).toBe(true);
+    }
+    // It reaches the collector's OTLP port inside its container, the port production's configuration opens.
+    expect(script).toContain("http://127.0.0.1:4318/v1/metrics");
+    const collector = readFileSync(join(root, "../peal-docker/config/production/otel-collector.yaml"), "utf8");
+    expect(collector).toContain("endpoint: 0.0.0.0:4318");
   });
 
   it("read the server's disk and memory from what a server stage's collector scrapes of the host", () => {
