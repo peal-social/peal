@@ -6,4 +6,5 @@ export const Prometheus = Store("Prometheus", {
   alias: "prometheus",
   data: "/prometheus",
   healthcheck: ["promtool", "check", "ready"],
+  memory: "prometheus",
 });

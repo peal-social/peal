@@ -21,12 +21,31 @@ WORKDIR /app
 
 ENV NEXT_TELEMETRY_DISABLED=1
 
-# The web app and the workspace packages it compiles, and nothing the other
-# workspaces need. Bun skips the workspaces listed in bun.lock whose
-# manifests are not copied here.
+# The web app and the workspace packages it compiles: the contract, the
+# design system and every domain model whose Api it calls, and nothing the
+# other workspaces need. Bun skips the workspaces listed in bun.lock whose
+# manifests are not copied here, but refuses one a copied package depends
+# on (test/images-workspace.test.ts follows them).
 COPY package.json bun.lock ./
 COPY patches patches
 COPY packages/peal-contract/package.json packages/peal-contract/
+COPY packages/peal-domain/access/package.json packages/peal-domain/access/
+COPY packages/peal-domain/ads/package.json packages/peal-domain/ads/
+COPY packages/peal-domain/agent/package.json packages/peal-domain/agent/
+COPY packages/peal-domain/analytics/package.json packages/peal-domain/analytics/
+COPY packages/peal-domain/assistant/package.json packages/peal-domain/assistant/
+COPY packages/peal-domain/audit-logs/package.json packages/peal-domain/audit-logs/
+COPY packages/peal-domain/billing/package.json packages/peal-domain/billing/
+COPY packages/peal-domain/blogs/package.json packages/peal-domain/blogs/
+COPY packages/peal-domain/inbox/package.json packages/peal-domain/inbox/
+COPY packages/peal-domain/legal/package.json packages/peal-domain/legal/
+COPY packages/peal-domain/media/package.json packages/peal-domain/media/
+COPY packages/peal-domain/notifications/package.json packages/peal-domain/notifications/
+COPY packages/peal-domain/publishing/package.json packages/peal-domain/publishing/
+COPY packages/peal-domain/shared/package.json packages/peal-domain/shared/
+COPY packages/peal-domain/short-links/package.json packages/peal-domain/short-links/
+COPY packages/peal-domain/social-accounts/package.json packages/peal-domain/social-accounts/
+COPY packages/peal-domain/webhooks/package.json packages/peal-domain/webhooks/
 COPY packages/peal-ui/package.json packages/peal-ui/
 COPY packages/peal-web/package.json packages/peal-web/
 
@@ -35,6 +54,23 @@ RUN --mount=type=cache,target=/root/.bun/install/cache \
 
 COPY tsconfig.base.json ./
 COPY packages/peal-contract packages/peal-contract
+COPY packages/peal-domain/access packages/peal-domain/access
+COPY packages/peal-domain/ads packages/peal-domain/ads
+COPY packages/peal-domain/agent packages/peal-domain/agent
+COPY packages/peal-domain/analytics packages/peal-domain/analytics
+COPY packages/peal-domain/assistant packages/peal-domain/assistant
+COPY packages/peal-domain/audit-logs packages/peal-domain/audit-logs
+COPY packages/peal-domain/billing packages/peal-domain/billing
+COPY packages/peal-domain/blogs packages/peal-domain/blogs
+COPY packages/peal-domain/inbox packages/peal-domain/inbox
+COPY packages/peal-domain/legal packages/peal-domain/legal
+COPY packages/peal-domain/media packages/peal-domain/media
+COPY packages/peal-domain/notifications packages/peal-domain/notifications
+COPY packages/peal-domain/publishing packages/peal-domain/publishing
+COPY packages/peal-domain/shared packages/peal-domain/shared
+COPY packages/peal-domain/short-links packages/peal-domain/short-links
+COPY packages/peal-domain/social-accounts packages/peal-domain/social-accounts
+COPY packages/peal-domain/webhooks packages/peal-domain/webhooks
 COPY packages/peal-ui packages/peal-ui
 COPY packages/peal-web packages/peal-web
 

@@ -1,7 +1,6 @@
 ---
 # Run once on a new server, over its public address, before anything else:
 #   ansible-playbook playbooks/bootstrap.yml --limit production -e ssh_via_tunnel=false
-#   ansible-playbook playbooks/bootstrap.yml --limit uptime
 # It logs in as bootstrap_user, the account the server's image lets in with
 # your key: root; the image's own account (ubuntu…), which then uses sudo;
 # or such an account whose sudo asks its password (install…), which the run
@@ -10,10 +9,9 @@
 #     ansible-playbook playbooks/bootstrap.yml --limit production \
 #     -e ssh_via_tunnel=false --become-password-file scripts/become-keychain.py
 # It creates the admin account every other playbook logs in with;
-# site.yml, or uptime.yml, then turns root logins off and removes the
-# image's own account.
+# site.yml then turns root logins off and removes the image's own account.
 - name: Create the admin account
-  hosts: servers:uptime
+  hosts: servers
   gather_facts: false
   # Above the inventory's ansible_user, the admin user, which does not exist
   # yet; `-e ansible_user=root` still names it.
@@ -23,17 +21,6 @@
   roles:
     - peal_preflight
   tasks:
-    # A shared host's admin account is the owner's, with keys and a sudo
-    # rule that the host's other sites rely on, which the tasks below would
-    # replace: uptime.yml runs there as that account, with no bootstrap.
-    - name: Refuse to bootstrap a shared host
-      ansible.builtin.assert:
-        that: not (uptime_shared_host | default(false) | bool)
-        fail_msg: >-
-          {{ inventory_hostname }} is a shared host (uptime_shared_host): it
-          keeps its own admin account; run uptime.yml on it alone.
-        quiet: true
-
     # Locked password: the account logs in with keys only.
     - name: Create the admin user
       ansible.builtin.user:

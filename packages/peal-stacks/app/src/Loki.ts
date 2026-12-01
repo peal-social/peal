@@ -6,4 +6,5 @@ export const Loki = Store("Loki", {
   alias: "loki",
   data: "/loki",
   healthcheck: ["/usr/bin/loki", "-health"],
+  memory: "loki",
 });

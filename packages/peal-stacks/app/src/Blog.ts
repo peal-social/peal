@@ -2,9 +2,13 @@ import * as Docker from "@alchemy.run/docker";
 import { makeRandom } from "alchemy";
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import * as Redacted from "effect/Redacted";
+import * as Output from "alchemy/Output";
 import { EdgeNetwork, edgeOrigins } from "peal-server/Docker/Edge";
 import { Engine, Swarm } from "peal-server/Docker/Engine";
 import { alias as postgresAlias, Postgres } from "peal-server/Docker/Postgres";
+import { nodeMemoryOptions } from "peal-server/Docker/Memory";
 import { Settings } from "peal-server/Docker/Settings";
 import type { AppInputs } from "./Inputs.ts";
 import { RepositoryImage } from "./RepositoryImage.ts";
@@ -48,7 +52,16 @@ export const Blog = (inputs: AppInputs) =>
       return yield* Effect.die(new Error("The blog needs its database network: the stage's settings turn the blog off."));
     }
     const password = yield* makeRandom("BlogDatabasePassword", { bytes: 24 });
-    const encryptionKey = yield* makeRandom("BlogEncryptionKey", { bytes: 32 });
+    // EmDash's key for the secrets saved in its admin, `emdash_enc_v1_` and
+    // 32 random bytes in base64url, generated once in the stack's state;
+    // `PEAL_BLOG_ENCRYPTION_KEY` from the operator's environment wins (a
+    // move that keeps what the admin saved, CUTOVER.md).
+    const givenKey = yield* Config.option(Config.Redacted("PEAL_BLOG_ENCRYPTION_KEY"));
+    const encryptionKey = Option.isSome(givenKey)
+      ? givenKey.value
+      : Output.map(yield* makeRandom("BlogEncryptionKey", { bytes: 32 }), (hex) =>
+          Redacted.make(`emdash_enc_v1_${Buffer.from(Redacted.value(hex), "hex").toString("base64url")}`),
+        );
     const mailKey = yield* Config.option(Config.Redacted("PEAL_BLOG_RESEND_API_KEY"));
 
     yield* Docker.Container("BlogDatabaseSetup", {
@@ -65,7 +78,12 @@ export const Blog = (inputs: AppInputs) =>
     });
 
     const network = yield* EdgeNetwork(edgeOrigins.blog.network);
-    const image = yield* RepositoryImage("BlogImage", "blog", ["packages/peal-blog", "packages/peal-ui", "packages/peal-contract"], {
+    const image = yield* RepositoryImage("BlogImage", "blog", [
+        "packages/peal-blog",
+        "packages/peal-ui",
+        "packages/peal-contract",
+        "packages/peal-domain/shared",
+      ], {
       BLOG_SITE_URL: settings.siteUrl,
     });
     const sessions = yield* Docker.Volume("BlogSessions", engine);
@@ -91,6 +109,7 @@ export const Blog = (inputs: AppInputs) =>
         S3_REGION: "auto",
         BLOG_APP_URL: settings.publicUrl,
         BLOG_DOCS_URL: settings.docsUrl,
+        NODE_OPTIONS: nodeMemoryOptions("blog"),
         ...(mailKey._tag === "Some"
           ? {
               EMAIL_SMTP_HOST: "smtp.resend.com",

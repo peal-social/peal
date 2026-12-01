@@ -20,8 +20,7 @@ peal_release_github: true
 # as its own site writes it, and the city of its data centre, in lowercase
 # English (paris, not the provider's zone, which differs between providers
 # for one city). Production is a dedicated server in Paris. Nothing else
-# reads them but the uptime server's check that it shares neither
-# (group_vars/uptime). README.md, "Choosing a provider and a size", says
+# reads them. README.md, "Choosing a provider and a size", says
 # what the stack needs of any provider.
 hosting_provider: scaleway
 hosting_location: paris
@@ -89,9 +88,9 @@ peal_mail_personal_from: Maxime at Peal <maxime@peal.social>
 peal_mail_welcome_signer: Maxime
 
 # Grafana posts a heartbeat to the uptime server every few minutes, which
-# alerts when it stops (group_vars/uptime: uptime_hostname, and the external
+# alerts when it stops (the Uptime stack, packages/peal-stacks/uptime, and the external
 # endpoint `grafana heartbeat` of the group `production`). Its token is the
-# credential PEAL_HEARTBEAT_TOKEN, which the uptime server generates.
+# credential PEAL_HEARTBEAT_TOKEN, which the Uptime stack generates.
 peal_heartbeat_url: https://uptime.peal.social/api/v1/endpoints/production_grafana-heartbeat/external?success=true
 
 # Object storage, in the EU: one bucket for media, one for database backups,

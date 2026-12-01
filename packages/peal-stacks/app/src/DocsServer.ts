@@ -6,6 +6,7 @@ import * as Redacted from "effect/Redacted";
 import type { AppInputs } from "./Inputs.ts";
 import { EdgeNetwork, edgeOrigins } from "peal-server/Docker/Edge";
 import { Engine, Swarm } from "peal-server/Docker/Engine";
+import { nodeMemoryOptions } from "peal-server/Docker/Memory";
 import { Settings } from "peal-server/Docker/Settings";
 import { RepositoryImage } from "./RepositoryImage.ts";
 
@@ -32,7 +33,13 @@ export const DocsServer = (turnstile: AppInputs["docsTurnstile"]) =>
     const image = yield* RepositoryImage(
       "DocsServerImage",
       "docs",
-      ["packages/peal-docs", "packages/peal-contract"],
+      [
+        "packages/peal-docs",
+        "packages/peal-contract",
+        "packages/peal-ui",
+        "packages/peal-domain/publishing",
+        "packages/peal-domain/shared",
+      ],
       { DOCS_ASSISTANT_MODEL: model, DOCS_SITE_URL: settings.docsUrl, DOCS_APP_URL: settings.publicUrl },
       { DOCS_TURNSTILE_SITE_KEY: siteKey },
     );
@@ -45,6 +52,7 @@ export const DocsServer = (turnstile: AppInputs["docsTurnstile"]) =>
         DOCS_ANTHROPIC_API_KEY: apiKey,
         AUTH_IP_HEADERS: "cf-connecting-ip",
         DOCS_TURNSTILE_SECRET_KEY: secretKey,
+        NODE_OPTIONS: nodeMemoryOptions("docsServer"),
       },
       networks: [{ name: network.name, aliases: [edgeOrigins.docsServer.alias] }],
       volumes: [{ hostPath: scratch.name, containerPath: "/tmp" }],

@@ -85,7 +85,7 @@ class TestSwap:
 SWAP_TASKS = ["Create the swap file", "Read the active swap", "Turn the swap on", "Mount the swap at boot"]
 
 
-@pytest.mark.parametrize("group", ["sandbox", "uptime"])
+@pytest.mark.parametrize("group", ["sandbox"])
 def test_a_server_gets_swapfile_unless_its_group_names_another(group: str) -> None:
     assert settings(group)["swap_file"] == "/swapfile"
 

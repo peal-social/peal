@@ -1,7 +1,7 @@
 """How a new server is first reached (playbooks/bootstrap.yml), as its
 image allows: as root, or as the account the image comes with, which uses
 sudo; and what becomes of that account once the admin user works (the ssh
-role, which site.yml and uptime.yml run as the admin user)."""
+role, which site.yml runs as the admin user)."""
 
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ import yaml
 
 from conftest import INFRA, ansible_render, role_file, settings
 
-GROUPS = ["production", "sandbox", "uptime"]
+GROUPS = ["production", "sandbox"]
 
 (BOOTSTRAP,) = yaml.safe_load((INFRA / "playbooks" / "bootstrap.yml").read_text())
 SSH_TASKS: list[dict[str, Any]] = yaml.safe_load((INFRA / "roles" / "ssh" / "tasks" / "main.yml").read_text())
@@ -29,7 +29,7 @@ def _leaving(bootstrap_user: str) -> list[str]:
     return ansible_render(role_file("ssh", "vars")["ssh_image_users"], bootstrap_user=bootstrap_user, admin_user="ops")
 
 
-@pytest.mark.parametrize("group", ["sandbox", "uptime"])
+@pytest.mark.parametrize("group", ["sandbox"])
 def test_images_log_in_as_root_unless_the_inventory_says(group: str) -> None:
     assert settings(group)["bootstrap_user"] == "root"
 

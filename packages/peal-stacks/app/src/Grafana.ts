@@ -8,9 +8,11 @@ import { Stack } from "alchemy/Stack";
 import * as Effect from "effect/Effect";
 import { EdgeNetwork, edgeOrigins } from "peal-server/Docker/Edge";
 import { Engine, Swarm } from "peal-server/Docker/Engine";
+import { goMemoryLimit } from "peal-server/Docker/Memory";
 import { Settings } from "peal-server/Docker/Settings";
 import { DataSource } from "peal-stacks-providers/Grafana/DataSource";
 import { ConfigImage } from "./ConfigImage.ts";
+import { GrafanaAlerting } from "./GrafanaAlerting.ts";
 import { dataSources, provisioningFile } from "./GrafanaDataSources.ts";
 import { Observability } from "./Observability.ts";
 
@@ -57,7 +59,12 @@ export const Grafana = Effect.gen(function* () {
   const viaApi = settings.publishGrafana;
   const password = yield* makeRandom("GrafanaAdminPassword", { bytes: 24 });
   const datasources = yield* provisioningFolder(stage, !viaApi);
-  const image = yield* ConfigImage("GrafanaImage", "grafana", { dashboards, datasources });
+  // The alert rules, and where alerts go as the stage's settings say
+  // (`GrafanaAlerting.ts`), where Grafana provisions its data sources
+  // itself: rules provisioned before their data sources exist would stop
+  // its start, and a developer's stage makes them through the API after.
+  const alerting = yield* GrafanaAlerting(stage, settings.kind, !viaApi);
+  const image = yield* ConfigImage("GrafanaImage", "grafana", { dashboards, datasources, alerting: alerting.folder });
   const data = yield* Docker.Volume("GrafanaData", engine);
   const service = yield* Docker.Service("Grafana", {
     context: swarm,
@@ -73,6 +80,8 @@ export const Grafana = Effect.gen(function* () {
       GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false",
       GF_PLUGINS_PREINSTALL_AUTO_UPDATE: "false",
       GF_NEWS_NEWS_FEED_ENABLED: "false",
+      ...goMemoryLimit("grafana"),
+      ...alerting.environment,
     },
     volumes: [{ hostPath: data.name, containerPath: "/var/lib/grafana" }],
     networks: [

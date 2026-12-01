@@ -356,11 +356,6 @@ def test_site_yml_reports_the_disks_after_the_backups() -> None:
     assert roles.index("peal_disks") == roles.index("peal_backup") + 1
 
 
-def test_the_uptime_server_does_not_report_its_disks() -> None:
-    """It has no collector to post to."""
-    assert "peal_disks" not in _roles("uptime.yml")
-
-
 def _rule(uid: str) -> dict[str, Any]:
     [group] = yaml.safe_load(RULES.read_text())["groups"]
     [found] = [rule for rule in group["rules"] if rule["uid"] == uid]

@@ -145,7 +145,7 @@ def test_the_service_runs_the_script_once() -> None:
     assert service["ExecStart"] == "/usr/local/sbin/peal-reboot"
 
 
-@pytest.mark.parametrize("group", ["production", "uptime"])
+@pytest.mark.parametrize("group", ["production", "sandbox"])
 def test_the_timer_runs_at_each_server_s_reboot_time(group: str) -> None:
     """Each night: a reboot held one night is tried again the next. A night
     missed while the server was down is not made up at boot."""

@@ -12,13 +12,6 @@ has made them, it writes the tunnel's token and the buckets' keys into the
 group's vault, as Ansible encrypts it, and names the entries it changed,
 never their values. Run it after each `pulumi up` of the environment, then
 site.yml.
-
-With `--vault-id uptime@…`, it writes the uptime server's vault alone: the
-service token the sandbox's stack makes for the uptime server's checks,
-as uptime_credentials.SANDBOX_ACCESS_CLIENT_ID and …_SECRET in
-group_vars/uptime/vault.yml, which must exist (from
-inventory/vault.uptime.example.yml). Run it after the `pulumi up` that
-makes or replaces the token, then uptime.yml.
 """
 
 from __future__ import annotations
@@ -58,11 +51,6 @@ AUD_NAMES = {
 # Audience tags a stack may not have made yet: the inventory names them
 # once it has.
 OPTIONAL_AUD = {"blog"}
-
-# The environment stack whose service token the uptime server's checks of
-# it carry, by the prefix of its names in uptime_credentials: the sandbox
-# alone, as production's checks are public.
-UPTIME_TOKEN_STACKS = {"sandbox": "SANDBOX"}
 
 Outputs = dict[str, Any]
 
@@ -163,30 +151,6 @@ def update_vault(path: Path, password: bytes, values: dict[str, str | dict[str, 
     return changed
 
 
-def uptime_values(outputs: Outputs, prefix: str) -> dict[str, str]:
-    """The service token's entries in the uptime server's vault."""
-    token = outputs.get("uptimeAccessToken")
-    if token is None:
-        raise SystemExit("The sandbox's stack has no service token for the uptime server yet: the vault is left as it is")
-    return {
-        f"{prefix}_ACCESS_CLIENT_ID": token["clientId"],
-        f"{prefix}_ACCESS_CLIENT_SECRET": token["clientSecret"],
-    }
-
-
-def write_uptime_vault(inventory: Path, source: str, outputs_of: Callable[[str], Outputs]) -> None:
-    """The uptime server's vault takes each environment's service token,
-    and nothing else of its stack."""
-    path = inventory / "group_vars" / "uptime" / "vault.yml"
-    if not path.exists():
-        raise SystemExit("Make group_vars/uptime/vault.yml from inventory/vault.uptime.example.yml, encrypted, first")
-    credentials: dict[str, str] = {}
-    for stack, prefix in UPTIME_TOKEN_STACKS.items():
-        credentials |= uptime_values(outputs_of(stack), prefix)
-    changed = update_vault(path, vault_password("uptime", source), {"uptime_credentials": credentials})
-    print("Uptime vault: " + (", ".join(changed) if changed else "nothing changed"))
-
-
 def vault_password(group: str, source: str) -> bytes:
     secret = get_file_vault_secret(filename=source, vault_id=group, loader=DataLoader())
     secret.load()
@@ -203,10 +167,6 @@ def main(argv: list[str] | None = None, outputs_of: Callable[[str], Outputs] = s
     group, at, source = options.vault_id.partition("@")
     if not (group and at and source):
         parser.error("--vault-id takes <group>@<password file or client script>")
-
-    if group == "uptime":
-        write_uptime_vault(options.inventory, source, outputs_of)
-        return 0
 
     outputs = outputs_of(group)
     folder = options.inventory / "group_vars" / group

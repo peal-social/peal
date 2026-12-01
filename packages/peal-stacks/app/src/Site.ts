@@ -21,7 +21,14 @@ export const Site = Effect.gen(function* () {
   const image = yield* RepositoryImage(
     "SiteImage",
     "static",
-    ["packages/peal-site", "packages/peal-docs", "packages/peal-contract", "packages/peal-ui"],
+    [
+      "packages/peal-site",
+      "packages/peal-docs",
+      "packages/peal-contract",
+      "packages/peal-ui",
+      "packages/peal-domain/publishing",
+      "packages/peal-domain/shared",
+    ],
     {
       SITE_URL: settings.siteUrl,
       SITE_APP_URL: settings.publicUrl,

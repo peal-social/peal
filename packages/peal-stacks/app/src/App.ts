@@ -4,7 +4,8 @@ import { edgeOrigins, type EdgeNetworkId } from "peal-server/Docker/Edge";
 import { deployCrons } from "peal-server/Docker/Crons";
 import PealApi from "peal-server/Docker/PealApi";
 import { Postgres } from "peal-server/Docker/Postgres";
-import { requiredServerSecrets, Settings } from "peal-server/Docker/Settings";
+import { Backups } from "peal-server/Docker/Backups";
+import { Settings } from "peal-server/Docker/Settings";
 import * as Config from "effect/Config";
 import { Blog } from "./Blog.ts";
 import { Collector } from "./Collector.ts";
@@ -43,11 +44,9 @@ const portOf = (ports: Readonly<Record<string, number>>, internal: number) => po
 export const app = (inputs: AppInputs | undefined) =>
   Effect.gen(function* () {
     const settings = yield* Settings;
-    // A server's secret settings, checked before anything is declared.
-    if (settings.kind !== "local") {
-      for (const name of requiredServerSecrets) yield* Config.Redacted(name);
-    }
     const postgres = yield* Postgres;
+    // Its backups, daily, with the write-ahead log between them (`peal-server/Docker/Backups`).
+    yield* Backups;
     yield* Collector;
     yield* Tempo;
     yield* Loki;

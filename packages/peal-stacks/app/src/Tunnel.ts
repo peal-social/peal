@@ -4,6 +4,7 @@ import type { AppInputs } from "./Inputs.ts";
 import { EdgeNetwork, type EdgeNetworkId } from "peal-server/Docker/Edge";
 import { Swarm } from "peal-server/Docker/Engine";
 import { ConfigImage } from "./ConfigImage.ts";
+import { goMemoryLimit } from "peal-server/Docker/Memory";
 
 /**
  * The tunnel's connector, the one way in on a server: a swarm service fed
@@ -29,7 +30,7 @@ export const Tunnel = (token: AppInputs["tunnelToken"], networks: ReadonlyArray<
       context: swarm,
       image: image.imageRef,
       replicas: 1,
-      environment: { TUNNEL_TOKEN: token },
+      environment: { TUNNEL_TOKEN: token, ...goMemoryLimit("tunnel") },
       networks: attached,
       readOnlyRootFs: true,
       healthcheck: {

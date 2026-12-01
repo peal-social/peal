@@ -1,13 +1,13 @@
 # Infrastructure
 
 Ansible for the servers Peal runs on, production and the sandbox, each a
-server at a European provider reachable only through a Cloudflare Tunnel,
-and for the uptime server that watches them from outside, at another
-provider and in another city. Nothing here has been applied yet.
+server at a European provider reachable only through a Cloudflare Tunnel.
+The uptime monitor that watches them from outside is the Uptime stack's
+(`packages/peal-stacks/uptime`). Nothing here has been applied yet.
 Production's provider is chosen, and its group names it; the inventory names
 the hosts on `peal.social` but holds placeholders for the rest
-(`203.0.113.0/24`, `example-team`, `REPLACE…`, the sandbox's and the uptime
-server's `hosting_provider` and `hosting_location`), and every playbook
+(`203.0.113.0/24`, `example-team`, `REPLACE…`, the sandbox's
+`hosting_provider` and `hosting_location`), and every playbook
 refuses to run on a server until its own are replaced.
 
 Self-hosters do not need this folder: Caddy and Compose are enough (the docs'
@@ -24,7 +24,7 @@ self-hosting page, and [`peal-docker`](../../peal-docker)).
 | Telemetry | The OpenTelemetry Collector, Loki, Tempo, Prometheus and Grafana, in the stack                                                              |
 | Alerts    | Grafana's alert rules, sent to a Telegram chat, on the stack's telemetry and on what the host reports: backups and disks                    |
 | Backups   | pgBackRest archives the write-ahead log and backs Postgres up to Cloudflare R2                                                              |
-| Uptime    | Gatus on a server of its own checks the public endpoints, hears Grafana's heartbeat and serves the status page ([Uptime](#uptime))          |
+| Uptime    | The Uptime stack checks the public endpoints, hears Grafana's heartbeat and serves the status page ([Uptime](#uptime))                      |
 
 The tunnel's routes, for production (`roles/cloudflared/templates/config.yml.j2`):
 
@@ -106,7 +106,6 @@ assistant answers within 90, so the tunnel needs no timeout of its own.
 | `peal_backup`    | `peal-backup` and its timers: a full backup on Sundays, a differential one the other days                                                                                                                                                                                                                  |
 | `peal_disks`     | smartmontools, and `peal-disk-health` and its timer: the RAID arrays' and the disks' health reported to the collector every 15 minutes ([Disks](#disks))                                                                                                                                                   |
 | `peal_release`   | Builds, uploads and starts one commit of Peal (`release.yml`)                                                                                                                                                                                                                                              |
-| `uptime`         | Gatus and Caddy on the uptime server, or Gatus behind a shared host's Caddy, their configuration from the inventory, and the platform watch once its webhook is set (`uptime.yml`)                                                                                                                         |
 
 ### Playbooks
 
@@ -115,10 +114,8 @@ assistant answers within 90, so the tunnel needs no timeout of its own.
 | `bootstrap.yml` | Once on a new server, as the account its image lets in: it creates `ops`        |
 | `site.yml`      | Any time; it converges the server to this folder                                |
 | `release.yml`   | To deploy `main`, or another branch, tag or commit with `-e peal_version=<ref>` |
-| `uptime.yml`    | Any time, on the uptime server alone; it converges it to this folder            |
 
-Run each with `--limit production` or `--limit sandbox` (`--limit uptime` for
-`bootstrap.yml` on the uptime server), and `site.yml` and `uptime.yml` with
+Run each with `--limit production` or `--limit sandbox`, and `site.yml` with
 `--check --diff` first. `release.yml` has no dry run of its own; in check
 mode it says what it would publish on GitHub and post on Peal's accounts,
 and publishes nothing.
@@ -356,7 +353,7 @@ copy run without Pulumi, and for what Pulumi does in their place.
      on `sandbox.peal.social/api/email-assets`, for the pictures emails
      show, which mail services fetch; and its own Grafana and SSH applications. The uptime server's checks of the sandbox need a
      service token and a Service Auth policy on its application too (see
-     [Uptime › Set it up](#set-it-up)).
+     the Uptime stack's guide).
 3. **A tunnel per environment**, locally managed so `config.yml` holds its
    routes, from your own machine:
 
@@ -556,7 +553,7 @@ the EU, so keep personal data out of any rule you add.
 
 The same alerts go to Slack too, beside Telegram, which stays the owner's
 pager, and the uptime server posts the platforms' changelog changes there
-([The platform watch](#the-platform-watch)). Each message goes through an
+(not ported: [Uptime](#uptime)). Each message goes through an
 incoming webhook of one Slack app, **Peal Alerts**, one webhook per
 channel:
 
@@ -651,7 +648,7 @@ uv run python scripts/cloudflare_from_pulumi.py \
 ```
 
 then `site.yml`. With `--vault-id uptime@…`, it writes the uptime server's
-vault alone, from the sandbox's stack ([Set it up](#set-it-up)). Steps 2 to 4 of [Before the first run](#before-the-first-run)
+vault alone, from the sandbox's stack ([Uptime](#uptime)). Steps 2 to 4 of [Before the first run](#before-the-first-run)
 are then Pulumi's for that environment, the lifecycle and CORS rules
 included, but for the Zero Trust team.
 
@@ -698,7 +695,7 @@ address in the chat is unverified.
    and send a test alert from Grafana (Alerting › Contact points › Telegram ›
    Test, or Telegram and Slack once its webhook is set, [Slack](#slack)).
 8. For production, once the uptime server runs: give it its heartbeat token
-   ([The heartbeat](#the-heartbeat)). Until then, set `peal_heartbeat_url` to
+   ([Uptime](#uptime)). Until then, set `peal_heartbeat_url` to
    `""` in `host_vars/peal-production/local.yml`, off Git, as the committed
    value is the one the tests check: while it names the uptime server,
    `site.yml` requires the credential `PEAL_HEARTBEAT_TOKEN`.
@@ -1387,420 +1384,11 @@ either alert fires.
 
 ## Uptime
 
-A separate server watches production and the sandbox from outside, as
-people reach them, with [Gatus](https://github.com/TwiN/gatus): if
-Cloudflare, the tunnel or a server is down, its alerts still go out. It is
-not linked to them: no tunnel, no private network, and no secret of theirs.
-It is at another provider than theirs, and in another city: another
-company's network, console and account, which an outage or a suspension
-takes whole, and another power supply. The `uptime` role refuses to run
-while its `hosting_provider` or `hosting_location` is one production or the
-sandbox has, and [`tests/test_hosting.py`](tests/test_hosting.py) checks
-the inventory.
-`uptime.yml` sets it up with the same roles (`ops`, key-only SSH, ufw,
-unattended upgrades, Docker), then the `uptime` role runs Gatus and Caddy in
-Docker, each pinned by digest, as the Compose project `uptime` in
-`/srv/uptime`. It can also run on a host the owner already uses for other
-sites, beside them, with that host's own Caddy in front ([On a shared
-host](#on-a-shared-host)).
-
-### What it checks
-
-Gatus's configuration is generated from the inventory: `uptime_environments`
-in `group_vars/uptime/main.yml` lists each environment's public host names
-(kept equal to its `peal_hostnames` and its `peal_short_link_hostname` by
-`tests/test_uptime.py`), and the role's defaults the checks, every minute
-unless said otherwise:
-
-| Check                    | Passes when                                                            |
-| ------------------------ | ---------------------------------------------------------------------- |
-| The site (`/`)           | 200 within 1 second                                                    |
-| The docs (`/`)           | 200 within 1 second                                                    |
-| The web app (`/login`)   | 200 within 2 seconds                                                   |
-| The API (`/api/ready`)   | 204 within 1 second: the server answers, and its database too          |
-| Short links (`/0000000`) | The server's 404 (`not_found`) within 1 second, on the short-link host |
-| Each host's certificate  | Valid for 14 more days, the uptime server's own included (hourly)      |
-| Each host's DNS          | An A record through Quad9 (`9.9.9.9`), outside Cloudflare (5 minutes)  |
-| Each Grafana heartbeat   | One in the last 15 minutes ([The heartbeat](#the-heartbeat))           |
-
-The short-link check asks for a code no link has: the edge rewrites it to
-`/api/l/<code>`, the tunnel sends it to the server, and only the server
-answers a 404 with its error's code, so the check fails when the record,
-the rewrite, the route or the server is missing, and counts no visit.
-
-A redirect fails a check, so a page that sends people to Cloudflare Access's
-sign-in never passes for the page. The sandbox is behind Access throughout:
-its checks carry a Cloudflare Access service token, which the sandbox's
-Access application lets in with a Service Auth policy.
-
-Telegram, and Slack where its webhooks are set ([Slack](#slack)), hear
-of incidents, not blips: of a page or the API after 5
-failures in a row (5 minutes), of a host name after 3 failed lookups (15
-minutes), of a certificate after 3 hourly failures, and of a heartbeat
-once it has been silent for 15 minutes; and that each is back after 2
-successes (1 for a certificate or a heartbeat). The role's defaults hold
-the thresholds (`uptime_failure_threshold`, `uptime_dns_failure_threshold`,
-`uptime_certificate_failure_threshold`). Each environment's alerts go to
-the default chat, `TELEGRAM_CHAT_ID`, unless it has a chat of its own
-(`telegram: true` in `uptime_environments`): the sandbox's go to the
-sandbox's chat, with the bot that writes there,
-`SANDBOX_TELEGRAM_BOT_TOKEN` and `SANDBOX_TELEGRAM_CHAT_ID`. The uptime
-server's own checks (its certificates) stay in the default chat. On Slack,
-the same: `SLACK_ALERTS_WEBHOOK_URL` (`#alerts-production`) for production
-and the uptime server's own, and `SLACK_SANDBOX_ALERTS_WEBHOOK_URL`
-(`#alerts-sandbox`) for an environment with `slack: true`; a group whose
-webhook is unset alerts on Telegram alone.
-
-### Set it up
-
-The server costs money, so it needs the owner's approval, like any paid
-resource. Then:
-
-1. Create it in the console of a provider other than production's, in
-   another city, with your SSH key and a firewall that lets in
-   port 443 from anywhere and port 22 from the addresses you work from. Put
-   its address in `inventory/hosts.yml`, and its provider and city in
-   `group_vars/uptime/main.yml`.
-   Give it a name, `uptime_hostname`, with A and AAAA records that Cloudflare
-   does not proxy, so it answers even when Cloudflare does not, and the
-   status page its own, `uptime_status_hostname` ([The status
-   page](#the-status-page)): the account's Pulumi stack makes the three,
-   once its `peal:uptime` setting names the server's addresses
-   ([`../pulumi`](../pulumi/README.md#the-uptime-server)). Run its
-   `preview --diff`, then `up`.
-2. Its credentials, which are its own:
-   - its Telegram bot, and the id of the channel it writes to, which may be
-     the one production's alerts go to ([Telegram](#telegram)):
-     `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`;
-   - the bot and chat id the sandbox's alerts go to,
-     `SANDBOX_TELEGRAM_BOT_TOKEN` and `SANDBOX_TELEGRAM_CHAT_ID`: the
-     sandbox's own chat, with a bot that may write there (the sandbox's
-     Grafana's bot, or one of the uptime server's own made an administrator
-     of that channel);
-   - the Cloudflare Access service token of the sandbox's checks,
-     `SANDBOX_ACCESS_CLIENT_ID` and `SANDBOX_ACCESS_CLIENT_SECRET`, named
-     after the environment. The sandbox's Pulumi stack makes it, valid a
-     year, with a policy with the action Service Auth that includes that
-     token alone, not any service token of the account, on the sandbox's
-     Access application, the one that covers its app, site, docs and short
-     links, and no other. Run the sandbox stack's `preview --diff`, then
-     `up`. When the token expires, every check of the sandbox fails at
-     once: refresh it before, which keeps its id and secret
-     ([`../pulumi`](../pulumi/README.md#the-uptime-server));
-   - optional, Slack's webhooks ([Slack](#slack)): `SLACK_ALERTS_WEBHOOK_URL`,
-     `SLACK_SANDBOX_ALERTS_WEBHOOK_URL` and `SLACK_CHANGELOG_WEBHOOK_URL`,
-     the platform watch's.
-
-   Put them in `inventory/group_vars/uptime/vault.yml`, from
-   `inventory/vault.uptime.example.yml` and encrypted like the others: fill
-   in the Telegram bot's, then let the script write the service token's
-   from the sandbox's stack, naming what it changed, never a value:
-
-   ```sh
-   uv run python scripts/cloudflare_from_pulumi.py --vault-id uptime@scripts/vault-pass-client.py
-   ```
-
-   Or write them all on the server, as `NAME='value'` lines, after step 3
-   (read the token's with `bun scripts/pulumi.ts environment stack output
-   uptimeAccessToken --show-secrets --stack sandbox` in `../pulumi`; the
-   folder is the one `uptime.yml` makes, with the same owner and mode):
-
-   ```sh
-   ssh -t ops@uptime.peal.social 'sudo install -d -m 750 /srv/uptime && sudo install -m 600 /dev/null /srv/uptime/credentials.env && sudoedit /srv/uptime/credentials.env'
-   ```
-
-3. `uv run ansible-playbook playbooks/bootstrap.yml --limit uptime`, once
-   `bootstrap_user` names the account its image lets in, if not root
-   ([The image's account](#the-images-account)).
-4. `uv run ansible-playbook playbooks/uptime.yml --check --diff`, then without
-   `--check`. Caddy gets a Let's Encrypt certificate for `uptime_hostname`,
-   and `uptime_status_hostname`, through the TLS-ALPN challenge, on port 443
-   alone.
-5. Give production its heartbeat token, below.
-
-### The heartbeat
-
-Production's Grafana has a rule that always fires, whose notifications go to
-the uptime server instead of Telegram, every 5 minutes or so
-(`peal-docker/config/production/grafana/alerting/heartbeat.yaml`). When they
-stop, Grafana, Prometheus, or the way out is down, so production's own
-alerts may not reach anyone either, and the uptime server says so after 15
-minutes. Grafana posts them to `peal_heartbeat_url`, a Gatus external
-endpoint, with a bearer token that Gatus takes for that endpoint alone.
-
-The token follows the credential rules. The uptime server generates it, once,
-in `/srv/uptime/secrets.env` (`PRODUCTION_HEARTBEAT_TOKEN`), and keeps it
-there; for production it is a credential an outside service issued,
-`PEAL_HEARTBEAT_TOKEN`, which `site.yml` checks by name only. Nothing else
-passes between the two servers. Carry it from one to the other through your
-own machine:
-
-- into production's vault: read it with
-  `ssh ops@uptime.peal.social sudo grep PRODUCTION_HEARTBEAT_TOKEN /srv/uptime/secrets.env`,
-  and put the value in `group_vars/production/vault.yml` as
-  `PEAL_HEARTBEAT_TOKEN`;
-- or on production's server, without showing it: once
-  `/srv/peal/credentials.env` lacks the line,
-
-  ```sh
-  ssh ops@uptime.peal.social sudo sed -n "s/^PRODUCTION_HEARTBEAT_TOKEN=/PEAL_HEARTBEAT_TOKEN=/p" /srv/uptime/secrets.env \
-    | ssh ops@ssh.peal.social 'sudo tee -a /srv/peal/credentials.env > /dev/null'
-  ```
-
-Then run `site.yml` on production, which writes the heartbeat's settings to
-`host.env`, and `release.yml`, which restarts Grafana with them. To change
-the token, delete its line on the uptime server, run `uptime.yml`, which
-makes another, and give production the new one.
-
-### The dashboard
-
-Gatus's dashboard listens on the uptime server's 127.0.0.1 only. SSH lets
-`ops` forward a local port to it, and to nothing else:
-
-```sh
-ssh -N -L 8080:127.0.0.1:8080 ops@uptime.peal.social   # then open http://localhost:8080
-```
-
-On `uptime_hostname`, Caddy answers the heartbeats' path and nothing else:
-`/api/v1/endpoints/<group>_<name>/external`, by POST, and 404 to the rest.
-
-### The status page
-
-The owner chose to publish the dashboard as Peal's status page, at
-<https://status.peal.social>: `uptime_public_status: true` and
-`uptime_status_hostname: status.peal.social` in `group_vars/uptime/main.yml`.
-On that name, Caddy serves the dashboard and API of a Gatus of its own,
-`status`, by GET and HEAD alone, and answers 405 to any other method
-(`status.caddy`): the page takes no heartbeat, and the heartbeats keep
-`uptime_hostname`, so production's `peal_heartbeat_url` does not change.
-That Gatus checks the customer-facing endpoints (site, docs, web app, API)
-of the environments `uptime_environments` marks `public` (production
-alone; one behind Access cannot be), with no alert and no secret, and shows
-no URL, condition or error (`status-config.yaml.j2`). The sandbox, the
-certificate and DNS checks and the heartbeats stay on the private
-dashboard. The uptime Gatus checks the page's certificate hourly, as it
-does `uptime_hostname`'s. The public environments' sites, and no other
-origin, may read the checks' last results from a page
-(`/api/v1/endpoints/statuses`, `Access-Control-Allow-Origin`): the site's
-footer colours its status icon from them.
-
-The page is in Peal's design ([`DESIGN.md`](../../../DESIGN.md)), light
-only: the status Gatus's `ui` settings and `status.css`, its stylesheet
-over Gatus's own, give it the mark, Geist and the tokens, and name each
-check by its `title`. Caddy serves the mark, the icon and the fonts under
-`/peal/`, and at the icons' fixed paths, from `/srv/uptime-brand`
-(`uptime_brand_root`), which `uptime.yml` fills from the repository: the
-web app's `icon.svg` and `apple-icon.png`, and peal-ui's Geist from its
-`node_modules`, so run `bun install --frozen-lockfile` before it. Caddy
-also sets Gatus's theme cookie to `light` on every answer, so the page
-never follows a visitor's dark setting. Change the mark or the tokens in
-the web app and `DESIGN.md`, then run `uptime.yml`.
-
-It needs one DNS record in the `peal.social` zone, made before `uptime.yml`
-runs, or Caddy gets no certificate for it. The account's Pulumi stack
-makes it, `status-cname`, with the server's own (step 1 of [Set it
-up](#set-it-up)):
-
-| Type  | Name     | Content              | Proxy status                         |
-| ----- | -------- | -------------------- | ------------------------------------ |
-| CNAME | `status` | `uptime.peal.social` | DNS only (not proxied by Cloudflare) |
-
-Not proxied, as `uptime_hostname` is: the page then answers even when
-Cloudflare does not, and Caddy's TLS-ALPN challenge reaches the server. A
-CNAME follows the uptime server's A and AAAA records, so a new address
-changes one record. To take the page down, set `uptime_public_status: false`
-and run `uptime.yml`; Caddy then serves `uptime_hostname` alone, and the
-record can go.
-
-### The platform watch
-
-The uptime server, which watches outside things and holds no production
-secret, also reads the platforms' changelogs and posts what changed to
-`#platform-changelog`. `peal-platform-watch` (`roles/uptime/files/platform_watch.py`,
-Python's standard library alone, so the server installs nothing for it)
-runs from a systemd timer every 6 hours, up to an hour late at random, as
-the `gatus` user, with no privilege, read-only but for its copies. It runs
-once `SLACK_CHANGELOG_WEBHOOK_URL` is among the uptime server's credentials;
-without it, `uptime.yml` installs no timer, and stops and removes one it
-installed before.
-
-Its sources are `uptime_platform_watch_sources` in
-`group_vars/uptime/main.yml`, each with a `name`, a `platform`, an
-`https://` `url` and a `kind`:
-
-- `page`: the page's readable text, from its `<main>`, or else its
-  `<article>`, or else the element tree a page rendered by a script
-  framework carries in its JSON, or else its body, without scripts,
-  styles, navigation, headers, footers, and lines that are only a date, a
-  time or a token, so a page that did not change posts nothing. When the
-  text differs from the copy of the last run, it posts the platform, the
-  page's name and URL, and up to 15 added (`+`) or removed (`-`) lines.
-- `feed`: an RSS 2.0 or Atom feed, each new item's title and link, oldest
-  first.
-
-A source's first run keeps its copy and posts nothing. A source that
-fails 3 runs in a row (an HTTP error, a timeout, no readable text) posts
-`watch broken: <name> (<reason>)` once, and `watch recovered: <name>` when
-it reads again; one source that fails never stops the others, and a
-message Slack refuses is sent again at the next run. It fetches with the
-User-Agent `peal-platform-watch/1 (+https://peal.social)` and takes gzip.
-It follows a redirect to an `https://` address on the internet alone, never
-to this machine, a private network or a link-local address, and reads 8 MB
-of a page at most, decompressed; its unit holds it to 512 MB of memory and
-32 tasks, and denies it every local address but the resolver
-`/etc/resolv.conf` names (systemd-resolved's stub). It posts a second
-apart, waits once as long as Slack asks when Slack answers 429 (30 seconds
-at most), and after a second 429 leaves the rest for the next run; a feed
-item posted before that is never posted again. The webhook reaches it through its environment,
-from a file only root reads, never on its command line or in its output.
-
-To watch another page or feed, add it to the list, with a platform's own
-changelog page rather than a page about it, check that a plain request
-(no script run) gets its text, and run `uptime.yml`: its first run is a
-baseline. To read what it did: `sudo journalctl -u peal-platform-watch`;
-to run it now: `sudo systemctl start peal-platform-watch`.
-
-### On the uptime server
-
-| Path                             | What it holds                                                                               |
-| -------------------------------- | ------------------------------------------------------------------------------------------- |
-| `/srv/uptime/compose.yaml`       | The stack: Gatus on 127.0.0.1:8080, Caddy on port 443                                       |
-| `/srv/uptime/gatus/`             | Gatus's configuration, which holds no secret: Gatus reads them from its settings            |
-| `/srv/uptime/caddy/`             | Caddy's configuration: the heartbeats' routes, and the status page's                        |
-| `/srv/uptime/data/`              | Gatus's history, a SQLite database the `gatus` user owns                                    |
-| `/srv/uptime/status/`            | The status page's Gatus's configuration: public checks alone, no secret                     |
-| `/srv/uptime/status-data/`       | The status page's history, which the `gatus` user owns                                      |
-| `/srv/uptime/secrets.env`        | The heartbeat tokens, generated there                                                       |
-| `/srv/uptime/credentials.env`    | What outside services issued: the Telegram bots, the Access service token, Slack's webhooks |
-| `/srv/uptime/platform-watch/`    | The platform watch's sources and, in `state/`, each one's last copy (gatus's)               |
-| `/srv/uptime/platform-watch.env` | The platform watch's webhook alone, which systemd hands it                                  |
-| `/srv/uptime-brand/`             | The status page's mark, icon and fonts, which Caddy serves under `/peal/`                   |
-
-`uptime-compose` runs Docker Compose on the stack: `sudo uptime-compose ps`,
-`sudo uptime-compose logs --tail 50 gatus`.
-
-### On a shared host
-
-The uptime server can be a host the owner already runs other sites on,
-with Docker and a Caddy of its own (a systemd `caddy.service` on ports 80
-and 443), instead of a server of its own. `uptime_shared_host: true` says
-so, in the host's `inventory/host_vars/peal-uptime/local.yml`, which Git
-ignores, beside its address. Then `uptime.yml` runs the preflight and the
-`uptime` role alone: it skips every task of `system`, `ssh`, `docker` and
-`firewall`, so SSH, the accounts and their keys, apt and its sources,
-Docker's packages and daemon settings, ufw and sysctl stay as the owner has
-them, and `bootstrap.yml` refuses the host. The role:
-
-- checks, before it changes anything, that Docker Compose runs there, that
-  the host's Caddy has its configuration and the folder it imports site
-  files from, and that no container but the `uptime` project's publishes
-  `uptime_gatus_port` or `uptime_status_port`, and nothing else listens on
-  them;
-- runs Gatus, and the status page's Gatus, pinned by digest as on a server
-  of its own, as the Compose project `uptime` in `/srv/uptime`, with the
-  `gatus` system user, and publishes each on 127.0.0.1 alone: the stack has
-  no Caddy, and publishes nothing to the world;
-- copies the status page's mark, icon and fonts to `/srv/uptime-brand`
-  (`uptime_brand_root`), readable by anyone, as a site's files are, which
-  the host's Caddy serves under `/peal/` on `uptime_status_hostname`;
-- writes `/etc/caddy/sites/peal-uptime.caddy` (`uptime_caddy_site_file`),
-  with a block for `uptime_hostname` and one for `uptime_status_hostname`,
-  the same routes as on a server of its own, sent to those loopback ports,
-  and no global option, so each name gets its certificate as the host's
-  other sites do;
-- runs `caddy validate` and `caddy adapt` on the whole configuration, as
-  the `caddy` user, and requires each name in it; a file Caddy refuses or
-  does not import comes out again, or goes back to what it was, so Caddy's
-  next start finds the configuration that runs;
-- installs the platform watch, once its webhook is set, as on a server of
-  its own: `/usr/local/bin/peal-platform-watch` and the units
-  `peal-platform-watch.service` and `.timer`, run as `gatus`;
-- reloads `caddy.service` when the file changed, or when the configuration
-  Caddy runs (read from its admin API, `127.0.0.1:2019`) lacks a name: the
-  reload swaps the configuration without dropping connections, and Caddy
-  keeps the old one if it refuses the new.
-
-The heartbeat token and the credentials are kept as on a server of its own,
-in `/srv/uptime`, on the host alone.
-
-#### Set up a shared host
-
-1. In the `peal.social` zone, the records of [The status
-   page](#the-status-page) and step 1 of [Set it up](#set-it-up), not
-   proxied, from the account's Pulumi stack: `uptime` A to the host's IPv4
-   address, `uptime` AAAA only if the host has an IPv6 address its Caddy
-   answers on (leave `peal:uptime.ipv6` unset otherwise), and `status`
-   CNAME to `uptime.peal.social`.
-2. On the host, once: the folder for site files, and the line that imports
-   it, at the top level of `/etc/caddy/Caddyfile`, outside any site block.
-   When the Caddyfile already imports a folder of site files, set
-   `uptime_caddy_site_file` to a file in it instead.
-
-   ```sh
-   sudo install -d -m 755 /etc/caddy/sites
-   echo 'import /etc/caddy/sites/*.caddy' | sudo tee -a /etc/caddy/Caddyfile
-   sudo caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile && sudo systemctl reload caddy
-   ```
-
-3. `inventory/host_vars/peal-uptime/local.yml`, with two loopback ports
-   nothing on the host uses:
-
-   ```yaml
-   ansible_host: <the host's address>
-   uptime_shared_host: true
-   uptime_gatus_port: 18080
-   uptime_status_port: 18081
-   hosting_provider: <provider>
-   hosting_location: <city>
-   # Read by the preflight alone: nothing writes it on a shared host.
-   admin_ssh_public_keys: [ssh-ed25519 AAAA… ops]
-   ```
-
-   `ansible_user` stays `ops`, which must have sudo without a password
-   there; it need not be in the `docker` group. Check the host's key on the
-   first connection against the one the owner has.
-
-4. The credentials, as in step 2 of [Set it up](#set-it-up): the vault, or
-   `/srv/uptime/credentials.env` written on the host.
-5. `uv run ansible-playbook playbooks/uptime.yml --check --diff`, then
-   without `--check`. No `bootstrap.yml`.
-6. Production's heartbeat token, as in [The heartbeat](#the-heartbeat).
-   The dashboard: `ssh -N -L 8080:127.0.0.1:18080 ops@uptime.peal.social`,
-   while the host's sshd allows TCP forwarding.
-
-#### What sharing costs
-
-- **The host's other sites reach the uptime server's secrets.** Whoever
-  gets root, or the Docker socket, through any of them reads the Telegram
-  bot's token, Slack's webhooks, the sandbox's Access service token, which lets its holder
-  through the sandbox's Access, and the heartbeat token, which can keep the
-  heartbeat green. None of them is production's. Rotate the three if the
-  host is ever compromised.
-- **Anything on the host reaches the private dashboard** on 127.0.0.1: the
-  sandbox's names and every check's errors. SSH no longer limits who
-  forwards a port to it.
-- **The owner's Caddy is Peal's.** A broken Caddyfile, or a Caddy that
-  stops, takes the heartbeats and the status page down with the other
-  sites; the role validates the whole configuration before each reload,
-  but cannot stop a change made by hand.
-- **The host's upkeep is the owner's.** Ansible sets no unattended upgrade,
-  reboot time, swap or journal size there, and no Docker pin: a reboot or a
-  Docker upgrade at the hour production's servers reboot (03:30 UTC)
-  silences both at once.
-- **Shared resources.** A busy host slows the checks, which then fail for
-  slow answers (`max_ms`), and alert for nothing.
-- **The host's firewall is the owner's.** The stack opens nothing, but the
-  uptime Gatus checks its own names' certificates through the host's public
-  address, from Docker's network: a firewall that refuses that fails those
-  two checks.
-- The rule stands: the host's provider and city must differ from
-  production's and the sandbox's, which the role refuses otherwise.
-
-To leave the host: `sudo uptime-compose down`, remove the site file and
-reload Caddy, `sudo systemctl disable --now peal-platform-watch.timer` and
-remove its units and the empty `/var/lib/peal-platform-watch`, where systemd
-mounted its folder, then remove `/srv/uptime`, `/usr/local/bin/uptime-compose`,
-`/usr/local/bin/peal-platform-watch` and the `gatus` user.
+The uptime monitor and the status page are the Uptime stack's (`packages/peal-stacks/uptime`, its guide), which
+replaced the `uptime` role and `uptime.yml`. Production's Grafana posts
+its heartbeat to it: `peal_heartbeat_url` here, and `PEAL_HEARTBEAT_TOKEN`
+in `credentials.env`, from the Uptime stack's output
+(`productionHeartbeatToken`). The platform watch is not ported.
 
 ## Docker Engine
 

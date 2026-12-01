@@ -1,6 +1,5 @@
 ---
 # The settings searched for placeholders, by name: those of Peal's servers.
-# The uptime server's group names its own.
 peal_preflight_names:
   - ansible_host
   - hosting_provider

@@ -4,6 +4,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { EdgeNetwork, edgeOrigins } from "peal-server/Docker/Edge";
 import { Engine, Swarm } from "peal-server/Docker/Engine";
+import { nodeMemoryOptions } from "peal-server/Docker/Memory";
 import { Settings } from "peal-server/Docker/Settings";
 import { RepositoryImage, repositoryRoot } from "./RepositoryImage.ts";
 
@@ -39,7 +40,12 @@ export const Web = Effect.gen(function* () {
   const swarm = yield* Swarm;
   const settings = yield* Settings;
   const network = yield* EdgeNetwork(edgeOrigins.web.network);
-  const image = yield* RepositoryImage("WebImage", "web", ["packages/peal-web", "packages/peal-ui", "packages/peal-contract"]);
+  const image = yield* RepositoryImage("WebImage", "web", [
+    "packages/peal-web",
+    "packages/peal-ui",
+    "packages/peal-contract",
+    "packages/peal-domain",
+  ]);
   const cache = yield* Docker.Volume("WebCache", yield* Engine);
   return yield* Docker.Service("Web", {
     context: swarm,
@@ -50,6 +56,8 @@ export const Web = Effect.gen(function* () {
       KEEP_ALIVE_TIMEOUT: "125000",
       AUTH_IP_HEADERS: "cf-connecting-ip",
       PEAL_DOCS_URL: settings.docsUrl,
+      // Its heap, within its share of the server (`Memory.ts`).
+      NODE_OPTIONS: nodeMemoryOptions("web"),
     },
     networks: [{ name: network.name, aliases: [edgeOrigins.web.alias] }],
     // Next's cache is its one writable place.

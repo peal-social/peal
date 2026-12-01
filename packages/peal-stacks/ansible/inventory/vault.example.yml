@@ -37,8 +37,8 @@ peal_credentials:
   # Grafana alerts Telegram alone.
   SLACK_ALERTS_WEBHOOK_URL: ""
   # Where peal_heartbeat_url is set (production): the token Grafana's
-  # heartbeat carries, which the uptime server generated, from its
-  # /srv/uptime/secrets.env (PRODUCTION_HEARTBEAT_TOKEN; README.md, "Uptime").
+  # heartbeat carries, which the Uptime stack generated: its output
+  # productionHeartbeatToken (README.md, "Uptime").
   PEAL_HEARTBEAT_TOKEN: REPLACE
   # Where the docs have their assistant (peal_static_build_args names a
   # model: production and the sandbox): the Anthropic API key it answers

@@ -1,6 +1,7 @@
 import * as Docker from "@alchemy.run/docker";
 import * as Effect from "effect/Effect";
 import { Swarm } from "peal-server/Docker/Engine";
+import { goMemoryLimit } from "peal-server/Docker/Memory";
 import { Network } from "peal-server/Docker/Postgres";
 import { Settings } from "peal-server/Docker/Settings";
 import { collectorAlias } from "peal-server/Telemetry";
@@ -27,6 +28,8 @@ export const Collector = Effect.gen(function* () {
     context: swarm,
     image: image.imageRef,
     replicas: 1,
+    // Its `memory_limiter` holds the pipelines below this (production's `otel-collector.yaml`).
+    environment: goMemoryLimit("collector"),
     networks: [
       { name: app.name, aliases: [collectorAlias] },
       { name: store.name, aliases: [collectorAlias] },

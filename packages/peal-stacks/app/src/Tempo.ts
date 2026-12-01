@@ -6,4 +6,5 @@ export const Tempo = Store("Tempo", {
   alias: "tempo",
   data: "/var/tempo",
   healthcheck: ["/tempo", "-health"],
+  memory: "tempo",
 });

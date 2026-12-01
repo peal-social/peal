@@ -23,11 +23,14 @@ WORKDIR /app
 ENV ASTRO_TELEMETRY_DISABLED=1
 
 # The docs render the API reference from the contract's openapi.json, and
-# take their tokens from peal-ui.
+# take their tokens from peal-ui; both count a post's text with the
+# publishing model's rules, and the contract names the shared kernel.
 COPY package.json bun.lock ./
 COPY patches patches
 COPY packages/peal-contract/package.json packages/peal-contract/
 COPY packages/peal-docs/package.json packages/peal-docs/
+COPY packages/peal-domain/publishing/package.json packages/peal-domain/publishing/
+COPY packages/peal-domain/shared/package.json packages/peal-domain/shared/
 COPY packages/peal-site/package.json packages/peal-site/
 COPY packages/peal-ui/package.json packages/peal-ui/
 
@@ -37,6 +40,8 @@ RUN --mount=type=cache,target=/root/.bun/install/cache \
 COPY tsconfig.base.json ./
 COPY packages/peal-contract packages/peal-contract
 COPY packages/peal-docs packages/peal-docs
+COPY packages/peal-domain/publishing packages/peal-domain/publishing
+COPY packages/peal-domain/shared packages/peal-domain/shared
 COPY packages/peal-site packages/peal-site
 COPY packages/peal-ui packages/peal-ui
 
@@ -58,7 +63,7 @@ ARG SITE_POSTHOG_HOST=""
 ARG SITE_POSTHOG_COOKIE_DOMAIN=""
 ARG SITE_POSTHOG_ENVIRONMENT=""
 
-RUN cd packages/peal-contract && bun scripts/openapi.ts
+RUN cd packages/peal-contract && bun scripts/generate.ts
 RUN cd packages/peal-docs && ./node_modules/.bin/blume build
 RUN cd packages/peal-site && ./node_modules/.bin/astro build
 

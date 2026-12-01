@@ -127,57 +127,11 @@ approval are in the root [`AGENTS.md`](../../../AGENTS.md), under Infrastructure
   build arguments carry none of it (`tests/test_site_measurement.py`).
 - Containers publish ports on 127.0.0.1 only, and the tunnel reaches them
   there; Docker's own rules would otherwise bypass ufw.
-- A separate server checks uptime (`uptime.yml`, inventory group
-  `uptime`), at another provider and in another city than production and
-  the sandbox, which the `uptime` role refuses to run without and
-  `tests/test_hosting.py` checks: Gatus, its configuration generated from the inventory, checks
-  the public endpoints of production and the sandbox and alerts on a
-  Telegram bot of its own, the sandbox's checks in the sandbox's chat
-  (`telegram: true`), and on Slack beside it once its webhooks are set
-  (the sandbox's in `#alerts-sandbox`, `slack: true`), only on an incident,
-  never a blip (the role's thresholds). Slack is optional, there as in
-  Grafana (`peal_runtime` mounts `telegram-slack.yaml` only with
-  `SLACK_ALERTS_WEBHOOK_URL`, and `release.yml` refuses, before it changes
-  anything, a `host.env` that names it while `credentials.env` lacks the
-  webhook, on which Grafana would not start, and a commit that lacks a file
-  of the release folder `host.env` names for a mount, such as one older than
-  the last `site.yml`, on which Docker would mount an empty folder): with
-  its webhooks unset, every rendered
-  file stays as it was, which `tests/test_uptime.py` checks. The platform
-  watch (`files/platform_watch.py`, the standard library's alone, tested in
-  `tests/test_platform_watch.py` on synthetic pages, never the internet)
-  runs there too, as `gatus`, from a timer installed only with
-  `SLACK_CHANGELOG_WEBHOOK_URL`; Caddy is its only public entry, for the heartbeat
-  production's Grafana posts every few minutes, on `uptime_hostname`, and
-  for the public status page, on `uptime_status_hostname`
-  (status.peal.social, `uptime_public_status: true`). It shares no secret,
-  tunnel or network with them: it generates the heartbeat token, which
-  production holds as a credential (`PEAL_HEARTBEAT_TOKEN`). Keep
-  `uptime_environments` equal to each environment's host names. Gatus
-  publishes its dashboard on 127.0.0.1 only. The status page is a Gatus of
-  its own (`status`, `status-config.yaml.j2`) that checks the
-  customer-facing endpoints of the environments marked `public`
-  (production; never one behind Access), with no alert or secret, and
-  hides URLs, conditions and errors, in Peal's design (`DESIGN.md`: the web
-  app's mark and peal-ui's Geist, copied to `uptime_brand_root`, and
-  `status.css`), light only; Caddy serves it by GET and HEAD alone
-  (`status.caddy`), and the heartbeats never go through its name. Both names have DNS
-  records Cloudflare does not proxy (the infra README's "The status page"),
-  which the account's Pulumi stack makes; the sandbox's Pulumi stack makes
-  the service token its checks of the sandbox carry, and
-  `scripts/cloudflare_from_pulumi.py --vault-id uptime@…` writes it into
-  `group_vars/uptime/vault.yml`, and nothing else of a stack.
-- The uptime server may be a host the owner uses for other sites
-  (`uptime_shared_host: true`, in its Git-ignored `local.yml`): `uptime.yml`
-  skips every task of `system`, `ssh`, `docker` and `firewall` there, and
-  `bootstrap.yml` refuses it. On it the `uptime` role changes nothing of
-  the host's own (no package, setting, firewall rule, or account but
-  `gatus`), publishes Gatus on 127.0.0.1 alone, on ports it checks are
-  free, and serves the names through the host's Caddy from one site file,
-  validated with the whole configuration as Caddy's user before a reload
-  and taken out when Caddy refuses it. A change to the role leaves the
-  dedicated server's rendered files as they were unless it means to change
-  them; `tests/test_uptime_shared_host.py` covers the shared host.
+- The uptime monitor and the status page are the Uptime stack's
+  (`packages/peal-stacks/uptime`), which replaced the `uptime` role, its
+  playbook and its inventory group. Production's Grafana posts its
+  heartbeat there (`peal_heartbeat_url`, with the token the Uptime stack
+  generates as `PEAL_HEARTBEAT_TOKEN`).
 - Postgres archives its write-ahead log and is backed up to R2 with
   pgBackRest; the backup passphrase is the one secret kept outside the server
   too. R2 buckets are in its EU jurisdiction (`<account>.eu.r2…`).

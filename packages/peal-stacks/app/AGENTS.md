@@ -15,7 +15,8 @@ the stage's settings, one typed record per kind
 ## What it declares
 
 Every stage: the swarm (`peal-server/Docker/Engine`), Postgres with
-production's image and pgBackRest (`peal-server/Docker/Postgres`), the
+production's image and pgBackRest (`peal-server/Docker/Postgres`), its
+backups' scheduler (`peal-server/Docker/Backups`, "Backups" below), the
 server's base image (Node, sharp's C++ runtime, a static ffprobe:
 `peal-server/Docker/Runtime`), the cluster's two runners and the Api
 service on it (`Peal`, `PealApi`): every model the server hosts, with
@@ -55,10 +56,13 @@ connector (`src/Tunnel.ts`), the mail catcher (Mailpit, `MailCatcher` in
 `src/DevServices.ts`, while the stage has no `RESEND_API_KEY`), the operators'
 door (`src/Door.ts`), the site and the docs as static files
 (`Site.ts`), the docs server (`DocsServer.ts`), the blog with its database
-and role on the stack's Postgres (`Blog.ts`), and the web app (`Web.ts`),
-skipped with a warning while `packages/peal-web` is parked. Nothing is
-published on a server: the connector reaches each origin by its alias on a
-network of their own (`peal-server/Docker/Edge`), and the tunnel's routes
+and role on the stack's Postgres (`Blog.ts`), and the web app (`Web.ts`).
+Their images build from `packages/peal-docker` (`web`, `static`, `docs`,
+`blog`), each installing the workspace packages its package depends on,
+the domain models' among them (`peal-docker/test/images-workspace.test.ts`
+follows them), and are tagged by the committed trees they build from
+(`RepositoryImage.ts`). Nothing is published on a server: the connector
+reaches each origin by its alias on a network of their own (`peal-server/Docker/Edge`), and the tunnel's routes
 name those addresses (`originUrl`). The stage reads the Environment
 stack's outputs (the tunnel's token, the blog's bucket, the docs'
 Turnstile keys) and the Servers stack's (the architecture, which must be
@@ -86,6 +90,9 @@ differs from production by its settings record:
   `app-stack-sandbox/` (`PEAL_S3_KEY_PREFIX`), with the bucket key the
   Environment stack made at its adoption.
 - **The fake platform and the test routes stay off**, as on every server.
+- **The web app, the site and the docs** (as files) run there; the blog
+  does not: with it the stack would pass its share of the 4 GB server
+  (`peal-server/Docker/Memory`, `stackBudget`).
 
 ## The tunnel's connector
 
@@ -107,34 +114,131 @@ reads while it is constructed; the runners get them all from
 `peal-server/Docker/RunnerSettings`, provided to their pool, since a
 runner builds the models' settings only once it runs. On a developer's
 stage the S3 store listens on the Api's port minus 10000, the address the
-URLs the server signs name (`PEAL_S3_PUBLIC_ENDPOINT`). Secret settings
-come from the operator's environment only:
+URLs the server signs name (`PEAL_S3_PUBLIC_ENDPOINT`).
 
-- `PEAL_DOCKER_HOST` (a server's stage, optional): `ssh://ops@<host>`, the
-  server's SSH address through the tunnel; without it, the Servers stack's
-  address. Never in Git;
-- `PEAL_TOKEN_KEYS` (a server's stage, required): the key the connected
-  social accounts' tokens are sealed with, the same for the Api and every runner.
-  A developer's stage derives a synthetic one from its name
-  (`localSecrets`);
-- `PEAL_VISITOR_SALT` (a server's stage, required): the key a visitor's
-  address is hashed with, one for every process; synthetic on a
-  developer's stage;
-- `BETTER_AUTH_SECRET` (optional): without it, Better Auth's own generated
-  secret, kept in the stack's state;
-- `DOCS_ASSISTANT_MODEL`, `DOCS_ANTHROPIC_API_KEY` (production, the docs
-  server);
-- `PEAL_BLOG_RESEND_API_KEY` (optional: the blog mails with it);
-- `PEAL_S3_ENDPOINT`, `PEAL_S3_BUCKET`, `PEAL_S3_REGION` (`auto` for R2),
-  `PEAL_S3_ACCESS_KEY_ID`, `PEAL_S3_SECRET_ACCESS_KEY`, `PEAL_S3_KEY_PREFIX`
-  (a server's stage): the media bucket, from the Environment stack's
-  outputs (`alchemy state read Environment/<stage>/output --reveal`), bound
-  onto the Api and the runners (`RunnerSettings`);
-- `PEAL_TUNNEL_CONNECTOR` (optional, `on` by default): above.
+The secrets fall in two kinds.
+
+**Peal's own**, which no outside service issues: a server's stage makes
+each from 32 random bytes at its first deploy (`Alchemy.Random`, in the
+stack's encrypted state, `peal-server/Docker/StageSecrets`) and gives the
+same value to the Api and every runner, unless the operator's
+environment gives one, which wins. A developer's stage derives synthetic
+ones from its name (`localSecrets`). Losing the stack's state loses them,
+and what they sealed: keep the state store.
+
+| Setting | What it keys | Form |
+| --- | --- | --- |
+| `BETTER_AUTH_SECRET` | sign-in's sessions, and the digest's and the contract requests' links | text |
+| `PEAL_TOKEN_KEYS` | the connected accounts' tokens, webhooks' signing secrets, workspaces' provider keys | `stage-1:<base64 of 32 bytes>` |
+| `PEAL_VISITOR_SALT` | a review link visitor's address, hashed | text |
+| `PEAL_INBOX_DIGEST_KEY` | a commenter's id in the inbox, hashed | text |
+| `PEAL_LEGAL_ROOT_KEY` | the legal model's keys, wrapped | text |
+| `PEAL_BILLING_ROOT_KEY` | the billing model's keys, wrapped | text |
+| `BLUESKY_CLIENT_KEYS` | Bluesky's OAuth client (confidential), published at `PUBLIC_URL` | `stage-1:<base64url of an ES256 JWK>` |
+| `PEAL_BACKUP_CIPHER_PASS` | pgBackRest's encryption of the backups (`Postgres.ts`) | text |
+| `OTEL_SERVICE_VERSION` | not a secret: the commit deployed, which staff's health page and telemetry show (`src/Secrets.ts`) | 12 hex characters |
+
+**An outside service's**, read from the operator's environment (or
+`.env`) at deploy, each optional unless said, never in Git:
+
+| Setting | From | Without it |
+| --- | --- | --- |
+| `PEAL_DOCKER_HOST` | `ssh://ops@<host>`, the server's SSH address | the Servers stack's address |
+| `PEAL_S3_ENDPOINT`, `PEAL_S3_BUCKET`, `PEAL_S3_REGION` (`auto`), `PEAL_S3_ACCESS_KEY_ID`, `PEAL_S3_SECRET_ACCESS_KEY`, `PEAL_S3_KEY_PREFIX` | the Environment stack's media bucket and key (`alchemy state read Environment/<stage>/output --reveal`) | no media on a server's stage |
+| `RESEND_API_KEY` | Resend | mail to the mail catcher (sandbox) |
+| `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_METER_WEBHOOK_SECRET`, `STRIPE_PORTAL_CONFIGURATION` | Stripe | billing off |
+| `PEAL_POSTHOG_KEY`, `PEAL_POSTHOG_HOST` | PostHog | no product analytics |
+| each platform's app (`X_CLIENT_*`, `LINKEDIN_*`, `META_*`, …: `RunnerSettings.ts`) | the platform | that platform off |
+| `PEAL_AI_*`, `TURNSTILE_*`, `GOOGLE_SIGN_IN_*`, `PEAL_OIDC_*` | their providers | the feature off |
+| `DOCS_ASSISTANT_MODEL`, `DOCS_ANTHROPIC_API_KEY` | Anthropic | required where the docs server runs (production) |
+| `PEAL_BLOG_RESEND_API_KEY` | Resend | the blog sends no mail |
+| `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `SLACK_ALERTS_WEBHOOK_URL` | the owner's vault | alerts show in Grafana only ("Alerting") |
+| `PEAL_HEARTBEAT_URL`, `PEAL_HEARTBEAT_TOKEN` | the Uptime stack's output | no heartbeat |
+| `PEAL_TUNNEL_CONNECTOR` | `off` to leave the connector out | `on` |
+| `PEAL_MEDIA_FOLDER_CLAIM` | a word, such as the day, on the deploy after a database made again: the new database claims the bucket's media folder once | nothing claimed |
+
+The backups' bucket and key come from the Environment stack's outputs
+directly, as the tunnel's token does: no setting.
+
+Every setting the server reads is bound onto the Api and the runners alike
+(`peal-server/Docker/RunnerSettings`, `bindServerSettings`): a setting the
+server's code names and that list lacks fails `test/StageProcesses.test.ts`.
+
+To check a stage once deployed, run the smoke test through its door (or
+at a developer's stage's Api): `bun packages/peal-server/scripts/smoke.ts
+http://127.0.0.1:13000 http://127.0.0.1:13002 https://sandbox.peal.social`.
+It signs a made-up person up, confirms the address from the mail catcher,
+opens a workspace, issues a key, uploads and deletes an image, and uses no
+test route. With `PEAL_S3_*` in its environment it also checks the object
+in the bucket.
 
 The sandbox's are kept in a file of mode 600 outside the repository on the
-operator's machine and exported into the deploy's environment; its random
-ones (`PEAL_TOKEN_KEYS`, `PEAL_VISITOR_SALT`) were generated there once.
+operator's machine and exported into the deploy's environment. Its
+`PEAL_TOKEN_KEYS`, `PEAL_VISITOR_SALT` and `PEAL_LEGAL_ROOT_KEY` were
+generated there before the stack made its own, and win over them while
+they stay in that file.
+
+## Backups
+
+Postgres archives each write-ahead log segment as it fills, or after 5
+minutes, with pgBackRest (`archive_mode=on`, the archive command set by
+the scheduler), and the scheduler (`PostgresBackups`, a swarm service on
+Postgres's own image, beside it on the one node, with its data folder
+read-only and its socket) takes a full backup weekly and a differential
+one daily, keeping four full ones, the log between them: a restore to any
+point of the last three to four weeks. Its schedule is the repository's
+own state (`pgbackrest info`), so a scheduler down for a day backs up as
+soon as it is back. It reports `peal_backup_last_success_timestamp` and
+`peal_backup_last_failure_timestamp` to the collector every 10 minutes,
+which the alerts read. What `main`'s Ansible role `peal_backup` did with
+systemd timers.
+
+- **Where.** A server's stage: the Environment stack's backups bucket at
+  R2, under `/app-stack`, apart from `/peal`, where the servers Ansible
+  runs keep theirs. A developer's stage: a volume of its own
+  (`PostgresBackupRepository`), kept with the data when `keepData` says so.
+- **Encrypted** with `PEAL_BACKUP_CIPHER_PASS` (above). Keep a copy of it
+  apart from the stack's state, in the owner's vault: a backup without it
+  is unreadable.
+- **The drill.** `bun scripts/restore-drill.ts <stage> [--context
+  <docker context>]` restores the latest backup into a throwaway
+  container on the stage's engine, replays the archived log to its end,
+  and compares the migrations applied and the cluster's messages with the
+  live database; it changes nothing on the stage. Run it after the first
+  deploy of a stage, and monthly. Proved on a developer's stage on
+  2026-12-01: full backup `20261201-084055F`, 1 migration and 129 of 130
+  messages restored (the live one had taken one since).
+- **Not yet:** the backup copy into a locked bucket (`main`'s
+  `peal_backup_copy`, off on both environments there too).
+
+## Alerting
+
+Grafana's alert rules are provisioning files in its image
+(`peal-server/grafana/alerting/rules.yaml`, which
+`peal-server/test/AlertRules.test.ts` ties to what reports each name),
+on a server's stage, where Grafana provisions its data sources itself
+(`src/GrafanaAlerting.ts`): requests failing (the Api's `answered` lines),
+publishing late or failing (`domain_lag` and `domain_runs` of `Dispatch`
+and `SendTarget`), a cron that stopped (`peal_cron_last_success`), the
+disk and the memory (the collector's host metrics), errors logged, and
+backups older than 25 hours or failing. The Grafana SDK cannot write
+rules or contact points, so they stay files. Where alerts go is the
+stage's settings: `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`, with
+`SLACK_ALERTS_WEBHOOK_URL` for Slack too
+(`peal-docker/config/production/grafana/alerting/telegram*.yaml`); with
+neither, alerts show in Grafana and reach no one. `PEAL_HEARTBEAT_URL`
+and `PEAL_HEARTBEAT_TOKEN` add the heartbeat to the uptime monitor, which
+alerts when Grafana's own alerting stops. Whether the Api answers at all
+is the uptime monitor's check, from outside.
+
+## Production
+
+The `production` stage runs on production's dedicated server, which the
+Servers stack looks up (`servers/src/Settings.ts`, `peal-production` at
+Scaleway's Dedibox, `fr-par-1`), with every front (the web app, the site,
+the docs server, the blog), Resend's mail and no door. Its record is
+`production` in `peal-server/Docker/Settings.ts`. Moving production from
+the server Ansible runs to this stage is [CUTOVER.md](CUTOVER.md).
 
 ## Stages
 
@@ -161,10 +265,25 @@ environment; read it into a variable, never print it.
 
 - A swarm service takes no tmpfs, no `no-new-privileges`, no dropped
   capabilities and no memory limit: read-only services get a volume for
-  their scratch space, and the rest waits for `Docker.Service`.
+  their scratch space, and the rest waits for `Docker.Service`. Until then
+  each process bounds its own memory to its share of a 4 GB server
+  (`peal-server/Docker/Memory`, sized from the sandbox's figures): Go's
+  `GOMEMLIMIT` for Tempo, Loki, Prometheus, Grafana, the collector and the
+  connector, Node's heap for the Api, the runners, the web app, the docs
+  server and the blog, the collector's `memory_limiter` by size, Docker's
+  own limit for the plain containers. A new service gets its budget
+  there, and `test/StageSecrets.test.ts` keeps the sandbox's total
+  (`stackBudget`, the processes its settings run) within three quarters
+  of its server.
 - A swarm service publishes on every address, never the loopback alone, so
-  on a server nothing is published. The host's gauges (backups, disks)
-  posted to the collector's loopback port have no way in yet.
+  on a server nothing is published. The backups' gauges come from the
+  scheduler on the stack's network; the host's own (RAID, SMART, `main`'s
+  `peal_disks`) have no way in yet.
+- A service's command is joined with spaces on an update and split again
+  as shell words: a command with a space inside one word (the archive
+  command, a script) breaks on the second deploy. The scheduler runs its
+  script from its environment (`schedulerCommand`), and the archive
+  command is set by SQL.
 - The pool's runners join one network, so the collector shares
   Postgres's; and the pool takes no read-only root.
 - There is no resource for Swarm secrets: passwords travel in service

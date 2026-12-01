@@ -44,8 +44,8 @@ def test_a_server_masks_nothing_unless_its_group_says() -> None:
     assert role_file("system", "defaults")["system_masked_units"] == []
 
 
-@pytest.mark.parametrize("group", ["sandbox", "uptime"])
-def test_the_sandbox_and_the_uptime_server_keep_their_units(group: str) -> None:
+@pytest.mark.parametrize("group", ["sandbox"])
+def test_the_sandbox_keeps_its_units(group: str) -> None:
     assert "system_masked_units" not in settings(group)
 
 

@@ -27,12 +27,15 @@ WORKDIR /app
 
 ENV ASTRO_TELEMETRY_DISABLED=1
 
-# The docs render the API reference from the contract's openapi.json, and
-# take their tokens from peal-ui.
+# The docs render the API reference from the contract's openapi.json, take
+# their tokens from peal-ui and count a post's text with the publishing
+# model's rules; the contract names the shared kernel.
 COPY package.json bun.lock ./
 COPY patches patches
 COPY packages/peal-contract/package.json packages/peal-contract/
 COPY packages/peal-docs/package.json packages/peal-docs/
+COPY packages/peal-domain/publishing/package.json packages/peal-domain/publishing/
+COPY packages/peal-domain/shared/package.json packages/peal-domain/shared/
 COPY packages/peal-ui/package.json packages/peal-ui/
 
 RUN --mount=type=cache,target=/root/.bun/install/cache \
@@ -41,6 +44,8 @@ RUN --mount=type=cache,target=/root/.bun/install/cache \
 COPY tsconfig.base.json ./
 COPY packages/peal-contract packages/peal-contract
 COPY packages/peal-docs packages/peal-docs
+COPY packages/peal-domain/publishing packages/peal-domain/publishing
+COPY packages/peal-domain/shared packages/peal-domain/shared
 COPY packages/peal-ui packages/peal-ui
 
 ARG DOCS_ASSISTANT_MODEL=""
@@ -58,7 +63,7 @@ ARG DOCS_CRISP_WEBSITE_ID=""
 RUN test -n "$DOCS_ASSISTANT_MODEL" \
     || { echo 'Set DOCS_ASSISTANT_MODEL: without an assistant, the static image serves the docs.' >&2; exit 1; }
 
-RUN cd packages/peal-contract && bun scripts/openapi.ts
+RUN cd packages/peal-contract && bun scripts/generate.ts
 RUN cd packages/peal-docs && ./node_modules/.bin/blume build && test -f dist/server/entry.mjs
 
 # The server resolves its packages through the project's node_modules: the
@@ -73,6 +78,8 @@ COPY package.json bun.lock ./
 COPY patches patches
 COPY packages/peal-contract/package.json packages/peal-contract/
 COPY packages/peal-docs/package.json packages/peal-docs/
+COPY packages/peal-domain/publishing/package.json packages/peal-domain/publishing/
+COPY packages/peal-domain/shared/package.json packages/peal-domain/shared/
 COPY packages/peal-ui/package.json packages/peal-ui/
 
 RUN --mount=type=cache,target=/root/.bun/install/cache \

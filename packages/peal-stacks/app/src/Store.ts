@@ -1,6 +1,7 @@
 import * as Docker from "@alchemy.run/docker";
 import * as Effect from "effect/Effect";
 import { Engine, Swarm } from "peal-server/Docker/Engine";
+import { type Budgeted, goMemoryLimit } from "peal-server/Docker/Memory";
 import { ConfigImage } from "./ConfigImage.ts";
 import { Observability } from "./Observability.ts";
 
@@ -13,6 +14,8 @@ export interface StoreProps {
   readonly data: string;
   /** Its health check, run inside its container (through its shell). */
   readonly healthcheck: ReadonlyArray<string>;
+  /** Its share of the server's memory (`peal-server/Docker/Memory`), as Go's soft limit. */
+  readonly memory: Budgeted;
 }
 
 /**
@@ -31,6 +34,7 @@ export const Store = (id: string, props: StoreProps) =>
       context: swarm,
       image: image.imageRef,
       replicas: 1,
+      environment: goMemoryLimit(props.memory),
       volumes: [{ hostPath: data.name, containerPath: props.data }],
       networks: [{ name: network.name, aliases: [props.alias] }],
       placement: { constraints: ["node.role==manager"] },

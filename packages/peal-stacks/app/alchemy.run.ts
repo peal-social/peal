@@ -8,7 +8,7 @@ import * as Layer from "effect/Layer";
 import * as Output from "alchemy/Output";
 import * as Redacted from "effect/Redacted";
 import { ServerHost } from "peal-server/Docker/Engine";
-import { ServerPlatform } from "peal-server/Docker/Postgres";
+import { BackupRepository, ServerPlatform } from "peal-server/Docker/Postgres";
 import { kindOf } from "peal-server/Docker/Settings";
 import * as Grafana from "peal-stacks-providers/Grafana/Providers";
 import { Environment } from "peal-stacks-environment/Stack";
@@ -56,6 +56,13 @@ export default App.make(
         ServerHost,
         server.address.pipe(Output.map((address) => `ssh://ops@${Redacted.value(address)}`)),
       ),
+      // The backups go to the environment's backups bucket, with its key.
+      Effect.provideService(BackupRepository, {
+        endpoint: environment.r2Endpoint.pipe(Output.map((url) => new URL(url).host)),
+        bucket: environment.backups.bucket,
+        accessKeyId: environment.backups.key.accessKeyId,
+        secretAccessKey: environment.backups.key.secretAccessKey,
+      }),
       // PostgreSQL restores a backup only on the architecture it was taken
       // on: Postgres's image is built for the server's, which must be amd64.
       Effect.provideService(

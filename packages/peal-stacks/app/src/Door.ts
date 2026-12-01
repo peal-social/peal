@@ -4,7 +4,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as Docker from "@alchemy.run/docker";
 import * as Effect from "effect/Effect";
-import { EdgeNetwork, edgeOrigins, originUrl } from "peal-server/Docker/Edge";
+import { doorCaddyfile, doorPorts } from "peal-server/Docker/Door";
+import { dockerMemory } from "peal-server/Docker/Memory";
+import { EdgeNetwork, edgeOrigins } from "peal-server/Docker/Edge";
 import { Engine } from "peal-server/Docker/Engine";
 import { Network } from "peal-server/Docker/Postgres";
 import { Settings } from "peal-server/Docker/Settings";
@@ -12,38 +14,8 @@ import { Settings } from "peal-server/Docker/Settings";
 /** Caddy, pinned by digest: the version the uptime stack and the self-host compose file run. */
 const caddyImage = "caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0";
 
-/** The door's ports on the server's loopback: `ssh -L 13000:127.0.0.1:13000 …`. */
-export const doorPorts = { api: 13000, grafana: 13001, mail: 13002 } as const;
-
-/**
- * The door's Caddyfile. The Api answers as at its public name: the host,
- * the scheme and a browser's origin are the public address's, so sign-in's
- * origin checks and its cookies behave as through the tunnel.
- */
-export const doorCaddyfile = (publicUrl: string): string => {
-  const { host } = new URL(publicUrl);
-  return `{
-	auto_https off
-	admin off
-}
-
-:${doorPorts.api} {
-	reverse_proxy ${originUrl("api")} {
-		header_up Host ${host}
-		header_up Origin ${new URL(publicUrl).origin}
-		header_up X-Forwarded-Proto https
-	}
-}
-
-:${doorPorts.grafana} {
-	reverse_proxy ${originUrl("grafana")}
-}
-
-:${doorPorts.mail} {
-	reverse_proxy mailpit:8025
-}
-`;
-};
+// The door's ports and its Caddyfile are the server's (`peal-server/Docker/Door`, tested there).
+export { doorCaddyfile, doorPorts } from "peal-server/Docker/Door";
 
 /**
  * The operators' door on a server (`Settings.operatorDoor`): one Caddy
@@ -90,7 +62,7 @@ export const Door = Effect.gen(function* () {
     restart: "unless-stopped",
     logDriver: "local",
     logOptions: { "max-size": "10m", "max-file": "3" },
-    memory: "64m",
+    memory: dockerMemory("door"),
     start: true,
   });
 });

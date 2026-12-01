@@ -1,8 +1,0 @@
-#!/bin/sh
-# Managed by Ansible (peal-stacks). Docker Compose on the uptime stack:
-# `sudo uptime-compose ps`, `logs --tail 50 gatus`.
-set -eu
-exec docker compose \
-  --project-directory {{ uptime_root }} \
-  --file {{ uptime_root }}/compose.yaml \
-  "$@"

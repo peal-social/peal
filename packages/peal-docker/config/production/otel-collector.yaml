@@ -26,10 +26,13 @@ receivers:
       load: {}
 
 processors:
+  # By size, not by a share of the host's memory: a swarm service has no
+  # memory limit of its own, so 80% would be of the whole server's. Within
+  # its share (peal-server/src/Docker/Memory.ts, collector: 192 MiB).
   memory_limiter:
     check_interval: 1s
-    limit_percentage: 80
-    spike_limit_percentage: 25
+    limit_mib: 150
+    spike_limit_mib: 40
   batch: {}
 
 exporters:
