@@ -149,12 +149,15 @@ export const completeConnect = (request: {
   readonly state: string;
   readonly code: string | null;
   readonly error: string | null;
+  /** The `iss` the platform sent back, where it names itself (Bluesky's). */
+  readonly iss?: string | null;
 }) =>
   callRoute(
     {
       body: {
         code: request.code ?? undefined,
         error: request.error ?? undefined,
+        iss: request.iss ?? undefined,
         state: request.state,
       },
       path: connectPath(request.platform, "/callback"),

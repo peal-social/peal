@@ -2,6 +2,7 @@ import { hasLocale } from "next-intl";
 import { notFound } from "next/navigation";
 import { SettingsCard } from "peal-ui/components/settings";
 
+import { ApprovalPolicyForm } from "#components/settings/approval-policy-form.tsx";
 import { WorkspaceNameRow } from "#components/settings/rename-workspace-form.tsx";
 import { SettingsGroup } from "#components/settings/settings-group.tsx";
 import { WorkspaceAddressRow } from "#components/settings/workspace-address-form.tsx";
@@ -11,9 +12,9 @@ import { workspacePageTitle } from "#shell/page-title.ts";
 import { viewerOf } from "#workspaces/membership.ts";
 
 // The workspace itself: its name and its slug, for those whose role allows
-// changing them, then, for its owners, deleting it. Which posts wait for
-// an approval comes back with the publishing model's screens; the short
-// links' default is on their own page.
+// changing them, then which posts wait for an approval (the publishing
+// model's policy, which the composer reads), then, for its owners,
+// deleting it. The short links' default is on their own page.
 const WorkspacePage = async ({
   params,
 }: PageProps<"/[locale]/[workspaceId]/settings">) => {
@@ -43,6 +44,9 @@ const WorkspacePage = async ({
           ) : null}
         </SettingsCard>
       </SettingsGroup>
+      {workspace.permissions.includes("post:read") ? (
+        <ApprovalPolicyForm mayChange={mayUpdate} workspaceId={workspace.id} />
+      ) : null}
       {workspace.permissions.includes("organization:delete") ? (
         <WorkspaceDangerZone name={workspace.name} workspaceId={workspace.id} />
       ) : null}

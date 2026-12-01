@@ -15,6 +15,7 @@ import { Effect, Layer, Option, Schedule, Schema, Stream } from "effect";
 import { FetchHttpClient } from "effect/http";
 import { Socket } from "effect/socket";
 import { InvitationId } from "peal-domain-access/Invitation/Invitation.id";
+import { Invitee, inviteeSubject } from "peal-domain-access/Invitation/Invitee";
 import { MemberApi as AccessApi } from "peal-domain-access/MemberApi.api";
 import { Slug } from "peal-domain-access/Workspace/Slug.id";
 import { MemberApi as AuditLogsApi } from "peal-domain-audit-logs/MemberApi.api";
@@ -89,7 +90,10 @@ const made = await Effect.runPromiseExit(
     );
     yield* client.Invite(
       {
-        email: `invited-${run}@example.test`,
+        invitee: Invitee.plain(
+          inviteeSubject(`inv_smoke${run}`),
+          `invited-${run}@example.test`
+        ),
         invitationId: InvitationId.make(`inv_smoke${run}`),
         role: "editor",
         workspaceId: WorkspaceId.make(workspaceId),

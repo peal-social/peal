@@ -193,9 +193,7 @@ describe(WebhookSecretView, () => {
       />
     );
 
-    expect(html).toContain(
-      'value="whsec_synthetic_1"'
-    );
+    expect(html).toContain('value="whsec_synthetic_1"');
     expect(html).toContain("it is not shown again");
     expect(html).toContain("Copy");
     expect(html).toContain("I saved it");

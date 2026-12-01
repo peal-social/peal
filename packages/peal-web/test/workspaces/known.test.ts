@@ -87,23 +87,31 @@ describe(acceptanceOf, () => {
 });
 
 describe(invitationsOf, () => {
-  it("lists the invitations, the soonest to expire first", () => {
+  it("lists the invitations, the soonest to expire first, leaving out an address no longer readable", () => {
     const later = DateTime.makeUnsafe("2026-12-08T10:00:00Z");
     const sooner = DateTime.makeUnsafe("2026-12-03T10:00:00Z");
 
     expect(
-      invitationsOf({
-        inv_later0001: {
+      invitationsOf([
+        {
           email: "b@example.test",
           expiresAt: later,
+          invitationId: "inv_later0001",
           role: "viewer",
         },
-        inv_sooner001: {
+        {
+          email: null,
+          expiresAt: sooner,
+          invitationId: "inv_ended0001",
+          role: "viewer",
+        },
+        {
           email: "a@example.test",
           expiresAt: sooner,
+          invitationId: "inv_sooner001",
           role: "editor",
         },
-      }).map(({ email, id }) => [id, email])
+      ]).map(({ email, id }) => [id, email])
     ).toStrictEqual([
       ["inv_sooner001", "a@example.test"],
       ["inv_later0001", "b@example.test"],

@@ -34,6 +34,8 @@ interface ConnectCallback {
   readonly state: string;
   readonly code: string | null;
   readonly error: string | null;
+  /** The authorization server that sent the browser back (RFC 9207), where it names itself: Bluesky's. */
+  readonly iss?: string | null;
 }
 
 // How long the page says what was connected before it goes back.

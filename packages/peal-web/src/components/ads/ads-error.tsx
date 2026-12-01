@@ -62,6 +62,12 @@ export const useAdsErrorLines = () => {
         return [t("currencyMismatch", { currency: error.accountCurrency })];
       }
 
+      case "limitReached": {
+        return [
+          t("limitReached", { reason: error.reason, resetsAt: error.resetsAt }),
+        ];
+      }
+
       case "signInFailed": {
         return [t("signInFailed", { reason: error.reason })];
       }

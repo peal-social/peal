@@ -1,6 +1,7 @@
 import { Effect, Stream } from "effect";
 import { Atom, Reactivity } from "effect/reactivity";
 import { InvitationId } from "peal-domain-access/Invitation/Invitation.id";
+import { Invitee, inviteeSubject } from "peal-domain-access/Invitation/Invitee";
 import { KeyId } from "peal-domain-access/Key/Key.id";
 import { Slug } from "peal-domain-access/Workspace/Slug.id";
 import type { Role } from "peal-domain-shared/Role";
@@ -41,6 +42,27 @@ export const rosterAtom = Atom.family((workspaceId: string) =>
       )
     ),
   })
+);
+
+/**
+ * A workspace's invitations still waiting, each with the address it went
+ * to: the roster keeps those addresses sealed, so they are read opened
+ * here, by whoever may invite, again whenever access changes.
+ */
+export const pendingInvitationsAtom = Atom.family((workspaceId: string) =>
+  domainRuntime
+    .atom(
+      AccessApi.Client.pipe(
+        Effect.flatMap((access) =>
+          access.PendingInvitations(
+            { workspaceId: workspace(workspaceId) },
+            inWorkspace(workspaceId)
+          )
+        ),
+        Effect.map(({ invitations }) => invitations)
+      )
+    )
+    .pipe(Atom.withReactivity(accessChanged(workspaceId)))
 );
 
 /** A workspace's API keys, never their secrets. */
@@ -142,7 +164,11 @@ export const changeSlug = accessCommand(
     )
 );
 
-/** Invites an address; the invitation's id is the caller's, so a retry is the same invitation. */
+/**
+ * Invites an address; the invitation's id is the caller's, so a retry is
+ * the same invitation. The address goes plain, for the invitation's own
+ * key: the model seals it as it arrives.
+ */
 export const invite = accessCommand(
   (
     access,
@@ -155,8 +181,8 @@ export const invite = accessCommand(
   ) =>
     access.Invite(
       {
-        email: input.email,
         invitationId: InvitationId.make(input.invitationId),
+        invitee: Invitee.plain(inviteeSubject(input.invitationId), input.email),
         role: input.role,
         workspaceId: workspace(input.workspaceId),
       },

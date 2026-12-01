@@ -52,6 +52,8 @@ export interface ConnectCallback {
   readonly state: string;
   readonly code: string | null;
   readonly error: string | null;
+  /** The authorization server that sent the browser back (RFC 9207), where it names itself: Bluesky's. */
+  readonly iss?: string | null;
 }
 
 // The tab's storage only changes from this page's own actions.

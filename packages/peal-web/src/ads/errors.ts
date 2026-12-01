@@ -1,6 +1,7 @@
-import { Cause, Exit, Option, Schema } from "effect";
+import { Cause, DateTime, Exit, Option, Schema } from "effect";
 import { AccountStatus } from "peal-domain-ads/AdAccount/AccountStatus";
 import { Violation } from "peal-domain-ads/Boost/Plan";
+import { LimitReason } from "peal-domain-billing/Period/LimitReached.rejection";
 
 // Why an ads action failed, as the Ads.errors catalogue explains it, from
 // the ads model's refusals: every refusal it names has its own words.
@@ -43,6 +44,13 @@ export type AdsError =
       readonly requested: number;
     }
   | { readonly accountCurrency: string; readonly key: "currencyMismatch" }
+  // The workspace's managed ads are paused this month, for billing's
+  // reason (one the catalogue does not know reads as `other`), until then.
+  | {
+      readonly key: "limitReached";
+      readonly reason: LimitReason | "other";
+      readonly resetsAt: Date;
+    }
   // A step of a sign-in at the ad network, by the catalogue's reasons.
   | {
       readonly key: "signInFailed";
@@ -95,6 +103,16 @@ const decodeUnusable = Schema.decodeUnknownOption(
   })
 );
 
+const decodeLimit = Schema.decodeUnknownOption(
+  Schema.Struct({
+    _tag: Schema.Literal("LimitReached"),
+    reason: Schema.String,
+    resetsAt: Schema.DateTimeUtc,
+  })
+);
+
+const isLimitReason = Schema.is(LimitReason);
+
 const decodeTag = Schema.decodeUnknownOption(
   Schema.Struct({ _tag: Schema.String })
 );
@@ -122,6 +140,15 @@ export const explainAdsError = (error: { readonly _tag: string }): AdsError =>
         Option.map(({ violations }): AdsError => ({
           key: "boostInvalid",
           violations,
+        }))
+      )
+    ),
+    Option.orElse(() =>
+      decodeLimit(error).pipe(
+        Option.map(({ reason, resetsAt }): AdsError => ({
+          key: "limitReached",
+          reason: isLimitReason(reason) ? reason : "other",
+          resetsAt: DateTime.toDate(resetsAt),
         }))
       )
     ),

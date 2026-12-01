@@ -12,11 +12,13 @@ const decodePlatform = Schema.decodeUnknownOption(PlatformSchema);
 
 const isSocial = Schema.is(SocialPlatform);
 
-// What a platform adds to the address: the state, and a code or an error.
+// What a platform adds to the address: the state, and a code or an error,
+// with the server that sent it back where it names itself (`iss`, Bluesky's).
 const decodeCallback = Schema.decodeUnknownOption(
   Schema.Struct({
     code: Schema.optionalKey(Schema.String),
     error: Schema.optionalKey(Schema.String),
+    iss: Schema.optionalKey(Schema.String),
     state: Schema.String,
   })
 );
@@ -39,9 +41,10 @@ const ConnectCallbackPage = async ({
   }
 
   const callback = decodeCallback(await searchParams).pipe(
-    Option.map(({ code, error, state }) => ({
+    Option.map(({ code, error, iss, state }) => ({
       code: code ?? null,
       error: error ?? null,
+      iss: iss ?? null,
       state,
     }))
   );

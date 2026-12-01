@@ -33,6 +33,7 @@ export const ConnectCallbackView = ({
     readonly state: string;
     readonly code: string | null;
     readonly error: string | null;
+    readonly iss?: string | null;
   } | null;
   readonly member: ReactElement;
   readonly platform: SocialPlatform;

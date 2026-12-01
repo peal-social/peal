@@ -1,5 +1,6 @@
 import { Effect, Stream } from "effect";
 import { Atom, Reactivity } from "effect/reactivity";
+import type { Approvals } from "peal-domain-publishing/Approval/ChooseApprovals.command";
 import type { RequestId } from "peal-domain-publishing/Approval/Request.id";
 import type { Content } from "peal-domain-publishing/Post/Content";
 import type { PostRow } from "peal-domain-publishing/Post/PostIndex";
@@ -418,23 +419,55 @@ export const readyMediaAtom = Atom.family((workspaceId: string) =>
   )
 );
 
+/** What reads a workspace's approval policy again once it changes. */
+export const approvalsChanged = (workspaceId: string): readonly string[] => [
+  `publishing-approvals:${workspaceId}`,
+];
+
 /**
  * Which of the workspace's posts wait for an approval (`never`,
  * `always`, or those of who may not schedule and of applications), read
- * once: the composer says Schedule or Ask for approval by it.
+ * once, and again once the workspace's settings change it: the composer
+ * says Schedule or Ask for approval by it.
  */
 export const approvalsAtom = Atom.family((workspaceId: string) =>
-  domainRuntime.atom(
+  domainRuntime
+    .atom(
+      PublishingApi.Client.pipe(
+        Effect.flatMap((publishing) =>
+          publishing.Approvals.get(
+            WorkspaceId.make(workspaceId),
+            inWorkspace(workspaceId)
+          )
+        ),
+        Effect.map((settings) => settings?.approvals ?? "never")
+      )
+    )
+    .pipe(Atom.withReactivity(approvalsChanged(workspaceId)))
+);
+
+/** Chooses which of the workspace's posts wait for an approval, sent once. */
+export const chooseApprovals = domainRuntime.fn(
+  (input: {
+    readonly workspaceId: string;
+    readonly approvals: Approvals;
+    readonly commandId?: string;
+  }) =>
     PublishingApi.Client.pipe(
       Effect.flatMap((publishing) =>
-        publishing.Approvals.get(
-          WorkspaceId.make(workspaceId),
-          inWorkspace(workspaceId)
+        sendOnce(
+          (commandId) =>
+            publishing.ChooseApprovals(
+              {
+                approvals: input.approvals,
+                workspaceId: WorkspaceId.make(input.workspaceId),
+              },
+              { ...inWorkspace(input.workspaceId), commandId }
+            ),
+          input.commandId
         )
-      ),
-      Effect.map((settings) => settings?.approvals ?? "never")
-    )
-  )
+      )
+    ).pipe(Reactivity.mutation(approvalsChanged(input.workspaceId)))
 );
 
 /** The key of some files: their workspace, then their ids. */

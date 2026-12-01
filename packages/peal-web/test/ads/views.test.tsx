@@ -145,6 +145,25 @@ describe(BoostFormView, () => {
     expect(html).toContain("Peal never raises it on its own.");
   });
 
+  it("says why the workspace may boost no more this month, and when it may again", async () => {
+    const resetsAt = new Date("2026-12-01T00:00:00Z");
+
+    const english = await form("en", {
+      error: { key: "limitReached", reason: "paymentMethodRequired", resetsAt },
+    });
+
+    const french = await form("fr", {
+      error: { key: "limitReached", reason: "other", resetsAt },
+    });
+
+    expect(english).toContain(
+      "This workspace’s plan includes no more boosts this month. Add a payment method on the billing page for Peal to boost more. Nothing was reserved or sent. Boosts open again on December 1, 2026."
+    );
+    expect(french).toContain(
+      "Cet espace de travail ne peut plus faire de mise en avant ce mois-ci. Rien n’a été réservé ni envoyé. Les mises en avant reprennent le 1 décembre 2026."
+    );
+  });
+
   it("lists every rule a boost breaks", async () => {
     const html = await form("en", {
       error: {

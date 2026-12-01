@@ -191,6 +191,8 @@ export const completeHostedLink = (
     readonly state: string;
     readonly code: string | null;
     readonly error: string | null;
+    /** The `iss` the platform sent back, where it names itself (Bluesky's). */
+    readonly iss?: string | null;
   }
 ) =>
   callRoute(
@@ -198,6 +200,7 @@ export const completeHostedLink = (
       body: {
         code: request.code ?? undefined,
         error: request.error ?? undefined,
+        iss: request.iss ?? undefined,
         platform: request.platform,
         state: request.state,
       },

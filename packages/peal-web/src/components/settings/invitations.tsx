@@ -54,7 +54,7 @@ import {
   cancelInvitation,
   invite,
   newInvitationId,
-  rosterAtom,
+  pendingInvitationsAtom,
 } from "#workspaces/atoms.ts";
 
 import { SettingsLoadFailed, SettingsLoading } from "./settings-status.tsx";
@@ -349,26 +349,32 @@ const InvitationRow = ({
   );
 };
 
-/** A roster's pending invitations, the soonest to expire first. */
+/**
+ * The invitations still waiting, the soonest to expire first. An address
+ * whose key is gone (an invitation ending as the list was read) is left
+ * out: there is nothing left to show of it.
+ */
 export const invitationsOf = (
-  invitations: Readonly<
-    Record<
-      string,
-      {
-        readonly email: string;
-        readonly role: string;
-        readonly expiresAt: DateTime.Utc;
-      }
-    >
-  >
+  invitations: readonly {
+    readonly invitationId: string;
+    readonly email: string | null;
+    readonly role: string;
+    readonly expiresAt: DateTime.Utc;
+  }[]
 ): readonly WorkspaceInvitation[] =>
-  Object.entries(invitations)
-    .map(([id, { email, expiresAt, role }]) => ({
-      email,
-      expiresAt: DateTime.toDate(expiresAt),
-      id,
-      role,
-    }))
+  invitations
+    .flatMap(({ email, expiresAt, invitationId, role }) =>
+      email === null
+        ? []
+        : [
+            {
+              email,
+              expiresAt: DateTime.toDate(expiresAt),
+              id: invitationId,
+              role,
+            },
+          ]
+    )
     .toSorted((a, b) => a.expiresAt.getTime() - b.expiresAt.getTime());
 
 const LoadedInvitations = ({
@@ -381,7 +387,7 @@ const LoadedInvitations = ({
   readonly workspaceId: string;
 }) => {
   const t = useTranslations("WorkspaceSettings.invitations");
-  const atom = rosterAtom(workspaceId);
+  const atom = pendingInvitationsAtom(workspaceId);
   const result = useAtomValue(atom);
   const reload = useAtomRefresh(atom);
 
@@ -389,7 +395,7 @@ const LoadedInvitations = ({
     onFailure: () => <SettingsLoadFailed onRetry={reload} />,
     onInitial: () => <SettingsLoading />,
     onSuccess: ({ value }) => {
-      const pending = invitationsOf(value?.invitations ?? {});
+      const pending = invitationsOf(value);
 
       return pending.length === 0 ? (
         <SettingsCard>

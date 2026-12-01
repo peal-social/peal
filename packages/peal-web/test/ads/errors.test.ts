@@ -1,6 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
-import { Exit, Option } from "effect";
+import { DateTime, Exit, Option } from "effect";
 import { BoostId } from "peal-domain-ads/Boost/Boost.id";
+import { LimitReached } from "peal-domain-ads/Boost/LimitReached.rejection";
 import {
   BoostExists,
   CeilingExceeded,
@@ -57,6 +58,25 @@ describe(explainAdsError, () => {
     ).toStrictEqual({ key: "lost" });
     expect(explainAdsError({ _tag: "SomethingElse" })).toStrictEqual({
       key: "unknown",
+    });
+  });
+
+  it("keeps why the month's boosts are paused and until when, a reason it does not know read as other", () => {
+    const resetsAt = DateTime.makeUnsafe("2026-12-01T00:00:00Z");
+
+    expect(
+      explainAdsError(new LimitReached({ reason: "spendCapReached", resetsAt }))
+    ).toStrictEqual({
+      key: "limitReached",
+      reason: "spendCapReached",
+      resetsAt: new Date("2026-12-01T00:00:00Z"),
+    });
+    expect(
+      explainAdsError(new LimitReached({ reason: "somethingNew", resetsAt }))
+    ).toStrictEqual({
+      key: "limitReached",
+      reason: "other",
+      resetsAt: new Date("2026-12-01T00:00:00Z"),
     });
   });
 
