@@ -1,8 +1,9 @@
 // The command line's npm packages, made from a release's executables:
 //
-//   bun scripts/npm.ts --from <release folder> --out <folder> --version <x.y.z>
+//   bun scripts/npm.ts --from <release folder> --launcher <peal.js> --out <folder> --version <x.y.z>
 //
-// `peal` (`npx peal`, `npm install -g peal`), whose command (npm/peal.js)
+// `peal` (`npx peal`, `npm install -g peal`), whose command (npm/Launcher.ts,
+// compiled by scripts/npm-launcher.ts into the file `--launcher` names)
 // runs the executable of the system it is installed on, which npm takes
 // from one of its optional dependencies, `@peal-social/peal-<os>-<arch>`,
 // one per executable, each limited to its system by `os`, `cpu` and, on
@@ -71,7 +72,7 @@ export const mainManifest = (version: string) => ({
   type: "module",
   bin: { peal: "bin/peal.js" },
   files: ["bin/peal.js"],
-  engines: { node: ">=18" },
+  engines: { node: ">=22.19.0" },
   optionalDependencies: Object.fromEntries(
     platforms.map((platform) => [platformPackage(platform), version])
   ),
@@ -108,8 +109,16 @@ export const readChecksums = (text: string): ReadonlyMap<string, string> =>
 const sha256 = (file: string) =>
   createHash("sha256").update(readFileSync(file)).digest("hex");
 
-/** Writes every package's folder under `out`, from the release folder `from`. */
-export const writePackages = (from: string, out: string, version: string) => {
+/**
+ * Writes every package's folder under `out`, from the release folder `from`
+ * and the compiled launcher (scripts/npm-launcher.ts).
+ */
+export const writePackages = (
+  from: string,
+  launcher: string,
+  out: string,
+  version: string
+) => {
   const checksums = readChecksums(
     readFileSync(path.join(from, "SHA256SUMS"), "utf-8")
   );
@@ -134,10 +143,7 @@ export const writePackages = (from: string, out: string, version: string) => {
 
   const main = path.join(out, "peal");
   mkdirSync(path.join(main, "bin"), { recursive: true });
-  copyFileSync(
-    path.join(import.meta.dirname, "..", "npm", "peal.js"),
-    path.join(main, "bin", "peal.js")
-  );
+  copyFileSync(launcher, path.join(main, "bin", "peal.js"));
   chmodSync(path.join(main, "bin", "peal.js"), 0o755);
   writeFileSync(path.join(main, "package.json"), json(mainManifest(version)));
   writeFileSync(path.join(main, "README.md"), readme(version));
@@ -151,14 +157,22 @@ if (import.meta.main === true) {
   const { values } = parseArgs({
     options: {
       from: { type: "string" },
+      launcher: { type: "string" },
       out: { type: "string" },
       version: { type: "string" },
     },
   });
-  if (values.from === undefined || values.out === undefined || values.version === undefined) {
-    throw new Error("Usage: bun scripts/npm.ts --from <release folder> --out <folder> --version <x.y.z>");
+  if (
+    values.from === undefined ||
+    values.launcher === undefined ||
+    values.out === undefined ||
+    values.version === undefined
+  ) {
+    throw new Error(
+      "Usage: bun scripts/npm.ts --from <release folder> --launcher <peal.js> --out <folder> --version <x.y.z>"
+    );
   }
-  for (const folder of writePackages(values.from, values.out, values.version)) {
+  for (const folder of writePackages(values.from, values.launcher, values.out, values.version)) {
     process.stdout.write(`${folder}\n`);
   }
 }

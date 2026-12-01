@@ -34,6 +34,7 @@ Each is an Nx project and a member of the root workspace.
 | `packages/peal-mcp/` | `peal-mcp` | The MCP tools of the models' Apis, with its own lists of what an agent gets (`out/tools.json`). |
 | `packages/peal-cli/` | `peal-cli` | The `peal` command, `login` and `logout` and one subcommand per domain, with its own lists of what a person gets (`out/help.txt`). Its bin is `peal`. |
 | `packages/peal-stacks/app/` | `peal-stacks-app` | The App stack: the server on Docker, with its Postgres, the cluster's runners, the Api service, the crons and the telemetry stack, on a developer's machine or on one of Peal's servers. |
+| `packages/peal-stacks/cli-image/` | `peal-stacks-cli-image` | The CLI image stack: `ghcr.io/peal-social/peal-cli`, built for amd64 and arm64 from a release's own Linux executables and pushed by the release workflow. |
 | `packages/peal-stacks/account/` | `peal-stacks-account` | The Account stack: what Peal's Cloudflare account shares, both zones, their rules, Access's policies and Email Routing. Applied (stage `peal`). |
 | `packages/peal-stacks/environment/` | `peal-stacks-environment` | The Environment stack, a stage each for the sandbox and production: the tunnel and its routes, the host names, Access applications, R2 buckets and their keys. Applied (`sandbox`, `production`). |
 | `packages/peal-stacks/providers/` | `peal-stacks-providers` | Alchemy providers of Peal's own for Grafana, PostHog and Resend, each over its `@distilled.cloud` SDK. |

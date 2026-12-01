@@ -1,6 +1,7 @@
 // The npm packages (scripts/npm.ts) made from a fixture release, and the
-// `peal` package's command (npm/peal.js) running the executable npm
-// installed for this system.
+// `peal` package's command (npm/Launcher.ts, compiled by
+// scripts/npm-launcher.ts) running the executable npm installed for this
+// system.
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
@@ -30,6 +31,18 @@ import {
 const work = mkdtempSync(path.join(tmpdir(), "peal-npm-"));
 // Apart from `work`, whose node_modules Node would find from inside it.
 const apart = mkdtempSync(path.join(tmpdir(), "peal-npm-apart-"));
+
+// The launcher as the release compiles it: Bun bundles it, so the test asks
+// the bun command for it rather than its API, which vitest's Node lacks.
+const launcher = path.join(work, "launcher", "peal.js");
+const compiled = spawnSync(
+  "bun",
+  [path.join(import.meta.dirname, "..", "scripts", "npm-launcher.ts"), "--out", launcher],
+  { encoding: "utf-8" }
+);
+if (compiled.status !== 0) {
+  throw new Error(`The launcher did not compile: ${compiled.stderr}`);
+}
 
 afterAll(() => {
   rmSync(work, { recursive: true, force: true });
@@ -117,7 +130,7 @@ describe("the npm packages", () => {
     const out = path.join(work, "packages");
     release(from);
 
-    const folders = writePackages(from, out, "1.2.3");
+    const folders = writePackages(from, launcher, out, "1.2.3");
 
     expect(folders).toHaveLength(platforms.length + 1);
     expect(readManifest(path.join(out, "peal")).version).toBe("1.2.3");
@@ -136,7 +149,7 @@ describe("the npm packages", () => {
     release(from, true);
 
     expect(() =>
-      writePackages(from, path.join(work, "tampered-out"), "1.2.3")
+      writePackages(from, launcher, path.join(work, "tampered-out"), "1.2.3")
     ).toThrow("does not match the release's SHA256SUMS");
   });
 });
@@ -146,7 +159,7 @@ describe.skipIf(process.platform === "win32")("the peal command", () => {
     const from = path.join(work, "release-run");
     const out = path.join(work, "node_modules");
     release(from);
-    writePackages(from, out, "1.2.3");
+    writePackages(from, launcher, out, "1.2.3");
     chmodSync(path.join(out, "peal", "bin", "peal.js"), 0o755);
 
     const run = spawnSync(

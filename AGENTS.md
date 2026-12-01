@@ -92,7 +92,9 @@ one per stack or tool under `packages/peal-stacks/`:
   `…scale` database, publishing to a fake Mastodon instance.
 - `peal-stacks`: Peal's stacks, what runs its own instance, one Nx project
   per folder. On Alchemy: `app` (`peal-stacks-app`), the server on Docker
-  with its Postgres and telemetry; `account` (`peal-stacks-account`) and
+  with its Postgres and telemetry; `cli-image` (`peal-stacks-cli-image`),
+  the command line's image on GHCR, which each release deploys;
+  `account` (`peal-stacks-account`) and
   `environment` (`peal-stacks-environment`), what Peal has at Cloudflare,
   applied; `servers` (`peal-stacks-servers`), Peal's servers (the
   sandbox's at Hetzner Cloud, production's dedicated one);

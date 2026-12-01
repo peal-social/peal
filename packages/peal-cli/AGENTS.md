@@ -52,15 +52,19 @@ line").
     `PEAL_INSTALL_TEST_RELEASE=1`, against the real one (the Release
     workflow's `cli-installers`). A change to them ships with the next
     release.
-  - The container image `ghcr.io/peal-social/peal-cli` (`Dockerfile`) is
-    built from the release's own Linux executables, with no `RUN`, and
-    attested.
-  - npm: `scripts/npm.ts` writes `peal`, whose command is `npm/peal.js`,
-    and one `@peal-social/peal-<os>-<arch>` per executable, from a release
-    folder whose `SHA256SUMS` it checks; `scripts/npm-smoke.sh` installs
-    two of them from their tarballs and runs `npx peal`. The Release
-    workflow publishes them once the `release` environment's `CLI_NPM` is
-    `on`, platform packages first.
+  - The container image `ghcr.io/peal-social/peal-cli` is the CLI image
+    stack's (`packages/peal-stacks/cli-image`, on Alchemy): built from the
+    release's own Linux executables, with no `RUN`, pushed by the Release
+    workflow's `cli-image` and attested. No Dockerfile lives here.
+  - npm: `scripts/npm.ts` writes `peal` and one
+    `@peal-social/peal-<os>-<arch>` per executable, from a release folder
+    whose `SHA256SUMS` it checks. `peal`'s command is `npm/Launcher.ts`,
+    TypeScript on Effect, which `scripts/npm-launcher.ts` compiles with
+    Bun into the package's `bin/peal.js` (Effect bundled in, for Node.js
+    22.19 and later, as `@effect/platform-node` asks): no JavaScript is written by hand. `scripts/npm-smoke.sh`
+    installs two of them from their tarballs and runs `npx peal`. The
+    Release workflow publishes them once the repository variable
+    `CLI_NPM` (the GitHub stack's) is `on`, platform packages first.
   - Homebrew and Scoop live in `peal-social/homebrew-tap`, which writes
     its formula and manifest from `SHA256SUMS` and tests them; the Release
     workflow starts its `update.yml` with a GitHub App's token limited to

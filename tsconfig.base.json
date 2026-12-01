@@ -50,6 +50,7 @@
           "@effect/platform-node-shared/NodeChildProcessSpawner",
           "@effect/platform-node-shared/NodeFileSystem",
           "@effect/platform-node/NodeHttpServer",
+          "@effect/platform-node/NodeRuntime",
           "@effect/platform-node/NodeServices",
           "@effect/sql-pg/PgClient",
           "@effect/vitest",
