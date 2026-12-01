@@ -205,7 +205,14 @@ packages/peal-server/scripts/smoke.ts https://app.peal.social` signs up at
 Resend's address that accepts mail and reaches no one
 (`delivered+<run>@resend.dev`), checks that the sign-in waits for the
 confirmation, and runs the file's steps with `PEAL_SMOKE_KEY` (a key of a
-workspace kept for it), skipping them without.
+workspace kept for it), skipping them without. Production's short links
+live on their own name, so the unknown one is looked for under
+`SHORT_LINK_BASE` (`https://peal.link/`; the Api's `/l/` without it).
+`sh scripts/production.sh smoke` runs it all on production: the key comes
+from Proton Pass (`smoke.pass.env`, item `Smoke test · production`, the
+workspace "Smoke" of an account of its own, which connects no social
+account, with `member:read` and the media permissions), and the object is
+checked in the bucket with the media key the script reads.
 
 The sandbox's are kept in a file of mode 600 outside the repository on the
 operator's machine and exported into the deploy's environment. Its

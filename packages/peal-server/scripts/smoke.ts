@@ -15,16 +15,20 @@
  * mail and reaches no one (`PEAL_SMOKE_EMAIL` names another), the sign-up
  * must answer 200 and the sign-in be refused until the address is
  * confirmed, which only the mail's link does. The steps after it run with
- * `PEAL_SMOKE_KEY`, a key of a workspace kept for this (`media:read`,
- * `media:upload`, `media:delete`), from the environment, never printed;
- * without it they are skipped, and said so.
+ * `PEAL_SMOKE_KEY`, a key of a workspace kept for this (`member:read`,
+ * `media:read`, `media:upload`, `media:delete`: `smokeKeyPermissions`),
+ * from the environment, never printed; without it they are skipped, and
+ * said so. Production's is kept in Proton Pass:
+ * `sh packages/peal-stacks/app/scripts/production.sh smoke` runs it.
  * 3. With the key, a PNG is uploaded through the public API to its signed
  *    address (the bucket's), completed and probed until ready, then
  *    deleted; the file then reads as not found. With `PEAL_S3_*` in the
  *    environment (a server's bucket), the object is also checked in the
  *    bucket under the stage's prefix, there before and gone after.
  * 4. The server's own answers: `/api/ready`, the sign-in settings, an
- *    unknown short link's `{"code":"not_found"}`.
+ *    unknown short link's `{"code":"not_found"}`, under `SHORT_LINK_BASE`
+ *    where the stage serves its short links on a name of their own
+ *    (production's `https://peal.link`), else under the Api's `/l/`.
  *
  *     bun scripts/smoke.ts <api url> [mail catcher url] [public origin]
  *
@@ -32,8 +36,8 @@
  * http://127.0.0.1:13000 http://127.0.0.1:13002 https://sandbox.peal.social`
  * (the door answers as at the public name, so the origin is the stage's
  * `PUBLIC_URL`). On a developer's stage, its Api's URL is enough. On
- * production: `PEAL_SMOKE_KEY=… bun scripts/smoke.ts
- * https://app.peal.social`. Exits 1 if a check failed. Prints no secret,
+ * production: `PEAL_SMOKE_KEY=… SHORT_LINK_BASE=https://peal.link bun
+ * scripts/smoke.ts https://app.peal.social`. Exits 1 if a check failed. Prints no secret,
  * cookie or token.
  */
 import * as Domain from "@alchemy.run/domain";
@@ -43,6 +47,7 @@ import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import { MemberApi as AccessApi } from "peal-domain-access/MemberApi.api";
 import { Slug } from "peal-domain-access/Workspace/Slug.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
+import { smokeKeyPermissions, smokeSettings } from "./smoke-settings.ts";
 import { Credentials } from "@distilled.cloud/s3/Credentials";
 import { Endpoint } from "@distilled.cloud/s3/Endpoint";
 import * as Effect from "effect/Effect";
@@ -57,12 +62,8 @@ declare const process: {
   exit(code: number): never;
 };
 
-const url = (process.argv[2] ?? process.env["PEAL_URL"] ?? "http://localhost:8787").replace(/\/+$/u, "");
-const mail = process.argv[3] ?? process.env["PEAL_MAIL_URL"];
-const origin = process.argv[4] ?? process.env["PEAL_ORIGIN"] ?? new URL(url).origin;
-const run = `smoke-${Date.now()}`;
 // Without a mail catcher the mail goes out for real: to Resend's address that accepts it and reaches no one.
-const email = process.env["PEAL_SMOKE_EMAIL"] ?? (mail === undefined ? `delivered+${run}@resend.dev` : `owner-${run}@example.test`);
+const { url, mail, origin, run, email, unknownShortLink } = smokeSettings(process.argv.slice(2), process.env, Date.now());
 const givenKey = process.env["PEAL_SMOKE_KEY"];
 const password = "synthetic-password-for-scripts";
 
@@ -99,7 +100,7 @@ check("the server is ready", (await fetch(`${url}/api/ready`)).status === 204);
 const settings = await fetch(`${url}/api/sign-in-settings`);
 const told = await json(settings);
 check("the sign-in settings are told", settings.status === 200 && (told?.signUp === "open" || told?.signUp === "invitation"), told);
-const unknown = await fetch(`${url}/l/0000000`);
+const unknown = await fetch(unknownShortLink);
 const unknownBody = await json(unknown);
 check("an unknown short link answers 404 not_found", unknown.status === 404 && unknownBody?.code === "not_found", unknown.status);
 
@@ -175,7 +176,7 @@ async function openWorkspace() {
 async function issueKey(): Promise<string | undefined> {
   const keyResponse = await post(
     "/api/keys",
-    { name: "Smoke", permissions: ["media:read", "media:upload", "media:delete"] },
+    { name: "Smoke", permissions: smokeKeyPermissions },
     { cookie, "peal-workspace": workspaceId },
   );
   const issued: string | undefined = (await json(keyResponse))?.key;

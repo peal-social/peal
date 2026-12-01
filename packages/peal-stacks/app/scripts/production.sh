@@ -25,13 +25,17 @@
 #   sh scripts/production.sh release      the release alone, again
 #   sh scripts/production.sh post <tag>   a release's posts again, under
 #                                         the same keys: made once each
+#   sh scripts/production.sh smoke        the smoke test, at production's
+#                                         public names, with the key
+#                                         `smoke.pass.env` names (deploys
+#                                         nothing)
 set -eu
 # What the deploy writes for an image is readable by every user, whatever
 # the operator's umask (alchemy.run.ts says why).
 umask 022
 command=${1:-plan}
 case "$command" in
-  plan | deploy | release) ;;
+  plan | deploy | release | smoke) ;;
   post)
     if [ -z "${2:-}" ]; then
       echo "usage: sh scripts/production.sh post <tag>" >&2
@@ -39,7 +43,7 @@ case "$command" in
     fi
     ;;
   *)
-    echo "usage: sh scripts/production.sh plan|deploy|release|post <tag>" >&2
+    echo "usage: sh scripts/production.sh plan|deploy|release|smoke|post <tag>" >&2
     exit 64
     ;;
 esac
@@ -100,6 +104,18 @@ PEAL_HEARTBEAT_TOKEN=$(output Uptime/peal/output .productionHeartbeatToken)
 PEAL_S3_REGION=auto
 PEAL_S3_KEY_PREFIX=app-stack-production/
 export PEAL_S3_ENDPOINT PEAL_S3_BUCKET PEAL_S3_ACCESS_KEY_ID PEAL_S3_SECRET_ACCESS_KEY PEAL_S3_REGION PEAL_S3_KEY_PREFIX PEAL_HEARTBEAT_TOKEN
+
+# The smoke test (`packages/peal-server/scripts/smoke.ts`): a made-up person
+# signs up at Resend's address that reaches no one, then the Smoke
+# workspace's key (`smoke.pass.env`) sends one image through the public API
+# and deletes it, checked in the bucket with the media key read above.
+# Unknown short links are looked for at production's own name.
+if [ "$command" = smoke ]; then
+  unset PEAL_HEARTBEAT_TOKEN
+  SHORT_LINK_BASE=https://peal.link/ pass-cli run --env-file smoke.pass.env -- \
+    bun "$root/packages/peal-server/scripts/smoke.ts" https://app.peal.social
+  exit
+fi
 
 if [ "$command" = deploy ]; then
   pass-cli run --env-file production.pass.env -- alchemy deploy --stage production --profile peal --yes
