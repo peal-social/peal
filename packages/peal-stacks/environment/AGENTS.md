@@ -61,6 +61,14 @@ Turnstile widget in production. It replaces the Pulumi project's
   SHA-256 of its value the secret access key. Cloudflare shows a token's
   value once, at its creation: a key made before this stack cannot be
   adopted, only made again.
+- `cliHost` (production's `cli`) gives the command line's install host a
+  Worker on its custom domain (`src/CliHost.ts`): `/install.sh` and
+  `/install.ps1` redirect to the latest GitHub release's copy, `/` to the
+  script for curl, Wget and PowerShell and to the docs for a browser. It
+  holds no script, so what runs is always a released file; its module is
+  tested as it is uploaded (`test/CliHost.test.ts`). Its zone's dynamic
+  redirects belong to the Account stack, hence a Worker rather than a
+  redirect rule.
 - Tests never reach Cloudflare: they record the program with the Account
   stack's `Recording.ts`, and `test/sandbox-resources.ts` and
   `test/production-resources.ts` pin every resource each stage makes.

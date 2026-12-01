@@ -39,3 +39,29 @@ line").
   native ones' `--version`, and publishes them with `SHA256SUMS` and a
   provenance attestation. A renamed or removed command or flag is a major
   version once 1.0.0 is out.
+- Every other channel reads from that release, never from a branch:
+  - `install/install.sh` (POSIX sh, shellcheck-clean) and
+    `install/install.ps1` (PowerShell 7 and Windows PowerShell 5.1) are
+    released beside the executables, in `SHA256SUMS` and the attestation;
+    `cli.peal.social` (a Worker of the Environment stack, `CliHost.ts`)
+    redirects to the latest release's. They check the checksum always and
+    the attestation when `gh` is signed in, never use `sudo`, and never
+    edit a shell profile. `install/install-test.sh` and
+    `install/install-test.ps1` run them against a fixture release (CI's
+    `installers` job on Linux, macOS and Windows) or, with
+    `PEAL_INSTALL_TEST_RELEASE=1`, against the real one (the Release
+    workflow's `cli-installers`). A change to them ships with the next
+    release.
+  - The container image `ghcr.io/peal-social/peal-cli` (`Dockerfile`) is
+    built from the release's own Linux executables, with no `RUN`, and
+    attested.
+  - npm: `scripts/npm.ts` writes `peal`, whose command is `npm/peal.js`,
+    and one `@peal-social/peal-<os>-<arch>` per executable, from a release
+    folder whose `SHA256SUMS` it checks; `scripts/npm-smoke.sh` installs
+    two of them from their tarballs and runs `npx peal`. The Release
+    workflow publishes them once the `release` environment's `CLI_NPM` is
+    `on`, platform packages first.
+  - Homebrew and Scoop live in `peal-social/homebrew-tap`, which writes
+    its formula and manifest from `SHA256SUMS` and tests them; the Release
+    workflow starts its `update.yml` with a GitHub App's token limited to
+    that repository's workflows.

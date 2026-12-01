@@ -11,7 +11,67 @@ The command line calls the same domain models the web app does, one subcommand p
 
 ## Get it [#install]
 
-Each release of the command line is one executable, with no runtime to install, on Peal's [GitHub releases](https://github.com/peal-social/peal/releases/latest). Take the one for your system:
+Each release of the command line is one executable, with no runtime to install, for macOS, Linux and Windows. Install it the way you install your other tools:
+
+<CodeGroup>
+
+```sh macOS and Linux
+curl -fsSL https://cli.peal.social/install.sh | sh
+```
+
+```sh Homebrew
+brew install peal-social/tap/peal
+```
+
+```powershell Windows
+irm https://cli.peal.social/install.ps1 | iex
+```
+
+```sh npm
+npm install --global peal
+```
+
+```powershell Scoop
+scoop bucket add peal https://github.com/peal-social/homebrew-tap
+scoop install peal/peal
+```
+
+```sh Docker
+docker run --rm -e PEAL_API_KEY ghcr.io/peal-social/peal-cli --help
+```
+
+</CodeGroup>
+
+Then check it:
+
+```sh
+peal --version
+```
+
+`peal <subcommand> --help` lists a subcommand's commands, and `peal <subcommand> <command> --help` its flags. What changed in each release is in its [changelog](https://github.com/peal-social/peal/blob/main/packages/peal-cli/CHANGELOG.md). Homebrew, Scoop and npm update it with the rest (`brew upgrade`, `scoop update peal`, `npm update --global peal`); after the install script, run it again.
+
+### The install script [#install-script]
+
+The script picks the executable for your system from the latest [GitHub release](https://github.com/peal-social/peal/releases/latest), checks it against the release's SHA-256 checksums, and puts it in `~/.local/bin`. It never asks for `sudo` and changes no shell profile: when the folder isn't on your `PATH`, it prints the line to add. When the [GitHub CLI](https://cli.github.com) is installed and signed in, it also checks the executable's provenance attestation (see below). Each release carries the script it was released with, and `cli.peal.social` sends you to the latest one.
+
+Options go after `sh -s --`, or in the environment:
+
+| Option                 | Variable           | Default        | What it does                                                |
+| ---------------------- | ------------------ | -------------- | ----------------------------------------------------------- |
+| `--dir <folder>`       | `PEAL_INSTALL_DIR` | `~/.local/bin` | Where `peal` goes                                           |
+| `--version <x.y.z>`    | `PEAL_VERSION`     | the latest     | Installs that release                                       |
+| `--attestation <mode>` | `PEAL_ATTESTATION` | `auto`         | `require` fails without the GitHub CLI, `skip` never checks |
+
+```sh
+curl -fsSL https://cli.peal.social/install.sh | sh -s -- --dir /opt/peal/bin --version 0.1.0
+```
+
+The PowerShell script reads the same variables, puts `peal.exe` in `%LOCALAPPDATA%\Programs\peal\bin` and adds that folder to your user `PATH` (`PEAL_NO_MODIFY_PATH=1` leaves it alone).
+
+<Accordion>
+<AccordionItem title="Download the executable yourself">
+
+The executables are on Peal's [GitHub releases](https://github.com/peal-social/peal/releases/latest), with their checksums in `SHA256SUMS`:
 
 | System               | File                   |
 | -------------------- | ---------------------- |
@@ -21,7 +81,7 @@ Each release of the command line is one executable, with no runtime to install, 
 | Linux, arm64         | `peal-linux-arm64`     |
 | Windows, x64         | `peal-windows-x64.exe` |
 
-On macOS and Linux, download it with the release's checksums, check it, and put it on your `PATH` as `peal`:
+On macOS and Linux, download it with the checksums, check it, and put it on your `PATH` as `peal`:
 
 ```sh
 file=peal-darwin-arm64
@@ -29,21 +89,20 @@ curl -fsSLO "https://github.com/peal-social/peal/releases/latest/download/$file"
 curl -fsSLO "https://github.com/peal-social/peal/releases/latest/download/SHA256SUMS"
 grep " $file\$" SHA256SUMS | shasum -a 256 -c
 chmod +x "$file"
-sudo mv "$file" /usr/local/bin/peal
-peal --help
+mkdir -p ~/.local/bin
+mv "$file" ~/.local/bin/peal
 ```
 
-On Windows, download `peal-windows-x64.exe` from the same release, rename it `peal.exe`, and put its folder on your `PATH`.
+On Windows, download `peal-windows-x64.exe`, rename it `peal.exe`, and put its folder on your `PATH`. The Linux executables need glibc: on Alpine or another musl system, use the container image.
 
-`peal <subcommand> --help` lists a subcommand's commands, and `peal <subcommand> <command> --help` its flags. What changed in each release is in its [changelog](https://github.com/peal-social/peal/blob/main/packages/peal-cli/CHANGELOG.md).
-
-<Accordion>
+</AccordionItem>
 <AccordionItem title="Check where an executable was built">
 
-Each executable has a provenance attestation, signed by GitHub, which names the repository and the release workflow that built it. With the GitHub CLI:
+Each executable, install script and container image has a provenance attestation, signed by GitHub, which names the repository and the release workflow that built it. With the GitHub CLI:
 
 ```sh
-gh attestation verify peal-darwin-arm64 --repo peal-social/peal
+gh attestation verify "$(command -v peal)" --repo peal-social/peal
+gh attestation verify oci://ghcr.io/peal-social/peal-cli:latest --repo peal-social/peal
 ```
 
 </AccordionItem>

@@ -11,7 +11,67 @@ La ligne de commande appelle les mêmes modèles du domaine que l'application we
 
 ## L'installer [#install]
 
-Chaque version de la ligne de commande est un exécutable unique, sans environnement d'exécution à installer, dans les [versions GitHub](https://github.com/peal-social/peal/releases/latest) de Peal. Prenez celui de votre système :
+Chaque version de la ligne de commande est un exécutable unique, sans environnement d'exécution à installer, pour macOS, Linux et Windows. Installez-la comme vos autres outils :
+
+<CodeGroup>
+
+```sh macOS et Linux
+curl -fsSL https://cli.peal.social/install.sh | sh
+```
+
+```sh Homebrew
+brew install peal-social/tap/peal
+```
+
+```powershell Windows
+irm https://cli.peal.social/install.ps1 | iex
+```
+
+```sh npm
+npm install --global peal
+```
+
+```powershell Scoop
+scoop bucket add peal https://github.com/peal-social/homebrew-tap
+scoop install peal/peal
+```
+
+```sh Docker
+docker run --rm -e PEAL_API_KEY ghcr.io/peal-social/peal-cli --help
+```
+
+</CodeGroup>
+
+Vérifiez-la ensuite :
+
+```sh
+peal --version
+```
+
+`peal <sous-commande> --help` liste les commandes d'une sous-commande, et `peal <sous-commande> <commande> --help` ses options. Ce qui change dans chaque version est dans son [journal des modifications](https://github.com/peal-social/peal/blob/main/packages/peal-cli/CHANGELOG.md). Homebrew, Scoop et npm la mettent à jour avec le reste (`brew upgrade`, `scoop update peal`, `npm update --global peal`) ; après le script d'installation, relancez-le.
+
+### Le script d'installation [#install-script]
+
+Le script prend l'exécutable de votre système dans la dernière [version GitHub](https://github.com/peal-social/peal/releases/latest), le vérifie avec les sommes de contrôle SHA-256 de la version, et le place dans `~/.local/bin`. Il ne demande jamais `sudo` et ne modifie aucun profil de shell : quand le dossier n'est pas dans votre `PATH`, il affiche la ligne à ajouter. Quand la [CLI de GitHub](https://cli.github.com) est installée et connectée, il vérifie aussi l'attestation de provenance de l'exécutable (voir plus bas). Chaque version contient le script avec lequel elle a été publiée, et `cli.peal.social` vous envoie vers celui de la dernière.
+
+Les options se placent après `sh -s --`, ou dans l'environnement :
+
+| Option                 | Variable           | Par défaut     | Effet                                                         |
+| ---------------------- | ------------------ | -------------- | ------------------------------------------------------------- |
+| `--dir <dossier>`      | `PEAL_INSTALL_DIR` | `~/.local/bin` | Où placer `peal`                                              |
+| `--version <x.y.z>`    | `PEAL_VERSION`     | la dernière    | Installe cette version                                        |
+| `--attestation <mode>` | `PEAL_ATTESTATION` | `auto`         | `require` échoue sans la CLI de GitHub, `skip` ne vérifie pas |
+
+```sh
+curl -fsSL https://cli.peal.social/install.sh | sh -s -- --dir /opt/peal/bin --version 0.1.0
+```
+
+Le script PowerShell lit les mêmes variables, place `peal.exe` dans `%LOCALAPPDATA%\Programs\peal\bin` et ajoute ce dossier au `PATH` de votre utilisateur (`PEAL_NO_MODIFY_PATH=1` le laisse tel quel).
+
+<Accordion>
+<AccordionItem title="Télécharger l'exécutable vous-même">
+
+Les exécutables sont dans les [versions GitHub](https://github.com/peal-social/peal/releases/latest) de Peal, avec leurs sommes de contrôle dans `SHA256SUMS` :
 
 | Système              | Fichier                |
 | -------------------- | ---------------------- |
@@ -21,7 +81,7 @@ Chaque version de la ligne de commande est un exécutable unique, sans environne
 | Linux, arm64         | `peal-linux-arm64`     |
 | Windows, x64         | `peal-windows-x64.exe` |
 
-Sur macOS et Linux, téléchargez-le avec les sommes de contrôle de la version, vérifiez-le, et placez-le dans votre `PATH` sous le nom `peal` :
+Sur macOS et Linux, téléchargez-le avec les sommes de contrôle, vérifiez-le, et placez-le dans votre `PATH` sous le nom `peal` :
 
 ```sh
 file=peal-darwin-arm64
@@ -29,21 +89,20 @@ curl -fsSLO "https://github.com/peal-social/peal/releases/latest/download/$file"
 curl -fsSLO "https://github.com/peal-social/peal/releases/latest/download/SHA256SUMS"
 grep " $file\$" SHA256SUMS | shasum -a 256 -c
 chmod +x "$file"
-sudo mv "$file" /usr/local/bin/peal
-peal --help
+mkdir -p ~/.local/bin
+mv "$file" ~/.local/bin/peal
 ```
 
-Sur Windows, téléchargez `peal-windows-x64.exe` depuis la même version, renommez-le `peal.exe`, et ajoutez son dossier à votre `PATH`.
+Sur Windows, téléchargez `peal-windows-x64.exe`, renommez-le `peal.exe`, et ajoutez son dossier à votre `PATH`. Les exécutables Linux ont besoin de glibc : sur Alpine ou un autre système musl, utilisez l'image de conteneur.
 
-`peal <sous-commande> --help` liste les commandes d'une sous-commande, et `peal <sous-commande> <commande> --help` ses options. Ce qui change dans chaque version est dans son [journal des modifications](https://github.com/peal-social/peal/blob/main/packages/peal-cli/CHANGELOG.md).
-
-<Accordion>
+</AccordionItem>
 <AccordionItem title="Vérifier où un exécutable a été construit">
 
-Chaque exécutable a une attestation de provenance, signée par GitHub, qui nomme le dépôt et le workflow de publication qui l'ont construit. Avec la CLI de GitHub :
+Chaque exécutable, script d'installation et image de conteneur a une attestation de provenance, signée par GitHub, qui nomme le dépôt et le workflow de publication qui l'ont construit. Avec la CLI de GitHub :
 
 ```sh
-gh attestation verify peal-darwin-arm64 --repo peal-social/peal
+gh attestation verify "$(command -v peal)" --repo peal-social/peal
+gh attestation verify oci://ghcr.io/peal-social/peal-cli:latest --repo peal-social/peal
 ```
 
 </AccordionItem>
