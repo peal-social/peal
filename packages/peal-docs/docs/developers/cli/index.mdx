@@ -11,21 +11,59 @@ The command line calls the same domain models the web app does, one subcommand p
 
 ## Get it [#install]
 
-There is no released build yet. You run it with Bun from a clone of Peal's repository:
+Each release of the command line is one executable, with no runtime to install, on Peal's [GitHub releases](https://github.com/peal-social/peal/releases/latest). Take the one for your system:
+
+| System               | File                   |
+| -------------------- | ---------------------- |
+| macOS, Apple silicon | `peal-darwin-arm64`    |
+| macOS, Intel         | `peal-darwin-x64`      |
+| Linux, x64           | `peal-linux-x64`       |
+| Linux, arm64         | `peal-linux-arm64`     |
+| Windows, x64         | `peal-windows-x64.exe` |
+
+On macOS and Linux, download it with the release's checksums, check it, and put it on your `PATH` as `peal`:
+
+```sh
+file=peal-darwin-arm64
+curl -fsSLO "https://github.com/peal-social/peal/releases/latest/download/$file"
+curl -fsSLO "https://github.com/peal-social/peal/releases/latest/download/SHA256SUMS"
+grep " $file\$" SHA256SUMS | shasum -a 256 -c
+chmod +x "$file"
+sudo mv "$file" /usr/local/bin/peal
+peal --help
+```
+
+On Windows, download `peal-windows-x64.exe` from the same release, rename it `peal.exe`, and put its folder on your `PATH`.
+
+`peal <subcommand> --help` lists a subcommand's commands, and `peal <subcommand> <command> --help` its flags. What changed in each release is in its [changelog](https://github.com/peal-social/peal/blob/main/packages/peal-cli/CHANGELOG.md).
+
+<Accordion>
+<AccordionItem title="Check where an executable was built">
+
+Each executable has a provenance attestation, signed by GitHub, which names the repository and the release workflow that built it. With the GitHub CLI:
+
+```sh
+gh attestation verify peal-darwin-arm64 --repo peal-social/peal
+```
+
+</AccordionItem>
+<AccordionItem title="Run it from a clone of the repository">
+
+With Bun, from a clone of Peal's repository:
 
 ```sh
 git clone https://github.com/peal-social/peal.git
 cd peal
 bun install --frozen-lockfile
 alias peal="bun $PWD/packages/peal-cli/src/bin.ts"
-peal --help
 ```
 
-Put the alias in your shell's profile to keep it. `peal <subcommand> --help` lists a subcommand's commands, and `peal <subcommand> <command> --help` its flags.
+</AccordionItem>
+</Accordion>
 
 ## Point it at your server [#server]
 
-`PEAL_URL` is the address you open Peal at. It defaults to `http://localhost:8787`, the server a checkout runs with `bun nx run peal-server:dev`:
+`PEAL_URL` is the address you open Peal at. It defaults to Peal Cloud, `https://app.peal.social`. A self-hosted server, or the one a checkout runs with `bun nx run peal-server:dev` (`http://localhost:8787`), is named this way:
 
 ```sh
 export PEAL_URL="https://app.peal.social"

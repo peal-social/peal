@@ -11,17 +11,15 @@ TypeScript est le seul SDK. Depuis un autre langage, appelez l’API en HTTP sim
 
 ## Installer [#install]
 
-Le SDK se trouve dans le dépôt de Peal, dans `packages/peal-sdk`, et n’est pas encore sur npm. Copiez ce dossier dans votre projet et ajoutez-le comme dépendance locale :
+Le SDK est sur npm sous le nom `peal-sdk` :
 
-```json
-{
-  "dependencies": {
-    "peal-sdk": "file:./vendor/peal-sdk"
-  }
-}
+```sh
+npm install peal-sdk
 ```
 
-Il est livré avec ses sources TypeScript et leurs types. Bun et Deno les exécutent telles quelles, comme tout bundler qui compile TypeScript. Node.js ne retire pas les types dans `node_modules` : avec Node.js, passez d’abord votre code dans un bundler.
+Il est livré en JavaScript (modules ES) avec ses déclarations de types : Node.js, Bun, Deno et les bundlers l’exécutent tous. Chaque version est publiée depuis le dépôt de Peal par son workflow de publication, avec une attestation de provenance que `npm audit signatures` vérifie. Ce qui change dans chacune est dans son [journal des modifications](https://github.com/peal-social/peal/blob/main/packages/peal-sdk/CHANGELOG.md).
+
+Les versions 0.x sur npm sont un SDK plus ancien, avec d’autres fonctions. Cette page vaut pour la 1.0.0 et les suivantes.
 
 ## Créer un client [#client]
 

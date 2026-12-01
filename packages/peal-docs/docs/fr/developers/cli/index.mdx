@@ -11,21 +11,59 @@ La ligne de commande appelle les mêmes modèles du domaine que l'application we
 
 ## L'installer [#install]
 
-Il n'existe pas encore de version publiée. Vous la lancez avec Bun depuis un clone du dépôt de Peal :
+Chaque version de la ligne de commande est un exécutable unique, sans environnement d'exécution à installer, dans les [versions GitHub](https://github.com/peal-social/peal/releases/latest) de Peal. Prenez celui de votre système :
+
+| Système              | Fichier                |
+| -------------------- | ---------------------- |
+| macOS, Apple silicon | `peal-darwin-arm64`    |
+| macOS, Intel         | `peal-darwin-x64`      |
+| Linux, x64           | `peal-linux-x64`       |
+| Linux, arm64         | `peal-linux-arm64`     |
+| Windows, x64         | `peal-windows-x64.exe` |
+
+Sur macOS et Linux, téléchargez-le avec les sommes de contrôle de la version, vérifiez-le, et placez-le dans votre `PATH` sous le nom `peal` :
+
+```sh
+file=peal-darwin-arm64
+curl -fsSLO "https://github.com/peal-social/peal/releases/latest/download/$file"
+curl -fsSLO "https://github.com/peal-social/peal/releases/latest/download/SHA256SUMS"
+grep " $file\$" SHA256SUMS | shasum -a 256 -c
+chmod +x "$file"
+sudo mv "$file" /usr/local/bin/peal
+peal --help
+```
+
+Sur Windows, téléchargez `peal-windows-x64.exe` depuis la même version, renommez-le `peal.exe`, et ajoutez son dossier à votre `PATH`.
+
+`peal <sous-commande> --help` liste les commandes d'une sous-commande, et `peal <sous-commande> <commande> --help` ses options. Ce qui change dans chaque version est dans son [journal des modifications](https://github.com/peal-social/peal/blob/main/packages/peal-cli/CHANGELOG.md).
+
+<Accordion>
+<AccordionItem title="Vérifier où un exécutable a été construit">
+
+Chaque exécutable a une attestation de provenance, signée par GitHub, qui nomme le dépôt et le workflow de publication qui l'ont construit. Avec la CLI de GitHub :
+
+```sh
+gh attestation verify peal-darwin-arm64 --repo peal-social/peal
+```
+
+</AccordionItem>
+<AccordionItem title="La lancer depuis un clone du dépôt">
+
+Avec Bun, depuis un clone du dépôt de Peal :
 
 ```sh
 git clone https://github.com/peal-social/peal.git
 cd peal
 bun install --frozen-lockfile
 alias peal="bun $PWD/packages/peal-cli/src/bin.ts"
-peal --help
 ```
 
-Ajoutez l'alias au profil de votre shell pour le garder. `peal <sous-commande> --help` liste les commandes d'une sous-commande, et `peal <sous-commande> <commande> --help` ses options.
+</AccordionItem>
+</Accordion>
 
 ## La diriger vers votre serveur [#server]
 
-`PEAL_URL` est l'adresse où vous ouvrez Peal. Par défaut, c'est `http://localhost:8787`, le serveur qu'un clone lance avec `bun nx run peal-server:dev` :
+`PEAL_URL` est l'adresse où vous ouvrez Peal. Par défaut, c'est Peal Cloud, `https://app.peal.social`. Un serveur auto-hébergé, ou celui qu'un clone lance avec `bun nx run peal-server:dev` (`http://localhost:8787`), se nomme ainsi :
 
 ```sh
 export PEAL_URL="https://app.peal.social"
