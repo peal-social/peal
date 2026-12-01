@@ -125,7 +125,8 @@ jobs:
           if [ "$(npm view "peal-sdk@${VERSION}" version 2>/dev/null)" = "$VERSION" ]; then
             echo "peal-sdk ${VERSION} is on npm already."
           else
-            npm publish "sdk/peal-sdk-${VERSION}.tgz" --access public --provenance
+            # "./": without it npm reads "sdk/…" as a GitHub repository.
+            npm publish "./sdk/peal-sdk-${VERSION}.tgz" --access public --provenance
           fi
 
   # The SDK's tag and GitHub release, once npm has it. Never the latest
