@@ -698,6 +698,19 @@ describe("Discord and LinkedIn through the routes", () => {
         yield* waitFor((yield* SocialAccountsInternalApi.Client).Access.get(memberId), (access) => access?._tag === "Connected");
         assert.strictEqual(resultOf(yield* publishTo("linkedin", workspaceId, headers, [memberId], [])), "published");
         assert.strictEqual(linkedin.posts().length, 1);
+
+        // The platform's page sends the browser back with an OAuth error: the member's own
+        // refusal is `denied`; anything else is the app's (LinkedIn's `invalid_scope_error` for
+        // an app whose product is still in review, production, 2026-12-01), never "cancelled".
+        const reasons: Array<unknown> = [];
+        for (const error of ["user_cancelled_authorize", "access_denied", "invalid_scope_error"]) {
+          const again = yield* post("/api/v1/social-accounts/connect/linkedin", headers, { workspaceId, login: "linkedinProfile" });
+          const sent = linkedin.approve(String(again.json["url"]));
+          const refused = yield* post("/api/v1/social-accounts/connect/linkedin/callback", headers, { state: sent.state, error });
+          assert.strictEqual(refused.status, 422, JSON.stringify(refused.json));
+          reasons.push(refused.json["reason"]);
+        }
+        assert.deepStrictEqual(reasons, ["denied", "denied", "failed"]);
       }).pipe(Effect.provide(layer));
     },
     60_000,

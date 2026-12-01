@@ -26,6 +26,28 @@ import { QuotaLedger } from "../Google/Quota.ts";
 import { publicUrlConfig } from "../../PublicUrl.ts";
 
 /** The server has no sign-in of this kind for the platform: nothing is offered. */
+
+/**
+ * The OAuth errors a platform's page sends back when the person said no
+ * there: RFC 6749's `access_denied`, and LinkedIn's own for a sign-in or a
+ * consent cancelled.
+ */
+const declined: ReadonlySet<string> = new Set(["access_denied", "user_cancelled_login", "user_cancelled_authorize"]);
+
+/**
+ * What a callback's OAuth error says: `denied` for the person's own
+ * refusal; anything else is the app's or the platform's (LinkedIn's
+ * `invalid_scope_error` for an app whose product is still in review), a
+ * `failed` sign-in, logged with the error's name when it reads as one.
+ */
+const refusedOnPage = (platform: string, error: string) =>
+  declined.has(error)
+    ? Effect.fail(new SignInRefused({ reason: "denied" }))
+    : Effect.logWarning("The platform's page refused the sign-in").pipe(
+        Effect.annotateLogs({ "peal.platform": platform, "oauth.error": /^[a-z_]{1,64}$/u.test(error) ? error : "unreadable" }),
+        Effect.andThen(Effect.fail(new SignInRefused({ reason: "failed" }))),
+      );
+
 export class NotConnectable extends Schema.TaggedError<NotConnectable>()("NotConnectable", {}) {}
 
 /**
@@ -328,7 +350,8 @@ const ConnectFlowOverLedger = Layer.effect(
           const attemptId = AttemptId.make(digestOf(state));
           const attempt = yield* client.CompleteAttempt({ attemptId, platform }, { headers, consistency: "strong" });
           const kept = yield* taken(`attempt:${attemptId}`);
-          if (error !== null || code === null) return yield* new SignInRefused({ reason: "denied" });
+          if (error !== null) return yield* refusedOnPage(platform, error);
+          if (code === null) return yield* new SignInRefused({ reason: "denied" });
           if (Option.isNone(kept)) return yield* new SignInRefused({ reason: "failed" });
           const { kept: value, server } = Schema.decodeUnknownSync(
             Schema.fromJsonString(Schema.Struct({ kept: Schema.String, server: Schema.NullOr(Schema.String) })),
