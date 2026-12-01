@@ -230,6 +230,36 @@ jobs:
           --redact
           --no-banner
 
+  # The command line's install scripts, served at peal.social/install.sh and
+  # /install.ps1 (packages/peal-site/public), run against a fixture release
+  # on each system they install on: shellcheck and the POSIX script under
+  # Ubuntu's dash and macOS's sh, the PowerShell one under PowerShell 7 and
+  # Windows PowerShell 5.1. The release workflow runs them against each new
+  # release.
+  installers:
+    name: installers (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: packages/peal-site
+      - if: runner.os == 'Linux'
+        run: shellcheck --shell=sh packages/peal-site/public/install.sh packages/peal-site/scripts/install-test.sh
+      - if: runner.os != 'Windows'
+        run: sh packages/peal-site/scripts/install-test.sh
+      - if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./packages/peal-site/scripts/install-test.ps1
+      - if: runner.os == 'Windows'
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File ./packages/peal-site/scripts/install-test.ps1
+
   # The workflows themselves: actionlint for their syntax, expressions and
   # shell, zizmor for their security (injection, credentials, cache
   # poisoning, pinned actions known to be vulnerable or impostors), each
@@ -413,7 +443,7 @@ jobs:
   # added without changing the ruleset.
   ci:
     if: ${{ always() }}
-    needs: [plan, lint, typecheck, build, test, ansible, secrets, workflows, e2e, blog]
+    needs: [plan, lint, typecheck, build, test, ansible, secrets, workflows, installers, e2e, blog]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:

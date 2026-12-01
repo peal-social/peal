@@ -95,6 +95,12 @@ describe("the static image's nginx", () => {
     ).toStrictEqual([]);
   });
 
+  it("serves the command line's install scripts as text", () => {
+    const siteServer = config.slice(0, config.indexOf(docsServer));
+
+    expect(siteServer).toMatch(/\n\s+text\/plain sh ps1;/u);
+  });
+
   it("leaves the site's pages to their own robots tag", () => {
     expect(config.slice(0, config.indexOf(docsServer))).not.toContain(
       "X-Robots-Tag"
