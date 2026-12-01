@@ -18,7 +18,7 @@ Chaque moyen d’authentification peut envoyer un nombre fixé de requêtes par 
 
 Sur un serveur qui facture, un compte de facturation sans moyen de paiement compte tous ses moyens d’authentification ensemble ([Selon le compte de facturation](#standing)).
 
-L’API et le [point d’accès MCP](/developers/mcp) partagent un seul compte. Il est tenu par fenêtres fixes d’une minute, qui commencent à la minute ronde. Sur votre propre serveur, `PEAL_API_REQUESTS_PER_MINUTE` fixe ce nombre, {{api-with-fr}} par défaut ([Variables d’environnement](/self-hosting/environment-variables#core)).
+L’API, le [point d’accès MCP](/developers/mcp) et les appels de la [ligne de commande](/developers/cli) partagent un seul compte. Il est tenu par fenêtres fixes d’une minute, qui commencent à la minute ronde. Sur votre propre serveur, `PEAL_API_REQUESTS_PER_MINUTE` fixe ce nombre, {{api-with-fr}} par défaut ([Variables d’environnement](/self-hosting/environment-variables#core)).
 
 ### Selon le compte de facturation [#standing]
 

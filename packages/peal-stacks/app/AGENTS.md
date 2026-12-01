@@ -128,12 +128,13 @@ and what they sealed: keep the state store.
 
 | Setting | What it keys | Form |
 | --- | --- | --- |
-| `BETTER_AUTH_SECRET` | sign-in's sessions, and the digest's and the contract requests' links | text |
+| `BETTER_AUTH_SECRET` | sign-in's sessions, the digest's and the contract requests' links, and invitees' addresses' keyed digests | text |
 | `PEAL_TOKEN_KEYS` | the connected accounts' tokens, webhooks' signing secrets, workspaces' provider keys | `stage-1:<base64 of 32 bytes>` |
 | `PEAL_VISITOR_SALT` | a review link visitor's address, hashed | text |
 | `PEAL_INBOX_DIGEST_KEY` | a commenter's id in the inbox, hashed | text |
 | `PEAL_LEGAL_ROOT_KEY` | the legal model's keys, wrapped | text |
 | `PEAL_BILLING_ROOT_KEY` | the billing model's keys, wrapped | text |
+| `PEAL_ACCESS_ROOT_KEY` | the access model's keys (invitees' addresses), wrapped | text |
 | `BLUESKY_CLIENT_KEYS` | Bluesky's OAuth client (confidential), published at `PUBLIC_URL` | `stage-1:<base64url of an ES256 JWK>` |
 | `PEAL_BACKUP_CIPHER_PASS` | pgBackRest's encryption of the backups (`Postgres.ts`) | text |
 | `OTEL_SERVICE_VERSION` | not a secret: the commit deployed, which staff's health page and telemetry show (`src/Secrets.ts`) | 12 hex characters |

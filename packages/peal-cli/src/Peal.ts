@@ -6,7 +6,6 @@ import { MemberApi as AnalyticsApi } from "peal-domain-analytics/MemberApi.api";
 import { MemberApi as AssistantApi } from "peal-domain-assistant/MemberApi.api";
 import { MemberApi as BlogsApi } from "peal-domain-blogs/MemberApi.api";
 import { MemberApi as InboxApi } from "peal-domain-inbox/MemberApi.api";
-import { MemberApi as LegalApi } from "peal-domain-legal/MemberApi.api";
 import { MemberApi as NotificationsApi } from "peal-domain-notifications/MemberApi.api";
 import { MemberApi as SocialAccountsApi } from "peal-domain-social-accounts/MemberApi.api";
 import { MemberApi as WebhooksApi } from "peal-domain-webhooks/MemberApi.api";
@@ -42,9 +41,10 @@ export const auditLogsCommands = ["List"] as const satisfies ReadonlyArray<Domai
 
 /**
  * What `peal billing` gives: where the paying workspace's customer stands,
- * a month's usage meter by meter, and its spend caps.
+ * and a month's usage meter by meter. Spend caps are a person's to set, in
+ * their own session in the web app: the command line's token is refused.
  */
-export const billingCommands = ["SetSpendCap", "Standing.get", "Usage.get"] as const satisfies ReadonlyArray<
+export const billingCommands = ["Standing.get", "Usage.get"] as const satisfies ReadonlyArray<
   DomainCli.Exposable<typeof BillingApi>
 >;
 
@@ -260,9 +260,6 @@ export const notificationsCommands = [
   "Unread",
 ] as const satisfies ReadonlyArray<DomainCli.Exposable<typeof NotificationsApi>>;
 
-/** What `peal legal` gives a person signed in: the connections kept about them. */
-export const legalCommands = ["Connections"] as const satisfies ReadonlyArray<DomainCli.Exposable<typeof LegalApi>>;
-
 /**
  * What `peal assistant` gives: the workspace's model, a generation and its
  * progress, the providers connected. Connecting a provider seals its key
@@ -291,7 +288,6 @@ export const exposed = {
   blogs: blogsCommands,
   webhooks: webhooksCommands,
   notifications: notificationsCommands,
-  legal: legalCommands,
   assistant: assistantCommands,
 } as const;
 
@@ -309,7 +305,6 @@ export const rpcPaths = {
   blogs: "/rpc/blogs",
   webhooks: "/rpc/webhooks",
   notifications: "/rpc/notifications",
-  legal: "/rpc/legal",
   assistant: "/rpc/assistant",
 } as const;
 
@@ -392,10 +387,6 @@ export const notifications = toCli(NotificationsApi, { name: "notifications", ex
   Command.provide(over(rpcPaths.notifications)),
 );
 
-export const legal = toCli(LegalApi, { name: "legal", expose: legalCommands, headers }).pipe(
-  Command.provide(over(rpcPaths.legal)),
-);
-
 export const assistant = toCli(AssistantApi, { name: "assistant", expose: assistantCommands, headers }).pipe(
   Command.provide(over(rpcPaths.assistant)),
 );
@@ -418,7 +409,6 @@ export const peal = Command.make("peal").pipe(
     blogs,
     webhooks,
     notifications,
-    legal,
     assistant,
   ]),
 );

@@ -18,7 +18,7 @@ Each credential may send a set number of requests a minute. How they're counted 
 
 On a server that bills, a billing account without a payment method counts all its credentials together ([By billing account](#standing)).
 
-The API and the [MCP endpoint](/developers/mcp) share one count. It's kept in fixed windows of one minute that start on the minute. On your own server, `PEAL_API_REQUESTS_PER_MINUTE` sets the number, {{api-with-en}} unless set ([Environment variables](/self-hosting/environment-variables#core)).
+The API, the [MCP endpoint](/developers/mcp) and the [command line](/developers/cli)'s calls share one count. It's kept in fixed windows of one minute that start on the minute. On your own server, `PEAL_API_REQUESTS_PER_MINUTE` sets the number, {{api-with-en}} unless set ([Environment variables](/self-hosting/environment-variables#core)).
 
 ### By billing account [#standing]
 
