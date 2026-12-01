@@ -71,7 +71,7 @@
     },
     "packages/peal-cli": {
       "name": "peal-cli",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "bin": {
         "peal": "./src/bin.ts",
       },
