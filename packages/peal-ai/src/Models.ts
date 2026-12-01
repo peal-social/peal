@@ -23,7 +23,13 @@ import { homeOf, offersUse, ProviderId } from "peal-domain-assistant/Provider/Ca
  * server's own (`PEAL_AI_*`), or, round by round, the provider a workspace
  * connected with its own key (the server's `Rounds` wrapper chooses).
  */
-export class Writer extends AI.Model<Writer>()("writer", { contextWindow: 128_000, maxTokens: 8192 }) {}
+export class Writer extends AI.Model<Writer>()("writer") {}
+
+/**
+ * What the writer's LLM can take, given with each Layer that answers as the
+ * writer (`Writer.layer(languageModel, writerOptions)`).
+ */
+export const writerOptions = { contextWindow: 128_000, maxTokens: 8192 } as const;
 
 /**
  * Where one language model or image model is reached: a provider of the

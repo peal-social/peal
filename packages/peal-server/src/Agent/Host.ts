@@ -17,7 +17,7 @@ import { MemberApi as AgentApi } from "peal-domain-agent/MemberApi.api";
 import { Session } from "peal-domain-shared/Session.middleware";
 import { RoundsLive, ServerWriterLive } from "../Assistant/Rounds.ts";
 import { ServerModelsFromConfig } from "../Assistant/ServerModels.ts";
-import { Writer } from "peal-ai/Models";
+import { Writer, writerOptions } from "peal-ai/Models";
 import { AgentSession, AgentSessionLive } from "./AgentSession.ts";
 import { ChangesLive } from "./ChangesLive.ts";
 import { SessionsLive } from "./SessionsLive.ts";
@@ -48,7 +48,7 @@ const asSeenBySessions = <H>(key: Context.Key<H, Context.Context<never>>) =>
  * the assistant and asks the server's model or the workspace's own.
  */
 export const ServerHarness = HarnessLive.pipe(
-  Layer.provide(Writer.layer(RoundsLive).pipe(Layer.provide(ServerWriterLive), Layer.provide(ServerModelsFromConfig))),
+  Layer.provide(Writer.layer(RoundsLive, writerOptions).pipe(Layer.provide(ServerWriterLive), Layer.provide(ServerModelsFromConfig))),
 );
 
 /**

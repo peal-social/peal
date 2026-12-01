@@ -20,7 +20,7 @@ import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { MemoryHarness } from "peal-ai/Harness";
-import { Writer } from "peal-ai/Models";
+import { Writer, writerOptions } from "peal-ai/Models";
 import { MemberApi as AccessApi } from "peal-domain-access/MemberApi.api";
 import { MemberApi as AgentApi } from "peal-domain-agent/MemberApi.api";
 import { ConversationId } from "peal-domain-agent/Conversation/Conversation.id";
@@ -158,7 +158,7 @@ const settings = ConfigProvider.layer(
  * named (synthetic) so requests fall to it.
  */
 const served = () => {
-  const harness = MemoryHarness.pipe(Layer.provide(Writer.layer(RoundsLive).pipe(Layer.provide(ScriptedWriter))));
+  const harness = MemoryHarness.pipe(Layer.provide(Writer.layer(RoundsLive, writerOptions).pipe(Layer.provide(ScriptedWriter))));
   const host = hostPeal(
     Domain.InMemory,
     MemoryStores,

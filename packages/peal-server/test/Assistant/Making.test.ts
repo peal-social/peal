@@ -29,6 +29,7 @@ import { servePeal } from "../../src/Http.ts";
 import { outsideInMemory } from "../../src/Outside.ts";
 import { hostPeal, MemoryStores } from "../../src/PealLive.ts";
 import { browser, join, openWorkspace } from "../accounts.ts";
+import { hasFfmpeg } from "../Media/files.ts";
 import { ports } from "../support.ts";
 
 /** Every edit the composer was asked to render. */
@@ -129,23 +130,28 @@ describe("what the assistant makes in the request", () => {
         const again = yield* post("/api/assistant/images", { requestId: "image-request-2", prompt: "A lighthouse", aspect: "square" }, headers);
         assert.deepStrictEqual(again, { status: 409, body: { _tag: "RequestExists" } });
 
-        const voiced = yield* post("/api/assistant/voice-overs", { requestId: "voice-request-1", text: "Welcome to the shop.", voice: "alloy" }, headers);
-        assert.strictEqual(voiced.status, 200);
-        const voice = yield* eventually(detailsOf(voiced.body.assetId, headers), (file) => file?.status === "ready" || file?.status === "rejected");
-        assert.strictEqual(voice?.kind, "audio");
-        assert.isTrue(voice?.aiGenerated);
-        // The probe reads the WAV (ffprobe), so the file is ready to transcribe.
-        assert.strictEqual(voice?.status, "ready");
+        // The probe reads a WAV with ffprobe, so a voice-over is ready to transcribe only
+        // where ffmpeg is installed (as the media tests, `hasFfmpeg`); CI has none.
+        if (hasFfmpeg) {
+          const voiced = yield* post("/api/assistant/voice-overs", { requestId: "voice-request-1", text: "Welcome to the shop.", voice: "alloy" }, headers);
+          assert.strictEqual(voiced.status, 200);
+          const voice = yield* eventually(detailsOf(voiced.body.assetId, headers), (file) => file?.status === "ready" || file?.status === "rejected");
+          assert.strictEqual(voice?.kind, "audio");
+          assert.isTrue(voice?.aiGenerated);
+          // The probe reads the WAV (ffprobe), so the file is ready to transcribe.
+          assert.strictEqual(voice?.status, "ready");
 
-        const transcript = yield* post(
-          "/api/assistant/transcriptions",
-          { requestId: "transcript-request-1", assetId: voiced.body.assetId, saveAsDescription: true },
-          headers,
-        );
-        assert.strictEqual(transcript.status, 200);
-        assert.isTrue(transcript.body.descriptionSaved);
-        const described = yield* detailsOf(voiced.body.assetId, headers);
-        assert.strictEqual(described?.altText, transcript.body.text);
+          const transcript = yield* post(
+            "/api/assistant/transcriptions",
+            { requestId: "transcript-request-1", assetId: voiced.body.assetId, saveAsDescription: true },
+            headers,
+          );
+          assert.strictEqual(transcript.status, 200);
+          assert.isTrue(transcript.body.descriptionSaved);
+          const described = yield* detailsOf(voiced.body.assetId, headers);
+          assert.strictEqual(described?.altText, transcript.body.text);
+        }
+
         // An image is not transcribed.
         const notAudio = yield* post(
           "/api/assistant/transcriptions",

@@ -12,7 +12,7 @@ import { InternalApi as AssistantInternalApi } from "peal-domain-assistant/Inter
 import { RequestId } from "peal-domain-assistant/Request/Request.id";
 import type { Source } from "peal-domain-assistant/Request/Regime";
 import { ownerOf } from "peal-ai/Letter";
-import { languageModelOf, Writer } from "peal-ai/Models";
+import { languageModelOf, Writer, writerOptions } from "peal-ai/Models";
 import type { Actor } from "peal-domain-shared/Actor";
 import { calendarDayOf } from "peal-domain-shared/CalendarDay";
 import { Session } from "peal-domain-shared/Session.middleware";
@@ -243,4 +243,4 @@ export const RoundsLive = Layer.effect(
 );
 
 /** The `Writer` backed by {@link RoundsLive}: what the processes' harness runs on. */
-export const WriterLive = Writer.layer(RoundsLive);
+export const WriterLive = Writer.layer(RoundsLive, writerOptions);
