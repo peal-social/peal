@@ -171,7 +171,7 @@ def _mounts_release_files(service: dict[str, Any]) -> bool:
 
 SERVICES = [
     (file, name, service)
-    for file in ("compose.production.yaml", "compose.self-host.yaml")
+    for file in ("compose.production.yaml",)
     for name, service in yaml.safe_load((DOCKER / file).read_text())["services"].items()
 ]
 
@@ -184,7 +184,6 @@ def test_the_stack_s_services_mount_files_of_the_release() -> None:
         "tempo",
         "prometheus",
         "grafana",
-        "caddy",
     }
 
 

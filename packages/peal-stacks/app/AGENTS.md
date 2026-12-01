@@ -2,7 +2,7 @@
 
 `peal-stacks-app`: Peal's server on a one-node Docker swarm, as one Alchemy
 stack (`alchemy.run.ts`, its program in `src/App.ts`, its typed handle in
-`src/Stack.ts`). One code path runs three kinds of stage; what differs is
+`src/Stack.ts`). One code path runs four kinds of stage; what differs is
 the stage's settings, one typed record per kind
 (`peal-server/src/Docker/Settings.ts`):
 
@@ -11,6 +11,18 @@ the stage's settings, one typed record per kind
 | local | one per checkout (`live_<user>_<folder>`, `scripts/stage.sh`) | the Docker CLI's current context | `.alchemy/` here |
 | sandbox | `sandbox` | the server's, over SSH (`PEAL_DOCKER_HOST`) | Cloudflare's state store |
 | production | `production` | the server's, over SSH (`PEAL_DOCKER_HOST`) | Cloudflare's state store |
+| self-host | any other, deployed with `PEAL_STAGE_KIND=self-host` | `PEAL_DOCKER_HOST` when set, else the current context | `.alchemy/` here |
+
+A self-hoster's stage takes its addresses and sender from the deploy's
+settings (`selfHost` in `Settings.ts`: `PUBLIC_URL` and `MAIL_FROM`
+required, `SHORT_LINK_BASE`, `SITE_URL` and `DOCS_URL` optional), needs
+neither the Servers nor the Environment stack, adopts the engine's swarm,
+generates Peal's own secrets in its state as a server's stage does, and
+runs the web app with Caddy in front (`src/Proxy.ts`, `proxy` in its
+record): the one service that publishes ports, 80 and 443 on the node
+itself, sending everything to the web app, which forwards the server's
+paths to the Api. Short links default to `PUBLIC_URL/api/l/`, which that
+forward reaches. No tunnel, door, mail catcher, site, docs or blog.
 
 ## What it declares
 
@@ -61,7 +73,11 @@ Their images build from `packages/peal-docker` (`web`, `static`, `docs`,
 `blog`), each installing the workspace packages its package depends on,
 the domain models' among them (`peal-docker/test/images-workspace.test.ts`
 follows them), and are tagged by the committed trees they build from
-(`RepositoryImage.ts`). Nothing is published on a server: the connector
+(`RepositoryImage.ts`). They are built on the deploying machine, for the
+server's platform (amd64, emulated on an Apple machine), and loaded into
+the server's engine over the context's SSH connection
+(`peal-server/Docker/ShippedImage`): never built on a server, whose
+memory the running stack needs. Nothing is published on a server: the connector
 reaches each origin by its alias on a network of their own (`peal-server/Docker/Edge`), and the tunnel's routes
 name those addresses (`originUrl`). The stage reads the Environment
 stack's outputs (the tunnel's token, the blog's bucket, the docs'
@@ -90,9 +106,9 @@ differs from production by its settings record:
   `app-stack-sandbox/` (`PEAL_S3_KEY_PREFIX`), with the bucket key the
   Environment stack made at its adoption.
 - **The fake platform and the test routes stay off**, as on every server.
-- **The web app, the site and the docs** (as files) run there; the blog
-  does not: with it the stack would pass its share of the 4 GB server
-  (`peal-server/Docker/Memory`, `stackBudget`).
+- **The web app** runs there; the site, the docs and the blog do not
+  (`Settings.ts`'s record): with them the stack would pass its share of
+  the 4 GB server (`peal-server/Docker/Memory`, `stackBudget`).
 
 ## The tunnel's connector
 

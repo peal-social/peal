@@ -10,8 +10,8 @@ the hosts on `peal.social` but holds placeholders for the rest
 `hosting_provider` and `hosting_location`), and every playbook
 refuses to run on a server until its own are replaced.
 
-Self-hosters do not need this folder: Caddy and Compose are enough (the docs'
-self-hosting page, and [`peal-docker`](../../peal-docker)).
+Self-hosters do not need this folder: they deploy the App stack
+([`app`](../app), and the docs' self-hosting page).
 
 ## How it fits together
 

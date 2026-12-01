@@ -16,7 +16,7 @@ import { contextNameOf, Engine } from "./Engine.ts";
 import { cronJobOf, cronRun, type Job } from "../Jobs.ts";
 import { oncePerProcess } from "./OncePerProcess.ts";
 import { Database, Network } from "./Postgres.ts";
-import { RunnerSettings } from "./RunnerSettings.ts";
+import { RunnerSettings, whileDeployingServer } from "./RunnerSettings.ts";
 import { runnerDockerfile } from "./Runtime.ts";
 
 /**
@@ -128,7 +128,7 @@ export const cronJob = <R extends Layer.Success<typeof RunnerProcess>>(name: str
       Effect.map(Effect.context<Layer.Services<typeof RunnerProcess>>(), (construction) =>
         cronRun(name, definition).pipe(Effect.provide(oncePerProcess(RunnerProcess)), Effect.provide(construction)),
       )
-    : cronJobOf(name, definition).pipe(Effect.provide(Layer.merge(RunnerHost.jobs, Pool)));
+    : cronJobOf(name, definition).pipe(Effect.provide(Layer.merge(RunnerHost.jobs, Pool)), whileDeployingServer);
 
 /** What the runners load from `main`: the runner's one build of the models. */
 export default globalThis.__ALCHEMY_RUNTIME__

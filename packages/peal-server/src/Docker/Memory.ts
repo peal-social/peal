@@ -25,6 +25,8 @@ export const memoryBudget = {
   grafana: 256,
   collector: 192,
   tunnel: 128,
+  /** Caddy, in front of a self-hoster's stage (`proxy`). */
+  proxy: 64,
   mailCatcher: 64,
   door: 32,
   /** The backups' scheduler (`Backups.ts`): a shell loop, and pgBackRest while a backup runs. */
@@ -47,6 +49,8 @@ export const runnerReplicas = 2;
 /** Whether a stage runs a budgeted process: the ones its settings may leave out, else always. */
 const runs = (settings: AppSettings, name: Budgeted): boolean => {
   switch (name) {
+    case "proxy":
+      return settings.proxy;
     case "tunnel":
       return settings.tunnel;
     case "mailCatcher":

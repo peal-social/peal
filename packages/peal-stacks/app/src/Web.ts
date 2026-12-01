@@ -54,7 +54,8 @@ export const Web = Effect.gen(function* () {
     environment: {
       PEAL_API_URL: `http://${edgeOrigins.api.alias}:${edgeOrigins.api.port}`,
       KEEP_ALIVE_TIMEOUT: "125000",
-      AUTH_IP_HEADERS: "cf-connecting-ip",
+      // The reader's address: the tunnel's header, or the one Caddy sets (replacing a client's).
+      AUTH_IP_HEADERS: settings.tunnel ? "cf-connecting-ip" : "x-forwarded-for",
       PEAL_DOCS_URL: settings.docsUrl,
       // Its heap, within its share of the server (`Memory.ts`).
       NODE_OPTIONS: nodeMemoryOptions("web"),

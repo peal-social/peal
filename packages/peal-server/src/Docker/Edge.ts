@@ -27,6 +27,24 @@ export type EdgeNetworkId = (typeof edgeOrigins)[keyof typeof edgeOrigins]["netw
 export const originUrl = (origin: keyof typeof edgeOrigins): string =>
   `http://${edgeOrigins[origin].alias}:${edgeOrigins[origin].port}`;
 
+/**
+ * What a self-hoster's Caddy runs (`peal-stacks/app/src/Proxy.ts`): a
+ * reverse proxy from the stage's `PUBLIC_URL` to the web app, which
+ * forwards `/api/*` and the OAuth discovery documents to the Api (short
+ * links included, under `/api/l/`). An `https` address gets a certificate
+ * from Let's Encrypt on its own, an `http` one is served plainly. No word
+ * holds a space, as a swarm service's command is joined with them on an
+ * update.
+ */
+export const proxyCommand = (publicUrl: string): ReadonlyArray<string> => [
+  "caddy",
+  "reverse-proxy",
+  "--from",
+  publicUrl,
+  "--to",
+  originUrl("web"),
+];
+
 /** One of the edge's networks. */
 export const EdgeNetwork = (id: EdgeNetworkId) =>
   Effect.gen(function* () {

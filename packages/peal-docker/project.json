@@ -34,9 +34,6 @@
       },
       "continuous": true
     },
-    "build-server-image": {
-      "command": "docker build --file packages/peal-docker/server.Dockerfile --tag peal-server:local ."
-    },
     "build-web-image": {
       "command": "docker build --file packages/peal-docker/web.Dockerfile --tag peal-web:local ."
     },

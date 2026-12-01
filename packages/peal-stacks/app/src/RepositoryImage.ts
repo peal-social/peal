@@ -1,10 +1,9 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
-import * as Docker from "@alchemy.run/docker";
 import * as Output from "alchemy/Output";
 import * as Effect from "effect/Effect";
-import { Engine } from "peal-server/Docker/Engine";
+import { ShippedImage } from "peal-server/Docker/ShippedImage";
 
 /** The repository's root: the images of `packages/peal-docker` build from it (`.dockerignore` there). */
 export const repositoryRoot = fileURLToPath(new URL("../../../../", import.meta.url));
@@ -30,9 +29,12 @@ export const treeTag = (paths: ReadonlyArray<string>, args: Readonly<Record<stri
 
 /**
  * An image of `packages/peal-docker/<name>.Dockerfile`, built from the
- * repository's root on the stage's engine with `args`, tagged by
- * {@link treeTag} of the packages it is built from. Build arguments are not
- * secret: an image's history shows them.
+ * repository's root with `args`, tagged by {@link treeTag} of the packages
+ * it is built from. Built on the deploying machine and sent to a server's
+ * engine, never built on a server (`peal-server/Docker/ShippedImage`):
+ * compiling the web app, the site, the docs or the blog there takes the
+ * memory its running stack needs. Build arguments are not secret: an
+ * image's history shows them.
  */
 export const RepositoryImage = (
   id: string,
@@ -44,9 +46,7 @@ export const RepositoryImage = (
   lateArgs: Readonly<Record<string, Output.Output<string>>> = {},
 ) =>
   Effect.gen(function* () {
-    const engine = yield* Engine;
-    return yield* Docker.Image(id, {
-      ...engine,
+    return yield* ShippedImage(id, {
       tag: treeTag([`packages/peal-docker/${name}.Dockerfile`, ...paths], args),
       build: {
         context: repositoryRoot,

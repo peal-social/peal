@@ -178,10 +178,11 @@ Dead once production has moved:
   old server's image; the App stack builds `peal-server`'s runtime
   image), `config/production/grafana/alerting/rules.yaml` (the old
   server's metrics; the stack's rules are
-  `peal-server/grafana/alerting/rules.yaml`). `compose.self-host.yaml`,
-  `self-host/` and `self-host.env.example` serve self-hosters with
-  `compose.production.yaml` and go with it, unless a self-hosting path
-  on the new server keeps them. `web.Dockerfile`, `static.Dockerfile`,
+  `peal-server/grafana/alerting/rules.yaml`). This branch keeps no
+  `server.Dockerfile`: the release builds `main`'s until the cutover.
+  `compose.self-host.yaml`, `self-host/` and `self-host.env.example` are
+  gone already: self-hosters deploy the App stack
+  (`PEAL_STAGE_KIND=self-host`). `web.Dockerfile`, `static.Dockerfile`,
   `docs.Dockerfile`, `blog.Dockerfile`, `postgres.Dockerfile`, the
   telemetry configuration, the contact points and the heartbeat stay: the
   stack builds and reads them. `compose.yaml`, the development stack,

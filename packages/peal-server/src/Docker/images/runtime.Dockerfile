@@ -5,7 +5,7 @@
 # which carries the C++ runtime (libstdc++, libgcc) sharp's prebuilt libvips
 # links against; and ffprobe, which reads a video's dimensions, duration and
 # codec: a static build, so it needs no shared library. Both pinned by
-# digest, as packages/peal-docker/server.Dockerfile pins them.
+# digest.
 #
 # It copies nothing from its build context. The runners' image is this file
 # followed by the runner's own lines (Runtime.ts), built in the runner's

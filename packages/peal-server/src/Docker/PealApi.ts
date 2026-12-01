@@ -21,7 +21,8 @@ import { Postgres } from "./Postgres.ts";
 import { RuntimeImage } from "./Runtime.ts";
 import { bindServerSettings } from "./RunnerSettings.ts";
 import { nodeMemoryOptions } from "./Memory.ts";
-import { serverEnvironment, Settings } from "./Settings.ts";
+import { behindEdge, serverEnvironment, Settings } from "./Settings.ts";
+import { whileDeploying } from "./StageSecrets.ts";
 
 /** Where the server listens in its container. */
 const port = 3000;
@@ -67,9 +68,10 @@ export default class PealApi extends Docker.Service<PealApi>()(
     const postgres = yield* Postgres;
     const runtime = yield* RuntimeImage;
     const scratch = yield* Docker.Volume("PealApiScratch", yield* Engine);
-    // On a server the tunnel's connector reaches the Api on a network of
+    // On a server the tunnel's connector (or a self-hoster's Caddy, through the
+    // web app) reaches the Api on a network of
     // their own; nothing is published there.
-    const edge = settings.tunnel ? yield* EdgeNetwork(edgeOrigins.api.network) : undefined;
+    const edge = behindEdge(settings) ? yield* EdgeNetwork(edgeOrigins.api.network) : undefined;
     return {
       context: swarm,
       main: import.meta.url,
@@ -111,68 +113,72 @@ export default class PealApi extends Docker.Service<PealApi>()(
       stopGracePeriod: "30s",
     };
   }),
+  // Every setting the server reads, bound at deploy as the runners' are:
+  // the models read theirs only once built, which binds nothing. While a
+  // deploy builds it, each secret the stack generates reads as a stand-in
+  // (`whileDeploying`), so the checks of a public address pass.
   Effect.gen(function* () {
-    // Every setting the server reads, bound at deploy as the runners' are:
-    // the models read theirs only once built, which binds nothing.
-    yield* bindServerSettings;
-    // Short addresses start with `SHORT_LINK_BASE`, a setting of the stage
-    // (`Settings.ts`), read here so a deploy binds it. No default: a stage
-    // that names none is refused at deploy rather than answering with
-    // another stage's addresses.
-    const base = yield* Config.String("SHORT_LINK_BASE");
-    // Built once, with one memo map, into the process's own scope (not with
-    // `Effect.provide`, which would close the in-process clients when this
-    // start-up returns): both models share the one platform and pool.
-    const memo = yield* Layer.makeMemoMap;
-    const scope = yield* Effect.scope;
-    const build = <A, E, R>(layer: Layer.Layer<A, E, R>) => Layer.buildWithMemoMap(layer, memo, scope);
-    // Product analytics first, so that it is released after everything
-    // that captures into it (it is off unless `PEAL_POSTHOG_KEY` is set).
-    yield* build(ProductAnalyticsLive);
-    // Each model's host on its own, as the routes serve each Api over its own model.
-    const hosted = <A, E, R>(layer: Layer.Layer<A, E, R>) => Effect.map(build(layer), (context) => Layer.succeedContext(context));
-    const serving = yield* build(ApiHost.serving);
-    const hosts = {
-      shortLinks: yield* hosted(ApiHost.shortLinks),
-      auditLogs: yield* hosted(ApiHost.auditLogs),
-      access: yield* hosted(ApiHost.access),
-      billing: yield* hosted(ApiHost.billing),
-      socialAccounts: yield* hosted(ApiHost.socialAccounts),
-      media: yield* hosted(ApiHost.media),
-      publishing: yield* hosted(ApiHost.publishing),
-      inbox: yield* hosted(ApiHost.inbox),
-      analytics: yield* hosted(ApiHost.analytics),
-      ads: yield* hosted(ApiHost.ads),
-      blogs: yield* hosted(ApiHost.blogs),
-      webhooks: yield* hosted(ApiHost.webhooks),
-      notifications: yield* hosted(ApiHost.notifications),
-      legal: yield* hosted(ApiHost.legal),
-      assistant: yield* hosted(ApiHost.assistant),
-      agent: yield* hosted(ApiHost.agent),
-      serving: Layer.succeedContext(serving),
-    };
-    const clients = yield* build(Layer.mergeAll(ApiHost.clients, Ports(base)));
-    const fetch = yield* HttpRouter.toHttpEffect(
-      routesOf({ ...hosts, clients: Layer.succeedContext(clients) }).pipe(Layer.provide(Http.Platform)),
-    ).pipe(Effect.catchTag("IllegalArgumentError", Effect.die));
-    yield* Effect.logInfo("PealApi: serving");
-    // The process's telemetry (its OTLP loggers, metrics and tracer), which
-    // the bootstrap built into this start-up's context and not into each
-    // request's: given to every request, so its logs and metrics (the
-    // `answered` lines the 5xx alert counts) reach the collector, with the
-    // lines on stdout too, as `docker service logs` reads them.
-    const telemetry = Context.omit(Scope.Scope)(yield* Effect.context<never>());
-    const loggers = new Set([...(yield* Logger.CurrentLoggers), Logger.consoleJson]);
-    return {
-      fetch: fetch.pipe(
-        Effect.tap(logAnswer),
-        Effect.provideService(Logger.CurrentLoggers, loggers),
-        Effect.provide(telemetry),
-        // Each request's handler reads the clients and what the routes beside the protocol run with.
-        Effect.provide(serving),
-        Effect.provide(clients),
-        Effect.provide(UntracedRedirect),
-      ),
-    };
+    const generated = yield* bindServerSettings;
+    return yield* Effect.gen(function* () {
+      // Short addresses start with `SHORT_LINK_BASE`, a setting of the stage
+      // (`Settings.ts`), read here so a deploy binds it. No default: a stage
+      // that names none is refused at deploy rather than answering with
+      // another stage's addresses.
+      const base = yield* Config.String("SHORT_LINK_BASE");
+      // Built once, with one memo map, into the process's own scope (not with
+      // `Effect.provide`, which would close the in-process clients when this
+      // start-up returns): both models share the one platform and pool.
+      const memo = yield* Layer.makeMemoMap;
+      const scope = yield* Effect.scope;
+      const build = <A, E, R>(layer: Layer.Layer<A, E, R>) => Layer.buildWithMemoMap(layer, memo, scope);
+      // Product analytics first, so that it is released after everything
+      // that captures into it (it is off unless `PEAL_POSTHOG_KEY` is set).
+      yield* build(ProductAnalyticsLive);
+      // Each model's host on its own, as the routes serve each Api over its own model.
+      const hosted = <A, E, R>(layer: Layer.Layer<A, E, R>) => Effect.map(build(layer), (context) => Layer.succeedContext(context));
+      const serving = yield* build(ApiHost.serving);
+      const hosts = {
+        shortLinks: yield* hosted(ApiHost.shortLinks),
+        auditLogs: yield* hosted(ApiHost.auditLogs),
+        access: yield* hosted(ApiHost.access),
+        billing: yield* hosted(ApiHost.billing),
+        socialAccounts: yield* hosted(ApiHost.socialAccounts),
+        media: yield* hosted(ApiHost.media),
+        publishing: yield* hosted(ApiHost.publishing),
+        inbox: yield* hosted(ApiHost.inbox),
+        analytics: yield* hosted(ApiHost.analytics),
+        ads: yield* hosted(ApiHost.ads),
+        blogs: yield* hosted(ApiHost.blogs),
+        webhooks: yield* hosted(ApiHost.webhooks),
+        notifications: yield* hosted(ApiHost.notifications),
+        legal: yield* hosted(ApiHost.legal),
+        assistant: yield* hosted(ApiHost.assistant),
+        agent: yield* hosted(ApiHost.agent),
+        serving: Layer.succeedContext(serving),
+      };
+      const clients = yield* build(Layer.mergeAll(ApiHost.clients, Ports(base)));
+      const fetch = yield* HttpRouter.toHttpEffect(
+        routesOf({ ...hosts, clients: Layer.succeedContext(clients) }).pipe(Layer.provide(Http.Platform)),
+      ).pipe(Effect.catchTag("IllegalArgumentError", Effect.die));
+      yield* Effect.logInfo("PealApi: serving");
+      // The process's telemetry (its OTLP loggers, metrics and tracer), which
+      // the bootstrap built into this start-up's context and not into each
+      // request's: given to every request, so its logs and metrics (the
+      // `answered` lines the 5xx alert counts) reach the collector, with the
+      // lines on stdout too, as `docker service logs` reads them.
+      const telemetry = Context.omit(Scope.Scope)(yield* Effect.context<never>());
+      const loggers = new Set([...(yield* Logger.CurrentLoggers), Logger.consoleJson]);
+      return {
+        fetch: fetch.pipe(
+          Effect.tap(logAnswer),
+          Effect.provideService(Logger.CurrentLoggers, loggers),
+          Effect.provide(telemetry),
+          // Each request's handler reads the clients and what the routes beside the protocol run with.
+          Effect.provide(serving),
+          Effect.provide(clients),
+          Effect.provide(UntracedRedirect),
+        ),
+      };
+    }).pipe(whileDeploying(generated));
   }).pipe(Effect.provide(ExportToCollector("peal-api"))),
 ) {}

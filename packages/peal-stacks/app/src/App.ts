@@ -19,6 +19,7 @@ import { Prometheus } from "./Prometheus.ts";
 import { Site } from "./Site.ts";
 import { Tempo } from "./Tempo.ts";
 import { Tunnel } from "./Tunnel.ts";
+import { Proxy } from "./Proxy.ts";
 import { Web } from "./Web.ts";
 
 /** A port the swarm or Docker published on this machine, as an address. */
@@ -65,6 +66,8 @@ export const app = (inputs: AppInputs | undefined) =>
       edge.push(edgeOrigins.site.network);
     }
     if (settings.web) yield* Web;
+    // A self-hoster's stage: Caddy in front, in place of the tunnel.
+    if (settings.proxy) yield* Proxy;
     if (settings.blog || settings.tunnel || settings.docs === "server") {
       if (inputs === undefined) {
         return yield* Effect.die(

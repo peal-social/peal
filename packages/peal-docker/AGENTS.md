@@ -9,10 +9,11 @@ under Development stack.
   version, publish ports on 127.0.0.1 only, give every service a health
   check, and use synthetic credentials.
   `packages/peal-docker/test/compose.test.ts` enforces these rules, and checks
-  that the server image uses the Bun in `.bun-version`, runs as nonroot, ships
-  ffprobe and every workspace package the server depends on (its manifest,
-  its modules and its `src`; `peal-emails` with its `tsconfig.json`, as Bun
-  reads its TSX), and pins every image it builds on or copies from by digest.
+  that every image built here runs as nonroot (Postgres's entrypoint drops
+  to its own user), uses the Bun in `.bun-version` or CI's Node, and pins
+  every image it builds on or copies from by digest. The server's image is
+  the App stack's (`packages/peal-server/src/Docker/images/`), not this
+  package's.
 - Mount no image (`type: image`): Docker mounts the image when it creates
   the container and not again after its daemon restarts (a reboot, an engine
   upgrade), so the container restarts on an empty folder. A binary an image
@@ -21,7 +22,11 @@ under Development stack.
   and waits for (`condition: service_completed_successfully`). A one-shot
   service has no health check, and in production `restart: "no"` and
   `network_mode: none`.
-- `compose.production.yaml` follows the same rules, pins every image it pulls
+- `compose.production.yaml` is what Ansible's release runs on production
+  with `main`'s images until the cutover
+  (`packages/peal-stacks/app/CUTOVER.md`), and goes with it; its `server`
+  is the former server's image, which the release builds from `main`'s
+  `server.Dockerfile` (no `build` here). It follows the same rules, pins every image it pulls
   by digest at the version `compose.yaml` runs, gives every long-running service
   `restart: unless-stopped` and the server `stop_grace_period: 75s`, and tags
   the images it builds `${PEAL_VERSION:-local}` (`PEAL_POSTGRES_VERSION` for
@@ -37,16 +42,16 @@ under Development stack.
   `maintenance_work_mem`, which a parallel vacuum may take in `/dev/shm`. Every service
   runs `read_only` with `no-new-privileges`, writing to its volumes and tmpfs
   mounts only. The same test covers it, the web, static, docs and
-  Postgres images (CI's Node, the workspace's Bun, digests, nonroot) and
-  `compose.self-host.yaml`, where Caddy alone publishes ports to the world.
+  Postgres images (CI's Node, the workspace's Bun, digests, nonroot).
+  Self-hosters have no Compose file: they deploy the App stack
+  (`PEAL_STAGE_KIND=self-host`).
 - No production service joins Compose's default network: each names the
   networks it needs, so that only the collector and Grafana reach Loki,
   Tempo and Prometheus (on `observability`, `internal`), only the server
   exports to the collector (`telemetry`), only the server and the blog
   reach Postgres, each through a network of its own (`database`,
   `blog-database`), the web app reaches the server (`app`), and the site,
-  the docs and the blog reach none of these. Caddy (self-host) joins
-  `app`, `site` and `docs`. The tunnel and the host reach every service on
+  the docs and the blog reach none of these. The tunnel and the host reach every service on
   127.0.0.1. `compose.test.ts` pins who reaches whom: a new service names
   its networks, and a new path between services changes that test.
 - A service that mounts a file or folder of the stack's folder (`./…`, or

@@ -80,7 +80,11 @@ const servicesOf = (file: string): [string, Service][] =>
 
 const development = servicesOf("compose.yaml");
 const production = servicesOf("compose.production.yaml");
-const selfHost = servicesOf("compose.self-host.yaml");
+
+// The former server, which the Ansible release builds from main's
+// server.Dockerfile until the App stack replaces the stack (the App stack's
+// CUTOVER.md): this branch builds no image for it.
+const releasedFromMain = new Set(["server"]);
 
 // The variables the docs' environment variables page lists for the server:
 // the first column of the tables under "Server", before "Web app".
@@ -229,24 +233,33 @@ describe("compose.yaml", () => {
   });
 });
 
+// Peal's own images are built from this repository, and tagged with the
+// release (peal-stacks) or `local`; Postgres's changes only with its image.
+// The former server's is the release's alone.
+const isOursOrPinned = (name: string, service: Service): boolean => {
+  const version =
+    name === "postgres" ? "PEAL_POSTGRES_VERSION" : "PEAL_VERSION";
+
+  const ours = `peal-${name}:\${${version}:-local}`;
+
+  if (releasedFromMain.has(name)) {
+    return service.build === undefined && service.image === ours;
+  }
+
+  return service.build === undefined
+    ? isPinnedByDigest(service.image)
+    : service.image === ours;
+};
+
 describe("compose.production.yaml", () => {
   it("defines services", () => {
     expect(production.length).toBeGreaterThan(0);
   });
 
-  // Peal's own images are built from this repository, and tagged with the
-  // release (peal-stacks) or `local`; Postgres's changes only with its image.
   it.each(production)(
     "%s builds its image here or pins it by digest",
     (name, service) => {
-      const version =
-        name === "postgres" ? "PEAL_POSTGRES_VERSION" : "PEAL_VERSION";
-
-      expect(
-        service.build === undefined
-          ? isPinnedByDigest(service.image)
-          : service.image === `peal-${name}:\${${version}:-local}`
-      ).toBeTruthy();
+      expect(isOursOrPinned(name, service)).toBeTruthy();
     }
   );
 
@@ -255,14 +268,16 @@ describe("compose.production.yaml", () => {
   });
 
   // So production runs the versions the development stack is used with.
-  it.each(production.filter(([, service]) => service.build === undefined))(
-    "%s runs the image development runs",
-    (name, service) => {
-      const image = development.find(([other]) => other === name)?.[1].image;
+  it.each(
+    production.filter(
+      ([name, service]) =>
+        service.build === undefined && !releasedFromMain.has(name)
+    )
+  )("%s runs the image development runs", (name, service) => {
+    const image = development.find(([other]) => other === name)?.[1].image;
 
-      expect(service.image.split("@").at(0)).toBe(image);
-    }
-  );
+    expect(service.image.split("@").at(0)).toBe(image);
+  });
 
   it.each(production)(
     "%s publishes ports on 127.0.0.1 only",
@@ -454,15 +469,6 @@ describe("the production stack's networks", () => {
     });
   });
 
-  it("gives Caddy, for self-hosters, the services it routes to", () => {
-    expect(neighbours([...production, ...selfHost])["caddy"]).toStrictEqual([
-      "docs",
-      "server",
-      "static",
-      "web",
-    ]);
-  });
-
   // Loki, Tempo and Prometheus call nothing outside the stack.
   it("keeps the telemetry store's own network off the internet", () => {
     const networks = composeOf("compose.production.yaml").networks ?? {};
@@ -483,40 +489,10 @@ describe("the production stack's networks", () => {
     );
 
     expect(
-      [...production, ...selfHost]
+      production
         .flatMap(([, service]) => service.networks ?? [])
         .filter((network) => !networks.includes(network))
     ).toStrictEqual([]);
-  });
-});
-
-describe("compose.self-host.yaml", () => {
-  it.each(selfHost)("%s pins its image by digest", (_name, service) => {
-    expect(service.image).toSatisfy(isPinnedByDigest);
-  });
-
-  it.each(selfHost)("%s runs on a read-only file system", (_name, service) => {
-    expect(service.read_only).toBeTruthy();
-  });
-
-  it.each(selfHost)("%s gains no privileges", (_name, service) => {
-    expect(service.security_opt).toContain("no-new-privileges:true");
-  });
-
-  it.each(selfHost)("%s has a health check", (_name, service) => {
-    expect(healthTest(service)).toMatch(/^CMD(?:-SHELL)?$/u);
-  });
-
-  it("opens only Caddy's HTTP and HTTPS ports to the world", () => {
-    const opened = selfHost.flatMap(([name, service]) =>
-      publicPorts(service).map((port) => `${name} ${port}`)
-    );
-
-    expect(opened).toStrictEqual([
-      "caddy 80:80",
-      "caddy 443:443",
-      "caddy 443:443/udp",
-    ]);
   });
 });
 
@@ -530,7 +506,6 @@ const nodeVersion =
   )?.groups?.["version"] ?? "";
 
 const dockerfiles = [
-  "server.Dockerfile",
   "web.Dockerfile",
   "static.Dockerfile",
   "docs.Dockerfile",
@@ -627,82 +602,6 @@ describe.each(dockerfiles.filter((file) => file !== "postgres.Dockerfile"))(
     });
   }
 );
-
-describe("server.Dockerfile", () => {
-  it("builds on the workspace's Bun version", () => {
-    expect(
-      basesOf("server.Dockerfile").filter(
-        (base) => !base.startsWith(`oven/bun:${bunVersion}-`)
-      )
-    ).toStrictEqual([]);
-  });
-
-  // Bun runs the sources: a workspace package the server imports and the
-  // image lacks would stop the server as it starts, not the build.
-  it("ships every workspace package the server depends on", () => {
-    const { dependencies } = Schema.decodeUnknownSync(
-      Schema.fromJsonString(
-        Schema.Struct({
-          dependencies: Schema.Record(Schema.String, Schema.String),
-        })
-      )
-    )(read("..", "..", "peal-server", "package.json"));
-
-    const folders = Object.entries(dependencies)
-      .filter(([, version]) => version.startsWith("workspace:"))
-      .map(([name]) => `packages/${name}`);
-
-    const copies = instructionsOf(read("..", "server.Dockerfile"))("COPY");
-
-    const times = (copy: string): number =>
-      copies.filter((other) => other === copy).length;
-
-    expect(folders).not.toHaveLength(0);
-
-    expect(
-      folders.filter(
-        (folder) =>
-          // In each stage: to install it, then to resolve it.
-          times(`${folder}/package.json ${folder}/`) !== 2 ||
-          times(`${folder}/src ${folder}/src`) !== 1 ||
-          times(
-            `--from=dependencies /app/${folder}/node_modules ${folder}/node_modules`
-          ) !== 1
-      )
-    ).toStrictEqual([]);
-  });
-
-  // Bun reads the emails' TSX with the runtime their tsconfig.json names,
-  // which extends the workspace's.
-  it("ships the tsconfig the emails' templates are read with", () => {
-    const copies = instructionsOf(read("..", "server.Dockerfile"))("COPY");
-
-    const { compilerOptions, extends: base } = Schema.decodeUnknownSync(
-      Schema.fromJsonString(
-        Schema.Struct({
-          compilerOptions: Schema.Struct({ jsx: Schema.String }),
-          extends: Schema.String,
-        })
-      )
-    )(read("..", "..", "peal-emails", "tsconfig.json"));
-
-    expect(compilerOptions.jsx).toBe("react-jsx");
-    expect(base).toBe("../../tsconfig.base.json");
-
-    expect(copies).toContain(
-      "packages/peal-emails/tsconfig.json packages/peal-emails/"
-    );
-    expect(copies).toContain("tsconfig.base.json ./");
-  });
-
-  it("ships ffprobe, which probes videos", () => {
-    expect(
-      instructionsOf(read("..", "server.Dockerfile"))("COPY").some((copy) =>
-        copy.endsWith(" /usr/local/bin/ffprobe")
-      )
-    ).toBeTruthy();
-  });
-});
 
 describe("web.Dockerfile", () => {
   // The standalone server leaves .next/static out.

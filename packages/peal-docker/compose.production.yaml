@@ -1,12 +1,13 @@
 # The production stack: Postgres with pgBackRest, the server, the web app, the
 # static site and docs, the docs server for their assistant, Peal's blog, and the
 # telemetry stack (the OpenTelemetry Collector,
-# Loki, Tempo, Prometheus and Grafana with its alerts). peal-stacks runs it on
-# Peal's servers behind a Cloudflare Tunnel; self-hosters add Caddy in front
-# with compose.self-host.yaml.
+# Loki, Tempo, Prometheus and Grafana with its alerts). peal-stacks's Ansible
+# release runs it on Peal's production server behind a Cloudflare Tunnel, with
+# the images it builds from main's checkout, until the App stack replaces it
+# (packages/peal-stacks/app/CUTOVER.md). Self-hosters deploy the App stack.
 #
-# Every published port listens on 127.0.0.1 only: the tunnel or Caddy is the
-# only way in, and Docker's own firewall rules never open a port to the world.
+# Every published port listens on 127.0.0.1 only: the tunnel is the only way
+# in, and Docker's own firewall rules never open a port to the world.
 #
 #   Server (API)    127.0.0.1:3000    /api/* and /.well-known/oauth-*
 #   Web app         127.0.0.1:3001    everything else on the app's host name
@@ -36,8 +37,8 @@
 # Loki takes logs without signing in and Prometheus takes metrics written to
 # it, so only the collector reaches them to write and Grafana to read; only
 # the server and the blog reach Postgres; only the server exports to the
-# collector. The site, the docs and the blog reach none of them. The tunnel,
-# Caddy and the host's backup timer reach the services on their ports.
+# collector. The site, the docs and the blog reach none of them. The tunnel
+# and the host's backup timer reach the services on their ports.
 
 x-service: &service
   restart: unless-stopped
@@ -147,13 +148,12 @@ services:
       test: [CMD, pg_isready, --host=127.0.0.1, --username=peal, --dbname=peal]
 
   # Applies pending migrations before it listens, so starting a new release
-  # migrates the database.
+  # migrates the database. The former server's image, which the release
+  # builds from main's server.Dockerfile: this branch's server runs as the
+  # App stack's Api service and runners.
   server:
     <<: *service
     image: peal-server:${PEAL_VERSION:-local}
-    build:
-      context: ../..
-      dockerfile: packages/peal-docker/server.Dockerfile
     environment:
       # As PEAL_DATABASE_USER, with PEAL_DATABASE_PASSWORD, when both are
       # set: a role that owns the database and is no superuser, as Peal's
@@ -162,7 +162,7 @@ services:
       DATABASE_URL: postgres://${PEAL_DATABASE_USER:-peal}:${PEAL_DATABASE_PASSWORD:-${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}}@postgres:5432/peal
       PUBLIC_URL: ${PUBLIC_URL:?Set PUBLIC_URL, the address people open Peal at}
       BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?Set BETTER_AUTH_SECRET}
-      # cf-connecting-ip behind Cloudflare, x-forwarded-for behind Caddy.
+      # cf-connecting-ip behind Cloudflare's tunnel.
       AUTH_IP_HEADERS: ${AUTH_IP_HEADERS:?Set AUTH_IP_HEADERS}
       MAIL_FROM: ${MAIL_FROM:?Set MAIL_FROM}
       PEAL_S3_ENDPOINT: ${PEAL_S3_ENDPOINT:?Set PEAL_S3_ENDPOINT}
@@ -333,7 +333,7 @@ services:
       social.peal.config-hash: ${PEAL_SERVER_CONFIG_HASH:-}
     volumes:
       # Declares nothing unless PEAL_PRIVACY_DECLARATION names a file of
-      # the operator's, as self-host/privacy-declaration.example.json shows.
+      # the operator's, as Ansible's peal_runtime role writes one.
       - ${PEAL_PRIVACY_DECLARATION:-./config/production/privacy-declaration.json}:/etc/peal/privacy-declaration.json:ro
     ports:
       - 127.0.0.1:${PEAL_SERVER_PORT:-3000}:3000
@@ -389,8 +389,8 @@ services:
       # the header the edge sets.
       PEAL_POSTHOG_SITE:
       AUTH_IP_HEADERS: ${AUTH_IP_HEADERS:?Set AUTH_IP_HEADERS}
-      # Longer than the edge keeps idle connections (90 s for the tunnel, 2
-      # minutes for Caddy), so it never reuses one Node has closed.
+      # Longer than the tunnel keeps idle connections (90 s), so it never
+      # reuses one Node has closed.
       KEEP_ALIVE_TIMEOUT: "125000"
     ports:
       - 127.0.0.1:${PEAL_WEB_PORT:-3001}:3001
@@ -721,9 +721,9 @@ services:
 # gives its containers the internet, as Docker's default does, but the
 # telemetry store's, which needs none.
 networks:
-  # The web app calls the server; Caddy, for self-hosters, reaches both.
+  # The web app calls the server.
   app: {}
-  # The static site and docs, and the docs server, alone (and Caddy).
+  # The static site and docs, and the docs server, alone.
   site: {}
   docs: {}
   # The blog alone: its media bucket and its mail are outside.

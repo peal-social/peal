@@ -5,7 +5,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import { Settings, serverEnvironment, localSecrets, settingsOf } from "./Settings.ts";
-import { generated, stageSecrets } from "./StageSecrets.ts";
+import { generated, type StageSecret, stageSecrets, whileDeploying } from "./StageSecrets.ts";
 import { Stack } from "alchemy/Stack";
 
 /**
@@ -176,14 +176,16 @@ export const boundSettingNames = (stage: string): ReadonlyArray<string> => [
  * the Api and every runner read the same values (one `PEAL_TOKEN_KEYS`,
  * one `PEAL_VISITOR_SALT`). A server's stage gets the stack's generated
  * value of each of its own secrets the operator did not give
- * (`StageSecrets.ts`). Nothing at run time, nor outside a deploy.
+ * (`StageSecrets.ts`), and answers those it generated, for the deploy's
+ * own reads (`whileDeploying`). Nothing at run time, nor outside a deploy.
  */
 export const bindServerSettings = Effect.gen(function* () {
-  if (globalThis.__ALCHEMY_RUNTIME__) return;
+  const none: ReadonlyArray<StageSecret> = [];
+  if (globalThis.__ALCHEMY_RUNTIME__) return none;
   const context = yield* CurrentRuntimeContext;
-  if (context === undefined) return;
+  if (context === undefined) return none;
   const stack = yield* Effect.serviceOption(Stack);
-  if (Option.isNone(stack)) return;
+  if (Option.isNone(stack)) return none;
   const settings = yield* Settings.pipe(Effect.provideService(Stack, stack.value));
   const given = new Set<string>();
   for (const name of boundSettingNames(stack.value.stage)) {
@@ -194,13 +196,30 @@ export const bindServerSettings = Effect.gen(function* () {
     }
   }
   // A server's stage generates its own secrets the operator did not give (`StageSecrets.ts`).
-  if (settings.kind === "local") return;
-  for (const secret of stageSecrets) {
-    if (given.has(secret.name)) continue;
+  if (settings.kind === "local") return none;
+  const made = stageSecrets.filter((secret) => !given.has(secret.name));
+  for (const secret of made) {
     const value = yield* generated(secret).pipe(Effect.provideService(Stack, stack.value), Effect.orDie);
     yield* context.set(secret.name, Output.asOutput(value as never));
   }
+  return made;
 });
+
+/**
+ * Runs what a deploy evaluates of the server beside the Api's start-up (a
+ * cron's jobs, which build the models' settings to declare the cron) with
+ * a stand-in for each of a server's stage's own secrets its sources do not
+ * give (`whileDeploying`): the generated values reach the runners as
+ * bindings (`RunnerSettings`), never this evaluation. A developer's stage,
+ * and a process at run time, read their settings as they are.
+ */
+export const whileDeployingServer = <A, E, R>(effect: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> =>
+  Effect.gen(function* () {
+    if (globalThis.__ALCHEMY_RUNTIME__) return yield* effect;
+    const stack = yield* Effect.serviceOption(Stack);
+    if (Option.isNone(stack) || settingsOf(stack.value.stage).kind === "local") return yield* effect;
+    return yield* effect.pipe(whileDeploying(stageSecrets));
+  });
 
 /**
  * The server's settings on the runners, as the Api has them. A runner gets
@@ -211,4 +230,4 @@ export const bindServerSettings = Effect.gen(function* () {
  * (`bindServerSettings`). The Api runs the same at the start of its own
  * construction (`PealApi.ts`).
  */
-export const RunnerSettings = Layer.effectDiscard(bindServerSettings);
+export const RunnerSettings = Layer.effectDiscard(Effect.asVoid(bindServerSettings));

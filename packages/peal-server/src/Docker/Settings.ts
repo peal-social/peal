@@ -1,20 +1,28 @@
 import { createHash } from "node:crypto";
 import { Stack } from "alchemy/Stack";
+import { publicUrlSetting } from "../PublicUrl.ts";
 import { clientAddressHeader } from "./Door.ts";
 import * as Effect from "effect/Effect";
 
 /**
- * The three kinds of stage the App stack runs as. `local` is any stage on a
+ * The four kinds of stage the App stack runs as. `local` is any stage on a
  * developer's engine (one per checkout, `scripts/stage.sh`); `sandbox` and
- * `production` each run on a server of their own.
+ * `production` each run on a server of Peal's own; `self-host` is any other
+ * stage its operator marks so (`PEAL_STAGE_KIND=self-host`), whose
+ * addresses and services come from their settings (`selfHost`).
  */
-export type StageKind = "local" | "sandbox" | "production";
+export type StageKind = "local" | "sandbox" | "production" | "self-host";
 
 /** The stages that run on a server of their own, each a kind of its own. */
 export const serverStages = ["sandbox", "production"] as const;
 
-export const kindOf = (stage: string): StageKind =>
-  (serverStages as ReadonlyArray<string>).includes(stage) ? (stage as StageKind) : "local";
+/** What a deploy reads its settings from: the process environment, unless a test gives its own. */
+export type StageEnvironment = Readonly<Record<string, string | undefined>>;
+
+export const kindOf = (stage: string, environment: StageEnvironment = process.env): StageKind => {
+  if ((serverStages as ReadonlyArray<string>).includes(stage)) return stage as StageKind;
+  return environment["PEAL_STAGE_KIND"] === "self-host" ? "self-host" : "local";
+};
 
 /** How the docs are served: the static image's nginx, the docs server (the assistant), or not at all. */
 export type DocsMode = "off" | "static" | "server";
@@ -87,6 +95,13 @@ export interface AppSettings {
   readonly blog: boolean;
   /** The web app; parked while `packages/peal-web` does not build (`web` below). */
   readonly web: boolean;
+  /**
+   * Caddy in front, for a self-hoster's server: the one service that
+   * publishes ports (80 and 443), with a certificate for `publicUrl`'s
+   * host, sending every request to the web app, which forwards the
+   * server's paths to the Api (`peal-stacks/app/src/Proxy.ts`).
+   */
+  readonly proxy: boolean;
   /** Keep Postgres's volume when the stack is destroyed. */
   readonly keepData: boolean;
   /** The short links' test routes, which create links as publishing would. */
@@ -136,6 +151,7 @@ const local = (stage: string): AppSettings => {
     // developer's stage has not, and nothing publishes it here: run it with
     // `nx run peal-web:dev` against the stage's Api instead.
     web: false,
+    proxy: false,
     keepData: false,
     testRoutes: true,
     emailVerification: false,
@@ -166,13 +182,16 @@ const server: Readonly<Record<"sandbox" | "production", AppSettings>> = {
     // No mail credential for the sandbox yet: its mail stays on the server.
     mailCatcher: true,
     operatorDoor: true,
-    // The site and the docs as files, and the web app. The blog stays off:
-    // with it the stack would pass its share of the 4 GB server it shares
-    // with the uptime monitor (`Memory.ts`, `stackBudget`).
-    site: true,
-    docs: "static",
+    // The web app alone. The site and the docs stay off: building their
+    // image on the server beside the web app's, with the stack running,
+    // took the 4 GB server's memory and swap whole on 2026-12-01 (load 97,
+    // Grafana and Loki killed). The blog stays off for the same budget
+    // (`Memory.ts`, `stackBudget`).
+    site: false,
+    docs: "off",
     blog: false,
     web: true,
+    proxy: false,
     keepData: true,
     emailVerification: true,
     testRoutes: false,
@@ -197,17 +216,82 @@ const server: Readonly<Record<"sandbox" | "production", AppSettings>> = {
     docs: "server",
     blog: true,
     web: true,
+    proxy: false,
     keepData: true,
     emailVerification: true,
     testRoutes: false,
   },
 };
 
-/** The settings of a stage, by its name. */
-export const settingsOf = (stage: string): AppSettings => {
-  const kind = kindOf(stage);
-  return kind === "local" ? local(stage) : server[kind];
+/** An address's origin, or the deploy is refused naming the setting that holds it. */
+const originOf = (name: string, value: string | undefined): string => {
+  try {
+    const url = new URL(value ?? "");
+    if (url.protocol !== "https:" && url.protocol !== "http:") throw new Error(url.protocol);
+    return url.href.replace(/\/+$/u, "");
+  } catch {
+    throw new Error(`A self-hosted stage needs ${name}, an http(s) address (https://peal.example.com).`);
+  }
 };
+
+/**
+ * A self-hoster's stage, from their settings: `PUBLIC_URL`, the address
+ * people reach Peal at, whose host Caddy takes a certificate for;
+ * `MAIL_FROM`, who mail leaves from; and, if they want others,
+ * `SHORT_LINK_BASE` (`PUBLIC_URL/api/l/` by default, which the web app
+ * forwards to the Api), `SITE_URL` and `DOCS_URL` (the docs the app links
+ * to, Peal's by default). With `PEAL_DOCKER_HOST` it deploys to that
+ * engine over SSH, else to this machine's. It runs the server, Postgres,
+ * the telemetry stack, the web app and Caddy in front, and keeps its data
+ * when destroyed; the site, the docs and the blog are Peal's own.
+ */
+export const selfHost = (environment: StageEnvironment): AppSettings => {
+  const publicUrl = originOf(publicUrlSetting, environment[publicUrlSetting]);
+  const mailFrom = environment["MAIL_FROM"] ?? "";
+  if (mailFrom.trim() === "") throw new Error("A self-hosted stage needs MAIL_FROM, who its mail leaves from (Peal <notifications@example.com>).");
+  const given = (name: string) => {
+    const value = environment[name];
+    return value === undefined || value === "" ? undefined : value;
+  };
+  return {
+    kind: "self-host",
+    engine: given("PEAL_DOCKER_HOST") === undefined ? "current" : "ssh",
+    publicUrl,
+    shortLinkBase: given("SHORT_LINK_BASE") ?? `${publicUrl}/api/l/`,
+    siteUrl: given("SITE_URL") ?? publicUrl,
+    docsUrl: given("DOCS_URL") ?? "https://docs.peal.social",
+    mailFrom,
+    apiPort: undefined,
+    storagePort: undefined,
+    publishGrafana: false,
+    telemetry: "production",
+    devServices: false,
+    tunnel: false,
+    mailCatcher: false,
+    operatorDoor: false,
+    site: false,
+    docs: "off",
+    blog: false,
+    web: true,
+    proxy: true,
+    keepData: true,
+    testRoutes: false,
+    emailVerification: true,
+  };
+};
+
+/** The settings of a stage, by its name, and for a self-hoster's, the settings it is deployed with. */
+export const settingsOf = (stage: string, environment: StageEnvironment = process.env): AppSettings => {
+  const kind = kindOf(stage, environment);
+  if (kind === "local") return local(stage);
+  return kind === "self-host" ? selfHost(environment) : server[kind];
+};
+
+/**
+ * Whether the stage's Api and web app sit behind an edge of the stack's
+ * own, on the edge's networks: the tunnel's connector, or Caddy.
+ */
+export const behindEdge = (settings: AppSettings): boolean => settings.tunnel || settings.proxy;
 
 /** The current stage's settings. */
 export const Settings = Effect.gen(function* () {

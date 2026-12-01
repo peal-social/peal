@@ -14,8 +14,7 @@ approval are in the root [`AGENTS.md`](../../../AGENTS.md), under Infrastructure
   `host_vars/<host>/local.yml`.
   Cloudflare Zero Trust Access guards Grafana, the admin (`/api/auth/admin`,
   the staff console's `/api/admin`, `/admin`, `/en/admin` and `/fr/admin`) and the
-  sandbox, and cloudflared checks the Access token on those routes too. Caddy fronts the
-  stack for self-hosters.
+  sandbox, and cloudflared checks the Access token on those routes too.
 - Staff have full access to Grafana: in production, Grafana signs in whoever
   its Access application lets through (the staff) as an organisation Admin,
   from the Access token (`GF_AUTH_JWT_ROLE_ATTRIBUTE_PATH` in

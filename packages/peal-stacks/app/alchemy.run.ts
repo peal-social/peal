@@ -2,6 +2,7 @@ import * as Cloudflare from "@alchemy.run/cloudflare";
 import * as Docker from "@alchemy.run/docker";
 import * as Cluster from "@alchemy.run/effect-cluster";
 import * as Alchemy from "alchemy";
+import * as Command from "alchemy/Command";
 import { Stage } from "alchemy/Stage";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -25,7 +26,9 @@ import { App } from "./src/Stack.ts";
 const state = Layer.unwrap(
   Effect.gen(function* () {
     const stage = yield* Stage;
-    return kindOf(stage) === "local" ? Alchemy.localState() : Cloudflare.state();
+    // Peal's own servers keep their state at Cloudflare; a developer's stage
+    // and a self-hoster's keep theirs in `.alchemy/` here.
+    return kindOf(stage) === "sandbox" || kindOf(stage) === "production" ? Cloudflare.state() : Alchemy.localState();
   }),
 );
 
@@ -39,14 +42,17 @@ const state = Layer.unwrap(
  */
 export default App.make(
   {
-    providers: Layer.mergeAll(Docker.providers(), Cluster.providers(), Grafana.providers()),
+    // Command runs what a deploy does on this machine: loading the images it
+    // builds here into a server's engine (`peal-server/Docker/ShippedImage`).
+    providers: Layer.mergeAll(Docker.providers(), Cluster.providers(), Grafana.providers(), Command.providers()),
     state,
     secrets: [StageSettings, Alchemy.Secrets.DotEnv(), Alchemy.Secrets.ProcessEnv()],
   },
   Effect.gen(function* () {
     const { stage } = yield* Alchemy.Stack;
     const kind = kindOf(stage);
-    if (kind === "local") return yield* app(undefined);
+    // A developer's stage, and a self-hoster's, need neither the Servers nor the Environment stack.
+    if (kind === "local" || kind === "self-host") return yield* app(undefined);
     const server = yield* Servers.stage[kind];
     const environment = yield* Environment.stage[kind];
     return yield* app(environment).pipe(

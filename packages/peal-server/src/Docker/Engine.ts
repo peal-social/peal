@@ -77,11 +77,14 @@ export const Engine = Effect.gen(function* () {
  * is the engine's: a stage creates it if it is not there, adopts it if
  * another stage did, and leaves it in place when it is destroyed, since a
  * `docker swarm leave --force` would stop every other stage's services. On
- * a server the stage owns its swarm.
+ * a server of Peal's the stage owns its swarm. A self-hoster's stage adopts
+ * the swarm their engine has, as a developer's does, and leaves it too.
  */
 export const Swarm = Effect.gen(function* () {
   const engine = yield* Engine;
   const settings = yield* Settings;
   const swarm = Docker.Swarm("Swarm", engine);
-  return settings.kind === "local" ? yield* swarm.pipe(adopt(true), RemovalPolicy.retain()) : yield* swarm;
+  return settings.kind === "local" || settings.kind === "self-host"
+    ? yield* swarm.pipe(adopt(true), RemovalPolicy.retain())
+    : yield* swarm;
 });

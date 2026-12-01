@@ -16,7 +16,18 @@ The stack itself is `packages/peal-stacks/app` ([its guide](../../../peal-stacks
   `stageSecrets` (`StageSecrets.ts`): a server's stage generates it once
   in the stack's state and binds it onto the Api and every runner, and a
   developer's stage derives one in `localSecrets`. Never ask the operator
-  for one.
+  for one. While a deploy builds the Api, each secret the stack generates
+  reads as a stand-in of its own form (`whileDeploying`), since the
+  generated value is known only once applied: the checks that refuse a
+  public address without its secret then pass, and a server's stage
+  deploys with only outside services' credentials in its file.
+- No image is built on a server. An image a stage runs is a
+  `ShippedImage` (`ShippedImage.ts`): built on the deploying machine for
+  the server's platform, then loaded into the server's engine. The
+  exceptions are the small ones Alchemy builds on the service's own
+  engine (the Api's and the runners' bundles over the runtime image) and
+  the runtime, Postgres, configuration and door images, which compile
+  nothing.
 - Postgres archives its log and its scheduler backs it up (`Backups.ts`,
   `BackupSettings` in `Postgres.ts`). A swarm service's command is joined
   with spaces on an update: none of its words may hold a space.
