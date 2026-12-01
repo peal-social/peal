@@ -139,54 +139,53 @@ describe("the sandbox's routes", () => {
 });
 
 describe("production's routes", () => {
-  it("guard the admin, the blog's admin, Grafana and SSH, and leave the rest public", () => {
+  it("guard the admin, the blog's admin and Grafana, leave SSH to its own tunnel and the rest public", () => {
     assert.deepStrictEqual(ingressRules(production, audiences).map(compact), [
-      ["grafana.peal.social", "*", "http://127.0.0.1:13000", "grafana-aud"],
-      ["ssh.peal.social", "*", "ssh://127.0.0.1:22", "ssh-aud"],
+      ["grafana.peal.social", "*", "http://grafana:3000", "grafana-aud"],
       [
         "app.peal.social",
         "(?i)^/+api/+auth/+admin(/|$)",
-        "http://127.0.0.1:3000",
+        "http://api:3000",
         "admin-aud",
       ],
       [
         "app.peal.social",
         "(?i)^/+api/+admin(/|$)",
-        "http://127.0.0.1:3000",
+        "http://api:3000",
         "admin-aud",
       ],
       [
         "app.peal.social",
         "(?i)^/+((en|fr)/+)?admin(/|$)",
-        "http://127.0.0.1:3001",
+        "http://web:3001",
         "admin-aud",
       ],
       [
         "app.peal.social",
         String.raw`^/+(api/|\.well-known/oauth-)`,
-        "http://127.0.0.1:3000",
+        "http://api:3000",
         "-",
       ],
-      ["app.peal.social", "*", "http://127.0.0.1:3001", "-"],
-      ["peal.social", "^/+pulse/+site/", "http://127.0.0.1:3001", "-"],
-      ["docs.peal.social", "^/+pulse/+site/", "http://127.0.0.1:3001", "-"],
+      ["app.peal.social", "*", "http://web:3001", "-"],
+      ["peal.social", "^/+pulse/+site/", "http://web:3001", "-"],
+      ["docs.peal.social", "^/+pulse/+site/", "http://web:3001", "-"],
       ["peal.social", "(?i)^/+blog/+_emdash", "http_status:404", "-"],
       [
         "peal.social",
         "^/+_emdash/+api/+media/+file/",
-        "http://127.0.0.1:4324",
+        "http://blog:4324",
         "-",
       ],
       [
         "peal.social",
         "(?i)^/+_emdash(/|$)",
-        "http://127.0.0.1:4324",
+        "http://blog:4324",
         "blog-aud",
       ],
-      ["peal.social", "^/+blog(/|$)", "http://127.0.0.1:4324", "-"],
-      ["peal.social", "*", "http://127.0.0.1:4321", "-"],
-      ["docs.peal.social", "*", "http://127.0.0.1:4323", "-"],
-      ["peal.link", "^/api/l/[0-9A-Za-z]{7}$", "http://127.0.0.1:3000", "-"],
+      ["peal.social", "^/+blog(/|$)", "http://blog:4324", "-"],
+      ["peal.social", "*", "http://site:8080", "-"],
+      ["docs.peal.social", "*", "http://docs:4323", "-"],
+      ["peal.link", "^/api/l/[0-9A-Za-z]{7}$", "http://api:3000", "-"],
       ["peal.link", "*", "http_status:404", "-"],
     ]);
   });
@@ -322,9 +321,9 @@ describe("the sandbox's routes at the App stack", () => {
     assert.strictEqual(without.find((rule) => rule.hostname === "sandbox-ssh.peal.social")?.service, "http_status:404");
   });
 
-  it("keep production's on the loopback, untouched", () => {
-    assert.strictEqual(production.tunnelIngress, "local");
-    assert.strictEqual(production.origins.server, "http://127.0.0.1:3000");
+  it("are production's too, since its App stack runs the connector", () => {
+    assert.strictEqual(production.tunnelIngress, "remote");
+    assert.deepStrictEqual(production.origins, sandbox.origins);
   });
 });
 

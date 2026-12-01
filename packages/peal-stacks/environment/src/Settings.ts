@@ -107,7 +107,12 @@ export interface EnvironmentSettings {
 /** The host's sshd, as a connector on the host's network reaches it. */
 export const hostSsh = "ssh://127.0.0.1:22";
 
-const loopback: Origins = {
+/**
+ * The server's loopback, where the Compose stack the Ansible project
+ * released listened: production's origins until 2026-12-01, kept for
+ * CUTOVER.md's way back within the rollback window.
+ */
+export const loopback: Origins = {
   server: "http://127.0.0.1:3000",
   web: "http://127.0.0.1:3001",
   site: "http://127.0.0.1:4321",
@@ -187,13 +192,15 @@ export const environmentSettings: Readonly<
     siteMeasurement: true,
     docsServer: true,
     docsWidget: "Peal docs assistant",
-    tunnelIngress: "local",
-    // Made beside the main tunnel; `serving` once the host's unit runs
+    // The App stack's production stage runs the connector from the token
+    // alone, since 2026-12-01: the routes are this stack's.
+    tunnelIngress: "remote",
+    // SSH's own tunnel carries the SSH name since 2026-12-01
     // (packages/peal-stacks/app/CUTOVER.md, "SSH").
-    sshTunnel: "standby",
+    sshTunnel: "serving",
     backupCopy: false,
     cliHost: "cli",
-    origins: loopback,
+    origins: edge,
   },
 };
 

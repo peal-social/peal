@@ -1,4 +1,6 @@
 import type { Recorded } from "peal-stacks-account/Recording";
+import { ingressRules } from "../src/Routes.ts";
+import { environmentSettings } from "../src/Settings.ts";
 
 import {
   cliDocs,
@@ -246,7 +248,7 @@ export const productionResources: ReadonlyArray<Recorded> = [
       zoneId: "zone-synthetic",
       name: "ssh.peal.social",
       type: "CNAME",
-      content: "Tunnel-id.cfargotunnel.com",
+      content: "SshTunnel-id.cfargotunnel.com",
       proxied: true,
       ttl: 1,
       comment: "",
@@ -266,6 +268,23 @@ export const productionResources: ReadonlyArray<Recorded> = [
       comment: "",
     },
     removalPolicy: "protect",
+  },
+  // The tunnel's routes, at Cloudflare since 2026-12-01 (`tunnelIngress`
+  // remote): the App stack's edge origins, which test/Routes.test.ts pins.
+  {
+    type: "Cloudflare.Tunnel.Configuration",
+    id: "TunnelRoutes",
+    props: {
+      tunnelId: "Tunnel-id",
+      ingress: ingressRules(environmentSettings.production, {
+        admin: "AccessAdmin-aud",
+        blog: "AccessBlog-aud",
+        grafana: "AccessGrafana-aud",
+        ssh: "AccessSsh-aud",
+      }),
+      catchAllService: "http_status:404",
+    },
+    removalPolicy: "destroy",
   },
   {
     type: "Cloudflare.R2.Bucket",

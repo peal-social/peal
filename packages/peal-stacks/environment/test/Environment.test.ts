@@ -189,18 +189,34 @@ describe("SSH's own tunnel", () => {
   );
 
   it.effect(
-    "stands by in production: made, with its token, while the SSH name stays on the main tunnel",
+    "stands by: made, with its token, while the SSH name stays on the main tunnel",
     () =>
       Effect.gen(function* () {
-        const { output, recorded } = yield* record(production);
+        const { output, recorded } = yield* record({
+          ...production,
+          sshTunnel: "standby",
+        });
 
-        assert.strictEqual(production.sshTunnel, "standby");
         assert.strictEqual(output.sshTunnelId, "SshTunnel-id");
         assert.strictEqual(
           Redacted.value(output.sshTunnelToken ?? Redacted.make("")),
           "SshTunnel-token-synthetic"
         );
         assert.strictEqual(hostnameSsh(recorded), "Tunnel-id.cfargotunnel.com");
+      })
+  );
+
+  it.effect(
+    "serves in production: the SSH name on SSH's own tunnel",
+    () =>
+      Effect.gen(function* () {
+        const { recorded } = yield* record(production);
+
+        assert.strictEqual(production.sshTunnel, "serving");
+        assert.strictEqual(
+          hostnameSsh(recorded),
+          "SshTunnel-id.cfargotunnel.com"
+        );
       })
   );
 
