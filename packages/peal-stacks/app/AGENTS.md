@@ -9,7 +9,7 @@ the stage's settings, one typed record per kind
 | Kind | Stage | Engine | State |
 | --- | --- | --- | --- |
 | local | one per checkout (`live_<user>_<folder>`, `scripts/stage.sh`) | the Docker CLI's current context | `.alchemy/` here |
-| sandbox | `sandbox` | the server's, over SSH at its address (the Servers stack's `sshTarget`) | Cloudflare's state store |
+| sandbox | `sandbox` | the server's, over SSH through SSH's own tunnel and Access (`ssh://ops@sandbox-ssh.peal.social`, the Servers stack's `sshTarget`), as production | Cloudflare's state store |
 | production | `production` | the server's, over SSH through SSH's own tunnel and Access (`ssh://ops@ssh.peal.social`, the Servers stack's `sshTarget`) | Cloudflare's state store |
 | self-host | any other, deployed with `PEAL_STAGE_KIND=self-host` | `PEAL_DOCKER_HOST` when set, else the current context | `.alchemy/` here |
 
@@ -173,7 +173,7 @@ exposed.
 
 | Setting | From | Without it |
 | --- | --- | --- |
-| `PEAL_DOCKER_HOST` | `ssh://ops@<host>`, to reach the engine another way | the Servers stack's `sshTarget`: the address on the sandbox, `ssh.peal.social` on production |
+| `PEAL_DOCKER_HOST` | `ssh://ops@<host>`, to reach the engine another way | the Servers stack's `sshTarget`: `sandbox-ssh.peal.social` on the sandbox, `ssh.peal.social` on production |
 | `PEAL_S3_ENDPOINT`, `PEAL_S3_BUCKET`, `PEAL_S3_REGION` (`auto`), `PEAL_S3_ACCESS_KEY_ID`, `PEAL_S3_SECRET_ACCESS_KEY`, `PEAL_S3_KEY_PREFIX` | the Environment stack's media bucket and key (`alchemy state read Environment/<stage>/output --reveal`) | no media on a server's stage |
 | `RESEND_API_KEY` | Resend | mail to the mail catcher (sandbox) |
 | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_METER_WEBHOOK_SECRET`, `STRIPE_PORTAL_CONFIGURATION` | Stripe | billing off |
@@ -272,6 +272,61 @@ Scaleway's Dedibox, `fr-par-1`), with every front (the web app, the site,
 the docs server, the blog), Resend's mail and no door. Its record is
 `production` in `peal-server/Docker/Settings.ts`. Moving production from
 the server Ansible runs to this stage is [CUTOVER.md](CUTOVER.md).
+
+## The release
+
+A production deploy that serves is also the app's release: what `main`'s
+Ansible `release.yml` did after a release, `scripts/production.sh` does
+around `alchemy deploy`, through the repository's `scripts/app-release.ts`
+(its tests in `scripts/app-release.test.ts`, run by CI's plan job). The
+sandbox never releases, nor a deploy with `PEAL_TUNNEL_CONNECTOR=off`
+(it serves no one) or `PEAL_PUBLISH_RELEASE=off`.
+
+- **Before the deploy** (`check`): the operator's `gh` may push to
+  `peal-social/peal`, and GitHub has the commit `HEAD` names. Either
+  missing stops the deploy before anything changes.
+- **After it** (`publish`): the app's tags are fetched from GitHub, and the
+  site's generator (`packages/peal-site/scripts/changelog.ts release`)
+  names the commit's release after the day, in UTC (`v2026.12.01`, then
+  `.2`, `.3`), with its notes: the changelog entries no earlier release
+  shipped, then the pull requests no earlier release holds, but those
+  labelled `no-changelog`. GitHub gets the release with `gh release
+  create`, which tags the commit, with its discussion in Announcements,
+  never as the latest release (the command line's stays the latest: the
+  docs download from `releases/latest`). A commit an app tag names keeps
+  it; a release GitHub has already is left alone and posts nothing; a
+  commit the newest release holds (a roll-back) gets no release and no
+  post.
+- **The posts**, by the run that publishes the release: each entry with a
+  `post`, its text then its link, goes out now on each account
+  `PEAL_CHANGELOG_TARGETS` names, one request per account, through
+  production's own public API and `peal-sdk` (`postsCreate`), with
+  `PEAL_CHANGELOG_API_KEY`, a key of Peal's own workspace with
+  `post:create` and `post:schedule`. Both come from Proton Pass
+  (`release.pass.env`, item `Changelog posts · production`), into the
+  release's environment alone, never alchemy's, and are never printed.
+  Without them the release is published and says what was not posted.
+- **Once.** Each request carries `Idempotency-Key:
+  changelog-<slug>-<account>`. Peal applies a request sent again under
+  its key once, and draws the post's id from the key, so no key ever makes
+  a second post. A request with no answer, or a 5xx, is sent again under
+  the same key (three tries), then reported as unconfirmed; `sh
+  scripts/production.sh post <tag>` sends a release's posts again under
+  the same keys, which makes only those never made. A post Peal refuses
+  (4xx) is reported with its code, to post by hand; one held for an
+  approval is reported too: the workspace must not ask for approvals.
+- **A run that stopped** after the deploy (gh failed, the machine
+  slept): `sh scripts/production.sh release` publishes the release and
+  posts its entries; it deploys nothing.
+- `sh scripts/production.sh plan` ends with what the release would be
+  (`publish --dry-run`): its tag, its notes, and how many posts.
+
+GitHub is reached as the operator, with the `gh` sign-in of the deploying
+machine: no token in GitHub or in the repository, and no workflow. The
+site's Changelog page links an entry to the release that shipped it from
+Git's tags when it builds with Git; the site's image builds without Git
+and without `packages/peal-site/changelog.json` (which only `main`'s
+Ansible release wrote), so the deployed page links no entry to a release.
 
 ## Stages
 

@@ -19,8 +19,10 @@ configures and runs it changes.
 | Backups | `peal-backup` timers on the host, under `/peal` | the App stack's scheduler, under `/app-stack` |
 | Secrets | `/srv/peal/secrets.env`, made on the server | Proton Pass, given at each deploy |
 
-Nothing here has been run. Every step is the owner's. Production has no
-customers. Read this before each step, and stop at the first check that
+Nothing here has run on production. The Servers stack's `Host`
+configuration and SSH's own tunnel (standby, then serving, with an App
+stack deploy through it) ran on the sandbox on 2026-12-01, as written
+below. Every step is the owner's. Production has no customers. Read this before each step, and stop at the first check that
 fails: the way back is at the end.
 
 ## What moves, and what does not
@@ -59,8 +61,11 @@ restart of Docker.
 3. **The Servers stack's production stage.** From
    `packages/peal-stacks/servers`: `alchemy plan --stage production
    --profile peal` shows the lookup, `Tags`, one `AdminKey-*` per key and
-   `Host`. The plan has run every check on the server already, reading
-   only. Then `alchemy deploy --stage production --profile peal`. What
+   `Host` as a creation, which runs nothing on the server. So run its
+   checks first, reading only: `bun scripts/check-host.ts production`
+   prints each step `ok` or `drift` (the sandbox's first run read 19 of
+   40 as drift, all expected). Read every `drift` line against the list
+   below. Then `alchemy deploy --stage production --profile peal`. What
    it changes on today's server, from what the Ansible roles left:
    - sshd's file: `MaxSessions 100` and `MaxStartups 100:30:200` for a
      deploy's burst of sessions, and local forwarding to the loopback
@@ -73,13 +78,15 @@ restart of Docker.
      `peal-disk-health` the script that also finds the App stack's
      collector;
    - Docker's settings lose `live-restore`, which `docker swarm init`
-     refuses: the engine restarts 15 seconds after the deploy has returned
-     (the `docker-engine` step, scheduled). The old Compose stack's
-     containers stop with it and start again (`restart:
-     unless-stopped`): about a minute without the app. The host's
-     `cloudflared` unit is no container, and SSH stays up.
+     refuses: the engine restarts after the deploy has returned (the
+     `docker-engine` step, scheduled 15 seconds out; its apt runs first,
+     so on the sandbox the restart came 50 seconds after the deploy,
+     Docker was down 19 seconds and every service back within a minute).
+     The old Compose stack's containers stop with it and start again
+     (`restart: unless-stopped`): about a minute without the app. The
+     host's `cloudflared` unit is no container, and SSH stays up.
 
-   A minute later, plan again: `Host` has nothing to do (`noop`). On the
+   Two minutes later, plan again: `Host` has nothing to do (`noop`). On the
    server, `docker info --format '{{.LiveRestoreEnabled}}'` says `false`,
    `id ops` lists `docker`, and `sudo peal-compose ps` shows the old stack
    up.
@@ -92,6 +99,12 @@ restart of Docker.
    beside the old stack's.
 7. **The running release.** Note the old server's running commit
    (`readlink /srv/peal/current` on the server) for the way back.
+8. **The app's release** (AGENTS.md, "The release"): `gh auth login` on
+   the operator's machine with an account that may push to
+   `peal-social/peal`, and the commit to deploy pushed to GitHub. Every
+   deploy below that serves is a release, so the day's step 8 runs with
+   `PEAL_PUBLISH_RELEASE=off`, and the release follows once Peal's own workspace
+   has its key and accounts on the new stack (the day's step 11).
 
 ## Production's settings from Proton Pass
 
@@ -346,10 +359,11 @@ once, and no stack owns them.
    sudo systemctl disable --now cloudflared.service
    ```
 
-   then deploy the App stack with its connector:
+   then deploy the App stack with its connector, its release left for
+   step 11:
 
    ```sh
-   sh scripts/production.sh deploy
+   PEAL_PUBLISH_RELEASE=off sh scripts/production.sh deploy
    ```
 
    The host names answer from the new stack within a minute. Two
@@ -374,6 +388,22 @@ once, and no stack owns them.
     ```
 
     The old Grafana stops with it.
+11. **The release.** In the new app, Peal's own workspace connects the
+    accounts the changelog's posts go to (text alone: X, Bluesky,
+    Mastodon, Threads, LinkedIn), asks for no approval, and issues an API
+    key with `post:create` and `post:schedule`. Put the key and the
+    accounts' ids (separated by commas) in Proton Pass, item `Changelog
+    posts · production`, fields `PEAL_CHANGELOG_API_KEY` and
+    `PEAL_CHANGELOG_TARGETS` (`release.pass.env`). Then, deploying
+    nothing:
+
+    ```sh
+    sh scripts/production.sh release
+    ```
+
+    GitHub gets the release of the commit that runs, and the entries it
+    ships go out once. From now on every `sh scripts/production.sh
+    deploy` does both.
 
 ## The way back
 
@@ -432,7 +462,8 @@ Dead once production has moved, and deleted with the Ansible project:
   boot shares), `cloudflared` (the App stack's `Tunnel` service and the
   Environment stack's SSH connector), `peal_runtime` (the stack's
   settings and secrets, Proton Pass), `peal_release` (the App stack's
-  deploy), `peal_backup` (the backups' scheduler and the drill), and the
+  deploy, and its GitHub release and changelog posts by
+  `scripts/app-release.ts`), `peal_backup` (the backups' scheduler and the drill), and the
   playbooks `bootstrap.yml`, `site.yml` and `release.yml`.
 - **Runbooks:** `restore-database.md` (pgBackRest by hand, then this
   stack's drill), `roll-back.md` (a release by Ansible), `failed-disk.md`

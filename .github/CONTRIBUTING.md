@@ -552,10 +552,11 @@ serves the public status page, [status.peal.social](https://status.peal.social).
 Ansible in [`packages/peal-stacks/ansible`](../packages/peal-stacks/ansible/README.md) sets the
 servers up and releases a commit: it builds the images on the machine running
 it, uploads them over SSH, and starts the new server, which migrates the
-database. Each production release then publishes a GitHub release of the
-app, `vYYYY.MM.DD` (`.2` for a second that day), with the operator's `gh`,
-and posts its changelog entries on Peal's own accounts
-([The changelog](../packages/peal-stacks/ansible/README.md#the-changelog)).
+database. Once production moves to the App stack, each production deploy
+publishes a GitHub release of the app, `vYYYY.MM.DD` (`.2` for a second
+that day), with the operator's `gh`, and posts its changelog entries on
+Peal's own accounts through Peal's API
+([The release](../packages/peal-stacks/app/AGENTS.md#the-release)).
 `bun packages/peal-site/scripts/changelog.ts notes` shows what the next one
 would hold.
 

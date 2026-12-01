@@ -33,6 +33,7 @@
     "oxfmt": "0.79.0",
     "oxlint": "1.94.0",
     "oxlint-tsgolint": "7.0.2008",
+    "peal-sdk": "workspace:*",
     "typescript": "7.0.2",
     "ultracite": "8.3.1"
   },

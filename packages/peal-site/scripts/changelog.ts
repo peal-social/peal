@@ -1,13 +1,14 @@
 // The release notes and what the site's Changelog page knows of the
-// releases, from the repository's history (src/changelog/), for release.yml
-// and for a look before a release. Git is read locally, never fetched.
+// releases, from the repository's history (src/changelog/), for the app's release
+// (scripts/app-release.ts at the root) and for a look before a release. Git
+// is read locally, never fetched.
 //
 //   bun packages/peal-site/scripts/changelog.ts notes [--repo .] [--commit HEAD] [--date YYYY-MM-DD]
 //     What a release of the commit would be named and hold, to read.
 //   bun packages/peal-site/scripts/changelog.ts merged [--repo .] [--commit HEAD]
 //     Every pull request merged since the last release, to draft an entry from.
 //   bun packages/peal-site/scripts/changelog.ts release --repo <checkout> --commit <sha> [--date …] [--prefer-date …] [--write <file>]
-//     The same as JSON for release.yml: {kind: "new" or "tagged", tag,
+//     The same as JSON for the app's release: {kind: "new" or "tagged", tag,
 //     date, commit, notes, highlights}; {kind: "behind", newest} for a
 //     commit the newest release holds, which takes no release; or
 //     {kind: "unknown"} for a commit the checkout lacks. With --write, the
@@ -16,7 +17,7 @@
 //     while a release on that day still sorts after every app tag.
 //   bun packages/peal-site/scripts/changelog.ts history --repo <checkout> --write <file>
 //     That file with the releases tagged so far alone.
-//   --exclude "12 34" leaves those pull requests out (release.yml passes
+//   --exclude "12 34" leaves those pull requests out (the release passes
 //   the ones labelled no-changelog); --site https://peal.social is the
 //   origin the highlights link to.
 //   bun packages/peal-site/scripts/changelog.ts fingerprint
@@ -104,7 +105,7 @@ interface Published {
   readonly text?: string;
 }
 
-/** What release.yml reads. */
+/** What the app's release reads. */
 type Answer =
   | {
       readonly commit: string;
