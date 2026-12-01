@@ -240,7 +240,7 @@ export const productionResources: ReadonlyArray<Recorded> = [
       zoneId: "zone-synthetic",
       name: "ssh.peal.social",
       type: "CNAME",
-      content: "Tunnel-id.cfargotunnel.com",
+      content: "SshTunnel-id.cfargotunnel.com",
       proxied: true,
       ttl: 1,
       comment: "",

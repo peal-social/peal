@@ -139,10 +139,9 @@ describe("the sandbox's routes", () => {
 });
 
 describe("production's routes", () => {
-  it("guard the admin, the blog's admin, Grafana and SSH, and leave the rest public", () => {
+  it("guard the admin, the blog's admin and Grafana, leave SSH to its own tunnel and the rest public", () => {
     assert.deepStrictEqual(ingressRules(production, audiences).map(compact), [
       ["grafana.peal.social", "*", "http://127.0.0.1:13000", "grafana-aud"],
-      ["ssh.peal.social", "*", "ssh://127.0.0.1:22", "ssh-aud"],
       [
         "app.peal.social",
         "(?i)^/+api/+auth/+admin(/|$)",

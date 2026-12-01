@@ -180,9 +180,9 @@ export const environmentSettings: Readonly<
     docsServer: true,
     docsWidget: "Peal docs assistant",
     tunnelIngress: "local",
-    // Made beside the main tunnel; `serving` once the host's unit runs
+    // SSH's own tunnel carries the SSH name since 2026-12-01
     // (packages/peal-stacks/app/CUTOVER.md, "SSH").
-    sshTunnel: "standby",
+    sshTunnel: "serving",
     backupCopy: false,
     origins: loopback,
   },
