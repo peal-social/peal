@@ -175,6 +175,21 @@ services:
       # The container sees no other variable, so each setting the server
       # reads is named here (test/compose.test.ts checks it against the docs).
       PEAL_TOKEN_KEYS:
+      # The new server's (the migration to Alchemy), passed through until
+      # this stack runs its image.
+      CLUSTER_DATABASE_URL:
+      INDEX_DATABASE_URL:
+      PEAL_INBOX_DIGEST_KEY:
+      PEAL_VISITOR_SALT:
+      PEAL_LEGAL_ROOT_KEY:
+      AUTH_RATE_LIMIT:
+      RESEND_API_BASE_URL:
+      BLUESKY_SERVICE:
+      PEAL_S3_PUBLIC_ENDPOINT:
+      PEAL_PROBES_AT_ONCE:
+      PEAL_AI_SESSIONS_FILE:
+      SHORT_LINK_BASE:
+      STRIPE_PORTAL_CONFIGURATION:
       BLUESKY_CLIENT_KEYS:
       LINKEDIN_CLIENT_ID:
       LINKEDIN_CLIENT_SECRET:

@@ -1,6 +1,6 @@
 # The domain models
 
-Peal's contexts remodelled with [`@alchemy.run/domain`](https://alchemy.run/domain), one model each, the packages Peal builds on them (the public API's contract, a server, an MCP server and a command line) and the stacks that run them. They replace Peal's former server, contract and command line, which `main` still holds until the migration is done. Seven models are hosted by the server: short links, audit logs, access, billing, social accounts, media and publishing. Nine more are written with their stories and not hosted yet: inbox, analytics, ads, blogs, webhooks, notifications, legal, assistant and agent.
+Peal's contexts remodelled with [`@alchemy.run/domain`](https://alchemy.run/domain), one model each, the packages Peal builds on them (the public API's contract, a server, an MCP server and a command line) and the stacks that run them. They replace Peal's former server, contract and command line, which `main` still holds until the migration is done. The server hosts all sixteen models: short links, audit logs, access, billing, social accounts, media, publishing, inbox, analytics, ads, blogs, webhooks, notifications, legal, assistant and agent.
 
 They follow Alchemy's and Effect's conventions, not Peal's: one `<Noun>.<kind>.ts` file per building block, one id per `<Noun>.id.ts` file, a command file holding its events and rejections, schemas named like their types. The root lint and format checks skip their folders (`alchemyPackages` in the root `oxfmt.config.ts`). Typecheck uses the repository's `tsconfig.base.json`, with Effect's language service.
 
@@ -13,30 +13,32 @@ Each is an Nx project and a member of the root workspace.
 | `packages/peal-domain/shared/` | `peal-domain-shared` | What more than one model names: the ids (`Workspace.id.ts`, `SocialAccount.id.ts`, `MediaAsset.id.ts`, `Post.id.ts`, `PostTarget.id.ts`, `User.id.ts`), the calendar day, who is asking (`Actor.ts`, `Credential.ts`, `CurrentActor.context.ts`), the roles (`Role.ts`) and how each model grants its permissions to them (`Grants.ts`), the session and audit middlewares, the shared rejections and the permission guards. |
 | `packages/peal-domain/short-links/` | `peal-domain-short-links` | The short links model and its stories. Hosted. |
 | `packages/peal-domain/audit-logs/` | `peal-domain-audit-logs` | The audit logs model and its stories: each workspace's record of the commands its members sent, kept 90 days. Hosted. |
-| `packages/peal-domain/access/` | `peal-domain-access` | The access model: workspaces with their name and slug, their members and roles, invitations, two-step required or not, and API keys, issued once and revoked at once. Hosted: the server's session reads it on every request. Partner accounts, closing an account and erasing a workspace are not built yet. |
-| `packages/peal-domain/billing/` | `peal-domain-billing` | The billing model: customers and their subscriptions as the payment provider reports them, the usage each workspace claims per month against the rate card, the places a customer's social accounts hold, spend caps, the threshold before a first payment, and the reports sent to the provider. Hosted, with the payment provider in memory. |
-| `packages/peal-domain/social-accounts/` | `peal-domain-social-accounts` | The social accounts model: a connected social account's life from sign-in to removal, the facts of its tokens (renewed, rejected, expired), the choice after a sign-in, connect links and moves between workspaces. Never a token itself. Hosted, with a fake platform only. |
-| `packages/peal-domain/media/` | `peal-domain-media` | The media model: an upload from declared to ready, rejected or expired, each workspace's storage, holds by the posts that use a file, and deletion. Hosted, on S3 or in memory. |
-| `packages/peal-domain/publishing/` | `peal-domain-publishing` | The publishing model: posts and their targets, scheduling by instant or wall clock, approvals and reviews, queues, sets, signatures, saved replies, tags, follow-ups, feeds, recycling, imports, and sending each part once through a saga that never sends twice. It also holds the text rules clients count with (`Rules/PostText`, with `TargetOptions` and `XLinks`), which the site and the docs read. Hosted. |
-| `packages/peal-domain/inbox/` | `peal-domain-inbox` | The inbox model: comments under the posts Peal published, the replies a workspace sends to them, and the rules that answer by themselves. Not hosted yet. |
-| `packages/peal-domain/analytics/` | `peal-domain-analytics` | The analytics model: the posts and social accounts Peal follows after they go live, when each is read next, and what each read found. Not hosted yet. |
-| `packages/peal-domain/ads/` | `peal-domain-ads` | The ads model: ad accounts, the monthly ceiling an owner allows each to spend, and boosts of published posts placed once. Not hosted yet. |
-| `packages/peal-domain/blogs/` | `peal-domain-blogs` | The blogs model: articles, long-form pieces for a workspace's connected websites, scheduled, sent once, then updated or unpublished there. Not hosted yet. |
-| `packages/peal-domain/webhooks/` | `peal-domain-webhooks` | The webhooks model: endpoints a workspace registers, the events they hear, and their signed deliveries. Not hosted yet. |
-| `packages/peal-domain/notifications/` | `peal-domain-notifications` | The notifications model: what each member is told in the app and by email, their choices, the weekly digest and the welcome. Not hosted yet. |
-| `packages/peal-domain/legal/` | `peal-domain-legal` | The legal model: what French law has a host keep to identify whoever contributed content, its two-stage purge, and the record of each answer to an authority's request. Not hosted yet. |
-| `packages/peal-domain/assistant/` | `peal-domain-assistant` | The writing assistant's model: the quota on each request to a language model, the providers a workspace connects with its own keys, and its video and slideshow generations. Not hosted yet. |
-| `packages/peal-domain/agent/` | `peal-domain-agent` | The web app's agent: each person's conversations and the messages they send, their saved skills, and the approvals a conversation asks for before a change is made. Not hosted yet. |
-| `packages/peal-contract/` | `peal-contract` | The public HTTP API: its groups, their request, response and error schemas, and its OpenAPI document (`out/openapi.json`). Apache-2.0 like the rest, with its own `LICENSE`, as the SDKs will be generated from it. It also carries, unchanged, the former contract's plain value modules that the site, the docs and peal-ui read (`peal-contract/rate-card`, `billing-plans`, `data-processing`, `docs-link`, `platform`, `media-content-type`, `ad-network`), imported by path. |
-| `packages/peal-server/` | `peal-server` | Hosts the seven hosted models: the platform, the Drizzle stores and their migrations, Better Auth and the session over it, the session and audit implementations, the adapters of the models' ports (the bucket, the probe, the fake platform, the mailer, product analytics), the public API's handlers, the redirect, the staff routes, the Domain protocol the CLI speaks, `/mcp`, a local entry, and the runtime classes the App stack deploys (`src/Docker/`). |
-| `packages/peal-ai/` | `peal-ai` | The AI processes, on `@alchemy.run/ai`. For now only a test that runs a process in memory, which proves the package built in `vendor/alchemy-ai` installs and works. |
+| `packages/peal-domain/access/` | `peal-domain-access` | The access model: workspaces with their name and slug, their members and roles, invitations, two-step required or not, API keys issued once and revoked at once, deleting a workspace and closing an account (the erasure sagas). The server's session reads it on every request. Partner accounts are not built yet. |
+| `packages/peal-domain/billing/` | `peal-domain-billing` | The billing model: customers and their subscriptions as the payment provider reports them, orders and the portal, the usage each workspace claims per month against the rate card, daily account peaks, the places a customer's social accounts hold, spend caps and their thresholds, credit problems, and the reports sent to the provider. On the payment provider when `STRIPE_SECRET_KEY` is set. |
+| `packages/peal-domain/social-accounts/` | `peal-domain-social-accounts` | The social accounts model: a connected social account's life from sign-in to removal, the facts of its tokens (renewed, rejected, expired), the choice after a sign-in, connect links and moves between workspaces. Never a token itself. Bluesky and Mastodon are real; every other platform has the fake only. |
+| `packages/peal-domain/media/` | `peal-domain-media` | The media model: an upload from declared to ready, rejected or expired, each workspace's storage, holds by the posts that use a file, and deletion. On S3 or in memory, with the real probe. |
+| `packages/peal-domain/publishing/` | `peal-domain-publishing` | The publishing model: posts and their targets, scheduling by instant or wall clock, approvals and reviews, queues, sets, signatures, saved replies, tags, follow-ups, feeds, recycling, imports, and sending each part once through a saga that never sends twice. It also holds the text rules clients count with (`Rules/PostText`, with `TargetOptions` and `XLinks`), which the site and the docs read. |
+| `packages/peal-domain/inbox/` | `peal-domain-inbox` | The inbox model: comments under the posts Peal published, reviews and private messages, the replies a workspace sends, and the rules that answer by themselves. No platform's adapter yet: the fake inbox only. |
+| `packages/peal-domain/analytics/` | `peal-domain-analytics` | The analytics model: the posts and social accounts Peal follows after they go live, when each is read next, and what each read found. No platform's reader yet: the fake metrics only. |
+| `packages/peal-domain/ads/` | `peal-domain-ads` | The ads model: ad accounts, the monthly ceiling an owner allows each to spend, and boosts of published posts placed once. No network's adapter yet: the fake network only. |
+| `packages/peal-domain/blogs/` | `peal-domain-blogs` | The blogs model: articles, long-form pieces for a workspace's connected websites, scheduled, sent once, then updated or unpublished there. No site's adapter yet: the fake site only. |
+| `packages/peal-domain/webhooks/` | `peal-domain-webhooks` | The webhooks model: endpoints a workspace registers, the events they hear (every model's facts, through the server), and their signed deliveries over the guarded client. |
+| `packages/peal-domain/notifications/` | `peal-domain-notifications` | The notifications model: what each member is told in the app and by email, their choices, the weekly digest and the welcome. |
+| `packages/peal-domain/legal/` | `peal-domain-legal` | The legal model: what French law has a host keep to identify whoever contributed content (journaled when `PEAL_LEGAL_RETENTION` is on), the hold a closing account leaves, its two-stage purge, and the record of each answer to an authority's request. |
+| `packages/peal-domain/assistant/` | `peal-domain-assistant` | The writing assistant's model: the quota on each request to a language model, the providers a workspace connects with its own keys, and its video and slideshow generations. |
+| `packages/peal-domain/agent/` | `peal-domain-agent` | The web app's agent: each person's conversations and the messages they send, their saved skills, and the approvals a conversation asks for before a change is made. Served to the web app only. |
+| `packages/peal-contract/` | `peal-contract` | The public HTTP API: 13 groups under `/api/v1` (its README lists them), their request, response and error schemas, the error catalogue, and its OpenAPI document (`out/openapi.json`). Apache-2.0 like the rest, with its own `LICENSE`. It also carries, unchanged, the former contract's plain value modules that the site, the docs and peal-ui read (`peal-contract/rate-card`, `billing-plans`, `data-processing`, `docs-link`, `platform`, `media-content-type`, `ad-network`), imported by path. |
+| `packages/peal-sdk/` | `peal-sdk` | The TypeScript SDK, generated from the contract's document by hey api and committed (`src/generated/`, `types/`), with `createPeal` written by hand. Its own `LICENSE`. |
+| `packages/peal-server/` | `peal-server` | Hosts the sixteen models: the platform, the Drizzle stores and their migrations, Better Auth and the session over it, the session and audit implementations, the adapters of the models' ports (the platforms and their gate, the payment provider, the bucket and the probe, the mailer, the guarded outbound client, product analytics), what each model tells the others and the erasure across them, the scheduled jobs, the public API's handlers, the redirect, the staff routes, the Domain protocol the CLI and the web app speak, `/mcp`, a local entry, and the runtime classes the App stack deploys (`src/Docker/`). |
+| `packages/peal-ai/` | `peal-ai` | The AI processes on `@alchemy.run/ai`: the agent and the writing tasks, the language models they run on, and the harness of their sessions, which the server runs. |
 | `packages/peal-mcp/` | `peal-mcp` | The MCP tools of the models' Apis, with its own lists of what an agent gets (`out/tools.json`). |
 | `packages/peal-cli/` | `peal-cli` | The `peal` command, `login` and `logout` and one subcommand per domain, with its own lists of what a person gets (`out/help.txt`). Its bin is `peal`. |
-| `packages/peal-stacks/app/` | `peal-stacks-app` | The App stack: the server on Docker, with its Postgres, the cluster's runners, the Api service and the telemetry stack, on a developer's machine or on one of Peal's servers. |
+| `packages/peal-stacks/app/` | `peal-stacks-app` | The App stack: the server on Docker, with its Postgres, the cluster's runners, the Api service, the crons and the telemetry stack, on a developer's machine or on one of Peal's servers. |
 | `packages/peal-stacks/account/` | `peal-stacks-account` | The Account stack: what Peal's Cloudflare account shares, both zones, their rules, Access's policies and Email Routing. Applied (stage `peal`). |
 | `packages/peal-stacks/environment/` | `peal-stacks-environment` | The Environment stack, a stage each for the sandbox and production: the tunnel and its routes, the host names, Access applications, R2 buckets and their keys. Applied (`sandbox`, `production`). |
 | `packages/peal-stacks/providers/` | `peal-stacks-providers` | Alchemy providers of Peal's own for Grafana, PostHog and Resend, each over its `@distilled.cloud` SDK. |
-| `packages/peal-stacks/servers/` | `peal-stacks-servers` | The Servers stack: Peal's dedicated servers at the hosting company, looked up and never created, with their tags and reverse DNS. |
+| `packages/peal-stacks/servers/` | `peal-stacks-servers` | The Servers stack: the sandbox's Hetzner Cloud server, declared with its first boot, SSH key and firewall, and production's dedicated server, looked up and never created, with its tags and reverse DNS. |
+| `packages/peal-stacks/uptime/` | `peal-stacks-uptime` | The Uptime stack: the uptime monitor, the public status page and Caddy in front of them, on the sandbox's server. |
 
 Each package exports its sources by path (`peal-domain-shared/Workspace.id`), and depends on the others with `workspace:*`.
 
@@ -45,12 +47,33 @@ Alchemy's packages and the `@distilled.cloud` SDKs follow the newest build of ea
 ## The dependency rule
 
 - A model depends on `peal-domain-shared`, `@alchemy.run/domain` and `effect`, and never on another model.
-- What one model would need of another is a port declared in the model that needs it, and implemented in `peal-server` with the other model's Api. The short links model's `LinkStanding` is such a port.
-- `peal-contract` depends on `peal-domain-shared` and `effect` only. Where the public API promises what a model also says (a page size, a range of days, the surfaces of an audit log), the contract declares its own value, and `peal-server`'s `test/Contract.test.ts` fails when the two part.
-- `peal-mcp` and `peal-cli` depend on the hosted models and shared.
-- `peal-server` depends on the models it hosts, the contract, MCP and shared. The tests that run the CLI against the whole server are its own (`test/Cli.test.ts`).
+- What one model would need of another is a port declared in the model that needs it, and implemented in `peal-server` with the other model's Api. The short links model's `LinkStanding` is such a port, and so is each model's `Announcements` (below).
+- `peal-contract` depends on `peal-domain-shared` and `effect` only. Where the public API promises what a model also says (a page size, a range of days, the surfaces of an audit log, a retention period), the contract declares its own value, and `peal-server`'s `test/Contract.test.ts` fails when the two part.
+- `peal-sdk` depends on no package of the workspace: it is generated from the contract's document, which its tests read as a file.
+- `peal-ai` depends on the models its processes mention (agent, assistant, publishing) and shared. No model depends on it: a model's port is implemented in the server over it.
+- `peal-mcp` and `peal-cli` depend on the models they expose and shared.
+- `peal-server` depends on every model, the contract, `peal-ai`, MCP, the CLI and shared (the SDK for one test). The tests that run the CLI, MCP and the SDK against the whole server are its own (`test/Cli.test.ts`, `test/Mcp.test.ts`, `test/Sdk.test.ts`).
+- `peal-web` calls the models' member Apis over the Domain protocol (`src/api/`), so it depends on the models whose Apis and grants it reads, the contract's value modules and shared; never on the server.
 - `peal-site` and `peal-docs` read the publishing model's text rules (`peal-domain-publishing/Rules/PostText`), and nothing else of a model.
-- `peal-stacks-app` depends on `peal-server`, whose `src/Docker/` classes it deploys, on `peal-stacks-environment` and `peal-stacks-servers`, whose outputs it reads on a server's stage, and on `peal-stacks-providers`. `peal-stacks-environment` reads `peal-stacks-account`'s outputs. No stack depends on a model.
+- `peal-stacks-app` depends on `peal-server`, whose `src/Docker/` classes it deploys, on `peal-stacks-environment` and `peal-stacks-servers`, whose outputs it reads on a server's stage, and on `peal-stacks-providers`. `peal-stacks-uptime` reads the Environment and Servers stacks' outputs. `peal-stacks-environment` reads `peal-stacks-account`'s outputs. No stack depends on a model.
+
+## What a model tells the others
+
+A model never calls another. What it knows that others act on (a post published, a social account disconnected, an allowance reached) it announces through a port of its own, `src/Announcements.ts`: a `Context.Service` with one method, `announce(fact)`, and the model's own tagged `Fact` union. A fact carries ids, codes, instants and amounts, never text, names or addresses. The policy that announces passes the causing event's `<stream>:<seq>` as the fact's `eventId`, and a story asserts each fact once with it.
+
+The server implements each port in the model's folder (`peal-server/src/<Model>/Announcements.ts`) over the other models' internal clients: a webhook event (`PublishEvent` under `webhook:<eventId>`, its payload decoded with the webhooks catalogue's `Told`), a notice (`IssueNotice` under `<model>:<fact>:<eventId>`), and the inbox's and analytics' commands (`follow:`, `track:`, `untrack:`, `gone:`). A model hosted before those it tells gets its port through a slot (`peal-server/src/Announcing.ts`), filled once every model is up; a policy's call waits on the slot, never a command. Publishing's `Webhooks`, `Notices` and `Watching` ports are plain services for the same reason: they answer nothing the model decides on.
+
+Deleting a workspace and closing an account cross every model the same way: the access model's sagas (`EraseWorkspace`, `ForgetAccount`) call its `Erasure` external system, step by step in a fixed order, and the server's `src/Access/ErasureLive.ts` sends each model's own erasure commands.
+
+## Proofs
+
+Beside its stories, a model may prove a rule for every state and input its schemas allow, with `@alchemy.run/domain`'s `Prove`: `test/*.prove.test.ts`, each over a small ledger of the decisions it covers (`test/*.ledger.ts`) where the whole aggregate is too large to prove. Proved today: the ads ceiling (`ads/test/Ceiling.prove.test.ts`), the publishing call journal (`publishing/test/Journal.prove.test.ts`) and billing's counts (`billing/test/Period.prove.test.ts`). A proof that takes minutes is marked slow and runs only with `PEAL_PROVE_SLOW=1`, which CI's nightly run sets; run it by hand from the model's folder:
+
+```sh
+PEAL_PROVE_SLOW=1 bunx vitest run test/Period.prove.test.ts
+```
+
+A rule the prover cannot decide rests on its stories and a property test (`publishing/test/CallJournal.prop.test.ts`); say so beside the rule.
 
 ## Names
 
@@ -83,19 +106,20 @@ A command a person or an agent sends declares a `reply`, which its aggregate com
 
 ## Each surface owns what it exposes
 
-- **Public HTTP API.** Hand-shaped in the contract's style, in `peal-contract`. It has a group per domain: `/api/v1/links` and `/api/v1/audit-logs`. Each group answers in its own response schemas, never the models' replies as they are, and its handlers (`peal-server/src/Public/`) call the models' Apis in process. Its OpenAPI document is what an SDK would be generated from.
-- **MCP and CLI.** Built on the models' Apis with `toMcp` and `toCli`. Each keeps its own `expose` lists, in `peal-mcp/src/PealMcp.ts` and `peal-cli/src/Peal.ts`. Neither exposes the staff or internal Apis.
-- **Staff routes.** The staff Api is served as `toHttpApi` publishes it, under `/staff/short-links`. It is an internal tool.
+- **Public HTTP API.** Hand-shaped in the contract's style, in `peal-contract`: 13 groups, 60 operations under `/api/v1`, the workspace named by `Peal-Workspace`. Each group answers in its own response schemas, never the models' replies as they are, and its handlers (`peal-server/src/Public/`) call the models' member Apis in process as the caller. `packages/peal-sdk` is generated from its OpenAPI document.
+- **MCP and CLI.** Built on the models' Apis with `toMcp` and `toCli`. Each keeps its own `expose` lists, in `peal-mcp/src/PealMcp.ts` and `peal-cli/src/Peal.ts`. Neither exposes the staff or internal Apis, nor the agent's.
+- **The web app.** Calls the models' member Apis over the Domain protocol at `/rpc/<api>` (and `/api/rpc/<api>` through its own origin), a live read of a workspace's view at `/rpc/<api>/w/<workspace>`.
+- **Staff routes.** Staff Apis are served as `toHttpApi` publishes them, under `/staff/<model>` (short links, webhooks, legal, billing). They are an internal tool. No `-internal` Api is served.
 
 ## Typecheck and test
 
 From the repository root:
 
 ```sh
-NX_PARALLEL=2 bun nx run-many -t typecheck,test -p 'peal-domain-*' 'peal-stacks-*' peal-contract peal-mcp peal-cli peal-server
+NX_PARALLEL=2 bun nx run-many -t typecheck,test -p 'peal-domain-*' 'peal-stacks-*' peal-contract peal-sdk peal-ai peal-mcp peal-cli peal-server
 ```
 
-`peal-stacks-*` includes the frozen Pulumi project's and Ansible's tests; the server's store suites and Ansible's start containers.
+`peal-stacks-*` includes the frozen Pulumi project's and Ansible's tests; the server's store and billing suites and Ansible's start containers. The slow proofs run only with `PEAL_PROVE_SLOW=1` (see "Proofs").
 
 CI runs them with every other project's, in its `test` and `typecheck` jobs.
 
@@ -114,7 +138,7 @@ Each model reads its query from a port it owns, `LinkIndex` in `short-links` and
 bun nx run peal-server:dev
 ```
 
-This serves everything on http://localhost:8787, with the hosted models and Better Auth in memory, in one Bun process. Docker is not used, and nothing is kept when it stops. Email confirmation is off there, and mail is kept in memory unless `RESEND_API_KEY` or `SMTP_URL` is set (the development stack's Mailpit is `smtp://127.0.0.1:11025`).
+This runs `bun src/Dev.ts` and serves everything on http://localhost:8787 (`PORT` changes it), with every model and Better Auth in memory, in one Bun process. Docker is not used, and nothing is kept when it stops. The platforms, the inbox, the sites, the metrics, the ad networks and the webhooks' receivers are fakes; the scheduled jobs run in the process on their schedules. Email confirmation is off there, and mail is kept in memory unless `RESEND_API_KEY` or `SMTP_URL` is set (the development stack's Mailpit is `smtp://127.0.0.1:11025`).
 
 Two scripts check the local entry end to end, each over HTTP only. Start it with the routes they need:
 
@@ -124,7 +148,7 @@ bun nx run peal-server:drive -- http://localhost:8787
 bun nx run peal-server:flow -- http://localhost:8787
 ```
 
-`drive` signs two people up, issues a key, creates links as publishing would (`POST /test/create`), follows them, reads the clicks and the audit logs, and turns a link off and on as staff when `PEAL_STAFF_COOKIE` holds a staff session's cookie. `flow` connects a social account on the fake platform, uploads an image, schedules a post with it, sees it published once, reads the month's usage, then does it again with the platform losing its answer, which must leave the target unconfirmed and send nothing twice. The made-up `STRIPE_SECRET_KEY` turns billing on so the usage counts; the payment provider itself is in memory.
+`drive` signs two people up, issues a key, creates links as publishing would (`POST /test/create`), follows them, reads the clicks and the audit logs, and turns a link off and on as staff when `PEAL_STAFF_COOKIE` holds a staff session's cookie. `flow` connects a social account on the fake platform, uploads an image, schedules a post with it, sees it published once, edited and deleted on the platform once each, reads the month's usage and the audit log, fills a queue, then does it again with the platform losing its answer, which must leave the target unconfirmed and send nothing twice. Then the models' reactions: a webhook endpoint hears the account connected, the post scheduled and published, once each and signed; the inbox follows the post and a comment the sweep collects is answered once (`POST /test/jobs/inboxComments` runs the sweep now); analytics tracks the post; an article reaches the fake site once; an owner allows an ad account to spend in person, and a boost over its ceiling is refused. The made-up `STRIPE_SECRET_KEY` turns billing on so the usage counts; the payment provider itself stays in memory in the local entry. `PEAL_TEST_ROUTES=on` opens the routes both scripts drive the fakes with (`src/TestRoutes.ts`, `src/TestFakes.ts`); a server's stage never has them.
 
 ## Who is asking
 
@@ -154,21 +178,21 @@ bun packages/peal-cli/src/bin.ts short-links choose-default --workspace-id "$PEA
 bun packages/peal-cli/src/bin.ts audit-logs list
 ```
 
-A command prints its receipt as JSON, with the reply in `reply`. A rejection is written to stderr as JSON, and the command exits with code 1. The subcommands are `short-links`, `audit-logs`, `billing`, `social-accounts`, `media` and `publishing`; the access model is not exposed on the command line yet.
+A command prints its receipt as JSON, with the reply in `reply`. A rejection is written to stderr as JSON, and the command exits with code 1. The subcommands are `short-links`, `audit-logs`, `billing`, `social-accounts`, `media`, `publishing`, `inbox`, `analytics`, `ads`, `blogs`, `webhooks`, `notifications` and `legal` (the signed-in person's own), and `assistant`; the access model and the agent are not exposed on the command line.
 
-`peal login` signs a terminal in without a key, with OAuth's device grant: it prints an address and a code to enter in the web app (`/device`), waits, and saves the tokens per server under `$PEAL_CONFIG_DIR`, else `$XDG_CONFIG_HOME/peal`, else `~/.config/peal`, mode 600. `peal logout` forgets them and revokes the refresh token. The web app's `/device` page is not built yet, so a sign-in cannot be completed in a browser today.
+`peal login` signs a terminal in without a key, with OAuth's device grant: it prints an address and a code to enter in the web app (`/device`), waits, and saves the tokens per server under `$PEAL_CONFIG_DIR`, else `$XDG_CONFIG_HOME/peal`, else `~/.config/peal`, mode 600. `peal logout` forgets them and revokes the refresh token. The whole sign-in has not been tried in a browser on this branch yet.
 
 ## MCP
 
-The server answers MCP at `/mcp` (Streamable HTTP). An MCP client opens a session with `initialize`, and signs in as any other client: an API key or an OAuth access token as a bearer token. The server publishes OAuth's discovery documents under `/.well-known/`; clients may register themselves only when `MCP_DYNAMIC_REGISTRATION=true`, and pick the workspace a token acts in through `POST /api/oauth/workspace`. The web app's consent and workspace pages are not built yet. A command's tool answers its receipt, with the reply in `reply`. `peal-mcp/out/tools.json` lists the tools.
+The server answers MCP at `/mcp` (Streamable HTTP). An MCP client opens a session with `initialize`, and signs in as any other client: an API key or an OAuth access token as a bearer token. The server publishes OAuth's discovery documents under `/.well-known/`; clients may register themselves only when `MCP_DYNAMIC_REGISTRATION=true`, and pick the workspace a token acts in through `POST /api/oauth/workspace`, on the web app's consent and workspace pages (`/oauth/consent`, `/oauth/workspace`; not yet tried with a real client). A command's tool answers its receipt, with the reply in `reply`. `peal-mcp/out/tools.json` lists the tools.
 
 ## Regenerate the generated files
 
 ```sh
-bun nx run-many -t generate -p peal-contract,peal-mcp,peal-cli
+bun nx run-many -t generate -p peal-contract,peal-sdk,peal-mcp,peal-cli
 ```
 
-This writes `peal-contract/out/openapi.json`, `peal-mcp/out/tools.json` and `peal-cli/out/help.txt`. Each package's tests fail while its file is stale.
+This writes `peal-contract/out/openapi.json`, the SDK from it (`peal-sdk/src/generated/`, `types/`), `peal-mcp/out/tools.json` and `peal-cli/out/help.txt`. Each package's tests fail while its files are stale.
 
 ## Deploy on a local Docker swarm
 
@@ -224,10 +248,10 @@ OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:14318 bun nx run peal-server:dev
 ## Left out on purpose
 
 - The API rate limit: a workspace's own limit, the counters and the policies. They belong to a context of their own, and a count per request is not something to event-source.
-- Erasing and exporting a workspace's data, in every model.
-- Hosting the nine models not hosted yet: each needs the server's adapters for its ports (the platforms' comment, metric, ad and site APIs, the outbound HTTP client and its guard, the mailer's notices, the language models) and the cross-model policies its report lists.
-- The real platforms: publishing, social accounts and the gate reach only the fake platform (`PEAL_FAKE_PLATFORM=on`), in process; the `SocialAccountGate` cluster entity is not built.
-- The payment provider: billing's `Payments` is in memory, and the provider's webhooks are not mapped to commands.
-- Feed reading: the guarded public reader is not ported, so every feed read is refused.
+- Exporting a workspace's data. Erasure rewrites the histories of publishing's posts, blogs' articles, media's files and social accounts; it does not yet rewrite ads' boosts, audit logs' days, short links, the agent's conversations, the assistant's generations, billing's customer, nor publishing's other aggregates, and a closing person's id stays as the author of what they wrote.
+- The real platforms beyond Bluesky and Mastodon (each a port of the old server's adapter onto `peal-server/src/Platforms/`, as its guide says), and every real inbox, metrics, site and ad network adapter: on a server those features answer unavailable.
+- The ads' `AdGate` cluster entity: two runners do not serialise two placements on one ad account.
+- Six webhook events (`post.finished`, `review.received`, `message.received`, `boost.paused`, `boost.resumed`, `boost.budget_reached`) and ten notice kinds (the subscription's, `PaymentMethodNeeded`, `FollowUpsNotSent`, `MessagesReceived`) that no model's fact feeds yet, and billing's reminders, grace and plan retirement.
 - Partner keys: a request carrying one is refused with 401 until the session knows them.
-- The web app's pages that sign-in sends people to (`/confirm-email`, `/reset-password`, `/invitations/<id>`, `/device`, `/oauth/consent`, `/oauth/workspace`, `/login`).
+- The assistant's and the agent's own HTTP routes (suggestions, a provider's key, a session's transcript, images): their Apis are served.
+- The web app's screens listed in `packages/peal-web/parked.ts`, which answer "Not available yet".

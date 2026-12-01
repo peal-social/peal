@@ -66,4 +66,19 @@ list them (left in place, never `up` again).
   says `local`. The reconcile writes no configuration while `tunnelIngress`
   is `local` (it has no routes to write), so the connector is untouched.
   Read the rest of the report: any other resource it names is real drift.
-  Do not repair the tunnel's: the repair cannot change `configSrc`.
+  Do not repair the tunnel's: the repair cannot change `configSrc`. The
+  sandbox's tunnel has been remote-managed since 2026-11-30, and its
+  `drift` is clean.
+- **Rotating a tunnel's secret.** The `Tunnel` resource's `tunnelSecret`
+  replaces the tunnel (a new id, so new DNS targets), which protection
+  refuses: rotate it in place at Cloudflare instead
+  (`cf tunnels edit <id> --tunnel-secret "$(openssl rand -base64 32)"`),
+  then run a **plain** `alchemy deploy --stage <stage> --force` with no
+  `--include`. The tunnel's reconcile reads the new token from
+  Cloudflare, but the stack's output, which the App stack reads, is
+  written only by a deploy of the whole stack: a `--force --include
+  Tunnel` refreshes the resource and leaves the output's old token, and
+  the connector then fails with "Invalid tunnel secret" (2026-11-30).
+  Compare the digests of `cf tunnels token get <id>` and of the
+  output's `tunnelToken` (`alchemy state read …/output --reveal`, piped
+  to a hash, never printed) before deploying the App stack.

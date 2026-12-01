@@ -15,7 +15,7 @@
     "#*": "./src/*"
   },
   "dependencies": {
-    "@alchemy.run/domain": "https://pkg.alchemy.run/@alchemy.run/domain/449ba5c",
+    "@alchemy.run/domain": "https://pkg.alchemy.run/@alchemy.run/domain/0cd4236",
     "@better-auth/oauth-provider": "1.7.27",
     "@better-auth/stripe": "1.7.27",
     "@dnd-kit/dom": "0.5.3",
