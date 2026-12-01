@@ -4,10 +4,11 @@ import { Duration, Effect, Option, Schedule, Schema } from "effect";
 
 import { mailpitUrlFile } from "../../scripts/run-files.ts";
 
-// The emails the server sent, read from Mailpit's API: the one MAILPIT_URL
-// names, as CI gives, or the one the run started (scripts/serve.ts).
-const mailpitUrl = (): string =>
-  process.env["MAILPIT_URL"] ?? readFileSync(mailpitUrlFile, "utf-8").trim();
+// The emails the server sent, read from Mailpit's API: the one the run's
+// server sends to, which scripts/serve.ts writes down (CI's, or one it
+// started). Never MAILPIT_URL read here: the journeys and serve.ts would
+// then disagree whenever one sees the variable and the other does not.
+const mailpitUrl = (): string => readFileSync(mailpitUrlFile, "utf-8").trim();
 
 const SearchSchema = Schema.Struct({
   messages: Schema.Array(Schema.Struct({ ID: Schema.String })),

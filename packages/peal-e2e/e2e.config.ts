@@ -39,6 +39,12 @@ export default {
             PEAL_TOKEN_KEYS: tokenKeys,
           },
           executable: "bun",
+          // The runner gives the command only PATH, HOME and the temporary
+          // directories besides `env`: CI's Mailpit must reach serve.ts as
+          // it reaches the journeys (tests/support/mailpit.ts), or the
+          // server sends to one the run starts and the journeys read the
+          // other.
+          inheritEnv: ["MAILPIT_URL", "SMTP_URL"],
           log: ".e2e/logs/app.log",
           startupTimeout: 120_000,
         },

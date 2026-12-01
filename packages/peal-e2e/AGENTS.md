@@ -12,7 +12,12 @@
   to itself.
 - The emails go to a Mailpit: the one `SMTP_URL` and `MAILPIT_URL` name
   (CI gives its own), or one `serve.ts` starts in Docker on free ports and
-  removes at the end. The server confirms every new address
+  removes at the end. The runner gives `serve.ts` only `PATH`, `HOME`,
+  the temporary directories, `inheritEnv` and `env`: a variable the run
+  needs from the shell joins `inheritEnv` in `e2e.config.ts`, as these two
+  do. The journeys read the Mailpit's address from `.e2e/mailpit-url`
+  only, never from the environment, so they read the one the server sends
+  to. The server confirms every new address
   (`AUTH_REQUIRE_EMAIL_VERIFICATION=true`). The run writes where the
   journeys find things in `.e2e/` (`scripts/run-files.ts`): the Mailpit's
   address and the server's own, where its test routes answer (the web app
