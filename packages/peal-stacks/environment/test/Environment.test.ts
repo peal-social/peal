@@ -155,24 +155,26 @@ describe("an environment's protection", () => {
     "leaves a retired host name unprotected, with no Access application or route behind it",
     () =>
       Effect.gen(function* () {
+        // No stage retires a name today: a synthetic one proves the way out.
         for (const settings of [sandbox, production]) {
-          const { recorded } = yield* record(settings);
-          for (const [key, label] of Object.entries(
-            settings.retiredHostnames
-          )) {
-            const name = `${label}.${settings.domain}`;
-            const named = (resource: Recorded) =>
-              JSON.stringify(resource.props).includes(name);
+          assert.deepStrictEqual(settings.retiredHostnames, {});
+          const { recorded } = yield* record({
+            ...settings,
+            retiredHostnames: { old: "retired-synthetic" },
+          });
+          const named = (resource: Recorded) =>
+            JSON.stringify(resource.props).includes(
+              `retired-synthetic.${settings.domain}`
+            );
 
-            assert.strictEqual(
-              byId(recorded, `Hostname-${key}`)?.removalPolicy,
-              "destroy"
-            );
-            assert.deepStrictEqual(
-              recorded.filter(named).map((resource) => resource.id),
-              [`Hostname-${key}`]
-            );
-          }
+          assert.strictEqual(
+            byId(recorded, "Hostname-old")?.removalPolicy,
+            "destroy"
+          );
+          assert.deepStrictEqual(
+            recorded.filter(named).map((resource) => resource.id),
+            ["Hostname-old"]
+          );
         }
       })
   );

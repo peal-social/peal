@@ -160,8 +160,7 @@ export const environmentSettings: Readonly<
       docs: "sandbox-docs",
       ssh: "sandbox-ssh",
     },
-    // Grafana left the App stack (#623).
-    retiredHostnames: { grafana: "sandbox-grafana" },
+    retiredHostnames: {},
     shortLinkHost: "sandbox.peal.link",
     behindAccess: true,
     accessTeam: "winter-resonance-b4ec",
@@ -189,8 +188,7 @@ export const environmentSettings: Readonly<
       docs: "docs",
       ssh: "ssh",
     },
-    // Grafana left the App stack (#623).
-    retiredHostnames: { grafana: "grafana" },
+    retiredHostnames: {},
     shortLinkHost: "peal.link",
     behindAccess: false,
     accessTeam: "winter-resonance-b4ec",

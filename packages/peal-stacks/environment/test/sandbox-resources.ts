@@ -282,22 +282,6 @@ export const sandboxResources: ReadonlyArray<Recorded> = [
     },
     removalPolicy: "protect",
   },
-  // Grafana's host name, retired with Grafana (#623): unprotected for one
-  // deploy, so the next one can delete it (`retiredHostnames`).
-  {
-    type: "Cloudflare.DNS.Record",
-    id: "Hostname-grafana",
-    props: {
-      zoneId: "zone-synthetic",
-      name: "sandbox-grafana.peal.social",
-      type: "CNAME",
-      content: "Tunnel-id.cfargotunnel.com",
-      proxied: true,
-      ttl: 1,
-      comment: "",
-    },
-    removalPolicy: "destroy",
-  },
   {
     type: "Cloudflare.DNS.Record",
     id: "Hostname-short-links",

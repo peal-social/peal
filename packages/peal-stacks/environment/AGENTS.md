@@ -61,7 +61,7 @@ Turnstile widget in production. It replaces the Pulumi project's
   `retiredHostnames` (its record declared once more, unprotected, with no
   route or Access application behind it), the second, after that one is
   deployed to both stages, takes it out, and its deploy deletes the record.
-  Grafana's names are there since Grafana left the App stack.
+  Grafana's names left that way (#631, then the change that emptied it).
 - A bucket key is an account token: its id is the access key id, the
   SHA-256 of its value the secret access key. Cloudflare shows a token's
   value once, at its creation: a key made before this stack cannot be
