@@ -1,4 +1,4 @@
-// The node in a real n8n. Packs this package (built by the target's
+// The node in a real n8n. Packs packages/peal-n8n (built by the target's
 // dependency), starts n8n in Docker with the package in its community nodes
 // folder, sets up its owner and an API key through n8n's REST, starts the
 // server's local entry (every model in memory, the fake platforms) and
@@ -30,8 +30,8 @@ import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 const image =
   "n8nio/n8n:2.50.6@sha256:ef1beab04097e3200cc9a595b23ae98aa8922da6b1ee63908482eaae139ab0df";
 
-const packageRoot = path.resolve(import.meta.dirname, "..");
-const serverRoot = path.resolve(packageRoot, "../peal-server");
+const nodeRoot = path.resolve(import.meta.dirname, "../../peal-n8n");
+const serverRoot = path.resolve(import.meta.dirname, "../../peal-server");
 const run = randomUUID().slice(0, 8);
 const container = `peal-n8n-e2e-${run}`;
 const volume = `peal-n8n-e2e-${run}`;
@@ -423,7 +423,7 @@ const runWorkflow = (input: WorkflowInput) =>
 /** Packs the built package, and installs it in the n8n volume's community nodes folder. */
 const installPackage = (): void => {
   spawnSync("npm", ["pack", "--pack-destination", scratch], {
-    cwd: packageRoot,
+    cwd: nodeRoot,
     stdio: "ignore",
   });
 

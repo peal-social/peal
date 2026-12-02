@@ -77,6 +77,9 @@ one per stack or tool under `packages/peal-stacks/`:
   API and the Peal Trigger over its webhooks, on n8n's own toolchain
   (`@n8n/node-cli`, TypeScript 6, CommonJS), released from the Release
   workflow.
+- `peal-n8n-e2e`: the n8n nodes in a real n8n (Docker), against the
+  server's local entry, by hand and in CI's `n8n` job, never in
+  `bun run test`.
 - `peal-docker`: the development compose stack, the images the App stack
   builds (the web app's; the site and docs on nginx; the blog's; Postgres
   with pgBackRest), the telemetry configuration, and the production stack
@@ -139,7 +142,9 @@ several:
   [`packages/peal-ai/AGENTS.md`](packages/peal-ai/AGENTS.md): the public
   API, its SDK, the command line, the MCP tools and the AI processes.
 - [`packages/peal-n8n/AGENTS.md`](packages/peal-n8n/AGENTS.md): the n8n
-  nodes, the rules n8n sets for them, and their release.
+  nodes, the rules n8n sets for them, and their release, and
+  [`packages/peal-n8n-e2e/AGENTS.md`](packages/peal-n8n-e2e/AGENTS.md):
+  their run in a real n8n.
 - [`packages/peal-web/AGENTS.md`](packages/peal-web/AGENTS.md): the web front.
 - [`packages/peal-ui/AGENTS.md`](packages/peal-ui/AGENTS.md): the design
   system, and the consent notice and measurement the site, the docs and

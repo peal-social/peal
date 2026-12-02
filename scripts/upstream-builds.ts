@@ -275,12 +275,14 @@ export interface AwaitedPackage {
   readonly manifest: string;
 }
 
-// The SDK the n8n node's run in n8n drives n8n with (packages/peal-n8n/e2e),
+// The SDK the n8n node's run in n8n drives n8n with (packages/peal-n8n-e2e,
+// a private project, so the published node's manifest never names it),
 // which no build of distilled's main has yet: the run skips until it is
-// installed. Never pin a pull request's build in its place.
+// installed. Never pin a pull request's build in its place. Once the daily
+// update has added it, an entry here changes nothing and may go.
 export const awaitedPackages: readonly AwaitedPackage[] = [
   {
-    manifest: "packages/peal-n8n/package.json",
+    manifest: "packages/peal-n8n-e2e/package.json",
     name: "@distilled.cloud/n8n",
     upstream: "distilled",
   },

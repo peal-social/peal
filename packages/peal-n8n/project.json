@@ -14,7 +14,7 @@
       "inputs": ["default"]
     },
     "typecheck": {
-      "command": "tsc --noEmit && tsc --noEmit -p test && bun scripts/typecheck-e2e.mts",
+      "command": "tsc --noEmit && tsc --noEmit -p test",
       "options": {
         "cwd": "{projectRoot}"
       }
@@ -31,13 +31,6 @@
         "cwd": "{projectRoot}"
       },
       "outputs": ["{projectRoot}/dist"]
-    },
-    "e2e": {
-      "command": "bun e2e/run.mts",
-      "options": {
-        "cwd": "{projectRoot}"
-      },
-      "dependsOn": ["build"]
     }
   }
 }

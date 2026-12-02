@@ -24,8 +24,13 @@ Keep every one:
 - No runtime dependencies: `dependencies` stays empty, `n8n-workflow` is a
   peer. Only `n8n-workflow` and Node's built-ins n8n allows (`node:crypto`)
   are imported under `nodes/` and `credentials/`; the tools (`effect` in
-  the scripts, `@distilled.cloud/n8n` in the end-to-end run) are
-  devDependencies and never reach `dist/`.
+  the scripts, ESLint, TypeScript, Vitest, n8n's CLI and scanner) are
+  devDependencies and never reach `dist/`. Every devDependency is a
+  version from npm, never a workspace link or an address, as npm users
+  read the manifest: what the run in n8n needs lives in
+  `packages/peal-n8n-e2e`. The smoke install refuses a manifest that
+  breaks this, and a package that ships `.map` or `.tsbuildinfo` files
+  (`tsconfig.json` writes neither).
 - No environment variables, no file system, no `setTimeout` or other
   restricted globals in `nodes/` and `credentials/`.
 - Requests go through `httpRequestWithAuthentication` with the `pealApi`
@@ -61,19 +66,23 @@ Keep every one:
     (`test/nodes.test.ts`, `nodes/shared/routes.ts`), which is why the
     project names `peal-contract` as an implicit dependency;
   - `build`: `n8n-node build`, `tsc` to `dist/` and the icons;
-  - `e2e`: the run in a real n8n, below. Never in `bun run test`.
+  - the run in a real n8n is a project of its own,
+    [`peal-n8n-e2e`](../peal-n8n-e2e/AGENTS.md), never in `bun run test`.
 - TypeScript stays on 6 (this package's own `typescript`, as `peal-sdk`'s):
   n8n's lint runs typescript-eslint, which refuses TypeScript 7. Type-aware
   oxlint uses tsgolint's own compiler.
 - The output is CommonJS, as n8n loads nodes with `require()`: package.json
   has no `"type": "module"`, and `tsconfig.json` stands alone (`node20`).
-- Its own configs, scripts and end-to-end run are `.mts`: n8n's lint reads
+- Its own configs and scripts are `.mts`: n8n's lint reads
   every `.ts` file and refuses any import a node may not make, and `.mts`
   stays ESM without `"type": "module"`.
 - n8n's packages (`@n8n/node-cli`, `n8n-workflow`) follow the line of
   n8n's own `latest` release (2.x), whose npm tags are `release-v2`: their
-  `latest` tags are n8n's next major. The end-to-end run's image is the
-  same release's, pinned by digest.
+  `latest` tags are n8n's next major. The run in n8n's image is the same
+  release's, pinned by digest. `n8n-node lint` runs this package's own
+  ESLint, pinned to the version `@n8n/node-cli` is built against (9.29.0
+  for 0.59.6): Dependabot leaves the majors of the three to be moved by
+  hand, together.
 
 ## Code
 
@@ -93,8 +102,13 @@ Keep every one:
 - `PealTrigger/lifecycle.ts` creates, checks and deletes the trigger's
   endpoint through `EndpointHooks`, the few things it needs from n8n's hook
   functions, so `test/trigger.test.ts` plays Peal's webhook routes with
-  recorded requests. Activating replaces the endpoint the node kept, and
-  checking says it is gone once Peal disabled it or its settings changed.
+  recorded requests. The node's webhook address is its own, so activating
+  and deactivating delete every endpoint of the workspace sending to it
+  (`GET /webhooks`, every page, addresses compared through `new URL`), and
+  not only the one kept in static data: an endpoint whose creation answer
+  was lost would otherwise hold one of the workspace's ten for good.
+  Checking says the endpoint is gone once Peal disabled it or its settings
+  changed. An answer to create without an id and a secret is an error.
   The event types come from Peal (`GET /webhooks/event-types`), never a
   list kept here.
 - `nodes/shared/routes.ts` lists the routes the hooks call; operations
@@ -115,15 +129,17 @@ Keep every one:
   `devDependencies`) ships as a new version: `scripts/ci-plan.ts` fails a
   pull request that makes one without a newer version in package.json and
   its `CHANGELOG.md` entry. A lockfile, devDependency, test or guide change
-  needs none.
+  needs none. A version that changes, for any reason, must be newer and
+  have its entry, which the Release workflow reads for its notes.
 - On a branch, `bun scripts/release.ts version peal-n8n
   <patch|minor|major>` (from the root) bumps package.json and starts the
   changelog's entry from the commits: rewrite it for n8n users. A removed
   or renamed operation, resource or field breaks saved workflows: a minor
   version before 1.0.0, a major after.
 - Once it is on main, the Release workflow (`.github/workflows/release.yml`)
-  tests, lints, builds and packs it, scans the tarball as n8n does
-  (`@n8n/scan-community-package`, on the unpacked package), installs it
+  tests, lints, builds and packs it, scans it as n8n does
+  (`@n8n/scan-community-package`, on the sources, then on the unpacked
+  tarball, which holds only `dist/`), installs it
   with only `n8n-workflow` and loads each node with `require()`
   (`scripts/smoke.mts`), then publishes it through npm's trusted
   publishing with provenance (`n8n-publish`, the only job holding npm's
@@ -132,28 +148,6 @@ Keep every one:
 
 ## The run in n8n
 
-`bun nx run peal-n8n:e2e` (`e2e/run.mts`) builds and packs the node, starts
-`n8nio/n8n` (pinned by digest) in Docker with the package installed in its
-community nodes folder, sets up its owner and an API key through n8n's REST
-(synthetic credentials), starts the server's local entry (every model in
-memory, the fake platforms) and makes a member, a workspace, a social
-account and an API key there, then, with `@distilled.cloud/n8n` (Effect's
-SDK for n8n's Public API), creates the Peal credential and a workflow a
-webhook starts, publishes it, calls the webhook and reads the execution's
-data: the social accounts listed and the draft created. It removes the
-container and stops the server at the end. CI runs it (the `n8n` job) when
-the plan finds a change to the node, the contract or the server's local
-entry.
-
-The run covers the Peal node only. Peal delivers webhooks only to public
-HTTPS addresses on port 443 (`InvalidWebhookUrl` refuses `http://` when the
-trigger creates its endpoint), which a container on the runner is not: the
-trigger is covered by its lifecycle and signature tests here, and the
-server's signed delivery by `packages/peal-server/test/PublicWebhooks.test.ts`.
-
-`@distilled.cloud/n8n` comes from distilled's registry, pinned by commit
-like every distilled package. Until the pinned commit serves it, the run
-says so and skips, and lint and typecheck leave `e2e/` out
-(`oxlint.config.mts`, `scripts/typecheck-e2e.mts`, which both look for the
-package). `scripts/upstream-builds.ts` lists it among the packages it adds
-once the registry serves them; never pin a pull request's build.
+[`packages/peal-n8n-e2e`](../peal-n8n-e2e/AGENTS.md) runs the packed node
+in a real n8n, against the server's local entry
+(`bun nx run peal-n8n-e2e:e2e`).

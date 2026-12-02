@@ -8,7 +8,6 @@ import {
   awaitedPackages,
   behind,
   movePin,
-  names,
   newestServed,
   parseArguments,
   parsePin,
@@ -360,35 +359,31 @@ describe("the AI tarballs in the lockfile", () => {
 
 describe("the awaited packages", () => {
   const awaited = {
-    manifest: "packages/peal-n8n/package.json",
+    manifest: "packages/peal-n8n-e2e/package.json",
     name: "@distilled.cloud/n8n",
     upstream: "distilled",
   } as const;
 
   const before = `{
-  "name": "@peal-social/n8n-nodes-peal",
+  "name": "peal-n8n-e2e",
+  "private": true,
   "devDependencies": {
     "@alchemy.run/domain": "https://pkg.alchemy.run/@alchemy.run/domain/0cd4236",
-    "@n8n/node-cli": "0.59.6",
-    "vitest": "5.1.1"
-  },
-  "peerDependencies": {
-    "n8n-workflow": "*"
+    "effect": "4.1.7",
+    "typescript": "7.0.2"
   }
 }
 `;
 
   it("adds one to its devDependencies, pinned at the commit, in name order", () => {
     expect(addAwaited(before, awaited, "1234abc")).toBe(`{
-  "name": "@peal-social/n8n-nodes-peal",
+  "name": "peal-n8n-e2e",
+  "private": true,
   "devDependencies": {
     "@alchemy.run/domain": "https://pkg.alchemy.run/@alchemy.run/domain/0cd4236",
     "@distilled.cloud/n8n": "https://pkg.distilled.cloud/@distilled.cloud/n8n/1234abc",
-    "@n8n/node-cli": "0.59.6",
-    "vitest": "5.1.1"
-  },
-  "peerDependencies": {
-    "n8n-workflow": "*"
+    "effect": "4.1.7",
+    "typescript": "7.0.2"
   }
 }
 `);
@@ -400,22 +395,25 @@ describe("the awaited packages", () => {
     expect(addAwaited(added, awaited, "5678def")).toBe(added);
   });
 
-  it("waits for the n8n node's SDK, which its manifest does not name yet", async () => {
+  it("waits for the n8n run's SDK in a private manifest, which may name it already", async () => {
     const root = path.resolve(import.meta.dirname, "..");
-
-    const added = await Promise.all(
-      awaitedPackages.map(async (entry) =>
-        names(
-          await readFile(path.join(root, entry.manifest), "utf-8"),
-          entry.name
-        )
-      )
-    );
 
     expect(awaitedPackages.map((entry) => entry.name)).toContain(
       "@distilled.cloud/n8n"
     );
-    // Once the daily update adds one, drop it from awaitedPackages.
-    expect(added).not.toContain(true);
+
+    // The daily update adds each package to its manifest while this list
+    // still names it, so the test holds whether the manifest names it or
+    // not: that update must pass its own tests.
+    const manifests = await Promise.all(
+      awaitedPackages.map(
+        async (entry) =>
+          await readFile(path.join(root, entry.manifest), "utf-8")
+      )
+    );
+
+    for (const text of manifests) {
+      expect(text).toContain('"private": true');
+    }
   });
 });

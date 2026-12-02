@@ -67,6 +67,14 @@ updates:
       - dependency-name: n8n-workflow
         update-types:
           - version-update:semver-major
+      - dependency-name: "@n8n/node-cli"
+        update-types:
+          - version-update:semver-major
+      # `n8n-node lint` runs peal-n8n's own ESLint, pinned to the version
+      # @n8n/node-cli is built against: it moves with node-cli, by hand.
+      - dependency-name: eslint
+        update-types:
+          - version-update:semver-major
     groups:
       # peal-n8n's toolchain and the library its nodes are built against,
       # released together with each n8n release.
@@ -74,6 +82,7 @@ updates:
         patterns:
           - n8n-workflow
           - "@n8n/*"
+          - eslint
       # The language service patches TypeScript and ships a build for each
       # version it supports: the two move together, or `bun install` fails.
       typescript:

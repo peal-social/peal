@@ -37,21 +37,22 @@ The nodes sign in with an API key of your Peal workspace:
 A key holds some of the permissions of the member who created it. Give it the
 ones your workflows use:
 
-| To                                                         | The key needs                           |
-| ---------------------------------------------------------- | --------------------------------------- |
-| Pick or list social accounts                               | `social-accounts:read`                  |
-| Save drafts                                                | `post:create`, `social-accounts:read`   |
-| Publish, schedule or queue a post, unschedule or cancel it | `post:schedule`, `social-accounts:read` |
-| Get and list posts, and pick a queue                       | `post:read`                             |
-| Tag a post                                                 | `post:update`                           |
-| Delete a post                                              | `post:delete`                           |
-| Export analytics                                           | `analytics:read`                        |
-| Upload or import media, and change its alt text            | `media:upload`, `media:read`            |
-| Delete media                                               | `media:delete`                          |
-| Use the trigger                                            | `webhooks:manage`, `webhooks:read`      |
+| To                                                | The key needs                                          |
+| ------------------------------------------------- | ------------------------------------------------------ |
+| Pick or list social accounts                      | `social-accounts:read`                                 |
+| Save drafts                                       | `post:create`, `social-accounts:read`                  |
+| Publish, schedule or queue a new post             | `post:create`, `post:schedule`, `social-accounts:read` |
+| Schedule, send, unschedule or cancel a saved post | `post:schedule`                                        |
+| Get and list posts, and pick a queue              | `post:read`                                            |
+| Tag a post                                        | `post:update`                                          |
+| Delete a post                                     | `post:delete`                                          |
+| Export analytics                                  | `analytics:read`                                       |
+| Upload or import media, and change its alt text   | `media:upload`, `media:read`                           |
+| Delete media                                      | `media:delete`                                         |
+| Use the trigger                                   | `webhooks:manage`, `webhooks:read`                     |
 
-n8n checks the credential by reading the key's workspace
-(`GET /api/v1/workspace`).
+n8n checks the credential with a request any valid key may make, whatever
+its permissions (`GET /api/v1/webhooks/event-types`).
 
 ## Operations
 
@@ -107,6 +108,9 @@ connected.
 | --------- | ------------------------------------------------------------------------------------ |
 | Export    | Returns one item per post, or per day, between two dates, with the counts Peal keeps |
 
+Peal counts its days in UTC: a **From** or **To** date that carries an offset
+is taken on its day in UTC, and a date without one on the day it names.
+
 ## Example
 
 A workflow that drafts a post on every connected social account each time a
@@ -133,7 +137,10 @@ comment or a message received, and the rest of
 social accounts to hear only their events.
 
 When you activate the workflow, the trigger creates a webhook endpoint in the
-workspace, and deletes it when you deactivate it. It checks each delivery's
+workspace, and deletes it when you deactivate it. Both times it also deletes
+any other endpoint sending to the workflow's address, such as one left by an
+activation that failed half way, so none keeps a place among the workspace's
+endpoints. It checks each delivery's
 signature with the endpoint's secret and refuses those it can't verify, so only
 Peal starts the workflow.
 
@@ -148,6 +155,16 @@ Two limits come from Peal:
 
 An event carries ids, states and links, never a post's text. Use the Peal node's
 **Get** operation to read the post an event names.
+
+Peal sends an event again when it gets no answer, so a delivery n8n took
+whose answer was lost on the way back reaches the workflow twice. Each item
+has the event's `id`, the same on every delivery of that event (and the
+`webhook-id` header Peal signs): when running twice for one event matters,
+skip an `id` the workflow has handled already.
+
+When deliveries keep failing, Peal turns the endpoint off and sends it
+nothing more. Deactivate the workflow and activate it again: the trigger
+then deletes that endpoint and makes a new one.
 
 ## Time zones
 
@@ -177,7 +194,7 @@ bun nx run peal-n8n:check      # n8n's lint
 bun nx run peal-n8n:typecheck
 bun nx run peal-n8n:test
 bun nx run peal-n8n:build
-bun nx run peal-n8n:e2e        # the nodes in a real n8n, in Docker
+bun nx run peal-n8n-e2e:e2e    # the nodes in a real n8n, in Docker
 ```
 
 [AGENTS.md](AGENTS.md) lists the rules the code follows, and how a release

@@ -1,5 +1,3 @@
-import { createRequire } from "node:module";
-
 import { defineConfig } from "oxlint";
 import vitest from "ultracite/oxlint/vitest";
 
@@ -10,28 +8,11 @@ import root from "../../oxlint.config.ts";
 // n8n's own lint (`n8n-node lint`, the `check` target) runs beside it, on
 // every `.ts` file, and refuses any import a node may not make: so the
 // configs are `.mts`, which it leaves alone (packages/peal-n8n/AGENTS.md).
-// The end-to-end run imports `@distilled.cloud/n8n`, which distilled's
-// registry does not serve at the pinned commit yet: until it is installed,
-// e2e/ is left out, as its typecheck is (scripts/typecheck-e2e.mts).
-const sdkInstalled = (): boolean => {
-  try {
-    createRequire(import.meta.url).resolve("@distilled.cloud/n8n");
-
-    return true;
-  } catch {
-    return false;
-  }
-};
-
 export default defineConfig({
   env: root.env ?? {},
   extends: [root, vitest],
   // The file n8n's CLI writes, which its strict mode compares with its own.
-  ignorePatterns: [
-    ...(root.ignorePatterns ?? []),
-    "eslint.config.mjs",
-    ...(sdkInstalled() ? [] : ["e2e/**"]),
-  ],
+  ignorePatterns: [...(root.ignorePatterns ?? []), "eslint.config.mjs"],
   overrides: [
     {
       // n8n loads each node and credential by its file name, and its own lint

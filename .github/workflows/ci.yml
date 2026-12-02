@@ -442,7 +442,7 @@ jobs:
           PGPORT: "5432"
 
   # The n8n node in a real n8n (n8nio/n8n, pinned by digest, in Docker),
-  # against the server's local entry: packages/peal-n8n/e2e/n8n.mts. It
+  # against the server's local entry: packages/peal-n8n-e2e/src/n8n.ts. It
   # skips, saying why, while distilled's registry does not serve
   # @distilled.cloud/n8n at the pinned commit.
   n8n:
@@ -455,7 +455,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup
-      - run: bun nx run peal-n8n:e2e
+      - run: bun nx run peal-n8n-e2e:e2e
 
   # The one check the main branch's ruleset requires: it passes when every
   # job above passed or was not needed, so a job can be split, skipped or

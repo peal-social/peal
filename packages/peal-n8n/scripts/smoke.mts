@@ -4,7 +4,13 @@
 // require(), as n8n does: the release workflow runs it on the tarball it
 // publishes. `node scripts/smoke.mts <tarball>`.
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -78,6 +84,27 @@ try {
 
   if (Object.keys(manifest.dependencies ?? {}).length > 0) {
     throw new Error(`${manifest.name} has runtime dependencies`);
+  }
+
+  // Every devDependency is a version from npm: a workspace link or an
+  // address would name what npm users cannot install.
+  const unpublished = Object.entries(manifest.devDependencies ?? {}).filter(
+    ([, version]) => !/^\d+\.\d+\.\d+/u.test(version)
+  );
+
+  if (unpublished.length > 0) {
+    throw new Error(
+      `${manifest.name} names devDependencies npm does not serve: ${unpublished.map(([name]) => name).join(", ")}`
+    );
+  }
+
+  // The build's own files stay out of the package.
+  const leftovers = readdirSync(installed, { recursive: true })
+    .map(String)
+    .filter((file) => file.endsWith(".tsbuildinfo") || file.endsWith(".map"));
+
+  if (leftovers.length > 0) {
+    throw new Error(`${manifest.name} ships ${leftovers.join(", ")}`);
   }
 
   const load = createRequire(path.join(folder, "index.js"));

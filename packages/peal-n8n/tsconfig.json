@@ -2,7 +2,6 @@
   "compilerOptions": {
     "declaration": true,
     "forceConsistentCasingInFileNames": true,
-    "incremental": true,
     "lib": ["es2023"],
     "module": "node20",
     "moduleResolution": "node16",
@@ -16,7 +15,7 @@
     "removeComments": true,
     "rootDir": ".",
     "skipLibCheck": true,
-    "sourceMap": true,
+    "sourceMap": false,
     "strict": true,
     "target": "es2023",
     "types": ["node"]
