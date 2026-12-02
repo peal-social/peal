@@ -53,6 +53,8 @@ What the server does with the key depends on what you send with it:
 
 The key is kept per workspace and per operation. The id of what a request creates is drawn from its key, so a retry names the same post or file. Use a new key for each new change, never one key for two posts.
 
+The [webhooks routes](/developers/webhooks#idempotency) differ, because a signing secret is shown only once. A create under a key that already made an endpoint answers 409 `webhook_already_created`, naming it, and the key never expires; once that endpoint is deleted, the key answers 409 `idempotency_key_reused`. A rotation draws a new secret each time, with a key or without. Sending the same change to an endpoint again changes nothing more.
+
 ## When to retry [#retry]
 
 Retry a request that didn't get an answer, or got a 500 or a 503, with the same key. Retry a 429 after `retryAfterSeconds` ([Rate limits](/developers/conventions/rate-limits#rate-limits)). A 400 or a 422 gets the same answer each time: fix the request first.

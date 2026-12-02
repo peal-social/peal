@@ -73,21 +73,21 @@ Peal ne vérifie que la forme des ids d’un filtre : un id qui ne désigne rie
 
 Un point de terminaison peut porter jusqu’à 5 en-têtes de votre choix, envoyés avec chaque livraison à côté de ceux de Peal. Une passerelle devant votre serveur peut demander un jeton, par exemple, ou vous pouvez router selon un en-tête. Ils sont fixes : les mêmes à chaque livraison et à chaque tentative.
 
-Un nom est un token HTTP (lettres, chiffres et ``!#$%&'*+.^_`|~-``), de 64 caractères au plus, et une seule fois par point de terminaison, quelle que soit la casse. `Authorization` est permis. Peal refuse les noms qu’il pose lui-même, et ceux qui décrivent le corps, changent la façon dont la requête est livrée ou dont sa réponse est encodée : tout nom qui commence par `webhook-` ou `content-`, `Host`, `User-Agent`, `Cookie`, `Connection`, `Keep-Alive`, `Proxy-Connection`, `TE`, `Trailer`, `Transfer-Encoding`, `Upgrade`, `Expect` et `Accept-Encoding`. Aucun des vôtres ne remplace jamais l’un de ceux de Peal.
+Un nom est un token HTTP (lettres, chiffres et ``!#$%&'*+.^_`|~-``), de 64 caractères au plus, et une seule fois par point de terminaison, quelle que soit la casse. `Authorization` est permis. Peal refuse les noms qu’il pose lui-même, et ceux qui décrivent le corps, changent la façon dont la requête est livrée ou dont sa réponse est encodée : tout nom qui commence par `webhook-` ou `content-`, `Host`, `User-Agent`, `Cookie`, `Connection`, `Keep-Alive`, `Proxy-Connection`, `TE`, `Trailer`, `Transfer-Encoding`, `Upgrade`, `Expect` et `Accept-Encoding`. Aucun des vôtres ne remplace jamais l’un de ceux de Peal. Une valeur compte de 1 à 4 096 caractères ASCII visibles, espaces et tabulations, et ne peut ni commencer ni finir par une espace ou une tabulation.
 
 #### Changer les en-têtes [#headers-change]
 
 Les valeurs s’écrivent sans se relire. Peal les garde chiffrées, comme le secret, et ne les montre plus jamais : le point de terminaison liste leurs noms (`headerNames`). Pour les changer, envoyez la liste entière du point de terminaison dans `headers` :
 
-| Dans `headers`                  | Résultat                                                                                     |
-| ------------------------------- | -------------------------------------------------------------------------------------------- |
-| Un en-tête avec sa `value`      | Le pose                                                                                      |
-| Un en-tête avec `"value": null` | Garde la valeur que le point de terminaison a sous ce nom (`HeadersRefused` s’il n’en a pas) |
-| Un en-tête absent               | Le retire                                                                                    |
-| `[]`                            | Les retire tous                                                                              |
-| Pas de champ `headers`          | Les garde                                                                                    |
+| Dans `headers`                  | Résultat                                                                                            |
+| ------------------------------- | --------------------------------------------------------------------------------------------------- |
+| Un en-tête avec sa `value`      | Le pose                                                                                             |
+| Un en-tête avec `"value": null` | Garde la valeur que le point de terminaison a sous ce nom (`WebhookHeadersRefused` s’il n’en a pas) |
+| Un en-tête absent               | Le retire                                                                                           |
+| `[]`                            | Les retire tous                                                                                     |
+| Pas de champ `headers`          | Les garde                                                                                           |
 
-Les valeurs restent liées à leur origine. Peal n’envoie une valeur qu’à l’origine (schéma, hôte et port) de l’adresse avec laquelle elle est venue. Passer `url` à un autre chemin du même hôte garde les valeurs. Passer à un autre hôte demande `headers` dans la même requête, avec la `value` de chaque en-tête, ou `[]` pour les retirer. Sinon la modification est refusée avec `HeaderValuesRequired` et rien n’est enregistré : l’adresse seule n’emporte jamais les valeurs ailleurs.
+Les valeurs restent liées à leur origine. Peal n’envoie une valeur qu’à l’origine (schéma, hôte et port) de l’adresse avec laquelle elle est venue. Passer `url` à un autre chemin du même hôte garde les valeurs. Passer à un autre hôte demande `headers` dans la même requête, avec la `value` de chaque en-tête, ou `[]` pour les retirer. Sinon la modification est refusée avec `WebhookHeaderValuesRequired` et rien n’est enregistré : l’adresse seule n’emporte jamais les valeurs ailleurs.
 
 <Callout type="warning" title="Les en-têtes ne sont pas signés">
   La [signature](/developers/webhooks/requests#verify) couvre l’id de
@@ -103,11 +103,11 @@ Le groupe webhooks de l’API, sous `/api/v1/webhooks`, gère les points de term
 | ------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- | ----------------- |
 | `GET /api/v1/webhooks/event-types`                | Liste les [types d’événements](/developers/webhooks/events#events) auxquels s’abonner                             | Aucune            |
 | `GET /api/v1/webhooks`                            | Liste les points de terminaison de l’espace de travail                                                            | `webhooks:read`   |
-| `POST /api/v1/webhooks`                           | Ajoute un point de terminaison, et répond 201 avec lui et son `secret`, montré cette fois seulement               | `webhooks:manage` |
+| `POST /api/v1/webhooks`                           | Ajoute un point de terminaison, et répond 200 avec lui et son `secret`, montré cette fois seulement               | `webhooks:manage` |
 | `GET /api/v1/webhooks/{webhookId}`                | Lit un point de terminaison                                                                                       | `webhooks:read`   |
 | `PATCH /api/v1/webhooks/{webhookId}`              | Change les champs envoyés, et garde les autres. `"enabled": true` le réactive                                     | `webhooks:manage` |
 | `DELETE /api/v1/webhooks/{webhookId}`             | Supprime le point de terminaison et ses secrets, et répond 204                                                    | `webhooks:manage` |
-| `POST /api/v1/webhooks/{webhookId}/test`          | Lui envoie un [événement de test](#test), et répond 202 avec l’id de l’événement                                  | `webhooks:manage` |
+| `POST /api/v1/webhooks/{webhookId}/test`          | Lui envoie un [événement de test](#test), et répond 200 avec l’id de l’événement                                  | `webhooks:manage` |
 | `POST /api/v1/webhooks/{webhookId}/rotate-secret` | Lui donne un nouveau secret, montré cette fois seulement ([renouvellement](/developers/webhooks/requests#secret)) | `webhooks:manage` |
 
 Ajoutez-en un avec l’adresse et les événements. Vous pouvez aussi lui donner une description, des comptes sociaux et des en-têtes :
@@ -172,7 +172,9 @@ Un point de terminaison désactivé a `"status": "disabled"`, avec `disabledAt` 
 
 Envoyez une `Idempotency-Key` quand vous créez un point de terminaison, pour qu’une requête renvoyée après une réponse perdue n’en crée pas un second. L’id du point de terminaison est tiré de la clé. Une seconde requête sous la même clé ne crée rien et est refusée avec `WebhookAlreadyCreated`, dont `webhookId` nomme le point de terminaison. Le secret n’est que dans la première réponse : si elle a été perdue, lisez le point de terminaison et [renouvelez son secret](/developers/webhooks/requests#secret).
 
-Une modification fixe les champs qu’elle nomme : la renvoyer ne change rien de plus. Chaque renouvellement tire un nouveau secret, avec ou sans clé.
+Sur cette route, la clé n’expire pas au bout de 30 jours comme ailleurs : elle reste liée au point de terminaison qu’elle a créé. Une fois ce point de terminaison supprimé, une requête sous la clé est refusée avec `IdempotencyKeyReused`. Tirez une nouvelle clé pour un nouveau point de terminaison.
+
+Une modification fixe les champs qu’elle nomme : la renvoyer ne change rien de plus. Une modification sans aucun champ est refusée avec `InvalidRequest`. Chaque renouvellement tire un nouveau secret, avec ou sans clé. Un test ou une suppression renvoyés sous leur clé répondent comme la première fois.
 
 ### Envoyer un événement de test [#test]
 
@@ -208,21 +210,22 @@ Le point de terminaison doit être activé. Un espace de travail peut envoyer 30
 
 Les routes refusent comme le reste de l’API, avec son [enveloppe d’erreur](/developers/conventions/errors) : `_tag` nomme le refus, `code` donne le même nom en snake case, à côté de `message`, `requestId` et des champs propres au refus :
 
-| Statut | `_tag`                        | Quand                                                                                                                                              |
-| ------ | ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 400    | `InvalidRequest`              | La requête ne se lit pas, ou nomme un type d’événement absent du catalogue. `issues` dit ce qui n’allait pas, et où.                               |
-| 401    | `Unauthenticated`             | Aucune clé d’API ou jeton que le serveur accepte.                                                                                                  |
-| 403    | `Forbidden`                   | La clé ou le jeton n’a pas la permission de la route (`permission`).                                                                               |
-| 404    | `WorkspaceNotFound`           | Aucun espace de travail n’est nommé, ou vous n’êtes pas membre de celui nommé.                                                                     |
-| 404    | `WebhookNotFound`             | L’espace de travail n’a pas de point de terminaison avec cet id.                                                                                   |
-| 409    | `LimitReached`                | L’espace de travail a déjà 10 points de terminaison (`maximum`). Supprimez-en un d’abord.                                                          |
-| 409    | `WebhookAlreadyCreated`       | Un point de terminaison a déjà été créé sous cette `Idempotency-Key` (`webhookId`). Voir [Nouvelles tentatives et secret](#idempotency).           |
-| 409    | `WebhookNotEnabled`           | Un test pour un point de terminaison désactivé. Activez-le d’abord.                                                                                |
-| 422    | `InvalidWebhookUrl`           | L’adresse enfreint les règles ci-dessus. `problem` vaut `malformed`, `notHttps` (pas HTTPS, ou un port autre que 443), `credentials` ou `tooLong`. |
-| 422    | `WebhookUrlNotDeliverable`    | Peal ne livre pas à cette adresse. `reason` vaut `notPublic` (elle mène dans un réseau privé), `unknownHost` ou `ownServer` (c’est Peal lui-même). |
-| 422    | `WebhookHeadersRefused`       | Plus de 5 en-têtes, un nom deux fois ou un nom que Peal refuse, ou un en-tête gardé avec `null` que le point de terminaison n’a pas.               |
-| 422    | `WebhookHeaderValuesRequired` | Une nouvelle `url` sur une autre origine, pour un point de terminaison qui a des en-têtes, sans la `value` de chacun ni `[]`.                      |
-| 429    | `TooManyWebhookTests`         | L’espace de travail a envoyé tous ses événements de test et renvois de l’heure. Réessayez après `retryAfterSeconds`.                               |
+| Statut | `_tag`                        | Quand                                                                                                                                                                                      |
+| ------ | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 400    | `InvalidRequest`              | La requête ne se lit pas, nomme un type d’événement absent du catalogue, ou est une modification sans aucun champ. `issues` dit ce qui n’allait pas, et où.                                |
+| 401    | `Unauthenticated`             | Aucune clé d’API ou jeton que le serveur accepte.                                                                                                                                          |
+| 403    | `Forbidden`                   | La clé ou le jeton n’a pas la permission de la route (`permission`).                                                                                                                       |
+| 404    | `WorkspaceNotFound`           | Aucun espace de travail n’est nommé, ou vous n’êtes pas membre de celui nommé.                                                                                                             |
+| 404    | `WebhookNotFound`             | L’espace de travail n’a pas de point de terminaison avec cet id.                                                                                                                           |
+| 409    | `LimitReached`                | L’espace de travail a déjà 10 points de terminaison (`maximum`). Supprimez-en un d’abord.                                                                                                  |
+| 409    | `WebhookAlreadyCreated`       | Un point de terminaison a déjà été créé sous cette `Idempotency-Key` (`webhookId`). Voir [Nouvelles tentatives et secret](#idempotency).                                                   |
+| 409    | `IdempotencyKeyReused`        | Une création sous l’`Idempotency-Key` d’un point de terminaison supprimé depuis, ou un test sous une clé déjà servie pour une autre requête.                                               |
+| 409    | `WebhookNotEnabled`           | Un test pour un point de terminaison désactivé. Activez-le d’abord.                                                                                                                        |
+| 422    | `InvalidWebhookUrl`           | L’adresse enfreint les règles ci-dessus. `problem` vaut `malformed`, `notHttps` (pas HTTPS, ou un port autre que 443), `credentials` ou `tooLong`.                                         |
+| 422    | `WebhookUrlNotDeliverable`    | Peal ne livre pas à cette adresse. `reason` vaut `notPublic` (elle mène dans un réseau privé), `unknownHost` ou `ownServer` (c’est Peal lui-même).                                         |
+| 422    | `WebhookHeadersRefused`       | Plus de 5 en-têtes, un nom deux fois ou un nom que Peal refuse, une valeur que Peal ne peut pas envoyer telle quelle, ou un en-tête gardé avec `null` que le point de terminaison n’a pas. |
+| 422    | `WebhookHeaderValuesRequired` | Une nouvelle `url` sur une autre origine, pour un point de terminaison qui a des en-têtes, sans la `value` de chacun ni `[]`.                                                              |
+| 429    | `TooManyWebhookTests`         | L’espace de travail a envoyé tous ses événements de test et renvois de l’heure. Réessayez après `retryAfterSeconds`.                                                                       |
 
 ### Les routes de l’application web [#web-routes]
 

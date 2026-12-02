@@ -16,7 +16,7 @@ Peal tire un secret pour chaque point de terminaison : `whsec_` suivi de 32 oct
   terminaison. Copiez-le alors dans les secrets de votre serveur.
 </Callout>
 
-Renouveler le secret (**Renouveler le secret** dans l’application web, ou `POST /api/v1/webhooks/{webhookId}/rotate-secret`) vous en donne un nouveau, montré une seule fois lui aussi. Pendant les 24 heures suivantes, chaque livraison porte deux signatures, une par secret : vous pouvez passer votre serveur au nouveau secret sans manquer de livraison. Ensuite, l’ancien secret ne signe plus rien.
+Renouveler le secret (**Renouveler le secret** dans l’application web, ou `POST /api/v1/webhooks/{webhookId}/rotate-secret`) vous en donne un nouveau, montré une seule fois lui aussi. Pendant les 24 heures suivantes, chaque livraison porte deux signatures, une par secret : vous pouvez passer votre serveur au nouveau secret sans manquer de livraison. Ensuite, l’ancien secret ne signe plus rien. Renouvelez encore pendant ces 24 heures, après une réponse perdue par exemple, et chaque secret plus ancien continue de signer jusqu’à la fin de ses propres 24 heures : une livraison peut alors porter trois signatures ou plus (10 au plus).
 
 ## Ce que Peal envoie [#request]
 
@@ -97,7 +97,7 @@ Quiconque apprend l’adresse peut lui envoyer des requêtes : vérifiez donc c
 <webhook-id>.<webhook-timestamp>.<body>
 ```
 
-C’est un HMAC-SHA256 de ce texte, avec pour clé les octets que le secret contient en base64 après `whsec_`, écrit en base64 après `v1,`. Pendant un [renouvellement](#secret), l’en-tête contient deux signatures séparées par une espace. Acceptez la requête quand l’une des deux correspond.
+C’est un HMAC-SHA256 de ce texte, avec pour clé les octets que le secret contient en base64 après `whsec_`, écrit en base64 après `v1,`. Après un [renouvellement](#secret), l’en-tête contient une signature par secret qui signe encore, séparées par des espaces. Acceptez la requête quand l’une d’elles correspond.
 
 <Callout type="warning" title="Vérifiez le corps brut">
   Vérifiez le corps tel qu’il est arrivé, octet par octet. Un corps lu comme
