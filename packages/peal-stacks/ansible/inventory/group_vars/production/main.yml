@@ -141,11 +141,14 @@ peal_settings:
   THREADS_APP_ID: "1116480518049771"
   # One WordPress.com app serves both environments, with both callbacks.
   WORDPRESS_COM_CLIENT_ID: "153160"
-  # Google Ads, read only, once its own OAuth client, "Peal: Google Ads",
-  # exists in this environment's project (peal-production), with the Google Ads API
-  # enabled there: PEAL_ADS: read, PEAL_ADS_NETWORKS (meta,google, or
-  # google alone until Meta's app has ads access) and GOOGLE_ADS_CLIENT_ID
-  # here, GOOGLE_ADS_CLIENT_SECRET in the vault.
+  # Ads, read only. Meta's: the app "Peal" has the Marketing API use case,
+  # with limited access until App Review grants ads_read, so only its roles
+  # connect ad accounts until then. Google's: the client "Peal: Google Ads"
+  # in peal-production, its secret (GOOGLE_ADS_CLIENT_SECRET) in the vault;
+  # the project has Test access, which reads Google's test accounts only.
+  PEAL_ADS: read
+  PEAL_ADS_NETWORKS: meta,google
+  GOOGLE_ADS_CLIENT_ID: 370547380506-ltpflcfs5sssnvfaniapgsetu2aeqn70.apps.googleusercontent.com
   # One Slack app serves both environments, with both redirect URLs.
   SLACK_CLIENT_ID: "12606763099492.12617179827665"
   # Snapchat stays off: Snap has not allowlisted Peal's app ("Peal", with
