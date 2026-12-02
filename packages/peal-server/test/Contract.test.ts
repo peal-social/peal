@@ -13,6 +13,10 @@ import { UserId } from "peal-domain-shared/User.id";
 import * as ClickRange from "peal-domain-short-links/Clicks/ClickRange";
 import * as ShortLinkList from "peal-domain-short-links/Clicks/List.query";
 import * as Schema from "effect/Schema";
+import * as Webhooks from "peal-contract/WebhooksGroup";
+import { SubscribableType } from "peal-domain-webhooks/Event/Catalogue";
+import { DisabledReason } from "peal-domain-webhooks/Endpoint/Listing";
+import * as WebhookLimits from "peal-domain-webhooks/Limits";
 
 // peal-contract depends on no model, so what it promises repeats what
 // the models do. Each value here is declared in both: this file is where the
@@ -94,5 +98,23 @@ describe("the contract keeps the models' promises", () => {
       const encoded = Schema.encodeSync(EntryActor)(actor);
       expect(Schema.decodeUnknownSync(AuditLogs.AuditLogActorSchema)(encoded)).toStrictEqual(encoded);
     }
+  });
+
+  it("the webhooks' event types, limits and reasons", () => {
+    expect(Webhooks.webhookEventTypes.map(({ type }) => type)).toStrictEqual(SubscribableType.literals);
+    expect(Webhooks.WebhookDisabledReasonSchema.literals).toStrictEqual(DisabledReason.literals);
+    expect({
+      maxWebhooks: Webhooks.maxWebhooks,
+      maxWebhookSocialAccounts: Webhooks.maxWebhookSocialAccounts,
+      maxWebhookDescriptionLength: Webhooks.maxWebhookDescriptionLength,
+      maxWebhookHeaders: Webhooks.maxWebhookHeaders,
+      webhookTestsPerHour: Webhooks.webhookTestsPerHour,
+    }).toStrictEqual({
+      maxWebhooks: WebhookLimits.maxEndpoints,
+      maxWebhookSocialAccounts: WebhookLimits.maxSocialAccountFilter,
+      maxWebhookDescriptionLength: WebhookLimits.maxDescriptionLength,
+      maxWebhookHeaders: WebhookLimits.maxHeaders,
+      webhookTestsPerHour: WebhookLimits.manualSendsPerHour,
+    });
   });
 });

@@ -21,11 +21,12 @@ export type RequestIssue = {
     message: string;
     path: Array<string | number | 'Infinity' | '-Infinity' | 'NaN'>;
 };
-export type InvalidCursorEncoded = {
-    _tag: 'InvalidCursor';
+export type WebhookNotFoundEncoded = {
+    _tag: 'WebhookNotFound';
     code?: string;
     message?: string;
     requestId?: string;
+    webhookId?: string;
 };
 export type WorkspaceNotFoundEncoded = {
     _tag: 'WorkspaceNotFound';
@@ -46,6 +47,176 @@ export type UnauthenticatedEncoded = {
     code?: string;
     message?: string;
     requestId?: string;
+};
+export type WebhookWithSecret = {
+    webhook: Webhook;
+    /**
+     * The signing secret, `whsec_` and the base64 of 32 random bytes. Shown in this answer only: keep it with your other secrets. Deliveries are signed with it as the Standard Webhooks specification says.
+     */
+    secret: string;
+};
+export type Webhook = {
+    id: string;
+    url: string;
+    description: string;
+    eventTypes: Array<string>;
+    socialAccountIds: Array<string>;
+    headerNames: Array<string>;
+    status: WebhookStatus;
+    disabledReason: WebhookDisabledReason | null;
+    disabledAt: string | null;
+    createdAt: string;
+    updatedAt: string;
+};
+/**
+ * Why the endpoint is disabled: a member turned it off (`manual`), every attempt failed for five days (`failing`), or the receiver answered 410 Gone (`gone`).
+ */
+export type WebhookDisabledReason = 'manual' | 'failing' | 'gone';
+/**
+ * `enabled` while Peal sends it events, `disabled` while it sends it nothing (`disabledReason` says why).
+ */
+export type WebhookStatus = 'enabled' | 'disabled';
+export type TooManyWebhookTestsEncoded = {
+    _tag: 'TooManyWebhookTests';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    retryAfterSeconds?: number;
+};
+export type IdempotencyKeyReusedEncoded = {
+    _tag: 'IdempotencyKeyReused';
+    code?: string;
+    message?: string;
+    requestId?: string;
+};
+export type WebhookNotEnabledEncoded = {
+    _tag: 'WebhookNotEnabled';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    webhookId?: string;
+};
+export type SentWebhookTest = {
+    eventId: string;
+};
+export type WebhookHeaderValuesRequiredEncoded = {
+    _tag: 'WebhookHeaderValuesRequired';
+    code?: string;
+    message?: string;
+    requestId?: string;
+};
+export type WebhookHeadersRefusedEncoded = {
+    _tag: 'WebhookHeadersRefused';
+    code?: string;
+    message?: string;
+    requestId?: string;
+};
+export type WebhookUrlNotDeliverableEncoded = {
+    _tag: 'WebhookUrlNotDeliverable';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    reason?: 'notPublic' | 'unknownHost' | 'ownServer';
+};
+export type InvalidWebhookUrlEncoded = {
+    _tag: 'InvalidWebhookUrl';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    problem?: 'malformed' | 'notHttps' | 'credentials' | 'tooLong';
+};
+export type WebhookChange = {
+    url?: string;
+    /**
+     * The event types the endpoint is sent, one at least: `GET /api/v1/webhooks/event-types` lists them.
+     */
+    eventTypes?: [
+        string,
+        string
+    ];
+    /**
+     * Only events about these social accounts, 50 at most; empty or left out for every one. Events about no social account (files, boosts) are sent whatever it lists.
+     */
+    socialAccountIds?: Array<string>;
+    /**
+     * What the endpoint is for, 200 characters at most.
+     */
+    description?: string;
+    /**
+     * true turns the endpoint back on, and forgets the failures that turned it off.
+     */
+    enabled?: boolean;
+    /**
+     * The whole list that replaces the endpoint's headers; `[]` removes them all. A header given with `value: null` keeps the value it has under that name, on the same origin only.
+     */
+    headers?: Array<{
+        name: string;
+        value: string | null;
+    }>;
+};
+export type WebhookAlreadyCreatedEncoded = {
+    _tag: 'WebhookAlreadyCreated';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    webhookId?: string;
+};
+export type LimitReachedEncoded = {
+    _tag: 'LimitReached';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    kind?: string;
+    maximum?: number;
+};
+export type NewWebhook = {
+    /**
+     * Where Peal sends deliveries: an HTTPS URL on the default port (443), on a public host, without a user name or a password, 2,048 characters at most. A `#fragment` is dropped.
+     */
+    url: string;
+    /**
+     * The event types the endpoint is sent, one at least: `GET /api/v1/webhooks/event-types` lists them.
+     */
+    eventTypes: [
+        string,
+        string
+    ];
+    /**
+     * Only events about these social accounts, 50 at most; empty or left out for every one. Events about no social account (files, boosts) are sent whatever it lists.
+     */
+    socialAccountIds?: Array<string>;
+    /**
+     * What the endpoint is for, 200 characters at most.
+     */
+    description?: string;
+    /**
+     * Whether it starts enabled; true by default.
+     */
+    enabled?: boolean;
+    /**
+     * Up to 5 headers of your own sent with every delivery, such as a gateway's token. Their values are kept encrypted and never shown again.
+     */
+    headers?: Array<{
+        name: string;
+        value: string;
+    }>;
+};
+export type InvalidCursorEncoded = {
+    _tag: 'InvalidCursor';
+    code?: string;
+    message?: string;
+    requestId?: string;
+};
+export type WebhookPage = {
+    items: Array<Webhook>;
+    nextCursor: string | null;
+};
+export type WebhookEventTypeList = {
+    items: Array<WebhookEventType>;
+};
+export type WebhookEventType = {
+    type: string;
+    description: string;
 };
 export type AuditLogPage = {
     items: Array<AuditLog>;
@@ -211,20 +382,6 @@ export type WriteSocialAccountSet = {
         socialAccountId: string;
         options: TargetOptions;
     }>;
-};
-export type LimitReachedEncoded = {
-    _tag: 'LimitReached';
-    code?: string;
-    message?: string;
-    requestId?: string;
-    kind?: string;
-    maximum?: number;
-};
-export type IdempotencyKeyReusedEncoded = {
-    _tag: 'IdempotencyKeyReused';
-    code?: string;
-    message?: string;
-    requestId?: string;
 };
 export type SocialAccountSetList = {
     items: Array<SocialAccountSet>;
@@ -4507,3 +4664,396 @@ export type AuditLogsListResponses = {
     200: AuditLogPage;
 };
 export type AuditLogsListResponse = AuditLogsListResponses[keyof AuditLogsListResponses];
+export type WebhooksEventTypesData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/webhooks/event-types';
+};
+export type WebhooksEventTypesErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
+     */
+    404: WorkspaceNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+export type WebhooksEventTypesError = WebhooksEventTypesErrors[keyof WebhooksEventTypesErrors];
+export type WebhooksEventTypesResponses = {
+    /**
+     * WebhookEventTypeList
+     */
+    200: WebhookEventTypeList;
+};
+export type WebhooksEventTypesResponse = WebhooksEventTypesResponses[keyof WebhooksEventTypesResponses];
+export type WebhooksListData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path?: never;
+    query?: {
+        /**
+         * The `nextCursor` of the page before, as given. Leave it out for the first page.
+         */
+        cursor?: string;
+        limit?: string;
+    };
+    url: '/api/v1/webhooks';
+};
+export type WebhooksListErrors = {
+    /**
+     * The cursor is not one this list gave. Start again from the first page. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidCursorEncoded | InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
+     */
+    404: WorkspaceNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+export type WebhooksListError = WebhooksListErrors[keyof WebhooksListErrors];
+export type WebhooksListResponses = {
+    /**
+     * WebhookPage
+     */
+    200: WebhookPage;
+};
+export type WebhooksListResponse = WebhooksListResponses[keyof WebhooksListResponses];
+export type WebhooksCreateData = {
+    body: NewWebhook;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something.
+         */
+        'idempotency-key'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/webhooks';
+};
+export type WebhooksCreateErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
+     */
+    404: WorkspaceNotFoundEncoded;
+    /**
+     * The workspace keeps as many of these as it may (`maximum`): remove one first. | A webhook endpoint was created under this `Idempotency-Key` already (`webhookId`), and nothing was made. Its secret was shown in that first answer only: read the endpoint, and rotate its secret if that answer was lost.
+     */
+    409: LimitReachedEncoded | WebhookAlreadyCreatedEncoded;
+    /**
+     * The address must be an HTTPS URL on the default port, without credentials, of 2,048 characters at most: `problem` says what is wrong. | Peal does not deliver to this address: it leads inside a private network, does not resolve, or is Peal itself (`reason`). | Up to five headers, each named once with an HTTP token that Peal does not set itself; a header kept with a null value must be one the endpoint has.
+     */
+    422: InvalidWebhookUrlEncoded | WebhookUrlNotDeliverableEncoded | WebhookHeadersRefusedEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+export type WebhooksCreateError = WebhooksCreateErrors[keyof WebhooksCreateErrors];
+export type WebhooksCreateResponses = {
+    /**
+     * WebhookWithSecret
+     */
+    201: WebhookWithSecret;
+};
+export type WebhooksCreateResponse = WebhooksCreateResponses[keyof WebhooksCreateResponses];
+export type WebhooksDeleteData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        webhookId: string;
+    };
+    query?: never;
+    url: '/api/v1/webhooks/{webhookId}';
+};
+export type WebhooksDeleteErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No webhook endpoint of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | WebhookNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+export type WebhooksDeleteError = WebhooksDeleteErrors[keyof WebhooksDeleteErrors];
+export type WebhooksDeleteResponses = {
+    /**
+     * <No Content>
+     */
+    204: void;
+};
+export type WebhooksDeleteResponse = WebhooksDeleteResponses[keyof WebhooksDeleteResponses];
+export type WebhooksGetData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path: {
+        webhookId: string;
+    };
+    query?: never;
+    url: '/api/v1/webhooks/{webhookId}';
+};
+export type WebhooksGetErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No webhook endpoint of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | WebhookNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+export type WebhooksGetError = WebhooksGetErrors[keyof WebhooksGetErrors];
+export type WebhooksGetResponses = {
+    /**
+     * Webhook
+     */
+    200: Webhook;
+};
+export type WebhooksGetResponse = WebhooksGetResponses[keyof WebhooksGetResponses];
+export type WebhooksUpdateData = {
+    body: WebhookChange;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        webhookId: string;
+    };
+    query?: never;
+    url: '/api/v1/webhooks/{webhookId}';
+};
+export type WebhooksUpdateErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No webhook endpoint of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | WebhookNotFoundEncoded;
+    /**
+     * The address must be an HTTPS URL on the default port, without credentials, of 2,048 characters at most: `problem` says what is wrong. | Peal does not deliver to this address: it leads inside a private network, does not resolve, or is Peal itself (`reason`). | Up to five headers, each named once with an HTTP token that Peal does not set itself; a header kept with a null value must be one the endpoint has. | The address moves to another origin: give every header again with its value, or `headers: []`. Nothing was changed.
+     */
+    422: InvalidWebhookUrlEncoded | WebhookUrlNotDeliverableEncoded | WebhookHeadersRefusedEncoded | WebhookHeaderValuesRequiredEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+export type WebhooksUpdateError = WebhooksUpdateErrors[keyof WebhooksUpdateErrors];
+export type WebhooksUpdateResponses = {
+    /**
+     * Webhook
+     */
+    200: Webhook;
+};
+export type WebhooksUpdateResponse = WebhooksUpdateResponses[keyof WebhooksUpdateResponses];
+export type WebhooksTestData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        webhookId: string;
+    };
+    query?: {
+        /**
+         * An event type to send a made-up event of, marked `sample: true`; `webhook.test` when left out.
+         */
+        type?: string;
+    };
+    url: '/api/v1/webhooks/{webhookId}/test';
+};
+export type WebhooksTestErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No webhook endpoint of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | WebhookNotFoundEncoded;
+    /**
+     * The webhook endpoint is disabled: enable it first. | The `Idempotency-Key` was sent before with another request: nothing was made. Send a new request under a new key.
+     */
+    409: WebhookNotEnabledEncoded | IdempotencyKeyReusedEncoded;
+    /**
+     * The workspace sent all the test events and resends it may this hour. Try again after `retryAfterSeconds`. | The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: TooManyWebhookTestsEncoded | RateLimitedEncoded;
+};
+export type WebhooksTestError = WebhooksTestErrors[keyof WebhooksTestErrors];
+export type WebhooksTestResponses = {
+    /**
+     * SentWebhookTest
+     */
+    202: SentWebhookTest;
+};
+export type WebhooksTestResponse = WebhooksTestResponses[keyof WebhooksTestResponses];
+export type WebhooksRotateSecretData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        webhookId: string;
+    };
+    query?: never;
+    url: '/api/v1/webhooks/{webhookId}/rotate-secret';
+};
+export type WebhooksRotateSecretErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No webhook endpoint of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | WebhookNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+export type WebhooksRotateSecretError = WebhooksRotateSecretErrors[keyof WebhooksRotateSecretErrors];
+export type WebhooksRotateSecretResponses = {
+    /**
+     * WebhookWithSecret
+     */
+    200: WebhookWithSecret;
+};
+export type WebhooksRotateSecretResponse = WebhooksRotateSecretResponses[keyof WebhooksRotateSecretResponses];

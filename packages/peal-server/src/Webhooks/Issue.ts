@@ -21,6 +21,12 @@ export interface HeaderInput {
 
 /** What a member asks a new endpoint with: its header values in clear, which only the vault keeps. */
 export interface CreateRequest {
+  /**
+   * The endpoint's id, when the caller draws it (the public API, from an
+   * idempotency key: sent again, the model refuses it as `EndpointTaken`
+   * and the secret drawn for it is abandoned). A fresh one otherwise.
+   */
+  readonly endpointId?: EndpointId;
   readonly workspaceId: WorkspaceId;
   readonly url: string;
   readonly description: string;
@@ -60,7 +66,7 @@ const originOfInput = (url: string): Option.Option<string> => {
 export const createEndpoint = Effect.fn("Webhooks.createEndpoint")(function* (request: CreateRequest, headers: Headers.Headers) {
   const webhooks = yield* WebhooksApi.Client;
   const vault = yield* WebhookVault;
-  const endpointId = EndpointId.make(crypto.randomUUID());
+  const endpointId = request.endpointId ?? EndpointId.make(crypto.randomUUID());
   const { secretId, secret } = yield* vault.issueSecret(endpointId);
   // An address the model refuses has no origin: its headers are not sealed, and the model says why.
   const origin = originOfInput(request.url);
@@ -86,7 +92,7 @@ export const createEndpoint = Effect.fn("Webhooks.createEndpoint")(function* (re
     )
     .pipe(Effect.onExit((exit) => (Exit.isSuccess(exit) ? Effect.void : vault.abandon(drawn))));
   yield* vault.record(endpointId, { secretIds: [secretId], setId });
-  return { endpoint: receipt.reply.endpoint, secret };
+  return { endpointId, endpoint: receipt.reply.endpoint, secret };
 });
 
 /**
