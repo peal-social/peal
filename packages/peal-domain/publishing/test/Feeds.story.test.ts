@@ -13,7 +13,8 @@ import { FeedNotFound } from "../src/Feeds/FeedNotFound.rejection.ts";
 import { nextReadAfter } from "../src/Feeds/FeedState.ts";
 import { FeedTemplateInvalid } from "../src/Feeds/FeedTemplateInvalid.rejection.ts";
 import { FeedFollowed, FeedReadsLimited, Follows, ReadAsked, TooManyFeeds, Unfollowed } from "../src/Feeds/Follows.aggregate.ts";
-import { ClaimItem, Item, ItemAbandoned, ItemClaimed, ItemRecorded } from "../src/Feeds/Item.aggregate.ts";
+import { ClaimItem } from "../src/Feeds/ClaimItem.command.ts";
+import { Item, ItemAbandoned, ItemClaimed, ItemRecorded } from "../src/Feeds/Item.aggregate.ts";
 import { itemKeyOf, postIdOf } from "../src/Feeds/Item.id.ts";
 import { FeedMoved, MoveFeed } from "../src/Feeds/MoveFeed.command.ts";
 import { FeedPaused, PauseFeed } from "../src/Feeds/PauseFeed.command.ts";
@@ -484,14 +485,15 @@ describe("items", () => {
   it.effect("an item made is never made again; a claim younger than 23 hours goes again; an older one is abandoned", () =>
     story(
       Story.clock("2026-11-30T09:00:00Z"),
-      Story.when(new ClaimItem({ itemKey: key })),
+      Story.given(feed, started()),
+      Story.when(new ClaimItem({ feedId, itemKey: key })),
       Story.then(Item.ref(key), new ItemClaimed()),
       Story.replied({ go: true }),
       Story.clock("2026-11-30T20:00:00Z"),
-      Story.when(new ClaimItem({ itemKey: key })),
+      Story.when(new ClaimItem({ feedId, itemKey: key })),
       Story.replied({ go: true }),
       Story.clock("2026-12-01T09:00:00Z"),
-      Story.when(new ClaimItem({ itemKey: key })),
+      Story.when(new ClaimItem({ feedId, itemKey: key })),
       Story.then(Item.ref(key), new ItemAbandoned()),
       Story.replied({ go: false }),
     ),
@@ -499,8 +501,21 @@ describe("items", () => {
 
   it.effect("a recorded item answers no", () =>
     story(
+      Story.given(feed, started()),
       Story.given(Item.ref(key), new ItemClaimed(), new ItemRecorded({ outcome: "made", reason: null, postId: postIdOf(feedId, "j") })),
-      Story.when(new ClaimItem({ itemKey: key })),
+      Story.when(new ClaimItem({ feedId, itemKey: key })),
+      Story.then(Item.ref(key)),
+      Story.replied({ go: false }),
+    ),
+  );
+
+  it.effect("a feed gone or stopped claims nothing, so a read in flight when its feed went makes no post", () =>
+    story(
+      Story.when(new ClaimItem({ feedId, itemKey: key })),
+      Story.then(Item.ref(key)),
+      Story.replied({ go: false }),
+      Story.given(feed, started(), new FeedStopped({ reason: "starterGone" })),
+      Story.when(new ClaimItem({ feedId, itemKey: key })),
       Story.then(Item.ref(key)),
       Story.replied({ go: false }),
     ),

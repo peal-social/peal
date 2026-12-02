@@ -19,7 +19,9 @@ import type { Entry, ItemReason } from "./Entry.ts";
 import type { FeedId } from "./Feed.id.ts";
 import { Feed } from "./Feed.aggregate.ts";
 import type { Following } from "./FeedState.ts";
-import { ClaimItem, Item, RecordItem } from "./Item.aggregate.ts";
+import { ClaimItem } from "./ClaimItem.command.ts";
+import { ClaimingItem } from "./ClaimingItem.decision.ts";
+import { Item, RecordItem } from "./Item.aggregate.ts";
 import { commandIdOf, itemKeyOf, postIdOf } from "./Item.id.ts";
 import { ItemsFound } from "./RecordRead.command.ts";
 import { StopFeed } from "./StopFeed.command.ts";
@@ -55,7 +57,8 @@ const targetsOf = (feed: Following, postId: PostId): ReadonlyArray<Destination> 
  * Whenever a read finds new items, make each a post, acting as whoever
  * started the feed as they are now, each item once:
  *
- * 1. The item is claimed (`ClaimItem`): one made, skipped or abandoned is
+ * 1. The item is claimed with its feed (`ClaimingItem`), which a feed gone
+ *    or stopped since the read refuses: one made, skipped or abandoned is
  *    left alone; one claimed under 23 hours ago is made again, and its
  *    command id answers the first post.
  * 2. The template writes the post's text; an item it writes nothing from
@@ -80,6 +83,7 @@ export const MakingLive = Making.toLayer(
   Effect.gen(function* () {
     const feeds = yield* Feed;
     const items = yield* Item;
+    const claiming = yield* ClaimingItem;
     const creating = yield* Creating;
     const members = yield* Members;
     const saved = yield* Saved;
@@ -109,7 +113,7 @@ export const MakingLive = Making.toLayer(
       const record = (outcome: "made" | "heldBack" | "skipped", reason: ItemReason | null, postId: PostId | null) =>
         items.send(new RecordItem({ itemKey, outcome, reason, postId }));
       const stop = (reason: "starterGone" | "queueGone") => feeds.send(new StopFeed({ feedId, reason }));
-      const { reply } = yield* items.send(new ClaimItem({ itemKey }));
+      const { reply } = yield* claiming.send(new ClaimItem({ feedId, itemKey }));
       if (!reply.go) return "on" as const;
       const text = writtenFrom(feed.template, entry);
       if (text === undefined) {
