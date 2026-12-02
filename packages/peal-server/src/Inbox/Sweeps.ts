@@ -35,6 +35,27 @@ export const accountsAtOnce = 8;
 /** The most rows a run asks for. */
 const batch = 1_000;
 
+/**
+ * How late in its minute a row may be due and still be read by a run.
+ * A read records its next one from when it was recorded, a few seconds
+ * after the run's scheduled time: due ten minutes later, it would miss
+ * the next run by those seconds and wait for the one after.
+ */
+const runSlack = Duration.minutes(1);
+
+/** What a run at `now` reads: every row due before the end of its minute. */
+export const dueBefore = (now: DateTime.Utc): DateTime.Utc => DateTime.addDuration(now, runSlack);
+
+/**
+ * What a messages read refused before any read records: the social
+ * account's sign-in refused (a token revoked, an account waiting for a
+ * reconnect) is `Refused`, which puts no hold on the account, so the
+ * platform's next event after a reconnect reads at once; anything else
+ * (a limit, an outage) is the platform's hold, `PutOff`.
+ */
+export const messagesReadRefused = (refused: InboxRefused): { readonly _tag: "Refused" } | { readonly _tag: "PutOff"; readonly until: null } =>
+  refused.reason === "reconnectNeeded" || refused.reason === "socialAccountUnavailable" ? { _tag: "Refused" } : { _tag: "PutOff", until: null };
+
 const iso = (at: DateTime.Utc) => DateTime.formatIso(at);
 
 /** Groups rows by social account, keeping each account's first `max`, in the order given (longest waiting first). */
@@ -88,7 +109,7 @@ export const sweepComments = Effect.fn("Peal.Inbox.sweepComments")(function* (no
   const store = yield* CommentStore;
   const settings = yield* InboxSettings;
   const meter = yield* InboxMeter;
-  const due = yield* inbox.Due({ before: now, limit: batch }).pipe(Effect.orDie);
+  const due = yield* inbox.Due({ before: dueBefore(now), limit: batch }).pipe(Effect.orDie);
   const record = (row: DueRow, result: Parameters<typeof inbox.RecordRead>[0]["result"]) =>
     inbox.RecordRead({ threadId: row.threadId, result }, { commandId: `read:${row.threadId}:${iso(now)}` }).pipe(
       Effect.map(({ reply }) => reply.kept),
@@ -259,7 +280,7 @@ export const sweepMessages = Effect.fn("Peal.Inbox.sweepMessages")(function* (no
           // A platform whose adapter reads no messages: as a sign-in that grants none, nothing asked of it.
           adapter.messages === undefined ? Effect.succeed({ _tag: "Ungranted" as const }) : adapter.messages.read({ secret, revisions }),
         )
-        .pipe(Effect.catchTag("InboxRefused", () => Effect.succeed({ _tag: "PutOff" as const, until: null })));
+        .pipe(Effect.catchTag("InboxRefused", (refused) => Effect.succeed(messagesReadRefused(refused))));
       const record = (result: Parameters<typeof inbox.RecordMessagesRead>[0]["result"]) =>
         inbox
           .RecordMessagesRead({ socialAccountId, result }, { commandId: `messages:${socialAccountId}:${iso(now)}` })
@@ -272,7 +293,7 @@ export const sweepMessages = Effect.fn("Peal.Inbox.sweepMessages")(function* (no
             Effect.provide(context),
           );
       if (read._tag !== "Read") {
-        yield* record(read._tag === "Ungranted" ? { _tag: "Ungranted" } : { _tag: "PutOff", until: read.until });
+        yield* record(read._tag === "PutOff" ? { _tag: "PutOff", until: read.until } : { _tag: read._tag });
         return;
       }
       const written = yield* store.write({
