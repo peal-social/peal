@@ -97,8 +97,9 @@ Keep every one:
   time on the clock (`wallClock`), which Peal turns into an instant in the
   post's time zone. `signature.ts` checks webhook deliveries as Peal signs
   them (Standard Webhooks: `v1,<base64 HMAC-SHA256>` over
-  `<webhook-id>.<webhook-timestamp>.<raw body>`, two signatures for a day
-  after a rotation, five minutes of tolerance).
+  `<webhook-id>.<webhook-timestamp>.<raw body>`, one signature per secret
+  still signing after a rotation, any one of which may match, five minutes
+  of tolerance).
 - `PealTrigger/lifecycle.ts` creates, checks and deletes the trigger's
   endpoint through `EndpointHooks`, the few things it needs from n8n's hook
   functions, so `test/trigger.test.ts` plays Peal's webhook routes with

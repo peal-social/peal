@@ -2,8 +2,9 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 
 // Peal signs each webhook delivery as Standard Webhooks do: an HMAC-SHA256 of
 // `<webhook-id>.<webhook-timestamp>.<body>`, keyed with the bytes the secret
-// holds in base64 after `whsec_`, written as `v1,<base64>`. During a rotation
-// the header holds two signatures separated by a space.
+// holds in base64 after `whsec_`, written as `v1,<base64>`. After a rotation
+// the header holds one signature per secret still signing (two for a day,
+// more when rotations follow each other), separated by spaces.
 
 /** How far a delivery's timestamp may be from now, in seconds. */
 export const signatureTolerance = 300;

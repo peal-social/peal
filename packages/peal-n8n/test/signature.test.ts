@@ -56,6 +56,27 @@ describe(verify, () => {
     });
   });
 
+  it("accepts any of the signatures after rotations that follow each other", () => {
+    const older = sign(
+      `whsec_${Buffer.from("older-synthetic-secret-32-bytes").toString("base64")}`,
+      {
+        body,
+        id,
+        timestamp,
+      }
+    );
+
+    const old = sign(otherSecret, { body, id, timestamp });
+
+    expect(
+      verify(
+        secret,
+        { body, id, signature: `${older} ${old} ${signature}`, timestamp },
+        now
+      )
+    ).toStrictEqual({ valid: true });
+  });
+
   it("refuses a body that changed after it was signed", () => {
     expect(
       verify(secret, { body: `${body} `, id, signature, timestamp }, now)
