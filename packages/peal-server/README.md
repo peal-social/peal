@@ -1,6 +1,6 @@
 # peal-server
 
-The server that hosts every domain model: the Drizzle stores and their migrations, the adapters of the models' ports, what each model tells the others, the public API's handlers, the redirect, the staff routes, MCP, a local entry, and the runtime classes the App stack deploys (`src/Docker/`). It exports its telemetry over OTLP when `OTEL_EXPORTER_OTLP_ENDPOINT` is set, and `grafana/domain-models.json` is the models' dashboard.
+The server that hosts every domain model: the Drizzle stores and their migrations, the adapters of the models' ports, what each model tells the others, the public API's handlers, the redirect, the staff routes, MCP, a local entry, and the runtime classes the App stack deploys (`src/Docker/`). It exports its telemetry over OTLP when `OTEL_EXPORTER_OTLP_ENDPOINT` is set. On the App stack it sends to the stack's collector, where the stage runs one.
 
 The layout, the dependency rule and how to run and test it are in [`packages/peal-domain/README.md`](../peal-domain/README.md); the rules for changing it in [`AGENTS.md`](AGENTS.md).
 

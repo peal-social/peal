@@ -361,12 +361,13 @@ bun packages/peal-cli/src/bin.ts --help
 ### The App stack on your machine
 
 To run the server as it runs on a server (Postgres, two runners, the Api
-service, the crons and the telemetry stack on Docker swarm), deploy this
+service and the crons on Docker swarm; with `PEAL_TELEMETRY_OTLP_ENDPOINT`
+set, a collector that sends their telemetry there), deploy this
 checkout's own stage:
 
 ```sh
 docker swarm init                     # once
-bun nx run peal-stacks-app:deploy     # prints the Api's url and Grafana's
+bun nx run peal-stacks-app:deploy     # prints the Api's url
 bun nx run peal-server:flow -- <url>
 bun nx run peal-stacks-app:destroy    # before you delete the checkout
 ```
@@ -543,12 +544,12 @@ read-only file system, and the server gets 75 seconds to stop.
 Peal's own servers, production and the sandbox, each run on a server at a
 European provider and are reachable only through a Cloudflare Tunnel: no
 inbound port, SSH included.
-Cloudflare Access guards Grafana, SSH, the admin and the whole sandbox;
-Grafana's alerts go to a Telegram chat, and to Slack once its webhook is set; Postgres is backed up to R2. A third
+Cloudflare Access guards SSH, the admin and the whole sandbox; their
+telemetry goes to Axiom, whose monitors alert a Telegram chat and a Slack
+channel per environment; Postgres is backed up to R2. A third
 server, linked to neither, at another provider and in another city, checks
 their public endpoints from outside with
-Gatus, alerts when production's Grafana stops sending its heartbeat, and
-serves the public status page, [status.peal.social](https://status.peal.social).
+Gatus and serves the public status page, [status.peal.social](https://status.peal.social).
 Ansible in [`packages/peal-stacks/ansible`](../packages/peal-stacks/ansible/README.md) sets the
 servers up and releases a commit: it builds the images on the machine running
 it, uploads them over SSH, and starts the new server, which migrates the

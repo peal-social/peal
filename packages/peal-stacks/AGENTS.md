@@ -8,7 +8,8 @@ Read the guide of the project a change touches:
 
 - [`app/AGENTS.md`](app/AGENTS.md) (`peal-stacks-app`): the App stack,
   Peal's server on Docker with its Postgres, the cluster's runners and the
-  telemetry stack, on a developer's machine or on one of Peal's servers.
+  collector that sends its telemetry to Axiom, on a developer's machine or
+  on one of Peal's servers.
 - [`cli-image/AGENTS.md`](cli-image/AGENTS.md) (`peal-stacks-cli-image`):
   the command line's container image on GHCR, built from each release's
   own executables and pushed by the release workflow, with a state local
@@ -43,7 +44,7 @@ Read the guide of the project a change touches:
   monitors. Stages `sandbox` and `production`, profile `peal`, each with
   its own deploy token (`<stage>.pass.env`), on Axiom Cloud's paid plan.
 - [`providers/AGENTS.md`](providers/AGENTS.md) (`peal-stacks-providers`):
-  Peal's own Alchemy providers for Grafana, PostHog and Resend, over the
+  Peal's own Alchemy providers for PostHog and Resend, over the
   `@distilled.cloud` SDKs.
 - [`pulumi/AGENTS.md`](pulumi/AGENTS.md) (`peal-stacks-pulumi`): frozen.
   The Account and Environment stacks adopted everything it made: never run

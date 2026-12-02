@@ -38,7 +38,7 @@ Each is an Nx project and a member of the root workspace.
 | `packages/peal-stacks/account/` | `peal-stacks-account` | The Account stack: what Peal's Cloudflare account shares, both zones, their rules, Access's policies and Email Routing. Applied (stage `peal`). |
 | `packages/peal-stacks/environment/` | `peal-stacks-environment` | The Environment stack, a stage each for the sandbox and production: the tunnel and its routes, the host names, Access applications, R2 buckets and their keys. Applied (`sandbox`, `production`). |
 | `packages/peal-stacks/github/` | `peal-stacks-github` | The GitHub stack: the Homebrew tap (`peal-social/homebrew-tap`, with the Scoop bucket), its branch rule and the release workflow's repository variables. Applied (stage `peal`). |
-| `packages/peal-stacks/providers/` | `peal-stacks-providers` | Alchemy providers of Peal's own for Grafana, PostHog and Resend, each over its `@distilled.cloud` SDK. |
+| `packages/peal-stacks/providers/` | `peal-stacks-providers` | Alchemy providers of Peal's own for PostHog and Resend, each over its `@distilled.cloud` SDK. |
 | `packages/peal-stacks/servers/` | `peal-stacks-servers` | The Servers stack: the sandbox's Hetzner Cloud server, declared with its first boot, SSH key and firewall, and production's dedicated server, looked up and never created, with its tags and reverse DNS. |
 | `packages/peal-stacks/uptime/` | `peal-stacks-uptime` | The Uptime stack: the uptime monitor, the public status page and Caddy in front of them, on the sandbox's server. |
 
@@ -210,7 +210,7 @@ Deploy this checkout's own stage:
 bun nx run peal-stacks-app:deploy
 ```
 
-The stage is named after the checkout, so worktrees on one machine never share one. Its Api listens on a port derived from the stage's name, between 20000 and 29999; the deploy prints the Api's address as `url` and Grafana's as `grafana`. Check it end to end, with the `url` it printed:
+The stage is named after the checkout, so worktrees on one machine never share one. Its Api listens on a port derived from the stage's name, between 20000 and 29999; the deploy prints the Api's address as `url`. Check it end to end, with the `url` it printed:
 
 ```sh
 bun nx run peal-server:drive -- <url>
@@ -229,7 +229,7 @@ The sandbox's and production's stages are deployed from the operator's machine w
 
 ## Observability
 
-The server exports traces, metrics and logs over OTLP to the collector `OTEL_EXPORTER_OTLP_ENDPOINT` names, as `peal-server` (`OTEL_SERVICE_NAME` overrides it), and nothing when it is unset (`peal-server/src/Telemetry.ts`). Peal's development stack runs that collector, with Tempo, Loki, Prometheus and Grafana behind it, and so does the App stack, whose Grafana provisions the dashboard below.
+The server exports traces, metrics and logs over OTLP to the collector `OTEL_EXPORTER_OTLP_ENDPOINT` names, as `peal-server` (`OTEL_SERVICE_NAME` overrides it), and nothing when it is unset (`peal-server/src/Telemetry.ts`). Peal's development stack runs that collector, with Tempo, Loki, Prometheus and Grafana behind it. The App stack runs one where the stage has somewhere to send, Axiom on Peal's own servers or the operator's OTLP endpoint, and keeps no store of its own.
 
 - **What is recorded.** The engine's own spans, one per building block (`Domain.send Settings.ChooseDefault`, `Domain.decide`, `Domain.view Default`, `Domain.policy LogDayExpiry`, `Domain.projection EntryLedger`…), each with its `domain.*` attributes, and nothing from a command's input. The metrics are `domain.commands` (Prometheus `domain_commands_total`), `domain.command.duration` (`domain_command_duration_*`, in milliseconds), `domain.events`, `domain.lag` (milliseconds), `domain.runs`, `domain.projection.batch_size` and `domain.queries`. Logs carry the trace and span id they came from.
 - **What is never recorded.** A short link's redirect (`/l/{code}`) has no HTTP span: the span would hold the visitor's browser and address. No handler annotates a destination or anything of a visitor.
@@ -240,8 +240,7 @@ bun nx run peal-docker:up
 OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:14318 bun nx run peal-server:dev
 ```
 
-- **The dashboard.** `peal-server/grafana/domain-models.json`: commands by outcome, command duration, events by type, policy and projection lag, projection batch size, and reactions and queries by outcome. In Grafana, open Dashboards, then New, then Import, and upload the file. It asks for nothing: its Prometheus is a variable that defaults to the datasource whose uid is `prometheus`, as Peal provisions it.
-- **One flow, every trace.** A flow's spans share `domain.correlation_id`, the id of its first command. A projection batch lists the flows it served in `domain.correlation_ids`, and links to each event's span. In Grafana's Explore, on Tempo:
+- **One flow, every trace.** A flow's spans share `domain.correlation_id`, the id of its first command. A projection batch lists the flows it served in `domain.correlation_ids`, and links to each event's span. Look for the spans whose `domain.correlation_id` is the id or whose `domain.correlation_ids` holds it, and for the links whose `domain.correlation_id` is the id. On the development stack's Tempo:
 
 ```
 { span.domain.correlation_id = "<id>" || span.domain.correlation_ids = "<id>" || link.domain.correlation_id = "<id>" }

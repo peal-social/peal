@@ -98,8 +98,8 @@ one per stack or tool under `packages/peal-stacks/`:
   `environment` (`peal-stacks-environment`), what Peal has at Cloudflare,
   applied; `servers` (`peal-stacks-servers`), Peal's servers (the
   sandbox's at Hetzner Cloud, production's dedicated one);
-  `providers` (`peal-stacks-providers`), Peal's own providers for Grafana,
-  PostHog and Resend; `github` (`peal-stacks-github`), the Homebrew tap
+  `providers` (`peal-stacks-providers`), Peal's own providers for PostHog
+  and Resend; `github` (`peal-stacks-github`), the Homebrew tap
   and the release's repository variables; `telemetry`
   (`peal-stacks-telemetry`), the datasets, ingest tokens and alerts at
   Axiom; `uptime` (`peal-stacks-uptime`), the uptime monitor

@@ -65,29 +65,32 @@ datasets, 500 monitors, every notifier. So:
 
 ## The monitors
 
-Each stage runs fourteen threshold monitors: the twelve rules Grafana
-runs (`peal-server/grafana/alerting/rules.yaml`), each on the signal it
-reads there, with its threshold and its wait, and two more. Logs are
-queried in APL; metrics in MPL, which Axiom offers as a public preview.
+Each stage runs fourteen threshold monitors: the twelve rules the App
+stack's Grafana ran until 2026-12-02, each on the signal it read, with
+its threshold and its wait, and two more. `peal-server`'s
+`test/MonitoredSignals.test.ts` ties each name a monitor reads to what
+reports it: rename a metric, a cron or a log line there and here
+together. Logs are queried in APL; metrics in MPL, which Axiom offers as
+a public preview.
 Every monitor alerts its stage's Slack channel and Telegram chat; the
 routine column is production's, as the sandbox never wakes the routine.
 
-| Monitor | Ports | Reads | Fires | Routine |
-| --- | --- | --- | --- | --- |
-| `silent` | (dead man's switch) | spans and log lines | none for 15 minutes (no data alerts) | no |
-| `failing-requests` | `peal-api-failing-requests` | the Api's `answered` lines, `http.status` | at least 5 and more than 5% with a 5xx in 5 minutes, 5 runs in a row | yes |
-| `error-logs` | `peal-error-logs` | the Api's and the runners' logs at error level, the web app's reports left out | more than 5 in 10 minutes | yes |
-| `publishing-stalled` | `peal-publishing-stalled` | `domain.lag` of `Dispatch` and `SendTarget`, 95th percentile | above 5 minutes, twice in 10 minutes | yes |
-| `publishing-runs-failing` | `peal-publishing-runs-failing` | `domain.runs` of the same, outcome not `ok` | more than 5 in 30 minutes | yes |
-| `crons-stopped` | `peal-crons-stopped` | `peal.cron.last_success` of every cron but the daily ones | no run for 2 hours, twice in 10 minutes | yes |
-| `daily-crons-stopped` | `peal-daily-crons-stopped` | the same, `analyticsPurge` and `adsPurge` (`dailyCrons`) | no run for 26 hours | yes |
-| `disk-almost-full` | `peal-disk-almost-full` | the collector's `system.filesystem.usage` at `/` | under 10% free for 10 minutes | no |
-| `memory-low` | `peal-memory-low` | the collector's `system.memory.usage` | under 10% free or reclaimable for 15 minutes | no |
-| `raid-degraded` | `peal-raid-degraded` | `peal_host_raid_degraded` (production's dedicated server) | above 0 in the last report | no |
-| `disk-failing` | `peal-disk-failing` | `peal_host_disks_failing` (the same) | above 0 in the last report | no |
-| `backup-stale` | `peal-backup-stale` | `peal_backup_last_success_timestamp` | no backup finished for 25 hours | no |
-| `backups-unreported` | `peal-backup-stale`'s "no data" | the same | no report for an hour (no data alerts) | no |
-| `backup-failed` | `peal-backup-failed` | `peal_backup_last_failure_timestamp` against the last success | the failure is newer | no |
+| Monitor | Reads | Fires | Routine |
+| --- | --- | --- | --- |
+| `silent` | spans and log lines | none for 15 minutes (no data alerts) | no |
+| `failing-requests` | the Api's `answered` lines, `http.status` | at least 5 and more than 5% with a 5xx in 5 minutes, 5 runs in a row | yes |
+| `error-logs` | the Api's and the runners' logs at error level, the web app's reports left out | more than 5 in 10 minutes | yes |
+| `publishing-stalled` | `domain.lag` of `Dispatch` and `SendTarget`, 95th percentile | above 5 minutes, twice in 10 minutes | yes |
+| `publishing-runs-failing` | `domain.runs` of the same, outcome not `ok` | more than 5 in 30 minutes | yes |
+| `crons-stopped` | `peal.cron.last_success` of every cron but the daily ones | no run for 2 hours, twice in 10 minutes | yes |
+| `daily-crons-stopped` | the same, `analyticsPurge` and `adsPurge` (`dailyCrons`) | no run for 26 hours | yes |
+| `disk-almost-full` | the collector's `system.filesystem.usage` at `/` | under 10% free for 10 minutes | no |
+| `memory-low` | the collector's `system.memory.usage` | under 10% free or reclaimable for 15 minutes | no |
+| `raid-degraded` | `peal_host_raid_degraded` (production's dedicated server) | above 0 in the last report | no |
+| `disk-failing` | `peal_host_disks_failing` (the same) | above 0 in the last report | no |
+| `backup-stale` | `peal_backup_last_success_timestamp` | no backup finished for 25 hours | no |
+| `backups-unreported` | the same | no report for an hour (no data alerts) | no |
+| `backup-failed` | `peal_backup_last_failure_timestamp` against the last success | the failure is newer | no |
 
 The routine is woken by failures that leave it logs, spans or metrics to
 read; never by silence (nothing to read), by the disk, the memory, the
@@ -109,14 +112,38 @@ How the metrics rules read without Prometheus's `time()`:
   in a new runner) leaves no series to compare, and is not caught once
   its last value leaves the window: Grafana kept a day of it.
 
-While the App stack's Grafana runs beside Axiom, both alert on the same
-twelve rules, Grafana to Telegram and Slack; the Uptime stack's Gatus
-watches both stages from outside, with Grafana's heartbeat.
+These monitors are the stages' only alerting from inside: the App stack
+keeps no telemetry store of its own since 2026-12-02. The Uptime stack's
+Gatus watches both stages from outside, through Cloudflare as people
+reach them; no stage sends it a heartbeat any more, as Axiom's dead man's
+switch (`silent`) watches the records instead.
 
 No rule was left out: every signal the twelve read reaches Axiom through
 the collector. The disk, memory and RAID monitors have no data on a
 stage that does not report them (the RAID and the disks on the sandbox's
 cloud server), which does not alert.
+
+## Known gaps
+
+Found while the monitors were checked on real records (2026-12-02):
+
+- **A database outage is the uptime monitor's.** When Postgres is down,
+  the Api does not answer 5xx: it fails its start-up and the swarm
+  restarts it, again and again, so it logs no `answered` line and
+  `failing-requests` sees nothing. The uptime monitor's `api` check
+  (`/api/ready`, from outside) alerts instead, and `silent` once the
+  runners stop exporting too.
+- **Publishing's monitors have data only once posts publish.**
+  `publishing-stalled` and `publishing-runs-failing` read `domain.lag` and
+  `domain.runs` of `Dispatch` and `SendTarget`, which exist only after a
+  post has gone through them on the stage: a stage that publishes nothing
+  has no series, which does not alert.
+- **A new stage is silent on its crons and backups for hours.**
+  `crons-stopped`, `daily-crons-stopped` and `backup-stale` compare a
+  gauge with itself 2, 26 and 25 hours earlier (above): until a stage
+  (or a Telemetry dataset made again) is that old, they have nothing to
+  compare with and do not alert. `backups-unreported` covers the backups
+  after an hour; nothing covers the crons in that time.
 
 ## Deploying
 

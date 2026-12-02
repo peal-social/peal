@@ -10,7 +10,6 @@ and `Contributions.ts` where a profile holds the key):
 
 | Service | Resources | SDK |
 | --- | --- | --- |
-| `Grafana` | `DataSource` | `@distilled.cloud/grafana` |
 | `PostHog` | `ProjectSettings` | `@distilled.cloud/posthog` |
 | `Resend` | `Domain`, `ApiKey` | `@distilled.cloud/resend` |
 
@@ -29,16 +28,13 @@ own unchanged.
 - A reconciler observes, ensures, then syncs only what drifted, and works
   from no state (adoption), from state, and after a cut-short run; delete is
   idempotent. Ownership is a marker where the API has nowhere else to keep
-  one (a Grafana data source's `jsonData.alchemyOwner`), or `Unowned` for
-  anything found by name without state (a Resend domain).
-- Grafana's resources take the instance in their props
-  (`GrafanaConnection`): the Grafana is the stack's own, its address and
-  password outputs of the same deploy. PostHog's and Resend's take their
-  key from the Alchemy profile that deploys (`alchemy profile edit --add
+  one, or `Unowned` for anything found by name without state (a Resend
+  domain).
+- PostHog's and Resend's resources take their key from the Alchemy
+  profile that deploys (`alchemy profile edit --add
   PostHog`, `--add Resend`) or from `POSTHOG_API_KEY` / `RESEND_API_KEY`
   in CI.
 - PostHog and Resend are Peal's real accounts: tests never reach them.
   `test/Engine.ts` runs Alchemy's plan and apply, with an in-memory state,
   against the providers and a fake of the service's API on a local port
-  (`test/FakeApi.ts`). `test/Grafana.live.test.ts` runs a real Grafana
-  container (`PEAL_LIVE_GRAFANA=1`, through the machine's heavy-work lock).
+  (`test/FakeApi.ts`).
