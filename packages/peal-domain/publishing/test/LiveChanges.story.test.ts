@@ -10,7 +10,7 @@ import { EditTarget } from "../src/Change/EditTarget.command.ts";
 import { ChangeCallEnded, ChangeFailed, TargetEdited, TargetRemoved } from "../src/Change/EndChangeCall.command.ts";
 import { HoldReleased, ReleaseHold } from "../src/Change/ReleaseHold.command.ts";
 import { ChangeCallStarted } from "../src/Change/StartChangeCall.command.ts";
-import { HoldTaken, RemovalUnderWay, TakeHold } from "../src/Change/TakeHold.command.ts";
+import { EditUnderWay, HoldTaken, RemovalUnderWay, TakeHold } from "../src/Change/TakeHold.command.ts";
 import { ChangeRequested, NotChangeable, UnpublishTarget } from "../src/Change/UnpublishTarget.command.ts";
 import { CallInFlight, DeletePost } from "../src/Post/DeletePost.command.ts";
 import { PostFinished } from "../src/Post/PostFinished.event.ts";
@@ -315,6 +315,29 @@ describe("a boost's hold", () => {
       Story.given(post, ...onePart, asked("unpublish", [{ index: 0, platformPostId: "status-1" }])),
       Story.when(new TakeHold({ postId, holdId: "boost-1" })),
       Story.rejected(new RemovalUnderWay()),
+    ),
+  );
+
+  it.effect("no boost holds a post whose edit on its platform is under way, so the edit never goes out while held", () =>
+    story(
+      Story.given(post, ...onePart, asked("edit", [{ index: 0, platformPostId: "status-1" }], 1, 0, "Corrected text")),
+      Story.when(new TakeHold({ postId, holdId: "boost-1" })),
+      Story.rejected(new EditUnderWay()),
+    ),
+  );
+
+  it.effect("once the edit is through, a boost holds the post", () =>
+    story(
+      Story.given(
+        post,
+        ...onePart,
+        asked("edit", [{ index: 0, platformPostId: "status-1" }], 1, 0, "Corrected text"),
+        callStarted(),
+        callEnded({ _tag: "Edited" }, { _tag: "Stop" }),
+        new TargetEdited({ targetId: t1, changeId, part: 0, text: "Corrected text" }),
+      ),
+      Story.when(new TakeHold({ postId, holdId: "boost-1" })),
+      Story.then(post, new HoldTaken({ holdId: "boost-1" })),
     ),
   );
 });

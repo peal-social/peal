@@ -43,7 +43,7 @@ const invalid = (s: Written, action: string) => new InvalidTransition({ status: 
 const memberOf = (s: Written, permission: Permission) => memberWith(permission, s.workspaceId);
 
 /** Every file the article holds of the library: for a send, and for an update under way. */
-const heldBy = (s: Written) => [
+export const heldBy = (s: Written) => [
   ...s.held,
   ...(s.change?._tag === "Update" ? s.change.held.filter((id) => !s.held.includes(id)) : []),
 ];

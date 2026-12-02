@@ -31,7 +31,9 @@ export class BoostStopped extends Domain.Event("BoostStopped", { committed: Amou
 
 /**
  * The network did not confirm the campaign was paused: the boost stands as
- * it was, still counted, and the member asks again.
+ * it was, still counted, and the member asks again; a pause or a resume
+ * asked before the stop is dropped with it, to be asked again too. One
+ * still being placed is unconfirmed with it (`BoostUnconfirmed`).
  */
 export class StopNotConfirmed extends Domain.Event("StopNotConfirmed", {}) {}
 

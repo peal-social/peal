@@ -278,6 +278,36 @@ describe("the public API", () => {
     60_000,
   );
 
+  it.live("one idempotency key on edits of two posts gives each post targets of its own, and both go out", () =>
+    Effect.gen(function* () {
+      const { workspaceId, key } = yield* opened("edits");
+      const account = yield* connected("edits", workspaceId, key);
+      const first = yield* call("POST", "/api/v1/posts", key, draft(account, "A synthetic draft"));
+      const second = yield* call("POST", "/api/v1/posts", key, draft(account, "Another synthetic draft"));
+      const ids: ReadonlyArray<string> = [first.body.id, second.body.id];
+      const edit = (postId: string, text: string) =>
+        call("PUT", `/api/v1/posts/${postId}`, { ...key, "idempotency-key": "synthetic-edit-key" }, draft(account, text));
+
+      const firstEdit = yield* edit(first.body.id, "First synthetic edit");
+      const secondEdit = yield* edit(second.body.id, "Second synthetic edit");
+      assert.strictEqual(secondEdit.status, 200, JSON.stringify(secondEdit.body));
+      assert.notStrictEqual(secondEdit.body.targets[0].id, firstEdit.body.targets[0].id);
+      // The same request again is the same edit: the same targets.
+      const retried = yield* edit(second.body.id, "Second synthetic edit");
+      assert.strictEqual(retried.body.targets[0].id, secondEdit.body.targets[0].id);
+
+      for (const postId of ids) {
+        const sent = yield* call("POST", `/api/v1/posts/${postId}/send`, key);
+        assert.strictEqual(sent.status, 200, JSON.stringify(sent.body));
+      }
+      for (const postId of ids) {
+        const finished = yield* until(call("GET", `/api/v1/posts/${postId}`, key), (read) => read.body?.status === "finished");
+        assert.strictEqual(finished.body.result, "published");
+      }
+    }).pipe(Effect.provide(served())),
+    60_000,
+  );
+
   it.live("writes, tags, schedules, takes back, cancels and deletes posts", () =>
     Effect.gen(function* () {
       const { workspaceId, key } = yield* opened("posts");
@@ -295,6 +325,7 @@ describe("the public API", () => {
 
       const edited = yield* call("PUT", `/api/v1/posts/${postId}`, key, draft(account, "An edited synthetic draft"));
       assert.strictEqual(edited.body.content.parts[0].text, "An edited synthetic draft");
+
 
       const tag = yield* call("POST", "/api/v1/tags", key, { name: "Synthetic", colour: "teal" });
       assert.deepInclude(tag.body, { name: "Synthetic", colour: "teal" });

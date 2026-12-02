@@ -6,6 +6,7 @@ import { BoostStarted, BoostUnconfirmed, type CallEnded } from "../src/Placement
 import { Network } from "../src/Placement/Network.external.ts";
 import { OutcomeUnknown } from "../src/Placement/NetworkErrors.ts";
 import { Placement } from "../src/Placement/Placement.saga.ts";
+import { StartCall } from "../src/Placement/StartCall.command.ts";
 import { allowed, boostId, ceiling, metaAccount, story, storyWith } from "./fixtures.ts";
 import {
   askedBoost,
@@ -21,6 +22,7 @@ import {
   opened,
   place,
   started,
+  stepCommandId,
   turnedOn,
 } from "./placing.ts";
 
@@ -51,6 +53,24 @@ describe("a crash while making an object never makes it twice", () => {
     story(
       ...askedBoost,
       Story.given(one, noCap, started(1, "createCampaign")),
+      place,
+      ...opened(false),
+      Story.call(Network.find, { networkAccountId: metaAccount, boostId: boostId(1), object: "campaign" }),
+      Story.succeed(Network.find, { _tag: "Absent" }),
+      Story.then(one, ended(1, { _tag: "Absent" })),
+      ...made(2, "createCampaign", "campaign", "campaign-1", null),
+      ...restOf(3),
+      completed,
+    ),
+  );
+
+  it.effect("stopped after the call was recorded by the step that runs again: its end goes under an id of its own", () =>
+    story(
+      ...askedBoost,
+      Story.given(one, noCap),
+      // The first run's request, recorded under the id the step's first command gets.
+      Story.when(new StartCall({ boostId: boostId(1), step: "createCampaign" }), { commandId: stepCommandId("Placement", "boost-1", "createCampaign/1", 1) }),
+      Story.then(one, started(1, "createCampaign")),
       place,
       ...opened(false),
       Story.call(Network.find, { networkAccountId: metaAccount, boostId: boostId(1), object: "campaign" }),

@@ -1,5 +1,5 @@
 import * as Drizzle from "@alchemy.run/drizzle/Postgres";
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, lte, ne } from "drizzle-orm";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
@@ -46,14 +46,35 @@ export const DrizzleKeyRows = <E, R>(url: Effect.Effect<Redacted.Redacted<string
               .where(and(eq(keys.workspaceId, workspaceId), eq(keys.provider, provider)))
               .orderBy(desc(keys.generation))
               .limit(1),
-          ).pipe(Effect.map((rows) => Option.map(Option.fromUndefinedOr(rows[0]), rowOf))),
+          ).pipe(Effect.map((rows) => Option.map(Option.fromUndefinedOr(rows[0]), (row) => row.generation))),
         get: (workspaceId, provider, generation) =>
           run(
             db
               .select()
               .from(keys)
-              .where(and(eq(keys.workspaceId, workspaceId), eq(keys.provider, provider), eq(keys.generation, generation))),
+              .where(
+                and(
+                  eq(keys.workspaceId, workspaceId),
+                  eq(keys.provider, provider),
+                  eq(keys.generation, generation),
+                  // A discarded key keeps its generation only.
+                  ne(keys.sealed, ""),
+                ),
+              ),
           ).pipe(Effect.map((rows) => Option.map(Option.fromUndefinedOr(rows[0]), rowOf))),
+        discard: (workspaceId, provider, upTo) =>
+          run(
+            db
+              .update(keys)
+              .set({ sealed: "", keyId: "" })
+              .where(
+                and(
+                  eq(keys.workspaceId, workspaceId),
+                  eq(keys.provider, provider),
+                  ...(upTo === null ? [] : [lte(keys.generation, upTo)]),
+                ),
+              ),
+          ).pipe(Effect.asVoid),
         remove: (workspaceId, provider) =>
           run(db.delete(keys).where(and(eq(keys.workspaceId, workspaceId), eq(keys.provider, provider)))).pipe(Effect.asVoid),
       };

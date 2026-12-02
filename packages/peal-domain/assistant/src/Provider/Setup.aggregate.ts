@@ -39,9 +39,10 @@ export class Setup extends Domain.Aggregate("Setup", {
     }),
     DisconnectProvider: Effect.fn(function* (setup, cmd) {
       yield* memberThemself(configureAssistant, cmd.workspaceId);
-      if (connectionOf(setup, cmd.provider) === undefined) return [];
+      const connection = connectionOf(setup, cmd.provider);
+      if (connection === undefined) return [];
       const unset = Use.literals.filter((use) => choiceOf(setup, use)?.provider === cmd.provider);
-      return [new ProviderDisconnected({ provider: cmd.provider, unset })];
+      return [new ProviderDisconnected({ provider: cmd.provider, unset, keyGeneration: connection.keyGeneration })];
     }),
     ChooseModel: Effect.fn(function* (setup, cmd) {
       yield* memberThemself(configureAssistant, cmd.workspaceId);

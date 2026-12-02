@@ -122,8 +122,9 @@ describe("removing a provider", () => {
       Story.given(setup, connected(), chosen("text"), chosen("image")),
       as(manager),
       Story.when(new DisconnectProvider({ workspaceId: ws, provider: "openai" })),
-      Story.then(setup, new ProviderDisconnected({ provider: "openai", unset: ["text", "image"] })),
-      Story.call(Keys.discard, { workspaceId: ws, provider: "openai" }),
+      Story.then(setup, new ProviderDisconnected({ provider: "openai", unset: ["text", "image"], keyGeneration: 1 })),
+      // Up to the key it removed: one sealed since for a new connection stays.
+      Story.call(Keys.discard, { workspaceId: ws, provider: "openai", upTo: 1 }),
       Story.succeed(Keys.discard, {}),
       Story.view(Choices, setup, { own: [] }),
       // Removing it again does nothing.

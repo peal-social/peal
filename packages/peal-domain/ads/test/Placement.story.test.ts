@@ -1,6 +1,6 @@
 import { Story } from "@alchemy.run/domain/Story";
 import { describe, it } from "@effect/vitest";
-import { BoostStarted, BoostUnconfirmed } from "../src/Placement/EndCall.command.ts";
+import { BoostStarted, BoostUnconfirmed, EndCall } from "../src/Placement/EndCall.command.ts";
 import { Network } from "../src/Placement/Network.external.ts";
 import { OutcomeUnknown } from "../src/Placement/NetworkErrors.ts";
 import { Placement } from "../src/Placement/Placement.saga.ts";
@@ -300,6 +300,38 @@ describe("a boost's end", () => {
       Story.clock("2026-12-08T09:00:00Z"),
       Story.when(new CompleteBoost({ boostId: boostId(1) })),
       Story.then(one, new BoostCompleted()),
+      Story.then(ceiling, new CommitmentAdjusted({ boostId: boostId(1), committed: 6_000, standing: "closed" })),
+      Story.call(Posts.release, { boostId: boostId(1) }),
+      Story.succeed(Posts.release, undefined),
+    ),
+  );
+
+  it.effect("a start under way at its end completes the boost once it lands: it ran, and its end passed", () =>
+    story(
+      ...askedBoost,
+      Story.given(one, ...builtHistory, started(6, "activateCampaign")),
+      Story.clock("2026-12-08T09:00:00Z"),
+      // The end finds the start under way, which the placement settles.
+      Story.when(new CompleteBoost({ boostId: boostId(1) })),
+      Story.then(one),
+      Story.when(new EndCall({ boostId: boostId(1), seq: 6, outcome: done("campaign-1") })),
+      Story.then(one, ended(6, done("campaign-1")), new BoostStarted(), new BoostCompleted()),
+      Story.then(ceiling, new CommitmentAdjusted({ boostId: boostId(1), committed: 6_000, standing: "closed" })),
+      Story.call(Posts.release, { boostId: boostId(1) }),
+      Story.succeed(Posts.release, undefined),
+      Story.state(one, (s) => s._tag === "Asked" && s.status._tag === "Completed"),
+    ),
+  );
+
+  it.effect("a start under way at its end that the network cannot confirm completes the boost too, counted", () =>
+    story(
+      ...askedBoost,
+      Story.given(one, ...builtHistory, started(6, "activateCampaign")),
+      Story.clock("2026-12-08T09:00:00Z"),
+      Story.when(new CompleteBoost({ boostId: boostId(1) })),
+      Story.then(one),
+      Story.when(new EndCall({ boostId: boostId(1), seq: 6, outcome: { _tag: "Unknown" } })),
+      Story.then(one, ended(6, { _tag: "Unknown" }), new BoostUnconfirmed(), new BoostCompleted()),
       Story.then(ceiling, new CommitmentAdjusted({ boostId: boostId(1), committed: 6_000, standing: "closed" })),
       Story.call(Posts.release, { boostId: boostId(1) }),
       Story.succeed(Posts.release, undefined),

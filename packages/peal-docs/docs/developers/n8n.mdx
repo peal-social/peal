@@ -40,7 +40,7 @@ Add an HTTP Request node with the **Header Auth** credential, the method `POST` 
 }
 ```
 
-Add an `Idempotency-Key` header with a value the workflow draws once per post, such as the execution's id: if n8n retries the node, Peal makes one post. `GET /api/v1/social-accounts` answers the accounts' ids.
+Add an `Idempotency-Key` header with a value the workflow draws once per post, such as the execution's id and the item's index (`{{ $execution.id }}-{{ $itemIndex }}`): if n8n retries the node, Peal makes one post. The execution's id alone repeats when one run posts several items, and Peal refuses every post after the first with `idempotency_key_reused`. `GET /api/v1/social-accounts` answers the accounts' ids.
 
 ### Pick the time [#time]
 

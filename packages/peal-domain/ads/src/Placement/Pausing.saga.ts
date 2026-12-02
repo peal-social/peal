@@ -8,7 +8,6 @@ import { BoostId } from "../Boost/Boost.id.ts";
 import { callsOf } from "./Calls.ts";
 import { Gate } from "./Gate.ts";
 import { Network } from "./Network.external.ts";
-import { StartCall } from "./StartCall.command.ts";
 
 /** One pause a member asked: `<boost>@<the position of its PauseAsked>`. */
 export const PauseId = Schema.String.pipe(Schema.brand("PauseId"));
@@ -32,8 +31,8 @@ export const PausingLive = Pausing.toLayer(
     const boosts = yield* Boost;
     const network = yield* Network;
     const gate = yield* Gate;
-    return Effect.fn(function* ({ boostId }) {
-      const { settlePending, sent } = callsOf(boostId, { boosts, network, gate });
+    return Effect.fn(function* ({ key, boostId }) {
+      const { settlePending, start, sent } = callsOf(boostId, `Pausing/${key}`, { boosts, network, gate });
       yield* Activity.make({
         name: "pause",
         execute: Effect.gen(function* () {
@@ -42,11 +41,11 @@ export const PausingLive = Pausing.toLayer(
           if ((yield* settlePending(s)) !== undefined) return;
           const campaignId = s.objects.campaignId;
           if (campaignId === null) return;
-          const { reply } = yield* boosts.send(new StartCall({ boostId, step: "pause" }));
-          if (reply.call._tag === "Stop") return;
+          const call = yield* start(s, "pause");
+          if (call._tag === "Stop") return;
           const account = networkAccountOf(s.order.adAccountId);
           const pause = network.setRunning({ networkAccountId: account, adAccountId: s.order.adAccountId, objectId: campaignId, running: false });
-          yield* sent(s, reply.call.seq, "pause", pause, () => campaignId);
+          yield* sent(s, call.seq, "pause", pause, () => campaignId);
         }),
       });
     });

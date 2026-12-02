@@ -5,6 +5,7 @@ import * as ConfigProvider from "effect/ConfigProvider";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Redacted from "effect/Redacted";
+import { collectorConfig } from "../src/Docker/CollectorConfig.ts";
 import { clientAddressHeader, doorCaddyfile, doorPorts } from "../src/Docker/Door.ts";
 import { memoryBudget, nodeHeapMiB, nodeMemoryOptions, stackBudget } from "../src/Docker/Memory.ts";
 import { boundSettingNames, optionalSettings } from "../src/Docker/RunnerSettings.ts";
@@ -138,9 +139,9 @@ describe("each process's share of the server's memory", () => {
   });
 
   it("bounds the collector by size, not by a share of the whole server", () => {
-    const collector = readFileSync(join(root, "../peal-docker/config/production/otel-collector.yaml"), "utf8");
-    expect(collector).toContain("limit_mib: 150");
-    expect(collector).not.toContain("limit_percentage");
+    const { processors } = collectorConfig({ telemetry: "production", stage: "sandbox", axiom: undefined, operator: undefined });
+    expect(processors.memory_limiter).toStrictEqual({ check_interval: "1s", limit_mib: 150, spike_limit_mib: 40 });
+    expect(150).toBeLessThan(memoryBudget.collector);
   });
 });
 

@@ -211,8 +211,10 @@ export const fold = {
       post.status._tag === "Publishing"
         ? {
             ...post,
-            // Waiting targets settle in the same step (`TargetSettled`);
-            // one sending lets its call end and starts no other.
+            // Every target still publishing is marked, and settles
+            // cancelled later, from its own run: one waiting when its run
+            // next asks to call (`StartCall`) or ends a retried call
+            // (`EndCall`); one sending lets its call end and starts no other.
             targets: post.targets.map((target) =>
               target.status._tag === "Publishing" ? { ...target, status: { ...target.status, cancelRequested: true } } : target,
             ),

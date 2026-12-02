@@ -12,8 +12,10 @@ import { NetworkRefused, OutcomeUnknown } from "../src/Placement/NetworkErrors.t
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { Gate, NotTaken } from "../src/Placement/Gate.ts";
+import { PauseId, Pausing } from "../src/Placement/Pausing.saga.ts";
+import { StartCall } from "../src/Placement/StartCall.command.ts";
 import { adAccount, adminPermissions, allowed, as, boostId, ceiling, committed, connected, editorPermissions, request, requested, story, storyWith } from "./fixtures.ts";
-import { builtHistory, done, ended, one, started } from "./placing.ts";
+import { builtHistory, done, ended, one, started, stepCommandId } from "./placing.ts";
 
 // A member pauses a running boost and resumes it: its campaign held and
 // turned back on at the network, each request recorded before it leaves
@@ -98,6 +100,25 @@ describe("a member pauses a boost", () => {
       as(editorPermissions),
       Story.when(pause),
       Story.rejected(new MissingPermission({ permission: "ads:spend" })),
+    ),
+  );
+});
+
+describe("a pause whose step runs again after its request was recorded", () => {
+  it.effect("settles that request, under an id of its own, and the boost is paused", () =>
+    story(
+      ...running,
+      Story.clock("2026-12-02T09:00:00Z"),
+      Story.given(one, new PauseAsked()),
+      // The first run's request, recorded under the id the step's first command gets.
+      Story.when(new StartCall({ boostId: boostId(1), step: "pause" }), { commandId: stepCommandId("Pausing", "boost-1@99", "pause", 1) }),
+      Story.then(one, started(7, "pause")),
+      Story.start(Pausing, PauseId.make("boost-1@99"), { boostId: boostId(1) }),
+      Story.call(Network.isRunning, { objectId: "campaign-1" }),
+      Story.succeed(Network.isRunning, { _tag: "Found", running: false }),
+      Story.then(one, ended(7, { _tag: "Found", objectId: "campaign-1" }), new BoostPaused()),
+      Story.then(ceiling, new CommitmentAdjusted({ boostId: boostId(1), committed: 6_000, standing: "paused" })),
+      Story.saga(Pausing, PauseId.make("boost-1@99"), { _tag: "Completed", result: undefined }),
     ),
   );
 });

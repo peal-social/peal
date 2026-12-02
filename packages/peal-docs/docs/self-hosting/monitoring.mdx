@@ -48,6 +48,8 @@ Alerts go to Telegram with `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`, and to S
 
 Every process exports its logs, metrics and traces over OTLP to the collector `OTEL_EXPORTER_OTLP_ENDPOINT` names, as the service `peal-server` (`OTEL_SERVICE_NAME` changes it), and nothing when it's unset. The App stack sets it to its own collector. The domain models' metrics include `domain.commands`, `domain.command.duration`, `domain.events`, `domain.lag` and `domain.runs`, and Grafana's **Domain models** dashboard shows them.
 
+To keep a copy elsewhere, set `PEAL_TELEMETRY_OTLP_ENDPOINT` when you deploy the stack. The collector then also sends everything to that OTLP/HTTP endpoint, with the headers in `PEAL_TELEMETRY_OTLP_HEADERS`, and each record names its stage in `deployment.environment.name`.
+
 ### Web app errors [#web-errors]
 
 The web app reports its errors to the server, at `POST /api/client-errors`. It reports four kinds:

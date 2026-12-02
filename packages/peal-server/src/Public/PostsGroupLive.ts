@@ -218,9 +218,10 @@ export const PostsGroupLive = HttpApiBuilder.group(PublicApi, "posts", (handlers
       headers: { readonly "peal-workspace"?: string; readonly "idempotency-key"?: string },
       operation: string,
       body: unknown,
+      within?: string,
     ) {
       const workspaceId: WorkspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
-      const keys = idempotency(workspaceId, operation, headers["idempotency-key"], body);
+      const keys = idempotency(workspaceId, operation, headers["idempotency-key"], body, within);
       const options = {
         headers: atSurface("api", request.headers),
         consistency: "strong" as const,
@@ -286,7 +287,8 @@ export const PostsGroupLive = HttpApiBuilder.group(PublicApi, "posts", (handlers
       .handle(
         "edit",
         Effect.fn(function* ({ headers, params, payload, request }) {
-          const { keys, options } = yield* prepare(request, headers, "posts.edit", { params, payload });
+          // The post's own targets: one key on edits of two posts names two sets.
+          const { keys, options } = yield* prepare(request, headers, "posts.edit", { params, payload }, params.postId);
           const content = yield* contentOf(payload.content);
           const targets = yield* destinationsOf(payload.targets, keys.idOf);
           yield* publishing

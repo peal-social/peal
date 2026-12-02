@@ -15,7 +15,7 @@ import {
 } from "./Change.ts";
 import { ChangeCallEnded, ChangeFailed, TargetEdited, TargetRemoved } from "./EndChangeCall.command.ts";
 import { ChangeCallStarted } from "./StartChangeCall.command.ts";
-import { HoldTaken, RemovalUnderWay } from "./TakeHold.command.ts";
+import { EditUnderWay, HoldTaken, RemovalUnderWay } from "./TakeHold.command.ts";
 import { HoldReleased } from "./ReleaseHold.command.ts";
 import { ChangeRequested } from "./UnpublishTarget.command.ts";
 
@@ -139,11 +139,17 @@ export const endCall = (
   }
 };
 
-/** Taking a hold: none while the post is being deleted from a platform; one it has already does nothing. */
+/**
+ * Taking a hold: none while the post is being deleted from a platform, or
+ * edited there. A change's calls never look at holds (`startCall`): a
+ * change is refused while the post is held (`refusalOf`), and a hold while
+ * a change is pending, so none goes out under a hold. One the post has
+ * already does nothing.
+ */
 export const takeHold = Effect.fn(function* (post: Written, holdId: string) {
-  if (post.targets.some((target) => target.change?.kind === "unpublish" && target.change.status === "pending")) {
-    return yield* new RemovalUnderWay();
-  }
+  const pending = post.targets.flatMap((target) => (target.change?.status === "pending" ? [target.change.kind] : []));
+  if (pending.includes("unpublish")) return yield* new RemovalUnderWay();
+  if (pending.includes("edit")) return yield* new EditUnderWay();
   return (post.holds ?? []).includes(holdId) ? [] : [new HoldTaken({ holdId })];
 });
 

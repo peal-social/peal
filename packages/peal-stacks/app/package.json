@@ -24,7 +24,8 @@
     "peal-server": "workspace:*",
     "peal-stacks-environment": "workspace:*",
     "peal-stacks-providers": "workspace:*",
-    "peal-stacks-servers": "workspace:*"
+    "peal-stacks-servers": "workspace:*",
+    "peal-stacks-telemetry": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "26.6.6",

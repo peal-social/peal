@@ -52,7 +52,8 @@ export const fold = {
     activatedAt: null,
   }),
   StopAsked: (s: BoostState, _: StopAsked, at: DateTime.Utc): BoostState => asked(s, (b) => ({ ...b, stopAsked: at })),
-  StopNotConfirmed: (s: BoostState): BoostState => asked(s, (b) => ({ ...b, stopAsked: null })),
+  // A pause or a resume asked before the stop went with it: the member asks again.
+  StopNotConfirmed: (s: BoostState): BoostState => asked(s, (b) => ({ ...b, stopAsked: null, pauseAsked: null, resumeAsked: null })),
   BoostStopped: (s: BoostState, e: BoostStopped, at: DateTime.Utc): BoostState =>
     asked(s, (b) => ({ ...b, committed: e.committed, stopAsked: null, pauseAsked: null, resumeAsked: null, status: { _tag: "Stopped", at } })),
   PauseAsked: (s: BoostState, _: PauseAsked, at: DateTime.Utc): BoostState => asked(s, (b) => ({ ...b, pauseAsked: at })),
@@ -232,7 +233,10 @@ export class Boost extends Domain.Aggregate(
         if (isOver(s)) return [ended];
         const confirmed = cmd.outcome._tag === "Done" || cmd.outcome._tag === "Found";
         if (call.step === "pause" && s.stopAsked !== null) {
-          return [ended, confirmed ? new BoostStopped({ committed: committedWhenStopped(s, now) }) : new StopNotConfirmed()];
+          if (confirmed) return [ended, new BoostStopped({ committed: committedWhenStopped(s, now) })];
+          // Still being placed, its placement ended on the stop: the campaign may run, and nothing
+          // places it any more. Unconfirmed, counted, for a person, who may ask to stop again.
+          return s.status._tag === "Requested" ? [ended, new StopNotConfirmed(), new BoostUnconfirmed()] : [ended, new StopNotConfirmed()];
         }
         if (call.step === "pause" && s.pauseAsked !== null) {
           return [ended, confirmed ? new BoostPaused() : new PauseNotConfirmed()];
@@ -244,7 +248,14 @@ export class Boost extends Domain.Aggregate(
             confirmed ? new BoostResumed() : cmd.outcome._tag === "Unknown" ? new BoostUnconfirmed() : new ResumeNotConfirmed(),
           ];
         }
-        return s.status._tag === "Requested" ? [ended, ...consequenceOf(call.step, cmd.outcome)] : [ended];
+        if (s.status._tag !== "Requested") return [ended];
+        const consequence = consequenceOf(call.step, cmd.outcome);
+        // Its end passed while the call was out, which `CompleteBoost` left to it: a boost that
+        // runs from now, or may, completes at once. Its commitment stays counted.
+        const runs = consequence.some((event) => event._tag === "BoostStarted" || event._tag === "BoostUnconfirmed");
+        return runs && !DateTime.isLessThan(now, s.order.endsAt)
+          ? [ended, ...consequence, new BoostCompleted()]
+          : [ended, ...consequence];
       },
       FailBoost: (s, cmd) => (placeable(s) ? [new BoostFailed({ reason: cmd.reason, code: cmd.code })] : []),
       CompleteBoost: (s, _, { now }) => {

@@ -132,16 +132,25 @@ const canonical = (value: unknown): string =>
  *   so the same key with another request names the same thing, which the
  *   model refuses as existing (answered `IdempotencyKeyReused`). Without a
  *   key, a fresh id each time.
+ *
+ * A request that acts on something that exists (an edit gives a post its
+ * targets) names it in `within`, and the ids it draws are that thing's own:
+ * one key on requests about two posts never gives both the same target,
+ * whose run of `SendTarget`, keyed by its id, would go once for one of
+ * them only.
  */
 export const idempotency = (
   workspaceId: string,
   operation: string,
   key: string | undefined,
   request: unknown,
+  within?: string,
 ): { readonly commandId: string | undefined; readonly idOf: (kind: string) => string } => ({
   commandId: key === undefined ? undefined : `api-${digest(workspaceId, operation, key, canonical(request))}`,
   idOf: (kind) =>
-    key === undefined ? randomUUID() : uuidOf(digest(workspaceId, operation, kind, key)),
+    key === undefined
+      ? randomUUID()
+      : uuidOf(within === undefined ? digest(workspaceId, operation, kind, key) : digest(workspaceId, operation, within, kind, key)),
 });
 
 /** A UUID-shaped id from a digest's first 32 hex digits. */
