@@ -37,6 +37,17 @@ sign-in's mail through the mailer the settings name and product analytics
 collector, Tempo, Loki, Prometheus, Grafana) on an internal network.
 Development's configuration files on a local stage; production's
 (retention, the host's metrics with `/` mounted at `/hostfs`) on a server.
+The collector's configuration is written at deploy, as TypeScript
+(`peal-server/Docker/CollectorConfig`, its image's Dockerfile in
+`src/Collector.ts`): every record names its stage
+(`deployment.environment.name`); on the sandbox and production it also
+sends all three signals to Axiom, beside the stores, with the stage's
+ingest token from the Telemetry stack's outputs
+([`../telemetry/AGENTS.md`](../telemetry/AGENTS.md)), given in the
+collector's environment, never in its file; on any stage it also sends
+them to `PEAL_TELEMETRY_OTLP_ENDPOINT` when that is set. The development
+compose stack and the old server still mount `peal-docker`'s
+`otel-collector.yaml` files: the App stack no longer reads them.
 Grafana's dashboards are provisioning files in its image; its data
 sources are `Grafana.DataSource` resources (`peal-stacks-providers`) on a
 stage whose Grafana the deploying machine reaches (a developer's), and a
@@ -85,8 +96,9 @@ BuildKit's attestations out (`SteadyBuilds` among the providers). Nothing is pub
 reaches each origin by its alias on a network of their own (`peal-server/Docker/Edge`), and the tunnel's routes
 name those addresses (`originUrl`). The stage reads the Environment
 stack's outputs (the tunnel's token, the blog's bucket, the docs'
-Turnstile keys) and the Servers stack's (the architecture, which must be
-amd64).
+Turnstile keys), the Servers stack's (the architecture, which must be
+amd64) and the Telemetry stack's (its ingest token at Axiom): deploy
+those first.
 
 ## The sandbox
 
@@ -184,6 +196,7 @@ exposed.
 | `PEAL_BLOG_RESEND_API_KEY` | Resend | the blog sends no mail |
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `SLACK_ALERTS_WEBHOOK_URL` | the owner's vault | alerts show in Grafana only ("Alerting") |
 | `PEAL_HEARTBEAT_URL`, `PEAL_HEARTBEAT_TOKEN` | the Uptime stack's output | no heartbeat |
+| `PEAL_TELEMETRY_OTLP_ENDPOINT`, `PEAL_TELEMETRY_OTLP_HEADERS` | the operator's own OTLP/HTTP endpoint and its headers (`name=value,…`), mostly a self-hoster's | telemetry stays on the stage (and, on Peal's server stages, Axiom) |
 | `PEAL_TUNNEL_CONNECTOR` | `off` to leave the connector out | `on` |
 | `PEAL_MEDIA_FOLDER_CLAIM` | a word, such as the day, on the deploy after a database made again: the new database claims the bucket's media folder once | nothing claimed |
 
@@ -274,7 +287,10 @@ stage's settings: `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`, with
 neither, alerts show in Grafana and reach no one. `PEAL_HEARTBEAT_URL`
 and `PEAL_HEARTBEAT_TOKEN` add the heartbeat to the uptime monitor, which
 alerts when Grafana's own alerting stops. Whether the Api answers at all
-is the uptime monitor's check, from outside.
+is the uptime monitor's check, from outside. Beside Grafana, Axiom runs
+three monitors on production's records (the Telemetry stack's guide):
+no telemetry for 15 minutes, failing requests and errors logged, by
+email and Slack.
 
 ## Production
 

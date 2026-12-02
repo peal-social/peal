@@ -93,7 +93,9 @@ export type ProcessingText = Readonly<Record<ProcessingLocale, string>>;
  *   peal-ui's launcher sets Crisp to keep that long (`lib/support/crisp`);
  * - `serverLogs`, `traces`, `metrics`, `backups`: the production stack
  *   (`packages/peal-docker`: Loki, Tempo, Prometheus, and pgBackRest's
- *   four weekly full backups, which hold deleted data 5 weeks at most).
+ *   four weekly full backups, which hold deleted data 5 weeks at most),
+ *   and Axiom's datasets (`packages/peal-stacks/telemetry`, which keep
+ *   30 days at most on its free plan).
  */
 export const retentionPeriods = {
   activityLog: { days: 90 },

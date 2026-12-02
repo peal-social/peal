@@ -100,7 +100,9 @@ one per stack or tool under `packages/peal-stacks/`:
   sandbox's at Hetzner Cloud, production's dedicated one);
   `providers` (`peal-stacks-providers`), Peal's own providers for Grafana,
   PostHog and Resend; `github` (`peal-stacks-github`), the Homebrew tap
-  and the release's repository variables; `uptime` (`peal-stacks-uptime`), the uptime monitor
+  and the release's repository variables; `telemetry`
+  (`peal-stacks-telemetry`), the datasets, ingest tokens and alerts at
+  Axiom; `uptime` (`peal-stacks-uptime`), the uptime monitor
   and the public status page, on the sandbox's server. `pulumi`
   (`peal-stacks-pulumi`) is frozen: the Cloudflare stacks adopted what it
   made, and it is never applied again. `ansible` (`peal-stacks-ansible`)
