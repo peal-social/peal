@@ -131,8 +131,12 @@ export class ContractRequest extends Domain.Aggregate(
       }),
       AwaitConfirmation: (s, cmd) =>
         s.phase === "received" && s.customerId === null ? [new ConfirmationAwaited({ until: cmd.until })] : [],
+      // Once tied to its contract, only the provider refusing what it was asked leaves it to staff:
+      // a late word from matching or acknowledging must not stop it being recorded applied.
       LeaveToStaff: (s, cmd) =>
-        s.phase === "received" || s.phase === "awaitingConfirmation" || s.phase === "tied" || s.phase === "decided"
+        s.phase === "received" ||
+        s.phase === "awaitingConfirmation" ||
+        ((s.phase === "tied" || s.phase === "decided") && cmd.why === "providerRefused")
           ? [new RequestLeftToStaff({ why: cmd.why, customerId: s.customerId })]
           : [],
       ConfirmRequest: Effect.fn(function* (s, cmd, { now }) {
