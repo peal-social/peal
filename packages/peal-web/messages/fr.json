@@ -5924,6 +5924,7 @@
     "ReviewNotFound": "Cet avis n’existe plus, ou n’est plus conservé.",
     "ReviewReplyPending": "Une réponse à cet avis est en cours d’envoi ou de vérification. Attendez qu’elle soit partie.",
     "ReviewReplyUnavailable": "Cet établissement ne peut pas répondre aux avis depuis Peal pour l’instant : reconnectez-le, ou ce serveur n’y répond pas.",
+    "ReviewWithdrawalPending": "La réponse à cet avis est en cours de retrait. Attendez qu’elle ait disparu, puis écrivez-en une nouvelle.",
     "TooManyAutomations": "Cet espace de travail a autant de règles qu’il peut en garder. Arrêtez-en une d’abord."
   },
   "AuditLog": {
