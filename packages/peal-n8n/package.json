@@ -1,6 +1,6 @@
 {
   "name": "@peal-social/n8n-nodes-peal",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "description": "Schedule and publish social media posts with Peal, and start workflows from Peal's webhooks.",
   "keywords": [
     "n8n",
@@ -35,12 +35,16 @@
     "provenance": true
   },
   "devDependencies": {
+    "@alchemy.run/domain": "https://pkg.alchemy.run/@alchemy.run/domain/0cd4236",
     "@n8n/node-cli": "0.59.6",
     "@n8n/scan-community-package": "1.5.0",
     "@types/express": "5.0.6",
     "@types/node": "26.6.6",
+    "effect": "4.1.7",
     "eslint": "10.16.0",
     "n8n-workflow": "2.50.5",
+    "peal-domain-access": "workspace:*",
+    "peal-domain-shared": "workspace:*",
     "typescript": "6.0.3",
     "vitest": "5.1.1"
   },

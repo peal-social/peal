@@ -105,55 +105,114 @@ export const readPage = (value: unknown): Page => {
   };
 };
 
-export type ChannelStatus = "active" | "disabled" | "refreshNeeded";
+export type SocialAccountStatus =
+  | "active"
+  | "disabled"
+  | "pending"
+  | "reconnectNeeded";
 
-/** A connected channel, as the channel pickers show it. */
-export interface Channel {
+/** A connected social account, as the pickers show it. */
+export interface SocialAccount {
   readonly handle: string;
   readonly id: string;
   readonly name: string;
   readonly platform: string;
-  readonly status: ChannelStatus;
+  readonly status: SocialAccountStatus;
 }
 
-const statusOf = (value: unknown): ChannelStatus => {
-  const tag = textIn(value, "_tag");
+const statuses: ReadonlySet<string> = new Set([
+  "active",
+  "disabled",
+  "pending",
+  "reconnectNeeded",
+]);
 
-  return tag === "disabled" || tag === "refreshNeeded" ? tag : "active";
+const isStatus = (value: string | undefined): value is SocialAccountStatus =>
+  value !== undefined && statuses.has(value);
+
+const readSocialAccount = (item: IDataObject): SocialAccount[] => {
+  const id = textIn(item, "id");
+
+  if (id === undefined) {
+    return [];
+  }
+
+  const handle = textIn(item, "handle") ?? id;
+  const status = textIn(item, "status");
+
+  return [
+    {
+      handle,
+      id,
+      name: textIn(item, "label") ?? textIn(item, "displayName") ?? handle,
+      platform: textIn(item, "platform") ?? "",
+      status: isStatus(status) ? status : "active",
+    },
+  ];
 };
 
-/** Peal lists a workspace's channels as a plain array, never in pages. */
-export const readChannels = (value: unknown): Channel[] =>
-  (Array.isArray(value) ? value.filter(isJsonObject) : []).flatMap((item) => {
-    const id = textIn(item, "id");
+/** One page of `GET /social-accounts`. */
+export interface SocialAccountPage {
+  readonly items: readonly SocialAccount[];
+  readonly nextCursor: string | undefined;
+}
 
-    if (id === undefined) {
+export const readSocialAccountPage = (value: unknown): SocialAccountPage => {
+  const page = readPage(value);
+
+  return {
+    items: page.items.flatMap(readSocialAccount),
+    nextCursor: page.nextCursor,
+  };
+};
+
+/** A choice of a picker: what it shows and the id it sends. */
+export interface Choice {
+  readonly name: string;
+  readonly value: string;
+}
+
+/** The workspace's queues, by name, from `GET /queues`. */
+export const readQueues = (value: unknown): Choice[] =>
+  readPage(value)
+    .items.flatMap((item) => {
+      const id = textIn(item, "id");
+
+      return id === undefined
+        ? []
+        : [{ name: textIn(item, "name") ?? id, value: id }];
+    })
+    .toSorted((left, right) => left.name.localeCompare(right.name));
+
+/** Peal's export in one JSON object a line, read as objects. */
+export const readLines = (text: string): IDataObject[] =>
+  text.split("\n").flatMap((line, index) => {
+    if (line.trim().length === 0) {
       return [];
     }
 
-    const handle = textIn(item, "handle") ?? id;
+    const row: unknown = JSON.parse(line);
 
-    return [
-      {
-        handle,
-        id,
-        name: textIn(item, "label") ?? textIn(item, "displayName") ?? handle,
-        platform: textIn(item, "platform") ?? "",
-        status: statusOf(item.status),
-      },
-    ];
+    if (!isJsonObject(row)) {
+      throw new Error(
+        `Peal's export holds something else than an object on line ${index + 1}`
+      );
+    }
+
+    return [row];
   });
 
-/** A request Peal signed for the store: a PUT with the headers it must carry. */
-export interface SignedPut {
+/** A request Peal signed for the store, to send as it is. */
+export interface SignedRequest {
   readonly headers: Readonly<Record<string, string>>;
+  readonly method: "PUT";
   readonly url: string;
 }
 
-const readSignedPut = (value: unknown): SignedPut | undefined => {
+const readSignedRequest = (value: unknown): SignedRequest | undefined => {
   const url = textIn(value, "url");
 
-  if (url === undefined) {
+  if (url === undefined || textIn(value, "method") !== "PUT") {
     return undefined;
   }
 
@@ -163,65 +222,54 @@ const readSignedPut = (value: unknown): SignedPut | undefined => {
     )
   );
 
-  return { headers, url };
+  return { headers, method: "PUT", url };
 };
 
 export interface UploadPart {
   readonly byteSize: number;
-  readonly partNumber: number;
-  readonly request: SignedPut;
+  readonly request: SignedRequest;
 }
 
-/** Where to send a new file: one PUT, or one PUT per part, in part order. */
+/** Where to send a new file: its requests, in part order. */
 export interface PreparedUpload {
   readonly mediaId: string;
   readonly parts: readonly UploadPart[];
 }
 
-const readPart = (value: unknown): UploadPart | undefined => {
-  const byteSize = numberIn(value, "byteSize");
-  const partNumber = numberIn(value, "partNumber");
-  const request = readSignedPut(fieldOf(value, "request"));
+interface NumberedPart extends UploadPart {
+  readonly order: number;
+}
 
-  return byteSize === undefined ||
-    partNumber === undefined ||
-    request === undefined
+const readPart = (value: unknown): NumberedPart | undefined => {
+  const byteSize = numberIn(value, "byteSize");
+  const request = readSignedRequest(fieldOf(value, "request"));
+
+  // A file sent in one request has no part number.
+  return byteSize === undefined || request === undefined
     ? undefined
-    : { byteSize, partNumber, request };
+    : { byteSize, order: numberIn(value, "partNumber") ?? 0, request };
 };
 
-/** Reads `POST /media`'s answer, with the file's size for a single PUT. */
-export const readPreparedUpload =
-  (byteSize: number) =>
-  (value: unknown): PreparedUpload | undefined => {
-    const mediaId = textIn(fieldOf(value, "media"), "id");
-    const upload = fieldOf(value, "upload");
+/** Reads `POST /media`'s answer: the file's id and the requests that send it. */
+export const readPreparedUpload = (
+  value: unknown
+): PreparedUpload | undefined => {
+  const mediaId = textIn(fieldOf(value, "media"), "id");
+  const rows = fieldOf(fieldOf(value, "upload"), "requests");
+  const parts = Array.isArray(rows) ? rows.map(readPart) : [];
+  const read = parts.filter((part) => part !== undefined);
 
-    if (mediaId === undefined) {
-      return undefined;
-    }
-
-    if (textIn(upload, "_tag") === "single") {
-      const request = readSignedPut(fieldOf(upload, "request"));
-
-      return request === undefined
-        ? undefined
-        : { mediaId, parts: [{ byteSize, partNumber: 1, request }] };
-    }
-
-    const rows = fieldOf(upload, "parts");
-    const parts = Array.isArray(rows) ? rows.map(readPart) : [];
-    const read = parts.filter((part): part is UploadPart => part !== undefined);
-
-    return read.length === 0 || read.length !== parts.length
-      ? undefined
-      : {
-          mediaId,
-          parts: read.toSorted(
-            (left, right) => left.partNumber - right.partNumber
-          ),
-        };
-  };
+  return mediaId === undefined ||
+    read.length === 0 ||
+    read.length !== parts.length
+    ? undefined
+    : {
+        mediaId,
+        parts: read
+          .toSorted((left, right) => left.order - right.order)
+          .map(({ byteSize, request }) => ({ byteSize, request })),
+      };
+};
 
 /** A webhook endpoint as the trigger keeps it: its id and its signing secret. */
 export interface StoredEndpoint {

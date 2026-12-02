@@ -1,10 +1,14 @@
 import type { INodeType, INodeTypeDescription } from "n8n-workflow";
 import { NodeConnectionTypes } from "n8n-workflow";
 
-import { credentialName, getChannels } from "../shared/api";
-import { channelFields, channelOperations } from "./resources/channel";
+import { credentialName, getQueues, getSocialAccounts } from "../shared/api";
+import { analyticsFields, analyticsOperations } from "./resources/analytics";
 import { mediaFields, mediaOperations } from "./resources/media";
 import { postFields, postOperations } from "./resources/post";
+import {
+  socialAccountFields,
+  socialAccountOperations,
+} from "./resources/social-account";
 
 export class Peal implements INodeType {
   description: INodeTypeDescription = {
@@ -28,18 +32,21 @@ export class Peal implements INodeType {
         name: "resource",
         noDataExpression: true,
         options: [
-          { name: "Channel", value: "channel" },
+          { name: "Analytics", value: "analytics" },
           { name: "Media", value: "media" },
           { name: "Post", value: "post" },
+          { name: "Social Account", value: "socialAccount" },
         ],
         type: "options",
       },
-      channelOperations,
-      ...channelFields,
+      analyticsOperations,
+      ...analyticsFields,
       mediaOperations,
       ...mediaFields,
       postOperations,
       ...postFields,
+      socialAccountOperations,
+      ...socialAccountFields,
     ],
     requestDefaults: {
       baseURL:
@@ -54,5 +61,5 @@ export class Peal implements INodeType {
     version: 1,
   };
 
-  methods = { loadOptions: { getChannels } };
+  methods = { loadOptions: { getQueues, getSocialAccounts } };
 }

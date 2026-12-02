@@ -3,6 +3,7 @@
   "name": "peal-n8n",
   "projectType": "library",
   "tags": ["n8n"],
+  "implicitDependencies": ["peal-contract"],
   "targets": {
     "check": {
       "command": "n8n-node lint",
@@ -13,7 +14,7 @@
       "inputs": ["default"]
     },
     "typecheck": {
-      "command": "tsc --noEmit && tsc --noEmit -p test",
+      "command": "tsc --noEmit && tsc --noEmit -p test && bun scripts/typecheck-e2e.mts",
       "options": {
         "cwd": "{projectRoot}"
       }
@@ -30,6 +31,13 @@
         "cwd": "{projectRoot}"
       },
       "outputs": ["{projectRoot}/dist"]
+    },
+    "e2e": {
+      "command": "bun e2e/run.mts",
+      "options": {
+        "cwd": "{projectRoot}"
+      },
+      "dependsOn": ["build"]
     }
   }
 }

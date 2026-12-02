@@ -34,7 +34,8 @@ export const mediaOperations: INodeProperties = {
     },
     {
       action: "Get a media file",
-      description: "Get a file of the workspace's library",
+      description:
+        "Get a file of the workspace's library: its status, type, size and description",
       name: "Get",
       routing: { request: { method: "GET", url: `=/media/${mediaIdPath}` } },
       value: "get",
@@ -58,6 +59,14 @@ export const mediaOperations: INodeProperties = {
       value: "import",
     },
     {
+      action: "Update the alt text of a media file",
+      description:
+        "Set the text platforms show for people who can't see the file",
+      name: "Update Alt Text",
+      routing: { request: { method: "PATCH", url: `=/media/${mediaIdPath}` } },
+      value: "updateAltText",
+    },
+    {
       action: "Upload a media file",
       description:
         "Upload an image, video or document from the item's binary data",
@@ -72,15 +81,28 @@ export const mediaOperations: INodeProperties = {
   type: "options",
 };
 
+const altTextDescription =
+  "A description of the image for people who can't see it, up to 2,000 characters";
+
 export const mediaFields: INodeProperties[] = [
   {
     displayName: "Media ID",
     default: "",
     description: "The ID of the media file",
-    displayOptions: showFor(["delete", "get"]),
+    displayOptions: showFor(["delete", "get", "updateAltText"]),
     name: "mediaId",
     required: true,
     type: "string",
+  },
+  {
+    displayName: "Alt Text",
+    default: "",
+    description: `${altTextDescription}. Empty removes it.`,
+    displayOptions: showFor(["updateAltText"]),
+    name: "altText",
+    routing: { send: { property: "altText", type: "body" } },
+    type: "string",
+    typeOptions: { rows: 2 },
   },
   {
     displayName: "Input Binary Field",
@@ -107,15 +129,40 @@ export const mediaFields: INodeProperties[] = [
   {
     displayName: "Additional Fields",
     default: {},
-    displayOptions: showFor(["import", "upload"]),
+    displayOptions: showFor(["import"]),
     name: "additionalFields",
     options: [
       {
         displayName: "Alt Text",
         default: "",
-        description: "A description of the image for people who can't see it",
+        description: altTextDescription,
         name: "altText",
         routing: { send: { property: "altText", type: "body" } },
+        type: "string",
+      },
+      {
+        displayName: "File Name",
+        default: "",
+        description: "The name the library shows for the file",
+        name: "fileName",
+        routing: { send: { property: "fileName", type: "body" } },
+        type: "string",
+      },
+    ],
+    placeholder: "Add Field",
+    type: "collection",
+  },
+  {
+    displayName: "Additional Fields",
+    default: {},
+    displayOptions: showFor(["upload"]),
+    name: "additionalFields",
+    options: [
+      {
+        displayName: "Alt Text",
+        default: "",
+        description: altTextDescription,
+        name: "altText",
         type: "string",
       },
     ],
@@ -161,25 +208,33 @@ export const mediaFields: INodeProperties[] = [
     name: "filters",
     options: [
       {
-        displayName: "Kind",
-        default: "image",
-        name: "kind",
+        displayName: "Status",
+        default: "ready",
+        name: "status",
         options: [
-          { name: "Audio", value: "audio" },
-          { name: "Document", value: "document" },
-          { name: "Image", value: "image" },
-          { name: "Video", value: "video" },
+          {
+            description: "Declared, its bytes not sent yet",
+            name: "Pending",
+            value: "pending",
+          },
+          {
+            description: "Ready to go in posts",
+            name: "Ready",
+            value: "ready",
+          },
+          {
+            description: "Refused: its size or type was not the one declared",
+            name: "Rejected",
+            value: "rejected",
+          },
+          {
+            description: "Sent, and being checked",
+            name: "Uploaded",
+            value: "uploaded",
+          },
         ],
-        routing: { send: { property: "kind", type: "query" } },
+        routing: { send: { property: "status", type: "query" } },
         type: "options",
-      },
-      {
-        displayName: "Search",
-        default: "",
-        description: "Text the file's name or its description holds",
-        name: "q",
-        routing: { send: { property: "q", type: "query" } },
-        type: "string",
       },
     ],
     placeholder: "Add Filter",

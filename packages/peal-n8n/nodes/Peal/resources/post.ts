@@ -1,11 +1,6 @@
 import type { INodeProperties } from "n8n-workflow";
 
-import {
-  createPost,
-  listPostsQuery,
-  paginateByCursor,
-  reschedulePost,
-} from "../hooks";
+import { createPost, paginateByCursor, schedulePost, tagPost } from "../hooks";
 
 const showFor = (operation: string[]) => ({
   show: { operation, resource: ["post"] },
@@ -22,7 +17,8 @@ export const postOperations: INodeProperties = {
   options: [
     {
       action: "Cancel a post",
-      description: "Cancel a draft or a scheduled post",
+      description:
+        "Cancel a draft, a scheduled post, or what of a publishing post has not gone out",
       name: "Cancel",
       routing: {
         request: { method: "POST", url: `=/posts/${postIdPath}/cancel` },
@@ -35,60 +31,76 @@ export const postOperations: INodeProperties = {
         "Publish a post now, schedule it, queue it or save it as a draft",
       name: "Create",
       routing: {
-        request: {
-          method: "POST",
-          url: '={{ $parameter.when === "draft" ? "/posts/drafts" : "/posts" }}',
-        },
+        request: { method: "POST", url: "/posts" },
         send: { preSend: [createPost] },
       },
       value: "create",
     },
     {
+      action: "Delete a post",
+      description:
+        "Delete a post from Peal. What went live stays on the platforms.",
+      name: "Delete",
+      routing: {
+        output: {
+          postReceive: [
+            {
+              properties: { value: '={{ { "deleted": true } }}' },
+              type: "set",
+            },
+          ],
+        },
+        request: { method: "DELETE", url: `=/posts/${postIdPath}` },
+      },
+      value: "delete",
+    },
+    {
       action: "Get a post",
-      description: "Get a post and the state of each of its channels",
+      description:
+        "Get a post, where it stands on each social account and what went live",
       name: "Get",
       routing: { request: { method: "GET", url: `=/posts/${postIdPath}` } },
       value: "get",
     },
     {
-      action: "Get the analytics of a post",
-      description: "Get the counts of a post on each channel it went live on",
-      name: "Get Analytics",
-      routing: {
-        request: { method: "GET", url: `=/analytics/posts/${postIdPath}` },
-      },
-      value: "getAnalytics",
-    },
-    {
       action: "Get many posts",
-      description: "List the workspace's posts, with filters",
+      description: "List the workspace's posts, newest first",
       name: "Get Many",
       routing: {
         operations: { pagination: paginateByCursor },
         request: { method: "GET", url: "/posts" },
-        send: { preSend: [listPostsQuery] },
       },
       value: "getAll",
     },
     {
-      action: "Get the outcome of a post",
+      action: "Schedule a post",
       description:
-        "Wait until a post has gone out on every channel, then get how it went",
-      name: "Get Outcome",
+        "Give a draft its time, or move a scheduled post to another time or queue",
+      name: "Schedule",
       routing: {
-        request: { method: "GET", url: `=/posts/${postIdPath}/outcome` },
+        request: { method: "POST", url: `=/posts/${postIdPath}/schedule` },
+        send: { preSend: [schedulePost] },
       },
-      value: "getOutcome",
+      value: "schedule",
     },
     {
-      action: "Reschedule a post",
-      description: "Move a scheduled post to another time, or schedule a draft",
-      name: "Reschedule",
+      action: "Send a post now",
+      description: "Send a draft or a scheduled post at once",
+      name: "Send Now",
       routing: {
-        request: { method: "POST", url: `=/posts/${postIdPath}/reschedule` },
-        send: { preSend: [reschedulePost] },
+        request: { method: "POST", url: `=/posts/${postIdPath}/send` },
       },
-      value: "reschedule",
+      value: "send",
+    },
+    {
+      action: "Set the tags of a post",
+      description: "Give a post its tags, in place of those it had",
+      name: "Set Tags",
+      routing: {
+        request: { method: "PUT", url: `=/posts/${postIdPath}/tags` },
+        send: { preSend: [tagPost] },
+      },
+      value: "setTags",
     },
     {
       action: "Unschedule a post",
@@ -103,17 +115,57 @@ export const postOperations: INodeProperties = {
   type: "options",
 };
 
+const timeZoneField = (operation: string, when: string[]): INodeProperties => ({
+  displayName: "Time Zone",
+  default: "",
+  description:
+    "The IANA time zone the post is scheduled in, such as Europe/Paris. Empty uses the workflow's time zone.",
+  displayOptions: {
+    show: { operation: [operation], resource: ["post"], when },
+  },
+  name: "timeZone",
+  placeholder: "Europe/Paris",
+  type: "string",
+});
+
+const scheduledAtField = (operation: string): INodeProperties => ({
+  displayName: "Date and Time",
+  default: "",
+  description:
+    "When the post goes out. A time without an offset is read on the time zone's clock.",
+  displayOptions: {
+    show: { operation: [operation], resource: ["post"], when: ["at"] },
+  },
+  name: "scheduledAt",
+  required: true,
+  type: "dateTime",
+});
+
+const queueField = (operation: string): INodeProperties => ({
+  displayName: "Queue Name or ID",
+  default: "",
+  description:
+    'Choose from the list, or specify an ID using an <a href="https://docs.n8n.io/code/expressions/">expression</a>',
+  displayOptions: {
+    show: { operation: [operation], resource: ["post"], when: ["queue"] },
+  },
+  name: "queueId",
+  required: true,
+  type: "options",
+  typeOptions: { loadOptionsMethod: "getQueues" },
+});
+
 const createFields: INodeProperties[] = [
   {
-    displayName: "Channel Names or IDs",
+    displayName: "Social Account Names or IDs",
     default: [],
     description:
       'Choose from the list, or specify IDs using an <a href="https://docs.n8n.io/code/expressions/">expression</a>',
     displayOptions: showFor(["create"]),
-    name: "channelIds",
+    name: "socialAccountIds",
     required: true,
     type: "multiOptions",
-    typeOptions: { loadOptionsMethod: "getChannels" },
+    typeOptions: { loadOptionsMethod: "getSocialAccounts" },
   },
   {
     displayName: "Text",
@@ -139,7 +191,7 @@ const createFields: INodeProperties[] = [
         value: "at",
       },
       {
-        description: "Put it on the next free slot of a queue",
+        description: "Put it on the next free time of a queue",
         name: "In the Next Queue Slot",
         value: "queue",
       },
@@ -152,40 +204,9 @@ const createFields: INodeProperties[] = [
     ],
     type: "options",
   },
-  {
-    displayName: "Date and Time",
-    default: "",
-    description: "When the post goes out, read in the time zone below",
-    displayOptions: {
-      show: { operation: ["create"], resource: ["post"], when: ["at"] },
-    },
-    name: "scheduledAt",
-    required: true,
-    type: "dateTime",
-  },
-  {
-    displayName: "Time Zone",
-    default: "",
-    description:
-      "The IANA time zone the post is scheduled in, such as Europe/Paris. Empty uses the workflow's time zone.",
-    displayOptions: {
-      show: { operation: ["create"], resource: ["post"], when: ["at", "now"] },
-    },
-    name: "timeZone",
-    placeholder: "Europe/Paris",
-    type: "string",
-  },
-  {
-    displayName: "Queue ID",
-    default: "",
-    description:
-      "The queue whose next free slot the post takes. Empty uses the default queue.",
-    displayOptions: {
-      show: { operation: ["create"], resource: ["post"], when: ["queue"] },
-    },
-    name: "queueId",
-    type: "string",
-  },
+  scheduledAtField("create"),
+  timeZoneField("create", ["at", "now"]),
+  queueField("create"),
   {
     displayName: "Additional Fields",
     default: {},
@@ -196,31 +217,15 @@ const createFields: INodeProperties[] = [
         displayName: "Allow Duplicate",
         default: false,
         description:
-          "Whether to send the post even when the same text went to one of its channels recently",
+          "Whether to send the post even when the same text went to one of its social accounts recently",
         name: "allowDuplicate",
-        type: "boolean",
-      },
-      {
-        displayName: "Channel Sets",
-        default: "",
-        description:
-          "Channel sets to send the post to as well, by ID or name, separated by commas",
-        name: "channelSets",
-        type: "string",
-      },
-      {
-        displayName: "Default Signatures",
-        default: false,
-        description:
-          "Whether to put each channel's default signature under its text",
-        name: "defaultSignatures",
         type: "boolean",
       },
       {
         displayName: "Follow-Ups",
         default: {},
         description:
-          "Replies that follow the post, such as the next posts of a thread",
+          "Parts that follow the post, such as the next posts of a thread",
         name: "followUps",
         options: [
           {
@@ -238,8 +243,7 @@ const createFields: INodeProperties[] = [
               {
                 displayName: "Delay (Seconds)",
                 default: 0,
-                description:
-                  "How long after the post before or the follow-up before it",
+                description: "How long after the part before it",
                 name: "delaySeconds",
                 type: "number",
                 typeOptions: { maxValue: 86_400, minValue: 0 },
@@ -255,7 +259,7 @@ const createFields: INodeProperties[] = [
         displayName: "Idempotency Key",
         default: "",
         description:
-          "A key that makes sending this request again safe: Peal answers the first post instead of creating another",
+          "A key that makes sending this request again safe: Peal answers the first post instead of creating another. Use one per item, such as the execution's ID and the item's index.",
         name: "idempotencyKey",
         type: "string",
       },
@@ -282,7 +286,7 @@ const createFields: INodeProperties[] = [
                 displayName: "Alt Text",
                 default: "",
                 description:
-                  "A description of the image for people who can't see it",
+                  "A description of the image for people who can't see it, in this post",
                 name: "altText",
                 type: "string",
               },
@@ -294,50 +298,29 @@ const createFields: INodeProperties[] = [
         typeOptions: { multipleValues: true },
       },
       {
-        displayName: "Shorten Links",
-        default: true,
-        description:
-          "Whether to shorten the links in the text, when the workspace shortens links",
-        name: "shortenLinks",
-        type: "boolean",
-      },
-      {
-        displayName: "Signature ID",
-        default: "",
-        description: "A signature to put under the text on every channel",
-        name: "signatureId",
-        type: "string",
-      },
-      {
-        displayName: "Tag IDs",
-        default: "",
-        description: "Tags to give the post, by ID, separated by commas",
-        name: "tagIds",
-        type: "string",
-      },
-      {
-        displayName: "Text per Channel",
+        displayName: "Text per Social Account",
         default: {},
-        description: "Another text for some channels, in place of the post's",
-        name: "textPerChannel",
+        description:
+          "Another text for some social accounts, in place of the post's",
+        name: "textPerSocialAccount",
         options: [
           {
             displayName: "Text",
             name: "override",
             values: [
               {
-                displayName: "Channel Name or ID",
+                displayName: "Social Account Name or ID",
                 default: "",
                 description:
                   'Choose from the list, or specify an ID using an <a href="https://docs.n8n.io/code/expressions/">expression</a>',
-                name: "channelId",
+                name: "socialAccountId",
                 type: "options",
-                typeOptions: { loadOptionsMethod: "getChannels" },
+                typeOptions: { loadOptionsMethod: "getSocialAccounts" },
               },
               {
                 displayName: "Text",
                 default: "",
-                description: "What the post says on that channel",
+                description: "What the post says on that social account",
                 name: "text",
                 type: "string",
                 typeOptions: { rows: 2 },
@@ -348,15 +331,6 @@ const createFields: INodeProperties[] = [
         placeholder: "Add Text",
         type: "fixedCollection",
         typeOptions: { multipleValues: true },
-      },
-      {
-        displayName: "Wait for Result (Seconds)",
-        default: 0,
-        description:
-          "For a post published now, how long to wait for every channel's result before answering, up to 60",
-        name: "waitSeconds",
-        type: "number",
-        typeOptions: { maxValue: 60, minValue: 0 },
       },
     ],
     placeholder: "Add Field",
@@ -370,10 +344,11 @@ const postIdField: INodeProperties = {
   description: "The ID of the post",
   displayOptions: showFor([
     "cancel",
+    "delete",
     "get",
-    "getAnalytics",
-    "getOutcome",
-    "reschedule",
+    "schedule",
+    "send",
+    "setTags",
     "unschedule",
   ]),
   name: "postId",
@@ -381,40 +356,40 @@ const postIdField: INodeProperties = {
   type: "string",
 };
 
-const outcomeFields: INodeProperties[] = [
+const scheduleFields: INodeProperties[] = [
   {
-    displayName: "Wait (Seconds)",
-    default: 30,
-    description:
-      "How long to wait for every channel's result, up to 60 seconds",
-    displayOptions: showFor(["getOutcome"]),
-    name: "wait",
-    routing: {
-      send: { property: "wait", type: "query", value: "={{ String($value) }}" },
-    },
-    type: "number",
-    typeOptions: { maxValue: 60, minValue: 0 },
+    displayName: "Publish",
+    default: "at",
+    description: "When the post goes out",
+    displayOptions: showFor(["schedule"]),
+    name: "when",
+    options: [
+      {
+        description: "Schedule it for a date and time",
+        name: "At a Time",
+        value: "at",
+      },
+      {
+        description: "Put it on the next free time of a queue",
+        name: "In the Next Queue Slot",
+        value: "queue",
+      },
+    ],
+    type: "options",
   },
+  scheduledAtField("schedule"),
+  timeZoneField("schedule", ["at"]),
+  queueField("schedule"),
 ];
 
-const rescheduleFields: INodeProperties[] = [
+const tagFields: INodeProperties[] = [
   {
-    displayName: "Date and Time",
-    default: "",
-    description: "When the post goes out, read in the time zone below",
-    displayOptions: showFor(["reschedule"]),
-    name: "scheduledAt",
-    required: true,
-    type: "dateTime",
-  },
-  {
-    displayName: "Time Zone",
+    displayName: "Tag IDs",
     default: "",
     description:
-      "The IANA time zone the post is scheduled in, such as Europe/Paris. Empty uses the workflow's time zone.",
-    displayOptions: showFor(["reschedule"]),
-    name: "timeZone",
-    placeholder: "Europe/Paris",
+      "The post's tags, by ID, separated by commas: 10 at most. Empty takes them all off.",
+    displayOptions: showFor(["setTags"]),
+    name: "tagIds",
     type: "string",
   },
 ];
@@ -459,73 +434,19 @@ const listFields: INodeProperties[] = [
     name: "filters",
     options: [
       {
-        displayName: "Channel Name or ID",
-        default: "",
-        description:
-          'Choose from the list, or specify an ID using an <a href="https://docs.n8n.io/code/expressions/">expression</a>',
-        name: "channelId",
-        routing: { send: { property: "channelId", type: "query" } },
-        type: "options",
-        typeOptions: { loadOptionsMethod: "getChannels" },
-      },
-      {
-        displayName: "From",
-        default: "",
-        description:
-          "Posts scheduled at this time or later. Leaves out drafts and other posts without a time.",
-        name: "from",
-        type: "dateTime",
-      },
-      {
-        displayName: "Outcome",
-        default: "published",
-        description: "How a finished post ended",
-        name: "outcome",
-        options: [
-          { name: "Cancelled", value: "cancelled" },
-          { name: "Failed", value: "failed" },
-          { name: "Partially Published", value: "partiallyPublished" },
-          { name: "Published", value: "published" },
-          { name: "Unconfirmed", value: "unconfirmed" },
-        ],
-        routing: { send: { property: "outcome", type: "query" } },
-        type: "options",
-      },
-      {
-        displayName: "Sort",
-        default: "createdDesc",
-        name: "sort",
-        options: [
-          { name: "Created, Newest First", value: "createdDesc" },
-          { name: "Created, Oldest First", value: "createdAsc" },
-          { name: "Scheduled, Latest First", value: "scheduledDesc" },
-          { name: "Scheduled, Soonest First", value: "scheduledAsc" },
-        ],
-        routing: { send: { property: "sort", type: "query" } },
-        type: "options",
-      },
-      {
         displayName: "Status",
         default: "scheduled",
         name: "status",
         options: [
-          { name: "Awaiting Approval", value: "awaitingApproval" },
           { name: "Cancelled", value: "cancelled" },
           { name: "Draft", value: "draft" },
           { name: "Finished", value: "finished" },
+          { name: "Pending Approval", value: "pendingApproval" },
           { name: "Publishing", value: "publishing" },
           { name: "Scheduled", value: "scheduled" },
         ],
         routing: { send: { property: "status", type: "query" } },
         type: "options",
-      },
-      {
-        displayName: "To",
-        default: "",
-        description:
-          "Posts scheduled before this time. Leaves out drafts and other posts without a time.",
-        name: "to",
-        type: "dateTime",
       },
     ],
     placeholder: "Add Filter",
@@ -536,7 +457,7 @@ const listFields: INodeProperties[] = [
 export const postFields: INodeProperties[] = [
   ...createFields,
   postIdField,
-  ...outcomeFields,
-  ...rescheduleFields,
+  ...scheduleFields,
+  ...tagFields,
   ...listFields,
 ];

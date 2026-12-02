@@ -8,7 +8,7 @@ import type {
 } from "n8n-workflow";
 import { NodeApiError, NodeConnectionTypes } from "n8n-workflow";
 
-import { credentialName, getChannels, pealRequest } from "../shared/api";
+import { credentialName, getSocialAccounts, pealRequest } from "../shared/api";
 import {
   asStrings,
   errorDetailsOf,
@@ -19,6 +19,7 @@ import {
   readHttpStatus,
   readStoredEndpoint,
 } from "../shared/parse";
+import { webhookCalls } from "../shared/routes";
 import type { SignedDelivery } from "../shared/signature";
 import { verify } from "../shared/signature";
 import { eventOptions } from "./events";
@@ -34,9 +35,6 @@ const sameMembers = (
   right: readonly string[]
 ): boolean =>
   left.length === right.length && left.every((entry) => right.includes(entry));
-
-const endpointPath = (id: string): string =>
-  `/webhooks/${encodeURIComponent(id)}`;
 
 const deliveryOf = (
   functions: IWebhookFunctions,
@@ -65,7 +63,7 @@ const checkExists = async function checkExists(
   try {
     const endpoint = await pealRequest(
       this,
-      { method: "GET", path: endpointPath(stored.id) },
+      { call: webhookCalls.getEndpoint, parameters: { webhookId: stored.id } },
       readEndpoint
     );
 
@@ -88,7 +86,10 @@ const checkExists = async function checkExists(
 
 /** Creates the endpoint and keeps its id and secret in the node's static data. */
 const create = async function create(this: IHookFunctions): Promise<boolean> {
-  const channelIds = asStrings(this.getNodeParameter("channelIds", []));
+  const socialAccountIds = asStrings(
+    this.getNodeParameter("socialAccountIds", [])
+  );
+
   const workflowName = this.getWorkflow().name ?? "workflow";
 
   const endpoint: IDataObject = {
@@ -97,14 +98,14 @@ const create = async function create(this: IHookFunctions): Promise<boolean> {
     url: this.getNodeWebhookUrl("default") ?? "",
   };
 
-  // Without channels the endpoint hears every channel.
-  if (channelIds.length > 0) {
-    endpoint.channelIds = channelIds;
+  // Without social accounts the endpoint hears every one.
+  if (socialAccountIds.length > 0) {
+    endpoint.socialAccountIds = socialAccountIds;
   }
 
   const created = await pealRequest(
     this,
-    { body: endpoint, method: "POST", path: "/webhooks" },
+    { body: endpoint, call: webhookCalls.createEndpoint },
     readCreatedEndpoint
   );
 
@@ -130,7 +131,10 @@ const deleteEndpoint = async function deleteEndpoint(
     try {
       await pealRequest(
         this,
-        { method: "DELETE", path: endpointPath(stored.id) },
+        {
+          call: webhookCalls.deleteEndpoint,
+          parameters: { webhookId: stored.id },
+        },
         ignoreAnswer
       );
     } catch (error) {
@@ -180,14 +184,14 @@ export class PealTrigger implements INodeType {
         type: "multiOptions",
       },
       {
-        displayName: "Channel Names or IDs",
+        displayName: "Social Account Names or IDs",
         default: [],
         description:
           'Choose from the list, or specify IDs using an <a href="https://docs.n8n.io/code/expressions/">expression</a>',
-        hint: "Only events about these channels. Empty hears every channel.",
-        name: "channelIds",
+        hint: "Only events about these social accounts. Empty hears every one.",
+        name: "socialAccountIds",
         type: "multiOptions",
-        typeOptions: { loadOptionsMethod: "getChannels" },
+        typeOptions: { loadOptionsMethod: "getSocialAccounts" },
       },
     ],
     subtitle: '={{ $parameter["events"].join(", ") }}',
@@ -202,7 +206,7 @@ export class PealTrigger implements INodeType {
     ],
   };
 
-  methods = { loadOptions: { getChannels } };
+  methods = { loadOptions: { getSocialAccounts } };
 
   webhookMethods = {
     default: { checkExists, create, delete: deleteEndpoint },

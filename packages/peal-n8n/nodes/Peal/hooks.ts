@@ -4,6 +4,7 @@ import type {
   IExecutePaginationFunctions,
   IExecuteSingleFunctions,
   IHttpRequestOptions,
+  IN8nHttpFullResponse,
   INodeExecutionData,
 } from "n8n-workflow";
 import { NodeOperationError } from "n8n-workflow";
@@ -15,19 +16,21 @@ import {
   asObject,
   asStrings,
   asText,
-  numberIn,
+  readLines,
   readPage,
   readPreparedUpload,
   textIn,
 } from "../shared/parse";
-import type { PostFields, When } from "../shared/post-body";
+import type { TimingFields, When } from "../shared/post-body";
 import {
   additionalFieldsOf,
+  listOf,
   postBody,
-  scheduleBody,
+  scheduleOf,
   timeZoneOf,
 } from "../shared/post-body";
-import { toInstant } from "../shared/time";
+import { calls, pathOf } from "../shared/routes";
+import { dayOf } from "../shared/time";
 
 // The request hooks of the Peal node: what the declarative routing can't say
 // alone, such as a post's body, an upload's several requests and cursor pages.
@@ -53,103 +56,124 @@ const parameterText = (
 const additionalOf = (functions: IExecuteSingleFunctions): IDataObject =>
   asObject(functions.getNodeParameter("additionalFields", {}));
 
-/** Reads the Create operation's fields from the node. */
-const postFieldsOf = (functions: IExecuteSingleFunctions): PostFields => {
+/** Reads the fields that say when a post goes out. */
+const timingFieldsOf = (
+  functions: IExecuteSingleFunctions,
+  fallback: When
+): TimingFields => {
   const when = parameterText(functions, "when");
 
   return {
-    additional: additionalFieldsOf(additionalOf(functions)),
-    channelIds: asStrings(functions.getNodeParameter("channelIds", [])),
     queueId: parameterText(functions, "queueId"),
     scheduledAt: asDateText(functions.getNodeParameter("scheduledAt", "")),
-    text: parameterText(functions, "text"),
     timeZone: timeZoneOf(
       parameterText(functions, "timeZone"),
       functions.getTimezone()
     ),
-    when: isWhen(when) ? when : "now",
+    when: isWhen(when) ? when : fallback,
   };
 };
 
-const longestWait = 60;
+/** The headers of a request, with the Idempotency Key field's value when set. */
+const withIdempotencyKey = (
+  functions: IExecuteSingleFunctions,
+  requestOptions: IHttpRequestOptions
+): IDataObject => {
+  const key = (textIn(additionalOf(functions), "idempotencyKey") ?? "").trim();
+  const headers: IDataObject = { ...requestOptions.headers };
 
-/** Builds the body of a new post or draft, and its optional headers and query. */
+  if (key.length > 0) {
+    headers["Idempotency-Key"] = key;
+  }
+
+  return headers;
+};
+
+/** Builds the body of a new post or draft, and its idempotency key. */
 export const createPost = async function createPost(
   this: IExecuteSingleFunctions,
   requestOptions: IHttpRequestOptions
 ): Promise<IHttpRequestOptions> {
-  const fields = postFieldsOf(this);
-  const result = postBody(fields);
+  const result = postBody({
+    ...timingFieldsOf(this, "now"),
+    additional: additionalFieldsOf(additionalOf(this)),
+    socialAccountIds: asStrings(this.getNodeParameter("socialAccountIds", [])),
+    text: parameterText(this, "text"),
+  });
 
   if (!result.ok) {
     throw fail(this, result.message);
   }
 
-  const additional = additionalOf(this);
-  const idempotencyKey = (textIn(additional, "idempotencyKey") ?? "").trim();
-  const wait = numberIn(additional, "waitSeconds") ?? 0;
-  const headers: IDataObject = { ...requestOptions.headers };
-  const qs: IDataObject = { ...requestOptions.qs };
-
-  if (idempotencyKey.length > 0) {
-    headers["Idempotency-Key"] = idempotencyKey;
-  }
-
-  if (fields.when === "now" && wait > 0) {
-    qs.wait = String(Math.min(longestWait, Math.trunc(wait)));
-  }
-
-  return { ...requestOptions, body: result.body, headers, qs };
+  return {
+    ...requestOptions,
+    body: result.body,
+    headers: withIdempotencyKey(this, requestOptions),
+  };
 };
 
-/** Builds the body of a reschedule from the date and time zone fields. */
-export const reschedulePost = async function reschedulePost(
+/** Builds the body of a schedule: a time, or a queue's next free time. */
+export const schedulePost = async function schedulePost(
   this: IExecuteSingleFunctions,
   requestOptions: IHttpRequestOptions
 ): Promise<IHttpRequestOptions> {
-  const timeZone = timeZoneOf(
-    parameterText(this, "timeZone"),
-    this.getTimezone()
-  );
-
-  const result = scheduleBody(
-    asDateText(this.getNodeParameter("scheduledAt", "")),
-    timeZone
-  );
+  const result = scheduleOf(timingFieldsOf(this, "at"));
 
   if (!result.ok) {
     throw fail(this, result.message);
   }
 
-  return { ...requestOptions, body: result.body };
+  return { ...requestOptions, body: { schedule: result.body } };
 };
 
-/** Turns the post list's date filters into instants, in the workflow's time zone. */
-export const listPostsQuery = async function listPostsQuery(
+/** Builds the body of a post's tags from the comma-separated field. */
+export const tagPost = async function tagPost(
   this: IExecuteSingleFunctions,
   requestOptions: IHttpRequestOptions
 ): Promise<IHttpRequestOptions> {
-  const filters = asObject(this.getNodeParameter("filters", {}));
-  const qs: IDataObject = { ...requestOptions.qs };
+  return {
+    ...requestOptions,
+    body: { tagIds: listOf(parameterText(this, "tagIds")) },
+  };
+};
+
+/** Turns the export's dates into days, and asks for one JSON object a line. */
+export const exportQuery = async function exportQuery(
+  this: IExecuteSingleFunctions,
+  requestOptions: IHttpRequestOptions
+): Promise<IHttpRequestOptions> {
+  const qs: IDataObject = {
+    ...requestOptions.qs,
+    format: "ndjson",
+    kind: parameterText(this, "kind"),
+  };
 
   for (const bound of ["from", "to"]) {
-    const value = asDateText(filters[bound]);
+    const value = asDateText(this.getNodeParameter(bound, ""));
+    const day = dayOf(value);
 
-    if (value.length > 0) {
-      const instant = toInstant(value, this.getTimezone());
-
-      if (instant === undefined) {
-        throw fail(
-          this,
-          `"${value}" is not a date and time, such as 2026-12-01T09:30`
-        );
-      }
-
-      qs[bound] = instant;
+    if (day === undefined) {
+      throw fail(this, `"${value}" is not a date, such as 2026-12-01`);
     }
+
+    qs[bound] = day;
   }
 
-  return { ...requestOptions, qs };
+  // The export is a file of lines, not one JSON document.
+  return { ...requestOptions, json: false, qs };
+};
+
+/** Splits the export's lines into one item each. */
+export const exportItems = async function exportItems(
+  this: IExecuteSingleFunctions,
+  _items: INodeExecutionData[],
+  response: IN8nHttpFullResponse
+): Promise<INodeExecutionData[]> {
+  try {
+    return readLines(asText(response.body)).map((json) => ({ json }));
+  } catch (error) {
+    throw fail(this, error instanceof Error ? error.message : String(error));
+  }
 };
 
 /** Where each part of a file starts and ends, or nothing when the sizes don't add up. */
@@ -196,7 +220,7 @@ const sendParts = async (
       body: file.subarray(slice.start, slice.end),
       headers: { ...part.request.headers },
       json: false,
-      method: "PUT",
+      method: part.request.method,
       url: part.request.url,
     });
     await sendFrom(index + 1);
@@ -208,7 +232,7 @@ const sendParts = async (
 };
 
 /**
- * Uploads the item's binary file: starts the upload, sends the bytes to the
+ * Uploads the item's binary file: declares it, sends the bytes to the
  * addresses Peal signs, then lets the routing complete it.
  */
 export const uploadMedia = async function uploadMedia(
@@ -235,8 +259,8 @@ export const uploadMedia = async function uploadMedia(
 
   const upload = await pealRequest(
     this,
-    { body: start, method: "POST", path: "/media" },
-    readPreparedUpload(file.length)
+    { body: start, call: calls.createMedia },
+    readPreparedUpload
   );
 
   if (upload === undefined) {
@@ -247,12 +271,12 @@ export const uploadMedia = async function uploadMedia(
     throw fail(this, "Peal's upload did not match the file's size: try again");
   }
 
-  // Completing takes no body: the alt text went with the upload's start.
+  // Completing takes no body: the alt text went with the file's declaration.
   return {
     ...requestOptions,
     body: undefined,
-    method: "POST",
-    url: `/media/${encodeURIComponent(upload.mediaId)}/complete`,
+    method: calls.completeMedia.method,
+    url: pathOf(calls.completeMedia, { mediaId: upload.mediaId }),
   };
 };
 

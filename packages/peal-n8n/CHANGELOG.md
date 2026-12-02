@@ -1,5 +1,42 @@
 # Changelog
 
+## 0.3.0
+
+This version follows Peal's current API, which renamed and reshaped several
+routes. Saved workflows that use the Peal node need their nodes checked:
+open each one, choose the operation again where it changed and fill in the
+fields it now asks for.
+
+- **Channel** is now **Social Account**, with Get and Get Many. Every field
+  that named a channel names a social account, and Get Many reads every
+  page when Return All is on.
+- **Post**:
+  - New: **Schedule** (at a time or in a queue's next free slot), **Send
+    Now**, **Delete** and **Set Tags**.
+  - **Reschedule** is replaced by Schedule.
+  - **Get Outcome** and **Get Analytics** are gone: Get returns the post
+    with its status, and analytics come from the new Analytics resource.
+  - **Create** sends the text, media, alt texts, follow-ups and text per
+    social account as one post. Choosing Queue now asks for the queue,
+    which you can pick from a list. The Channel Sets, Default Signatures,
+    Signature ID, Tag IDs, Shorten Links and Wait for Result fields are
+    gone (tag a post with Set Tags).
+  - **Get Many** filters by status only, with Pending Approval in place of
+    Awaiting Approval.
+- **Media**:
+  - New: **Update Alt Text**.
+  - Get Many filters by status (Pending, Uploaded, Ready, Rejected) in
+    place of kind and search.
+  - Upload sends the file in the parts Peal asks for, then completes it.
+- **Analytics** is new: **Export** returns one item per post or per day
+  between two dates.
+- The credential is checked against `GET /api/v1/workspace`.
+- **Peal Trigger** lists social accounts in place of channels.
+- The source moved to the
+  [peal-social/peal](https://github.com/peal-social/peal/tree/main/packages/peal-n8n)
+  repository, which publishes each release with an npm provenance
+  statement.
+
 ## 0.2.1
 
 - **Channel → Get Many** returns one item per channel, and the channel pickers

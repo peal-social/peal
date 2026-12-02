@@ -1,76 +1,72 @@
 import type { IDataObject } from "n8n-workflow";
 
 import { booleanIn, numberIn, rowsIn, textIn } from "./parse";
-import { isTimeZone, toInstant } from "./time";
+import { isTimeZone, readMoment } from "./time";
 
-// The Create operation's fields, turned into the bodies of `POST /api/v1/posts`
-// and `POST /api/v1/posts/drafts`. Plain data in, plain data out, so tests
-// check it without n8n.
+// The Create and Schedule operations' fields, turned into the bodies of
+// `POST /api/v1/posts` and `POST /api/v1/posts/{postId}/schedule`. Plain data
+// in, plain data out, so tests check it without n8n.
 
 export type When = "at" | "draft" | "now" | "queue";
 
 export interface MediaAttachment {
-  altText: string;
-  mediaId: string;
+  readonly altText: string;
+  readonly mediaId: string;
 }
 
 export interface TextOverride {
-  channelId: string;
-  text: string;
+  readonly socialAccountId: string;
+  readonly text: string;
 }
 
 export interface FollowUp {
-  delaySeconds: number;
-  media: MediaAttachment[];
-  overrides: TextOverride[];
-  text: string;
+  readonly delaySeconds: number;
+  readonly text: string;
 }
 
-export type Timing =
-  | { _tag: "at"; at: string; timeZone: string }
-  | { _tag: "now"; timeZone: string }
-  | { _tag: "queue"; queueId?: string };
+/** When a post goes out, as Peal's `schedule` says it. */
+export type Schedule =
+  | { at: string; timeZone: string; type: "at" }
+  | { date: string; time: string; timeZone: string; type: "wallClock" }
+  | { queueId: string; type: "nextSlot" }
+  | { timeZone: string; type: "now" };
 
-export interface PostContent {
-  followUps?: FollowUp[];
-  media: MediaAttachment[];
-  overrides: TextOverride[];
+/** One part of a post: the first is the post, the others follow it. */
+export interface PostPart {
+  altTexts?: { mediaId: string; text: string }[];
+  delaySeconds?: number;
+  media?: string[];
+  overrides?: { socialAccountId: string; text: string }[];
   text: string;
 }
 
 export interface PostBody {
   allowDuplicate?: boolean;
-  channelIds: string[];
-  channelSets?: string[];
-  content: PostContent;
-  defaultSignatures?: boolean;
-  shortenLinks?: boolean;
-  signatureId?: string;
-  tagIds?: string[];
-  when?: Timing;
+  content: { parts: PostPart[] };
+  schedule?: Schedule;
+  targets: { socialAccountId: string }[];
 }
 
 /** What the Additional Fields collection holds, read from n8n's values. */
 export interface AdditionalFields {
   readonly allowDuplicate: boolean | undefined;
-  readonly channelSets: readonly string[];
-  readonly defaultSignatures: boolean | undefined;
   readonly followUps: readonly FollowUp[];
   readonly media: readonly MediaAttachment[];
   readonly overrides: readonly TextOverride[];
-  readonly shortenLinks: boolean | undefined;
-  readonly signatureId: string;
-  readonly tagIds: readonly string[];
 }
 
-export interface PostFields {
-  readonly additional: AdditionalFields;
-  readonly channelIds: readonly string[];
+/** The fields that say when a post goes out. */
+export interface TimingFields {
   readonly queueId: string;
   readonly scheduledAt: string;
-  readonly text: string;
   readonly timeZone: string;
   readonly when: When;
+}
+
+export interface PostFields extends TimingFields {
+  readonly additional: AdditionalFields;
+  readonly socialAccountIds: readonly string[];
+  readonly text: string;
 }
 
 export type BodyResult<Body> =
@@ -92,21 +88,12 @@ const delayOf = (seconds: number | undefined): number =>
 /** Reads the Additional Fields collection of the Create operation. */
 export const additionalFieldsOf = (fields: IDataObject): AdditionalFields => ({
   allowDuplicate: booleanIn(fields, "allowDuplicate"),
-  channelSets: listOf(textIn(fields, "channelSets")),
-  defaultSignatures: booleanIn(fields, "defaultSignatures"),
   followUps: rowsIn(fields.followUps, "followUp").flatMap((row) => {
     const text = textIn(row, "text") ?? "";
 
     return text.length === 0
       ? []
-      : [
-          {
-            delaySeconds: delayOf(numberIn(row, "delaySeconds")),
-            media: [],
-            overrides: [],
-            text,
-          },
-        ];
+      : [{ delaySeconds: delayOf(numberIn(row, "delaySeconds")), text }];
   }),
   media: rowsIn(fields.media, "item").flatMap((row) => {
     const mediaId = (textIn(row, "mediaId") ?? "").trim();
@@ -115,17 +102,14 @@ export const additionalFieldsOf = (fields: IDataObject): AdditionalFields => ({
       ? []
       : [{ altText: textIn(row, "altText") ?? "", mediaId }];
   }),
-  overrides: rowsIn(fields.textPerChannel, "override").flatMap((row) => {
-    const channelId = textIn(row, "channelId") ?? "";
+  overrides: rowsIn(fields.textPerSocialAccount, "override").flatMap((row) => {
+    const socialAccountId = textIn(row, "socialAccountId") ?? "";
     const text = textIn(row, "text") ?? "";
 
-    return channelId.length === 0 || text.length === 0
+    return socialAccountId.length === 0 || text.length === 0
       ? []
-      : [{ channelId, text }];
+      : [{ socialAccountId, text }];
   }),
-  shortenLinks: booleanIn(fields, "shortenLinks"),
-  signatureId: (textIn(fields, "signatureId") ?? "").trim(),
-  tagIds: listOf(textIn(fields, "tagIds")),
 });
 
 /** The time zone a post is scheduled in: the field's, else the workflow's. */
@@ -141,23 +125,10 @@ const notTimeZone = (timeZone: string): string =>
 const notDateTime = (value: string): string =>
   `"${value}" is not a date and time, such as 2026-12-01T09:30`;
 
-/** The body of `POST /posts/{postId}/reschedule`, also the timing of `at`. */
-export const scheduleBody = (
-  scheduledAt: string,
-  timeZone: string
-): BodyResult<{ at: string; timeZone: string }> => {
-  if (!isTimeZone(timeZone)) {
-    return { message: notTimeZone(timeZone), ok: false };
-  }
-
-  const at = toInstant(scheduledAt, timeZone);
-
-  return at === undefined
-    ? { message: notDateTime(scheduledAt), ok: false }
-    : { body: { at, timeZone }, ok: true };
-};
-
-const timingOf = (fields: PostFields): BodyResult<Timing | undefined> => {
+/** The schedule the timing fields describe; a draft has none. */
+export const scheduleOf = (
+  fields: TimingFields
+): BodyResult<Schedule | undefined> => {
   if (fields.when === "draft") {
     return { body: undefined, ok: true };
   }
@@ -165,70 +136,101 @@ const timingOf = (fields: PostFields): BodyResult<Timing | undefined> => {
   if (fields.when === "queue") {
     const queueId = fields.queueId.trim();
 
-    return {
-      body: queueId.length > 0 ? { _tag: "queue", queueId } : { _tag: "queue" },
-      ok: true,
-    };
+    return queueId.length > 0
+      ? { body: { queueId, type: "nextSlot" }, ok: true }
+      : {
+          message: "Choose the queue whose next free time the post takes",
+          ok: false,
+        };
+  }
+
+  if (!isTimeZone(fields.timeZone)) {
+    return { message: notTimeZone(fields.timeZone), ok: false };
   }
 
   if (fields.when === "now") {
-    return isTimeZone(fields.timeZone)
-      ? { body: { _tag: "now", timeZone: fields.timeZone }, ok: true }
-      : { message: notTimeZone(fields.timeZone), ok: false };
+    return { body: { timeZone: fields.timeZone, type: "now" }, ok: true };
   }
 
-  const schedule = scheduleBody(fields.scheduledAt, fields.timeZone);
+  const moment = readMoment(fields.scheduledAt);
 
-  return schedule.ok
-    ? { body: { _tag: "at", ...schedule.body }, ok: true }
-    : schedule;
+  if (moment === undefined) {
+    return { message: notDateTime(fields.scheduledAt), ok: false };
+  }
+
+  return moment.type === "instant"
+    ? {
+        body: { at: moment.at, timeZone: fields.timeZone, type: "at" },
+        ok: true,
+      }
+    : {
+        body: {
+          date: moment.date,
+          time: moment.time,
+          timeZone: fields.timeZone,
+          type: "wallClock",
+        },
+        ok: true,
+      };
+};
+
+/** The post's first part: its text, media, alt texts and texts per account. */
+const firstPart = (text: string, additional: AdditionalFields): PostPart => {
+  const part: PostPart = { text };
+  const described = additional.media.filter((item) => item.altText.length > 0);
+
+  if (described.length > 0) {
+    part.altTexts = described.map((item) => ({
+      mediaId: item.mediaId,
+      text: item.altText,
+    }));
+  }
+
+  if (additional.media.length > 0) {
+    part.media = additional.media.map((item) => item.mediaId);
+  }
+
+  if (additional.overrides.length > 0) {
+    part.overrides = additional.overrides.map((override) => ({
+      ...override,
+    }));
+  }
+
+  return part;
 };
 
 /** The request body for the post or draft the fields describe. */
 export const postBody = (fields: PostFields): BodyResult<PostBody> => {
-  const timing = timingOf(fields);
+  if (fields.socialAccountIds.length === 0) {
+    return {
+      message: "Choose at least one social account to post to",
+      ok: false,
+    };
+  }
 
-  if (!timing.ok) {
-    return timing;
+  const schedule = scheduleOf(fields);
+
+  if (!schedule.ok) {
+    return schedule;
   }
 
   const { additional } = fields;
 
-  const content: PostContent = {
-    media: [...additional.media],
-    overrides: [...additional.overrides],
-    text: fields.text,
+  const body: PostBody = {
+    content: {
+      parts: [
+        firstPart(fields.text, additional),
+        ...additional.followUps.map((followUp) => ({ ...followUp })),
+      ],
+    },
+    targets: fields.socialAccountIds.map((socialAccountId) => ({
+      socialAccountId,
+    })),
   };
 
-  if (additional.followUps.length > 0) {
-    content.followUps = [...additional.followUps];
-  }
-
-  const body: PostBody = { channelIds: [...fields.channelIds], content };
-
-  if (additional.channelSets.length > 0) {
-    body.channelSets = [...additional.channelSets];
-  }
-
-  if (additional.tagIds.length > 0) {
-    body.tagIds = [...additional.tagIds];
-  }
-
-  if (additional.signatureId.length > 0) {
-    body.signatureId = additional.signatureId;
-  }
-
-  if (additional.defaultSignatures !== undefined) {
-    body.defaultSignatures = additional.defaultSignatures;
-  }
-
-  if (additional.shortenLinks !== undefined) {
-    body.shortenLinks = additional.shortenLinks;
-  }
-
-  // A draft has no timing, and Peal only checks duplicates when a post goes out.
-  if (timing.body !== undefined) {
-    body.when = timing.body;
+  // A draft has no schedule, and Peal checks duplicates only when a post goes out.
+  if (schedule.body !== undefined) {
+    body.schedule = schedule.body;
 
     if (additional.allowDuplicate !== undefined) {
       body.allowDuplicate = additional.allowDuplicate;

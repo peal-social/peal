@@ -4,7 +4,11 @@
   "codexVersion": "1.0",
   "categories": ["Marketing & Content"],
   "resources": {
-    "credentialDocumentation": [{ "url": "https://github.com/peal-social/peal-n8n#credentials" }],
-    "primaryDocumentation": [{ "url": "https://github.com/peal-social/peal-n8n#readme" }]
+    "credentialDocumentation": [
+      { "url": "https://github.com/peal-social/peal/tree/main/packages/peal-n8n#credentials" }
+    ],
+    "primaryDocumentation": [
+      { "url": "https://github.com/peal-social/peal/tree/main/packages/peal-n8n#readme" }
+    ]
   }
 }

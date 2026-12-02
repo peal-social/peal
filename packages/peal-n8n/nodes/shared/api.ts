@@ -2,14 +2,15 @@ import type {
   IDataObject,
   IExecuteSingleFunctions,
   IHookFunctions,
-  IHttpRequestMethods,
   IHttpRequestOptions,
   ILoadOptionsFunctions,
   INodePropertyOptions,
 } from "n8n-workflow";
 
-import type { Channel, Reader } from "./parse";
-import { readChannels, textIn } from "./parse";
+import type { Reader, SocialAccount } from "./parse";
+import { readQueues, readSocialAccountPage, textIn } from "./parse";
+import type { Call } from "./routes";
+import { calls, pathOf } from "./routes";
 
 export const credentialName = "pealApi";
 
@@ -28,17 +29,18 @@ export const apiRoot = (server: string): string => {
   return `${address.replace(/\/+$/u, "")}/api/v1`;
 };
 
-/** One request to Peal's API, relative to its root. */
+/** One request to Peal's API: a route, its parameters, a query and a body. */
 export interface PealCall {
   readonly body?: IDataObject;
-  readonly method: IHttpRequestMethods;
-  readonly path: string;
+  readonly call: Call;
+  readonly parameters?: Readonly<Record<string, string>>;
+  readonly qs?: IDataObject;
 }
 
 /** Sends a request with the node's credential, and reads its answer with `read`. */
 export const pealRequest = async <Answer>(
   functions: ApiFunctions,
-  call: PealCall,
+  request: PealCall,
   read: Reader<Answer>
 ): Promise<Answer> => {
   const credentials = await functions.getCredentials(credentialName);
@@ -46,12 +48,16 @@ export const pealRequest = async <Answer>(
   const options: IHttpRequestOptions = {
     headers: { Accept: "application/json" },
     json: true,
-    method: call.method,
-    url: `${apiRoot(textIn(credentials, "server") ?? defaultServer)}${call.path}`,
+    method: request.call.method,
+    url: `${apiRoot(textIn(credentials, "server") ?? defaultServer)}${pathOf(request.call, request.parameters)}`,
   };
 
-  if (call.body !== undefined) {
-    options.body = call.body;
+  if (request.body !== undefined) {
+    options.body = request.body;
+  }
+
+  if (request.qs !== undefined) {
+    options.qs = request.qs;
   }
 
   const answer: unknown =
@@ -76,6 +82,7 @@ const platformNames = new Map<string, string>([
   ["mastodon", "Mastodon"],
   ["pinterest", "Pinterest"],
   ["slack", "Slack"],
+  ["snapchat", "Snapchat"],
   ["telegram", "Telegram"],
   ["threads", "Threads"],
   ["tiktok", "TikTok"],
@@ -89,42 +96,67 @@ const platformNames = new Map<string, string>([
 export const platformName = (platform: string): string =>
   platformNames.get(platform) ?? platform;
 
-const statusNames: Readonly<Record<Channel["status"], string>> = {
+const statusNames: Readonly<Record<SocialAccount["status"], string>> = {
   active: "Connected",
   disabled: "Disabled",
-  refreshNeeded: "Needs reconnecting",
+  pending: "Connecting",
+  reconnectNeeded: "Needs reconnecting",
 };
 
-/** Channels as the options of a picker: name, platform and status. */
-export const channelOptions = (
-  channels: readonly Channel[]
+/** Social accounts as the options of a picker: name, platform and status. */
+export const socialAccountOptions = (
+  accounts: readonly SocialAccount[]
 ): INodePropertyOptions[] =>
-  channels
-    .map((channel) => {
-      const platform = platformName(channel.platform);
+  accounts
+    .map((account) => {
+      const platform = platformName(account.platform);
 
       // Some platforms' handles already start with "@".
-      const handle = channel.handle.startsWith("@")
-        ? channel.handle
-        : `@${channel.handle}`;
+      const handle = account.handle.startsWith("@")
+        ? account.handle
+        : `@${account.handle}`;
 
       return {
-        description: `${platform}, ${handle}. ${statusNames[channel.status]}.`,
-        name: `${channel.name} (${platform})`,
-        value: channel.id,
+        description: `${platform}, ${handle}. ${statusNames[account.status]}.`,
+        name: `${account.name} (${platform})`,
+        value: account.id,
       };
     })
     .toSorted((left, right) => left.name.localeCompare(right.name));
 
-/** Loads the workspace's channels for a channel picker. */
-export const getChannels = async function getChannels(
-  this: ILoadOptionsFunctions
-): Promise<INodePropertyOptions[]> {
-  const channels = await pealRequest(
-    this,
-    { method: "GET", path: "/channels" },
-    readChannels
+/** Every page of the workspace's social accounts, from the cursor given. */
+const allSocialAccounts = async (
+  functions: ILoadOptionsFunctions,
+  cursor: string | undefined
+): Promise<SocialAccount[]> => {
+  const qs: IDataObject = { limit: "100" };
+
+  if (cursor !== undefined) {
+    qs.cursor = cursor;
+  }
+
+  const page = await pealRequest(
+    functions,
+    { call: calls.listSocialAccounts, qs },
+    readSocialAccountPage
   );
 
-  return channelOptions(channels);
+  // Each page needs the cursor of the one before it.
+  return page.nextCursor === undefined
+    ? [...page.items]
+    : [...page.items, ...(await allSocialAccounts(functions, page.nextCursor))];
+};
+
+/** Loads the workspace's social accounts for a picker. */
+export const getSocialAccounts = async function getSocialAccounts(
+  this: ILoadOptionsFunctions
+): Promise<INodePropertyOptions[]> {
+  return socialAccountOptions(await allSocialAccounts(this, undefined));
+};
+
+/** Loads the workspace's queues for a picker. */
+export const getQueues = async function getQueues(
+  this: ILoadOptionsFunctions
+): Promise<INodePropertyOptions[]> {
+  return await pealRequest(this, { call: calls.listQueues }, readQueues);
 };

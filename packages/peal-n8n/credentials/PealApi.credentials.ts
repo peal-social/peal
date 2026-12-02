@@ -16,7 +16,8 @@ export class PealApi implements ICredentialType {
 
   displayName = "Peal API";
 
-  documentationUrl = "https://github.com/peal-social/peal-n8n#credentials";
+  documentationUrl =
+    "https://github.com/peal-social/peal/tree/main/packages/peal-n8n#credentials";
 
   icon: Icon = {
     dark: "file:../icons/peal.dark.svg",
@@ -50,7 +51,7 @@ export class PealApi implements ICredentialType {
     request: {
       baseURL:
         '={{ ($credentials.server || "https://app.peal.social").replace(/\\/+$/, "") + "/api/v1" }}',
-      url: "/credential",
+      url: "/workspace",
     },
   };
 }

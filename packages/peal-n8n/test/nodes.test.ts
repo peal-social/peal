@@ -1,14 +1,39 @@
 import type { IDataObject, INodeProperties } from "n8n-workflow";
 import { describe, expect, it } from "vitest";
 
+import openapi from "../../peal-contract/out/openapi.json";
 import { PealApi } from "../credentials/PealApi.credentials";
 import { readAllPages, slicesOf } from "../nodes/Peal/hooks";
 import { Peal } from "../nodes/Peal/Peal.node";
 import { eventTypes } from "../nodes/PealTrigger/events";
 import { PealTrigger } from "../nodes/PealTrigger/PealTrigger.node";
 import type { Page } from "../nodes/shared/parse";
-import { textIn } from "../nodes/shared/parse";
+import { asObject, textIn } from "../nodes/shared/parse";
+import { calls } from "../nodes/shared/routes";
 import manifest from "../package.json";
+
+// The public API's document (`openapi`), as the contract writes it
+// (`nx run peal-contract:generate`): every route a node calls is one of its.
+
+const published = new Set(
+  Object.entries(asObject(asObject(openapi).paths)).flatMap(
+    ([route, methods]) =>
+      Object.keys(asObject(methods)).map(
+        (method) =>
+          `${method.toUpperCase()} ${route.replace(/^\/api\/v1/u, "")}`
+      )
+  )
+);
+
+// `=/posts/{{ encodeURIComponent($parameter.postId) }}/cancel` is
+// `/posts/{postId}/cancel`.
+const routeOf = (url: string): string =>
+  url
+    .replace(/^=/u, "")
+    .replaceAll(
+      /\{\{\s*encodeURIComponent\(\$parameter\.(?<name>\w+)\)\s*\}\}/gu,
+      "{$<name>}"
+    );
 
 // The event types a Peal webhook endpoint accepts, as the API's contract lists
 // them (`SubscribableWebhookEventType`).
@@ -74,11 +99,12 @@ describe("the Peal node", () => {
     expect(operationsOf(description.properties, "post")).toStrictEqual([
       "cancel",
       "create",
+      "delete",
       "get",
-      "getAnalytics",
       "getAll",
-      "getOutcome",
-      "reschedule",
+      "schedule",
+      "send",
+      "setTags",
       "unschedule",
     ]);
     expect(operationsOf(description.properties, "media")).toStrictEqual([
@@ -86,21 +112,38 @@ describe("the Peal node", () => {
       "get",
       "getAll",
       "import",
+      "updateAltText",
       "upload",
     ]);
-    expect(operationsOf(description.properties, "channel")).toStrictEqual([
-      "getAll",
+    expect(operationsOf(description.properties, "socialAccount")).toStrictEqual(
+      ["get", "getAll"]
+    );
+    expect(operationsOf(description.properties, "analytics")).toStrictEqual([
+      "export",
     ]);
   });
 
-  it("sends every operation somewhere", () => {
+  it("calls only routes of Peal's public API", () => {
     const options = description.properties
       .filter((property) => property.name === "operation")
       .flatMap((property) => property.options ?? []);
 
-    for (const option of options) {
-      expect("routing" in option && option.routing?.request?.url).toBeTruthy();
-    }
+    const routes = options.map((option) => {
+      const request = "routing" in option ? option.routing?.request : undefined;
+
+      return `${request?.method ?? "?"} ${routeOf(request?.url ?? "")}`;
+    });
+
+    expect(routes.filter((route) => !published.has(route))).toStrictEqual([]);
+    expect(routes).toHaveLength(options.length);
+  });
+
+  it("calls only routes of Peal's public API from its hooks too", () => {
+    const routes = Object.values(calls).map(
+      ({ method, route }) => `${method} ${route}`
+    );
+
+    expect(routes.filter((route) => !published.has(route))).toStrictEqual([]);
   });
 });
 
@@ -120,7 +163,7 @@ describe("the Peal Trigger node", () => {
 });
 
 describe("the credential", () => {
-  it("sends the key as a bearer token and checks it against /credential", () => {
+  it("sends the key as a bearer token and checks it against the workspace it acts in", () => {
     const credential = new PealApi();
 
     expect(credential.authenticate).toStrictEqual({
@@ -129,7 +172,7 @@ describe("the credential", () => {
       },
       type: "generic",
     });
-    expect(credential.test.request.url).toBe("/credential");
+    expect(credential.test.request.url).toBe("/workspace");
   });
 });
 

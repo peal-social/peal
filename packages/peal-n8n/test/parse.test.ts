@@ -1,42 +1,50 @@
 import { describe, expect, it } from "vitest";
 
-import { apiRoot, channelOptions } from "../nodes/shared/api";
+import { apiRoot, socialAccountOptions } from "../nodes/shared/api";
 import {
   asDateText,
   errorDetailsOf,
-  readChannels,
   readCreatedEndpoint,
   readEndpoint,
   readHttpStatus,
+  readLines,
   readPage,
   readPreparedUpload,
+  readQueues,
+  readSocialAccountPage,
 } from "../nodes/shared/parse";
 
 const signed = (url: string) => ({
+  expiresAt: "2026-12-01T10:00:00Z",
   headers: { "content-type": "video/mp4" },
   method: "PUT",
   url,
 });
 
 describe(readPreparedUpload, () => {
-  it("reads one PUT for a small file", () => {
+  it("reads one request for a small file", () => {
     const answer = {
-      media: { id: "media-1" },
+      media: { id: "media-1", status: "pending" },
       upload: {
-        _tag: "single",
-        expiresAt: "2026-12-01T10:00:00Z",
-        request: signed("https://store.example/one"),
+        completeBy: null,
+        requests: [
+          {
+            byteSize: 10,
+            partNumber: null,
+            request: signed("https://store.example/one"),
+          },
+        ],
       },
     };
 
-    expect(readPreparedUpload(10)(answer)).toStrictEqual({
+    expect(readPreparedUpload(answer)).toStrictEqual({
       mediaId: "media-1",
       parts: [
         {
           byteSize: 10,
-          partNumber: 1,
           request: {
             headers: { "content-type": "video/mp4" },
+            method: "PUT",
             url: "https://store.example/one",
           },
         },
@@ -48,8 +56,8 @@ describe(readPreparedUpload, () => {
     const answer = {
       media: { id: "media-2" },
       upload: {
-        _tag: "multipart",
-        parts: [
+        completeBy: "2026-12-02T10:00:00Z",
+        requests: [
           {
             byteSize: 4,
             partNumber: 2,
@@ -65,54 +73,95 @@ describe(readPreparedUpload, () => {
     };
 
     expect(
-      readPreparedUpload(10)(answer)?.parts.map((part) => part.request.url)
+      readPreparedUpload(answer)?.parts.map((part) => part.request.url)
     ).toStrictEqual(["https://store.example/1", "https://store.example/2"]);
   });
 
-  it("refuses an answer with a part it can't read", () => {
+  it("refuses an answer with a request it can't read", () => {
     const answer = {
       media: { id: "media-3" },
-      upload: { _tag: "multipart", parts: [{ byteSize: 4, partNumber: 1 }] },
+      upload: { requests: [{ byteSize: 4, partNumber: 1 }] },
     };
 
-    expect(readPreparedUpload(4)(answer)).toBeUndefined();
-    expect(readPreparedUpload(4)({ upload: {} })).toBeUndefined();
+    expect(readPreparedUpload(answer)).toBeUndefined();
+    expect(
+      readPreparedUpload({ media: { id: "m" }, upload: { requests: [] } })
+    ).toBeUndefined();
+    expect(readPreparedUpload({ upload: {} })).toBeUndefined();
   });
 });
 
-describe("readChannels and channelOptions", () => {
-  it("lists channels by name, with platform, handle and status", () => {
-    const channels = [
-      {
-        displayName: "Peal",
-        handle: "@peal.social",
-        id: "c-2",
-        platform: "bluesky",
-        status: { _tag: "active" },
-      },
-      {
-        handle: "pealsocial",
-        id: "c-1",
-        label: "Brand",
-        platform: "googleBusiness",
-        status: { _tag: "refreshNeeded" },
-      },
-      { handle: "no-id" },
-    ];
+describe("readSocialAccountPage and socialAccountOptions", () => {
+  it("lists social accounts by name, with platform, handle and status", () => {
+    const page = readSocialAccountPage({
+      items: [
+        {
+          avatarUrl: null,
+          displayName: "Peal",
+          handle: "@peal.social",
+          id: "a-2",
+          label: null,
+          login: null,
+          platform: "bluesky",
+          status: "active",
+        },
+        {
+          displayName: null,
+          handle: "pealsocial",
+          id: "a-1",
+          label: "Brand",
+          platform: "googleBusiness",
+          status: "reconnectNeeded",
+        },
+        { handle: "no-id" },
+      ],
+      nextCursor: "next",
+    });
 
-    expect(channelOptions(readChannels(channels))).toStrictEqual([
+    expect(page.nextCursor).toBe("next");
+    expect(socialAccountOptions(page.items)).toStrictEqual([
       {
         description:
           "Google Business Profile, @pealsocial. Needs reconnecting.",
         name: "Brand (Google Business Profile)",
-        value: "c-1",
+        value: "a-1",
       },
       {
         description: "Bluesky, @peal.social. Connected.",
         name: "Peal (Bluesky)",
-        value: "c-2",
+        value: "a-2",
       },
     ]);
+  });
+});
+
+describe(readQueues, () => {
+  it("lists queues by name", () => {
+    expect(
+      readQueues({
+        items: [
+          { id: "q-2", name: "Weekdays", timeZone: "Europe/Paris" },
+          { id: "q-1", name: "Evenings" },
+          { name: "no id" },
+        ],
+      })
+    ).toStrictEqual([
+      { name: "Evenings", value: "q-1" },
+      { name: "Weekdays", value: "q-2" },
+    ]);
+  });
+});
+
+describe(readLines, () => {
+  it("reads one JSON object a line, skipping blank lines", () => {
+    expect(
+      readLines('{"day":"2026-12-01","posts":2}\n\n{"day":"2026-12-02"}\n')
+    ).toStrictEqual([{ day: "2026-12-01", posts: 2 }, { day: "2026-12-02" }]);
+    expect(readLines("")).toStrictEqual([]);
+  });
+
+  it("refuses a line that is not a JSON object", () => {
+    expect(() => readLines("[1]")).toThrow("line 1");
   });
 });
 
