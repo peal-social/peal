@@ -144,6 +144,8 @@
           "effect/reactivity/Hydration",
           "effect/reactivity/Reactivity",
           "effect/rpc/Rpc",
+          "effect/rpc/RpcClient",
+          "effect/rpc/RpcMessage",
           "effect/rpc/RpcMiddleware",
           "effect/socket/Socket",
           "effect/sql/SqlClient",
