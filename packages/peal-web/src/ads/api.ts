@@ -76,7 +76,9 @@ const everyPage = <Row, E, R>(
 
 /**
  * The workspace's connected ad accounts, each with its ceiling where the
- * workspace holds its spending (the model answers no other).
+ * workspace holds its spending (the model answers no other), and whether
+ * it takes boosts on this server (`Networks`: a network in `read` mode
+ * takes none).
  */
 export const adAccountsAtom = Atom.family((workspaceId: string) =>
   domainRuntime
@@ -90,6 +92,8 @@ export const adAccountsAtom = Atom.family((workspaceId: string) =>
           ads.Accounts({}, pageOptions(workspaceId, after, 200))
         );
 
+        const offers = yield* ads.Networks({}, options);
+
         return yield* Effect.forEach(
           rows,
           (row) =>
@@ -99,7 +103,7 @@ export const adAccountsAtom = Atom.family((workspaceId: string) =>
             ).pipe(
               Effect.catch(() => Effect.succeed(null)),
               Effect.map((ceiling) =>
-                adAccountOf(row, ceiling, workspaceId, now)
+                adAccountOf(row, ceiling, offers, workspaceId, now)
               )
             ),
           { concurrency: 4 }

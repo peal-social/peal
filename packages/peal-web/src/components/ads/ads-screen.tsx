@@ -60,6 +60,7 @@ import {
   GoogleAdsDisclosureView,
   InsightDaysTableView,
   SpendingFormView,
+  spendingShownOf,
 } from "./ads-views.tsx";
 
 /** What the member may do on the page, from their role. */
@@ -546,7 +547,8 @@ const Connections = ({
 };
 
 // One ad account, with what its boosts commit this month, its spending
-// form for owners where its network takes boosts, and its campaigns.
+// form for owners where it takes boosts on this server (or the server's
+// read-only notice where its network could), and its campaigns.
 const AccountSection = ({
   account,
   rights,
@@ -557,6 +559,7 @@ const AccountSection = ({
   readonly workspaceId: string;
 }) => {
   const t = useTranslations("Ads");
+  const shown = spendingShownOf(account, rights.authorize);
 
   return (
     <AdAccountView
@@ -567,16 +570,21 @@ const AccountSection = ({
         ) : undefined
       }
     >
-      {account.boosts && rights.authorize ? (
+      {shown === "form" ? (
         <Spending
           key={`${account.id}-${String(account.monthlyCeiling)}`}
           account={account}
           workspaceId={workspaceId}
         />
       ) : null}
-      {account.boosts && !rights.authorize ? (
+      {shown === "ownersOnly" ? (
         <p className="text-muted-foreground text-sm">
           {t("spending.ownersOnly")}
+        </p>
+      ) : null}
+      {shown === "serverReadsOnly" ? (
+        <p className="text-muted-foreground text-sm">
+          {t("page.readOnlyServer")}
         </p>
       ) : null}
       <section className="flex flex-col gap-2">

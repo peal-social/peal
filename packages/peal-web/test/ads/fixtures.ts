@@ -17,6 +17,7 @@ export const euroAccount: AdAccount = {
   name: "Synthetic Bakery Ads",
   network: "meta",
   networkAccountId: "meta:1001",
+  serverReadsOnly: false,
   spendCap: null,
   spendingEnabled: true,
   status: "active",
