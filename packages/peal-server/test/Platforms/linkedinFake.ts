@@ -220,6 +220,22 @@ export const fakeLinkedIn = (
       };
     }
     if (method === "GET" && path === "/rest/organizationalEntityShareStatistics") {
+      // A post made under a `ugcPost` URN, named in `ugcPosts=List(…)`.
+      const ugcPost = /^List\((?<urn>urn:li:ugcPost:\d+)\)$/u.exec(request.query.get("ugcPosts") ?? "")?.groups?.["urn"];
+      if (ugcPost !== undefined) {
+        return {
+          status: 200,
+          body: {
+            elements: [
+              {
+                ugcPost,
+                organizationalEntity: page,
+                totalShareStatistics: { clickCount: 2, commentCount: 1, impressionCount: 120, likeCount: 5, shareCount: 0, uniqueImpressionsCount: 100 },
+              },
+            ],
+          },
+        };
+      }
       return {
         status: 200,
         body: {
