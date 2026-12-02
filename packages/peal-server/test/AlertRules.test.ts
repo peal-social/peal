@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "@effect/vitest";
 import { schedulerScript } from "../src/Docker/Backups.ts";
+import { collectorConfig, collectorConfigText } from "../src/Docker/CollectorConfig.ts";
 import { jobs } from "../src/Jobs.ts";
 
 // The App stack's alert rules (`grafana/alerting/rules.yaml`) read names
@@ -9,6 +10,9 @@ import { jobs } from "../src/Jobs.ts";
 // what reports it, so a rename breaks this test rather than an alert.
 
 const root = new URL("..", import.meta.url).pathname;
+
+/** A server stage's collector, as the App stack writes it (`CollectorConfig.ts`). */
+const serverOptions = { telemetry: "production", stage: "production", axiom: undefined, operator: undefined } as const;
 const rules = readFileSync(join(root, "grafana/alerting/rules.yaml"), "utf8");
 const expressions = [...rules.matchAll(/^\s+expr: (.+)$/gmu)].map((match) => match[1] ?? "");
 
@@ -83,18 +87,20 @@ describe("the App stack's alert rules", () => {
       expect(script).toContain(`gauge ${name} `);
       expect(expressions.some((expr) => expr.includes(`${name}[45m]`))).toBe(true);
     }
-    // It reaches the collector's OTLP port inside its container, the port production's configuration opens.
+    // It reaches the collector's OTLP port inside its container, the port a server's configuration opens.
     expect(script).toContain("http://127.0.0.1:4318/v1/metrics");
-    const collector = readFileSync(join(root, "../peal-docker/config/production/otel-collector.yaml"), "utf8");
-    expect(collector).toContain("endpoint: 0.0.0.0:4318");
+    expect(collectorConfigText(serverOptions)).toContain('"endpoint": "0.0.0.0:4318"');
   });
 
   it("read the server's disk and memory from what a server stage's collector scrapes of the host", () => {
-    const collector = readFileSync(join(root, "../peal-docker/config/production/otel-collector.yaml"), "utf8");
-    expect(collector).toContain("root_path: /hostfs");
-    expect(collector).toMatch(/filesystem:\n\s+include_mount_points:\n\s+match_type: strict\n\s+mount_points: \[\/\]/u);
-    expect(collector).toContain("memory: {}");
-    expect(collector).toMatch(/receivers: \[otlp, host_metrics\]/u);
+    const collector = collectorConfig(serverOptions);
+    expect(collector.receivers.host_metrics?.root_path).toBe("/hostfs");
+    expect(collector.receivers.host_metrics?.scrapers.filesystem.include_mount_points).toStrictEqual({
+      match_type: "strict",
+      mount_points: ["/"],
+    });
+    expect(collector.receivers.host_metrics?.scrapers.memory).toStrictEqual({});
+    expect(collector.service.pipelines.metrics.receivers).toStrictEqual(["otlp", "host_metrics"]);
     expect(expressions.some((expr) => expr.includes('system_filesystem_usage_bytes{mountpoint="/", state="free"}'))).toBe(true);
     expect(expressions.some((expr) => expr.includes("system_memory_usage_bytes{"))).toBe(true);
   });

@@ -1,0 +1,180 @@
+import type { AppSettings } from "./Settings.ts";
+
+/**
+ * The collector's own settings, as a stage's deploy gives them. Nothing
+ * here is a secret: a token or a header's value reaches the collector in
+ * its service's environment, and the configuration names the variable
+ * (`${env:NAME}`), never the value.
+ */
+export interface CollectorOptions {
+  /** Development's pipelines, or a server's (a bound on its memory by size, and the host's metrics). */
+  readonly telemetry: AppSettings["telemetry"];
+  /** The stage's name, which every record carries as `deployment.environment.name`. */
+  readonly stage: string;
+  /** Peal's own stages: Axiom's datasets, beside the stack's own stores. */
+  readonly axiom: AxiomExport | undefined;
+  /** A self-hoster's own OTLP endpoint (`PEAL_TELEMETRY_OTLP_ENDPOINT`), beside the stack's own stores. */
+  readonly operator: OperatorExport | undefined;
+}
+
+/** Where Axiom takes a stage's records: its edge, and each signal's dataset. */
+export interface AxiomExport {
+  readonly edgeUrl: string;
+  readonly datasets: { readonly traces: string; readonly logs: string; readonly metrics: string };
+}
+
+/** A self-hoster's OTLP/HTTP endpoint, and the names of the headers it wants (their values travel apart). */
+export interface OperatorExport {
+  readonly endpoint: string;
+  readonly headers: ReadonlyArray<string>;
+}
+
+/** The variable the collector reads Axiom's ingest token from. */
+export const axiomTokenVariable = "AXIOM_INGEST_TOKEN";
+
+/** The variable the collector reads the value of the operator's `index`th header from. */
+export const operatorHeaderVariable = (index: number) => `PEAL_TELEMETRY_OTLP_HEADER_${index}`;
+
+/** The resource attribute that names a record's stage, OpenTelemetry's current name. */
+export const stageAttribute = "deployment.environment.name";
+
+/** A header of `PEAL_TELEMETRY_OTLP_HEADERS`: its name, and its value, which only the collector's environment holds. */
+export interface OperatorHeader {
+  readonly name: string;
+  readonly value: string;
+}
+
+/**
+ * `PEAL_TELEMETRY_OTLP_HEADERS`, in OpenTelemetry's own form for
+ * `OTEL_EXPORTER_OTLP_HEADERS`: `name=value` pairs separated by commas, each
+ * value URL-encoded. A pair without a name or an `=` is refused, naming
+ * its position and never its value.
+ */
+export const parseOperatorHeaders = (text: string | undefined): ReadonlyArray<OperatorHeader> => {
+  if (text === undefined || text.trim() === "") return [];
+  return text.split(",").map((pair, index) => {
+    const at = pair.indexOf("=");
+    const name = at > 0 ? pair.slice(0, at).trim() : "";
+    if (name === "" || !/^[A-Za-z0-9!#$%&'*+.^_`|~-]+$/u.test(name)) {
+      throw new Error(`PEAL_TELEMETRY_OTLP_HEADERS: pair ${index + 1} is not name=value.`);
+    }
+    return { name, value: decodeURIComponent(pair.slice(at + 1).trim()) };
+  });
+};
+
+type Pipeline = { receivers: Array<string>; processors: Array<string>; exporters: Array<string> };
+
+/**
+ * The OpenTelemetry collector's configuration for a stage, as an object
+ * (`collectorConfigText` writes it as JSON, which the collector reads as
+ * YAML). The processes post OTLP to it on 4317 and 4318; it writes traces
+ * to Tempo, logs to Loki and metrics to Prometheus, and, where the stage
+ * has them, to Axiom's three datasets and to an operator's own endpoint as
+ * well. Development's and a server's pipelines are those of
+ * `peal-docker/config/otel-collector.yaml` and its `production/` version,
+ * which the development compose stack and the old server still mount.
+ */
+export const collectorConfig = (options: CollectorOptions) => {
+  const server = options.telemetry === "production";
+  const exporters: Record<string, unknown> = {
+    "otlp_grpc/tempo": { endpoint: "tempo:4317", tls: { insecure: true } },
+    // Loki ingests OTLP and keeps resource attributes as labels or
+    // structured metadata (the trace and span ids among them).
+    "otlp_http/loki": { endpoint: "http://loki:3100/otlp" },
+    // Prometheus's remote write receiver. The exporter drops delta sums, so
+    // the processes keep the cumulative temporality Effect uses by default.
+    prometheus_remote_write: { http: { endpoint: "http://prometheus:9090/api/v1/write", tls: { insecure: true } } },
+  };
+  const traces: Pipeline = { receivers: ["otlp"], processors: ["memory_limiter", "resource/stage", "batch"], exporters: ["otlp_grpc/tempo"] };
+  const logs: Pipeline = { receivers: ["otlp"], processors: ["memory_limiter", "resource/stage", "batch"], exporters: ["otlp_http/loki"] };
+  const metrics: Pipeline = {
+    receivers: server ? ["otlp", "host_metrics"] : ["otlp"],
+    processors: ["memory_limiter", "resource/stage", "batch/metrics"],
+    exporters: ["prometheus_remote_write"],
+  };
+
+  if (options.axiom !== undefined) {
+    const { edgeUrl, datasets } = options.axiom;
+    const edge = edgeUrl.replace(/\/+$/u, "");
+    const authorization = `Bearer \${env:${axiomTokenVariable}}`;
+    // One exporter per signal, as Axiom wants a dataset per signal, with
+    // the dataset in a header; zstd, as Axiom's own guide sets it.
+    exporters["otlp_http/axiom_traces"] = {
+      traces_endpoint: `${edge}/v1/traces`,
+      headers: { authorization, "x-axiom-dataset": datasets.traces },
+      compression: "zstd",
+    };
+    exporters["otlp_http/axiom_logs"] = {
+      logs_endpoint: `${edge}/v1/logs`,
+      headers: { authorization, "x-axiom-dataset": datasets.logs },
+      compression: "zstd",
+    };
+    exporters["otlp_http/axiom_metrics"] = {
+      metrics_endpoint: `${edge}/v1/metrics`,
+      headers: { authorization, "x-axiom-metrics-dataset": datasets.metrics },
+      compression: "zstd",
+    };
+    traces.exporters.push("otlp_http/axiom_traces");
+    logs.exporters.push("otlp_http/axiom_logs");
+    metrics.exporters.push("otlp_http/axiom_metrics");
+  }
+
+  if (options.operator !== undefined) {
+    exporters["otlp_http/operator"] = {
+      endpoint: options.operator.endpoint,
+      headers: Object.fromEntries(
+        options.operator.headers.map((name, index) => [name, `\${env:${operatorHeaderVariable(index)}}`]),
+      ),
+    };
+    for (const pipeline of [traces, logs, metrics]) pipeline.exporters.push("otlp_http/operator");
+  }
+
+  return {
+    extensions: {
+      // Probed by the service's health check from inside the container only.
+      health_check: { endpoint: "127.0.0.1:13133" },
+    },
+    receivers: {
+      otlp: { protocols: { grpc: { endpoint: "0.0.0.0:4317" }, http: { endpoint: "0.0.0.0:4318" } } },
+      ...(server
+        ? {
+            // The host's disk, memory and load, from its root mounted read-only
+            // at /hostfs, which the disk and memory alerts read.
+            host_metrics: {
+              root_path: "/hostfs",
+              collection_interval: "60s",
+              scrapers: {
+                filesystem: { include_mount_points: { match_type: "strict", mount_points: ["/"] } },
+                memory: {},
+                load: {},
+              },
+            },
+          }
+        : {}),
+    },
+    processors: {
+      // On a server, by size, not by a share of the host's memory: a swarm
+      // service has no memory limit of its own, so 80% would be of the whole
+      // server's. Within its share (`Memory.ts`, collector: 192 MiB).
+      memory_limiter: server
+        ? { check_interval: "1s", limit_mib: 150, spike_limit_mib: 40 }
+        : { check_interval: "1s", limit_percentage: 80, spike_limit_percentage: 25 },
+      // Every record names its stage: Axiom's datasets are shared by the stages.
+      "resource/stage": { attributes: [{ key: stageAttribute, value: options.stage, action: "upsert" }] },
+      batch: {},
+      // Axiom refuses a metrics request over 4 MiB.
+      "batch/metrics": { send_batch_max_size: 8192 },
+    },
+    exporters,
+    service: {
+      extensions: ["health_check"],
+      pipelines: { traces, logs, metrics },
+      // The collector's own metrics, scraped by Prometheus.
+      telemetry: { metrics: { readers: [{ pull: { exporter: { prometheus: { host: "0.0.0.0", port: 8888 } } } }] } },
+    },
+  };
+};
+
+/** The configuration file's text: JSON, which is YAML. */
+export const collectorConfigText = (options: CollectorOptions): string =>
+  `${JSON.stringify(collectorConfig(options), null, 2)}\n`;
