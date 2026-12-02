@@ -8,7 +8,7 @@ import * as Predicate from "effect/Predicate";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import type { NoAnswer } from "../PlatformHttp.ts";
-import { type Limits, noAnswerOf, withLimits, withSdk } from "../SdkHttp.ts";
+import { type Limits, noAnswerOf, redirectOf, withLimits, withSdk } from "../SdkHttp.ts";
 
 // How the Bluesky adapter calls the SDK (`@distilled.cloud/bluesky`): with
 // the session Peal holds for the account (its PDS and the token in force,
@@ -65,6 +65,9 @@ const retryAfterOf = (error: object): number | null =>
 /** Reads what an SDK call failed with. */
 export const failedOf = (error: { readonly _tag: string }): Failed => {
   if (error instanceof HttpClientError.HttpClientError) {
+    // A redirect, never followed (`SdkHttp`): answered with its status.
+    const redirect = redirectOf(error);
+    if (redirect !== undefined) return { _tag: "Answered", status: redirect.status, name: null, retryAfterMillis: null };
     // Anything but the transport's own `NoAnswer` failed before a request was made: nothing left.
     const noAnswer: NoAnswer = noAnswerOf(error) ?? { _tag: "NoAnswer", sent: "unsent", reason: null };
     return { _tag: "NoAnswer", noAnswer };

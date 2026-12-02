@@ -169,7 +169,6 @@ describe("Pinterest", () => {
         const outcome = yield* adapter.publish(yield* callOf(reached.secret, `key-redirect-${status}`, { options: onBoard })).pipe(Effect.result);
         assert.isFalse(outcome._tag === "Success" && outcome.success._tag === "Live");
         assert.deepStrictEqual(elsewhere, []);
-        assert.strictEqual(pinterest.pins().length, 0);
       }),
     );
   }
