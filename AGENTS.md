@@ -112,9 +112,7 @@ one per stack or tool under `packages/peal-stacks/`:
   and the release's repository variables; `telemetry`
   (`peal-stacks-telemetry`), the datasets, ingest tokens and alerts at
   Axiom; `uptime` (`peal-stacks-uptime`), the uptime monitor
-  and the public status page, on the sandbox's server. `pulumi`
-  (`peal-stacks-pulumi`) is frozen: the Cloudflare stacks adopted what it
-  made, and it is never applied again.
+  and the public status page, on the sandbox's server.
 
 Work from the repository root unless a command names another directory.
 

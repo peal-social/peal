@@ -2,7 +2,7 @@
 
 Peal's stacks: what runs Peal's own instance, one Nx project per folder,
 each with its own guide. Alchemy projects, one package per stack or
-tool, have replaced the Pulumi and Ansible projects; the root [`MIGRATION.md`](../../MIGRATION.md) says what replaces what.
+tool, have replaced the Pulumi and Ansible projects (both deleted); the root [`MIGRATION.md`](../../MIGRATION.md) says what replaces what.
 Read the guide of the project a change touches:
 
 - [`app/AGENTS.md`](app/AGENTS.md) (`peal-stacks-app`): the App stack,
@@ -45,10 +45,6 @@ Read the guide of the project a change touches:
 - [`providers/AGENTS.md`](providers/AGENTS.md) (`peal-stacks-providers`):
   Peal's own Alchemy providers for PostHog and Resend, over the
   `@distilled.cloud` SDKs.
-- [`pulumi/AGENTS.md`](pulumi/AGENTS.md) (`peal-stacks-pulumi`): frozen.
-  The Account and Environment stacks adopted everything it made: never run
-  `pulumi up` again, or the two owners undo each other. Its stacks stay
-  until the owner retires them.
 
 A new stack or tool gets a folder and an Nx project of its own
 (`peal-stacks-<name>`), not a subfolder of another project.

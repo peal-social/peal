@@ -26,7 +26,7 @@ version: 2
 
 updates:
   # The Bun workspace: the root package.json and every workspace it lists,
-  # the Pulumi project included, with bun.lock. Bun takes no
+  # with bun.lock. Bun takes no
   # versioning-strategy; an exact version stays exact when it moves.
   - package-ecosystem: bun
     directory: /
@@ -193,9 +193,6 @@ updates:
       aws-sdk:
         patterns:
           - "@aws-sdk/*"
-      pulumi:
-        patterns:
-          - "@pulumi/*"
       e2e:
         patterns:
           - e2e

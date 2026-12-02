@@ -193,7 +193,7 @@ from which the SDK is generated, is shaped over them.
 | [`peal-docker`](../packages/peal-docker)     | The development, production and self-hosting stacks, and the images        |
 | [`peal-e2e`](../packages/peal-e2e)           | End-to-end browser tests against the server and the web app's build        |
 | [`peal-load`](../packages/peal-load)         | Load tests with k6, run by hand: the API's rate and a burst of posts       |
-| [`peal-stacks`](../packages/peal-stacks)     | Peal's stacks on Alchemy, frozen Pulumi                                    |
+| [`peal-stacks`](../packages/peal-stacks)     | Peal's stacks on Alchemy                                                   |
 
 The data lives in Postgres, one schema per bounded context, with Drizzle;
 media in any S3 API; and logs, metrics and traces go out over OpenTelemetry.

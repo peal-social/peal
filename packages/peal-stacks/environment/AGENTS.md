@@ -5,8 +5,8 @@ stages, `sandbox` and `production`: its tunnel, the host names that point
 to it and its routes, its Access applications, the uptime server's service
 token on the sandbox, its buckets in R2's EU jurisdiction with their
 lifecycle, CORS and lock rules, a key per bucket, and the docs assistant's
-Turnstile widget in production. It replaces the Pulumi project's
-`environment` program.
+Turnstile widget in production. It replaced the Pulumi project's
+`environment` program (deleted on 2026-12-02).
 
 - The stages differ by their settings alone (`src/Settings.ts`): add a
   setting rather than a branch on the stage's name. The stack refuses any
@@ -82,8 +82,8 @@ Turnstile widget in production. It replaces the Pulumi project's
 ## Deploying
 
 Both stages were adopted from Pulumi on 2026-11-30: Alchemy's state owns
-their resources now, and Pulumi's `sandbox` and `production` stacks still
-list them (left in place, never `up` again).
+their resources. Pulumi's state bucket still lists them until the owner
+deletes it; nothing may ever apply it again.
 
 - **Profile and state** are the Account stack's (its guide,
   "Deploying"): the Alchemy profile `peal` and the account's

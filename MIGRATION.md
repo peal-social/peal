@@ -307,7 +307,8 @@ Done on this branch:
 
 When the stacks exist:
 
-- `packages/peal-stacks/pulumi`, its state bucket and passphrase.
+- `packages/peal-stacks/pulumi` (deleted on 2026-12-02); its state bucket
+  and passphrase, the owner's to delete.
 - `compose.production.yaml`, `compose.yaml`, the `peal-compose` wrapper and
   the release folders on the servers.
 - The roles `peal_release`, `peal_runtime`, `cloudflared` and `uptime`, and

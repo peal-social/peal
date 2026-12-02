@@ -147,7 +147,7 @@ const edge: Origins = {
   ssh: "http_status:404",
 };
 
-/** Each stage's settings: what the Pulumi stacks' files and the Ansible inventory said. */
+/** Each stage's settings. */
 export const environmentSettings: Readonly<
   Record<EnvironmentStage, EnvironmentSettings>
 > = {

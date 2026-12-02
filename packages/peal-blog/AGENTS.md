@@ -66,8 +66,8 @@ on the docs' environment variables page.
   media sweeps own the media bucket). It stays private: media is read back
   through `/_emdash/api/media/file/<key>`, and Astro's image endpoint at
   `/blog/_image` resizes it with sharp. Cloudflare's edge caches
-  `/blog/_image` for a day by its whole query (the Pulumi project's
-  `site-cache` rule), and the guard answers 404 to a request Astro would
+  `/blog/_image` for a day by its whole query (the Account stack's
+  `SiteCache` ruleset), and the guard answers 404 to a request Astro would
   not build (`src/image-request.ts`, stateless): another parameter, a
   source outside `/_emdash/api/media/file/`, a width or height that is not
   a whole number up to 4000, a format Astro does not output, a quality,

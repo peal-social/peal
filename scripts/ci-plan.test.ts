@@ -54,7 +54,6 @@ const roots = [
   "packages/peal-stacks/environment",
   "packages/peal-stacks/github",
   "packages/peal-stacks/providers",
-  "packages/peal-stacks/pulumi",
   "packages/peal-stacks/servers",
   "packages/peal-stacks/telemetry",
   "packages/peal-stacks/uptime",
