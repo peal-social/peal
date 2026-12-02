@@ -9,6 +9,7 @@ import { BoostStarted, BoostUnconfirmed } from "../src/Placement/EndCall.command
 import { Network } from "../src/Placement/Network.external.ts";
 import { OutcomeUnknown } from "../src/Placement/NetworkErrors.ts";
 import { Posts } from "../src/Placement/Posts.external.ts";
+import { StartCall } from "../src/Placement/StartCall.command.ts";
 import { StopId, Stopping } from "../src/Placement/Stopping.saga.ts";
 import {
   adAccount,
@@ -26,7 +27,7 @@ import {
   requested,
   story,
 } from "./fixtures.ts";
-import { builtHistory, done, ended, noCap, one, started } from "./placing.ts";
+import { builtHistory, done, ended, noCap, one, started, stepCommandId } from "./placing.ts";
 
 const stop = new StopBoost({ boostId: boostId(1) });
 const lifetime = request(1, 6_000);
@@ -170,6 +171,22 @@ describe("a member stops a boost", () => {
       Story.succeed(Network.isRunning, { _tag: "Found", running: false }),
       Story.then(one, ended(7, { _tag: "Found", objectId: "campaign-1" }), new BoostStopped({ committed: 6_000 })),
       ...letGo(6_000),
+    ),
+  );
+
+  it.effect("a stop whose step runs again after its request was recorded settles that request, under an id of its own", () =>
+    story(
+      ...running(),
+      Story.given(one, new StopAsked()),
+      // The first run's request, recorded under the id the step's first command gets.
+      Story.when(new StartCall({ boostId: boostId(1), step: "pause" }), { commandId: stepCommandId("Stopping", "boost-1@99", "pause", 1) }),
+      Story.then(one, started(7, "pause")),
+      Story.start(Stopping, StopId.make("boost-1@99"), { boostId: boostId(1) }),
+      Story.call(Network.isRunning, { objectId: "campaign-1" }),
+      Story.succeed(Network.isRunning, { _tag: "Found", running: false }),
+      Story.then(one, ended(7, { _tag: "Found", objectId: "campaign-1" }), new BoostStopped({ committed: 6_000 })),
+      ...letGo(6_000),
+      Story.saga(Stopping, StopId.make("boost-1@99"), { _tag: "Completed", result: undefined }),
     ),
   );
 

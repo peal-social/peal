@@ -38,8 +38,8 @@ export const ResumingLive = Resuming.toLayer(
     const network = yield* Network;
     const gate = yield* Gate;
     const settings = yield* Settings;
-    return Effect.fn(function* ({ boostId }) {
-      const { settlePending, sent } = callsOf(boostId, { boosts, network, gate });
+    return Effect.fn(function* ({ key, boostId }) {
+      const { ids, settlePending, sent } = callsOf(boostId, `Resuming/${key}`, { boosts, network, gate });
       yield* Activity.make({
         name: "resume",
         execute: Effect.gen(function* () {
@@ -52,7 +52,7 @@ export const ResumingLive = Resuming.toLayer(
           // The operator's modes as they are now, read again before the request that spends.
           const modes = yield* settings.modes;
           const { reply } = yield* resumption
-            .send(new StartResume({ boostId, networkAccountId: account }))
+            .send(new StartResume({ boostId, networkAccountId: account }), { commandId: ids.start(s) })
             .pipe(Effect.provideService(CurrentModes, modes));
           if (reply.call._tag === "Stop") return;
           const resume = network.setRunning({ networkAccountId: account, adAccountId: s.order.adAccountId, objectId: campaignId, running: true });

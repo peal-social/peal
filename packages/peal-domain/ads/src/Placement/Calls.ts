@@ -5,6 +5,7 @@ import type { BoostId } from "../Boost/Boost.id.ts";
 import { type Asked, type Call, callInFlight, type Outcome } from "../Boost/BoostState.ts";
 import type { NetworkAccountId } from "../Network.ts";
 import { EndCall } from "./EndCall.command.ts";
+import { type QuietStep, StartCall } from "./StartCall.command.ts";
 import type { Gate } from "./Gate.ts";
 import type { Network, ObjectKind } from "./Network.external.ts";
 import type { NetworkRefused, NetworkUnavailable, OutcomeUnknown, TokenRejected } from "./NetworkErrors.ts";
@@ -27,12 +28,33 @@ const refusedOf = (error: Exclude<WriteError, OutcomeUnknown>): Outcome =>
       : { _tag: "Refused", kind: "unavailable", code: error.code };
 
 /**
+ * The command ids a saga run gives what it sends a boost. A step that runs
+ * again (the engine re-runs one cut short) may send other commands than its
+ * first run did, so no command takes the id of its position in the step,
+ * which an earlier run may have given another command: an aggregate answers
+ * a known id with that command's receipt. Each id names what it records
+ * instead. A call's end is the call's (`<boost>/end/<seq>`), whoever ends
+ * it, as a call ends once. A call's start is the run's, with the call it
+ * would be (`<run>/start/<seq>`), so a run that starts it again gets its
+ * own answer back, and two runs never share one. `run` is the saga and its
+ * key.
+ */
+export const commandIdsOf = (boostId: BoostId, run: string) => ({
+  end: (seq: number) => `${boostId}/end/${seq}`,
+  start: (s: Asked) => `${run}/start/${s.calls.length + 1}`,
+  /** What the run sends once in a step: `<run>/<step>/<what>`. */
+  once: (step: string, what: string) => `${run}/${step}/${what}`,
+});
+
+/**
  * How a saga step makes one boost's requests: each recorded before it
- * leaves (by the caller, with `StartCall` or `StartSpending`) and its end
- * recorded after (`end`), every one through the account's gate.
+ * leaves (by the caller, with `start`, or `StartSpending` under `ids.start`)
+ * and its end recorded after (`end`), every one through the account's gate.
+ * `run` is the saga's name and key, which the command ids name.
  */
 export const callsOf = (
   boostId: BoostId,
+  run: string,
   services: {
     readonly boosts: Boost["Service"];
     readonly network: Network["Service"];
@@ -40,9 +62,14 @@ export const callsOf = (
   },
 ) => {
   const { boosts, network, gate } = services;
+  const ids = commandIdsOf(boostId, run);
 
   const end = (seq: number, outcome: Outcome) =>
-    boosts.send(new EndCall({ boostId, seq, outcome })).pipe(Effect.map(({ reply }) => reply.next));
+    boosts.send(new EndCall({ boostId, seq, outcome }), { commandId: ids.end(seq) }).pipe(Effect.map(({ reply }) => reply.next));
+
+  // Record a request that spends nothing, before it leaves.
+  const start = (s: Asked, step: QuietStep) =>
+    boosts.send(new StartCall({ boostId, step }), { commandId: ids.start(s) }).pipe(Effect.map(({ reply }) => reply.call));
 
   // A network write, its refusals in the model's words. A defect of the
   // adapter is a lost answer: the request may have left.
@@ -109,5 +136,5 @@ export const callsOf = (
       return yield* end(seq, yield* lookUp(s, { step }));
     });
 
-  return { end, lookUp, settlePending, sent };
+  return { ids, end, start, lookUp, settlePending, sent };
 };

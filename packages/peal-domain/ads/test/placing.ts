@@ -128,3 +128,10 @@ export const letGo = (alreadyLetGo = false) =>
   ] as const;
 
 export const boostFailed = (reason: FailureReason, code: string | null = null) => new BoostFailed({ reason, code });
+
+/**
+ * The id the engine gives the `n`th command a saga's step sends when the
+ * step names none: the saga's name in its model, its run's key, the step's
+ * name and the command's position, counted again on every run of the step.
+ */
+export const stepCommandId = (saga: string, key: string, step: string, n: number) => `Ads/${saga}/${key}/${step}/${n}`;
