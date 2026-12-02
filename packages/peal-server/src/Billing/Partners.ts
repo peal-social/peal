@@ -14,7 +14,7 @@ export class Partners extends Context.Service<
   { readonly partnerOf: (workspaceId: WorkspaceId) => Effect.Effect<WorkspaceId | null> }
 >()("Peal/Billing/Partners") {}
 
-/** Read from access's `CustomerOf`, in process. */
+/** Read from access's `CustomerOf`, which reads the workspace itself, in process. */
 export const PartnersLive = Layer.effect(
   Partners,
   Effect.gen(function* () {
@@ -22,8 +22,7 @@ export const PartnersLive = Layer.effect(
     return {
       partnerOf: (workspaceId: WorkspaceId) =>
         AccessInternalApi.Client.pipe(
-          Effect.flatMap((access) => access.CustomerOf.get(workspaceId)),
-          Effect.map((customership) => customership?.partnerId ?? null),
+          Effect.flatMap((access) => access.CustomerOf({ workspaceId })),
           Effect.orDie,
           Effect.provide(context),
         ),

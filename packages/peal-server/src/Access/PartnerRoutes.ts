@@ -166,7 +166,16 @@ const create = withScope("workspaces:write", (caller, request) =>
     // The customer pools with the partner: `payerOf` bills a customer's workspace to whoever pays
     // for the partner's home. Something that counted for it first enrolled the same pair, so it is
     // the partner's either way; a request that stopped here is billed so at the workspace's first use.
-    yield* payerOf(workspaceId);
+    const billedTo = yield* payerOf(workspaceId);
+    const partnerPayer = yield* payerOf(caller.partnerId);
+    // Only a workspace billed before it was made for the partner (an id staff moved) can differ: it keeps its customer.
+    if (billedTo !== partnerPayer) {
+      yield* Effect.logError("A partner's new workspace is billed to another customer than the partner's", {
+        workspaceId,
+        partnerCustomerId: partnerPayer,
+        billedTo,
+      });
+    }
     return answer(201, { id: workspaceId, externalId: body.value.externalId ?? null, name: body.value.name });
   }),
 );
