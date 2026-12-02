@@ -34,13 +34,29 @@
  * A waiter inside the takeover gives the takeover folder back from its
  * trap. Only a waiter killed outright inside those few commands leaves
  * that folder behind, and it is cleared after a minute, as is a lock taken
- * and never named (its holder died between the two).
+ * and never named (its holder died between the two). Clearing a stale
+ * takeover folder is itself a check then a remove: two waiters could clear
+ * it together and both enter. That needs a waiter killed outright inside
+ * the takeover, a dead holder and a stall of more than a minute between
+ * the check and the remove. Only a kernel lock (`flock`, which macOS has no
+ * command for) would close it.
+ *
+ * Each trap is dropped before its folder is removed: a signal between the
+ * two would otherwise run the trap after the remove, on a folder another
+ * deploy may have made by then. A wait says once, on stderr, which lock
+ * and which holder it waits for, so a wait that never ends (a holder's id
+ * reused, a `TMPDIR` it cannot write) shows in the deploy's output.
  */
 export const engineLock = (context: string) => ({
   take: [
     `lock="\${TMPDIR:-/tmp}/peal-engine-$(printf '%s' "$${context}" | tr -c 'A-Za-z0-9._-' '_').lock"`,
     'stale() { [ -n "$(find "$1" -maxdepth 0 -mmin +1 2>/dev/null)" ]; }',
+    'lock_waited=""',
     'while ! mkdir "$lock" 2>/dev/null; do',
+    '  if [ -z "$lock_waited" ]; then',
+    '    echo "Waiting for $lock, held by process $(cat "$lock/pid" 2>/dev/null || echo unknown)" >&2',
+    "    lock_waited=1",
+    "  fi",
     '  if mkdir "$lock.takeover" 2>/dev/null; then',
     "    trap 'rm -rf \"$lock.takeover\"' EXIT",
     '    holder=$(cat "$lock/pid" 2>/dev/null || true)',
@@ -49,8 +65,8 @@ export const engineLock = (context: string) => ({
     '    elif stale "$lock"; then',
     '      rm -rf "$lock"',
     "    fi",
-    '    rm -rf "$lock.takeover"',
     "    trap - EXIT",
+    '    rm -rf "$lock.takeover"',
     '    if [ ! -e "$lock" ]; then continue; fi',
     '  elif stale "$lock.takeover"; then',
     '    rm -rf "$lock.takeover"',
@@ -60,5 +76,5 @@ export const engineLock = (context: string) => ({
     'echo "$$" > "$lock/pid"',
     "trap 'rm -rf \"$lock\"' EXIT",
   ],
-  give: ['rm -rf "$lock"', "trap - EXIT"],
+  give: ["trap - EXIT", 'rm -rf "$lock"'],
 });

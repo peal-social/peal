@@ -69,8 +69,10 @@ describe("a deploy waiting for a server's engine", () => {
 
     // Once that deploy ends without giving the lock back, the waiter takes it over.
     next.kill();
-    await waiting;
+    const { stderr } = await waiting;
     expect(existsSync(taken)).toBe(true);
+    // The wait said once which lock and which holder it waited for.
+    expect(stderr.trim().split("\n")).toEqual([`Waiting for ${held}, held by process 4194000`]);
     expect(existsSync(held)).toBe(false);
   }, 30_000);
 
@@ -80,27 +82,31 @@ describe("a deploy waiting for a server's engine", () => {
     writeFileSync(join(held, "pid"), "4194000\n");
     const log = join(folder, "log");
     const busy = join(folder, "busy");
-    // Both waiters find the holder dead together; the second goes on only
-    // once the first has taken the lock it found free.
+    // Both waiters reach the removal of the dead holder's lock together,
+    // after every check before it; the second removes only once the first
+    // has taken the lock it found free. Without the takeover folder, or
+    // without the second read of the holder's id, the second removes the
+    // first's lock and both load.
     const together = [
-      'kill() { if [ "$2" != 4194000 ]; then builtin kill "$@"; return; fi',
+      'rm() { if [ "${2:-}" != "$lock" ] || [ -e "$HOLDS.$$" ]; then command rm "$@"; return; fi',
       '  touch "$ARRIVED.$$"',
       '  for _ in $(seq 30); do [ "$(ls "$ARRIVED".* 2>/dev/null | wc -l)" -ge 2 ] && break; sleep 0.1; done',
       '  if ! mkdir "$ARRIVED.first" 2>/dev/null; then',
       '    for _ in $(seq 30); do [ -n "$(cat "$lock/pid" 2>/dev/null || true)" ] && [ "$(cat "$lock/pid" 2>/dev/null || true)" != 4194000 ] && break; sleep 0.1; done',
       "  fi",
-      "  return 1; }",
+      '  command rm "$@"; }',
     ];
     const body = [
+      'touch "$HOLDS.$$"',
       `others() { ls "$BUSY".* 2>/dev/null | grep -v "\\.$$\\$" | grep -q .; }`,
       'touch "$BUSY.$$"',
       'if others; then echo overlap >> "$LOG"; fi',
       "sleep 0.5",
       'if others; then echo overlap >> "$LOG"; fi',
-      'rm -f "$BUSY.$$"',
+      'command rm -f "$BUSY.$$"',
       'echo loaded >> "$LOG"',
     ];
-    const env = { ARRIVED: join(folder, "arrived"), BUSY: busy, LOG: log };
+    const env = { ARRIVED: join(folder, "arrived"), BUSY: busy, HOLDS: join(folder, "holds"), LOG: log };
     await Promise.all([waiter(folder, together, body, env), waiter(folder, together, body, env)]);
 
     expect(readFileSync(log, "utf8").trim().split("\n")).toEqual(["loaded", "loaded"]);

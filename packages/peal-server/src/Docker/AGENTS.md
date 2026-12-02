@@ -41,8 +41,11 @@ The stack itself is `packages/peal-stacks/app` ([its guide](../../../peal-stacks
   two big loads sent together over production's tunnel broke
   (2026-12-01). A waiter removes a dead holder's lock only while it
   holds `<lock>.takeover`, and only if the lock still names that holder:
-  otherwise it could remove a lock another deploy had just taken
-  (`test/EngineLock.test.ts` makes both interleavings happen). The
+  otherwise it could remove a lock another deploy had just taken.
+  `test/EngineLock.test.ts` makes each interleaving happen: a holder
+  handing the lock on between the waiter's read and its check (caught by
+  the second read), and two waiters reaching the removal together (caught
+  by the takeover folder). The
   exceptions are the small ones Alchemy builds on the service's own
   engine (the Api's and the runners' bundles over the runtime image) and
   the runtime, Postgres, configuration and door images, which compile
