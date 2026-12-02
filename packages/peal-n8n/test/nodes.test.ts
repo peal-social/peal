@@ -5,7 +5,6 @@ import openapi from "../../peal-contract/out/openapi.json";
 import { PealApi } from "../credentials/PealApi.credentials";
 import { readAllPages, slicesOf } from "../nodes/Peal/hooks";
 import { Peal } from "../nodes/Peal/Peal.node";
-import { eventTypes } from "../nodes/PealTrigger/events";
 import { PealTrigger } from "../nodes/PealTrigger/PealTrigger.node";
 import type { Page } from "../nodes/shared/parse";
 import { asObject, textIn } from "../nodes/shared/parse";
@@ -34,49 +33,6 @@ const routeOf = (url: string): string =>
       /\{\{\s*encodeURIComponent\(\$parameter\.(?<name>\w+)\)\s*\}\}/gu,
       "{$<name>}"
     );
-
-// The event types a Peal webhook endpoint accepts, as the API's contract lists
-// them (`SubscribableWebhookEventType`).
-const subscribable = [
-  "post.scheduled",
-  "post.unscheduled",
-  "post.published",
-  "post.failed",
-  "post.unconfirmed",
-  "post.cancelled",
-  "post.finished",
-  "post.unpublished",
-  "post.unpublish_failed",
-  "post.edited",
-  "post.edit_failed",
-  "post.approval_requested",
-  "post.approved",
-  "post.changes_requested",
-  "channel.connected",
-  "channel.disconnected",
-  "channel.reconnect_needed",
-  "channel.disabled",
-  "channel.enabled",
-  "channel.expiring",
-  "media.ready",
-  "media.failed",
-  "comment.received",
-  "comment.replied",
-  "review.received",
-  "review.replied",
-  "message.received",
-  "message.sent",
-  "boost.started",
-  "boost.paused",
-  "boost.resumed",
-  "boost.stopped",
-  "boost.ended",
-  "boost.failed",
-  "boost.unconfirmed",
-  "boost.budget_reached",
-  "article.published",
-  "article.failed",
-];
 
 const operationsOf = (
   properties: INodeProperties[],
@@ -150,8 +106,18 @@ describe("the Peal node", () => {
 describe("the Peal Trigger node", () => {
   const { description } = new PealTrigger();
 
-  it("offers exactly the events a Peal endpoint accepts", () => {
-    expect(eventTypes.toSorted()).toStrictEqual(subscribable.toSorted());
+  it("offers the events Peal lists, and the workspace's social accounts", () => {
+    const pickers = Object.fromEntries(
+      description.properties.map((property) => [
+        property.name,
+        property.typeOptions?.loadOptionsMethod,
+      ])
+    );
+
+    expect(pickers).toMatchObject({
+      events: "getEventTypes",
+      socialAccountIds: "getSocialAccounts",
+    });
   });
 
   it("takes no input and listens on one webhook", () => {

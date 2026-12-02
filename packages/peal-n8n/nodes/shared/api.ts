@@ -8,7 +8,12 @@ import type {
 } from "n8n-workflow";
 
 import type { Reader, SocialAccount } from "./parse";
-import { readQueues, readSocialAccountPage, textIn } from "./parse";
+import {
+  readEventTypes,
+  readQueues,
+  readSocialAccountPage,
+  textIn,
+} from "./parse";
 import type { Call } from "./routes";
 import { calls, pathOf } from "./routes";
 
@@ -152,6 +157,17 @@ export const getSocialAccounts = async function getSocialAccounts(
   this: ILoadOptionsFunctions
 ): Promise<INodePropertyOptions[]> {
   return socialAccountOptions(await allSocialAccounts(this, undefined));
+};
+
+/** Loads the events a webhook endpoint may hear, as Peal lists them, for a picker. */
+export const getEventTypes = async function getEventTypes(
+  this: ILoadOptionsFunctions
+): Promise<INodePropertyOptions[]> {
+  return await pealRequest(
+    this,
+    { call: calls.listEventTypes },
+    readEventTypes
+  );
 };
 
 /** Loads the workspace's queues for a picker. */

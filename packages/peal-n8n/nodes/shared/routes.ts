@@ -12,19 +12,13 @@ export interface Call {
 
 export const calls = {
   completeMedia: { method: "POST", route: "/media/{mediaId}/complete" },
-  createMedia: { method: "POST", route: "/media" },
-  listQueues: { method: "GET", route: "/queues" },
-  listSocialAccounts: { method: "GET", route: "/social-accounts" },
-} as const satisfies Readonly<Record<string, Call>>;
-
-/**
- * The trigger's calls, to the webhook endpoint routes. They join `calls`, and
- * the test against the contract's document, once those routes are in it.
- */
-export const webhookCalls = {
   createEndpoint: { method: "POST", route: "/webhooks" },
+  createMedia: { method: "POST", route: "/media" },
   deleteEndpoint: { method: "DELETE", route: "/webhooks/{webhookId}" },
   getEndpoint: { method: "GET", route: "/webhooks/{webhookId}" },
+  listEventTypes: { method: "GET", route: "/webhooks/event-types" },
+  listQueues: { method: "GET", route: "/queues" },
+  listSocialAccounts: { method: "GET", route: "/social-accounts" },
 } as const satisfies Readonly<Record<string, Call>>;
 
 /** A route with its parameters filled in, each encoded. */

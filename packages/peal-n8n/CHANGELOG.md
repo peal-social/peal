@@ -31,7 +31,14 @@ fields it now asks for.
 - **Analytics** is new: **Export** returns one item per post or per day
   between two dates.
 - The credential is checked against `GET /api/v1/workspace`.
-- **Peal Trigger** lists social accounts in place of channels.
+- **Peal Trigger**:
+  - Uses Peal's webhook routes (`/api/v1/webhooks`). Its **Events** list
+    comes from Peal, so it offers every event the workspace can hear, and
+    social accounts replace channels. Choose the events again in saved
+    workflows: the channel events are now social account events.
+  - Activating a workflow replaces the endpoint the node made before, so an
+    endpoint Peal turned off, or one whose events or social accounts
+    changed, is not left behind.
 - The source moved to the
   [peal-social/peal](https://github.com/peal-social/peal/tree/main/packages/peal-n8n)
   repository, which publishes each release with an npm provenance

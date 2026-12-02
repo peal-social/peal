@@ -168,6 +168,7 @@ export const readSocialAccountPage = (value: unknown): SocialAccountPage => {
 
 /** A choice of a picker: what it shows and the id it sends. */
 export interface Choice {
+  readonly description?: string;
   readonly name: string;
   readonly value: string;
 }
@@ -181,6 +182,23 @@ export const readQueues = (value: unknown): Choice[] =>
       return id === undefined
         ? []
         : [{ name: textIn(item, "name") ?? id, value: id }];
+    })
+    .toSorted((left, right) => left.name.localeCompare(right.name));
+
+/** The event types an endpoint may hear, by type, from `GET /webhooks/event-types`. */
+export const readEventTypes = (value: unknown): Choice[] =>
+  readPage(value)
+    .items.flatMap((item) => {
+      const type = textIn(item, "type");
+      const description = textIn(item, "description");
+
+      return type === undefined
+        ? []
+        : [
+            description === undefined
+              ? { name: type, value: type }
+              : { description, name: type, value: type },
+          ];
     })
     .toSorted((left, right) => left.name.localeCompare(right.name));
 
@@ -277,11 +295,11 @@ export interface StoredEndpoint {
   readonly secret: string;
 }
 
-/** Reads `POST /webhooks`'s answer, or what the node's static data holds. */
+/** Reads `POST /webhooks`'s answer: the endpoint, and its secret, shown this once. */
 export const readCreatedEndpoint = (
   value: unknown
 ): StoredEndpoint | undefined => {
-  const id = textIn(fieldOf(value, "endpoint"), "id");
+  const id = textIn(fieldOf(value, "webhook"), "id");
   const secret = textIn(value, "secret");
 
   return id === undefined || secret === undefined ? undefined : { id, secret };
@@ -296,18 +314,29 @@ export const readStoredEndpoint = (
   return id === undefined || secret === undefined ? undefined : { id, secret };
 };
 
-/** What the trigger compares with its settings: the address and the events. */
+/**
+ * What the trigger compares with its settings: the address, the events, the
+ * social accounts, and whether Peal still delivers to it.
+ */
 export interface Endpoint {
   readonly eventTypes: readonly string[];
+  readonly socialAccountIds: readonly string[];
+  readonly status: string;
   readonly url: string;
 }
 
+/** Reads `GET /webhooks/{webhookId}`'s answer. */
 export const readEndpoint = (value: unknown): Endpoint | undefined => {
   const url = textIn(value, "url");
 
   return url === undefined
     ? undefined
-    : { eventTypes: asStrings(fieldOf(value, "eventTypes")), url };
+    : {
+        eventTypes: asStrings(fieldOf(value, "eventTypes")),
+        socialAccountIds: asStrings(fieldOf(value, "socialAccountIds")),
+        status: textIn(value, "status") ?? "",
+        url,
+      };
 };
 
 /** The HTTP status of a failed request, as n8n's request helpers report it. */

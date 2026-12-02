@@ -56,7 +56,7 @@ Un fichier s'envoie en trois requêtes : le déclarer (`POST /api/v1/media`), e
 
 ## Lancer un workflow depuis Peal [#trigger]
 
-Ajoutez le nœud **Peal Trigger** et choisissez les événements. Quand le workflow est actif, il crée un point de terminaison de webhook dans l'espace, vérifie la signature de chaque envoi, et supprime le point de terminaison quand vous désactivez le workflow. Peal n'envoie qu'à des adresses HTTPS publiques : un n8n auto-hébergé a besoin de `WEBHOOK_URL` réglé sur son adresse publique.
+Ajoutez le nœud **Peal Trigger** et choisissez les événements. Quand le workflow est actif, il crée un point de terminaison de webhook dans l'espace, vérifie la signature de chaque envoi, et supprime le point de terminaison quand vous désactivez le workflow. Peal n'envoie qu'à des adresses HTTPS publiques, sur le port 443 : un n8n auto-hébergé a besoin de `WEBHOOK_URL` réglé sur son adresse HTTPS publique.
 
 Sans le nœud, ajoutez le nœud Webhook de n8n et copiez son URL de production. Dans Peal, ajoutez un point de terminaison de webhook avec cette adresse sous **Paramètres**, **Webhooks**, et choisissez les événements (`post.published`, `post.failed`…). [Webhooks](/developers/webhooks) présente les événements et la vérification de leur signature.
 

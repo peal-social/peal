@@ -65,7 +65,7 @@ A file goes up in three requests: declare it (`POST /api/v1/media`), send its by
 
 ## Start a workflow from Peal [#trigger]
 
-Add the **Peal Trigger** node and pick the events. When the workflow is active, it creates a webhook endpoint in the workspace, checks each delivery's signature, and deletes the endpoint when you deactivate the workflow. Peal sends only to public HTTPS addresses: a self-hosted n8n needs `WEBHOOK_URL` set to its public address.
+Add the **Peal Trigger** node and pick the events. When the workflow is active, it creates a webhook endpoint in the workspace, checks each delivery's signature, and deletes the endpoint when you deactivate the workflow. Peal sends only to public HTTPS addresses on port 443: a self-hosted n8n needs `WEBHOOK_URL` set to its public HTTPS address.
 
 Without the node, add n8n's Webhook node and copy its production URL. In Peal, add a webhook endpoint with that address under **Settings**, **Webhooks**, and pick the events (`post.published`, `post.failed`…). [Webhooks](/developers/webhooks) explains the events and how to check their signature.
 

@@ -86,7 +86,17 @@ Keep every one:
   Peal's bodies (`content.parts`, `targets`, `schedule`). `time.ts` reads
   n8n's dates: a time with an offset is an instant (`at`), one without is a
   time on the clock (`wallClock`), which Peal turns into an instant in the
-  post's time zone. `signature.ts` checks webhook deliveries.
+  post's time zone. `signature.ts` checks webhook deliveries as Peal signs
+  them (Standard Webhooks: `v1,<base64 HMAC-SHA256>` over
+  `<webhook-id>.<webhook-timestamp>.<raw body>`, two signatures for a day
+  after a rotation, five minutes of tolerance).
+- `PealTrigger/lifecycle.ts` creates, checks and deletes the trigger's
+  endpoint through `EndpointHooks`, the few things it needs from n8n's hook
+  functions, so `test/trigger.test.ts` plays Peal's webhook routes with
+  recorded requests. Activating replaces the endpoint the node kept, and
+  checking says it is gone once Peal disabled it or its settings changed.
+  The event types come from Peal (`GET /webhooks/event-types`), never a
+  list kept here.
 - `nodes/shared/routes.ts` lists the routes the hooks call; operations
   give theirs in their routing. Both are checked against the contract.
 - Lists page with `nextCursor`. `paginateByCursor` reads every page when
@@ -134,6 +144,12 @@ data: the social accounts listed and the draft created. It removes the
 container and stops the server at the end. CI runs it (the `n8n` job) when
 the plan finds a change to the node, the contract or the server's local
 entry.
+
+The run covers the Peal node only. Peal delivers webhooks only to public
+HTTPS addresses on port 443 (`InvalidWebhookUrl` refuses `http://` when the
+trigger creates its endpoint), which a container on the runner is not: the
+trigger is covered by its lifecycle and signature tests here, and the
+server's signed delivery by `packages/peal-server/test/PublicWebhooks.test.ts`.
 
 `@distilled.cloud/n8n` comes from distilled's registry, pinned by commit
 like every distilled package. Until the pinned commit serves it, the run

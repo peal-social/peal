@@ -6,6 +6,7 @@ import {
   errorDetailsOf,
   readCreatedEndpoint,
   readEndpoint,
+  readEventTypes,
   readHttpStatus,
   readLines,
   readPage,
@@ -183,23 +184,46 @@ describe("webhook endpoints", () => {
   it("reads the endpoint and the secret Peal answers once", () => {
     expect(
       readCreatedEndpoint({
-        endpoint: { id: "e-1", url: "https://n8n.example/webhook" },
         secret: "whsec_synthetic",
+        webhook: { id: "wh-1", url: "https://n8n.example/webhook" },
       })
-    ).toStrictEqual({ id: "e-1", secret: "whsec_synthetic" });
-    expect(readCreatedEndpoint({ endpoint: { id: "e-1" } })).toBeUndefined();
+    ).toStrictEqual({ id: "wh-1", secret: "whsec_synthetic" });
+    expect(readCreatedEndpoint({ webhook: { id: "wh-1" } })).toBeUndefined();
   });
 
-  it("reads an endpoint's address and events", () => {
+  it("reads an endpoint's address, events, social accounts and status", () => {
     expect(
       readEndpoint({
         eventTypes: ["post.published", 2],
+        socialAccountIds: ["acc_synthetic"],
+        status: "disabled",
         url: "https://n8n.example/webhook",
       })
     ).toStrictEqual({
       eventTypes: ["post.published"],
+      socialAccountIds: ["acc_synthetic"],
+      status: "disabled",
       url: "https://n8n.example/webhook",
     });
+  });
+
+  it("lists the event types Peal offers, by type, with what each means", () => {
+    expect(
+      readEventTypes({
+        items: [
+          { description: "A post went live", type: "post.published" },
+          { type: "media.ready" },
+          { description: "No type" },
+        ],
+      })
+    ).toStrictEqual([
+      { name: "media.ready", value: "media.ready" },
+      {
+        description: "A post went live",
+        name: "post.published",
+        value: "post.published",
+      },
+    ]);
   });
 });
 

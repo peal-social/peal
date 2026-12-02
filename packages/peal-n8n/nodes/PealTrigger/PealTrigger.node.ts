@@ -1,5 +1,4 @@
 import type {
-  IDataObject,
   IHookFunctions,
   INodeType,
   INodeTypeDescription,
@@ -8,33 +7,21 @@ import type {
 } from "n8n-workflow";
 import { NodeApiError, NodeConnectionTypes } from "n8n-workflow";
 
-import { credentialName, getSocialAccounts, pealRequest } from "../shared/api";
 import {
-  asStrings,
-  errorDetailsOf,
-  headerIn,
-  ignoreAnswer,
-  readCreatedEndpoint,
-  readEndpoint,
-  readHttpStatus,
-  readStoredEndpoint,
-} from "../shared/parse";
-import { webhookCalls } from "../shared/routes";
+  credentialName,
+  getEventTypes,
+  getSocialAccounts,
+  pealRequest,
+} from "../shared/api";
+import { asStrings, headerIn, readStoredEndpoint } from "../shared/parse";
 import type { SignedDelivery } from "../shared/signature";
 import { verify } from "../shared/signature";
-import { eventOptions } from "./events";
+import type { EndpointHooks } from "./lifecycle";
+import { createEndpoint, deleteEndpoint, endpointExists } from "./lifecycle";
 
 // Peal sends each event to a webhook endpoint the trigger creates when the
-// workflow is activated, and deletes when it's deactivated. The endpoint's
-// secret stays in the node's static data, to verify every delivery.
-
-const notFound = 404;
-
-const sameMembers = (
-  left: readonly string[],
-  right: readonly string[]
-): boolean =>
-  left.length === right.length && left.every((entry) => right.includes(entry));
+// workflow is activated, and deletes when it's deactivated
+// (`lifecycle.ts`). Each delivery is checked against the endpoint's secret.
 
 const deliveryOf = (
   functions: IWebhookFunctions,
@@ -50,103 +37,33 @@ const deliveryOf = (
   };
 };
 
-/** Whether Peal still has the endpoint this node created, for these events. */
+/** What the lifecycle needs, from n8n's hook functions. */
+const hooksOf = (functions: IHookFunctions): EndpointHooks => ({
+  apiError: (details) => new NodeApiError(functions.getNode(), details),
+  data: functions.getWorkflowStaticData("node"),
+  eventTypes: asStrings(functions.getNodeParameter("events", [])),
+  request: async (call, read) => await pealRequest(functions, call, read),
+  socialAccountIds: asStrings(
+    functions.getNodeParameter("socialAccountIds", [])
+  ),
+  url: functions.getNodeWebhookUrl("default") ?? "",
+  workflowName: functions.getWorkflow().name ?? "workflow",
+});
+
 const checkExists = async function checkExists(
   this: IHookFunctions
 ): Promise<boolean> {
-  const stored = readStoredEndpoint(this.getWorkflowStaticData("node"));
-
-  if (stored === undefined) {
-    return false;
-  }
-
-  try {
-    const endpoint = await pealRequest(
-      this,
-      { call: webhookCalls.getEndpoint, parameters: { webhookId: stored.id } },
-      readEndpoint
-    );
-
-    return (
-      endpoint !== undefined &&
-      endpoint.url === this.getNodeWebhookUrl("default") &&
-      sameMembers(
-        endpoint.eventTypes,
-        asStrings(this.getNodeParameter("events", []))
-      )
-    );
-  } catch (error) {
-    if (readHttpStatus(error) === notFound) {
-      return false;
-    }
-
-    throw new NodeApiError(this.getNode(), errorDetailsOf(error));
-  }
+  return await endpointExists(hooksOf(this));
 };
 
-/** Creates the endpoint and keeps its id and secret in the node's static data. */
 const create = async function create(this: IHookFunctions): Promise<boolean> {
-  const socialAccountIds = asStrings(
-    this.getNodeParameter("socialAccountIds", [])
-  );
-
-  const workflowName = this.getWorkflow().name ?? "workflow";
-
-  const endpoint: IDataObject = {
-    description: `n8n: ${workflowName}`.slice(0, 200),
-    eventTypes: asStrings(this.getNodeParameter("events", [])),
-    url: this.getNodeWebhookUrl("default") ?? "",
-  };
-
-  // Without social accounts the endpoint hears every one.
-  if (socialAccountIds.length > 0) {
-    endpoint.socialAccountIds = socialAccountIds;
-  }
-
-  const created = await pealRequest(
-    this,
-    { body: endpoint, call: webhookCalls.createEndpoint },
-    readCreatedEndpoint
-  );
-
-  if (created === undefined) {
-    return false;
-  }
-
-  const data = this.getWorkflowStaticData("node");
-  data.endpointId = created.id;
-  data.secret = created.secret;
-
-  return true;
+  return await createEndpoint(hooksOf(this));
 };
 
-/** Deletes the endpoint, and forgets it. */
-const deleteEndpoint = async function deleteEndpoint(
+const deleteIt = async function deleteIt(
   this: IHookFunctions
 ): Promise<boolean> {
-  const data = this.getWorkflowStaticData("node");
-  const stored = readStoredEndpoint(data);
-
-  if (stored !== undefined) {
-    try {
-      await pealRequest(
-        this,
-        {
-          call: webhookCalls.deleteEndpoint,
-          parameters: { webhookId: stored.id },
-        },
-        ignoreAnswer
-      );
-    } catch (error) {
-      // An endpoint already deleted in Peal is what deleting asked for.
-      if (readHttpStatus(error) !== notFound) {
-        throw new NodeApiError(this.getNode(), errorDetailsOf(error));
-      }
-    }
-  }
-
-  delete data.endpointId;
-  delete data.secret;
+  await deleteEndpoint(hooksOf(this));
 
   return true;
 };
@@ -169,19 +86,21 @@ export class PealTrigger implements INodeType {
     properties: [
       {
         displayName:
-          "Peal sends events to public HTTPS addresses only, so n8n must be reachable from the internet. A workspace has 10 webhook endpoints at most.",
+          "Peal sends events only to public HTTPS addresses on port 443, so n8n must be reachable from the internet: a self-hosted n8n needs WEBHOOK_URL set to its public HTTPS address. A workspace has 10 webhook endpoints at most.",
         default: "",
         name: "notice",
         type: "notice",
       },
       {
-        displayName: "Events",
+        displayName: "Event Names or IDs",
         default: [],
-        description: "What happens in the workspace that starts the workflow",
+        description:
+          'Choose from the list, or specify IDs using an <a href="https://docs.n8n.io/code/expressions/">expression</a>',
+        hint: "What happens in the workspace that starts the workflow",
         name: "events",
-        options: eventOptions,
         required: true,
         type: "multiOptions",
+        typeOptions: { loadOptionsMethod: "getEventTypes" },
       },
       {
         displayName: "Social Account Names or IDs",
@@ -206,10 +125,10 @@ export class PealTrigger implements INodeType {
     ],
   };
 
-  methods = { loadOptions: { getSocialAccounts } };
+  methods = { loadOptions: { getEventTypes, getSocialAccounts } };
 
   webhookMethods = {
-    default: { checkExists, create, delete: deleteEndpoint },
+    default: { checkExists, create, delete: deleteIt },
   };
 
   async webhook(this: IWebhookFunctions): Promise<IWebhookResponseData> {

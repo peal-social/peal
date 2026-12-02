@@ -139,9 +139,10 @@ Peal starts the workflow.
 
 Two limits come from Peal:
 
-- Peal sends events to public HTTPS addresses only, so your n8n must be
-  reachable from the internet. n8n Cloud is. A self-hosted n8n needs
-  `WEBHOOK_URL` set to its public address.
+- Peal sends events only to public HTTPS addresses on port 443, so your n8n
+  must be reachable from the internet. n8n Cloud is. A self-hosted n8n needs
+  `WEBHOOK_URL` set to its public HTTPS address; Peal refuses `http://`,
+  private addresses and other ports when the trigger creates its endpoint.
 - A workspace has 10 webhook endpoints at most. Each active workflow with a
   Peal Trigger takes one, and n8n's test listening takes one while it runs.
 
