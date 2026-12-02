@@ -173,6 +173,11 @@ ported; this guide is how to port the others onto the same pattern.
   a write, never a refusal: the post may be live) instead of a typed value
   that lies. A field the spec leaves open (a record's `value`) is decoded
   with the adapter's own schema.
+- A read where Peal uses a few fields is decoded against Peal's own schema
+  of those fields (`answerAs(schema)` from `SdkHttp.ts`, piped before
+  `withSdk`): the SDK still builds and sends the request, but an SDK schema
+  stricter than the live answer never fails the read. A body outside that
+  schema is unreadable, as above.
 - `@distilled.cloud/gcp` holds 345 services: import one by path
   (`@distilled.cloud/gcp/youtube_v3`), never the package root.
 - Errors to refusals: read the SDK's failure as a status and the
@@ -420,8 +425,9 @@ account and information APIs, `googleads_v26` without its developer-token
 header); Discord `discord` (webhook calls carry no files); Telegram
 `telegram`; Slack `slack`; Threads `meta-threads` (containers, publish,
 replies, insights, long-lived token exchange and refresh); Pinterest
-`pinterest` (`Pinterest/PinterestApi.ts`; no token calls, and a delete's
-empty 204 typed as a Pin, so both stay written by hand). None for
+`pinterest` (`Pinterest/PinterestApi.ts`; no token calls, a delete's
+empty 204 typed as a Pin, and a Pin's analytics sending its metrics as
+repeated parameters, so those three stay written by hand). None for
 LinkedIn, TikTok, Snapchat or the sites: those stay hand-written over
 `PlatformHttp`.
 

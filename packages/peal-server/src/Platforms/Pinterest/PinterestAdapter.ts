@@ -1,9 +1,10 @@
 import { createMedia, createPin, getMedia, getUserAccount, listBoardPins, listBoardSectionPins } from "@distilled.cloud/pinterest";
-import type { PinMediaSource, PinRead } from "@distilled.cloud/pinterest";
+import type { PinMediaSource } from "@distilled.cloud/pinterest";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import type { PinterestOptions } from "peal-domain-publishing/Rules/TargetOptions";
@@ -20,6 +21,7 @@ import { MediaRefused } from "../Refusal/MediaRefused.ts";
 import { SignInRefused } from "../Refusal/SignInRefused.ts";
 import { TokenRefused } from "../Refusal/TokenRefused.ts";
 import { Unavailable } from "../Refusal/Unavailable.ts";
+import { answerAs } from "../SdkHttp.ts";
 import { type Failed, failedOfAnswer, onPinterest, refusalOf, tokenRefused } from "./PinterestApi.ts";
 import type { PinterestSettings } from "./PinterestSettings.ts";
 import { pinterestLookup } from "./PinterestLookups.ts";
@@ -59,33 +61,51 @@ const pinId = /^\d{1,30}$/u;
 const PinterestError = Schema.Struct({ code: Schema.Number });
 const pinterestCodeOf = (answer: PlatformAnswer): number | null => Option.getOrNull(Option.map(bodyAs(PinterestError)(answer), ({ code }) => code));
 
+// The names the SDK gives the form fields Pinterest's API description
+// lists, and the names they go under; any other field Pinterest gives
+// (the SDK keeps it as it came) goes as it came.
+const wireNames: Readonly<Record<string, string>> = {
+  x_amz_date: "x-amz-date",
+  x_amz_signature: "x-amz-signature",
+  x_amz_security_token: "x-amz-security-token",
+  x_amz_algorithm: "x-amz-algorithm",
+  x_amz_credential: "x-amz-credential",
+  Content_Type: "Content-Type",
+};
+
 /**
- * The form fields of a video's upload, under the names Pinterest's API
- * description gives them (the SDK hands them back renamed); the file goes
- * after them.
+ * The form fields of a video's upload, every one Pinterest gave, under the
+ * names it gave them (the SDK hands back those it describes renamed, some
+ * redacted); the file goes after them.
  */
-const uploadFields = (parameters: {
-  readonly Content_Type?: string | undefined;
-  readonly key?: string | undefined;
-  readonly policy?: string | undefined;
-  readonly x_amz_algorithm?: string | undefined;
-  readonly x_amz_credential?: string | Redacted.Redacted<string> | undefined;
-  readonly x_amz_date?: string | undefined;
-  readonly x_amz_security_token?: string | Redacted.Redacted<string> | undefined;
-  readonly x_amz_signature?: string | undefined;
-}) =>
-  (
-    [
-      ["x-amz-date", parameters.x_amz_date],
-      ["x-amz-signature", parameters.x_amz_signature],
-      ["x-amz-security-token", parameters.x_amz_security_token],
-      ["x-amz-algorithm", parameters.x_amz_algorithm],
-      ["key", parameters.key],
-      ["policy", parameters.policy],
-      ["x-amz-credential", parameters.x_amz_credential],
-      ["Content-Type", parameters.Content_Type],
-    ] as const
-  ).flatMap(([name, value]) => (value === undefined ? [] : [{ name, value: Redacted.isRedacted(value) ? Redacted.value(value) : value }]));
+const uploadFields = (parameters: object) =>
+  Object.entries(parameters).flatMap(([name, value]: [string, unknown]) => {
+    const text = Redacted.isRedacted(value) ? Redacted.value(value) : value;
+    return Predicate.isString(text) ? [{ name: wireNames[name] ?? name, value: text }] : [];
+  });
+
+// What the adapter reads of Pinterest's answers, checked against these
+// schemas rather than the SDK's whole outputs (`answerAs`).
+const Account = Schema.Struct({
+  id: Schema.optional(Schema.String),
+  username: Schema.NonEmptyString,
+  business_name: Schema.optional(Schema.NullOr(Schema.String)),
+  profile_image: Schema.optional(Schema.NullOr(Schema.String)),
+});
+const Created = Schema.Struct({ id: Schema.NonEmptyString });
+const Pins = Schema.Struct({
+  bookmark: Schema.optional(Schema.NullOr(Schema.String)),
+  items: Schema.Array(
+    Schema.Struct({
+      id: Schema.NonEmptyString,
+      created_at: Schema.optional(Schema.NullOr(Schema.String)),
+      title: Schema.optional(Schema.NullOr(Schema.String)),
+      description: Schema.optional(Schema.NullOr(Schema.String)),
+      link: Schema.optional(Schema.NullOr(Schema.String)),
+      media: Schema.optional(Schema.NullOr(Schema.Struct({ media_type: Schema.optional(Schema.String) }))),
+    }),
+  ),
+});
 
 const optionsOf = (call: PublishCall): PinterestOptions | undefined => (call.options?.platform === "pinterest" ? call.options : undefined);
 const permalinkOf = (id: string) => `https://www.pinterest.com/pin/${encodeURIComponent(id)}/`;
@@ -156,6 +176,7 @@ export const pinterestAdapter = (settings: PinterestSettings) =>
         const scopes = scopesOf(token, pinterestScopes);
         if (!pinterestScopes.every((scope) => scopes.includes(scope))) return yield* new SignInRefused({ reason: "denied" });
         const account = yield* getUserAccount({}).pipe(
+          answerAs(Account),
           on(token.access_token),
           Effect.mapError((failed: Failed) =>
             failed._tag === "NoAnswer"
@@ -165,7 +186,6 @@ export const pinterestAdapter = (settings: PinterestSettings) =>
                 : new SignInRefused({ reason: "failed" }),
           ),
         );
-        if (account.username === undefined || account.username === "") return yield* new SignInRefused({ reason: "failed" });
         const id = account.id ?? account.username;
         const name = account.business_name?.trim() ?? "";
         const reached: Reached = {
@@ -285,7 +305,7 @@ export const pinterestAdapter = (settings: PinterestSettings) =>
     /**
      * The step that makes the Pin visible: `POST /v5/pins`. No answer, a
      * 5xx or a 408 says nothing of whether it was made: unknown, never
-     * sent again.
+     * sent again. The SDK reads a 408 as a gateway timeout, 504.
      */
     const publish = (call: PublishCall) =>
       Effect.gen(function* () {
@@ -314,17 +334,13 @@ export const pinterestAdapter = (settings: PinterestSettings) =>
         };
         // Noted before the visible step goes: a resume that finds no note knows nothing went.
         yield* notes.note(call.idempotencyKey, "pin");
-        const made = yield* createPin(pin).pipe(on(call.grant.secret.accessToken), Effect.result);
-        if (made._tag === "Success") {
-          const id = made.success.id ?? "";
-          if (id === "") return { _tag: "Unknown", reason: "unreadableResponse" } satisfies Outcome;
-          return { _tag: "Live", platformPostId: id, permalink: permalinkOf(id) } satisfies Outcome;
-        }
+        const made = yield* createPin(pin).pipe(answerAs(Created), on(call.grant.secret.accessToken), Effect.result);
+        if (made._tag === "Success") return { _tag: "Live", platformPostId: made.success.id, permalink: permalinkOf(made.success.id) } satisfies Outcome;
         const failed = made.failure;
         if (failed._tag === "NoAnswer") return yield* unknownOutcome(failed.noAnswer);
         // A 2xx Pinterest answered in another shape: the Pin may be live.
         if (failed._tag === "Unreadable") return { _tag: "Unknown", reason: "unreadableResponse" } satisfies Outcome;
-        if (failed.status >= 500 || failed.status === 408) return { _tag: "Unknown", reason: "noResponse" } satisfies Outcome;
+        if (failed.status >= 500) return { _tag: "Unknown", reason: "noResponse" } satisfies Outcome;
         return yield* refusalOf(failed, "pin");
       });
 
@@ -360,7 +376,8 @@ export const pinterestAdapter = (settings: PinterestSettings) =>
         const matches: Array<string> = [];
         let bookmark: string | null = null;
         for (let page = 0; page < lookUpPages; page += 1) {
-          const listed: { readonly bookmark?: string | null | undefined; readonly items: ReadonlyArray<PinRead> } | Failed = yield* pageOf(bookmark).pipe(
+          const listed: typeof Pins.Type | Failed = yield* pageOf(bookmark).pipe(
+            answerAs(Pins),
             on(call.grant.secret.accessToken),
             Effect.catch((failed: Failed) => Effect.succeed(failed)),
           );

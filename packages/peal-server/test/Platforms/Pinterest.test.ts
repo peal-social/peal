@@ -168,7 +168,7 @@ describe("Pinterest", () => {
 
   it.effect("reads a Pin's analytics and the account's counters; a Pin gone is missing", () =>
     Effect.gen(function* () {
-      const { adapter, metrics, reached } = yield* setUp;
+      const { http, adapter, metrics, reached } = yield* setUp;
       const live = yield* adapter.publish(yield* callOf(reached.secret, "key-metrics", { options: onBoard }));
       if (live._tag !== "Live") return assert.fail("live");
       const read = { socialAccountId, secret: reached.secret, scopes: reached.scopes };
@@ -177,6 +177,9 @@ describe("Pinterest", () => {
         metrics: { likes: 11, comments: 2, shares: 6, quotes: null, impressions: 410, clicks: null, reach: null, saves: 6 },
       });
       assert.deepStrictEqual(yield* metrics.post({ ...read, platformPostId: "123" }), { _tag: "Missing" });
+      // No answer says nothing of the Pin: the read is put off, never failed.
+      yield* http.next(api, (request) => request.path.endsWith("/analytics"), "loseAnswer");
+      assert.strictEqual((yield* metrics.post({ ...read, platformPostId: live.platformPostId }).pipe(Effect.flip))._tag, "PutOff");
       assert.deepStrictEqual((yield* metrics.socialAccount(read)).counters, { followers: 321, following: 12, posts: 45 });
     }),
   );
