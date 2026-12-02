@@ -247,6 +247,10 @@ several:
   hand). A package that another of the same build names by content
   (`@alchemy.run/ai`, which `@alchemy.run/pi` depends on;
   `@distilled.cloud/core`) is pinned by that content, so one copy installs.
+  A distilled package may follow an open pull request's build, pinned as
+  its preview comment gives it (`…/<package>/pr:<number>:<commit>`): the
+  daily run follows the pull request's newer builds, moves the package to
+  main's build once it merges, and `--check` fails if it closes unmerged.
 - A change to the contract regenerates the SDK in the same change:
   `bun nx run peal-sdk:generate`, which writes the contract's document
   first. `peal-sdk`'s tests and CI's plan fail while the document and the

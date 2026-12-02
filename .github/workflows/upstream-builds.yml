@@ -47,8 +47,9 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup
       - run: bun test ./scripts/upstream-builds.test.ts
-      # The token reads GitHub's API: main's commits, and those between two
-      # builds.
+      # The token reads GitHub's API: main's commits, those between two
+      # builds, and the state and preview builds of a pull request whose
+      # build a package follows (--check fails when one closed unmerged).
       - id: check
         run: bun scripts/upstream-builds.ts --check
         env:
