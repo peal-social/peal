@@ -15,7 +15,9 @@ import { fakeHttp, type Handler, type Incoming } from "./fakeServers.ts";
 // JSON call carries the grant's bearer token, a multipart body keeps its
 // boundary, a lost answer is seen once by the platform and surfaces as
 // `lost`, an origin never reached as `unsent`, a 429 is never sent again,
-// a redirect is never followed, and no trace header leaves. Synthetic tokens only.
+// a redirect is never followed (a 308 that names no address is a resumable
+// upload's "resume incomplete", which the SDK reads), and no trace header
+// leaves. Synthetic tokens only.
 
 const xOrigin = "https://api.x.test";
 const telegramOrigin = "https://api.telegram.test";
@@ -117,7 +119,7 @@ describe("SdkHttp", () => {
     }),
   );
 
-  for (const status of [302, 307]) {
+  for (const status of [302, 307, 308]) {
     it.effect(`a ${status} is never followed: the call fails, and nothing reaches the address it names`, () =>
       Effect.gen(function* () {
         const elsewhere = recording(() => ({ status: 200, body: { data: { id: "9009", text: "synthetic post" } } }));

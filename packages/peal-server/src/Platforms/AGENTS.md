@@ -146,7 +146,8 @@ ported; this guide is how to port the others onto the same pattern.
   each address, no redirect is followed (a 3xx fails the call with its
   status, `Redirected`, so a write is never read as made; a reader of an
   SDK's failures checks `redirectOf` before `noAnswerOf`, as
-  `sdkFailureOf` does), answers are
+  `sdkFailureOf` does; a 308 that names no address is a resumable
+  upload's "resume incomplete", no redirect, and reaches the SDK), answers are
   cut at their limit, and no span or trace header
   leaves (it drops `traceparent`, `tracestate`, `b3` and the like). It
   sends JSON, raw bytes, `FormData` (the multipart boundary in the content
