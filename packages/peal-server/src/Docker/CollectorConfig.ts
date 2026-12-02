@@ -38,6 +38,26 @@ export const operatorHeaderVariable = (index: number) => `PEAL_TELEMETRY_OTLP_HE
 /** The resource attribute that names a record's stage, OpenTelemetry's current name. */
 export const stageAttribute = "deployment.environment.name";
 
+/**
+ * The attributes that carry an end user's IP address, which the collector
+ * deletes from every span, log record and data point before any store or
+ * export. The server's HTTP spans set `client.address` (Effect's tracer
+ * middleware: the connection's address, or the one the edge forwarded);
+ * the others are the names older conventions, other instrumentations and
+ * proxies give the same, and the request headers an edge puts it in,
+ * should a tracer ever record them (`http.request.header.<name>`).
+ */
+export const clientAddressAttributes: ReadonlyArray<string> = [
+  "client.address",
+  "network.peer.address",
+  "net.peer.ip",
+  "net.sock.peer.addr",
+  "http.client_ip",
+  ...["x-forwarded-for", "x-real-ip", "cf-connecting-ip", "true-client-ip", "forwarded", "x-client-ip"].map(
+    (header) => `http.request.header.${header}`,
+  ),
+];
+
 /** A header of `PEAL_TELEMETRY_OTLP_HEADERS`: its name, and its value, which only the collector's environment holds. */
 export interface OperatorHeader {
   readonly name: string;
@@ -70,9 +90,11 @@ type Pipeline = { receivers: Array<string>; processors: Array<string>; exporters
  * YAML). The processes post OTLP to it on 4317 and 4318; it writes traces
  * to Tempo, logs to Loki and metrics to Prometheus, and, where the stage
  * has them, to Axiom's three datasets and to an operator's own endpoint as
- * well. Development's and a server's pipelines are those of
+ * well, every record without its client's address (`clientAddressAttributes`).
+ * Development's and a server's pipelines are those of
  * `peal-docker/config/otel-collector.yaml` and its `production/` version,
- * which the development compose stack and the old server still mount.
+ * which the development compose stack and the old server still mount, but
+ * for that removal.
  */
 export const collectorConfig = (options: CollectorOptions) => {
   const server = options.telemetry === "production";
@@ -85,11 +107,12 @@ export const collectorConfig = (options: CollectorOptions) => {
     // the processes keep the cumulative temporality Effect uses by default.
     prometheus_remote_write: { http: { endpoint: "http://prometheus:9090/api/v1/write", tls: { insecure: true } } },
   };
-  const traces: Pipeline = { receivers: ["otlp"], processors: ["memory_limiter", "resource/stage", "batch"], exporters: ["otlp_grpc/tempo"] };
-  const logs: Pipeline = { receivers: ["otlp"], processors: ["memory_limiter", "resource/stage", "batch"], exporters: ["otlp_http/loki"] };
+  const first = ["memory_limiter", "attributes/client_address", "resource/stage"];
+  const traces: Pipeline = { receivers: ["otlp"], processors: [...first, "batch"], exporters: ["otlp_grpc/tempo"] };
+  const logs: Pipeline = { receivers: ["otlp"], processors: [...first, "batch"], exporters: ["otlp_http/loki"] };
   const metrics: Pipeline = {
     receivers: server ? ["otlp", "host_metrics"] : ["otlp"],
-    processors: ["memory_limiter", "resource/stage", "batch/metrics"],
+    processors: [...first, "batch/metrics"],
     exporters: ["prometheus_remote_write"],
   };
 
@@ -159,7 +182,10 @@ export const collectorConfig = (options: CollectorOptions) => {
       memory_limiter: server
         ? { check_interval: "1s", limit_mib: 150, spike_limit_mib: 40 }
         : { check_interval: "1s", limit_percentage: 80, spike_limit_percentage: 25 },
-      // Every record names its stage: Axiom's datasets are shared by the stages.
+      // No end user's IP address is kept, by the stack's own stores or by
+      // anyone the collector exports to: every pipeline of every stage.
+      "attributes/client_address": { actions: clientAddressAttributes.map((key) => ({ key, action: "delete" })) },
+      // Every record names its stage, wherever it is sent.
       "resource/stage": { attributes: [{ key: stageAttribute, value: options.stage, action: "upsert" }] },
       batch: {},
       // Axiom refuses a metrics request over 4 MiB.

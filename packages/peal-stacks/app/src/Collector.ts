@@ -10,6 +10,7 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import {
+  type AxiomExport,
   axiomTokenVariable,
   collectorConfigText,
   operatorHeaderVariable,
@@ -22,15 +23,15 @@ import { Settings } from "peal-server/Docker/Settings";
 import { sharedFolder, writeShared } from "peal-server/Docker/SharedFiles";
 import { steadyBuild } from "peal-server/Docker/SteadyBuild";
 import { collectorAlias } from "peal-server/Telemetry";
-import { telemetrySettings } from "peal-stacks-telemetry/Settings";
 import { Observability } from "./Observability.ts";
 
 /**
- * A server's stage's ingest token at Axiom, from the Telemetry stack's
- * outputs (`alchemy.run.ts`). Without it, as on a developer's or a
- * self-hoster's stage, nothing goes to Axiom.
+ * Where a server's stage sends at Axiom: the Telemetry stage of the same
+ * kind's edge, datasets and ingest token, the token from its outputs
+ * (`alchemy.run.ts`). Without it, as on a developer's or a self-hoster's
+ * stage, nothing goes to Axiom.
  */
-export interface AxiomIngest {
+export interface AxiomIngest extends AxiomExport {
   readonly token: Output.Output<Redacted.Redacted<string>>;
 }
 
@@ -88,11 +89,7 @@ export const Collector = Effect.gen(function* () {
   const config = collectorConfigText({
     telemetry: settings.telemetry,
     stage,
-    axiom: axiom === undefined ? undefined : { edgeUrl: telemetrySettings.edgeUrl, datasets: {
-      traces: telemetrySettings.datasets.traces.name,
-      logs: telemetrySettings.datasets.logs.name,
-      metrics: telemetrySettings.datasets.metrics.name,
-    } },
+    axiom: axiom === undefined ? undefined : { edgeUrl: axiom.edgeUrl, datasets: axiom.datasets },
     operator,
   });
   const tag = createHash("sha256").update(collectorDockerfile).update(config).digest("hex").slice(0, 16);

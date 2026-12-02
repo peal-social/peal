@@ -41,9 +41,10 @@ The collector's configuration is written at deploy, as TypeScript
 (`peal-server/Docker/CollectorConfig`, its image's Dockerfile in
 `src/Collector.ts`): every record names its stage
 (`deployment.environment.name`); on the sandbox and production it also
-sends all three signals to Axiom, beside the stores, with the stage's
-ingest token from the Telemetry stack's outputs
-([`../telemetry/AGENTS.md`](../telemetry/AGENTS.md)), given in the
+sends all three signals to Axiom, beside the stores, to the datasets of
+the Telemetry stage of the same kind, with that stage's ingest token
+from its outputs ([`../telemetry/AGENTS.md`](../telemetry/AGENTS.md)),
+given in the
 collector's environment, never in its file; on any stage it also sends
 them to `PEAL_TELEMETRY_OTLP_ENDPOINT` when that is set. The development
 compose stack and the old server still mount `peal-docker`'s
@@ -101,8 +102,9 @@ reaches each origin by its alias on a network of their own (`peal-server/Docker/
 name those addresses (`originUrl`). The stage reads the Environment
 stack's outputs (the tunnel's token, the blog's bucket, the docs'
 Turnstile keys), the Servers stack's (the architecture, which must be
-amd64) and the Telemetry stack's (its ingest token at Axiom): deploy
-those first.
+amd64) and the Telemetry stage of the same kind's (its ingest token at
+Axiom): deploy those first. A developer's stage and a self-hoster's read
+none of them.
 
 ## The sandbox
 
@@ -291,10 +293,11 @@ stage's settings: `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`, with
 neither, alerts show in Grafana and reach no one. `PEAL_HEARTBEAT_URL`
 and `PEAL_HEARTBEAT_TOKEN` add the heartbeat to the uptime monitor, which
 alerts when Grafana's own alerting stops. Whether the Api answers at all
-is the uptime monitor's check, from outside. Beside Grafana, Axiom runs
-three monitors on production's records (the Telemetry stack's guide):
-no telemetry for 15 minutes, failing requests and errors logged, by
-email and Slack.
+is the uptime monitor's check, from outside. Beside Grafana, each
+Telemetry stage runs the same twelve rules as Axiom monitors on its own
+datasets, with a dead man's switch and the backups' silence (the
+Telemetry stack's guide): production's by Slack, Telegram and the Claude
+Code routine, the sandbox's by Slack and Telegram.
 
 ## Production
 

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import {
   axiomTokenVariable,
+  clientAddressAttributes,
   collectorConfig,
   collectorConfigText,
   type CollectorOptions,
@@ -16,7 +17,7 @@ import {
 
 const axiom = {
   edgeUrl: "https://eu-central-1.aws.edge.axiom.co",
-  datasets: { traces: "peal-traces", logs: "peal-logs", metrics: "peal-metrics" },
+  datasets: { traces: "peal-production-traces", logs: "peal-production-logs", metrics: "peal-production-metrics" },
 };
 
 const options = (overrides: Partial<CollectorOptions> = {}): CollectorOptions => ({
@@ -55,17 +56,17 @@ describe("the collector's configuration", () => {
     const authorization = `Bearer \${env:${axiomTokenVariable}}`;
     expect(config.exporters["otlp_http/axiom_traces"]).toStrictEqual({
       traces_endpoint: "https://eu-central-1.aws.edge.axiom.co/v1/traces",
-      headers: { authorization, "x-axiom-dataset": "peal-traces" },
+      headers: { authorization, "x-axiom-dataset": "peal-production-traces" },
       compression: "zstd",
     });
     expect(config.exporters["otlp_http/axiom_logs"]).toStrictEqual({
       logs_endpoint: "https://eu-central-1.aws.edge.axiom.co/v1/logs",
-      headers: { authorization, "x-axiom-dataset": "peal-logs" },
+      headers: { authorization, "x-axiom-dataset": "peal-production-logs" },
       compression: "zstd",
     });
     expect(config.exporters["otlp_http/axiom_metrics"]).toStrictEqual({
       metrics_endpoint: "https://eu-central-1.aws.edge.axiom.co/v1/metrics",
-      headers: { authorization, "x-axiom-metrics-dataset": "peal-metrics" },
+      headers: { authorization, "x-axiom-metrics-dataset": "peal-production-metrics" },
       compression: "zstd",
     });
     // Axiom refuses a metrics request over 4 MiB.
@@ -86,6 +87,35 @@ describe("the collector's configuration", () => {
     for (const pipeline of Object.values(config.service.pipelines)) {
       expect(pipeline.exporters.at(-1)).toBe("otlp_http/operator");
     }
+  });
+
+  it("removes every client's address from every record, before any store or export, on every stage", () => {
+    for (const config of [
+      collectorConfig(options({ axiom, operator: { endpoint: "https://otlp.example.test", headers: [] } })),
+      collectorConfig(options({ telemetry: "development", stage: "live_someone_peal" })),
+    ]) {
+      expect(config.processors["attributes/client_address"]).toStrictEqual({
+        actions: clientAddressAttributes.map((key) => ({ key, action: "delete" })),
+      });
+      for (const pipeline of Object.values(config.service.pipelines)) {
+        // After the memory limiter, before anything batches or leaves.
+        expect(pipeline.processors.slice(0, 2)).toStrictEqual(["memory_limiter", "attributes/client_address"]);
+      }
+    }
+    // What the server's HTTP spans set (Effect's tracer middleware), and
+    // the names other instrumentations and proxies use for the same.
+    expect(clientAddressAttributes).toEqual(
+      expect.arrayContaining([
+        "client.address",
+        "network.peer.address",
+        "net.peer.ip",
+        "net.sock.peer.addr",
+        "http.client_ip",
+        "http.request.header.x-forwarded-for",
+        "http.request.header.cf-connecting-ip",
+        "http.request.header.forwarded",
+      ]),
+    );
   });
 
   it("keeps every secret out of the file", () => {
