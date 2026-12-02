@@ -35,6 +35,12 @@ export const maxWebhookSocialAccounts = 50;
 export const maxWebhookDescriptionLength = 200;
 /** How many headers of its own an endpoint may carry: the model's `maxHeaders`. */
 export const maxWebhookHeaders = 5;
+/** How long a header's name may be: the model's `maxHeaderNameLength`. */
+export const maxWebhookHeaderNameLength = 64;
+/** How long an endpoint's address may be: the model's `maxUrlLength`. */
+export const maxWebhookUrlLength = 2048;
+/** How long a header's value may be: the model's `maxHeaderValueLength`. */
+export const maxWebhookHeaderValueLength = 4096;
 /** How many test events and resends a workspace may send in an hour: the model's `manualSendsPerHour`. */
 export const webhookTestsPerHour = 30;
 export const maxWebhookPageSize = 100;
@@ -140,7 +146,7 @@ export const WebhookWithSecretSchema = Schema.Struct({
   }),
 }).annotate({ identifier: "WebhookWithSecret" });
 
-const HeaderName = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(64));
+const HeaderName = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(maxWebhookHeaderNameLength));
 const eventTypesField = Schema.NonEmptyArray(Schema.String).annotate({
   description: "The event types the endpoint is sent, one at least: `GET /api/v1/webhooks/event-types` lists them.",
 });
@@ -153,10 +159,13 @@ const descriptionField = Schema.String.check(Schema.isMaxLength(maxWebhookDescri
   description: `What the endpoint is for, ${maxWebhookDescriptionLength} characters at most.`,
 });
 
+// What a header's value may be, which the server checks and answers `WebhookHeadersRefused` for.
+const headerValueRule = `Each value is 1 to ${maxWebhookHeaderValueLength} characters of visible ASCII, spaces and tabs, with no space or tab at either end (an HTTP field value, RFC 9110).`;
+
 export const NewWebhookSchema = Schema.Struct({
   url: Schema.String.annotate({
     description:
-      "Where Peal sends deliveries: an HTTPS URL on the default port (443), on a public host, without a user name or a password, 2,048 characters at most. A `#fragment` is dropped.",
+      `Where Peal sends deliveries: an HTTPS URL on the default port (443), on a public host, without a user name or a password, ${maxWebhookUrlLength.toLocaleString("en-US")} characters at most. A \`#fragment\` is dropped.`,
   }),
   eventTypes: eventTypesField,
   socialAccountIds: Schema.optionalKey(socialAccountIdsField),
@@ -164,7 +173,7 @@ export const NewWebhookSchema = Schema.Struct({
   enabled: Schema.optionalKey(Schema.Boolean.annotate({ description: "Whether it starts enabled; true by default." })),
   headers: Schema.optionalKey(
     Schema.Array(Schema.Struct({ name: HeaderName, value: Schema.String })).annotate({
-      description: `Up to ${maxWebhookHeaders} headers of your own sent with every delivery, such as a gateway's token. Their values are kept encrypted and never shown again.`,
+      description: `Up to ${maxWebhookHeaders} headers of your own sent with every delivery, such as a gateway's token. ${headerValueRule} Their values are kept encrypted and never shown again.`,
     }),
   ),
 }).annotate({ identifier: "NewWebhook" });
@@ -180,7 +189,7 @@ export const WebhookChangeSchema = Schema.Struct({
   headers: Schema.optionalKey(
     Schema.Array(Schema.Struct({ name: HeaderName, value: Schema.NullOr(Schema.String) })).annotate({
       description:
-        "The whole list that replaces the endpoint's headers; `[]` removes them all. A header given with `value: null` keeps the value it has under that name, on the same origin only.",
+        `The whole list that replaces the endpoint's headers; \`[]\` removes them all. A header given with \`value: null\` keeps the value it has under that name, on the same origin only. ${headerValueRule}`,
     }),
   ),
 }).annotate({ identifier: "WebhookChange" });
@@ -205,7 +214,7 @@ const addressErrors = [InvalidWebhookUrl, WebhookUrlNotDeliverable, WebhookHeade
 
 /** How a delivery is signed, which every description that answers a secret repeats. */
 const signing =
-  "Each delivery is a POST of a JSON body with three headers: `webhook-id` (the event's id), `webhook-timestamp` (the attempt's time, in seconds since the epoch) and `webhook-signature`, `v1,` and the base64 HMAC-SHA256 of `<webhook-id>.<webhook-timestamp>.<raw body>`, keyed with the bytes the secret holds in base64 after `whsec_`; during a rotation, two such signatures separated by a space.";
+  "Each delivery is a POST of a JSON body with three headers: `webhook-id` (the event's id), `webhook-timestamp` (the attempt's time, in seconds since the epoch) and `webhook-signature`, `v1,` and the base64 HMAC-SHA256 of `<webhook-id>.<webhook-timestamp>.<raw body>`, keyed with the bytes the secret holds in base64 after `whsec_`; after a rotation, one such signature per secret still signing, separated by spaces.";
 
 export class WebhooksGroup extends HttpApiGroup.make("webhooks")
   .add(
@@ -238,12 +247,12 @@ export class WebhooksGroup extends HttpApiGroup.make("webhooks")
     HttpApiEndpoint.post("create", "/", {
       headers: commandHeaders,
       payload: NewWebhookSchema,
-      success: WebhookWithSecretSchema.pipe(HttpApiSchema.status(201)),
-      error: [...workspaceErrors, ...addressErrors, LimitReached, WebhookAlreadyCreated],
+      success: WebhookWithSecretSchema,
+      error: [...workspaceErrors, ...addressErrors, LimitReached, WebhookAlreadyCreated, IdempotencyKeyReused],
     }).annotateMerge(
       OpenApi.annotations({
         summary: "Create a webhook endpoint",
-        description: `Registers an endpoint that Peal sends the workspace's events of the types named, and answers it with its signing secret, shown this once. Peal checks that the address's host resolves to public addresses, now and before every delivery. A workspace has ${maxWebhooks} endpoints at most. Under an \`Idempotency-Key\`, the endpoint's id is drawn from the key: sent again, the request makes nothing and is refused with \`WebhookAlreadyCreated\`, which names the endpoint, since its secret is never shown twice. ${signing} Needs webhooks:manage.`,
+        description: `Registers an endpoint that Peal sends the workspace's events of the types named, and answers it with its signing secret, shown this once. Peal checks that the address's host resolves to public addresses, now and before every delivery. A workspace has ${maxWebhooks} endpoints at most. Under an \`Idempotency-Key\`, the endpoint's id is drawn from the key, which never expires for this route: sent again, the request makes nothing and is refused with \`WebhookAlreadyCreated\`, which names the endpoint, since its secret is never shown twice; once that endpoint is deleted, with \`IdempotencyKeyReused\`. ${signing} Needs webhooks:manage.`,
       }),
     ),
   )
@@ -272,7 +281,7 @@ export class WebhooksGroup extends HttpApiGroup.make("webhooks")
       OpenApi.annotations({
         summary: "Change a webhook endpoint",
         description:
-          "Changes the fields sent; what is left out stays, so sending the same change again changes nothing more. `enabled: true` turns a disabled endpoint back on. A new `url` on another origin, on an endpoint with headers, needs every header's value again, or `headers: []`. Needs webhooks:manage.",
+          "Changes the fields sent; what is left out stays, so sending the same change again changes nothing more. A body with no field is refused (`InvalidRequest`). `enabled: true` turns a disabled endpoint back on. A new `url` on another origin, on an endpoint with headers, needs every header's value again, or `headers: []`. Needs webhooks:manage.",
       }),
     ),
   )
@@ -295,7 +304,7 @@ export class WebhooksGroup extends HttpApiGroup.make("webhooks")
       headers: commandHeaders,
       params: webhookId,
       query: webhookTestQuery,
-      success: SentWebhookTestSchema.pipe(HttpApiSchema.status(202)),
+      success: SentWebhookTestSchema,
       error: [...webhookErrors, WebhookNotEnabled, TooManyWebhookTests, IdempotencyKeyReused],
     }).annotateMerge(
       OpenApi.annotations({
@@ -313,7 +322,7 @@ export class WebhooksGroup extends HttpApiGroup.make("webhooks")
     }).annotateMerge(
       OpenApi.annotations({
         summary: "Rotate a webhook endpoint's secret",
-        description: `Gives an endpoint a new signing secret, shown in this answer only. The previous one still signs beside it for 24 hours, so each delivery carries two signatures until then. Each call rotates again, \`Idempotency-Key\` or not. ${signing} Needs webhooks:manage.`,
+        description: `Gives an endpoint a new signing secret, shown in this answer only. The previous one still signs beside it for 24 hours, and so does each one before it still inside its own 24 hours, up to 10 secrets: each delivery carries one signature per secret until then. Each call rotates again, \`Idempotency-Key\` or not. ${signing} Needs webhooks:manage.`,
       }),
     ),
   )

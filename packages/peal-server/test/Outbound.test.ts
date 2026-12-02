@@ -177,6 +177,27 @@ const transportOn = (port: number) =>
   }).pipe(Effect.provide(nodeTransport({ secure: false, port })));
 
 describe("the transport", () => {
+  it.effect("fails a header it cannot send as TransportFailed, sending nothing", () =>
+    Effect.gen(function* () {
+      const local = yield* localServer((_, response) => {
+        response.writeHead(204);
+        response.end();
+      });
+      const transport = yield* transportOn(local.port);
+      const failed = yield* transport
+        .exchange({
+          destination: { url: new URL("https://receiver.example/hooks"), address: "127.0.0.1", family: 4 },
+          method: "POST",
+          headers: { "x-synthetic": "line\r\nInjected: yes" },
+          body: null,
+          maxBytes: 1024,
+        })
+        .pipe(Effect.flip);
+      assert.strictEqual(failed._tag, "TransportFailed");
+      assert.strictEqual(local.seen.length, 0);
+    }).pipe(Effect.scoped),
+  );
+
   it.effect("connects to the address checked, with the name as the Host, and follows no redirect", () =>
     Effect.gen(function* () {
       const local = yield* localServer((_, response) => {

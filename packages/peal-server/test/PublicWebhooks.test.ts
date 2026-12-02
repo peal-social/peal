@@ -73,14 +73,14 @@ describe("the public API's webhooks group", () => {
       assert.deepStrictEqual(types.body.items[0], webhookEventTypes[0]);
       assert.strictEqual(types.body.items.length, webhookEventTypes.length);
 
-      // Created under a key: 201, with the secret this once.
+      // Created under a key: 200, as every create route, with the secret this once.
       const idempotency = { "idempotency-key": "synthetic-create-1" };
       const created = yield* call("POST", "/api/v1/webhooks", { ...manager, ...idempotency }, {
         url,
         eventTypes: ["post.published", "post.failed"],
         description: "Synthetic workflow",
       });
-      assert.strictEqual(created.status, 201, JSON.stringify(created.body));
+      assert.strictEqual(created.status, 200, JSON.stringify(created.body));
       const { webhook, secret } = created.body;
       assert.match(secret, /^whsec_[A-Za-z0-9+/]{43}=$/u);
       assert.deepInclude(webhook, {
@@ -120,7 +120,7 @@ describe("the public API's webhooks group", () => {
 
       // A test event, delivered and signed with the secret.
       const tested = yield* call("POST", `/api/v1/webhooks/${id}/test`, manager);
-      assert.strictEqual(tested.status, 202, JSON.stringify(tested.body));
+      assert.strictEqual(tested.status, 200, JSON.stringify(tested.body));
       const first = yield* deliveryOf(tested.body.eventId);
       assert.strictEqual(first.method, "POST");
       assert.strictEqual(first.path, "/n8n/webhook/synthetic");
@@ -134,7 +134,7 @@ describe("the public API's webhooks group", () => {
       assert.strictEqual(rotated.body.webhook.id, id);
       assert.notStrictEqual(rotated.body.secret, secret);
       const sample = yield* call("POST", `/api/v1/webhooks/${id}/test?type=post.published`, manager);
-      assert.strictEqual(sample.status, 202, JSON.stringify(sample.body));
+      assert.strictEqual(sample.status, 200, JSON.stringify(sample.body));
       const second = yield* deliveryOf(sample.body.eventId);
       assert.include(second.body, '"type":"post.published"');
       assert.include(second.body, '"sample":true');
@@ -201,6 +201,184 @@ describe("the public API's webhooks group", () => {
 
       const rotateMissing = yield* call("POST", "/api/v1/webhooks/ep-synthetic-missing/rotate-secret", manager);
       assert.strictEqual(rotateMissing.status, 404);
+    }).pipe(Effect.provide(served())),
+  );
+
+  it.live("keeps each caller to its own permission and workspace", () =>
+    Effect.gen(function* () {
+      const home = `${workspace}-scopes`;
+      const away = `${workspace}-scopes-other`;
+      const owner = yield* openWorkspace(home);
+      const manager = yield* keyOf(owner, home, ["webhooks:read", "webhooks:manage"]);
+      const reader = yield* keyOf(owner, home, ["webhooks:read"]);
+      const stranger = yield* openWorkspace(away);
+      const theirs = yield* keyOf(stranger, away, ["webhooks:read", "webhooks:manage"]);
+
+      const created = yield* call("POST", "/api/v1/webhooks", manager, { url, eventTypes: ["post.published"] });
+      assert.strictEqual(created.status, 200, JSON.stringify(created.body));
+      const id: string = created.body.webhook.id;
+
+      // A key that only reads changes nothing, and is told which permission it lacks.
+      const changes: ReadonlyArray<readonly ["POST" | "PATCH" | "DELETE", string, unknown]> = [
+        ["PATCH", `/api/v1/webhooks/${id}`, { description: "synthetic" }],
+        ["PATCH", `/api/v1/webhooks/${id}`, { headers: [{ name: "X-Token", value: "synthetic" }] }],
+        ["DELETE", `/api/v1/webhooks/${id}`, undefined],
+        ["POST", `/api/v1/webhooks/${id}/test`, undefined],
+        ["POST", `/api/v1/webhooks/${id}/rotate-secret`, undefined],
+      ];
+      for (const [method, path, body] of changes) {
+        const refused = yield* call(method, path, reader, body);
+        assert.strictEqual(refused.status, 403, `${method} ${path}`);
+        assert.deepInclude(refused.body, { _tag: "Forbidden", reason: "missingPermission", permission: "webhooks:manage" });
+      }
+
+      // Another workspace's key finds no endpoint by its id.
+      const reaches: ReadonlyArray<readonly ["GET" | "POST" | "PATCH" | "DELETE", string, unknown]> = [
+        ["GET", `/api/v1/webhooks/${id}`, undefined],
+        ["PATCH", `/api/v1/webhooks/${id}`, { description: "synthetic" }],
+        ["PATCH", `/api/v1/webhooks/${id}`, { headers: [{ name: "X-Token", value: null }] }],
+        ["PATCH", `/api/v1/webhooks/${id}`, { headers: [{ name: "X-Token", value: "synthetic" }] }],
+        ["DELETE", `/api/v1/webhooks/${id}`, undefined],
+        ["POST", `/api/v1/webhooks/${id}/test`, undefined],
+        ["POST", `/api/v1/webhooks/${id}/rotate-secret`, undefined],
+      ];
+      for (const [method, path, body] of reaches) {
+        const hidden = yield* call(method, path, theirs, body);
+        assert.strictEqual(hidden.status, 404, `${method} ${path}: ${JSON.stringify(hidden.body)}`);
+        assert.deepInclude(hidden.body, { _tag: "WebhookNotFound" });
+      }
+
+      // A key names no workspace but its own.
+      const named = yield* call("GET", "/api/v1/webhooks", { ...theirs, "peal-workspace": home });
+      assert.strictEqual(named.status, 404);
+      assert.deepInclude(named.body, { _tag: "WorkspaceNotFound" });
+      const namedCreate = yield* call("POST", "/api/v1/webhooks", { ...theirs, "peal-workspace": home }, {
+        url,
+        eventTypes: ["post.published"],
+      });
+      assert.strictEqual(namedCreate.status, 404);
+
+      // The endpoint is as it was.
+      const kept = yield* call("GET", `/api/v1/webhooks/${id}`, manager);
+      assert.deepInclude(kept.body, { id, description: "", status: "enabled", headerNames: [] });
+    }).pipe(Effect.provide(served())),
+  );
+
+  it.live("changes, headers, pages, the limit, keyed replays and the hourly tests", () =>
+    Effect.gen(function* () {
+      const home = `${workspace}-changes`;
+      const owner = yield* openWorkspace(home);
+      const manager = yield* keyOf(owner, home, ["webhooks:read", "webhooks:manage"]);
+
+      const created = yield* call("POST", "/api/v1/webhooks", manager, {
+        url,
+        eventTypes: ["post.published"],
+        headers: [{ name: "X-Token", value: "synthetic-token" }],
+      });
+      assert.strictEqual(created.status, 200, JSON.stringify(created.body));
+      const id: string = created.body.webhook.id;
+      assert.deepStrictEqual(created.body.webhook.headerNames, ["X-Token"]);
+
+      // An empty change is refused: it would only touch the endpoint's time.
+      const empty = yield* call("PATCH", `/api/v1/webhooks/${id}`, manager, {});
+      assert.strictEqual(empty.status, 400);
+      assert.deepInclude(empty.body, { _tag: "InvalidRequest" });
+
+      // An address that is not HTTPS, or not public.
+      const plain = yield* call("PATCH", `/api/v1/webhooks/${id}`, manager, { url: "http://receiver.fake.invalid/hooks" });
+      assert.strictEqual(plain.status, 422);
+      assert.deepInclude(plain.body, { _tag: "InvalidWebhookUrl", problem: "notHttps" });
+      const inside = yield* call("PATCH", `/api/v1/webhooks/${id}`, manager, { url: "https://10.0.0.1/hooks" });
+      assert.strictEqual(inside.status, 422);
+      assert.deepInclude(inside.body, { _tag: "WebhookUrlNotDeliverable", reason: "notPublic" });
+
+      // Headers: a value Peal could not send, a kept header the endpoint lacks, then a kept one and a new one.
+      const injected = yield* call("PATCH", `/api/v1/webhooks/${id}`, manager, { headers: [{ name: "X-Token", value: "a\r\nb: c" }] });
+      assert.strictEqual(injected.status, 422);
+      assert.deepInclude(injected.body, { _tag: "WebhookHeadersRefused" });
+      const tooLong = yield* call("POST", "/api/v1/webhooks", manager, {
+        url,
+        eventTypes: ["post.published"],
+        headers: [{ name: "X-Token", value: "x".repeat(4097) }],
+      });
+      assert.strictEqual(tooLong.status, 422);
+      assert.deepInclude(tooLong.body, { _tag: "WebhookHeadersRefused" });
+      const lacking = yield* call("PATCH", `/api/v1/webhooks/${id}`, manager, { headers: [{ name: "X-Other", value: null }] });
+      assert.strictEqual(lacking.status, 422);
+      assert.deepInclude(lacking.body, { _tag: "WebhookHeadersRefused" });
+      const managerOnly = yield* keyOf(owner, home, ["webhooks:manage"]);
+      const added = yield* call("PATCH", `/api/v1/webhooks/${id}`, managerOnly, {
+        headers: [
+          { name: "X-Token", value: null },
+          { name: "X-Team", value: "synthetic-team" },
+        ],
+      });
+      assert.strictEqual(added.status, 200, JSON.stringify(added.body));
+      assert.deepStrictEqual(added.body.headerNames, ["X-Token", "X-Team"]);
+      const tested = yield* call("POST", `/api/v1/webhooks/${id}/test`, manager);
+      const delivered = yield* deliveryOf(tested.body.eventId);
+      assert.strictEqual(delivered.headers["x-token"], "synthetic-token");
+      assert.strictEqual(delivered.headers["x-team"], "synthetic-team");
+
+      // Ten endpoints at most, listed a page at a time.
+      for (let n = 2; n <= 10; n += 1) {
+        const more = yield* call("POST", "/api/v1/webhooks", manager, { url, eventTypes: ["post.published"] });
+        assert.strictEqual(more.status, 200, JSON.stringify(more.body));
+      }
+      const eleventh = yield* call("POST", "/api/v1/webhooks", manager, { url, eventTypes: ["post.published"] });
+      assert.strictEqual(eleventh.status, 409);
+      assert.deepInclude(eleventh.body, { _tag: "LimitReached", kind: "webhook", maximum: 10 });
+      const seen: Array<string> = [];
+      let cursor: string | null = null;
+      do {
+        const page: { readonly status: number; readonly body: { readonly items: ReadonlyArray<{ readonly id: string }>; readonly nextCursor: string | null } } = yield* call("GET", `/api/v1/webhooks?limit=4${cursor === null ? "" : `&cursor=${cursor}`}`, manager);
+        assert.strictEqual(page.status, 200);
+        assert.isAtMost(page.body.items.length, 4);
+        seen.push(...page.body.items.map((item) => item.id));
+        cursor = page.body.nextCursor;
+      } while (cursor !== null);
+      assert.strictEqual(seen.length, 10);
+      assert.deepStrictEqual(seen, seen.toSorted());
+      const badCursor = yield* call("GET", "/api/v1/webhooks?cursor=%25%25", manager);
+      assert.strictEqual(badCursor.status, 400);
+
+      // A test sent again under its key is the same test.
+      const once = { ...manager, "idempotency-key": "synthetic-test-1" };
+      const first = yield* call("POST", `/api/v1/webhooks/${id}/test`, once);
+      const replay = yield* call("POST", `/api/v1/webhooks/${id}/test`, once);
+      assert.strictEqual(first.status, 200);
+      assert.strictEqual(replay.status, 200);
+      assert.strictEqual(replay.body.eventId, first.body.eventId);
+
+      // Thirty tests an hour per workspace: three were asked, the replay included (the budget is taken before the model finds the receipt).
+      for (let n = 4; n <= 30; n += 1) {
+        const sent = yield* call("POST", `/api/v1/webhooks/${id}/test`, manager);
+        assert.strictEqual(sent.status, 200, `test ${n}: ${JSON.stringify(sent.body)}`);
+      }
+      const tooMany = yield* call("POST", `/api/v1/webhooks/${id}/test`, manager);
+      assert.strictEqual(tooMany.status, 429);
+      assert.deepInclude(tooMany.body, { _tag: "TooManyWebhookTests" });
+
+      // A delete sent again under its key answers as the first did; without it, the endpoint is gone.
+      const deleteOnce = { ...manager, "idempotency-key": "synthetic-delete-1" };
+      assert.strictEqual((yield* call("DELETE", `/api/v1/webhooks/${id}`, deleteOnce)).status, 204);
+      assert.strictEqual((yield* call("DELETE", `/api/v1/webhooks/${id}`, deleteOnce)).status, 204);
+      assert.strictEqual((yield* call("DELETE", `/api/v1/webhooks/${id}`, manager)).status, 404);
+    }).pipe(Effect.provide(served())),
+  );
+
+  it.live("a create key whose endpoint was deleted is refused as reused", () =>
+    Effect.gen(function* () {
+      const home = `${workspace}-reused`;
+      const owner = yield* openWorkspace(home);
+      const manager = yield* keyOf(owner, home, ["webhooks:read", "webhooks:manage"]);
+      const keyed = { ...manager, "idempotency-key": "synthetic-create-2" };
+      const created = yield* call("POST", "/api/v1/webhooks", keyed, { url, eventTypes: ["post.published"] });
+      assert.strictEqual(created.status, 200);
+      assert.strictEqual((yield* call("DELETE", `/api/v1/webhooks/${created.body.webhook.id}`, manager)).status, 204);
+      const again = yield* call("POST", "/api/v1/webhooks", keyed, { url, eventTypes: ["post.published"] });
+      assert.strictEqual(again.status, 409);
+      assert.deepInclude(again.body, { _tag: "IdempotencyKeyReused", code: "idempotency_key_reused" });
     }).pipe(Effect.provide(served())),
   );
 });

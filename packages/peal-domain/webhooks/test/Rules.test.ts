@@ -5,9 +5,9 @@ import * as Schema from "effect/Schema";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { statusAfter } from "../src/Delivery/Attempt.ts";
-import { areAllowed, isAllowedName } from "../src/Endpoint/Headers.ts";
+import { areAllowed, isAllowedName, isFieldValue, maxHeaderValueLength } from "../src/Endpoint/Headers.ts";
 import { wants } from "../src/Endpoint/Listing.ts";
-import { rotated, SecretId, signingAt } from "../src/Endpoint/Secret.ts";
+import { heldSecrets, maxSigningSecrets, rotated, type Secret, SecretId, signingAt } from "../src/Endpoint/Secret.ts";
 import { hostOf, originOf, parseUrl, Url } from "../src/Endpoint/Url.ts";
 import { bodyOf } from "../src/Event/Body.ts";
 import { Payload, Subscribable, SubscribableType } from "../src/Event/Catalogue.ts";
@@ -58,6 +58,21 @@ describe("an endpoint's headers", () => {
   });
 });
 
+describe("the header values", () => {
+  it("are visible ASCII, spaces and tabs, with none at either end", () => {
+    expect(isFieldValue("Bearer synthetic-token")).toBe(true);
+    expect(isFieldValue("a\tb")).toBe(true);
+    expect(isFieldValue("x".repeat(maxHeaderValueLength))).toBe(true);
+    expect(isFieldValue("x".repeat(maxHeaderValueLength + 1))).toBe(false);
+    expect(isFieldValue("")).toBe(false);
+    expect(isFieldValue(" padded")).toBe(false);
+    expect(isFieldValue("padded\t")).toBe(false);
+    expect(isFieldValue("line\r\nInjected: yes")).toBe(false);
+    expect(isFieldValue("nul\u0000")).toBe(false);
+    expect(isFieldValue("caf\u00e9")).toBe(false);
+  });
+});
+
 describe("the signing secrets", () => {
   const first = SecretId.make("secret-1");
   const second = SecretId.make("secret-2");
@@ -66,6 +81,25 @@ describe("the signing secrets", () => {
     const secret = rotated({ current: first, previous: null }, second, at("2026-11-30T09:00:00Z"));
     expect(signingAt(secret, at("2026-12-01T08:59:59Z"))).toEqual([second, first]);
     expect(signingAt(secret, at("2026-12-01T09:00:00Z"))).toEqual([second]);
+  });
+
+  it("a rotation retried within the day keeps every secret still inside its 24 hours", () => {
+    const third = SecretId.make("secret-3");
+    const once = rotated({ current: first, previous: null }, second, at("2026-11-30T09:00:00Z"));
+    const twice = rotated(once, third, at("2026-11-30T10:00:00Z"));
+    expect(signingAt(twice, at("2026-11-30T10:00:00Z"))).toEqual([third, second, first]);
+    expect(signingAt(twice, at("2026-12-01T09:30:00Z"))).toEqual([third, second]);
+    expect(heldSecrets(twice)).toEqual([third, second, first]);
+    // A secret whose day is over is forgotten at the next rotation.
+    const later = rotated(twice, SecretId.make("secret-4"), at("2026-12-01T09:30:00Z"));
+    expect(heldSecrets(later)).toEqual([SecretId.make("secret-4"), third, second]);
+  });
+
+  it("keeps at most the newest ten secrets signing", () => {
+    let secret: Secret = { current: first, previous: null };
+    for (let n = 2; n <= 15; n += 1) secret = rotated(secret, SecretId.make(`secret-${n}`), at("2026-11-30T09:00:00Z"));
+    expect(signingAt(secret, at("2026-11-30T09:00:00Z"))).toHaveLength(maxSigningSecrets);
+    expect(signingAt(secret, at("2026-11-30T09:00:00Z"))[0]).toBe(SecretId.make("secret-15"));
   });
 });
 

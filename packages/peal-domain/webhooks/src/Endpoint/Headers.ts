@@ -59,6 +59,22 @@ export const isAllowedName = (name: string): boolean => {
   );
 };
 
+/** How long a header's value may be, in characters. */
+export const maxHeaderValueLength = 4096;
+
+// A field value Peal sends as given (RFC 9110, section 5.5): visible ASCII,
+// spaces and tabs, none at either end. No line break, no control character,
+// nothing an HTTP client would refuse or fold.
+const fieldValue = /^(?:[\x21-\x7E](?:[\x20\x21-\x7E\t]*[\x21-\x7E])?)$/u;
+
+/**
+ * Whether a header's value is one Peal sends: 1 to
+ * {@link maxHeaderValueLength} characters of visible ASCII, spaces and
+ * tabs, with no space or tab at either end. The model never holds a value;
+ * whoever seals one checks it first.
+ */
+export const isFieldValue = (value: string): boolean => value.length <= maxHeaderValueLength && fieldValue.test(value);
+
 /** Whether no name comes twice, compared without case. */
 export const namesOnce = (names: ReadonlyArray<string>): boolean =>
   new Set(names.map((name) => name.toLowerCase())).size === names.length;

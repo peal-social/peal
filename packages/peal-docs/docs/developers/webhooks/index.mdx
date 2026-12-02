@@ -73,21 +73,21 @@ Peal only checks the shape of the ids in a filter, so an id that names nothing m
 
 An endpoint can carry up to 5 headers of your choice, sent with every delivery next to Peal's own. A gateway in front of your server might ask for a token, for example, or you might route on a header. They're static: the same on every delivery and every attempt.
 
-A name is an HTTP token (letters, digits and ``!#$%&'*+.^_`|~-``), 64 characters at most, and once per endpoint whatever its case. `Authorization` is allowed. Peal refuses the names it sets itself, and those that describe the body, change how the request is delivered or change how its answer is encoded: any name starting with `webhook-` or `content-`, `Host`, `User-Agent`, `Cookie`, `Connection`, `Keep-Alive`, `Proxy-Connection`, `TE`, `Trailer`, `Transfer-Encoding`, `Upgrade`, `Expect` and `Accept-Encoding`. None of yours ever replaces one of Peal's.
+A name is an HTTP token (letters, digits and ``!#$%&'*+.^_`|~-``), 64 characters at most, and once per endpoint whatever its case. `Authorization` is allowed. Peal refuses the names it sets itself, and those that describe the body, change how the request is delivered or change how its answer is encoded: any name starting with `webhook-` or `content-`, `Host`, `User-Agent`, `Cookie`, `Connection`, `Keep-Alive`, `Proxy-Connection`, `TE`, `Trailer`, `Transfer-Encoding`, `Upgrade`, `Expect` and `Accept-Encoding`. None of yours ever replaces one of Peal's. A value is 1 to 4,096 characters of visible ASCII, spaces and tabs, and can't start or end with a space or tab.
 
 #### Change the headers [#headers-change]
 
 Values are write-only. Peal keeps them encrypted, as it does the secret, and never shows them again: the endpoint lists their names (`headerNames`). To change them, send the endpoint's whole list in `headers`:
 
-| In `headers`                  | Result                                                                               |
-| ----------------------------- | ------------------------------------------------------------------------------------ |
-| A header with its `value`     | Sets it                                                                              |
-| A header with `"value": null` | Keeps the value the endpoint has under that name (`HeadersRefused` when it has none) |
-| A header left out             | Removes it                                                                           |
-| `[]`                          | Removes them all                                                                     |
-| No `headers` field            | Keeps them                                                                           |
+| In `headers`                  | Result                                                                                      |
+| ----------------------------- | ------------------------------------------------------------------------------------------- |
+| A header with its `value`     | Sets it                                                                                     |
+| A header with `"value": null` | Keeps the value the endpoint has under that name (`WebhookHeadersRefused` when it has none) |
+| A header left out             | Removes it                                                                                  |
+| `[]`                          | Removes them all                                                                            |
+| No `headers` field            | Keeps them                                                                                  |
 
-Values stay with their origin. Peal only sends a value to the origin (scheme, host and port) of the address it came with. Changing `url` to another path on the same host keeps the values. Moving to another host needs `headers` in the same request, with every header's `value`, or `[]` to remove them. Otherwise the change is refused with `HeaderValuesRequired` and nothing is saved, so the address alone never carries the values somewhere else.
+Values stay with their origin. Peal only sends a value to the origin (scheme, host and port) of the address it came with. Changing `url` to another path on the same host keeps the values. Moving to another host needs `headers` in the same request, with every header's `value`, or `[]` to remove them. Otherwise the change is refused with `WebhookHeaderValuesRequired` and nothing is saved, so the address alone never carries the values somewhere else.
 
 <Callout type="warning" title="Headers aren't signed">
   The [signature](/developers/webhooks/requests#verify) covers the event's id,
@@ -103,11 +103,11 @@ The API's webhooks group, under `/api/v1/webhooks`, manages a workspace's endpoi
 | ------------------------------------------------- | ----------------------------------------------------------------------------------------- | ----------------- |
 | `GET /api/v1/webhooks/event-types`                | Lists the [event types](/developers/webhooks/events#events) an endpoint can subscribe to  | None              |
 | `GET /api/v1/webhooks`                            | Lists the workspace's endpoints                                                           | `webhooks:read`   |
-| `POST /api/v1/webhooks`                           | Adds an endpoint, and answers 201 with it and its `secret`, shown this once               | `webhooks:manage` |
+| `POST /api/v1/webhooks`                           | Adds an endpoint, and answers 200 with it and its `secret`, shown this once               | `webhooks:manage` |
 | `GET /api/v1/webhooks/{webhookId}`                | Reads one endpoint                                                                        | `webhooks:read`   |
 | `PATCH /api/v1/webhooks/{webhookId}`              | Changes the fields you send; what you leave out stays. `"enabled": true` turns it back on | `webhooks:manage` |
 | `DELETE /api/v1/webhooks/{webhookId}`             | Deletes the endpoint and its secrets, and answers 204                                     | `webhooks:manage` |
-| `POST /api/v1/webhooks/{webhookId}/test`          | Sends it a [test event](#test), and answers 202 with the event's id                       | `webhooks:manage` |
+| `POST /api/v1/webhooks/{webhookId}/test`          | Sends it a [test event](#test), and answers 200 with the event's id                       | `webhooks:manage` |
 | `POST /api/v1/webhooks/{webhookId}/rotate-secret` | Gives it a new secret, shown this once ([rotation](/developers/webhooks/requests#secret)) | `webhooks:manage` |
 
 Add one with the address and the events. You can also give it a description, social accounts and headers:
@@ -172,7 +172,9 @@ A disabled endpoint has `"status": "disabled"`, with `disabledAt` and a `disable
 
 Send an `Idempotency-Key` when you create an endpoint, so a request retried after a lost answer doesn't make a second one. The endpoint's id is drawn from the key. A second request under the same key makes nothing and is refused with `WebhookAlreadyCreated`, whose `webhookId` names the endpoint. The secret is only in the first answer: if that answer was lost, read the endpoint and [rotate its secret](/developers/webhooks/requests#secret).
 
-A change sets the fields it names, so sending it again changes nothing more. Each rotation draws a new secret, with a key or without.
+On this route the key doesn't expire after 30 days as it does elsewhere: it stays bound to the endpoint it created. Once that endpoint is deleted, a request under the key is refused with `IdempotencyKeyReused`. Draw a new key for a new endpoint.
+
+A change sets the fields it names, so sending it again changes nothing more. A change with no field at all is refused with `InvalidRequest`. Each rotation draws a new secret, with a key or without. A test or a deletion sent again under its key answers as the first one did.
 
 ### Send a test event [#test]
 
@@ -208,21 +210,22 @@ The endpoint must be enabled. A workspace can send 30 test events and resends an
 
 The routes refuse as the rest of the API does, with its [error envelope](/developers/conventions/errors): `_tag` names the refusal, `code` is the same name in snake case, beside `message`, `requestId` and the refusal's own fields:
 
-| Status | `_tag`                        | When                                                                                                                                                |
-| ------ | ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 400    | `InvalidRequest`              | The request doesn't read, or names an event type the catalogue doesn't have. `issues` says what was wrong, and where.                               |
-| 401    | `Unauthenticated`             | No API key or token the server accepts.                                                                                                             |
-| 403    | `Forbidden`                   | The key or token lacks the route's permission (`permission`).                                                                                       |
-| 404    | `WorkspaceNotFound`           | No workspace is named, or you aren't a member of the one named.                                                                                     |
-| 404    | `WebhookNotFound`             | The workspace has no endpoint with this id.                                                                                                         |
-| 409    | `LimitReached`                | The workspace already has 10 endpoints (`maximum`). Delete one first.                                                                               |
-| 409    | `WebhookAlreadyCreated`       | An endpoint was already created under this `Idempotency-Key` (`webhookId`). See [Retries and the secret](#idempotency).                             |
-| 409    | `WebhookNotEnabled`           | A test for a disabled endpoint. Enable it first.                                                                                                    |
-| 422    | `InvalidWebhookUrl`           | The address breaks the rules above. `problem` is `malformed`, `notHttps` (not HTTPS, or a port other than 443), `credentials` or `tooLong`.         |
-| 422    | `WebhookUrlNotDeliverable`    | Peal doesn't deliver to the address. `reason` is `notPublic` (it leads inside a private network), `unknownHost` or `ownServer` (it is Peal itself). |
-| 422    | `WebhookHeadersRefused`       | More than 5 headers, a name twice or one Peal refuses, or a header kept with `null` that the endpoint doesn't have.                                 |
-| 422    | `WebhookHeaderValuesRequired` | A new `url` on another origin, on an endpoint with headers, without every header's `value` or `[]`.                                                 |
-| 429    | `TooManyWebhookTests`         | The workspace sent all its test events and resends this hour. Try again after `retryAfterSeconds`.                                                  |
+| Status | `_tag`                        | When                                                                                                                                                  |
+| ------ | ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 400    | `InvalidRequest`              | The request doesn't read, names an event type the catalogue doesn't have, or is a change with no field. `issues` says what was wrong, and where.      |
+| 401    | `Unauthenticated`             | No API key or token the server accepts.                                                                                                               |
+| 403    | `Forbidden`                   | The key or token lacks the route's permission (`permission`).                                                                                         |
+| 404    | `WorkspaceNotFound`           | No workspace is named, or you aren't a member of the one named.                                                                                       |
+| 404    | `WebhookNotFound`             | The workspace has no endpoint with this id.                                                                                                           |
+| 409    | `LimitReached`                | The workspace already has 10 endpoints (`maximum`). Delete one first.                                                                                 |
+| 409    | `WebhookAlreadyCreated`       | An endpoint was already created under this `Idempotency-Key` (`webhookId`). See [Retries and the secret](#idempotency).                               |
+| 409    | `IdempotencyKeyReused`        | A create under the `Idempotency-Key` of an endpoint deleted since, or a test under a key used for another request.                                    |
+| 409    | `WebhookNotEnabled`           | A test for a disabled endpoint. Enable it first.                                                                                                      |
+| 422    | `InvalidWebhookUrl`           | The address breaks the rules above. `problem` is `malformed`, `notHttps` (not HTTPS, or a port other than 443), `credentials` or `tooLong`.           |
+| 422    | `WebhookUrlNotDeliverable`    | Peal doesn't deliver to the address. `reason` is `notPublic` (it leads inside a private network), `unknownHost` or `ownServer` (it is Peal itself).   |
+| 422    | `WebhookHeadersRefused`       | More than 5 headers, a name twice or one Peal refuses, a value Peal can't send as it is, or a header kept with `null` that the endpoint doesn't have. |
+| 422    | `WebhookHeaderValuesRequired` | A new `url` on another origin, on an endpoint with headers, without every header's `value` or `[]`.                                                   |
+| 429    | `TooManyWebhookTests`         | The workspace sent all its test events and resends this hour. Try again after `retryAfterSeconds`.                                                    |
 
 ### The web app's routes [#web-routes]
 
