@@ -8,7 +8,7 @@ domain models' clients, `@alchemy.run/domain`, Effect and
 
 ## The run
 
-`bun nx run peal-n8n-e2e:e2e` (`src/run.ts`, after `peal-n8n:build`) packs
+`bun nx run peal-n8n-e2e:e2e` (`src/n8n.ts`, after `peal-n8n:build`) packs
 the node, starts `n8nio/n8n` (pinned by the digest of its index, the
 release `n8n-workflow` and `@n8n/node-cli` follow) in Docker with the
 package installed in its community nodes folder, sets up its owner and an
@@ -32,12 +32,8 @@ trigger creates its endpoint), which a container on the runner is not: the
 trigger is covered by peal-n8n's lifecycle and signature tests, and the
 server's signed delivery by `packages/peal-server/test/PublicWebhooks.test.ts`.
 
-## The SDK it waits for
+## The SDK
 
 `@distilled.cloud/n8n` comes from distilled's registry, pinned by commit
-like every distilled package. Until the pinned commit serves it, the run
-says so and skips, and lint and typecheck leave `src/` out
-(`scripts/sdk.ts`, which `oxlint.config.ts`, `scripts/typecheck-run.ts` and
-`src/run.ts` read). `scripts/upstream-builds.ts` lists it in
-`awaitedPackages`, and adds it to this package.json once the registry
-serves it; never pin a pull request's build.
+like every distilled package, and moves with them
+(`scripts/upstream-builds.ts`). Never pin a pull request's build of it.

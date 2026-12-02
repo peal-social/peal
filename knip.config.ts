@@ -82,12 +82,6 @@ const config: KnipConfig = {
       // n8n-workflow's declarations import `express`, whose types they need.
       ignoreDependencies: ["@n8n/scan-community-package", "@types/express"],
     },
-    "packages/peal-n8n-e2e": {
-      // `@distilled.cloud/n8n` is awaited: no build of distilled's main
-      // serves it yet, and scripts/upstream-builds.ts adds it to
-      // package.json once one does. Remove this then.
-      ignoreIssues: { "src/n8n.ts": ["unlisted"] },
-    },
     "packages/peal-sdk": {
       // The declarations build.ts writes, which import the sources by
       // their .ts names.

@@ -1,10 +1,7 @@
 import { describe, expect, it } from "bun:test";
-import { readFile } from "node:fs/promises";
-import path from "node:path";
 
 import {
   addAwaited,
-  awaitedPackages,
   behind,
   decidePr,
   movePin,
@@ -495,27 +492,5 @@ describe("the awaited packages", () => {
     const added = addAwaited(before, awaited, "1234abc");
 
     expect(addAwaited(added, awaited, "5678def")).toBe(added);
-  });
-
-  it("waits for the n8n run's SDK in a private manifest, which may name it already", async () => {
-    const root = path.resolve(import.meta.dirname, "..");
-
-    expect(awaitedPackages.map((entry) => entry.name)).toContain(
-      "@distilled.cloud/n8n"
-    );
-
-    // The daily update adds each package to its manifest while this list
-    // still names it, so the test holds whether the manifest names it or
-    // not: that update must pass its own tests.
-    const manifests = await Promise.all(
-      awaitedPackages.map(
-        async (entry) =>
-          await readFile(path.join(root, entry.manifest), "utf-8")
-      )
-    );
-
-    for (const text of manifests) {
-      expect(text).toContain('"private": true');
-    }
   });
 });

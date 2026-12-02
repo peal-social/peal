@@ -16,10 +16,10 @@
     "./*": "./src/*.ts"
   },
   "dependencies": {
-    "@alchemy.run/cloudflare": "https://pkg.alchemy.run/@alchemy.run/cloudflare/29465ef",
-    "@alchemy.run/hetzner": "https://pkg.alchemy.run/@alchemy.run/hetzner/29465ef",
-    "@distilled.cloud/scaleway": "https://pkg.distilled.cloud/@distilled.cloud/scaleway/f0bcff8",
-    "alchemy": "https://pkg.alchemy.run/alchemy/29465ef",
+    "@alchemy.run/cloudflare": "https://pkg.alchemy.run/@alchemy.run/cloudflare/f35afe8",
+    "@alchemy.run/hetzner": "https://pkg.alchemy.run/@alchemy.run/hetzner/f35afe8",
+    "@distilled.cloud/scaleway": "https://pkg.distilled.cloud/@distilled.cloud/scaleway/b6dffd7",
+    "alchemy": "https://pkg.alchemy.run/alchemy/f35afe8",
     "effect": "4.1.7"
   },
   "devDependencies": {

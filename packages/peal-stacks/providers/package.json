@@ -16,9 +16,9 @@
     "./*": "./src/*.ts"
   },
   "dependencies": {
-    "@distilled.cloud/posthog": "https://pkg.distilled.cloud/@distilled.cloud/posthog/f0bcff8",
-    "@distilled.cloud/resend": "https://pkg.distilled.cloud/@distilled.cloud/resend/f0bcff8",
-    "alchemy": "https://pkg.alchemy.run/alchemy/29465ef",
+    "@distilled.cloud/posthog": "https://pkg.distilled.cloud/@distilled.cloud/posthog/b6dffd7",
+    "@distilled.cloud/resend": "https://pkg.distilled.cloud/@distilled.cloud/resend/b6dffd7",
+    "alchemy": "https://pkg.alchemy.run/alchemy/f35afe8",
     "effect": "4.1.7"
   },
   "devDependencies": {

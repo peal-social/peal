@@ -16,9 +16,9 @@
     "./*": "./src/*.ts"
   },
   "dependencies": {
-    "@alchemy.run/cloudflare": "https://pkg.alchemy.run/@alchemy.run/cloudflare/29465ef",
-    "@alchemy.run/github": "https://pkg.alchemy.run/@alchemy.run/github/29465ef",
-    "alchemy": "https://pkg.alchemy.run/alchemy/29465ef",
+    "@alchemy.run/cloudflare": "https://pkg.alchemy.run/@alchemy.run/cloudflare/f35afe8",
+    "@alchemy.run/github": "https://pkg.alchemy.run/@alchemy.run/github/f35afe8",
+    "alchemy": "https://pkg.alchemy.run/alchemy/f35afe8",
     "effect": "4.1.7"
   },
   "devDependencies": {

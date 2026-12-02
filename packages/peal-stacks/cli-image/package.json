@@ -16,8 +16,8 @@
     "./*": "./src/*.ts"
   },
   "dependencies": {
-    "@alchemy.run/docker": "https://pkg.alchemy.run/@alchemy.run/docker/29465ef",
-    "alchemy": "https://pkg.alchemy.run/alchemy/29465ef",
+    "@alchemy.run/docker": "https://pkg.alchemy.run/@alchemy.run/docker/f35afe8",
+    "alchemy": "https://pkg.alchemy.run/alchemy/f35afe8",
     "effect": "4.1.7"
   },
   "devDependencies": {

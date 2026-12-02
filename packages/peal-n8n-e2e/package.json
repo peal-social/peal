@@ -11,7 +11,8 @@
   },
   "type": "module",
   "devDependencies": {
-    "@alchemy.run/domain": "https://pkg.alchemy.run/@alchemy.run/domain/0cd4236",
+    "@alchemy.run/domain": "https://pkg.alchemy.run/@alchemy.run/domain/f35afe8",
+    "@distilled.cloud/n8n": "https://pkg.distilled.cloud/@distilled.cloud/n8n/b6dffd7",
     "@types/node": "26.6.6",
     "effect": "4.1.7",
     "peal-domain-access": "workspace:*",

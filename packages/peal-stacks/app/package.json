@@ -16,10 +16,10 @@
     "./*": "./src/*.ts"
   },
   "dependencies": {
-    "@alchemy.run/cloudflare": "https://pkg.alchemy.run/@alchemy.run/cloudflare/29465ef",
-    "@alchemy.run/docker": "https://pkg.alchemy.run/@alchemy.run/docker/29465ef",
-    "@alchemy.run/effect-cluster": "https://pkg.alchemy.run/@alchemy.run/effect-cluster/29465ef",
-    "alchemy": "https://pkg.alchemy.run/alchemy/29465ef",
+    "@alchemy.run/cloudflare": "https://pkg.alchemy.run/@alchemy.run/cloudflare/f35afe8",
+    "@alchemy.run/docker": "https://pkg.alchemy.run/@alchemy.run/docker/f35afe8",
+    "@alchemy.run/effect-cluster": "https://pkg.alchemy.run/@alchemy.run/effect-cluster/f35afe8",
+    "alchemy": "https://pkg.alchemy.run/alchemy/f35afe8",
     "effect": "4.1.7",
     "peal-server": "workspace:*",
     "peal-stacks-environment": "workspace:*",

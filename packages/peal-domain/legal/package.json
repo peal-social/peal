@@ -16,7 +16,7 @@
     "./*": "./src/*.ts"
   },
   "dependencies": {
-    "@alchemy.run/domain": "https://pkg.alchemy.run/@alchemy.run/domain/29465ef",
+    "@alchemy.run/domain": "https://pkg.alchemy.run/@alchemy.run/domain/f35afe8",
     "effect": "4.1.7",
     "peal-domain-shared": "workspace:*"
   },
