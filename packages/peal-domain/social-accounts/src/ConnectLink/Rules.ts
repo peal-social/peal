@@ -24,3 +24,11 @@ const hour = 60 * 60 * 1000;
 
 /** A link's lifetime in milliseconds. */
 export const lifetimeOf = (hours: number): number => hours * hour;
+
+/**
+ * Whether a link may send its holder back to `returnUrl`: an address whose
+ * origin is one of those registered, exactly. A `javascript:` or `data:`
+ * address has no origin (`null`), which no partner registers.
+ */
+export const allowsReturnTo = (registered: ReadonlyArray<string>, returnUrl: string): boolean =>
+  URL.canParse(returnUrl) && registered.includes(new URL(returnUrl).origin);

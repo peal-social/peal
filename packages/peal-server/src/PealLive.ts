@@ -124,6 +124,7 @@ import { MembersLive } from "./Publishing/RulePorts.ts";
 import { VisitorCheckLive } from "./Publishing/VisitorCheckLive.ts";
 import { PlatformCallsLive } from "./Platforms/Calls.ts";
 import { SocialAccountsAllowanceLive } from "./SocialAccounts/AllowanceLive.ts";
+import { SocialAccountsReturnOriginsLive } from "./SocialAccounts/ReturnOriginsLive.ts";
 import { MemoryTokenRows, type TokenRows } from "./SocialAccounts/TokenRows.ts";
 import { TokensLive } from "./SocialAccounts/TokensLive.ts";
 import { TokenVaultLive } from "./SocialAccounts/TokenVault.ts";
@@ -342,7 +343,8 @@ export const hostPeal = <RP = never, RS = never>(
   // What the social accounts tell the models hosted after them (webhooks, notifications, the inbox,
   // analytics): handed its implementation once those are up (`fills` below).
   const socialAccountsTelling = announcingSlot(SocialAccountsAnnouncements, "SocialAccounts");
-  const socialAccounts = member.pipe(
+  // A connect link's return address is checked against its workspace's partner's origins (access).
+  const socialAccounts = Layer.mergeAll(member, SocialAccountsReturnOriginsLive.pipe(Layer.provide(accessReads))).pipe(
     Layer.provideMerge(socialAccountsModel),
     Layer.provide(
       Layer.mergeAll(

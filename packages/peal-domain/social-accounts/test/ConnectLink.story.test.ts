@@ -19,6 +19,8 @@ import { LinkStatus } from "../src/ConnectLink/LinkStatus.view.ts";
 import { LinkUnusable } from "../src/ConnectLink/LinkUnusable.rejection.ts";
 import { LinkCompleted, LinkProgressed, RecordLinkConnection } from "../src/ConnectLink/RecordLinkConnection.command.ts";
 import { LinkSlotReleased } from "../src/ConnectLink/ReleaseLinkSlot.command.ts";
+import { CurrentReturnOrigins } from "../src/ConnectLink/ReturnOrigins.context.ts";
+import { ReturnUrlRefused } from "../src/ConnectLink/ReturnUrlRefused.rejection.ts";
 import { LinkRevoked, RevokeLink } from "../src/ConnectLink/RevokeLink.command.ts";
 import { LinkStarted, StartLink } from "../src/ConnectLink/StartLink.command.ts";
 import type { SocialPlatform } from "../src/Platform.ts";
@@ -31,7 +33,10 @@ const slots = LinkSlots.ref(ws);
 const maker = UserId.make("user-of-ws-1");
 const week = time("2026-11-27T10:00:00Z");
 
-const create = (platforms: readonly [SocialPlatform, ...Array<SocialPlatform>] = ["facebook", "instagram", "facebook"]) =>
+const create = (
+  platforms: readonly [SocialPlatform, ...Array<SocialPlatform>] = ["facebook", "instagram", "facebook"],
+  returnUrl: string | null = "https://partner.example/done",
+) =>
   new CreateLink({
     linkId,
     workspaceId: ws,
@@ -39,9 +44,12 @@ const create = (platforms: readonly [SocialPlatform, ...Array<SocialPlatform>] =
     accountId: null,
     login: null,
     hours: 168,
-    returnUrl: "https://partner.example/done",
+    returnUrl,
     locale: "fr",
   });
+
+// The workspace's partner registered this origin for its hosted pages.
+const partnered = Story.provide(CurrentReturnOrigins, ["https://partner.example"]);
 
 const created = (platforms: readonly [SocialPlatform, ...Array<SocialPlatform>] = ["facebook", "instagram"]) =>
   new LinkCreated({
@@ -60,6 +68,7 @@ const made = (platforms?: readonly [SocialPlatform, ...Array<SocialPlatform>]) =
   [
     Story.clock(at),
     as(ws, connector),
+    partnered,
     Story.when(create(platforms)),
     Story.then(link, created(platforms)),
     Story.then(slots, new LinkSlotTaken({ linkId })),
@@ -166,6 +175,7 @@ describe("a connect link", () => {
         ...Array.from({ length: 100 }, (_, i) => new LinkSlotTaken({ linkId: ConnectLinkId.make(i.toString(16).padStart(64, "0")) })),
       ),
       as(ws, connector),
+      partnered,
       Story.when(create()),
       Story.rejected(new TooManyLinks({ max: 100 })),
       Story.when(create(["facebook", "telegram"])),
@@ -174,6 +184,38 @@ describe("a connect link", () => {
       Story.when(create()),
       Story.rejected(new MissingPermission({ permission: "social-accounts:connect" })),
       Story.then(link),
+    ),
+  );
+
+  it.effect("a link sends its holder back only to an origin the workspace's partner registered", () =>
+    story(
+      Story.clock(at),
+      as(ws, connector),
+      partnered,
+      // Another origin, a script, an address of no origin: refused, nothing made.
+      Story.when(create(["bluesky"], "https://elsewhere.example/done")),
+      Story.rejected(new ReturnUrlRefused({ returnUrl: "https://elsewhere.example/done" })),
+      Story.when(create(["bluesky"], "javascript:alert(1)")),
+      Story.rejected(new ReturnUrlRefused({ returnUrl: "javascript:alert(1)" })),
+      Story.when(create(["bluesky"], "http://partner.example/done")),
+      Story.rejected(new ReturnUrlRefused({ returnUrl: "http://partner.example/done" })),
+      Story.when(create(["bluesky"], "not an address")),
+      Story.rejected(new ReturnUrlRefused({ returnUrl: "not an address" })),
+      Story.then(link),
+    ),
+  );
+
+  it.effect("a workspace with no partner makes links that send no one back, and none that would", () =>
+    story(
+      Story.clock(at),
+      as(ws, connector),
+      Story.provide(CurrentReturnOrigins, []),
+      Story.when(create(["bluesky"], "https://partner.example/done")),
+      Story.rejected(new ReturnUrlRefused({ returnUrl: "https://partner.example/done" })),
+      Story.when(create(["bluesky"], null)),
+      Story.then(link, new LinkCreated({ ...created(["bluesky"]), returnUrl: null })),
+      Story.then(slots, new LinkSlotTaken({ linkId })),
+      Story.replied({ expiresAt: week }),
     ),
   );
 });

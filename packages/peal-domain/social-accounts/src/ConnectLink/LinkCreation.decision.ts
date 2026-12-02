@@ -7,7 +7,9 @@ import { isChat, type SocialPlatform } from "../Platform.ts";
 import { ConnectLink } from "./ConnectLink.aggregate.ts";
 import { CreateLink, LinkCreated, LinkSlotTaken, NotSupported, TooManyLinks } from "./CreateLink.command.ts";
 import { LinkSlots } from "./LinkSlots.aggregate.ts";
-import { lifetimeOf, maxPending } from "./Rules.ts";
+import { CurrentReturnOrigins } from "./ReturnOrigins.context.ts";
+import { ReturnUrlRefused } from "./ReturnUrlRefused.rejection.ts";
+import { allowsReturnTo, lifetimeOf, maxPending } from "./Rules.ts";
 
 /** Each platform once, where it first came. */
 const eachOnce = (
@@ -20,7 +22,8 @@ const eachOnce = (
 /**
  * Make a link and take one of its workspace's places for links waiting,
  * together: two links made at once cannot pass the limit. Each platform is
- * kept once, where it first came.
+ * kept once, where it first came. A `returnUrl` must be on one of the
+ * origins the workspace's partner registered (`CurrentReturnOrigins`).
  */
 export class LinkCreation extends Domain.Decision(CreateLink, {
   reads: { link: ConnectLink, slots: LinkSlots },
@@ -29,6 +32,9 @@ export class LinkCreation extends Domain.Decision(CreateLink, {
     const actor = yield* memberWith(connectSocialAccounts, cmd.workspaceId);
     const chat = cmd.platforms.find(isChat);
     if (chat !== undefined) return yield* new NotSupported({ platform: chat });
+    if (cmd.returnUrl !== null && !allowsReturnTo(yield* CurrentReturnOrigins, cmd.returnUrl)) {
+      return yield* new ReturnUrlRefused({ returnUrl: cmd.returnUrl });
+    }
     // A token's digest is never drawn twice; this is the same command again.
     if (link.state._tag !== "Absent") return [];
     if (slots.state.pending.length >= maxPending) return yield* new TooManyLinks({ max: maxPending });

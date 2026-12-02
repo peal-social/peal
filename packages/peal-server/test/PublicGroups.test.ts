@@ -221,6 +221,12 @@ describe("the public API", () => {
       const link = yield* call("POST", "/api/v1/connect-links", key, { platforms: ["bluesky"], hours: 2 });
       assert.strictEqual(link.status, 200, JSON.stringify(link.body));
       assert.match(link.body.url, /\/connect\/link#[\w-]+$/u);
+      // A workspace with no partner sends no one back: neither to a script nor to another site.
+      for (const returnUrl of ["javascript:alert(1)", "https://elsewhere.example/done"]) {
+        const refused = yield* call("POST", "/api/v1/connect-links", key, { platforms: ["bluesky"], hours: 2, returnUrl });
+        assert.strictEqual(refused.status, 400, JSON.stringify(refused.body));
+        assert.deepInclude(refused.body, { code: "invalid_request", field: "body.returnUrl" });
+      }
       const status = yield* call("GET", `/api/v1/connect-links/${link.body.id}`, key);
       assert.deepInclude(status.body, { status: "pending", platforms: ["bluesky"] });
       const revoked = yield* call("DELETE", `/api/v1/connect-links/${link.body.id}`, key);

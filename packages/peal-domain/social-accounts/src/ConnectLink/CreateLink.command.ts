@@ -8,6 +8,8 @@ import { UserId } from "peal-domain-shared/User.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { Login, SocialPlatform } from "../Platform.ts";
 import { ConnectLinkId } from "./ConnectLink.id.ts";
+import { ReturnOrigins } from "./ReturnOrigins.middleware.ts";
+import { ReturnUrlRefused } from "./ReturnUrlRefused.rejection.ts";
 import { maxHours, minHours } from "./Rules.ts";
 
 /** The language a link's page opens in. */
@@ -58,7 +60,7 @@ export class LinkSlotTaken extends Domain.Event("LinkSlotTaken", { linkId: Conne
 export class CreateLink extends Domain.Command(
   "CreateLink",
   {
-    middleware: [Session, Audited],
+    middleware: [Session, Audited, ReturnOrigins],
     input: {
       linkId: ConnectLinkId,
       workspaceId: WorkspaceId,
@@ -70,7 +72,7 @@ export class CreateLink extends Domain.Command(
       locale: Schema.NullOr(Locale),
     },
     events: [LinkCreated, LinkSlotTaken],
-    rejects: [MissingPermission, TooManyLinks, NotSupported],
+    rejects: [MissingPermission, TooManyLinks, NotSupported, ReturnUrlRefused],
     reply: { expiresAt: Schema.DateTimeUtc },
   },
   {

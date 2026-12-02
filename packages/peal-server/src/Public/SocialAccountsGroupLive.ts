@@ -12,6 +12,7 @@ import * as Schema from "effect/Schema";
 import {
   ConnectLinkNotFound,
   InvalidCursor,
+  InvalidRequest,
   PlatformNotSupported,
   SocialAccountNotFound,
   TooManyConnectLinks,
@@ -234,6 +235,17 @@ export const ConnectLinksGroupLive = HttpApiBuilder.group(PublicApi, "connectLin
                 TooManyLinks: (rejection: { readonly max: number }) => new TooManyConnectLinks({ maximum: rejection.max }),
                 NotSupported: PlatformNotSupported,
                 AccountNotFound: notFound,
+                // Off the origins the workspace's partner registered: the request's own fault.
+                ReturnUrlRefused: () =>
+                  new InvalidRequest({
+                    field: "body.returnUrl",
+                    issues: [
+                      {
+                        message: "Expected an address on one of the return origins the workspace's partner registered",
+                        path: ["body", "returnUrl"],
+                      },
+                    ],
+                  }),
               }),
             );
           return { id: linkId, url: `${publicUrl}/connect/link#${token}`, expiresAt: receipt.reply.expiresAt };

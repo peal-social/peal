@@ -5,6 +5,7 @@ import type { Login as LoginType } from "peal-domain-social-accounts/Platform";
 
 import { callRoute, RouteRefused } from "#api/server-route.ts";
 import { EndedSchema } from "#channels/connect-api.ts";
+import { returnAddressOf } from "#connect-link/return-address.ts";
 
 // A connect link's page, read and acted on with the link's token alone
 // (peal-server's `LinkRoutes`): the token travels in a header, never in an
@@ -97,7 +98,7 @@ export const hostedLinkFrom = (hosted: Hosted): HostedLink | null => {
       platform: "bluesky",
       platforms: [],
       reconnecting: null,
-      returnTo: hosted.returnUrl,
+      returnTo: returnAddressOf(hosted.returnUrl),
       status: hosted.status,
     };
   }
@@ -129,7 +130,7 @@ export const hostedLinkFrom = (hosted: Hosted): HostedLink | null => {
     platforms,
     // The server does not name the account a link connects again: the page asks as for a new one.
     reconnecting: null,
-    returnTo: hosted.returnUrl,
+    returnTo: returnAddressOf(hosted.returnUrl),
     status: "pending",
   };
 };
@@ -148,7 +149,7 @@ export const readHostedLink = (token: string) =>
           platform: "bluesky",
           platforms: [],
           reconnecting: null,
-          returnTo: hosted.returnUrl,
+          returnTo: returnAddressOf(hosted.returnUrl),
           status: "completed",
         }
     )
