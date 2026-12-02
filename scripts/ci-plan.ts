@@ -69,13 +69,11 @@ export const rules: Readonly<Record<Job, Rule>> = {
   // memory) and serves the web app's and the site's builds itself, which
   // peal-e2e names as implicit dependencies: Nx finds it affected by each.
   e2e: { paths: [], project: named("peal-e2e") },
-  // The n8n node's run in a real n8n, against the server's local entry. Its
-  // tests read the contract's document, which peal-n8n names as an implicit
-  // dependency, and the run starts the server's local entry.
-  n8n: {
-    paths: ["packages/peal-server/src/Dev.ts"],
-    project: named("peal-n8n"),
-  },
+  // The n8n node's run in a real n8n (peal-n8n-e2e), against the server's
+  // local entry. It names peal-n8n and peal-server as implicit
+  // dependencies, and peal-n8n names the contract: Nx finds it affected by
+  // each.
+  n8n: { paths: [], project: named("peal-n8n-e2e") },
 };
 
 export interface Change {
@@ -186,9 +184,11 @@ const isNewer = (next: string, current: string): boolean => {
 /**
  * Why the change cannot merge as it is: it changes what npm gets of the n8n
  * node (its code, icons, README, licence, or a field of package.json other
- * than its tools) without a newer version and that version's changelog
- * entry, which the Release workflow publishes once it is on main. Undefined
- * when it may merge, and for the change that adds the package.
+ * than its tools) without a newer version, or it changes the version
+ * without making it newer or without that version's changelog entry, which
+ * the Release workflow publishes once it is on main (and whose notes it
+ * reads). Undefined when it may merge, and for the change that adds the
+ * package.
  */
 export const n8nUnreleased = (
   change: Pick<Change, "files">,
@@ -199,6 +199,19 @@ export const n8nUnreleased = (
     return undefined;
   }
 
+  const { version } = decodeN8nVersion(head.manifest);
+  const { version: released } = decodeN8nVersion(base.manifest);
+
+  if (version !== released) {
+    if (!isNewer(version, released)) {
+      return `${n8nPackage} goes from ${released} to ${version}: a new version must be newer.`;
+    }
+
+    return sectionOf(head.changelog, version) === undefined
+      ? `${n8nPackage} is now ${version}, and its CHANGELOG.md has no entry for it: write one.`
+      : undefined;
+  }
+
   const published =
     change.files.some((file) =>
       n8nPublishedPaths.some((entry) =>
@@ -206,18 +219,8 @@ export const n8nUnreleased = (
       )
     ) || runtimeFields(base.manifest) !== runtimeFields(head.manifest);
 
-  const { version } = decodeN8nVersion(head.manifest);
-
-  if (!published) {
-    return undefined;
-  }
-
-  if (!isNewer(version, decodeN8nVersion(base.manifest).version)) {
-    return `${n8nPackage} changes what npm gets, and its version is still ${version}: run \`bun scripts/release.ts version peal-n8n <patch|minor|major>\` and write its CHANGELOG.md entry.`;
-  }
-
-  return sectionOf(head.changelog, version) === undefined
-    ? `${n8nPackage} is now ${version}, and its CHANGELOG.md has no entry for it: write one.`
+  return published
+    ? `${n8nPackage} changes what npm gets, and its version is still ${version}: run \`bun scripts/release.ts version peal-n8n <patch|minor|major>\` and write its CHANGELOG.md entry.`
     : undefined;
 };
 
@@ -255,17 +258,42 @@ const projectRoots = async (): Promise<readonly string[]> => {
   }
 };
 
+/**
+ * A file's text at a commit, or undefined when the commit has no such file.
+ * Anything else git fails at (an unknown commit, a shallow clone without
+ * it) throws: the plan fails rather than pass a change it could not read.
+ */
+export const fileAt = async (
+  commit: string,
+  file: string
+): Promise<string | undefined> => {
+  const listed = await $`git ls-tree --name-only ${commit} -- ${file}`
+    .quiet()
+    .nothrow();
+
+  if (listed.exitCode !== 0) {
+    throw new Error(
+      `git could not list ${file} at ${commit}: ${listed.stderr.toString().trim()}`
+    );
+  }
+
+  if (listed.text().trim() === "") {
+    return undefined;
+  }
+
+  return await $`git show ${`${commit}:${file}`}`.quiet().text();
+};
+
 /** The n8n node's manifest and changelog at a commit, if it has the package. */
 const n8nSideAt = async (commit: string): Promise<N8nSide | undefined> => {
-  const show = async (file: string) =>
-    await $`git show ${`${commit}:${n8nPackage}/${file}`}`.quiet().nothrow();
+  const manifest = await fileAt(commit, `${n8nPackage}/package.json`);
 
-  const manifest = await show("package.json");
-  const changelog = await show("CHANGELOG.md");
-
-  return manifest.exitCode === 0
-    ? { changelog: changelog.text(), manifest: manifest.text() }
-    : undefined;
+  return manifest === undefined
+    ? undefined
+    : {
+        changelog: (await fileAt(commit, `${n8nPackage}/CHANGELOG.md`)) ?? "",
+        manifest,
+      };
 };
 
 const mergeBaseOf = async (base: string, head: string): Promise<string> => {

@@ -167,8 +167,9 @@ jobs:
 
   # The n8n node's package (@peal-social/n8n-nodes-peal), tested, linted by
   # n8n's own rules, built, packed, scanned as n8n scans a community node
-  # (@n8n/scan-community-package, on the unpacked tarball: the provenance
-  # and source checks it runs once the package is on npm), and installed
+  # (@n8n/scan-community-package, on the sources, then on the unpacked
+  # tarball, which holds only dist/: the provenance and source checks it
+  # runs once the package is on npm), and installed
   # under Node.js with nothing but n8n-workflow, before anything is
   # published, with its release notes.
   n8n-build:
@@ -195,6 +196,7 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: bun nx run-many -t test check build -p peal-n8n --skip-nx-cache
       - run: |
+          ./packages/peal-n8n/node_modules/.bin/scan-community-package ./packages/peal-n8n
           mkdir -p "$RUNNER_TEMP/n8n" "$RUNNER_TEMP/n8n-scan"
           npm pack ./packages/peal-n8n --pack-destination "$RUNNER_TEMP/n8n"
           tarball="$RUNNER_TEMP/n8n/peal-social-n8n-nodes-peal-${VERSION}.tgz"

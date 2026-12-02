@@ -4,6 +4,7 @@ import path from "node:path";
 import {
   contractDocument,
   everything,
+  fileAt,
   n8nUnreleased,
   outsideProjects,
   plan,
@@ -42,6 +43,7 @@ const roots = [
   "packages/peal-load",
   "packages/peal-mcp",
   "packages/peal-n8n",
+  "packages/peal-n8n-e2e",
   "packages/peal-sdk",
   "packages/peal-server",
   "packages/peal-site",
@@ -104,7 +106,6 @@ describe("the CI plan", () => {
         ...none,
         ansible: project !== "peal-site",
         e2e: true,
-        n8n: project === "peal-server",
       });
     }
   });
@@ -323,28 +324,37 @@ describe("the CI plan", () => {
     ).toEqual(["packages/peal-site-extra/file.ts"]);
   });
 
-  it("runs the n8n node's run in n8n for a change to the node, to the contract or to the server's local entry", () => {
+  it("runs the n8n node's run in n8n whenever Nx finds peal-n8n-e2e affected", () => {
+    // peal-n8n-e2e names peal-n8n and peal-server as implicit dependencies,
+    // and peal-n8n names the contract.
     expect(
       plan({
-        affected: ["peal-n8n"],
+        affected: ["peal-n8n", "peal-n8n-e2e"],
         files: ["packages/peal-n8n/nodes/Peal/hooks.ts"],
         roots,
       })
     ).toEqual({ ...none, n8n: true });
     expect(
       plan({
-        affected: ["peal-contract", "peal-n8n", "peal-sdk"],
+        affected: ["peal-contract", "peal-n8n", "peal-n8n-e2e", "peal-sdk"],
         files: ["packages/peal-contract/src/PostsGroup.ts"],
         roots,
       }).n8n
     ).toBe(true);
     expect(
       plan({
-        affected: ["peal-server", "peal-e2e"],
-        files: ["packages/peal-server/src/Dev.ts"],
+        affected: ["peal-n8n-e2e"],
+        files: ["packages/peal-n8n-e2e/src/n8n.ts"],
+        roots,
+      })
+    ).toEqual({ ...none, n8n: true });
+    expect(
+      plan({
+        affected: ["peal-docs"],
+        files: ["packages/peal-docs/docs/developers/n8n.mdx"],
         roots,
       }).n8n
-    ).toBe(true);
+    ).toBe(false);
   });
 });
 
@@ -406,7 +416,7 @@ describe("the n8n node's release", () => {
         changelog,
         manifest: manifest("0.2.9"),
       })
-    ).toContain("its version is still 0.2.9");
+    ).toContain("a new version must be newer");
     expect(
       n8nUnreleased({ files: ["packages/peal-n8n/package.json"] }, base, {
         changelog,
@@ -441,7 +451,45 @@ describe("the n8n node's release", () => {
     ).toBeUndefined();
   });
 
+  it("fails a version bump without its changelog entry, even when npm's files did not change", () => {
+    expect(
+      n8nUnreleased({ files: ["packages/peal-n8n/package.json"] }, base, {
+        changelog,
+        manifest: manifest("0.5.0"),
+      })
+    ).toContain("has no entry for it");
+    expect(
+      n8nUnreleased({ files: ["packages/peal-n8n/package.json"] }, base, {
+        changelog,
+        manifest: manifest("0.2.0"),
+      })
+    ).toContain("a new version must be newer");
+  });
+
   it("needs nothing of the change that adds the package", () => {
     expect(n8nUnreleased({ files: [node] }, undefined, base)).toBeUndefined();
+  });
+});
+
+describe("fileAt", () => {
+  it("reads a file at a commit, and nothing for a path the commit lacks", async () => {
+    expect(await fileAt("HEAD", "packages/peal-n8n/package.json")).toContain(
+      "@peal-social/n8n-nodes-peal"
+    );
+    expect(
+      await fileAt("HEAD", "packages/peal-n8n/no-such-file.json")
+    ).toBeUndefined();
+  });
+
+  it("fails when git cannot read the commit, rather than read it as empty", async () => {
+    let failure = "";
+
+    try {
+      await fileAt("0000000000000000000000000000000000000000", "package.json");
+    } catch (error) {
+      failure = error instanceof Error ? error.message : "";
+    }
+
+    expect(failure).toContain("git could not list");
   });
 });
