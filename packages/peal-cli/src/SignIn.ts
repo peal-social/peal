@@ -32,13 +32,19 @@ export const serverUrl = Config.String("PEAL_URL").pipe(
   Config.map((url) => new URL(url).origin),
 );
 
-/** One saved sign-in to one server: its OAuth tokens. */
+/**
+ * One saved sign-in to one server: its OAuth tokens, and the id `peal
+ * login` gave it, which its renewals keep (absent from a file written
+ * before it), so a renewal tells a newer token of the same sign-in from
+ * another sign-in.
+ */
 const Saved = Schema.Struct({
   accessToken: Schema.String,
   refreshToken: Schema.optionalKey(Schema.String),
   expiresAt: Schema.DateTimeUtcFromString,
   scope: Schema.String,
   resource: Schema.String,
+  signIn: Schema.optionalKey(Schema.String),
 });
 type Saved = typeof Saved.Type;
 
@@ -176,6 +182,11 @@ const savedFrom = (answer: typeof TokenAnswer.Type, resource: string, previous?:
     expiresAt: DateTime.add(now, { seconds: answer.expires_in }),
     scope: answer.scope ?? previous?.scope ?? scope,
     resource,
+    ...(previous === undefined
+      ? { signIn: crypto.randomUUID() }
+      : previous.signIn === undefined
+        ? {}
+        : { signIn: previous.signIn }),
   }));
 
 /** Signed in at a terminal and refused or abandoned. */
@@ -279,9 +290,10 @@ export const savedAccessToken = Effect.gen(function* () {
   // Saved only over the sign-in it renewed, as the file holds it now: a
   // `peal logout`, a `peal login` or another renewal that landed while this
   // one waited wins. The token renewed here is revoked only when the file
-  // keeps another: two commands renewing at once get the same one from the
-  // server (its replay window), which the first saved and both now hold,
-  // and revoking a token twice ends its whole family.
+  // no longer holds this sign-in (signed out, or signed in again): while it
+  // does, the token is one the server gave another renewal too (its replay
+  // window), saved or since rotated by a third, and revoking a token that
+  // is not the newest of its family ends the whole family.
   const kept = yield* changeFile((current) => {
     const entry = current.servers[base];
     return entry?.refreshToken === saved.refreshToken
@@ -291,7 +303,7 @@ export const savedAccessToken = Effect.gen(function* () {
   if (
     next.refreshToken !== undefined &&
     next.refreshToken !== saved.refreshToken &&
-    kept?.refreshToken !== next.refreshToken
+    (kept === undefined || kept.signIn !== saved.signIn)
   ) {
     yield* revoke(base, next.refreshToken);
   }

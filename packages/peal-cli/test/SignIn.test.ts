@@ -65,14 +65,22 @@ const expiring = (resource: string, refreshToken: string) => ({
  * A server that renews a sign-in, running `meanwhile` before it answers
  * (what another `peal` command does while this one waits), and records
  * each refresh token revoked. It holds its answers until `together`
- * renewals have asked, then gives each the same tokens, as Better Auth
- * does for a refresh token used again within its replay window.
+ * renewals have asked, then gives each the same tokens, one after the
+ * other, as Better Auth does for a refresh token used again within its
+ * replay window; `meanwhile` is told which answer comes next, and the
+ * answer waits for what it returns.
  */
-const renewingServer = (meanwhile: () => void, together = 1) =>
+const renewingServer = (meanwhile: (answer: number) => void | Promise<void>, together = 1) =>
   Effect.acquireRelease(
     Effect.callback<{ url: string; revoked: string[]; close: () => void }>((resume) => {
       const revoked: string[] = [];
       const waiting: Array<() => void> = [];
+      const answerAll = async (answers: Array<() => void>) => {
+        for (const [index, answer] of answers.entries()) {
+          await meanwhile(index);
+          answer();
+        }
+      };
       const server = createServer((request, response) => {
         let body = "";
         request.on("data", (chunk: Buffer) => {
@@ -86,7 +94,6 @@ const renewingServer = (meanwhile: () => void, together = 1) =>
             return;
           }
           waiting.push(() => {
-            meanwhile();
             response.writeHead(200, { "content-type": "application/json" }).end(
               JSON.stringify({
                 access_token: "synthetic-renewed-access",
@@ -95,7 +102,7 @@ const renewingServer = (meanwhile: () => void, together = 1) =>
               }),
             );
           });
-          if (waiting.length >= together) for (const answer of waiting.splice(0)) answer();
+          if (waiting.length >= together) void answerAll(waiting.splice(0));
         });
       });
       server.listen(0, "127.0.0.1", () => {
@@ -192,6 +199,45 @@ describe("renewing a sign-in while another command changes the file", () => {
       const saved = JSON.parse(readFileSync(file, "utf8")) as { servers: Record<string, { refreshToken?: string }> };
       assert.strictEqual(saved.servers[server.url]?.refreshToken, "synthetic-renewed-refresh");
       assert.deepStrictEqual(server.revoked, []);
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  );
+
+  it.live("three commands renewing at once, one of them after another saved: the sign-in stays, and nothing is revoked", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const directory = yield* fs.makeTempDirectoryScoped();
+      const file = `${directory}/credentials.json`;
+      // Two renewals get the same token; before the second saves, a third has renewed the one the first saved.
+      const entryNow = () =>
+        Object.values(
+          (JSON.parse(readFileSync(file, "utf8")) as { servers: Record<string, Record<string, unknown>> }).servers,
+        )[0];
+      const server = yield* renewingServer(async (answer) => {
+        if (answer === 0) return;
+        while (entryNow()?.["refreshToken"] !== "synthetic-renewed-refresh") {
+          await new Promise((resolve) => setTimeout(resolve, 10));
+        }
+        // The third command renews the token the first saved, and saves its own.
+        writeFileSync(
+          file,
+          credentials({ [Object.keys(JSON.parse(readFileSync(file, "utf8")).servers)[0] ?? ""]: { ...entryNow(), refreshToken: "synthetic-third-refresh" } }),
+          { mode: 0o600 },
+        );
+      }, 2);
+      yield* fs.writeFileString(
+        file,
+        credentials({ [server.url]: { ...expiring(`${server.url}/api`, "synthetic-refresh"), signIn: "synthetic-sign-in" } }),
+        { mode: 0o600 },
+      );
+      const settings = withSettings({ PEAL_CONFIG_DIR: directory, PEAL_URL: server.url });
+      yield* Effect.all([credential.pipe(settings), credential.pipe(settings)], { concurrency: 2 });
+      const saved = JSON.parse(readFileSync(file, "utf8")) as {
+        servers: Record<string, { refreshToken?: string; signIn?: string }>;
+      };
+      // The token the first saved and the third renewed is never revoked: that ends its family.
+      assert.deepStrictEqual(server.revoked, []);
+      assert.strictEqual(saved.servers[server.url]?.refreshToken, "synthetic-third-refresh");
+      assert.strictEqual(saved.servers[server.url]?.signIn, "synthetic-sign-in");
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   );
 });
