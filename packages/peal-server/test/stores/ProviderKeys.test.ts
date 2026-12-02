@@ -32,7 +32,7 @@ for (const [name, rows, available] of implementations) {
           assert.strictEqual(yield* keys.seal(workspaceId, "openai", address, key(2)), 2);
           const opened = yield* keys.open(workspaceId, "openai", address, 2);
           assert.strictEqual(Option.map(opened, Redacted.value).pipe(Option.getOrUndefined), "synthetic-provider-key-2");
-          const row = yield* stored.latest(workspaceId, "openai");
+          const row = yield* stored.get(workspaceId, "openai", 2);
           assert.notInclude(Option.getOrThrow(row).sealed, "synthetic-provider-key");
         }),
       );
@@ -48,7 +48,7 @@ for (const [name, rows, available] of implementations) {
         }),
       );
 
-      it.effect("a generation taken already is not kept twice, and discarding forgets every key of the provider", () =>
+      it.effect("a generation taken already is not kept twice, and discarding with no generation forgets every key of the provider", () =>
         Effect.gen(function* () {
           const keys = yield* ProviderKeys;
           const stored = yield* KeyRows;
@@ -56,8 +56,37 @@ for (const [name, rows, available] of implementations) {
           const row = { workspaceId, provider: "mistral" as const, generation: 1, sealed: "k1.a.b", keyId: "k1", savedAt: new Date() };
           assert.isTrue(yield* stored.insert(row));
           assert.isFalse(yield* stored.insert({ ...row, sealed: "k1.c.d" }));
-          yield* keys.discard(workspaceId, "mistral");
-          assert.isTrue(Option.isNone(yield* stored.latest(workspaceId, "mistral")));
+          yield* keys.discard(workspaceId, "mistral", null);
+          assert.isTrue(Option.isNone(yield* stored.get(workspaceId, "mistral", 1)));
+          // Its number stays taken: the next key is the second.
+          assert.strictEqual(yield* keys.seal(workspaceId, "mistral", address, key(4)), 2);
+        }),
+      );
+
+      it.effect("a removal discards the keys up to the one it removed, never one sealed since for a new connection", () =>
+        Effect.gen(function* () {
+          const keys = yield* ProviderKeys;
+          const workspaceId = WorkspaceId.make(`ws-${unique()}`);
+          const removed = yield* keys.seal(workspaceId, "openai", address, key(5));
+          // Connected again before the removal's discard ran: a new key, a new generation.
+          const kept = yield* keys.seal(workspaceId, "openai", address, key(6));
+          yield* keys.discard(workspaceId, "openai", removed);
+          assert.isTrue(Option.isNone(yield* keys.open(workspaceId, "openai", address, removed)));
+          const opened = yield* keys.open(workspaceId, "openai", address, kept);
+          assert.strictEqual(Option.map(opened, Redacted.value).pipe(Option.getOrUndefined), "synthetic-provider-key-6");
+        }),
+      );
+
+      it.effect("a discarded generation is never given again, so a removal's discard that runs again late spares the newer key", () =>
+        Effect.gen(function* () {
+          const keys = yield* ProviderKeys;
+          const workspaceId = WorkspaceId.make(`ws-${unique()}`);
+          const removed = yield* keys.seal(workspaceId, "openai", address, key(7));
+          yield* keys.discard(workspaceId, "openai", removed);
+          const next = yield* keys.seal(workspaceId, "openai", address, key(8));
+          assert.isAbove(next, removed);
+          yield* keys.discard(workspaceId, "openai", removed);
+          assert.isTrue(Option.isSome(yield* keys.open(workspaceId, "openai", address, next)));
         }),
       );
     });

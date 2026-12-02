@@ -33,8 +33,9 @@ type Called = typeof Called.Type;
  * 2. `call` records the call (`StartGeneration`), committed, and only then
  *    asks `Generators.generate`. A run that comes back to this step after
  *    a crash finds the call recorded and ends the generation interrupted
- *    without asking: the provider may have made and billed it. A defect of
- *    the adapter ends it interrupted too.
+ *    without asking, with a `StartGeneration` under an id of its own: the
+ *    provider may have made and billed it. A defect of the adapter ends it
+ *    interrupted too.
  * 3. `end` records how it ended; `free` gives the slot back.
  */
 export class Generate extends Domain.Saga(
@@ -85,10 +86,13 @@ export const GenerateLive = Generate.toLayer(
           const generation = yield* generations.get(key);
           if (generation._tag !== "Queued") {
             // Started by an earlier run of this step, or ended: record what that means, ask nothing.
-            yield* starting.send(new StartGeneration({ generationId: key, workspaceId }));
+            // Under an id of its own: the start's id would answer with the start's receipt, recording nothing.
+            yield* starting.send(new StartGeneration({ generationId: key, workspaceId }), { commandId: `${key}/start/again` });
             return { _tag: "Stopped" } as Called;
           }
-          const { reply } = yield* starting.send(new StartGeneration({ generationId: key, workspaceId }));
+          const { reply } = yield* starting.send(new StartGeneration({ generationId: key, workspaceId }), {
+            commandId: `${key}/start`,
+          });
           if (reply.call._tag === "Stop") return { _tag: "Stopped" } as Called;
           const { _tag, ...caller } = reply.call;
           return yield* generators
