@@ -2,7 +2,7 @@ import * as Domain from "@alchemy.run/domain";
 import * as DateTime from "effect/DateTime";
 import * as Schema from "effect/Schema";
 import { CalendarDay } from "peal-domain-shared/CalendarDay";
-import { liftedExpiryOf } from "../Retention.ts";
+import { liftedKeptUntil } from "../Retention.ts";
 import { ExpireStaffDay, StaffDayExpired } from "./ExpireStaffDay.command.ts";
 import { RecordStaffEntry, StaffEntryRecorded } from "./RecordStaffEntry.command.ts";
 import { HeldBanReleased, ReleaseHeldBan } from "./ReleaseHeldBan.command.ts";
@@ -16,6 +16,8 @@ import { StaffBook, staffBookOf } from "./StaffBook.id.ts";
  * that holds a ban until lifted stays while that ban holds (`held`), then
  * five years from its latest lifting (`lastLifted`): a deadline that
  * fires before then, its day's or an earlier lifting's, records nothing.
+ * The lifting's own deadline fires a day after that, so a clock a little
+ * behind never makes it record nothing.
  */
 export class StaffDay extends Domain.Aggregate(
   "StaffDay",
@@ -47,7 +49,7 @@ export class StaffDay extends Domain.Aggregate(
       ],
       // A ban until lifted that still holds keeps its book, and so does one lifted less than five years ago.
       ExpireStaffDay: (s, _, { now }) =>
-        s.expired || s.held.length > 0 || (s.lastLifted !== undefined && DateTime.isLessThan(now, liftedExpiryOf(s.lastLifted)))
+        s.expired || s.held.length > 0 || (s.lastLifted !== undefined && DateTime.isLessThan(now, liftedKeptUntil(s.lastLifted)))
           ? []
           : [new StaffDayExpired()],
       ReleaseHeldBan: (s, cmd) =>

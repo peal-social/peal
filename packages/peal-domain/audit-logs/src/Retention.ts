@@ -40,5 +40,14 @@ export const banRetentionYears = 5;
 export const liftedExpiryOf = (liftedOn: CalendarDay): DateTime.Utc =>
   DateTime.add(instantOf(liftedOn), { years: banRetentionYears, days: 1 });
 
+/**
+ * Until when a book that kept a ban lifted on `liftedOn` must stay: the
+ * start of the same day five years on. Its deadline fires a day later
+ * (`liftedExpiryOf`), so a runner whose clock is behind when it fires still
+ * finds it due: a deadline refused is never fired again.
+ */
+export const liftedKeptUntil = (liftedOn: CalendarDay): DateTime.Utc =>
+  DateTime.add(instantOf(liftedOn), { years: banRetentionYears });
+
 /** The staff's actions kept as long as bans are (`StaffBook`). */
 export const keptAsBans: ReadonlySet<string> = new Set(["accountsStaff.ban", "accountsStaff.unban"]);
