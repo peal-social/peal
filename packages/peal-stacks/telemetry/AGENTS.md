@@ -1,88 +1,159 @@
 # The Telemetry stack
 
 What Peal holds at Axiom, as an Alchemy stack on `@alchemy.run/axiom`
-with one stage, `peal`, its state in Cloudflare's encrypted store:
+with one stage per stage that sends, `sandbox` and `production`, its
+state in Cloudflare's encrypted store. Each stage declares its own:
 
-- three datasets, one per OpenTelemetry signal (`peal-traces`,
-  `peal-logs`, `peal-metrics`), which the sandbox and production share:
-  each record names its stage in the resource attribute
-  `deployment.environment.name`, which the App stack's collector adds
-  (`peal-server/Docker/CollectorConfig`);
-- one ingest token per stage that sends (`peal-sandbox-ingest`,
-  `peal-production-ingest`), which may write to those three datasets and
-  do nothing else. The App stack's server stages read theirs from this
-  stack's outputs (`ingestTokens`), as they read the Environment stack's,
-  and give it to their collector in its service's environment;
-- production's alerts: an email notifier to hello@peal.social, a Slack
-  notifier when the deploy is given `SLACK_ALERTS_WEBHOOK_URL`, and the
-  three monitors of `src/Monitors.ts`.
+- three datasets, one per OpenTelemetry signal (`peal-<stage>-traces`,
+  `peal-<stage>-logs`, `peal-<stage>-metrics`). Each record still names
+  its stage in the resource attribute `deployment.environment.name`,
+  which the App stack's collector adds
+  (`peal-server/Docker/CollectorConfig`), but no query needs it;
+- one ingest token (`peal-<stage>-ingest`), which may write to the
+  stage's three datasets and do nothing else. The App stack's stage of
+  the same kind reads it from this stage's outputs (`ingestToken`), as it
+  reads the Environment stack's, and gives it to its collector in its
+  service's environment;
+- its notifiers: its own Slack channel and Telegram chat, and on
+  production the Claude Code routine. No email;
+- its monitors, `src/Monitors.ts`, the same on both stages.
 
-`src/Settings.ts` holds the names, the edge and the retention, all
-public; `src/Telemetry.ts` is the program; `alchemy.run.ts` the stack,
-which refuses any stage but `peal`. Tests never reach Axiom:
-`test/Recording.ts` plans and applies the program against recording
-providers, and `test/Telemetry.test.ts` pins what it makes.
+`src/Settings.ts` holds each stage's names, edge, retention and
+destinations, all public; `src/Telemetry.ts` is a stage's program;
+`alchemy.run.ts` the stack, which refuses any stage but `sandbox` and
+`production`. Tests never reach Axiom: `test/Recording.ts` plans and
+applies the program against recording providers, and
+`test/Telemetry.test.ts` pins what each stage makes.
 
-## Axiom's free plan
+A self-hoster does not deploy this stack: their App stage reads none of
+it, and its collector sends to their own OTLP endpoint
+(`PEAL_TELEMETRY_OTLP_ENDPOINT` and `PEAL_TELEMETRY_OTLP_HEADERS`, which
+may name an Axiom dataset of their own and its token).
 
-Peal is on Axiom's free (Personal) plan, whose limits
-(https://axiom.co/docs/reference/limits, read 2026-12-02) shape the
-stack: 3 datasets, 3 monitors, notifiers by email, Discord or Slack, 30
-days of retention at most, 500 GB loaded and 25 GB stored a month, 256
-fields per dataset. So:
+## Axiom's plan
 
-- **One set of datasets for every stage**, not one per stage.
+Peal is on Axiom Cloud's paid plan, with a spending limit of 25 US
+dollars a month, past which Axiom pauses rather than bills: 100
+datasets, 500 monitors, every notifier. So:
+
+- **Datasets per stage.** Six in all.
 - **Retention** is the privacy policy's (`peal-contract/data-processing`:
-  traces 14 days, server logs and metrics 30), never more than 30 days:
-  the test fails if a dataset would keep longer than the policy says.
+  traces 14 days, server logs and metrics 30): the test fails if a
+  dataset keeps anything longer than the policy says.
 - **Fields.** A log annotation becomes a field of the logs dataset: never
   annotate a log with a name that grows without bound.
-- **Monitors, production only**, the three that matter most of the twelve
-  rules Grafana runs, all in APL (Axiom's metrics language is a preview):
-  - `Silent`, the dead man's switch: no span and no log line from
-    production for 15 minutes (`alertOnNoData`). The runners' crons run
-    every minute, so a running stage always reports.
-  - `FailingRequests`: at least 5 of the Api's answers with a 5xx in 5
-    minutes, 5 minutes in a row (Grafana's `peal-api-failing-requests`).
-  - `ErrorLogs`: more than 5 errors logged by the Api and the runners in
-    10 minutes, the web app's reports left out (Grafana's
-    `peal-error-logs`).
+- **Notifiers.** Slack, Telegram and the Claude Code routine ("Peal ·
+  Axiom alert", on the owner's claude.ai account), which production's
+  failures wake through its API trigger (`wakesRoutine`) to read the
+  datasets and investigate. No email: the owner reads Slack and Telegram.
+  Axiom sends the routine a fixed text of its own, which Peal does not
+  template. Slack and Telegram are sent the monitor's name, its state and
+  (Telegram) the time only, and no monitor sends a chart: both keep what
+  they are sent outside the European Union.
+- **Telegram** has no notifier at Axiom: a custom webhook posts to the
+  Bot API's `sendMessage` (`telegramWebhook` in `src/Telemetry.ts`), its
+  body Axiom's Go template (`{{.Name}}`, `{{.Action}}`, `{{.Timestamp}}`,
+  from Axiom's custom webhook page). The Bot API takes the bot's token in
+  the URL's path, and Axiom's schema types the URL and the body as plain
+  strings; the program passes both `Redacted` all the same (the client
+  unwraps them when it sends), so the plan, `--detailed` included, shows
+  `(redacted)` and the state keeps them as its other secrets. What Axiom
+  answers is another matter: its notifier, read back after a deploy, holds
+  the URL in clear, in Axiom's console and in the stage's state's
+  attributes. Treat both as secret, and rotate the bot's token
+  (BotFather) if either leaks.
 
-### What is not watched
+## The monitors
 
-While Grafana runs beside Axiom, it keeps alerting on all twelve rules,
-to Telegram and Slack, and the Uptime stack's Gatus keeps watching both
-stages from outside, alerting Telegram and Slack, with Grafana's
-heartbeat. Once Grafana goes, these have no monitor at Axiom: publishing
-late or failing (`domain.lag`, `domain.runs`), a cron that stopped, the
-disk and the memory, a degraded RAID array or a failing disk, and the
-backups (stale or failing); the sandbox has none at all, and nothing
-reaches Telegram from Axiom (it has no Telegram notifier). The dead man's
-switch and the error logs catch part of it: a stage that stops reporting,
-and whatever fails loudly enough to log an error.
+Each stage runs fourteen threshold monitors: the twelve rules Grafana
+runs (`peal-server/grafana/alerting/rules.yaml`), each on the signal it
+reads there, with its threshold and its wait, and two more. Logs are
+queried in APL; metrics in MPL, which Axiom offers as a public preview.
+Every monitor alerts its stage's Slack channel and Telegram chat; the
+routine column is production's, as the sandbox never wakes the routine.
+
+| Monitor | Ports | Reads | Fires | Routine |
+| --- | --- | --- | --- | --- |
+| `silent` | (dead man's switch) | spans and log lines | none for 15 minutes (no data alerts) | no |
+| `failing-requests` | `peal-api-failing-requests` | the Api's `answered` lines, `http.status` | at least 5 and more than 5% with a 5xx in 5 minutes, 5 runs in a row | yes |
+| `error-logs` | `peal-error-logs` | the Api's and the runners' logs at error level, the web app's reports left out | more than 5 in 10 minutes | yes |
+| `publishing-stalled` | `peal-publishing-stalled` | `domain.lag` of `Dispatch` and `SendTarget`, 95th percentile | above 5 minutes, twice in 10 minutes | yes |
+| `publishing-runs-failing` | `peal-publishing-runs-failing` | `domain.runs` of the same, outcome not `ok` | more than 5 in 30 minutes | yes |
+| `crons-stopped` | `peal-crons-stopped` | `peal.cron.last_success` of every cron but the daily ones | no run for 2 hours, twice in 10 minutes | yes |
+| `daily-crons-stopped` | `peal-daily-crons-stopped` | the same, `analyticsPurge` and `adsPurge` (`dailyCrons`) | no run for 26 hours | yes |
+| `disk-almost-full` | `peal-disk-almost-full` | the collector's `system.filesystem.usage` at `/` | under 10% free for 10 minutes | no |
+| `memory-low` | `peal-memory-low` | the collector's `system.memory.usage` | under 10% free or reclaimable for 15 minutes | no |
+| `raid-degraded` | `peal-raid-degraded` | `peal_host_raid_degraded` (production's dedicated server) | above 0 in the last report | no |
+| `disk-failing` | `peal-disk-failing` | `peal_host_disks_failing` (the same) | above 0 in the last report | no |
+| `backup-stale` | `peal-backup-stale` | `peal_backup_last_success_timestamp` | no backup finished for 25 hours | no |
+| `backups-unreported` | `peal-backup-stale`'s "no data" | the same | no report for an hour (no data alerts) | no |
+| `backup-failed` | `peal-backup-failed` | `peal_backup_last_failure_timestamp` against the last success | the failure is newer | no |
+
+The routine is woken by failures that leave it logs, spans or metrics to
+read; never by silence (nothing to read), by the disk, the memory, the
+RAID or SMART (capacity and hardware, which the owner handles on the
+server), or by the backups, whose reasons are in the scheduler's own
+output, which Axiom never gets.
+
+How the metrics rules read without Prometheus's `time()`:
+
+- **A gauge that holds a time** (the crons', the backups') is compared with
+  itself some hours before (`offset`): its newest value now minus its
+  newest value then is zero when nothing finished in between. MPL's
+  `map timestamp`, which would give the age, works in API queries only.
+- **A new stage** has nothing to compare with for its first hours, which
+  does not alert, as Grafana's rules did after a deploy. Its backups'
+  silence is `backups-unreported`'s, which alerts when the scheduler
+  reports nothing for an hour.
+- **A gauge that stops** after a restart (a cron that never runs again
+  in a new runner) leaves no series to compare, and is not caught once
+  its last value leaves the window: Grafana kept a day of it.
+
+While the App stack's Grafana runs beside Axiom, both alert on the same
+twelve rules, Grafana to Telegram and Slack; the Uptime stack's Gatus
+watches both stages from outside, with Grafana's heartbeat.
+
+No rule was left out: every signal the twelve read reaches Axiom through
+the collector. The disk, memory and RAID monitors have no data on a
+stage that does not report them (the RAID and the disks on the sandbox's
+cloud server), which does not alert.
 
 ## Deploying
 
-- **Credentials.** Axiom from `AXIOM_TOKEN`, production's deploy token (an
-  advanced API token: datasets, API tokens, monitors and notifiers, and
-  ingest and query on every dataset), and Slack's webhook from
-  `SLACK_ALERTS_WEBHOOK_URL`, both resolved from Proton Pass by `pass-cli
-  run --env-file telemetry.pass.env` into the run's environment alone.
+- **Credentials, per stage.** Each stage has its own deploy token in
+  `AXIOM_TOKEN` (an advanced API token: datasets, API tokens, monitors and
+  notifiers, and ingest and query on every dataset), its Slack webhook in
+  `SLACK_ALERTS_WEBHOOK_URL`, its Telegram bot and chat in
+  `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`, and production the Claude Code routine's
+  trigger in `CLAUDE_ROUTINE_ID` (`trig_…`) and `CLAUDE_ROUTINE_TOKEN`,
+  all resolved from Proton Pass (vault Peal) by `pass-cli run --env-file
+  <stage>.pass.env` into the run's environment alone:
+  - `sandbox.pass.env`: items `Axiom deploy · sandbox`, `Slack alerts
+    · sandbox` and `Telegram bot · sandbox` (folder Sandbox);
+  - `production.pass.env`: items `Axiom · production`, `Slack alerts ·
+    production`, `Telegram bot · production` (folder Production) and
+    `Claude routine · Axiom alert`.
+  Slack, Telegram and the routine are optional in the program: a deploy
+  without their settings makes none. `pass-cli run` refuses to start when
+  a reference does not resolve. The sandbox makes no routine notifier,
+  even when its environment has the routine's settings.
   Never set `AXIOM_URL` or `AXIOM_ORG_ID`: the management API is
   `https://api.axiom.co` for every edge, and an org id makes the token a
   personal one. The state is reached through the profile `peal`'s
   Cloudflare sign-in.
-- **Secrets in the state.** The ingest tokens (Axiom shows each only once)
-  and Slack's webhook are kept, `Redacted`, in the stack's encrypted
-  state: never `alchemy state read … --reveal` them into a terminal. A
-  lost state means new tokens: deploy this stack, then each App stage.
-  Changing a token's props replaces it, which rotates it; so does renaming
-  it.
+- **Secrets in the state.** The ingest token (Axiom shows it only once),
+  Slack's webhook, Telegram's URL and body and the routine's token are kept, `Redacted`, in the
+  stage's encrypted state: never `alchemy state read … --reveal` them into
+  a terminal. A lost state means a new token: deploy the stage, then the
+  App stage of the same kind. Changing a token's props replaces it, which
+  rotates it; so does renaming it.
 - **Commands**, from this folder, each with `--profile peal`: `pass-cli run
-  --env-file telemetry.pass.env -- bunx alchemy plan --stage peal`, then
-  `… deploy --stage peal` once the plan holds what you meant.
-- **Order.** This stack first, then the sandbox's App stage, then
-  production's: a server stage reads its token from here.
+  --env-file sandbox.pass.env -- bunx alchemy plan --stage sandbox`, then
+  `… deploy --stage sandbox` once the plan holds what you meant; the same
+  with `production.pass.env` and `--stage production`.
+- **Order.** A Telemetry stage first, then the App stage of the same kind:
+  it reads its token from here. The sandbox before production, so its
+  records check the monitors (below).
 - **The edge.** The privacy policy says the datasets are in Frankfurt.
   The deploy fails, before any token is minted, when Axiom put a dataset
   on another edge than `edgeUrl`: the organisation's default edge, chosen
@@ -91,12 +162,19 @@ and whatever fails loudly enough to log an error.
 ## After the first deploy
 
 Read these on the sandbox's records, in Axiom's console, before
-production's alerts are trusted, and correct `stageField` (`Settings.ts`)
-or `logAttribute` (`Monitors.ts`) if they differ:
+production's alerts are trusted, and correct `Monitors.ts` where they
+differ:
 
-- where the stage lands: `resource.deployment.environment.name`;
 - where a log's annotation lands: `attributes.http.status` on an
-  `answered` line;
+  `answered` line (`logAttribute`);
 - that `body`, `service.name` and `severity_number` are the log's fields;
+- the metrics' names and tags as Axiom keeps them: `domain.lag` and
+  `domain.runs` with `domain.consumer` and `domain.outcome`,
+  `peal.cron.last_success` with `cron`, the backups' gauges, the
+  collector's `system.filesystem.usage` (`mountpoint`, `state`) and
+  `system.memory.usage` (`state`);
+- each MPL monitor's query in the console's editor, over a day of the
+  sandbox's metrics: each parsed against Axiom's demo datasets when it was
+  written, none has run on Peal's own records yet;
 - that an idle sandbox still reports a span or a log every few minutes,
   or the dead man's switch would alert on a quiet night.

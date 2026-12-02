@@ -16,6 +16,7 @@ import { SteadyBuilds } from "peal-server/Docker/SteadyBuild";
 import * as Grafana from "peal-stacks-providers/Grafana/Providers";
 import { Environment } from "peal-stacks-environment/Stack";
 import { Servers } from "peal-stacks-servers/Stack";
+import { telemetrySettings } from "peal-stacks-telemetry/Settings";
 import { Telemetry } from "peal-stacks-telemetry/Stack";
 import { AxiomIngest } from "./src/Collector.ts";
 import { app } from "./src/App.ts";
@@ -67,11 +68,17 @@ export default App.make(
     if (kind === "local" || kind === "self-host") return yield* app(undefined);
     const server = yield* Servers.stage[kind];
     const environment = yield* Environment.stage[kind];
-    // The datasets every stage shares, and this stage's own ingest token.
-    const telemetry = yield* Telemetry.stage.peal;
+    // The Telemetry stage of the same kind: its datasets and its ingest token.
+    const telemetry = yield* Telemetry.stage[kind];
+    const { edgeUrl, datasets } = telemetrySettings[kind];
     return yield* app(environment).pipe(
-      // The collector sends to Axiom with the stage's token, beside the stack's own stores.
-      Effect.provideService(AxiomIngest, { token: telemetry.ingestTokens[kind] }),
+      // The collector sends to the stage's own datasets at Axiom with its
+      // token, beside the stack's own stores.
+      Effect.provideService(AxiomIngest, {
+        edgeUrl,
+        datasets: { traces: datasets.traces.name, logs: datasets.logs.name, metrics: datasets.metrics.name },
+        token: telemetry.ingestToken,
+      }),
       // The engine where the Servers stack says SSH reaches it: the address
       // on the sandbox (port 22 open), SSH's own tunnel's host name behind
       // Access on production. PEAL_DOCKER_HOST still wins over it.

@@ -38,9 +38,10 @@ Read the guide of the project a change touches:
   monitor and the public status page, on the sandbox's server, watching
   production and the sandbox from outside. Replaces the `uptime` role.
 - [`telemetry/AGENTS.md`](telemetry/AGENTS.md) (`peal-stacks-telemetry`):
-  what Peal holds at Axiom: the datasets the sandbox and production
-  share, each stage's ingest token, which the App stack reads, and
-  production's alerts. Stage `peal`, profile `peal`, on Axiom's free plan.
+  what Peal holds at Axiom, per stage: the datasets, the ingest token,
+  which the App stage of the same kind reads, the notifiers and the
+  monitors. Stages `sandbox` and `production`, profile `peal`, each with
+  its own deploy token (`<stage>.pass.env`), on Axiom Cloud's paid plan.
 - [`providers/AGENTS.md`](providers/AGENTS.md) (`peal-stacks-providers`):
   Peal's own Alchemy providers for Grafana, PostHog and Resend, over the
   `@distilled.cloud` SDKs.
