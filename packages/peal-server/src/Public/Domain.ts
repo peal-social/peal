@@ -90,15 +90,24 @@ export const answer =
  * judges the call again.
  */
 export const workspaceOf = Effect.fn(function* (headers: Headers.Headers, asked: string | undefined) {
+  return (yield* callerOf(headers, asked, { write: false })).workspaceId;
+});
+
+/**
+ * The caller and the workspace the request acts in, as `workspaceOf` says,
+ * from one authentication: `write` for a route that changes something,
+ * which a read-only credential is refused.
+ */
+export const callerOf = Effect.fn(function* (headers: Headers.Headers, asked: string | undefined, options: { readonly write: boolean }) {
   const authenticator = yield* Authenticator;
-  const actor = yield* authenticator.authenticate(headers, { write: false }).pipe(answer({}));
+  const actor = yield* authenticator.authenticate(headers, options).pipe(answer({}));
   const workspaceId = Option.fromUndefinedOr(asked).pipe(
     Option.orElse(() => (actor._tag === "Member" ? Option.some(actor.workspaceId) : Option.none())),
   );
   if (Option.isNone(workspaceId)) {
     return yield* new WorkspaceNotFound({ message: "Name the workspace the request acts in with the `Peal-Workspace` header." });
   }
-  return WorkspaceId.make(workspaceId.value);
+  return { actor, workspaceId: WorkspaceId.make(workspaceId.value) };
 });
 
 /**
