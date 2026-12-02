@@ -260,7 +260,7 @@ file on the operator's machine that gave the same values before
 The server stages' settings are read by Varlock (varlock.dev), with its
 Proton Pass plugin. `.env.schema` declares each setting the scripts give
 (sensitive unless marked `@public`, required on a server stage where
-`@required=forEnv(sandbox, production)` says so), and `.env.sandbox` and
+`@required=or(eq($ALCHEMY_STAGE, sandbox), …)` says so), and `.env.sandbox` and
 `.env.production` give each stage's values: plain words, or
 `protonPass("pass://Peal/<item>/<field>")`, which the plugin resolves
 through the operator's `pass-cli` (`pass-cli login` first). No value in
