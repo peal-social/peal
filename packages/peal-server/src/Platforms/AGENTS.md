@@ -444,9 +444,14 @@ replies, insights, long-lived token exchange and refresh); Pinterest
 empty 204 typed as a Pin, and a Pin's analytics sending its metrics as
 repeated parameters, so those three stay written by hand); LinkedIn
 `linkedin` (`LinkedIn/LinkedInApi.ts`, its token calls included; the
-comment lists, which it cannot page, a `ugcPost`'s statistics, which it
-cannot ask for, and a new comment, whose path it leaves with unescaped
-parentheses, stay written by hand). None for TikTok, Snapchat or the
+comment lists, which it cannot page (no `start` or `count`: LinkedIn's
+first ten only; distilled's issue #2145), a `ugcPost`'s statistics, which
+it cannot ask for (no `ugcPosts` beside `shares`; distilled's issue
+#2146), and a new comment, whose path it leaves with unescaped
+parentheses, stay written by hand; the first two move to the SDK once
+distilled ships those issues, and the fake answers as LinkedIn does, ten
+comments a page without `count` and a ugcPost's statistics only when
+named in `ugcPosts`, so a move that drops either fails the tests). None for TikTok, Snapchat or the
 sites: those stay hand-written over `PlatformHttp`.
 
 The websites (WordPress, DEV, Hashnode, WordPress.com) are the blogs
