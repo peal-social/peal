@@ -17,7 +17,11 @@ guarded client, and what every other model's facts become as events.
   vault records that. Nothing drawn leaves the vault without the model's
   word: rows drawn and still unrecorded a quarter of an hour later (and
   rows recorded before versions were kept) are settled the same way
-  before the next draw (`settleStale`). The vault never deletes a row
+  before the next draw (`settleStale`, a few endpoints) and by the daily
+  job (`settleAll`, `Jobs.ts`'s `webhooksSettle`, every endpoint in
+  bounded rounds). The settling a command's own failure starts waits a
+  few seconds at most (`settleWithin`): its cluster may be the one that
+  failed, and those two pick the rows up later. The vault never deletes a row
   another command has not recorded yet, nor one recorded at a newer
   version.
 - Before drawing for an existing endpoint, the issuer reads its holdings:

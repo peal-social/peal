@@ -80,7 +80,7 @@ routine column is production's, as the sandbox never wakes the routine.
 | `publishing-stalled` | `peal-publishing-stalled` | `domain.lag` of `Dispatch` and `SendTarget`, 95th percentile | above 5 minutes, twice in 10 minutes | yes |
 | `publishing-runs-failing` | `peal-publishing-runs-failing` | `domain.runs` of the same, outcome not `ok` | more than 5 in 30 minutes | yes |
 | `crons-stopped` | `peal-crons-stopped` | `peal.cron.last_success` of every cron but the daily ones | no run for 2 hours, twice in 10 minutes | yes |
-| `daily-crons-stopped` | `peal-daily-crons-stopped` | the same, `analyticsPurge` and `adsPurge` (`dailyCrons`) | no run for 26 hours | yes |
+| `daily-crons-stopped` | `peal-daily-crons-stopped` | the same, `analyticsPurge`, `adsPurge` and `webhooksSettle` (`dailyCrons`) | no run for 26 hours | yes |
 | `disk-almost-full` | `peal-disk-almost-full` | the collector's `system.filesystem.usage` at `/` | under 10% free for 10 minutes | no |
 | `memory-low` | `peal-memory-low` | the collector's `system.memory.usage` | under 10% free or reclaimable for 15 minutes | no |
 | `raid-degraded` | `peal-raid-degraded` | `peal_host_raid_degraded` (production's dedicated server) | above 0 in the last report | no |

@@ -621,9 +621,19 @@ export const hostPeal = <RP = never, RS = never>(
    */
   /**
    * What the scheduled jobs (`Jobs.ts`) run with: the stores, the inbox's
-   * client and the gate its sweeps read through, the ads' sweep's reach.
+   * client and the gate its sweeps read through, the ads' sweep's reach,
+   * the webhooks' vault and the client its settling asks the model with.
    */
-  const jobs = Layer.mergeAll(shared, inboxClient, onlyThe(InboxGate, inbox), onlyThe(InboxMeter, inbox), onlyThe(QuotaLedger, inbox), adsHost.sweeping);
+  const jobs = Layer.mergeAll(
+    shared,
+    inboxClient,
+    onlyThe(InboxGate, inbox),
+    onlyThe(InboxMeter, inbox),
+    onlyThe(QuotaLedger, inbox),
+    adsHost.sweeping,
+    webhooksClient,
+    onlyThe(WebhookVault, webhooks),
+  );
   const serving = Layer.mergeAll(
     ConnectFlowLive.pipe(Layer.provide(Layer.mergeAll(shared, vault))),
     AdsSignInLive.pipe(Layer.provide(Layer.mergeAll(shared, vault, adsHost.sweeping, adsHost.clients))),

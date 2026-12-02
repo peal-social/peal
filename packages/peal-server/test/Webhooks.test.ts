@@ -29,7 +29,8 @@ import { outboundGuard } from "../src/Outbound/OutboundGuard.ts";
 import { PublicHttpOver } from "../src/Outbound/PublicHttp.ts";
 import { type Exchange, Transport, TransportFailed } from "../src/Outbound/Transport.ts";
 import { tokenCipherOf } from "../src/SocialAccounts/TokenCipher.ts";
-import { createEndpoint, holdingsOf, rotateSecret, updateEndpoint } from "../src/Webhooks/Issue.ts";
+import { jobs } from "../src/Jobs.ts";
+import { createEndpoint, holdingsOf, rotateSecret, settledPerRound, updateEndpoint } from "../src/Webhooks/Issue.ts";
 import { SecretRows } from "../src/Webhooks/SecretRows.ts";
 import { WebhookVault } from "../src/Webhooks/WebhookVault.ts";
 import type { SecretId } from "peal-domain-webhooks/Endpoint/Secret";
@@ -616,6 +617,45 @@ describe("the webhooks model, hosted", () => {
         if (exchange === undefined) return assert.fail("nothing was sent to the first endpoint");
         assert.isTrue(signedWith(exchange, Redacted.value(lost.secret)));
         assert.isTrue(signedWith(exchange, Redacted.value(created.secret)));
+      }),
+    ),
+  );
+  it.live("the daily job settles every endpoint left pending, past a round's size, when nothing is drawn", () =>
+    run(
+      Effect.gen(function* () {
+        const rows = yield* SecretRows;
+        const vault = yield* WebhookVault;
+        const created = yield* create("https://receiver.example/hooks");
+        const endpointId = EndpointId.make(created.endpoint?.endpointId ?? "");
+        const aged = (secretId: SecretId) =>
+          Effect.gen(function* () {
+            const row = Option.getOrUndefined(yield* rows.secret(secretId));
+            if (row === undefined) return yield* Effect.die("not drawn");
+            yield* rows.putSecret({ ...row, createdAt: new Date(Date.now() - 20 * 60_000) });
+          });
+        // A rotation that went through, its secret never recorded.
+        const lost = yield* vault.issueSecret(endpointId);
+        yield* aged(lost.secretId);
+        const members = yield* membersAs(manager);
+        yield* members.RotateSecret({ workspaceId: ws, endpointId, secretId: lost.secretId }, { consistency: "strong" });
+        // More creates aborted before the model heard of them than one round settles.
+        const orphans = yield* Effect.forEach(Array.from({ length: settledPerRound + 5 }, (_, n) => n), (n) =>
+          Effect.gen(function* () {
+            const drawn = yield* vault.issueSecret(EndpointId.make(`ep-never-created-synthetic-${n}`));
+            yield* aged(drawn.secretId);
+            return drawn.secretId;
+          }),
+        );
+
+        const outcome = yield* jobs.webhooksSettle.run(yield* DateTime.now);
+        assert.deepStrictEqual(outcome, { settled: settledPerRound + 6, failed: 0 });
+        assert.deepStrictEqual(yield* rows.unsettled(new Date(Date.now() + 3_600_000), 1_000), []);
+        const secrets = yield* rows.secretsOf(endpointId);
+        assert.strictEqual(secrets.length, 2);
+        assert.isTrue(secrets.every((row) => row.recorded && row.version !== null));
+        for (const secretId of orphans) {
+          assert.isTrue(Option.isNone(yield* rows.secret(secretId)));
+        }
       }),
     ),
   );

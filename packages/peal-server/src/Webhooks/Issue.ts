@@ -103,16 +103,28 @@ const cutoff = Effect.sync(() => new Date(Date.now() - Duration.toMillis(unrecor
 /**
  * Settles the endpoint's rows with the model: what it holds is recorded
  * at its version, and what was drawn more than a quarter of an hour ago
- * and that it does not hold is dropped. A failure leaves the rows as they
- * were, for the next settling.
+ * and that it does not hold is dropped. Answers whether it settled: a
+ * failure leaves the rows as they were, for the next settling.
  */
-export const reconcile = (endpointId: EndpointId) =>
+const settle = (endpointId: EndpointId) =>
   Effect.gen(function* () {
     const vault = yield* WebhookVault;
     const before = yield* cutoff;
     const { holdings, version } = yield* holdingsOf(endpointId);
     yield* vault.reconcile(endpointId, holdings, version, before);
-  }).pipe(Effect.catchCause(() => Effect.void));
+    return true;
+  }).pipe(Effect.catchCause(() => Effect.succeed(false)));
+
+/** {@link settle}, whatever it answers. */
+export const reconcile = (endpointId: EndpointId) => settle(endpointId).pipe(Effect.asVoid);
+
+/**
+ * How long a command's own settling may wait on the model after an
+ * unknown outcome: the cluster that failed the command may fail this
+ * read too, and the rows stay pending for {@link settleStale} and
+ * {@link settleAll} to settle later.
+ */
+export const settleWithin = Duration.seconds(5);
 
 /**
  * Before a draw, settles up to {@link settledPerDraw} endpoints whose rows
@@ -123,6 +135,41 @@ export const settleStale = Effect.gen(function* () {
   const vault = yield* WebhookVault;
   const endpointIds = yield* vault.unsettled(yield* cutoff, settledPerDraw);
   yield* Effect.forEach(endpointIds, (endpointId) => reconcile(EndpointId.make(endpointId)), { discard: true });
+});
+
+/** How many endpoints a round of {@link settleAll} settles, beside those that failed before. */
+export const settledPerRound = 50;
+
+/** How many rounds {@link settleAll} runs at most, so a run ends whatever the vault holds. */
+export const settleRounds = 100;
+
+/**
+ * Settles every endpoint with rows still pending, as {@link settleStale}
+ * does a few at a time before a draw, so a server that draws nothing
+ * leaves none behind (the daily job, `Jobs.ts`'s `webhooksSettle`). An
+ * endpoint the model could not answer for is left for the next run and
+ * asked again by none of the next rounds: each round reads past those.
+ * Answers how many endpoints it settled and how many it could not.
+ */
+export const settleAll = Effect.gen(function* () {
+  const vault = yield* WebhookVault;
+  const failed = new Set<string>();
+  let settledCount = 0;
+  for (let round = 0; round < settleRounds; round += 1) {
+    const pending = yield* vault.unsettled(yield* cutoff, failed.size + settledPerRound);
+    const endpointIds = pending.filter((endpointId) => !failed.has(endpointId));
+    if (endpointIds.length === 0) {
+      break;
+    }
+    for (const endpointId of endpointIds) {
+      if (yield* settle(EndpointId.make(endpointId))) {
+        settledCount += 1;
+      } else {
+        failed.add(endpointId);
+      }
+    }
+  }
+  return { settled: settledCount, failed: failed.size };
 });
 
 /**
@@ -136,9 +183,10 @@ export const settleStale = Effect.gen(function* () {
  *   so abandon what was drawn;
  * - anything else (a `ConsistencyTimeout`, a call that failed or was
  *   interrupted on the way): the command may have committed, so ask the
- *   model what the endpoint holds (`reconcile`). What it holds is
- *   recorded; what it does not stays drawn, since the command may yet
- *   commit, and is settled again once a quarter of an hour has passed.
+ *   model what the endpoint holds (`reconcile`, for {@link settleWithin}
+ *   at most). What it holds is recorded; what it does not stays drawn,
+ *   since the command may yet commit, and is settled again once a quarter
+ *   of an hour has passed.
  *
  * A secret the endpoint signs with is never deleted without the model
  * saying it no longer holds it, whatever failed after its command
@@ -167,7 +215,7 @@ const settled =
           if (error !== undefined && refusedBy(options.command, error)) {
             return vault.abandon({ secretIds: options.secretIds, setIds: options.setIds });
           }
-          return reconcile(endpointId);
+          return reconcile(endpointId).pipe(Effect.timeoutOption(settleWithin), Effect.asVoid);
         }),
       );
     });
