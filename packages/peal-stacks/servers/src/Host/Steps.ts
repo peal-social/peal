@@ -210,7 +210,8 @@ export const hostSteps = (host: HostSettings, keys: ReadonlyArray<string>, optio
  * window has closed (`ansibleLeftovers: "removed"`): the main tunnel's
  * host connector, the backups' timers and scripts, the Compose wrapper,
  * the old stack's containers and its folder. Never a volume: the old
- * database's and Grafana's go by hand, once the owner says so.
+ * Compose stack's (its database's, its Grafana's) go by hand, once the
+ * owner says so.
  */
 const leftoverSteps: ReadonlyArray<Step> = [
   absentStep(
