@@ -1,14 +1,46 @@
 import { Story } from "@alchemy.run/domain/Story";
 import { describe, it } from "@effect/vitest";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
+import { Defaults } from "../src/Defaults/Defaults.aggregate.ts";
+import { DefaultsSet } from "../src/Defaults/SetDefaults.command.ts";
 import { Erasure } from "../src/Erasure/Erasure.aggregate.ts";
 import { ErasureStatus } from "../src/Erasure/ErasureStatus.view.ts";
 import { EraseWorkspace, WorkspaceErased, WorkspaceErasing } from "../src/Erasure/EraseWorkspace.command.ts";
 import { WorkspaceErasure } from "../src/Erasure/WorkspaceErasure.saga.ts";
+import { FeedStarted } from "../src/Feeds/CreateFeed.command.ts";
+import { Feed } from "../src/Feeds/Feed.aggregate.ts";
+import { FeedId } from "../src/Feeds/Feed.id.ts";
+import { FeedFollowed, Follows } from "../src/Feeds/Follows.aggregate.ts";
+import { Item, ItemClaimed } from "../src/Feeds/Item.aggregate.ts";
+import { itemKeyOf } from "../src/Feeds/Item.id.ts";
+import { ReadFeed } from "../src/Feeds/ReadFeed.command.ts";
+import { FollowUpArmed } from "../src/FollowUps/ArmFollowUp.command.ts";
+import { Followed } from "../src/FollowUps/Followed.aggregate.ts";
+import { FollowUp } from "../src/FollowUps/FollowUp.aggregate.ts";
+import { followUpIdOf } from "../src/FollowUps/FollowUp.id.ts";
+import { FollowUpRule } from "../src/FollowUps/FollowUpRule.aggregate.ts";
+import { FollowUpRuleId, scopeKeyOf } from "../src/FollowUps/FollowUpRule.id.ts";
+import { RuleCount } from "../src/FollowUps/RuleCount.aggregate.ts";
+import { FollowUpRuleStarted, RuleCounted, ScopeTaken } from "../src/FollowUps/StartFollowUpRule.command.ts";
 import { CreatePost } from "../src/Post/CreatePost.command.ts";
+import { QueueCreated } from "../src/Queue/CreateQueue.command.ts";
+import { Queue } from "../src/Queue/Queue.aggregate.ts";
+import { QueueId } from "../src/Queue/Slot.id.ts";
+import { RecyclingRule } from "../src/Recycling/RecyclingRule.aggregate.ts";
+import { RecyclingRuleId } from "../src/Recycling/RecyclingRule.id.ts";
+import { RecyclingRules, RecyclingRuleCounted } from "../src/Recycling/RecyclingRules.aggregate.ts";
+import { Repeated, SourceTaken } from "../src/Recycling/Repeated.aggregate.ts";
+import { RecyclingStarted } from "../src/Recycling/StartRecycling.command.ts";
 import { AddComment, ThreadStarted } from "../src/Review/AddComment.command.ts";
 import { Thread } from "../src/Review/Thread.aggregate.ts";
 import { ThreadId } from "../src/Review/Thread.id.ts";
-import { as, author, created, hello, known, oneTarget, post, postId, story, ws } from "./fixtures.ts";
+import { Name, NameTaken } from "../src/Saved/Name.aggregate.ts";
+import { nameKeyOf } from "../src/Saved/Name.id.ts";
+import { Saved, Shelved } from "../src/Saved/Saved.aggregate.ts";
+import { TagCreated } from "../src/Tag/CreateTag.command.ts";
+import { Tag } from "../src/Tag/Tag.aggregate.ts";
+import { TagId } from "../src/Tag/Tag.id.ts";
+import { as, at, author, created, hello, known, mastodon, oneTarget, otherWs, paris, post, postId, story, t1, ws } from "./fixtures.ts";
 
 // A deleted workspace's posts, erased: each post and its review threads
 // removed, with what they said. Synthetic ids and text only.
@@ -39,6 +71,117 @@ describe("a deleted workspace's posts", () => {
       Story.when(new EraseWorkspace({ workspaceId: ws })),
       Story.then(erasure),
       Story.replied({ erased: true }),
+    ),
+  );
+});
+
+describe("a deleted workspace's automations and saved things", () => {
+  const feedId = FeedId.make("feed-1");
+  const itemKey = itemKeyOf(feedId, "digest-1");
+  const followUpRuleId = FollowUpRuleId.make("follow-up-rule-1");
+  const scopeKey = scopeKeyOf(ws, { _tag: "Post", postId });
+  const followUpId = followUpIdOf(t1, "comment");
+  const recyclingRuleId = RecyclingRuleId.make("recycling-rule-1");
+  const queueId = QueueId.make("queue-1");
+  const tagId = TagId.make("tag-1");
+  const tagName = nameKeyOf(ws, "tag", "Launch");
+  const theirs = SocialAccountId.make("social-account-of-another");
+
+  it.effect("are removed with what they said, the feed's next read with it; another workspace's defaults stay", () =>
+    story(
+      Story.clock("2026-11-30T09:00:00Z"),
+      Story.given(
+        Feed.ref(feedId),
+        new FeedStarted({
+          workspaceId: ws,
+          address: "https://blog.example.org/feed.xml",
+          mode: { _tag: "Draft" },
+          socialAccounts: [{ socialAccountId: mastodon }],
+          template: "{title}",
+          starter: { userId: author },
+        }),
+      ),
+      Story.given(Item.ref(itemKey), new ItemClaimed()),
+      Story.given(Follows.ref(ws), new FeedFollowed({ feedId })),
+      Story.given(
+        FollowUpRule.ref(followUpRuleId),
+        new FollowUpRuleStarted({
+          workspaceId: ws,
+          scope: { _tag: "Post", postId },
+          comment: "Thanks for reading",
+          repost: false,
+          trigger: { _tag: "Delay", minutes: 60 },
+          starter: { userId: author },
+          approval: { _tag: "NotNeeded" },
+        }),
+      ),
+      Story.given(Followed.ref(scopeKey), new ScopeTaken({ ruleId: followUpRuleId })),
+      Story.given(RuleCount.ref(ws), new RuleCounted({ ruleId: followUpRuleId })),
+      Story.given(
+        FollowUp.ref(followUpId),
+        new FollowUpArmed({
+          workspaceId: ws,
+          ruleId: followUpRuleId,
+          postId,
+          targetId: t1,
+          socialAccountId: mastodon,
+          platformPostId: "status-1",
+          kind: "comment",
+          liveAt: at("2026-11-30T08:00:00Z"),
+          until: at("2026-12-07T08:00:00Z"),
+          dueAt: at("2026-11-30T09:00:00Z"),
+        }),
+      ),
+      Story.given(
+        RecyclingRule.ref(recyclingRuleId),
+        new RecyclingStarted({
+          workspaceId: ws,
+          sourcePostId: postId,
+          anchorAt: at("2026-11-30T09:00:00Z"),
+          timeZone: paris,
+          interval: { count: 1, unit: "weeks" },
+          ending: { count: null, until: null },
+          variants: [],
+          queueId: null,
+          starter: { userId: author },
+          nextDueAt: at("2026-12-07T09:00:00Z"),
+        }),
+      ),
+      Story.given(Repeated.ref(postId), new SourceTaken({ ruleId: recyclingRuleId })),
+      Story.given(RecyclingRules.ref(ws), new RecyclingRuleCounted({ ruleId: recyclingRuleId })),
+      Story.given(
+        Queue.ref(queueId),
+        new QueueCreated({ workspaceId: ws, name: "Mornings", week: [], timeZone: paris, socialAccountIds: [mastodon] }),
+      ),
+      Story.given(Tag.ref(tagId), new TagCreated({ workspaceId: ws, name: "Launch", colour: "blue" })),
+      Story.given(Name.ref(tagName), new NameTaken({ itemId: tagId })),
+      Story.given(Saved.ref(ws), new Shelved({ kind: "tag", itemId: tagId })),
+      Story.given(Defaults.ref(mastodon), new DefaultsSet({ workspaceId: ws, options: { platform: "mastodon" } })),
+      Story.given(Defaults.ref(theirs), new DefaultsSet({ workspaceId: otherWs, options: { platform: "mastodon" } })),
+      Story.when(new EraseWorkspace({ workspaceId: ws })),
+      Story.then(erasure, new WorkspaceErasing()),
+      Story.then(erasure, new WorkspaceErased()),
+      Story.saga(WorkspaceErasure, ws, { _tag: "Completed", result: undefined }),
+      Story.state(Feed.ref(feedId), { _tag: "Absent" }),
+      Story.state(Item.ref(itemKey), { _tag: "Unseen" }),
+      Story.state(Follows.ref(ws), { feeds: [], hour: "", reads: 0 }),
+      Story.state(FollowUpRule.ref(followUpRuleId), { _tag: "Absent" }),
+      Story.state(Followed.ref(scopeKey), { _tag: "Free" }),
+      Story.state(RuleCount.ref(ws), { rules: [] }),
+      Story.state(FollowUp.ref(followUpId), { _tag: "Absent" }),
+      Story.state(RecyclingRule.ref(recyclingRuleId), { _tag: "Absent" }),
+      Story.state(Repeated.ref(postId), { _tag: "Free" }),
+      Story.state(RecyclingRules.ref(ws), { ruleIds: [] }),
+      Story.state(Queue.ref(queueId), { _tag: "Absent" }),
+      Story.state(Tag.ref(tagId), { _tag: "Absent" }),
+      Story.state(Name.ref(tagName), { _tag: "Free" }),
+      Story.state(Saved.ref(ws), { queue: [], tag: [], signature: [], set: [], defaultQueue: null, defaultSignatures: [] }),
+      Story.state(Defaults.ref(mastodon), { _tag: "None" }),
+      Story.state(Defaults.ref(theirs), { _tag: "Kept", workspaceId: otherWs, options: { platform: "mastodon" } }),
+      // The feed is gone, its next read with it: a read that fires anyway finds no feed, and reads nothing.
+      Story.advance("2 hours"),
+      Story.when(new ReadFeed({ feedId })),
+      Story.then(Feed.ref(feedId)),
     ),
   );
 });

@@ -4,6 +4,26 @@ import { ErasureStatus } from "./Erasure/ErasureStatus.view.ts";
 import { WorkspaceErasure, WorkspaceErasureLive } from "./Erasure/WorkspaceErasure.saga.ts";
 import { DropPost } from "./Post/DropPost.rewrite.ts";
 import { DropThread } from "./Review/DropThread.rewrite.ts";
+import { DropFeed } from "./Feeds/DropFeed.rewrite.ts";
+import { DropItem } from "./Feeds/DropItem.rewrite.ts";
+import { DropFollows } from "./Feeds/DropFollows.rewrite.ts";
+import { DropFollowUpRule } from "./FollowUps/DropFollowUpRule.rewrite.ts";
+import { DropFollowUp } from "./FollowUps/DropFollowUp.rewrite.ts";
+import { DropFollowed } from "./FollowUps/DropFollowed.rewrite.ts";
+import { DropRuleCount } from "./FollowUps/DropRuleCount.rewrite.ts";
+import { DropRecyclingRule } from "./Recycling/DropRecyclingRule.rewrite.ts";
+import { DropRepeated } from "./Recycling/DropRepeated.rewrite.ts";
+import { DropRecyclingRules } from "./Recycling/DropRecyclingRules.rewrite.ts";
+import { DropQueue } from "./Queue/DropQueue.rewrite.ts";
+import { DropDefaults } from "./Defaults/DropDefaults.rewrite.ts";
+import { DropImport } from "./Import/DropImport.rewrite.ts";
+import { DropTag } from "./Tag/DropTag.rewrite.ts";
+import { DropSignature } from "./Signature/DropSignature.rewrite.ts";
+import { DropSocialAccountSet } from "./Set/DropSocialAccountSet.rewrite.ts";
+import { DropName } from "./Saved/DropName.rewrite.ts";
+import { DropSaved } from "./Saved/DropSaved.rewrite.ts";
+import { Holdings } from "./Erasure/Holdings.view.ts";
+import { FeedItemKeys } from "./Feeds/FeedItemKeys.view.ts";
 import { PostThreads } from "./Review/PostThreads.view.ts";
 import { FeedStopping, FeedStoppingLive } from "./Feeds/FeedStopping.policy.ts";
 import { FollowUpEnding, FollowUpEndingLive } from "./FollowUps/FollowUpEnding.policy.ts";
@@ -146,10 +166,10 @@ export class Publishing extends Domain.Model(
   {
     aggregates: [Post, FollowUpRule, Followed, RuleCount, FollowUp, SocialAccountDay,Feed, Follows, Item, RecyclingRule, Repeated, RecyclingRules, Settings, Queue, Name, Saved, Fingerprints, Tag, PostTags, Signature, SocialAccountSet, Defaults, Link, PostLinks, Thread, VisitorWindow, Erasure, Import],
     decisions: [Creating, Moving, Scheduling, Revising, Copying, StartingFollowUpRule, ChangingFollowUpRule, StartingFollowUpCall,StartingFeed, MovingFeed, ResumingFeed, Starting, Resuming, TidyingRecycling, Sending, Editing, CreatingQueue, ChangingQueue, CreatingTag, ChangingTag, Tagging, CreatingSignature, ChangingSignature, CreatingSocialAccountSet, ChangingSocialAccountSet, MakingLink, Commenting, VisitorCommenting, VisitorDeciding],
-    views: [ErasureStatus, PostThreads, Details, PostAttempts, PostChanges, PostLinkList, RuleDetails, FollowUpDetails, RuleOutgoing,FeedCard, RecyclingCard, Outgoing, Approvals, Timetable, TagCard, PostTagList, SignatureCard, SetCard, Shelf, DefaultOptions, LinkPage, Discussion, ImportProgress, ApprovalHistory, ReviewThreads, Maker, FeedItems, RuleFollowUps],
+    views: [ErasureStatus, PostThreads, Holdings, FeedItemKeys, Details, PostAttempts, PostChanges, PostLinkList, RuleDetails, FollowUpDetails, RuleOutgoing,FeedCard, RecyclingCard, Outgoing, Approvals, Timetable, TagCard, PostTagList, SignatureCard, SetCard, Shelf, DefaultOptions, LinkPage, Discussion, ImportProgress, ApprovalHistory, ReviewThreads, Maker, FeedItems, RuleFollowUps],
     policies: [Timing, FollowUpArming, RuleArming, FollowUpTiming, FollowUpTriggering, FollowUpTidying, Completion,FeedTiming, Fetching, Making, Recycler, RecyclingTiming, RecyclingTidying, Dispatch, Release, Holding, Changes, QueueTidying, TagTidying, SignatureTidying, SocialAccountSetTidying, Expiry, Telling, Noticing, Watchers, Announcing, ReviewTelling, RecyclingEnding, FeedStopping, FollowUpEnding, Erasing, Importing, Reshuffling],
     projections: [PostLedger],
-    rewrites: [DropPost, DropThread],
+    rewrites: [DropPost, DropThread, DropFeed, DropItem, DropFollows, DropFollowUpRule, DropFollowUp, DropFollowed, DropRuleCount, DropRecyclingRule, DropRepeated, DropRecyclingRules, DropQueue, DropDefaults, DropImport, DropTag, DropSignature, DropSocialAccountSet, DropName, DropSaved],
     queries: [List, Validation, Lookup, Visit, Due, CheckImport, Abilities, PreviewFeed, RuleReach],
     sagas: [SendTarget, SendFollowUp, ChangeTarget, WorkspaceErasure],
   },

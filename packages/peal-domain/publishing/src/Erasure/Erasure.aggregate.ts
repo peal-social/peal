@@ -25,5 +25,5 @@ export class Erasure extends Domain.Aggregate(
     },
     reply: { EraseWorkspace: (s) => ({ erased: s.status === "erased" }) },
   },
-  { description: "A deleted workspace's erasure of its posts: asked, then done." },
+  { description: "A deleted workspace's erasure of its publishing: asked, then done." },
 ) {}

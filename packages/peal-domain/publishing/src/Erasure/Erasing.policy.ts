@@ -4,11 +4,11 @@ import { Erasure } from "./Erasure.aggregate.ts";
 import { WorkspaceErasing } from "./EraseWorkspace.command.ts";
 import { WorkspaceErasure } from "./WorkspaceErasure.saga.ts";
 
-/** Whenever a workspace's posts are to be erased, run their erasure: one run per workspace. */
+/** Whenever a workspace's publishing is to be erased, run its erasure: one run per workspace. */
 export class Erasing extends Domain.Policy(
   "Erasing",
   { from: Erasure, on: [WorkspaceErasing] },
-  { description: "Starts the erasure of a deleted workspace's posts." },
+  { description: "Starts the erasure of a deleted workspace's publishing." },
 ) {}
 
 export const ErasingLive = Erasing.toLayer(

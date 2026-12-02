@@ -50,7 +50,8 @@ const wait: Outcome = "wait";
  * What a workspace's erasure reaches, in its order:
  *
  * - publishing: `EraseWorkspace` (`erase:<workspace>`), `done` once its
- *   `ErasureStatus` reads erased (each post once no call is in flight);
+ *   `ErasureStatus` reads erased (its feeds, rules and saved things, then
+ *   each post once no call is in flight);
  * - blogs: `EraseArticle` on each article (`erase:<article>`), `wait`
  *   while one's call to its site is under way; the article's history is
  *   then dropped by its own policy;
