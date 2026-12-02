@@ -67,13 +67,20 @@ export const byWorkspace = <R>(
             }
 
             const key = `${clientId} ${workspace}`;
-            const write = writers.get(clientId);
 
-            if (!running.has(key) && write !== undefined) {
+            // Runs for the client whether or not its own run has started
+            // yet: what the workspace's protocol receives goes to the
+            // client's writer as it is when it arrives.
+            if (!running.has(key)) {
               running.add(key);
-              yield* Effect.forkIn(protocol.run(clientId, write), scope, {
-                startImmediately: true,
-              });
+              yield* Effect.forkIn(
+                protocol.run(
+                  clientId,
+                  (message) => writers.get(clientId)?.(message) ?? Effect.void
+                ),
+                scope,
+                { startImmediately: true }
+              );
             }
 
             return protocol;

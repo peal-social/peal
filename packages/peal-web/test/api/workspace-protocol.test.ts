@@ -119,4 +119,59 @@ describe(byWorkspace, () => {
       }).pipe(Effect.provide(byWorkspace(base, recording(sent))));
     }
   );
+
+  it.effect(
+    "keeps a live read sent before the client's run has started, and gives it what the server pushes",
+    () => {
+      const pushTo = new Map<
+        string,
+        (message: RpcMessage.FromServerEncoded) => Effect.Effect<void>
+      >();
+
+      const received: RpcMessage.FromServerEncoded[] = [];
+
+      // A protocol whose server pushes later, through the writer its run was given.
+      const pushing = (url: string) =>
+        Layer.succeed(
+          RpcClient.Protocol,
+          RpcClient.Protocol.of({
+            codecFor: () => {
+              throw new Error("not used");
+            },
+            run: (_clientId, write) =>
+              Effect.suspend(() => {
+                pushTo.set(url, write);
+
+                return Effect.never;
+              }),
+            send: (_clientId, message) =>
+              message._tag === "Request" && message.tag.endsWith(".watch")
+                ? Effect.never
+                : Effect.void,
+            supportsAck: false,
+            supportsTransferables: false,
+          })
+        );
+
+      return Effect.gen(function* sentFirst() {
+        const protocol = yield* RpcClient.Protocol;
+        // The client forks its run, which starts after the read is sent.
+        yield* protocol
+          .run(1, (message) => Effect.sync(() => received.push(message)))
+          .pipe(Effect.forkChild);
+        yield* protocol
+          .send(1, request(1, "Outbox.watch", [["peal-workspace", "ws_a"]]))
+          .pipe(Effect.forkChild({ startImmediately: true }));
+        yield* Effect.yieldNow;
+
+        const push = pushTo.get(`${base}/w/ws_a`);
+        assert.isDefined(push);
+        yield* push({ _tag: "Chunk", requestId: "1", values: ["pushed"] });
+
+        assert.deepStrictEqual(received, [
+          { _tag: "Chunk", requestId: "1", values: ["pushed"] },
+        ]);
+      }).pipe(Effect.provide(byWorkspace(base, pushing)));
+    }
+  );
 });
