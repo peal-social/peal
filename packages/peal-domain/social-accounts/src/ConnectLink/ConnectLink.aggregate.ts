@@ -36,8 +36,11 @@ const made = {
   startedPlatform: Schema.NullOr(SocialPlatform),
   connectedPlatforms: Schema.Array(SocialPlatform),
   connectedAccounts: Schema.Array(SocialAccountId),
-  // The sign-ins that came back from their platform while the link was open: what they connect is recorded.
-  continuing: Schema.Array(Schema.Struct({ browser: Schema.String, platform: SocialPlatform })),
+  // The sign-ins that came back from their platform while the link was open: what they connect is
+  // recorded. A state kept before it was read has none.
+  continuing: Schema.Array(Schema.Struct({ browser: Schema.String, platform: SocialPlatform })).pipe(
+    Schema.withDecodingDefaultKey(Effect.succeed([])),
+  ),
 };
 
 const Pending = Schema.TaggedStruct("Pending", made);
