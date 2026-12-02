@@ -468,6 +468,7 @@
         "@distilled.cloud/gcp": "https://pkg.distilled.cloud/@distilled.cloud/gcp/f0bcff8",
         "@distilled.cloud/meta-business": "https://pkg.distilled.cloud/@distilled.cloud/meta-business/f0bcff8",
         "@distilled.cloud/meta-threads": "https://pkg.distilled.cloud/@distilled.cloud/meta-threads/f0bcff8",
+        "@distilled.cloud/pinterest": "https://pkg.distilled.cloud/@distilled.cloud/pinterest/f0bcff8",
         "@distilled.cloud/posthog": "https://pkg.distilled.cloud/@distilled.cloud/posthog/f0bcff8",
         "@distilled.cloud/resend": "https://pkg.distilled.cloud/@distilled.cloud/resend/f0bcff8",
         "@distilled.cloud/s3": "https://pkg.distilled.cloud/@distilled.cloud/s3/f0bcff8",
@@ -1202,6 +1203,8 @@
     "@distilled.cloud/meta-business": ["@distilled.cloud/meta-business@https://pkg.distilled.cloud/@distilled.cloud/meta-business/f0bcff8", { "dependencies": { "@distilled.cloud/core": "https://pkg.distilled.cloud/@distilled.cloud/core/-/9c08a63408b834f8b5c7c05948e7caf02553b9bc6b752913dbe2d4f4af5b535f.tgz" }, "peerDependencies": { "effect": "~4.1.7" } }, "sha512-gglRprY3hxmludpvxyyWnA9r93rBVjRCM+dvtruGRj9RRXNfYq3Xwt1J7H4NxoVk+/SXQHoR+kPWBQGOu0iQxg=="],
 
     "@distilled.cloud/meta-threads": ["@distilled.cloud/meta-threads@https://pkg.distilled.cloud/@distilled.cloud/meta-threads/f0bcff8", { "dependencies": { "@distilled.cloud/core": "https://pkg.distilled.cloud/@distilled.cloud/core/-/9c08a63408b834f8b5c7c05948e7caf02553b9bc6b752913dbe2d4f4af5b535f.tgz" }, "peerDependencies": { "effect": "~4.1.7" } }, "sha512-lhqjNTzdRTY5SQ7cS8AFd5YsIRnQSWp5xnV0kXIKnteCovPsG+NcuPutgsssWWocrGA4sELZDVOI6Wu5LszKuA=="],
+
+    "@distilled.cloud/pinterest": ["@distilled.cloud/pinterest@https://pkg.distilled.cloud/@distilled.cloud/pinterest/f0bcff8", { "dependencies": { "@distilled.cloud/core": "https://pkg.distilled.cloud/@distilled.cloud/core/-/9c08a63408b834f8b5c7c05948e7caf02553b9bc6b752913dbe2d4f4af5b535f.tgz" }, "peerDependencies": { "effect": "~4.1.7" } }, "sha512-06FAqsFbvybeXZWNn7XaE9Lbpo8NLDtnyievKWKTn4iPpuLCSIrCdWxMm2k5sYXSGgKCCyFdda4a6vE2+FpUzA=="],
 
     "@distilled.cloud/posthog": ["@distilled.cloud/posthog@https://pkg.distilled.cloud/@distilled.cloud/posthog/f0bcff8", { "dependencies": { "@distilled.cloud/core": "https://pkg.distilled.cloud/@distilled.cloud/core/-/9c08a63408b834f8b5c7c05948e7caf02553b9bc6b752913dbe2d4f4af5b535f.tgz" }, "peerDependencies": { "effect": "~4.1.7" } }, "sha512-LqYZHe+GVbslxEOuK/tSj5q7PEU0zYsRvqyaHKq3qvdFxk913vmF08uOfRlw0J/En5Zq6m09LmdJWC0RdRlq+A=="],
 

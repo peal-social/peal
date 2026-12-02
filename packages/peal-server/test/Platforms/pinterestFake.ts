@@ -128,7 +128,7 @@ export const fakePinterest = (app: { readonly id: string; readonly secret: strin
           : error(400, 1);
     }
     if (method === "GET" && path === "/v5/boards/1001/sections") {
-      return { status: 200, body: { items: [{ id: "2001", name: "Synthetic section" }, { id: null, name: "No id" }], bookmark: null } };
+      return { status: 200, body: { items: [{ id: "2001", name: "Synthetic section" }, { name: "No id" }], bookmark: null } };
     }
     return error(404, 1);
   };

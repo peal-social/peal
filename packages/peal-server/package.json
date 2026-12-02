@@ -32,6 +32,7 @@
     "@distilled.cloud/gcp": "https://pkg.distilled.cloud/@distilled.cloud/gcp/f0bcff8",
     "@distilled.cloud/meta-business": "https://pkg.distilled.cloud/@distilled.cloud/meta-business/f0bcff8",
     "@distilled.cloud/meta-threads": "https://pkg.distilled.cloud/@distilled.cloud/meta-threads/f0bcff8",
+    "@distilled.cloud/pinterest": "https://pkg.distilled.cloud/@distilled.cloud/pinterest/f0bcff8",
     "@distilled.cloud/posthog": "https://pkg.distilled.cloud/@distilled.cloud/posthog/f0bcff8",
     "@distilled.cloud/resend": "https://pkg.distilled.cloud/@distilled.cloud/resend/f0bcff8",
     "@distilled.cloud/s3": "https://pkg.distilled.cloud/@distilled.cloud/s3/f0bcff8",

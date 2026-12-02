@@ -1,15 +1,14 @@
+import { listBoardSections, listBoards } from "@distilled.cloud/pinterest";
 import * as Effect from "effect/Effect";
-import * as Option from "effect/Option";
-import * as Schema from "effect/Schema";
 import type { Answer, Ask } from "peal-domain-publishing/Lookup/Ask";
 import type { Grant, ReadRefusal } from "../Adapter.ts";
-import { bodyAs, unanswered } from "../Exchange.ts";
+import { unanswered } from "../Exchange.ts";
 import { PlatformHttp } from "../PlatformHttp.ts";
 import { ContentRefused } from "../Refusal/ContentRefused.ts";
 import { RateLimited } from "../Refusal/RateLimited.ts";
 import { TokenRefused } from "../Refusal/TokenRefused.ts";
 import { Unavailable } from "../Refusal/Unavailable.ts";
-import { pinterestCodeOf, pinterestRest } from "./PinterestRest.ts";
+import { type Failed, onPinterest, tokenRefused } from "./PinterestApi.ts";
 import type { PinterestSettings } from "./PinterestSettings.ts";
 
 // The `pinterestBoards` and `pinterestBoardSections` lookups: the boards a
@@ -20,13 +19,6 @@ import type { PinterestSettings } from "./PinterestSettings.ts";
 // refused as the input's (`ContentRefused`). From the old server's
 // `pinterest-lookups.ts`.
 
-const page = <Item extends Schema.Top>(item: Item) =>
-  Schema.Struct({ bookmark: Schema.optional(Schema.NullOr(Schema.String)), items: Schema.Array(item) });
-
-const Boards = page(Schema.Struct({ id: Schema.String, name: Schema.String, privacy: Schema.optional(Schema.NullOr(Schema.String)) }));
-// A section may come without an id, which nothing could refer to.
-const Sections = page(Schema.Struct({ id: Schema.optional(Schema.NullOr(Schema.String)), name: Schema.String }));
-
 /** One page of a list: its items and the bookmark of the next, if any. */
 export interface Listed<A> {
   readonly items: ReadonlyArray<A>;
@@ -35,37 +27,36 @@ export interface Listed<A> {
 
 export const pinterestLookups = (settings: PinterestSettings) =>
   Effect.gen(function* () {
-    const rest = pinterestRest(yield* PlatformHttp, settings);
-    const read = <A>(grant: Grant, path: string, bookmark: string | null, schema: Schema.Codec<A, unknown>) =>
-      Effect.gen(function* () {
-        const answer = yield* rest
-          .get(grant.secret.accessToken, path, { page_size: "100", ...(bookmark === null ? {} : { bookmark }) })
-          .pipe(Effect.mapError(unanswered));
-        if (answer.status === 401 && pinterestCodeOf(answer) !== null) return yield* new TokenRefused();
-        if (answer.status === 429) return yield* new RateLimited({ code: null, retryAfterMillis: null });
-        if (answer.status === 400 || answer.status === 404) return yield* new ContentRefused({ code: "lookupInputRejected" });
-        if (answer.status !== 200) return yield* new Unavailable({ code: `http${answer.status}` });
-        return yield* Option.match(bodyAs(schema)(answer), {
-          onNone: () => Effect.fail(new Unavailable({ code: "unreadableAnswer" })),
-          onSome: Effect.succeed,
-        });
-      });
+    const http = yield* PlatformHttp;
+    /** What a lookup's failure means: a bookmark Pinterest never gave, or a board that is not the account's, is the input's. */
+    const refused = (failed: Failed) => {
+      if (failed._tag === "NoAnswer") return unanswered(failed.noAnswer);
+      if (failed._tag === "Unreadable") return new Unavailable({ code: "unreadableAnswer" });
+      if (tokenRefused(failed)) return new TokenRefused();
+      if (failed.status === 429) return new RateLimited({ code: null, retryAfterMillis: null });
+      if (failed.status === 400 || failed.status === 404) return new ContentRefused({ code: "lookupInputRejected" });
+      return new Unavailable({ code: `http${failed.status}` });
+    };
+    const read = <A, E, R>(grant: Grant, call: Effect.Effect<A, E, R>) =>
+      call.pipe(onPinterest(settings, grant.secret.accessToken), Effect.mapError(refused), Effect.provideService(PlatformHttp, http));
+    const paging = (bookmark: string | null) => ({ page_size: 100, ...(bookmark === null ? {} : { bookmark }) });
     const nextOf = (bookmark: string | null | undefined) => (bookmark === undefined || bookmark === null || bookmark === "" ? null : bookmark);
 
     /** The account's boards, as publishing's `Lookups` answers `PinterestBoards`: `privacy` as Pinterest says it. */
     const boards = (grant: Grant, bookmark: string | null): Effect.Effect<Listed<{ readonly id: string; readonly name: string; readonly privacy: string | null }>, ReadRefusal | ContentRefused> =>
-      read(grant, "/v5/boards", bookmark, Boards).pipe(
+      read(grant, listBoards(paging(bookmark))).pipe(
         Effect.map(({ items, bookmark: next }) => ({
-          items: items.map(({ id, name, privacy }) => ({ id, name, privacy: privacy ?? null })),
+          items: (items ?? []).flatMap(({ id, name, privacy }) => (id === undefined ? [] : [{ id, name, privacy: privacy ?? null }])),
           next: nextOf(next),
         })),
       );
 
     /** A board's sections, as publishing's `Lookups` answers `PinterestBoardSections`. */
     const sections = (grant: Grant, boardId: string, bookmark: string | null): Effect.Effect<Listed<{ readonly id: string; readonly name: string }>, ReadRefusal | ContentRefused> =>
-      read(grant, `/v5/boards/${encodeURIComponent(boardId)}/sections`, bookmark, Sections).pipe(
+      read(grant, listBoardSections({ board_id: boardId, ...paging(bookmark) })).pipe(
         Effect.map(({ items, bookmark: next }) => ({
-          items: items.flatMap(({ id, name }) => (id === undefined || id === null ? [] : [{ id, name }])),
+          // A section may come without an id, which nothing could refer to.
+          items: items.flatMap(({ id, name }) => (id === undefined ? [] : [{ id, name }])),
           next: nextOf(next),
         })),
       );

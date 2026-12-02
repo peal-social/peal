@@ -162,7 +162,7 @@ ported; this guide is how to port the others onto the same pattern.
   own. Where the SDK's `Credentials` holds a `Checked<Config>`
   (`meta-business`, `telegram`), run its exported `check` first. A renewal
   is the SDK's refresh operation under the refresh token, called from the
-  adapter's `renew`; where the SDK has no token calls (X, Meta, Google),
+  adapter's `renew`; where the SDK has no token calls (X, Meta, Google, Pinterest),
   the adapter writes them over `PlatformHttp`.
 - No retry of the SDK's, ever (`withSdk` sets it): its default retries a
   transport error and a 429 on any method, which sends a write that may
@@ -415,9 +415,11 @@ missing); YouTube, Google Business Profile and Google Ads `gcp`
 account and information APIs, `googleads_v26` without its developer-token
 header); Discord `discord` (webhook calls carry no files); Telegram
 `telegram`; Slack `slack`; Threads `meta-threads` (containers, publish,
-replies, insights, long-lived token exchange and refresh). None for
-LinkedIn, TikTok, Pinterest, Snapchat or the sites: those stay
-hand-written over `PlatformHttp`.
+replies, insights, long-lived token exchange and refresh); Pinterest
+`pinterest` (`Pinterest/PinterestApi.ts`; no token calls, and a delete's
+empty 204 typed as a Pin, so both stay written by hand). None for
+LinkedIn, TikTok, Snapchat or the sites: those stay hand-written over
+`PlatformHttp`.
 
 The websites (WordPress, DEV, Hashnode, WordPress.com) are the blogs
 model's `Site`, not this contract's `publish`: their adapter shares
