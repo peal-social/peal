@@ -1,4 +1,3 @@
-import type * as Domain from "@alchemy.run/domain";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -7,7 +6,7 @@ import { InternalApi as AccessInternalApi } from "peal-domain-access/InternalApi
 import { InternalApi as BillingInternalApi } from "peal-domain-billing/InternalApi.api";
 import { AccountIndex as SocialAccountIndex } from "peal-domain-social-accounts/Account/AccountIndex";
 import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
-import { poolOf } from "../Billing/Payers.ts";
+import { type PayerClients, poolOf } from "../Billing/Payers.ts";
 
 /**
  * Whether a workspace holds more than its plan allows, as articles ask it
@@ -28,7 +27,7 @@ export const PlanStandingLive = Layer.effect(
     const billing = yield* BillingInternalApi.Client;
     const access = yield* AccessInternalApi.Client;
     const socialAccounts = yield* SocialAccountIndex;
-    const context = yield* Effect.context<Domain.Api.ClientKey<"billing-internal">>();
+    const context = yield* Effect.context<PayerClients>();
     return PlanStanding.of({
       over: (workspaceId) =>
         Effect.gen(function* () {

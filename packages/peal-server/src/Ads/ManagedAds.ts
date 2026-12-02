@@ -1,4 +1,3 @@
-import type * as Domain from "@alchemy.run/domain";
 import { AdAccountId, workspaceOf } from "peal-domain-ads/AdAccount/AdAccount.id";
 import { type Allowance, CurrentAllowance } from "peal-domain-ads/Boost/CurrentAllowance.context";
 import { Metering } from "peal-domain-ads/Boost/Metering.middleware";
@@ -12,7 +11,7 @@ import * as Layer from "effect/Layer";
 import * as Metric from "effect/Metric";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import { payerOf } from "../Billing/Payers.ts";
+import { type PayerClients, payerOf } from "../Billing/Payers.ts";
 
 const refusedAds = Metric.counter("peal.ads.managed.refused", {
   description: "Running ads billing's managed ads meter counted no more of this month: their workspace's ads are paused.",
@@ -49,7 +48,7 @@ export const ManagedAdsLive = Layer.effect(
   ManagedAds,
   Effect.gen(function* () {
     const billing = yield* BillingInternalApi.Client;
-    const context = yield* Effect.context<Domain.Api.ClientKey<"billing-internal">>();
+    const context = yield* Effect.context<PayerClients>();
     return ManagedAds.of({
       allowance: (workspaceId) =>
         Effect.gen(function* () {

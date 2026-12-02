@@ -180,7 +180,12 @@ export const PlacementLive = Placement.toLayer(
           Effect.flatMap((facts) =>
             boosts
               .send(new CheckAccount({ boostId, facts }), { commandId: ids.once(name, "check") })
-              .pipe(Effect.map(({ reply }) => reply.next)),
+              .pipe(
+                Effect.map(({ reply }) => reply.next),
+                // An earlier run checked, reading other facts: the boost answers as its reply did,
+                // still asked (the account passed) or settled (it failed it).
+                Effect.catchTag("CommandIdReused", () => Effect.map(read, (now) => (asked(now) === undefined ? "Stop" : "Continue") as Next)),
+              ),
           ),
           Effect.catchTag("TokenRejected", () => fail(name, "reconnectNeeded")),
           Effect.catchTag("NetworkUnavailable", () => Effect.succeed<Next>("Retry")),
