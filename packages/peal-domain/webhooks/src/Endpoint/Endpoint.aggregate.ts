@@ -12,8 +12,10 @@ import { Headers } from "./Headers.ts";
 import { Listing } from "./Listing.ts";
 import { DeliveriesFailing, EndpointDisabled, EndpointFailing, EndpointRecovered } from "./ReportAttempt.command.ts";
 import { RotateSecret, SecretRotated } from "./RotateSecret.command.ts";
-import { rotated, Secret } from "./Secret.ts";
+import { type Holdings, ReadHoldings } from "./ReadHoldings.command.ts";
+import { heldSecrets, rotated, Secret } from "./Secret.ts";
 import { EndpointUpdated } from "./UpdateEndpoint.command.ts";
+import { originOf } from "./Url.ts";
 
 export const Registered = Schema.TaggedStruct("Registered", {
   workspaceId: WorkspaceId,
@@ -52,6 +54,18 @@ export const listingOf = (state: EndpointState | ReadonlyArray<EndpointState>): 
   return one?._tag === "Registered" ? one.listing : null;
 };
 
+/** What the endpoint holds of the vault: `ReadHoldings`' reply. */
+export const holdingsOf = (s: EndpointState): Holdings =>
+  s._tag === "Registered"
+    ? {
+        state: "Registered",
+        workspaceId: s.workspaceId,
+        secretIds: heldSecrets(s.secret),
+        setId: s.headers?.setId ?? null,
+        origin: originOf(s.listing.url),
+      }
+    : { state: s._tag, workspaceId: s._tag === "Deleted" ? s.workspaceId : null, secretIds: [], setId: null, origin: null };
+
 const whileRegistered =(s: EndpointState, f: (r: Registered) => Registered): EndpointState =>
   s._tag === "Registered" ? f(s) : s;
 
@@ -68,9 +82,10 @@ export class Endpoint extends Domain.Aggregate(
     state: EndpointState,
     initial: { _tag: "Absent" },
     events: [EndpointCreated, EndpointUpdated, EndpointDeleted, EndpointFailing, EndpointRecovered, EndpointDisabled, DeliveriesFailing],
-    commands: [RotateSecret],
+    commands: [RotateSecret, ReadHoldings],
     keyOf: (command) => command.endpointId,
     decide: {
+      ReadHoldings: () => [],
       RotateSecret: Effect.fn(function* (s, cmd, { now }) {
         yield* memberWith(manageWebhooks, cmd.workspaceId);
         const endpoint = registeredIn(s, cmd.endpointId, cmd.workspaceId);
@@ -102,7 +117,11 @@ export class Endpoint extends Domain.Aggregate(
       DeliveriesFailing: (s, e) => whileRegistered(s, (r) => ({ ...r, noticeDay: e.day })),
       EndpointDeleted: (_, e) => ({ _tag: "Deleted" as const, workspaceId: e.workspaceId }),
     },
-    reply: { RotateSecret: (s) => ({ endpoint: s._tag === "Registered" ? s.listing : null }) },
+    reply: {
+      RotateSecret: (s) =>
+        s._tag === "Registered" ? { endpoint: s.listing, secretIds: heldSecrets(s.secret) } : { endpoint: null, secretIds: [] },
+      ReadHoldings: (s) => holdingsOf(s),
+    },
   },
   { description: "One endpoint: its address, what it hears, its secret's handles and how its attempts have gone." },
 ) {}

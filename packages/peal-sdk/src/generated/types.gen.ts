@@ -27,11 +27,12 @@ export type RequestIssue = {
     path: Array<string | number | 'Infinity' | '-Infinity' | 'NaN'>;
 };
 
-export type InvalidCursorEncoded = {
-    _tag: 'InvalidCursor';
+export type WebhookNotFoundEncoded = {
+    _tag: 'WebhookNotFound';
     code?: string;
     message?: string;
     requestId?: string;
+    webhookId?: string;
 };
 
 export type WorkspaceNotFoundEncoded = {
@@ -55,6 +56,196 @@ export type UnauthenticatedEncoded = {
     code?: string;
     message?: string;
     requestId?: string;
+};
+
+export type WebhookWithSecret = {
+    webhook: Webhook;
+    /**
+     * The signing secret, `whsec_` and the base64 of 32 random bytes. Shown in this answer only: keep it with your other secrets. Deliveries are signed with it as the Standard Webhooks specification says.
+     */
+    secret: string;
+};
+
+export type Webhook = {
+    id: string;
+    url: string;
+    description: string;
+    eventTypes: Array<string>;
+    socialAccountIds: Array<string>;
+    headerNames: Array<string>;
+    status: WebhookStatus;
+    disabledReason: WebhookDisabledReason | null;
+    disabledAt: string | null;
+    createdAt: string;
+    updatedAt: string;
+};
+
+/**
+ * Why the endpoint is disabled: a member turned it off (`manual`), every attempt failed for five days (`failing`), or the receiver answered 410 Gone (`gone`).
+ */
+export type WebhookDisabledReason = 'manual' | 'failing' | 'gone';
+
+/**
+ * `enabled` while Peal sends it events, `disabled` while it sends it nothing (`disabledReason` says why).
+ */
+export type WebhookStatus = 'enabled' | 'disabled';
+
+export type TooManyWebhookTestsEncoded = {
+    _tag: 'TooManyWebhookTests';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    retryAfterSeconds?: number;
+};
+
+export type IdempotencyKeyReusedEncoded = {
+    _tag: 'IdempotencyKeyReused';
+    code?: string;
+    message?: string;
+    requestId?: string;
+};
+
+export type WebhookNotEnabledEncoded = {
+    _tag: 'WebhookNotEnabled';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    webhookId?: string;
+};
+
+export type SentWebhookTest = {
+    eventId: string;
+};
+
+export type WebhookHeaderValuesRequiredEncoded = {
+    _tag: 'WebhookHeaderValuesRequired';
+    code?: string;
+    message?: string;
+    requestId?: string;
+};
+
+export type WebhookHeadersRefusedEncoded = {
+    _tag: 'WebhookHeadersRefused';
+    code?: string;
+    message?: string;
+    requestId?: string;
+};
+
+export type WebhookUrlNotDeliverableEncoded = {
+    _tag: 'WebhookUrlNotDeliverable';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    reason?: 'notPublic' | 'unknownHost' | 'ownServer';
+};
+
+export type InvalidWebhookUrlEncoded = {
+    _tag: 'InvalidWebhookUrl';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    problem?: 'malformed' | 'notHttps' | 'credentials' | 'tooLong';
+};
+
+export type WebhookChange = {
+    url?: string;
+    /**
+     * The event types the endpoint is sent, one at least: `GET /api/v1/webhooks/event-types` lists them.
+     */
+    eventTypes?: [
+        string,
+        string
+    ];
+    /**
+     * Only events about these social accounts, 50 at most; empty or left out for every one. Events about no social account (files, boosts) are sent whatever it lists.
+     */
+    socialAccountIds?: Array<string>;
+    /**
+     * What the endpoint is for, 200 characters at most.
+     */
+    description?: string;
+    /**
+     * true turns the endpoint back on, and forgets the failures that turned it off.
+     */
+    enabled?: boolean;
+    /**
+     * The whole list that replaces the endpoint's headers; `[]` removes them all. A header given with `value: null` keeps the value it has under that name, on the same origin only. Each value is 1 to 4096 characters of visible ASCII, spaces and tabs, with no space or tab at either end (an HTTP field value, RFC 9110).
+     */
+    headers?: Array<{
+        name: string;
+        value: string | null;
+    }>;
+};
+
+export type WebhookAlreadyCreatedEncoded = {
+    _tag: 'WebhookAlreadyCreated';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    webhookId?: string;
+};
+
+export type LimitReachedEncoded = {
+    _tag: 'LimitReached';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    kind?: string;
+    maximum?: number;
+};
+
+export type NewWebhook = {
+    /**
+     * Where Peal sends deliveries: an HTTPS URL on the default port (443), on a public host, without a user name or a password, 2,048 characters at most. A `#fragment` is dropped.
+     */
+    url: string;
+    /**
+     * The event types the endpoint is sent, one at least: `GET /api/v1/webhooks/event-types` lists them.
+     */
+    eventTypes: [
+        string,
+        string
+    ];
+    /**
+     * Only events about these social accounts, 50 at most; empty or left out for every one. Events about no social account (files, boosts) are sent whatever it lists.
+     */
+    socialAccountIds?: Array<string>;
+    /**
+     * What the endpoint is for, 200 characters at most.
+     */
+    description?: string;
+    /**
+     * Whether it starts enabled; true by default.
+     */
+    enabled?: boolean;
+    /**
+     * Up to 5 headers of your own sent with every delivery, such as a gateway's token. Each value is 1 to 4096 characters of visible ASCII, spaces and tabs, with no space or tab at either end (an HTTP field value, RFC 9110). Their values are kept encrypted and never shown again.
+     */
+    headers?: Array<{
+        name: string;
+        value: string;
+    }>;
+};
+
+export type InvalidCursorEncoded = {
+    _tag: 'InvalidCursor';
+    code?: string;
+    message?: string;
+    requestId?: string;
+};
+
+export type WebhookPage = {
+    items: Array<Webhook>;
+    nextCursor: string | null;
+};
+
+export type WebhookEventTypeList = {
+    items: Array<WebhookEventType>;
+};
+
+export type WebhookEventType = {
+    type: string;
+    description: string;
 };
 
 export type AuditLogPage = {
@@ -246,22 +437,6 @@ export type WriteSocialAccountSet = {
         socialAccountId: string;
         options: TargetOptions;
     }>;
-};
-
-export type LimitReachedEncoded = {
-    _tag: 'LimitReached';
-    code?: string;
-    message?: string;
-    requestId?: string;
-    kind?: string;
-    maximum?: number;
-};
-
-export type IdempotencyKeyReusedEncoded = {
-    _tag: 'IdempotencyKeyReused';
-    code?: string;
-    message?: string;
-    requestId?: string;
 };
 
 export type SocialAccountSetList = {
@@ -1297,7 +1472,7 @@ export type SocialAccountsDisconnectData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
          */
         'idempotency-key'?: string;
     };
@@ -1399,7 +1574,7 @@ export type SocialAccountsRenameData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
          */
         'idempotency-key'?: string;
     };
@@ -1452,7 +1627,7 @@ export type SocialAccountsDisableData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
          */
         'idempotency-key'?: string;
     };
@@ -1505,7 +1680,7 @@ export type SocialAccountsEnableData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
          */
         'idempotency-key'?: string;
     };
@@ -1779,7 +1954,7 @@ export type ConnectLinksCreateData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
          */
         'idempotency-key'?: string;
     };
@@ -1834,7 +2009,7 @@ export type ConnectLinksRevokeData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
          */
         'idempotency-key'?: string;
     };
@@ -1990,7 +2165,7 @@ export type MediaCreateData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
          */
         'idempotency-key'?: string;
     };
@@ -2057,7 +2232,7 @@ export type MediaImportData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
          */
         'idempotency-key'?: string;
     };
@@ -2128,7 +2303,7 @@ export type MediaDeleteData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
          */
         'idempotency-key'?: string;
     };
@@ -2234,7 +2409,7 @@ export type MediaDescribeData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
          */
         'idempotency-key'?: string;
     };
@@ -2344,7 +2519,7 @@ export type MediaCompleteData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
          */
         'idempotency-key'?: string;
     };
@@ -2459,7 +2634,7 @@ export type PostsCreateData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
          */
         'idempotency-key'?: string;
     };
@@ -2522,7 +2697,7 @@ export type PostsDeleteData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
          */
         'idempotency-key'?: string;
     };
@@ -2628,7 +2803,7 @@ export type PostsEditData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
          */
         'idempotency-key'?: string;
     };
@@ -2689,7 +2864,7 @@ export type PostsScheduleData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
          */
         'idempotency-key'?: string;
     };
@@ -2754,7 +2929,7 @@ export type PostsSendData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
          */
         'idempotency-key'?: string;
     };
@@ -2819,7 +2994,7 @@ export type PostsUnscheduleData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
          */
         'idempotency-key'?: string;
     };
@@ -2876,7 +3051,7 @@ export type PostsCancelData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
          */
         'idempotency-key'?: string;
     };
@@ -2982,7 +3157,7 @@ export type PostsTagData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
          */
         'idempotency-key'?: string;
     };
@@ -3039,7 +3214,7 @@ export type PostsRetryTargetData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
          */
         'idempotency-key'?: string;
     };
@@ -3097,7 +3272,7 @@ export type PostsConfirmTargetData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
          */
         'idempotency-key'?: string;
     };
@@ -3155,7 +3330,7 @@ export type PostsDropTargetData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
          */
         'idempotency-key'?: string;
     };
@@ -3213,7 +3388,7 @@ export type PostsEditLiveData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
          */
         'idempotency-key'?: string;
     };
@@ -3275,7 +3450,7 @@ export type PostsUnpublishData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
          */
         'idempotency-key'?: string;
     };
@@ -3333,7 +3508,7 @@ export type PostsApproveData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
          */
         'idempotency-key'?: string;
     };
@@ -3394,7 +3569,7 @@ export type PostsRejectData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
          */
         'idempotency-key'?: string;
     };
@@ -3498,7 +3673,7 @@ export type ApprovalsSetData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
          */
         'idempotency-key'?: string;
     };
@@ -3649,7 +3824,7 @@ export type QueuesCreateData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
          */
         'idempotency-key'?: string;
     };
@@ -3704,7 +3879,7 @@ export type QueuesRemoveData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
          */
         'idempotency-key'?: string;
     };
@@ -3806,7 +3981,7 @@ export type QueuesReplaceData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
          */
         'idempotency-key'?: string;
     };
@@ -3910,7 +4085,7 @@ export type TagsCreateData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
          */
         'idempotency-key'?: string;
     };
@@ -3965,7 +4140,7 @@ export type TagsRemoveData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
          */
         'idempotency-key'?: string;
     };
@@ -4067,7 +4242,7 @@ export type TagsReplaceData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
          */
         'idempotency-key'?: string;
     };
@@ -4171,7 +4346,7 @@ export type SignaturesCreateData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
          */
         'idempotency-key'?: string;
     };
@@ -4226,7 +4401,7 @@ export type SignaturesRemoveData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
          */
         'idempotency-key'?: string;
     };
@@ -4328,7 +4503,7 @@ export type SignaturesReplaceData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
          */
         'idempotency-key'?: string;
     };
@@ -4432,7 +4607,7 @@ export type SocialAccountSetsCreateData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
          */
         'idempotency-key'?: string;
     };
@@ -4491,7 +4666,7 @@ export type SocialAccountSetsRemoveData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
          */
         'idempotency-key'?: string;
     };
@@ -4593,7 +4768,7 @@ export type SocialAccountSetsReplaceData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
          */
         'idempotency-key'?: string;
     };
@@ -4753,7 +4928,7 @@ export type LinksSetDefaultData = {
          */
         'peal-workspace'?: string;
         /**
-         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something.
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
          */
         'idempotency-key'?: string;
     };
@@ -5014,3 +5189,436 @@ export type AuditLogsListResponses = {
 };
 
 export type AuditLogsListResponse = AuditLogsListResponses[keyof AuditLogsListResponses];
+
+export type WebhooksEventTypesData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/webhooks/event-types';
+};
+
+export type WebhooksEventTypesErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
+     */
+    404: WorkspaceNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+
+export type WebhooksEventTypesError = WebhooksEventTypesErrors[keyof WebhooksEventTypesErrors];
+
+export type WebhooksEventTypesResponses = {
+    /**
+     * WebhookEventTypeList
+     */
+    200: WebhookEventTypeList;
+};
+
+export type WebhooksEventTypesResponse = WebhooksEventTypesResponses[keyof WebhooksEventTypesResponses];
+
+export type WebhooksListData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path?: never;
+    query?: {
+        /**
+         * The `nextCursor` of the page before, as given. Leave it out for the first page.
+         */
+        cursor?: string;
+        limit?: string;
+    };
+    url: '/api/v1/webhooks';
+};
+
+export type WebhooksListErrors = {
+    /**
+     * The cursor is not one this list gave. Start again from the first page. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidCursorEncoded | InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
+     */
+    404: WorkspaceNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+
+export type WebhooksListError = WebhooksListErrors[keyof WebhooksListErrors];
+
+export type WebhooksListResponses = {
+    /**
+     * WebhookPage
+     */
+    200: WebhookPage;
+};
+
+export type WebhooksListResponse = WebhooksListResponses[keyof WebhooksListResponses];
+
+export type WebhooksCreateData = {
+    body: NewWebhook;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/webhooks';
+};
+
+export type WebhooksCreateErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
+     */
+    404: WorkspaceNotFoundEncoded;
+    /**
+     * The workspace keeps as many of these as it may (`maximum`): remove one first. | A webhook endpoint was created under this `Idempotency-Key` already (`webhookId`), and nothing was made. Its secret was shown in that first answer only: read the endpoint, and rotate its secret if that answer was lost. | The `Idempotency-Key` was sent before with another request: nothing was made. Send a new request under a new key.
+     */
+    409: LimitReachedEncoded | WebhookAlreadyCreatedEncoded | IdempotencyKeyReusedEncoded;
+    /**
+     * The address must be an HTTPS URL on the default port, without credentials, of 2,048 characters at most: `problem` says what is wrong. | Peal does not deliver to this address: it leads inside a private network, does not resolve, or is Peal itself (`reason`). | Up to five headers, each named once with an HTTP token that Peal does not set itself; a header kept with a null value must be one the endpoint has.
+     */
+    422: InvalidWebhookUrlEncoded | WebhookUrlNotDeliverableEncoded | WebhookHeadersRefusedEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+
+export type WebhooksCreateError = WebhooksCreateErrors[keyof WebhooksCreateErrors];
+
+export type WebhooksCreateResponses = {
+    /**
+     * WebhookWithSecret
+     */
+    200: WebhookWithSecret;
+};
+
+export type WebhooksCreateResponse = WebhooksCreateResponses[keyof WebhooksCreateResponses];
+
+export type WebhooksDeleteData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        webhookId: string;
+    };
+    query?: never;
+    url: '/api/v1/webhooks/{webhookId}';
+};
+
+export type WebhooksDeleteErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No webhook endpoint of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | WebhookNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+
+export type WebhooksDeleteError = WebhooksDeleteErrors[keyof WebhooksDeleteErrors];
+
+export type WebhooksDeleteResponses = {
+    /**
+     * <No Content>
+     */
+    204: void;
+};
+
+export type WebhooksDeleteResponse = WebhooksDeleteResponses[keyof WebhooksDeleteResponses];
+
+export type WebhooksGetData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path: {
+        webhookId: string;
+    };
+    query?: never;
+    url: '/api/v1/webhooks/{webhookId}';
+};
+
+export type WebhooksGetErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No webhook endpoint of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | WebhookNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+
+export type WebhooksGetError = WebhooksGetErrors[keyof WebhooksGetErrors];
+
+export type WebhooksGetResponses = {
+    /**
+     * Webhook
+     */
+    200: Webhook;
+};
+
+export type WebhooksGetResponse = WebhooksGetResponses[keyof WebhooksGetResponses];
+
+export type WebhooksUpdateData = {
+    body: WebhookChange;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        webhookId: string;
+    };
+    query?: never;
+    url: '/api/v1/webhooks/{webhookId}';
+};
+
+export type WebhooksUpdateErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No webhook endpoint of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | WebhookNotFoundEncoded;
+    /**
+     * The address must be an HTTPS URL on the default port, without credentials, of 2,048 characters at most: `problem` says what is wrong. | Peal does not deliver to this address: it leads inside a private network, does not resolve, or is Peal itself (`reason`). | Up to five headers, each named once with an HTTP token that Peal does not set itself; a header kept with a null value must be one the endpoint has. | Give every header again with its value, or `headers: []`. Either the address moves to another origin, or a value sent as null couldn't be kept. Nothing was changed.
+     */
+    422: InvalidWebhookUrlEncoded | WebhookUrlNotDeliverableEncoded | WebhookHeadersRefusedEncoded | WebhookHeaderValuesRequiredEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+
+export type WebhooksUpdateError = WebhooksUpdateErrors[keyof WebhooksUpdateErrors];
+
+export type WebhooksUpdateResponses = {
+    /**
+     * Webhook
+     */
+    200: Webhook;
+};
+
+export type WebhooksUpdateResponse = WebhooksUpdateResponses[keyof WebhooksUpdateResponses];
+
+export type WebhooksTestData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        webhookId: string;
+    };
+    query?: {
+        /**
+         * An event type to send a made-up event of, marked `sample: true`; `webhook.test` when left out.
+         */
+        type?: string;
+    };
+    url: '/api/v1/webhooks/{webhookId}/test';
+};
+
+export type WebhooksTestErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No webhook endpoint of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | WebhookNotFoundEncoded;
+    /**
+     * The webhook endpoint is disabled: enable it first. | The `Idempotency-Key` was sent before with another request: nothing was made. Send a new request under a new key.
+     */
+    409: WebhookNotEnabledEncoded | IdempotencyKeyReusedEncoded;
+    /**
+     * The workspace sent all the test events and resends it may this hour. Try again after `retryAfterSeconds`. | The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: TooManyWebhookTestsEncoded | RateLimitedEncoded;
+};
+
+export type WebhooksTestError = WebhooksTestErrors[keyof WebhooksTestErrors];
+
+export type WebhooksTestResponses = {
+    /**
+     * SentWebhookTest
+     */
+    200: SentWebhookTest;
+};
+
+export type WebhooksTestResponse = WebhooksTestResponses[keyof WebhooksTestResponses];
+
+export type WebhooksRotateSecretData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        webhookId: string;
+    };
+    query?: never;
+    url: '/api/v1/webhooks/{webhookId}/rotate-secret';
+};
+
+export type WebhooksRotateSecretErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No webhook endpoint of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | WebhookNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+
+export type WebhooksRotateSecretError = WebhooksRotateSecretErrors[keyof WebhooksRotateSecretErrors];
+
+export type WebhooksRotateSecretResponses = {
+    /**
+     * WebhookWithSecret
+     */
+    200: WebhookWithSecret;
+};
+
+export type WebhooksRotateSecretResponse = WebhooksRotateSecretResponses[keyof WebhooksRotateSecretResponses];

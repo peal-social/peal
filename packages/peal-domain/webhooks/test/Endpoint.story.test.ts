@@ -11,6 +11,7 @@ import { HeaderSetId } from "../src/Endpoint/Headers.ts";
 import { Url } from "../src/Endpoint/Url.ts";
 import { HeadersRefused } from "../src/Endpoint/HeadersRefused.rejection.ts";
 import { InvalidUrl } from "../src/Endpoint/InvalidUrl.rejection.ts";
+import { ReadHoldings } from "../src/Endpoint/ReadHoldings.command.ts";
 import { EndpointDisabled, EndpointFailing } from "../src/Endpoint/ReportAttempt.command.ts";
 import { RotateSecret, SecretRotated } from "../src/Endpoint/RotateSecret.command.ts";
 import { EndpointUpdated, HeaderValuesRequired, UpdateEndpoint } from "../src/Endpoint/UpdateEndpoint.command.ts";
@@ -31,6 +32,7 @@ import {
   roster,
   secret1,
   secret2,
+  secret3,
   story,
   t0,
   otherWs,
@@ -142,7 +144,17 @@ describe("registering an endpoint", () => {
   );
 
   it.effect("an id another endpoint has is refused", () =>
-    story(...registered(), as(manager), Story.when(create()), Story.rejected(new EndpointTaken())),
+    story(...registered(), as(manager), Story.when(create()), Story.rejected(new EndpointTaken({ deleted: false }))),
+  );
+
+  it.effect("the id of an endpoint deleted since is still refused, and says so", () =>
+    story(
+      ...registered(),
+      Story.given(endpoint1, new EndpointDeleted({ workspaceId: ws })),
+      as(manager),
+      Story.when(create()),
+      Story.rejected(new EndpointTaken({ deleted: true })),
+    ),
   );
 
   it.effect("a member who only reads webhooks cannot create one", () =>
@@ -243,13 +255,105 @@ describe("changing an endpoint", () => {
     origin: "https://receiver.example",
   });
   const headers2 = HeaderSetId.make("headers-2");
+  const here = "https://receiver.example";
+  const there = "https://other.example";
+  const keep = (overrides: { readonly origin?: string; readonly copied?: ReadonlyArray<string> } = {}) =>
+    new UpdateEndpoint({
+      endpointId: ep1,
+      workspaceId: ws,
+      headers: {
+        setId: headers2,
+        origin: overrides.origin ?? here,
+        headers: [{ name: "X-Gateway-Token", given: false }],
+        copied: overrides.copied ?? ["X-Gateway-Token"],
+      },
+    });
+
+  it.effect("a header kept whose value the issuer could not copy needs every value again", () =>
+    story(...withHeader, as(manager), Story.when(keep({ copied: [] })), Story.rejected(new HeaderValuesRequired())),
+  );
+
+  it.effect("a set sealed for an origin the address no longer has needs every value again", () =>
+    story(
+      ...withHeader,
+      as(manager),
+      // A change of address went through while this change's values were sealed for the old one.
+      Story.given(
+        endpoint1,
+        new EndpointUpdated({
+          listing: listing({ url: Url.make("https://other.example/hooks"), headerNames: [] }),
+          headers: null,
+          failingSince: null,
+        }),
+      ),
+      Story.when(
+        new UpdateEndpoint({
+          endpointId: ep1,
+          workspaceId: ws,
+          headers: { setId: headers2, origin: here, headers: [{ name: "X-Token", given: true }], copied: [] },
+        }),
+      ),
+      Story.rejected(new HeaderValuesRequired()),
+    ),
+  );
+
+  it.effect("a value not kept is judged after the caller and the endpoint", () =>
+    story(...withHeader, as(reader), Story.when(keep({ copied: [] })), Story.rejected(new MissingPermission({ permission: "webhooks:manage" }))),
+  );
+
+  it.effect("a value not kept, on an endpoint of another workspace, is not found", () =>
+    story(
+      ...withHeader,
+      as(manager, "ws-2"),
+      Story.when(
+        new UpdateEndpoint({
+          endpointId: ep1,
+          workspaceId: otherWs,
+          headers: { setId: headers2, origin: here, headers: [{ name: "X-Gateway-Token", given: false }], copied: [] },
+        }),
+      ),
+      Story.rejected(new EndpointNotFound({ endpointId: ep1 })),
+    ),
+  );
+
+  it.effect("what the endpoint holds is read from the aggregate, recording nothing", () =>
+    story(
+      ...withHeader,
+      Story.given(
+        endpoint1,
+        new SecretRotated({ secret: { current: secret2, previous: { secretId: secret1, until: at("2026-12-02T09:00:00.000Z") } } }),
+      ),
+      Story.when(new ReadHoldings({ endpointId: ep1 })),
+      Story.replied({ state: "Registered" as const, workspaceId: ws, secretIds: [secret2, secret1], setId: headers1, origin: here }),
+    ),
+  );
+
+  it.effect("an endpoint never created holds nothing", () =>
+    story(
+      Story.when(new ReadHoldings({ endpointId: ep2 })),
+      Story.replied({ state: "Absent" as const, workspaceId: null, secretIds: [], setId: null, origin: null }),
+    ),
+  );
+
+  it.effect("a deleted endpoint holds nothing, and says whose it was", () =>
+    story(
+      ...withHeader,
+      Story.given(endpoint1, new EndpointDeleted({ workspaceId: ws })),
+      Story.when(new ReadHoldings({ endpointId: ep1 })),
+      Story.replied({ state: "Deleted" as const, workspaceId: ws, secretIds: [], setId: null, origin: null }),
+    ),
+  );
 
   it.effect("a header kept without its value must be one the endpoint has", () =>
     story(
       ...withHeader,
       as(manager),
       Story.when(
-        new UpdateEndpoint({ endpointId: ep1, workspaceId: ws, headers: { setId: headers2, headers: [{ name: "X-Other", given: false }] } }),
+        new UpdateEndpoint({
+          endpointId: ep1,
+          workspaceId: ws,
+          headers: { setId: headers2, origin: here, headers: [{ name: "X-Other", given: false }], copied: [] },
+        }),
       ),
       Story.rejected(new HeadersRefused()),
     ),
@@ -264,7 +368,7 @@ describe("changing an endpoint", () => {
         new UpdateEndpoint({
           endpointId: ep1,
           workspaceId: ws,
-          headers: { setId: headers2, headers: [{ name: "x-gateway-token", given: false }] },
+          headers: { setId: headers2, origin: here, headers: [{ name: "x-gateway-token", given: false }], copied: ["X-Gateway-Token"] },
         }),
       ),
       Story.then(
@@ -297,7 +401,7 @@ describe("changing an endpoint", () => {
           endpointId: ep1,
           workspaceId: ws,
           url: "https://other.example/hooks",
-          headers: { setId: headers2, headers: [{ name: "X-Gateway-Token", given: false }] },
+          headers: { setId: headers2, origin: there, headers: [{ name: "X-Gateway-Token", given: false }], copied: [] },
         }),
       ),
       Story.rejected(new HeaderValuesRequired()),
@@ -314,7 +418,7 @@ describe("changing an endpoint", () => {
           endpointId: ep1,
           workspaceId: ws,
           url: "https://other.example/hooks",
-          headers: { setId: headers2, headers: [{ name: "X-Gateway-Token", given: true }] },
+          headers: { setId: headers2, origin: there, headers: [{ name: "X-Gateway-Token", given: true }], copied: [] },
         }),
       ),
       Story.then(
@@ -363,7 +467,31 @@ describe("changing an endpoint", () => {
         endpoint1,
         new SecretRotated({ secret: { current: secret2, previous: { secretId: secret1, until: at("2026-12-02T09:00:00.000Z") } } }),
       ),
-      Story.replied({ endpoint: listing() }),
+      Story.replied({ endpoint: listing(), secretIds: [secret2, secret1] }),
+    ),
+  );
+
+  it.effect("rotating the secret again within the day keeps both earlier secrets", () =>
+    story(
+      ...registered(),
+      Story.clock(later),
+      as(manager),
+      Story.given(
+        endpoint1,
+        new SecretRotated({ secret: { current: secret2, previous: { secretId: secret1, until: at("2026-12-02T09:00:00.000Z") } } }),
+      ),
+      Story.when(new RotateSecret({ endpointId: ep1, workspaceId: ws, secretId: secret3 })),
+      Story.then(
+        endpoint1,
+        new SecretRotated({
+          secret: {
+            current: secret3,
+            previous: { secretId: secret2, until: at("2026-12-02T09:00:00.000Z") },
+            earlier: [{ secretId: secret1, until: at("2026-12-02T09:00:00.000Z") }],
+          },
+        }),
+      ),
+      Story.replied({ endpoint: listing(), secretIds: [secret3, secret2, secret1] }),
     ),
   );
 

@@ -4087,7 +4087,7 @@
       "urlRefused": "{reason, select, malformed {This is not an address.} notHttps {The address must be HTTPS, on the default port.} credentials {The address must not carry a user name or a password.} tooLong {The address is too long.} notPublic {The address’s host is not public, so Peal does not send requests to it.} unknownHost {The address’s host does not exist.} ownServer {The address is Peal’s own, and Peal never delivers to itself.} other {Peal does not deliver to this address.}}",
       "unknown": "Something went wrong. Try again.",
       "filterRefused": "Only a partner endpoint takes a list of workspaces, and each must be an id.",
-      "headerValuesRequired": "The new address is on another host: type each header’s value again, or remove the headers.",
+      "headerValuesRequired": "Type each header’s value again, or remove the headers. Either the new address is on another host, or Peal couldn’t keep a saved value.",
       "headersRefused": "A saved header keeps its value only while its name stays: type its value again, or remove it.",
       "deliveryPending": "This delivery is still on its way. Send it again once it succeeded or failed.",
       "lost": "The answer was lost on the way, so it may have gone through. Look at the list before trying again."

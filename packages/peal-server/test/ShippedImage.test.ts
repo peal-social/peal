@@ -219,7 +219,8 @@ describe("what a deploy sends to one server's engine", () => {
     });
     await Promise.all([ship("peal-production-blogimage:0123456789abcdef"), ship("peal-production-docsserverimage:fedcba9876543210"), prune]);
     const calls = readFileSync(log, "utf8").trim().split("\n");
-    expect(calls.filter((call) => call.endsWith("--context peal-production load"))).toHaveLength(2);
+    // Each load once, counted apart from the stand-in's `overlap: …` lines, which end the same way.
+    expect(calls.filter((call) => call === "--context peal-production load")).toHaveLength(2);
     expect(calls.filter((call) => call.startsWith("overlap"))).toEqual([]);
   }, 30_000);
 });

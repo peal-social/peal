@@ -11,7 +11,7 @@
 // a stage's first deploy, it makes the stage's own secrets
 // (`StageSecrets.ts`, 32 random bytes each, in each setting's form) on this
 // machine, straight into the item: the deploy then gives them all
-// (`production.pass.env`), and the stack generates none.
+// (`.env.production`), and the stack generates none.
 //
 // Otherwise, after a deploy, with the `peal` profile's credentials, each value is the one the stage runs
 // with: what the stack generated, read from its state (`alchemy state read

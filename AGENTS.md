@@ -191,6 +191,12 @@ several:
   with type-aware rules, and oxfmt. Each package has its own
   `oxlint.config.ts`. Parse values with Effect Schema rather than asserting
   types or checking `typeof`.
+- `bun run check` ends with Knip (`knip.config.ts`): an unused file or
+  dependency, or an unlisted one, fails it. A file a tool loads by
+  convention, or a script run by hand, joins its workspace's `entry`
+  there; delete what nothing uses rather than ignore it. `bun run knip`
+  also prints the unused exports, a backlog the check leaves out, and
+  Knip's MCP server (`.mcp.json`) runs it and reads its docs.
 - Effect's language service (`@effect/tsgo`) checks Effect code in `tsc`:
   `scripts/patch-typescript.ts` patches the workspace's TypeScript, from
   the root `prepare` (a TypeScript it has no build for is a warning there)

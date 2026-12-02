@@ -176,8 +176,8 @@ Proton Pass vault, `App stack · <stage>` (`bun scripts/keep-secrets.ts
 <stage> [--with-given]` after a deploy; the sandbox's is there since
 2026-12-01). Both server stages are given them from there, so a deploy
 never makes new ones: production all of them (`--new` before its first
-deploy, `production.pass.env`, CUTOVER.md), the sandbox the table's first seven
-(`sandbox.pass.env`), the rest staying its state's. Until 2026-12-01 a
+deploy, `.env.production`, CUTOVER.md), the sandbox the table's first seven
+(`.env.sandbox`), the rest staying its state's. Until 2026-12-01 a
 generated secret reached the runners as the deploy's public stand-in,
 not its value (fixed in `peal-server`, `test/StageBindings.test.ts`):
 whatever the sandbox's runners sealed or signed with one before is
@@ -236,14 +236,15 @@ workspace kept for it), skipping them without. Production's short links
 live on their own name, so the unknown one is looked for under
 `SHORT_LINK_BASE` (`https://peal.link/`; the Api's `/l/` without it).
 `sh scripts/production.sh smoke` runs it all on production: the key comes
-from Proton Pass (`smoke.pass.env`, item `Smoke test · production`, the
+from Proton Pass (`PEAL_SMOKE_KEY`, tagged `smoke` in `.env.schema`,
+item `Smoke test · production`, the
 workspace "Smoke" of an account of its own, which connects no social
 account, with `member:read` and the media permissions), and the object is
 checked in the bucket with the media key the script reads.
 
 The sandbox is planned and deployed with `sh scripts/sandbox.sh
-plan|deploy`, as production is with `production.sh`: `pass-cli run
---env-file sandbox.pass.env` gives Peal's own seven secrets from the item
+plan|deploy`, as production is with `production.sh`: Varlock gives
+Peal's own seven secrets from `.env.sandbox`, the item
 `App stack · sandbox` (its `PEAL_TOKEN_KEYS`, `PEAL_VISITOR_SALT` and
 `PEAL_LEGAL_ROOT_KEY` were made on the operator's machine before the
 stack made its own, and win over those), and the script reads the media
@@ -253,6 +254,35 @@ and leaves the connected accounts' tokens, the webhooks' secrets and the
 models' wrapped keys unreadable. The sandbox never releases. The mode-600
 file on the operator's machine that gave the same values before
 (2026-12-01) is no longer read.
+
+## The settings' files
+
+The server stages' settings are read by Varlock (varlock.dev), with its
+Proton Pass plugin. `.env.schema` declares each setting the scripts give
+(sensitive unless marked `@public`, required on a server stage where
+`@required=forEnv(sandbox, production)` says so), and `.env.sandbox` and
+`.env.production` give each stage's values: plain words, or
+`protonPass("pass://Peal/<item>/<field>")`, which the plugin resolves
+through the operator's `pass-cli` (`pass-cli login` first). No value in
+Git is a secret; a reference names where one is kept. `ALCHEMY_STAGE` is
+Varlock's environment flag, and Alchemy reads it too: the scripts set it.
+
+Each command gets only its own settings, by the schema's tags: `varlock
+run --filter '!#release,!#smoke'` gives the deploy all but the release's
+and the smoke test's, `--filter '#release'` the release its two alone,
+and `--filter '#smoke,PEAL_S3_*'` the smoke test its key and the media
+key. A filtered-out setting is also taken out of the environment it is
+given, so the release never sees the media key. `--inject vars` keeps out
+Varlock's blob of every resolved value (`__VARLOCK_ENV`), which every
+process alchemy starts would otherwise inherit. `varlock run` redacts the
+sensitive values from a command's output when it is piped; a setting the
+schema does not declare passes through from the environment untouched.
+
+A new setting from Proton Pass: its field in the stage's item, a line in
+`.env.schema` (with `@tag` when one command alone needs it), and its
+reference in `.env.<stage>`. Check what a stage resolves, redacted, with
+`ALCHEMY_STAGE=production bunx varlock load --agent` from this folder.
+A local override goes in `.env.<stage>.local`, which Git ignores.
 
 ## Backups
 
@@ -345,7 +375,8 @@ sandbox never releases, nor a deploy with `PEAL_TUNNEL_CONNECTOR=off`
   production's own public API and `peal-sdk` (`postsCreate`), with
   `PEAL_CHANGELOG_API_KEY`, a key of Peal's own workspace with
   `post:create` and `post:schedule`. Both come from Proton Pass
-  (`release.pass.env`, item `Changelog posts · production`), into the
+  (tagged `release` in `.env.schema`, item `Changelog posts ·
+  production`), into the
   release's environment alone, never alchemy's, and are never printed.
   Without them the release is published and says what was not posted.
 - **Once.** Each request carries `Idempotency-Key:
