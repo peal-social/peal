@@ -35,7 +35,7 @@ export const settleAfterOf = (reason: UntrackReason): "1 day" | "8 days" | typeo
  * Arms each tracked post's next refresh: no cron scans for what is due.
  * Each post has one refresh deadline (`refresh:<targetId>`), which every
  * new turn replaces; a redelivered event arms the same one again. A post
- * no longer refreshed settles later (`settle:<targetId>`), when it is
+ * no longer refreshed settles later (`settle:<targetId>:<seq>`), when it is
  * dropped. There is no deadline for its retention: its metrics are facts
  * in the `Snapshots` store, which purges them itself, so what waits in the
  * cluster grows with the posts refreshed this month, never with the posts
@@ -69,9 +69,11 @@ export const PostDeadlinesLive = PostDeadlines.toLayer(
           );
       }
       if (event._tag === "PostUntracked" || event._tag === "PostRemoved") {
-        yield* posts.schedule(new SettlePost({ targetId }), {
+        // One deadline per untracking, named by its event: a post untracked again after it settled
+        // (removed, or moved back then untracked) settles again, which a resent id would not.
+        yield* posts.schedule(new SettlePost({ targetId, since: envelope.seq }), {
           after: event._tag === "PostRemoved" ? removedKeptFor : settleAfterOf(event.reason),
-          commandId: `settle:${targetId}`,
+          commandId: `settle:${targetId}:${envelope.seq}`,
         });
         return;
       }

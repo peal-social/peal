@@ -17,9 +17,22 @@ const held = {
   refreshedAt: Schema.NullOr(Schema.DateTimeUtc),
 };
 
-export const Tracked = Schema.TaggedStruct("Tracked", { ...held, next: Schema.DateTimeUtc });
-// Set once it settled, for `Settling` to drop it; whatever it records after clears it, and it settles again later.
-const settled = { settled: Schema.optionalKey(Schema.Boolean) };
+/**
+ * How many reads in a row must find a post missing before it is removed: a
+ * platform can answer missing for a post still settling after it went
+ * live, or for a permission it lacks for a while.
+ */
+export const missingReadsToRemove = 3;
+
+export const Tracked = Schema.TaggedStruct("Tracked", {
+  ...held,
+  next: Schema.DateTimeUtc,
+  // How many of its last reads in a row found it missing; none once a read finds anything else.
+  missing: Schema.optionalKey(Schema.Int),
+});
+// `settled`: set once it settled, for `Settling` to drop it; whatever it records after clears it, and it settles
+// again later. `since`: the event that untracked it, which only its own settle deadline names.
+const settled = { settled: Schema.optionalKey(Schema.Boolean), since: Schema.optionalKey(Schema.Int) };
 
 export const Untracked = Schema.TaggedStruct("Untracked", { ...held, reason: UntrackReason, ...settled });
 export type Tracked = typeof Tracked.Type;

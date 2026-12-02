@@ -8,7 +8,7 @@ import { PostRefreshDue, RefreshPost } from "./RefreshPost.command.ts";
 import { PostTracked } from "./TrackPost.command.ts";
 import { PostRemoved, PostUntracked, UntrackPost } from "./UntrackPost.command.ts";
 import { PostSettled, SettlePost } from "./SettlePost.command.ts";
-import { fieldsOf, isHeld, isRemoved, PostState } from "./PostState.ts";
+import { fieldsOf, isHeld, isRemoved, missingReadsToRemove, PostState } from "./PostState.ts";
 
 /**
  * One post Peal tracks on one social account, keyed by its target: when it went
@@ -54,12 +54,13 @@ export class Post extends Domain.Aggregate(
           case "disconnected":
           case "unsupported":
             return [new PostRefreshed({ due, result, next: null }), new PostUntracked({ reason: result })];
-          case "missing":
-            // Gone from its platform: removed, like a post Peal deleted, so it is never tracked again.
-            return [new PostRefreshed({ due, result, next: null }), new PostUntracked({ reason: "removed" })];
           case "putOff":
             return [new PostRefreshed({ due, result, next: putOff(due) })];
           default: {
+            // Missing read after read: gone from its platform, removed like a post Peal deleted, never tracked again.
+            if (result === "missing" && (s.missing ?? 0) + 1 >= missingReadsToRemove) {
+              return [new PostRefreshed({ due, result, next: null }), new PostUntracked({ reason: "removed" })];
+            }
             const next = nextPostRefresh(s.publishedAt, due, s.socialAccountId);
             return next === null
               ? [new PostRefreshed({ due, result, next: null }), new PostUntracked({ reason: "window" })]
@@ -71,7 +72,12 @@ export class Post extends Domain.Aggregate(
         if (s._tag === "Absent") return [new PostRemoved()];
         return isHeld(s) && !isRemoved(s) ? [new PostUntracked({ reason: "removed" })] : [];
       },
-      SettlePost: (s) => (s._tag === "Untracked" || s._tag === "Removed" ? [new PostSettled()] : []),
+      // Only the deadline of its last untracking: an earlier one (a social account left, then the post was
+      // removed) would drop a removed post inside its window.
+      SettlePost: (s, cmd) =>
+        (s._tag === "Untracked" || s._tag === "Removed") && (cmd.since === undefined || cmd.since === s.since)
+          ? [new PostSettled()]
+          : [],
       MovePost: (s, cmd, { now }) => {
         if (!isHeld(s) || s.socialAccountId !== cmd.from) return [];
         const minute = postMinuteOf(cmd.socialAccountId);
@@ -97,12 +103,15 @@ export class Post extends Domain.Aggregate(
         next: e.next,
       }),
       PostRefreshDue: (s) => s,
-      PostRefreshed: (s, e) =>
-        s._tag === "Tracked"
-          ? { ...s, next: e.next ?? s.next, refreshedAt: e.result === "counted" ? e.due : s.refreshedAt }
-          : s,
-      PostUntracked: (s, e) => (isHeld(s) ? { _tag: "Untracked" as const, ...fieldsOf(s), reason: e.reason } : s),
-      PostRemoved: (s) => (s._tag === "Absent" ? { _tag: "Removed" as const } : s),
+      PostRefreshed: (s, e) => {
+        if (s._tag !== "Tracked") return s;
+        const { missing: _missing, ...rest } = s;
+        const refreshed = { ...rest, next: e.next ?? s.next, refreshedAt: e.result === "counted" ? e.due : s.refreshedAt };
+        return e.result === "missing" ? { ...refreshed, missing: (s.missing ?? 0) + 1 } : refreshed;
+      },
+      PostUntracked: (s, e, { seq }) =>
+        isHeld(s) ? { _tag: "Untracked" as const, ...fieldsOf(s), reason: e.reason, since: seq } : s,
+      PostRemoved: (s, _, { seq }) => (s._tag === "Absent" ? { _tag: "Removed" as const, since: seq } : s),
       PostSettled: (s) => (s._tag === "Untracked" || s._tag === "Removed" ? { ...s, settled: true } : s),
       PostMoved: (s, e) => {
         if (!isHeld(s)) return s;

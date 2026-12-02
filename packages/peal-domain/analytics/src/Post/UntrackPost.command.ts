@@ -11,7 +11,7 @@ import { PostTargetId } from "peal-domain-shared/PostTarget.id";
  * - `disconnected`: its social account left the workspace.
  * - `unsupported`: Peal reads no metrics on its platform or social account.
  * - `removed`: it is gone from its platform: Peal deleted it at a
- *   member's request, or a refresh found the platform no longer shows it.
+ *   member's request, or three refreshes in a row found the platform no longer shows it.
  *   A removed post is never tracked again.
  */
 export const UntrackReason = Schema.Literals(["window", "disconnected", "unsupported", "removed"]);

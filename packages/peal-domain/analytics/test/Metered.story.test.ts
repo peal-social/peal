@@ -6,7 +6,6 @@ import { SocialAccountTracked, ClaimTaken, TrackSocialAccount } from "../src/Soc
 import { PostSnapshots } from "../src/Post/PostSnapshots.query.ts";
 import { PostRefreshed } from "../src/Post/RecordRefresh.command.ts";
 import { PostRefreshDue } from "../src/Post/RefreshPost.command.ts";
-import { PostUntracked } from "../src/Post/UntrackPost.command.ts";
 import { Reader } from "../src/Reader.external.ts";
 import { NoRoom, ReadsOff, Usage } from "../src/Usage.external.ts";
 import { a1, socialAccount1, asked, claim1, held1, metrics, post1, reader, story, t1, time, track, tracked, ws } from "./fixtures.ts";
@@ -52,11 +51,7 @@ describe("reads a platform bills", () => {
       Story.succeed(Usage.claim, { fresh: true }),
       Story.call(Reader.post, asked(onX)),
       Story.succeed(Reader.post, { _tag: "Missing" }),
-      Story.then(
-        post1,
-        new PostRefreshed({ due: time("2026-11-20T11:00:00Z"), result: "missing", next: null }),
-        new PostUntracked({ reason: "removed" }),
-      ),
+      Story.then(post1, refreshed("missing")),
       Story.call(Usage.giveBack, { claim, workspaceId: ws }),
       Story.succeed(Usage.giveBack, {}),
     ),

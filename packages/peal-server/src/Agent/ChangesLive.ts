@@ -16,6 +16,7 @@ import { Session } from "peal-domain-shared/Session.middleware";
 import type { UserId } from "peal-domain-shared/User.id";
 import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { memberNow, trusting } from "./Acting.ts";
+import { madeOn } from "./MadeOn.ts";
 
 /** The most of a part's text the person is shown in a change, so the page stays readable; the digest covers all of it. */
 const shownText = 2000;
@@ -38,19 +39,6 @@ const summaryOf = (change: Change, post: Extract<PostState, { readonly _tag: "Cr
 /** The digest of what the person is shown and of the post it reads, as it stands. */
 const digestOf = (summary: string, post: Extract<PostState, { readonly _tag: "Created" }>): string =>
   sha256(`${summary}\n${JSON.stringify({ content: post.content, targets: post.targets, status: post.status, revision: post.revision })}`);
-
-/**
- * Whether the post reads as the change leaves it: its time at the change's
- * instant (waiting for it, for an approval, or gone out at it), or a draft.
- */
-const madeOn = (change: Change, post: Extract<PostState, { readonly _tag: "Created" }>): boolean => {
-  if (change._tag === "UnschedulePost") return post.status._tag === "Draft";
-  const { status } = post;
-  return (
-    (status._tag === "Scheduled" || status._tag === "PendingApproval" || status._tag === "Publishing" || status._tag === "Finished") &&
-    DateTime.Equivalence(status.schedule.at, change.at)
-  );
-};
 
 /**
  * The agent model's `Changes`, over publishing's member Api, in process:

@@ -29,6 +29,16 @@ const trackedNow = [
   Story.then(post1, tracked("2026-11-20T11:00:00Z")),
 ] as const;
 
+/** The turn due at `at` finds the post missing, and the next is at `next`. */
+const missingAt = (at: string, next: string) =>
+  [
+    Story.clock(at),
+    Story.then(post1, due(at)),
+    Story.call(Reader.post, asked()),
+    Story.succeed(Reader.post, { _tag: "Missing" }),
+    Story.then(post1, refreshed(at, "missing", next)),
+  ] as const;
+
 describe("tracking a post", () => {
   it.effect("a post that went live is refreshed on its social account's first slot, then every hour", () =>
     story(
@@ -91,15 +101,17 @@ describe("tracking a post", () => {
     ),
   );
 
-  it.effect("a post the platform no longer shows is removed: no longer refreshed, nor tracked again", () =>
+  it.effect("a post the platform no longer shows, three reads in a row, is removed: no longer refreshed, nor tracked again", () =>
     story(
       ...trackedNow,
-      Story.clock("2026-11-20T11:00:00Z"),
-      Story.then(post1, due("2026-11-20T11:00:00Z")),
+      ...missingAt("2026-11-20T11:00:00Z", "2026-11-20T12:00:00Z"),
+      ...missingAt("2026-11-20T12:00:00Z", "2026-11-20T13:00:00Z"),
+      Story.clock("2026-11-20T13:00:00Z"),
+      Story.then(post1, due("2026-11-20T13:00:00Z")),
       Story.call(Reader.post, asked()),
       Story.succeed(Reader.post, { _tag: "Missing" }),
-      Story.then(post1, refreshed("2026-11-20T11:00:00Z", "missing", null), new PostUntracked({ reason: "removed" })),
-      Story.clock("2026-11-20T12:00:00Z"),
+      Story.then(post1, refreshed("2026-11-20T13:00:00Z", "missing", null), new PostUntracked({ reason: "removed" })),
+      Story.clock("2026-11-20T14:00:00Z"),
       Story.then(post1),
       Story.when(track(), { commandId: "track:again" }),
       Story.then(post1),
@@ -109,6 +121,22 @@ describe("tracking a post", () => {
         assert.strictEqual(history.latest, null);
         assert.strictEqual(history.snapshots.length, 0);
       }),
+    ),
+  );
+
+  it.effect("a post found missing, then shown again, waits for its next turn: only three missing reads in a row remove it", () =>
+    story(
+      ...trackedNow,
+      ...missingAt("2026-11-20T11:00:00Z", "2026-11-20T12:00:00Z"),
+      ...missingAt("2026-11-20T12:00:00Z", "2026-11-20T13:00:00Z"),
+      Story.clock("2026-11-20T13:00:00Z"),
+      Story.then(post1, due("2026-11-20T13:00:00Z")),
+      Story.call(Reader.post, asked()),
+      Story.succeed(Reader.post, { _tag: "Counted", metrics: metrics(4) }),
+      Story.then(post1, refreshed("2026-11-20T13:00:00Z", "counted", "2026-11-20T14:00:00Z")),
+      ...missingAt("2026-11-20T14:00:00Z", "2026-11-20T15:00:00Z"),
+      ...missingAt("2026-11-20T15:00:00Z", "2026-11-20T16:00:00Z"),
+      Story.state(post1, { _tag: "Tracked", missing: 2 }),
     ),
   );
 
@@ -325,6 +353,27 @@ describe("a post no longer refreshed", () => {
       Story.clock("2026-11-28T10:59:00Z"),
       Story.state(post1, { _tag: "Untracked", reason: "disconnected" }),
       Story.clock("2026-11-28T11:00:00Z"),
+      Story.state(post1, { _tag: "Absent" }),
+    ),
+  );
+
+  it.effect("one whose social account left, then removed, waits for the removal's month and a day, not the week", () =>
+    story(
+      ...trackedNow,
+      Story.clock("2026-11-20T11:00:00Z"),
+      Story.then(post1, due("2026-11-20T11:00:00Z")),
+      Story.call(Reader.post, asked()),
+      Story.fail(Reader.post, new Unreadable({ reason: "disconnected" })),
+      Story.then(post1, refreshed("2026-11-20T11:00:00Z", "disconnected", null), new PostUntracked({ reason: "disconnected" })),
+      Story.clock("2026-11-21T11:00:00Z"),
+      Story.when(new UntrackPost({ targetId: t1 })),
+      Story.then(post1, new PostUntracked({ reason: "removed" })),
+      // The week and a day the social account's leaving armed passes: that deadline is no longer the post's.
+      Story.clock("2026-11-28T11:00:00Z"),
+      Story.state(post1, { _tag: "Untracked", reason: "removed" }),
+      Story.clock("2026-12-22T10:59:00Z"),
+      Story.state(post1, { _tag: "Untracked", reason: "removed" }),
+      Story.clock("2026-12-22T11:00:00Z"),
       Story.state(post1, { _tag: "Absent" }),
     ),
   );
