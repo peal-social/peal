@@ -421,10 +421,15 @@ context's `AGENTS.md`. Lines are the old code's, to size the work.
 | Snapchat | none | Not on `main`: the app is being made (sandbox first); design from the platform's documentation | M |
 
 The SDKs distilled publishes for them (`@distilled.cloud/<name>`, at the
-pinned commit): X `x` (posts, chunked media, messages; no OAuth token
-calls); Facebook Pages, Instagram and Meta's ads `meta-business` (no token
-calls, no `appsecret_proof`, Instagram Login's host and resumable upload
-missing); YouTube, Google Business Profile and Google Ads `gcp`
+pinned commit or pull request build): X `x` (posts, chunked media,
+messages; no OAuth token calls); Bluesky `bluesky` (the repository, feed,
+actor and identity calls, and the video service's `uploadVideo` and
+`getJobStatus`; the OAuth sign-in and DPoP are Peal's); Facebook Pages,
+Instagram and Meta's ads `meta-business` (ids as strings, containers and
+`media_publish` on both hosts, the insights edges, the ad's creation; no
+token calls, no `appsecret_proof`, no resumable upload, and an ad
+creative's `product_extensions.action_metadata` untyped, sent as given);
+YouTube, Google Business Profile and Google Ads `gcp`
 (`youtube_v3`, its video sent part by part through `ResumableUpload`,
 one request at a time, so Peal's journal decides what is sent and when,
 and its thumbnail through `setThumbnails` with the image, both on

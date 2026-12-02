@@ -1,4 +1,5 @@
 import {
+  createAdAccountAds,
   createAdAccountAdsets,
   createAdAccountCampaigns,
   getAdAccount,
@@ -32,12 +33,9 @@ import * as Schema from "effect/Schema";
 import type { ListedAccount, NetworkAdapter, NetworkSignIn, Reach } from "../../Ads/NetworkAdapter.ts";
 import type { Placed } from "../../Ads/Placings.ts";
 import { SignInFailed } from "../../Ads/SignInFailed.ts";
-import { form } from "../Exchange.ts";
 import {
-  appSecretProof,
   type As,
   decoded,
-  exchange,
   type Failed,
   getQuery,
   graph,
@@ -74,10 +72,8 @@ import { PlatformHttp } from "../PlatformHttp.ts";
 // `OutcomeUnknown`, never a refusal; a refusal is Meta saying it did
 // nothing, by its code and subcode, never its message.
 //
-// Hand-written over `PlatformHttp`, because the SDK cannot make them as Meta
-// documents them: the OAuth code and long-lived exchanges (no token calls in
-// the SDK) and the ad's creation (`createAdAccountAds` types `adset_id` as a
-// number, and Meta's ids pass 2^53).
+// Hand-written over `PlatformHttp`, because the SDK has no token calls: the
+// OAuth code and long-lived exchanges.
 
 /** What the adapter is built with. */
 export interface MetaAdsSettings {
@@ -344,17 +340,6 @@ export const metaAdsNetwork = (settings: MetaAdsSettings) =>
         };
       });
 
-    /** `POST /act_<id>/ads` over `PlatformHttp`: the token in the header, the proof in the query, the ad set's id as text. */
-    const createAd = (token: Redacted.Redacted<string>, reach: Reach, fields: Readonly<Record<string, string>>) => {
-      const url = versioned(hosts.facebookGraph, graphVersion, `/${actOf(reach)}/ads`);
-      url.searchParams.set("appsecret_proof", appSecretProof(Redacted.value(token), app.appSecret));
-      const body = form(fields);
-      return exchange(
-        { url, method: "POST", headers: { ...body.headers, authorization: `Bearer ${Redacted.value(token)}` }, body: body.body },
-        Made,
-      ).pipe(Effect.provideService(PlatformHttp, http));
-    };
-
     const made = (answer: unknown) => decoded(Made)(answer).pipe(Effect.map(({ id }) => ({ objectId: idOf(id) })));
 
     const create: NetworkAdapter["create"] = (reach) =>
@@ -410,13 +395,10 @@ export const metaAdsNetwork = (settings: MetaAdsSettings) =>
           case "ad": {
             if (reach.parentId === null) return yield* new NetworkRefused({ kind: "other", code: "noAdSet" });
             const creative = yield* creativeOf(token, placing);
-            const answer = yield* createAd(token, reach, {
-              name,
-              adset_id: reach.parentId,
-              creative: JSON.stringify(creative),
-              status: "PAUSED",
-            }).pipe(Effect.mapError(writeFailure));
-            return { objectId: idOf(answer.id) };
+            return yield* on(token, createAdAccountAds({ ad_account_id: actOf(reach), name, adset_id: reach.parentId, creative, status: "PAUSED" })).pipe(
+              Effect.flatMap(made),
+              Effect.mapError(writeFailure),
+            );
           }
         }
       });

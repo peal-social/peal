@@ -22,6 +22,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import * as Schedule from "effect/Schedule";
+import * as Schema from "effect/Schema";
 import { hostAds, MemoryAdsStores } from "../../src/Ads/AdsHost.ts";
 import { fixedModes } from "../../src/Ads/AdsSettings.ts";
 import { ConnectionTokens } from "../../src/Ads/ConnectionTokens.ts";
@@ -61,6 +62,10 @@ const setUp = (mode: "read" | "spend" = "spend", declined: ReadonlyArray<string>
   }).pipe(Effect.scoped);
 
 const boostId = BoostId.make("boost-meta-synthetic");
+
+/** An ad's creative as Graph read it: a JSON body's object, or a form's JSON text. */
+const Creative = Schema.Record(Schema.String, Schema.Unknown);
+const creativeOf = Schema.decodeUnknownSync(Schema.Union([Creative, Schema.fromJsonString(Creative)]));
 
 /** The three objects of a boost, made in order, as the saga makes them. */
 const makeAll = (network: NetworkAdapter, reach: { readonly networkAccountId: NetworkAccountId; readonly token: Redacted.Redacted<string> }, placing: Placed) =>
@@ -144,9 +149,12 @@ describe("Meta's ad network", () => {
       assert.strictEqual(adSet?.params["dsa_payor"], "Synthetic Bakery SAS");
       // The ad set's id past 2^53, kept exact.
       assert.strictEqual(ad?.params["adset_id"], made.adSet);
-      const creative = JSON.parse(String(ad?.params["creative"])) as Record<string, unknown>;
+      const creative = creativeOf(ad?.params["creative"]);
       assert.strictEqual(creative["object_story_id"], "1001_55");
       assert.deepStrictEqual(creative["contextual_multi_ads"], { enroll_status: "OPT_OUT" });
+      assert.deepStrictEqual(creative["degrees_of_freedom_spec"], {
+        creative_features_spec: { product_extensions: { action_metadata: { type: "MANUAL" }, enroll_status: "OPT_OUT" } },
+      });
     }),
   );
 
@@ -158,7 +166,7 @@ describe("Meta's ad network", () => {
       const [, adSet, ad] = marketing.objects();
       assert.strictEqual(String(adSet?.params["daily_budget"]), "700");
       assert.isUndefined(adSet?.params["lifetime_budget"]);
-      const creative = JSON.parse(String(ad?.params["creative"])) as Record<string, unknown>;
+      const creative = creativeOf(ad?.params["creative"]);
       assert.deepStrictEqual(
         [creative["instagram_user_id"], creative["object_id"], creative["source_instagram_media_id"]],
         [marketing.instagramId, marketing.pageId, "17900000000000001"],
