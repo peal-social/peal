@@ -8,6 +8,7 @@ import { Locale } from "../Locale.ts";
 import { Kind } from "../Notice/Kind.ts";
 import { NoticeId } from "../Notice/Notice.id.ts";
 import { Deferred } from "./Deferred.rejection.ts";
+import { PartlySent } from "./PartlySent.rejection.ts";
 import { Refused } from "./Refused.rejection.ts";
 import { WelcomeOff } from "./WelcomeOff.rejection.ts";
 
@@ -27,7 +28,12 @@ export type Told = typeof Told.Type;
 export class Mailer extends Domain.ExternalSystem(
   "Mailer",
   {
-    /** One email telling one person one notice or several, gathered in a window. */
+    /**
+     * One email telling one person one notice or several, gathered in a
+     * window. An adapter that sends them in several messages, and has some
+     * taken before the transport refuses the next, answers `PartlySent`,
+     * so no later try repeats them.
+     */
     notices: {
       args: {
         emailId: EmailId,
@@ -37,7 +43,7 @@ export class Mailer extends Domain.ExternalSystem(
         idempotencyKey: Schema.String,
       },
       success: {},
-      error: [Deferred, Refused],
+      error: [Deferred, Refused, PartlySent],
     },
     /**
      * A person's weekly digest of `week`, in every workspace whose posts
