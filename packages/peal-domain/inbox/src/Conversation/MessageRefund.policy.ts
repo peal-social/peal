@@ -8,12 +8,11 @@ import { messageClaimIdOf } from "./Message.id.ts";
 import { MessageFailed } from "./MessageFailed.event.ts";
 
 /**
- * Whenever a message ends as never sent after its call set out (failed, or
- * confirmed not found), give its outbound message back, in the month it
- * was claimed. One that never claimed is left alone (`refundsOnFailure`):
- * billing refused it, or it was handed over before its call, and its run
- * gives back what it claimed. Billing keeps the release's command id, so
- * this is safe to run twice.
+ * Whenever a message ends as never sent (failed, handed over, or confirmed
+ * not found), give its outbound message back, in the month it was claimed.
+ * One billing refused is left alone (`refundsOnFailure`): it claimed
+ * nothing. `release` gives back only what the claim counted, once, so this
+ * is safe to run twice, and beside the run's own release.
  */
 export class MessageRefund extends Domain.Policy(
   "MessageRefund",

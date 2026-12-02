@@ -10,13 +10,12 @@ import { claimIdOf } from "./Reply.id.ts";
 import { ReplyFailed } from "./ReplyFailed.event.ts";
 
 /**
- * Whenever a reply, public or private, ends as never sent after its call
- * set out (failed, or confirmed not found by a member), give its outbound
- * message back to billing, in the month it was claimed. Billing gives back
- * a unit whatever claimed it, so a reply that never claimed is left alone
- * (`refundsOnFailure`): one billing refused, or one handed over before its
- * call, whose run gives back what it claimed. Billing keeps the release's
- * command id, so this is safe to run twice.
+ * Whenever a reply, public or private, ends as never sent (failed, handed
+ * over, or confirmed not found by a member), give its outbound message
+ * back to billing, in the month it was claimed. One billing refused is
+ * left alone (`refundsOnFailure`): it claimed nothing. `release` gives back
+ * only what the claim counted, once, even before a slow run's claim, so
+ * this is safe to run twice, and beside the run's own release.
  */
 export class Refund extends Domain.Policy(
   "Refund",

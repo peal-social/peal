@@ -387,16 +387,19 @@ describe("a run that stops at any point never sends twice", () => {
 });
 
 describe("a reply that never set out within the hour", () => {
-  it.effect("fails stranded; a run that comes back to it sends nothing and gives back the claim it made, once", () =>
+  it.effect("fails stranded; a run that comes back to it sends nothing, and its claim is given back", () =>
     story(
       ...reply,
       Story.call(Allowance.claim, claimOf()),
       // Billing is slow: the hour passes before it answers.
       Story.advance("1 hour"),
       Story.then(comment, new ReplyFailed({ replyId: r1, reason: "stranded" })),
+      // The refund gives back what the claim counts, whenever it lands; the run's own release then counts nothing.
+      Story.call("refund", Allowance.release, claimOf()),
+      Story.succeed("refund", Allowance.release, {}),
       Story.succeed(Allowance.claim, {}),
-      Story.call(Allowance.release, claimOf()),
-      Story.succeed(Allowance.release, {}),
+      Story.call("run", Allowance.release, claimOf()),
+      Story.succeed("run", Allowance.release, {}),
       Story.then(comment),
     ),
   );

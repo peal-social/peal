@@ -598,9 +598,12 @@ describe("a run that stops at any point never sends a message twice", () => {
       Story.call(Allowance.claim, claimOf()),
       Story.advance("1 hour"),
       Story.then(conversation, new MessageFailed({ messageId: m1, reason: "stranded" })),
+      // The refund gives back what the claim counts, whenever it lands; the run's own release then counts nothing.
+      Story.call("refund", Allowance.release, claimOf()),
+      Story.succeed("refund", Allowance.release, {}),
       Story.succeed(Allowance.claim, {}),
-      Story.call(Allowance.release, claimOf()),
-      Story.succeed(Allowance.release, {}),
+      Story.call("run", Allowance.release, claimOf()),
+      Story.succeed("run", Allowance.release, {}),
       Story.then(conversation),
     ),
   );

@@ -118,9 +118,12 @@ describe("a member answers a comment's author in private", () => {
       Story.call(Allowance.claim, claimOf()),
       Story.advance("1 hour"),
       Story.then(comment, new PrivateReplyFailed({ replyId: p1, reason: "stranded" })),
+      // The refund gives back what the claim counts, whenever it lands; the run's own release then counts nothing.
+      Story.call("refund", Allowance.release, claimOf()),
+      Story.succeed("refund", Allowance.release, {}),
       Story.succeed(Allowance.claim, {}),
-      Story.call(Allowance.release, claimOf()),
-      Story.succeed(Allowance.release, {}),
+      Story.call("run", Allowance.release, claimOf()),
+      Story.succeed("run", Allowance.release, {}),
     ),
   );
 });
