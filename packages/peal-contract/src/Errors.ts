@@ -409,6 +409,85 @@ export class OptionsWithoutSocialAccount extends Schema.TaggedError<OptionsWitho
   { httpApiStatus: 422, description: "The set gives options for a social account it does not hold." },
 ) {}
 
+// Webhooks.
+
+export class WebhookNotFound extends Schema.TaggedError<WebhookNotFound>()(
+  "WebhookNotFound",
+  { ...errorEnvelope, webhookId: Schema.optionalKey(Schema.String) },
+  { httpApiStatus: 404, description: "No webhook endpoint of the workspace has this id." },
+) {}
+
+export class InvalidWebhookUrl extends Schema.TaggedError<InvalidWebhookUrl>()(
+  "InvalidWebhookUrl",
+  {
+    ...errorEnvelope,
+    /** `malformed`: not a URL; `notHttps`: not HTTPS, or a port other than 443; `credentials`: a user name or a password; `tooLong`: over 2,048 characters. */
+    problem: Schema.optionalKey(Schema.Literals(["malformed", "notHttps", "credentials", "tooLong"])),
+  },
+  {
+    httpApiStatus: 422,
+    description: "The address must be an HTTPS URL on the default port, without credentials, of 2,048 characters at most: `problem` says what is wrong.",
+  },
+) {}
+
+export class WebhookUrlNotDeliverable extends Schema.TaggedError<WebhookUrlNotDeliverable>()(
+  "WebhookUrlNotDeliverable",
+  {
+    ...errorEnvelope,
+    /** `notPublic`: the host is, or resolves to, an address that is not public; `unknownHost`: it does not resolve; `ownServer`: it is Peal itself. */
+    reason: Schema.optionalKey(Schema.Literals(["notPublic", "unknownHost", "ownServer"])),
+  },
+  {
+    httpApiStatus: 422,
+    description: "Peal does not deliver to this address: it leads inside a private network, does not resolve, or is Peal itself (`reason`).",
+  },
+) {}
+
+export class WebhookHeadersRefused extends Schema.TaggedError<WebhookHeadersRefused>()(
+  "WebhookHeadersRefused",
+  { ...errorEnvelope },
+  {
+    httpApiStatus: 422,
+    description:
+      "Up to five headers, each named once with an HTTP token that Peal does not set itself; a header kept with a null value must be one the endpoint has.",
+  },
+) {}
+
+export class WebhookHeaderValuesRequired extends Schema.TaggedError<WebhookHeaderValuesRequired>()(
+  "WebhookHeaderValuesRequired",
+  { ...errorEnvelope },
+  {
+    httpApiStatus: 422,
+    description:
+      "Give every header again with its value, or `headers: []`. Either the address moves to another origin, or a value sent as null couldn't be kept. Nothing was changed.",
+  },
+) {}
+
+export class WebhookNotEnabled extends Schema.TaggedError<WebhookNotEnabled>()(
+  "WebhookNotEnabled",
+  { ...errorEnvelope, webhookId: Schema.optionalKey(Schema.String) },
+  { httpApiStatus: 409, description: "The webhook endpoint is disabled: enable it first." },
+) {}
+
+export class WebhookAlreadyCreated extends Schema.TaggedError<WebhookAlreadyCreated>()(
+  "WebhookAlreadyCreated",
+  { ...errorEnvelope, webhookId: Schema.optionalKey(Schema.String) },
+  {
+    httpApiStatus: 409,
+    description:
+      "A webhook endpoint was created under this `Idempotency-Key` already (`webhookId`), and nothing was made. Its secret was shown in that first answer only: read the endpoint, and rotate its secret if that answer was lost.",
+  },
+) {}
+
+export class TooManyWebhookTests extends Schema.TaggedError<TooManyWebhookTests>()(
+  "TooManyWebhookTests",
+  { ...errorEnvelope, retryAfterSeconds: Schema.optionalKey(Schema.Int) },
+  {
+    httpApiStatus: 429,
+    description: "The workspace sent all the test events and resends it may this hour. Try again after `retryAfterSeconds`.",
+  },
+) {}
+
 /** The workspace a request acts in, by id: optional, as an API key acts in its own. */
 export const workspaceHeaders = {
   "peal-workspace": Schema.optionalKey(
@@ -427,7 +506,7 @@ export const commandHeaders = {
   "idempotency-key": Schema.optionalKey(
     Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(255)).annotate({
       description:
-        "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something.",
+        "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.",
     }),
   ),
 };

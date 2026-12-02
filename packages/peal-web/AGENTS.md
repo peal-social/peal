@@ -1077,10 +1077,11 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
   settled always sends its options (`channelOptionsOf`'s `settled`), so
   a label turned off is stored as off. `AiLabelsNotice` says where the
   label is on, where it is not, and when one outlived the media.
-- A span of days is chosen with `PeriodMenu` and `usePeriod`
-  (`components/lists/period-menu.tsx`), never a select of a screen's own,
-  in the address as `?period=` (the default left out). An analytics
-  widget keeps its own period in the board, chosen in its Filter.
+- An analytics widget keeps its own span of days in the board, chosen in
+  its Filter (`widget-controls.tsx`). No other screen shows a span of
+  days since the usage screens were left out of the port (#568); one
+  that comes back follows DESIGN.md's `period-menu`, built again then,
+  never a select of a screen's own.
 - Charts use peal-ui's `chart` (recharts) and come with the same figures as
   a table, behind Chart and Table tabs; the chart itself is
   `aria-hidden`. An analytics widget is the exception: one chart, no

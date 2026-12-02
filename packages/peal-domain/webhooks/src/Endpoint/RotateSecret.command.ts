@@ -25,7 +25,8 @@ export class RotateSecret extends Domain.Command(
     input: { endpointId: EndpointId, workspaceId: WorkspaceId, secretId: SecretId },
     events: [SecretRotated],
     rejects: [MissingPermission, EndpointNotFound],
-    reply: { endpoint: Schema.NullOr(Listing) },
+    // The handles of the secrets the endpoint now holds, which the store keeps: never a secret.
+    reply: { endpoint: Schema.NullOr(Listing), secretIds: Schema.Array(SecretId) },
   },
   {
     description: "Replaces an endpoint's signing secret, shown once. The old one still signs beside it for 24 hours. Needs webhooks:manage.",

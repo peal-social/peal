@@ -28,7 +28,7 @@ export class Registration extends Domain.Decision(CreateEndpoint, {
     if (cmd.headers !== null && (cmd.headers.names.length === 0 || !areAllowed(cmd.headers.names))) {
       return yield* new HeadersRefused();
     }
-    if (endpoint.state._tag !== "Absent") return yield* new EndpointTaken();
+    if (endpoint.state._tag !== "Absent") return yield* new EndpointTaken({ deleted: endpoint.state._tag === "Deleted" });
     if (Object.keys(roster.state.endpoints).length >= maxEndpoints) {
       return yield* new TooManyEndpoints({ allowed: maxEndpoints });
     }

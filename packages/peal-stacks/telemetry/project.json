@@ -2,13 +2,24 @@
   "$schema": "../../../node_modules/nx/schemas/project-schema.json",
   "name": "peal-stacks-telemetry",
   "projectType": "application",
-  "tags": ["alchemy"],
+  "tags": [
+    "alchemy"
+  ],
   "targets": {
+    "typegen": {
+      "command": "varlock codegen",
+      "options": {
+        "cwd": "{projectRoot}"
+      }
+    },
     "typecheck": {
       "command": "tsc --noEmit",
       "options": {
         "cwd": "{projectRoot}"
-      }
+      },
+      "dependsOn": [
+        "typegen"
+      ]
     },
     "test": {
       "command": "vitest run",

@@ -12,6 +12,7 @@ import { ShortLinksGroupLive } from "./ShortLinksGroupLive.ts";
 import { ConnectLinksGroupLive, SocialAccountsGroupLive } from "./SocialAccountsGroupLive.ts";
 import { LookupsGroupLive } from "./LookupsGroupLive.ts";
 import { UsageGroupLive, WorkspaceGroupLive } from "./WorkspaceGroupsLive.ts";
+import { WebhooksGroupLive } from "./WebhooksGroupLive.ts";
 
 /** Every group of the public API, with the middlewares it declares. */
 export const PublicGroupsLive = Layer.mergeAll(
@@ -31,6 +32,7 @@ export const PublicGroupsLive = Layer.mergeAll(
   ShortLinksGroupLive,
   AnalyticsGroupLive,
   AuditLogsLive,
+  WebhooksGroupLive,
 ).pipe(Layer.provideMerge(PublicMiddlewareLive));
 
 /**

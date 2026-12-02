@@ -55,6 +55,7 @@ export const url1 = Url.make("https://receiver.example/hooks?token=synthetic");
 export const url2 = Url.make("https://other.example/hooks");
 export const secret1 = SecretId.make("secret-1");
 export const secret2 = SecretId.make("secret-2");
+export const secret3 = SecretId.make("secret-3");
 export const headers1 = HeaderSetId.make("headers-1");
 
 export const mastodon = SocialAccountId.make("social-account-mastodon");

@@ -39,7 +39,7 @@ end.
 | Media of the old server | Stays where it is | The new server writes under `PEAL_S3_KEY_PREFIX=app-stack-production/`; the old objects are left for the owner to delete once the rollback window is closed. |
 | Secrets the old server made (`/srv/peal/secrets.env`) | **No**, but for EmDash's key | Peal's own secrets are made new, once, into Proton Pass ("Production's settings from Proton Pass"). EmDash's key is kept, so the secrets saved in the blog's admin still open: moved once from the server into Proton Pass, then given as `PEAL_BLOG_ENCRYPTION_KEY`. |
 | The backups' passphrase | **Kept** | The one already in Proton Pass (`pgBackRest cipher · production`), given as `PEAL_BACKUP_CIPHER_PASS`. The new stanza lives under `/app-stack`, apart from the old `/peal`. |
-| Credentials outside services issued (Resend, the platforms' apps, PostHog, Anthropic, Telegram, Slack) | Read from Proton Pass at each deploy | `production.pass.env` names each by reference; `scripts/production.sh` resolves them with `pass-cli run`, never into a file or Git. |
+| Credentials outside services issued (Resend, the platforms' apps, PostHog, Anthropic, Telegram, Slack) | Read from Proton Pass at each deploy | `.env.production` names each by reference; `scripts/production.sh` resolves them with `varlock run` (Varlock's Proton Pass plugin), never into a file or Git. |
 | Telemetry history, Grafana's state | **No.** | Lost with the old stack, as retention would. |
 | DNS | **Nothing changes** but the SSH name's target | The host names are CNAMEs to the tunnel, which stays; `ssh.peal.social` moves to SSH's own tunnel ("SSH"). |
 
@@ -73,6 +73,11 @@ restart of Docker.
      deploy's burst of sessions, and local forwarding to the loopback
      alone (`AllowTcpForwarding local`, `PermitOpen 127.0.0.1:*`, as on
      the sandbox; it was `no`), reloaded, the open sessions kept;
+   - sshd's penalties spare the SSH tunnel's address
+     (`001-peal-penalties.conf`, `PerSourcePenaltyExemptList
+     127.0.0.1/32,::1/128`): every client arrives from the loopback
+     through the connector, and OpenSSH 10.2's penalties for connections
+     closed before authentication locked them all out on 2026-12-02;
    - `ops` joins the `docker` group: the Environment and App stacks'
      Docker contexts run as `ops`;
    - the files the roles wrote get the baseline's bytes (their headers
@@ -124,16 +129,17 @@ restart of Docker.
 
 Every setting production's stage is given lives in the owner's Proton
 Pass vault `Peal`, folder Production, as an item `<Thing> · production`
-whose fields are named as the settings. `production.pass.env` (in Git)
-holds references only (`pass://Peal/<item>/<field>`);
-`scripts/production.sh plan|deploy` runs `pass-cli run --env-file
-production.pass.env -- alchemy …`, which resolves them into alchemy's
-environment alone, and reads the media bucket's key from the
+whose fields are named as the settings. `.env.production` (in Git, its
+settings declared in `.env.schema`) holds references only
+(`protonPass("pass://Peal/<item>/<field>")`); `scripts/production.sh
+plan|deploy` runs `varlock run --filter '!#release,!#smoke' -- alchemy …`,
+which resolves them into alchemy's environment alone (AGENTS.md, "The
+settings' files"), and reads the media bucket's key from the
 Environment stack's outputs into its own variables. Nothing is written to a file. A setting given so wins over
 what the stack would generate (`StageSecrets.ts`, `BackupSettings`,
 `Blog.ts`), so production's own secrets never depend on the stack's
-state alone. `pass-cli run` refuses to start while any reference is
-missing: the steps below make the missing ones. `pass-cli login` first.
+state alone. `varlock run` refuses to start while any reference it
+resolves is missing: the steps below make the missing ones. `pass-cli login` first.
 
 1. **Peal's own secrets, made once.** From `packages/peal-stacks/app`:
 
@@ -187,9 +193,10 @@ missing: the steps below make the missing ones. `pass-cli login` first.
 5. **Billing**, when the owner turns it on: an item `Stripe · production`
    with `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`,
    `STRIPE_METER_WEBHOOK_SECRET`, `STRIPE_PORTAL_CONFIGURATION`, and their
-   four references in `production.pass.env`. Without them billing is off.
-6. **Check.** `pass-cli run --env-file production.pass.env -- true`
-   exits 0. The item `Heartbeat token · production` held the token of
+   four references in `.env.production` (the schema declares them).
+   Without them billing is off.
+6. **Check.** `ALCHEMY_STAGE=production bunx varlock load --agent` (from
+   `packages/peal-stacks/app`) exits 0 and shows each value redacted. The item `Heartbeat token · production` held the token of
    production's Grafana heartbeat, which ended with Grafana (2026-12-02):
    the item can go.
 
@@ -421,7 +428,7 @@ once, and no stack owns them.
     key with `post:create` and `post:schedule`. Put the key and the
     accounts' ids (separated by commas) in Proton Pass, item `Changelog
     posts · production`, fields `PEAL_CHANGELOG_API_KEY` and
-    `PEAL_CHANGELOG_TARGETS` (`release.pass.env`). Then, deploying
+    `PEAL_CHANGELOG_TARGETS` (`.env.production`, tagged `release`). Then, deploying
     nothing:
 
     ```sh

@@ -86,7 +86,7 @@ export const nodeTransport = (options: TransportOptions) =>
           const hostname = url.hostname.replace(/^\[|\]$/gu, "");
           const length = stream === undefined ? (body === null ? null : body.byteLength) : stream.length;
           const answered = Deferred.makeUnsafe<Answer, TransportFailed>();
-          const request = (options.secure ? https.request : http.request)({
+          const open = () => (options.secure ? https.request : http.request)({
             host: destination.address,
             family: destination.family,
             port: options.port ?? (options.secure ? 443 : 80),
@@ -96,6 +96,13 @@ export const nodeTransport = (options: TransportOptions) =>
             ...(options.secure ? { servername: hostname, ...(options.ca === undefined ? {} : { ca: options.ca }) } : {}),
             agent: false,
           });
+          // Node refuses a header it cannot send (a line break in a value) by throwing, before anything leaves.
+          let request: http.ClientRequest;
+          try {
+            request = open();
+          } catch {
+            return Effect.fail(new TransportFailed());
+          }
           let settled = false;
           const fail = () => {
             if (settled) return;

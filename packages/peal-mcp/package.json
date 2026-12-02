@@ -25,8 +25,6 @@
     "peal-domain-audit-logs": "workspace:*",
     "peal-domain-blogs": "workspace:*",
     "peal-domain-inbox": "workspace:*",
-    "peal-domain-legal": "workspace:*",
-    "peal-domain-notifications": "workspace:*",
     "peal-domain-webhooks": "workspace:*",
     "peal-domain-billing": "workspace:*",
     "peal-domain-media": "workspace:*",

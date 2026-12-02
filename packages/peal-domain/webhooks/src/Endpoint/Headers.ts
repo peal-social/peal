@@ -59,6 +59,22 @@ export const isAllowedName = (name: string): boolean => {
   );
 };
 
+/** How long a header's value may be, in characters. */
+export const maxHeaderValueLength = 4096;
+
+// A field value Peal sends as given (RFC 9110, section 5.5): visible ASCII,
+// spaces and tabs, none at either end. No line break, no control character,
+// nothing an HTTP client would refuse or fold.
+const fieldValue = /^(?:[\x21-\x7E](?:[\x20\x21-\x7E\t]*[\x21-\x7E])?)$/u;
+
+/**
+ * Whether a header's value is one Peal sends: 1 to
+ * {@link maxHeaderValueLength} characters of visible ASCII, spaces and
+ * tabs, with no space or tab at either end. The model never holds a value;
+ * whoever seals one checks it first.
+ */
+export const isFieldValue = (value: string): boolean => value.length <= maxHeaderValueLength && fieldValue.test(value);
+
 /** Whether no name comes twice, compared without case. */
 export const namesOnce = (names: ReadonlyArray<string>): boolean =>
   new Set(names.map((name) => name.toLowerCase())).size === names.length;
@@ -87,9 +103,18 @@ export type Headers = typeof Headers.Type;
  */
 export const HeaderChange = Schema.Struct({ name: Schema.String, given: Schema.Boolean });
 
-/** A change's whole list of headers, and the new set that holds their values; no set for none. */
+/**
+ * A change's whole list of headers, and the new set that holds their
+ * values (no set for none), with the origin the issuer sealed the set for,
+ * which must be the one the address has once changed, and the headers kept
+ * without a value whose value the issuer copied into it. A header kept but
+ * not copied (the issuer no longer had its value for that origin) is not
+ * in the set, so the change is refused.
+ */
 export const HeadersChange = Schema.Struct({
   setId: Schema.NullOr(HeaderSetId),
+  origin: Schema.NullOr(Schema.String),
   headers: Schema.Array(HeaderChange),
+  copied: Schema.Array(Schema.String),
 });
 export type HeadersChange = typeof HeadersChange.Type;

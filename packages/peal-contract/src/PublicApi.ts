@@ -11,6 +11,7 @@ import { ShortLinksGroup } from "./ShortLinksGroup.ts";
 import { ConnectLinksGroup, SocialAccountsGroup } from "./SocialAccountsGroup.ts";
 import { LookupsGroup } from "./LookupsGroup.ts";
 import { apiVersion } from "./Version.ts";
+import { WebhooksGroup } from "./WebhooksGroup.ts";
 import { UsageGroup, WorkspaceGroup } from "./WorkspaceGroups.ts";
 
 /**
@@ -39,6 +40,7 @@ export class PublicApi extends HttpApi.make("PealPublic")
   .add(ShortLinksGroup)
   .add(AnalyticsGroup)
   .add(AuditLogsGroup)
+  .add(WebhooksGroup)
   .middleware(RequestValidation)
   .middleware(Authentication)
   .middleware(RateLimit)
@@ -47,7 +49,7 @@ export class PublicApi extends HttpApi.make("PealPublic")
       title: "Peal API",
       version: apiVersion,
       description:
-        "Schedule posts across social networks, upload their media, and read what went out. Every request sends an API key as `Authorization: Bearer <key>`, acts in the key's workspace (or the one `Peal-Workspace` names), and may send `Peal-Version`. Errors share one envelope: `_tag`, `code`, `message`, `requestId`.",
+        "Schedule posts across social networks, upload their media, read what went out, and have Peal send your server the workspace's events. Every request sends an API key as `Authorization: Bearer <key>`, acts in the key's workspace (or the one `Peal-Workspace` names), and may send `Peal-Version`. Errors share one envelope: `_tag`, `code`, `message`, `requestId`.",
       license: { name: "Apache-2.0", url: "https://www.apache.org/licenses/LICENSE-2.0" },
       externalDocs: docsLink("/developers", "Peal's developer docs"),
       servers: [{ url: "https://app.peal.social", description: "Peal Cloud" }],

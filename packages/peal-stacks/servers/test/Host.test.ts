@@ -8,7 +8,7 @@ import * as ConfigProvider from "effect/ConfigProvider";
 import * as Effect from "effect/Effect";
 import * as Redacted from "effect/Redacted";
 import { firstBoot, writeFileEntry } from "../src/Hetzner/FirstBoot.ts";
-import { sharedFiles, sshdConfig } from "../src/Host/Baseline.ts";
+import { sharedFiles, sshdConfig, sshdPenaltiesConfig, sshdPenaltiesPath } from "../src/Host/Baseline.ts";
 import { diskHealthScript } from "../src/Host/DiskHealth.ts";
 import { runOnHost } from "../src/Host/Remote.ts";
 import { hostScript, statusesOf } from "../src/Host/Script.ts";
@@ -74,6 +74,22 @@ describe("the steps of a server Peal does not create", () => {
     assert.include(sshdConfig, "MaxStartups 100:30:200\n");
     const sshd = steps.find((step) => step.name === "sshd");
     assert.include(sshd?.check ?? "", Buffer.from(sshdConfig, "utf8").toString("base64"));
+  });
+
+  it("spare the SSH tunnel's own address from sshd's penalties, where sshd has them, and never in the first boot", () => {
+    // Every client arrives from the loopback through the connector: one
+    // penalty there locked every operator and deploy out (2026-12-02).
+    assert.strictEqual(sshdPenaltiesConfig.split("\n")[1], "PerSourcePenaltyExemptList 127.0.0.1/32,::1/128");
+    assert.notInclude(sshdConfig, "PerSource");
+    const penalties = steps.find((step) => step.name === "sshd-penalties");
+    assert.include(penalties?.check ?? "", "sshd -t -f /dev/null -o PerSourcePenaltyExemptList=127.0.0.1/32,::1/128");
+    assert.include(penalties?.check ?? "", Buffer.from(sshdPenaltiesConfig, "utf8").toString("base64"));
+    assert.include(penalties?.apply ?? "", "systemctl try-reload-or-restart ssh.service");
+    // After the main file, which sshd reads first.
+    assert.isAbove(steps.findIndex((step) => step.name === "sshd-penalties"), steps.findIndex((step) => step.name === "sshd"));
+    // Ubuntu 24.04's sshd (9.6), the first boot's, refuses the keyword and would not start.
+    assert.notInclude(firstBoot([syntheticKey], "next"), "PerSource");
+    assert.notInclude(sharedFiles.map((file) => file.path), sshdPenaltiesPath);
   });
 
   it("hold every file the sandbox's first boot writes, byte for byte: the two servers cannot drift", () => {
@@ -219,5 +235,21 @@ describe.skipIf(!hasDocker)("the configuration, run on an Ubuntu 24.04 system", 
     const fixed = await statusOf("apply");
     expect(Object.entries(fixed).filter(([, status]) => status !== "ok")).toEqual([["sshd", "changed"]]);
     expect(docker("exec", container, "cat", "/etc/ssh/sshd_config.d/000-peal.conf")).toBe(sshdConfig);
+  }, 180_000);
+
+  it("writes the penalties' exemption where sshd knows the keyword, and takes it away where it does not", async () => {
+    expect(docker("exec", container, "cat", sshdPenaltiesPath)).toBe(sshdPenaltiesConfig);
+    // An sshd older than 9.8, as Ubuntu 24.04's: the file would stop it.
+    docker("exec", container, "touch", "/var/lib/fake/sshd-without-penalties");
+    const older = await statusOf("check");
+    expect(Object.entries(older).filter(([, status]) => status !== "ok")).toEqual([["sshd-penalties", "drift"]]);
+    const removed = await statusOf("apply");
+    expect(Object.entries(removed).filter(([, status]) => status !== "ok")).toEqual([["sshd-penalties", "changed"]]);
+    expect(spawnSync("docker", ["exec", container, "test", "-e", sshdPenaltiesPath]).status).not.toBe(0);
+    // Upgraded to an sshd that has them: the exemption comes back.
+    docker("exec", container, "rm", "/var/lib/fake/sshd-without-penalties");
+    const upgraded = await statusOf("apply");
+    expect(Object.entries(upgraded).filter(([, status]) => status !== "ok")).toEqual([["sshd-penalties", "changed"]]);
+    expect(docker("exec", container, "cat", sshdPenaltiesPath)).toBe(sshdPenaltiesConfig);
   }, 180_000);
 });

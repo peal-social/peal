@@ -2,7 +2,7 @@
 
 import { client } from './client.gen.ts';
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client/index.ts';
-import type { AnalyticsExportData, AnalyticsExportErrors, AnalyticsExportResponses, ApprovalsGetData, ApprovalsGetErrors, ApprovalsGetResponses, ApprovalsSetData, ApprovalsSetErrors, ApprovalsSetResponses, AuditLogsListData, AuditLogsListErrors, AuditLogsListResponses, ConnectLinksCreateData, ConnectLinksCreateErrors, ConnectLinksCreateResponses, ConnectLinksGetData, ConnectLinksGetErrors, ConnectLinksGetResponses, ConnectLinksListData, ConnectLinksListErrors, ConnectLinksListResponses, ConnectLinksRevokeData, ConnectLinksRevokeErrors, ConnectLinksRevokeResponses, LinksGetData, LinksGetErrors, LinksGetResponses, LinksListData, LinksListErrors, LinksListResponses, LinksSetDefaultData, LinksSetDefaultErrors, LinksSetDefaultResponses, LinksStatusData, LinksStatusErrors, LinksStatusResponses, LookupsListData, LookupsListErrors, LookupsListResponses, LookupsRunData, LookupsRunErrors, LookupsRunResponses, LookupsTiktokCreatorData, LookupsTiktokCreatorErrors, LookupsTiktokCreatorResponses, MediaCompleteData, MediaCompleteErrors, MediaCompleteResponses, MediaCreateData, MediaCreateErrors, MediaCreateResponses, MediaDeleteData, MediaDeleteErrors, MediaDeleteResponses, MediaDescribeData, MediaDescribeErrors, MediaDescribeResponses, MediaGetData, MediaGetErrors, MediaGetResponses, MediaImportData, MediaImportErrors, MediaImportResponses, MediaListData, MediaListErrors, MediaListResponses, MediaUploadData, MediaUploadErrors, MediaUploadResponses, PendingApprovalsListData, PendingApprovalsListErrors, PendingApprovalsListResponses, PostsApproveData, PostsApproveErrors, PostsApproveResponses, PostsCancelData, PostsCancelErrors, PostsCancelResponses, PostsConfirmTargetData, PostsConfirmTargetErrors, PostsConfirmTargetResponses, PostsCreateData, PostsCreateErrors, PostsCreateResponses, PostsDeleteData, PostsDeleteErrors, PostsDeleteResponses, PostsDropTargetData, PostsDropTargetErrors, PostsDropTargetResponses, PostsEditData, PostsEditErrors, PostsEditLiveData, PostsEditLiveErrors, PostsEditLiveResponses, PostsEditResponses, PostsGetData, PostsGetErrors, PostsGetResponses, PostsListData, PostsListErrors, PostsListResponses, PostsRejectData, PostsRejectErrors, PostsRejectResponses, PostsRetryTargetData, PostsRetryTargetErrors, PostsRetryTargetResponses, PostsScheduleData, PostsScheduleErrors, PostsScheduleResponses, PostsSendData, PostsSendErrors, PostsSendResponses, PostsTagData, PostsTagErrors, PostsTagResponses, PostsTagsData, PostsTagsErrors, PostsTagsResponses, PostsUnpublishData, PostsUnpublishErrors, PostsUnpublishResponses, PostsUnscheduleData, PostsUnscheduleErrors, PostsUnscheduleResponses, QueuesCreateData, QueuesCreateErrors, QueuesCreateResponses, QueuesGetData, QueuesGetErrors, QueuesGetResponses, QueuesListData, QueuesListErrors, QueuesListResponses, QueuesRemoveData, QueuesRemoveErrors, QueuesRemoveResponses, QueuesReplaceData, QueuesReplaceErrors, QueuesReplaceResponses, SignaturesCreateData, SignaturesCreateErrors, SignaturesCreateResponses, SignaturesGetData, SignaturesGetErrors, SignaturesGetResponses, SignaturesListData, SignaturesListErrors, SignaturesListResponses, SignaturesRemoveData, SignaturesRemoveErrors, SignaturesRemoveResponses, SignaturesReplaceData, SignaturesReplaceErrors, SignaturesReplaceResponses, SocialAccountsDisableData, SocialAccountsDisableErrors, SocialAccountsDisableResponses, SocialAccountsDisconnectData, SocialAccountsDisconnectErrors, SocialAccountsDisconnectResponses, SocialAccountsEnableData, SocialAccountsEnableErrors, SocialAccountsEnableResponses, SocialAccountSetsCreateData, SocialAccountSetsCreateErrors, SocialAccountSetsCreateResponses, SocialAccountSetsGetData, SocialAccountSetsGetErrors, SocialAccountSetsGetResponses, SocialAccountSetsListData, SocialAccountSetsListErrors, SocialAccountSetsListResponses, SocialAccountSetsRemoveData, SocialAccountSetsRemoveErrors, SocialAccountSetsRemoveResponses, SocialAccountSetsReplaceData, SocialAccountSetsReplaceErrors, SocialAccountSetsReplaceResponses, SocialAccountsGetData, SocialAccountsGetErrors, SocialAccountsGetResponses, SocialAccountsListData, SocialAccountsListErrors, SocialAccountsListResponses, SocialAccountsRenameData, SocialAccountsRenameErrors, SocialAccountsRenameResponses, TagsCreateData, TagsCreateErrors, TagsCreateResponses, TagsGetData, TagsGetErrors, TagsGetResponses, TagsListData, TagsListErrors, TagsListResponses, TagsRemoveData, TagsRemoveErrors, TagsRemoveResponses, TagsReplaceData, TagsReplaceErrors, TagsReplaceResponses, UsageGetData, UsageGetErrors, UsageGetResponses, WorkspaceGetData, WorkspaceGetErrors, WorkspaceGetResponses, WorkspaceMembersData, WorkspaceMembersErrors, WorkspaceMembersResponses } from './types.gen.ts';
+import type { AnalyticsExportData, AnalyticsExportErrors, AnalyticsExportResponses, ApprovalsGetData, ApprovalsGetErrors, ApprovalsGetResponses, ApprovalsSetData, ApprovalsSetErrors, ApprovalsSetResponses, AuditLogsListData, AuditLogsListErrors, AuditLogsListResponses, ConnectLinksCreateData, ConnectLinksCreateErrors, ConnectLinksCreateResponses, ConnectLinksGetData, ConnectLinksGetErrors, ConnectLinksGetResponses, ConnectLinksListData, ConnectLinksListErrors, ConnectLinksListResponses, ConnectLinksRevokeData, ConnectLinksRevokeErrors, ConnectLinksRevokeResponses, LinksGetData, LinksGetErrors, LinksGetResponses, LinksListData, LinksListErrors, LinksListResponses, LinksSetDefaultData, LinksSetDefaultErrors, LinksSetDefaultResponses, LinksStatusData, LinksStatusErrors, LinksStatusResponses, LookupsListData, LookupsListErrors, LookupsListResponses, LookupsRunData, LookupsRunErrors, LookupsRunResponses, LookupsTiktokCreatorData, LookupsTiktokCreatorErrors, LookupsTiktokCreatorResponses, MediaCompleteData, MediaCompleteErrors, MediaCompleteResponses, MediaCreateData, MediaCreateErrors, MediaCreateResponses, MediaDeleteData, MediaDeleteErrors, MediaDeleteResponses, MediaDescribeData, MediaDescribeErrors, MediaDescribeResponses, MediaGetData, MediaGetErrors, MediaGetResponses, MediaImportData, MediaImportErrors, MediaImportResponses, MediaListData, MediaListErrors, MediaListResponses, MediaUploadData, MediaUploadErrors, MediaUploadResponses, PendingApprovalsListData, PendingApprovalsListErrors, PendingApprovalsListResponses, PostsApproveData, PostsApproveErrors, PostsApproveResponses, PostsCancelData, PostsCancelErrors, PostsCancelResponses, PostsConfirmTargetData, PostsConfirmTargetErrors, PostsConfirmTargetResponses, PostsCreateData, PostsCreateErrors, PostsCreateResponses, PostsDeleteData, PostsDeleteErrors, PostsDeleteResponses, PostsDropTargetData, PostsDropTargetErrors, PostsDropTargetResponses, PostsEditData, PostsEditErrors, PostsEditLiveData, PostsEditLiveErrors, PostsEditLiveResponses, PostsEditResponses, PostsGetData, PostsGetErrors, PostsGetResponses, PostsListData, PostsListErrors, PostsListResponses, PostsRejectData, PostsRejectErrors, PostsRejectResponses, PostsRetryTargetData, PostsRetryTargetErrors, PostsRetryTargetResponses, PostsScheduleData, PostsScheduleErrors, PostsScheduleResponses, PostsSendData, PostsSendErrors, PostsSendResponses, PostsTagData, PostsTagErrors, PostsTagResponses, PostsTagsData, PostsTagsErrors, PostsTagsResponses, PostsUnpublishData, PostsUnpublishErrors, PostsUnpublishResponses, PostsUnscheduleData, PostsUnscheduleErrors, PostsUnscheduleResponses, QueuesCreateData, QueuesCreateErrors, QueuesCreateResponses, QueuesGetData, QueuesGetErrors, QueuesGetResponses, QueuesListData, QueuesListErrors, QueuesListResponses, QueuesRemoveData, QueuesRemoveErrors, QueuesRemoveResponses, QueuesReplaceData, QueuesReplaceErrors, QueuesReplaceResponses, SignaturesCreateData, SignaturesCreateErrors, SignaturesCreateResponses, SignaturesGetData, SignaturesGetErrors, SignaturesGetResponses, SignaturesListData, SignaturesListErrors, SignaturesListResponses, SignaturesRemoveData, SignaturesRemoveErrors, SignaturesRemoveResponses, SignaturesReplaceData, SignaturesReplaceErrors, SignaturesReplaceResponses, SocialAccountsDisableData, SocialAccountsDisableErrors, SocialAccountsDisableResponses, SocialAccountsDisconnectData, SocialAccountsDisconnectErrors, SocialAccountsDisconnectResponses, SocialAccountsEnableData, SocialAccountsEnableErrors, SocialAccountsEnableResponses, SocialAccountSetsCreateData, SocialAccountSetsCreateErrors, SocialAccountSetsCreateResponses, SocialAccountSetsGetData, SocialAccountSetsGetErrors, SocialAccountSetsGetResponses, SocialAccountSetsListData, SocialAccountSetsListErrors, SocialAccountSetsListResponses, SocialAccountSetsRemoveData, SocialAccountSetsRemoveErrors, SocialAccountSetsRemoveResponses, SocialAccountSetsReplaceData, SocialAccountSetsReplaceErrors, SocialAccountSetsReplaceResponses, SocialAccountsGetData, SocialAccountsGetErrors, SocialAccountsGetResponses, SocialAccountsListData, SocialAccountsListErrors, SocialAccountsListResponses, SocialAccountsRenameData, SocialAccountsRenameErrors, SocialAccountsRenameResponses, TagsCreateData, TagsCreateErrors, TagsCreateResponses, TagsGetData, TagsGetErrors, TagsGetResponses, TagsListData, TagsListErrors, TagsListResponses, TagsRemoveData, TagsRemoveErrors, TagsRemoveResponses, TagsReplaceData, TagsReplaceErrors, TagsReplaceResponses, UsageGetData, UsageGetErrors, UsageGetResponses, WebhooksCreateData, WebhooksCreateErrors, WebhooksCreateResponses, WebhooksDeleteData, WebhooksDeleteErrors, WebhooksDeleteResponses, WebhooksEventTypesData, WebhooksEventTypesErrors, WebhooksEventTypesResponses, WebhooksGetData, WebhooksGetErrors, WebhooksGetResponses, WebhooksListData, WebhooksListErrors, WebhooksListResponses, WebhooksRotateSecretData, WebhooksRotateSecretErrors, WebhooksRotateSecretResponses, WebhooksTestData, WebhooksTestErrors, WebhooksTestResponses, WebhooksUpdateData, WebhooksUpdateErrors, WebhooksUpdateResponses, WorkspaceGetData, WorkspaceGetErrors, WorkspaceGetResponses, WorkspaceMembersData, WorkspaceMembersErrors, WorkspaceMembersResponses } from './types.gen.ts';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -888,5 +888,101 @@ export const analyticsExport = <ThrowOnError extends boolean = false>(options: O
 export const auditLogsList = <ThrowOnError extends boolean = false>(options?: Options<AuditLogsListData, ThrowOnError>): RequestResult<AuditLogsListResponses, AuditLogsListErrors, ThrowOnError> => (options?.client ?? client).get<AuditLogsListResponses, AuditLogsListErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
     url: '/api/v1/audit-logs',
+    ...options
+});
+
+/**
+ * List the event types
+ *
+ * Lists every event type an endpoint can subscribe to, each with when Peal sends it, in one page. New types are added over time; none is renamed or removed. Needs a credential of the workspace, and no permission.
+ */
+export const webhooksEventTypes = <ThrowOnError extends boolean = false>(options?: Options<WebhooksEventTypesData, ThrowOnError>): RequestResult<WebhooksEventTypesResponses, WebhooksEventTypesErrors, ThrowOnError> => (options?.client ?? client).get<WebhooksEventTypesResponses, WebhooksEventTypesErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/webhooks/event-types',
+    ...options
+});
+
+/**
+ * List the webhook endpoints
+ *
+ * Lists the workspace's webhook endpoints (10 at most), by id, 50 a page unless `limit` says otherwise. Never a secret or a header's value. Needs webhooks:read.
+ */
+export const webhooksList = <ThrowOnError extends boolean = false>(options?: Options<WebhooksListData, ThrowOnError>): RequestResult<WebhooksListResponses, WebhooksListErrors, ThrowOnError> => (options?.client ?? client).get<WebhooksListResponses, WebhooksListErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/webhooks',
+    ...options
+});
+
+/**
+ * Create a webhook endpoint
+ *
+ * Registers an endpoint that Peal sends the workspace's events of the types named, and answers it with its signing secret, shown this once. Peal checks that the address's host resolves to public addresses, now and before every delivery. A workspace has 10 endpoints at most. Under an `Idempotency-Key`, the endpoint's id is drawn from the key, which never expires for this route: sent again, the request makes nothing and is refused with `WebhookAlreadyCreated`, which names the endpoint, since its secret is never shown twice; once that endpoint is deleted, with `IdempotencyKeyReused`. Each delivery is a POST of a JSON body with three headers: `webhook-id` (the event's id), `webhook-timestamp` (the attempt's time, in seconds since the epoch) and `webhook-signature`, `v1,` and the base64 HMAC-SHA256 of `<webhook-id>.<webhook-timestamp>.<raw body>`, keyed with the bytes the secret holds in base64 after `whsec_`; after a rotation, one such signature per secret still signing, separated by spaces. Needs webhooks:manage.
+ */
+export const webhooksCreate = <ThrowOnError extends boolean = false>(options: Options<WebhooksCreateData, ThrowOnError>): RequestResult<WebhooksCreateResponses, WebhooksCreateErrors, ThrowOnError> => (options.client ?? client).post<WebhooksCreateResponses, WebhooksCreateErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/webhooks',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Delete a webhook endpoint
+ *
+ * Deletes an endpoint and its signing secrets: nothing more is sent to it, and a delivery on its way is dropped. Its delivery log stays until it expires. Needs webhooks:manage.
+ */
+export const webhooksDelete = <ThrowOnError extends boolean = false>(options: Options<WebhooksDeleteData, ThrowOnError>): RequestResult<WebhooksDeleteResponses, WebhooksDeleteErrors, ThrowOnError> => (options.client ?? client).delete<WebhooksDeleteResponses, WebhooksDeleteErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/webhooks/{webhookId}',
+    ...options
+});
+
+/**
+ * Get a webhook endpoint
+ *
+ * Answers one endpoint: its address, event types, social accounts, header names and whether it is enabled. Never its secret or a header's value. Needs webhooks:read.
+ */
+export const webhooksGet = <ThrowOnError extends boolean = false>(options: Options<WebhooksGetData, ThrowOnError>): RequestResult<WebhooksGetResponses, WebhooksGetErrors, ThrowOnError> => (options.client ?? client).get<WebhooksGetResponses, WebhooksGetErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/webhooks/{webhookId}',
+    ...options
+});
+
+/**
+ * Change a webhook endpoint
+ *
+ * Changes the fields sent; what is left out stays, so sending the same change again changes nothing more. A body with no field is refused (`InvalidRequest`). `enabled: true` turns a disabled endpoint back on. A new `url` on another origin, on an endpoint with headers, needs every header's value again, or `headers: []`. Needs webhooks:manage.
+ */
+export const webhooksUpdate = <ThrowOnError extends boolean = false>(options: Options<WebhooksUpdateData, ThrowOnError>): RequestResult<WebhooksUpdateResponses, WebhooksUpdateErrors, ThrowOnError> => (options.client ?? client).patch<WebhooksUpdateResponses, WebhooksUpdateErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/webhooks/{webhookId}',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Send a test event
+ *
+ * Sends one endpoint a test event, whatever it subscribes to or filters: `webhook.test`, or with the `type` query parameter a made-up event of that type marked `sample: true`. It is delivered and signed as any other, and shows in the delivery log. The endpoint must be enabled; the request has no body. 30 tests and resends an hour per workspace. Needs webhooks:manage.
+ */
+export const webhooksTest = <ThrowOnError extends boolean = false>(options: Options<WebhooksTestData, ThrowOnError>): RequestResult<WebhooksTestResponses, WebhooksTestErrors, ThrowOnError> => (options.client ?? client).post<WebhooksTestResponses, WebhooksTestErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/webhooks/{webhookId}/test',
+    ...options
+});
+
+/**
+ * Rotate a webhook endpoint's secret
+ *
+ * Gives an endpoint a new signing secret, shown in this answer only. The previous one still signs beside it for 24 hours, and so does each one before it still inside its own 24 hours, up to 10 secrets: each delivery carries one signature per secret until then. Each call rotates again, `Idempotency-Key` or not. Each delivery is a POST of a JSON body with three headers: `webhook-id` (the event's id), `webhook-timestamp` (the attempt's time, in seconds since the epoch) and `webhook-signature`, `v1,` and the base64 HMAC-SHA256 of `<webhook-id>.<webhook-timestamp>.<raw body>`, keyed with the bytes the secret holds in base64 after `whsec_`; after a rotation, one such signature per secret still signing, separated by spaces. Needs webhooks:manage.
+ */
+export const webhooksRotateSecret = <ThrowOnError extends boolean = false>(options: Options<WebhooksRotateSecretData, ThrowOnError>): RequestResult<WebhooksRotateSecretResponses, WebhooksRotateSecretErrors, ThrowOnError> => (options.client ?? client).post<WebhooksRotateSecretResponses, WebhooksRotateSecretErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/webhooks/{webhookId}/rotate-secret',
     ...options
 });

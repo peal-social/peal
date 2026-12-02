@@ -80,9 +80,11 @@
     "@types/node": "26.6.6",
     "@types/pg": "8.23.1",
     "@types/sax": "1.2.7",
+    "@varlock/proton-pass-plugin": "2.0.3",
     "drizzle-kit": "1.0.0-rc.5",
     "peal-cli": "workspace:*",
     "typescript": "7.0.2",
+    "varlock": "1.25.0",
     "vitest": "5.1.1"
   }
 }

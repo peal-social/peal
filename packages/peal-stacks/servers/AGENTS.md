@@ -206,6 +206,20 @@ replaces the Ansible roles `system`, `ssh`, `docker`, `firewall` and
   forwarding to the loopback alone; validated alone, then whole, then a
   reload, which keeps the open sessions), Docker's key (by its SHA-256),
   repository and pins;
+- sshd's penalties sparing the SSH tunnel's address
+  (`/etc/ssh/sshd_config.d/001-peal-penalties.conf`,
+  `PerSourcePenaltyExemptList 127.0.0.1/32,::1/128`), written only where
+  sshd has penalties (OpenSSH 9.8 and later: production's 10.2), and
+  absent where it has none (the sandbox's 9.6, Ubuntu 24.04's, which
+  refuses the keyword and would not start: so neither the shared sshd file
+  nor the first boot holds it). Every client reaches sshd from 127.0.0.1,
+  through the connector on the host's network, so sshd's default
+  penalties, which close for a while every connection from an address that
+  opened some without signing in, locked every operator and deploy out at
+  once on 2026-12-02: a deploy's burst of Docker sessions, some cancelled
+  before authentication, set them off six times in an afternoon, each
+  longer than the last. Penalties stay on for any other address, should
+  port 22 ever open;
 - the swap file (`host.swapFile`, kept as the installer made it);
 - `ops` in the `sudo` and `docker` groups (the deploys' Docker contexts
   run as `ops`), its password locked, its keys exactly
@@ -298,11 +312,11 @@ string).
   project). Revoke it in the console's IAM › API keys.
 - The administrators' keys: `PEAL_ADMIN_SSH_PUBLIC_KEYS`, kept in Proton
   Pass (`Admin SSH keys · production`) and referenced by
-  `app/production.pass.env`, so a production plan or deploy runs as
-  `pass-cli run --env-file ../app/production.pass.env -- alchemy plan
-  --stage production --profile peal` (`pass-cli run` refuses while any
-  reference there is missing, `Blog · production` until the cutover's
-  EmDash step: until then, a file holding that one line).
+  `app/.env.production`, so a production plan or deploy runs as
+  `ALCHEMY_STAGE=production ../app/node_modules/.bin/varlock run
+  --inject vars --path ../app/ --filter PEAL_ADMIN_SSH_PUBLIC_KEYS --
+  alchemy plan --stage production --profile peal`: Varlock resolves that
+  one setting from the App stack's files and nothing else.
 
 ```sh
 cd packages/peal-stacks/servers
@@ -326,6 +340,6 @@ release, the old Compose stack, until the cutover (`app/CUTOVER.md`):
 | `system`, `ssh`, `docker`, `firewall` | The sandbox's first boot; production's `Host` configuration, both from `src/Host/Baseline.ts` |
 | `peal_disks` | `Host`'s disk-health steps; the App stack's `peal-raid-degraded` and `peal-disk-failing` rules |
 | `cloudflared` | The main tunnel's connector is the App stack's `Tunnel` service; SSH's is the Environment stack's `SshConnector` container |
-| `peal_runtime`, `peal_release` | The App stack, its settings and secrets from Proton Pass (`app/production.pass.env`) |
+| `peal_runtime`, `peal_release` | The App stack, its settings and secrets from Proton Pass (`app/.env.production`, Varlock) |
 | `peal_backup` | The App stack's backups' scheduler (`peal-server/src/Docker/Backups.ts`) |
 | `uptime` | `peal-stacks-uptime` |

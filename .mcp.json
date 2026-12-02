@@ -4,6 +4,10 @@
       "command": "npx",
       "args": ["-y", "shadcn@4.23.0", "mcp"]
     },
+    "knip": {
+      "command": "npx",
+      "args": ["-y", "@knip/mcp@0.0.40"]
+    },
     "21st": {
       "type": "http",
       "url": "https://21st.dev/api/mcp",

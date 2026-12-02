@@ -53,6 +53,8 @@ Ce que le serveur fait de la clé dépend de ce que vous envoyez avec :
 
 La clé est gardée par espace de travail et par opération. L’identifiant de ce qu’une requête crée est tiré de sa clé : un nouvel essai nomme donc la même publication ou le même fichier. Prenez une nouvelle clé pour chaque nouveau changement, jamais une clé pour deux publications.
 
+Les [routes des webhooks](/developers/webhooks#idempotency) font autrement, parce qu’un secret de signature n’est montré qu’une fois. Une création sous une clé qui a déjà créé un point de terminaison répond 409 `webhook_already_created`, en le nommant, et la clé n’expire jamais ; une fois ce point de terminaison supprimé, la clé répond 409 `idempotency_key_reused`. Un renouvellement tire un nouveau secret à chaque fois, avec ou sans clé. Renvoyer la même modification d’un point de terminaison ne change rien de plus.
+
 ## Quand réessayer [#retry]
 
 Réessayez une requête restée sans réponse, ou qui a reçu un 500 ou un 503, avec la même clé. Réessayez un 429 après `retryAfterSeconds` ([Limites de débit](/developers/conventions/rate-limits#rate-limits)). Un 400 ou un 422 reçoit la même réponse à chaque fois : corrigez d’abord la requête.

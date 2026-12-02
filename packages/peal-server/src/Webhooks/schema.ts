@@ -36,7 +36,8 @@ export const deliveries = webhooksSchema.table(
 /**
  * Each signing secret drawn for an endpoint, sealed with the token
  * keyring and bound to `webhook:<endpointId>`. `recorded` once the
- * endpoint holds it; one never recorded is swept after a quarter of an hour.
+ * endpoint was seen to hold it, at `version`; one drawn and not recorded
+ * is settled against the model after a quarter of an hour.
  */
 export const signingSecrets = webhooksSchema.table(
   "signing_secrets",
@@ -46,6 +47,8 @@ export const signingSecrets = webhooksSchema.table(
     sealed: text("sealed").notNull(),
     keyId: text("key_id").notNull(),
     recorded: boolean("recorded").notNull(),
+    // The endpoint's version that recorded it: null until then, and on rows recorded before versions were kept.
+    version: integer("version"),
     createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).notNull(),
   },
   (table) => [index("signing_secrets_endpoint").on(table.endpointId)],
@@ -66,6 +69,7 @@ export const headerValues = webhooksSchema.table(
     sealed: text("sealed").notNull(),
     keyId: text("key_id").notNull(),
     recorded: boolean("recorded").notNull(),
+    version: integer("version"),
     createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).notNull(),
   },
   (table) => [primaryKey({ columns: [table.setId, table.position] }), index("header_values_endpoint").on(table.endpointId)],

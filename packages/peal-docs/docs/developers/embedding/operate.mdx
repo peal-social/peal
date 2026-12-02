@@ -56,10 +56,10 @@ The key needs `post:create`, and `post:schedule` to give the post a time. Files,
 
 ## Hear what happened [#webhooks]
 
-Each customer's workspace has its own webhook endpoints. Create one in it with `POST /api/webhooks/endpoints`, your partner key (with `webhooks:manage`) and its `Peal-Workspace`, pointing at your backend:
+Each customer's workspace has its own webhook endpoints. Create one in it with `POST /api/v1/webhooks`, your partner key (with `webhooks:manage`) and its `Peal-Workspace`, pointing at your backend:
 
 ```bash curl
-curl -X POST https://app.peal.social/api/webhooks/endpoints \
+curl -X POST https://app.peal.social/api/v1/webhooks \
   -H "Authorization: Bearer $PEAL_PARTNER_KEY" \
   -H "Peal-Workspace: 0190f3a0-0000-7000-8000-00000000a002" \
   -H "Content-Type: application/json" \
@@ -111,12 +111,12 @@ An account closes only once it owns no workspace: offboard each first. Then an o
 
 ## Where things are [#surfaces]
 
-| Task                                                   | Where                                                              |
-| ------------------------------------------------------ | ------------------------------------------------------------------ |
-| Open the account, set its look, create and revoke keys | The web app, **Settings**, **Partner**                             |
-| Create, list and delete customers' workspaces          | `/api/partner/workspaces`, with a partner key                      |
-| Everything inside a customer's workspace               | `/api/v1/…`, with a partner key and `Peal-Workspace`               |
-| Webhook endpoints of a customer                        | `/api/webhooks/endpoints`, with a partner key and `Peal-Workspace` |
+| Task                                                   | Where                                                       |
+| ------------------------------------------------------ | ----------------------------------------------------------- |
+| Open the account, set its look, create and revoke keys | The web app, **Settings**, **Partner**                      |
+| Create, list and delete customers' workspaces          | `/api/partner/workspaces`, with a partner key               |
+| Everything inside a customer's workspace               | `/api/v1/…`, with a partner key and `Peal-Workspace`        |
+| Webhook endpoints of a customer                        | `/api/v1/webhooks`, with a partner key and `Peal-Workspace` |
 
 ### Without a partner account [#agencies]
 

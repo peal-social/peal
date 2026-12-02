@@ -16,7 +16,7 @@ Peal draws a secret for each endpoint: `whsec_` followed by 32 random bytes in b
   server's secrets.
 </Callout>
 
-Rotating the secret (**Rotate the secret** in the web app, or `POST /api/webhooks/endpoints/{endpointId}/rotate`) gives you a new one, also shown once. For the next 24 hours, each delivery carries two signatures, one per secret, so you can switch your server to the new secret without missing a delivery. After that, the old secret signs nothing.
+Rotating the secret (**Rotate the secret** in the web app, or `POST /api/v1/webhooks/{webhookId}/rotate-secret`) gives you a new one, also shown once. For the next 24 hours, each delivery carries two signatures, one per secret, so you can switch your server to the new secret without missing a delivery. After that, the old secret signs nothing. Rotate again within those 24 hours, after a lost answer for example, and every earlier secret keeps signing until its own 24 hours are over, so a delivery may carry three signatures or more (10 at most).
 
 ## What Peal sends [#request]
 
@@ -97,7 +97,7 @@ Anyone who learns the address can send it requests, so verify each one before ac
 <webhook-id>.<webhook-timestamp>.<body>
 ```
 
-It's an HMAC-SHA256 of that text, keyed with the bytes the secret holds in base64 after `whsec_`, and written in base64 after `v1,`. During a [rotation](#secret), the header holds two signatures separated by a space. Accept the request when either one matches.
+It's an HMAC-SHA256 of that text, keyed with the bytes the secret holds in base64 after `whsec_`, and written in base64 after `v1,`. After a [rotation](#secret), the header holds one signature per secret still signing, separated by spaces. Accept the request when any one of them matches.
 
 <Callout type="warning" title="Verify the raw body">
   Verify the body exactly as it arrived, byte for byte. A body parsed as JSON

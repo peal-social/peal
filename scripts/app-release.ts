@@ -9,8 +9,8 @@
 //
 // GitHub is reached with the operator's `gh` sign-in on the deploying
 // machine: no token is kept in GitHub or in the repository. The API key
-// and the accounts come from Proton Pass, through `pass-cli run`
-// (packages/peal-stacks/app/release.pass.env), and are never printed.
+// and the accounts come from Proton Pass, through `varlock run --filter
+// '#release'` (packages/peal-stacks/app/.env.schema), and are never printed.
 //
 //   bun scripts/app-release.ts check
 //     before the deploy: gh may publish on the repository, and GitHub has

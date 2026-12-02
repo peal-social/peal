@@ -56,10 +56,10 @@ La clé a besoin de `post:create`, et de `post:schedule` pour donner une heure �
 
 ## Savoir ce qui s'est passé [#webhooks]
 
-L'espace de chaque client a ses propres points de terminaison de webhook. Créez-en un avec `POST /api/webhooks/endpoints`, votre clé partenaire (avec `webhooks:manage`) et son `Peal-Workspace`, vers votre backend :
+L'espace de chaque client a ses propres points de terminaison de webhook. Créez-en un avec `POST /api/v1/webhooks`, votre clé partenaire (avec `webhooks:manage`) et son `Peal-Workspace`, vers votre backend :
 
 ```bash curl
-curl -X POST https://app.peal.social/api/webhooks/endpoints \
+curl -X POST https://app.peal.social/api/v1/webhooks \
   -H "Authorization: Bearer $PEAL_PARTNER_KEY" \
   -H "Peal-Workspace: 0190f3a0-0000-7000-8000-00000000a002" \
   -H "Content-Type: application/json" \
@@ -111,12 +111,12 @@ Un compte ne ferme que lorsqu'il ne possède plus aucun espace : faites d'abord
 
 ## Où sont les choses [#surfaces]
 
-| Tâche                                                              | Où                                                                     |
-| ------------------------------------------------------------------ | ---------------------------------------------------------------------- |
-| Ouvrir le compte, régler son apparence, créer et révoquer des clés | L'application web, **Paramètres**, **Partenaire**                      |
-| Créer, lister et supprimer les espaces des clients                 | `/api/partner/workspaces`, avec une clé partenaire                     |
-| Tout ce qui se passe dans l'espace d'un client                     | `/api/v1/…`, avec une clé partenaire et `Peal-Workspace`               |
-| Les points de terminaison de webhook d'un client                   | `/api/webhooks/endpoints`, avec une clé partenaire et `Peal-Workspace` |
+| Tâche                                                              | Où                                                              |
+| ------------------------------------------------------------------ | --------------------------------------------------------------- |
+| Ouvrir le compte, régler son apparence, créer et révoquer des clés | L'application web, **Paramètres**, **Partenaire**               |
+| Créer, lister et supprimer les espaces des clients                 | `/api/partner/workspaces`, avec une clé partenaire              |
+| Tout ce qui se passe dans l'espace d'un client                     | `/api/v1/…`, avec une clé partenaire et `Peal-Workspace`        |
+| Les points de terminaison de webhook d'un client                   | `/api/v1/webhooks`, avec une clé partenaire et `Peal-Workspace` |
 
 ### Sans compte partenaire [#agencies]
 

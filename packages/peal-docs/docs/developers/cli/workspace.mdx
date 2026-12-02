@@ -110,7 +110,7 @@ peal webhooks send-test --endpoint-id "<endpoint id>" --workspace-id "$PEAL_WORK
 peal webhooks list --endpoint-id "<endpoint id>" --status failed --take 20
 ```
 
-`update-endpoint` changes an endpoint's address, events, accounts or whether it's on. `resend-delivery` and `resend-deliveries` send deliveries again. `standing get --key <endpoint id>` says since when every attempt to it failed. Creating an endpoint, rotating its secret and setting header values draw secrets, so they're done in the web app or with `POST /api/webhooks/endpoints`, as [Webhooks](/developers/webhooks) shows.
+`update-endpoint` changes an endpoint's address, events, accounts or whether it's on. `resend-delivery` and `resend-deliveries` send deliveries again. `standing get --key <endpoint id>` says since when every attempt to it failed. Creating an endpoint, rotating its secret and setting header values draw secrets, so they're done in the web app or with the API's `/api/v1/webhooks` routes, as [Webhooks](/developers/webhooks#create) shows.
 
 ## Your notices [#notifications]
 

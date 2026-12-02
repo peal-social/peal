@@ -12,6 +12,7 @@ import { SignInStore } from "./Platforms/Connect/SignInStore.ts";
 import { QuotaLedgerFromConfig } from "./Platforms/Google/DrizzleQuotaLedger.ts";
 import { QuotaLedger } from "./Platforms/Google/Quota.ts";
 import { conversationsBucket } from "./Platforms/Meta/MetaInbox.ts";
+import { settleAll as settleWebhookSecrets } from "./Webhooks/Issue.ts";
 
 /**
  * A job the server runs on a schedule: on the cluster, a `Cluster.Cron`
@@ -54,6 +55,19 @@ const pruneQuotas = (now: DateTime.Utc): Effect.Effect<void> =>
   }).pipe(Effect.scoped, Effect.orDie);
 
 /**
+ * The webhooks' vault settled with the model, and how it went in the
+ * runners' log: a warning when an endpoint could not be settled, which
+ * the next run asks again, so one that never settles shows every day.
+ */
+const settleWebhooks = settleWebhookSecrets.pipe(
+  Effect.tap((outcome) =>
+    (outcome.failed > 0 ? Effect.logWarning : Effect.logInfo)("The webhooks' vault was settled").pipe(
+      Effect.annotateLogs({ settled: outcome.settled, failed: outcome.failed, stopped: outcome.stopped }),
+    ),
+  ),
+);
+
+/**
  * Every scheduled job of the server's models. The media folder's orphan
  * sweep has its own cron module (`Media/OrphanSweepCron.ts`): it needs the
  * bucket and the folder's owner marker, which only a server on S3 has.
@@ -76,6 +90,8 @@ export const jobs = {
   }),
   signInsPurge: job({ cron: "11 * * * *", skipIfOlderThan: "1 hour", run: purgeSignIns }),
   quotaPrune: job({ cron: "13 * * * *", skipIfOlderThan: "1 hour", run: pruneQuotas }),
+  /** The webhooks' vault, settled with the model daily: what a server that draws nothing left pending (`Webhooks/Issue.ts`). */
+  webhooksSettle: job({ cron: "37 3 * * *", skipIfOlderThan: "1 day", run: () => settleWebhooks }),
 } as const;
 
 export type JobName = keyof typeof jobs;

@@ -18,7 +18,8 @@ export const webhooksModel = Webhooks.layer(WebhooksHandlers);
  * served with the member Apis, its commands audited), `webhooks-staff`
  * (served with the staff routes) and `webhooks-internal` (in process only:
  * every model's webhook policy sends `PublishEvent`, the workspace's
- * erasure `EraseWebhooks`).
+ * erasure `EraseWebhooks`, and the vault's settling `ReadHoldings`,
+ * `Issue.ts`).
  */
 export const webhooksApis = { member: MemberApi, staff: StaffApi, internal: InternalApi } as const;
 
