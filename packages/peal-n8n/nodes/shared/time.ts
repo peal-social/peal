@@ -3,7 +3,9 @@
 // pickers give a time without an offset, which is a time on the clock;
 // expressions may give a full ISO 8601 string with one, which is an instant.
 
-const offsetSuffix = /(?:[zZ]|[+-]\d{2}:?\d{2})$/u;
+// An offset counts only after a time, so the end of `12-01-2026` is not one.
+const offsetSuffix =
+  /[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d{1,9})?)?(?:[zZ]|[+-]\d{2}(?::?\d{2})?)$/u;
 
 const wallClock =
   /^(?<date>\d{4}-\d{2}-\d{2})(?:[T ](?<hour>\d{2}):(?<minute>\d{2})(?::\d{2}(?:\.\d{1,9})?)?)?$/u;
@@ -71,9 +73,16 @@ export const readMoment = (value: string): Moment | undefined => {
     : { date, time: `${hour}:${minute}`, type: "wallClock" };
 };
 
-/** The day (YYYY-MM-DD) a date, or a date and time, is written on. */
+/**
+ * The day (YYYY-MM-DD) of a date: the day of an instant in UTC, as Peal counts
+ * its days, or the day a time on the clock is written on.
+ */
 export const dayOf = (value: string): string | undefined => {
-  const date = /^\d{4}-\d{2}-\d{2}/u.exec(value.trim())?.[0];
+  const moment = readMoment(value);
 
-  return date !== undefined && isDay(date) ? date : undefined;
+  if (moment === undefined) {
+    return undefined;
+  }
+
+  return moment.type === "instant" ? moment.at.slice(0, 10) : moment.date;
 };

@@ -16,7 +16,7 @@ import {
   asObject,
   asStrings,
   asText,
-  readLines,
+  readExport,
   readPage,
   readPreparedUpload,
   textIn,
@@ -137,6 +137,21 @@ export const tagPost = async function tagPost(
   };
 };
 
+/**
+ * The export's request: a file of lines, not one JSON document. `json: false`
+ * alone does not stop n8n's request helper from parsing a one-line answer as
+ * JSON; `encoding: "text"` asks for the text.
+ */
+export const exportOptions = (
+  requestOptions: IHttpRequestOptions,
+  qs: IDataObject
+): IHttpRequestOptions => ({
+  ...requestOptions,
+  encoding: "text",
+  json: false,
+  qs,
+});
+
 /** Turns the export's dates into days, and asks for one JSON object a line. */
 export const exportQuery = async function exportQuery(
   this: IExecuteSingleFunctions,
@@ -159,8 +174,7 @@ export const exportQuery = async function exportQuery(
     qs[bound] = day;
   }
 
-  // The export is a file of lines, not one JSON document.
-  return { ...requestOptions, json: false, qs };
+  return exportOptions(requestOptions, qs);
 };
 
 /** Splits the export's lines into one item each. */
@@ -170,7 +184,7 @@ export const exportItems = async function exportItems(
   response: IN8nHttpFullResponse
 ): Promise<INodeExecutionData[]> {
   try {
-    return readLines(asText(response.body)).map((json) => ({ json }));
+    return readExport(response.body).map((json) => ({ json }));
   } catch (error) {
     throw fail(this, error instanceof Error ? error.message : String(error));
   }

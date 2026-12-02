@@ -20,7 +20,7 @@ The package's [README](https://github.com/peal-social/peal/tree/main/packages/pe
 
 Create an API key in Peal under **Settings**, **API keys**, under a member whose role fits what the workflow should do. The key acts in its own workspace only.
 
-For Peal's nodes, add a **Peal API** credential, paste the key, and leave **Server** as `https://app.peal.social` unless you run Peal yourself. n8n checks the key by reading its workspace.
+For Peal's nodes, add a **Peal API** credential, paste the key, and leave **Server** as `https://app.peal.social` unless you run Peal yourself. n8n checks the key with a request any key may make, whatever its permissions.
 
 For the HTTP Request node, add a **Header Auth** credential:
 

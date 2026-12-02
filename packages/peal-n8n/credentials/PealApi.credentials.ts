@@ -51,7 +51,7 @@ export class PealApi implements ICredentialType {
     request: {
       baseURL:
         '={{ ($credentials.server || "https://app.peal.social").replace(/\\/+$/, "") + "/api/v1" }}',
-      url: "/workspace",
+      url: "/webhooks/event-types",
     },
   };
 }

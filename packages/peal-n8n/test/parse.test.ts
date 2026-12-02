@@ -6,13 +6,16 @@ import {
   errorDetailsOf,
   readCreatedEndpoint,
   readEndpoint,
+  readEndpointPage,
   readEventTypes,
+  readExport,
   readHttpStatus,
   readLines,
   readPage,
   readPreparedUpload,
   readQueues,
   readSocialAccountPage,
+  readStoredEndpoint,
 } from "../nodes/shared/parse";
 
 const signed = (url: string) => ({
@@ -166,6 +169,29 @@ describe(readLines, () => {
   });
 });
 
+describe(readExport, () => {
+  it("reads the export's text, one row a line", () => {
+    expect(
+      readExport('{"day":"2026-12-01"}\n{"day":"2026-12-02"}\n')
+    ).toStrictEqual([{ day: "2026-12-01" }, { day: "2026-12-02" }]);
+    expect(readExport(Buffer.from('{"day":"2026-12-01"}\n'))).toStrictEqual([
+      { day: "2026-12-01" },
+    ]);
+  });
+
+  it("keeps a one-row export n8n already parsed as JSON", () => {
+    expect(readExport({ day: "2026-12-01", posts: 2 })).toStrictEqual([
+      { day: "2026-12-01", posts: 2 },
+    ]);
+  });
+
+  it("reads an empty export as no rows, and refuses anything else", () => {
+    expect(readExport("")).toStrictEqual([]);
+    expect(readExport(undefined)).toStrictEqual([]);
+    expect(() => readExport(3)).toThrow("one JSON object a line");
+  });
+});
+
 describe(readPage, () => {
   it("reads items and the next cursor, null on the last page", () => {
     expect(
@@ -189,6 +215,36 @@ describe("webhook endpoints", () => {
       })
     ).toStrictEqual({ id: "wh-1", secret: "whsec_synthetic" });
     expect(readCreatedEndpoint({ webhook: { id: "wh-1" } })).toBeUndefined();
+    expect(
+      readCreatedEndpoint({ secret: "", webhook: { id: "wh-1" } })
+    ).toBeUndefined();
+  });
+
+  it("reads the endpoint the trigger kept only with its id and a secret", () => {
+    expect(
+      readStoredEndpoint({ endpointId: "wh-1", secret: "whsec_synthetic" })
+    ).toStrictEqual({ id: "wh-1", secret: "whsec_synthetic" });
+    expect(
+      readStoredEndpoint({ endpointId: "wh-1", secret: "" })
+    ).toBeUndefined();
+    expect(
+      readStoredEndpoint({ endpointId: "", secret: "whsec_synthetic" })
+    ).toBeUndefined();
+  });
+
+  it("reads a page of the workspace's endpoints, by id and address", () => {
+    expect(
+      readEndpointPage({
+        items: [
+          { id: "wh-1", status: "enabled", url: "https://n8n.example/a" },
+          { id: "wh-2" },
+        ],
+        nextCursor: "next",
+      })
+    ).toStrictEqual({
+      items: [{ id: "wh-1", url: "https://n8n.example/a" }],
+      nextCursor: "next",
+    });
   });
 
   it("reads an endpoint's address, events, social accounts and status", () => {

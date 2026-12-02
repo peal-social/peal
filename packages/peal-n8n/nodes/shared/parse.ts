@@ -220,6 +220,31 @@ export const readLines = (text: string): IDataObject[] =>
     return [row];
   });
 
+/**
+ * The rows of Peal's export, whatever n8n made of its body: the text of its
+ * lines, or one object when n8n's request helper parsed a one-line export as
+ * JSON on its own.
+ */
+export const readExport = (body: unknown): IDataObject[] => {
+  if (typeof body === "string") {
+    return readLines(body);
+  }
+
+  if (Buffer.isBuffer(body)) {
+    return readLines(body.toString("utf-8"));
+  }
+
+  if (isJsonObject(body)) {
+    return [body];
+  }
+
+  if (body === undefined || body === null) {
+    return [];
+  }
+
+  throw new Error("Peal's export is not one JSON object a line");
+};
+
 /** A request Peal signed for the store, to send as it is. */
 export interface SignedRequest {
   readonly headers: Readonly<Record<string, string>>;
@@ -295,24 +320,30 @@ export interface StoredEndpoint {
   readonly secret: string;
 }
 
+// An endpoint without its id or its secret is no use: the trigger could not
+// delete it or check a delivery's signature.
+const storedEndpointOf = (
+  id: string | undefined,
+  secret: string | undefined
+): StoredEndpoint | undefined =>
+  id === undefined || secret === undefined || id === "" || secret === ""
+    ? undefined
+    : { id, secret };
+
 /** Reads `POST /webhooks`'s answer: the endpoint, and its secret, shown this once. */
 export const readCreatedEndpoint = (
   value: unknown
-): StoredEndpoint | undefined => {
-  const id = textIn(fieldOf(value, "webhook"), "id");
-  const secret = textIn(value, "secret");
+): StoredEndpoint | undefined =>
+  storedEndpointOf(
+    textIn(fieldOf(value, "webhook"), "id"),
+    textIn(value, "secret")
+  );
 
-  return id === undefined || secret === undefined ? undefined : { id, secret };
-};
-
+/** Reads the endpoint the trigger kept in its static data, with its secret. */
 export const readStoredEndpoint = (
   value: unknown
-): StoredEndpoint | undefined => {
-  const id = textIn(value, "endpointId");
-  const secret = textIn(value, "secret");
-
-  return id === undefined || secret === undefined ? undefined : { id, secret };
-};
+): StoredEndpoint | undefined =>
+  storedEndpointOf(textIn(value, "endpointId"), textIn(value, "secret"));
 
 /**
  * What the trigger compares with its settings: the address, the events, the
@@ -337,6 +368,32 @@ export const readEndpoint = (value: unknown): Endpoint | undefined => {
         status: textIn(value, "status") ?? "",
         url,
       };
+};
+
+/** An endpoint of the workspace's list: its id and the address it sends to. */
+export interface ListedEndpoint {
+  readonly id: string;
+  readonly url: string;
+}
+
+/** One page of `GET /webhooks`. */
+export interface EndpointPage {
+  readonly items: readonly ListedEndpoint[];
+  readonly nextCursor: string | undefined;
+}
+
+export const readEndpointPage = (value: unknown): EndpointPage => {
+  const page = readPage(value);
+
+  return {
+    items: page.items.flatMap((item) => {
+      const id = textIn(item, "id");
+      const url = textIn(item, "url");
+
+      return id === undefined || url === undefined ? [] : [{ id, url }];
+    }),
+    nextCursor: page.nextCursor,
+  };
 };
 
 /** The HTTP status of a failed request, as n8n's request helpers report it. */

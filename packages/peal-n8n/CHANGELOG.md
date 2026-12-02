@@ -30,7 +30,8 @@ fields it now asks for.
   - Upload sends the file in the parts Peal asks for, then completes it.
 - **Analytics** is new: **Export** returns one item per post or per day
   between two dates.
-- The credential is checked against `GET /api/v1/workspace`.
+- The credential is checked against `GET /api/v1/webhooks/event-types`,
+  which any valid key may read, whatever its permissions.
 - **Peal Trigger**:
   - Uses Peal's webhook routes (`/api/v1/webhooks`). Its **Events** list
     comes from Peal, so it offers every event the workspace can hear, and
@@ -38,7 +39,9 @@ fields it now asks for.
     workflows: the channel events are now social account events.
   - Activating a workflow replaces the endpoint the node made before, so an
     endpoint Peal turned off, or one whose events or social accounts
-    changed, is not left behind.
+    changed, is not left behind. Activating and deactivating also delete
+    every other endpoint sending to the workflow's address, which needs
+    `webhooks:read` besides `webhooks:manage`.
 - The source moved to the
   [peal-social/peal](https://github.com/peal-social/peal/tree/main/packages/peal-n8n)
   repository, which publishes each release with an npm provenance

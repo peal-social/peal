@@ -1,12 +1,13 @@
 import type { IDataObject, JsonObject } from "n8n-workflow";
 
 import type { PealCall } from "../shared/api";
-import type { Reader } from "../shared/parse";
+import type { ListedEndpoint, Reader } from "../shared/parse";
 import {
   errorDetailsOf,
   ignoreAnswer,
   readCreatedEndpoint,
   readEndpoint,
+  readEndpointPage,
   readHttpStatus,
   readStoredEndpoint,
 } from "../shared/parse";
@@ -15,8 +16,13 @@ import { calls } from "../shared/routes";
 // The trigger's webhook endpoint in Peal, through what the node's hooks give
 // it. Peal shows an endpoint's secret once, when it creates it: the node
 // keeps it in its static data, with the endpoint's id, to verify every
-// delivery. A new activation replaces the endpoint the node kept, so one
-// Peal disabled, or one whose settings changed, never lingers.
+// delivery.
+//
+// The node's webhook address belongs to it alone, so every endpoint of the
+// workspace sending to that address is the node's. Activating and
+// deactivating delete them all, not only the one the node kept: an endpoint
+// whose creation answer was lost, or whose id n8n never saved, would
+// otherwise hold one of the workspace's endpoints for good.
 
 /** What the lifecycle reads and changes, from n8n's hook functions. */
 export interface EndpointHooks {
@@ -39,11 +45,26 @@ export interface EndpointHooks {
 
 const notFound = 404;
 
+const pageSize = "100";
+
 const sameMembers = (
   left: readonly string[],
   right: readonly string[]
 ): boolean =>
   left.length === right.length && left.every((entry) => right.includes(entry));
+
+/** An address as Peal and n8n may each write it: `new URL`'s form, or as it is. */
+const normalised = (url: string): string => {
+  try {
+    return new URL(url).href;
+  } catch {
+    return url;
+  }
+};
+
+/** Whether two addresses are the same once each is normalised. */
+export const sameUrl = (left: string, right: string): boolean =>
+  normalised(left) === normalised(right);
 
 /** Whether Peal still has the endpoint the node kept, enabled, with its settings. */
 export const endpointExists = async (
@@ -64,7 +85,7 @@ export const endpointExists = async (
     return (
       endpoint !== undefined &&
       endpoint.status === "enabled" &&
-      endpoint.url === hooks.url &&
+      sameUrl(endpoint.url, hooks.url) &&
       sameMembers(endpoint.eventTypes, hooks.eventTypes) &&
       sameMembers(endpoint.socialAccountIds, hooks.socialAccountIds)
     );
@@ -77,31 +98,91 @@ export const endpointExists = async (
   }
 };
 
-/** Deletes the endpoint the node kept, if Peal still has it, and forgets it. */
-export const deleteEndpoint = async (hooks: EndpointHooks): Promise<void> => {
-  const stored = readStoredEndpoint(hooks.data);
+/** Sends a request, as a NodeApiError when Peal refuses it. */
+const send = async <Answer>(
+  hooks: EndpointHooks,
+  call: PealCall,
+  read: Reader<Answer>
+): Promise<Answer> => {
+  try {
+    return await hooks.request(call, read);
+  } catch (error) {
+    throw hooks.apiError(errorDetailsOf(error));
+  }
+};
 
-  if (stored !== undefined) {
-    try {
-      await hooks.request(
-        { call: calls.deleteEndpoint, parameters: { webhookId: stored.id } },
-        ignoreAnswer
-      );
-    } catch (error) {
-      // An endpoint already deleted in Peal is what deleting asked for.
-      if (readHttpStatus(error) !== notFound) {
-        throw hooks.apiError(errorDetailsOf(error));
-      }
+/** Every endpoint of the workspace, from all the pages of its list. */
+const listEndpoints = async (
+  hooks: EndpointHooks
+): Promise<ListedEndpoint[]> => {
+  const readFrom = async (
+    cursor: string | undefined
+  ): Promise<ListedEndpoint[]> => {
+    const qs: IDataObject = { limit: pageSize };
+
+    if (cursor !== undefined) {
+      qs.cursor = cursor;
+    }
+
+    const page = await send(
+      hooks,
+      { call: calls.listEndpoints, qs },
+      readEndpointPage
+    );
+
+    return page.nextCursor === undefined
+      ? [...page.items]
+      : [...page.items, ...(await readFrom(page.nextCursor))];
+  };
+
+  return await readFrom(undefined);
+};
+
+/** Deletes one endpoint; one Peal has no more is what deleting asked for. */
+const deleteOne = async (hooks: EndpointHooks, id: string): Promise<void> => {
+  try {
+    await hooks.request(
+      { call: calls.deleteEndpoint, parameters: { webhookId: id } },
+      ignoreAnswer
+    );
+  } catch (error) {
+    if (readHttpStatus(error) !== notFound) {
+      throw hooks.apiError(errorDetailsOf(error));
     }
   }
+};
+
+/**
+ * Deletes the endpoint the node kept and every other one sending to the
+ * node's address, then forgets the secret.
+ */
+export const deleteEndpoint = async (hooks: EndpointHooks): Promise<void> => {
+  const stored = readStoredEndpoint(hooks.data);
+  const listed = await listEndpoints(hooks);
+
+  const ids = new Set(
+    listed
+      .filter((endpoint) => sameUrl(endpoint.url, hooks.url))
+      .map((endpoint) => endpoint.id)
+  );
+
+  if (stored !== undefined) {
+    ids.add(stored.id);
+  }
+
+  await Promise.all(
+    [...ids].map(async (id) => {
+      await deleteOne(hooks, id);
+    })
+  );
 
   delete hooks.data.endpointId;
   delete hooks.data.secret;
 };
 
 /**
- * Creates the endpoint, after deleting the one the node kept, and keeps its
- * id and secret. Answers whether Peal created it.
+ * Creates the endpoint, after deleting the node's earlier ones, and keeps its
+ * id and secret.
  */
 export const createEndpoint = async (
   hooks: EndpointHooks
@@ -119,13 +200,17 @@ export const createEndpoint = async (
     body.socialAccountIds = [...hooks.socialAccountIds];
   }
 
-  const created = await hooks.request(
+  const created = await send(
+    hooks,
     { body, call: calls.createEndpoint },
     readCreatedEndpoint
   );
 
   if (created === undefined) {
-    return false;
+    throw hooks.apiError({
+      message:
+        "Peal did not answer with the webhook endpoint and its secret: deactivate the workflow and activate it again",
+    });
   }
 
   hooks.data.endpointId = created.id;

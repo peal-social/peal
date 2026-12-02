@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import openapi from "../../peal-contract/out/openapi.json";
 import { PealApi } from "../credentials/PealApi.credentials";
-import { readAllPages, slicesOf } from "../nodes/Peal/hooks";
+import { exportOptions, readAllPages, slicesOf } from "../nodes/Peal/hooks";
 import { Peal } from "../nodes/Peal/Peal.node";
 import { PealTrigger } from "../nodes/PealTrigger/PealTrigger.node";
 import type { Page } from "../nodes/shared/parse";
@@ -129,7 +129,7 @@ describe("the Peal Trigger node", () => {
 });
 
 describe("the credential", () => {
-  it("sends the key as a bearer token and checks it against the workspace it acts in", () => {
+  it("sends the key as a bearer token and checks it on a route any key may read", () => {
     const credential = new PealApi();
 
     expect(credential.authenticate).toStrictEqual({
@@ -138,7 +138,7 @@ describe("the credential", () => {
       },
       type: "generic",
     });
-    expect(credential.test.request.url).toBe("/workspace");
+    expect(credential.test.request.url).toBe("/webhooks/event-types");
   });
 });
 
@@ -152,6 +152,23 @@ describe("the package", () => {
           "dist/nodes/PealTrigger/PealTrigger.node.js",
         ],
       },
+    });
+  });
+});
+
+describe(exportOptions, () => {
+  it("asks for the export as text, which n8n would otherwise parse when it is one line", () => {
+    expect(
+      exportOptions(
+        { method: "GET", url: "/analytics/export" },
+        { format: "ndjson" }
+      )
+    ).toStrictEqual({
+      encoding: "text",
+      json: false,
+      method: "GET",
+      qs: { format: "ndjson" },
+      url: "/analytics/export",
     });
   });
 });

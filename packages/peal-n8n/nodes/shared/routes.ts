@@ -16,6 +16,7 @@ export const calls = {
   createMedia: { method: "POST", route: "/media" },
   deleteEndpoint: { method: "DELETE", route: "/webhooks/{webhookId}" },
   getEndpoint: { method: "GET", route: "/webhooks/{webhookId}" },
+  listEndpoints: { method: "GET", route: "/webhooks" },
   listEventTypes: { method: "GET", route: "/webhooks/event-types" },
   listQueues: { method: "GET", route: "/queues" },
   listSocialAccounts: { method: "GET", route: "/social-accounts" },
