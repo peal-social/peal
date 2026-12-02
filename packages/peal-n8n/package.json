@@ -1,0 +1,64 @@
+{
+  "name": "@peal-social/n8n-nodes-peal",
+  "version": "0.2.1",
+  "description": "Schedule and publish social media posts with Peal, and start workflows from Peal's webhooks.",
+  "keywords": [
+    "n8n",
+    "n8n-community-node-package",
+    "peal",
+    "scheduling",
+    "social media"
+  ],
+  "homepage": "https://github.com/peal-social/peal/tree/main/packages/peal-n8n#readme",
+  "bugs": {
+    "url": "https://github.com/peal-social/peal/issues"
+  },
+  "license": "MIT",
+  "author": {
+    "name": "Peal",
+    "email": "hello@peal.social",
+    "url": "https://peal.social"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/peal-social/peal.git",
+    "directory": "packages/peal-n8n"
+  },
+  "files": [
+    "dist",
+    "LICENSE.md",
+    "README.md",
+    "CHANGELOG.md"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
+  "devDependencies": {
+    "@n8n/node-cli": "0.59.6",
+    "@n8n/scan-community-package": "1.5.0",
+    "@types/express": "5.0.6",
+    "@types/node": "26.6.6",
+    "eslint": "10.16.0",
+    "n8n-workflow": "2.50.5",
+    "typescript": "6.0.3",
+    "vitest": "5.1.1"
+  },
+  "peerDependencies": {
+    "n8n-workflow": "*"
+  },
+  "engines": {
+    "node": ">=22.22.2"
+  },
+  "n8n": {
+    "n8nNodesApiVersion": 1,
+    "strict": true,
+    "credentials": [
+      "dist/credentials/PealApi.credentials.js"
+    ],
+    "nodes": [
+      "dist/nodes/Peal/Peal.node.js",
+      "dist/nodes/PealTrigger/PealTrigger.node.js"
+    ]
+  }
+}

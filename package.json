@@ -17,7 +17,7 @@
   "scripts": {
     "prepare": "bun scripts/patch-typescript.ts",
     "references": "bun scripts/references.ts",
-    "check": "nx run-many -t typegen --exclude=tag:parked && ultracite check",
+    "check": "nx run-many -t typegen check --exclude=tag:parked && ultracite check",
     "fix": "ultracite fix",
     "typecheck": "bun scripts/patch-typescript.ts --strict && tsc --noEmit -p . && nx run-many -t typecheck --exclude=tag:parked",
     "test": "nx run-many -t test --exclude=tag:parked",
