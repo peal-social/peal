@@ -7,7 +7,7 @@ version = "0.0.0"
 description = "Ansible for the servers that run Peal."
 license = "Apache-2.0"
 requires-python = ">=3.14"
-dependencies = ["ansible-core==2.22.0", "ansible-lint==26.11.0"]
+dependencies = ["ansible-core==2.22.0", "ansible-lint==26.11.1"]
 
 # tests/ reads the roles' tasks and templates with these, as Ansible does.
 [dependency-groups]
