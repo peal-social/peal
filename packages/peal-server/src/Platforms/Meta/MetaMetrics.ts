@@ -3,6 +3,11 @@ import {
   getIGUser,
   getPage,
   getPagePost,
+  listIGMediaInsights,
+  listIGUserForIGOnlyAPIInsights,
+  listIGUserInsights,
+  listPageInsights,
+  listPagePostInsights,
 } from "@distilled.cloud/meta-business/meta-business";
 import type { MetaBusinessOpContext } from "@distilled.cloud/meta-business/Protocol";
 import { getMediaInsights, getUserThreadsInsights } from "@distilled.cloud/meta-threads/meta-threads";
@@ -19,7 +24,7 @@ import type { MetricsAdapter, ReadCall } from "../../Analytics/MetricsAdapters.t
 import type { Secret } from "../../SocialAccounts/TokenVault.ts";
 import { PlatformHttp } from "../PlatformHttp.ts";
 import { TokenRefused } from "../Refusal/TokenRefused.ts";
-import { type As, decoded, type Failed, graph, graphGet, instantOf, type MetaApp, type MetaHosts, refusalOf, threads } from "./Graph.ts";
+import { type As, decoded, type Failed, graph, instantOf, type MetaApp, type MetaHosts, refusalOf, threads } from "./Graph.ts";
 import { metaSettings } from "./MetaSettings.ts";
 
 // The metrics of Facebook Pages, Instagram and Threads (old server's
@@ -148,8 +153,8 @@ export const metaMetrics = (settings: { readonly meta: MetaApp | null; readonly 
             getPagePost({ page_post_id: call.platformPostId, fields: ["reactions.summary(total_count).limit(0)", "comments.summary(total_count).limit(0)", "shares"] }),
           ).pipe(Effect.flatMap(decoded(FacebookPost)));
           const insights = yield* optional(
-            graphGet(as, `/${encodeURIComponent(call.platformPostId)}/insights`, { metric: "post_impressions,post_impressions_unique,post_clicks" }, Insights).pipe(
-              Effect.provideService(PlatformHttp, http),
+            onGraph(as, listPagePostInsights({ page_post_id: call.platformPostId, metric: ["post_impressions", "post_impressions_unique", "post_clicks"] })).pipe(
+              Effect.flatMap(decoded(Insights)),
             ),
           );
           const found: PostFound = {
@@ -174,12 +179,15 @@ export const metaMetrics = (settings: { readonly meta: MetaApp | null; readonly 
             Effect.flatMap(decoded(FacebookPage)),
           );
           const insights = yield* optional(
-            graphGet(
+            onGraph(
               as,
-              `/${encodeURIComponent(call.secret.account?.id ?? "me")}/insights`,
-              { metric: "page_impressions,page_impressions_unique", period: "day", ...lastMonth(yield* DateTime.now) },
-              Insights,
-            ).pipe(Effect.provideService(PlatformHttp, http)),
+              listPageInsights({
+                page_id: call.secret.account?.id ?? "me",
+                metric: ["page_impressions", "page_impressions_unique"],
+                period: "day",
+                ...lastMonth(yield* DateTime.now),
+              }),
+            ).pipe(Effect.flatMap(decoded(Insights))),
           );
           return {
             counters: { followers: countOf(page.followers_count ?? page.fan_count), following: null, posts: null },
@@ -196,8 +204,8 @@ export const metaMetrics = (settings: { readonly meta: MetaApp | null; readonly 
             Effect.flatMap(decoded(InstagramMedia)),
           );
           const insights = yield* optional(
-            graphGet(as, `/${encodeURIComponent(call.platformPostId)}/insights`, { metric: "reach,views,saved,shares" }, Insights).pipe(
-              Effect.provideService(PlatformHttp, http),
+            onGraph(as, listIGMediaInsights({ ig_media_id: call.platformPostId, metric: ["reach", "views", "saved", "shares"] })).pipe(
+              Effect.flatMap(decoded(Insights)),
             ),
           );
           const found: PostFound = {
@@ -222,11 +230,13 @@ export const metaMetrics = (settings: { readonly meta: MetaApp | null; readonly 
           const user = yield* onGraph(as, getIGUser({ ig_user_id: accountId, fields: ["followers_count", "follows_count", "media_count"] })).pipe(
             Effect.flatMap(decoded(InstagramUser)),
           );
-          const insights = yield* optional(
-            graphGet(as, `/${encodeURIComponent(accountId)}/insights`, { metric: "reach", period: "day", ...lastMonth(yield* DateTime.now) }, Insights).pipe(
-              Effect.provideService(PlatformHttp, http),
-            ),
-          );
+          const asked = { metric: ["reach"], period: "day", ...lastMonth(yield* DateTime.now) };
+          // Instagram Login's node is the Instagram-only user, on its own host; the same edge.
+          const read =
+            call.secret.account?.server === "instagramLogin"
+              ? listIGUserForIGOnlyAPIInsights({ ig_user_for_ig_only_api_id: accountId, ...asked })
+              : listIGUserInsights({ ig_user_id: accountId, ...asked });
+          const insights = yield* optional(onGraph(as, read).pipe(Effect.flatMap(decoded(Insights))));
           return {
             counters: { followers: countOf(user.followers_count), following: countOf(user.follows_count), posts: countOf(user.media_count) },
             days: daysOf(insights, null, "reach"),

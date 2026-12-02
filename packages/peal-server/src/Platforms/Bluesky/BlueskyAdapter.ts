@@ -42,7 +42,7 @@ import { dpopHttp, keyFrom, nonceBook } from "./Dpop.ts";
 import { facetsOf, mentionsOf } from "./Facets.ts";
 import { type OAuthSettings, oauthClient } from "./OAuth.ts";
 import { recordKeyOf } from "./RecordKey.ts";
-import { type BlobRef, jobOutcome, type JobStatus, maxVideoBytes, sendVideo, serviceTokenLifetime, videoPoll, videoPolls } from "./Video.ts";
+import { type BlobRef, jobOutcome, type JobStatus, maxVideoBytes, serviceTokenLifetime, videoPoll, videoPolls } from "./Video.ts";
 import { type Failed, reveal, sessionOf, xrpc } from "./Xrpc.ts";
 
 // Bluesky, through the account's PDS. Two ways in: the AT Protocol's OAuth
@@ -52,9 +52,10 @@ import { type Failed, reveal, sessionOf, xrpc } from "./Xrpc.ts";
 // password the member made for Peal. Either way the access token is
 // renewed with a refresh token that works once (each renewal rotates it).
 // Every call is the SDK's (`@distilled.cloud/bluesky`, through `Xrpc.ts`),
-// made under the session Peal keeps sealed for the account, but the video
-// upload (`Video.ts`), which the SDK does not route. From the old server's
-// publishing client, its gates, analytics' and the inbox's readers.
+// made under the session Peal keeps sealed for the account; the video's
+// (`Video.ts`) go to the video service, under a token the PDS signs for it.
+// From the old server's publishing client, its gates, analytics' and the
+// inbox's readers.
 
 const postCollection = "app.bsky.feed.post";
 const repostCollection = "app.bsky.feed.repost";
@@ -177,6 +178,14 @@ type As = "access" | "refresh" | "none";
  * Bluesky as the server speaks to it: the platform adapter, and what the
  * inbox asks of it (`BlueskyInbox.ts`), on the same calls.
  */
+/** A job's status as the adapter reads it, from the service's answer. */
+const statusOf = (found: VideoApi.JobStatus): JobStatus => ({
+  jobId: found.jobId,
+  state: found.state,
+  ...(found.blob === undefined ? {} : { blob: found.blob }),
+  ...(found.failureCode === undefined ? {} : { failureCode: found.failureCode }),
+});
+
 export const blueskyPlatform = (settings: BlueskySettings) =>
   Effect.gen(function* () {
     const http = yield* PlatformHttp;
@@ -450,13 +459,37 @@ export const blueskyPlatform = (settings: BlueskySettings) =>
     /** The job's status now, read from the service as no one. */
     const jobStatus = (secret: Secret, jobId: string) =>
       call(secret, VideoApi.getJobStatus({ jobId }), { as: "none", service: videoService.origin }).pipe(
-        Effect.map(({ jobStatus: found }): JobStatus => ({
-          jobId: found.jobId,
-          state: found.state,
-          ...(found.blob === undefined ? {} : { blob: found.blob }),
-          ...(found.failureCode === undefined ? {} : { failureCode: found.failureCode }),
-        })),
+        Effect.map(({ jobStatus: found }) => statusOf(found)),
         Effect.mapError((failed) => (failed._tag === "TokenRefused" ? new Unavailable({ code: "videoJob" }) : readRefusal(failed))),
+      );
+
+    /**
+     * Sends the file to the service under the PDS's token, streamed with
+     * its length: the job it started, or the one it made of this file
+     * before (`AlreadyExists`), asked after at once. A 401 there is the
+     * service token's, never the account's.
+     */
+    const sendVideo = (secret: Secret, request: { readonly did: string; readonly token: string; readonly file: File }) =>
+      VideoApi.uploadVideo({
+        did: request.did,
+        name: request.file.fileName,
+        body: streamOf(files, request.file).chunks,
+        contentLength: request.file.byteSize,
+        contentType: "video/mp4",
+      }).pipe(
+        Effect.map((started): { readonly status: JobStatus } | { readonly again: string } => ({ status: statusOf(started) })),
+        Effect.catchTag("AlreadyExists", (processed) => Effect.succeed({ again: processed.jobId })),
+        xrpc(sessionOf(videoService.origin, request.token), { timeout: Duration.minutes(10) }),
+        Effect.provideService(PlatformHttp, http),
+        Effect.mapError((failed) => {
+          // No answer: nothing posted yet, and sending the file again is harmless.
+          if (failed._tag === "NoAnswer") return unanswered(failed.noAnswer);
+          const refusal = refusalOf(failed, "media");
+          return refusal._tag === "TokenRefused" && failed._tag === "Answered"
+            ? new MediaRefused({ code: failed.name ?? `http${failed.status}` })
+            : refusal;
+        }),
+        Effect.flatMap((sent) => ("status" in sent ? Effect.succeed(sent.status) : jobStatus(secret, sent.again))),
       );
 
     /**
@@ -473,11 +506,7 @@ export const blueskyPlatform = (settings: BlueskySettings) =>
         const { did, pds } = yield* accountOf(call_.grant.secret);
         const token = yield* serviceToken(call_.grant.secret, pds);
         // One of the process's upload slots, taken before the request opens, held until the upload ends.
-        let status = yield* Effect.scoped(
-          files
-            .hold(file)
-            .pipe(Effect.andThen(sendVideo(http, { videoService, did, name: file.fileName, token, upload: streamOf(files, file) }))),
-        );
+        let status = yield* Effect.scoped(files.hold(file).pipe(Effect.andThen(sendVideo(call_.grant.secret, { did, token, file }))));
         let blob: BlobRef | null = null;
         for (let poll = 0; blob === null; poll += 1) {
           const outcome = jobOutcome(status);

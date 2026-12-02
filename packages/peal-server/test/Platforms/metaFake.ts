@@ -59,6 +59,30 @@ export const paramsOf = (request: Incoming): Record<string, unknown> => {
 
 export const now = () => new Date().toISOString().replace(/\.\d{3}Z$/u, "+0000");
 
+const metricNames = /^[a-z_]+(?:,[a-z_]+)*$/u;
+
+/**
+ * An insights edge's query as Graph reads it: `metric` names, comma
+ * separated or a JSON list of names, and one `period` at most, never a
+ * list. Graph's 400 (code 100) for anything else.
+ */
+export const insightsQueryRefused = (request: Incoming, names: ReadonlyArray<string>): Reply | null => {
+  const metric = request.query.get("metric") ?? "";
+  let asked: ReadonlyArray<string> = [];
+  if (metricNames.test(metric)) asked = metric.split(",");
+  else {
+    try {
+      const listed: unknown = JSON.parse(metric);
+      if (Array.isArray(listed) && listed.every((each) => typeof each === "string")) asked = listed;
+    } catch {
+      asked = [];
+    }
+  }
+  const period = request.query.get("period");
+  const periodRead = period === null || /^[a-z_0-9]+$/u.test(period);
+  return asked.length > 0 && asked.every((each) => names.includes(each)) && periodRead ? null : graphError(400, 100);
+};
+
 export interface FakePost {
   readonly id: string;
   message: string;
@@ -269,6 +293,8 @@ export const fakeFacebook = (
         };
       }
       if (edge === "insights") {
+        const refused = insightsQueryRefused(request, ["page_impressions", "page_impressions_unique"]);
+        if (refused !== null) return refused;
         return {
           status: 200,
           body: {
@@ -313,6 +339,8 @@ export const fakeFacebook = (
         };
       }
       if (edge === "insights") {
+        const refused = insightsQueryRefused(request, ["post_impressions", "post_impressions_unique", "post_clicks"]);
+        if (refused !== null) return refused;
         return {
           status: 200,
           body: { data: [{ name: "post_impressions", period: "lifetime", values: [{ value: 300 }] }, { name: "post_impressions_unique", period: "lifetime", values: [{ value: 250 }] }] },

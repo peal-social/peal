@@ -1,6 +1,6 @@
 import { containerStore } from "./containerFake.ts";
 import type { Handler, Incoming, Reply } from "./fakeServers.ts";
-import { graphError, hosts, metaAppSecret, now, paramsOf, proofOf, tokenOf, tokenRefused } from "./metaFake.ts";
+import { graphError, hosts, insightsQueryRefused, metaAppSecret, now, paramsOf, proofOf, tokenOf, tokenRefused } from "./metaFake.ts";
 
 /**
  * Instagram, by both ways in: Instagram Login (its code on
@@ -40,6 +40,8 @@ export const fakeInstagram = (
         };
       }
       if (edge === "insights") {
+        const refused = insightsQueryRefused(request, ["reach"]);
+        if (refused !== null) return refused;
         return { status: 200, body: { data: [{ name: "reach", period: "day", values: [{ value: 21, end_time: "2026-11-30T08:00:00+0000" }] }] } };
       }
       if (edge === "content_publishing_limit") {
@@ -98,6 +100,8 @@ export const fakeInstagram = (
       }
       if (edge === undefined) return { status: 200, body: { id: found.id, permalink: `https://www.instagram.test/p/${found.id}`, like_count: 5, comments_count: 1 } };
       if (edge === "insights") {
+        const refused = insightsQueryRefused(request, ["reach", "views", "saved", "shares", "likes", "comments"]);
+        if (refused !== null) return refused;
         return {
           status: 200,
           body: { data: ["reach", "views", "saved", "shares", "likes", "comments"].map((name, index) => ({ name, period: "lifetime", values: [{ value: 10 + index }] })) },

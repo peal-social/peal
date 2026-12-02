@@ -485,12 +485,12 @@
         "@better-auth/core": "1.7.29",
         "@better-auth/drizzle-adapter": "1.7.29",
         "@better-auth/oauth-provider": "1.7.29",
-        "@distilled.cloud/bluesky": "https://pkg.distilled.cloud/@distilled.cloud/bluesky/f0bcff8",
+        "@distilled.cloud/bluesky": "https://pkg.distilled.cloud/@distilled.cloud/bluesky/pr:2023:7bf8f1c",
         "@distilled.cloud/core": "https://pkg.distilled.cloud/@distilled.cloud/core/-/9c08a63408b834f8b5c7c05948e7caf02553b9bc6b752913dbe2d4f4af5b535f.tgz",
         "@distilled.cloud/discord": "https://pkg.distilled.cloud/@distilled.cloud/discord/f0bcff8",
         "@distilled.cloud/gcp": "https://pkg.distilled.cloud/@distilled.cloud/gcp/pr:2026:f2f3dae",
         "@distilled.cloud/linkedin": "https://pkg.distilled.cloud/@distilled.cloud/linkedin/f0bcff8",
-        "@distilled.cloud/meta-business": "https://pkg.distilled.cloud/@distilled.cloud/meta-business/f0bcff8",
+        "@distilled.cloud/meta-business": "https://pkg.distilled.cloud/@distilled.cloud/meta-business/pr:2014:f6b0c71",
         "@distilled.cloud/meta-threads": "https://pkg.distilled.cloud/@distilled.cloud/meta-threads/f0bcff8",
         "@distilled.cloud/pinterest": "https://pkg.distilled.cloud/@distilled.cloud/pinterest/f0bcff8",
         "@distilled.cloud/posthog": "https://pkg.distilled.cloud/@distilled.cloud/posthog/f0bcff8",
@@ -1223,7 +1223,7 @@
 
     "@distilled.cloud/axiom": ["@distilled.cloud/axiom@https://pkg.alchemy.run/@distilled.cloud/axiom/-/b798ece42900e74d2c425d4fb5103196501c8a118cf9f3dc0ee8da60c5ed9d19.tgz", { "dependencies": { "@distilled.cloud/core": "https://pkg.alchemy.run/@distilled.cloud/core/-/29d3086f0b172d35b99a97c7768c404fea7563f303378768c2f24fa8795e14f6.tgz" }, "peerDependencies": { "effect": "~4.1.7" } }, "sha512-wDBOCN2miuFPivT18SeiBewNXH7oh20EPRvH2uxFQH36Ff7Jth0pqet5QUUbjOsaUcl19uJyiAiim/c93WL3Ew=="],
 
-    "@distilled.cloud/bluesky": ["@distilled.cloud/bluesky@https://pkg.distilled.cloud/@distilled.cloud/bluesky/f0bcff8", { "dependencies": { "@distilled.cloud/core": "https://pkg.distilled.cloud/@distilled.cloud/core/-/9c08a63408b834f8b5c7c05948e7caf02553b9bc6b752913dbe2d4f4af5b535f.tgz" }, "peerDependencies": { "effect": "~4.1.7" } }, "sha512-hUxGon92mPUtuaFlXZk/DrwxlDV6+ITTTJuSI/37GSKpiNL6j3745bZ0zjZHI0CT1HZIQFGCFzX+nHpbaCwFmw=="],
+    "@distilled.cloud/bluesky": ["@distilled.cloud/bluesky@https://pkg.distilled.cloud/@distilled.cloud/bluesky/pr:2023:7bf8f1c", { "dependencies": { "@distilled.cloud/core": "https://pkg.distilled.cloud/@distilled.cloud/core/-/9c08a63408b834f8b5c7c05948e7caf02553b9bc6b752913dbe2d4f4af5b535f.tgz" }, "peerDependencies": { "effect": "~4.1.7" } }, "sha512-C6iAN+uS9U0JRklCpMCBYcj/aXK+Un0u77k/DmcQmeg9HgE9SJjyevkLAX2v8kT8DguSL8xRDgNaTMBp6ImaMA=="],
 
     "@distilled.cloud/cloudflare": ["@distilled.cloud/cloudflare@https://pkg.alchemy.run/@distilled.cloud/cloudflare/-/62fed941c57f3fdf4865c312fce7a85b5bbfedf497abd7d0053b50044cb80623.tgz", { "dependencies": { "@distilled.cloud/core": "https://pkg.alchemy.run/@distilled.cloud/core/-/29d3086f0b172d35b99a97c7768c404fea7563f303378768c2f24fa8795e14f6.tgz", "@distilled.cloud/s3": "https://pkg.alchemy.run/@distilled.cloud/s3/-/ca7f0fe71f0c8f4461477466ab4f0f29b185899295260287fffd58b8501aaae0.tgz" }, "peerDependencies": { "effect": "~4.1.7" } }, "sha512-rlonjSZS3kkt2T6XyeoKLlF5ZboYKkTYKOFwOVLLYdJMKndFE7PuJCrLjRzeYtOh3LYH3dflqlqyBR44CHurZQ=="],
 
@@ -1241,7 +1241,7 @@
 
     "@distilled.cloud/linkedin": ["@distilled.cloud/linkedin@https://pkg.distilled.cloud/@distilled.cloud/linkedin/f0bcff8", { "dependencies": { "@distilled.cloud/core": "https://pkg.distilled.cloud/@distilled.cloud/core/-/9c08a63408b834f8b5c7c05948e7caf02553b9bc6b752913dbe2d4f4af5b535f.tgz" }, "peerDependencies": { "effect": "~4.1.7" } }, "sha512-rzd9+Qjjv6cj+43jb6AylDZCunOa/BpRBWz33PUwo4PzrFAZY1HavBG09tdt0tF9vxndOGkbQsY3gPZNustBnA=="],
 
-    "@distilled.cloud/meta-business": ["@distilled.cloud/meta-business@https://pkg.distilled.cloud/@distilled.cloud/meta-business/f0bcff8", { "dependencies": { "@distilled.cloud/core": "https://pkg.distilled.cloud/@distilled.cloud/core/-/9c08a63408b834f8b5c7c05948e7caf02553b9bc6b752913dbe2d4f4af5b535f.tgz" }, "peerDependencies": { "effect": "~4.1.7" } }, "sha512-gglRprY3hxmludpvxyyWnA9r93rBVjRCM+dvtruGRj9RRXNfYq3Xwt1J7H4NxoVk+/SXQHoR+kPWBQGOu0iQxg=="],
+    "@distilled.cloud/meta-business": ["@distilled.cloud/meta-business@https://pkg.distilled.cloud/@distilled.cloud/meta-business/pr:2014:f6b0c71", { "dependencies": { "@distilled.cloud/core": "https://pkg.distilled.cloud/@distilled.cloud/core/-/9c08a63408b834f8b5c7c05948e7caf02553b9bc6b752913dbe2d4f4af5b535f.tgz" }, "peerDependencies": { "effect": "~4.1.7" } }, "sha512-ZpDLj0Lc2A1hBBQl5iUbsxvUY2R4BXppfoTJ+ViJ+yFyxa4Cc2BmM4o7oA0vriIuoFSch4HnKmJlGjFPfIFtbw=="],
 
     "@distilled.cloud/meta-threads": ["@distilled.cloud/meta-threads@https://pkg.distilled.cloud/@distilled.cloud/meta-threads/f0bcff8", { "dependencies": { "@distilled.cloud/core": "https://pkg.distilled.cloud/@distilled.cloud/core/-/9c08a63408b834f8b5c7c05948e7caf02553b9bc6b752913dbe2d4f4af5b535f.tgz" }, "peerDependencies": { "effect": "~4.1.7" } }, "sha512-lhqjNTzdRTY5SQ7cS8AFd5YsIRnQSWp5xnV0kXIKnteCovPsG+NcuPutgsssWWocrGA4sELZDVOI6Wu5LszKuA=="],
 

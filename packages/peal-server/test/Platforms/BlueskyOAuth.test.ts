@@ -208,11 +208,27 @@ describe("Bluesky with OAuth", () => {
       const [sent] = world.videos();
       assert.strictEqual(sent?.did, oauthWorld.did);
       assert.strictEqual(sent?.name, `${video}.mp4`);
+      // Streamed with its length, as the service's guide sends a file.
+      assert.strictEqual(sent?.declaredLength, String(mp4.byteLength));
       const value = world.records()[0]?.value as { embed?: { $type: string; alt?: string; video?: { ref: { $link: string } }; aspectRatio?: unknown } };
       assert.strictEqual(value.embed?.$type, "app.bsky.embed.video");
       assert.strictEqual(value.embed?.alt, "A synthetic clip");
       assert.strictEqual(value.embed?.video?.ref.$link, "bafy-oauth-video-1");
       assert.deepStrictEqual(value.embed?.aspectRatio, { width: 16, height: 9 });
+    }),
+  );
+
+  it.live("a video the service processed before is answered with that job, whose blob the post embeds", () =>
+    Effect.gen(function* () {
+      const { world, adapter, reached } = yield* setUp();
+      const first = yield* adapter.publish(yield* callOf(reached.secret, "oauth-video-1", { media: [{ assetId: video, altText: "" }] }));
+      assert.strictEqual(first._tag, "Live");
+      const second = yield* adapter.publish(yield* callOf(reached.secret, "oauth-video-2", { media: [{ assetId: video, altText: "" }] }));
+      assert.strictEqual(second._tag, "Live");
+      assert.strictEqual(world.uploads(), 2);
+      assert.strictEqual(world.videos().length, 1);
+      const value = world.records()[1]?.value as { embed?: { video?: { ref: { $link: string } } } };
+      assert.strictEqual(value.embed?.video?.ref.$link, "bafy-oauth-video-1");
     }),
   );
 

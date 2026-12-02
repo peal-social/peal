@@ -89,7 +89,8 @@ export const fakeOAuthWorld = (
   const refreshTokens = new Map<string, { readonly jkt: string; readonly kid: string | null; used: boolean }>();
   const records: Array<StoredRecord> = [];
   const blobs: Array<{ readonly size: number }> = [];
-  const videos: Array<{ readonly name: string; readonly did: string; readonly size: number }> = [];
+  const videos: Array<{ readonly name: string; readonly did: string; readonly size: number; readonly declaredLength: string | null }> = [];
+  let uploads = 0;
   const replies: Array<{ readonly uri: string; readonly cid: string; readonly parent: string; readonly did: string; readonly handle: string; readonly text: string; readonly root: string }> = [];
   const serviceTokens = new Set<string>();
   const jobs = new Map<string, { polls: number }>();
@@ -347,13 +348,20 @@ export const fakeOAuthWorld = (
       if (!serviceTokens.has(token)) return { status: 401, body: { error: "AuthenticationRequired", message: "synthetic" } };
       const name = request.query.get("name") ?? "";
       const did = request.query.get("did") ?? "";
+      uploads += 1;
       const again = videos.findIndex((each) => each.name === name && each.size === request.bytes.byteLength);
+      // A video processed before: 409 `already_exists` with that job, as the service answers it.
       if (again !== -1) {
-        return { status: 409, body: { jobId: `job-${again + 1}`, did, state: "JOB_STATE_COMPLETED", blob: videoBlob(again + 1) } };
+        jobs.set(`job-${again + 1}`, { polls: 0 });
+        return {
+          status: 409,
+          body: { error: "already_exists", message: "Video already processed", jobId: `job-${again + 1}`, did, state: "JOB_STATE_COMPLETED" },
+        };
       }
-      videos.push({ name, did, size: request.bytes.byteLength });
+      videos.push({ name, did, size: request.bytes.byteLength, declaredLength: request.headers["content-length"] ?? null });
       jobs.set(`job-${videos.length}`, { polls: 1 });
-      return { status: 200, body: { jobStatus: { jobId: `job-${videos.length}`, did, state: "JOB_STATE_ENCODING" } } };
+      // The job's status itself, not wrapped in `jobStatus` as `getJobStatus` answers it.
+      return { status: 200, body: { jobId: `job-${videos.length}`, did, state: "JOB_STATE_ENCODING" } };
     }
     if (method === "app.bsky.video.getJobStatus") {
       const jobId = request.query.get("jobId") ?? "";
@@ -390,6 +398,8 @@ export const fakeOAuthWorld = (
     records: () => [...records],
     blobs: () => [...blobs],
     videos: () => [...videos],
+    /** Every upload the video service received, a repeat included. */
+    uploads: () => uploads,
     proofs: () => [...proofs],
     asked: () => [...asked],
     sessions: () => issued,

@@ -1,23 +1,17 @@
 import * as Duration from "effect/Duration";
-import * as Effect from "effect/Effect";
-import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import { bodyAs, outage } from "../Exchange.ts";
-import type { PlatformAnswer, PlatformHttp, Upload } from "../PlatformHttp.ts";
 import { MediaRefused } from "../Refusal/MediaRefused.ts";
-import type { RateLimited } from "../Refusal/RateLimited.ts";
-import { Unavailable } from "../Refusal/Unavailable.ts";
 
 // A video goes to Bluesky's video service, not the PDS: under a service
 // token the PDS signs (`com.atproto.server.getServiceAuth`, for
 // `uploadBlob` on the PDS), the service takes the file
-// (`app.bsky.video.uploadVideo?did=…&name=…`), processes it and stores
-// the result on the PDS as a blob, while Peal asks after the job
-// (`getJobStatus`). Only then is the post made. Sending a video again is
-// harmless: the service answers a file it processed before with 409 and
-// the blob it made then (rule 2: the steps before the post may be made
-// again). The upload is written here over `PlatformHttp`: the SDK's
-// `uploadVideo` carries neither `did` nor `name` and goes to the PDS.
+// (`app.bsky.video.uploadVideo?did=…&name=…`, the SDK's `uploadVideo`,
+// streamed with its length), processes it and stores the result on the
+// PDS as a blob, while Peal asks after the job (`getJobStatus`). Only then
+// is the post made. Sending a video again is harmless: the service answers
+// a file it processed before with 409 `already_exists` and that job (the
+// SDK's `AlreadyExists`, rule 2: the steps before the post may be made
+// again).
 
 /** Bluesky's video: MP4, 100 MB at most (the service's limit since 2025), alone in its post. */
 export const maxVideoBytes = 100_000_000;
@@ -46,10 +40,6 @@ export const JobStatus = Schema.Struct({
 });
 export type JobStatus = typeof JobStatus.Type;
 
-// The lexicon wraps the status in `jobStatus`; the service has answered uploads with it bare.
-const JobAnswer = Schema.Union([Schema.Struct({ jobStatus: JobStatus }), JobStatus]);
-const ErrorName = Schema.Struct({ error: Schema.String });
-
 /** What a job came to: its blob, still at work, or failed, with the service's code. */
 export const jobOutcome = (status: JobStatus): { readonly _tag: "Ready"; readonly blob: BlobRef } | { readonly _tag: "Working" } | MediaRefused =>
   status.blob !== undefined
@@ -57,43 +47,3 @@ export const jobOutcome = (status: JobStatus): { readonly _tag: "Ready"; readonl
     : status.state === "JOB_STATE_FAILED"
       ? new MediaRefused({ code: status.failureCode ?? "processingFailed" })
       : { _tag: "Working" };
-
-/** Sends the file to the service under the PDS's token: the job it started, or found already made. */
-export const sendVideo = (
-  http: PlatformHttp["Service"],
-  request: {
-    readonly videoService: URL;
-    readonly did: string;
-    readonly name: string;
-    readonly token: string;
-    /** The file, streamed: never the whole video in memory. */
-    readonly upload: Upload<MediaRefused | Unavailable>;
-  },
-): Effect.Effect<JobStatus, MediaRefused | RateLimited | Unavailable> =>
-  Effect.gen(function* () {
-    const url = new URL("/xrpc/app.bsky.video.uploadVideo", request.videoService);
-    url.search = new URLSearchParams({ did: request.did, name: request.name }).toString();
-    const answer: PlatformAnswer = yield* http
-      .send({
-        url,
-        method: "POST",
-        headers: { authorization: `Bearer ${request.token}`, "content-type": "video/mp4", accept: "application/json" },
-        body: null,
-        stream: request.upload,
-        timeout: Duration.minutes(10),
-      })
-      // Nothing uses the upload yet: no answer is the service being unavailable.
-      .pipe(
-        Effect.mapError((failed) =>
-          failed._tag === "NoAnswer" ? new Unavailable({ code: failed.reason ?? "noAnswer" }) : failed,
-        ),
-      );
-    if (answer.status === 200 || answer.status === 409) {
-      const read = bodyAs(JobAnswer)(answer);
-      if (Option.isNone(read)) return yield* new Unavailable({ code: "unreadableAnswer" });
-      return "jobStatus" in read.value ? read.value.jobStatus : read.value;
-    }
-    const down = outage(answer, Date.now());
-    if (down !== null) return yield* down;
-    return yield* new MediaRefused({ code: Option.getOrElse(Option.map(bodyAs(ErrorName)(answer), ({ error }) => error), () => `http${answer.status}`) });
-  });

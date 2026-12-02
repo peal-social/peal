@@ -191,14 +191,6 @@ const Note = Schema.fromJsonString(Schema.Struct({ step: Schema.Literal("publish
 
 const idText = (id: string | number) => String(id);
 
-/**
- * A container's id where `meta-business` types `creation_id` as a number
- * (at 4a00df6): Meta's ids pass 2^53, so a number would lose digits. The
- * id goes as Meta gave it, text; the SDK's encoder sends it as it is.
- * For the distilled maintainer: `creation_id` is a string.
- */
-const idAsNumber = (id: string): number => id as unknown as number;
-
 // An error's status reads "Error: … error code 2207026": the code is kept.
 const errorCodeOf = (status: string | undefined) => {
   const code = /\b(\d{4,9})\b/u.exec(status ?? "")?.[1];
@@ -635,7 +627,7 @@ export const instagramAdapter = (settings: InstagramSettings) =>
 
     /** The publish of a container, sent once per call of this function. */
     const publishContainer = (publishCall: PublishCall, accountId: string, containerId: string) =>
-      call(publishCall.grant.secret, createIGUserMediaPublish({ ig_user_id: accountId, creation_id: idAsNumber(containerId) })).pipe(
+      call(publishCall.grant.secret, createIGUserMediaPublish({ ig_user_id: accountId, creation_id: containerId })).pipe(
         Effect.flatMap(decoded(Made)),
         Effect.matchEffect({ onFailure: commitFailed, onSuccess: ({ id }) => liveWithPermalink(publishCall, idText(id)) }),
       );
