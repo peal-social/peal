@@ -49,6 +49,7 @@ import { RecyclingTiming, RecyclingTimingLive } from "./Recycling/RecyclingTimin
 import { Resuming } from "./Recycling/Resuming.decision.ts";
 import { Repeated } from "./Recycling/Repeated.aggregate.ts";
 import { Starting } from "./Recycling/Starting.decision.ts";
+import { TidyingRecycling } from "./Recycling/TidyingRecycling.decision.ts";
 import { Approvals, ApprovalsLive } from "./Approval/Approvals.view.ts";
 import { Settings } from "./Approval/Settings.aggregate.ts";
 import { Fingerprints } from "./Duplicates/Fingerprints.aggregate.ts";
@@ -144,7 +145,7 @@ export class Publishing extends Domain.Model(
   "Publishing",
   {
     aggregates: [Post, FollowUpRule, Followed, RuleCount, FollowUp, SocialAccountDay,Feed, Follows, Item, RecyclingRule, Repeated, RecyclingRules, Settings, Queue, Name, Saved, Fingerprints, Tag, PostTags, Signature, SocialAccountSet, Defaults, Link, PostLinks, Thread, VisitorWindow, Erasure, Import],
-    decisions: [Creating, Moving, Scheduling, Revising, Copying, StartingFollowUpRule, ChangingFollowUpRule, StartingFollowUpCall,StartingFeed, MovingFeed, ResumingFeed, Starting, Resuming, Sending, Editing, CreatingQueue, ChangingQueue, CreatingTag, ChangingTag, Tagging, CreatingSignature, ChangingSignature, CreatingSocialAccountSet, ChangingSocialAccountSet, MakingLink, Commenting, VisitorCommenting, VisitorDeciding],
+    decisions: [Creating, Moving, Scheduling, Revising, Copying, StartingFollowUpRule, ChangingFollowUpRule, StartingFollowUpCall,StartingFeed, MovingFeed, ResumingFeed, Starting, Resuming, TidyingRecycling, Sending, Editing, CreatingQueue, ChangingQueue, CreatingTag, ChangingTag, Tagging, CreatingSignature, ChangingSignature, CreatingSocialAccountSet, ChangingSocialAccountSet, MakingLink, Commenting, VisitorCommenting, VisitorDeciding],
     views: [ErasureStatus, PostThreads, Details, PostAttempts, PostChanges, PostLinkList, RuleDetails, FollowUpDetails, RuleOutgoing,FeedCard, RecyclingCard, Outgoing, Approvals, Timetable, TagCard, PostTagList, SignatureCard, SetCard, Shelf, DefaultOptions, LinkPage, Discussion, ImportProgress, ApprovalHistory, ReviewThreads, Maker, FeedItems, RuleFollowUps],
     policies: [Timing, FollowUpArming, RuleArming, FollowUpTiming, FollowUpTriggering, FollowUpTidying, Completion,FeedTiming, Fetching, Making, Recycler, RecyclingTiming, RecyclingTidying, Dispatch, Release, Holding, Changes, QueueTidying, TagTidying, SignatureTidying, SocialAccountSetTidying, Expiry, Telling, Noticing, Watchers, Announcing, ReviewTelling, RecyclingEnding, FeedStopping, FollowUpEnding, Erasing, Importing, Reshuffling],
     projections: [PostLedger],
