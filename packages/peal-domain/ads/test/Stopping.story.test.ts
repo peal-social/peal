@@ -5,7 +5,9 @@ import { UserId } from "peal-domain-shared/User.id";
 import { BoostNotFound } from "../src/Boost/BoostNotFound.rejection.ts";
 import { BoostStopped, CallInFlight, StopAsked, StopBoost, StopNotConfirmed } from "../src/Boost/StopBoost.command.ts";
 import { CommitmentAdjusted } from "../src/Ceiling/CommitmentAdjusted.event.ts";
-import { BoostStarted, BoostUnconfirmed } from "../src/Placement/EndCall.command.ts";
+import { BoostPaused, PauseAsked, PauseBoost } from "../src/Boost/PauseBoost.command.ts";
+import { BoostResumed, ResumeAsked, ResumeBoost } from "../src/Boost/ResumeBoost.command.ts";
+import { BoostStarted, BoostUnconfirmed, EndCall } from "../src/Placement/EndCall.command.ts";
 import { Network } from "../src/Placement/Network.external.ts";
 import { OutcomeUnknown } from "../src/Placement/NetworkErrors.ts";
 import { Posts } from "../src/Placement/Posts.external.ts";
@@ -187,6 +189,61 @@ describe("a member stops a boost", () => {
       Story.then(one, ended(7, { _tag: "Found", objectId: "campaign-1" }), new BoostStopped({ committed: 6_000 })),
       ...letGo(6_000),
       Story.saga(Stopping, StopId.make("boost-1@99"), { _tag: "Completed", result: undefined }),
+    ),
+  );
+
+  it.effect("a stop the network cannot confirm drops a pause asked before it: the member may ask to pause again", () =>
+    story(
+      ...running(),
+      Story.given(one, new PauseAsked(), new StopAsked(), started(7, "pause")),
+      Story.when(new EndCall({ boostId: boostId(1), seq: 7, outcome: { _tag: "Unknown" } })),
+      Story.then(one, ended(7, { _tag: "Unknown" }), new StopNotConfirmed()),
+      as(adminPermissions),
+      Story.when(new PauseBoost({ boostId: boostId(1) })),
+      Story.then(one, new PauseAsked()),
+      ...paused(),
+      Story.then(one, started(8, "pause"), ended(8, done("campaign-1")), new BoostPaused()),
+      Story.then(ceiling, new CommitmentAdjusted({ boostId: boostId(1), committed: 6_000, standing: "paused" })),
+    ),
+  );
+
+  it.effect("a stop the network cannot confirm drops a resume asked before it: the member may ask to resume again", () =>
+    story(
+      ...running(),
+      Story.given(one, new PauseAsked(), started(7, "pause"), ended(7, done("campaign-1")), new BoostPaused()),
+      Story.given(ceiling, new CommitmentAdjusted({ boostId: boostId(1), committed: 6_000, standing: "paused" })),
+      Story.given(one, new ResumeAsked(), new StopAsked(), started(8, "pause")),
+      Story.when(new EndCall({ boostId: boostId(1), seq: 8, outcome: { _tag: "Unknown" } })),
+      Story.then(one, ended(8, { _tag: "Unknown" }), new StopNotConfirmed()),
+      as(adminPermissions),
+      Story.when(new ResumeBoost({ boostId: boostId(1) })),
+      Story.then(one, new ResumeAsked()),
+      Story.call(Network.setRunning, { objectId: "campaign-1", running: true }),
+      Story.succeed(Network.setRunning, undefined),
+      Story.then(one, started(9, "resume"), ended(9, done("campaign-1")), new BoostResumed()),
+      Story.then(ceiling, new CommitmentAdjusted({ boostId: boostId(1), committed: 6_000, standing: "open" })),
+    ),
+  );
+
+  it.effect("one still being placed whose stop the network cannot confirm is unconfirmed, for a person, and may be stopped again", () =>
+    story(
+      Story.clock("2026-11-30T09:00:00Z"),
+      Story.given(adAccount, connected()),
+      Story.given(ceiling, allowed(10_000), committed(1, 6_000)),
+      // Its start was sent, and found not done: it may run, and the placement tries again later.
+      Story.given(one, requested(lifetime, 6_000), ...builtHistory, started(6, "activateCampaign"), ended(6, { _tag: "Absent" })),
+      Story.given(one, new StopAsked(), started(7, "pause")),
+      // The placement ends on the stop; the stop cannot say whether the campaign is held.
+      Story.when(new EndCall({ boostId: boostId(1), seq: 7, outcome: { _tag: "Unknown" } })),
+      Story.then(one, ended(7, { _tag: "Unknown" }), new StopNotConfirmed(), new BoostUnconfirmed()),
+      Story.then(ceiling),
+      Story.state(one, (s) => s._tag === "Asked" && s.status._tag === "Unconfirmed" && s.stopAsked === null),
+      as(adminPermissions),
+      Story.when(stop),
+      Story.then(one, new StopAsked()),
+      ...paused(),
+      Story.then(one, started(8, "pause"), ended(8, done("campaign-1")), new BoostStopped({ committed: 6_000 })),
+      ...letGo(6_000),
     ),
   );
 

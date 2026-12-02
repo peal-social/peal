@@ -9,8 +9,9 @@ export class BoostCompleted extends Domain.Event("BoostCompleted", {}) {}
  * The boost's end came: scheduled at its end by `Ending` when it is asked,
  * in place of the old sweep. It reports a fact, so it never rejects. A
  * running, paused or unconfirmed boost completes; one still being placed
- * fails (`runOver`) unless a call is under way, which the placement settles;
- * any other records nothing. Nothing is sent to the network: the end date
+ * fails (`runOver`) unless a call is under way, which the placement settles:
+ * the start that lands then completes the boost with it (`EndCall`); any
+ * other records nothing. Nothing is sent to the network: the end date
  * is the network's too.
  */
 export class CompleteBoost extends Domain.Command(

@@ -1,6 +1,7 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Schema from "effect/Schema";
 import { BoostId } from "../Boost/Boost.id.ts";
+import { BoostCompleted } from "../Boost/CompleteBoost.command.ts";
 import { BoostFailed } from "../Boost/BoostFailed.event.ts";
 import { Outcome } from "../Boost/BoostState.ts";
 import { BoostStopped, StopNotConfirmed } from "../Boost/StopBoost.command.ts";
@@ -32,8 +33,11 @@ export type Next = typeof Next.Type;
  * object made or found is kept; the campaign confirmed running starts the
  * boost; an unknown answer on the request that spends leaves it
  * unconfirmed, never retried; a refusal for now is tried again; any other
- * refusal fails it; a member's stop is confirmed, or not. It reports a fact, so it never rejects; a call already
- * ended records nothing.
+ * refusal fails it; a member's stop is confirmed, or not, and a boost still
+ * being placed whose stop is not confirmed is unconfirmed, as nothing places
+ * it any more. A boost that starts, or may run, once its end passed (the
+ * call was out when `CompleteBoost` came) completes at once. It reports a
+ * fact, so it never rejects; a call already ended records nothing.
  */
 export class EndCall extends Domain.Command(
   "EndCall",
@@ -50,6 +54,7 @@ export class EndCall extends Domain.Command(
       PauseNotConfirmed,
       BoostResumed,
       ResumeNotConfirmed,
+      BoostCompleted,
     ],
     reply: { next: Next },
   },
