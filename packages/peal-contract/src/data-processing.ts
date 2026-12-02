@@ -129,7 +129,7 @@ export const retentionPeriods = {
   quotaLedger: { days: 7 },
   requirementMemory: { years: 2 },
   reviewVisitorNames: { months: 24 },
-  serverLogs: { days: 31 },
+  serverLogs: { days: 30 },
   sessionRecordings: { days: 30 },
   shortLinkClicks: { days: 400 },
   siteConsent: { days: 183 },
