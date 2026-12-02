@@ -1,7 +1,7 @@
 import * as Domain from "@alchemy.run/domain";
 import { assert, describe, it } from "@effect/vitest";
 import { InternalApi as AccessInternalApi } from "peal-domain-access/InternalApi.api";
-import { make as makePlatform } from "@alchemy.run/domain/InMemory";
+import { type Control, make as makePlatform } from "@alchemy.run/domain/InMemory";
 import type { Internals } from "@alchemy.run/domain/Model";
 import type { Addressing } from "peal-domain-access/Invitation/Addressing.middleware";
 import type { Room } from "peal-domain-access/Invitation/Room.middleware";
@@ -88,13 +88,6 @@ const sentAtLeast = (recorded: Recording, count: number) =>
     Stream.runHead,
     Effect.map(Option.getOrElse((): ReadonlyArray<Email> => [])),
   );
-/** Once the transport has refused at least `count` emails, which, like a send, comes after a real promise. */
-const refusedAtLeast = (recorded: Recording, count: number) =>
-  SubscriptionRef.changes(recorded.refusals).pipe(
-    Stream.filter((refused) => refused >= count),
-    Stream.runHead,
-    Effect.asVoid,
-  );
 const transport = (recorded: Recording) =>
   Layer.succeed(
     Mailer,
@@ -142,12 +135,19 @@ class NotificationsHost extends Context.Service<NotificationsHost, Context.Conte
   "test/NotificationsHost",
 ) {}
 
+/** The notifications platform's control: whether every run is done or waits. */
+class PlatformControl extends Context.Service<PlatformControl, Control>()("test/PlatformControl") {}
+
 /**
  * `Domain.InMemory` on the test's clock: its deadlines fire when the test
  * moves the clock (`advance`), and its commands are stamped with that time.
+ * Its control tells the test when the platform is idle (`quiet`).
  */
 const platformOnTestClock = Layer.unwrap(
-  Effect.clockWith((clock) => Effect.succeed(makePlatform({ now: () => clock.currentTimeMillisUnsafe() }).layer)),
+  Effect.clockWith((clock) => {
+    const platform = makePlatform({ now: () => clock.currentTimeMillisUnsafe() });
+    return Effect.succeed(Layer.merge(platform.layer, Layer.succeed(PlatformControl, platform.control)));
+  }),
 );
 
 /** When every test starts: a Monday morning, UTC. */
@@ -184,6 +184,8 @@ const world = (recorded: Recording) => {
     peal.clients,
     host.clients,
     host.routes,
+    // The same Layer as the host's: one platform, built once, whose control the test reads.
+    platformOnTestClock,
     // Each Api's client in process, built over its own model's host: two
     // models in one context would leave the Api reading the last one's.
     Layer.effect(NotificationsHost, Effect.context<NotificationsServices>()).pipe(Layer.provide(host.notifications)),
@@ -227,14 +229,33 @@ const setUp = Effect.gen(function* () {
   yield* access.AddMember({ workspaceId: ws, userId: banned, role: "editor" }, { consistency: "strong" });
 });
 
-/** Lets the in-memory platform's deadlines, policies and projections run. */
+/**
+ * Until the notifications platform is idle: nothing queued, and every run
+ * (a policy, a saga's try) done or put off. A run waits on real promises
+ * (an email's render), which no count of yields is sure to outlast on a
+ * busy machine, and on the test clock (a read that waits for a projection's
+ * batch, a second later). So the test asks the platform, a real
+ * millisecond apart, and moves the clock a second whenever it stays busy
+ * for a while, which only a wait on the clock needs. Once idle, every
+ * deadline a run set (an email's window, a saga's next try) is on the
+ * clock the test moves next.
+ */
+const quiet = Effect.gen(function* () {
+  const control = yield* PlatformControl;
+  for (let look = 1; !(yield* control.idle); look++) {
+    if (look % 20 === 0) yield* TestClock.adjust("1 second");
+    yield* TestClock.withLive(Effect.sleep("1 millis"));
+  }
+});
+
+/** Lets the in-memory platform's deadlines, policies and projections run, until it is idle. */
 const settle = Effect.gen(function* () {
   // The projections write in batches a second apart, on the test clock.
   for (let second = 0; second < 5; second++) {
-    for (let i = 0; i < 50; i++) yield* Effect.yieldNow;
+    yield* quiet;
     yield* TestClock.adjust("1 second");
   }
-  for (let i = 0; i < 50; i++) yield* Effect.yieldNow;
+  yield* quiet;
 });
 const advance = (duration: Parameters<typeof TestClock.adjust>[0]) =>
   Effect.andThen(TestClock.adjust(duration), settle);
@@ -315,11 +336,9 @@ describe("notifications, hosted", () => {
         yield* Ref.set(recorded.refuse, true);
         yield* issue(4);
         yield* settle;
+        // Settled, the try is refused and the next one put off: its deadline is on the clock.
         yield* advance("5 minutes");
-        // The refusal comes after the email's render, a real promise: wait for it, and let the email
-        // put off its next try, before the clock moves on, or that try falls due past the last move.
-        yield* refusedAtLeast(recorded, 1);
-        yield* settle;
+        assert.strictEqual(yield* SubscriptionRef.get(recorded.refusals), 1);
         assert.deepStrictEqual(yield* SubscriptionRef.get(recorded.sent), []);
         yield* Ref.set(recorded.refuse, false);
         yield* advance("1 minute");

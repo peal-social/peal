@@ -4,6 +4,7 @@ import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import { assert, describe, it } from "@effect/vitest";
 import { MemberApi as AccessApi } from "peal-domain-access/MemberApi.api";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
+import * as Clock from "effect/Clock";
 import * as ConfigProvider from "effect/ConfigProvider";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -29,7 +30,41 @@ import { ports } from "./support.ts";
 // for an approval; a file imported from an address through the guarded
 // client; and the rate limit per key. Synthetic ids and text only.
 
-const served = (settings: Record<string, string> = {}) => {
+/**
+ * The live clock, which `toNextMinute` moves on to the start of the next
+ * minute. The rate limit counts in the clock's minutes: a burst sent right
+ * after `toNextMinute` has the whole minute, longer than a test may run,
+ * where one sent on the live clock may cross into the next minute and be
+ * counted afresh.
+ */
+const minuteClock = () => {
+  let offset = 0;
+  const layer = Layer.effect(
+    Clock.Clock,
+    Effect.clockWith((live) => {
+      const millis = () => live.currentTimeMillisUnsafe() + offset;
+      const nanos = () => live.currentTimeNanosUnsafe() + BigInt(offset) * 1_000_000n;
+      return Effect.succeed<Clock.Clock>({
+        currentTimeMillisUnsafe: millis,
+        currentTimeMillis: Effect.sync(millis),
+        currentTimeNanosUnsafe: nanos,
+        currentTimeNanos: Effect.sync(nanos),
+        monotonicTimeNanosUnsafe: () => live.monotonicTimeNanosUnsafe(),
+        monotonicTimeNanos: live.monotonicTimeNanos,
+        sleep: (duration) => live.sleep(duration),
+      });
+    }),
+  );
+  const toNextMinute = Effect.clockWith((live) =>
+    Effect.sync(() => {
+      const now = live.currentTimeMillisUnsafe() + offset;
+      offset += 60_000 - (now % 60_000);
+    }),
+  );
+  return { layer, toNextMinute };
+};
+
+const served = (settings: Record<string, string> = {}, clock: Layer.Layer<never> = Layer.empty) => {
   const host = hostPeal(Domain.InMemory, MemoryStores, AuthLive(Memory(), { secret: inMemorySecret }), outsideInMemory());
   return servePeal(host).pipe(
     Layer.provideMerge(NodeHttpServer.layerTest),
@@ -39,6 +74,7 @@ const served = (settings: Record<string, string> = {}) => {
         ConfigProvider.fromUnknown({ AUTH_REQUIRE_EMAIL_VERIFICATION: "false", INDEX_DATABASE_URL: "postgres://unused", ...settings }),
       ),
     ),
+    Layer.provide(clock),
   );
 };
 
@@ -148,9 +184,13 @@ describe("importing a file from an address", () => {
 });
 
 describe("the rate limit", () => {
+  // Each test's own clock, set to a minute's start just before its burst.
+  const restClock = minuteClock();
+  const protocolClock = minuteClock();
   it.live("refuses a key past its requests a minute, 429 with Retry-After's seconds, and tells each answer where it stands", () =>
     Effect.gen(function* () {
       const { key } = yield* opened("rest-limit");
+      yield* restClock.toNextMinute;
       const first = yield* call("GET", "/api/v1/tags", key);
       assert.strictEqual(first.status, 200);
       assert.strictEqual(first.headers["ratelimit-limit"], "3");
@@ -164,7 +204,12 @@ describe("the rate limit", () => {
       // Another key of the same workspace counts on its own.
       const other = yield* opened("rest-limit-other");
       assert.strictEqual((yield* call("GET", "/api/v1/tags", other.key)).status, 200);
-    }).pipe(Effect.provide(served({ PEAL_API_REQUESTS_PER_MINUTE: "3" }))),
+      // The next minute counts afresh.
+      yield* restClock.toNextMinute;
+      const next = yield* call("GET", "/api/v1/tags", key);
+      assert.strictEqual(next.status, 200);
+      assert.strictEqual(next.headers["ratelimit-remaining"], "2");
+    }).pipe(Effect.provide(served({ PEAL_API_REQUESTS_PER_MINUTE: "3" }, restClock.layer))),
   );
 
   it.live("counts a key's calls over the Domain protocol and MCP with its API requests, never a browser's", () =>
@@ -177,6 +222,7 @@ describe("the rate limit", () => {
       );
       // The key on each message, as the command line sends it.
       const overRpc = (headers: Record<string, string>) => Effect.exit(links.ChooseDefault({ workspaceId, byDefault: true }, { headers }));
+      yield* protocolClock.toNextMinute;
       assert.strictEqual((yield* call("GET", "/api/v1/tags", key)).status, 200);
       // Refused by the model (the key may not change settings), yet counted.
       const second = yield* overRpc(key);
@@ -192,7 +238,7 @@ describe("the rate limit", () => {
       });
       assert.strictEqual(mcp.status, 429);
       assert.isAbove(Number(mcp.headers["retry-after"]), 0);
-    }).pipe(Effect.scoped, Effect.provide(served({ PEAL_API_REQUESTS_PER_MINUTE: "3" }))),
+    }).pipe(Effect.scoped, Effect.provide(served({ PEAL_API_REQUESTS_PER_MINUTE: "3" }, protocolClock.layer))),
   );
 
   it.live("holds a workspace to the limit staff set for it, in the server's place", () =>

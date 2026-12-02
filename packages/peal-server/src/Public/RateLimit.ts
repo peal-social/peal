@@ -1,6 +1,7 @@
 import { InternalApi as BillingInternalApi } from "peal-domain-billing/InternalApi.api";
 import type { Actor } from "peal-domain-shared/Actor";
 import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
+import * as Clock from "effect/Clock";
 import * as Config from "effect/Config";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -114,7 +115,8 @@ export const standingHeaders = ({ limit, count, reset }: Standing): Record<strin
  * application: the workspace's own where staff set one (`WorkspaceLimits`),
  * else `PEAL_API_REQUESTS_PER_MINUTE` a minute, or the rate card's figure
  * for a billing account without a payment method (its standing `free`)
- * where the server bills. A limit is read again after a minute. `None` for
+ * where the server bills. A limit is read again after a minute. Minutes
+ * are the `Clock`'s, so a test sets where its requests fall in one. `None` for
  * an actor that counts nothing (a browser's session, the web app's agent,
  * staff, the server). Past the limit, the refusal is counted in
  * `peal.api.rate_limited`.
@@ -157,7 +159,7 @@ export const RateCounterLive = Layer.effect(
         Effect.gen(function* () {
           const subject = subjectOf(actor);
           if (subject === undefined) return Option.none();
-          const now = Date.now();
+          const now = yield* Clock.currentTimeMillis;
           const window = windowOf(now);
           const workspaceId = actor._tag === "Member" ? actor.workspaceId : undefined;
           const limit = yield* limitOf(workspaceId, now);
