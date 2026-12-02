@@ -7,7 +7,7 @@ import { AllowanceClaim } from "../Allowance/Claim.context.ts";
 import { type Month, monthOf } from "../Schedule/Schedule.ts";
 import { MovePost } from "./MovePost.command.ts";
 import { Moving } from "./Moving.decision.ts";
-import { Queue } from "./Queue.aggregate.ts";
+import { holderOf, Queue } from "./Queue.aggregate.ts";
 import { type Move, PutBack, QueueReshuffled } from "./ReshuffleQueue.command.ts";
 import type { QueueId } from "./Slot.id.ts";
 
@@ -45,6 +45,8 @@ export const stayingFrom = (moves: ReadonlyArray<Move>, stop: number): ReadonlyA
  * move; one that changed since the plan (moved, sent back, cancelled)
  * stays, its fresh claim given back. Every post that stays gets its old
  * time back in one `PutBack`, whatever the order of their times.
+ * Delivered again, it acts only on the moves whose new time the queue
+ * still holds for their post, so a post given back its time stays there.
  */
 export class Reshuffling extends Domain.Policy(
   "Reshuffling",
@@ -62,6 +64,9 @@ export const ReshufflingLive = Reshuffling.toLayer(
       if (queue._tag !== "Kept") return;
       const queueId = source.id;
       const reshuffle = `${envelope.stream}:${envelope.seq}`;
+      // The moves whose new time the queue still holds for their post: delivered again,
+      // a post an earlier delivery gave its old time back stays there.
+      const plan = event.moves.filter((move) => holderOf(queue, move.to) === move.postId);
       const claimOf = (move: Move) => {
         const month = monthOf(move.to);
         return month === monthOf(move.from) ? undefined : { claimId: claimIdOf(move.postId, month), workspaceId: queue.workspaceId, month };
@@ -69,8 +74,8 @@ export const ReshufflingLive = Reshuffling.toLayer(
 
       // Each new month claimed, in order, until one is refused.
       const granted = new Map<Move, { readonly month: Month; readonly fresh: boolean }>();
-      let stop = event.moves.length;
-      for (const [index, move] of event.moves.entries()) {
+      let stop = plan.length;
+      for (const [index, move] of plan.entries()) {
         const claim = claimOf(move);
         const answer = claim === undefined ? { _tag: "Granted" as const, month: monthOf(move.to), fresh: false } : yield* allowance.claim(claim);
         if (answer._tag === "Refused") {
@@ -80,14 +85,14 @@ export const ReshufflingLive = Reshuffling.toLayer(
         granted.set(move, { month: answer.month, fresh: answer.fresh });
       }
 
-      const staying = new Set(stayingFrom(event.moves, stop));
+      const staying = new Set(stayingFrom(plan, stop));
       const giveBack = Effect.fn(function* (move: Move) {
         const claim = claimOf(move);
         if (claim !== undefined && granted.get(move)?.fresh === true) yield* allowance.release(claim);
       });
       for (const move of staying) yield* giveBack(move);
 
-      for (const move of event.moves) {
+      for (const move of plan) {
         if (staying.has(move)) continue;
         const month = granted.get(move)?.month ?? monthOf(move.to);
         const moved = yield* moving
@@ -108,7 +113,7 @@ export const ReshufflingLive = Reshuffling.toLayer(
         staying.add(move);
       }
 
-      const back = event.moves.filter((move) => staying.has(move));
+      const back = plan.filter((move) => staying.has(move));
       if (back.length > 0) yield* queues.send(new PutBack({ queueId, moves: back }));
     });
   }),
