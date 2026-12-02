@@ -13,12 +13,15 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import type { Method } from "../Outbound/Transport.ts";
 import { type NoAnswer, PlatformHttp, type Upload } from "./PlatformHttp.ts";
+import { Redirected } from "./Redirected.ts";
 
 // A platform's SDK (`@distilled.cloud/<platform>`) takes Effect's
 // `HttpClient` from its context, its own `Credentials` service and its own
 // `Retry` service. This is the one way an adapter gives them: every request
-// goes through `PlatformHttp` (the outbound guard checks the address, no
-// redirect is followed by the transport, the answer is cut at its limit),
+// goes through `PlatformHttp` (the outbound guard checks the address, the
+// answer is cut at its limit), no redirect is followed (the transport
+// follows none, and a 3xx fails the call here, `Redirected`, before the
+// SDK could follow it or read it as a success: never another request),
 // no span is opened and no trace header leaves, the SDK never retries, and
 // why no answer came back travels in the transport error's cause, so the
 // adapter still tells a request that never left (`unsent`) from one that
@@ -185,6 +188,12 @@ const sdkClient = Effect.map(Effect.service(PlatformHttp), (http) =>
                 }),
           ),
         );
+      // A redirect is never followed, and the SDK would read a 3xx it does not follow as a success: the call fails.
+      if (answer.status >= 300 && answer.status < 400 && answer.status !== 304) {
+        return yield* new HttpClientError.HttpClientError({
+          reason: new HttpClientError.TransportError({ request, cause: new Redirected({ status: answer.status }) }),
+        });
+      }
       return HttpClientResponse.fromWeb(
         request,
         new Response(bodiless.has(answer.status) ? null : new Uint8Array(answer.body), {
@@ -205,6 +214,12 @@ const NoAnswerSchema = Schema.Struct({
   reason: Schema.NullOr(Schema.Literals(["notHttps", "notPublic", "ownServer", "unknownHost", "lookupFailed"])),
 });
 const noAnswerIn = Schema.decodeUnknownOption(NoAnswerSchema);
+
+/** The redirect an SDK call failed on, if that is how it failed. */
+export const redirectOf = (error: unknown): Redirected | undefined =>
+  error instanceof HttpClientError.HttpClientError && error.reason._tag === "TransportError" && error.reason.cause instanceof Redirected
+    ? error.reason.cause
+    : undefined;
 
 /**
  * Why an SDK's request got no answer, when `SdkHttp` is what failed: the

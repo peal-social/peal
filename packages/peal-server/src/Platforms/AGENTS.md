@@ -142,8 +142,9 @@ ported; this guide is how to port the others onto the same pattern.
   of this kind in the platform's folder, never a second client.
 - The client (`SdkHttp`, a `Layer<HttpClient, never, PlatformHttp>`):
   every request goes through `PlatformHttp`, so the outbound guard checks
-  each address (a redirect the SDK follows is a new request, checked
-  again), answers are cut at their limit, and no span or trace header
+  each address, no redirect is followed (a 3xx fails the call with its
+  status, `Redirected`, so a write is never read as made), answers are
+  cut at their limit, and no span or trace header
   leaves (it drops `traceparent`, `tracestate`, `b3` and the like). It
   sends JSON, raw bytes, `FormData` (the multipart boundary in the content
   type) and streamed bodies (sent as they are read when the SDK gives
