@@ -29,9 +29,8 @@ import {
 } from "peal-contract/Errors";
 import { PublicApi } from "peal-contract/PublicApi";
 import { defaultWebhookPageSize, webhookEventTypes } from "peal-contract/WebhooksGroup";
-import { Authenticator } from "../Auth/Authenticator.ts";
 import { createEndpoint, rotateSecret, updateEndpoint } from "../Webhooks/Issue.ts";
-import { answer, atSurface, decodeWith, idempotency, workspaceOf } from "./Domain.ts";
+import { answer, atSurface, callerOf, decodeWith, idempotency, workspaceOf } from "./Domain.ts";
 
 /** An endpoint as the API shows it: never a secret, nor a header's value. */
 const webhookOf = (listing: Listing) => ({
@@ -99,12 +98,10 @@ export const WebhooksGroupLive = HttpApiBuilder.group(PublicApi, "webhooks", (ha
     /**
      * The workspace the request acts in, when the caller may manage its
      * webhooks: Forbidden as the model answers it otherwise. The model's
-     * own decision judges the call again.
+     * own decision judges the call again. One authentication answers both.
      */
     const managedWorkspace = Effect.fn(function* (requestHeaders: Headers.Headers, asked: string | undefined) {
-      const workspaceId = yield* workspaceOf(requestHeaders, asked);
-      const authenticator = yield* Authenticator;
-      const actor = yield* authenticator.authenticate(requestHeaders, { write: true }).pipe(answer({}));
+      const { actor, workspaceId } = yield* callerOf(requestHeaders, asked, { write: true });
       const allowed = actor._tag === "Member" && actor.workspaceId === workspaceId && actor.permissions.includes(manageWebhooks);
       return yield* allowed ? Effect.succeed(workspaceId) : Effect.fail(new Forbidden({ reason: "missingPermission", permission: manageWebhooks }));
     });

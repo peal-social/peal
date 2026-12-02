@@ -89,6 +89,8 @@ Values are write-only. Peal keeps them encrypted, as it does the secret, and nev
 
 Values stay with their origin. Peal only sends a value to the origin (scheme, host and port) of the address it came with. Changing `url` to another path on the same host keeps the values. Moving to another host needs `headers` in the same request, with every header's `value`, or `[]` to remove them. Otherwise the change is refused with `WebhookHeaderValuesRequired` and nothing is saved, so the address alone never carries the values somewhere else.
 
+The same error comes back when Peal can't keep a value you sent as `null`, for example when another change moved the address while yours was on its way. Send the request again with every header's `value`.
+
 <Callout type="warning" title="Headers aren't signed">
   The [signature](/developers/webhooks/requests#verify) covers the event's id,
   timestamp and body, as the specification says. Verify it whatever headers you
@@ -210,22 +212,22 @@ The endpoint must be enabled. A workspace can send 30 test events and resends an
 
 The routes refuse as the rest of the API does, with its [error envelope](/developers/conventions/errors): `_tag` names the refusal, `code` is the same name in snake case, beside `message`, `requestId` and the refusal's own fields:
 
-| Status | `_tag`                        | When                                                                                                                                                  |
-| ------ | ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 400    | `InvalidRequest`              | The request doesn't read, names an event type the catalogue doesn't have, or is a change with no field. `issues` says what was wrong, and where.      |
-| 401    | `Unauthenticated`             | No API key or token the server accepts.                                                                                                               |
-| 403    | `Forbidden`                   | The key or token lacks the route's permission (`permission`).                                                                                         |
-| 404    | `WorkspaceNotFound`           | No workspace is named, or you aren't a member of the one named.                                                                                       |
-| 404    | `WebhookNotFound`             | The workspace has no endpoint with this id.                                                                                                           |
-| 409    | `LimitReached`                | The workspace already has 10 endpoints (`maximum`). Delete one first.                                                                                 |
-| 409    | `WebhookAlreadyCreated`       | An endpoint was already created under this `Idempotency-Key` (`webhookId`). See [Retries and the secret](#idempotency).                               |
-| 409    | `IdempotencyKeyReused`        | A create under the `Idempotency-Key` of an endpoint deleted since, or a test under a key used for another request.                                    |
-| 409    | `WebhookNotEnabled`           | A test for a disabled endpoint. Enable it first.                                                                                                      |
-| 422    | `InvalidWebhookUrl`           | The address breaks the rules above. `problem` is `malformed`, `notHttps` (not HTTPS, or a port other than 443), `credentials` or `tooLong`.           |
-| 422    | `WebhookUrlNotDeliverable`    | Peal doesn't deliver to the address. `reason` is `notPublic` (it leads inside a private network), `unknownHost` or `ownServer` (it is Peal itself).   |
-| 422    | `WebhookHeadersRefused`       | More than 5 headers, a name twice or one Peal refuses, a value Peal can't send as it is, or a header kept with `null` that the endpoint doesn't have. |
-| 422    | `WebhookHeaderValuesRequired` | A new `url` on another origin, on an endpoint with headers, without every header's `value` or `[]`.                                                   |
-| 429    | `TooManyWebhookTests`         | The workspace sent all its test events and resends this hour. Try again after `retryAfterSeconds`.                                                    |
+| Status | `_tag`                        | When                                                                                                                                                          |
+| ------ | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 400    | `InvalidRequest`              | The request doesn't read, names an event type the catalogue doesn't have, or is a change with no field. `issues` says what was wrong, and where.              |
+| 401    | `Unauthenticated`             | No API key or token the server accepts.                                                                                                                       |
+| 403    | `Forbidden`                   | The key or token lacks the route's permission (`permission`).                                                                                                 |
+| 404    | `WorkspaceNotFound`           | No workspace is named, or you aren't a member of the one named.                                                                                               |
+| 404    | `WebhookNotFound`             | The workspace has no endpoint with this id.                                                                                                                   |
+| 409    | `LimitReached`                | The workspace already has 10 endpoints (`maximum`). Delete one first.                                                                                         |
+| 409    | `WebhookAlreadyCreated`       | An endpoint was already created under this `Idempotency-Key` (`webhookId`). See [Retries and the secret](#idempotency).                                       |
+| 409    | `IdempotencyKeyReused`        | A create under the `Idempotency-Key` of an endpoint deleted since, or a test under a key used for another request.                                            |
+| 409    | `WebhookNotEnabled`           | A test for a disabled endpoint. Enable it first.                                                                                                              |
+| 422    | `InvalidWebhookUrl`           | The address breaks the rules above. `problem` is `malformed`, `notHttps` (not HTTPS, or a port other than 443), `credentials` or `tooLong`.                   |
+| 422    | `WebhookUrlNotDeliverable`    | Peal doesn't deliver to the address. `reason` is `notPublic` (it leads inside a private network), `unknownHost` or `ownServer` (it is Peal itself).           |
+| 422    | `WebhookHeadersRefused`       | More than 5 headers, a name twice or one Peal refuses, a value Peal can't send as it is, or a header kept with `null` that the endpoint doesn't have.         |
+| 422    | `WebhookHeaderValuesRequired` | A new `url` on another origin, on an endpoint with headers, without every header's `value` or `[]`; or a header kept with `null` whose value Peal can't keep. |
+| 429    | `TooManyWebhookTests`         | The workspace sent all its test events and resends this hour. Try again after `retryAfterSeconds`.                                                            |
 
 ### The web app's routes [#web-routes]
 

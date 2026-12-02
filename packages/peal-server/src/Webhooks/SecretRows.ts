@@ -10,8 +10,9 @@ export interface SecretRow {
   /** `<keyId>.<iv>.<ciphertext>`, bound to `webhook:<endpointId>`. */
   readonly sealed: string;
   readonly keyId: string;
+  /** Whether the endpoint was seen to hold it; drawn rows wait for the model's word. */
   readonly recorded: boolean;
-  /** The endpoint's version that recorded it; null until then, or when the command's outcome was not known. */
+  /** The endpoint's version that recorded it: null until then, and on rows recorded before versions were kept. */
   readonly version: number | null;
   readonly createdAt: Date;
 }
@@ -30,30 +31,25 @@ export interface HeaderRow {
   readonly createdAt: Date;
 }
 
-/** The origin an endpoint's deliveries go to, as the version that recorded it had it. */
-export interface OriginRow {
-  readonly endpointId: string;
-  readonly origin: string;
-  readonly version: number | null;
-}
-
 /**
- * What an endpoint holds once a command went through, as the model has it
- * at that command's version: the secrets it signs with, its header set
- * (null for none), the origin of its address. A kind left out is not
+ * What an endpoint holds as the model has it at a version: the secrets it
+ * signs with, its header set (null for none). A kind left out is not
  * touched.
  */
 export interface Keep {
   readonly secretIds?: ReadonlyArray<string>;
   readonly setId?: string | null;
-  readonly origin?: string;
 }
 
-const newer = (a: number | null, b: number | null): number | null => (a === null ? b : b === null ? a : Math.max(a, b));
+const newer = (a: number | null, b: number): number => (a === null ? b : Math.max(a, b));
 
-/** Whether a recorded row is one an endpoint's version `version` replaced: recorded at an older known version, and not kept. */
-const replaced = (row: { readonly recorded: boolean; readonly version: number | null }, version: number | null, kept: boolean) =>
-  version !== null && row.recorded && row.version !== null && row.version < version && !kept;
+/**
+ * Whether a recorded row is one the endpoint's version `version` replaced:
+ * not kept, and recorded at an older version, or at none (a row recorded
+ * before versions were kept is older than any).
+ */
+const replaced = (row: { readonly recorded: boolean; readonly version: number | null }, version: number, kept: boolean) =>
+  row.recorded && !kept && (row.version === null || row.version < version);
 
 /**
  * The sealed secrets and header values of every endpoint, outside the
@@ -71,25 +67,22 @@ export class SecretRows extends Context.Service<
     readonly putHeaders: (rows: ReadonlyArray<HeaderRow>) => Effect.Effect<void>;
     /** A set's values, in their order. */
     readonly headers: (setId: string) => Effect.Effect<ReadonlyArray<HeaderRow>>;
-    /** The set an endpoint holds: the recorded one of its newest version. */
-    readonly currentSet: (endpointId: string) => Effect.Effect<ReadonlyArray<HeaderRow>>;
-    /** The origin the endpoint's newest recorded version has. */
-    readonly origin: (endpointId: string) => Effect.Effect<Option.Option<string>>;
     /**
-     * Marks what the endpoint holds at `version` as recorded, and deletes
-     * of each kind named the rows recorded at an older known version that
-     * it no longer holds. It never deletes a row not yet recorded, which
-     * another command may be about to record, nor one recorded at a newer
-     * version, nor one whose version is not known (`null`: the command's
-     * outcome was not known, so the row stays until the endpoint goes).
+     * At once: marks what the endpoint holds at `version` as recorded, and
+     * deletes, of each kind named, the recorded rows that version replaced
+     * (older, or recorded before versions were kept, and not held). It
+     * never deletes a row not yet recorded, which a command may be about
+     * to record, nor one recorded at a newer version.
      */
-    readonly record: (endpointId: string, keep: Keep, version: number | null) => Effect.Effect<void>;
+    readonly record: (endpointId: string, keep: Keep, version: number) => Effect.Effect<void>;
     /** Deletes secrets and sets a refused command drew, unless something recorded them since. */
     readonly abandon: (drawn: { readonly secretIds: ReadonlyArray<string>; readonly setIds: ReadonlyArray<string> }) => Effect.Effect<void>;
-    /** Deletes everything of an endpoint, its origin included. */
+    /** Deletes everything of an endpoint. */
     readonly discard: (endpointId: string) => Effect.Effect<void>;
-    /** Deletes what no endpoint recorded since before `before`. */
-    readonly sweep: (before: Date) => Effect.Effect<void>;
+    /** Up to `limit` endpoints with a row at no version (drawn, or recorded before versions) made before `before`: the ones to settle with the model. */
+    readonly unsettled: (before: Date, limit: number) => Effect.Effect<ReadonlyArray<string>>;
+    /** Deletes the endpoint's rows not recorded and made before `before`: once the model said it does not hold them. */
+    readonly dropUnrecorded: (endpointId: string, before: Date) => Effect.Effect<void>;
   }
 >()("Peal/Webhooks/SecretRows") {}
 
@@ -97,9 +90,6 @@ export class SecretRows extends Context.Service<
 export const MemorySecretRows = Layer.sync(SecretRows, () => {
   let secrets: ReadonlyArray<SecretRow> = [];
   let values: ReadonlyArray<HeaderRow> = [];
-  let origins: ReadonlyArray<OriginRow> = [];
-  const byVersion = (a: { readonly version: number | null; readonly createdAt: Date }, b: typeof a) =>
-    (b.version ?? -1) - (a.version ?? -1) || b.createdAt.getTime() - a.createdAt.getTime();
   return SecretRows.of({
     putSecret: (row) =>
       Effect.sync(() => {
@@ -116,13 +106,6 @@ export const MemorySecretRows = Layer.sync(SecretRows, () => {
       }),
     headers: (setId) =>
       Effect.sync(() => values.filter((row) => row.setId === setId).toSorted((a, b) => a.position - b.position)),
-    currentSet: (endpointId) =>
-      Effect.sync(() => {
-        const setId = values.filter((row) => row.endpointId === endpointId && row.recorded).toSorted(byVersion)[0]?.setId;
-        return values.filter((row) => row.setId === setId).toSorted((a, b) => a.position - b.position);
-      }),
-    origin: (endpointId) =>
-      Effect.sync(() => Option.map(Option.fromUndefinedOr(origins.find((row) => row.endpointId === endpointId)), (row) => row.origin)),
     record: (endpointId, keep, version) =>
       Effect.sync(() => {
         if (keep.secretIds !== undefined) {
@@ -145,12 +128,6 @@ export const MemorySecretRows = Layer.sync(SecretRows, () => {
                 : row,
             );
         }
-        if (keep.origin !== undefined) {
-          const stored = origins.find((row) => row.endpointId === endpointId);
-          if (stored === undefined || stored.version === null || (version !== null && version >= stored.version)) {
-            origins = [...origins.filter((row) => row.endpointId !== endpointId), { endpointId, origin: keep.origin, version }];
-          }
-        }
       }),
     abandon: ({ secretIds, setIds }) =>
       Effect.sync(() => {
@@ -161,12 +138,20 @@ export const MemorySecretRows = Layer.sync(SecretRows, () => {
       Effect.sync(() => {
         secrets = secrets.filter((row) => row.endpointId !== endpointId);
         values = values.filter((row) => row.endpointId !== endpointId);
-        origins = origins.filter((row) => row.endpointId !== endpointId);
       }),
-    sweep: (before) =>
+    unsettled: (before, limit) =>
+      Effect.sync(() =>
+        [
+          ...new Set(
+            [...secrets, ...values].filter((row) => row.version === null && row.createdAt < before).map((row) => row.endpointId),
+          ),
+        ].slice(0, limit),
+      ),
+    dropUnrecorded: (endpointId, before) =>
       Effect.sync(() => {
-        secrets = secrets.filter((row) => row.recorded || row.createdAt >= before);
-        values = values.filter((row) => row.recorded || row.createdAt >= before);
+        const dropped = (row: SecretRow | HeaderRow) => row.endpointId === endpointId && !row.recorded && row.createdAt < before;
+        secrets = secrets.filter((row) => !dropped(row));
+        values = values.filter((row) => !dropped(row));
       }),
   });
 });

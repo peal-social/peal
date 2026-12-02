@@ -4086,7 +4086,7 @@
       "urlRefused": "{reason, select, malformed {Ce n’est pas une adresse.} notHttps {L’adresse doit être en HTTPS, sur le port par défaut.} credentials {L’adresse ne doit porter ni nom d’utilisateur ni mot de passe.} tooLong {L’adresse est trop longue.} notPublic {L’hôte de l’adresse n’est pas public, donc Peal ne lui envoie aucune requête.} unknownHost {L’hôte de l’adresse n’existe pas.} ownServer {L’adresse est celle de Peal, qui ne se livre jamais à lui-même.} other {Peal ne livre pas à cette adresse.}}",
       "unknown": "Une erreur est survenue. Réessayez.",
       "filterRefused": "Seul un point de terminaison partenaire prend une liste d’espaces de travail, et chacun doit être un identifiant.",
-      "headerValuesRequired": "La nouvelle adresse est sur un autre hôte : saisissez de nouveau la valeur de chaque en-tête, ou retirez les en-têtes.",
+      "headerValuesRequired": "Saisissez de nouveau la valeur de chaque en-tête, ou retirez les en-têtes. La nouvelle adresse est sur un autre hôte, ou Peal n’a pas pu garder une valeur enregistrée.",
       "headersRefused": "Un en-tête enregistré garde sa valeur tant que son nom reste : saisissez de nouveau sa valeur, ou retirez-le.",
       "deliveryPending": "Cette livraison est encore en cours. Renvoyez-la une fois réussie ou échouée.",
       "lost": "La réponse s’est perdue en route : l’action a peut-être abouti. Regardez la liste avant de réessayer."

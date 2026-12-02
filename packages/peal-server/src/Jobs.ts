@@ -12,6 +12,7 @@ import { SignInStore } from "./Platforms/Connect/SignInStore.ts";
 import { QuotaLedgerFromConfig } from "./Platforms/Google/DrizzleQuotaLedger.ts";
 import { QuotaLedger } from "./Platforms/Google/Quota.ts";
 import { conversationsBucket } from "./Platforms/Meta/MetaInbox.ts";
+import { settleAll as settleWebhookSecrets } from "./Webhooks/Issue.ts";
 
 /**
  * A job the server runs on a schedule: on the cluster, a `Cluster.Cron`
@@ -76,6 +77,8 @@ export const jobs = {
   }),
   signInsPurge: job({ cron: "11 * * * *", skipIfOlderThan: "1 hour", run: purgeSignIns }),
   quotaPrune: job({ cron: "13 * * * *", skipIfOlderThan: "1 hour", run: pruneQuotas }),
+  /** The webhooks' vault, settled with the model daily: what a server that draws nothing left pending (`Webhooks/Issue.ts`). */
+  webhooksSettle: job({ cron: "37 3 * * *", skipIfOlderThan: "1 day", run: () => settleWebhookSecrets }),
 } as const;
 
 export type JobName = keyof typeof jobs;

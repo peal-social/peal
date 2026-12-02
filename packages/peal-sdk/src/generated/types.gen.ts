@@ -5488,7 +5488,7 @@ export type WebhooksUpdateErrors = {
      */
     404: WorkspaceNotFoundEncoded | WebhookNotFoundEncoded;
     /**
-     * The address must be an HTTPS URL on the default port, without credentials, of 2,048 characters at most: `problem` says what is wrong. | Peal does not deliver to this address: it leads inside a private network, does not resolve, or is Peal itself (`reason`). | Up to five headers, each named once with an HTTP token that Peal does not set itself; a header kept with a null value must be one the endpoint has. | The address moves to another origin: give every header again with its value, or `headers: []`. Nothing was changed.
+     * The address must be an HTTPS URL on the default port, without credentials, of 2,048 characters at most: `problem` says what is wrong. | Peal does not deliver to this address: it leads inside a private network, does not resolve, or is Peal itself (`reason`). | Up to five headers, each named once with an HTTP token that Peal does not set itself; a header kept with a null value must be one the endpoint has. | Give every header again with its value, or `headers: []`. Either the address moves to another origin, or a value sent as null couldn't be kept. Nothing was changed.
      */
     422: InvalidWebhookUrlEncoded | WebhookUrlNotDeliverableEncoded | WebhookHeadersRefusedEncoded | WebhookHeaderValuesRequiredEncoded;
     /**

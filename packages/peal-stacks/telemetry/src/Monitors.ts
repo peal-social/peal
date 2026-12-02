@@ -52,7 +52,7 @@ export const publishingConsumers = ["Dispatch", "SendTarget"] as const;
  * runs at least every hour. A new cron is watched hourly unless it joins
  * this list.
  */
-export const dailyCrons = ["analyticsPurge", "adsPurge"] as const;
+export const dailyCrons = ["analyticsPurge", "adsPurge", "webhooksSettle"] as const;
 
 const list = (values: ReadonlyArray<string>) => `[${values.map((value) => `"${value}"`).join(", ")}]`;
 
@@ -256,7 +256,7 @@ export const monitorsOf = (settings: TelemetrySettings): ReadonlyArray<MonitorSe
       title: "A daily cron stopped running",
       severity: "warning",
       description:
-        "Warning. A daily cron (the analytics' or the ads' retention) has not finished a run for 26 hours (peal.cron.last_success), for 10 minutes. Read `The job … failed` in the runners' logs.",
+        "Warning. A daily cron (the analytics' or the ads' retention, the webhooks' vault) has not finished a run for 26 hours (peal.cron.last_success), for 10 minutes. Read `The job … failed` in the runners' logs.",
       query: { mpl: advancedWithin(metric("peal.cron.last_success"), `where cron in ${list(dailyCrons)}`, "by cron ", 26) },
       operator: "BelowOrEqual",
       threshold: 0,

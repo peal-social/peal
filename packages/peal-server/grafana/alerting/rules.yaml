@@ -213,7 +213,7 @@ groups:
             model:
               refId: A
               instant: true
-              expr: max(time() - max by (cron) (max_over_time(peal_cron_last_success{cron=~"analyticsPurge|adsPurge"}[3d])))
+              expr: max(time() - max by (cron) (max_over_time(peal_cron_last_success{cron=~"analyticsPurge|adsPurge|webhooksSettle"}[3d])))
           - refId: B
             datasourceUid: __expr__
             model:

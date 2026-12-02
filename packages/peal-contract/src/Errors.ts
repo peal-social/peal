@@ -458,7 +458,8 @@ export class WebhookHeaderValuesRequired extends Schema.TaggedError<WebhookHeade
   { ...errorEnvelope },
   {
     httpApiStatus: 422,
-    description: "The address moves to another origin: give every header again with its value, or `headers: []`. Nothing was changed.",
+    description:
+      "Give every header again with its value, or `headers: []`. Either the address moves to another origin, or a value sent as null couldn't be kept. Nothing was changed.",
   },
 ) {}
 

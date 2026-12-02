@@ -29,8 +29,11 @@ import { outboundGuard } from "../src/Outbound/OutboundGuard.ts";
 import { PublicHttpOver } from "../src/Outbound/PublicHttp.ts";
 import { type Exchange, Transport, TransportFailed } from "../src/Outbound/Transport.ts";
 import { tokenCipherOf } from "../src/SocialAccounts/TokenCipher.ts";
-import { createEndpoint, rotateSecret, updateEndpoint } from "../src/Webhooks/Issue.ts";
+import { jobs } from "../src/Jobs.ts";
+import { createEndpoint, holdingsOf, rotateSecret, settledPerRound, updateEndpoint } from "../src/Webhooks/Issue.ts";
 import { SecretRows } from "../src/Webhooks/SecretRows.ts";
+import { WebhookVault } from "../src/Webhooks/WebhookVault.ts";
+import type { SecretId } from "peal-domain-webhooks/Endpoint/Secret";
 import { WebhooksMemoryStores } from "../src/Webhooks/Stores.ts";
 import { refusalOf } from "../src/Webhooks/WebhookRoutes.ts";
 import { TooManyEndpoints } from "peal-domain-webhooks/Endpoint/CreateEndpoint.command";
@@ -133,7 +136,26 @@ const staffAs = (actor: Actor) =>
 /** What the routes give the issuer: the member client acting as `actor`. */
 const asMember = (actor: Actor) => Layer.effect(MemberApi.Client, membersAs(actor));
 
+/** The manager's client, whose UpdateEndpoint commits, then answers that the view on the stream named `prefix…` did not catch up. */
+const timingOutOn = (prefix: string) =>
+  Layer.effect(
+    MemberApi.Client,
+    Effect.map(membersAs(manager), (client) => ({
+      ...client,
+      UpdateEndpoint: (...args: Parameters<typeof client.UpdateEndpoint>) =>
+        client.UpdateEndpoint(...args).pipe(
+          Effect.flatMap((receipt) => {
+            const commit = receipt.commits.find((each) => each.stream.startsWith(prefix));
+            return Effect.fail(
+              new Domain.ConsistencyTimeout({ view: "Endpoints", key: ws, stream: commit?.stream ?? "", version: commit?.version ?? 0 }),
+            );
+          }),
+        ),
+    })),
+  );
+
 const ws = WorkspaceId.make("ws-webhooks-synthetic");
+const otherWs = WorkspaceId.make("ws-webhooks-other-synthetic");
 const manager = member(ws, ["webhooks:read", "webhooks:manage"]);
 const reader = member(ws, ["webhooks:read"]);
 const mastodon = SocialAccountId.make("social-account-synthetic");
@@ -274,8 +296,8 @@ describe("the webhooks model, hosted", () => {
           ).pipe(Effect.provide(asMember(reader))),
         );
         assert.strictEqual(tagOf(byReader), "MissingPermission");
-        // Every secret drawn for a refused command was abandoned at once.
-        yield* rows.sweep(new Date(Date.now() + 3_600_000));
+        // Every secret drawn for a refused command was abandoned at once: nothing waits to be settled.
+        assert.deepStrictEqual(yield* rows.unsettled(new Date(Date.now() + 3_600_000), 100), []);
         const members = yield* membersAs(reader);
         assert.deepStrictEqual((yield* members.Endpoints.get(ws))?.endpoints ?? {}, {});
       }),
@@ -457,6 +479,186 @@ describe("the webhooks model, hosted", () => {
     ),
   );
 
+  it.live("a header change whose views timed out on the roster is the set a kept value is copied from", () =>
+    run(
+      Effect.gen(function* () {
+        const receiver = yield* Receiver;
+        const rows = yield* SecretRows;
+        const created = yield* create("https://receiver.example/hooks", [{ name: "X-Token", value: "synthetic-first" }]);
+        const endpointId = EndpointId.make(created.endpoint?.endpointId ?? "");
+        const firstSet = (yield* holdingsOf(endpointId)).holdings.setId ?? "";
+        const failed = yield* Effect.exit(
+          updateEndpoint(
+            { workspaceId: ws, endpointId, headers: [{ name: "X-Token", value: Redacted.make("synthetic-second") }] },
+            Headers.empty,
+          ).pipe(Effect.provide(timingOutOn("Roster/"))),
+        );
+        assert.strictEqual(tagOf(failed), "ConsistencyTimeout");
+        // The model holds the new set: settled with it at once, the set it replaced deleted.
+        const secondSet = (yield* holdingsOf(endpointId)).holdings.setId ?? "";
+        assert.notStrictEqual(secondSet, firstSet);
+        assert.deepStrictEqual(yield* rows.headers(firstSet), []);
+        assert.deepStrictEqual((yield* rows.headers(secondSet)).map((row) => row.recorded), [true]);
+        // Kept without its value, the header copies the value the endpoint holds, never the one it replaced.
+        yield* updateEndpoint({ workspaceId: ws, endpointId, headers: [{ name: "X-Token", value: null }] }, Headers.empty).pipe(
+          Effect.provide(asMember(manager)),
+        );
+        yield* publish(14);
+        yield* eventually(Effect.sync(() => receiver.sent.length), (n) => n === 1);
+        assert.strictEqual(headerOf(receiver.sent[0] as Exchange, "x-token"), "synthetic-second");
+      }),
+    ),
+  );
+
+  it.live("after an address change of unknown outcome, headers are sealed for the address the endpoint has", () =>
+    run(
+      Effect.gen(function* () {
+        const receiver = yield* Receiver;
+        const created = yield* create("https://receiver.example/hooks");
+        const endpointId = EndpointId.make(created.endpoint?.endpointId ?? "");
+        const moved = yield* Effect.exit(
+          updateEndpoint({ workspaceId: ws, endpointId, url: "https://other.example/hooks" }, Headers.empty).pipe(
+            Effect.provide(timingOutOn("Roster/")),
+          ),
+        );
+        assert.strictEqual(tagOf(moved), "ConsistencyTimeout");
+        yield* updateEndpoint(
+          { workspaceId: ws, endpointId, headers: [{ name: "X-Token", value: Redacted.make("synthetic-moved") }] },
+          Headers.empty,
+        ).pipe(Effect.provide(asMember(manager)));
+        yield* publish(15);
+        yield* eventually(Effect.sync(() => receiver.sent.length), (n) => n === 1);
+        assert.strictEqual(receiver.sent[0]?.destination.address, "34.120.0.20");
+        assert.strictEqual(headerOf(receiver.sent[0] as Exchange, "x-token"), "synthetic-moved");
+      }),
+    ),
+  );
+
+  it.live("a kept header whose value the vault no longer has is refused, never left out", () =>
+    run(
+      Effect.gen(function* () {
+        const created = yield* create("https://receiver.example/hooks", [{ name: "X-Token", value: "synthetic-header-value" }]);
+        const endpointId = EndpointId.make(created.endpoint?.endpointId ?? "");
+        // The set's values go missing from the vault.
+        const rows = yield* SecretRows;
+        yield* rows.record(endpointId, { setId: null }, 1_000_000);
+        const kept = yield* Effect.exit(
+          updateEndpoint(
+            {
+              workspaceId: ws,
+              endpointId,
+              headers: [
+                { name: "X-Token", value: null },
+                { name: "X-Team", value: Redacted.make("synthetic-team") },
+              ],
+            },
+            Headers.empty,
+          ).pipe(Effect.provide(asMember(manager))),
+        );
+        assert.strictEqual(tagOf(kept), "HeaderValuesRequired");
+        // What it sealed was abandoned with the refusal.
+        assert.deepStrictEqual(yield* rows.unsettled(new Date(Date.now() + 3_600_000), 100), []);
+      }),
+    ),
+  );
+
+  it.live("what was drawn and never recorded is settled with the model at the next draw: kept when held, dropped when not", () =>
+    run(
+      Effect.gen(function* () {
+        const receiver = yield* Receiver;
+        const rows = yield* SecretRows;
+        const vault = yield* WebhookVault;
+        const created = yield* create("https://receiver.example/hooks");
+        const endpointId = EndpointId.make(created.endpoint?.endpointId ?? "");
+        const aged = (secretId: SecretId) =>
+          Effect.gen(function* () {
+            const row = Option.getOrUndefined(yield* rows.secret(secretId));
+            if (row === undefined) return yield* Effect.die("not drawn");
+            yield* rows.putSecret({ ...row, createdAt: new Date(Date.now() - 20 * 60_000) });
+          });
+        // A rotation whose command went through, the process stopping before it recorded the secret.
+        const lost = yield* vault.issueSecret(endpointId);
+        yield* aged(lost.secretId);
+        const members = yield* membersAs(manager);
+        yield* members.RotateSecret({ workspaceId: ws, endpointId, secretId: lost.secretId }, { consistency: "strong" });
+        // A secret drawn for a command that never reached the model.
+        const stray = yield* vault.issueSecret(endpointId);
+        yield* aged(stray.secretId);
+        // A create aborted before the model heard of it.
+        const never = EndpointId.make("ep-never-created-synthetic");
+        const orphan = yield* vault.issueSecret(never);
+        yield* aged(orphan.secretId);
+        assert.strictEqual((yield* rows.secretsOf(endpointId)).length, 3);
+
+        // The next draw settles them first, here someone of another workspace's, which draws nothing under this endpoint.
+        const stranger = member(otherWs, ["webhooks:read", "webhooks:manage"]);
+        const foreign = yield* Effect.exit(
+          rotateSecret({ workspaceId: otherWs, endpointId }, Headers.empty).pipe(Effect.provide(asMember(stranger))),
+        );
+        assert.strictEqual(tagOf(foreign), "EndpointNotFound");
+        const foreignHeaders = yield* Effect.exit(
+          updateEndpoint(
+            { workspaceId: otherWs, endpointId, headers: [{ name: "X-Token", value: Redacted.make("synthetic-foreign") }] },
+            Headers.empty,
+          ).pipe(Effect.provide(asMember(stranger))),
+        );
+        assert.strictEqual(tagOf(foreignHeaders), "EndpointNotFound");
+        assert.deepStrictEqual(yield* rows.unsettled(new Date(Date.now() + 3_600_000), 100), []);
+        const secrets = yield* rows.secretsOf(endpointId);
+        // The first secret and the lost one, both recorded; the stray one dropped.
+        assert.strictEqual(secrets.length, 2);
+        assert.isTrue(secrets.every((row) => row.recorded && row.version !== null));
+        assert.isTrue(secrets.some((row) => row.secretId === lost.secretId));
+        assert.isTrue(Option.isNone(yield* rows.secret(stray.secretId)));
+        assert.isTrue(Option.isNone(yield* rows.secret(orphan.secretId)));
+        yield* publish(16);
+        yield* eventually(Effect.sync(() => receiver.sent.length), (n) => n >= 1);
+        const exchange = receiver.sent.find((each) => each.destination.url.pathname === "/hooks");
+        if (exchange === undefined) return assert.fail("nothing was sent to the first endpoint");
+        assert.isTrue(signedWith(exchange, Redacted.value(lost.secret)));
+        assert.isTrue(signedWith(exchange, Redacted.value(created.secret)));
+      }),
+    ),
+  );
+  it.live("the daily job settles every endpoint left pending, past a round's size, when nothing is drawn", () =>
+    run(
+      Effect.gen(function* () {
+        const rows = yield* SecretRows;
+        const vault = yield* WebhookVault;
+        const created = yield* create("https://receiver.example/hooks");
+        const endpointId = EndpointId.make(created.endpoint?.endpointId ?? "");
+        const aged = (secretId: SecretId) =>
+          Effect.gen(function* () {
+            const row = Option.getOrUndefined(yield* rows.secret(secretId));
+            if (row === undefined) return yield* Effect.die("not drawn");
+            yield* rows.putSecret({ ...row, createdAt: new Date(Date.now() - 20 * 60_000) });
+          });
+        // A rotation that went through, its secret never recorded.
+        const lost = yield* vault.issueSecret(endpointId);
+        yield* aged(lost.secretId);
+        const members = yield* membersAs(manager);
+        yield* members.RotateSecret({ workspaceId: ws, endpointId, secretId: lost.secretId }, { consistency: "strong" });
+        // More creates aborted before the model heard of them than one round settles.
+        const orphans = yield* Effect.forEach(Array.from({ length: settledPerRound + 5 }, (_, n) => n), (n) =>
+          Effect.gen(function* () {
+            const drawn = yield* vault.issueSecret(EndpointId.make(`ep-never-created-synthetic-${n}`));
+            yield* aged(drawn.secretId);
+            return drawn.secretId;
+          }),
+        );
+
+        const outcome = yield* jobs.webhooksSettle.run(yield* DateTime.now);
+        assert.deepStrictEqual(outcome, { settled: settledPerRound + 6, failed: 0 });
+        assert.deepStrictEqual(yield* rows.unsettled(new Date(Date.now() + 3_600_000), 1_000), []);
+        const secrets = yield* rows.secretsOf(endpointId);
+        assert.strictEqual(secrets.length, 2);
+        assert.isTrue(secrets.every((row) => row.recorded && row.version !== null));
+        for (const secretId of orphans) {
+          assert.isTrue(Option.isNone(yield* rows.secret(secretId)));
+        }
+      }),
+    ),
+  );
   it.live("headers: a value Peal could not send is refused, a kept header must be the endpoint's, manage alone changes them", () =>
     run(
       Effect.gen(function* () {
@@ -468,6 +670,7 @@ describe("the webhooks model, hosted", () => {
 
         const created = yield* create("https://receiver.example/hooks", [{ name: "X-Token", value: "synthetic-header-value" }]);
         const endpointId = EndpointId.make(created.endpoint?.endpointId ?? "");
+        const firstSet = (yield* holdingsOf(endpointId)).holdings.setId;
         const managerOnly = member(ws, ["webhooks:manage"]);
         const update = (actor: Actor, headers: ReadonlyArray<{ readonly name: string; readonly value: string | null }>) =>
           updateEndpoint(
@@ -491,12 +694,13 @@ describe("the webhooks model, hosted", () => {
         assert.strictEqual(headerOf(receiver.sent[0] as Exchange, "x-team"), "synthetic-team");
         // A reader changes nothing, and nothing it drew is kept.
         const rows = yield* SecretRows;
-        const before = (yield* rows.currentSet(endpointId)).map((row) => row.setId);
+        const before = (yield* holdingsOf(endpointId)).holdings.setId;
         assert.strictEqual(tagOf(yield* Effect.exit(update(reader, [{ name: "X-Token", value: "synthetic-x" }]))), "MissingPermission");
-        assert.deepStrictEqual(
-          (yield* rows.currentSet(endpointId)).map((row) => row.setId),
-          before,
-        );
+        assert.strictEqual((yield* holdingsOf(endpointId)).holdings.setId, before);
+        assert.deepStrictEqual(yield* rows.unsettled(new Date(Date.now() + 3_600_000), 100), []);
+        // The set the change replaced went at once; the one the endpoint holds stays.
+        assert.deepStrictEqual(yield* rows.headers(firstSet ?? ""), []);
+        assert.strictEqual((yield* rows.headers(before ?? "")).length, 2);
       }),
     ),
   );
@@ -527,11 +731,12 @@ describe("the webhooks model, hosted", () => {
         assert.strictEqual(headerOf(receiver.sent[1] as Exchange, "x-token"), "synthetic-other");
         assert.strictEqual(receiver.sent[1]?.destination.address, "34.120.0.20");
         // Deleted: its secrets and header values go with it.
+        const lastSet = (yield* holdingsOf(endpointId)).holdings.setId ?? "";
         const members = yield* membersAs(manager);
         yield* members.DeleteEndpoint({ workspaceId: ws, endpointId }, { consistency: "strong" });
         const rows = yield* SecretRows;
         yield* eventually(rows.secretsOf(endpointId), (secrets) => secrets.length === 0);
-        assert.deepStrictEqual(yield* rows.currentSet(endpointId), []);
+        assert.deepStrictEqual(yield* rows.headers(lastSet), []);
       }),
     ),
   );
