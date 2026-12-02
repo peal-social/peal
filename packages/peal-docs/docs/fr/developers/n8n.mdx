@@ -5,15 +5,24 @@ sidebar:
   icon: workflow
 ---
 
-Un workflow n8n peut publier par l'API HTTP de Peal, et démarrer quand Peal envoie un webhook. Il vous faut la clé d'API d'un espace de travail et les nœuds HTTP Request et Webhook intégrés à n8n.
+Un workflow n8n peut publier par Peal, et démarrer quand Peal envoie un webhook. Les nœuds communautaires de Peal le font en quelques champs ; le nœud HTTP Request de n8n atteint chaque route de l'API. Les deux ont besoin de la clé d'API d'un espace de travail.
 
-## Les nœuds n8n de Peal [#install]
+## Installer les nœuds de Peal [#install]
 
-Les nœuds communautaires de Peal pour n8n (`@peal-social/n8n-nodes-peal`) ont été faits pour une version antérieure de l'API de Peal, et ne fonctionnent pas avec l'actuelle. Ils sont en cours de mise à jour. D'ici là, utilisez le nœud HTTP Request comme ci-dessous.
+Dans n8n, ouvrez **Settings**, **Community nodes**, choisissez **Install** et saisissez `@peal-social/n8n-nodes-peal`. Le paquet ajoute deux nœuds :
+
+- **Peal** crée, programme, envoie, étiquette et supprime des publications, envoie et importe des médias, liste les comptes sociaux et exporte les statistiques.
+- **Peal Trigger** démarre un workflow sur les événements de webhook que vous choisissez.
+
+Le [README](https://github.com/peal-social/peal/tree/main/packages/peal-n8n#readme) du paquet liste chaque opération et les permissions qu'elle demande.
 
 ## Connecter votre espace de travail [#credential]
 
-Créez une clé d'API dans Peal sous **Paramètres**, **Clés d'API**, au nom d'un membre dont le rôle convient au workflow. Dans n8n, ajoutez un identifiant **Header Auth** :
+Créez une clé d'API dans Peal sous **Paramètres**, **Clés d'API**, au nom d'un membre dont le rôle convient au workflow. La clé n'agit que dans son espace de travail.
+
+Pour les nœuds de Peal, ajoutez un identifiant **Peal API**, collez la clé, et laissez **Server** à `https://app.peal.social`, sauf si vous hébergez Peal. n8n vérifie la clé en lisant son espace de travail.
+
+Pour le nœud HTTP Request, ajoutez un identifiant **Header Auth** :
 
 | Champ     | Valeur                    |
 | --------- | ------------------------- |
