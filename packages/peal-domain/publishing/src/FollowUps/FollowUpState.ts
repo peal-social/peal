@@ -11,7 +11,7 @@ import type { FollowUpDue, FollowUpExpired } from "./CheckFollowUp.command.ts";
 import type { FollowUpCallEnded } from "./EndFollowUpCall.command.ts";
 import { FollowUpRuleId } from "./FollowUpRule.id.ts";
 import type { FollowUpPutOff } from "./PutOffFollowUp.command.ts";
-import type { FollowUpCallStarted } from "./StartFollowUpCall.command.ts";
+import type { FollowUpCallStarted, FollowUpDayTurned } from "./StartFollowUpCall.command.ts";
 import { Kind } from "./Terms.ts";
 
 /**
@@ -123,6 +123,12 @@ export const followUpFold = {
     kept(s, (followUp) => ({ ...followUp, status: { _tag: "Expired", expiredAt: at, reason: e.reason } })),
   FollowUpCancelled: (s: FollowUpState, e: FollowUpCancelled, at: DateTime.Utc): FollowUpState =>
     kept(s, (followUp) => ({ ...followUp, status: { _tag: "Cancelled", cancelledAt: at, reason: e.reason } })),
+  FollowUpDayTurned: (s: FollowUpState, e: FollowUpDayTurned): FollowUpState =>
+    kept(s, (followUp) =>
+      followUp.status._tag === "Due" && followUp.status.attempt === e.attempt
+        ? { ...followUp, status: { ...followUp.status, day: e.day } }
+        : followUp,
+    ),
   FollowUpCallStarted: (s: FollowUpState, e: FollowUpCallStarted, at: DateTime.Utc): FollowUpState =>
     kept(s, (followUp) => ({
       ...followUp,
