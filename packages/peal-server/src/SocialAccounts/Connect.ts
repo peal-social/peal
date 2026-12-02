@@ -53,7 +53,8 @@ const secretOf = (reached: Reached) => ({ ...reached.secret, lifetime: reached.l
  *   platform account the account is (its claim, from `Access`), checked
  *   before the set is saved: the vault answers an account's newest set to
  *   the gate, so a set of another platform account is never kept, not
- *   even for a moment. Then the set is saved under that account and
+ *   even for a moment. Then the set is saved under that account, under
+ *   its renewal lock (so no renewal of the older set saves over it), and
  *   `ReconnectAccount` sent; refused (the account gone), the set just
  *   saved is dropped.
  * - Connecting: under a new account id, `ConnectAccount`; an account the
@@ -78,7 +79,9 @@ export const connectReached = Effect.fn("Peal.connectReached")(function* (
       ) {
         return yield* new ReconnectMismatch({ accountId });
       }
-      const generation = yield* vault.save(accountId, destination.platform, secretOf(reached), "signIn");
+      // Under the account's renewal lock: a renewal running saves first, and
+      // one that comes after reads this newer set and renews nothing over it.
+      const generation = yield* vault.exclusive(accountId, vault.save(accountId, destination.platform, secretOf(reached), "signIn"));
       yield* client
         .ReconnectAccount(
           {

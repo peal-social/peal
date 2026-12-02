@@ -7,8 +7,9 @@ import * as Option from "effect/Option";
 import * as Schedule from "effect/Schedule";
 import { type OpenSet, TokenVault } from "../SocialAccounts/TokenVault.ts";
 import type { PlatformAdapter } from "./Adapter.ts";
+import { NewerSignIn } from "./Refusal/NewerSignIn.ts";
 import { TokenRefused } from "./Refusal/TokenRefused.ts";
-import type { Unavailable } from "./Refusal/Unavailable.ts";
+import { Unavailable } from "./Refusal/Unavailable.ts";
 
 /** A renewal saved: the set's generation, how long it lasts and what it allows. */
 export interface Saved {
@@ -44,6 +45,12 @@ export const isRunningOut = (set: OpenSet, now: DateTime.Utc): boolean => {
  * runner) from before it reads the vault again to after the save, and a
  * set renewed meanwhile is answered as it was saved, the platform not
  * asked again with a refresh token already spent.
+ *
+ * A member's sign-in saves its set under the same lock
+ * (`connectReached`), and a departing account's sets are discarded under
+ * it (`TokensLive`): so a sign-in's newer set read there wins
+ * (`NewerSignIn`: nothing renewed), and an account with no set left is
+ * renewed no more (`Unavailable`): nothing is saved after a discard.
  */
 export const renewAndSave = (adapter: Pick<PlatformAdapter, "renew">, socialAccountId: SocialAccountId, set: OpenSet) =>
   Effect.gen(function* () {
@@ -54,7 +61,11 @@ export const renewAndSave = (adapter: Pick<PlatformAdapter, "renew">, socialAcco
       socialAccountId,
       Effect.gen(function* () {
         const newest = yield* vault.current(socialAccountId);
-        if (Option.isSome(newest) && newest.value.generation > set.generation && newest.value.source === "renewal") {
+        if (Option.isNone(newest)) return yield* new Unavailable({ code: null });
+        if (newest.value.generation > set.generation && newest.value.source === "signIn") {
+          return yield* new NewerSignIn({ generation: newest.value.generation });
+        }
+        if (newest.value.generation > set.generation) {
           const already: Saved = {
             generation: newest.value.generation,
             lifetime: newest.value.secret.lifetime ?? { _tag: "Lasting" },
@@ -65,7 +76,7 @@ export const renewAndSave = (adapter: Pick<PlatformAdapter, "renew">, socialAcco
         return yield* renewed(renew, vault, socialAccountId, set);
       }),
     );
-  }) satisfies Effect.Effect<Saved, TokenRefused | Unavailable, TokenVault>;
+  }) satisfies Effect.Effect<Saved, TokenRefused | Unavailable | NewerSignIn, TokenVault>;
 
 /** The platform's renewal and its save, uninterruptible: a rotating refresh token works once. */
 const renewed = (
