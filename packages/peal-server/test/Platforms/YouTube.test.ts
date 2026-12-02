@@ -17,7 +17,7 @@ import { youtubeAdapter, youtubeCommentScope, youtubeLookups } from "../../src/P
 import { youtubeInbox } from "../../src/Platforms/YouTube/YouTubeInbox.ts";
 import { youtubeMetrics } from "../../src/Platforms/YouTube/YouTubeMetrics.ts";
 import type { Secret } from "../../src/SocialAccounts/TokenVault.ts";
-import { fakeHttp } from "./fakeServers.ts";
+import { fakeHttp, type Handler } from "./fakeServers.ts";
 import { fakeGoogleOAuth, fakeYouTube, googleOrigins } from "./googleFake.ts";
 import { png, socialAccountId, workspaceId } from "./support.ts";
 
@@ -71,11 +71,18 @@ const options = (more: Partial<YouTubeOptions> = {}): YouTubeOptions => ({
   ...more,
 });
 
-const setUp = (settings: { readonly dailyUploads?: number; readonly forcePrivate?: boolean } = {}) =>
+const setUp = (
+  settings: { readonly dailyUploads?: number; readonly forcePrivate?: boolean; readonly others?: Readonly<Record<string, Handler>> } = {},
+) =>
   Effect.gen(function* () {
     const oauth = fakeGoogleOAuth();
     const youtube = fakeYouTube(oauth, { forcePrivate: settings.forcePrivate ?? false });
-    const http = fakeHttp({ [googleOrigins.oauth]: oauth.handler, [googleOrigins.youtube]: youtube.youtube, [googleOrigins.uploads]: youtube.upload });
+    const http = fakeHttp({
+      ...settings.others,
+      [googleOrigins.oauth]: oauth.handler,
+      [googleOrigins.youtube]: youtube.youtube,
+      [googleOrigins.uploads]: youtube.upload,
+    });
     const sliced: Array<{ start: number; end: number }> = [];
     const layer = Layer.mergeAll(http.layer, filesOf(sliced), MemoryUploadJournal, MemoryQuotaLedger);
     const context = yield* Layer.build(layer);
@@ -197,6 +204,64 @@ describe("YouTube", () => {
       assert.strictEqual(resumed._tag === "Live" ? resumed.platformPostId : null, youtube.videos()[0]?.id);
       assert.strictEqual(youtube.videos().length, 1);
       assert.strictEqual(youtube.uploads().length, 1);
+    }),
+  );
+
+  it.live("a session that expired before its last part left is opened again on resume, and the video made once", () =>
+    Effect.gen(function* () {
+      const { youtube, http, adapter, callOf } = yield* setUp();
+      const call = yield* callOf("key-expired");
+      const secondPart = (request: { readonly method: string; readonly headers: Readonly<Record<string, string>> }) =>
+        request.method === "PUT" && (request.headers["content-range"] ?? "").startsWith(`bytes ${chunk}-`);
+      const question = (request: { readonly method: string; readonly headers: Readonly<Record<string, string>> }) =>
+        request.method === "PUT" && (request.headers["content-range"] ?? "").startsWith("bytes */");
+      yield* http.next(googleOrigins.uploads, secondPart, "unreachable");
+      for (let turn = 0; turn < 4; turn += 1) yield* http.next(googleOrigins.uploads, question, "unreachable");
+      const interrupted = yield* adapter.publish(call).pipe(Effect.flip);
+      assert.strictEqual(interrupted._tag === "Unavailable" ? interrupted.code : interrupted._tag, "uploadInterrupted");
+      youtube.expireSessions(410);
+      const resumed = yield* adapter.resume(call);
+      assert.strictEqual(resumed._tag, "Live");
+      assert.strictEqual(youtube.uploads().length, 2);
+      assert.strictEqual(youtube.videos().length, 1);
+    }),
+  );
+
+  it.live("a session that expired after its last part left is unknown, never opened again", () =>
+    Effect.gen(function* () {
+      const { youtube, http, adapter, callOf } = yield* setUp();
+      const call = yield* callOf("key-expired-late");
+      const lastPart = (request: { readonly method: string; readonly headers: Readonly<Record<string, string>> }) =>
+        request.method === "PUT" && (request.headers["content-range"] ?? "").startsWith(`bytes ${2 * chunk}-`);
+      const question = (request: { readonly method: string; readonly headers: Readonly<Record<string, string>> }) =>
+        request.method === "PUT" && (request.headers["content-range"] ?? "").startsWith("bytes */");
+      yield* http.next(googleOrigins.uploads, lastPart, "loseAnswer");
+      for (let turn = 0; turn < 4; turn += 1) yield* http.next(googleOrigins.uploads, question, "unreachable");
+      assert.deepStrictEqual(yield* adapter.publish(call), { _tag: "Unknown", reason: "noResponse" });
+      youtube.expireSessions(404);
+      assert.deepStrictEqual(yield* adapter.resume(call), { _tag: "Unknown", reason: "noResponse" });
+      assert.strictEqual(youtube.uploads().length, 1);
+      assert.strictEqual(youtube.videos().length, 1);
+    }),
+  );
+
+  it.live("a session whose address is off Google's upload host gets no byte and no token", () =>
+    Effect.gen(function* () {
+      const elsewhere: Array<string> = [];
+      const others: Record<string, Handler> = {
+        "https://uploads.example.test": (request) => {
+          elsewhere.push(`${request.method} ${request.headers["authorization"] ?? ""}`);
+          return { status: 308 };
+        },
+      };
+      const { youtube, adapter, callOf, context } = yield* setUp({ others });
+      youtube.moveSessionsTo("https://uploads.example.test");
+      const refused = yield* adapter.publish(yield* callOf("key-elsewhere")).pipe(Effect.flip);
+      assert.strictEqual(refused._tag === "Unavailable" ? refused.code : refused._tag, "uploadUrlNotAllowed");
+      assert.deepStrictEqual(elsewhere, []);
+      assert.strictEqual(youtube.videos().length, 0);
+      const kept = yield* Context.get(context, UploadJournal).find("key-elsewhere");
+      assert.isTrue(kept._tag === "None");
     }),
   );
 

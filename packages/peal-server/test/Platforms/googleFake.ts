@@ -127,6 +127,8 @@ interface Upload {
   readonly query: URLSearchParams;
   received: Array<Uint8Array>;
   videoId: string | null;
+  /** What the server answers once it no longer keeps the session. */
+  expired: 404 | 410 | null;
 }
 
 interface FakeComment {
@@ -159,6 +161,8 @@ export const fakeYouTube = (oauth: FakeGoogleOAuth, options: { readonly forcePri
   const requests: Array<string> = [];
   let commentsDisabled = false;
   let quotaSpent = false;
+  // The origin a new session's address is on: Google's own unless a test moves it.
+  let sessionOrigin = "https://www.googleapis.com";
   let next = 0;
   const newId = (prefix: string) => {
     next += 1;
@@ -353,25 +357,47 @@ export const fakeYouTube = (oauth: FakeGoogleOAuth, options: { readonly forcePri
     if (!authorized(request)) return unauthenticated;
     if (request.path === "/upload/youtube/v3/videos" && request.method === "POST") {
       if (quotaSpent) return googleError(403, "PERMISSION_DENIED", "quotaExceeded");
+      // A session is opened with its metadata, the parts it sets, and the file it waits for.
+      const size = Number(request.headers["x-upload-content-length"]);
+      if (request.query.get("uploadType") !== "resumable" || request.query.getAll("part").length === 0) {
+        return googleError(400, "INVALID_ARGUMENT", "invalidUploadType");
+      }
+      if (!Number.isSafeInteger(size) || size <= 0 || (request.headers["x-upload-content-type"] ?? "") === "") {
+        return googleError(400, "INVALID_ARGUMENT", "missingUploadHeaders");
+      }
       const id = newId("session");
       uploads.set(id, {
         id,
-        size: Number(request.headers["x-upload-content-length"]),
+        size,
         metadata: request.json,
         query: request.query,
         received: [],
         videoId: null,
+        expired: null,
       });
-      return { status: 200, headers: { location: `https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&upload_id=${id}` } };
+      return { status: 200, headers: { location: `${sessionOrigin}/upload/youtube/v3/videos?uploadType=resumable&upload_id=${id}` } };
     }
     if (request.path === "/upload/youtube/v3/videos" && request.method === "PUT") {
       const found = uploads.get(request.query.get("upload_id") ?? "");
       if (found === undefined) return { status: 404, body: { error: { code: 404, status: "NOT_FOUND" } } };
-      const range = /^bytes (?<from>\d+)-(?<to>\d+)\/\d+$/u.exec(request.headers["content-range"] ?? "")?.groups;
+      if (found.expired !== null) return { status: found.expired, body: { error: { code: found.expired, status: found.expired === 404 ? "NOT_FOUND" : "GONE" } } };
+      // A part names its bytes and the file's size; a question names the size alone, with no body.
+      const contentRange = request.headers["content-range"] ?? "";
+      const range = /^bytes (?<from>\d+)-(?<to>\d+)\/(?<size>\d+)$/u.exec(contentRange)?.groups;
+      const question = contentRange === `bytes */${found.size}` && request.bytes.byteLength === 0;
+      const part =
+        range !== undefined &&
+        Number(range["size"]) === found.size &&
+        Number(range["to"]) - Number(range["from"]) + 1 === request.bytes.byteLength;
+      if (!question && !part) return googleError(400, "INVALID_ARGUMENT", "invalidContentRange");
       if (range !== undefined && Number(range["from"]) === lengthOf(found.received)) found.received.push(request.bytes);
       return standing(found);
     }
-    if (request.path === "/upload/youtube/v3/thumbnails/set") {
+    if (request.path === "/upload/youtube/v3/thumbnails/set" && request.method === "POST") {
+      // The image is the whole body, in its own type.
+      if (request.query.get("uploadType") !== "media" || !(request.headers["content-type"] ?? "").startsWith("image/") || request.bytes.byteLength === 0) {
+        return googleError(400, "INVALID_ARGUMENT", "mediaBodyRequired");
+      }
       const video = videos.get(request.query.get("videoId") ?? "");
       if (video === undefined) return googleError(404, "NOT_FOUND", "videoNotFound");
       video.thumbnail = true;
@@ -412,6 +438,15 @@ export const fakeYouTube = (oauth: FakeGoogleOAuth, options: { readonly forcePri
     },
     spendQuota: () => {
       quotaSpent = true;
+    },
+    /** Every session opened so far is gone: a part or a question is answered `status`, as the upload server does past a week. */
+    expireSessions: (status: 404 | 410) => {
+      // A session opened from now on is a new one, kept.
+      for (const upload of uploads.values()) upload.expired = status;
+    },
+    /** New sessions' addresses are on `origin`, as an answer rewritten on the way would be. */
+    moveSessionsTo: (origin: string) => {
+      sessionOrigin = origin;
     },
   };
 };

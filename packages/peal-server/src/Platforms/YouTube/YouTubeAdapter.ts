@@ -1,4 +1,16 @@
-import { insertCommentThreads, listChannels, listCommentThreads, listPlaylists, listVideoCategories, listVideos } from "@distilled.cloud/gcp/youtube_v3";
+import { Endpoint } from "@distilled.cloud/gcp/Endpoint";
+import * as ResumableUpload from "@distilled.cloud/gcp/ResumableUpload";
+import type { Video, VideoSnippet, VideoStatus } from "@distilled.cloud/gcp/youtube_v3";
+import {
+  insertCommentThreads,
+  insertVideos,
+  listChannels,
+  listCommentThreads,
+  listPlaylists,
+  listVideoCategories,
+  listVideos,
+  setThumbnails,
+} from "@distilled.cloud/gcp/youtube_v3";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -9,28 +21,29 @@ import type { YouTubeOptions } from "peal-domain-publishing/Rules/TargetOptions"
 import { maxYouTubeThumbnailByteSize } from "peal-domain-publishing/Rules/TargetOptions";
 import type { Secret } from "../../SocialAccounts/TokenVault.ts";
 import type { CallRefusal, File, Grant, Live, Outcome, PlatformAdapter, PublishCall, Reached, ReplyCall } from "../Adapter.ts";
-import { json } from "../Exchange.ts";
 import { type Failed, google } from "../Google/Gcp.ts";
 import { authorization, type GoogleClient, googleOAuth, googleScope, type Issued } from "../Google/GoogleOAuth.ts";
 import { exhaustToday, QuotaLedger, quotaBuckets, spendToday, untilQuotaReset } from "../Google/Quota.ts";
 import { MediaFiles } from "../MediaFiles.ts";
-import { type NoAnswer, type PlatformAnswer, PlatformHttp } from "../PlatformHttp.ts";
+import { PlatformHttp } from "../PlatformHttp.ts";
 import { ContentRefused } from "../Refusal/ContentRefused.ts";
 import { MediaRefused } from "../Refusal/MediaRefused.ts";
 import { RateLimited } from "../Refusal/RateLimited.ts";
 import { SignInRefused } from "../Refusal/SignInRefused.ts";
 import { TokenRefused } from "../Refusal/TokenRefused.ts";
 import { Unavailable } from "../Refusal/Unavailable.ts";
-import { sessionUrlOf, type UploadSession, UploadJournal } from "./UploadJournal.ts";
+import { sessionUrlOf, type UploadSession as Journaled, UploadJournal } from "./UploadJournal.ts";
 import { youtubeLookup } from "./YouTubeLookup.ts";
 import type { Looks } from "../../Publishing/LookupsLive.ts";
-import { dailyLimitCodes, failedOfAnswer, isQuotaSpent, nowUtc, readRefusalOf, refusalOf } from "./YouTubeErrors.ts";
+import { dailyLimitCodes, isQuotaSpent, nowUtc, readRefusalOf, refusalOf } from "./YouTubeErrors.ts";
 
 // A YouTube channel, from the old server's authorizer, publishing client,
 // first comment and lookups (`youtube/` under channels and publishing on
 // main), on this contract, the Data API through `@distilled.cloud/gcp`
-// (`youtube_v3`) and the resumable upload, which the SDK lacks, over
-// `PlatformHttp` (developers.google.com/youtube/v3/guides/using_resumable_upload_protocol).
+// (`youtube_v3`), the resumable upload through its `ResumableUpload`, one
+// request at a time, so Peal's journal says where each call stands
+// (developers.google.com/youtube/v3/guides/using_resumable_upload_protocol),
+// and the thumbnail through `setThumbnails` with its image.
 //
 // One video a post: its text is the description, the target's options its
 // title, privacy (public unless chosen), made-for-kids answer, tags,
@@ -57,10 +70,10 @@ const neededScopes = [
 export const canComment = (secret: Secret) =>
   (secret.scopes ?? []).some((scope) => scope === youtubeCommentScope || scope === googleScope("youtube"));
 
-/** The upload endpoints, on Google's API host. */
+/** The upload endpoints, on Google's API host, as YouTube's upload guide gives them: the SDK's root is otherwise `youtube.googleapis.com`. */
 const uploadOrigin = "https://www.googleapis.com";
+const onUploadHost = Effect.provideService(Endpoint, Option.some(new URL(uploadOrigin)));
 
-const kibibytes256 = 256 * 1024;
 const videoTypes: ReadonlySet<string> = new Set(["video/mp4", "video/quicktime"]);
 const thumbnailTypes: ReadonlySet<string> = new Set(["image/jpeg", "image/png"]);
 
@@ -106,7 +119,7 @@ const VideoJson = Schema.Struct({
   ),
 });
 type VideoJson = typeof VideoJson.Type;
-const decodeVideo = Schema.decodeUnknownOption(Schema.fromJsonString(VideoJson));
+const decodeVideo = Schema.decodeUnknownOption(VideoJson);
 
 const watchUrl = (videoId: string) => `https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}`;
 
@@ -121,34 +134,49 @@ type Standing =
 
 const notKnown: Standing = { _tag: "NotKnown" };
 
-// The next byte YouTube waits for, from a 308's `Range` (`bytes=0-<last>`): none received without one.
-const nextByteOf = (answer: PlatformAnswer) => {
-  const last = /^bytes=0-(?<last>\d+)$/u.exec((answer.headers["range"] ?? "").trim())?.groups?.["last"];
-  return last === undefined ? 0 : Number(last) + 1;
+/** What the session's answer to a part or a question says: the bytes it waits for, or the video. */
+const standingOfProgress = (progress: ResumableUpload.Progress<Video>): Standing =>
+  progress._tag === "Incomplete"
+    ? { _tag: "Incomplete", next: progress.next }
+    : Option.match(decodeVideo(progress.value), {
+        onNone: () => notKnown,
+        onSome: (video): Standing => ({ _tag: "Made", video }),
+      });
+
+/** What a failed answer about the session says: the token's, a refusal, or nothing of the upload itself. */
+const standingOfFailed = (failed: Failed): Standing => {
+  if (failed._tag !== "Answered" || failed.status >= 500) return notKnown;
+  if (failed.status === 401) return { _tag: "TokenRefused" };
+  // A rate limit says nothing of the upload itself.
+  if (failed.status === 429 || failed.reason === "rateLimitExceeded") return notKnown;
+  return { _tag: "Refused", failed };
 };
 
 const optionsOf = (call: PublishCall): YouTubeOptions | null => (call.options?.platform === "youtube" ? call.options : null);
 
 /** What videos.insert is given of the options: each field only when chosen. */
 export const metadataOf = (text: string, chosen: YouTubeOptions) => {
-  const snippet: Record<string, unknown> = { title: chosen.title ?? "", description: text };
-  if (chosen.categoryId !== undefined) snippet["categoryId"] = chosen.categoryId;
-  if (chosen.defaultLanguage !== undefined) snippet["defaultLanguage"] = chosen.defaultLanguage;
-  if (chosen.tags !== undefined && chosen.tags.length > 0) snippet["tags"] = chosen.tags;
-  const status: Record<string, unknown> = {
+  const snippet: VideoSnippet = {
+    title: chosen.title ?? "",
+    description: text,
+    ...(chosen.categoryId === undefined ? {} : { categoryId: chosen.categoryId }),
+    ...(chosen.defaultLanguage === undefined ? {} : { defaultLanguage: chosen.defaultLanguage }),
+    ...(chosen.tags === undefined || chosen.tags.length === 0 ? {} : { tags: [...chosen.tags] }),
+  };
+  const status: VideoStatus = {
     privacyStatus: chosen.privacy ?? "public",
     selfDeclaredMadeForKids: chosen.madeForKids ?? false,
     containsSyntheticMedia: chosen.containsSyntheticMedia ?? false,
+    ...(chosen.embeddable === undefined ? {} : { embeddable: chosen.embeddable }),
+    ...(chosen.license === undefined ? {} : { license: chosen.license }),
+    ...(chosen.publicStatsViewable === undefined ? {} : { publicStatsViewable: chosen.publicStatsViewable }),
   };
-  if (chosen.embeddable !== undefined) status["embeddable"] = chosen.embeddable;
-  if (chosen.license !== undefined) status["license"] = chosen.license;
-  if (chosen.publicStatsViewable !== undefined) status["publicStatsViewable"] = chosen.publicStatsViewable;
   // The recording date is a datetime to YouTube: the day's start, in UTC.
   return chosen.recordingDate === undefined
-    ? { metadata: { snippet, status }, parts: "snippet,status" }
+    ? { metadata: { snippet, status }, parts: ["snippet", "status"] }
     : {
         metadata: { snippet, status, recordingDetails: { recordingDate: `${chosen.recordingDate}T00:00:00.000Z` } },
-        parts: "snippet,status,recordingDetails",
+        parts: ["snippet", "status", "recordingDetails"],
       };
 };
 
@@ -161,6 +189,9 @@ const uploadIdOf = (value: string | undefined): string | null => {
     : null;
 };
 
+/** The session of a journaled upload id: its address rebuilt on Google's upload host, never kept. */
+const sessionOf = (uploadId: string): ResumableUpload.UploadSession => ({ uri: sessionUrlOf(uploadId).href });
+
 export const youtubeAdapter = (settings: YouTubeSettings) =>
   Effect.gen(function* () {
     const http = yield* PlatformHttp;
@@ -168,8 +199,8 @@ export const youtubeAdapter = (settings: YouTubeSettings) =>
     const journal = yield* UploadJournal;
     const quota = yield* QuotaLedger;
     const oauth = yield* googleOAuth(settings.client).pipe(Effect.provideService(PlatformHttp, http));
-    const chunkSize = settings.chunkSize ?? 32 * kibibytes256;
-    if (chunkSize <= 0 || chunkSize % kibibytes256 !== 0) return yield* Effect.die(new Error("YouTube parts are multiples of 256 KiB"));
+    const chunkSize = settings.chunkSize ?? 32 * ResumableUpload.CHUNK_MULTIPLE;
+    if (chunkSize <= 0 || chunkSize % ResumableUpload.CHUNK_MULTIPLE !== 0) return yield* Effect.die(new Error("YouTube parts are multiples of 256 KiB"));
     const processingLimit = Duration.fromInputUnsafe(settings.processingLimit ?? Duration.minutes(2));
     const firstPoll = Duration.fromInputUnsafe(settings.firstPoll ?? Duration.seconds(5));
 
@@ -178,8 +209,6 @@ export const youtubeAdapter = (settings: YouTubeSettings) =>
       (accessToken: string) =>
       <A, E extends { readonly _tag: string }, R>(call: Effect.Effect<A, E, R>) =>
         call.pipe(google(accessToken), Effect.provideService(PlatformHttp, http));
-
-    const authHeader = (secret: Secret) => ({ authorization: `Bearer ${secret.accessToken}` });
 
     /** A refusal of an upload's own call, the day's quota counted spent where YouTube said so. */
     const refused = (failed: Failed, bucket: string, allowance: number): Effect.Effect<never, CallRefusal> =>
@@ -257,38 +286,26 @@ export const youtubeAdapter = (settings: YouTubeSettings) =>
 
     // --- The upload -------------------------------------------------------
 
-    const put = (secret: Secret, url: URL, headers: Readonly<Record<string, string>>, body: Uint8Array) =>
-      http.send({
-        url,
-        method: "PUT",
-        headers: { ...authHeader(secret), "content-type": "application/octet-stream", ...headers },
-        body,
-        timeout: Duration.minutes(5),
-      });
-
-    /** What an answer to a part or to a question about the session says. */
-    const standingOf = (answer: PlatformAnswer): Standing => {
-      if (answer.status === 308) return { _tag: "Incomplete", next: nextByteOf(answer) };
-      if (answer.status === 200 || answer.status === 201) {
-        return Option.match(decodeVideo(new TextDecoder().decode(answer.body)), {
-          onNone: () => notKnown,
-          onSome: (video): Standing => ({ _tag: "Made", video }),
-        });
-      }
-      if (answer.status === 404 || answer.status === 410) return { _tag: "Expired" };
-      if (answer.status >= 500) return notKnown;
-      const failed = failedOfAnswer(answer);
-      if (failed._tag === "Answered" && failed.status === 401) return { _tag: "TokenRefused" };
-      // A rate limit says nothing of the upload itself.
-      if (failed._tag === "Answered" && (failed.status === 429 || failed.reason === "rateLimitExceeded")) return notKnown;
-      return { _tag: "Refused", failed };
-    };
+    /**
+     * One request to the upload session (a part, or a question), through
+     * the SDK with the grant's token and an upload's time: what it answers,
+     * an expired session, or how it failed. Never sent again by the SDK.
+     */
+    const onSession = <E extends { readonly _tag: string }, R>(
+      secret: Secret,
+      request: Effect.Effect<ResumableUpload.Progress<Video>, E | ResumableUpload.SessionError, R>,
+    ) =>
+      request.pipe(
+        Effect.map(standingOfProgress),
+        Effect.catchTag("UploadSessionExpired", (): Effect.Effect<Standing> => Effect.succeed({ _tag: "Expired" })),
+        google(secret.accessToken, { timeout: Duration.minutes(5) }),
+        Effect.provideService(PlatformHttp, http),
+      );
 
     /** Asks the session where the upload stands (a `Content-Range` of every byte, none sent), a few times before it is not known. */
-    const ask = (secret: Secret, url: URL, size: number) =>
-      put(secret, url, { "content-range": `bytes */${size}` }, new Uint8Array()).pipe(
-        Effect.map(standingOf),
-        Effect.orElseSucceed(() => notKnown),
+    const ask = (secret: Secret, session: ResumableUpload.UploadSession, size: number) =>
+      onSession(secret, ResumableUpload.status(insertVideos, session, { size })).pipe(
+        Effect.catch((failed) => Effect.succeed(standingOfFailed(failed))),
         Effect.repeat({ schedule: Schedule.spaced("200 millis"), times: 3, while: (standing: Standing) => standing._tag === "NotKnown" }),
       );
 
@@ -298,12 +315,13 @@ export const youtubeAdapter = (settings: YouTubeSettings) =>
      * made the video or stops: a session that took nothing new three times
      * in a row is not known.
      */
-    const upload = (call: PublishCall, file: File, url: URL, from: number) =>
+    const upload = (call: PublishCall, file: File, session: ResumableUpload.UploadSession, from: number) =>
       Effect.scoped(
         Effect.gen(function* () {
         // One of the process's upload slots for the whole file, held until the upload ends.
         yield* files.hold(file);
         const size = file.byteSize;
+        const secret = call.grant.secret;
         let offset = from;
         let stalls = 0;
         while (offset < size) {
@@ -312,10 +330,9 @@ export const youtubeAdapter = (settings: YouTubeSettings) =>
           // The file is shorter than its delivery said.
           if (bytes.byteLength !== end - offset) return yield* new MediaRefused({ code: "sizeMismatch" });
           if (end === size) yield* journal.finalPartSent(call.idempotencyKey);
-          const sent = yield* put(call.grant.secret, url, { "content-range": `bytes ${offset}-${end - 1}/${size}` }, bytes).pipe(
-            Effect.map(standingOf),
+          const sent = yield* onSession(secret, ResumableUpload.send(insertVideos, session, { offset, bytes, size })).pipe(
             // A part that went unanswered: the session says where it stands.
-            Effect.catch(() => ask(call.grant.secret, url, size)),
+            Effect.catch((failed) => (failed._tag === "NoAnswer" ? ask(secret, session, size) : Effect.succeed(standingOfFailed(failed)))),
           );
           if (sent._tag !== "Incomplete") return sent;
           stalls = sent.next > offset ? 0 : stalls + 1;
@@ -323,7 +340,7 @@ export const youtubeAdapter = (settings: YouTubeSettings) =>
           offset = sent.next;
         }
         // Every byte is there and no video came back: the session says.
-        return yield* ask(call.grant.secret, url, size);
+        return yield* ask(secret, session, size);
       }),
       );
 
@@ -337,32 +354,27 @@ export const youtubeAdapter = (settings: YouTubeSettings) =>
           });
         }
         const { metadata, parts } = metadataOf(call.text, chosen);
-        const url = new URL("/upload/youtube/v3/videos", uploadOrigin);
-        url.search = new URLSearchParams({
-          uploadType: "resumable",
-          part: parts,
-          notifySubscribers: String(chosen.notifySubscribers ?? true),
-        }).toString();
-        const body = json(metadata);
         // A session opened and never used is harmless: no video exists without its bytes.
-        const answer = yield* http
-          .send({
-            url,
-            method: "POST",
-            headers: {
-              ...body.headers,
-              ...authHeader(call.grant.secret),
-              "x-upload-content-length": String(file.byteSize),
-              "x-upload-content-type": file.contentType,
-            },
-            body: body.body,
-          })
-          .pipe(Effect.mapError((noAnswer: NoAnswer) => new Unavailable({ code: noAnswer.reason ?? "noAnswer" })));
-        if (answer.status !== 200) return yield* refused(failedOfAnswer(answer), quotaBuckets.uploads, settings.dailyUploads);
-        const uploadId = uploadIdOf(answer.headers["location"]);
+        const opened = yield* ResumableUpload.open(
+          insertVideos,
+          { part: parts, notifySubscribers: chosen.notifySubscribers ?? true, ...metadata },
+          { contentType: file.contentType, size: file.byteSize },
+        ).pipe(
+          // The SDK refuses a session without an address, or one off Google's hosts, before the token goes there.
+          Effect.catchTag("SdkError", () => Effect.succeed(undefined)),
+          onUploadHost,
+          google(call.grant.secret.accessToken),
+          Effect.provideService(PlatformHttp, http),
+          Effect.catch((failed) =>
+            failed._tag === "NoAnswer"
+              ? Effect.fail(new Unavailable({ code: failed.noAnswer.reason ?? "noAnswer" }))
+              : refused(failed, quotaBuckets.uploads, settings.dailyUploads),
+          ),
+        );
+        const uploadId = uploadIdOf(opened?.uri);
         if (uploadId === null) return yield* new Unavailable({ code: "uploadUrlNotAllowed" });
         yield* journal.open(call.idempotencyKey, { uploadId, byteSize: file.byteSize });
-        return sessionUrlOf(uploadId);
+        return sessionOf(uploadId);
       });
 
     /** The video's status now, or none when YouTube did not answer. */
@@ -421,7 +433,7 @@ export const youtubeAdapter = (settings: YouTubeSettings) =>
      * YouTube does not allow it, an image it refuses, the day's spent or
      * the file gone leave it live with `thumbnailNotSet`.
      */
-    const withThumbnail = (call: PublishCall, chosen: YouTubeOptions, live: Live, session: Option.Option<UploadSession>) =>
+    const withThumbnail = (call: PublishCall, chosen: YouTubeOptions, live: Live, session: Option.Option<Journaled>) =>
       Effect.gen(function* () {
         if (chosen.thumbnailMediaId === undefined) return live;
         if (Option.exists(session, (found) => found.thumbnailSet)) return live;
@@ -431,18 +443,16 @@ export const youtubeAdapter = (settings: YouTubeSettings) =>
           if (!thumbnailTypes.has(image.contentType) || image.byteSize > maxYouTubeThumbnailByteSize) return false;
           if (!(yield* spendToday(quota, quotaBuckets.thumbnails, settings.dailyThumbnails))) return false;
           const bytes = yield* files.bytes(image);
-          const url = new URL("/upload/youtube/v3/thumbnails/set", uploadOrigin);
-          url.search = new URLSearchParams({ uploadType: "media", videoId: live.platformPostId }).toString();
-          const answer = yield* http.send({
-            url,
-            method: "POST",
-            headers: { ...authHeader(call.grant.secret), "content-type": image.contentType },
-            body: bytes,
-            timeout: Duration.minutes(2),
-          });
-          if (answer.status === 200) return true;
-          if (isQuotaSpent(failedOfAnswer(answer))) yield* exhaustToday(quota, quotaBuckets.thumbnails, settings.dailyThumbnails);
-          return false;
+          // The image is the whole body (`uploadType=media`): it is smaller than one part.
+          return yield* setThumbnails({ videoId: live.platformPostId, media: bytes, mediaContentType: image.contentType }).pipe(
+            onUploadHost,
+            google(call.grant.secret.accessToken, { timeout: Duration.minutes(2) }),
+            Effect.provideService(PlatformHttp, http),
+            Effect.as(true),
+            Effect.catch((failed) =>
+              isQuotaSpent(failed) ? exhaustToday(quota, quotaBuckets.thumbnails, settings.dailyThumbnails).pipe(Effect.as(false)) : Effect.succeed(false),
+            ),
+          );
         }).pipe(Effect.orElseSucceed(() => false));
         if (!set) return { ...live, thumbnailNotSet: true };
         yield* journal.thumbnailSet(call.idempotencyKey).pipe(Effect.ignore);
@@ -512,14 +522,14 @@ export const youtubeAdapter = (settings: YouTubeSettings) =>
             }
           });
 
-        const sessionUrl = Option.map(
+        const session = Option.map(
           Option.flatMap(kept, (found) => Option.fromNullOr(found.uploadId)),
-          sessionUrlOf,
+          sessionOf,
         );
         let standing: Standing;
-        if (Option.isSome(sessionUrl)) {
-          const asked = yield* ask(call.grant.secret, sessionUrl.value, file.byteSize);
-          standing = asked._tag === "Incomplete" ? yield* upload(call, file, sessionUrl.value, asked.next) : asked;
+        if (Option.isSome(session)) {
+          const asked = yield* ask(call.grant.secret, session.value, file.byteSize);
+          standing = asked._tag === "Incomplete" ? yield* upload(call, file, session.value, asked.next) : asked;
         } else {
           standing = yield* upload(call, file, yield* openSession(call, chosen, file), 0);
         }
