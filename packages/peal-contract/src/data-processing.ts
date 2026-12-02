@@ -91,11 +91,12 @@ export type ProcessingText = Readonly<Record<ProcessingLocale, string>>;
  *   staff delete older ones, as nothing in the server can; and
  *   `supportCookie`, the cookie that names a visitor's conversation, which
  *   peal-ui's launcher sets Crisp to keep that long (`lib/support/crisp`);
- * - `serverLogs`, `traces`, `metrics`, `backups`: the production stack
- *   (`packages/peal-docker`: Loki, Tempo, Prometheus, and pgBackRest's
- *   four weekly full backups, which hold deleted data 5 weeks at most),
- *   and Axiom's datasets (`packages/peal-stacks/telemetry`, which keep
- *   30 days at most on its free plan).
+ * - `serverLogs`, `traces`, `metrics`: Axiom's datasets, one per signal
+ *   and stage (`packages/peal-stacks/telemetry`, whose test fails when a
+ *   dataset keeps anything longer than these);
+ * - `backups`: the App stack's pgBackRest
+ *   (`peal-server/src/Docker/Postgres.ts`, its scheduler in `Backups.ts`):
+ *   four weekly full backups, which hold deleted data 5 weeks at most.
  */
 export const retentionPeriods = {
   activityLog: { days: 90 },

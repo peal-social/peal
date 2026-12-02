@@ -309,6 +309,11 @@ copied on its own, such as [`peal-contract`](packages/peal-contract) and
 [`peal-skills`](packages/peal-skills), carries its own copy of the
 `LICENSE` and a `NOTICE`.
 
+One package is under another licence: the n8n node,
+[`packages/peal-n8n`](packages/peal-n8n) (`@peal-social/n8n-nodes-peal` on
+npm), is under the [MIT licence](packages/peal-n8n/LICENSE.md), as n8n asks
+of the community nodes it verifies.
+
 The web app's video editor runs on Shotstack's Studio SDK
 (`@shotstack/shotstack-studio`), which is not Peal's and comes under its
 own licence, the
@@ -320,4 +325,5 @@ competes with Shotstack's, and a self-hoster who runs the editor takes them
 on too. The editor renders every video through the workspace's own Shotstack
 account, never in the browser.
 
-Each `package.json` names its licence, `Apache-2.0`.
+Each `package.json` names its licence: `Apache-2.0`, or `MIT` for the n8n
+node.

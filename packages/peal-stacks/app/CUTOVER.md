@@ -73,6 +73,11 @@ restart of Docker.
      deploy's burst of sessions, and local forwarding to the loopback
      alone (`AllowTcpForwarding local`, `PermitOpen 127.0.0.1:*`, as on
      the sandbox; it was `no`), reloaded, the open sessions kept;
+   - sshd's penalties spare the SSH tunnel's address
+     (`001-peal-penalties.conf`, `PerSourcePenaltyExemptList
+     127.0.0.1/32,::1/128`): every client arrives from the loopback
+     through the connector, and OpenSSH 10.2's penalties for connections
+     closed before authentication locked them all out on 2026-12-02;
    - `ops` joins the `docker` group: the Environment and App stacks'
      Docker contexts run as `ops`;
    - the files the roles wrote get the baseline's bytes (their headers

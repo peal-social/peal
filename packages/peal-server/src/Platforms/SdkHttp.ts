@@ -175,6 +175,10 @@ const encode = (
   }
 };
 
+/** A resumable upload's "resume incomplete": a 308 without a `location` (names are lower case), so not a redirect. */
+const isResumeIncomplete = (answer: { readonly status: number; readonly headers: Readonly<Record<string, string>> }): boolean =>
+  answer.status === 308 && !("location" in answer.headers);
+
 /** The client an SDK is given: over `PlatformHttp`, with the limits in force (`SdkLimits`). */
 const sdkClient = Effect.map(Effect.service(PlatformHttp), (http) =>
   HttpClient.make((request, url) =>
@@ -207,7 +211,9 @@ const sdkClient = Effect.map(Effect.service(PlatformHttp), (http) =>
           ),
         );
       // A redirect is never followed, and the SDK would read a 3xx it does not follow as a success: the call fails.
-      if (answer.status >= 300 && answer.status < 400 && answer.status !== 304) {
+      // A 308 that names no address is no redirect but a resumable upload's "resume incomplete"
+      // (Google's), whose `Range` the SDK reads to send the next part.
+      if (answer.status >= 300 && answer.status < 400 && answer.status !== 304 && !isResumeIncomplete(answer)) {
         return yield* new HttpClientError.HttpClientError({
           reason: new HttpClientError.TransportError({ request, cause: new Redirected({ status: answer.status }) }),
         });

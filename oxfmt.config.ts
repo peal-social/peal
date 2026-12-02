@@ -16,6 +16,9 @@ export const generated = [
   // contract's document (packages/peal-sdk/scripts/generate.ts).
   "packages/peal-sdk/src/generated/**",
   "packages/peal-sdk/types/**",
+  // The n8n node's ESLint config, the file n8n's CLI writes, which its lint
+  // compares with its own in strict mode (packages/peal-n8n/AGENTS.md).
+  "packages/peal-n8n/eslint.config.mjs",
 ];
 
 // The domain models and the packages over them, written to Alchemy's and

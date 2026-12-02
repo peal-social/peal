@@ -43,7 +43,10 @@ const rootFile = (path: string, mode: string, content: string, perRelease = fals
  * some, hence `MaxSessions` and `MaxStartups`; one user, keys only, 20 s to
  * sign in and 3 tries bound what the higher limits cost. Local port
  * forwarding reaches the server's loopback alone (the operators' door, the
- * monitor's dashboard); Docker's socket is never forwarded.
+ * monitor's dashboard); Docker's socket is never forwarded. sshd's
+ * penalties are not here but in a file of their own
+ * (`sshdPenaltiesConfig`): Ubuntu 24.04's sshd, the sandbox's first boot
+ * and its running system, refuses their keyword and would not start.
  */
 export const sshdConfig = [
   "# Peal (the Servers stack, src/Host/Baseline.ts). sshd keeps the first value it reads.",
@@ -70,6 +73,48 @@ export const sshdConfig = [
 
 /** Where sshd reads it. */
 export const sshdConfigPath = "/etc/ssh/sshd_config.d/000-peal.conf";
+
+/**
+ * Where every SSH client comes from: the SSH tunnel's connector, on the
+ * host's network, reaches sshd at `ssh://127.0.0.1:22` (the Environment
+ * stack's `hostSsh`), so every operator and every deploy arrives from the
+ * IPv4 loopback. `::1` is the same machine, should a client on it dial
+ * `localhost`. No other address: no Docker bridge reaches port 22.
+ */
+export const tunnelSources = "127.0.0.1/32,::1/128";
+
+/**
+ * sshd's penalties spare the tunnel's own address. Since OpenSSH 9.8
+ * (`PerSourcePenalties`, on by default) sshd refuses for a while every
+ * connection from an address that opened one without trying to sign in.
+ * A deploy opens dozens of Docker sessions at once, and the ones its
+ * client cancels or times out close before authentication: on production
+ * (OpenSSH 10.2) that penalised 127.0.0.1, which is every client at once,
+ * and each repeat lengthened the penalty, so operators and deploys alike
+ * got "Connection closed" for half an hour (2026-12-02, six activations
+ * in the journal). The exemption covers the loopback alone: penalties stay
+ * on for any other source, should port 22 ever open to the world
+ * (`ssh: { via: "address" }`). Access's application checks every client
+ * in front of the tunnel. Its own file, written only where sshd knows the
+ * keyword (`sshdKnowsPenalties`): OpenSSH 9.6, Ubuntu 24.04's and the
+ * sandbox's, has no penalties and refuses the line, which is why it is
+ * not in `sshdConfig` nor in the sandbox's first boot.
+ */
+export const sshdPenaltiesConfig = [
+  "# Peal (the Servers stack, src/Host/Baseline.ts): the SSH tunnel's connector is never penalised.",
+  `PerSourcePenaltyExemptList ${tunnelSources}`,
+  "",
+].join("\n");
+
+/** Where sshd reads it, after `sshdConfigPath`. */
+export const sshdPenaltiesPath = "/etc/ssh/sshd_config.d/001-peal-penalties.conf";
+
+/**
+ * Exits 0 when the installed sshd knows the penalties' keywords (OpenSSH
+ * 9.8 and later), reading only: an empty configuration with the one
+ * option, which an older sshd refuses as a bad option.
+ */
+export const sshdKnowsPenalties = `sshd -t -f /dev/null -o PerSourcePenaltyExemptList=${tunnelSources} >/dev/null 2>&1`;
 
 /**
  * Security updates every day; the reboot a kernel update asks for is

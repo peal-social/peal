@@ -77,7 +77,11 @@ exit 0
 while [ $# -gt 0 ]; do [ "$1" = -o ] && out=$2; shift; done
 printf 'synthetic docker signing key\\n' > "$out"
 `,
-  sshd: "#!/bin/sh\nexit 0\n",
+  // Knows every keyword, unless the test makes it an sshd older than 9.8, without the penalties.
+  sshd: `#!/bin/sh
+case "$*" in *PerSourcePenalty*) [ ! -e /var/lib/fake/sshd-without-penalties ] || exit 255;; esac
+exit 0
+`,
   visudo: "#!/bin/sh\nexit 0\n",
   mkswap: "#!/bin/sh\nexit 0\n",
   sysctl: "#!/bin/sh\nexit 0\n",

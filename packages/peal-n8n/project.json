@@ -1,0 +1,36 @@
+{
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "name": "peal-n8n",
+  "projectType": "library",
+  "tags": ["n8n"],
+  "implicitDependencies": ["peal-contract"],
+  "targets": {
+    "check": {
+      "command": "n8n-node lint",
+      "options": {
+        "cwd": "{projectRoot}"
+      },
+      "cache": true,
+      "inputs": ["default"]
+    },
+    "typecheck": {
+      "command": "tsc --noEmit && tsc --noEmit -p test",
+      "options": {
+        "cwd": "{projectRoot}"
+      }
+    },
+    "test": {
+      "command": "vitest run",
+      "options": {
+        "cwd": "{projectRoot}"
+      }
+    },
+    "build": {
+      "command": "n8n-node build",
+      "options": {
+        "cwd": "{projectRoot}"
+      },
+      "outputs": ["{projectRoot}/dist"]
+    }
+  }
+}

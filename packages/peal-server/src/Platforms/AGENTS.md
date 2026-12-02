@@ -85,7 +85,8 @@ ported; this guide is how to port the others onto the same pattern.
   `Google/` (the OAuth calls, the SDK's failures read as names, the
   Pacific-day quota ledger, `platforms.quota_days`); YouTube's upload
   journal is a note in `CallNotes` (the session's `upload_id`, never its
-  address).
+  address, which is rebuilt on Google's upload host: a session `Location`
+  elsewhere is refused before the token goes there).
   A platform that binds its tokens to a key the client holds (Bluesky's
   OAuth, DPoP) seals that key with them (`dpop`: the key, the
   authorization server, its token endpoint, the client id and the client
@@ -145,7 +146,8 @@ ported; this guide is how to port the others onto the same pattern.
   each address, no redirect is followed (a 3xx fails the call with its
   status, `Redirected`, so a write is never read as made; a reader of an
   SDK's failures checks `redirectOf` before `noAnswerOf`, as
-  `sdkFailureOf` does), answers are
+  `sdkFailureOf` does; a 308 that names no address is a resumable
+  upload's "resume incomplete", no redirect, and reaches the SDK), answers are
   cut at their limit, and no span or trace header
   leaves (it drops `traceparent`, `tracestate`, `b3` and the like). It
   sends JSON, raw bytes, `FormData` (the multipart boundary in the content
@@ -423,7 +425,12 @@ pinned commit): X `x` (posts, chunked media, messages; no OAuth token
 calls); Facebook Pages, Instagram and Meta's ads `meta-business` (no token
 calls, no `appsecret_proof`, Instagram Login's host and resumable upload
 missing); YouTube, Google Business Profile and Google Ads `gcp`
-(`youtube_v3` without the resumable upload, `mybusiness_v4` and the
+(`youtube_v3`, its video sent part by part through `ResumableUpload`,
+one request at a time, so Peal's journal decides what is sent and when,
+and its thumbnail through `setThumbnails` with the image, both on
+`www.googleapis.com` as YouTube's upload guide gives it; `gcp` follows
+the build of distilled's pull request #2026 until it merges;
+`mybusiness_v4` and the
 account and information APIs, `googleads_v26` without its developer-token
 header); Discord `discord` (webhook calls carry no files); Telegram
 `telegram`; Slack `slack`; Threads `meta-threads` (containers, publish,

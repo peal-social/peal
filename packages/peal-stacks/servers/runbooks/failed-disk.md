@@ -1,17 +1,28 @@
 # A failed disk
 
 Production's two SSDs are mirrored by Linux software RAID: `md0` holds
-`/boot` and `md1` holds `/`, each on a partition of both disks. Grafana
-alerts when an array is degraded (`peal-raid-degraded`: one of its disks
-is gone and it runs on the other alone) and when a disk reports that it
-is failing (`peal-disk-failing`: its SMART status says so, or a prefail
-attribute is at its threshold). The rules are the App stack's
-(`peal-server/grafana/alerting/rules.yaml`); the reports are the server's
-own timer, `peal-disk-health`, which the Servers stack's configuration
-installs (`src/Host/DiskHealth.ts`). Either way the server still runs, on
-borrowed time: on production's offer the hosting company does not
-replace a disk, so the answer is to move to another server while this
-one still serves.
+`/boot` and `md1` holds `/`, each on a partition of both disks. Two of the
+Telemetry stack's Axiom monitors watch them (`telemetry/src/Monitors.ts`):
+
+- `raid-degraded`, "A RAID array is degraded (production)": an array has
+  lost one of its disks and runs on the other alone. It reads
+  `peal_host_raid_degraded`, the last report of the last 45 minutes, and
+  fires above 0.
+- `disk-failing`, "A disk reports that it is failing (production)": a
+  disk's SMART status says it is failing, or a prefail attribute is at its
+  threshold. It reads `peal_host_disks_failing` the same way, and fires
+  above 0.
+
+Each checks every 5 minutes, fires on the first report that crosses, and
+alerts the stage's Slack channel and Telegram chat with the monitor's name
+and state alone (the Telemetry stack's guide); neither wakes the Claude
+Code routine, as a disk is the owner's to handle on the server. The
+reports are the server's own timer, `peal-disk-health`, which the Servers
+stack's configuration installs (`src/Host/DiskHealth.ts`) and which posts
+to the App stack's collector every 15 minutes. Either way the server
+still runs, on borrowed time: on production's offer the hosting company
+does not replace a disk, so the answer is to move to another server while
+this one still serves.
 
 Run every command on the server, as `ops`, through SSH's own tunnel
 (`ssh ops@ssh.peal.social`), unless a step says otherwise. Never fail,
@@ -22,7 +33,8 @@ be replaced, that is the incident.
 
 Once after the Servers stack's first deploy of production, and after any
 change to `src/Host/DiskHealth.ts`, since no alert says when the reports
-stop (the rules stay quiet without data, as they must on the sandbox):
+stop (the monitors stay quiet without data, as they must on the sandbox,
+whose cloud server reports neither gauge):
 
 1. The timer is waiting, and the last run succeeded:
 
@@ -31,10 +43,19 @@ stop (the rules stay quiet without data, as they must on the sandbox):
    systemctl status peal-disk-health
    ```
 
-2. In Grafana's Explore, on Prometheus, `peal_host_raid_arrays`,
-   `peal_host_raid_degraded` and `peal_host_disks_failing` each have a
-   point in the last 15 minutes: two arrays, none degraded, no disk
-   failing.
+2. In Axiom's console, under Query, an MPL query on production's metrics
+   dataset, over the last hour, shows a point every 15 minutes for each
+   of the three gauges: two arrays, none degraded, no disk failing.
+
+   ```
+   `peal-production-metrics`:`peal_host_raid_arrays`
+   | align to 15m using last
+   ```
+
+   and the same with `peal_host_raid_degraded` and
+   `peal_host_disks_failing`. Under Monitors, "A RAID array is degraded
+   (production)" and "A disk reports that it is failing (production)"
+   are both quiet.
 3. The disks' baseline, for the owner's notes: power-on hours,
    reallocated and pending sectors, and the lifetime left:
 

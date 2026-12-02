@@ -1,28 +1,41 @@
 ---
 title: Automating with n8n
-description: "Call Peal's API from an n8n workflow with an API key, start a workflow from Peal's webhooks, and where Peal's own n8n nodes stand."
+description: "Post, schedule and upload media from an n8n workflow with Peal's nodes or the HTTP Request node, and start a workflow from Peal's webhooks."
 sidebar:
   icon: workflow
 ---
 
-An n8n workflow can post through Peal's HTTP API, and start when Peal sends a webhook. You need a workspace's API key and n8n's built-in HTTP Request and Webhook nodes.
+An n8n workflow can post through Peal and start when Peal sends a webhook. Peal's community nodes do it in a few fields; n8n's HTTP Request node reaches every route of the API. Both need a workspace's API key.
 
-## Peal's n8n nodes [#install]
+## Install Peal's nodes [#install]
 
-Peal's community nodes for n8n (`@peal-social/n8n-nodes-peal`) were built for an earlier version of Peal's API, and don't work with the current one. They're being updated. Until then, use the HTTP Request node as below.
+In n8n, open **Settings**, **Community nodes**, choose **Install** and enter `@peal-social/n8n-nodes-peal`. It adds two nodes:
+
+- **Peal** creates, schedules, sends, tags and deletes posts, uploads and imports media, lists social accounts and exports analytics.
+- **Peal Trigger** starts a workflow on the webhook events you pick.
+
+The package's [README](https://github.com/peal-social/peal/tree/main/packages/peal-n8n#readme) lists every operation and the permissions each one needs.
 
 ## Connect your workspace [#credential]
 
-Create an API key in Peal under **Settings**, **API keys**, under a member whose role fits what the workflow should do. In n8n, add a **Header Auth** credential:
+Create an API key in Peal under **Settings**, **API keys**, under a member whose role fits what the workflow should do. The key acts in its own workspace only.
+
+For Peal's nodes, add a **Peal API** credential, paste the key, and leave **Server** as `https://app.peal.social` unless you run Peal yourself. n8n checks the key with a request any key may make, whatever its permissions.
+
+For the HTTP Request node, add a **Header Auth** credential:
 
 | Field     | Value                         |
 | --------- | ----------------------------- |
 | **Name**  | `Authorization`               |
 | **Value** | `Bearer ` followed by the key |
 
-The key acts in its own workspace only.
+## Post with the Peal node [#node]
 
-## Post from a workflow [#post]
+Add the **Peal** node, resource **Post**, operation **Create**. Pick the social accounts, write the text, and choose under **Publish** whether the post goes out now, at a time, in a queue's next free slot, or stays a draft. A date without an offset is read on the clock of the **Time Zone** field, or of the workflow's time zone. **Additional Fields** add media, another text for some accounts, follow-ups and an idempotency key.
+
+To post on every connected account, put a **Peal** node with **Social Account**, **Get Many** before it, and set **Social Account Names or IDs** to the expression `{{ [$json.id] }}`.
+
+## Post with the HTTP Request node [#post]
 
 Add an HTTP Request node with the **Header Auth** credential, the method `POST` and the URL `https://app.peal.social/api/v1/posts` (your own server's address if you run Peal). Send this JSON body:
 
@@ -52,8 +65,10 @@ A file goes up in three requests: declare it (`POST /api/v1/media`), send its by
 
 ## Start a workflow from Peal [#trigger]
 
-Add n8n's Webhook node and copy its production URL. In Peal, add a webhook endpoint with that address under **Settings**, **Webhooks**, and pick the events (`post.published`, `post.failed`…). [Webhooks](/developers/webhooks) explains the events and how to check their signature.
+Add the **Peal Trigger** node and pick the events. When the workflow is active, it creates a webhook endpoint in the workspace, checks each delivery's signature, and deletes the endpoint when you deactivate the workflow. Peal sends only to public HTTPS addresses on port 443: a self-hosted n8n needs `WEBHOOK_URL` set to its public HTTPS address.
+
+Without the node, add n8n's Webhook node and copy its production URL. In Peal, add a webhook endpoint with that address under **Settings**, **Webhooks**, and pick the events (`post.published`, `post.failed`…). [Webhooks](/developers/webhooks) explains the events and how to check their signature.
 
 ## Use it from an AI agent [#agents]
 
-An n8n AI agent can reach Peal through its MCP endpoint, `https://app.peal.social/api/mcp`, with the same API key as a bearer token. [Connect an MCP client](/developers/mcp) lists the tools it gets.
+An n8n AI agent can use the **Peal** node as a tool. It can also reach Peal through its MCP endpoint, `https://app.peal.social/api/mcp`, with the same API key as a bearer token. [Connect an MCP client](/developers/mcp) lists the tools it gets.

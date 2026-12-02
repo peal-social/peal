@@ -13,6 +13,9 @@ import {
   pealRebootTimer,
   sshdConfig,
   sshdConfigPath,
+  sshdKnowsPenalties,
+  sshdPenaltiesConfig,
+  sshdPenaltiesPath,
   swappiness,
   unattendedUpgrades,
 } from "./Baseline.ts";
@@ -28,6 +31,28 @@ const basePackages = ["unattended-upgrades", "ca-certificates", "curl", "chrony"
 export interface StepOptions {
   readonly signingKey?: { readonly url: string; readonly sha256: string };
 }
+
+/** The reload after a change to sshd's files: the whole configuration checked first; the open sessions are kept. */
+const sshdReload = "sshd -t && systemctl try-reload-or-restart ssh.service";
+
+/**
+ * sshd's penalties spare the SSH tunnel's address (`sshdPenaltiesConfig`),
+ * where the installed sshd has penalties; where it has none (OpenSSH before
+ * 9.8, Ubuntu 24.04's), the file is absent, or sshd would refuse to start.
+ * An upgrade of sshd that brings them is met by the next deploy.
+ */
+const sshdPenaltiesStep = (): Step => {
+  const file = fileStep("sshd-penalties", rootFile(sshdPenaltiesPath, "644", sshdPenaltiesConfig), {
+    validate: "install -d -m 755 /run/sshd && sshd -t -f {}",
+    after: sshdReload,
+  });
+  const path = quoted(sshdPenaltiesPath);
+  return {
+    name: file.name,
+    check: `if ${sshdKnowsPenalties}; then ${file.check}; else [ ! -e ${path} ]; fi`,
+    apply: `if ${sshdKnowsPenalties}; then ${file.apply}; else rm -f ${path} && ${sshdReload}; fi`,
+  };
+};
 
 /**
  * Everything a server Peal does not create holds, in the order it is
@@ -164,8 +189,9 @@ export const hostSteps = (host: HostSettings, keys: ReadonlyArray<string>, optio
     // Validated alone, then whole; a reload keeps the open sessions, this one included.
     fileStep("sshd", rootFile(sshdConfigPath, "644", sshdConfig), {
       validate: "install -d -m 755 /run/sshd && sshd -t -f {}",
-      after: "sshd -t && systemctl try-reload-or-restart ssh.service",
+      after: sshdReload,
     }),
+    sshdPenaltiesStep(),
     ...(host.firewall === "deny-incoming"
       ? [
           {
@@ -210,7 +236,8 @@ export const hostSteps = (host: HostSettings, keys: ReadonlyArray<string>, optio
  * window has closed (`ansibleLeftovers: "removed"`): the main tunnel's
  * host connector, the backups' timers and scripts, the Compose wrapper,
  * the old stack's containers and its folder. Never a volume: the old
- * database's and Grafana's go by hand, once the owner says so.
+ * Compose stack's (its database's, its Grafana's) go by hand, once the
+ * owner says so.
  */
 const leftoverSteps: ReadonlyArray<Step> = [
   absentStep(

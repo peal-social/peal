@@ -78,6 +78,17 @@ const config: KnipConfig = {
       // starts scripts/serve.ts.
       entry: ["e2e.config.ts", "tests/**/*.e2e.ts", "scripts/*.ts"],
     },
+    "packages/peal-n8n": {
+      // The Release workflow runs n8n's scanner from node_modules/.bin, and
+      // n8n-workflow's declarations import `express`, whose types they need.
+      ignoreDependencies: ["@n8n/scan-community-package", "@types/express"],
+    },
+    "packages/peal-n8n-e2e": {
+      // `@distilled.cloud/n8n` is awaited: no build of distilled's main
+      // serves it yet, and scripts/upstream-builds.ts adds it to
+      // package.json once one does. Remove this then.
+      ignoreIssues: { "src/n8n.ts": ["unlisted"] },
+    },
     "packages/peal-sdk": {
       // The declarations build.ts writes, which import the sources by
       // their .ts names.
@@ -103,16 +114,6 @@ const config: KnipConfig = {
     },
     "packages/peal-web": {
       entry: ["scripts/*.ts"],
-      ignoreFiles: [
-        // The control its guide prescribes for a span of days, which no
-        // screen has used since the migration (#568).
-        "src/components/lists/period-menu.tsx",
-        // The watch that reads a workspace's page again once it requires
-        // two-step verification, unmounted since the migration (#568):
-        // mount it in the workspace's layout, or delete it with
-        // src/two-step/refusals.ts.
-        "src/components/two-step/refusal-watch.tsx",
-      ],
       // next-intl's plugin is called without a path, so it reads
       // src/i18n/request.ts, which Knip finds too.
       ignoreUnresolved: ["./i18n/request.ts"],

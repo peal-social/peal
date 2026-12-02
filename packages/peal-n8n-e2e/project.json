@@ -1,0 +1,22 @@
+{
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "name": "peal-n8n-e2e",
+  "projectType": "application",
+  "tags": [],
+  "implicitDependencies": ["peal-n8n", "peal-server"],
+  "targets": {
+    "typecheck": {
+      "command": "tsc --noEmit && bun scripts/typecheck-run.ts",
+      "options": {
+        "cwd": "{projectRoot}"
+      }
+    },
+    "e2e": {
+      "command": "bun src/run.ts",
+      "options": {
+        "cwd": "{projectRoot}"
+      },
+      "dependsOn": ["peal-n8n:build"]
+    }
+  }
+}

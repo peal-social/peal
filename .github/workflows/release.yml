@@ -1,8 +1,8 @@
 name: Release
 
 # Publishes the packages Peal releases on their own, each with its own
-# version and changelog: the TypeScript SDK to npm, and the command line as
-# executables on a GitHub release. A version is chosen in a pull request
+# version and changelog: the TypeScript SDK and the n8n node to npm, and the
+# command line as executables on a GitHub release. A version is chosen in a pull request
 # (`bun scripts/release.ts version <package> <patch|minor|major>`), which
 # merges through the queue like any other; once it is on main, this
 # publishes each package whose version has no release tag yet
@@ -10,8 +10,9 @@ name: Release
 # to main. Run it by hand to finish a release that failed part-way: what is
 # on npm already is skipped.
 #
-# npm takes the SDK through trusted publishing (OpenID Connect: no token is
-# stored), with a provenance statement linking the package to this run. The
+# npm takes the SDK and the n8n node through trusted publishing (OpenID
+# Connect: no token is stored), with a provenance statement linking the
+# package to this run, which n8n requires of a verified community node. The
 # publishing jobs run in the `release` environment, whose rules decide who
 # may release and from which branch.
 #
@@ -31,6 +32,7 @@ on:
     paths:
       - packages/peal-sdk/package.json
       - packages/peal-cli/package.json
+      - packages/peal-n8n/package.json
   workflow_dispatch:
 
 permissions: {}
@@ -56,6 +58,8 @@ jobs:
       sdk-version: ${{ steps.plan.outputs.peal-sdk-version }}
       cli: ${{ steps.plan.outputs.peal-cli }}
       cli-version: ${{ steps.plan.outputs.peal-cli-version }}
+      n8n: ${{ steps.plan.outputs.peal-n8n }}
+      n8n-version: ${{ steps.plan.outputs.peal-n8n-version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -160,6 +164,105 @@ jobs:
           gh release create "peal-sdk-v${VERSION}" "sdk/peal-social-sdk-${VERSION}.tgz" \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
             --title "@peal-social/sdk ${VERSION}" --notes-file sdk/notes.md --latest=false
+
+  # The n8n node's package (@peal-social/n8n-nodes-peal), tested, linted by
+  # n8n's own rules, built, packed, scanned as n8n scans a community node
+  # (@n8n/scan-community-package, on the sources, then on the unpacked
+  # tarball, which holds only dist/: the provenance and source checks it
+  # runs once the package is on npm), and installed
+  # under Node.js with nothing but n8n-workflow, before anything is
+  # published, with its release notes.
+  n8n-build:
+    needs: plan
+    if: needs.plan.outputs.n8n == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    env:
+      VERSION: ${{ needs.plan.outputs.n8n-version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 26.13.1
+          package-manager-cache: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version-file: .bun-version
+          no-cache: true
+      - run: bun install --frozen-lockfile
+      - run: bun nx run-many -t test check build -p peal-n8n --skip-nx-cache
+      - run: |
+          ./packages/peal-n8n/node_modules/.bin/scan-community-package ./packages/peal-n8n
+          mkdir -p "$RUNNER_TEMP/n8n" "$RUNNER_TEMP/n8n-scan"
+          npm pack ./packages/peal-n8n --pack-destination "$RUNNER_TEMP/n8n"
+          tarball="$RUNNER_TEMP/n8n/peal-social-n8n-nodes-peal-${VERSION}.tgz"
+          test -f "$tarball"
+          tar --extract --gzip --file "$tarball" --directory "$RUNNER_TEMP/n8n-scan"
+          ./packages/peal-n8n/node_modules/.bin/scan-community-package "$RUNNER_TEMP/n8n-scan/package"
+          node packages/peal-n8n/scripts/smoke.mts "$tarball"
+          bun scripts/release.ts notes peal-n8n > "$RUNNER_TEMP/n8n/notes.md"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: peal-n8n
+          path: ${{ runner.temp }}/n8n/
+          if-no-files-found: error
+          retention-days: 7
+
+  # The only job that holds npm's OIDC identity for the n8n node: it installs
+  # nothing, runs no code of the repository, and publishes the tarball built
+  # above unless npm has the version.
+  n8n-publish:
+    needs: [plan, n8n-build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: release
+      url: https://www.npmjs.com/package/@peal-social/n8n-nodes-peal/v/${{ needs.plan.outputs.n8n-version }}
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      VERSION: ${{ needs.plan.outputs.n8n-version }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: peal-n8n
+          path: n8n
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 26.13.1
+          package-manager-cache: false
+      - run: |
+          if [ "$(npm view "@peal-social/n8n-nodes-peal@${VERSION}" version 2>/dev/null)" = "$VERSION" ]; then
+            echo "@peal-social/n8n-nodes-peal ${VERSION} is on npm already."
+          else
+            npm publish "./n8n/peal-social-n8n-nodes-peal-${VERSION}.tgz" --access public --provenance
+          fi
+
+  # The n8n node's tag and GitHub release, once npm has it. Never the latest
+  # release: that is the command line's, which its install links follow.
+  n8n-release:
+    needs: [plan, n8n-publish]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.plan.outputs.n8n-version }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: peal-n8n
+          path: n8n
+      - run: |
+          gh release create "peal-n8n-v${VERSION}" "n8n/peal-social-n8n-nodes-peal-${VERSION}.tgz" \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "@peal-social/n8n-nodes-peal ${VERSION}" --notes-file n8n/notes.md --latest=false
 
   # The command line's executables. macOS's are built on macOS, where Bun
   # signs them; Linux's and Windows's on Linux. Each runner runs the one it

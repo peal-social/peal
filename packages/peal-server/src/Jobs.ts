@@ -101,9 +101,9 @@ export type JobServices = (typeof jobs)[JobName] extends Job<infer R> ? R : neve
 
 /**
  * When each cron last finished a run, in seconds since the epoch, by
- * `cron` (not `job`, which Prometheus takes from the process's name): a
- * state Grafana's rules read to tell a cron that stopped running
- * (`peal_cron_last_success`).
+ * `cron`: a state the Telemetry stack's monitors `crons-stopped` and
+ * `daily-crons-stopped` read in Axiom to tell a cron that stopped running
+ * (`peal-stacks/telemetry/src/Monitors.ts`).
  */
 export const cronLastSuccess = Metric.gauge("peal.cron.last_success", {
   description: "When a cron's job last finished a run, in seconds since the epoch",
