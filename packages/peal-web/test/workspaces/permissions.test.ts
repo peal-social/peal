@@ -1,6 +1,10 @@
 import { describe, expect, it } from "@effect/vitest";
 
-import { permissionsFor, permissionsOf } from "#workspaces/permissions.ts";
+import {
+  grantableToKeys,
+  permissionsFor,
+  permissionsOf,
+} from "#workspaces/permissions.ts";
 
 // Staff acting as a member read the workspace's numbers but no comment and
 // no message, and publish nothing: the server's session strips those
@@ -29,6 +33,22 @@ describe("the permissions the pages read", () => {
       ["analytics:read", "post:read"].filter(
         (permission) => !actingAs.includes(permission)
       )
+    ).toStrictEqual([]);
+  });
+
+  it("offer an owner's key the audit logs, and never what only a person decides", () => {
+    const owner = permissionsOf("owner");
+    const offered = grantableToKeys(owner);
+
+    expect(owner).toContain("audit-logs:read");
+    expect(offered).toContain("audit-logs:read");
+    expect(
+      [
+        "organization:secure",
+        "organization:delete",
+        "owner:manage",
+        "ads:authorize",
+      ].filter((permission) => offered.includes(permission))
     ).toStrictEqual([]);
   });
 });

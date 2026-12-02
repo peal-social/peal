@@ -3,6 +3,7 @@ import { grants as adsGrants, personOnly as adsPersonOnly } from "peal-domain-ad
 import { grants as agentGrants } from "peal-domain-agent/Grants";
 import { grants as analyticsGrants } from "peal-domain-analytics/Permissions";
 import { grants as assistantGrants } from "peal-domain-assistant/Grants";
+import { grants as auditLogsGrants } from "peal-domain-audit-logs/Grants";
 import { grants as billingGrants } from "peal-domain-billing/Grants";
 import { grants as blogsGrants } from "peal-domain-blogs/Grants";
 import { grants as inboxGrants } from "peal-domain-inbox/Grants";
@@ -17,15 +18,14 @@ import { grants as webhooksGrants } from "peal-domain-webhooks/Grants";
  * The permissions no hosted model grants yet, as the former server's roles
  * held them (`workspace/domain/roles.ts` on main), and those the first
  * ported models check without granting them: short links read `post:read`
- * and `organization:update`, the audit logs `audit-logs:read` (the former
- * `activity:read`, owners only). Each moves to the model that checks it,
+ * and `organization:update`. Each moves to the model that checks it,
  * as its own `grants`, when that model grants it. The notifications and
  * legal models grant nothing: a person's notices and their own
  * connections are theirs, whatever their role.
  */
 const notYetPorted: Grants = {
   owner: [
-    "audit-logs:read", "billing:read", "billing:manage", "invitation:create", "invitation:cancel", "media:read",
+    "billing:read", "billing:manage", "invitation:create", "invitation:cancel", "media:read",
     "media:upload", "media:delete", "member:create", "organization:update", "organization:delete", "partner:read",
     "partner:manage", "post:read", "post:create", "post:update", "post:delete", "post:schedule", "post:approve",
     "post:publish",
@@ -60,6 +60,7 @@ export const roleTable = joinGrants(
   webhooksGrants,
   assistantGrants,
   agentGrants,
+  auditLogsGrants,
   notYetPorted,
 );
 

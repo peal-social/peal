@@ -9,6 +9,7 @@ import {
 import { grants as agentGrants } from "peal-domain-agent/Grants";
 import { grants as analyticsGrants } from "peal-domain-analytics/Permissions";
 import { grants as assistantGrants } from "peal-domain-assistant/Grants";
+import { grants as auditLogsGrants } from "peal-domain-audit-logs/Grants";
 import { grants as billingGrants } from "peal-domain-billing/Grants";
 import { grants as blogsGrants } from "peal-domain-blogs/Grants";
 import { grants as inboxGrants } from "peal-domain-inbox/Grants";
@@ -23,8 +24,8 @@ import { grants as webhooksGrants } from "peal-domain-webhooks/Grants";
 // What a member may do, as the screens read it to offer only what the
 // models would accept: each model's own `grants`, joined as the server's
 // session joins them. The server decides every call again; a permission a
-// model checks without granting it yet (the short links' and the audit
-// logs') is not here, so their pages show the model's refusal instead.
+// model checks without granting it yet (the short links') is not here, so
+// their pages show the model's refusal instead.
 
 const roleTable = joinGrants(
   accessGrants,
@@ -38,18 +39,33 @@ const roleTable = joinGrants(
   assistantGrants,
   agentGrants,
   analyticsGrants,
-  adsGrants
+  adsGrants,
+  auditLogsGrants
 );
 
 /** The permissions a role holds, across the models the app reads. */
 export const permissionsOf = (role: Role): readonly string[] => roleTable[role];
 
-/** What staff acting as someone never hold, as the server's session strips it. */
-const withheld: ReadonlySet<string> = new Set([
+/** What only a person in their own session uses: never a key's, an application's or staff's. */
+const personOnly: ReadonlySet<string> = new Set([
   ...accessPersonOnly,
   ...adsPersonOnly,
+]);
+
+/** What staff acting as someone never hold, as the server's session strips it. */
+const withheld: ReadonlySet<string> = new Set([
+  ...personOnly,
   ...withheldWhileActingAs,
 ]);
+
+/**
+ * Of a member's permissions, those a key they make may hold: the server
+ * refuses a key the others, or strips them from it at every request.
+ */
+export const grantableToKeys = (
+  permissions: readonly string[]
+): readonly string[] =>
+  permissions.filter((permission) => !personOnly.has(permission));
 
 /**
  * The permissions a role holds for whoever opens the page: all of them in
