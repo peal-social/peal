@@ -44,8 +44,9 @@ export const promotableOf = (
  * id named after the boost (`ads-hold:<boostId>`), so the placement's
  * later attempts hold once; publishing then refuses to delete or change the
  * post on its platforms. `release` lets the hold go (`ads-release:<boostId>`).
- * A model that does not answer is unavailable for now: the placement tries
- * again later, and the release policy runs again.
+ * A model that does not answer, or a post whose edit on its platform is
+ * under way, is unavailable for now: the placement tries again later, and
+ * the release policy runs again.
  */
 export const PostsLive = Posts.toLayer(
   Effect.gen(function* () {
@@ -68,7 +69,8 @@ export const PostsLive = Posts.toLayer(
           yield* publishing.TakeHold({ postId, holdId: boostId }, { commandId: `ads-hold:${boostId}` }).pipe(
             Effect.catchTag("PostNotFound", () => Effect.fail(new NotPromotable({ reason: "notFound" }))),
             Effect.catchTag("RemovalUnderWay", () => Effect.fail(new NotPromotable({ reason: "notPublished" }))),
-            Effect.catchTag(["RpcClientError", "ConsistencyTimeout"], unavailable),
+            // An edit of the post on its platform ends within minutes: the placement holds it on a later attempt.
+            Effect.catchTag(["EditUnderWay", "RpcClientError", "ConsistencyTimeout"], unavailable),
           );
           return { platform: access.platform, platformPostId: found.platformPostId, socialAccountId: found.socialAccountId };
         }),
