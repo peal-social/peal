@@ -206,6 +206,20 @@ replaces the Ansible roles `system`, `ssh`, `docker`, `firewall` and
   forwarding to the loopback alone; validated alone, then whole, then a
   reload, which keeps the open sessions), Docker's key (by its SHA-256),
   repository and pins;
+- sshd's penalties sparing the SSH tunnel's address
+  (`/etc/ssh/sshd_config.d/001-peal-penalties.conf`,
+  `PerSourcePenaltyExemptList 127.0.0.1/32,::1/128`), written only where
+  sshd has penalties (OpenSSH 9.8 and later: production's 10.2), and
+  absent where it has none (the sandbox's 9.6, Ubuntu 24.04's, which
+  refuses the keyword and would not start: so neither the shared sshd file
+  nor the first boot holds it). Every client reaches sshd from 127.0.0.1,
+  through the connector on the host's network, so sshd's default
+  penalties, which close for a while every connection from an address that
+  opened some without signing in, locked every operator and deploy out at
+  once on 2026-12-02: a deploy's burst of Docker sessions, some cancelled
+  before authentication, set them off six times in an afternoon, each
+  longer than the last. Penalties stay on for any other address, should
+  port 22 ever open;
 - the swap file (`host.swapFile`, kept as the installer made it);
 - `ops` in the `sudo` and `docker` groups (the deploys' Docker contexts
   run as `ops`), its password locked, its keys exactly

@@ -149,6 +149,8 @@ describe("the first-boot script", () => {
     // A deploy opens dozens of SSH sessions at once: sized above it.
     assert.include(script, "      MaxSessions 100\n");
     assert.include(script, "      MaxStartups 100:30:200\n");
+    // Ubuntu 24.04's sshd has no penalties and refuses their keywords: `Host` writes them where sshd has them.
+    assert.notInclude(script, "PerSource");
     assert.notInclude(script, '"live-restore"');
     assert.isTrue(script.startsWith("#cloud-config\n"));
   });
