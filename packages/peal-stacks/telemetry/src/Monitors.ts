@@ -25,6 +25,11 @@ export interface MonitorSettings {
   readonly triggerAfterNPositiveResults: number;
   readonly triggerFromNRuns: number;
   readonly alertOnNoData: boolean;
+  /**
+   * Whether the alert also wakes the Claude Code routine, which reads the
+   * datasets to investigate. Not on silence: there is nothing to read.
+   */
+  readonly wakesRoutine: boolean;
 }
 
 /** A dataset in APL, by its name. */
@@ -76,6 +81,7 @@ export const monitorsOf = (settings: TelemetrySettings): ReadonlyArray<MonitorSe
       triggerAfterNPositiveResults: 1,
       triggerFromNRuns: 1,
       alertOnNoData: true,
+      wakesRoutine: false,
     },
     {
       id: "failing-requests",
@@ -96,6 +102,7 @@ export const monitorsOf = (settings: TelemetrySettings): ReadonlyArray<MonitorSe
       triggerAfterNPositiveResults: 5,
       triggerFromNRuns: 5,
       alertOnNoData: false,
+      wakesRoutine: true,
     },
     {
       id: "error-logs",
@@ -117,6 +124,7 @@ export const monitorsOf = (settings: TelemetrySettings): ReadonlyArray<MonitorSe
       triggerAfterNPositiveResults: 1,
       triggerFromNRuns: 1,
       alertOnNoData: false,
+      wakesRoutine: true,
     },
   ];
 };

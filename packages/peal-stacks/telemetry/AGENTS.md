@@ -14,8 +14,9 @@ with one stage, `peal`, its state in Cloudflare's encrypted store:
   stack's outputs (`ingestTokens`), as they read the Environment stack's,
   and give it to their collector in its service's environment;
 - production's alerts: an email notifier to hello@peal.social, a Slack
-  notifier when the deploy is given `SLACK_ALERTS_WEBHOOK_URL`, and the
-  three monitors of `src/Monitors.ts`.
+  notifier when the deploy is given `SLACK_ALERTS_WEBHOOK_URL`, a Claude
+  Code routine notifier when it is given `CLAUDE_ROUTINE_ID` and
+  `CLAUDE_ROUTINE_TOKEN`, and the three monitors of `src/Monitors.ts`.
 
 `src/Settings.ts` holds the names, the edge and the retention, all
 public; `src/Telemetry.ts` is the program; `alchemy.run.ts` the stack,
@@ -37,6 +38,12 @@ fields per dataset. So:
   the test fails if a dataset would keep longer than the policy says.
 - **Fields.** A log annotation becomes a field of the logs dataset: never
   annotate a log with a name that grows without bound.
+- **Notifiers**: email, Slack, and the Claude Code routine ("Peal · Axiom
+  alert", on the owner's claude.ai account), which `FailingRequests` and
+  `ErrorLogs` wake through its API trigger (`wakesRoutine`) to read the
+  datasets and investigate; never `Silent`, which leaves it nothing to
+  read. Axiom sends the routine a fixed text of its own, which Peal does
+  not template.
 - **Monitors, production only**, the three that matter most of the twelve
   rules Grafana runs, all in APL (Axiom's metrics language is a preview):
   - `Silent`, the dead man's switch: no span and no log line from
@@ -65,15 +72,19 @@ and whatever fails loudly enough to log an error.
 
 - **Credentials.** Axiom from `AXIOM_TOKEN`, production's deploy token (an
   advanced API token: datasets, API tokens, monitors and notifiers, and
-  ingest and query on every dataset), and Slack's webhook from
-  `SLACK_ALERTS_WEBHOOK_URL`, both resolved from Proton Pass by `pass-cli
-  run --env-file telemetry.pass.env` into the run's environment alone.
+  ingest and query on every dataset), Slack's webhook from
+  `SLACK_ALERTS_WEBHOOK_URL`, and the Claude Code routine's trigger from
+  `CLAUDE_ROUTINE_ID` (`trig_…`) and `CLAUDE_ROUTINE_TOKEN` (Proton Pass
+  item `Claude routine · Axiom alert`, folder Production), all resolved
+  from Proton Pass by `pass-cli run --env-file telemetry.pass.env` into
+  the run's environment alone. Each notifier but email is optional: a
+  deploy without its settings makes none.
   Never set `AXIOM_URL` or `AXIOM_ORG_ID`: the management API is
   `https://api.axiom.co` for every edge, and an org id makes the token a
   personal one. The state is reached through the profile `peal`'s
   Cloudflare sign-in.
-- **Secrets in the state.** The ingest tokens (Axiom shows each only once)
-  and Slack's webhook are kept, `Redacted`, in the stack's encrypted
+- **Secrets in the state.** The ingest tokens (Axiom shows each only once),
+  Slack's webhook and the routine's token are kept, `Redacted`, in the stack's encrypted
   state: never `alchemy state read … --reveal` them into a terminal. A
   lost state means new tokens: deploy this stack, then each App stage.
   Changing a token's props replaces it, which rotates it; so does renaming

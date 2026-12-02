@@ -12,7 +12,8 @@ import { telemetry } from "./src/Telemetry.ts";
  * The Telemetry stack, one stage (`peal`): Peal's datasets at Axiom, which
  * the sandbox and production share, each stage's ingest token, and
  * production's alerts. Axiom is reached with the token in `AXIOM_TOKEN`,
- * and Slack's webhook is `SLACK_ALERTS_WEBHOOK_URL`, both from Proton Pass
+ * Slack's webhook is `SLACK_ALERTS_WEBHOOK_URL` and the Claude Code
+ * routine's trigger `CLAUDE_ROUTINE_ID` and `CLAUDE_ROUTINE_TOKEN`, all from Proton Pass
  * through `pass-cli run --env-file telemetry.pass.env` and never stored
  * but in the state (AGENTS.md); the state is in Cloudflare's encrypted
  * store, where the App stack reads its outputs.
@@ -31,6 +32,9 @@ export default Telemetry.make(
       );
     }
     const slackWebhook = yield* Config.option(Config.Redacted("SLACK_ALERTS_WEBHOOK_URL")).pipe(Effect.orDie);
-    return yield* telemetry(telemetrySettings, { slackWebhook });
+    const claudeRoutine = yield* Config.option(
+      Config.all({ routineId: Config.String("CLAUDE_ROUTINE_ID"), token: Config.Redacted("CLAUDE_ROUTINE_TOKEN") }),
+    ).pipe(Effect.orDie);
+    return yield* telemetry(telemetrySettings, { slackWebhook, claudeRoutine });
   }),
 );

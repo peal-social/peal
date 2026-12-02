@@ -11,8 +11,15 @@ import { slackMessage, type AlertDestinations, telemetry } from "../src/Telemetr
 import { type Recorded, recordStack } from "./Recording.ts";
 
 const euEdge = telemetrySettings.edgeUrl;
-const withSlack: AlertDestinations = { slackWebhook: Option.some(Redacted.make("https://hooks.example.test/synthetic")) };
-const withoutSlack: AlertDestinations = { slackWebhook: Option.none() };
+const withSlack: AlertDestinations = {
+  slackWebhook: Option.some(Redacted.make("https://hooks.example.test/synthetic")),
+  claudeRoutine: Option.none(),
+};
+const withoutSlack: AlertDestinations = { slackWebhook: Option.none(), claudeRoutine: Option.none() };
+const withRoutine: AlertDestinations = {
+  ...withSlack,
+  claudeRoutine: Option.some({ routineId: "trig_synthetic", token: Redacted.make("synthetic-routine-token") }),
+};
 
 const record = (destinations: AlertDestinations = withSlack, edgeUrl = euEdge) =>
   recordStack(telemetry(telemetrySettings, destinations), { stack: "Telemetry", stage: telemetryStage, edgeUrl });
@@ -122,6 +129,29 @@ describe("the Telemetry stack", () => {
       const { recorded } = yield* record(withoutSlack);
       assert.isUndefined(byId(recorded, "Slack"));
       assert.deepStrictEqual(props(recorded, "Silent")["notifierIds"], ["Email-id"]);
+    }),
+  );
+
+  it.effect("wakes the Claude Code routine on failing requests and error logs, never on silence", () =>
+    Effect.gen(function* () {
+      const { recorded } = yield* record(withRoutine);
+      const routine = props(recorded, "ClaudeRoutine");
+      assert.strictEqual(routine["name"], "peal-claude-routine");
+      const { claudeCode } = routine["properties"] as { claudeCode: { routineId: string; token: unknown } };
+      assert.strictEqual(claudeCode.routineId, "trig_synthetic");
+      assert.isTrue(Redacted.isRedacted(claudeCode.token));
+      for (const id of ["FailingRequests", "ErrorLogs"]) {
+        assert.deepStrictEqual(props(recorded, id)["notifierIds"], ["Email-id", "Slack-id", "ClaudeRoutine-id"], id);
+      }
+      // Silence leaves the routine nothing to read: it would only wake it in vain.
+      assert.deepStrictEqual(props(recorded, "Silent")["notifierIds"], ["Email-id", "Slack-id"]);
+    }),
+  );
+
+  it.effect("makes no routine notifier when the deploy is given none", () =>
+    Effect.gen(function* () {
+      const { recorded } = yield* record();
+      assert.isUndefined(byId(recorded, "ClaudeRoutine"));
     }),
   );
 
