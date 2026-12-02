@@ -30,6 +30,14 @@ export type ClosingId = typeof ClosingId.Type;
 /** The closing of `userId`'s account whose `AccountClosing` is event `seq` of the account. */
 export const closingIdOf = (userId: UserId, seq: number): ClosingId => ClosingId.make(`${userId}~${seq}`);
 
+/**
+ * The person a run forgets: its `userId`, or, for a run started before
+ * closings had ids of their own (keyed by the user id, with no input), its
+ * key.
+ */
+export const closingUserOf = (payload: { readonly key: ClosingId; readonly userId?: UserId | undefined }): UserId =>
+  payload.userId ?? UserId.make(payload.key);
+
 /** A closing's plan, ids only: the workspaces deleted with the account, those it leaves, or why it cannot close. */
 const Plan = Schema.Struct({
   alone: Schema.Array(WorkspaceId),
@@ -76,7 +84,7 @@ const Plan = Schema.Struct({
  */
 export class ForgetAccount extends Domain.Saga(
   "ForgetAccount",
-  { key: ClosingId, input: { userId: UserId } },
+  { key: ClosingId, input: { userId: Schema.optionalKey(UserId) } },
   { description: "Forgets a person who closes their account, across every model, the legal hold first." },
 ) {}
 
@@ -99,7 +107,9 @@ export const ForgetAccountLive = ForgetAccount.toLayer(
     const memberships = yield* Memberships;
     const asSystem = Effect.provideService(CurrentActor, system("ForgetAccount"));
 
-    return Effect.fn(function* ({ key: closing, userId }) {
+    return Effect.fn(function* (payload) {
+      const closing = payload.key;
+      const userId = closingUserOf(payload);
       /** Their workspaces now, ids only, under the step `name`. */
       const planned = (name: string) =>
         Activity.make({
