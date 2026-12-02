@@ -4,8 +4,9 @@
 // (GET /api/me/export), the privacy policy's retention table (peal-site)
 // and the docs' retention figures (peal-docs) are all written from it, and
 // tests compare each period with the rule that enforces it
-// (packages/peal-server/test/workspace/api/data-processing.test.ts,
-// packages/peal-docker/test/compose.test.ts), so none can drift.
+// (packages/peal-server/test/BackupRetention.test.ts), or the rule reads it from here
+// (the Telemetry stack's datasets, packages/peal-stacks/telemetry/src/Settings.ts),
+// so none can drift.
 //
 // It describes the software. What depends on who runs it (the controller,
 // its sub-processors, its supervisory authority) is the operator's to

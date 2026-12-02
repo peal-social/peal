@@ -82,9 +82,7 @@ one per stack or tool under `packages/peal-stacks/`:
   `bun run test`.
 - `peal-docker`: the development compose stack, the images the App stack
   builds (the web app's; the site and docs on nginx; the blog's; Postgres
-  with pgBackRest), the telemetry configuration, and the old production
-  stack (`compose.production.yaml`), unused since the cutover
-  (`packages/peal-stacks/app/CUTOVER.md`).
+  with pgBackRest).
 - `peal-docs`: the documentation site (Blume), with the API reference rendered
   from the contract's `openapi.json`.
 - `peal-site`: the static marketing site (Astro), with the legal pages that
@@ -158,7 +156,7 @@ several:
 - [`packages/peal-blog/AGENTS.md`](packages/peal-blog/AGENTS.md): the blog,
   its settings, and the paths it must never route.
 - [`packages/peal-docker/AGENTS.md`](packages/peal-docker/AGENTS.md): the
-  compose files, telemetry and alerting.
+  development compose stack and the images.
 - [`packages/peal-stacks/AGENTS.md`](packages/peal-stacks/AGENTS.md): the
   stacks and their layers, the servers' among them.
 

@@ -243,8 +243,8 @@ replaces the Ansible roles `system`, `ssh`, `docker`, `firewall` and
   (`app/CUTOVER.md`). It is written to a file
   and run by a transient unit 15 seconds after the run has returned
   (`detached`), and the next deploy's check confirms it;
-- once the owner sets `host.ansibleLeftovers` to `removed`, after the
-  cutover's rollback window: the main tunnel's host connector, the old
+- with `host.ansibleLeftovers` at `removed` (production's since
+  2026-12-02, no rollback window kept): the main tunnel's host connector, the old
   backups' timers and scripts, `peal-compose`, the old Compose project's
   containers and `/srv/peal` (never a volume).
 

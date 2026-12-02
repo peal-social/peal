@@ -23,9 +23,8 @@ export const hostnameKeys = [
 ] as const satisfies ReadonlyArray<keyof Hostnames>;
 
 /**
- * Where the tunnel's connector reaches each service: the server's loopback
- * where Compose runs it (compose.production.yaml, production today), or an
- * App stack's edge network (`edge` below).
+ * Where the tunnel's connector reaches each service: an App stack's edge
+ * network (`edge` below).
  */
 export interface Origins {
   readonly server: string;
@@ -77,14 +76,6 @@ export interface EnvironmentSettings {
    */
   readonly docsWidget: string | undefined;
   /**
-   * Where cloudflared reads its routes: `local`, the configuration file the
-   * Ansible project writes, or `remote`, the tunnel's configuration at
-   * Cloudflare that this stack declares. `remote` is the target; `local`
-   * keeps the stack from writing the routes until the server's connector
-   * runs from the token alone (the adoption runbook).
-   */
-  readonly tunnelIngress: "local" | "remote";
-  /**
    * SSH on a tunnel of its own, `peal-<environment>-ssh`, whose connector
    * is a container on the host's network that this stack runs
    * (`SshConnector.ts`), so the App stack's deploy, which runs over SSH,
@@ -113,20 +104,6 @@ export interface EnvironmentSettings {
 /** The host's sshd, as a connector on the host's network reaches it. */
 export const hostSsh = "ssh://127.0.0.1:22";
 
-/**
- * The server's loopback, where the Compose stack the Ansible project
- * released listened: production's origins until 2026-12-01, kept for
- * CUTOVER.md's way back within the rollback window.
- */
-export const loopback: Origins = {
-  server: "http://127.0.0.1:3000",
-  web: "http://127.0.0.1:3001",
-  site: "http://127.0.0.1:4321",
-  docs: "http://127.0.0.1:4322",
-  docsServer: "http://127.0.0.1:4323",
-  blog: "http://127.0.0.1:4324",
-  ssh: hostSsh,
-};
 
 /**
  * Where the App stack's connector reaches each service on a server's stage:
@@ -168,9 +145,6 @@ export const environmentSettings: Readonly<
     siteMeasurement: false,
     docsServer: false,
     docsWidget: undefined,
-    // The App stack's sandbox stage runs the connector from the token
-    // alone, since 2026-11-30: the routes are this stack's.
-    tunnelIngress: "remote",
     // The way production reaches its server, tried here first
     // (2026-12-01), and the sandbox's only SSH: port 22 is closed at
     // Hetzner's firewall (the Servers stack's guide).
@@ -196,9 +170,6 @@ export const environmentSettings: Readonly<
     siteMeasurement: true,
     docsServer: true,
     docsWidget: "Peal docs assistant",
-    // The App stack's production stage runs the connector from the token
-    // alone, since 2026-12-01: the routes are this stack's.
-    tunnelIngress: "remote",
     // SSH's own tunnel carries the SSH name since 2026-12-01
     // (packages/peal-stacks/app/CUTOVER.md, "SSH").
     sshTunnel: "serving",

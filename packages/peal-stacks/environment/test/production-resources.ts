@@ -232,8 +232,8 @@ export const productionResources: ReadonlyArray<Recorded> = [
     },
     removalPolicy: "protect",
   },
-  // The tunnel's routes, at Cloudflare since 2026-12-01 (`tunnelIngress`
-  // remote): the App stack's edge origins, which test/Routes.test.ts pins.
+  // The tunnel's routes, at Cloudflare since 2026-12-01: the App stack's
+  // edge origins, which test/Routes.test.ts pins.
   {
     type: "Cloudflare.Tunnel.Configuration",
     id: "TunnelRoutes",

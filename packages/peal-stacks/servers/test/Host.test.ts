@@ -119,9 +119,12 @@ describe("the steps of a server Peal does not create", () => {
     assert.notInclude(script, "com.docker.swarm.service.id");
   });
 
-  it("leave what the Ansible roles made until the owner says it goes, and never a volume", () => {
-    assert.isUndefined(steps.find((step) => step.name.startsWith("ansible-")));
-    const removed = hostSteps({ ...host, ansibleLeftovers: "removed" }, [syntheticKey]);
+  it("leave what the Ansible roles made while it is kept, and remove it on production, never a volume", () => {
+    const kept = hostSteps({ ...host, ansibleLeftovers: "kept" }, [syntheticKey]);
+    assert.isUndefined(kept.find((step) => step.name.startsWith("ansible-")));
+    // The owner kept no rollback window (2026-12-02).
+    assert.strictEqual(host.ansibleLeftovers, "removed");
+    const removed = steps;
     const leftovers = removed.filter((step) => step.name.startsWith("ansible-"));
     assert.deepStrictEqual(leftovers.map((step) => step.name), ["ansible-cloudflared", "ansible-backups", "ansible-stack"]);
     assert.notInclude(leftovers.map((step) => step.apply).join("\n"), "volume");

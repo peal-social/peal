@@ -264,23 +264,14 @@ describe("the routes Access treats apart", () => {
 });
 
 describe("the tunnel's routes at Cloudflare", () => {
-  it.effect("are written only once the stage reads them remotely", () =>
+  it.effect("are this stack's, written as the tunnel's configuration", () =>
     Effect.gen(function* () {
-      const local = yield* recordStack(environment({ ...sandbox, tunnelIngress: "local" }, synthetic), {
+      const { recorded } = yield* recordStack(environment(sandbox, synthetic), {
         stack: "Environment",
         stage: "sandbox",
       });
-      const remote = yield* recordStack(
-        environment({ ...sandbox, tunnelIngress: "remote" }, synthetic),
-        { stack: "Environment", stage: "sandbox" }
-      );
-      const routes = remote.recorded.find(
-        (resource) => resource.id === "TunnelRoutes"
-      );
+      const routes = recorded.find((resource) => resource.id === "TunnelRoutes");
 
-      assert.isUndefined(
-        local.recorded.find((resource) => resource.id === "TunnelRoutes")
-      );
       assert.deepStrictEqual(routes?.props, {
         tunnelId: "Tunnel-id",
         ingress: ingressRules(sandbox, {
@@ -298,7 +289,6 @@ describe("the sandbox's routes at the App stack", () => {
     const rules = ingressRules(sandbox, { app: "app-aud", ssh: "ssh-aud" });
     const serviceOf = (hostname: string, path?: string) =>
       rules.find((rule) => rule.hostname === hostname && rule.path === path)?.service;
-    assert.strictEqual(sandbox.tunnelIngress, "remote");
     assert.strictEqual(serviceOf("sandbox.peal.social", String.raw`^/+(api/|\.well-known/oauth-)`), "http://api:3000");
     assert.strictEqual(serviceOf("sandbox.peal.social"), "http://web:3001");
     assert.strictEqual(serviceOf("sandbox-site.peal.social"), "http://site:8080");
@@ -312,7 +302,6 @@ describe("the sandbox's routes at the App stack", () => {
   });
 
   it("are production's too, since its App stack runs the connector", () => {
-    assert.strictEqual(production.tunnelIngress, "remote");
     assert.deepStrictEqual(production.origins, sandbox.origins);
   });
 });

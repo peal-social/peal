@@ -252,7 +252,6 @@ describe("SSH's own tunnel", () => {
         const serving = {
           ...production,
           sshTunnel: "serving",
-          tunnelIngress: "remote",
         } as const;
         const { recorded } = yield* record(serving);
 

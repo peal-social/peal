@@ -36,9 +36,8 @@ const sshTunnel = (settings: EnvironmentSettings, audiences: Audiences) =>
 
 /**
  * The environment's tunnel, the host names that point to it, and its
- * routes. The tunnel is declared remotely managed, its target; while
- * `tunnelIngress` is `local`, its routes stay in the connector's own file,
- * and this stack writes none (Settings.ts). Where `sshTunnel` is not
+ * routes, at Cloudflare: the connector runs from the token alone (the App
+ * stack's `Tunnel` service). Where `sshTunnel` is not
  * `none`, SSH's own tunnel too, and once it is `serving`, the SSH name
  * points at it.
  */
@@ -108,13 +107,11 @@ export const tunnel = (
       zones.linkZoneId
     );
 
-    if (settings.tunnelIngress === "remote") {
-      yield* Cloudflare.Tunnel.Configuration("TunnelRoutes", {
-        tunnelId: tunnel.tunnelId,
-        ingress: ingressRules(settings, audiences),
-        catchAllService: "http_status:404",
-      });
-    }
+    yield* Cloudflare.Tunnel.Configuration("TunnelRoutes", {
+      tunnelId: tunnel.tunnelId,
+      ingress: ingressRules(settings, audiences),
+      catchAllService: "http_status:404",
+    });
 
     return {
       tunnelId: tunnel.tunnelId,

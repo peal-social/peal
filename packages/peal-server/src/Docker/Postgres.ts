@@ -92,6 +92,15 @@ export const BackupRepository = Context.Reference<BackupBucket | undefined>("pea
   defaultValue: () => undefined,
 });
 
+/**
+ * The weekly full backups pgBackRest keeps: deleted data leaves the
+ * backups when the next one is made, so it stays one week longer than
+ * these, as the registry of personal data says
+ * (`retentionPeriods.backups` in `peal-contract/data-processing`,
+ * `test/BackupRetention.test.ts`).
+ */
+export const fullBackupsKept = 4;
+
 /** pgBackRest's stanza: the one database it backs up. */
 export const stanza = "peal";
 
@@ -149,7 +158,7 @@ export const BackupSettings = Effect.gen(function* () {
       ...repository,
       PGBACKREST_REPO1_CIPHER_TYPE: "aes-256-cbc",
       PGBACKREST_REPO1_CIPHER_PASS: cipherPass,
-      PGBACKREST_REPO1_RETENTION_FULL: "4",
+      PGBACKREST_REPO1_RETENTION_FULL: String(fullBackupsKept),
       PGBACKREST_REPO1_BUNDLE: "y",
       PGBACKREST_REPO1_BLOCK: "y",
       PGBACKREST_COMPRESS_TYPE: "zst",
