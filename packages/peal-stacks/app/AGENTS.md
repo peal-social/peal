@@ -72,8 +72,12 @@ and role on the stack's Postgres (`Blog.ts`), and the web app (`Web.ts`).
 Their images build from `packages/peal-docker` (`web`, `static`, `docs`,
 `blog`), each installing the workspace packages its package depends on,
 the domain models' among them (`peal-docker/test/images-workspace.test.ts`
-follows them), and are tagged by the committed trees they build from
-(`RepositoryImage.ts`). They are built on the deploying machine, for the
+follows them), and are tagged by the committed trees they build from:
+the Dockerfile, `.dockerignore` and every path its `COPY` lines read, the
+root's `package.json`, `bun.lock`, `patches` and `tsconfig.base.json`
+among them (`RepositoryImage.ts`, `test/RepositoryImage.test.ts`). A
+stage whose image sources hold uncommitted changes is refused: the tag
+names `HEAD`, the build reads the working tree. They are built on the deploying machine, for the
 server's platform (amd64, emulated on an Apple machine), and loaded into
 the server's engine over the context's SSH connection
 (`peal-server/Docker/ShippedImage`): never built on a server, whose
