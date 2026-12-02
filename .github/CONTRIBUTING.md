@@ -211,7 +211,9 @@ read them, not memory, before using an API.
 `.mcp.json` gives agents two design references for the web app, the site and
 the docs: shadcn/ui's registry (`shadcn mcp`) and 21st.dev's component library.
 The second needs your own key from 21st.dev, exported as `TWENTYFIRST_API_KEY`
-in your shell; never commit it.
+in your shell; never commit it. It also runs Knip's MCP server
+(`@knip/mcp`), which runs Knip with the root's `knip.config.ts` and reads
+Knip's documentation.
 
 Claude Code also gets Trail-code, a map of the code and the learnings past
 sessions saved in `.trail/learnings/`. `.claude/settings.json` runs its hook
@@ -450,7 +452,7 @@ command line read. In development, these are the ones you may want:
 ## Verify
 
 ```sh
-bun run check       # generated types, then oxlint and oxfmt
+bun run check       # generated types, then oxlint and oxfmt, then Knip's unused files and dependencies
 bun run typecheck
 bun run test        # needs Docker: the server's store and billing suites start their own containers
 bun run build
@@ -463,6 +465,10 @@ Docker they are skipped, and say why. The slow proofs run with
 `PEAL_PROVE_SLOW=1` only, as CI's nightly run does. To check one package
 while you work, run its own targets, such as
 `bun nx run-many -t typecheck,test -p peal-server`.
+
+`bun run knip` prints Knip's whole report, the unused exports included,
+which `bun run check` leaves out until they are cleared
+(`knip.config.ts` says why).
 
 ### End-to-end tests
 
