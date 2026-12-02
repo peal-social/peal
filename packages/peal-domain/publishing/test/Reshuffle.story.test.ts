@@ -19,6 +19,7 @@ import { QueueNotFound } from "../src/Queue/QueueNotFound.rejection.ts";
 import { QueueReshuffled, ReshuffleQueue } from "../src/Queue/ReshuffleQueue.command.ts";
 import { QueueId, slotIdOf } from "../src/Queue/Slot.id.ts";
 import { SlotHeld } from "../src/Queue/SlotHeld.event.ts";
+import { stillPlanned } from "../src/Queue/Reshuffling.policy.ts";
 import { Timetable } from "../src/Queue/Timetable.view.ts";
 import { Month } from "../src/Schedule/Schedule.ts";
 import type { WeeklyTime } from "../src/Schedule/Week.ts";
@@ -214,6 +215,16 @@ describe("reshuffling a queue", () => {
       Story.then(Post.ref(first)),
       Story.then(Post.ref(second)),
       Story.view(Timetable, queue, (state) => holds(state, first, "2026-12-02T09:00:00Z") && holds(state, second, "2026-12-09T09:00:00Z")),
+      // Delivered again, the reshuffle acts on no move: the queue holds no post's new time for it now.
+      Story.state(
+        queue,
+        (state) =>
+          state._tag === "Kept" &&
+          stillPlanned(state, [
+            move(first, "2026-12-02T09:00:00Z", "2026-11-25T09:00:00Z"),
+            move(second, "2026-12-09T09:00:00Z", "2026-12-02T09:00:00Z"),
+          ]).length === 0,
+      ),
     ),
   );
 

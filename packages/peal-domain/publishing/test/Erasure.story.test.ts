@@ -1,7 +1,24 @@
 import { Story } from "@alchemy.run/domain/Story";
 import { describe, it } from "@effect/vitest";
+import { PostId } from "peal-domain-shared/Post.id";
+import { PostTargetId } from "peal-domain-shared/PostTarget.id";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
+import { ApprovalsChosen } from "../src/Approval/ChooseApprovals.command.ts";
+import { RequestId } from "../src/Approval/Request.id.ts";
+import { Settings } from "../src/Approval/Settings.aggregate.ts";
 import { Defaults } from "../src/Defaults/Defaults.aggregate.ts";
+import { FingerprintKept } from "../src/Duplicates/FingerprintKept.event.ts";
+import { Fingerprints } from "../src/Duplicates/Fingerprints.aggregate.ts";
+import { FollowUpDue } from "../src/FollowUps/CheckFollowUp.command.ts";
+import { socialAccountDayIdOf } from "../src/FollowUps/FollowUp.id.ts";
+import { SocialAccountDay } from "../src/FollowUps/SocialAccountDay.aggregate.ts";
+import { FollowUpCounted } from "../src/FollowUps/StartFollowUpCall.command.ts";
+import { DecidedThroughLink, Link } from "../src/Review/Link.aggregate.ts";
+import { LinkId } from "../src/Review/Link.id.ts";
+import { LinkCounted, LinkMade } from "../src/Review/MakeLink.command.ts";
+import { PostLinks } from "../src/Review/PostLinks.aggregate.ts";
+import { PostTags } from "../src/Tag/PostTags.aggregate.ts";
+import { PostTagged } from "../src/Tag/TagPost.command.ts";
 import { DefaultsSet } from "../src/Defaults/SetDefaults.command.ts";
 import { Erasure } from "../src/Erasure/Erasure.aggregate.ts";
 import { ErasureStatus } from "../src/Erasure/ErasureStatus.view.ts";
@@ -11,7 +28,7 @@ import { FeedStarted } from "../src/Feeds/CreateFeed.command.ts";
 import { Feed } from "../src/Feeds/Feed.aggregate.ts";
 import { FeedId } from "../src/Feeds/Feed.id.ts";
 import { FeedFollowed, Follows } from "../src/Feeds/Follows.aggregate.ts";
-import { Item, ItemClaimed } from "../src/Feeds/Item.aggregate.ts";
+import { Item, ItemClaimed, ItemRecorded, RecordItem } from "../src/Feeds/Item.aggregate.ts";
 import { itemKeyOf } from "../src/Feeds/Item.id.ts";
 import { ReadFeed } from "../src/Feeds/ReadFeed.command.ts";
 import { FollowUpArmed } from "../src/FollowUps/ArmFollowUp.command.ts";
@@ -47,6 +64,8 @@ import { as, at, author, created, hello, known, mastodon, oneTarget, otherWs, pa
 
 const erasure = Erasure.ref(ws);
 const threadId = ThreadId.make("thread-1");
+const linkId = LinkId.make("1".repeat(64));
+const theirPost = PostId.make("post-of-another-workspace");
 
 describe("a deleted workspace's posts", () => {
   it.effect("are removed with their review threads, then the erasure is recorded done; asked again, nothing more", () =>
@@ -61,12 +80,33 @@ describe("a deleted workspace's posts", () => {
         Thread.ref(threadId),
         new ThreadStarted({ workspaceId: ws, postId, anchor: null, author: { _tag: "Member", userId: author }, text: "A synthetic remark" }),
       ),
+      Story.given(PostTags.ref(postId), new PostTagged({ workspaceId: ws, tagIds: [TagId.make("tag-1")] })),
+      Story.given(
+        Link.ref(linkId),
+        new LinkMade({ workspaceId: ws, postId, access: "approve", madeBy: author, expiresAt: at("2026-12-14T09:00:00Z") }),
+        new DecidedThroughLink({ requestId: RequestId.make("request-1"), decision: "approved", name: "A synthetic reviewer" }),
+      ),
+      Story.given(PostLinks.ref(postId), new LinkCounted({ linkId, expiresAt: at("2026-12-14T09:00:00Z") })),
+      Story.given(
+        Fingerprints.ref(mastodon),
+        new FingerprintKept({ postId, digest: "digest-of-ours", at: at("2026-12-01T09:00:00Z") }),
+        new FingerprintKept({ postId: theirPost, digest: "digest-of-theirs", at: at("2026-12-01T10:00:00Z") }),
+      ),
+      Story.given(Settings.ref(ws), new ApprovalsChosen({ approvals: "always" })),
       Story.when(new EraseWorkspace({ workspaceId: ws })),
       Story.then(erasure, new WorkspaceErasing()),
       Story.then(erasure, new WorkspaceErased()),
       Story.saga(WorkspaceErasure, ws, { _tag: "Completed", result: undefined }),
       Story.state(post, { _tag: "Absent" }),
       Story.state(Thread.ref(threadId), { _tag: "Absent" }),
+      Story.state(PostTags.ref(postId), { workspaceId: null, tagIds: [] }),
+      Story.state(Link.ref(linkId), { _tag: "Absent" }),
+      Story.state(PostLinks.ref(postId), { links: [] }),
+      // The social account's other workspace's post keeps its fingerprint.
+      Story.state(Fingerprints.ref(mastodon), {
+        entries: [{ postId: theirPost, digest: "digest-of-theirs", at: at("2026-12-01T10:00:00Z") }],
+      }),
+      Story.state(Settings.ref(ws), { approvals: "never" }),
       Story.view(ErasureStatus, erasure, { status: "erased" }),
       Story.when(new EraseWorkspace({ workspaceId: ws })),
       Story.then(erasure),
@@ -86,6 +126,8 @@ describe("a deleted workspace's automations and saved things", () => {
   const tagId = TagId.make("tag-1");
   const tagName = nameKeyOf(ws, "tag", "Launch");
   const theirs = SocialAccountId.make("social-account-of-another");
+  const socialAccountDay = socialAccountDayIdOf(mastodon, "2026-11-30");
+  const theirFollowUp = followUpIdOf(PostTargetId.make("target-of-another-workspace"), "comment");
 
   it.effect("are removed with what they said, the feed's next read with it; another workspace's defaults stay", () =>
     story(
@@ -101,7 +143,7 @@ describe("a deleted workspace's automations and saved things", () => {
           starter: { userId: author },
         }),
       ),
-      Story.given(Item.ref(itemKey), new ItemClaimed()),
+      Story.given(Item.ref(itemKey), new ItemClaimed(), new ItemRecorded({ outcome: "skipped", reason: "empty", postId: null })),
       Story.given(Follows.ref(ws), new FeedFollowed({ feedId })),
       Story.given(
         FollowUpRule.ref(followUpRuleId),
@@ -131,6 +173,12 @@ describe("a deleted workspace's automations and saved things", () => {
           until: at("2026-12-07T08:00:00Z"),
           dueAt: at("2026-11-30T09:00:00Z"),
         }),
+        new FollowUpDue({ attempt: 1, day: "2026-11-30" }),
+      ),
+      Story.given(
+        SocialAccountDay.ref(socialAccountDay),
+        new FollowUpCounted({ followUpId }),
+        new FollowUpCounted({ followUpId: theirFollowUp }),
       ),
       Story.given(
         RecyclingRule.ref(recyclingRuleId),
@@ -169,6 +217,8 @@ describe("a deleted workspace's automations and saved things", () => {
       Story.state(Followed.ref(scopeKey), { _tag: "Free" }),
       Story.state(RuleCount.ref(ws), { rules: [] }),
       Story.state(FollowUp.ref(followUpId), { _tag: "Absent" }),
+      // The social account's day keeps another workspace's follow-up.
+      Story.state(SocialAccountDay.ref(socialAccountDay), { counted: [theirFollowUp] }),
       Story.state(RecyclingRule.ref(recyclingRuleId), { _tag: "Absent" }),
       Story.state(Repeated.ref(postId), { _tag: "Free" }),
       Story.state(RecyclingRules.ref(ws), { ruleIds: [] }),
@@ -182,6 +232,36 @@ describe("a deleted workspace's automations and saved things", () => {
       Story.advance("2 hours"),
       Story.when(new ReadFeed({ feedId })),
       Story.then(Feed.ref(feedId)),
+    ),
+  );
+
+  it.effect("wait for a run making a feed's item when the feed went, so the post it makes is listed and erased", () =>
+    story(
+      Story.clock("2026-11-30T09:00:00Z"),
+      Story.given(
+        Feed.ref(feedId),
+        new FeedStarted({
+          workspaceId: ws,
+          address: "https://blog.example.org/feed.xml",
+          mode: { _tag: "Draft" },
+          socialAccounts: [{ socialAccountId: mastodon }],
+          template: "{title}",
+          starter: { userId: author },
+        }),
+      ),
+      Story.given(Item.ref(itemKey), new ItemClaimed()),
+      Story.when(new EraseWorkspace({ workspaceId: ws })),
+      Story.then(erasure, new WorkspaceErasing()),
+      Story.saga(WorkspaceErasure, ws, { _tag: "Running" }),
+      Story.state(Feed.ref(feedId), { _tag: "Absent" }),
+      Story.state(Item.ref(itemKey), { _tag: "Claimed", at: at("2026-11-30T09:00:00Z") }),
+      // The run makes its post, then records the item; the next look finds nothing in flight.
+      Story.when(new RecordItem({ itemKey, outcome: "skipped", reason: "empty", postId: null })),
+      Story.then(Item.ref(itemKey), new ItemRecorded({ outcome: "skipped", reason: "empty", postId: null })),
+      Story.advance("5 minutes"),
+      Story.then(erasure, new WorkspaceErased()),
+      Story.saga(WorkspaceErasure, ws, { _tag: "Completed", result: undefined }),
+      Story.state(Item.ref(itemKey), { _tag: "Unseen" }),
     ),
   );
 });

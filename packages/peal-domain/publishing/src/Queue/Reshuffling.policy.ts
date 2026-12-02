@@ -7,13 +7,21 @@ import { AllowanceClaim } from "../Allowance/Claim.context.ts";
 import { type Month, monthOf } from "../Schedule/Schedule.ts";
 import { MovePost } from "./MovePost.command.ts";
 import { Moving } from "./Moving.decision.ts";
-import { holderOf, Queue } from "./Queue.aggregate.ts";
+import { holderOf, type Kept, Queue } from "./Queue.aggregate.ts";
 import { type Move, PutBack, QueueReshuffled } from "./ReshuffleQueue.command.ts";
 import type { QueueId } from "./Slot.id.ts";
 
 /** The command id a reshuffle moves one post under: one per reshuffle and post, so a run twice moves it once. */
 export const moveCommandIdOf = (queueId: QueueId, reshuffle: string, move: Move): string =>
   `reshuffle:${queueId}:${reshuffle}:${move.postId}`;
+
+/**
+ * The moves of a reshuffle a delivery acts on: those whose new time the
+ * queue still holds for their post. Delivered again, a post an earlier
+ * delivery gave its old time back stays there.
+ */
+export const stillPlanned = (queue: Kept, moves: ReadonlyArray<Move>): ReadonlyArray<Move> =>
+  moves.filter((move) => holderOf(queue, move.to) === move.postId);
 
 /**
  * The moves of a plan that stay where they were when those from `stop` on
@@ -64,9 +72,7 @@ export const ReshufflingLive = Reshuffling.toLayer(
       if (queue._tag !== "Kept") return;
       const queueId = source.id;
       const reshuffle = `${envelope.stream}:${envelope.seq}`;
-      // The moves whose new time the queue still holds for their post: delivered again,
-      // a post an earlier delivery gave its old time back stays there.
-      const plan = event.moves.filter((move) => holderOf(queue, move.to) === move.postId);
+      const plan = stillPlanned(queue, event.moves);
       const claimOf = (move: Move) => {
         const month = monthOf(move.to);
         return month === monthOf(move.from) ? undefined : { claimId: claimIdOf(move.postId, month), workspaceId: queue.workspaceId, month };

@@ -25,6 +25,14 @@ import { DropSaved } from "./Saved/DropSaved.rewrite.ts";
 import { Holdings } from "./Erasure/Holdings.view.ts";
 import { FeedItemKeys } from "./Feeds/FeedItemKeys.view.ts";
 import { PostThreads } from "./Review/PostThreads.view.ts";
+import { DropLink } from "./Review/DropLink.rewrite.ts";
+import { DropPostLinks } from "./Review/DropPostLinks.rewrite.ts";
+import { DropPostTags } from "./Tag/DropPostTags.rewrite.ts";
+import { DropSettings } from "./Approval/DropSettings.rewrite.ts";
+import { ForgetFingerprints } from "./Duplicates/ForgetFingerprints.rewrite.ts";
+import { ForgetFollowUpCount } from "./FollowUps/ForgetFollowUpCount.rewrite.ts";
+import { PostTraces } from "./Erasure/PostTraces.view.ts";
+import { FollowUpDays } from "./Erasure/FollowUpDays.view.ts";
 import { FeedStopping, FeedStoppingLive } from "./Feeds/FeedStopping.policy.ts";
 import { FollowUpEnding, FollowUpEndingLive } from "./FollowUps/FollowUpEnding.policy.ts";
 import { Announcing, AnnouncingLive } from "./Post/Announcing.policy.ts";
@@ -167,10 +175,10 @@ export class Publishing extends Domain.Model(
   {
     aggregates: [Post, FollowUpRule, Followed, RuleCount, FollowUp, SocialAccountDay,Feed, Follows, Item, RecyclingRule, Repeated, RecyclingRules, Settings, Queue, Name, Saved, Fingerprints, Tag, PostTags, Signature, SocialAccountSet, Defaults, Link, PostLinks, Thread, VisitorWindow, Erasure, Import],
     decisions: [Creating, Moving, ClaimingItem, Scheduling, Revising, Copying, StartingFollowUpRule, ChangingFollowUpRule, StartingFollowUpCall,StartingFeed, MovingFeed, ResumingFeed, Starting, Resuming, TidyingRecycling, Sending, Editing, CreatingQueue, ChangingQueue, CreatingTag, ChangingTag, Tagging, CreatingSignature, ChangingSignature, CreatingSocialAccountSet, ChangingSocialAccountSet, MakingLink, Commenting, VisitorCommenting, VisitorDeciding],
-    views: [ErasureStatus, PostThreads, Holdings, FeedItemKeys, Details, PostAttempts, PostChanges, PostLinkList, RuleDetails, FollowUpDetails, RuleOutgoing,FeedCard, RecyclingCard, Outgoing, Approvals, Timetable, TagCard, PostTagList, SignatureCard, SetCard, Shelf, DefaultOptions, LinkPage, Discussion, ImportProgress, ApprovalHistory, ReviewThreads, Maker, FeedItems, RuleFollowUps],
+    views: [ErasureStatus, PostThreads, Holdings, PostTraces, FollowUpDays, FeedItemKeys, Details, PostAttempts, PostChanges, PostLinkList, RuleDetails, FollowUpDetails, RuleOutgoing,FeedCard, RecyclingCard, Outgoing, Approvals, Timetable, TagCard, PostTagList, SignatureCard, SetCard, Shelf, DefaultOptions, LinkPage, Discussion, ImportProgress, ApprovalHistory, ReviewThreads, Maker, FeedItems, RuleFollowUps],
     policies: [Timing, FollowUpArming, RuleArming, FollowUpTiming, FollowUpTriggering, FollowUpTidying, Completion,FeedTiming, Fetching, Making, Recycler, RecyclingTiming, RecyclingTidying, Dispatch, Release, Holding, Changes, QueueTidying, TagTidying, SignatureTidying, SocialAccountSetTidying, Expiry, Telling, Noticing, Watchers, Announcing, ReviewTelling, RecyclingEnding, FeedStopping, FollowUpEnding, Erasing, Importing, Reshuffling],
     projections: [PostLedger],
-    rewrites: [DropPost, DropThread, DropFeed, DropItem, DropFollows, DropFollowUpRule, DropFollowUp, DropFollowed, DropRuleCount, DropRecyclingRule, DropRepeated, DropRecyclingRules, DropQueue, DropDefaults, DropImport, DropTag, DropSignature, DropSocialAccountSet, DropName, DropSaved],
+    rewrites: [DropPost, DropThread, DropLink, DropPostLinks, DropPostTags, DropSettings, ForgetFingerprints, ForgetFollowUpCount, DropFeed, DropItem, DropFollows, DropFollowUpRule, DropFollowUp, DropFollowed, DropRuleCount, DropRecyclingRule, DropRepeated, DropRecyclingRules, DropQueue, DropDefaults, DropImport, DropTag, DropSignature, DropSocialAccountSet, DropName, DropSaved],
     queries: [List, Validation, Lookup, Visit, Due, CheckImport, Abilities, PreviewFeed, RuleReach],
     sagas: [SendTarget, SendFollowUp, ChangeTarget, WorkspaceErasure],
   },
