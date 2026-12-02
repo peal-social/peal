@@ -23,6 +23,7 @@ import { CurrentReturnOrigins } from "../src/ConnectLink/ReturnOrigins.context.t
 import { ReturnUrlRefused } from "../src/ConnectLink/ReturnUrlRefused.rejection.ts";
 import { LinkRevoked, RevokeLink } from "../src/ConnectLink/RevokeLink.command.ts";
 import { LinkStarted, StartLink } from "../src/ConnectLink/StartLink.command.ts";
+import { ContinueLink, LinkContinued } from "../src/ConnectLink/ContinueLink.command.ts";
 import type { SocialPlatform } from "../src/Platform.ts";
 import { a1, a2, as, at, connector, otherWs, story, time, ws } from "./fixtures.ts";
 import { PendingLinks } from "../src/ConnectLink/PendingLinks.view.ts";
@@ -117,6 +118,65 @@ describe("a connect link", () => {
       Story.clock("2026-12-20T10:00:00Z"),
       Story.then(link),
       Story.state(link, { _tag: "Absent" }),
+    ),
+  );
+
+  it.effect("a sign-in goes on once the platform answered only while the link is open, for the browser that started it", () =>
+    story(
+      ...made(["facebook"]),
+      Story.when(new StartLink({ linkId, platform: "facebook", browser: "browser-1" })),
+      Story.then(link, new LinkStarted({ platform: "facebook", browser: "browser-1", starts: 1 })),
+      // Another browser holding the address cannot go on with it.
+      Story.when(new ContinueLink({ linkId, platform: "facebook", browser: "browser-2" })),
+      Story.rejected(new LinkUnusable({ reason: "browser" })),
+      // Taken back while its holder is at the platform: the sign-in that comes back connects nothing.
+      Story.when(new RevokeLink({ linkId })),
+      Story.then(link, new LinkRevoked({ workspaceId: ws })),
+      Story.then(slots, new LinkSlotReleased({ linkId })),
+      Story.when(new ContinueLink({ linkId, platform: "facebook", browser: "browser-1" })),
+      Story.rejected(new LinkUnusable({ reason: "revoked" })),
+    ),
+  );
+
+  it.effect("what a sign-in connected once it went on is recorded, even when the link is taken back meanwhile", () =>
+    story(
+      ...made(["facebook"]),
+      Story.when(new StartLink({ linkId, platform: "facebook", browser: "browser-1" })),
+      Story.then(link, new LinkStarted({ platform: "facebook", browser: "browser-1", starts: 1 })),
+      Story.when(new ContinueLink({ linkId, platform: "facebook", browser: "browser-1" })),
+      Story.then(link, new LinkContinued({ platform: "facebook", browser: "browser-1" })),
+      // Asked again (the platform's account picker, a retried request), it records nothing more.
+      Story.when(new ContinueLink({ linkId, platform: "facebook", browser: "browser-1" })),
+      Story.then(link),
+      // The member takes it back while the account is being connected.
+      Story.when(new RevokeLink({ linkId })),
+      Story.then(link, new LinkRevoked({ workspaceId: ws })),
+      Story.then(slots, new LinkSlotReleased({ linkId })),
+      Story.when(new RecordLinkConnection({ linkId, platform: "facebook", browser: "browser-1", accountIds: [a1] })),
+      Story.then(link, new LinkProgressed({ platform: "facebook", accountIds: [a1] })),
+      Story.view(LinkStatus, link, { status: "revoked", accountIds: [a1] }),
+      // Recorded once.
+      Story.when(new RecordLinkConnection({ linkId, platform: "facebook", browser: "browser-1", accountIds: [a1] })),
+      Story.then(link),
+    ),
+  );
+
+  it.effect("a second browser that starts the link again leaves what the first one connected recorded", () =>
+    story(
+      ...made(["facebook", "instagram"]),
+      Story.when(new StartLink({ linkId, platform: "facebook", browser: "browser-1" })),
+      Story.then(link, new LinkStarted({ platform: "facebook", browser: "browser-1", starts: 1 })),
+      Story.when(new ContinueLink({ linkId, platform: "facebook", browser: "browser-1" })),
+      Story.then(link, new LinkContinued({ platform: "facebook", browser: "browser-1" })),
+      // Another browser starts it while the first one's account is being connected.
+      Story.when(new StartLink({ linkId, platform: "facebook", browser: "browser-2" })),
+      Story.then(link, new LinkStarted({ platform: "facebook", browser: "browser-2", starts: 2 })),
+      Story.when(new RecordLinkConnection({ linkId, platform: "facebook", browser: "browser-1", accountIds: [a1] })),
+      Story.then(link, new LinkProgressed({ platform: "facebook", accountIds: [a1] })),
+      Story.view(LinkStatus, link, { status: "pending", connectedPlatforms: ["facebook"], accountIds: [a1] }),
+      // Facebook is done: the second browser goes no further with it.
+      Story.when(new ContinueLink({ linkId, platform: "facebook", browser: "browser-2" })),
+      Story.rejected(new LinkUnusable({ reason: "browser" })),
     ),
   );
 

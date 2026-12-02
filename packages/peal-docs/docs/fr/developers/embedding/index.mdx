@@ -164,6 +164,6 @@ Quand le jeton d'un compte ne marche plus, faites un lien avec son `socialAccoun
 
 ### Ce qu'un lien peut faire ou non [#link-security]
 
-Un lien connecte des comptes à son seul espace, pour les plateformes qu'il nomme, jusqu'à son expiration ou sa révocation (`DELETE /api/v1/connect-links/{connectLinkId}`). Il ne montre jamais à votre client l'espace, ses publications ni rien d'autre de Peal.
+Un lien connecte des comptes à son seul espace, pour les plateformes qu'il nomme, jusqu'à son expiration ou sa révocation (`DELETE /api/v1/connect-links/{connectLinkId}`). Une connexion déjà revenue de la plateforme quand le lien expire ou que vous le révoquez connecte quand même son compte, et les `socialAccountIds` du lien l'indiquent. Il ne montre jamais à votre client l'espace, ses publications ni rien d'autre de Peal.
 
 [Gérer les espaces de vos clients](/developers/embedding/operate) présente la publication pour eux, les webhooks, l'usage et la sortie d'un client.
