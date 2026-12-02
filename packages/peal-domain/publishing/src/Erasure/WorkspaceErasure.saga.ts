@@ -1,4 +1,5 @@
 import * as Domain from "@alchemy.run/domain";
+import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -94,7 +95,9 @@ export const makingRounds = Math.ceil(Duration.toMillis(claimLifetime) / Duratio
  *    workspace's counts of them (`drop/counts`). A feed's items go once
  *    no run is making one (`made/<feed>/<n>`): a run claims with its
  *    feed, so none claims after the feed went, and one that claimed
- *    before makes its post before the posts are listed.
+ *    before makes its post before the posts are listed. A claim older
+ *    than `claimLifetime`, measured from when the erasure was asked, is
+ *    not waited on: no run makes its post.
  * 2. Its queues, imports, default options (those still its own), tags,
  *    signatures, sets, the names it gave them, what it saved, and its
  *    approval settings (`drop/saved`).
@@ -108,7 +111,10 @@ export const makingRounds = Math.ceil(Duration.toMillis(claimLifetime) / Duratio
  *
  * Each removal waits until every view and the index have caught up. A
  * post deleted while a round waits makes that round stop at its next
- * step. Ids only in the run.
+ * step. The views are read without a write to wait on, so something made
+ * just before the workspace was deleted may not be in them yet: the whole
+ * erasure runs a second time (`again/…`), which finds it, and removes
+ * nothing more of what the first removed. Ids only in the run.
  */
 export class WorkspaceErasure extends Domain.Saga(
   "WorkspaceErasure",
@@ -156,196 +162,211 @@ export const WorkspaceErasureLive = WorkspaceErasure.toLayer(
     const fingerprints = yield* Fingerprints;
 
     return Effect.fn(function* ({ key }) {
-      const held = yield* Activity.make({
-        name: "holdings",
-        success: HoldingsState,
-        execute: Effect.map(holdings.get(key).pipe(Effect.orDie), (view) =>
-          Option.getOrElse(view, () => noHoldings),
-        ),
+      const since = yield* Activity.make({
+        name: "since",
+        success: Schema.NullOr(Schema.DateTimeUtc),
+        execute: Effect.map(erasures.get(Erasure.ref(key)), (s) => s.since),
       });
+      // Whether a claim made at `at` still stands at the erasure's `n`th look, `makingWait` apart.
+      const standsAt = (at: DateTime.Utc, n: number) =>
+        since === null ||
+        DateTime.isGreaterThan(DateTime.addDuration(at, claimLifetime), DateTime.addDuration(since, Duration.millis(Duration.toMillis(makingWait) * (n - 1))));
 
-      for (const feedId of held.feeds) {
-        yield* Activity.make({
-          name: `drop/feed/${feedId}`,
-          execute: feeds.rewrite(feedId, new DropFeed()).pipe(Effect.flatMap(feeds.rewritten), Effect.orDie),
+      // Twice: what the views had not folded yet when the first pass read them, the second finds.
+      for (const pass of [1, 2]) {
+        const step = (name: string) => (pass === 1 ? name : `again/${name}`);
+        const held = yield* Activity.make({
+          name: step("holdings"),
+          success: HoldingsState,
+          execute: Effect.map(holdings.get(key).pipe(Effect.orDie), (view) =>
+            Option.getOrElse(view, () => noHoldings),
+          ),
         });
-        // A run that claimed an item before the feed went makes its post first, so the posts' list
-        // holds it; a claim left that long by a run that stopped is never made, and waits no more.
-        for (let n = 1; n <= makingRounds; n += 1) {
-          const making = yield* Activity.make({
-            name: `made/${feedId}/${n}`,
-            success: Schema.Boolean,
+
+        for (const feedId of held.feeds) {
+          yield* Activity.make({
+            name: step(`drop/feed/${feedId}`),
+            execute: feeds.rewrite(feedId, new DropFeed()).pipe(Effect.flatMap(feeds.rewritten), Effect.orDie),
+          });
+          // A run that claimed an item before the feed went makes its post first, so the posts' list
+          // holds it; a claim older than `claimLifetime` is never made, and is not waited on.
+          for (let n = 1; n <= makingRounds; n += 1) {
+            const making = yield* Activity.make({
+              name: step(`made/${feedId}/${n}`),
+              success: Schema.Boolean,
+              execute: Effect.gen(function* () {
+                const listed = yield* itemKeys.get(feedId).pipe(Effect.orDie);
+                for (const itemKey of Option.match(listed, { onNone: () => [], onSome: (view) => view.items })) {
+                  const item = yield* items.get(Item.ref(itemKey));
+                  if (item._tag === "Claimed" && standsAt(item.at, n)) return true;
+                }
+                return false;
+              }),
+            });
+            if (!making) break;
+            yield* DurableClock.sleep({ name: step(`making/${feedId}/${n}`), duration: makingWait, inMemoryThreshold: Duration.zero });
+          }
+          yield* Activity.make({
+            name: step(`drop/items/${feedId}`),
             execute: Effect.gen(function* () {
               const listed = yield* itemKeys.get(feedId).pipe(Effect.orDie);
               for (const itemKey of Option.match(listed, { onNone: () => [], onSome: (view) => view.items })) {
-                if ((yield* items.get(Item.ref(itemKey)))._tag === "Claimed") return true;
+                yield* items.rewrite(itemKey, new DropItem()).pipe(Effect.flatMap(items.rewritten), Effect.orDie);
               }
-              return false;
             }),
           });
-          if (!making) break;
-          yield* DurableClock.sleep({ name: `making/${feedId}/${n}`, duration: makingWait, inMemoryThreshold: Duration.zero });
         }
+
         yield* Activity.make({
-          name: `drop/items/${feedId}`,
+          name: step("drop/recycling"),
           execute: Effect.gen(function* () {
-            const listed = yield* itemKeys.get(feedId).pipe(Effect.orDie);
-            for (const itemKey of Option.match(listed, { onNone: () => [], onSome: (view) => view.items })) {
-              yield* items.rewrite(itemKey, new DropItem()).pipe(Effect.flatMap(items.rewritten), Effect.orDie);
+            for (const rule of held.recyclingRules) {
+              yield* recyclingRules.rewrite(rule.ruleId, new DropRecyclingRule()).pipe(Effect.flatMap(recyclingRules.rewritten), Effect.orDie);
+              yield* repeated.rewrite(rule.sourcePostId, new DropRepeated()).pipe(Effect.flatMap(repeated.rewritten), Effect.orDie);
             }
           }),
         });
-      }
 
-      yield* Activity.make({
-        name: "drop/recycling",
-        execute: Effect.gen(function* () {
-          for (const rule of held.recyclingRules) {
-            yield* recyclingRules.rewrite(rule.ruleId, new DropRecyclingRule()).pipe(Effect.flatMap(recyclingRules.rewritten), Effect.orDie);
-            yield* repeated.rewrite(rule.sourcePostId, new DropRepeated()).pipe(Effect.flatMap(repeated.rewritten), Effect.orDie);
-          }
-        }),
-      });
-
-      yield* Activity.make({
-        name: "drop/days",
-        execute: Effect.gen(function* () {
-          for (const followUpId of held.followUps) {
-            const found = yield* followUpDays.get(followUpId).pipe(Effect.orDie);
-            if (Option.isNone(found) || found.value.socialAccountId === null) continue;
-            for (const day of found.value.days) {
-              const dayId = socialAccountDayIdOf(found.value.socialAccountId, day);
-              const counted = yield* accountDays.get(SocialAccountDay.ref(dayId));
-              if (!counted.counted.includes(followUpId)) continue;
-              yield* accountDays
-                .rewrite(dayId, new ForgetFollowUpCount({ followUpId }))
-                .pipe(Effect.flatMap(accountDays.rewritten), Effect.orDie);
+        yield* Activity.make({
+          name: step("drop/days"),
+          execute: Effect.gen(function* () {
+            for (const followUpId of held.followUps) {
+              const found = yield* followUpDays.get(followUpId).pipe(Effect.orDie);
+              if (Option.isNone(found) || found.value.socialAccountId === null) continue;
+              for (const day of found.value.days) {
+                const dayId = socialAccountDayIdOf(found.value.socialAccountId, day);
+                const counted = yield* accountDays.get(SocialAccountDay.ref(dayId));
+                if (!counted.counted.includes(followUpId)) continue;
+                yield* accountDays
+                  .rewrite(dayId, new ForgetFollowUpCount({ followUpId }))
+                  .pipe(Effect.flatMap(accountDays.rewritten), Effect.orDie);
+              }
             }
-          }
-        }),
-      });
-
-      yield* Activity.make({
-        name: "drop/follow-ups",
-        execute: Effect.gen(function* () {
-          for (const rule of held.followUpRules) {
-            yield* followUpRules.rewrite(rule.ruleId, new DropFollowUpRule()).pipe(Effect.flatMap(followUpRules.rewritten), Effect.orDie);
-            yield* followed.rewrite(rule.scopeKey, new DropFollowed()).pipe(Effect.flatMap(followed.rewritten), Effect.orDie);
-          }
-          for (const followUpId of held.followUps) {
-            yield* followUps.rewrite(followUpId, new DropFollowUp()).pipe(Effect.flatMap(followUps.rewritten), Effect.orDie);
-          }
-        }),
-      });
-
-      yield* Activity.make({
-        name: "drop/counts",
-        execute: Effect.gen(function* () {
-          yield* follows.rewrite(key, new DropFollows()).pipe(Effect.flatMap(follows.rewritten), Effect.orDie);
-          yield* ruleCounts.rewrite(key, new DropRuleCount()).pipe(Effect.flatMap(ruleCounts.rewritten), Effect.orDie);
-          yield* recyclingCounts.rewrite(key, new DropRecyclingRules()).pipe(Effect.flatMap(recyclingCounts.rewritten), Effect.orDie);
-        }),
-      });
-
-      yield* Activity.make({
-        name: "drop/saved",
-        execute: Effect.gen(function* () {
-          for (const queueId of held.queues) {
-            yield* queues.rewrite(queueId, new DropQueue()).pipe(Effect.flatMap(queues.rewritten), Effect.orDie);
-          }
-          for (const importId of held.imports) {
-            yield* imports.rewrite(importId, new DropImport()).pipe(Effect.flatMap(imports.rewritten), Effect.orDie);
-          }
-          // Default options are kept by social account: only those still the workspace's own go.
-          for (const socialAccountId of held.defaults) {
-            const kept = yield* defaults.get(Defaults.ref(socialAccountId));
-            if (kept._tag !== "Kept" || kept.workspaceId !== key) continue;
-            yield* defaults.rewrite(socialAccountId, new DropDefaults()).pipe(Effect.flatMap(defaults.rewritten), Effect.orDie);
-          }
-          for (const tagId of held.tags) {
-            yield* tags.rewrite(tagId, new DropTag()).pipe(Effect.flatMap(tags.rewritten), Effect.orDie);
-          }
-          for (const signatureId of held.signatures) {
-            yield* signatures.rewrite(signatureId, new DropSignature()).pipe(Effect.flatMap(signatures.rewritten), Effect.orDie);
-          }
-          for (const setId of held.sets) {
-            yield* sets.rewrite(setId, new DropSocialAccountSet()).pipe(Effect.flatMap(sets.rewritten), Effect.orDie);
-          }
-          for (const nameKey of held.names) {
-            yield* names.rewrite(nameKey, new DropName()).pipe(Effect.flatMap(names.rewritten), Effect.orDie);
-          }
-          yield* saved.rewrite(key, new DropSaved()).pipe(Effect.flatMap(saved.rewritten), Effect.orDie);
-          yield* settings.rewrite(key, new DropSettings()).pipe(Effect.flatMap(settings.rewritten), Effect.orDie);
-        }),
-      });
-
-      const ids = yield* Activity.make({
-        name: "list",
-        success: Schema.Array(PostId),
-        execute: Effect.gen(function* () {
-          const found: Array<PostId> = [];
-          let after = Option.none<PageEnd>();
-          for (;;) {
-            const page = yield* index.page(key, {}, { after, take: 500 });
-            for (const row of page.entries) found.push(row.postId);
-            const last = page.entries.at(-1);
-            if (page.entries.length < 500 || last === undefined) return found;
-            after = Option.some({ sort: "createdDesc", at: last.createdAt.epochMilliseconds, id: last.postId });
-          }
-        }),
-      });
-
-      for (const postId of ids) {
-        for (let n = 1; ; n += 1) {
-          const quiet = yield* Activity.make({
-            name: `quiet/${postId}/${n}`,
-            success: Schema.Boolean,
-            execute: Effect.map(posts.get(postId), (s) => s._tag !== "Created" || !s.targets.some(hasCallInFlight)),
-          });
-          if (quiet) break;
-          yield* DurableClock.sleep({ name: `in-flight/${postId}/${n}`, duration: inFlightWait, inMemoryThreshold: Duration.zero });
-        }
-        const ofPost = yield* Activity.make({
-          name: `threads/${postId}`,
-          success: Schema.Array(Schema.String),
-          execute: Effect.map(postThreads.get(postId).pipe(Effect.orDie), (view) =>
-            Option.match(view, { onNone: () => [], onSome: (v) => v.threads }),
-          ),
+          }),
         });
-        for (const threadId of ofPost) {
+
+        yield* Activity.make({
+          name: step("drop/follow-ups"),
+          execute: Effect.gen(function* () {
+            for (const rule of held.followUpRules) {
+              yield* followUpRules.rewrite(rule.ruleId, new DropFollowUpRule()).pipe(Effect.flatMap(followUpRules.rewritten), Effect.orDie);
+              yield* followed.rewrite(rule.scopeKey, new DropFollowed()).pipe(Effect.flatMap(followed.rewritten), Effect.orDie);
+            }
+            for (const followUpId of held.followUps) {
+              yield* followUps.rewrite(followUpId, new DropFollowUp()).pipe(Effect.flatMap(followUps.rewritten), Effect.orDie);
+            }
+          }),
+        });
+
+        yield* Activity.make({
+          name: step("drop/counts"),
+          execute: Effect.gen(function* () {
+            yield* follows.rewrite(key, new DropFollows()).pipe(Effect.flatMap(follows.rewritten), Effect.orDie);
+            yield* ruleCounts.rewrite(key, new DropRuleCount()).pipe(Effect.flatMap(ruleCounts.rewritten), Effect.orDie);
+            yield* recyclingCounts.rewrite(key, new DropRecyclingRules()).pipe(Effect.flatMap(recyclingCounts.rewritten), Effect.orDie);
+          }),
+        });
+
+        yield* Activity.make({
+          name: step("drop/saved"),
+          execute: Effect.gen(function* () {
+            for (const queueId of held.queues) {
+              yield* queues.rewrite(queueId, new DropQueue()).pipe(Effect.flatMap(queues.rewritten), Effect.orDie);
+            }
+            for (const importId of held.imports) {
+              yield* imports.rewrite(importId, new DropImport()).pipe(Effect.flatMap(imports.rewritten), Effect.orDie);
+            }
+            // Default options are kept by social account: only those still the workspace's own go.
+            for (const socialAccountId of held.defaults) {
+              const kept = yield* defaults.get(Defaults.ref(socialAccountId));
+              if (kept._tag !== "Kept" || kept.workspaceId !== key) continue;
+              yield* defaults.rewrite(socialAccountId, new DropDefaults()).pipe(Effect.flatMap(defaults.rewritten), Effect.orDie);
+            }
+            for (const tagId of held.tags) {
+              yield* tags.rewrite(tagId, new DropTag()).pipe(Effect.flatMap(tags.rewritten), Effect.orDie);
+            }
+            for (const signatureId of held.signatures) {
+              yield* signatures.rewrite(signatureId, new DropSignature()).pipe(Effect.flatMap(signatures.rewritten), Effect.orDie);
+            }
+            for (const setId of held.sets) {
+              yield* sets.rewrite(setId, new DropSocialAccountSet()).pipe(Effect.flatMap(sets.rewritten), Effect.orDie);
+            }
+            for (const nameKey of held.names) {
+              yield* names.rewrite(nameKey, new DropName()).pipe(Effect.flatMap(names.rewritten), Effect.orDie);
+            }
+            yield* saved.rewrite(key, new DropSaved()).pipe(Effect.flatMap(saved.rewritten), Effect.orDie);
+            yield* settings.rewrite(key, new DropSettings()).pipe(Effect.flatMap(settings.rewritten), Effect.orDie);
+          }),
+        });
+
+        const ids = yield* Activity.make({
+          name: step("list"),
+          success: Schema.Array(PostId),
+          execute: Effect.gen(function* () {
+            const found: Array<PostId> = [];
+            let after = Option.none<PageEnd>();
+            for (;;) {
+              const page = yield* index.page(key, {}, { after, take: 500 });
+              for (const row of page.entries) found.push(row.postId);
+              const last = page.entries.at(-1);
+              if (page.entries.length < 500 || last === undefined) return found;
+              after = Option.some({ sort: "createdDesc", at: last.createdAt.epochMilliseconds, id: last.postId });
+            }
+          }),
+        });
+
+        for (const postId of ids) {
+          for (let n = 1; ; n += 1) {
+            const quiet = yield* Activity.make({
+              name: step(`quiet/${postId}/${n}`),
+              success: Schema.Boolean,
+              execute: Effect.map(posts.get(postId), (s) => s._tag !== "Created" || !s.targets.some(hasCallInFlight)),
+            });
+            if (quiet) break;
+            yield* DurableClock.sleep({ name: step(`in-flight/${postId}/${n}`), duration: inFlightWait, inMemoryThreshold: Duration.zero });
+          }
+          const ofPost = yield* Activity.make({
+            name: step(`threads/${postId}`),
+            success: Schema.Array(Schema.String),
+            execute: Effect.map(postThreads.get(postId).pipe(Effect.orDie), (view) =>
+              Option.match(view, { onNone: () => [], onSome: (v) => v.threads }),
+            ),
+          });
+          for (const threadId of ofPost) {
+            yield* Activity.make({
+              name: step(`drop-thread/${threadId}`),
+              execute: threads
+                .rewrite(threadId as never, new DropThread())
+                .pipe(Effect.flatMap(threads.rewritten), Effect.orDie),
+            });
+          }
+          const traces = yield* Activity.make({
+            name: step(`traces/${postId}`),
+            success: PostTracesState,
+            execute: Effect.map(postTraces.get(postId).pipe(Effect.orDie), (view) =>
+              Option.getOrElse(view, () => ({ links: [], fingerprints: [] })),
+            ),
+          });
           yield* Activity.make({
-            name: `drop-thread/${threadId}`,
-            execute: threads
-              .rewrite(threadId as never, new DropThread())
-              .pipe(Effect.flatMap(threads.rewritten), Effect.orDie),
+            name: step(`drop-traces/${postId}`),
+            execute: Effect.gen(function* () {
+              for (const linkId of traces.links) {
+                yield* links.rewrite(linkId, new DropLink()).pipe(Effect.flatMap(links.rewritten), Effect.orDie);
+              }
+              yield* postLinks.rewrite(postId, new DropPostLinks()).pipe(Effect.flatMap(postLinks.rewritten), Effect.orDie);
+              yield* postTags.rewrite(postId, new DropPostTags()).pipe(Effect.flatMap(postTags.rewritten), Effect.orDie);
+              for (const socialAccountId of traces.fingerprints) {
+                yield* fingerprints
+                  .rewrite(socialAccountId, new ForgetFingerprints({ postId }))
+                  .pipe(Effect.flatMap(fingerprints.rewritten), Effect.orDie);
+              }
+            }),
+          });
+          yield* Activity.make({
+            name: step(`drop/${postId}`),
+            execute: posts.rewrite(postId, new DropPost()).pipe(Effect.flatMap(posts.rewritten), Effect.orDie),
           });
         }
-        const traces = yield* Activity.make({
-          name: `traces/${postId}`,
-          success: PostTracesState,
-          execute: Effect.map(postTraces.get(postId).pipe(Effect.orDie), (view) =>
-            Option.getOrElse(view, () => ({ links: [], fingerprints: [] })),
-          ),
-        });
-        yield* Activity.make({
-          name: `drop-traces/${postId}`,
-          execute: Effect.gen(function* () {
-            for (const linkId of traces.links) {
-              yield* links.rewrite(linkId, new DropLink()).pipe(Effect.flatMap(links.rewritten), Effect.orDie);
-            }
-            yield* postLinks.rewrite(postId, new DropPostLinks()).pipe(Effect.flatMap(postLinks.rewritten), Effect.orDie);
-            yield* postTags.rewrite(postId, new DropPostTags()).pipe(Effect.flatMap(postTags.rewritten), Effect.orDie);
-            for (const socialAccountId of traces.fingerprints) {
-              yield* fingerprints
-                .rewrite(socialAccountId, new ForgetFingerprints({ postId }))
-                .pipe(Effect.flatMap(fingerprints.rewritten), Effect.orDie);
-            }
-          }),
-        });
-        yield* Activity.make({
-          name: `drop/${postId}`,
-          execute: posts.rewrite(postId, new DropPost()).pipe(Effect.flatMap(posts.rewritten), Effect.orDie),
-        });
       }
 
       yield* Activity.make({

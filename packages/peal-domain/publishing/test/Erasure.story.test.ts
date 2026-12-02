@@ -264,4 +264,28 @@ describe("a deleted workspace's automations and saved things", () => {
       Story.state(Item.ref(itemKey), { _tag: "Unseen" }),
     ),
   );
+
+  it.effect("do not wait on a claim older than a claim stands: no run makes its post", () =>
+    story(
+      Story.clock("2026-10-31T09:00:00Z"),
+      Story.given(Item.ref(itemKey), new ItemClaimed()),
+      Story.clock("2026-11-30T09:00:00Z"),
+      Story.given(
+        Feed.ref(feedId),
+        new FeedStarted({
+          workspaceId: ws,
+          address: "https://blog.example.org/feed.xml",
+          mode: { _tag: "Draft" },
+          socialAccounts: [{ socialAccountId: mastodon }],
+          template: "{title}",
+          starter: { userId: author },
+        }),
+      ),
+      Story.when(new EraseWorkspace({ workspaceId: ws })),
+      Story.then(erasure, new WorkspaceErasing()),
+      Story.then(erasure, new WorkspaceErased()),
+      Story.saga(WorkspaceErasure, ws, { _tag: "Completed", result: undefined }),
+      Story.state(Item.ref(itemKey), { _tag: "Unseen" }),
+    ),
+  );
 });

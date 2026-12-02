@@ -450,6 +450,8 @@ describe("whoever started the feed", () => {
       Story.then(itemOf("h"), new ItemClaimed()),
       Story.call(Members.now, { userId: author }),
       Story.succeed(Members.now, { _tag: "Gone" }),
+      // The item is recorded before the feed stops: no claim is left standing for an erasure to wait on.
+      Story.then(itemOf("h"), new ItemRecorded({ outcome: "skipped", reason: "starterGone", postId: null })),
       Story.then(feed, new FeedStopped({ reason: "starterGone" })),
     ),
   );

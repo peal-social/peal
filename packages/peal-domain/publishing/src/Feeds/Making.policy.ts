@@ -68,7 +68,9 @@ const targetsOf = (feed: Following, postId: PostId): ReadonlyArray<Destination> 
  *    feed's queue or the workspace's default. Both under the command id
  *    `feed:<feedId>:<digest>` and a post id derived from it.
  * 4. What the queue refuses becomes a draft, `heldBack` with why; a queue
- *    gone stops the feed `queueGone`, a starter gone `starterGone`.
+ *    gone stops the feed `queueGone`; a starter gone records the item
+ *    `skipped` `starterGone`, then stops the feed `starterGone`, so no
+ *    claim is left standing.
  */
 export class Making extends Domain.Policy(
   "Making",
@@ -125,6 +127,7 @@ export const MakingLive = Making.toLayer(
       const content: Content = { parts: [{ text, media: [], delaySeconds: 0 }] };
       if (feed.mode._tag === "Draft") {
         if (!(yield* draft(feed, postId, content, commandId))) {
+          yield* record("skipped", "starterGone", null);
           yield* stop("starterGone");
           return "stopped" as const;
         }
@@ -152,6 +155,7 @@ export const MakingLive = Making.toLayer(
               at,
             ).pipe(Effect.provide(reach));
       if (sent._tag === "Gone") {
+        yield* record("skipped", "starterGone", null);
         yield* stop("starterGone");
         return "stopped" as const;
       }
@@ -160,6 +164,7 @@ export const MakingLive = Making.toLayer(
         return "on" as const;
       }
       if (sent.rejection._tag === "MissingPermission") {
+        yield* record("skipped", "starterGone", null);
         yield* stop("starterGone");
         return "stopped" as const;
       }

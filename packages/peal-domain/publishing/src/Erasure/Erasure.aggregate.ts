@@ -11,8 +11,9 @@ export class Erasure extends Domain.Aggregate(
   "Erasure",
   {
     id: WorkspaceId,
-    state: Schema.Struct({ status: ErasureState }),
-    initial: { status: "none" },
+    // When the erasure was asked: what its waits are measured from, as its run has no clock of its own.
+    state: Schema.Struct({ status: ErasureState, since: Schema.NullOr(Schema.DateTimeUtc) }),
+    initial: { status: "none", since: null },
     commands: [EraseWorkspace, EndErasure],
     keyOf: (command) => command.workspaceId,
     decide: {
@@ -20,8 +21,8 @@ export class Erasure extends Domain.Aggregate(
       EndErasure: (s) => (s.status === "erasing" ? [new WorkspaceErased()] : []),
     },
     evolve: {
-      WorkspaceErasing: () => ({ status: "erasing" as const }),
-      WorkspaceErased: () => ({ status: "erased" as const }),
+      WorkspaceErasing: (_, __, { at }) => ({ status: "erasing" as const, since: at }),
+      WorkspaceErased: (s) => ({ ...s, status: "erased" as const }),
     },
     reply: { EraseWorkspace: (s) => ({ erased: s.status === "erased" }) },
   },
