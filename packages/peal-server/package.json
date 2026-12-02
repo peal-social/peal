@@ -30,6 +30,7 @@
     "@distilled.cloud/core": "https://pkg.distilled.cloud/@distilled.cloud/core/-/9c08a63408b834f8b5c7c05948e7caf02553b9bc6b752913dbe2d4f4af5b535f.tgz",
     "@distilled.cloud/discord": "https://pkg.distilled.cloud/@distilled.cloud/discord/f0bcff8",
     "@distilled.cloud/gcp": "https://pkg.distilled.cloud/@distilled.cloud/gcp/f0bcff8",
+    "@distilled.cloud/linkedin": "https://pkg.distilled.cloud/@distilled.cloud/linkedin/f0bcff8",
     "@distilled.cloud/meta-business": "https://pkg.distilled.cloud/@distilled.cloud/meta-business/f0bcff8",
     "@distilled.cloud/meta-threads": "https://pkg.distilled.cloud/@distilled.cloud/meta-threads/f0bcff8",
     "@distilled.cloud/pinterest": "https://pkg.distilled.cloud/@distilled.cloud/pinterest/f0bcff8",
@@ -79,9 +80,11 @@
     "@types/node": "26.6.6",
     "@types/pg": "8.23.1",
     "@types/sax": "1.2.7",
+    "@varlock/proton-pass-plugin": "2.0.3",
     "drizzle-kit": "1.0.0-rc.5",
     "peal-cli": "workspace:*",
     "typescript": "7.0.2",
+    "varlock": "1.25.0",
     "vitest": "5.1.1"
   }
 }

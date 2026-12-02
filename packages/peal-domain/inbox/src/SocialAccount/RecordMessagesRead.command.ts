@@ -14,6 +14,11 @@ import { MessagesTurnedOff } from "./MessagesTurnedOff.event.ts";
  *   of its conversations was sent (`lastMessageAt`).
  * - `PutOff`: the platform was down or slowed the social account; nothing
  *   was read, and nothing is read before `until` (half an hour at least).
+ * - `Refused`: the platform, or Peal, refused the social account's sign-in
+ *   (a token revoked, an account waiting for a reconnect); nothing was
+ *   read. The next read waits half an hour, as a put-off one, but no hold
+ *   is put on the social account: once a member connects it again, the
+ *   platform's next event reads it at once.
  * - `Ungranted`: the social account's sign-in no longer grants its messages.
  */
 export const MessagesResult = Schema.Union([
@@ -22,6 +27,7 @@ export const MessagesResult = Schema.Union([
     lastMessageAt: Schema.NullOr(Schema.DateTimeUtc),
   }),
   Schema.TaggedStruct("PutOff", { until: Schema.NullOr(Schema.DateTimeUtc) }),
+  Schema.TaggedStruct("Refused", {}),
   Schema.TaggedStruct("Ungranted", {}),
 ]);
 export type MessagesResult = typeof MessagesResult.Type;
@@ -38,7 +44,11 @@ export class MessagesRead extends Domain.Event("MessagesRead", {
   nextReadAt: Schema.DateTimeUtc,
 }) {}
 
-/** The platform put the read off: nothing is read before `notBefore`, not even on its events. */
+/**
+ * The read was put off: nothing is read before `notBefore`, not even on the
+ * platform's events (the platform's hold; the read's own instant when there
+ * is none, as after a refused sign-in).
+ */
 export class MessagesReadPutOff extends Domain.Event("MessagesReadPutOff", {
   nextReadAt: Schema.DateTimeUtc,
   notBefore: Schema.DateTimeUtc,

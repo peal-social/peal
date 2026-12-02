@@ -24,6 +24,15 @@
         "cwd": "{projectRoot}"
       }
     },
+    "dev:proton": {
+      "command": "varlock run --inject vars -- bun src/Dev.ts",
+      "options": {
+        "cwd": "{projectRoot}",
+        "env": {
+          "PEAL_DEV_SECRETS": "proton"
+        }
+      }
+    },
     "db:generate": {
       "command": "drizzle-kit generate && bun scripts/embed-migrations.ts",
       "options": {

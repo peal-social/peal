@@ -112,7 +112,6 @@ export const shortLinkPattern = `^${linkRoutePrefix}/[0-9A-Za-z]{7}$`;
 
 /** The audience tags of an environment's Access applications that cloudflared checks. */
 export interface Audiences {
-  readonly grafana: Input<string>;
   readonly ssh: Input<string>;
   /** The application covering everything (behind Access throughout). */
   readonly app?: Input<string>;
@@ -186,13 +185,8 @@ export const ingressRules = (
   });
 
   return [
-    // Grafana and SSH, for the team only.
-    {
-      hostname: host(hostnames.grafana),
-      service: origins.grafana,
-      ...guarded(audiences.grafana),
-    },
-    // Once the SSH tunnel serves the SSH name, the main tunnel leaves it out.
+    // SSH, for the team only. Once the SSH tunnel serves the SSH name, the
+    // main tunnel leaves it out.
     ...(settings.sshTunnel === "serving"
       ? []
       : [

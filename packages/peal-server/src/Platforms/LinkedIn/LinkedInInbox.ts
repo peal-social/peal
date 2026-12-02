@@ -8,9 +8,9 @@ import type { Secret } from "../../SocialAccounts/TokenVault.ts";
 import { bodyAs } from "../Exchange.ts";
 import { QuotaLedger as QuotaLedger } from "../Google/Quota.ts";
 import { QuotaLedgerFromConfig } from "../Google/DrizzleQuotaLedger.ts";
-import { type NoAnswer, type PlatformAnswer, PlatformHttp } from "../PlatformHttp.ts";
+import { PlatformHttp } from "../PlatformHttp.ts";
 import * as Layer from "effect/Layer";
-import { encodedUrn, isLinkedInError, isOrganization, linkedinRest } from "./LinkedInRest.ts";
+import { commentsPage, createComment, type Failed, failedOfAnswer, isOrganization } from "./LinkedInApi.ts";
 import { type LinkedInSettings, linkedinSettings } from "./LinkedInSettings.ts";
 
 // A LinkedIn company page's comments under its posts, for the inbox: the
@@ -18,7 +18,10 @@ import { type LinkedInSettings, linkedinSettings } from "./LinkedInSettings.ts";
 // has some (LinkedIn has two levels). A comment by the page is the
 // account's own. A reply is one request, as the page, under the comment;
 // LinkedIn takes no idempotency key, so a lost reply is looked for among
-// the comments under that one, never sent again. LinkedIn bounds keeping
+// the comments under that one, never sent again. The reply and the
+// comments are written by hand (`LinkedInApi.ts`): the SDK leaves a
+// comment URN's parentheses unescaped in the reply's path, and its read
+// cannot page by 100. LinkedIn bounds keeping
 // what it gave to a day (`refreshBy`).
 //
 // The Development tier allows 500 calls a day to the app and 100 to each
@@ -54,7 +57,6 @@ const Page = Schema.Struct({
   elements: Schema.Array(Comment),
   paging: Schema.optional(Schema.Struct({ total: Schema.optional(Schema.Number) })),
 });
-const Made = Schema.Struct({ commentUrn: Schema.optional(Schema.String) });
 
 /** The thread inside a comment's URN, `urn:li:comment:(<thread>,<id>)`: what a reply names as its `object`. */
 const threadOf = (commentUrn: string): string | null => {
@@ -69,7 +71,6 @@ const threadOf = (commentUrn: string): string | null => {
 export const linkedinInbox = (settings: LinkedInSettings) =>
   Effect.gen(function* () {
     const http = yield* PlatformHttp;
-    const rest = linkedinRest(http, settings);
     const ledger = yield* QuotaLedger;
 
     const dayOf = (at: DateTime.Utc) => DateTime.formatIsoDateUtc(at);
@@ -103,14 +104,13 @@ export const linkedinInbox = (settings: LinkedInSettings) =>
         const comments: Array<typeof Comment.Type> = [];
         for (let page = 0; page < listPages; page += 1) {
           if (!(yield* spendCall(secret, at))) return { _tag: "Stopped", comments } satisfies Listed;
-          const answer = yield* rest
-            .get(secret.accessToken, `/rest/socialActions/${encodedUrn(urn)}/comments`, `start=${comments.length}&count=${pageSize}`)
-            .pipe(Effect.option);
+          const answer = yield* commentsPage(http, settings, secret.accessToken, urn, { start: comments.length, count: pageSize }).pipe(Effect.option);
           if (Option.isNone(answer)) return { _tag: "Stopped", comments } satisfies Listed;
           const { status } = answer.value;
-          if (status === 401 && isLinkedInError(answer.value)) return yield* new InboxRefused({ reason: "reconnectNeeded" });
+          const own = status !== 200 && failedOfAnswer(answer.value, Date.now()).own;
+          if (status === 401 && own) return yield* new InboxRefused({ reason: "reconnectNeeded" });
           // A post or comment LinkedIn no longer has: its own 404.
-          if (status === 404 && isLinkedInError(answer.value)) return page === 0 ? ({ _tag: "Gone" } satisfies Listed) : ({ _tag: "Listed", comments, whole: true } satisfies Listed);
+          if (status === 404 && own) return page === 0 ? ({ _tag: "Gone" } satisfies Listed) : ({ _tag: "Listed", comments, whole: true } satisfies Listed);
           if (status !== 200) return { _tag: "Stopped", comments } satisfies Listed;
           const body = bodyAs(Page)(answer.value);
           if (Option.isNone(body)) return { _tag: "Stopped", comments } satisfies Listed;
@@ -167,9 +167,9 @@ export const linkedinInbox = (settings: LinkedInSettings) =>
         return { _tag: "Read", complete, comments, refreshBy: DateTime.addDuration(at, keptFor) } satisfies CommentsRead;
       });
 
-    const sentOf = (answer: PlatformAnswer): Sending => {
-      const given = Option.getOrNull(Option.flatMap(bodyAs(Made)(answer), ({ commentUrn }) => Option.fromNullishOr(commentUrn?.trim() || null)));
-      const header = answer.headers["x-restli-id"]?.trim() ?? "";
+    const sentOf = (made: { readonly commentUrn?: string | undefined; readonly xRestliId?: string | undefined }): Sending => {
+      const given = made.commentUrn?.trim() || null;
+      const header = made.xRestliId?.trim() ?? "";
       const id = given ?? (header === "" ? null : header);
       return id === null ? { _tag: "Unconfirmed", reason: "noResponse" } : { _tag: "Sent", platformReplyId: id, permalink: null };
     };
@@ -179,25 +179,24 @@ export const linkedinInbox = (settings: LinkedInSettings) =>
         const page = secret.account?.id ?? "";
         const thread = threadOf(platformCommentId);
         if (!isOrganization(page) || thread === null) return yield* new InboxRefused({ reason: "refused" });
-        const answer = yield* rest
-          .post(secret.accessToken, `/rest/socialActions/${encodedUrn(platformCommentId)}/comments`, {
-            actor: page,
-            object: thread,
-            parentComment: platformCommentId,
-            message: { text },
-          })
-          .pipe(Effect.catch((noAnswer: NoAnswer) => Effect.succeed(noAnswer)));
-        if ("_tag" in answer) {
-          return answer.sent === "unsent"
+        const made = yield* createComment(http, settings, secret.accessToken, platformCommentId, {
+          actor: page,
+          object: thread,
+          parentComment: platformCommentId,
+          message: { text },
+        }).pipe(Effect.result);
+        if (made._tag === "Success") return sentOf(made.success);
+        const failed: Failed = made.failure;
+        if (failed._tag === "NoAnswer") {
+          return failed.noAnswer.sent === "unsent"
             ? yield* new InboxRefused({ reason: "platformUnavailable" })
             : ({ _tag: "Unconfirmed", reason: "noResponse" } satisfies Sending);
         }
-        if (answer.status >= 200 && answer.status < 300) return sentOf(answer);
-        // LinkedIn failed on the reply itself: it may be there.
-        if (answer.status >= 500) return { _tag: "Unconfirmed", reason: "noResponse" } satisfies Sending;
-        if (answer.status === 401 && isLinkedInError(answer)) return yield* new InboxRefused({ reason: "reconnectNeeded" });
-        if (answer.status === 429) return yield* new InboxRefused({ reason: "rateLimited" });
-        return yield* new InboxRefused({ reason: answer.status === 404 ? "commentGone" : "refused" });
+        // A 2xx in another shape, or LinkedIn failed on the reply itself: it may be there.
+        if (failed._tag === "Unreadable" || failed.status >= 500) return { _tag: "Unconfirmed", reason: "noResponse" } satisfies Sending;
+        if (failed.status === 401 && failed.own) return yield* new InboxRefused({ reason: "reconnectNeeded" });
+        if (failed.status === 429) return yield* new InboxRefused({ reason: "rateLimited" });
+        return yield* new InboxRefused({ reason: failed.status === 404 ? "commentGone" : "refused" });
       });
 
     const findReply = (call: { readonly secret: Secret; readonly text: string; readonly platformCommentId: string; readonly startedAt: DateTime.Utc }) =>

@@ -16,29 +16,6 @@ import {
 export const productionResources: ReadonlyArray<Recorded> = [
   {
     type: "Cloudflare.Access.Application",
-    id: "AccessGrafana",
-    props: {
-      type: "self_hosted",
-      name: "Peal production Grafana",
-      domain: "grafana.peal.social",
-      destinations: [
-        {
-          type: "public",
-          uri: "grafana.peal.social",
-        },
-      ],
-      policies: [
-        {
-          id: "owner-policy",
-          precedence: 1,
-        },
-      ],
-      sessionDuration: "24h",
-    },
-    removalPolicy: "destroy",
-  },
-  {
-    type: "Cloudflare.Access.Application",
     id: "AccessSsh",
     props: {
       type: "self_hosted",
@@ -229,20 +206,6 @@ export const productionResources: ReadonlyArray<Recorded> = [
   },
   {
     type: "Cloudflare.DNS.Record",
-    id: "Hostname-grafana",
-    props: {
-      zoneId: "zone-synthetic",
-      name: "grafana.peal.social",
-      type: "CNAME",
-      content: "Tunnel-id.cfargotunnel.com",
-      proxied: true,
-      ttl: 1,
-      comment: "",
-    },
-    removalPolicy: "protect",
-  },
-  {
-    type: "Cloudflare.DNS.Record",
     id: "Hostname-ssh",
     props: {
       zoneId: "zone-synthetic",
@@ -279,7 +242,6 @@ export const productionResources: ReadonlyArray<Recorded> = [
       ingress: ingressRules(environmentSettings.production, {
         admin: "AccessAdmin-aud",
         blog: "AccessBlog-aud",
-        grafana: "AccessGrafana-aud",
         ssh: "AccessSsh-aud",
       }),
       catchAllService: "http_status:404",

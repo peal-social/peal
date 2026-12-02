@@ -74,12 +74,6 @@ export const accessApplications = (
         route.prefixes.map((prefix) => `${app}/${prefix}`)
       );
 
-    const grafana = yield* application(
-      "AccessGrafana",
-      `${title} Grafana`,
-      [host(hostnames.grafana)],
-      [policies.ownerPolicyId]
-    );
     const ssh = yield* application(
       "AccessSsh",
       `${title} SSH`,
@@ -140,7 +134,6 @@ export const accessApplications = (
       return {
         audiences: {
           app: everything.aud,
-          grafana: grafana.aud,
           ssh: ssh.aud,
         } satisfies Audiences,
         uptimeAccessToken: {
@@ -179,7 +172,6 @@ export const accessApplications = (
       audiences: {
         admin: admin.aud,
         blog: blog.aud,
-        grafana: grafana.aud,
         ssh: ssh.aud,
       } satisfies Audiences,
       uptimeAccessToken: undefined,

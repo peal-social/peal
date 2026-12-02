@@ -28,6 +28,22 @@
 // by the first update whose build serves it; `--check` counts it as an
 // update then.
 //
+// A package may instead follow the build of an open pull request, for a fix
+// Peal needs before it merges: `…/<package>/pr:<number>:<commit>`, as the
+// registry's bot gives it in the pull request's preview comment (a short
+// commit; the full one, and a bare `pr:<number>`, are not served). It names
+// one commit's build, whose content the registry serves by a redirect to
+// `-/<sha256>.tgz` as for a commit pin, so bun.lock stays as reproducible,
+// and it keeps the pull request's number for the daily run, which asks
+// GitHub about it (`--check` says what it found):
+//   - open: the pin stays, and follows the pull request's newest preview
+//     build when its commit is another;
+//   - merged: the package moves to main's newest build, like every other,
+//     once that build has the merge and serves the package (until then it
+//     stays: the registry keeps the build a week after the merge);
+//   - closed without merging: `--check` fails, naming the package and the
+//     pull request, and nothing moves until someone pins another build.
+//
 // In GitHub Actions, `--check` writes `update=true|false` to GITHUB_OUTPUT.
 import { appendFile, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -64,6 +80,15 @@ export const sources: Readonly<Record<Upstream, Source>> = {
 export const upstreamOfRegistry = (registry: string): Upstream | undefined =>
   upstreams.find((upstream) => sources[upstream].registry === registry);
 
+/** A dependency installed from the build of an open pull request. */
+export interface PrPin {
+  readonly kind: "pr";
+  readonly upstream: Upstream;
+  readonly name: string;
+  readonly pr: number;
+  readonly commit: string;
+}
+
 /** A dependency installed from one of the registries. */
 export type Pin =
   | {
@@ -77,7 +102,8 @@ export type Pin =
       readonly upstream: Upstream;
       readonly name: string;
       readonly sha256: string;
-    };
+    }
+  | PrPin;
 
 /** A named group of a regular expression's match, if it matched. */
 export const group = (
@@ -86,18 +112,20 @@ export const group = (
 ): string | undefined => match?.groups?.[name];
 
 const pinPattern =
-  /^(?<registry>https:\/\/pkg\.(?:alchemy\.run|distilled\.cloud))\/(?<name>(?:@[^/]+\/)?[^/]+)\/(?:-\/(?<sha256>[0-9a-f]{64})\.tgz|(?<commit>[0-9a-f]{7,40})|(?<floating>branch:.+|pr:.+))$/u;
+  /^(?<registry>https:\/\/pkg\.(?:alchemy\.run|distilled\.cloud))\/(?<name>(?:@[^/]+\/)?[^/]+)\/(?:-\/(?<sha256>[0-9a-f]{64})\.tgz|(?<commit>[0-9a-f]{7,40})|pr:(?<pr>[0-9]+):(?<prCommit>[0-9a-f]{7,40})|(?<floating>branch:.+|pr:.+))$/u;
 
 /**
  * Reads a dependency's specifier. Anything else than a registry URL is not a
  * pin; a floating tag (`branch:main`, `pr:12`) is refused, since its bytes
- * change under the lockfile.
+ * change under the lockfile, but a pull request's build of one commit
+ * (`pr:12:8ef285b`) is a pin.
  */
 export const parsePin = (specifier: string): Pin | undefined => {
   const match = pinPattern.exec(specifier);
   const upstream = upstreamOfRegistry(group(match, "registry") ?? "");
   const name = group(match, "name") ?? "";
   const sha256 = group(match, "sha256");
+  const pr = group(match, "pr");
 
   if (upstream === undefined) {
     return undefined;
@@ -105,8 +133,18 @@ export const parsePin = (specifier: string): Pin | undefined => {
 
   if (group(match, "floating") !== undefined) {
     throw new Error(
-      `${name} is pinned to ${specifier}: a floating tag changes under the lockfile, pin a commit`
+      `${name} is pinned to ${specifier}: a floating tag changes under the lockfile, pin a commit, or a pull request's build as pr:<number>:<commit>`
     );
+  }
+
+  if (pr !== undefined) {
+    return {
+      commit: group(match, "prCommit") ?? "",
+      kind: "pr",
+      name,
+      pr: Number(pr),
+      upstream,
+    };
   }
 
   return sha256 === undefined
@@ -117,9 +155,13 @@ export const parsePin = (specifier: string): Pin | undefined => {
 export const pinUrl = (pin: Pin): string => {
   const { registry } = sources[pin.upstream];
 
-  return pin.kind === "commit"
-    ? `${registry}/${pin.name}/${pin.commit}`
-    : `${registry}/${pin.name}/-/${pin.sha256}.tgz`;
+  if (pin.kind === "content") {
+    return `${registry}/${pin.name}/-/${pin.sha256}.tgz`;
+  }
+
+  return pin.kind === "pr"
+    ? `${registry}/${pin.name}/pr:${pin.pr}:${pin.commit}`
+    : `${registry}/${pin.name}/${pin.commit}`;
 };
 
 export const dependencySections = [
@@ -190,14 +232,17 @@ export const pinnedCommits = (pins: readonly Pin[]): Commits => {
 
 export type ResolveContent = (url: string) => Promise<string>;
 
-/** What a pin becomes once its upstream moves to `commit`. */
+/**
+ * What a pin of main's builds becomes once its upstream moves to `commit`. A
+ * pull request's build stays: only its decision moves it.
+ */
 export const movePin = async (
   pin: Pin,
   commit: string,
   resolveContent: ResolveContent
 ): Promise<Pin> => {
-  if (pin.kind === "commit") {
-    return { ...pin, commit };
+  if (pin.kind !== "content") {
+    return pin.kind === "commit" ? { ...pin, commit } : pin;
   }
 
   const { registry } = sources[pin.upstream];
@@ -206,18 +251,145 @@ export const movePin = async (
   return { ...pin, sha256 };
 };
 
+/** What GitHub says of the pull request a pin follows. */
+export interface PullRequest {
+  readonly open: boolean;
+  readonly merged: boolean;
+  /** The commit of the newest build the registry's bot announced on it. */
+  readonly preview: string | undefined;
+}
+
+/** What becomes of a pull request's build, with a line saying why. */
+export type PrDecision =
+  | { readonly action: "keep"; readonly note: string }
+  | { readonly action: "move"; readonly note: string; readonly to: Pin }
+  | { readonly action: "refuse"; readonly note: string };
+
+/** Whether two commits, short or full, are one. */
+const sameCommit = (one: string, other: string): boolean =>
+  one.startsWith(other) || other.startsWith(one);
+
 /**
- * Rewrites the pins of one package.json, as text, so its layout is kept.
- * Returns the text unchanged when nothing moves.
+ * Decides what becomes of a pull request's build. `main` is main's newest
+ * build when it has the pull request's merge and serves the package, and
+ * undefined otherwise.
+ */
+export const decidePr = (
+  pin: PrPin,
+  pr: PullRequest,
+  main: string | undefined
+): PrDecision => {
+  const about = `${pin.name}: pull request #${pin.pr}`;
+
+  if (pr.merged) {
+    return main === undefined
+      ? {
+          action: "keep",
+          note: `${about} is merged, waiting for a build of main that has it`,
+        }
+      : {
+          action: "move",
+          note: `${about} is merged, moves to main's build ${main}`,
+          to: {
+            commit: main,
+            kind: "commit",
+            name: pin.name,
+            upstream: pin.upstream,
+          },
+        };
+  }
+
+  if (!pr.open) {
+    return {
+      action: "refuse",
+      note: `${pin.name} is pinned to the build of pull request #${pin.pr} of ${sources[pin.upstream].repository}, closed without merging: pin main's build or another pull request's`,
+    };
+  }
+
+  return pr.preview === undefined || sameCommit(pr.preview, pin.commit)
+    ? {
+        action: "keep",
+        note: `${about} is open, on its newest build ${pin.commit}`,
+      }
+    : {
+        action: "move",
+        note: `${about} is open, moves to its newer build ${pr.preview}`,
+        to: { ...pin, commit: pr.preview },
+      };
+};
+
+/** A pull request's build and what becomes of it. */
+export interface PrEntry {
+  readonly pin: PrPin;
+  readonly decision: PrDecision;
+}
+
+/** The pull requests' builds that move. */
+export const pendingPrs = (entries: readonly PrEntry[]): readonly PrEntry[] =>
+  entries.filter((entry) => entry.decision.action === "move");
+
+/** The pull requests' builds that cannot stay, their pull request closed unmerged. */
+export const refusedPrs = (entries: readonly PrEntry[]): readonly PrEntry[] =>
+  entries.filter((entry) => entry.decision.action === "refuse");
+
+/** Comments on a pull request, as GitHub's API gives them. */
+export interface IssueComment {
+  readonly body: string;
+  readonly updated_at: string;
+}
+
+const previewMarker = "<!-- pkg-preview-comment -->";
+
+/**
+ * The commit of the newest build the registry's bot announced on pull
+ * request `pr`: the last comment it wrote or edited with its marker, and the
+ * `pr:<number>:<commit>` it gives there.
+ */
+export const previewCommit = (
+  comments: readonly IssueComment[],
+  pr: number
+): string | undefined => {
+  const newest = comments
+    .filter((comment) => comment.body.includes(previewMarker))
+    .toSorted((one, other) => one.updated_at.localeCompare(other.updated_at))
+    .at(-1);
+
+  const builds = [
+    ...(newest?.body ?? "").matchAll(
+      /\/pr:(?<pr>[0-9]+):(?<commit>[0-9a-f]{7,40})/gu
+    ),
+  ];
+
+  return builds
+    .flatMap((build) =>
+      group(build, "pr") === String(pr) ? [group(build, "commit") ?? ""] : []
+    )
+    .at(0);
+};
+
+/**
+ * Rewrites the pins of one package.json, as text, so its layout is kept:
+ * each pin of main's builds to `commits`, each pull request's build as
+ * `decisions` (by its URL) says. Returns the text unchanged when nothing
+ * moves.
  */
 export const rewriteManifest = async (
   manifestText: string,
   commits: Commits,
-  resolveContent: ResolveContent
+  resolveContent: ResolveContent,
+  decisions: ReadonlyMap<string, PrDecision> = new Map()
 ): Promise<string> => {
   const moves = await Promise.all(
     pinsOf(manifestText).map(async (pin) => {
       const commit = commits[pin.upstream];
+      const decision = decisions.get(pinUrl(pin));
+
+      if (pin.kind === "pr") {
+        return {
+          from: pinUrl(pin),
+          to: pinUrl(decision?.action === "move" ? decision.to : pin),
+        };
+      }
 
       const moved =
         commit === undefined ? pin : await movePin(pin, commit, resolveContent);
@@ -375,10 +547,28 @@ export const relevant = (move: Move, installed: readonly string[]): Listing => {
   return { listed, others: move.commits.length - listed.length };
 };
 
-/** The pull request's body: each move with the upstream commits it brings. */
+/** The section of the pull request's body on the pull requests' builds that move. */
+const prSection = (entries: readonly PrEntry[]): string => {
+  const lines = pendingPrs(entries).map(({ decision, pin }) => {
+    const { repository } = sources[pin.upstream];
+    const link = `[#${pin.pr}](https://github.com/${repository}/pull/${pin.pr})`;
+
+    return `- \`${pin.name}\`, from ${link}: ${decision.note.replace(`${pin.name}: pull request #${pin.pr} `, "")}`;
+  });
+
+  return lines.length === 0
+    ? ""
+    : `\n## Pull requests' builds\n\n${lines.join("\n")}\n`;
+};
+
+/**
+ * The pull request's body: each move with the upstream commits it brings,
+ * and the pull requests' builds that move.
+ */
 export const summary = (
   moves: readonly Move[],
-  installed: readonly string[]
+  installed: readonly string[],
+  prs: readonly PrEntry[] = []
 ): string => {
   const sections = moves.map((move) => {
     const { repository } = sources[move.upstream];
@@ -403,17 +593,23 @@ export const summary = (
     return `## ${move.upstream}: \`${move.from}\` to \`${move.to}\`\n\n[${repository} compare](${compare})\n\n${list}\n`;
   });
 
-  return `Moves the packages built from these repositories to the newest build of their \`main\` (\`scripts/upstream-builds.ts\`). CI says what broke.\n\n${sections.join("\n")}`;
+  return `Moves the packages built from these repositories to the newest build of their \`main\` (\`scripts/upstream-builds.ts\`). CI says what broke.\n\n${sections.join("\n")}${prSection(prs)}`;
 };
 
-/** The commits pinned and the newest served. */
+/**
+ * The commits pinned, the newest served, and the pull requests' builds with
+ * what becomes of them.
+ */
 export interface State {
   readonly pinned: Commits;
   readonly latest: Commits;
+  readonly prs: readonly PrEntry[];
 }
 
 /** The upstreams whose pins are behind main's newest build. */
-export const behind = (state: State): readonly Upstream[] =>
+export const behind = (
+  state: Pick<State, "latest" | "pinned">
+): readonly Upstream[] =>
   upstreams.filter((upstream) => {
     const latest = state.latest[upstream];
     const pinned = state.pinned[upstream];
@@ -532,6 +728,62 @@ const commitsBetween = async (
   return commits.map(toUpstreamCommit).toReversed();
 };
 
+const decodePull = Schema.decodeUnknownSync(
+  Schema.fromJsonString(
+    Schema.Struct({
+      merge_commit_sha: Schema.NullOr(Schema.String),
+      merged: Schema.Boolean,
+      state: Schema.Literals(["open", "closed"]),
+    })
+  )
+);
+
+const decodeComments = Schema.decodeUnknownSync(
+  Schema.fromJsonString(
+    Schema.Array(
+      Schema.Struct({ body: Schema.String, updated_at: Schema.String })
+    )
+  )
+);
+
+const decodeCompareStatus = Schema.decodeUnknownSync(
+  Schema.fromJsonString(Schema.Struct({ status: Schema.String }))
+);
+
+const commentsPage = 100;
+
+/** Every comment on a pull request, a page at a time. */
+const pullComments = async (
+  repository: string,
+  pr: number,
+  page = 1
+): Promise<readonly IssueComment[]> => {
+  const comments = decodeComments(
+    await github(
+      `https://api.github.com/repos/${repository}/issues/${pr}/comments?per_page=${commentsPage}&page=${page}`
+    )
+  );
+
+  return comments.length < commentsPage
+    ? comments
+    : [...comments, ...(await pullComments(repository, pr, page + 1))];
+};
+
+/** Whether `commit` holds `ancestor`: it is `ancestor` or comes after it. */
+const holds = async (
+  repository: string,
+  ancestor: string,
+  commit: string
+): Promise<boolean> => {
+  const { status } = decodeCompareStatus(
+    await github(
+      `https://api.github.com/repos/${repository}/compare/${ancestor}...${commit}`
+    )
+  );
+
+  return status === "ahead" || status === "identical";
+};
+
 /** Where a registry's tag points: the content's sha256, or undefined. */
 export const tagTarget = async (url: string): Promise<string | undefined> => {
   const response = await fetch(url, { method: "HEAD", redirect: "manual" });
@@ -621,8 +873,58 @@ const latestServed = async (
   return served === undefined ? undefined : shortCommit(served);
 };
 
+/**
+ * What becomes of each pull request's build the workspace pins: GitHub says
+ * whether its pull request is open or merged and which build it announced
+ * last, and the registry whether main's newest build serves the package.
+ */
+const prEntries = async (
+  pins: readonly Pin[],
+  latest: Commits
+): Promise<readonly PrEntry[]> => {
+  const prPins = [
+    ...new Map(
+      pins.flatMap((pin) => (pin.kind === "pr" ? [[pinUrl(pin), pin]] : []))
+    ).values(),
+  ];
+
+  return await Promise.all(
+    prPins.map(async (pin): Promise<PrEntry> => {
+      const { registry, repository } = sources[pin.upstream];
+
+      const pull = decodePull(
+        await github(
+          `https://api.github.com/repos/${repository}/pulls/${pin.pr}`
+        )
+      );
+
+      const preview = previewCommit(
+        await pullComments(repository, pin.pr),
+        pin.pr
+      );
+
+      const newest = latest[pin.upstream];
+
+      const mainHasIt =
+        pull.merged &&
+        newest !== undefined &&
+        pull.merge_commit_sha !== null &&
+        (await holds(repository, pull.merge_commit_sha, newest)) &&
+        (await tagTarget(`${registry}/${pin.name}/${newest}`)) !== undefined;
+
+      const pr = { merged: pull.merged, open: pull.state === "open", preview };
+
+      return {
+        decision: decidePr(pin, pr, mainHasIt ? newest : undefined),
+        pin,
+      };
+    })
+  );
+};
+
 const readState = async (): Promise<State> => {
-  const pinned = pinnedCommits(await workspacePins(root));
+  const pins = await workspacePins(root);
+  const pinned = pinnedCommits(pins);
 
   const [alchemy, distilled] = await Promise.all([
     latestServed("alchemy"),
@@ -639,25 +941,48 @@ const readState = async (): Promise<State> => {
     latest.distilled = distilled;
   }
 
-  return { latest, pinned };
+  return {
+    latest,
+    pinned,
+    prs: await prEntries(pins, latest),
+  };
 };
 
 const describe = (state: State): string =>
-  upstreams
-    .map(
+  [
+    ...upstreams.map(
       (upstream) =>
         `${upstream}: pinned ${state.pinned[upstream] ?? "nothing"}, newest build of main ${state.latest[upstream] ?? "none served"}`
-    )
-    .join("\n");
+    ),
+    ...state.prs.map((entry) => entry.decision.note),
+  ].join("\n");
+
+/** What moves: the upstreams behind main, and the pull requests' builds that move. */
+const outdated = (state: State): readonly string[] => [
+  ...behind(state),
+  ...pendingPrs(state.prs).map(
+    (entry) => `${entry.pin.name} (pull request #${entry.pin.pr})`
+  ),
+];
 
 const movePins = async (state: State): Promise<void> => {
   const files = await manifestFiles(root);
+
+  const decisions = new Map(
+    state.prs.map((entry) => [pinUrl(entry.pin), entry.decision])
+  );
 
   await Promise.all(
     files.map(async (file) => {
       const absolute = path.join(root, file);
       const before = await readFile(absolute, "utf-8");
-      const after = await rewriteManifest(before, state.latest, resolveContent);
+
+      const after = await rewriteManifest(
+        before,
+        state.latest,
+        resolveContent,
+        decisions
+      );
 
       if (after !== before) {
         await writeFile(absolute, after);
@@ -695,7 +1020,7 @@ const writeSummary = async (state: State, file: string): Promise<void> => {
     ),
   ];
 
-  await writeFile(file, summary(moves, installed));
+  await writeFile(file, summary(moves, installed, state.prs));
 };
 
 /**
@@ -778,9 +1103,11 @@ const main = async (): Promise<void> => {
   const served = await awaitedServed(state);
 
   const late = [
-    ...behind(state),
+    ...outdated(state),
     ...served.map((awaited) => `${awaited.name} (now served)`),
   ];
+
+  const refused = refusedPrs(state.prs);
 
   process.stderr.write(`${describe(state)}\n`);
 
@@ -794,8 +1121,15 @@ const main = async (): Promise<void> => {
     process.stdout.write(
       late.length === 0
         ? "Up to date.\n"
-        : `An update exists for ${late.join(" and ")}.\n`
+        : `An update exists for ${late.join(", ")}.\n`
     );
+
+    if (refused.length > 0) {
+      process.stderr.write(
+        `${refused.map((entry) => entry.decision.note).join("\n")}\n`
+      );
+      process.exitCode = 1;
+    }
 
     const output = environment.GITHUB_OUTPUT ?? "";
 
@@ -804,6 +1138,10 @@ const main = async (): Promise<void> => {
     }
 
     return;
+  }
+
+  if (refused.length > 0) {
+    throw new Error(refused.map((entry) => entry.decision.note).join("\n"));
   }
 
   if (late.length === 0) {

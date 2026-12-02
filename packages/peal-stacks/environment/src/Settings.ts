@@ -11,7 +11,6 @@ export interface Hostnames {
   readonly app: string;
   readonly site: string;
   readonly docs: string;
-  readonly grafana: string;
   readonly ssh: string;
 }
 
@@ -20,7 +19,6 @@ export const hostnameKeys = [
   "app",
   "site",
   "docs",
-  "grafana",
   "ssh",
 ] as const satisfies ReadonlyArray<keyof Hostnames>;
 
@@ -36,7 +34,6 @@ export interface Origins {
   readonly docs: string;
   readonly docsServer: string;
   readonly blog: string;
-  readonly grafana: string;
   readonly ssh: string;
 }
 
@@ -49,12 +46,21 @@ export interface EnvironmentSettings {
   /** The main zone's name; its id comes from the Account stack. */
   readonly domain: string;
   readonly hostnames: Hostnames;
+  /**
+   * Host names on their way out, by the key of their record
+   * (`Hostname-<key>`) to their label. A protected record cannot be
+   * deleted by the deploy that stops declaring it, so a retired name is
+   * declared once more without protection, still pointing at the tunnel
+   * with no route behind it, and its entry goes in the next change, whose
+   * deploy deletes it.
+   */
+  readonly retiredHostnames: Readonly<Record<string, string>>;
   /** The environment's host name on the short-link domain. */
   readonly shortLinkHost: string;
   /**
    * Behind Access throughout but for what outside services, browsers and
    * mail clients call (the sandbox), or public but for its admin, the
-   * blog's admin, Grafana and SSH (production).
+   * blog's admin and SSH (production).
    */
   readonly behindAccess: boolean;
   /** The Zero Trust team (<team>.cloudflareaccess.com). */
@@ -119,7 +125,6 @@ export const loopback: Origins = {
   docs: "http://127.0.0.1:4322",
   docsServer: "http://127.0.0.1:4323",
   blog: "http://127.0.0.1:4324",
-  grafana: "http://127.0.0.1:13000",
   ssh: hostSsh,
 };
 
@@ -139,7 +144,6 @@ const edge: Origins = {
   docs: "http://site:8081",
   docsServer: "http://docs:4323",
   blog: "http://blog:4324",
-  grafana: "http://grafana:3000",
   ssh: "http_status:404",
 };
 
@@ -154,9 +158,9 @@ export const environmentSettings: Readonly<
       app: "sandbox",
       site: "sandbox-site",
       docs: "sandbox-docs",
-      grafana: "sandbox-grafana",
       ssh: "sandbox-ssh",
     },
+    retiredHostnames: {},
     shortLinkHost: "sandbox.peal.link",
     behindAccess: true,
     accessTeam: "winter-resonance-b4ec",
@@ -182,9 +186,9 @@ export const environmentSettings: Readonly<
       app: "app",
       site: "@",
       docs: "docs",
-      grafana: "grafana",
       ssh: "ssh",
     },
+    retiredHostnames: {},
     shortLinkHost: "peal.link",
     behindAccess: false,
     accessTeam: "winter-resonance-b4ec",

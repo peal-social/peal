@@ -42,7 +42,7 @@ const settings: LinkedInSettings = {
   processingPolls: 20,
 };
 
-const setUp = (options: { readonly refreshTokens?: boolean; readonly dailyCalls?: number } = {}) =>
+const setUp = (options: { readonly refreshTokens?: boolean; readonly dailyCalls?: number; readonly locale?: "string" | "object" } = {}) =>
   Effect.gen(function* () {
     const linkedin = fakeLinkedIn(api, apps, options);
     const tokens = scripted(linkedin.tokenHandler);
@@ -106,6 +106,18 @@ describe("LinkedIn", () => {
       assert.strictEqual(page.secret.account?.server, "urn:li:person:synthetic-member");
     }),
   );
+
+  for (const locale of ["string", "object"] as const) {
+    it.effect(`a member signs in whether LinkedIn answers the locale as a string or an object (${locale})`, () =>
+      Effect.gen(function* () {
+        const { member } = yield* setUp({ locale });
+        assert.deepStrictEqual(
+          [member.platformAccountId, member.handle, member.avatarUrl],
+          ["synthetic-member", "Synthetic Member", "https://media.linkedin.test/p.png"],
+        );
+      }),
+    );
+  }
 
   it.effect("a callback with another app's code is refused", () =>
     Effect.gen(function* () {
@@ -289,6 +301,11 @@ describe("LinkedIn", () => {
       assert.deepStrictEqual(yield* metrics.post({ ...read, platformPostId: live.platformPostId }), {
         _tag: "Counted",
         metrics: { likes: 9, comments: 2, shares: 1, quotes: null, impressions: 300, clicks: 4, reach: 250, saves: null },
+      });
+      // A post made in the Posts API under a `ugcPost` URN, which the statistics name as such.
+      assert.deepStrictEqual(yield* metrics.post({ ...read, platformPostId: "urn:li:ugcPost:7300" }), {
+        _tag: "Counted",
+        metrics: { likes: 5, comments: 1, shares: 0, quotes: null, impressions: 120, clicks: 2, reach: 100, saves: null },
       });
       assert.deepStrictEqual((yield* metrics.socialAccount(read)).counters, { followers: 1234, following: null, posts: null });
       const unsupported = yield* metrics.socialAccount({ socialAccountId, secret: member.secret, scopes: member.scopes }).pipe(Effect.flip);

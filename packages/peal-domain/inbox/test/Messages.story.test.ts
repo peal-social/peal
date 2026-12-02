@@ -254,6 +254,19 @@ describe("reading a social account's messages", () => {
     ),
   );
 
+  it.effect("a refused sign-in puts the read off without a hold: the account's next event, once reconnected, reads at once", () =>
+    makeStory().story(
+      Story.clock(noon),
+      Story.given(socialAccount, turnedOn),
+      Story.when(new RecordMessagesRead({ socialAccountId: mastodon, result: { _tag: "Refused" } })),
+      Story.replied({ kept: true }),
+      Story.then(socialAccount, new MessagesReadPutOff({ nextReadAt: at("2026-11-30T12:30:00Z"), notBefore: at(noon) })),
+      Story.advance("3 minutes"),
+      Story.when(new NudgeMessages({ socialAccountId: mastodon })),
+      Story.then(socialAccount, new MessagesNudged({ nextReadAt: at("2026-11-30T12:03:00Z") })),
+    ),
+  );
+
   it.effect("a platform's event brings the next read to now; one already due records nothing", () =>
     makeStory().story(
       Story.clock(noon),

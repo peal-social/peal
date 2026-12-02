@@ -130,6 +130,8 @@ export class SocialAccount extends Domain.Aggregate(
             );
             return [new MessagesReadPutOff({ nextReadAt: until, notBefore: until })];
           }
+          case "Refused":
+            return [new MessagesReadPutOff({ nextReadAt: DateTime.addDuration(now, messagesPutOffFor), notBefore: now })];
           case "Read":
             return [
               new MessagesRead({

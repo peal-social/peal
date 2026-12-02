@@ -18,7 +18,7 @@ export interface BucketWithKey {
 /**
  * What an Environment stage gives the stacks after it (the App stack): the
  * tunnel's token for its connector, the buckets, their endpoint and keys,
- * the audience tags cloudflared and Grafana check, the uptime server's
+ * the audience tags cloudflared checks, the uptime server's
  * service token on an environment behind Access, and the docs' Turnstile
  * keys. The secrets stay `Redacted`, in the stack's encrypted state.
  */

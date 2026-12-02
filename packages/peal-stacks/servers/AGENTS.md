@@ -298,11 +298,11 @@ string).
   project). Revoke it in the console's IAM › API keys.
 - The administrators' keys: `PEAL_ADMIN_SSH_PUBLIC_KEYS`, kept in Proton
   Pass (`Admin SSH keys · production`) and referenced by
-  `app/production.pass.env`, so a production plan or deploy runs as
-  `pass-cli run --env-file ../app/production.pass.env -- alchemy plan
-  --stage production --profile peal` (`pass-cli run` refuses while any
-  reference there is missing, `Blog · production` until the cutover's
-  EmDash step: until then, a file holding that one line).
+  `app/.env.production`, so a production plan or deploy runs as
+  `ALCHEMY_STAGE=production ../app/node_modules/.bin/varlock run
+  --inject vars --path ../app/ --filter PEAL_ADMIN_SSH_PUBLIC_KEYS --
+  alchemy plan --stage production --profile peal`: Varlock resolves that
+  one setting from the App stack's files and nothing else.
 
 ```sh
 cd packages/peal-stacks/servers
@@ -326,6 +326,6 @@ release, the old Compose stack, until the cutover (`app/CUTOVER.md`):
 | `system`, `ssh`, `docker`, `firewall` | The sandbox's first boot; production's `Host` configuration, both from `src/Host/Baseline.ts` |
 | `peal_disks` | `Host`'s disk-health steps; the App stack's `peal-raid-degraded` and `peal-disk-failing` rules |
 | `cloudflared` | The main tunnel's connector is the App stack's `Tunnel` service; SSH's is the Environment stack's `SshConnector` container |
-| `peal_runtime`, `peal_release` | The App stack, its settings and secrets from Proton Pass (`app/production.pass.env`) |
+| `peal_runtime`, `peal_release` | The App stack, its settings and secrets from Proton Pass (`app/.env.production`, Varlock) |
 | `peal_backup` | The App stack's backups' scheduler (`peal-server/src/Docker/Backups.ts`) |
 | `uptime` | `peal-stacks-uptime` |

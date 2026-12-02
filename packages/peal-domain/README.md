@@ -142,6 +142,8 @@ bun nx run peal-server:dev
 
 This runs `bun src/Dev.ts` and serves everything on http://localhost:8787 (`PORT` changes it), with every model and Better Auth in memory, in one Bun process. Docker is not used, and nothing is kept when it stops. The platforms, the inbox, the sites, the metrics, the ad networks and the webhooks' receivers are fakes; the scheduled jobs run in the process on their schedules. Email confirmation is off there, and mail is kept in memory unless `RESEND_API_KEY` or `SMTP_URL` is set (the development stack's Mailpit is `smtp://127.0.0.1:11025`).
 
+With access to the owner's Proton Pass vault "Peal" and `pass-cli login` done, `bun nx run peal-server:dev:proton` runs the same entry with the sandbox's outside credentials (the writing assistant's model, today) resolved from the vault by Varlock: `packages/peal-server/.env.schema` declares them, `.env.proton` holds the references, and `.env.local` (ignored by Git) takes your own overrides. `PEAL_DEV_SECRETS=proton bunx varlock load --agent`, from `packages/peal-server`, shows what it resolves, redacted.
+
 Two scripts check the local entry end to end, each over HTTP only. Start it with the routes they need:
 
 ```sh

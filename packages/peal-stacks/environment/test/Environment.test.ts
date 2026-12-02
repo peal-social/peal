@@ -62,7 +62,6 @@ describe("the sandbox's stage", () => {
         );
         assert.deepStrictEqual(output.accessAud, {
           app: "AccessApp-aud",
-          grafana: "AccessGrafana-aud",
           ssh: "AccessSsh-aud",
         });
         assert.strictEqual(
@@ -110,7 +109,6 @@ describe("production's stage", () => {
         assert.deepStrictEqual(output.accessAud, {
           admin: "AccessAdmin-aud",
           blog: "AccessBlog-aud",
-          grafana: "AccessGrafana-aud",
           ssh: "AccessSsh-aud",
         });
       })
@@ -143,13 +141,40 @@ describe("an environment's protection", () => {
             "BucketMedia",
             "Hostname-app",
             "Hostname-docs",
-            "Hostname-grafana",
             "Hostname-short-links",
             "Hostname-site",
             "Hostname-ssh",
             ...(settings.sshTunnel === "none" ? [] : ["SshTunnel"]),
             "Tunnel",
           ]);
+        }
+      })
+  );
+
+  it.effect(
+    "leaves a retired host name unprotected, with no Access application or route behind it",
+    () =>
+      Effect.gen(function* () {
+        // No stage retires a name today: a synthetic one proves the way out.
+        for (const settings of [sandbox, production]) {
+          assert.deepStrictEqual(settings.retiredHostnames, {});
+          const { recorded } = yield* record({
+            ...settings,
+            retiredHostnames: { old: "retired-synthetic" },
+          });
+          const named = (resource: Recorded) =>
+            JSON.stringify(resource.props).includes(
+              `retired-synthetic.${settings.domain}`
+            );
+
+          assert.strictEqual(
+            byId(recorded, "Hostname-old")?.removalPolicy,
+            "destroy"
+          );
+          assert.deepStrictEqual(
+            recorded.filter(named).map((resource) => resource.id),
+            ["Hostname-old"]
+          );
         }
       })
   );

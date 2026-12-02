@@ -18,7 +18,9 @@
 #   image installs (sharp and its `@img/*` binaries, in
 #   packages/peal-server/src/Docker/images/runtime.Dockerfile), which the
 #   `sharp` group's pull request must move to the version it brings
-#   (test/Runtime.test.ts fails until it does);
+#   (test/Runtime.test.ts fails until it does); the MCP servers' versions
+#   in .mcp.json (shadcn's; Knip's, @knip/mcp, which has versions of its
+#   own: check `npm view @knip/mcp version` when lint-tooling moves knip);
 # - majors of Postgres and Node: a Postgres major needs its data upgraded
 #   (pg_upgrade, by a runbook), and Node stays on its LTS line.
 version: 2
@@ -199,6 +201,11 @@ updates:
         patterns:
           - e2e
           - "@e2e-dev/*"
+      # Varlock and its plugins (Proton Pass, Effect) are released together.
+      varlock:
+        patterns:
+          - varlock
+          - "@varlock/*"
       lint-tooling:
         patterns:
           - ultracite
@@ -206,6 +213,8 @@ updates:
           - oxlint-tsgolint
           - oxfmt
           - "@shadcn/lint"
+          # Unused files, dependencies and exports (knip.config.ts).
+          - knip
       dev-tooling:
         patterns:
           - nx

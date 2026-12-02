@@ -31,7 +31,7 @@ const error = (status: number, code: string): Reply => ({ status, body: { status
 export const fakeLinkedIn = (
   api: string,
   apps: { readonly profiles: { readonly id: string; readonly secret: string }; readonly pages: { readonly id: string; readonly secret: string } },
-  options: { readonly refreshTokens?: boolean } = {},
+  options: { readonly refreshTokens?: boolean; readonly locale?: "string" | "object" } = {},
 ) => {
   let issued = 0;
   let access = new Map<string, "profiles" | "pages">();
@@ -98,9 +98,13 @@ export const fakeLinkedIn = (
     const app = appOf(request);
     if (app === undefined) return error(401, "EXPIRED_ACCESS_TOKEN");
     if (path === "/v2/userinfo") {
-      return { status: 200, body: { sub: "synthetic-member", name: "Synthetic Member", picture: "https://media.linkedin.test/p.png" } };
+      // LinkedIn has answered the locale as a string and as an object: either reads.
+      const locale = options.locale === "object" ? { country: "US", language: "en" } : "en_US";
+      return { status: 200, body: { sub: "synthetic-member", name: "Synthetic Member", picture: "https://media.linkedin.test/p.png", locale } };
     }
     if (request.headers["linkedin-version"] === undefined) return error(400, "VERSION_MISSING");
+    // Rest.li 2.0 takes a key in a path with its parentheses escaped (`%28`, `%29`).
+    if (path.includes("(") || path.includes(")")) return error(400, "ILLEGAL_ARGUMENT");
     versions.add(request.headers["linkedin-version"]);
     if (method === "GET" && path === "/rest/organizationAcls") {
       const start = Number(request.query.get("start") ?? "0");
@@ -111,7 +115,8 @@ export const fakeLinkedIn = (
       return { status: 200, body: { elements: all.slice(start), paging: { start, count: 100, total: all.length } } };
     }
     if (method === "GET" && path === "/rest/organizations/5511") {
-      return { status: 200, body: { id: 5511, localizedName: "Synthetic Company", vanityName: "synthetic-company" } };
+      // A field Peal does not read, in a shape the SDK's description does not give it: the read still goes through.
+      return { status: 200, body: { id: 5511, localizedName: "Synthetic Company", vanityName: "synthetic-company", staffCountRange: { start: 11, end: 50 } } };
     }
     if (method === "GET" && path === "/rest/organizations") {
       return request.query.get("vanityName") === "synthetic-company"
@@ -220,6 +225,22 @@ export const fakeLinkedIn = (
       };
     }
     if (method === "GET" && path === "/rest/organizationalEntityShareStatistics") {
+      // A post made under a `ugcPost` URN, named in `ugcPosts=List(…)`.
+      const ugcPost = /^List\((?<urn>urn:li:ugcPost:\d+)\)$/u.exec(request.query.get("ugcPosts") ?? "")?.groups?.["urn"];
+      if (ugcPost !== undefined) {
+        return {
+          status: 200,
+          body: {
+            elements: [
+              {
+                ugcPost,
+                organizationalEntity: page,
+                totalShareStatistics: { clickCount: 2, commentCount: 1, impressionCount: 120, likeCount: 5, shareCount: 0, uniqueImpressionsCount: 100 },
+              },
+            ],
+          },
+        };
+      }
       return {
         status: 200,
         body: {

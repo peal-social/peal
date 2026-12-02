@@ -188,13 +188,13 @@ export const makeFakeInbox = (store: FakeInboxStore): FakeInbox["Service"] => {
         }),
       );
   const read = <A>(pick: (state: FakeInboxState) => A) => store.update((state) => [pick(state), state] as const);
-  // A call never seen to end: found under its key, or proven never made.
+  // A call never seen to end: found under its key, with the id its send gave, or proven never made.
   const finding = (kind: SentKind, key: string): Effect.Effect<Sending, InboxRefused> =>
-    read((state) => state.sent.some((each) => each.kind === kind && each.key === key)).pipe(
-      Effect.flatMap((made) =>
-        made
-          ? Effect.succeed<Sending>({ _tag: "Sent", platformReplyId: `fake-${kind}-found`, permalink: null })
-          : Effect.fail(new InboxRefused({ reason: "platformUnavailable" })),
+    read((state) => state.sent.findIndex((each) => each.kind === kind && each.key === key)).pipe(
+      Effect.flatMap((index) =>
+        index === -1
+          ? Effect.fail(new InboxRefused({ reason: "platformUnavailable" }))
+          : Effect.succeed<Sending>({ _tag: "Sent", platformReplyId: `fake-${kind}-${index + 1}`, permalink: null }),
       ),
     );
   const adapter = {
@@ -210,7 +210,7 @@ export const makeFakeInbox = (store: FakeInboxStore): FakeInbox["Service"] => {
         ];
       }),
     reply: ({ platformCommentId, idempotencyKey, text }) =>
-      sending("reply", idempotencyKey, text, (state) => ({
+      sending("reply", idempotencyKey, text, (state, platformReplyId) => ({
         ...state,
         comments: Object.fromEntries(
           Object.entries(state.comments).map(([post, comments]) => {
@@ -221,7 +221,7 @@ export const makeFakeInbox = (store: FakeInboxStore): FakeInbox["Service"] => {
                 ? comments
                 : [
                     ...comments,
-                    { ...parent, platformCommentId: `own-${idempotencyKey}`, parentId: platformCommentId, fromSocialAccount: true, text, author: null },
+                    { ...parent, platformCommentId: platformReplyId, parentId: platformCommentId, fromSocialAccount: true, text, author: null },
                   ],
             ];
           }),
@@ -263,7 +263,7 @@ export const makeFakeInbox = (store: FakeInboxStore): FakeInbox["Service"] => {
         return [{ _tag: "Read", listedWhole: true, conversations: Object.values(state.conversations) }, state];
       }),
     send: ({ platformConversationId, idempotencyKey, text, startedAt }) =>
-      sending("message", idempotencyKey, text, (state) => {
+      sending("message", idempotencyKey, text, (state, platformReplyId) => {
         const conversation = state.conversations[platformConversationId];
         if (conversation === undefined) return state;
         return plantConversation({
@@ -271,7 +271,7 @@ export const makeFakeInbox = (store: FakeInboxStore): FakeInbox["Service"] => {
           revision: `${conversation.revision ?? ""}+`,
           messages: [
             ...conversation.messages,
-            { platformMessageId: `own-${idempotencyKey}`, fromSocialAccount: true, senderId: null, text, sentAt: startedAt, files: 0 },
+            { platformMessageId: platformReplyId, fromSocialAccount: true, senderId: null, text, sentAt: startedAt, files: 0 },
           ],
         })(state);
       }),

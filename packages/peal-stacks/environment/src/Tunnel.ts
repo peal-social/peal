@@ -87,6 +87,19 @@ export const tunnel = (
           : target
       );
     }
+    // Retired host names, unprotected for the one deploy before the next
+    // deletes them (`retiredHostnames`).
+    for (const [key, label] of Object.entries(settings.retiredHostnames)) {
+      yield* Cloudflare.DNS.Record(`Hostname-${key}`, {
+        zoneId: zones.zoneId,
+        name: hostOf(settings, label),
+        type: "CNAME",
+        content: target,
+        proxied: true,
+        ttl: 1,
+        comment: "",
+      }).pipe(RemovalPolicy.destroy());
+    }
     // Short links are on a zone of their own, whose rules rewrite /<code>
     // to the server's /api/l/<code> on the way.
     yield* toTunnel(

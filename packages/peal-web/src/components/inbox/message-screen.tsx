@@ -38,6 +38,8 @@ import {
   outboxAtom,
   sendMessage,
 } from "#inbox/inbox.ts";
+import { outgoingShown } from "#inbox/outgoing.ts";
+import { unreadNow } from "#inbox/unread.ts";
 import { useRefreshWhileVisible } from "#notices/use-refresh-while-visible.ts";
 
 import type { InboxAccount } from "./inbox-views.tsx";
@@ -191,6 +193,11 @@ const LoadedConversation = ({
     outboxAtom(`${workspaceId} ${conversation.conversationId}`)
   );
 
+  // The latest messages, which a message sent joins at the next read of the platform.
+  const latest = useAtomValue(
+    messagesPage(workspaceId, conversation.conversationId, null)
+  );
+
   const send = useAtomSet(sendMessage, { mode: "promiseExit" });
   const mark = useAtomSet(markConversationRead, { mode: "promiseExit" });
   const confirm = useAtomSet(confirmMessage, { mode: "promiseExit" });
@@ -253,11 +260,17 @@ const LoadedConversation = ({
     });
   };
 
-  const unsettled = sent.filter(({ status }) => status._tag !== "Sent");
+  // On the latest page, what was sent and is not listed yet; on an older one, what is not settled.
+  const unsettled =
+    cursor === "" && AsyncResult.isSuccess(latest)
+      ? outgoingShown(sent, latest.value.entries)
+      : sent.filter(({ status }) => status._tag !== "Sent");
+
+  const unread = unreadNow(conversation, state);
 
   let actions: ReactNode = null;
 
-  if (mayAnswer && conversation.unread) {
+  if (mayAnswer && unread) {
     actions = (
       <Button
         variant="ghost"
@@ -275,7 +288,7 @@ const LoadedConversation = ({
     <div className="flex flex-1 flex-col gap-5">
       <ConversationSummaryView
         account={account}
-        conversation={conversation}
+        conversation={{ ...conversation, unread }}
         {...(actions === null ? {} : { actions })}
       />
       {mayAnswer ? null : (

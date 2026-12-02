@@ -191,8 +191,8 @@ ported; this guide is how to port the others onto the same pattern.
   the record key or idempotency key a call is made under, `resume`'s
   lookup, the journal's dispatch step, the refusals and what marks an
   account.
-- Where no SDK exists (Mastodon, LinkedIn, TikTok, Snapchat, the
-  sites), the adapter keeps the hand-written requests over `PlatformHttp`
+- Where no SDK exists (Mastodon, TikTok, Snapchat, the sites), the
+  adapter keeps the hand-written requests over `PlatformHttp`
   and `Exchange.ts`, as Mastodon does.
 - A fake server answers as the platform documents, `$type`s and required
   fields included: the SDK checks the shape the fake answers.
@@ -430,9 +430,12 @@ header); Discord `discord` (webhook calls carry no files); Telegram
 replies, insights, long-lived token exchange and refresh); Pinterest
 `pinterest` (`Pinterest/PinterestApi.ts`; no token calls, a delete's
 empty 204 typed as a Pin, and a Pin's analytics sending its metrics as
-repeated parameters, so those three stay written by hand). None for
-LinkedIn, TikTok, Snapchat or the sites: those stay hand-written over
-`PlatformHttp`.
+repeated parameters, so those three stay written by hand); LinkedIn
+`linkedin` (`LinkedIn/LinkedInApi.ts`, its token calls included; the
+comment lists, which it cannot page, a `ugcPost`'s statistics, which it
+cannot ask for, and a new comment, whose path it leaves with unescaped
+parentheses, stay written by hand). None for TikTok, Snapchat or the
+sites: those stay hand-written over `PlatformHttp`.
 
 The websites (WordPress, DEV, Hashnode, WordPress.com) are the blogs
 model's `Site`, not this contract's `publish`: their adapter shares

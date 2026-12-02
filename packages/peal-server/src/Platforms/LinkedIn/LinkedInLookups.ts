@@ -1,15 +1,16 @@
+import { findOrganizationsByVanityName } from "@distilled.cloud/linkedin/linkedin";
 import * as Effect from "effect/Effect";
-import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import type { Answer, Ask } from "peal-domain-publishing/Lookup/Ask";
 import type { ReadRefusal } from "../Adapter.ts";
-import { bodyAs, unanswered } from "../Exchange.ts";
+import { unanswered } from "../Exchange.ts";
 import { PlatformHttp } from "../PlatformHttp.ts";
 import { RateLimited } from "../Refusal/RateLimited.ts";
 import { TokenRefused } from "../Refusal/TokenRefused.ts";
 import { Unavailable } from "../Refusal/Unavailable.ts";
+import { answerAs } from "../SdkHttp.ts";
 import type { Grant } from "../Adapter.ts";
-import { isLinkedInError, linkedinRest } from "./LinkedInRest.ts";
+import { type Failed, onLinkedIn, tokenRefused } from "./LinkedInApi.ts";
 import type { LinkedInSettings } from "./LinkedInSettings.ts";
 
 // The `linkedinOrganizations` lookup: a company page by the name in its
@@ -18,33 +19,41 @@ import type { LinkedInSettings } from "./LinkedInSettings.ts";
 // (`PlatformCalls.withToken`), by whatever serves the channel lookups.
 // From the old server's `linkedin-lookups.ts`.
 
-const Found = Schema.Struct({
-  elements: Schema.Array(Schema.Struct({ id: Schema.Number, localizedName: Schema.optional(Schema.String) })),
-});
-
 /** A page a post may name: its full name, exactly as LinkedIn links it, and its URN. */
 export interface FoundPage {
   readonly name: string;
   readonly urn: string;
 }
 
+// What the lookup reads of LinkedIn's answer (`answerAs`).
+const Organizations = Schema.Struct({
+  elements: Schema.optional(Schema.Array(Schema.Struct({ id: Schema.optional(Schema.Number), localizedName: Schema.optional(Schema.String) }))),
+});
+
 export const linkedinLookups = (settings: LinkedInSettings) =>
   Effect.gen(function* () {
-    const rest = linkedinRest(yield* PlatformHttp, settings);
+    const http = yield* PlatformHttp;
+    /** What a lookup's failure means: no page for a 404 or an answer in another shape. */
+    const refused = (failed: Failed): Effect.Effect<null, ReadRefusal> => {
+      if (failed._tag === "NoAnswer") return Effect.fail(unanswered(failed.noAnswer));
+      if (failed._tag === "Unreadable") return Effect.succeed(null);
+      if (tokenRefused(failed)) return Effect.fail(new TokenRefused());
+      if (failed.status === 429) return Effect.fail(new RateLimited({ code: null, retryAfterMillis: null }));
+      if (failed.status === 404) return Effect.succeed(null);
+      return Effect.fail(new Unavailable({ code: `http${failed.status}` }));
+    };
     /** The page whose address ends in `vanityName`; none when LinkedIn has none. */
     const organization = (grant: Grant, vanityName: string): Effect.Effect<FoundPage | null, ReadRefusal> =>
-      Effect.gen(function* () {
-        const answer = yield* rest
-          .get(grant.secret.accessToken, "/rest/organizations", `q=vanityName&vanityName=${encodeURIComponent(vanityName.trim())}`)
-          .pipe(Effect.mapError(unanswered));
-        if (answer.status === 401 && isLinkedInError(answer)) return yield* new TokenRefused();
-        if (answer.status === 429) return yield* new RateLimited({ code: null, retryAfterMillis: null });
-        if (answer.status === 404) return null;
-        if (answer.status !== 200) return yield* new Unavailable({ code: `http${answer.status}` });
-        const [first] = Option.getOrElse(Option.map(bodyAs(Found)(answer), ({ elements }) => elements), () => []);
-        const name = first?.localizedName?.trim() ?? "";
-        return first === undefined || name === "" ? null : { name, urn: `urn:li:organization:${first.id}` };
-      });
+      findOrganizationsByVanityName({ vanityName: vanityName.trim() }).pipe(
+        answerAs(Organizations),
+        onLinkedIn(http, settings, grant.secret.accessToken),
+        Effect.map(({ elements }): FoundPage | null => {
+          const [first] = elements ?? [];
+          const name = first?.localizedName?.trim() ?? "";
+          return first?.id === undefined || name === "" ? null : { name, urn: `urn:li:organization:${first.id}` };
+        }),
+        Effect.catch(refused),
+      );
     return { organization };
   });
 

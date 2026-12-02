@@ -204,6 +204,12 @@ several:
   with type-aware rules, and oxfmt. Each package has its own
   `oxlint.config.ts`. Parse values with Effect Schema rather than asserting
   types or checking `typeof`.
+- `bun run check` ends with Knip (`knip.config.ts`): an unused file or
+  dependency, or an unlisted one, fails it. A file a tool loads by
+  convention, or a script run by hand, joins its workspace's `entry`
+  there; delete what nothing uses rather than ignore it. `bun run knip`
+  also prints the unused exports, a backlog the check leaves out, and
+  Knip's MCP server (`.mcp.json`) runs it and reads its docs.
 - Effect's language service (`@effect/tsgo`) checks Effect code in `tsc`:
   `scripts/patch-typescript.ts` patches the workspace's TypeScript, from
   the root `prepare` (a TypeScript it has no build for is a warning there)
@@ -262,6 +268,10 @@ several:
   hand). A package that another of the same build names by content
   (`@alchemy.run/ai`, which `@alchemy.run/pi` depends on;
   `@distilled.cloud/core`) is pinned by that content, so one copy installs.
+  A distilled package may follow an open pull request's build, pinned as
+  its preview comment gives it (`…/<package>/pr:<number>:<commit>`): the
+  daily run follows the pull request's newer builds, moves the package to
+  main's build once it merges, and `--check` fails if it closes unmerged.
 - A change to the contract regenerates the SDK in the same change:
   `bun nx run peal-sdk:generate`, which writes the contract's document
   first. `peal-sdk`'s tests and CI's plan fail while the document and the

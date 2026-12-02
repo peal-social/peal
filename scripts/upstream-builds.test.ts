@@ -6,12 +6,17 @@ import {
   addAwaited,
   awaitedPackages,
   behind,
+  decidePr,
   movePin,
   newestServed,
   parseArguments,
   parsePin,
+  pendingPrs,
   pinnedCommits,
+  pinUrl,
   pinsOf,
+  previewCommit,
+  refusedPrs,
   relevant,
   rewriteManifest,
   scopeOf,
@@ -87,6 +92,28 @@ describe("parsePin", () => {
     expect(() =>
       parsePin("https://pkg.distilled.cloud/@distilled.cloud/s3/branch:main")
     ).toThrow("floating");
+    expect(() =>
+      parsePin("https://pkg.distilled.cloud/@distilled.cloud/linkedin/pr:2029")
+    ).toThrow("floating");
+  });
+
+  it("reads a pull request's build, by its number and commit", () => {
+    const specifier =
+      "https://pkg.distilled.cloud/@distilled.cloud/linkedin/pr:2029:8ef285b";
+
+    const pin = parsePin(specifier);
+
+    expect(pin).toEqual({
+      commit: "8ef285b",
+      kind: "pr",
+      name: "@distilled.cloud/linkedin",
+      pr: 2029,
+      upstream: "distilled",
+    });
+
+    if (pin !== undefined) {
+      expect(pinUrl(pin)).toBe(specifier);
+    }
   });
 });
 
@@ -96,6 +123,21 @@ describe("pinnedCommits", () => {
       alchemy: "449ba5c",
       distilled: "b62da67",
     });
+  });
+
+  it("leaves a pull request's build out of main's commit", () => {
+    const pins = [
+      ...pinsOf(manifest),
+      {
+        commit: "8ef285b",
+        kind: "pr" as const,
+        name: "@distilled.cloud/linkedin",
+        pr: 2029,
+        upstream: "distilled" as const,
+      },
+    ];
+
+    expect(pinnedCommits(pins).distilled).toBe("b62da67");
   });
 
   it("refuses two commits for one upstream", () => {
@@ -130,6 +172,169 @@ describe("rewriteManifest", () => {
 
   it("changes nothing when no upstream moves", async () => {
     expect(await rewriteManifest(manifest, {}, resolveContent)).toBe(manifest);
+  });
+});
+
+const prPin = {
+  commit: "8ef285b",
+  kind: "pr" as const,
+  name: "@distilled.cloud/linkedin",
+  pr: 2029,
+  upstream: "distilled" as const,
+};
+
+const prUrl =
+  "https://pkg.distilled.cloud/@distilled.cloud/linkedin/pr:2029:8ef285b";
+
+const withPr = manifest.replace(
+  '"effect": "4.1.7"',
+  `"@distilled.cloud/linkedin": "${prUrl}",\n    "effect": "4.1.7"`
+);
+
+// A preview comment of the registry's bot, as it writes or edits it.
+const preview = (commit: string, updated: string) => ({
+  body: `<!-- pkg-preview-comment -->\n\npnpm install https://pkg.distilled.cloud/@distilled.cloud/core/pr:2029:${commit}\n`,
+  updated_at: updated,
+});
+
+const merged = { merged: true, open: false, preview: "8ef285b" };
+const open = { merged: false, open: true, preview: "8ef285b" };
+
+describe("a pull request's build", () => {
+  it("stays while its pull request is open and has no newer build", () => {
+    expect(decidePr(prPin, open, undefined)).toEqual({
+      action: "keep",
+      note: "@distilled.cloud/linkedin: pull request #2029 is open, on its newest build 8ef285b",
+    });
+    expect(
+      decidePr(
+        prPin,
+        { ...open, preview: "8ef285ba0c917f8b52f76281b1ca7f7ebdd2b802" },
+        undefined
+      ).action
+    ).toBe("keep");
+    expect(
+      decidePr(prPin, { ...open, preview: undefined }, undefined).action
+    ).toBe("keep");
+  });
+
+  it("follows its pull request's newer build", () => {
+    expect(decidePr(prPin, { ...open, preview: "c0ffee1" }, undefined)).toEqual(
+      {
+        action: "move",
+        note: "@distilled.cloud/linkedin: pull request #2029 is open, moves to its newer build c0ffee1",
+        to: { ...prPin, commit: "c0ffee1" },
+      }
+    );
+  });
+
+  it("moves to main's build once its pull request is merged and main's build has it", () => {
+    expect(decidePr(prPin, merged, "5e629df")).toEqual({
+      action: "move",
+      note: "@distilled.cloud/linkedin: pull request #2029 is merged, moves to main's build 5e629df",
+      to: {
+        commit: "5e629df",
+        kind: "commit",
+        name: "@distilled.cloud/linkedin",
+        upstream: "distilled",
+      },
+    });
+    expect(decidePr(prPin, merged, undefined)).toEqual({
+      action: "keep",
+      note: "@distilled.cloud/linkedin: pull request #2029 is merged, waiting for a build of main that has it",
+    });
+  });
+
+  it("refuses a pull request closed without merging, naming the package and the pull request", () => {
+    const decision = decidePr(
+      prPin,
+      { merged: false, open: false, preview: "8ef285b" },
+      "5e629df"
+    );
+
+    expect(decision.action).toBe("refuse");
+    expect(decision.note).toContain("@distilled.cloud/linkedin");
+    expect(decision.note).toContain("#2029");
+    expect(decision.note).toContain("closed without merging");
+  });
+
+  it("says which pins move and which are refused", () => {
+    const entries = [
+      { decision: decidePr(prPin, open, undefined), pin: prPin },
+      {
+        decision: decidePr(prPin, { ...open, preview: "c0ffee1" }, undefined),
+        pin: prPin,
+      },
+      {
+        decision: decidePr(
+          prPin,
+          { merged: false, open: false, preview: undefined },
+          undefined
+        ),
+        pin: prPin,
+      },
+    ];
+
+    expect(pendingPrs(entries)).toHaveLength(1);
+    expect(refusedPrs(entries)).toHaveLength(1);
+  });
+
+  it("reads the newest build the registry announced on the pull request", () => {
+    expect(
+      previewCommit(
+        [
+          preview("1111111", "2026-12-01T10:00:00Z"),
+          preview("2222222", "2026-12-01T12:00:00Z"),
+          {
+            body: "an install of pr:2029:3333333 in a reviewer's comment",
+            updated_at: "2026-12-01T13:00:00Z",
+          },
+        ],
+        2029
+      )
+    ).toBe("2222222");
+    expect(
+      previewCommit([preview("1111111", "2026-12-01T10:00:00Z")], 12)
+    ).toBeUndefined();
+    expect(previewCommit([], 2029)).toBeUndefined();
+  });
+
+  it("moves a pull request's build only as its decision says", async () => {
+    const decisions = new Map([[prUrl, decidePr(prPin, merged, "5e629df")]]);
+
+    const after = await rewriteManifest(
+      withPr,
+      { distilled: "5e629df" },
+      resolveContent,
+      decisions
+    );
+
+    expect(after).toContain(
+      '"@distilled.cloud/linkedin": "https://pkg.distilled.cloud/@distilled.cloud/linkedin/5e629df"'
+    );
+
+    const kept = await rewriteManifest(
+      withPr,
+      { distilled: "5e629df" },
+      resolveContent
+    );
+
+    expect(kept).toContain(`"${prUrl}"`);
+    expect(kept).toContain("posthog/5e629df");
+  });
+
+  it("lists the pull requests' builds that move in the pull request's body", () => {
+    const body = summary(
+      [],
+      ["core"],
+      [{ decision: decidePr(prPin, merged, "5e629df"), pin: prPin }]
+    );
+
+    expect(body).toContain("## Pull requests' builds");
+    expect(body).toContain(
+      "[#2029](https://github.com/alchemy-run/distilled/pull/2029)"
+    );
+    expect(body).toContain("moves to main's build 5e629df");
   });
 });
 
