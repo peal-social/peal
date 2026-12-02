@@ -50,6 +50,8 @@ Chaque processus exporte ses journaux, métriques et traces par OTLP vers le col
 
 Pour en garder une copie ailleurs, définissez `PEAL_TELEMETRY_OTLP_ENDPOINT` quand vous déployez la stack. Le collecteur envoie alors aussi tout vers ce point d’accès OTLP/HTTP, avec les en-têtes de `PEAL_TELEMETRY_OTLP_HEADERS`, et chaque enregistrement nomme son étape dans `deployment.environment.name`.
 
+Le collecteur supprime les adresses IP des clients (`client.address`, et les autres attributs et en-têtes transmis qui en portent une) de chaque trace, journal et métrique avant de les stocker ou de les envoyer : ni les stockages de la stack ni ce point d’accès ne les reçoivent.
+
 ### Erreurs de l’application web [#web-errors]
 
 L’application web signale ses erreurs au serveur, à `POST /api/client-errors`. Elle en signale quatre sortes :

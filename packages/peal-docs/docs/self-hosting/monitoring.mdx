@@ -50,6 +50,8 @@ Every process exports its logs, metrics and traces over OTLP to the collector `O
 
 To keep a copy elsewhere, set `PEAL_TELEMETRY_OTLP_ENDPOINT` when you deploy the stack. The collector then also sends everything to that OTLP/HTTP endpoint, with the headers in `PEAL_TELEMETRY_OTLP_HEADERS`, and each record names its stage in `deployment.environment.name`.
 
+The collector deletes clients' IP addresses (`client.address`, and the other attributes and forwarded headers that carry one) from every span, log and metric before it stores or sends them, so neither the stack's own stores nor that endpoint get them.
+
 ### Web app errors [#web-errors]
 
 The web app reports its errors to the server, at `POST /api/client-errors`. It reports four kinds:
