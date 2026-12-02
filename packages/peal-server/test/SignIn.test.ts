@@ -209,6 +209,25 @@ describe("sign-up by invitation", () => {
       assert.strictEqual(again.status, 404);
     }).pipe(Effect.provide(served({ PEAL_SIGN_UP: "invitation" }))),
   );
+
+  it.live("two people signing up at once on a server with no account yet: one is its first account, the other is refused", () =>
+    Effect.gen(function* () {
+      const signUps = yield* Effect.all(
+        [`first-a-${unique()}@example.test`, `first-b-${unique()}@example.test`].map((email) =>
+          postJson("/api/auth/sign-up/email", { name: "Synthetic", email, password }),
+        ),
+        { concurrency: "unbounded" },
+      );
+      assert.deepStrictEqual(
+        signUps.map((answer) => answer.status).toSorted(),
+        [200, 403],
+      );
+      // The one admitted, trying again (a form sent twice), is still the one the server waits for.
+      const admitted = signUps.findIndex((answer) => answer.status === 200);
+      const refused = signUps[1 - admitted];
+      assert.strictEqual(refused?.body.code, "SIGN_UP_BY_INVITATION");
+    }).pipe(Effect.provide(served({ PEAL_SIGN_UP: "invitation" }))),
+  );
 });
 
 describe("the command line's sign-in and OAuth discovery", () => {
