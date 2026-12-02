@@ -24,7 +24,7 @@ export class InternalApi extends Domain.Api(
     ],
     views: ["Outgoing", "ReviewOutgoing", "MessageOutgoing", "Switch", "Consents"],
     streams: [],
-    queries: ["Due", "DueMailboxes"],
+    queries: ["Due", "DueMailboxes", "Kept"],
   },
   { description: "The inbox's server side: following posts, the sweeps, platform events, departures and erasure." },
 ) {}
