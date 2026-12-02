@@ -6,6 +6,7 @@ import { Socket } from "effect/socket";
 
 import { browserRpcPath, clientsAt } from "#api/domain.ts";
 import type { DomainApiName, DomainClients } from "#api/domain.ts";
+import { noticingRefusals } from "#api/noticing-refusals.ts";
 import { UnknownOutcome } from "#api/unknown-outcome.ts";
 import { byWorkspace } from "#api/workspace-protocol.ts";
 
@@ -16,16 +17,20 @@ export { UnknownOutcome } from "#api/unknown-outcome.ts";
 // (`Domain.protocolWebSocket`), on the page's own origin: the cookie is the
 // session, and the server checks a command's `Origin`. A live read of a
 // workspace goes to the Api's path in that workspace (`byWorkspace`), as a
-// WebSocket carries no `peal-workspace` header. Built on first use,
+// WebSocket carries no `peal-workspace` header. Every answer is read on
+// its way for a refusal for want of two-step verification
+// (`noticingRefusals`), which the workspace's layout acts on. Built on first use,
 // so the module loads on the server too, where no atom of it runs: a page
 // reads a view only once hydrated (`useHydrated`).
 
 const browserProtocol = (name: DomainApiName) =>
   Layer.unwrap(
     Effect.sync(() =>
-      byWorkspace(
-        `${globalThis.location.origin}${browserRpcPath(name)}`,
-        Domain.protocolWebSocket
+      noticingRefusals(
+        byWorkspace(
+          `${globalThis.location.origin}${browserRpcPath(name)}`,
+          Domain.protocolWebSocket
+        )
       )
     )
   );

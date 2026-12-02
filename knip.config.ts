@@ -103,16 +103,6 @@ const config: KnipConfig = {
     },
     "packages/peal-web": {
       entry: ["scripts/*.ts"],
-      ignoreFiles: [
-        // The control its guide prescribes for a span of days, which no
-        // screen has used since the migration (#568).
-        "src/components/lists/period-menu.tsx",
-        // The watch that reads a workspace's page again once it requires
-        // two-step verification, unmounted since the migration (#568):
-        // mount it in the workspace's layout, or delete it with
-        // src/two-step/refusals.ts.
-        "src/components/two-step/refusal-watch.tsx",
-      ],
       // next-intl's plugin is called without a path, so it reads
       // src/i18n/request.ts, which Knip finds too.
       ignoreUnresolved: ["./i18n/request.ts"],

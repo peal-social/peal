@@ -1,7 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 
 import { TwoStepRequiredNotice } from "#components/two-step/required-notice.tsx";
-import { noticeAnswer, onTwoStepRefusal } from "#two-step/refusals.ts";
+import { onTwoStepRefusal, tellTwoStepRefusal } from "#two-step/refusals.ts";
 
 import { render } from "./render.tsx";
 
@@ -28,20 +28,17 @@ describe(TwoStepRequiredNotice, () => {
   });
 });
 
-describe(noticeAnswer, () => {
-  it("tells the page of a refusal for two-step verification alone", () => {
+describe(tellTwoStepRefusal, () => {
+  it("tells each listener until it stops listening", () => {
     const told: string[] = [];
 
     const stop = onTwoStepRefusal(() => {
       told.push("refused");
     });
 
-    noticeAnswer({ reason: "missingPermission", status: 403 });
-    noticeAnswer({ reason: "twoStepRequired", status: 500 });
-    noticeAnswer({ status: 403 });
-    noticeAnswer({ reason: "twoStepRequired", status: 403 });
+    tellTwoStepRefusal();
     stop();
-    noticeAnswer({ reason: "twoStepRequired", status: 403 });
+    tellTwoStepRefusal();
 
     expect(told).toStrictEqual(["refused"]);
   });

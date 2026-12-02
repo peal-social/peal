@@ -8,6 +8,7 @@ import { AccountMenu } from "#components/account-menu.tsx";
 import { PlainFrame } from "#components/app-shell.tsx";
 import { KnownWorkspaceShell } from "#components/shell/known-workspace-shell.tsx";
 import { SupportLauncher } from "#components/shell/support-launcher.tsx";
+import { TwoStepRefusalWatch } from "#components/two-step/refusal-watch.tsx";
 import { TwoStepRequiredNotice } from "#components/two-step/required-notice.tsx";
 import { TwoStepTurnOnHere } from "#components/two-step/turn-on-here.tsx";
 import { accountLanguageOf } from "#i18n/account-language.ts";
@@ -129,6 +130,7 @@ const WorkspaceLayout = async ({
       supportUrl={contactUrl}
       userId={user.id}
     >
+      <TwoStepRefusalWatch />
       {children}
     </KnownWorkspaceShell>
   );
