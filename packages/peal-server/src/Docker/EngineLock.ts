@@ -9,18 +9,52 @@
  * each loaded in about three minutes.
  *
  * The lock is a folder under `$TMPDIR` holding its holder's process id: a
- * holder that died (a deploy killed) leaves it, and the next waiter takes
- * it over. `take` waits; `give` gives it back, and a trap gives it back
- * when the script ends first.
+ * holder that died (a deploy killed) leaves it, and a waiter takes it
+ * over. `take` waits; `give` gives it back, and a trap gives it back when
+ * the script ends first.
+ *
+ * Only the holder and a waiter taking over a dead holder's lock remove it,
+ * and a waiter must never remove a lock another deploy has just taken.
+ * Two rules make sure of that:
+ *
+ * - A waiter removes the lock only when, after finding its holder dead, the
+ *   folder still names that holder. Between reading the id and finding the
+ *   process gone, that holder may have given the lock back and another
+ *   deploy taken it. A dead holder cannot remove its own folder any more,
+ *   so a folder that still names it is the dead one.
+ * - Only one waiter at a time looks at the holder, inside a second folder,
+ *   `<lock>.takeover`. Two waiters that both found the same holder dead
+ *   would otherwise each remove the lock, and the second would remove the
+ *   one the first had just taken.
+ *
+ * A rename takeover would not be safe either: a waiter moving the folder
+ * aside may move a lock another deploy took a moment earlier, and in sh it
+ * cannot put that lock back without racing whoever made a new one.
+ *
+ * A waiter inside the takeover gives the takeover folder back from its
+ * trap. Only a waiter killed outright inside those few commands leaves
+ * that folder behind, and it is cleared after a minute, as is a lock taken
+ * and never named (its holder died between the two).
  */
 export const engineLock = (context: string) => ({
   take: [
     `lock="\${TMPDIR:-/tmp}/peal-engine-$(printf '%s' "$${context}" | tr -c 'A-Za-z0-9._-' '_').lock"`,
+    'stale() { [ -n "$(find "$1" -maxdepth 0 -mmin +1 2>/dev/null)" ]; }',
     'while ! mkdir "$lock" 2>/dev/null; do',
-    '  holder=$(cat "$lock/pid" 2>/dev/null || true)',
-    '  if [ -n "$holder" ] && ! kill -0 "$holder" 2>/dev/null; then rm -rf "$lock"; continue; fi',
-    // Taken and never named (its holder died between the two): stale after a minute.
-    '  if [ -z "$holder" ] && [ -n "$(find "$lock" -maxdepth 0 -mmin +1 2>/dev/null)" ]; then rm -rf "$lock"; continue; fi',
+    '  if mkdir "$lock.takeover" 2>/dev/null; then',
+    "    trap 'rm -rf \"$lock.takeover\"' EXIT",
+    '    holder=$(cat "$lock/pid" 2>/dev/null || true)',
+    '    if [ -n "$holder" ]; then',
+    '      if ! kill -0 "$holder" 2>/dev/null && [ "$(cat "$lock/pid" 2>/dev/null || true)" = "$holder" ]; then rm -rf "$lock"; fi',
+    '    elif stale "$lock"; then',
+    '      rm -rf "$lock"',
+    "    fi",
+    '    rm -rf "$lock.takeover"',
+    "    trap - EXIT",
+    '    if [ ! -e "$lock" ]; then continue; fi',
+    '  elif stale "$lock.takeover"; then',
+    '    rm -rf "$lock.takeover"',
+    "  fi",
     "  sleep 1",
     "done",
     'echo "$$" > "$lock/pid"',
