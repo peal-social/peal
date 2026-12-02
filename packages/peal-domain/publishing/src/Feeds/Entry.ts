@@ -62,7 +62,8 @@ export type Outcome = typeof Outcome.Type;
 /**
  * Why an item was skipped (the feed held it when it was added, moved or
  * resumed; more came than a run or a day makes; the template wrote nothing
- * from it), or held back as a draft (what the queue refused, or the queue
+ * from it; whoever started the feed is gone, or may no longer write
+ * posts, which stops it), or held back as a draft (what the queue refused, or the queue
  * removed since).
  */
 export const ItemReason = Schema.Literals([
@@ -75,5 +76,6 @@ export const ItemReason = Schema.Literals([
   "noSocialAccounts",
   "duplicate",
   "queueGone",
+  "starterGone",
 ]);
 export type ItemReason = typeof ItemReason.Type;

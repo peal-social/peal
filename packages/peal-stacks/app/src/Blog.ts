@@ -81,14 +81,7 @@ export const Blog = (inputs: AppInputs) =>
     });
 
     const network = yield* EdgeNetwork(edgeOrigins.blog.network);
-    const image = yield* RepositoryImage("BlogImage", "blog", [
-        "packages/peal-blog",
-        "packages/peal-ui",
-        "packages/peal-contract",
-        "packages/peal-domain/shared",
-      ], {
-      BLOG_SITE_URL: settings.siteUrl,
-    });
+    const image = yield* RepositoryImage("BlogImage", "blog", { BLOG_SITE_URL: settings.siteUrl });
     const sessions = yield* Docker.Volume("BlogSessions", engine);
     const scratch = yield* Docker.Volume("BlogScratch", engine);
     return yield* Docker.Service("Blog", {

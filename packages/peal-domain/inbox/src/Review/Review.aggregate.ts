@@ -29,6 +29,7 @@ import { OpenReview, ReviewOpened } from "./OpenReview.command.ts";
 import { ReviewId } from "./Review.id.ts";
 import { WithdrawalRequested, WithdrawReviewReply } from "./WithdrawReviewReply.command.ts";
 import { ReviewFacts } from "./ReviewFacts.context.ts";
+import { ReviewWithdrawalPending } from "./ReviewWithdrawalPending.rejection.ts";
 import { SettleReviewReply } from "./SettleReviewReply.command.ts";
 
 /** The last request to take the location's reply off the review: on its way, done, or refused and why. */
@@ -139,6 +140,10 @@ export class Review extends Domain.Aggregate(
         if (length > maxReviewReplyBytes) return yield* new ReplyTooLong({ length, maximum: maxReviewReplyBytes });
         const waiting = s._tag === "Known" ? s.replies.find(blocks) : undefined;
         if (waiting !== undefined) return yield* new ReviewReplyPending({ replyId: waiting.replyId });
+        // The withdrawal takes off whatever reply Google shows when it runs: this one could be it.
+        if (s._tag === "Known" && s.withdrawal?._tag === "Pending") {
+          return yield* new ReviewWithdrawalPending({ reviewId: cmd.reviewId });
+        }
         return [
           new ReviewReplyWritten({
             replyId: replyIdOf(cmd.reviewId, s._tag === "Known" ? s.replies.length + 1 : 1),

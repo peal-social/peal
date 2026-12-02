@@ -93,7 +93,8 @@ export const sweep = (now: Date) =>
         );
         yield* ads
           .RecordAccountFacts({ adAccountId, name: row.name, status: outcome.success.facts.status }, { commandId: `sweep-facts:${run}` })
-          .pipe(Effect.orDie);
+          // An id this sweep's earlier run sent, with the facts it read then: those are recorded.
+          .pipe(Effect.catchTag("CommandIdReused", () => Effect.void), Effect.orDie);
         read += 1;
         continue;
       }

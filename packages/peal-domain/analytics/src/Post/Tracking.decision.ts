@@ -9,8 +9,10 @@ import { PostTracked, TrackPost } from "./TrackPost.command.ts";
  * Track a post with its workspace: a post whose workspace's erasure began
  * is never tracked, which is what the old advisory lock between following
  * and erasing held. A post tracked already records nothing, so publishing's
- * events may come twice; and so does one past its 30 days, which a post
- * dropped once settled would otherwise be when told again.
+ * events may come twice; so does one removed from its platform, even
+ * before it was tracked (`Removed`), since publishing tells the removal and
+ * the post going live in no order; and so does one past its 30 days, which
+ * a post dropped once settled would otherwise be when told again.
  */
 export class Tracking extends Domain.Decision(TrackPost, {
   reads: { post: Post, workspace: Workspace },

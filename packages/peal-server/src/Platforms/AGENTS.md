@@ -221,6 +221,10 @@ ported; this guide is how to port the others onto the same pattern.
   under it, so a renewal that outlives its gate's turn (the turn ended,
   the call stopped as `Lost`) is never repeated by the next caller with
   the spent refresh token: a set renewed meanwhile is answered as saved.
+  A sign-in that connects an account again saves its set under the same
+  lock, and `Tokens.discard` deletes an account's sets under it: a newer
+  sign-in's set read there is never renewed over (`NewerSignIn`: the call
+  uses it), and an account with no set left saves none (`Unavailable`).
   `Tokens.renew` (the model's renewal deadlines) uses it too, inside the
   same gate.
 - The gate is the domain's `Gate` port (`serial`). On the pool it is the

@@ -164,6 +164,6 @@ When an account's token stops working, make a link with its `socialAccountId` in
 
 ### What a link can and can't do [#link-security]
 
-A link connects accounts to its one workspace, for the platforms it names, until it runs out or you revoke it (`DELETE /api/v1/connect-links/{connectLinkId}`). It never shows your customer the workspace, its posts or anything else of Peal.
+A link connects accounts to its one workspace, for the platforms it names, until it runs out or you revoke it (`DELETE /api/v1/connect-links/{connectLinkId}`). A sign-in that already came back from the platform when the link runs out or you revoke it still connects its account, and the link's `socialAccountIds` list it. It never shows your customer the workspace, its posts or anything else of Peal.
 
 [Run your customers' workspaces](/developers/embedding/operate) covers posting for them, webhooks, usage and offboarding.

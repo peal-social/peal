@@ -127,9 +127,11 @@ peal_settings:
   # serves both environments, with both redirect URLs. Company pages take
   # a second app, "Peal Pages", for the Community Management API: its id
   # (LINKEDIN_PAGES_CLIENT_ID) goes here once LinkedIn grants the API, as
-  # LinkedIn refuses the pages' sign-in until then. Pinterest stays off:
-  # its app has Trial access, whose Pins are seen by their creator alone.
+  # LinkedIn refuses the pages' sign-in until then.
   LINKEDIN_CLIENT_ID: 77p5yfnzeheaa2
+  # Pinterest: the app "Peal" serves both environments, with both redirect
+  # URLs, and has Standard access, so Pins are public.
+  PINTEREST_APP_ID: "1642794"
   # Meta: the app "Peal" (Facebook Pages, and Instagram through a Page)
   # and its Threads app. Both stay in development mode until App Review,
   # so only the app's roles can connect. Unified login's configuration
@@ -139,11 +141,14 @@ peal_settings:
   THREADS_APP_ID: "1116480518049771"
   # One WordPress.com app serves both environments, with both callbacks.
   WORDPRESS_COM_CLIENT_ID: "153160"
-  # Google Ads, read only, once its own OAuth client, "Peal: Google Ads",
-  # exists in this environment's project (peal-production), with the Google Ads API
-  # enabled there: PEAL_ADS: read, PEAL_ADS_NETWORKS (meta,google, or
-  # google alone until Meta's app has ads access) and GOOGLE_ADS_CLIENT_ID
-  # here, GOOGLE_ADS_CLIENT_SECRET in the vault.
+  # Ads, read only. Meta's: the app "Peal" has the Marketing API use case,
+  # with limited access until App Review grants ads_read, so only its roles
+  # connect ad accounts until then. Google's: the client "Peal: Google Ads"
+  # in peal-production, its secret (GOOGLE_ADS_CLIENT_SECRET) in the vault;
+  # the project has Test access, which reads Google's test accounts only.
+  PEAL_ADS: read
+  PEAL_ADS_NETWORKS: meta,google
+  GOOGLE_ADS_CLIENT_ID: 370547380506-ltpflcfs5sssnvfaniapgsetu2aeqn70.apps.googleusercontent.com
   # One Slack app serves both environments, with both redirect URLs.
   SLACK_CLIENT_ID: "12606763099492.12617179827665"
   # Snapchat stays off: Snap has not allowlisted Peal's app ("Peal", with
@@ -192,12 +197,18 @@ peal_settings:
   # googleBusiness reads Google Business Profile locations' reviews, once
   # Google gave the project access to the Business Profile APIs and one
   # review was read, answered and its reply deleted on a test location.
-  # PEAL_INBOX_PLATFORMS: facebook,instagram,youtube,linkedin,googleBusiness
+  # 2026-12-02: Facebook's and Instagram's comments and direct messages are
+  # on so Meta's App Review can be filmed; the app is in development mode,
+  # so only its roles connect until Meta grants the permissions. Direct
+  # messages take META_WEBHOOK_VERIFY_TOKEN, in the vault.
+  PEAL_INBOX_PLATFORMS: facebook,instagram
+  # Later: facebook,instagram,youtube,linkedin,googleBusiness
   # Mastodon's and Bluesky's direct messages in the inbox: no platform's
   # review, but private correspondence, so on only once counsel approved
   # the privacy policy's lines on them and one conversation was read and
   # answered on a test account of each.
   # PEAL_INBOX_MESSAGES: mastodon,bluesky
+  PEAL_INBOX_MESSAGES: facebook,instagram
   # A member's own answer on Messenger and Instagram up to 7 days after
   # the person's last message, with Meta's Human Agent tag: only once
   # Meta's App Review granted the app the Human Agent feature, apart from

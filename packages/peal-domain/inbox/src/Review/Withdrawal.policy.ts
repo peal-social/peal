@@ -9,8 +9,10 @@ import { WithdrawalRequested } from "./WithdrawReviewReply.command.ts";
 /**
  * Whenever a member asks to take the location's reply off a review, ask
  * Google through the location's gate, clear the reply the reviews' store
- * shows once Google did, and record the answer. Deleting a reply twice
- * changes nothing more on Google, so a policy that runs twice is harmless.
+ * shows once Google did, and record the answer. Google deletes whatever
+ * reply the review has, so the policy asks only while the withdrawal is
+ * on its way, and no reply may be written meanwhile (`ReplyToReview`): a
+ * delivery that comes late, or again, never deletes a newer reply.
  */
 export class Withdrawal extends Domain.Policy(
   "Withdrawal",
@@ -24,6 +26,9 @@ export const WithdrawalLive = Withdrawal.toLayer(
     const gate = yield* Gate;
     const store = yield* ReviewStore;
     return Effect.fn(function* ({ source, event }) {
+      // A late or second delivery finds the withdrawal ended: Google may show a newer reply by now.
+      const s = yield* reviews.get(source);
+      if (s._tag !== "Known" || s.withdrawal?._tag !== "Pending") return;
       const outcome = yield* gate.withdrawReviewReply({ socialAccountId: event.socialAccountId, reviewId: source.id }).pipe(
         Effect.as<WithdrawalOutcome>({ _tag: "Done" }),
         Effect.catchTag("ReplyRefused", (refused) => Effect.succeed<WithdrawalOutcome>({ _tag: "Failed", reason: refused.reason })),

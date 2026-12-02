@@ -14,7 +14,9 @@ export const retryAfter = "1 hour";
  * store renew and save it in one call, then record how it ended: renewed,
  * refused for good (the account needs reconnecting), superseded by a
  * sign-in's newer set (nothing to record), or not answered (ask again in
- * an hour; a call that needs the token renews it meanwhile). A
+ * an hour, under its own deadline, `renew-retry:`, so a newer set's
+ * `renew:` stays armed; a call that needs the token renews it meanwhile,
+ * and the retry of a set no longer in force records nothing). A
  * redelivered event asks the store again with the same set, which answers
  * the set it saved without asking the platform twice.
  */
@@ -38,10 +40,12 @@ export const RenewalLive = Renewal.toLayer(
         ),
         // A sign-in's newer set: the account records it with the sign-in.
         Effect.catchTag("Superseded", () => Effect.void),
+        // Under its own name: `renew:` may hold a newer set's deadline by now
+        // (a sign-in meanwhile), which this retry must not replace.
         Effect.catchTag("PlatformUnavailable", () =>
           accounts.schedule(new RenewToken({ accountId, generation }), {
             after: retryAfter,
-            commandId: `renew:${accountId}`,
+            commandId: `renew-retry:${accountId}`,
           }),
         ),
       );

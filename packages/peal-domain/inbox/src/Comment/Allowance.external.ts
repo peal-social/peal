@@ -15,7 +15,10 @@ export class LimitReached extends Domain.Rejection("LimitReached", { reason: Sch
  *   command id `claimId`: asked again, it counts once. A server that does
  *   not bill grants everything.
  * - `release` sends `ReturnUsage` for that claim (same month, same
- *   customer). Releasing a claim never made, or released, does nothing.
+ *   customer), under the claim's own return id: released again, it gives
+ *   back once. It gives back only what the claim counted: a release that
+ *   comes before its claim (a reply handed over while billing was slow)
+ *   leaves the late claim counting nothing.
  */
 export class Allowance extends Domain.ExternalSystem(
   "Allowance",

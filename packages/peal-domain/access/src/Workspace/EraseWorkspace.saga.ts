@@ -23,24 +23,27 @@ import { Workspace } from "./Workspace.aggregate.ts";
 /** How long a model that answered `wait` is left before it is asked again. */
 export const waitBetween = Duration.minutes(1);
 
-/** What the run reads before it removes anything: the slug and the keys, ids only. */
+/** What the run reads before it removes anything: the slug, the slugs it left and the keys, ids only. */
 const Found = Schema.Struct({
   slug: Schema.NullOr(Slug),
+  formerSlugs: Schema.optionalKey(Schema.Array(Slug)),
   keys: Schema.Array(Schema.Struct({ keyId: KeyId, digest: Schema.NullOr(KeyDigest) })),
 });
 
 /**
  * Erases a deleted workspace from every model, then from this one.
  *
- * 1. `find` reads its slug and its keys, by id, before anything goes.
+ * 1. `find` reads its slug, the slugs it left, which stayed its own, and
+ *    its keys, by id, before anything goes.
  * 2. For each model in `workspaceSteps` (what sends first, billing last),
  *    `erase/<model>/<n>` asks the model to forget the workspace. A model
  *    that answers `wait` (a boost that may still spend) is asked again
  *    after `wait/<model>/<n>`, as long as it takes: nothing after it starts
  *    before it is done.
- * 3. Its keys and their digests, its slug and itself are removed
- *    (`DropKey`, `DropDigest`, `DropSlug`, `DropWorkspace`), each waiting
- *    until every view has caught up.
+ * 3. Its keys and their digests, every slug it holds and itself are
+ *    removed (`DropKey`, `DropDigest`, `DropSlug`, `DropWorkspace`), each
+ *    waiting until every view has caught up; a slug is dropped only while
+ *    this workspace holds it.
  *
  * Every step is stored: a run stopped at any point resumes after its last
  * finished step, and each step made again acts once (the models' commands
@@ -73,7 +76,12 @@ export const EraseWorkspaceLive = EraseWorkspace.toLayer(
           const withDigests = yield* Effect.forEach(ids, (keyId) =>
             Effect.map(keys.get(keyId), (state) => ({ keyId, digest: state._tag === "Created" ? state.digest : null })),
           );
-          return { slug: workspace._tag === "Active" || workspace._tag === "Deleted" ? workspace.slug : null, keys: withDigests };
+          const known = workspace._tag === "Active" || workspace._tag === "Deleted";
+          return {
+            slug: known ? workspace.slug : null,
+            formerSlugs: known ? (workspace.formerSlugs ?? []) : [],
+            keys: withDigests,
+          };
         }),
       });
 
@@ -102,12 +110,17 @@ export const EraseWorkspaceLive = EraseWorkspace.toLayer(
           });
         }
       }
+      /** Frees `slug`, if this workspace holds it. */
+      const freed = (slug: Slug) =>
+        Effect.gen(function* () {
+          const claim = yield* claims.get(SlugClaim.ref(slug));
+          if (claim._tag !== "Held" || claim.workspaceId !== key) return;
+          yield* claims.rewrite(slug, new DropSlug()).pipe(Effect.flatMap(claims.rewritten));
+        }).pipe(Effect.orDie);
       const slug = found.slug;
-      if (slug !== null) {
-        yield* Activity.make({
-          name: "drop-slug",
-          execute: claims.rewrite(slug, new DropSlug()).pipe(Effect.flatMap(claims.rewritten), Effect.orDie),
-        });
+      if (slug !== null) yield* Activity.make({ name: "drop-slug", execute: freed(slug) });
+      for (const former of found.formerSlugs ?? []) {
+        yield* Activity.make({ name: `drop-slug/${former}`, execute: freed(former) });
       }
       yield* Activity.make({
         name: "drop-workspace",

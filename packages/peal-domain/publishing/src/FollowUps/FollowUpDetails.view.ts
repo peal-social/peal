@@ -29,6 +29,7 @@ export class FollowUpDetails extends Domain.View(
       FollowUpExpired: (s, e, { at }) => followUpFold.FollowUpExpired(s, e, at),
       FollowUpCancelled: (s, e, { at }) => followUpFold.FollowUpCancelled(s, e, at),
       FollowUpCallStarted: (s, e, { at }) => followUpFold.FollowUpCallStarted(s, e, at),
+      FollowUpDayTurned: (s, e) => followUpFold.FollowUpDayTurned(s, e),
       FollowUpCallEnded: (s, e, { at }) => followUpFold.FollowUpCallEnded(s, e, at),
     },
   },

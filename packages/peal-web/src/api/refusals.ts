@@ -58,6 +58,7 @@ export const wordedRefusals = [
   "ReviewNotFound",
   "ReviewReplyPending",
   "ReviewReplyUnavailable",
+  "ReviewWithdrawalPending",
   "SecondFactorRequired",
   "SecondStepRequired",
   "SkillNotFound",

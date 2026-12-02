@@ -12,13 +12,6 @@ export class RecyclingRuleCounted extends Domain.Event("RecyclingRuleCounted", {
 /** A rule ended: it no longer counts. */
 export class RecyclingRuleUncounted extends Domain.Event("RecyclingRuleUncounted", { ruleId: RecyclingRuleId }) {}
 
-/** Stop counting a rule that ended. Sent by `RecyclingTidying`; one not counted changes nothing. */
-export class UncountRecyclingRule extends Domain.Command(
-  "UncountRecyclingRule",
-  { input: { workspaceId: WorkspaceId, ruleId: RecyclingRuleId }, events: [RecyclingRuleUncounted] },
-  { description: "Stops counting an ended recycling rule against the workspace's limit." },
-) {}
-
 /**
  * A workspace's rules that have not ended, so it never keeps more than
  * `maxRulesPerWorkspace`: every decision that starts or resumes one reads it.
@@ -29,12 +22,7 @@ export class RecyclingRules extends Domain.Aggregate(
     id: WorkspaceId,
     state: Schema.Struct({ ruleIds: Schema.Array(RecyclingRuleId) }),
     initial: { ruleIds: [] },
-    events: [RecyclingRuleCounted],
-    commands: [UncountRecyclingRule],
-    keyOf: (command) => command.workspaceId,
-    decide: {
-      UncountRecyclingRule: (s, cmd) => (s.ruleIds.includes(cmd.ruleId) ? [new RecyclingRuleUncounted({ ruleId: cmd.ruleId })] : []),
-    },
+    events: [RecyclingRuleCounted, RecyclingRuleUncounted],
     evolve: {
       RecyclingRuleCounted: (s, e) => (s.ruleIds.includes(e.ruleId) ? s : { ruleIds: [...s.ruleIds, e.ruleId] }),
       RecyclingRuleUncounted: (s, e) => ({ ruleIds: s.ruleIds.filter((id) => id !== e.ruleId) }),

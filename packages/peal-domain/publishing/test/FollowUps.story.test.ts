@@ -26,7 +26,7 @@ import { RuleAlreadyEnded } from "../src/FollowUps/RuleAlreadyEnded.rejection.ts
 import { RuleCount, RuleUncounted } from "../src/FollowUps/RuleCount.aggregate.ts";
 import type { RuleApproval } from "../src/FollowUps/RuleState.ts";
 import { SendFollowUp } from "../src/FollowUps/SendFollowUp.saga.ts";
-import { FollowUpCallStarted, FollowUpCounted } from "../src/FollowUps/StartFollowUpCall.command.ts";
+import { FollowUpCallStarted, FollowUpCounted, FollowUpDayTurned } from "../src/FollowUps/StartFollowUpCall.command.ts";
 import {
   AlreadyFollowedUp,
   FollowUpRuleStarted,
@@ -273,6 +273,99 @@ describe("changing a rule", () => {
 });
 
 describe("arming", () => {
+  const earlier = FollowUpRuleId.make("rule-0");
+  const armedByEarlier = new FollowUpArmed({
+    workspaceId: ws,
+    ruleId: earlier,
+    postId,
+    targetId: t1,
+    socialAccountId: mastodon,
+    platformPostId: "status-1",
+    kind: "comment",
+    liveAt: at(liveAt),
+    until: at(until),
+    dueAt: at("2026-12-01T10:40:00Z"),
+  });
+
+  it.effect("a rule started again on the post takes over the follow-up its stopped rule left armed", () =>
+    story(
+      Story.clock("2026-12-01T10:30:00Z"),
+      Story.given(post, created(), scheduled(liveAt), started(), published),
+      Story.given(FollowUpRule.ref(earlier), ruleStarted(), new FollowUpRuleEnded({ reason: "stopped" })),
+      Story.given(followUp, armedByEarlier),
+      as(scheduler),
+      Story.when(start()),
+      Story.then(rule, ruleStarted()),
+      Story.then(followedPost, new ScopeTaken({ ruleId })),
+      Story.then(count, new RuleCounted({ ruleId })),
+      Story.call(Directory.lookUp, { workspaceId: ws, socialAccountIds: [mastodon] }),
+      Story.succeed(Directory.lookUp, mastodonSocialAccount),
+      Story.then(followUp, armed("2026-12-01T11:00:00Z")),
+      // It falls due as the new rule's, and goes out.
+      Story.clock("2026-12-01T11:00:00Z"),
+      Story.then(followUp, new FollowUpDue({ attempt: 1, day: "2026-12-01" })),
+      ...starterNow(),
+      Story.then(followUp, new FollowUpCallStarted({ attempt: 1, idempotencyKey: "target-1/comment/1" })),
+      Story.call(Responder.send, { ruleId, idempotencyKey: "target-1/comment/1" }),
+      Story.succeed(Responder.send, live),
+      Story.then(day, new FollowUpCounted({ followUpId })),
+      Story.then(
+        followUp,
+        new FollowUpCallEnded({ attempt: 1, outcome: live, after: { _tag: "Sent", platformPostId: "reply-1", permalink: null } }),
+      ),
+    ),
+  );
+
+  it.effect("a rule started again after the stopped rule's follow-up was given up acts under a run of its own", () =>
+    story(
+      Story.clock("2026-12-01T10:30:00Z"),
+      Story.given(post, created(), scheduled(liveAt), started(), published),
+      Story.given(FollowUpRule.ref(earlier), ruleStarted(), new FollowUpRuleEnded({ reason: "stopped" })),
+      Story.given(followUp, armedByEarlier),
+      // The stopped rule's follow-up falls due first, and its run gives it up.
+      Story.clock("2026-12-01T10:40:00Z"),
+      Story.when(check()),
+      Story.then(followUp, new FollowUpDue({ attempt: 1, day: "2026-12-01" }), new FollowUpCancelled({ reason: "ruleEnded" })),
+      as(scheduler),
+      Story.when(start()),
+      Story.then(rule, ruleStarted()),
+      Story.then(followedPost, new ScopeTaken({ ruleId })),
+      Story.then(count, new RuleCounted({ ruleId })),
+      Story.call(Directory.lookUp, { workspaceId: ws, socialAccountIds: [mastodon] }),
+      Story.succeed(Directory.lookUp, mastodonSocialAccount),
+      Story.then(followUp, armed("2026-12-01T11:00:00Z")),
+      // Armed again, it counts on from its first run: its next run is a new one, never the first's again.
+      Story.clock("2026-12-01T11:00:00Z"),
+      Story.then(followUp, new FollowUpDue({ attempt: 2, day: "2026-12-01" })),
+      ...starterNow(),
+      Story.then(followUp, new FollowUpCallStarted({ attempt: 2, idempotencyKey: "target-1/comment/2" })),
+      Story.call(Responder.send, { ruleId, idempotencyKey: "target-1/comment/2" }),
+      Story.succeed(Responder.send, live),
+      Story.then(day, new FollowUpCounted({ followUpId })),
+      Story.then(
+        followUp,
+        new FollowUpCallEnded({ attempt: 2, outcome: live, after: { _tag: "Sent", platformPostId: "reply-1", permalink: null } }),
+      ),
+    ),
+  );
+
+  it.effect("a follow-up armed by a rule that still acts stays that rule's", () =>
+    story(
+      Story.clock("2026-12-01T10:30:00Z"),
+      Story.given(post, created(), scheduled(liveAt), started(), published),
+      Story.given(FollowUpRule.ref(earlier), ruleStarted()),
+      Story.given(followUp, armedByEarlier),
+      as(scheduler),
+      Story.when(start()),
+      Story.then(rule, ruleStarted()),
+      Story.then(followedPost, new ScopeTaken({ ruleId })),
+      Story.then(count, new RuleCounted({ ruleId })),
+      Story.call(Directory.lookUp, { workspaceId: ws, socialAccountIds: [mastodon] }),
+      Story.succeed(Directory.lookUp, mastodonSocialAccount),
+      Story.then(followUp),
+    ),
+  );
+
   it.effect("a target already armed for its kind is armed no more: never followed up twice the same way", () =>
     story(
       Story.given(followUp, armed("2026-12-01T11:00:00Z")),
@@ -518,6 +611,30 @@ describe("a run that stops at any point never sends twice", () => {
       ),
       runAgain,
       Story.then(followUp),
+    ),
+  );
+
+  it.effect("a run that reaches its call after UTC midnight counts it on the new day, not the day it fell due", () =>
+    story(
+      ...dueNow,
+      // The day it fell due is full; the day the call is made has room.
+      Story.given(day, ...Array.from({ length: 10 }, (_, n) => new FollowUpCounted({ followUpId: FollowUpId.make(`target-old-${n}/comment`) }))),
+      Story.clock("2026-12-02T00:05:00Z"),
+      runAgain,
+      ...starterNow(),
+      Story.then(
+        followUp,
+        new FollowUpDayTurned({ attempt: 1, day: "2026-12-02" }),
+        new FollowUpCallStarted({ attempt: 1, idempotencyKey: "target-1/comment/1" }),
+      ),
+      Story.call(Responder.send, {}),
+      Story.succeed(Responder.send, live),
+      Story.then(SocialAccountDay.ref(socialAccountDayIdOf(mastodon, "2026-12-02")), new FollowUpCounted({ followUpId })),
+      Story.then(day),
+      Story.then(
+        followUp,
+        new FollowUpCallEnded({ attempt: 1, outcome: live, after: { _tag: "Sent", platformPostId: "reply-1", permalink: null } }),
+      ),
     ),
   );
 

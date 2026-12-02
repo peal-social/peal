@@ -90,7 +90,8 @@ Peal reads a post's counts every hour for 48 hours after it goes live, when they
 Readings take turns with the channel's publishing. Peal makes one call at a time per account, so a reading never races a post going out. When something gets in the way, Peal waits:
 
 - When a platform asks Peal to slow down, or has few requests left for the account, Peal stops reading that channel and carries on at the next hour.
-- A post the platform no longer shows, because it's deleted or not public, waits for its next turn. So does one the platform fails to show, and Peal carries on with the channel's other posts at the next hour.
+- A post the platform no longer shows, because it's deleted or not public, waits for its next turn. After three turns in a row without it, it's no longer read, and keeps the counts it had. A post Peal deleted from the platform is no longer read either.
+- A post the platform fails to show waits for its next turn, and Peal carries on with the channel's other posts at the next hour.
 - A channel that's turned off or needs reconnecting is passed over until it works again.
 - A disconnected channel's posts are no longer read.
 

@@ -13,6 +13,7 @@ import { ReplyEmpty } from "../Comment/ReplyEmpty.rejection.ts";
 import { ReplyTooLong } from "../Comment/ReplyTooLong.rejection.ts";
 import { ReviewId } from "./Review.id.ts";
 import { ReviewLookup } from "./ReviewLookup.middleware.ts";
+import { ReviewWithdrawalPending } from "./ReviewWithdrawalPending.rejection.ts";
 
 /** The longest reply Google takes to a review: 4,096 bytes, in UTF-8 (the v4 ReviewReply reference, read 2026-11-14). */
 export const maxReviewReplyBytes = 4_096;
@@ -79,12 +80,13 @@ export class ReplyToReview extends Domain.Command(
       ReplyEmpty,
       ReplyTooLong,
       ReviewReplyPending,
+      ReviewWithdrawalPending,
     ],
     reply: { replyId: ReplyId },
   },
   {
     description:
-      "Answers a review as its location, in person only. Google keeps one reply a review: a new one replaces the last. Needs inbox:reply.",
+      "Answers a review as its location, in person only. Google keeps one reply a review: a new one replaces the last, and waits for a withdrawal on its way. Needs inbox:reply.",
   },
 ) {}
 

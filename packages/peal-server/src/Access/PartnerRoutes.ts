@@ -15,7 +15,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { Authenticator, type PartnerCaller } from "../Auth/Authenticator.ts";
 import { digestOf } from "../Auth/Keys.ts";
-import { payerOf } from "../Billing/Payers.ts";
+import { enrolId, payerOf } from "../Billing/Payers.ts";
 import { atSurface } from "../Public/Domain.ts";
 import { drawPartnerKeyId, drawPartnerSecret, partnerStartOf } from "./PartnerSecrets.ts";
 
@@ -168,9 +168,19 @@ const create = withScope("workspaces:write", (caller, request) =>
     // The customer pools with the partner: billed to whoever pays for the home workspace.
     const customerId = yield* payerOf(caller.partnerId);
     yield* billing
-      .AddWorkspace({ workspaceId, customerId }, { commandId: `enrol:${workspaceId}`, consistency: "strong" })
-      // Enrolled meanwhile to the workspace itself, under the same id: billed elsewhere, as above.
-      .pipe(Effect.catchTag(["BilledElsewhere", "CommandIdReused"], () => Effect.void), Effect.orDie);
+      .AddWorkspace({ workspaceId, customerId }, { commandId: enrolId(workspaceId, customerId), consistency: "strong" })
+      .pipe(
+        // Something counted for the new workspace first (`payerOf`), which billed it to itself, and a
+        // workspace billed stays with its customer: the partner does not pay for it. Said, for staff to move.
+        Effect.catchTag("BilledElsewhere", (elsewhere) =>
+          Effect.logError("A partner's new workspace was billed to another customer first", {
+            workspaceId,
+            partnerCustomerId: customerId,
+            billedTo: elsewhere.customerId,
+          }),
+        ),
+        Effect.orDie,
+      );
     return answer(201, { id: workspaceId, externalId: body.value.externalId ?? null, name: body.value.name });
   }),
 );

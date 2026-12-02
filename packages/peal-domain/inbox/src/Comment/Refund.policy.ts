@@ -5,15 +5,17 @@ import { Comment, privateReplyOf, replyOf } from "./Comment.aggregate.ts";
 import { PrivateReplyConfirmed } from "./ConfirmPrivateReply.command.ts";
 import { ReplyConfirmed } from "./ConfirmReply.command.ts";
 import { PrivateReplyFailed } from "./PrivateReplyFailed.event.ts";
+import { refundsOnFailure } from "./Reply.ts";
 import { claimIdOf } from "./Reply.id.ts";
 import { ReplyFailed } from "./ReplyFailed.event.ts";
 
 /**
- * Whenever a reply, public or private, ends as never sent (failed, or
- * confirmed not found by a member), give its outbound message back to
- * billing, in the month it was claimed. Releasing a claim never made (a
- * reply refused by billing, or handed over before its claim) does nothing,
- * so this is safe to run twice.
+ * Whenever a reply, public or private, ends as never sent (failed, handed
+ * over, or confirmed not found by a member), give its outbound message
+ * back to billing, in the month it was claimed. One billing refused is
+ * left alone (`refundsOnFailure`): it claimed nothing. `release` gives back
+ * only what the claim counted, once, even before a slow run's claim, so
+ * this is safe to run twice, and beside the run's own release.
  */
 export class Refund extends Domain.Policy(
   "Refund",
@@ -27,6 +29,7 @@ export const RefundLive = Refund.toLayer(
     const allowance = yield* Allowance;
     return Effect.fn(function* ({ source, event }) {
       if ((event._tag === "ReplyConfirmed" || event._tag === "PrivateReplyConfirmed") && event.found) return;
+      if ((event._tag === "ReplyFailed" || event._tag === "PrivateReplyFailed") && !refundsOnFailure(event.reason)) return;
       const s = yield* comments.get(source);
       const reply =
         event._tag === "ReplyFailed" || event._tag === "ReplyConfirmed"

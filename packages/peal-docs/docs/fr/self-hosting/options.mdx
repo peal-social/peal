@@ -147,21 +147,21 @@ La connexion, la réinitialisation du mot de passe, l’acceptation d’une invi
 
 ### Le premier compte [#first-account]
 
-Tant que le serveur n’a aucun compte, le premier peut être créé sans invitation, pour que vous puissiez mettre en place un nouveau serveur. La page d’inscription montre son formulaire jusque-là. Un compte compte comme le premier avant même que son adresse soit confirmée.
+Tant que le serveur n’a aucun compte, le premier peut être créé sans invitation, pour que vous puissiez mettre en place un nouveau serveur. La page d’inscription montre son formulaire jusque-là. Un compte compte comme le premier avant même que son adresse soit confirmée. La première adresse qui s’inscrit garde la place dix minutes : une inscription depuis une autre adresse pendant ce temps est refusée, et la même adresse peut réessayer.
 
 <Callout
   type="warning"
   title="Le premier compte se crée avant que l’adresse soit publique"
 >
 
-Créez-le, puis votre espace de travail, avant que l’adresse soit publique. Deux inscriptions au même moment sur un serveur vide pourraient passer toutes les deux, et la règle s’ouvre à nouveau si tous les comptes sont supprimés.
+Créez-le, puis votre espace de travail, avant que l’adresse soit publique. La règle s’ouvre à nouveau si tous les comptes sont supprimés.
 
 </Callout>
 
 <Accordion>
 <AccordionItem title="Si le premier compte ne peut pas être confirmé">
 
-L’adresse est peut-être mal tapée, l’e-mail ne fonctionne peut-être pas encore, ou quelqu’un d’autre a pu prendre la place le premier. Personne ne peut alors se connecter pour inviter qui que ce soit. Tant qu’aucun compte n’est confirmé, supprimez les comptes non confirmés dans la base, puis inscrivez-vous à nouveau. Sur la stack App, ouvrez `psql` dans le conteneur Postgres du stage (`docker exec -it <container> psql -U peal -d peal` sur son moteur) et lancez :
+L’adresse est peut-être mal tapée, l’e-mail ne fonctionne peut-être pas encore, ou quelqu’un d’autre a pu prendre la place le premier. Personne ne peut alors se connecter pour inviter qui que ce soit. Tant qu’aucun compte n’est confirmé, supprimez les comptes non confirmés dans la base, puis inscrivez-vous à nouveau. Une autre adresse attend dix minutes après la première inscription. Sur la stack App, ouvrez `psql` dans le conteneur Postgres du stage (`docker exec -it <container> psql -U peal -d peal` sur son moteur) et lancez :
 
 ```sql
 DELETE FROM auth."user" WHERE NOT email_verified AND NOT EXISTS (SELECT 1 FROM auth."user" WHERE email_verified);

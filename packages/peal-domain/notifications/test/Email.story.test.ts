@@ -14,6 +14,7 @@ import { defaultEmail } from "../src/Preferences/Email.ts";
 import { Preferences } from "../src/Preferences/Preferences.aggregate.ts";
 import { Deferred } from "../src/Systems/Deferred.rejection.ts";
 import { Mailer } from "../src/Systems/Mailer.external.ts";
+import { PartlySent } from "../src/Systems/PartlySent.rejection.ts";
 import { Members } from "../src/Systems/Members.external.ts";
 import { Readers } from "../src/Systems/Readers.external.ts";
 import { Refused } from "../src/Systems/Refused.rejection.ts";
@@ -174,6 +175,71 @@ describe("a notice's email", () => {
       Story.call(Mailer.notices, {}),
       Story.fail(Mailer.notices, new Refused({ refusedFor: "recipient" })),
       Story.then(outbox, new EmailFailed({ emailId: email1, reason: "refused", noticeIds: [first] })),
+    ),
+  );
+});
+
+/** Both notices in one email, closed at 09:05, and the first try sends the first one's alone. */
+const partlySent = [
+  ...oneQueued,
+  ...tell(second, "2026-11-30T09:01:00Z"),
+  Story.then(outbox, new NoticeQueued({ noticeId: second, emailId: email1, closesAt: at("2026-11-30T09:05:00Z"), opened: false })),
+  Story.clock("2026-11-30T09:05:00Z"),
+  Story.then(outbox, new EmailClosed({ emailId: email1, noticeIds: [first, second] })),
+  ...stillThere,
+  Story.call(Mailer.notices, { idempotencyKey: idempotencyKeyOf(email1, [first, second]) }),
+  Story.fail(Mailer.notices, new PartlySent({ sent: [first] })),
+  Story.then(outbox),
+] as const;
+
+const secondAlone = [{ noticeId: second, workspaceId: ws, kind: failed }];
+
+describe("an email the transport took in part", () => {
+  it.effect("tells only the rest at the next try, and counts both as sent", () =>
+    story(
+      ...partlySent,
+      Story.advance("1 minute"),
+      ...stillThere,
+      Story.call(Mailer.notices, { notices: secondAlone, idempotencyKey: idempotencyKeyOf(email1, [second]) }),
+      Story.succeed(Mailer.notices, {}),
+      Story.then(outbox, new EmailSent({ emailId: email1, sent: [first, second], skipped: [] })),
+    ),
+  );
+
+  it.effect("never tells again a notice that went, even one resolved since", () =>
+    story(
+      ...partlySent,
+      Story.when(new ResolveNotice({ noticeId: first })),
+      Story.then(Notice.ref(first), new NoticeResolved({ resolvedAt: at("2026-11-30T09:05:00Z") })),
+      Story.advance("1 minute"),
+      ...stillThere,
+      Story.call(Mailer.notices, { notices: secondAlone, idempotencyKey: idempotencyKeyOf(email1, [second]) }),
+      Story.succeed(Mailer.notices, {}),
+      Story.then(outbox, new EmailSent({ emailId: email1, sent: [first, second], skipped: [] })),
+    ),
+  );
+
+  it.effect("ends sent when the rest left the email between tries", () =>
+    story(
+      ...partlySent,
+      Story.when(new ResolveNotice({ noticeId: second })),
+      Story.then(Notice.ref(second), new NoticeResolved({ resolvedAt: at("2026-11-30T09:05:00Z") })),
+      Story.advance("1 minute"),
+      // Nothing is left to tell: the account system is not asked again.
+      Story.call(Members.member, { workspaceId: ws, userId: author }),
+      Story.succeed(Members.member, { permissions: ["post:read"] }),
+      Story.then(outbox, new EmailSent({ emailId: email1, sent: [first], skipped: [second] })),
+    ),
+  );
+
+  it.effect("refused for good after, fails with the rest alone", () =>
+    story(
+      ...partlySent,
+      Story.advance("1 minute"),
+      ...stillThere,
+      Story.call(Mailer.notices, { notices: secondAlone }),
+      Story.fail(Mailer.notices, new Refused({ refusedFor: "recipient" })),
+      Story.then(outbox, new EmailFailed({ emailId: email1, reason: "refused", noticeIds: [second] })),
     ),
   );
 });

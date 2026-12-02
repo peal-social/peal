@@ -147,21 +147,21 @@ Signing in, password resets, accepting an invitation, the [staff console](/self-
 
 ### The first account [#first-account]
 
-While the server has no account, the first one can be made without an invitation, so you can set up a new server. The sign-up page shows its form until then. An account counts as the first even before its address is confirmed.
+While the server has no account, the first one can be made without an invitation, so you can set up a new server. The sign-up page shows its form until then. An account counts as the first even before its address is confirmed. The first address to sign up holds the place for ten minutes: a sign-up from another address in that time is refused, and the same address can try again.
 
 <Callout
   type="warning"
   title="Make the first account before the address is public"
 >
 
-Make it, then your workspace, before the address is public. Two sign-ups at the same moment on an empty server could both pass, and the rule opens again if every account is deleted.
+Make it, then your workspace, before the address is public. The rule opens again if every account is deleted.
 
 </Callout>
 
 <Accordion>
 <AccordionItem title="If the first account can't be confirmed">
 
-The address may be mistyped, email may not work yet, or a stranger may have taken the slot first. Then nobody can sign in to invite anyone. As long as no account is confirmed, delete the unconfirmed ones in the database, then sign up again. On the App stack, open `psql` in the stage's Postgres container (`docker exec -it <container> psql -U peal -d peal` on its engine) and run:
+The address may be mistyped, email may not work yet, or a stranger may have taken the slot first. Then nobody can sign in to invite anyone. As long as no account is confirmed, delete the unconfirmed ones in the database, then sign up again. Another address waits until ten minutes after the first sign-up. On the App stack, open `psql` in the stage's Postgres container (`docker exec -it <container> psql -U peal -d peal` on its engine) and run:
 
 ```sql
 DELETE FROM auth."user" WHERE NOT email_verified AND NOT EXISTS (SELECT 1 FROM auth."user" WHERE email_verified);

@@ -10,7 +10,9 @@ import { PostTargetId } from "peal-domain-shared/PostTarget.id";
  *   refreshes were put off a day past that.
  * - `disconnected`: its social account left the workspace.
  * - `unsupported`: Peal reads no metrics on its platform or social account.
- * - `removed`: Peal deleted it from its platform at a member's request.
+ * - `removed`: it is gone from its platform: Peal deleted it at a
+ *   member's request, or three refreshes in a row found the platform no longer shows it.
+ *   A removed post is never tracked again.
  */
 export const UntrackReason = Schema.Literals(["window", "disconnected", "unsupported", "removed"]);
 export type UntrackReason = typeof UntrackReason.Type;
@@ -19,15 +21,24 @@ export type UntrackReason = typeof UntrackReason.Type;
 export class PostUntracked extends Domain.Event("PostUntracked", { reason: UntrackReason }) {}
 
 /**
+ * Peal deleted the post from its platform before analytics tracked it
+ * (publishing tells the removal and the post going live through separate
+ * policies, in no order): it is never tracked.
+ */
+export class PostRemoved extends Domain.Event("PostRemoved", {}) {}
+
+/**
  * Stop tracking a post Peal deleted from its platform. The server sends it
  * when publishing settles the removal, with the command id
- * `removed:<targetId>`. A refresh that finishes after it keeps nothing.
+ * `removed:<targetId>`. A refresh that finishes after it keeps nothing. A
+ * post not tracked yet is recorded removed, so a late `TrackPost` finds it
+ * and records nothing.
  */
 export class UntrackPost extends Domain.Command(
   "UntrackPost",
   {
     input: { targetId: PostTargetId },
-    events: [PostUntracked],
+    events: [PostUntracked, PostRemoved],
   },
   { description: "Stops tracking a post Peal deleted from its platform; its metrics stay." },
 ) {}

@@ -33,13 +33,6 @@ export const DocsServer = (turnstile: AppInputs["docsTurnstile"]) =>
     const image = yield* RepositoryImage(
       "DocsServerImage",
       "docs",
-      [
-        "packages/peal-docs",
-        "packages/peal-contract",
-        "packages/peal-ui",
-        "packages/peal-domain/publishing",
-        "packages/peal-domain/shared",
-      ],
       { DOCS_ASSISTANT_MODEL: model, DOCS_SITE_URL: settings.docsUrl, DOCS_APP_URL: settings.publicUrl },
       { DOCS_TURNSTILE_SITE_KEY: siteKey },
     );

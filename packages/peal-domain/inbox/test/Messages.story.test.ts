@@ -339,14 +339,12 @@ const send = [
   Story.then(socialAccount, new ConversationListed({ conversationId })),
 ] as const;
 
-/** Billing refuses the message's claim: it fails before any call, and its claim is given back. */
+/** Billing refuses the message's claim: it fails before any call, and nothing claimed is given back. */
 const refusedByBilling = (messageId = m1) =>
   [
     Story.call(Allowance.claim, claimOf(messageId)),
     Story.fail(Allowance.claim, new LimitReached({ reason: "monthFull" })),
     Story.then(conversation, new MessageFailed({ messageId, reason: "limitReached" })),
-    Story.call(Allowance.release, claimOf(messageId)),
-    Story.succeed(Allowance.release, {}),
   ] as const;
 
 describe("a member sends a direct message", () => {
@@ -398,8 +396,6 @@ describe("a member sends a direct message", () => {
       Story.call(Allowance.claim, claimOf()),
       Story.fail(Allowance.claim, new LimitReached({ reason: "spendCapReached" })),
       Story.then(conversation, new MessageFailed({ messageId: m1, reason: "limitReached" })),
-      Story.call(Allowance.release, claimOf()),
-      Story.succeed(Allowance.release, {}),
     ),
   );
 
@@ -602,6 +598,7 @@ describe("a run that stops at any point never sends a message twice", () => {
       Story.call(Allowance.claim, claimOf()),
       Story.advance("1 hour"),
       Story.then(conversation, new MessageFailed({ messageId: m1, reason: "stranded" })),
+      // The refund gives back what the claim counts, whenever it lands; the run's own release then counts nothing.
       Story.call("refund", Allowance.release, claimOf()),
       Story.succeed("refund", Allowance.release, {}),
       Story.succeed(Allowance.claim, {}),
