@@ -1,6 +1,6 @@
 ---
 title: Automatiser avec n8n
-description: "Appeler l'API de Peal depuis un workflow n8n avec une clé d'API, lancer un workflow depuis les webhooks de Peal, et où en sont les nœuds n8n de Peal."
+description: "Publier, programmer et envoyer des médias depuis un workflow n8n avec les nœuds de Peal ou le nœud HTTP Request, et lancer un workflow depuis les webhooks de Peal."
 sidebar:
   icon: workflow
 ---
@@ -20,9 +20,13 @@ Créez une clé d'API dans Peal sous **Paramètres**, **Clés d'API**, au nom d'
 | **Name**  | `Authorization`           |
 | **Value** | `Bearer ` suivi de la clé |
 
-La clé n'agit que dans son propre espace.
+## Publier avec le nœud Peal [#node]
 
-## Publier depuis un workflow [#post]
+Ajoutez le nœud **Peal**, ressource **Post**, opération **Create**. Choisissez les comptes sociaux, écrivez le texte, et indiquez sous **Publish** si la publication part tout de suite, à une heure donnée, au prochain créneau libre d'une file, ou reste un brouillon. Une date sans décalage se lit sur l'horloge du champ **Time Zone**, ou sur celle du fuseau du workflow. **Additional Fields** ajoute des médias, un autre texte pour certains comptes, des suites et une clé d'idempotence.
+
+Pour publier sur tous les comptes connectés, placez avant lui un nœud **Peal** en **Social Account**, **Get Many**, et donnez à **Social Account Names or IDs** l'expression `{{ [$json.id] }}`.
+
+## Publier avec le nœud HTTP Request [#post]
 
 Ajoutez un nœud HTTP Request avec l'identifiant **Header Auth**, la méthode `POST` et l'URL `https://app.peal.social/api/v1/posts` (l'adresse de votre serveur si vous hébergez Peal). Envoyez ce corps JSON :
 
@@ -52,8 +56,10 @@ Un fichier s'envoie en trois requêtes : le déclarer (`POST /api/v1/media`), e
 
 ## Lancer un workflow depuis Peal [#trigger]
 
-Ajoutez le nœud Webhook de n8n et copiez son URL de production. Dans Peal, ajoutez un point de terminaison de webhook avec cette adresse sous **Paramètres**, **Webhooks**, et choisissez les événements (`post.published`, `post.failed`…). [Webhooks](/developers/webhooks) présente les événements et la vérification de leur signature.
+Ajoutez le nœud **Peal Trigger** et choisissez les événements. Quand le workflow est actif, il crée un point de terminaison de webhook dans l'espace, vérifie la signature de chaque envoi, et supprime le point de terminaison quand vous désactivez le workflow. Peal n'envoie qu'à des adresses HTTPS publiques : un n8n auto-hébergé a besoin de `WEBHOOK_URL` réglé sur son adresse publique.
+
+Sans le nœud, ajoutez le nœud Webhook de n8n et copiez son URL de production. Dans Peal, ajoutez un point de terminaison de webhook avec cette adresse sous **Paramètres**, **Webhooks**, et choisissez les événements (`post.published`, `post.failed`…). [Webhooks](/developers/webhooks) présente les événements et la vérification de leur signature.
 
 ## L'utiliser depuis un agent IA [#agents]
 
-Un agent IA de n8n peut atteindre Peal par son point d'accès MCP, `https://app.peal.social/api/mcp`, avec la même clé d'API comme jeton porteur. [Connecter un client MCP](/developers/mcp) liste les outils qu'il reçoit.
+Un agent IA de n8n peut se servir du nœud **Peal** comme outil. Il peut aussi atteindre Peal par son point d'accès MCP, `https://app.peal.social/api/mcp`, avec la même clé d'API comme jeton porteur. [Connecter un client MCP](/developers/mcp) liste les outils qu'il reçoit.

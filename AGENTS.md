@@ -6,7 +6,8 @@ is open source under the Apache License 2.0 (in [`LICENSE.md`](LICENSE.md),
 with the root `NOTICE`: Copyright 2026 Peal), every package included:
 anyone may use, change and self-host it. A package that is installed or
 copied on its own (`peal-contract`, the skills) keeps its own `LICENSE` and
-`NOTICE`. Every `package.json` names its licence (SPDX, `Apache-2.0`), the repository
+`NOTICE`. The n8n node (`peal-n8n`) is the one exception: MIT, as n8n
+requires of a community node, with its own `LICENSE.md`. Every `package.json` names its licence (SPDX, `Apache-2.0`, `MIT` for the n8n node), the repository
 (https://github.com/peal-social/peal, with its folder), its homepage and where
 issues go; README.md's "Licensing" says the same for readers.
 
@@ -71,6 +72,11 @@ one per stack or tool under `packages/peal-stacks/`:
   Domain protocol (`src/api/`).
 - `peal-cli`: the `peal` command line over the domain models' Apis, one
   subcommand per domain.
+- `peal-n8n`: Peal's community nodes for n8n,
+  `@peal-social/n8n-nodes-peal` on npm (MIT): the Peal node over the public
+  API and the Peal Trigger over its webhooks, on n8n's own toolchain
+  (`@n8n/node-cli`, TypeScript 6, CommonJS), released from the Release
+  workflow.
 - `peal-docker`: the development compose stack, the images the App stack
   builds (the web app's; the site and docs on nginx; the blog's; Postgres
   with pgBackRest), the telemetry configuration, and the production stack
@@ -132,6 +138,8 @@ several:
   [`packages/peal-mcp/AGENTS.md`](packages/peal-mcp/AGENTS.md) and
   [`packages/peal-ai/AGENTS.md`](packages/peal-ai/AGENTS.md): the public
   API, its SDK, the command line, the MCP tools and the AI processes.
+- [`packages/peal-n8n/AGENTS.md`](packages/peal-n8n/AGENTS.md): the n8n
+  nodes, the rules n8n sets for them, and their release.
 - [`packages/peal-web/AGENTS.md`](packages/peal-web/AGENTS.md): the web front.
 - [`packages/peal-ui/AGENTS.md`](packages/peal-ui/AGENTS.md): the design
   system, and the consent notice and measurement the site, the docs and
@@ -206,7 +214,9 @@ several:
   `consistent-return` holds too.
 - Type-aware lint reads generated types, so a package with a generator
   (`next typegen`, `astro sync`) gets a `typegen` target: `bun run check` runs
-  every `typegen` first, and the package's `typecheck` depends on it.
+  every `typegen` first, and the package's `typecheck` depends on it. It
+  then runs each project's own `check` target (the n8n node's lint) and
+  Ultracite.
 - A schema and its type cannot share a name: name a non-class schema `XSchema`,
   with `export type X = typeof XSchema.Type`. Entities and value objects are
   `Schema.Class`, which is both.
