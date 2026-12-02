@@ -9,6 +9,7 @@ import { ApprovalNotPending } from "../src/Approval/ApprovalNotPending.rejection
 import { ApproveChange, ChangeApproved, DigestMismatch } from "../src/Approval/ApproveChange.command.ts";
 import type { Change } from "../src/Approval/Change.ts";
 import { ChangeRefused, Changes, Unshowable } from "../src/Approval/Changes.external.ts";
+import { ChangeConfirmed } from "../src/Approval/ConfirmChange.command.ts";
 import { ApprovalPresented } from "../src/Approval/PresentApproval.command.ts";
 import { ChangeRejected, RejectChange } from "../src/Approval/RejectChange.command.ts";
 import { ApprovalRequested, RequestApproval } from "../src/Approval/RequestApproval.command.ts";
@@ -27,6 +28,7 @@ import {
   c1,
   conversation,
   morning,
+  redelivering,
   started,
   story,
   ws,
@@ -59,11 +61,15 @@ const asked = [
   Story.then(conversation, new ApprovalRequested({ approvalId: a1, change })),
   Story.replied({ approvalId: a1 }),
   show,
-  Story.succeed(Changes.show, { summary, digest: "digest-1" }),
+  Story.succeed(Changes.show, { summary, digest: "digest-1", version: 3 }),
   Story.then(conversation, new ApprovalPresented({ approvalId: a1, summary, digest: "digest-1", until })),
 ] as const;
 
 const approve = (digest = "digest-1") => new ApproveChange({ conversationId: c1, approvalId: a1, digest });
+
+/** The approved change still reads as shown, at the post's revision 3: it is made next. */
+const confirmed = Story.then(conversation, new ChangeConfirmed({ approvalId: a1, version: 3 }));
+const apply = Story.call(Changes.apply, { change, actor: alicePerson(), digest: "digest-1", version: 3, commandId: "approval:call-1" });
 
 describe("a change the agent asks for", () => {
   it.effect("is made as the person who approved it, once it still reads as shown, and the session is told", () =>
@@ -74,8 +80,30 @@ describe("a change the agent asks for", () => {
       Story.then(conversation, new ChangeApproved({ approvalId: a1, digest: "digest-1", approvedBy: alicePerson() })),
       Story.replied({ status: "approved" } as const),
       show,
-      Story.succeed(Changes.show, { summary, digest: "digest-1" }),
-      Story.call(Changes.apply, { change, actor: alicePerson(), digest: "digest-1", commandId: "approval:call-1" }),
+      Story.succeed(Changes.show, { summary, digest: "digest-1", version: 3 }),
+      confirmed,
+      apply,
+      Story.succeed(Changes.apply, {}),
+      Story.then(conversation, new ApprovalSettled({ approvalId: a1, outcome: { _tag: "Applied" } })),
+      ...told({ made: true }),
+    ),
+  );
+
+  it.effect("made, then its run stops before it is recorded: the run again makes it once and the session is told it was made", () =>
+    redelivering(
+      ...asked,
+      as(),
+      Story.when(approve()),
+      Story.then(conversation, new ChangeApproved({ approvalId: a1, digest: "digest-1", approvedBy: alicePerson() })),
+      Story.replied({ status: "approved" } as const),
+      show,
+      Story.succeed(Changes.show, { summary, digest: "digest-1", version: 3 }),
+      confirmed,
+      apply,
+      // The change was made, then the run stopped before it recorded so: it runs again. The post now
+      // reads otherwise (it has its time), so the run must not read it again as if nothing was made.
+      Story.die(Changes.apply, "the run stopped"),
+      apply,
       Story.succeed(Changes.apply, {}),
       Story.then(conversation, new ApprovalSettled({ approvalId: a1, outcome: { _tag: "Applied" } })),
       ...told({ made: true }),
@@ -98,7 +126,7 @@ describe("a change the agent asks for", () => {
       Story.then(conversation, new ChangeApproved({ approvalId: a1, digest: "digest-1", approvedBy: alicePerson() })),
       Story.replied({ status: "approved" } as const),
       show,
-      Story.succeed(Changes.show, { summary: "Another text", digest: "digest-2" }),
+      Story.succeed(Changes.show, { summary: "Another text", digest: "digest-2", version: 3 }),
       Story.then(conversation, new ApprovalSettled({ approvalId: a1, outcome: { _tag: "Changed" } })),
       ...told({ made: false, why: "changedSinceShown" }),
     ),
@@ -112,8 +140,9 @@ describe("a change the agent asks for", () => {
       Story.then(conversation, new ChangeApproved({ approvalId: a1, digest: "digest-1", approvedBy: alicePerson() })),
       Story.replied({ status: "approved" } as const),
       show,
-      Story.succeed(Changes.show, { summary, digest: "digest-1" }),
-      Story.call(Changes.apply, { change, actor: alicePerson(), digest: "digest-1", commandId: "approval:call-1" }),
+      Story.succeed(Changes.show, { summary, digest: "digest-1", version: 3 }),
+      confirmed,
+      apply,
       Story.fail(Changes.apply, new ChangeRefused({ reason: "PlanLimitReached" })),
       Story.then(conversation, new ApprovalSettled({ approvalId: a1, outcome: { _tag: "Refused", reason: "PlanLimitReached" } })),
       ...told({ made: false, why: "PlanLimitReached" }),

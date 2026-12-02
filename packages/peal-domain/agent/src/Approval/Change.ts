@@ -37,7 +37,8 @@ export type Status = typeof Status.Type;
 /**
  * One approval as its conversation keeps it: the change, what the person is
  * shown of it and its digest (once shown), until when it may be approved,
- * and how it ended.
+ * how it ended, and, once approved and confirmed, the version of what it
+ * acts on that still read as shown, just before it was made.
  */
 export const Approval = Schema.Struct({
   change: Change,
@@ -46,6 +47,7 @@ export const Approval = Schema.Struct({
   digest: Schema.NullOr(Schema.String),
   until: Schema.NullOr(Schema.DateTimeUtc),
   outcome: Schema.NullOr(Outcome),
+  confirmed: Schema.optionalKey(Schema.Int),
 });
 export type Approval = typeof Approval.Type;
 

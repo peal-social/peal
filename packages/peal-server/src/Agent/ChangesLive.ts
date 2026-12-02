@@ -40,18 +40,35 @@ const digestOf = (summary: string, post: Extract<PostState, { readonly _tag: "Cr
   sha256(`${summary}\n${JSON.stringify({ content: post.content, targets: post.targets, status: post.status, revision: post.revision })}`);
 
 /**
+ * Whether the post reads as the change leaves it: its time at the change's
+ * instant (waiting for it, for an approval, or gone out at it), or a draft.
+ */
+const madeOn = (change: Change, post: Extract<PostState, { readonly _tag: "Created" }>): boolean => {
+  if (change._tag === "UnschedulePost") return post.status._tag === "Draft";
+  const { status } = post;
+  return (
+    (status._tag === "Scheduled" || status._tag === "PendingApproval" || status._tag === "Publishing" || status._tag === "Finished") &&
+    DateTime.Equivalence(status.schedule.at, change.at)
+  );
+};
+
+/**
  * The agent model's `Changes`, over publishing's member Api, in process:
  *
  * - `show` reads the post as the person may read it now (`Details`, with
  *   what their role holds) and answers what the change does, with all of
  *   the post's parts, and the SHA-256 of that text and of the post's
  *   content, targets, status and revision. A post that does not read, or
- *   not for them, is `Unshowable` with publishing's reason.
- * - `apply` reads the person again (gone: `ChangeRefused`), shows the
- *   change again as them and compares digests (`SubjectChanged` when the
- *   post moved since), then sends `SchedulePost` (an instant, in UTC) or
- *   `UnschedulePost` as them, with their permissions now, under the
- *   approval's command id, so a change applied twice is made once.
+ *   not for them, is `Unshowable` with publishing's reason. Its version is
+ *   the post's revision, which giving it a time or taking it back raises.
+ * - `apply` reads the person again (gone: `ChangeRefused`) and shows the
+ *   change again as them. At the confirmed revision it compares digests
+ *   (`SubjectChanged` when the post moved since); past it, the post must
+ *   read as the change leaves it (`madeOn`): an earlier run made it, and
+ *   stopped before the agent model recorded so. Then it sends
+ *   `SchedulePost` (an instant, in UTC) or `UnschedulePost` as them, with
+ *   their permissions now, under the approval's command id, so a change
+ *   applied twice is made once: sent again, it answers the first receipt.
  *   Publishing's refusal is `ChangeRefused` with its tag.
  *
  * Between the second read and the command a member could still edit the
@@ -81,7 +98,7 @@ export const ChangesLive = Changes.toLayer(
           );
           if (post === null || post._tag !== "Created") return yield* new Unshowable({ reason: "PostNotFound" });
           const summary = summaryOf(change, post);
-          return { summary, digest: digestOf(summary, post), workspaceId: post.workspaceId };
+          return { summary, digest: digestOf(summary, post), version: post.revision, workspaceId: post.workspaceId, post };
         }),
       );
 
@@ -92,15 +109,19 @@ export const ChangesLive = Changes.toLayer(
           if (Option.isNone(actor)) return yield* new Unshowable({ reason: "WorkspaceNotFound" });
           const shown = yield* read(actor.value, change);
           if (shown.workspaceId !== workspaceId) return yield* new Unshowable({ reason: "PostNotFound" });
-          return { summary: shown.summary, digest: shown.digest };
+          return { summary: shown.summary, digest: shown.digest, version: shown.version };
         }),
-      apply: ({ change, actor, digest, commandId }) =>
+      apply: ({ change, actor, digest, version, commandId }) =>
         Effect.gen(function* () {
           const now = yield* memberNow(actor).pipe(Effect.provide(accessContext));
           if (Option.isNone(now) || now.value._tag !== "Member") return yield* new ChangeRefused({ reason: "WorkspaceNotFound" });
           const member = now.value;
           const shown = yield* read(member, change).pipe(Effect.mapError(() => new SubjectChanged()));
-          if (shown.digest !== digest) return yield* new SubjectChanged();
+          // At the confirmed revision the change was not made (making it raises the revision): it must read as shown.
+          // Past it, it was made by an earlier run under `commandId` when the post reads as the change leaves it,
+          // and the command sent again answers that run's receipt; otherwise the post moved on, and nothing is done.
+          const unmoved = shown.version === version;
+          if (unmoved ? shown.digest !== digest : !madeOn(change, shown.post)) return yield* new SubjectChanged();
           yield* Effect.scoped(
             Effect.gen(function* () {
               const publishing = yield* publishingAs(member);
