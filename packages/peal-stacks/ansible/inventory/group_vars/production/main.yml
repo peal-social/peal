@@ -197,12 +197,18 @@ peal_settings:
   # googleBusiness reads Google Business Profile locations' reviews, once
   # Google gave the project access to the Business Profile APIs and one
   # review was read, answered and its reply deleted on a test location.
-  # PEAL_INBOX_PLATFORMS: facebook,instagram,youtube,linkedin,googleBusiness
+  # 2026-12-02: Facebook's and Instagram's comments and direct messages are
+  # on so Meta's App Review can be filmed; the app is in development mode,
+  # so only its roles connect until Meta grants the permissions. Direct
+  # messages take META_WEBHOOK_VERIFY_TOKEN, in the vault.
+  PEAL_INBOX_PLATFORMS: facebook,instagram
+  # Later: facebook,instagram,youtube,linkedin,googleBusiness
   # Mastodon's and Bluesky's direct messages in the inbox: no platform's
   # review, but private correspondence, so on only once counsel approved
   # the privacy policy's lines on them and one conversation was read and
   # answered on a test account of each.
   # PEAL_INBOX_MESSAGES: mastodon,bluesky
+  PEAL_INBOX_MESSAGES: facebook,instagram
   # A member's own answer on Messenger and Instagram up to 7 days after
   # the person's last message, with Meta's Human Agent tag: only once
   # Meta's App Review granted the app the Human Agent feature, apart from
