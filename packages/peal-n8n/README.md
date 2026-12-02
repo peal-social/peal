@@ -137,8 +137,8 @@ comment or a message received, and the rest of
 social accounts to hear only their events.
 
 When you activate the workflow, the trigger creates a webhook endpoint in the
-workspace, and deletes it when you deactivate it. Both times it also deletes
-any other endpoint sending to the workflow's address, such as one left by an
+workspace, and deletes it when you deactivate it. Activating also deletes any
+other endpoint sending to the workflow's address, such as one left by an
 activation that failed half way, so none keeps a place among the workspace's
 endpoints. It checks each delivery's
 signature with the endpoint's secret and refuses those it can't verify, so only

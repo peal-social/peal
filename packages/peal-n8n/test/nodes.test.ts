@@ -157,14 +157,13 @@ describe("the package", () => {
 });
 
 describe(exportOptions, () => {
-  it("asks for the export as text, which n8n would otherwise parse when it is one line", () => {
+  it("asks for the export's lines, leaving the encoding to n8n so a refusal keeps Peal's message", () => {
     expect(
       exportOptions(
         { method: "GET", url: "/analytics/export" },
         { format: "ndjson" }
       )
     ).toStrictEqual({
-      encoding: "text",
       json: false,
       method: "GET",
       qs: { format: "ndjson" },

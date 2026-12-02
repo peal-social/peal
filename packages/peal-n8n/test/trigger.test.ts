@@ -191,7 +191,7 @@ describe("the trigger's endpoint", () => {
     });
   });
 
-  it("deletes the node's orphans on deactivation, and forgets the secret", async () => {
+  it("deletes only the endpoint it kept on deactivation, and forgets the secret", async () => {
     const data: IDataObject = { ...stored };
 
     const { hooks, requests } = hooksWith(
@@ -200,7 +200,7 @@ describe("the trigger's endpoint", () => {
         () => ({
           items: [
             { id: "wh_synthetic", url: hookUrl },
-            { id: "wh_lost", url: hookUrl },
+            { id: "wh_other_workflow", url: hookUrl },
           ],
           nextCursor: null,
         }),
@@ -210,12 +210,24 @@ describe("the trigger's endpoint", () => {
 
     await deleteEndpoint(hooks);
 
-    expect(linesOf(requests)).toStrictEqual([
-      "GET /webhooks",
-      "DELETE /webhooks/wh_synthetic",
-      "DELETE /webhooks/wh_lost",
-    ]);
+    expect(linesOf(requests)).toStrictEqual(["DELETE /webhooks/wh_synthetic"]);
     expect(data).toStrictEqual({});
+  });
+
+  it("leaves another workflow's endpoint at the same address when deactivated with nothing kept", async () => {
+    // n8n may call delete for a copied workflow whose address it refused,
+    // with empty static data: the original's endpoint must stay.
+    const { hooks, requests } = hooksWith(
+      {},
+      routes(() => ({
+        items: [{ id: "wh_original", url: hookUrl }],
+        nextCursor: null,
+      }))
+    );
+
+    await deleteEndpoint(hooks);
+
+    expect(requests).toStrictEqual([]);
   });
 
   it("fails when Peal's answer holds no endpoint or no secret, and keeps nothing", async () => {

@@ -103,11 +103,14 @@ Keep every one:
 - `PealTrigger/lifecycle.ts` creates, checks and deletes the trigger's
   endpoint through `EndpointHooks`, the few things it needs from n8n's hook
   functions, so `test/trigger.test.ts` plays Peal's webhook routes with
-  recorded requests. The node's webhook address is its own, so activating
-  and deactivating delete every endpoint of the workspace sending to it
-  (`GET /webhooks`, every page, addresses compared through `new URL`), and
-  not only the one kept in static data: an endpoint whose creation answer
-  was lost would otherwise hold one of the workspace's ten for good.
+  recorded requests. Activating deletes every endpoint of the workspace
+  sending to the node's address (`GET /webhooks`, every page, addresses
+  compared through `new URL`), and not only the one kept in static data:
+  an endpoint whose creation answer was lost would otherwise hold one of
+  the workspace's ten for good. n8n calls create once it has given the
+  workflow its address. Deactivating deletes only the endpoint kept in
+  static data: n8n may call delete for a copied workflow whose address it
+  refused, which shares the original's address.
   Checking says the endpoint is gone once Peal disabled it or its settings
   changed. An answer to create without an id and a secret is an error.
   The event types come from Peal (`GET /webhooks/event-types`), never a

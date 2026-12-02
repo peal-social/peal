@@ -39,8 +39,8 @@ fields it now asks for.
     workflows: the channel events are now social account events.
   - Activating a workflow replaces the endpoint the node made before, so an
     endpoint Peal turned off, or one whose events or social accounts
-    changed, is not left behind. Activating and deactivating also delete
-    every other endpoint sending to the workflow's address, which needs
+    changed, is not left behind. Activating also deletes every other
+    endpoint sending to the workflow's address, which needs
     `webhooks:read` besides `webhooks:manage`.
 - The source moved to the
   [peal-social/peal](https://github.com/peal-social/peal/tree/main/packages/peal-n8n)

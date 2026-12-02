@@ -18,11 +18,14 @@ import { calls } from "../shared/routes";
 // keeps it in its static data, with the endpoint's id, to verify every
 // delivery.
 //
-// The node's webhook address belongs to it alone, so every endpoint of the
-// workspace sending to that address is the node's. Activating and
-// deactivating delete them all, not only the one the node kept: an endpoint
-// whose creation answer was lost, or whose id n8n never saved, would
-// otherwise hold one of the workspace's endpoints for good.
+// Activating deletes every endpoint of the workspace sending to the node's
+// address, not only the one the node kept: an endpoint whose creation
+// answer was lost, or whose id n8n never saved, would otherwise hold one of
+// the workspace's endpoints for good. n8n calls create only once it has
+// given this workflow the address, so the address is this node's then.
+// Deactivating deletes only the endpoint the node kept: n8n may call delete
+// for a copied workflow whose address it refused, which shares the
+// address of the workflow it was copied from.
 
 /** What the lifecycle reads and changes, from n8n's hook functions. */
 export interface EndpointHooks {
@@ -152,11 +155,30 @@ const deleteOne = async (hooks: EndpointHooks, id: string): Promise<void> => {
   }
 };
 
-/**
- * Deletes the endpoint the node kept and every other one sending to the
- * node's address, then forgets the secret.
- */
+/** Forgets the endpoint the node kept, and its secret. */
+const forget = (hooks: EndpointHooks): void => {
+  delete hooks.data.endpointId;
+  delete hooks.data.secret;
+};
+
+/** Deletes the endpoint the node kept, if Peal still has it, and forgets it. */
 export const deleteEndpoint = async (hooks: EndpointHooks): Promise<void> => {
+  const stored = readStoredEndpoint(hooks.data);
+
+  if (stored !== undefined) {
+    await deleteOne(hooks, stored.id);
+  }
+
+  forget(hooks);
+};
+
+/**
+ * Creates the endpoint, after deleting the one the node kept and every other
+ * one sending to the node's address, and keeps its id and secret.
+ */
+export const createEndpoint = async (
+  hooks: EndpointHooks
+): Promise<boolean> => {
   const stored = readStoredEndpoint(hooks.data);
   const listed = await listEndpoints(hooks);
 
@@ -176,18 +198,7 @@ export const deleteEndpoint = async (hooks: EndpointHooks): Promise<void> => {
     })
   );
 
-  delete hooks.data.endpointId;
-  delete hooks.data.secret;
-};
-
-/**
- * Creates the endpoint, after deleting the node's earlier ones, and keeps its
- * id and secret.
- */
-export const createEndpoint = async (
-  hooks: EndpointHooks
-): Promise<boolean> => {
-  await deleteEndpoint(hooks);
+  forget(hooks);
 
   const body: IDataObject = {
     description: `n8n: ${hooks.workflowName}`.slice(0, 200),

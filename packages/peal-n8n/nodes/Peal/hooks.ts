@@ -138,16 +138,16 @@ export const tagPost = async function tagPost(
 };
 
 /**
- * The export's request: a file of lines, not one JSON document. `json: false`
- * alone does not stop n8n's request helper from parsing a one-line answer as
- * JSON; `encoding: "text"` asks for the text.
+ * The export's request: a file of lines, not one JSON document. n8n's
+ * request helper still parses a one-line answer as JSON, which `readExport`
+ * reads as one row. Asking for text instead would cost Peal's JSON message
+ * in the error n8n shows when Peal refuses the export.
  */
 export const exportOptions = (
   requestOptions: IHttpRequestOptions,
   qs: IDataObject
 ): IHttpRequestOptions => ({
   ...requestOptions,
-  encoding: "text",
   json: false,
   qs,
 });
