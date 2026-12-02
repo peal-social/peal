@@ -22,11 +22,13 @@ import { Digest } from "../src/Key/Digest.aggregate.ts";
 import { Key } from "../src/Key/Key.aggregate.ts";
 import { Standing } from "../src/Workspace/Standing.view.ts";
 import { AddMember, MemberAdded } from "../src/Workspace/AddMember.command.ts";
+import { ChangeSlug, SlugChanged } from "../src/Workspace/ChangeSlug.command.ts";
 import { DeleteWorkspace, NameMismatch, WorkspaceDeleted } from "../src/Workspace/DeleteWorkspace.command.ts";
 import { EraseWorkspace } from "../src/Workspace/EraseWorkspace.saga.ts";
 import { MemberRemoved } from "../src/Workspace/RemoveMember.command.ts";
 import { IdClaim } from "../src/Workspace/IdClaim.aggregate.ts";
 import { SlugClaim } from "../src/Workspace/SlugClaim.aggregate.ts";
+import { Slug } from "../src/Workspace/Slug.id.ts";
 import { CreateWorkspace, IdClaimed, SlugClaimed, WorkspaceCreated, WorkspaceExists } from "../src/Workspace/CreateWorkspace.command.ts";
 import { Workspace } from "../src/Workspace/Workspace.aggregate.ts";
 import {
@@ -55,6 +57,7 @@ import {
 const story = Story.make(Access, { layer: AccessHandlers, stub: [InvitationMail, Erasure] });
 const acting = (actor: Actor) => Story.provide(CurrentActor, actor);
 const workspace = Workspace.ref(ws);
+const thirdSlug = Slug.make("studio-three");
 
 /** The workspace made by its owner, with a key: through commands, so every view holds them. */
 const made = [
@@ -105,6 +108,30 @@ describe("deleting a workspace", () => {
       acting(someone(editor)),
       Story.when(createWorkspace({ slug: otherSlug })),
       Story.rejected(new WorkspaceExists()),
+    ),
+  );
+
+  it.effect("every slug it held, its former ones too, is freed, so another workspace may take it", () =>
+    story(
+      ...made,
+      Story.when(new ChangeSlug({ workspaceId: ws, slug: otherSlug })),
+      Story.then(workspace, new SlugChanged({ slug: otherSlug })),
+      Story.then(SlugClaim.ref(otherSlug), new SlugClaimed({ workspaceId: ws })),
+      Story.when(new ChangeSlug({ workspaceId: ws, slug: thirdSlug })),
+      Story.then(workspace, new SlugChanged({ slug: thirdSlug })),
+      Story.then(SlugClaim.ref(thirdSlug), new SlugClaimed({ workspaceId: ws })),
+      Story.when(new DeleteWorkspace({ workspaceId: ws, name: "Studio" })),
+      Story.then(workspace, new WorkspaceDeleted({ deletedBy: owner })),
+      ...erasedFrom(0),
+      Story.saga(EraseWorkspace, ws, { _tag: "Completed", result: undefined }),
+      Story.state(SlugClaim.ref(slug), { _tag: "Free" }),
+      Story.state(SlugClaim.ref(otherSlug), { _tag: "Free" }),
+      Story.state(SlugClaim.ref(thirdSlug), { _tag: "Free" }),
+      acting(someone(editor)),
+      Story.when(new CreateWorkspace({ workspaceId: otherWs, name: "Studio Two", slug })),
+      Story.then(Workspace.ref(otherWs), new WorkspaceCreated({ owner: editor, name: "Studio Two", slug })),
+      Story.then(IdClaim.ref(otherWs), new IdClaimed()),
+      Story.state(SlugClaim.ref(slug), { _tag: "Held", workspaceId: otherWs }),
     ),
   );
 
