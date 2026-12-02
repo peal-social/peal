@@ -96,6 +96,7 @@ import type { Mailer } from "./Mail/Mailer.ts";
 import { MailerLive } from "./Mail/MailerLive.ts";
 import { MemoryMailer } from "./Mail/MemoryMailer.ts";
 import { MediaAllowanceLive } from "./Media/AllowanceLive.ts";
+import { PartnersLive } from "./Billing/Partners.ts";
 import { attachmentsSlot } from "./Media/AttachmentsLive.ts";
 import { AnnouncementsLive as MediaAnnouncementsLive } from "./Media/Announcements.ts";
 import { Announcements as MediaAnnouncements } from "peal-domain-media/Announcements";
@@ -334,7 +335,8 @@ export const hostPeal = <RP = never, RS = never>(
     Layer.provide(BillingVault),
     Layer.provide(shared),
   );
-  const billingClient = BillingInternalApi.layerClientInProcess.pipe(Layer.provide(billing));
+  // Billing's client, with whose customer a workspace is beside it (`payerOf` bills a partner's customer with the partner).
+  const billingClient = Layer.mergeAll(BillingInternalApi.layerClientInProcess.pipe(Layer.provide(billing)), PartnersLive.pipe(Layer.provide(accessReads)));
   // The access model's room asks billing, which is hosted after it: handed its client once billing is up.
   const roomFill = fillBillingForRoom.pipe(Layer.provide(billingClient), Layer.provide(BillingForRoomSlot));
 

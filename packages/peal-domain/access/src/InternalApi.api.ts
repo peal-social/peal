@@ -14,7 +14,7 @@ export class InternalApi extends Domain.Api(
   {
     model: Access,
     commands: ["AddMember", "AcceptInvitation", "RetireKey", "AddCustomer", "OffboardCustomer"],
-    views: ["Standing", "Bearer", "Invitations", "InvitationsFor", "PartnerBearer"],
+    views: ["Standing", "CustomerOf", "Bearer", "Invitations", "InvitationsFor", "PartnerBearer"],
     streams: [],
     queries: ["WorkspacesOf", "Tenancy"],
   },

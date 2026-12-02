@@ -3,7 +3,6 @@ import { MemberApi as AccessApi } from "peal-domain-access/MemberApi.api";
 import { ExternalId } from "peal-domain-access/Partner/Details";
 import { PartnerScope } from "peal-domain-access/Partner/Scope";
 import { Slug, WorkspaceName } from "peal-domain-access/Workspace/Slug.id";
-import { InternalApi as BillingInternalApi } from "peal-domain-billing/InternalApi.api";
 import { workspaceHeader } from "peal-domain-shared/Session.middleware";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import * as Effect from "effect/Effect";
@@ -15,7 +14,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { Authenticator, type PartnerCaller } from "../Auth/Authenticator.ts";
 import { digestOf } from "../Auth/Keys.ts";
-import { enrolId, payerOf } from "../Billing/Payers.ts";
+import { payerOf } from "../Billing/Payers.ts";
 import { atSurface } from "../Public/Domain.ts";
 import { drawPartnerKeyId, drawPartnerSecret, partnerStartOf } from "./PartnerSecrets.ts";
 
@@ -145,7 +144,7 @@ const slugOf = (name: string) => {
 /**
  * `POST /api/partner/workspaces` `{ name, externalId?, slug? }`: a
  * workspace for one of the partner's customers, with no member, billed
- * with the partner's own (`AddWorkspace` to the home workspace's payer).
+ * with the partner's own (`payerOf`: to whoever pays for the home workspace).
  * An external id the partner already gave answers 409 with its workspace.
  */
 const create = withScope("workspaces:write", (caller, request) =>
@@ -153,7 +152,6 @@ const create = withScope("workspaces:write", (caller, request) =>
     const body = yield* request.json.pipe(Effect.flatMap(Schema.decodeUnknownEffect(NewCustomer)), Effect.option);
     if (Option.isNone(body)) return answer(400, { _tag: "BadRequest", message: "Send { name, externalId?, slug? }." });
     const access = yield* AccessInternalApi.Client;
-    const billing = yield* BillingInternalApi.Client;
     const workspaceId = WorkspaceId.make(crypto.randomUUID());
     yield* access.AddCustomer(
       {
@@ -165,22 +163,10 @@ const create = withScope("workspaces:write", (caller, request) =>
       },
       { consistency: "strong" },
     );
-    // The customer pools with the partner: billed to whoever pays for the home workspace.
-    const customerId = yield* payerOf(caller.partnerId);
-    yield* billing
-      .AddWorkspace({ workspaceId, customerId }, { commandId: enrolId(workspaceId, customerId), consistency: "strong" })
-      .pipe(
-        // Something counted for the new workspace first (`payerOf`), which billed it to itself, and a
-        // workspace billed stays with its customer: the partner does not pay for it. Said, for staff to move.
-        Effect.catchTag("BilledElsewhere", (elsewhere) =>
-          Effect.logError("A partner's new workspace was billed to another customer first", {
-            workspaceId,
-            partnerCustomerId: customerId,
-            billedTo: elsewhere.customerId,
-          }),
-        ),
-        Effect.orDie,
-      );
+    // The customer pools with the partner: `payerOf` bills a customer's workspace to whoever pays
+    // for the partner's home. Something that counted for it first enrolled the same pair, so it is
+    // the partner's either way; a request that stopped here is billed so at the workspace's first use.
+    yield* payerOf(workspaceId);
     return answer(201, { id: workspaceId, externalId: body.value.externalId ?? null, name: body.value.name });
   }),
 );

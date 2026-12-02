@@ -1,4 +1,3 @@
-import type * as Domain from "@alchemy.run/domain";
 import { InternalApi as BillingInternalApi } from "peal-domain-billing/InternalApi.api";
 import { CalendarMonth } from "peal-domain-billing/Period/Period.id";
 import { Allowance } from "peal-domain-publishing/Allowance/Allowance.external";
@@ -19,7 +18,7 @@ import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import { payerOf } from "../Billing/Payers.ts";
+import { type PayerClients, payerOf } from "../Billing/Payers.ts";
 import { ClaimLedger } from "./ClaimLedger.ts";
 
 /**
@@ -58,7 +57,7 @@ export const PostClaimsLive = Layer.effect(
   Effect.gen(function* () {
     const billing = yield* BillingInternalApi.Client;
     const ledger = yield* ClaimLedger;
-    const context = yield* Effect.context<Domain.Api.ClientKey<"billing-internal">>();
+    const context = yield* Effect.context<PayerClients>();
     const book = (workspaceId: WorkspaceId, month: string) =>
       Effect.map(payerOf(workspaceId), (customerId) => ({
         workspaceId,

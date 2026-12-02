@@ -1,4 +1,3 @@
-import type * as Domain from "@alchemy.run/domain";
 import { AccountIndex as SocialAccountIndex } from "peal-domain-social-accounts/Account/AccountIndex";
 import { InternalApi as BillingInternalApi } from "peal-domain-billing/InternalApi.api";
 import { AssetIndex } from "peal-domain-media/Asset/AssetIndex";
@@ -9,7 +8,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import { poolOf } from "../Billing/Payers.ts";
+import { type PayerClients, poolOf } from "../Billing/Payers.ts";
 
 const Named = Schema.Struct({ input: Schema.Struct({ workspaceId: WorkspaceId }) });
 const workspaceOf = Schema.decodeUnknownOption(Named);
@@ -28,7 +27,7 @@ export const MediaAllowanceLive = Layer.effect(
     const billing = yield* BillingInternalApi.Client;
     const assets = yield* AssetIndex;
     const socialAccounts = yield* SocialAccountIndex;
-    const context = yield* Effect.context<Domain.Api.ClientKey<"billing-internal">>();
+    const context = yield* Effect.context<PayerClients>();
     const allowanceOf = (workspaceId: WorkspaceId) =>
       Effect.gen(function* () {
         const { workspaces } = yield* poolOf(workspaceId);

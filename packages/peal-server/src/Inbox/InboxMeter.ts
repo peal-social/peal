@@ -1,4 +1,3 @@
-import type * as Domain from "@alchemy.run/domain";
 import { InternalApi as BillingInternalApi } from "peal-domain-billing/InternalApi.api";
 import { CalendarMonth } from "peal-domain-billing/Period/Period.id";
 import type { Platform } from "peal-domain-inbox/Platform";
@@ -7,7 +6,7 @@ import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import { payerOf } from "../Billing/Payers.ts";
+import { type PayerClients, payerOf } from "../Billing/Payers.ts";
 
 /** A read the meter let through: whether billing counted it, so a read that returned nothing gives it back. */
 export interface Claimed {
@@ -48,7 +47,7 @@ export const InboxMeterLive = Layer.effect(
   InboxMeter,
   Effect.gen(function* () {
     const billing = yield* BillingInternalApi.Client;
-    const context = yield* Effect.context<Domain.Api.ClientKey<"billing-internal">>();
+    const context = yield* Effect.context<PayerClients>();
     const book = (workspaceId: WorkspaceId, meter: "xApi") =>
       Effect.gen(function* () {
         const month = CalendarMonth.make(DateTime.formatIsoDateUtc(yield* DateTime.now).slice(0, 7));

@@ -1,8 +1,7 @@
-import type * as Domain from "@alchemy.run/domain";
 import { Allowance, LimitReached, PaymentRequired } from "peal-domain-social-accounts/Allowance.external";
 import { InternalApi as BillingInternalApi } from "peal-domain-billing/InternalApi.api";
 import * as Effect from "effect/Effect";
-import { payerOf } from "../Billing/Payers.ts";
+import { type PayerClients, payerOf } from "../Billing/Payers.ts";
 
 /**
  * The social accounts model's places, over billing's: each connected social account
@@ -16,7 +15,7 @@ import { payerOf } from "../Billing/Payers.ts";
 export const SocialAccountsAllowanceLive = Allowance.toLayer(
   Effect.gen(function* () {
     const billing = yield* BillingInternalApi.Client;
-    const context = yield* Effect.context<Domain.Api.ClientKey<"billing-internal">>();
+    const context = yield* Effect.context<PayerClients>();
     return {
       reserve: ({ reservation, workspaceId, platform }) =>
         Effect.gen(function* () {
