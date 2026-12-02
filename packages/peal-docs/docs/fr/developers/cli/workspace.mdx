@@ -110,7 +110,7 @@ peal webhooks send-test --endpoint-id "<identifiant>" --workspace-id "$PEAL_WORK
 peal webhooks list --endpoint-id "<identifiant>" --status failed --take 20
 ```
 
-`update-endpoint` change l'adresse d'un point de terminaison, ses événements, ses comptes ou son activation. `resend-delivery` et `resend-deliveries` renvoient des livraisons. `standing get --key <identifiant>` indique depuis quand chaque tentative échoue. Créer un point de terminaison, renouveler son secret et régler des valeurs d'en-tête tirent des secrets : cela se fait dans l'application web ou avec `POST /api/webhooks/endpoints`, comme le montre [Webhooks](/developers/webhooks).
+`update-endpoint` change l'adresse d'un point de terminaison, ses événements, ses comptes ou son activation. `resend-delivery` et `resend-deliveries` renvoient des livraisons. `standing get --key <identifiant>` indique depuis quand chaque tentative échoue. Créer un point de terminaison, renouveler son secret et régler des valeurs d'en-tête tirent des secrets : cela se fait dans l'application web ou avec les routes `/api/v1/webhooks` de l'API, comme le montre [Webhooks](/developers/webhooks#create).
 
 ## Vos notifications [#notifications]
 

@@ -16,7 +16,7 @@ Peal draws a secret for each endpoint: `whsec_` followed by 32 random bytes in b
   server's secrets.
 </Callout>
 
-Rotating the secret (**Rotate the secret** in the web app, or `POST /api/webhooks/endpoints/{endpointId}/rotate`) gives you a new one, also shown once. For the next 24 hours, each delivery carries two signatures, one per secret, so you can switch your server to the new secret without missing a delivery. After that, the old secret signs nothing.
+Rotating the secret (**Rotate the secret** in the web app, or `POST /api/v1/webhooks/{webhookId}/rotate-secret`) gives you a new one, also shown once. For the next 24 hours, each delivery carries two signatures, one per secret, so you can switch your server to the new secret without missing a delivery. After that, the old secret signs nothing.
 
 ## What Peal sends [#request]
 

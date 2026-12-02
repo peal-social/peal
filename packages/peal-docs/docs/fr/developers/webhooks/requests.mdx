@@ -16,7 +16,7 @@ Peal tire un secret pour chaque point de terminaison : `whsec_` suivi de 32 oct
   terminaison. Copiez-le alors dans les secrets de votre serveur.
 </Callout>
 
-Renouveler le secret (**Renouveler le secret** dans l’application web, ou `POST /api/webhooks/endpoints/{endpointId}/rotate`) vous en donne un nouveau, montré une seule fois lui aussi. Pendant les 24 heures suivantes, chaque livraison porte deux signatures, une par secret : vous pouvez passer votre serveur au nouveau secret sans manquer de livraison. Ensuite, l’ancien secret ne signe plus rien.
+Renouveler le secret (**Renouveler le secret** dans l’application web, ou `POST /api/v1/webhooks/{webhookId}/rotate-secret`) vous en donne un nouveau, montré une seule fois lui aussi. Pendant les 24 heures suivantes, chaque livraison porte deux signatures, une par secret : vous pouvez passer votre serveur au nouveau secret sans manquer de livraison. Ensuite, l’ancien secret ne signe plus rien.
 
 ## Ce que Peal envoie [#request]
 

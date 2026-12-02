@@ -16,11 +16,11 @@ You can manage webhooks from four places:
 | Where            | What you can do there                                                                                                                                                                                                                  |
 | ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | The web app      | Everything, under **Settings**, then **Webhooks**                                                                                                                                                                                      |
-| HTTP             | Add an endpoint, rotate its secret and change it, with the [routes below](#create). These draw or seal a secret, so they have routes of their own                                                                                      |
+| The API          | Everything but the delivery log: list the event types, add, read, change, test and delete endpoints, rotate their secrets, with the [routes below](#create)                                                                            |
 | The command line | Read the endpoints and the delivery log, change, delete, test and resend: `peal webhooks` ([command line](/developers/cli))                                                                                                            |
 | MCP              | Read the endpoints (`webhooks_Endpoints_get`, `webhooks_Standing_get`) and the log (`webhooks_List_ask`), send a test event (`webhooks_SendTest_send`) and resend a delivery (`webhooks_ResendDelivery_send`) ([MCP](/developers/mcp)) |
 
-The public API under `/api/v1` has no webhooks group yet, and the SDK has no webhook functions.
+The SDK has a function for each route (`webhooksCreate`, `webhooksList` and the others).
 
 Two permissions cover webhooks:
 
@@ -97,41 +97,44 @@ Values stay with their origin. Peal only sends a value to the origin (scheme, ho
 
 ## Add an endpoint [#create]
 
-Three HTTP routes draw or seal an endpoint's secret and header values. Each takes an API key or a signed-in session, like the API, and acts in the key's workspace, or the one the `Peal-Workspace` header names:
+The API's webhooks group, under `/api/v1/webhooks`, manages a workspace's endpoints. Like the rest of the API, it takes an API key and acts in the key's workspace, or the one the `Peal-Workspace` header names:
 
-| Route                                              | What it does                                                                                        |
-| -------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| `POST /api/webhooks/endpoints`                     | Adds an endpoint, and answers 201 with the endpoint and its `secret`, shown this once               |
-| `POST /api/webhooks/endpoints/{endpointId}/rotate` | Gives the endpoint a new secret, shown this once ([rotation](/developers/webhooks/requests#secret)) |
-| `PATCH /api/webhooks/endpoints/{endpointId}`       | Changes the fields you send; what you leave out stays. `"enabled": true` turns it back on           |
+| Route                                             | What it does                                                                              | Permission        |
+| ------------------------------------------------- | ----------------------------------------------------------------------------------------- | ----------------- |
+| `GET /api/v1/webhooks/event-types`                | Lists the [event types](/developers/webhooks/events#events) an endpoint can subscribe to  | None              |
+| `GET /api/v1/webhooks`                            | Lists the workspace's endpoints                                                           | `webhooks:read`   |
+| `POST /api/v1/webhooks`                           | Adds an endpoint, and answers 201 with it and its `secret`, shown this once               | `webhooks:manage` |
+| `GET /api/v1/webhooks/{webhookId}`                | Reads one endpoint                                                                        | `webhooks:read`   |
+| `PATCH /api/v1/webhooks/{webhookId}`              | Changes the fields you send; what you leave out stays. `"enabled": true` turns it back on | `webhooks:manage` |
+| `DELETE /api/v1/webhooks/{webhookId}`             | Deletes the endpoint and its secrets, and answers 204                                     | `webhooks:manage` |
+| `POST /api/v1/webhooks/{webhookId}/test`          | Sends it a [test event](#test), and answers 202 with the event's id                       | `webhooks:manage` |
+| `POST /api/v1/webhooks/{webhookId}/rotate-secret` | Gives it a new secret, shown this once ([rotation](/developers/webhooks/requests#secret)) | `webhooks:manage` |
 
-Add one with the address, the events and, if you want, a description, social accounts and headers:
+Add one with the address and the events. You can also give it a description, social accounts and headers:
 
 <CodeGroup>
 
 ```ts TypeScript
-const response = await fetch("https://app.peal.social/api/webhooks/endpoints", {
-  method: "POST",
-  headers: {
-    authorization: `Bearer ${process.env.PEAL_API_KEY}`,
-    "content-type": "application/json",
-    "peal-workspace": "0190f3a0-0000-7000-8000-00000000a001",
-  },
-  body: JSON.stringify({
+import { createPeal, webhooksCreate } from "@peal-social/sdk";
+
+const client = createPeal({ apiKey: process.env.PEAL_API_KEY ?? "" });
+
+const { data } = await webhooksCreate({
+  client,
+  body: {
     url: "https://hooks.example.com/peal",
     description: "Posts to the support dashboard",
     eventTypes: ["post.published", "post.failed"],
-  }),
+  },
 });
 
 // Shown this once: keep it with your server's other secrets.
-const { endpoint, secret } = await response.json();
+const secret = data?.secret;
 ```
 
 ```bash curl
-curl -X POST https://app.peal.social/api/webhooks/endpoints \
+curl -X POST https://app.peal.social/api/v1/webhooks \
   -H "Authorization: Bearer $PEAL_API_KEY" \
-  -H "Peal-Workspace: 0190f3a0-0000-7000-8000-00000000a001" \
   -H "Content-Type: application/json" \
   -d '{
     "url": "https://hooks.example.com/peal",
@@ -146,14 +149,16 @@ The answer holds the endpoint as its members see it, and its signing secret:
 
 ```json
 {
-  "endpoint": {
-    "endpointId": "0190f3a0-0000-7000-8000-00000000e001",
+  "webhook": {
+    "id": "0190f3a0-0000-7000-8000-00000000e001",
     "url": "https://hooks.example.com/peal",
     "description": "Posts to the support dashboard",
     "eventTypes": ["post.published", "post.failed"],
     "socialAccountIds": [],
     "headerNames": [],
-    "status": { "_tag": "Enabled" },
+    "status": "enabled",
+    "disabledReason": null,
+    "disabledAt": null,
     "createdAt": "2026-12-01T08:00:00.000Z",
     "updatedAt": "2026-12-01T08:00:00.000Z"
   },
@@ -161,48 +166,83 @@ The answer holds the endpoint as its members see it, and its signing secret:
 }
 ```
 
-A disabled endpoint's `status` is `{ "_tag": "Disabled", "reason": …, "at": … }`, where `reason` is `manual` (a member turned it off), `failing` or `gone` ([When Peal turns an endpoint off](/developers/webhooks/delivery#auto-disable)).
+A disabled endpoint has `"status": "disabled"`, with `disabledAt` and a `disabledReason`: `manual` (a member turned it off), `failing` or `gone` ([When Peal turns an endpoint off](/developers/webhooks/delivery#auto-disable)). The list and the reads answer the same object, without the secret.
 
-### Read, test and delete [#manage]
+### Retries and the secret [#idempotency]
 
-The other actions go through the web app, the command line or MCP. On the command line, for example:
+Send an `Idempotency-Key` when you create an endpoint, so a request retried after a lost answer doesn't make a second one. The endpoint's id is drawn from the key. A second request under the same key makes nothing and is refused with `WebhookAlreadyCreated`, whose `webhookId` names the endpoint. The secret is only in the first answer: if that answer was lost, read the endpoint and [rotate its secret](/developers/webhooks/requests#secret).
 
-```sh CLI
-# The workspace's endpoints, by id.
-peal webhooks endpoints get --key 0190f3a0-0000-7000-8000-00000000a001
+A change sets the fields it names, so sending it again changes nothing more. Each rotation draws a new secret, with a key or without.
 
-# A test event, under an id you draw.
-peal webhooks send-test \
-  --workspace-id 0190f3a0-0000-7000-8000-00000000a001 \
-  --endpoint-id 0190f3a0-0000-7000-8000-00000000e001 \
-  --event-id 0190f3a0-0000-7000-8000-00000000f301
+### Send a test event [#test]
 
-# Delete an endpoint and its secrets. Its log stays until it expires.
-peal webhooks delete-endpoint \
-  --workspace-id 0190f3a0-0000-7000-8000-00000000a001 \
-  --endpoint-id 0190f3a0-0000-7000-8000-00000000e001
+`POST /api/v1/webhooks/{webhookId}/test`, with no body, sends the endpoint a `webhook.test` event, whatever it subscribes to. With `?type=post.published`, or any other type of the catalogue, it sends a made-up event of that type, marked `"sample": true`. The delivery is signed like any other and shows in the log, so it checks your receiver from end to end:
+
+<CodeGroup>
+
+```ts TypeScript
+import { createPeal, webhooksTest } from "@peal-social/sdk";
+
+const client = createPeal({ apiKey: process.env.PEAL_API_KEY ?? "" });
+
+const { data } = await webhooksTest({
+  client,
+  path: { webhookId: "0190f3a0-0000-7000-8000-00000000e001" },
+  query: { type: "post.published" },
+});
+
+// The delivery's `webhook-id` header.
+const eventId = data?.eventId;
 ```
+
+```bash curl
+curl -X POST "https://app.peal.social/api/v1/webhooks/0190f3a0-0000-7000-8000-00000000e001/test?type=post.published" \
+  -H "Authorization: Bearer $PEAL_API_KEY"
+```
+
+</CodeGroup>
+
+The endpoint must be enabled. A workspace can send 30 test events and resends an hour.
 
 ### Errors [#errors]
 
-A route refuses as the API does, with its [error envelope](/developers/conventions/errors): `_tag` names the refusal, `code` is the same name in snake case, beside `message`, `requestId` and the refusal's own fields:
+The routes refuse as the rest of the API does, with its [error envelope](/developers/conventions/errors): `_tag` names the refusal, `code` is the same name in snake case, beside `message`, `requestId` and the refusal's own fields:
 
-| Status | `_tag`                 | When                                                                                                                                                |
-| ------ | ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 400    | `InvalidRequest`       | The body doesn't read. `issues` says what was wrong, and where.                                                                                     |
-| 401    | `Unauthenticated`      | No API key, session or token the server accepts.                                                                                                    |
-| 403    | `Forbidden`            | The key, session or token lacks `webhooks:manage` (`permission`).                                                                                   |
-| 404    | `WorkspaceNotFound`    | No workspace is named, or you aren't a member of the one named.                                                                                     |
-| 404    | `EndpointNotFound`     | The workspace has no endpoint with this id.                                                                                                         |
-| 409    | `TooManyEndpoints`     | The workspace already has 10 endpoints (`allowed`). Delete one first.                                                                               |
-| 409    | `EndpointTaken`        | Another endpoint has this id.                                                                                                                       |
-| 422    | `InvalidUrl`           | The address breaks the rules above. `problem` is `malformed`, `notHttps` (not HTTPS, or a port other than 443), `credentials` or `tooLong`.         |
-| 422    | `UrlNotDeliverable`    | Peal doesn't deliver to the address. `reason` is `notPublic` (it leads inside a private network), `unknownHost` or `ownServer` (it is Peal itself). |
-| 422    | `HeadersRefused`       | More than 5 headers, a name twice or one Peal refuses, or a header kept with `null` that the endpoint doesn't have.                                 |
-| 422    | `HeaderValuesRequired` | A new `url` on another origin, on an endpoint with headers, without every header's `value` or `[]`.                                                 |
+| Status | `_tag`                        | When                                                                                                                                                |
+| ------ | ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 400    | `InvalidRequest`              | The request doesn't read, or names an event type the catalogue doesn't have. `issues` says what was wrong, and where.                               |
+| 401    | `Unauthenticated`             | No API key or token the server accepts.                                                                                                             |
+| 403    | `Forbidden`                   | The key or token lacks the route's permission (`permission`).                                                                                       |
+| 404    | `WorkspaceNotFound`           | No workspace is named, or you aren't a member of the one named.                                                                                     |
+| 404    | `WebhookNotFound`             | The workspace has no endpoint with this id.                                                                                                         |
+| 409    | `LimitReached`                | The workspace already has 10 endpoints (`maximum`). Delete one first.                                                                               |
+| 409    | `WebhookAlreadyCreated`       | An endpoint was already created under this `Idempotency-Key` (`webhookId`). See [Retries and the secret](#idempotency).                             |
+| 409    | `WebhookNotEnabled`           | A test for a disabled endpoint. Enable it first.                                                                                                    |
+| 422    | `InvalidWebhookUrl`           | The address breaks the rules above. `problem` is `malformed`, `notHttps` (not HTTPS, or a port other than 443), `credentials` or `tooLong`.         |
+| 422    | `WebhookUrlNotDeliverable`    | Peal doesn't deliver to the address. `reason` is `notPublic` (it leads inside a private network), `unknownHost` or `ownServer` (it is Peal itself). |
+| 422    | `WebhookHeadersRefused`       | More than 5 headers, a name twice or one Peal refuses, or a header kept with `null` that the endpoint doesn't have.                                 |
+| 422    | `WebhookHeaderValuesRequired` | A new `url` on another origin, on an endpoint with headers, without every header's `value` or `[]`.                                                 |
+| 429    | `TooManyWebhookTests`         | The workspace sent all its test events and resends this hour. Try again after `retryAfterSeconds`.                                                  |
+
+### The web app's routes [#web-routes]
+
+The web app adds and changes endpoints through routes of its own, which take a signed-in session or an API key: `POST /api/webhooks/endpoints`, `POST /api/webhooks/endpoints/{endpointId}/rotate` and `PATCH /api/webhooks/endpoints/{endpointId}`. They answer the endpoint in another shape (`endpointId`, and `status` as `{ "_tag": "Enabled" }`). Use the `/api/v1/webhooks` routes in your own code.
 
 ## Self-hosting [#self-hosting]
 
 Webhooks need no setting of their own. Signing secrets and header values are encrypted with the keys in [`PEAL_TOKEN_KEYS`](/self-hosting/environment-variables), like the tokens of connected social accounts.
 
-Deliveries leave from the server, so it must be able to reach your receivers over HTTPS. They only go to public addresses: an endpoint on `localhost` or inside your private network is refused, on your own server too.
+Deliveries leave from the server, so it must be able to reach your receivers over HTTPS. Peal checks every address the same way, on Peal Cloud and on your own server:
+
+| Rule                      | What it means                                                                                                                                                   |
+| ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| HTTPS on port 443         | `http://` and any other port are refused (`InvalidWebhookUrl`), whatever the settings.                                                                          |
+| A public host             | Every address the host resolves to must be public: loopback (`localhost`, `127.0.0.1`), private and link-local ranges are refused (`WebhookUrlNotDeliverable`). |
+| Not Peal itself           | An address on the server's own origin (`PUBLIC_URL`) is refused.                                                                                                |
+| A certificate Peal trusts | The server checks the receiver's TLS certificate against its host name, so a self-signed certificate fails unless the server trusts its authority.              |
+
+On your own server, [`PEAL_OUTBOUND_ALLOWED_HOSTS`](/self-hosting/environment-variables) names hosts on your own network that pass the public-host rule, such as an automation server beside Peal. The other rules still apply to them.
+
+### Test a receiver on your machine [#local]
+
+A receiver on your laptop, such as an automation tool listening on `http://localhost:5678`, can't be an endpoint as it is: it's neither HTTPS on port 443 nor public. Give it a public HTTPS address with a tunnel that forwards to your machine, and register that address. Some automation tools can open one for you. On your own Peal server, you can instead serve the receiver over HTTPS on port 443 under a host name on your network, and name that host in `PEAL_OUTBOUND_ALLOWED_HOSTS`.

@@ -5,9 +5,11 @@ what happens (`post.published`, `post.failed` and the other event types).
 Reading them needs `webhooks:read`, changing them `webhooks:manage`.
 
 Creating an endpoint, rotating its secret and setting its headers' values
-are done in the web app, which shows the signing secret once: no command,
-tool or public HTTP operation does them, so that a secret never passes
-through an agent. Ask the person to do it.
+show the signing secret once. They are done in the web app, or by the
+person's own code through the public API (`POST /api/v1/webhooks`,
+`POST /api/v1/webhooks/{webhookId}/rotate-secret`). No command or tool
+does them, so that a secret never passes through an agent. Ask the person
+to do it.
 
 The command line, and the MCP tools named `webhooks_*`, read and manage the
 rest:
