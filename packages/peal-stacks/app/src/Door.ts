@@ -7,7 +7,7 @@ import { doorCaddyfile, doorPorts } from "peal-server/Docker/Door";
 import { MemoryBudget, dockerMemory } from "peal-server/Docker/Memory";
 import { EdgeNetwork, edgeOrigins } from "peal-server/Docker/Edge";
 import { Engine } from "peal-server/Docker/Engine";
-import { pealDockerfile, pealDockerfileText } from "peal-server/Docker/PealDocker";
+import { pealDockerfileText } from "peal-server/Docker/PealDocker";
 import { steadyBuild } from "peal-server/Docker/SteadyBuild";
 import { Network } from "peal-server/Docker/Postgres";
 import { Settings } from "peal-server/Docker/Settings";
@@ -36,13 +36,17 @@ export const Door = Effect.gen(function* () {
     const path = join(tmpdir(), `peal-door-${tag}`);
     sharedFolder(path);
     writeShared(join(path, "Caddyfile"), caddyfile);
+    // The text of its Dockerfile in peal-docker, copied into the context:
+    // with the Dockerfile outside it, a server's engine gave the image a
+    // new id though nothing had changed, rolling its service.
+    writeShared(join(path, "Dockerfile"), dockerfile);
     return path;
   });
   const image = yield* Docker.Image("DoorImage", {
     ...engine,
     name: "peal-door",
     tag,
-    build: { context: folder, dockerfile: pealDockerfile("door"), options: steadyBuild() },
+    build: { context: folder, dockerfile: join(folder, "Dockerfile"), options: steadyBuild() },
   });
   return yield* Docker.Container("Door", {
     ...engine,

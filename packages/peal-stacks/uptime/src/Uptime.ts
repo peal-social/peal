@@ -11,7 +11,7 @@ import * as RemovalPolicy from "alchemy/RemovalPolicy";
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import type * as Redacted from "effect/Redacted";
-import { pealDockerfile } from "peal-server/Docker/PealDocker";
+import { pealDockerfileText } from "peal-server/Docker/PealDocker";
 import { caddyfile } from "./Caddyfile.ts";
 import { accessSecretsOf, alertingOf, heartbeatSecretOf, monitorConfig, statusConfig } from "./Gatus.ts";
 import { type AlertingSetting, alertingSettings, type UptimeSettings } from "./Settings.ts";
@@ -44,8 +44,8 @@ const builtImage = (
   files: ReadonlyArray<{ readonly path: string; readonly content: string | Buffer }>,
 ) =>
   Effect.gen(function* () {
-    const dockerfile = pealDockerfile(`uptime-${name}`);
-    const hash = createHash("sha256").update(readFileSync(dockerfile, "utf8"));
+    const dockerfile = pealDockerfileText(`uptime-${name}`);
+    const hash = createHash("sha256").update(dockerfile);
     for (const file of files) hash.update(file.path).update("\0").update(file.content).update("\0");
     const tag = hash.digest("hex").slice(0, 16);
     const folder = yield* Effect.sync(() => {
@@ -54,13 +54,17 @@ const builtImage = (
         mkdirSync(join(path, file.path, ".."), { recursive: true });
         writeFileSync(join(path, file.path), file.content);
       }
+      // The text of its Dockerfile in peal-docker, copied into the context:
+      // with the Dockerfile outside it, a server's engine gave the image a
+      // new id though nothing had changed, rolling its service.
+      writeFileSync(join(path, "Dockerfile"), dockerfile);
       return path;
     });
     return yield* Docker.Image(id, {
       context,
       name: `peal-uptime-${id.toLowerCase().replace(/image$/, "")}`,
       tag,
-      build: { context: folder, dockerfile },
+      build: { context: folder, dockerfile: join(folder, "Dockerfile") },
     });
   });
 

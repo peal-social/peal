@@ -2,8 +2,8 @@
 
 This package holds every image's Dockerfile, and the files they copy
 (`config/`). Nothing here runs anything: the stacks build each image
-through Alchemy's `Docker.Image`, its `build.dockerfile` naming the file
-here (`peal-server/Docker/PealDocker`). The development stack is
+through Alchemy's `Docker.Image` from the file here
+(`peal-server/Docker/PealDocker`), as below. The development stack is
 `packages/peal-stacks/dev`; there is no Compose file.
 
 | Dockerfile                      | Image                                                              | Built by                                                      |
@@ -31,10 +31,13 @@ here (`peal-server/Docker/PealDocker`). The development stack is
   the pool takes a Dockerfile's text, built in the runners' bundle folder.
 - `collector`, `door` and the Uptime stack's are a pinned base and a file
   the stack writes at deploy (the collector's configuration, a Caddyfile,
-  a Gatus configuration), which is the build context. Their tag hashes
-  this file and that one, so their text is the bytes it was in
-  TypeScript: they name no BuildKit frontend, and a line added rolls their
-  service.
+  a Gatus configuration), in a folder of its own that is the build
+  context. The stack copies the Dockerfile's text into that folder and
+  builds it there: named outside its context, the same Dockerfile gave
+  the Uptime server's engine a new image id though nothing had changed
+  (2026-12-02), which would roll the service. Their tag hashes this file
+  and that one, so their text is the bytes it was in TypeScript: they name
+  no BuildKit frontend, and a line added rolls their service.
 
 ## Rules
 

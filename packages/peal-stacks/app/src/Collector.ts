@@ -23,7 +23,7 @@ import { MemoryBudget, goMemoryLimit } from "peal-server/Docker/Memory";
 import { Network } from "peal-server/Docker/Postgres";
 import { Settings } from "peal-server/Docker/Settings";
 import { sharedFolder, writeShared } from "peal-server/Docker/SharedFiles";
-import { pealDockerfile, pealDockerfileText } from "peal-server/Docker/PealDocker";
+import { pealDockerfileText } from "peal-server/Docker/PealDocker";
 import { steadyBuild } from "peal-server/Docker/SteadyBuild";
 import { collectorAlias } from "peal-server/Telemetry";
 
@@ -117,13 +117,17 @@ export const Collector = (destinations: TelemetryDestinations) =>
       const path = join(tmpdir(), `peal-collector-${tag}`);
       sharedFolder(path);
       writeShared(join(path, "config.yaml"), config);
+      // The text of its Dockerfile in peal-docker, copied into the context:
+      // with the Dockerfile outside it, a server's engine gave the image a
+      // new id though nothing had changed, rolling its service.
+      writeShared(join(path, "Dockerfile"), collectorDockerfile);
       return path;
     });
     const image = yield* Docker.Image("CollectorImage", {
       ...engine,
       name: "peal-collector",
       tag,
-      build: { context: folder, dockerfile: pealDockerfile("collector"), options: steadyBuild() },
+      build: { context: folder, dockerfile: join(folder, "Dockerfile"), options: steadyBuild() },
     });
 
     // The secrets travel in the service's environment, which the
