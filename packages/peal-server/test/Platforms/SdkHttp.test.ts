@@ -7,6 +7,7 @@ import { createPosts } from "@distilled.cloud/x/x";
 import { assert, describe, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Redacted from "effect/Redacted";
+import { sdkFailureOf } from "../../src/Platforms/SdkFailure.ts";
 import { noAnswerOf, withSdk } from "../../src/Platforms/SdkHttp.ts";
 import { fakeHttp, type Handler, type Incoming } from "./fakeServers.ts";
 
@@ -14,7 +15,7 @@ import { fakeHttp, type Handler, type Incoming } from "./fakeServers.ts";
 // JSON call carries the grant's bearer token, a multipart body keeps its
 // boundary, a lost answer is seen once by the platform and surfaces as
 // `lost`, an origin never reached as `unsent`, a 429 is never sent again,
-// and no trace header leaves. Synthetic tokens only.
+// a redirect is never followed, and no trace header leaves. Synthetic tokens only.
 
 const xOrigin = "https://api.x.test";
 const telegramOrigin = "https://api.telegram.test";
@@ -115,4 +116,19 @@ describe("SdkHttp", () => {
       assert.isUndefined(noAnswerOf(failure));
     }),
   );
+
+  for (const status of [302, 307]) {
+    it.effect(`a ${status} is never followed: the call fails, and nothing reaches the address it names`, () =>
+      Effect.gen(function* () {
+        const elsewhere = recording(() => ({ status: 200, body: { data: { id: "9009", text: "synthetic post" } } }));
+        const x = recording(() => ({ status, headers: { location: "https://elsewhere.test/2/tweets" } }));
+        const http = fakeHttp({ [xOrigin]: x.handler, "https://elsewhere.test": elsewhere.handler });
+        const failed = yield* createPosts({ text: "synthetic post" }).pipe(onX, Effect.result, Effect.provide(http.layer));
+        const failure = failed._tag === "Failure" ? sdkFailureOf(failed.failure) : null;
+        assert.deepStrictEqual(failure?._tag === "Answered" ? failure.status : null, status);
+        assert.strictEqual(x.seen.length, 1);
+        assert.strictEqual(elsewhere.seen.length, 0);
+      }),
+    );
+  }
 });

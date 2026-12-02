@@ -206,6 +206,7 @@
       "disconnected": "{name} est déconnecté.",
       "untracked": "Les publicités gérées du mois sont épuisées : les nouvelles publicités de ce compte ne sont pas suivies avant le {date, date, long}. Celles déjà comptées, et les boosts faits avec Peal, continuent d’être mis à jour. Un moyen de paiement sur la page de facturation lève cette limite.",
       "readOnly": "Jamais : Peal ne fait que lire les comptes Google Ads",
+      "readOnlyServer": "Jamais : ce serveur ne fait que lire les comptes publicitaires",
       "reachedThrough": "Lu par le compte administrateur",
       "syncedEvery": "Lu toutes les six heures",
       "unreachable": "Inaccessible depuis le {date, date, medium} : le compte administrateur par lequel il était lu ne le gère plus, et la connexion ne l’atteint pas autrement. Rien n’en est lu tant qu’une personne qui y a accès ne s’est pas connectée ; ce qui a été lu reste."
@@ -227,7 +228,7 @@
     },
     "campaigns": {
       "title": "Campagnes",
-      "description": "{network, select, google {Telles que lues sur Google Ads, toutes les six heures, avec ce que chaque campagne a fait ces 30 derniers jours. Google Ads ne donne ici ni couverture ni résultats.} other {Telles que lues en dernier auprès du réseau publicitaire, toutes les heures, y compris celles créées en dehors de Peal, avec les résultats de leurs publicités sur les 30 derniers jours.}}",
+      "description": "{network, select, google {Telles que lues sur Google Ads, toutes les six heures, avec ce que chaque campagne a fait ces 30 derniers jours. Google Ads ne donne ici ni couverture ni résultats.} other {Telles que lues en dernier auprès du réseau publicitaire, toutes les six heures, y compris celles créées en dehors de Peal, avec les résultats de leurs publicités sur les 30 derniers jours.}}",
       "caption": "{network, select, google {Campagnes de {account}, avec ce que chacune a fait du {from} au {to}} other {Campagnes de {account}, avec les résultats de leurs publicités du {from} au {to}}}",
       "empty": "Ce compte publicitaire n’a aucune campagne.",
       "name": "Campagne",

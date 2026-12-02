@@ -55,22 +55,6 @@ const monitorIds = [
   "BackupFailed",
 ];
 
-/** The rules Grafana runs (`peal-server/grafana/alerting/rules.yaml`), which the monitors port. */
-const grafanaRules = [
-  "peal-api-failing-requests",
-  "peal-error-logs",
-  "peal-publishing-stalled",
-  "peal-publishing-runs-failing",
-  "peal-crons-stopped",
-  "peal-daily-crons-stopped",
-  "peal-disk-almost-full",
-  "peal-memory-low",
-  "peal-raid-degraded",
-  "peal-disk-failing",
-  "peal-backup-stale",
-  "peal-backup-failed",
-];
-
 /** The monitors whose alert wakes the routine in production: failures that leave something to read. */
 const investigated = [
   "FailingRequests",
@@ -280,15 +264,14 @@ describe("the Telemetry stack", () => {
     }),
   );
 
-  it("ports every rule Grafana runs, once each, and names its monitors after the stage", () => {
+  it("names its monitors after the stage, each one once", () => {
     const monitors = monitorsOf(telemetrySettings.production);
-    const ported = monitors.flatMap((monitor) => (monitor.ports === undefined ? [] : [monitor.ports]));
-    assert.deepStrictEqual([...new Set(ported)].toSorted(), grafanaRules.toSorted());
+    assert.strictEqual(new Set(monitors.map((monitor) => monitor.id)).size, monitors.length);
     assert.strictEqual(monitorName(telemetrySettings.sandbox, "Publishing is late"), "Publishing is late (sandbox)");
     for (const monitor of monitors) assert.match(monitor.description, /^(Critical|Warning)\. /u, monitor.id);
   });
 
-  it.effect("keeps Grafana's thresholds and waits", () =>
+  it.effect("keeps the thresholds and waits the Grafana rules had", () =>
     Effect.gen(function* () {
       const { recorded } = yield* record("production");
       const silent = props(recorded, "Silent");

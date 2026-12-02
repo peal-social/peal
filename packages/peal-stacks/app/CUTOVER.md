@@ -128,9 +128,8 @@ whose fields are named as the settings. `production.pass.env` (in Git)
 holds references only (`pass://Peal/<item>/<field>`);
 `scripts/production.sh plan|deploy` runs `pass-cli run --env-file
 production.pass.env -- alchemy …`, which resolves them into alchemy's
-environment alone, and reads the media bucket's key and the heartbeat's
-token from the Environment and Uptime stacks' outputs into its own
-variables. Nothing is written to a file. A setting given so wins over
+environment alone, and reads the media bucket's key from the
+Environment stack's outputs into its own variables. Nothing is written to a file. A setting given so wins over
 what the stack would generate (`StageSecrets.ts`, `BackupSettings`,
 `Blog.ts`), so production's own secrets never depend on the stack's
 state alone. `pass-cli run` refuses to start while any reference is
@@ -190,14 +189,13 @@ missing: the steps below make the missing ones. `pass-cli login` first.
    `STRIPE_METER_WEBHOOK_SECRET`, `STRIPE_PORTAL_CONFIGURATION`, and their
    four references in `production.pass.env`. Without them billing is off.
 6. **Check.** `pass-cli run --env-file production.pass.env -- true`
-   exits 0. The item `Heartbeat token · production` holds the token from
-   before the Uptime stack made its own; the script reads the Uptime
-   stack's instead, and the item can go.
+   exits 0. The item `Heartbeat token · production` held the token of
+   production's Grafana heartbeat, which ended with Grafana (2026-12-02):
+   the item can go.
 
 After the first deploy, `bun scripts/keep-secrets.ts production` updates
 the item's fields in place with what the stack generated still (expect
-none of the stage's own; Grafana's and the databases' passwords stay in
-the state).
+none of the stage's own; the databases' passwords stay in the state).
 
 ## SSH
 
@@ -396,8 +394,7 @@ once, and no stack owns them.
 9. **Check from outside.** `https://app.peal.social/api/ready` 204,
    `/login` 200, `https://peal.social`, `/blog/`, `https://docs.peal.social`,
    `https://peal.link/0000000` 404 with `{"code":"not_found"}`. The uptime
-   monitor's production group turns green, and its Grafana heartbeat
-   with it. Run the smoke test from `packages/peal-server`, without a mail
+   monitor's production group turns green. Run the smoke test from `packages/peal-server`, without a mail
    catcher: `bun scripts/smoke.ts https://app.peal.social`. It signs a
    made-up person up at Resend's address that accepts mail and reaches no
    one, checks the sign-up and that the sign-in waits for the
@@ -405,8 +402,8 @@ once, and no stack owns them.
    with `media:read`, `media:upload` and `media:delete` of a workspace kept
    for it, from Proton Pass), uploads and deletes an image; without the
    key it says it skipped that. The mail's own delivery is the owner's
-   sign-up (step 11). Within 15 minutes, Grafana's Explore shows
-   `peal_host_raid_degraded` from the new collector
+   sign-up (step 11). Within 15 minutes, the production metrics dataset
+   at Axiom shows `peal_host_raid_degraded` from the new collector
    (`servers/runbooks/failed-disk.md`, "Check it reports").
 10. **Stop the old stack**, its containers kept with their volumes, and
     its backups' timers:
@@ -505,14 +502,18 @@ Dead once production has moved, and deleted with the Ansible project:
 - **`peal-docker`:** `compose.production.yaml`, `server.Dockerfile` (the
   old server's image; the App stack builds `peal-server`'s runtime
   image), `config/production/grafana/alerting/rules.yaml` (the old
-  server's metrics; the stack's rules are
-  `peal-server/grafana/alerting/rules.yaml`, the disks' among them).
+  server's metrics; the stages' alerts are the Telemetry stack's monitors
+  at Axiom, the disks' among them).
   This branch keeps no `server.Dockerfile`: `main`'s release builds its
   own until the cutover. `web.Dockerfile`, `static.Dockerfile`,
-  `docs.Dockerfile`, `blog.Dockerfile`, `postgres.Dockerfile`, the
-  telemetry configuration, the contact points and the heartbeat stay: the
-  stack builds and reads them. `compose.yaml`, the development stack,
-  stays while developers use it beside a developer's stage.
+  `docs.Dockerfile`, `blog.Dockerfile` and `postgres.Dockerfile` stay: the
+  stack builds them. The telemetry configuration (`config/`, the contact
+  points and the heartbeat among it) stays for `compose.yaml` and
+  `compose.production.yaml` alone: the App stack has run no telemetry
+  store since 2026-12-02 and reads none of it, but for the folder the
+  connector's image is built in (`src/ConfigImage.ts`). `compose.yaml`, the
+  development stack, stays while developers use it beside a developer's
+  stage.
 
 Dead already, and removed: the `uptime` role, `playbooks/uptime.yml` and
 the `uptime` group (the Uptime stack runs the monitor).

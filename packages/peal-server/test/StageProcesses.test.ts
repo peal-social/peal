@@ -129,7 +129,10 @@ describe("the operators' door", () => {
 describe("each process's share of the server's memory", () => {
   it("leaves a quarter of a 4 GB server to the system and the uptime monitor beside the stack", () => {
     expect(stackBudget()).toBeLessThanOrEqual(3072);
-    expect(memoryBudget.tempo).toBeLessThan(592);
+  });
+
+  it("budgets no telemetry store: the records go to Axiom, or to the operator's endpoint", () => {
+    for (const store of ["tempo", "loki", "prometheus", "grafana"]) expect(memoryBudget).not.toHaveProperty(store);
   });
 
   it("bounds Node's heap on the Api and in the runners' image", () => {
@@ -139,7 +142,8 @@ describe("each process's share of the server's memory", () => {
   });
 
   it("bounds the collector by size, not by a share of the whole server", () => {
-    const { processors } = collectorConfig({ telemetry: "production", stage: "sandbox", axiom: undefined, operator: undefined });
+    const operator = { endpoint: "https://otlp.example.test", headers: [] };
+    const { processors } = collectorConfig({ telemetry: "production", stage: "sandbox", axiom: undefined, operator });
     expect(processors.memory_limiter).toStrictEqual({ check_interval: "1s", limit_mib: 150, spike_limit_mib: 40 });
     expect(150).toBeLessThan(memoryBudget.collector);
   });

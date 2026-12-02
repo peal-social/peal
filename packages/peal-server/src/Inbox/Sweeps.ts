@@ -91,6 +91,10 @@ export const sweepComments = Effect.fn("Peal.Inbox.sweepComments")(function* (no
   const due = yield* inbox.Due({ before: now, limit: batch }).pipe(Effect.orDie);
   const record = (row: DueRow, result: Parameters<typeof inbox.RecordRead>[0]["result"]) =>
     inbox.RecordRead({ threadId: row.threadId, result }, { commandId: `read:${row.threadId}:${iso(now)}` }).pipe(
+      Effect.map(({ reply }) => reply.kept),
+      // An id this sweep's earlier run sent, with what it read then: that read is recorded, and whether
+      // the thread is still kept is read now, as the reply would have said it.
+      Effect.catchTag("CommandIdReused", () => inbox.Kept({ ask: { _tag: "Thread", threadId: row.threadId } })),
       Effect.orDie,
       Effect.provide(context),
     );
@@ -143,7 +147,7 @@ export const sweepComments = Effect.fn("Peal.Inbox.sweepComments")(function* (no
             writtenAt: comment.writtenAt,
           }));
           yield* store.write({ threadId: row.threadId, at: now, complete: read.complete, comments });
-          const { reply: { kept } } = yield* record(row, {
+          const kept = yield* record(row, {
             _tag: "Read",
             complete: read.complete,
             seen: comments.map((comment) => comment.commentId),
@@ -209,7 +213,8 @@ export const sweepReviews = Effect.fn("Peal.Inbox.sweepReviews")(function* (now:
             { reviewId: doubt.reviewId, replyId: doubt.replyId, shown, readStartedAt: now },
             { commandId: `settle:${doubt.replyId}:${iso(now)}` },
           )
-          .pipe(Effect.orDie, Effect.provide(context));
+          // An id this sweep's earlier run sent, with what it read then: that settlement is recorded.
+          .pipe(Effect.catchTag("CommandIdReused", () => Effect.void), Effect.orDie, Effect.provide(context));
       }
       let latest: DateTime.Utc | null = null;
       for (const review of reviews) {
@@ -258,7 +263,14 @@ export const sweepMessages = Effect.fn("Peal.Inbox.sweepMessages")(function* (no
       const record = (result: Parameters<typeof inbox.RecordMessagesRead>[0]["result"]) =>
         inbox
           .RecordMessagesRead({ socialAccountId, result }, { commandId: `messages:${socialAccountId}:${iso(now)}` })
-          .pipe(Effect.orDie, Effect.provide(context));
+          .pipe(
+            Effect.map(({ reply }) => reply.kept),
+            // An id this sweep's earlier run sent, with what it read then: that read is recorded, and whether
+            // the account's messages are still kept is read now, as the reply would have said it.
+            Effect.catchTag("CommandIdReused", () => inbox.Kept({ ask: { _tag: "Messages", socialAccountId } })),
+            Effect.orDie,
+            Effect.provide(context),
+          );
       if (read._tag !== "Read") {
         yield* record(read._tag === "Ungranted" ? { _tag: "Ungranted" } : { _tag: "PutOff", until: read.until });
         return;
@@ -284,7 +296,7 @@ export const sweepMessages = Effect.fn("Peal.Inbox.sweepMessages")(function* (no
           deleted: conversation.deleted,
         })),
       });
-      const { reply: { kept } } = yield* record({ _tag: "Read", received: written.received, lastMessageAt: written.lastMessageAt });
+      const kept = yield* record({ _tag: "Read", received: written.received, lastMessageAt: written.lastMessageAt });
       if (!kept) yield* store.forgetSocialAccount(socialAccountId);
     }),
   );

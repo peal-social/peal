@@ -9,7 +9,7 @@ import { pinterestLookups } from "../../src/Platforms/Pinterest/PinterestLookups
 import { pinterestMetrics } from "../../src/Platforms/Pinterest/PinterestMetrics.ts";
 import type { PinterestSettings } from "../../src/Platforms/Pinterest/PinterestSettings.ts";
 import { MemoryCallNotes } from "../../src/Platforms/CallNotes.ts";
-import { fakeHttp } from "./fakeServers.ts";
+import { fakeHttp, type Handler } from "./fakeServers.ts";
 import { UploadChunk } from "../../src/Platforms/MediaFiles.ts";
 import { manyFiles, video } from "./manyFiles.ts";
 import { fakePinterest } from "./pinterestFake.ts";
@@ -143,6 +143,36 @@ describe("Pinterest", () => {
     }),
   );
 
+  for (const status of [302, 307]) {
+    it.effect(`a Pin answered ${status} to another origin is never live, and nothing is sent there`, () =>
+      Effect.gen(function* () {
+        const pinterest = fakePinterest(app);
+        const elsewhere: Array<string> = [];
+        const redirecting: Handler = (request) =>
+          request.method === "POST" && request.path === "/v5/pins"
+            ? { status, headers: { location: "https://elsewhere.test/v5/pins" } }
+            : pinterest.apiHandler(request);
+        const http = fakeHttp({
+          [api]: redirecting,
+          [store]: pinterest.storeHandler,
+          "https://elsewhere.test": (request) => {
+            elsewhere.push(request.path);
+            return { status: 201, body: { id: "9009" } };
+          },
+        });
+        const adapter = yield* pinterestAdapter(settings).pipe(Effect.provide(Layer.mergeAll(http.layer, manyFiles().layer, MemoryCallNotes)));
+        if (adapter.signIn._tag !== "Redirect") return assert.fail("Pinterest signs in on a page");
+        const started = yield* adapter.signIn.start({ state: "synthetic-state", redirectUri, server: null });
+        const { code } = pinterest.approve(started.url);
+        const [reached] = yield* adapter.signIn.complete({ code, redirectUri, kept: started.kept, server: null });
+        if (reached === undefined) return assert.fail("one account reached");
+        const outcome = yield* adapter.publish(yield* callOf(reached.secret, `key-redirect-${status}`, { options: onBoard })).pipe(Effect.result);
+        assert.isFalse(outcome._tag === "Success" && outcome.success._tag === "Live");
+        assert.deepStrictEqual(elsewhere, []);
+      }),
+    );
+  }
+
   it.effect("deletes a Pin, and one already gone is alreadyGone", () =>
     Effect.gen(function* () {
       const { adapter, reached } = yield* setUp;
@@ -168,7 +198,7 @@ describe("Pinterest", () => {
 
   it.effect("reads a Pin's analytics and the account's counters; a Pin gone is missing", () =>
     Effect.gen(function* () {
-      const { adapter, metrics, reached } = yield* setUp;
+      const { http, adapter, metrics, reached } = yield* setUp;
       const live = yield* adapter.publish(yield* callOf(reached.secret, "key-metrics", { options: onBoard }));
       if (live._tag !== "Live") return assert.fail("live");
       const read = { socialAccountId, secret: reached.secret, scopes: reached.scopes };
@@ -177,6 +207,9 @@ describe("Pinterest", () => {
         metrics: { likes: 11, comments: 2, shares: 6, quotes: null, impressions: 410, clicks: null, reach: null, saves: 6 },
       });
       assert.deepStrictEqual(yield* metrics.post({ ...read, platformPostId: "123" }), { _tag: "Missing" });
+      // No answer says nothing of the Pin: the read is put off, never failed.
+      yield* http.next(api, (request) => request.path.endsWith("/analytics"), "loseAnswer");
+      assert.strictEqual((yield* metrics.post({ ...read, platformPostId: live.platformPostId }).pipe(Effect.flip))._tag, "PutOff");
       assert.deepStrictEqual((yield* metrics.socialAccount(read)).counters, { followers: 321, following: 12, posts: 45 });
     }),
   );

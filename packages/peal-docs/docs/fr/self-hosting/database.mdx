@@ -41,7 +41,7 @@ Les sauvegardes sont chiffrées avec `PEAL_BACKUP_CIPHER_PASS`, que la stack cr�
 | Sur un serveur    | Le bucket de sauvegardes que crée la stack Environment, sous `/app-stack` |
 | Sur votre machine | Un volume propre au stage                                                 |
 
-Toutes les 10 minutes, le planificateur indique quand la dernière sauvegarde a réussi et quand l’une a échoué, et Grafana alerte quand la plus récente a plus de 25 heures ou que la dernière a échoué ([Surveillance](/self-hosting/monitoring)).
+Toutes les 10 minutes, le planificateur indique quand la dernière sauvegarde a réussi et quand l’une a échoué, au collecteur de la stack, et le service qui reçoit la télémétrie peut alerter quand la plus récente a plus de 25 heures ou que la dernière a échoué ([Surveillance](/self-hosting/monitoring#alerts)).
 
 ## Vérifier une restauration [#restore-drill]
 

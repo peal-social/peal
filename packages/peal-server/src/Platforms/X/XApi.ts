@@ -8,7 +8,7 @@ import * as Predicate from "effect/Predicate";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import type { NoAnswer } from "../PlatformHttp.ts";
-import { type Limits, noAnswerOf, withLimits, withSdk } from "../SdkHttp.ts";
+import { type Limits, noAnswerOf, redirectOf, withLimits, withSdk } from "../SdkHttp.ts";
 
 // How the X adapters call the SDK (`@distilled.cloud/x`): under the
 // account's access token, through `withSdk` (the guarded client, no span,
@@ -84,6 +84,9 @@ const problemIn = (body: unknown): XProblem => Option.getOrElse(Schema.decodeUnk
 /** Reads what an SDK call failed with. */
 export const failedOf = (error: { readonly _tag: string }): Failed => {
   if (error instanceof HttpClientError.HttpClientError) {
+    // A redirect, never followed (`SdkHttp`): answered with its status.
+    const redirect = redirectOf(error);
+    if (redirect !== undefined) return { _tag: "Answered", status: redirect.status, problem: {}, headers: {} };
     // Anything but the transport's own `NoAnswer` failed before a request was made: nothing left.
     const noAnswer: NoAnswer = noAnswerOf(error) ?? { _tag: "NoAnswer", sent: "unsent", reason: null };
     return { _tag: "NoAnswer", noAnswer };

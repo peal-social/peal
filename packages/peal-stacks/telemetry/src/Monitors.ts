@@ -14,8 +14,6 @@ export type MonitorQuery = { readonly apl: string } | { readonly mpl: string };
 export interface MonitorSettings {
   /** The resource's logical id, kebab-case. */
   readonly id: string;
-  /** The Grafana rule it ports (`peal-server/grafana/alerting/rules.yaml`), if any. */
-  readonly ports: string | undefined;
   readonly title: string;
   readonly severity: "critical" | "warning";
   /** What to do, the severity first: the monitor's description at Axiom. */
@@ -96,10 +94,11 @@ const share = (source: string, part: string, whole: string) =>
   ].join("\n");
 
 /**
- * A stage's monitors: the twelve rules Grafana runs
- * (`peal-server/grafana/alerting/rules.yaml`), each on the signal it reads
- * there, plus the dead man's switch (`silent`) and the backups' silence
- * (`backups-unreported`, Grafana's "no data" on its stale-backup rule).
+ * A stage's monitors: the twelve rules the App stack's Grafana ran until
+ * 2026-12-02, each on the signal it read, plus the dead man's switch
+ * (`silent`) and the backups' silence (`backups-unreported`, Grafana's
+ * "no data" on its stale-backup rule). `peal-server`'s
+ * `test/MonitoredSignals.test.ts` ties each name read here to what reports it.
  * Logs in APL; metrics in MPL, which Axiom offers as a public preview:
  * each MPL query is checked on the sandbox's records before production's
  * are trusted (AGENTS.md, "After the first deploy").
@@ -113,7 +112,6 @@ export const monitorsOf = (settings: TelemetrySettings): ReadonlyArray<MonitorSe
   return [
     {
       id: "silent",
-      ports: undefined,
       title: "The stage sends no telemetry",
       severity: "critical",
       description:
@@ -132,7 +130,6 @@ export const monitorsOf = (settings: TelemetrySettings): ReadonlyArray<MonitorSe
     },
     {
       id: "failing-requests",
-      ports: "peal-api-failing-requests",
       title: "The Api fails requests",
       severity: "critical",
       description:
@@ -158,7 +155,6 @@ export const monitorsOf = (settings: TelemetrySettings): ReadonlyArray<MonitorSe
     },
     {
       id: "error-logs",
-      ports: "peal-error-logs",
       title: "The server logs errors",
       severity: "warning",
       description:
@@ -184,7 +180,6 @@ export const monitorsOf = (settings: TelemetrySettings): ReadonlyArray<MonitorSe
     },
     {
       id: "publishing-stalled",
-      ports: "peal-publishing-stalled",
       title: "Publishing is late",
       severity: "critical",
       description:
@@ -208,7 +203,6 @@ export const monitorsOf = (settings: TelemetrySettings): ReadonlyArray<MonitorSe
     },
     {
       id: "publishing-runs-failing",
-      ports: "peal-publishing-runs-failing",
       title: "Publishing steps keep failing",
       severity: "warning",
       description:
@@ -233,7 +227,6 @@ export const monitorsOf = (settings: TelemetrySettings): ReadonlyArray<MonitorSe
     },
     {
       id: "crons-stopped",
-      ports: "peal-crons-stopped",
       title: "A cron stopped running",
       severity: "critical",
       description:
@@ -252,7 +245,6 @@ export const monitorsOf = (settings: TelemetrySettings): ReadonlyArray<MonitorSe
     },
     {
       id: "daily-crons-stopped",
-      ports: "peal-daily-crons-stopped",
       title: "A daily cron stopped running",
       severity: "warning",
       description:
@@ -269,7 +261,6 @@ export const monitorsOf = (settings: TelemetrySettings): ReadonlyArray<MonitorSe
     },
     {
       id: "disk-almost-full",
-      ports: "peal-disk-almost-full",
       title: "The server's disk is almost full",
       severity: "critical",
       description:
@@ -286,7 +277,6 @@ export const monitorsOf = (settings: TelemetrySettings): ReadonlyArray<MonitorSe
     },
     {
       id: "memory-low",
-      ports: "peal-memory-low",
       title: "The server runs out of memory",
       severity: "critical",
       description:
@@ -305,7 +295,6 @@ export const monitorsOf = (settings: TelemetrySettings): ReadonlyArray<MonitorSe
     },
     {
       id: "raid-degraded",
-      ports: "peal-raid-degraded",
       title: "A RAID array is degraded",
       severity: "critical",
       description:
@@ -323,7 +312,6 @@ export const monitorsOf = (settings: TelemetrySettings): ReadonlyArray<MonitorSe
     },
     {
       id: "disk-failing",
-      ports: "peal-disk-failing",
       title: "A disk reports that it is failing",
       severity: "critical",
       description:
@@ -340,7 +328,6 @@ export const monitorsOf = (settings: TelemetrySettings): ReadonlyArray<MonitorSe
     },
     {
       id: "backup-stale",
-      ports: "peal-backup-stale",
       title: "The database has no recent backup",
       severity: "critical",
       description:
@@ -359,7 +346,6 @@ export const monitorsOf = (settings: TelemetrySettings): ReadonlyArray<MonitorSe
     },
     {
       id: "backups-unreported",
-      ports: "peal-backup-stale",
       title: "The backups' scheduler reports no backup",
       severity: "critical",
       description:
@@ -377,7 +363,6 @@ export const monitorsOf = (settings: TelemetrySettings): ReadonlyArray<MonitorSe
     },
     {
       id: "backup-failed",
-      ports: "peal-backup-failed",
       title: "The last database backup failed",
       severity: "critical",
       description:

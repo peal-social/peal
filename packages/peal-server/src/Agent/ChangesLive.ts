@@ -127,7 +127,11 @@ export const ChangesLive = Changes.toLayer(
                 yield* publishing.UnschedulePost({ postId: change.postId }, { commandId, consistency: "strong" });
               }
             }),
-          ).pipe(Effect.mapError((rejection) => new ChangeRefused({ reason: rejection._tag })));
+          ).pipe(
+            // The id was the approval's, sent by an earlier run with this very change: it was made.
+            Effect.catchTag("CommandIdReused", () => Effect.void),
+            Effect.mapError((rejection) => new ChangeRefused({ reason: rejection._tag })),
+          );
           return {};
         }),
     };

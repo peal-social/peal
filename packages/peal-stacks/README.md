@@ -9,11 +9,11 @@ applied: they adopted everything Pulumi made, with the Alchemy profile
 
 | Folder                                 | Nx project                | What it does                                                                                                                                        |
 | -------------------------------------- | ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [`app`](app/AGENTS.md)                 | `peal-stacks-app`         | Peal's server on Docker, with its Postgres, the cluster's runners and the telemetry stack, on a developer's machine or a server. Alchemy            |
+| [`app`](app/AGENTS.md)                 | `peal-stacks-app`         | Peal's server on Docker, with its Postgres, the cluster's runners and its telemetry collector, on a developer's machine or a server. Alchemy        |
 | [`account`](account/AGENTS.md)         | `peal-stacks-account`     | What Peal's Cloudflare account holds once: the zones, Access policies, Email Routing. Alchemy, applied (stage `peal`)                               |
 | [`environment`](environment/AGENTS.md) | `peal-stacks-environment` | What the sandbox and production each have at Cloudflare: the tunnel, Access applications, R2 buckets. Alchemy, applied (`sandbox`, `production`)    |
 | [`servers`](servers/AGENTS.md)         | `peal-stacks-servers`     | Peal's two dedicated servers at the hosting company, looked up by host name, with their tags and reverse DNS. Alchemy                               |
-| [`providers`](providers/AGENTS.md)     | `peal-stacks-providers`   | Peal's own Alchemy providers for Grafana, PostHog and Resend, over the `@distilled.cloud` SDKs. Alchemy                                             |
+| [`providers`](providers/AGENTS.md)     | `peal-stacks-providers`   | Peal's own Alchemy providers for PostHog and Resend, over the `@distilled.cloud` SDKs. Alchemy                                                      |
 | [`ansible`](ansible/README.md)         | `peal-stacks-ansible`     | Configures Peal's servers (production, the sandbox, the uptime server) and releases a commit to them. Python, uv                                    |
 | [`pulumi`](pulumi/README.md)           | `peal-stacks-pulumi`      | Frozen: what Pulumi made at Cloudflare, now owned by the `account` and `environment` stacks. Never `pulumi up` again; its stacks stay until retired |
 

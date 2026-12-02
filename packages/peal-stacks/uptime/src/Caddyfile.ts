@@ -41,7 +41,7 @@ ${settings.hostname} {
 	import certificate
 	header -Server
 
-	# A Grafana's heartbeat, which Gatus takes only with that environment's
+	# An environment's heartbeat, which Gatus takes only with that environment's
 	# token (POST /api/v1/endpoints/<group>_<name>/external).
 	@heartbeat {
 		method POST

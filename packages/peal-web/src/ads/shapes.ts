@@ -30,8 +30,10 @@ export interface AdAccount {
   readonly timeZone: string;
   readonly status: AccountStatus;
   readonly minorUnitDigits: MinorUnitDigits;
-  /** Whether its network takes boosts at all (Google Ads is read only). */
+  /** Whether boosts may be made on it here: its network takes them (Google Ads is read only), and this server spends on it (`Networks`). */
   readonly boosts: boolean;
+  /** Whether its network takes boosts but this server only reads it (its mode is `read`). */
+  readonly serverReadsOnly: boolean;
   /** Whether an owner of this workspace allowed it to spend through Peal. */
   readonly spendingEnabled: boolean;
   /** The most its boosts may commit each calendar month, in minor units. */
@@ -104,17 +106,24 @@ export const monthIn = (now: DateTime.Utc, timeZone: string): Month => {
 };
 
 /**
- * An account from its row and its ceiling, which the model answers only
+ * An account from its row, its ceiling, which the model answers only
  * to the workspace that holds its spending (`null` otherwise, or while
- * spending is off).
+ * spending is off), and what this server offers of its network: boosts
+ * only where the network takes them and the server spends on it.
  */
 export const adAccountOf = (
   row: AccountListed,
   ceiling: CeilingState | null,
+  offers: readonly NetworkOffer[],
   workspaceId: string,
   now: DateTime.Utc
 ): AdAccount => {
   const network = networkOf(row.networkAccountId);
+  const { spends } = traits[network];
+
+  const serverSpends = offers.some(
+    (offer) => offer.network === network && offer.mode === "spend"
+  );
 
   const held =
     ceiling !== null &&
@@ -123,7 +132,7 @@ export const adAccountOf = (
 
   return {
     amountSpent: row.amountSpent,
-    boosts: traits[network].spends,
+    boosts: spends && serverSpends,
     ceiling,
     committedThisMonth:
       ceiling === null
@@ -141,6 +150,7 @@ export const adAccountOf = (
     networkAccountId: row.networkAccountId,
     spendCap: row.spendCap,
     spendingEnabled: held,
+    serverReadsOnly: spends && !serverSpends,
     status: row.status,
     syncedAt: row.readAt,
     timeZone: row.timeZone,

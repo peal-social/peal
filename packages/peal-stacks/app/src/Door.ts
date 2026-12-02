@@ -20,15 +20,14 @@ export { doorCaddyfile, doorPorts } from "peal-server/Docker/Door";
 
 /**
  * The operators' door on a server (`Settings.operatorDoor`): one Caddy
- * container that joins the Api's and Grafana's edge networks and the
- * server's network (the mail catcher), and publishes on the server's
+ * container that joins the Api's edge network and the server's
+ * network (the mail catcher), and publishes on the server's
  * loopback alone. Nothing reaches it but an SSH session on the server.
  */
 export const Door = Effect.gen(function* () {
   const engine = yield* Engine;
   const settings = yield* Settings;
   const api = yield* EdgeNetwork(edgeOrigins.api.network);
-  const grafana = yield* EdgeNetwork(edgeOrigins.grafana.network);
   const network = yield* Network;
   const caddyfile = doorCaddyfile(settings.publicUrl);
   const dockerfile = [`FROM ${caddyImage}`, "COPY Caddyfile /etc/caddy/Caddyfile", ""].join("\n");
@@ -53,7 +52,7 @@ export const Door = Effect.gen(function* () {
     image: image.imageRef,
     // Caddy keeps nothing here; its state folders go to the scratch space.
     environment: { XDG_CONFIG_HOME: "/tmp", XDG_DATA_HOME: "/tmp" },
-    networks: [{ name: api.name }, { name: grafana.name }, { name: network.name }],
+    networks: [{ name: api.name }, { name: network.name }],
     ports: Object.values(doorPorts).map((port) => ({ external: `127.0.0.1:${port}`, internal: port })),
     readOnlyRootFilesystem: true,
     tmpfs: [{ path: "/tmp", size: "16m" }],

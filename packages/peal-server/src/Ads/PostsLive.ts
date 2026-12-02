@@ -71,6 +71,8 @@ export const PostsLive = Posts.toLayer(
             Effect.catchTag("RemovalUnderWay", () => Effect.fail(new NotPromotable({ reason: "notPublished" }))),
             // An edit of the post on its platform ends within minutes: the placement holds it on a later attempt.
             Effect.catchTag(["EditUnderWay", "RpcClientError", "ConsistencyTimeout"], unavailable),
+            // The id names the boost, whose post never changes: a reuse is a bug.
+            Effect.catchTag("CommandIdReused", Effect.die),
           );
           return { platform: access.platform, platformPostId: found.platformPostId, socialAccountId: found.socialAccountId };
         }),

@@ -2,7 +2,7 @@ import * as Docker from "@alchemy.run/docker";
 import type { Input } from "alchemy/Input";
 import * as Effect from "effect/Effect";
 import type * as Redacted from "effect/Redacted";
-import { collectorUrl } from "../Telemetry.ts";
+import { CollectorRuns, collectorUrl } from "../Telemetry.ts";
 import { Swarm } from "./Engine.ts";
 import { databaseUser, localRepositoryPath, Postgres, stanza } from "./Postgres.ts";
 
@@ -37,19 +37,21 @@ export const fullAfterSeconds = 7 * 24 * 3600 - 3600;
  * 3. tells the collector, each time, when the last backup finished
  *    (`peal_backup_last_success_timestamp`, from the repository, so a
  *    restart loses nothing) and when the last attempt of this run failed
- *    (`peal_backup_last_failure_timestamp`), the gauges Grafana's backup
- *    rules read, under the names the servers Ansible runs post.
+ *    (`peal_backup_last_failure_timestamp`), the gauges the Telemetry
+ *    stack's backup monitors read, under the names the servers Ansible
+ *    runs post. On a stage with no collector (`reports` false), it tells
+ *    no one.
  *
  * The schedule is the repository's own state, not a clock: a scheduler
  * down for a day backs up as soon as it is back, as a persistent timer did.
  */
-export const schedulerScript = (): string => `
+export const schedulerScript = (reports = true): string => `
 set -u
 as_postgres() { gosu postgres "$@"; }
 failed_at=0
 
 report() {
-  now="$(date +%s)"
+${reports ? "" : "  return 0\n"}  now="$(date +%s)"
   points=""
   for pair in "$@"; do
     name="\${pair%%=*}"; value="\${pair#*=}"
@@ -131,12 +133,16 @@ export const schedulerCommand = "base64$IFS-d<<<$PEAL_BACKUP_SCRIPT>/tmp/backups
 export const Backups = Effect.gen(function* () {
   const swarm = yield* Swarm;
   const postgres = yield* Postgres;
+  const reports = yield* CollectorRuns;
   return yield* Docker.Service("PostgresBackups", {
     context: swarm,
     image: postgres.image.imageRef,
     replicas: 1,
     command: ["bash", "-c", schedulerCommand],
-    environment: { ...postgres.backups.environment, PEAL_BACKUP_SCRIPT: Buffer.from(schedulerScript()).toString("base64") },
+    environment: {
+      ...postgres.backups.environment,
+      PEAL_BACKUP_SCRIPT: Buffer.from(schedulerScript(reports)).toString("base64"),
+    },
     volumes: [
       { hostPath: postgres.data.name, containerPath: "/var/lib/postgresql", readOnly: true },
       { hostPath: postgres.socket.name, containerPath: "/var/run/postgresql" },

@@ -11,13 +11,6 @@ import { Settings } from "./Settings.ts";
 export { onServer } from "./Settings.ts";
 
 /**
- * @deprecated The current context, whatever the stage: a server's stage
- * would put the resource on the operator's machine. Use `yield* Engine`.
- * Kept until `peal-stacks/app/src/Grafana.ts` (another owner's file) moves.
- */
-export const onEngine: { readonly context?: never } = {};
-
-/**
  * The server's SSH address as the Servers stack gives it
  * (`ssh://ops@<address>`), which the App stack provides on a server's
  * stage; `PEAL_DOCKER_HOST` wins over it, for SSH through the tunnel once

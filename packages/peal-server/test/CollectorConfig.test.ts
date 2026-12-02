@@ -7,13 +7,14 @@ import {
   type CollectorOptions,
   operatorHeaderVariable,
   parseOperatorHeaders,
+  sendsAnywhere,
   stageAttribute,
 } from "../src/Docker/CollectorConfig.ts";
 
-// The collector the App stack writes for a stage: the stack's own stores
-// always, Axiom's datasets on Peal's own stages and an operator's own
-// endpoint when one is set, each beside the others, with every record
-// naming its stage and no secret in the file.
+// The collector the App stack writes for a stage: Axiom's datasets on
+// Peal's own stages and an operator's own endpoint when one is set, each
+// beside the other, with every record naming its stage and no secret in
+// the file. A stage with neither runs no collector.
 
 const axiom = {
   edgeUrl: "https://eu-central-1.aws.edge.axiom.co",
@@ -23,17 +24,33 @@ const axiom = {
 const options = (overrides: Partial<CollectorOptions> = {}): CollectorOptions => ({
   telemetry: "production",
   stage: "sandbox",
-  axiom: undefined,
+  axiom,
   operator: undefined,
   ...overrides,
 });
 
 describe("the collector's configuration", () => {
-  it("writes to the stack's own stores alone when the stage sends nowhere else", () => {
-    const { pipelines } = collectorConfig(options()).service;
-    expect(pipelines.traces.exporters).toStrictEqual(["otlp_grpc/tempo"]);
-    expect(pipelines.logs.exporters).toStrictEqual(["otlp_http/loki"]);
-    expect(pipelines.metrics.exporters).toStrictEqual(["prometheus_remote_write"]);
+  it("is run only where the stage sends somewhere, and refused elsewhere", () => {
+    const nowhere = { axiom: undefined, operator: undefined };
+    expect(sendsAnywhere(nowhere)).toBe(false);
+    expect(sendsAnywhere({ axiom, operator: undefined })).toBe(true);
+    expect(sendsAnywhere({ axiom: undefined, operator: { endpoint: "https://otlp.example.test", headers: [] } })).toBe(true);
+    expect(() => collectorConfig(options({ ...nowhere, stage: "live_someone_peal" }))).toThrow(
+      "The live_someone_peal stage's collector has nowhere to send",
+    );
+  });
+
+  it("keeps no telemetry store of its own: nothing but Axiom and the operator's endpoint", () => {
+    const config = collectorConfig(
+      options({ operator: { endpoint: "https://otlp.example.test", headers: [] } }),
+    );
+    expect(Object.keys(config.exporters).toSorted()).toStrictEqual([
+      "otlp_http/axiom_logs",
+      "otlp_http/axiom_metrics",
+      "otlp_http/axiom_traces",
+      "otlp_http/operator",
+    ]);
+    expect(JSON.stringify(config)).not.toMatch(/tempo|loki|prometheus/u);
   });
 
   it("names the stage on every record, in every pipeline", () => {
@@ -47,12 +64,12 @@ describe("the collector's configuration", () => {
     }
   });
 
-  it("sends each signal to its Axiom dataset beside the stores, the token read from the environment", () => {
+  it("sends each signal to its Axiom dataset, the token read from the environment", () => {
     const config = collectorConfig(options({ axiom }));
     const { pipelines } = config.service;
-    expect(pipelines.traces.exporters).toStrictEqual(["otlp_grpc/tempo", "otlp_http/axiom_traces"]);
-    expect(pipelines.logs.exporters).toStrictEqual(["otlp_http/loki", "otlp_http/axiom_logs"]);
-    expect(pipelines.metrics.exporters).toStrictEqual(["prometheus_remote_write", "otlp_http/axiom_metrics"]);
+    expect(pipelines.traces.exporters).toStrictEqual(["otlp_http/axiom_traces"]);
+    expect(pipelines.logs.exporters).toStrictEqual(["otlp_http/axiom_logs"]);
+    expect(pipelines.metrics.exporters).toStrictEqual(["otlp_http/axiom_metrics"]);
     const authorization = `Bearer \${env:${axiomTokenVariable}}`;
     expect(config.exporters["otlp_http/axiom_traces"]).toStrictEqual({
       traces_endpoint: "https://eu-central-1.aws.edge.axiom.co/v1/traces",
@@ -75,7 +92,10 @@ describe("the collector's configuration", () => {
 
   it("sends everything to an operator's own endpoint, each header's value read from the environment", () => {
     const config = collectorConfig(
-      options({ operator: { endpoint: "https://otlp.example.test", headers: ["authorization", "x-tenant"] } }),
+      options({
+        axiom: undefined,
+        operator: { endpoint: "https://otlp.example.test", headers: ["authorization", "x-tenant"] },
+      }),
     );
     expect(config.exporters["otlp_http/operator"]).toStrictEqual({
       endpoint: "https://otlp.example.test",
@@ -85,7 +105,7 @@ describe("the collector's configuration", () => {
       },
     });
     for (const pipeline of Object.values(config.service.pipelines)) {
-      expect(pipeline.exporters.at(-1)).toBe("otlp_http/operator");
+      expect(pipeline.exporters).toStrictEqual(["otlp_http/operator"]);
     }
   });
 

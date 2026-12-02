@@ -12,9 +12,6 @@ export const generated = [
   // The Apache License's text, word for word and laid out as the Apache
   // Software Foundation publishes it, so GitHub recognises it.
   "LICENSE.md",
-  // Alchemy's AI packages built from its sources, with their licence and
-  // notices as Alchemy wrote them (scripts/alchemy-ai-tarballs.ts).
-  "vendor/**",
   // The SDK's client and declarations, as hey api writes them from the
   // contract's document (packages/peal-sdk/scripts/generate.ts).
   "packages/peal-sdk/src/generated/**",

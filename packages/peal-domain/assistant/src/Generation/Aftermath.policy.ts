@@ -29,6 +29,9 @@ export const AftermathLive = Aftermath.toLayer(
       yield* studios.send(
         new FreeStudio({ workspaceId: generation.workspaceId, generationId: source.id, kind: generation.kind }),
         { commandId: `free:${source.id}` },
+      ).pipe(
+        // The id was applied before, with what the generation was then: done.
+        Effect.catchTag("CommandIdReused", () => Effect.void),
       );
       yield* notices.tell({
         key: `generation:${source.id}`,

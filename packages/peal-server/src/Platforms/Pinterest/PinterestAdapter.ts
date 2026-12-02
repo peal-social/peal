@@ -1,7 +1,11 @@
+import { createMedia, createPin, getMedia, getUserAccount, listBoardPins, listBoardSectionPins } from "@distilled.cloud/pinterest";
+import type { PinMediaSource } from "@distilled.cloud/pinterest";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
+import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import type { PinterestOptions } from "peal-domain-publishing/Rules/TargetOptions";
 import type { Secret } from "../../SocialAccounts/TokenVault.ts";
@@ -17,7 +21,8 @@ import { MediaRefused } from "../Refusal/MediaRefused.ts";
 import { SignInRefused } from "../Refusal/SignInRefused.ts";
 import { TokenRefused } from "../Refusal/TokenRefused.ts";
 import { Unavailable } from "../Refusal/Unavailable.ts";
-import { pinterestCodeOf, pinterestRest, refusalOf } from "./PinterestRest.ts";
+import { answerAs } from "../SdkHttp.ts";
+import { type Failed, failedOfAnswer, onPinterest, refusalOf, tokenRefused } from "./PinterestApi.ts";
 import type { PinterestSettings } from "./PinterestSettings.ts";
 import { pinterestLookup } from "./PinterestLookups.ts";
 import type { Looks } from "../../Publishing/LookupsLive.ts";
@@ -28,8 +33,10 @@ import type { Looks } from "../../Publishing/LookupsLive.ts";
 // lasts 60, each refresh answering a new one good for 60 more. A post is a
 // Pin on the board its options name: images Pinterest fetches itself from
 // the file's signed address, two to five as a carousel; a video registered
-// (`POST /v5/media`), sent to the address Pinterest gives with its form
-// fields, then waited for while Pinterest processes it. Pinterest has no
+// (`createMedia`), sent to the address Pinterest gives with its form
+// fields, then waited for while Pinterest processes it. Every call to
+// Pinterest's API goes through its SDK (`PinterestApi.ts`) but the token
+// endpoint, which the SDK does not have. Pinterest has no
 // idempotency key: a Pin whose answer was lost is looked for among its
 // board's (or section's) Pins made since the call started. Pinterest
 // revokes tokens for system users only: no `revoke`. From the old
@@ -50,18 +57,41 @@ const pinsPerPage = 100;
 const lookUpPages = 3;
 const pinId = /^\d{1,30}$/u;
 
+// Pinterest's refusal to a call the SDK does not make (the token endpoint, a delete).
+const PinterestError = Schema.Struct({ code: Schema.Number });
+const pinterestCodeOf = (answer: PlatformAnswer): number | null => Option.getOrNull(Option.map(bodyAs(PinterestError)(answer), ({ code }) => code));
+
+// The names the SDK gives the form fields Pinterest's API description
+// lists, and the names they go under; any other field Pinterest gives
+// (the SDK keeps it as it came) goes as it came.
+const wireNames: Readonly<Record<string, string>> = {
+  x_amz_date: "x-amz-date",
+  x_amz_signature: "x-amz-signature",
+  x_amz_security_token: "x-amz-security-token",
+  x_amz_algorithm: "x-amz-algorithm",
+  x_amz_credential: "x-amz-credential",
+  Content_Type: "Content-Type",
+};
+
+/**
+ * The form fields of a video's upload, every one Pinterest gave, under the
+ * names it gave them (the SDK hands back those it describes renamed, some
+ * redacted); the file goes after them.
+ */
+const uploadFields = (parameters: object) =>
+  Object.entries(parameters).flatMap(([name, value]: [string, unknown]) => {
+    const text = Redacted.isRedacted(value) ? Redacted.value(value) : value;
+    return Predicate.isString(text) ? [{ name: wireNames[name] ?? name, value: text }] : [];
+  });
+
+// What the adapter reads of Pinterest's answers, checked against these
+// schemas rather than the SDK's whole outputs (`answerAs`).
 const Account = Schema.Struct({
   id: Schema.optional(Schema.String),
   username: Schema.NonEmptyString,
   business_name: Schema.optional(Schema.NullOr(Schema.String)),
   profile_image: Schema.optional(Schema.NullOr(Schema.String)),
 });
-const Registered = Schema.Struct({
-  media_id: Schema.NonEmptyString,
-  upload_url: Schema.NonEmptyString,
-  upload_parameters: Schema.Record(Schema.String, Schema.String),
-});
-const MediaStatus = Schema.Struct({ status: Schema.String });
 const Created = Schema.Struct({ id: Schema.NonEmptyString });
 const Pins = Schema.Struct({
   bookmark: Schema.optional(Schema.NullOr(Schema.String)),
@@ -92,10 +122,16 @@ export const pinterestAdapter = (settings: PinterestSettings) =>
     const http = yield* PlatformHttp;
     const files = yield* MediaFiles;
     const notes = yield* CallNotes;
-    const rest = pinterestRest(http, settings);
+    const on =
+      (accessToken: string) =>
+      <A, E, R>(call: Effect.Effect<A, E, R>) =>
+        call.pipe(onPinterest(settings, accessToken), Effect.provideService(PlatformHttp, http));
 
     // --- Signing in -------------------------------------------------------
 
+    // SDK gap: `@distilled.cloud/pinterest` has no operation for the token
+    // endpoint (`POST /v5/oauth/token`), so this one call stays written by
+    // hand over `PlatformHttp`.
     const tokenCall = (fields: Readonly<Record<string, string>>) => {
       const body = form(fields);
       return http.send({
@@ -139,9 +175,17 @@ export const pinterestAdapter = (settings: PinterestSettings) =>
         const token = yield* readAs(TokenAnswer)(answer).pipe(Effect.mapError(() => new SignInRefused({ reason: "failed" })));
         const scopes = scopesOf(token, pinterestScopes);
         if (!pinterestScopes.every((scope) => scopes.includes(scope))) return yield* new SignInRefused({ reason: "denied" });
-        const read = yield* rest.get(token.access_token, "/v5/user_account").pipe(Effect.mapError(unanswered));
-        if (read.status !== 200) return yield* read.status === 429 || read.status >= 500 ? new Unavailable({ code: `http${read.status}` }) : new SignInRefused({ reason: "failed" });
-        const account = yield* readAs(Account)(read).pipe(Effect.mapError(() => new SignInRefused({ reason: "failed" })));
+        const account = yield* getUserAccount({}).pipe(
+          answerAs(Account),
+          on(token.access_token),
+          Effect.mapError((failed: Failed) =>
+            failed._tag === "NoAnswer"
+              ? unanswered(failed.noAnswer)
+              : failed._tag === "Answered" && (failed.status === 429 || failed.status >= 500)
+                ? new Unavailable({ code: `http${failed.status}` })
+                : new SignInRefused({ reason: "failed" }),
+          ),
+        );
         const id = account.id ?? account.username;
         const name = account.business_name?.trim() ?? "";
         const reached: Reached = {
@@ -210,15 +254,19 @@ export const pinterestAdapter = (settings: PinterestSettings) =>
     const uploadVideo = (secret: Secret, video: File) =>
       Effect.gen(function* () {
         if (video.byteSize > maxVideoBytes) return yield* new MediaRefused({ code: "tooLarge" });
-        const registering = yield* rest.post(secret.accessToken, "/v5/media", { media_type: "video" }).pipe(Effect.mapError(unanswered));
-        if (registering.status !== 201 && registering.status !== 200) return yield* refusalOf(registering, "media");
-        const registered = yield* readAs(Registered)(registering);
-        const destination = URL.parse(registered.upload_url);
-        if (destination === null) return yield* new Unavailable({ code: "uploadUrl" });
-        const sent = streamedMultipart(
-          Object.entries(registered.upload_parameters).map(([name, value]) => ({ name, value })),
-          { name: "file", fileName: video.fileName, contentType: video.contentType, upload: streamOf(files, video) },
+        const registered = yield* createMedia({ media_type: "video" }).pipe(
+          on(secret.accessToken),
+          Effect.mapError((failed) => refusalOf(failed, "media")),
         );
+        const destination = URL.parse(registered.upload_url ?? "");
+        if (registered.media_id === undefined || destination === null) return yield* new Unavailable({ code: "uploadUrl" });
+        const mediaId = registered.media_id;
+        const sent = streamedMultipart(uploadFields(registered.upload_parameters ?? {}), {
+          name: "file",
+          fileName: video.fileName,
+          contentType: video.contentType,
+          upload: streamOf(files, video),
+        });
         const stored = yield* Effect.scoped(
           files.hold(video).pipe(
             Effect.andThen(
@@ -238,10 +286,11 @@ export const pinterestAdapter = (settings: PinterestSettings) =>
         if (stored.status < 200 || stored.status >= 300) return yield* new MediaRefused({ code: `upload${stored.status}` });
         for (let poll = 0; poll < settings.processingPolls; poll += 1) {
           yield* Effect.sleep(settings.processingPoll);
-          const answer = yield* rest.get(secret.accessToken, `/v5/media/${encodeURIComponent(registered.media_id)}`).pipe(Effect.mapError(unanswered));
-          if (answer.status !== 200) return yield* refusalOf(answer, "media");
-          const { status } = yield* readAs(MediaStatus)(answer);
-          if (status === "succeeded") return registered.media_id;
+          const { status } = yield* getMedia({ media_id: mediaId }).pipe(
+            on(secret.accessToken),
+            Effect.mapError((failed) => refusalOf(failed, "media")),
+          );
+          if (status === "succeeded") return mediaId;
           if (status === "failed") return yield* new MediaRefused({ code: "processingFailed" });
         }
         return yield* new Unavailable({ code: "mediaProcessing" });
@@ -256,7 +305,7 @@ export const pinterestAdapter = (settings: PinterestSettings) =>
     /**
      * The step that makes the Pin visible: `POST /v5/pins`. No answer, a
      * 5xx or a 408 says nothing of whether it was made: unknown, never
-     * sent again.
+     * sent again. The SDK reads a 408 as a gateway timeout, 504.
      */
     const publish = (call: PublishCall) =>
       Effect.gen(function* () {
@@ -265,7 +314,7 @@ export const pinterestAdapter = (settings: PinterestSettings) =>
         const options = optionsOf(call);
         const [first] = found;
         if (first === undefined) return yield* new MediaRefused({ code: "mediaRequired" });
-        const mediaSource =
+        const mediaSource: PinMediaSource =
           first.kind === "video"
             ? { source_type: "video_id", media_id: yield* uploadVideo(call.grant.secret, first), cover_image_key_frame_time: options?.coverSecond ?? 0 }
             : found.length === 1
@@ -285,17 +334,14 @@ export const pinterestAdapter = (settings: PinterestSettings) =>
         };
         // Noted before the visible step goes: a resume that finds no note knows nothing went.
         yield* notes.note(call.idempotencyKey, "pin");
-        const answer = yield* rest.post(call.grant.secret.accessToken, "/v5/pins", pin).pipe(
-          Effect.map((each) => ({ _tag: "Answer" as const, answer: each })),
-          Effect.catch((noAnswer: NoAnswer) => Effect.succeed(noAnswer)),
-        );
-        if (answer._tag === "NoAnswer") return yield* unknownOutcome(answer);
-        const { status } = answer.answer;
-        if (status >= 500 || status === 408) return { _tag: "Unknown", reason: "noResponse" } satisfies Outcome;
-        if (status !== 201 && status !== 200) return yield* refusalOf(answer.answer, "pin");
-        const created = bodyAs(Created)(answer.answer);
-        if (Option.isNone(created)) return { _tag: "Unknown", reason: "unreadableResponse" } satisfies Outcome;
-        return { _tag: "Live", platformPostId: created.value.id, permalink: permalinkOf(created.value.id) } satisfies Outcome;
+        const made = yield* createPin(pin).pipe(answerAs(Created), on(call.grant.secret.accessToken), Effect.result);
+        if (made._tag === "Success") return { _tag: "Live", platformPostId: made.success.id, permalink: permalinkOf(made.success.id) } satisfies Outcome;
+        const failed = made.failure;
+        if (failed._tag === "NoAnswer") return yield* unknownOutcome(failed.noAnswer);
+        // A 2xx Pinterest answered in another shape: the Pin may be live.
+        if (failed._tag === "Unreadable") return { _tag: "Unknown", reason: "unreadableResponse" } satisfies Outcome;
+        if (failed.status >= 500) return { _tag: "Unknown", reason: "noResponse" } satisfies Outcome;
+        return yield* refusalOf(failed, "pin");
       });
 
     /**
@@ -320,23 +366,26 @@ export const pinterestAdapter = (settings: PinterestSettings) =>
           onSome: (each) => (each.some(({ kind }) => kind === "video") ? "video" : each.length > 1 ? "multiple_images" : "image"),
         });
         const since = DateTime.toEpochMillis(DateTime.subtractDuration(call.startedAt, clockSkew));
-        const path =
-          options?.boardSectionId === undefined
-            ? `/v5/boards/${encodeURIComponent(board)}/pins`
-            : `/v5/boards/${encodeURIComponent(board)}/sections/${encodeURIComponent(options.boardSectionId)}/pins`;
+        const section = options?.boardSectionId;
+        const pageOf = (bookmark: string | null) => {
+          const paging = { page_size: pinsPerPage, ...(bookmark === null ? {} : { bookmark }) };
+          return section === undefined
+            ? listBoardPins({ board_id: board, ...paging })
+            : listBoardSectionPins({ board_id: board, section_id: section, ...paging });
+        };
         const matches: Array<string> = [];
         let bookmark: string | null = null;
         for (let page = 0; page < lookUpPages; page += 1) {
-          const query: Record<string, string> = bookmark === null ? { page_size: String(pinsPerPage) } : { page_size: String(pinsPerPage), bookmark };
-          const answer: Option.Option<PlatformAnswer> = yield* rest
-            .get(call.grant.secret.accessToken, path, query)
-            .pipe(Effect.option);
-          if (Option.isNone(answer)) return unknown;
-          if (answer.value.status === 401 && pinterestCodeOf(answer.value) !== null) return yield* new TokenRefused();
-          if (answer.value.status !== 200) return unknown;
-          const listed = bodyAs(Pins)(answer.value);
-          if (Option.isNone(listed)) return unknown;
-          for (const pin of listed.value.items) {
+          const listed: typeof Pins.Type | Failed = yield* pageOf(bookmark).pipe(
+            answerAs(Pins),
+            on(call.grant.secret.accessToken),
+            Effect.catch((failed: Failed) => Effect.succeed(failed)),
+          );
+          if ("_tag" in listed) {
+            if (tokenRefused(listed)) return yield* new TokenRefused();
+            return unknown;
+          }
+          for (const pin of listed.items) {
             const createdAt = Date.parse(pin.created_at ?? "");
             if (
               Number.isFinite(createdAt) &&
@@ -349,7 +398,7 @@ export const pinterestAdapter = (settings: PinterestSettings) =>
               matches.push(pin.id);
             }
           }
-          const next: string | null = listed.value.bookmark ?? null;
+          const next: string | null = listed.bookmark ?? null;
           bookmark = next;
           if (bookmark === null || bookmark === "") break;
         }
@@ -358,16 +407,27 @@ export const pinterestAdapter = (settings: PinterestSettings) =>
         return { _tag: "Live", platformPostId: only, permalink: permalinkOf(only) } satisfies Outcome;
       });
 
+    // SDK gap: Pinterest answers a deleted Pin with 204 and no body, which
+    // `deletePin` types as the Pin (its `id` required), so a delete that
+    // worked fails to parse. This one call stays written by hand.
+    const deleteCall = (accessToken: string, pinId: string) =>
+      http.send({
+        url: new URL(`/v5/pins/${encodeURIComponent(pinId)}`, settings.api),
+        method: "DELETE",
+        headers: { accept: "application/json", authorization: `Bearer ${accessToken}` },
+        body: null,
+      });
+
     /** Deletes a Pin; only Pinterest's own 404 says it is already gone. */
     const remove = (change: { readonly grant: Grant; readonly platformPostId: string }) =>
       Effect.gen(function* () {
         if (!pinId.test(change.platformPostId)) return yield* new ContentRefused({ code: "invalidPlatformId" });
-        const answer = yield* rest
-          .delete(change.grant.secret.accessToken, `/v5/pins/${change.platformPostId}`)
-          .pipe(Effect.catch((noAnswer: NoAnswer) => (noAnswer.sent === "unsent" ? Effect.fail(unanswered(noAnswer)) : Effect.die(noAnswer))));
+        const answer = yield* deleteCall(change.grant.secret.accessToken, change.platformPostId).pipe(
+          Effect.catch((noAnswer: NoAnswer) => (noAnswer.sent === "unsent" ? Effect.fail(unanswered(noAnswer)) : Effect.die(noAnswer))),
+        );
         if (answer.status === 204 || answer.status === 200) return { alreadyGone: false };
         if (answer.status === 404 && pinterestCodeOf(answer) !== null) return { alreadyGone: true };
-        return yield* refusalOf(answer, "pin");
+        return yield* refusalOf(failedOfAnswer(answer), "pin");
       });
 
     const adapter: PlatformAdapter & Looks = {

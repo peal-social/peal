@@ -11,9 +11,9 @@ export interface CollectorOptions {
   readonly telemetry: AppSettings["telemetry"];
   /** The stage's name, which every record carries as `deployment.environment.name`. */
   readonly stage: string;
-  /** Peal's own stages: Axiom's datasets, beside the stack's own stores. */
+  /** Peal's own stages: Axiom's datasets. */
   readonly axiom: AxiomExport | undefined;
-  /** A self-hoster's own OTLP endpoint (`PEAL_TELEMETRY_OTLP_ENDPOINT`), beside the stack's own stores. */
+  /** An operator's own OTLP endpoint (`PEAL_TELEMETRY_OTLP_ENDPOINT`), mostly a self-hoster's. */
   readonly operator: OperatorExport | undefined;
 }
 
@@ -85,35 +85,38 @@ export const parseOperatorHeaders = (text: string | undefined): ReadonlyArray<Op
 type Pipeline = { receivers: Array<string>; processors: Array<string>; exporters: Array<string> };
 
 /**
+ * Whether a stage's collector has anywhere to send: Axiom, an operator's
+ * endpoint, or both. A stage with neither runs no collector, and its
+ * processes export nothing (`CollectorRuns` in `peal-server/Telemetry`).
+ */
+export const sendsAnywhere = (options: Pick<CollectorOptions, "axiom" | "operator">): boolean =>
+  options.axiom !== undefined || options.operator !== undefined;
+
+/**
  * The OpenTelemetry collector's configuration for a stage, as an object
  * (`collectorConfigText` writes it as JSON, which the collector reads as
- * YAML). The processes post OTLP to it on 4317 and 4318; it writes traces
- * to Tempo, logs to Loki and metrics to Prometheus, and, where the stage
- * has them, to Axiom's three datasets and to an operator's own endpoint as
- * well, every record without its client's address (`clientAddressAttributes`).
- * Development's and a server's pipelines are those of
- * `peal-docker/config/otel-collector.yaml` and its `production/` version,
- * which the development compose stack and the old server still mount, but
- * for that removal.
+ * YAML). The processes post OTLP to it on 4317 and 4318; it sends every
+ * signal to Axiom's three datasets and to an operator's own endpoint,
+ * where the stage has them, every record without its client's address
+ * (`clientAddressAttributes`). A stage with neither has no collector
+ * (`sendsAnywhere`), and its configuration is refused. The metrics take
+ * the cumulative temporality Effect uses by default.
  */
 export const collectorConfig = (options: CollectorOptions) => {
+  if (!sendsAnywhere(options)) {
+    throw new Error(
+      `The ${options.stage} stage's collector has nowhere to send: no Axiom datasets and no PEAL_TELEMETRY_OTLP_ENDPOINT.`,
+    );
+  }
   const server = options.telemetry === "production";
-  const exporters: Record<string, unknown> = {
-    "otlp_grpc/tempo": { endpoint: "tempo:4317", tls: { insecure: true } },
-    // Loki ingests OTLP and keeps resource attributes as labels or
-    // structured metadata (the trace and span ids among them).
-    "otlp_http/loki": { endpoint: "http://loki:3100/otlp" },
-    // Prometheus's remote write receiver. The exporter drops delta sums, so
-    // the processes keep the cumulative temporality Effect uses by default.
-    prometheus_remote_write: { http: { endpoint: "http://prometheus:9090/api/v1/write", tls: { insecure: true } } },
-  };
+  const exporters: Record<string, unknown> = {};
   const first = ["memory_limiter", "attributes/client_address", "resource/stage"];
-  const traces: Pipeline = { receivers: ["otlp"], processors: [...first, "batch"], exporters: ["otlp_grpc/tempo"] };
-  const logs: Pipeline = { receivers: ["otlp"], processors: [...first, "batch"], exporters: ["otlp_http/loki"] };
+  const traces: Pipeline = { receivers: ["otlp"], processors: [...first, "batch"], exporters: [] };
+  const logs: Pipeline = { receivers: ["otlp"], processors: [...first, "batch"], exporters: [] };
   const metrics: Pipeline = {
     receivers: server ? ["otlp", "host_metrics"] : ["otlp"],
     processors: [...first, "batch/metrics"],
-    exporters: ["prometheus_remote_write"],
+    exporters: [],
   };
 
   if (options.axiom !== undefined) {
@@ -182,8 +185,8 @@ export const collectorConfig = (options: CollectorOptions) => {
       memory_limiter: server
         ? { check_interval: "1s", limit_mib: 150, spike_limit_mib: 40 }
         : { check_interval: "1s", limit_percentage: 80, spike_limit_percentage: 25 },
-      // No end user's IP address is kept, by the stack's own stores or by
-      // anyone the collector exports to: every pipeline of every stage.
+      // No end user's IP address is kept by anyone the collector exports
+      // to: every pipeline of every stage.
       "attributes/client_address": { actions: clientAddressAttributes.map((key) => ({ key, action: "delete" })) },
       // Every record names its stage, wherever it is sent.
       "resource/stage": { attributes: [{ key: stageAttribute, value: options.stage, action: "upsert" }] },
@@ -195,8 +198,8 @@ export const collectorConfig = (options: CollectorOptions) => {
     service: {
       extensions: ["health_check"],
       pipelines: { traces, logs, metrics },
-      // The collector's own metrics, scraped by Prometheus.
-      telemetry: { metrics: { readers: [{ pull: { exporter: { prometheus: { host: "0.0.0.0", port: 8888 } } } }] } },
+      // No one scrapes the collector's own metrics any more.
+      telemetry: { metrics: { level: "none" } },
     },
   };
 };

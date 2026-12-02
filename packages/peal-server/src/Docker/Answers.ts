@@ -6,7 +6,7 @@ import { isUntraced } from "../Telemetry.ts";
 
 /**
  * One log line per answer, inside the request's span, so it carries the
- * trace id and Grafana goes from the line to the trace. It names the
+ * trace id and a query goes from the line to the trace. It names the
  * method, the path without its query and the status, and nothing of the
  * caller; a short link's redirect (`/l/…`), a visitor's, is left out, as
  * its span is.
@@ -25,7 +25,7 @@ const logAnswer = (response: HttpServerResponse.HttpServerResponse) =>
  * A request's loggers with one JSON line on stdout beside them, as
  * `docker service logs` reads it. They are the request fiber's own: the
  * bootstrap runs the server under the process's telemetry, so they hold
- * its OTLP logger, which sends the lines to Loki where the alerts read
+ * its OTLP logger, which sends the lines to the collector, whence the alerts read
  * them. The Api's start-up has no such logger (its telemetry is built
  * after it): a request given the start-up's loggers logged to stdout only,
  * and both log alerts went blind (2026-12-01).

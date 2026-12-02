@@ -2,7 +2,6 @@ import { describe, expect, it } from "bun:test";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 
-import { pnpmOf, workspaceDependencies } from "./alchemy-ai-tarballs.ts";
 import {
   addAwaited,
   awaitedPackages,
@@ -16,12 +15,7 @@ import {
   relevant,
   rewriteManifest,
   scopeOf,
-  staleTarballs,
   summary,
-  tarballHashes,
-  tarballIntegrity,
-  tarballsInLock,
-  withTarballIntegrities,
 } from "./upstream-builds.ts";
 
 const content = "a".repeat(64);
@@ -85,9 +79,7 @@ describe("parsePin", () => {
   it("leaves other specifiers alone", () => {
     expect(parsePin("4.1.7")).toBeUndefined();
     expect(parsePin("workspace:*")).toBeUndefined();
-    expect(
-      parsePin("file:../../vendor/alchemy-ai/alchemy.run-ai.tgz")
-    ).toBeUndefined();
+    expect(parsePin("file:../local/package.tgz")).toBeUndefined();
     expect(parsePin("https://example.com/alchemy/449ba5c")).toBeUndefined();
   });
 
@@ -187,12 +179,11 @@ describe("newestServed", () => {
 });
 
 describe("behind", () => {
-  it("is empty when the pins and the tarballs are on main's newest build", () => {
+  it("is empty when the pins are on main's newest build", () => {
     expect(
       behind({
         latest: { alchemy: "449ba5c", distilled: "5e629df" },
         pinned: { alchemy: "449ba5c", distilled: "5e629df" },
-        tarballs: "449ba5c01d34686a6ecf0c3438007ee238b58ecc",
       })
     ).toEqual([]);
   });
@@ -202,19 +193,8 @@ describe("behind", () => {
       behind({
         latest: { alchemy: "449ba5c", distilled: "5e629df" },
         pinned: { alchemy: "449ba5c", distilled: "b62da67" },
-        tarballs: "449ba5c01d34686a6ecf0c3438007ee238b58ecc",
       })
     ).toEqual(["distilled"]);
-  });
-
-  it("names Alchemy when only the tarballs are behind", () => {
-    expect(
-      behind({
-        latest: { alchemy: "449ba5c" },
-        pinned: { alchemy: "449ba5c" },
-        tarballs: "1111111aaaa",
-      })
-    ).toEqual(["alchemy"]);
   });
 });
 
@@ -259,101 +239,18 @@ describe("the pull request's body", () => {
 });
 
 describe("the arguments", () => {
-  it("reads --check, --lock, --summary and --no-install", () => {
+  it("reads --check, --summary and --no-install", () => {
     expect(parseArguments(["--check"])).toStrictEqual({
       check: true,
       install: true,
-      lock: false,
       summary: undefined,
     });
     expect(parseArguments(["--summary", "body.md", "--no-install"])).toEqual({
       check: false,
       install: false,
-      lock: false,
       summary: "body.md",
     });
-    expect(parseArguments(["--lock"]).lock).toBe(true);
     expect(() => parseArguments(["--summary"])).toThrow("needs a file");
-  });
-});
-
-describe("the AI tarballs' build", () => {
-  it("lists the workspace packages a package names", () => {
-    expect(
-      workspaceDependencies({
-        dependencies: { "@alchemy.run/ai": "workspace:*", acorn: "8.18.0" },
-        peerDependencies: { alchemy: "workspace:*", effect: "catalog:" },
-      })
-    ).toEqual(["@alchemy.run/ai", "alchemy"]);
-  });
-
-  it("runs the pnpm version Alchemy names", () => {
-    expect(pnpmOf({ packageManager: "pnpm@12.15.0+sha512.abc" })).toBe(
-      "pnpm@12.15.0"
-    );
-    expect(() => pnpmOf({})).toThrow("no pnpm version");
-  });
-});
-
-// Two entries as bun.lock writes them: one from the root, one from a package.
-const lockOf = (ai: string, pi: string): string =>
-  [
-    "{",
-    '  "packages": {',
-    `    "@alchemy.run/ai": ["@alchemy.run/ai@./vendor/alchemy-ai/alchemy.run-ai.tgz", { "dependencies": { "acorn": "8.18.0" } }, "${ai}"],`,
-    "",
-    `    "@alchemy.run/pi": ["@alchemy.run/pi@../../vendor/alchemy-ai/alchemy.run-pi.tgz", { "peerDependencies": { "effect": "~4.1.7" } }, "${pi}"],`,
-    "",
-    '    "acorn": ["acorn@8.18.0", "", {}, "sha512-unchanged"],',
-    "  }",
-    "}",
-  ].join("\n");
-
-describe("the AI tarballs in the lockfile", () => {
-  it("hashes a tarball as bun.lock records it: sha512, in base64", () => {
-    expect(tarballIntegrity(new TextEncoder().encode("synthetic"))).toBe(
-      `sha512-${new Bun.CryptoHasher("sha512").update("synthetic").digest("base64")}`
-    );
-  });
-
-  it("reads each vendored tarball's recorded hash, by file", () => {
-    expect(
-      tarballsInLock(lockOf("sha512-old/ai==", "sha512-old+pi=="))
-    ).toEqual({
-      "alchemy.run-ai.tgz": "sha512-old/ai==",
-      "alchemy.run-pi.tgz": "sha512-old+pi==",
-    });
-  });
-
-  it("records the rebuilt tarballs' hashes and leaves every other entry", () => {
-    const refreshed = withTarballIntegrities(
-      lockOf("sha512-old/ai==", "sha512-old+pi=="),
-      {
-        "alchemy.run-ai.tgz": "sha512-new/ai==",
-        "alchemy.run-pi.tgz": "sha512-new+pi==",
-      }
-    );
-
-    expect(refreshed).toBe(lockOf("sha512-new/ai==", "sha512-new+pi=="));
-  });
-
-  it("names the tarballs whose recorded hash is not the file's", () => {
-    expect(
-      staleTarballs(lockOf("sha512-same", "sha512-old"), {
-        "alchemy.run-ai.tgz": "sha512-same",
-        "alchemy.run-pi.tgz": "sha512-new",
-      })
-    ).toEqual(["alchemy.run-pi.tgz"]);
-  });
-
-  it("bun.lock records the hashes of the tarballs in vendor/alchemy-ai", async () => {
-    const root = path.resolve(import.meta.dirname, "..");
-    const lock = await readFile(path.join(root, "bun.lock"), "utf-8");
-
-    expect(Object.keys(tarballsInLock(lock)).length).toBeGreaterThan(0);
-
-    // Run `bun scripts/upstream-builds.ts --lock` after rebuilding them.
-    expect(staleTarballs(lock, await tarballHashes(root, lock))).toEqual([]);
   });
 });
 
