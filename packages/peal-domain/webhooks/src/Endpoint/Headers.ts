@@ -103,9 +103,18 @@ export type Headers = typeof Headers.Type;
  */
 export const HeaderChange = Schema.Struct({ name: Schema.String, given: Schema.Boolean });
 
-/** A change's whole list of headers, and the new set that holds their values; no set for none. */
+/**
+ * A change's whole list of headers, and the new set that holds their
+ * values (no set for none), with the origin the issuer sealed the set for,
+ * which must be the one the address has once changed, and the headers kept
+ * without a value whose value the issuer copied into it. A header kept but
+ * not copied (the issuer no longer had its value for that origin) is not
+ * in the set, so the change is refused.
+ */
 export const HeadersChange = Schema.Struct({
   setId: Schema.NullOr(HeaderSetId),
+  origin: Schema.NullOr(Schema.String),
   headers: Schema.Array(HeaderChange),
+  copied: Schema.Array(Schema.String),
 });
 export type HeadersChange = typeof HeadersChange.Type;

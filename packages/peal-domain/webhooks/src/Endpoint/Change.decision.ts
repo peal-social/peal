@@ -23,7 +23,9 @@ import { originOf, parseUrl, type Url } from "./Url.ts";
  * - Headers, given, replace the whole list. A header kept without a new
  *   value must be one the endpoint has, whatever its case. When the
  *   address moves to another origin and the endpoint has headers, every
- *   header must come with a new value, or the list be emptied.
+ *   header must come with a new value, or the list be emptied. The set
+ *   must be sealed for the origin the address has once changed, and hold
+ *   every header kept (`copied`): otherwise every value is asked again.
  */
 export class Change extends Domain.Decision(UpdateEndpoint, {
   reads: { endpoint: Endpoint, roster: Roster },
@@ -52,6 +54,13 @@ export class Change extends Domain.Decision(UpdateEndpoint, {
       const kept = cmd.headers.headers.filter((header: typeof HeaderChange.Type) => !header.given);
       if (kept.some((header: typeof HeaderChange.Type) => !had.includes(header.name.toLowerCase()))) return yield* new HeadersRefused();
       if (moved && kept.length > 0) return yield* new HeaderValuesRequired();
+      // A set sealed for another origin than the address now has (the address changed meanwhile) opens nowhere.
+      if (cmd.headers.setId !== null && cmd.headers.origin !== origin) return yield* new HeaderValuesRequired();
+      // A kept header the issuer could not copy is not in the set.
+      const copied = cmd.headers.copied.map((name: string) => name.toLowerCase());
+      if (kept.some((header: typeof HeaderChange.Type) => !copied.includes(header.name.toLowerCase()))) {
+        return yield* new HeaderValuesRequired();
+      }
       headers = cmd.headers.setId === null ? null : { setId: cmd.headers.setId, names, origin };
     }
 

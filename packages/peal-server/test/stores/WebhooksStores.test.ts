@@ -159,27 +159,20 @@ for (const [name, stores, available] of implementations) {
           });
           const [h1, h2] = [`h-${unique()}`, `h-${unique()}`];
           yield* rows.putHeaders([header(h1, 0, "X-Token", "2026-11-30T09:00:00Z"), header(h1, 1, "X-Team", "2026-11-30T09:00:00Z")]);
-          assert.deepStrictEqual(yield* rows.currentSet(endpointId), []);
           yield* rows.record(endpointId, { setId: h1 }, 4);
-          assert.deepStrictEqual((yield* rows.currentSet(endpointId)).map((row) => row.name), ["X-Token", "X-Team"]);
+          assert.deepStrictEqual((yield* rows.headers(h1)).map((row) => [row.name, row.recorded, row.version]), [
+            ["X-Token", true, 4],
+            ["X-Team", true, 4],
+          ]);
           yield* rows.putHeaders([header(h2, 0, "X-Token", "2026-11-30T10:00:00Z")]);
           yield* rows.record(endpointId, { setId: h2 }, 5);
+          // The set a newer version replaced goes at once.
           assert.deepStrictEqual(yield* rows.headers(h1), []);
           assert.deepStrictEqual((yield* rows.headers(h2)).map((row) => [row.name, row.recorded]), [["X-Token", true]]);
           yield* rows.record(endpointId, { setId: null }, 6);
-          assert.deepStrictEqual(yield* rows.currentSet(endpointId), []);
-
-          // What no endpoint recorded is swept; the rest stays until discarded.
-          const stray = `s-${unique()}`;
-          yield* rows.putSecret(secret(stray, "2026-11-30T08:00:00Z"));
-          yield* rows.sweep(at("2026-11-30T08:30:00Z"));
-          assert.isTrue(Option.isNone(yield* rows.secret(stray)));
-          assert.isTrue(Option.isSome(yield* rows.secret(s2)));
-          yield* rows.record(endpointId, { origin: "https://receiver.example" }, 6);
-          assert.deepStrictEqual(yield* rows.origin(endpointId), Option.some("https://receiver.example"));
+          assert.deepStrictEqual(yield* rows.headers(h2), []);
           yield* rows.discard(endpointId);
           assert.deepStrictEqual(yield* rows.secretsOf(endpointId), []);
-          assert.isTrue(Option.isNone(yield* rows.origin(endpointId)));
         }),
       );
 
@@ -214,20 +207,89 @@ for (const [name, stores, available] of implementations) {
               [s0, true, 3],
             ].toSorted(),
           );
-          // A row recorded at an unknown version is never deleted by a later record.
-          const unknown = `s-${unique()}`;
-          yield* rows.putSecret(secret(unknown));
-          yield* rows.record(endpointId, { secretIds: [unknown] }, null);
+          // A row drawn and not yet recorded is never deleted by a record: its command may still go through.
+          const pending = `s-${unique()}`;
+          yield* rows.putSecret(secret(pending));
           yield* rows.record(endpointId, { secretIds: [b] }, 4);
-          assert.deepStrictEqual((yield* rows.secretsOf(endpointId)).map((row) => row.secretId).toSorted(), [b, unknown].toSorted());
-          // An origin recorded at an older version does not replace a newer one.
-          yield* rows.record(endpointId, { origin: "https://new.example" }, 5);
-          yield* rows.record(endpointId, { origin: "https://old.example" }, 4);
-          assert.deepStrictEqual(yield* rows.origin(endpointId), Option.some("https://new.example"));
+          assert.deepStrictEqual((yield* rows.secretsOf(endpointId)).map((row) => row.secretId).toSorted(), [b, pending].toSorted());
           yield* rows.discard(endpointId);
         }),
       );
 
+      it.effect("a row recorded before versions were kept goes with the first versioned record that does not keep it", () =>
+        Effect.gen(function* () {
+          const rows = yield* SecretRows;
+          const endpointId = `ep-${unique()}`;
+          const row = (secretId: string) => ({
+            secretId,
+            endpointId,
+            sealed: `k1.synthetic.${secretId}`,
+            keyId: "k1",
+            // As the rows before the migration: recorded, at no version.
+            recorded: true,
+            version: null,
+            createdAt: new Date("2026-11-30T09:00:00Z"),
+          });
+          const [old, held] = [`s-${unique()}`, `s-${unique()}`];
+          yield* rows.putSecret(row(old));
+          yield* rows.putSecret(row(held));
+          yield* rows.putHeaders([
+            {
+              setId: `h-${unique()}`,
+              position: 0,
+              endpointId,
+              name: "X-Token",
+              origin: "https://receiver.example",
+              sealed: "k1.synthetic.header",
+              keyId: "k1",
+              recorded: true,
+              version: null,
+              createdAt: new Date("2026-11-30T09:00:00Z"),
+            },
+          ]);
+          yield* rows.record(endpointId, { secretIds: [held] }, 7);
+          assert.deepStrictEqual(
+            (yield* rows.secretsOf(endpointId)).map((each) => [each.secretId, each.version]),
+            [[held, 7]],
+          );
+          // Recording secrets leaves the header sets alone; recording none takes them.
+          assert.isTrue((yield* rows.unsettled(new Date("2026-12-30T00:00:00Z"), 1000)).includes(endpointId));
+          yield* rows.record(endpointId, { setId: null }, 7);
+          assert.isFalse((yield* rows.unsettled(new Date("2026-12-30T00:00:00Z"), 1000)).includes(endpointId));
+          yield* rows.discard(endpointId);
+        }),
+      );
+
+      it.effect("names the endpoints with unversioned rows older than a time, and drops only their unrecorded ones", () =>
+        Effect.gen(function* () {
+          const rows = yield* SecretRows;
+          const [stale, fresh] = [`ep-${unique()}`, `ep-${unique()}`];
+          const secret = (endpointId: string, secretId: string, createdAt: string, recorded = false, version: number | null = null) => ({
+            secretId,
+            endpointId,
+            sealed: `k1.synthetic.${secretId}`,
+            keyId: "k1",
+            recorded,
+            version,
+            createdAt: new Date(createdAt),
+          });
+          const [drawn, kept, young] = [`s-${unique()}`, `s-${unique()}`, `s-${unique()}`];
+          yield* rows.putSecret(secret(stale, drawn, "2026-11-30T08:00:00Z"));
+          yield* rows.putSecret(secret(stale, kept, "2026-11-30T08:00:00Z", true, 1));
+          yield* rows.putSecret(secret(fresh, young, "2026-11-30T09:00:00Z"));
+          const before = new Date("2026-11-30T08:30:00Z");
+          const named = yield* rows.unsettled(before, 1000);
+          assert.isTrue(named.includes(stale));
+          assert.isFalse(named.includes(fresh));
+          yield* rows.dropUnrecorded(stale, before);
+          yield* rows.dropUnrecorded(fresh, before);
+          assert.deepStrictEqual((yield* rows.secretsOf(stale)).map((row) => row.secretId), [kept]);
+          assert.deepStrictEqual((yield* rows.secretsOf(fresh)).map((row) => row.secretId), [young]);
+          assert.isFalse((yield* rows.unsettled(before, 1000)).includes(stale));
+          yield* rows.discard(stale);
+          yield* rows.discard(fresh);
+        }),
+      );
       it.effect("counts sends per workspace, kind and hour, whole or not at all, and gives back", () =>
         Effect.gen(function* () {
           const counts = yield* SendCounts;

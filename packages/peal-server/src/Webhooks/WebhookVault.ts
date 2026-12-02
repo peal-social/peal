@@ -6,6 +6,7 @@ import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import type { EndpointId } from "peal-domain-webhooks/Endpoint/Endpoint.id";
 import { HeaderSetId } from "peal-domain-webhooks/Endpoint/Headers";
+import type { Holdings } from "peal-domain-webhooks/Endpoint/ReadHoldings.command";
 import { SecretId } from "peal-domain-webhooks/Endpoint/Secret";
 import { NotConfigured } from "peal-domain-webhooks/Receivers.external";
 import { TokenCipher } from "../SocialAccounts/TokenCipher.ts";
@@ -17,7 +18,7 @@ export const secretPrefix = "whsec_";
 /** How many random bytes a secret holds: the specification asks 24 to 64. */
 export const secretBytes = 32;
 
-/** How long a secret or a header set drawn for a command may wait for the endpoint to record it. */
+/** How long a secret or a header set drawn for a command waits before the vault asks the model whether the endpoint holds it. */
 export const unrecordedFor = Duration.minutes(15);
 
 /** A header a change keeps without giving its value again: the value is copied from the endpoint's set, for the same origin only. */
@@ -37,11 +38,11 @@ export interface KeptHeader {
  *   it opens only for the origin it was sealed for.
  *
  * The issuer draws and seals before it sends a command, records what the
- * endpoint now holds once the command went through, and abandons what it
- * drew when the model refused the command. A command whose outcome is not
- * known keeps what it drew, recorded without a version, so a secret the
- * endpoint may hold is never lost. What is never recorded is swept a
- * quarter of an hour later, at the next draw.
+ * endpoint holds once the command went through, and abandons what it drew
+ * when the model refused the command. What a command of unknown outcome
+ * drew stays drawn until the model says whether the endpoint holds it
+ * (`reconcile`, with what `ReadHoldings` answers): nothing drawn is ever
+ * deleted without asking the model.
  */
 export class WebhookVault extends Context.Service<
   WebhookVault,
@@ -52,14 +53,16 @@ export class WebhookVault extends Context.Service<
     ) => Effect.Effect<{ readonly secretId: SecretId; readonly secret: Redacted.Redacted<string> }>;
     /**
      * Seals a set of header values for the origin; a value not given is
-     * copied from the endpoint's set when its origin is the same. A value
-     * it cannot copy is left out of the set and named in `missing`: the
-     * model refuses a change that keeps a header it cannot have kept.
+     * copied from the set the endpoint holds (`from`, as the model names
+     * it) when it was sealed for the same origin. A value it cannot copy is
+     * left out of the set and named in `missing`, which the command says,
+     * so the model refuses the change.
      */
     readonly sealHeaders: (
       endpointId: EndpointId,
       origin: string,
       headers: ReadonlyArray<KeptHeader>,
+      from: HeaderSetId | null,
     ) => Effect.Effect<{ readonly setId: HeaderSetId; readonly missing: ReadonlyArray<string> }>;
     /**
      * The HMAC-SHA256 of `content` under each secret, in base64, current
@@ -77,10 +80,17 @@ export class WebhookVault extends Context.Service<
       setId: HeaderSetId,
       origin: string,
     ) => Effect.Effect<ReadonlyArray<{ readonly name: string; readonly value: string }>, NotConfigured>;
-    /** Records what the endpoint holds at `version` (null when not known), as {@link SecretRows} `record` says. */
-    readonly record: (endpointId: EndpointId, keep: Keep, version: number | null) => Effect.Effect<void>;
-    /** The origin the endpoint's deliveries go to, as the vault last recorded it, else its current header set's. */
-    readonly origin: (endpointId: EndpointId) => Effect.Effect<Option.Option<string>>;
+    /** Records what the endpoint holds at `version`, as {@link SecretRows} `record` says. */
+    readonly record: (endpointId: EndpointId, keep: Keep, version: number) => Effect.Effect<void>;
+    /**
+     * Settles the endpoint's rows with what the model says it holds at
+     * `version`: what it holds is recorded, what it replaced deleted, and
+     * what was drawn before `before` and that it does not hold dropped. A
+     * deleted endpoint's rows all go.
+     */
+    readonly reconcile: (endpointId: EndpointId, holdings: Holdings, version: number, before: Date) => Effect.Effect<void>;
+    /** Up to `limit` endpoints with rows drawn before `before` and not yet settled. */
+    readonly unsettled: (before: Date, limit: number) => Effect.Effect<ReadonlyArray<string>>;
     readonly abandon: (drawn: { readonly secretIds: ReadonlyArray<string>; readonly setIds: ReadonlyArray<string> }) => Effect.Effect<void>;
     readonly discard: (endpointId: EndpointId) => Effect.Effect<void>;
   }
@@ -112,7 +122,6 @@ export const WebhookVaultLive = Layer.effect(
   Effect.gen(function* () {
     const rows = yield* SecretRows;
     const cipher = yield* TokenCipher;
-    const sweep = Effect.sync(() => new Date(Date.now() - Duration.toMillis(unrecordedFor))).pipe(Effect.flatMap(rows.sweep));
 
     const openSecret = (endpointId: EndpointId, secretId: SecretId) =>
       rows.secret(secretId).pipe(
@@ -130,7 +139,6 @@ export const WebhookVaultLive = Layer.effect(
     return WebhookVault.of({
       issueSecret: (endpointId) =>
         Effect.gen(function* () {
-          yield* sweep;
           const secret = `${secretPrefix}${Buffer.from(crypto.getRandomValues(new Uint8Array(secretBytes))).toString("base64")}`;
           const secretId = SecretId.make(crypto.randomUUID());
           yield* rows.putSecret({
@@ -144,10 +152,10 @@ export const WebhookVaultLive = Layer.effect(
           });
           return { secretId, secret: Redacted.make(secret) };
         }),
-      sealHeaders: (endpointId, origin, headers) =>
+      sealHeaders: (endpointId, origin, headers, from) =>
         Effect.gen(function* () {
-          yield* sweep;
-          const current = yield* rows.currentSet(endpointId);
+          // The set the model says the endpoint holds, whether its command was recorded yet or not.
+          const current = (from === null ? [] : yield* rows.headers(from)).filter((row) => row.endpointId === endpointId);
           const setId = HeaderSetId.make(crypto.randomUUID());
           const createdAt = new Date();
           const copied = (name: string) =>
@@ -213,14 +221,13 @@ export const WebhookVaultLive = Layer.effect(
           ),
         ),
       record: rows.record,
-      origin: (endpointId) =>
-        rows.origin(endpointId).pipe(
-          Effect.flatMap((recorded) =>
-            Option.isSome(recorded)
-              ? Effect.succeed(recorded)
-              : rows.currentSet(endpointId).pipe(Effect.map((set) => Option.map(Option.fromUndefinedOr(set[0]), (row) => row.origin))),
-          ),
-        ),
+      reconcile: (endpointId, holdings, version, before) =>
+        holdings.state === "Deleted"
+          ? rows.discard(endpointId)
+          : rows
+              .record(endpointId, { secretIds: holdings.secretIds, setId: holdings.setId }, version)
+              .pipe(Effect.andThen(rows.dropUnrecorded(endpointId, before))),
+      unsettled: rows.unsettled,
       abandon: rows.abandon,
       discard: rows.discard,
     });

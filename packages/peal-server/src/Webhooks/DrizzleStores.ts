@@ -1,5 +1,5 @@
 import * as Drizzle from "@alchemy.run/drizzle/Postgres";
-import { type AnyColumn, and, asc, desc, eq, inArray, isNotNull, lt, notInArray, sql } from "drizzle-orm";
+import { type AnyColumn, and, asc, desc, eq, inArray, isNull, lt, ne, notInArray, or, sql } from "drizzle-orm";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -10,7 +10,7 @@ import * as Scope from "effect/Scope";
 import { applyChange, cursorOf, DeliveryIndex, Row } from "peal-domain-webhooks/Delivery/DeliveryIndex";
 import { CountUnavailable, SendCounts } from "./SendCounts.ts";
 import { type HeaderRow, SecretRows, type SecretRow } from "./SecretRows.ts";
-import { deliveries, endpointOrigins, headerValues, sendCounts, signingSecrets } from "./schema.ts";
+import { deliveries, headerValues, sendCounts, signingSecrets } from "./schema.ts";
 
 const RowJson = Schema.toCodecJson(Row);
 const encodeRow = Schema.encodeSync(RowJson);
@@ -123,7 +123,12 @@ export const DrizzleDeliveryIndex = <E, R>(url: Effect.Effect<Redacted.Redacted<
     }),
   );
 
-/** The vault's rows on Postgres (`webhooks.signing_secrets`, `webhooks.header_values`, `webhooks.endpoint_origins`). */
+/**
+ * The vault's rows on Postgres (`webhooks.signing_secrets`,
+ * `webhooks.header_values`). A record is one transaction: what the
+ * endpoint holds is marked and what it replaced deleted together, or
+ * nothing is.
+ */
 export const DrizzleSecretRows = <E, R>(url: Effect.Effect<Redacted.Redacted<string>, E, R>) =>
   Layer.effect(
     SecretRows,
@@ -133,6 +138,12 @@ export const DrizzleSecretRows = <E, R>(url: Effect.Effect<Redacted.Redacted<str
       const query = <A, QE, QR>(effect: Effect.Effect<A, QE, QR>) => run(effect).pipe(Effect.orDie);
       const secretOf = (row: typeof signingSecrets.$inferSelect): SecretRow => row;
       const headerOf = (row: typeof headerValues.$inferSelect): HeaderRow => row;
+      // A row this version replaced: recorded, not kept, at an older version or at none (recorded before versions were kept).
+      const replacedBy = (version: number, recorded: AnyColumn, column: AnyColumn) =>
+        and(eq(recorded, true), or(isNull(column), lt(column, version)));
+      // A kept row takes the newer of its version and this one.
+      const versionOf = (version: number, column: AnyColumn, recorded: AnyColumn) =>
+        sql`greatest(case when ${recorded} then ${column} else null end, ${version})`;
       return SecretRows.of({
         putSecret: (row) =>
           query(
@@ -159,101 +170,49 @@ export const DrizzleSecretRows = <E, R>(url: Effect.Effect<Redacted.Redacted<str
           query(db.select().from(headerValues).where(eq(headerValues.setId, setId)).orderBy(asc(headerValues.position))).pipe(
             Effect.map((rows) => rows.map(headerOf)),
           ),
-        currentSet: (endpointId) =>
-          Effect.gen(function* () {
-            const [newest] = yield* query(
-              db
-                .select({ setId: headerValues.setId })
-                .from(headerValues)
-                .where(and(eq(headerValues.endpointId, endpointId), eq(headerValues.recorded, true)))
-                .orderBy(sql`${headerValues.version} desc nulls last`, desc(headerValues.createdAt))
-                .limit(1),
-            );
-            if (newest === undefined) return [];
-            const rows = yield* query(
-              db.select().from(headerValues).where(eq(headerValues.setId, newest.setId)).orderBy(asc(headerValues.position)),
-            );
-            return rows.map(headerOf);
-          }),
-        origin: (endpointId) =>
-          query(db.select().from(endpointOrigins).where(eq(endpointOrigins.endpointId, endpointId)).limit(1)).pipe(
-            Effect.map((rows) => Option.map(Option.fromUndefinedOr(rows[0]), (row) => row.origin)),
-          ),
         record: (endpointId, keep, version) =>
-          Effect.gen(function* () {
-            // A kept row takes the newer of its version and this one; one recorded with an unknown version takes this one.
-            const versionOf = (column: AnyColumn, recorded: AnyColumn) =>
-              version === null
-                ? sql`case when ${recorded} then ${column} else null end`
-                : sql`greatest(case when ${recorded} then ${column} else null end, ${version})`;
-            if (keep.secretIds !== undefined) {
-              const kept = [...keep.secretIds];
-              if (version !== null) {
-                yield* query(
-                  db
+          query(
+            db.transaction((tx) =>
+              Effect.gen(function* () {
+                if (keep.secretIds !== undefined) {
+                  const kept = [...keep.secretIds];
+                  yield* tx
                     .delete(signingSecrets)
                     .where(
                       and(
                         eq(signingSecrets.endpointId, endpointId),
-                        eq(signingSecrets.recorded, true),
-                        isNotNull(signingSecrets.version),
-                        lt(signingSecrets.version, version),
+                        replacedBy(version, signingSecrets.recorded, signingSecrets.version),
                         ...(kept.length === 0 ? [] : [notInArray(signingSecrets.secretId, kept)]),
                       ),
-                    ),
-                );
-              }
-              if (kept.length > 0) {
-                yield* query(
-                  db
-                    .update(signingSecrets)
-                    .set({ recorded: true, version: versionOf(signingSecrets.version, signingSecrets.recorded) })
-                    .where(and(eq(signingSecrets.endpointId, endpointId), inArray(signingSecrets.secretId, kept))),
-                );
-              }
-            }
-            if (keep.setId !== undefined) {
-              const kept = keep.setId;
-              if (version !== null) {
-                yield* query(
-                  db
+                    );
+                  if (kept.length > 0) {
+                    yield* tx
+                      .update(signingSecrets)
+                      .set({ recorded: true, version: versionOf(version, signingSecrets.version, signingSecrets.recorded) })
+                      .where(and(eq(signingSecrets.endpointId, endpointId), inArray(signingSecrets.secretId, kept)));
+                  }
+                }
+                if (keep.setId !== undefined) {
+                  const kept = keep.setId;
+                  yield* tx
                     .delete(headerValues)
                     .where(
                       and(
                         eq(headerValues.endpointId, endpointId),
-                        eq(headerValues.recorded, true),
-                        isNotNull(headerValues.version),
-                        lt(headerValues.version, version),
-                        ...(kept === null ? [] : [sql`${headerValues.setId} <> ${kept}`]),
+                        replacedBy(version, headerValues.recorded, headerValues.version),
+                        ...(kept === null ? [] : [ne(headerValues.setId, kept)]),
                       ),
-                    ),
-                );
-              }
-              if (kept !== null) {
-                yield* query(
-                  db
-                    .update(headerValues)
-                    .set({ recorded: true, version: versionOf(headerValues.version, headerValues.recorded) })
-                    .where(and(eq(headerValues.endpointId, endpointId), eq(headerValues.setId, kept))),
-                );
-              }
-            }
-            if (keep.origin !== undefined) {
-              yield* query(
-                db
-                  .insert(endpointOrigins)
-                  .values({ endpointId, origin: keep.origin, version })
-                  .onConflictDoUpdate({
-                    target: endpointOrigins.endpointId,
-                    set: { origin: keep.origin, version },
-                    setWhere:
-                      version === null
-                        ? sql`${endpointOrigins.version} is null`
-                        : sql`${endpointOrigins.version} is null or ${endpointOrigins.version} <= ${version}`,
-                  }),
-              );
-            }
-          }),
+                    );
+                  if (kept !== null) {
+                    yield* tx
+                      .update(headerValues)
+                      .set({ recorded: true, version: versionOf(version, headerValues.version, headerValues.recorded) })
+                      .where(and(eq(headerValues.endpointId, endpointId), eq(headerValues.setId, kept)));
+                  }
+                }
+              }),
+            ),
+          ),
         abandon: ({ secretIds, setIds }) =>
           Effect.gen(function* () {
             if (secretIds.length > 0) {
@@ -269,12 +228,35 @@ export const DrizzleSecretRows = <E, R>(url: Effect.Effect<Redacted.Redacted<str
           Effect.gen(function* () {
             yield* query(db.delete(signingSecrets).where(eq(signingSecrets.endpointId, endpointId)));
             yield* query(db.delete(headerValues).where(eq(headerValues.endpointId, endpointId)));
-            yield* query(db.delete(endpointOrigins).where(eq(endpointOrigins.endpointId, endpointId)));
           }),
-        sweep: (before) =>
+        unsettled: (before, limit) =>
+          query(
+            db
+              .selectDistinct({ endpointId: signingSecrets.endpointId })
+              .from(signingSecrets)
+              .where(and(isNull(signingSecrets.version), lt(signingSecrets.createdAt, before)))
+              .union(
+                db
+                  .selectDistinct({ endpointId: headerValues.endpointId })
+                  .from(headerValues)
+                  .where(and(isNull(headerValues.version), lt(headerValues.createdAt, before))),
+              )
+              .limit(limit),
+          ).pipe(Effect.map((rows) => rows.map((row) => row.endpointId))),
+        dropUnrecorded: (endpointId, before) =>
           Effect.gen(function* () {
-            yield* query(db.delete(signingSecrets).where(and(eq(signingSecrets.recorded, false), lt(signingSecrets.createdAt, before))));
-            yield* query(db.delete(headerValues).where(and(eq(headerValues.recorded, false), lt(headerValues.createdAt, before))));
+            yield* query(
+              db
+                .delete(signingSecrets)
+                .where(
+                  and(eq(signingSecrets.endpointId, endpointId), eq(signingSecrets.recorded, false), lt(signingSecrets.createdAt, before)),
+                ),
+            );
+            yield* query(
+              db
+                .delete(headerValues)
+                .where(and(eq(headerValues.endpointId, endpointId), eq(headerValues.recorded, false), lt(headerValues.createdAt, before))),
+            );
           }),
       });
     }),

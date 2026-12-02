@@ -14,16 +14,19 @@ import { InvalidUrl } from "./InvalidUrl.rejection.ts";
 import { SocialAccountFilter, Description, EventTypes, Listing } from "./Listing.ts";
 
 /**
- * The address moves to another origin and the endpoint has headers: every
- * header must be given again with its value, or the list emptied, since a
- * value goes only to the origin it was sealed for.
+ * Every header must be given again with its value, or the list emptied:
+ * the address moves to another origin and the endpoint has headers (a
+ * value goes only to the origin it was sealed for), or the address changed
+ * while the values were sealed, or a value kept without being given could
+ * not be kept.
  */
 export class HeaderValuesRequired extends Domain.Rejection(
   "HeaderValuesRequired",
   {},
   {
     httpApiStatus: 422,
-    description: "The address moves to another origin: give every header again with its value, or none.",
+    description:
+      "Give every header again with its value, or none: the address moves to another origin, or a value left out could not be kept.",
   },
 ) {}
 
