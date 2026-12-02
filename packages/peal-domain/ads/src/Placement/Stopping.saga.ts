@@ -48,7 +48,10 @@ export const StoppingLive = Stopping.toLayer(
           const account = networkAccountOf(s.order.adAccountId);
           const pause = network.setRunning({ networkAccountId: account, adAccountId: s.order.adAccountId, objectId: campaignId, running: false });
           yield* sent(s, call.seq, "pause", pause, () => campaignId);
-        }),
+        }).pipe(
+          // A command applied before under its id: the boost is where that left it.
+          Effect.catchTag("CommandIdReused", () => Effect.void),
+        ),
       });
     });
   }),

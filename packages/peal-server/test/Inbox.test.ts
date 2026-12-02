@@ -32,7 +32,7 @@ import { claimOf } from "../src/SocialAccounts/Connect.ts";
 import { TokenVault } from "../src/SocialAccounts/TokenVault.ts";
 import * as Redacted from "effect/Redacted";
 import { databaseMissing, databaseUrl, Migrated, unique, url } from "./stores/support.ts";
-import { actingAs, apart, eventually } from "./support.ts";
+import { actingAs, apart, atLeastOf, eventually } from "./support.ts";
 
 // The inbox hosted end to end, in process, over the other models in
 // memory: social accounts connected through their model, the fake platform
@@ -152,7 +152,7 @@ for (const [where, [store, available]] of Object.entries(stores)) {
               { commandId: `follow:${threadId}` },
             );
             const now = yield* DateTime.now;
-            yield* inbox.Due({ before: now, limit: 1_000 }, { atLeast: followed.commits }).pipe(Effect.orDie);
+            yield* inbox.Due({ before: now, limit: 1_000 }, { atLeast: atLeastOf(followed.commits) }).pipe(Effect.orDie);
             const claims: Array<string> = [];
             const returned: Array<string> = [];
             // The sweep reads every thread due in the database, other suites' too: only this thread's reads count.
@@ -208,7 +208,7 @@ for (const [where, [store, available]] of Object.entries(stores)) {
           // command's `strong` waits for views only: wait until the projection
           // has the thread, as the cron's next run would find it.
           const now = yield* DateTime.now;
-          const due = yield* inbox.Due({ before: now, limit: 1_000 }, { atLeast: followed.commits }).pipe(Effect.orDie);
+          const due = yield* inbox.Due({ before: now, limit: 1_000 }, { atLeast: atLeastOf(followed.commits) }).pipe(Effect.orDie);
           assert.isTrue(due.some((row) => row.threadId === threadId));
           yield* sweepComments(now);
           assert.deepStrictEqual((yield* fake.state).reads, ["comments"]);
@@ -350,7 +350,7 @@ for (const [where, [store, available]] of Object.entries(stores)) {
             { commandId: `follow:${threadId}` },
           );
           const now = yield* DateTime.now;
-          yield* inbox.Due({ before: now, limit: 1_000 }, { atLeast: followed.commits }).pipe(Effect.orDie);
+          yield* inbox.Due({ before: now, limit: 1_000 }, { atLeast: atLeastOf(followed.commits) }).pipe(Effect.orDie);
           yield* sweepComments(now);
 
           const members = yield* world.asActor(member(ws, answerer));

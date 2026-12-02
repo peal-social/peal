@@ -42,6 +42,7 @@ resources but its options were not read against Peal's need.
 | 2026-11-30 | The connected account is a `SocialAccount` everywhere (model `SocialAccounts`, `SocialAccountId`, `peal social-accounts`). The container stays `Workspace`; `Customer` is billing's word alone. The model of articles is `Blogs`; `Assistant` and `Agent` keep their names.                                               |
 | 2026-11-30 | The sandbox runs on a server of its own at the second hosting company, wiped for it, which also hosts the uptime monitor for production. Production stays on the dedicated server. The former sandbox host is left.                                                                                                       |
 | 2026-11-30 | Analytics keeps no deadline per tracked post: a post's aggregate is dropped once it settles and its metrics live in a store that purges itself, for the periods the data-processing registry publishes.                                                                                                                   |
+| 2026-12-02 | `@alchemy.run/ai` and `@alchemy.run/pi` install from Alchemy's registry, which now serves them, at the commit the workspace pins; `vendor/alchemy-ai/` and the script that built it are gone.                                                                                                                             |
 
 ## The target
 
@@ -421,8 +422,8 @@ the format check, the secrets scan, and the end-to-end suite (23 journeys,
   the App stack (`PEAL_STAGE_KIND=self-host`); the Compose path of the old
   server is retired.
 - **Upstream**: Alchemy and distilled follow the newest build of their
-  `main`, moved daily, the vendored AI packages' hashes kept in the
-  lockfile.
+  `main`, moved daily; `@alchemy.run/ai` and `@alchemy.run/pi` install
+  from Alchemy's registry like the rest.
 - **Proved by the solver**: an ads ceiling is never passed and commitments
   only go down; a publishing call starts once, stays started, and an
   unconfirmed target stays quiet; billing's counts never go below zero.

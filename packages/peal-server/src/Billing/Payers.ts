@@ -21,6 +21,14 @@ export const payerOf = Effect.fn("Peal.payerOf")(function* (workspaceId: Workspa
     .pipe(
       Effect.as(workspaceId),
       Effect.catchTag("BilledElsewhere", ({ customerId }) => Effect.succeed(customerId)),
+      // A partner enrolled it meanwhile under the same id, with its own customer: read who pays.
+      Effect.catchTag("CommandIdReused", () =>
+        billing.Payer.get(workspaceId).pipe(
+          Effect.flatMap((payer) =>
+            payer === null || payer.customerId === null ? Effect.die("an enrolled workspace has no payer") : Effect.succeed(payer.customerId),
+          ),
+        ),
+      ),
       Effect.orDie,
     );
 });

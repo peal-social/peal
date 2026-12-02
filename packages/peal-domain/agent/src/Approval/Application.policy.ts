@@ -27,9 +27,12 @@ export const ApplicationLive = Application.toLayer(
       const approval = conversation._tag === "Open" ? conversation.approvals[event.approvalId] : undefined;
       if (conversation._tag !== "Open" || approval === undefined) return;
       const settle = (outcome: Outcome) =>
-        conversations.send(new SettleApproval({ conversationId: source.id, approvalId: event.approvalId, outcome }), {
-          commandId: `settle:${event.approvalId}`,
-        });
+        conversations
+          .send(new SettleApproval({ conversationId: source.id, approvalId: event.approvalId, outcome }), {
+            commandId: `settle:${event.approvalId}`,
+          })
+          // An earlier run settled this approval: its outcome stands.
+          .pipe(Effect.catchTag("CommandIdReused", () => Effect.void));
       const shown = yield* changes
         .show({ workspaceId: conversation.workspaceId, userId: conversation.userId, change: approval.change })
         .pipe(Effect.option);

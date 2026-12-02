@@ -23,9 +23,12 @@ export const ArrivalLive = Arrival.toLayer(
     const bucket = yield* Bucket;
     return Effect.fn(function* ({ source, event, envelope }) {
       const arrival = yield* bucket.inspect({ key: event.key, byteSize: event.byteSize, parts: event.parts });
-      yield* assets.send(new RecordArrival({ assetId: source.id, arrival }), {
-        commandId: `arrival:${source.id}:${envelope.seq}`,
-      });
+      yield* assets
+        .send(new RecordArrival({ assetId: source.id, arrival }), {
+          commandId: `arrival:${source.id}:${envelope.seq}`,
+        })
+        // An earlier run recorded what it read of this arrival: the first stands.
+        .pipe(Effect.catchTag("CommandIdReused", () => Effect.void));
     });
   }),
 );

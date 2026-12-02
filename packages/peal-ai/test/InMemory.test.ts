@@ -1,5 +1,4 @@
-// `@alchemy.run/ai` installs from the tarball built in vendor/alchemy-ai and
-// runs a process in memory, as Alchemy's "In memory" page shows: the
+// `@alchemy.run/ai` runs a process in memory, as Alchemy's "In memory" page shows: the
 // process played by `AI.scripted` in place of a model, its sessions hosted
 // by `AI.layerInMemory`. The process is declared by its name alone, which is
 // what `AI.scripted` plays; its prose would be a Layer of its own.

@@ -217,8 +217,15 @@ export const PlacementLive = Placement.toLayer(
         yield* sent(s, call.seq, "pause", pause, () => campaignId);
       });
 
-      const step = <R>(name: string, execute: Effect.Effect<Next, never, R>) =>
-        Activity.make({ name, success: Next, execute });
+      // A command id used before with another input (an activity run again
+      // after a crash, which read something else) was applied the first
+      // time: the next attempt reads the boost again and goes on from there.
+      const step = <R>(name: string, execute: Effect.Effect<Next, Domain.CommandIdReused, R>) =>
+        Activity.make({
+          name,
+          success: Next,
+          execute: execute.pipe(Effect.catchTag("CommandIdReused", () => Effect.succeed<Next>("Retry"))),
+        });
 
       const attempt = (n: number) =>
         Effect.gen(function* () {
@@ -243,7 +250,11 @@ export const PlacementLive = Placement.toLayer(
         if (delay === undefined) break;
         yield* DurableClock.sleep({ name: `retry/${n}`, duration: delay, inMemoryThreshold: Duration.zero });
       }
-      yield* Activity.make({ name: "give-up", execute: giveUp });
+      yield* Activity.make({
+        name: "give-up",
+        // A command applied before under its id: the boost is where that left it.
+        execute: giveUp.pipe(Effect.catchTag("CommandIdReused", () => Effect.void)),
+      });
     });
   }),
 );

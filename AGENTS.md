@@ -244,9 +244,9 @@ several:
   registry), never `branch:main`. Dependabot cannot read those, so
   `scripts/upstream-builds.ts` moves them every day
   (`.github/workflows/upstream-builds.yml`, one pull request; `--check` by
-  hand), and rebuilds `@alchemy.run/ai` and `@alchemy.run/pi`, which the
-  registry does not serve yet, from Alchemy's sources into
-  `vendor/alchemy-ai/`.
+  hand). A package that another of the same build names by content
+  (`@alchemy.run/ai`, which `@alchemy.run/pi` depends on;
+  `@distilled.cloud/core`) is pinned by that content, so one copy installs.
 - A change to the contract regenerates the SDK in the same change:
   `bun nx run peal-sdk:generate`, which writes the contract's document
   first. `peal-sdk`'s tests and CI's plan fail while the document and the

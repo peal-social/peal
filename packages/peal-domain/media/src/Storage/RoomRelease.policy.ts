@@ -27,6 +27,9 @@ export const RoomReleaseLive = RoomRelease.toLayer(
       yield* storages.send(
         new ReleaseRoom({ workspaceId: event.workspaceId, assetId: source.id, bytes: event.released }),
         { commandId: `release:${source.id}` },
+      ).pipe(
+        // The id was applied when the policy first ran: the room is released.
+        Effect.catchTag("CommandIdReused", () => Effect.void),
       );
     });
   }),

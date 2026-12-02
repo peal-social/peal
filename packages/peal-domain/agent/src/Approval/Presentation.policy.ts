@@ -47,6 +47,8 @@ export const PresentationLive = Presentation.toLayer(
               commandId: `withdraw:${event.approvalId}`,
             }),
           ),
+          // An earlier run presented or withdrew this approval: that stands.
+          Effect.catchTag("CommandIdReused", () => Effect.void),
         );
     });
   }),

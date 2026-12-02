@@ -9,7 +9,7 @@ import { MemberApi as ShortLinksApi } from "peal-domain-short-links/MemberApi.ap
 import { follow } from "../src/ShortLinks/Follow.ts";
 import { create } from "../src/ShortLinks/Create.ts";
 import { socialAccount, code1, code2, code3, destination, otherWs, post, target, ws } from "./fixtures.ts";
-import { asMember, asStaff, base, crawler, eventually, human, inWorld, workspaceClient } from "./support.ts";
+import { asMember, asStaff, atLeastOf, base, crawler, eventually, human, inWorld, workspaceClient } from "./support.ts";
 
 const request = (destinations: ReadonlyArray<string>, part = 0) => ({
   socialAccountId: socialAccount,
@@ -193,13 +193,13 @@ describe("who reads what", () => {
           destination,
         });
         const reader = yield* asMember(ws, ["analytics:read"]);
-        const page = yield* reader.List({}, { atLeast: receipt.commits });
+        const page = yield* reader.List({}, { atLeast: atLeastOf(receipt.commits) });
         assert.deepStrictEqual(
           page.entries.map((row) => [row.code, row.clicks]),
           [[code1, 0]],
         );
         const stranger = yield* workspaceClient(member(otherWs, ["analytics:read"]));
-        assert.deepStrictEqual((yield* stranger.List({}, { atLeast: receipt.commits })).entries, []);
+        assert.deepStrictEqual((yield* stranger.List({}, { atLeast: atLeastOf(receipt.commits) })).entries, []);
       }),
     ),
   );

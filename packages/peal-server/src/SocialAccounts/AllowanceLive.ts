@@ -25,7 +25,8 @@ export const SocialAccountsAllowanceLive = Allowance.toLayer(
             Effect.as({}),
             Effect.catchTag("NoPlace", ({ limit }) => Effect.fail(new LimitReached({ limit }))),
             Effect.catchTag("PaymentRequired", () => Effect.fail(new PaymentRequired())),
-            Effect.catchTag(["RpcClientError", "ConsistencyTimeout"], Effect.die),
+            // Sent without a command id, so never reused.
+            Effect.catchTag(["RpcClientError", "ConsistencyTimeout", "CommandIdReused"], Effect.die),
           );
         }).pipe(Effect.provide(context)),
       transfer: ({ from, to, workspaceId }) =>

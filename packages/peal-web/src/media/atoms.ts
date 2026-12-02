@@ -39,6 +39,11 @@ const lastDeclared = Atom.family((_workspaceId: string) =>
   Atom.make<DeclaredReceipt | null>(null)
 );
 
+// The write a read waits for: its stream and version, and the server's
+// signature of them when it signs its receipts.
+const atLeastOf = ({ sig, stream, version }: DeclaredReceipt) =>
+  sig === undefined ? { stream, version } : { sig, stream, version };
+
 const pages = Atom.family((key: string) => {
   const { cursor: after, search: narrowed, workspaceId } = pageOfKey(key);
   const cursor = Option.getOrElse(after, () => "");
@@ -66,7 +71,7 @@ const pages = Atom.family((key: string) => {
               })
             : media.List(search, {
                 ...inWorkspace(workspaceId),
-                atLeast: receipt,
+                atLeast: atLeastOf(receipt),
                 take: pageSize,
               });
         }),

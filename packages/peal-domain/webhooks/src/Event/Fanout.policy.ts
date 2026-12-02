@@ -33,6 +33,9 @@ export const FanoutLive = Fanout.toLayer(
             resourceId: event.resourceId,
           }),
           { commandId: `create:${deliveryId}` },
+        ).pipe(
+          // The id was applied when the policy first ran: that delivery exists.
+          Effect.catchTag("CommandIdReused", () => Effect.void),
         );
       }
     });

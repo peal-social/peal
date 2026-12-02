@@ -48,9 +48,13 @@ export const WelcomingLive = Welcoming.toLayer(
                     ),
                   ),
                 );
-      yield* welcomes.send(new RecordWelcome({ userId: source.id, check: event.check, outcome }), {
-        commandId: `welcome:${source.id}:${event.check}`,
-      });
+      yield* welcomes
+        .send(new RecordWelcome({ userId: source.id, check: event.check, outcome }), {
+          commandId: `welcome:${source.id}:${event.check}`,
+        })
+        // This check's outcome was recorded by an earlier run, which may have
+        // read another one: the first stands.
+        .pipe(Effect.catchTag("CommandIdReused", () => Effect.void));
     });
   }),
 );

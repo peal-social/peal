@@ -169,7 +169,8 @@ const create = withScope("workspaces:write", (caller, request) =>
     const customerId = yield* payerOf(caller.partnerId);
     yield* billing
       .AddWorkspace({ workspaceId, customerId }, { commandId: `enrol:${workspaceId}`, consistency: "strong" })
-      .pipe(Effect.catchTag("BilledElsewhere", () => Effect.void), Effect.orDie);
+      // Enrolled meanwhile to the workspace itself, under the same id: billed elsewhere, as above.
+      .pipe(Effect.catchTag(["BilledElsewhere", "CommandIdReused"], () => Effect.void), Effect.orDie);
     return answer(201, { id: workspaceId, externalId: body.value.externalId ?? null, name: body.value.name });
   }),
 );
