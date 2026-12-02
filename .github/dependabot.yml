@@ -60,7 +60,20 @@ updates:
       - dependency-name: typescript
         update-types:
           - version-update:semver-major
+      # peal-n8n follows n8n's own `latest` release (2.x), whose packages
+      # are tagged `release-v2` on npm: their `latest` tag is n8n's next
+      # major. Move to it by hand, with the image the n8n run pins
+      # (packages/peal-n8n/AGENTS.md).
+      - dependency-name: n8n-workflow
+        update-types:
+          - version-update:semver-major
     groups:
+      # peal-n8n's toolchain and the library its nodes are built against,
+      # released together with each n8n release.
+      n8n:
+        patterns:
+          - n8n-workflow
+          - "@n8n/*"
       # The language service patches TypeScript and ships a build for each
       # version it supports: the two move together, or `bun install` fails.
       typescript:

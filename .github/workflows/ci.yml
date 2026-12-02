@@ -33,7 +33,9 @@ env:
 
 jobs:
   # Which of the longer jobs a pull request needs (scripts/ci-plan.ts):
-  # Ansible's tests, the end-to-end run and the blog's smoke test. The others
+  # Ansible's tests, the end-to-end run, the blog's smoke test and the n8n
+  # node's run in n8n. It also fails a change to the n8n node that npm would
+  # get without a new version and its changelog entry. The others
   # run on every change, and every job runs outside pull requests, but for
   # the parked ones (`parked` in scripts/ci-plan.ts), which never run.
   plan:
@@ -43,6 +45,7 @@ jobs:
       ansible: ${{ steps.plan.outputs.ansible }}
       blog: ${{ steps.plan.outputs.blog }}
       e2e: ${{ steps.plan.outputs.e2e }}
+      n8n: ${{ steps.plan.outputs.n8n }}
     steps:
       # Every commit, for the merge base, but no file's contents until Git
       # needs it: the plan reads which files changed, not what they hold.
@@ -438,12 +441,29 @@ jobs:
         env:
           PGPORT: "5432"
 
+  # The n8n node in a real n8n (n8nio/n8n, pinned by digest, in Docker),
+  # against the server's local entry: packages/peal-n8n/e2e/n8n.mts. It
+  # skips, saying why, while distilled's registry does not serve
+  # @distilled.cloud/n8n at the pinned commit.
+  n8n:
+    needs: plan
+    if: needs.plan.outputs.n8n == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - run: bun nx run peal-n8n:e2e
+
   # The one check the main branch's ruleset requires: it passes when every
   # job above passed or was not needed, so a job can be split, skipped or
   # added without changing the ruleset.
   ci:
     if: ${{ always() }}
-    needs: [plan, lint, typecheck, build, test, ansible, secrets, workflows, installers, e2e, blog]
+    needs:
+      [plan, lint, typecheck, build, test, ansible, secrets, workflows, installers, e2e, blog, n8n]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:

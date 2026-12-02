@@ -1,12 +1,13 @@
 // Releases the packages Peal publishes on their own, each with its own
 // version and changelog, independent of the app's: the TypeScript SDK
-// (`peal-sdk`, on npm as `@peal-social/sdk`) and the command line (`peal-cli`, as binaries on a
-// GitHub release). Nothing is pushed to main from a workflow: a version is
+// (`peal-sdk`, on npm as `@peal-social/sdk`), the command line (`peal-cli`, as binaries on a
+// GitHub release) and the n8n node (`peal-n8n`, on npm as
+// `@peal-social/n8n-nodes-peal`). Nothing is pushed to main from a workflow: a version is
 // chosen in a pull request, which merges through the queue like any other,
 // and the release workflow (.github/workflows/release.yml) publishes on main
 // what has no release yet.
 //
-//   bun scripts/release.ts version <peal-sdk|peal-cli> <patch|minor|major|x.y.z>
+//   bun scripts/release.ts version <peal-sdk|peal-cli|peal-n8n> <patch|minor|major|x.y.z>
 //     writes the new version to the package's package.json, and its entry,
 //     the commits that touched the package since its last release, at the
 //     top of its CHANGELOG.md, to edit before the pull request;
@@ -15,7 +16,7 @@
 //     (`<package>-v<version>`); in GitHub Actions it writes
 //     `<package>=true|false` and `<package>-version=<version>` to
 //     GITHUB_OUTPUT. It fails while a version has no changelog entry;
-//   bun scripts/release.ts notes <peal-sdk|peal-cli>
+//   bun scripts/release.ts notes <peal-sdk|peal-cli|peal-n8n>
 //     prints the changelog entry of the package's version: the release's
 //     notes.
 import { appendFile, readFile, writeFile } from "node:fs/promises";
@@ -26,13 +27,14 @@ import { Schema } from "effect";
 
 /** A package released on its own, with the folder that holds it. */
 export interface Releasable {
-  readonly name: "peal-sdk" | "peal-cli";
+  readonly name: "peal-sdk" | "peal-cli" | "peal-n8n";
   readonly directory: string;
 }
 
 export const releasables: readonly Releasable[] = [
   { directory: "packages/peal-sdk", name: "peal-sdk" },
   { directory: "packages/peal-cli", name: "peal-cli" },
+  { directory: "packages/peal-n8n", name: "peal-n8n" },
 ];
 
 export const releasableNamed = (name: string): Releasable => {
@@ -40,7 +42,7 @@ export const releasableNamed = (name: string): Releasable => {
 
   if (found === undefined) {
     throw new Error(
-      `"${name}" is not released on its own: peal-sdk or peal-cli`
+      `"${name}" is not released on its own: peal-sdk, peal-cli or peal-n8n`
     );
   }
 

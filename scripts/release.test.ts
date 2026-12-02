@@ -136,11 +136,16 @@ describe("parseReleaseArguments", () => {
       name: "peal-cli",
       spec: "minor",
     });
+    expect(parseReleaseArguments(["version", "peal-n8n", "patch"])).toEqual({
+      command: "version",
+      name: "peal-n8n",
+      spec: "patch",
+    });
   });
 
   it("refuses an unknown package or command", () => {
     expect(() => parseReleaseArguments(["notes", "peal-web"])).toThrow(
-      "peal-sdk or peal-cli"
+      "peal-sdk, peal-cli or peal-n8n"
     );
     expect(() => parseReleaseArguments(["publish"])).toThrow("Usage");
   });

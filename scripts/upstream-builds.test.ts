@@ -4,8 +4,11 @@ import path from "node:path";
 
 import { pnpmOf, workspaceDependencies } from "./alchemy-ai-tarballs.ts";
 import {
+  addAwaited,
+  awaitedPackages,
   behind,
   movePin,
+  names,
   newestServed,
   parseArguments,
   parsePin,
@@ -352,5 +355,67 @@ describe("the AI tarballs in the lockfile", () => {
 
     // Run `bun scripts/upstream-builds.ts --lock` after rebuilding them.
     expect(staleTarballs(lock, await tarballHashes(root, lock))).toEqual([]);
+  });
+});
+
+describe("the awaited packages", () => {
+  const awaited = {
+    manifest: "packages/peal-n8n/package.json",
+    name: "@distilled.cloud/n8n",
+    upstream: "distilled",
+  } as const;
+
+  const before = `{
+  "name": "@peal-social/n8n-nodes-peal",
+  "devDependencies": {
+    "@alchemy.run/domain": "https://pkg.alchemy.run/@alchemy.run/domain/0cd4236",
+    "@n8n/node-cli": "0.59.6",
+    "vitest": "5.1.1"
+  },
+  "peerDependencies": {
+    "n8n-workflow": "*"
+  }
+}
+`;
+
+  it("adds one to its devDependencies, pinned at the commit, in name order", () => {
+    expect(addAwaited(before, awaited, "1234abc")).toBe(`{
+  "name": "@peal-social/n8n-nodes-peal",
+  "devDependencies": {
+    "@alchemy.run/domain": "https://pkg.alchemy.run/@alchemy.run/domain/0cd4236",
+    "@distilled.cloud/n8n": "https://pkg.distilled.cloud/@distilled.cloud/n8n/1234abc",
+    "@n8n/node-cli": "0.59.6",
+    "vitest": "5.1.1"
+  },
+  "peerDependencies": {
+    "n8n-workflow": "*"
+  }
+}
+`);
+  });
+
+  it("leaves a manifest that names it already", () => {
+    const added = addAwaited(before, awaited, "1234abc");
+
+    expect(addAwaited(added, awaited, "5678def")).toBe(added);
+  });
+
+  it("waits for the n8n node's SDK, which its manifest does not name yet", async () => {
+    const root = path.resolve(import.meta.dirname, "..");
+
+    const added = await Promise.all(
+      awaitedPackages.map(async (entry) =>
+        names(
+          await readFile(path.join(root, entry.manifest), "utf-8"),
+          entry.name
+        )
+      )
+    );
+
+    expect(awaitedPackages.map((entry) => entry.name)).toContain(
+      "@distilled.cloud/n8n"
+    );
+    // Once the daily update adds one, drop it from awaitedPackages.
+    expect(added).not.toContain(true);
   });
 });

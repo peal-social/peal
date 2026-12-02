@@ -30,6 +30,11 @@
 // push, and the newest push of main for good, so a pin left behind for
 // longer stops installing: the daily update is what keeps it alive.
 //
+// A package the workspace waits for (`awaitedPackages`: one that no build of
+// main publishes yet) is added to its package.json, pinned like the others,
+// by the first update whose build serves it; `--check` counts it as an
+// update then.
+//
 // In GitHub Actions, `--check` writes `update=true|false` to GITHUB_OUTPUT.
 import { createHash } from "node:crypto";
 import { appendFile, readFile, writeFile } from "node:fs/promises";
@@ -259,6 +264,78 @@ export const newestServed = async (
 };
 
 export const shortCommit = (commit: string): string => commit.slice(0, 7);
+
+/**
+ * A package the workspace uses once its registry serves it in a build of
+ * main, and the package.json whose devDependencies then take it.
+ */
+export interface AwaitedPackage {
+  readonly upstream: Upstream;
+  readonly name: string;
+  readonly manifest: string;
+}
+
+// The SDK the n8n node's run in n8n drives n8n with (packages/peal-n8n/e2e),
+// which no build of distilled's main has yet: the run skips until it is
+// installed. Never pin a pull request's build in its place.
+export const awaitedPackages: readonly AwaitedPackage[] = [
+  {
+    manifest: "packages/peal-n8n/package.json",
+    name: "@distilled.cloud/n8n",
+    upstream: "distilled",
+  },
+];
+
+/** Whether a package.json names `name` in any of its dependency sections. */
+export const names = (manifestText: string, name: string): boolean => {
+  const manifest = decodeManifest(manifestText);
+
+  return dependencySections.some(
+    (section) => name in (manifest[section] ?? {})
+  );
+};
+
+/**
+ * The package.json with an awaited package added to its devDependencies,
+ * pinned at `commit`, in name order, as text so its layout is kept.
+ * Unchanged when it names the package already, or has no devDependencies.
+ */
+export const addAwaited = (
+  manifestText: string,
+  awaited: AwaitedPackage,
+  commit: string
+): string => {
+  if (names(manifestText, awaited.name)) {
+    return manifestText;
+  }
+
+  const block =
+    /(?<open>"devDependencies": \{\n)(?<entries>(?:(?<indent>[ \t]+)"[^"\n]+": "[^"\n]*",?\n)+)/u.exec(
+      manifestText
+    );
+
+  const entries = group(block, "entries");
+
+  if (block === null || entries === undefined) {
+    return manifestText;
+  }
+
+  const indent = group(block, "indent") ?? "    ";
+  const line = `${indent}"${awaited.name}": "${sources[awaited.upstream].registry}/${awaited.name}/${commit}"`;
+
+  const lines = entries
+    .split("\n")
+    .filter((entry) => entry !== "")
+    .map((entry) => entry.replace(/,$/u, ""));
+
+  const sorted = [...lines, line].toSorted((left, right) =>
+    left.trim().localeCompare(right.trim())
+  );
+
+  const start = block.index + (group(block, "open") ?? "").length;
+
+  return `${manifestText.slice(0, start)}${sorted.join(",\n")}\n${manifestText.slice(start + entries.length)}`;
+};
 
 export interface UpstreamCommit {
   readonly sha: string;
@@ -748,8 +825,69 @@ const writeSummary = async (state: State, file: string): Promise<void> => {
   await writeFile(file, summary(moves, installed));
 };
 
-const update = async (state: State, options: Arguments): Promise<void> => {
+/**
+ * The awaited packages their manifest does not name yet that the registry
+ * serves at the newest build of their upstream's main.
+ */
+const awaitedServed = async (
+  state: State
+): Promise<readonly AwaitedPackage[]> => {
+  const found = await Promise.all(
+    awaitedPackages.map(async (awaited) => {
+      const commit = state.latest[awaited.upstream];
+      const text = await readFile(path.join(root, awaited.manifest), "utf-8");
+
+      if (commit === undefined || names(text, awaited.name)) {
+        return [];
+      }
+
+      const { registry } = sources[awaited.upstream];
+      const served = await tagTarget(`${registry}/${awaited.name}/${commit}`);
+
+      return served === undefined ? [] : [awaited];
+    })
+  );
+
+  return found.flat();
+};
+
+/** Adds each awaited package the registry now serves to its manifest. */
+const addServed = async (
+  state: State,
+  served: readonly AwaitedPackage[]
+): Promise<void> => {
+  const manifests = [...new Set(served.map((awaited) => awaited.manifest))];
+
+  await Promise.all(
+    manifests.map(async (manifest) => {
+      const file = path.join(root, manifest);
+      const before = await readFile(file, "utf-8");
+
+      let after = before;
+
+      for (const awaited of served) {
+        if (awaited.manifest === manifest) {
+          after = addAwaited(
+            after,
+            awaited,
+            state.latest[awaited.upstream] ?? ""
+          );
+        }
+      }
+
+      await writeFile(file, after);
+      process.stderr.write(`Added the awaited packages to ${manifest}\n`);
+    })
+  );
+};
+
+const update = async (
+  state: State,
+  served: readonly AwaitedPackage[],
+  options: Arguments
+): Promise<void> => {
   await movePins(state);
+  await addServed(state, served);
 
   const { alchemy } = state.latest;
 
@@ -782,9 +920,20 @@ const main = async (): Promise<void> => {
   }
 
   const state = await readState();
-  const late = behind(state);
+  const served = await awaitedServed(state);
+
+  const late = [
+    ...behind(state),
+    ...served.map((awaited) => `${awaited.name} (now served)`),
+  ];
 
   process.stderr.write(`${describe(state)}\n`);
+
+  for (const awaited of awaitedPackages) {
+    process.stderr.write(
+      `Awaited ${awaited.name}: ${served.includes(awaited) ? "served, to add" : "not served at main's newest build, or already added"}\n`
+    );
+  }
 
   if (options.check) {
     process.stdout.write(
@@ -817,7 +966,7 @@ const main = async (): Promise<void> => {
     return;
   }
 
-  await update(state, options);
+  await update(state, served, options);
 };
 
 if (import.meta.main) {

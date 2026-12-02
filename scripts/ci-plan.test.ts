@@ -4,6 +4,7 @@ import path from "node:path";
 import {
   contractDocument,
   everything,
+  n8nUnreleased,
   outsideProjects,
   plan,
   sdkRecord,
@@ -40,6 +41,7 @@ const roots = [
   "packages/peal-emails",
   "packages/peal-load",
   "packages/peal-mcp",
+  "packages/peal-n8n",
   "packages/peal-sdk",
   "packages/peal-server",
   "packages/peal-site",
@@ -78,6 +80,7 @@ const none = {
   ansible: false,
   blog: false,
   e2e: false,
+  n8n: false,
 };
 
 describe("the CI plan", () => {
@@ -97,7 +100,12 @@ describe("the CI plan", () => {
     ] as const) {
       expect(
         plan({ affected: [project, "peal-e2e"], files: [file], roots })
-      ).toEqual({ ...none, ansible: project !== "peal-site", e2e: true });
+      ).toEqual({
+        ...none,
+        ansible: project !== "peal-site",
+        e2e: true,
+        n8n: project === "peal-server",
+      });
     }
   });
 
@@ -313,5 +321,127 @@ describe("the CI plan", () => {
         roots,
       })
     ).toEqual(["packages/peal-site-extra/file.ts"]);
+  });
+
+  it("runs the n8n node's run in n8n for a change to the node, to the contract or to the server's local entry", () => {
+    expect(
+      plan({
+        affected: ["peal-n8n"],
+        files: ["packages/peal-n8n/nodes/Peal/hooks.ts"],
+        roots,
+      })
+    ).toEqual({ ...none, n8n: true });
+    expect(
+      plan({
+        affected: ["peal-contract", "peal-n8n", "peal-sdk"],
+        files: ["packages/peal-contract/src/PostsGroup.ts"],
+        roots,
+      }).n8n
+    ).toBe(true);
+    expect(
+      plan({
+        affected: ["peal-server", "peal-e2e"],
+        files: ["packages/peal-server/src/Dev.ts"],
+        roots,
+      }).n8n
+    ).toBe(true);
+  });
+});
+
+/** The n8n node's package.json at `version`, with `extra` fields over it. */
+const manifest = (
+  version: string,
+  extra: Readonly<
+    Record<string, Readonly<Record<string, string>> | string>
+  > = {}
+): string =>
+  JSON.stringify({
+    description: "Peal's nodes",
+    devDependencies: { typescript: "6.0.3" },
+    name: "@peal-social/n8n-nodes-peal",
+    version,
+    ...extra,
+  });
+
+describe("the n8n node's release", () => {
+  const changelog = "# Changelog\n\n## 0.4.0\n\n- New.\n\n## 0.3.0\n\n- Old.\n";
+  const base = { changelog, manifest: manifest("0.3.0") };
+  const node = "packages/peal-n8n/nodes/Peal/hooks.ts";
+
+  it("lets a change to the node through with a newer version and its changelog entry", () => {
+    expect(
+      n8nUnreleased({ files: [node, "packages/peal-n8n/package.json"] }, base, {
+        changelog,
+        manifest: manifest("0.4.0"),
+      })
+    ).toBeUndefined();
+  });
+
+  it("fails a change to the node, its icons, its README or its licence without a new version", () => {
+    for (const file of [
+      node,
+      "packages/peal-n8n/credentials/PealApi.credentials.ts",
+      "packages/peal-n8n/icons/peal.svg",
+      "packages/peal-n8n/README.md",
+      "packages/peal-n8n/LICENSE.md",
+    ]) {
+      expect(n8nUnreleased({ files: [file] }, base, base)).toContain(
+        "its version is still 0.3.0"
+      );
+    }
+  });
+
+  it("fails a new version without its changelog entry", () => {
+    expect(
+      n8nUnreleased({ files: [node] }, base, {
+        changelog,
+        manifest: manifest("0.5.0"),
+      })
+    ).toContain("has no entry for it");
+  });
+
+  it("fails an older version, and a change to a field npm's users get", () => {
+    expect(
+      n8nUnreleased({ files: [node] }, base, {
+        changelog,
+        manifest: manifest("0.2.9"),
+      })
+    ).toContain("its version is still 0.2.9");
+    expect(
+      n8nUnreleased({ files: ["packages/peal-n8n/package.json"] }, base, {
+        changelog,
+        manifest: manifest("0.3.0", {
+          peerDependencies: { "n8n-workflow": "*" },
+        }),
+      })
+    ).toContain("its version is still 0.3.0");
+  });
+
+  it("needs no version for its tools, its tests, its lockfile or its changelog alone", () => {
+    expect(
+      n8nUnreleased(
+        {
+          files: [
+            "bun.lock",
+            "packages/peal-n8n/package.json",
+            "packages/peal-n8n/test/nodes.test.ts",
+            "packages/peal-n8n/CHANGELOG.md",
+            "packages/peal-n8n/AGENTS.md",
+            "packages/peal-n8n/project.json",
+          ],
+        },
+        base,
+        {
+          changelog: `${changelog}\n`,
+          manifest: manifest("0.3.0", {
+            devDependencies: { typescript: "6.0.4" },
+          }),
+        }
+      )
+    ).toBeUndefined();
+  });
+
+  it("needs nothing of the change that adds the package", () => {
+    expect(n8nUnreleased({ files: [node] }, undefined, base)).toBeUndefined();
   });
 });
