@@ -6,9 +6,9 @@ import { MovePost, PostMoved } from "./MovePost.command.ts";
 import { PostRefreshed, RecordRefresh } from "./RecordRefresh.command.ts";
 import { PostRefreshDue, RefreshPost } from "./RefreshPost.command.ts";
 import { PostTracked } from "./TrackPost.command.ts";
-import { PostUntracked, UntrackPost } from "./UntrackPost.command.ts";
+import { PostRemoved, PostUntracked, UntrackPost } from "./UntrackPost.command.ts";
 import { PostSettled, SettlePost } from "./SettlePost.command.ts";
-import { fieldsOf, isHeld, PostState } from "./PostState.ts";
+import { fieldsOf, isHeld, isRemoved, PostState } from "./PostState.ts";
 
 /**
  * One post Peal tracks on one social account, keyed by its target: when it went
@@ -16,7 +16,10 @@ import { fieldsOf, isHeld, PostState } from "./PostState.ts";
  * facts, kept in the `Snapshots` store, never here. It is a short life:
  * about 48 hourly turns and 28 daily ones, then untracked, then dropped
  * when it settles (`Settling`), a day later, or a week and a day for a post
- * whose social account left and may come back. What it read stays in the
+ * whose social account left and may come back, or a month and a day for a
+ * post gone from its platform, which is never tracked again: one removed
+ * before it was tracked is kept `Removed` as long, so a late `TrackPost`
+ * records nothing. What it read stays in the
  * store for its retention, which the store purges itself: nothing about a
  * post waits in the cluster once it settles.
  */
@@ -51,6 +54,9 @@ export class Post extends Domain.Aggregate(
           case "disconnected":
           case "unsupported":
             return [new PostRefreshed({ due, result, next: null }), new PostUntracked({ reason: result })];
+          case "missing":
+            // Gone from its platform: removed, like a post Peal deleted, so it is never tracked again.
+            return [new PostRefreshed({ due, result, next: null }), new PostUntracked({ reason: "removed" })];
           case "putOff":
             return [new PostRefreshed({ due, result, next: putOff(due) })];
           default: {
@@ -61,11 +67,11 @@ export class Post extends Domain.Aggregate(
           }
         }
       },
-      UntrackPost: (s) =>
-        s._tag === "Tracked" || (s._tag === "Untracked" && s.reason !== "removed")
-          ? [new PostUntracked({ reason: "removed" })]
-          : [],
-      SettlePost: (s) => (s._tag === "Untracked" ? [new PostSettled()] : []),
+      UntrackPost: (s) => {
+        if (s._tag === "Absent") return [new PostRemoved()];
+        return isHeld(s) && !isRemoved(s) ? [new PostUntracked({ reason: "removed" })] : [];
+      },
+      SettlePost: (s) => (s._tag === "Untracked" || s._tag === "Removed" ? [new PostSettled()] : []),
       MovePost: (s, cmd, { now }) => {
         if (!isHeld(s) || s.socialAccountId !== cmd.from) return [];
         const minute = postMinuteOf(cmd.socialAccountId);
@@ -96,7 +102,8 @@ export class Post extends Domain.Aggregate(
           ? { ...s, next: e.next ?? s.next, refreshedAt: e.result === "counted" ? e.due : s.refreshedAt }
           : s,
       PostUntracked: (s, e) => (isHeld(s) ? { _tag: "Untracked" as const, ...fieldsOf(s), reason: e.reason } : s),
-      PostSettled: (s) => s,
+      PostRemoved: (s) => (s._tag === "Absent" ? { _tag: "Removed" as const } : s),
+      PostSettled: (s) => (s._tag === "Untracked" || s._tag === "Removed" ? { ...s, settled: true } : s),
       PostMoved: (s, e) => {
         if (!isHeld(s)) return s;
         if (e.next === null) return { ...s, socialAccountId: e.socialAccountId };
@@ -106,14 +113,12 @@ export class Post extends Domain.Aggregate(
     reply: {
       RecordRefresh: (s) => ({
         refreshedAt: isHeld(s) ? s.refreshedAt : null,
-        removed: s._tag === "Untracked" && s.reason === "removed",
+        removed: isRemoved(s),
       }),
     },
     transitions: {
       /** A removed post is never tracked again. */
-      RemovedStaysRemoved: ({ before, after }) =>
-        !(before._tag === "Untracked" && before.reason === "removed") ||
-        (after._tag === "Untracked" && after.reason === "removed"),
+      RemovedStaysRemoved: ({ before, after }) => !isRemoved(before) || isRemoved(after),
     },
   },
   { description: "One post Peal tracks on one account: when it is refreshed next, or why it no longer is." },

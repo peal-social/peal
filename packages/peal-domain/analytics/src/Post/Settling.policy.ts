@@ -3,6 +3,7 @@ import * as Effect from "effect/Effect";
 import { Snapshots } from "../Snapshots.ts";
 import { DropPost } from "./DropPost.rewrite.ts";
 import { Post } from "./Post.aggregate.ts";
+import { isSettled } from "./PostState.ts";
 import { PostSettled } from "./SettlePost.command.ts";
 
 /**
@@ -11,7 +12,10 @@ import { PostSettled } from "./SettlePost.command.ts";
  * its events go, and its row and snapshots stay in the store, reported
  * until the store's purge ends their retention. The rewrite id names the
  * post, so a redelivered event drops it once, and thinning twice changes
- * nothing.
+ * nothing. A post something changed since it settled (moved back with its
+ * social account, or removed from its platform) is not dropped: it settles
+ * again later, and a removed one is kept past its window, so it is never
+ * tracked again.
  */
 export class Settling extends Domain.Policy(
   "Settling",
@@ -24,6 +28,7 @@ export const SettlingLive = Settling.toLayer(
     const posts = yield* Post;
     const snapshots = yield* Snapshots;
     return Effect.fn(function* ({ source }) {
+      if (!isSettled(yield* posts.get(source))) return;
       yield* snapshots.thinPost(source.id);
       yield* posts.rewrite(source, new DropPost(), { rewriteId: `drop:${source.id}` }).pipe(Effect.orDie);
     });

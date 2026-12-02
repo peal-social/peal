@@ -7,7 +7,8 @@ export class PostSettled extends Domain.Event("PostSettled", {}) {}
 /**
  * The deadline after which a post no longer refreshed is dropped: a day,
  * by when every reader of its events has read them, or a week and a day
- * for a post whose social account left (`settleAfterOf`). Scheduled by
+ * for a post whose social account left, a month and a day for one removed
+ * from its platform, tracked or not (`settleAfterOf`). Scheduled by
  * `PostDeadlines` under `settle:<targetId>`. Records nothing for a post
  * refreshed again (moved back with its social account) or gone.
  */
