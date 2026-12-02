@@ -125,7 +125,7 @@ under Development stack.
   up alerts), and read the names the roles' scripts post, which
   `packages/peal-stacks/ansible/tests/test_disks.py` and `test_backup.py` tie
   to the rules; `test_backup.py` also runs the failure rule in promtool.
-- Telemetry keeps logs 31 days (Loki), traces 14 days
+- Telemetry keeps logs 30 days (Loki), traces 14 days
   (`config/production/tempo.yaml`, whose `block_retention` is set for both
   the backend scheduler and worker) and metrics 30 days, as the privacy
   policy says: change both together.

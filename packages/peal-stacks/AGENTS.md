@@ -37,6 +37,10 @@ Read the guide of the project a change touches:
 - [`uptime/AGENTS.md`](uptime/AGENTS.md) (`peal-stacks-uptime`): the uptime
   monitor and the public status page, on the sandbox's server, watching
   production and the sandbox from outside. Replaces the `uptime` role.
+- [`telemetry/AGENTS.md`](telemetry/AGENTS.md) (`peal-stacks-telemetry`):
+  what Peal holds at Axiom: the datasets the sandbox and production
+  share, each stage's ingest token, which the App stack reads, and
+  production's alerts. Stage `peal`, profile `peal`, on Axiom's free plan.
 - [`providers/AGENTS.md`](providers/AGENTS.md) (`peal-stacks-providers`):
   Peal's own Alchemy providers for Grafana, PostHog and Resend, over the
   `@distilled.cloud` SDKs.
