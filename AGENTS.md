@@ -80,9 +80,11 @@ one per stack or tool under `packages/peal-stacks/`:
 - `peal-n8n-e2e`: the n8n nodes in a real n8n (Docker), against the
   server's local entry, by hand and in CI's `n8n` job, never in
   `bun run test`.
-- `peal-docker`: the development compose stack, the images the App stack
-  builds (the web app's; the site and docs on nginx; the blog's; Postgres
-  with pgBackRest).
+- `peal-docker`: every image's Dockerfile (the web app's; the site and
+  docs on nginx; the blog's; Postgres with pgBackRest; the server's
+  runtime; the tunnel's connector, the collector, the door and the
+  Uptime stack's), and the files they copy, which the stacks build
+  through Alchemy's `Docker.Image`.
 - `peal-docs`: the documentation site (Blume), with the API reference rendered
   from the contract's `openapi.json`.
 - `peal-site`: the static marketing site (Astro), with the legal pages that
@@ -99,7 +101,9 @@ one per stack or tool under `packages/peal-stacks/`:
   `…scale` database, publishing to a fake Mastodon instance.
 - `peal-stacks`: Peal's stacks, what runs its own instance, one Nx project
   per folder. On Alchemy: `app` (`peal-stacks-app`), the server on Docker
-  with its Postgres and telemetry; `cli-image` (`peal-stacks-cli-image`),
+  with its Postgres and telemetry, and the images it builds from
+  `peal-docker`; `dev` (`peal-stacks-dev`), the development
+  stack on a developer's engine; `cli-image` (`peal-stacks-cli-image`),
   the command line's image on GHCR, which each release deploys;
   `account` (`peal-stacks-account`) and
   `environment` (`peal-stacks-environment`), what Peal has at Cloudflare,
@@ -156,7 +160,7 @@ several:
 - [`packages/peal-blog/AGENTS.md`](packages/peal-blog/AGENTS.md): the blog,
   its settings, and the paths it must never route.
 - [`packages/peal-docker/AGENTS.md`](packages/peal-docker/AGENTS.md): the
-  development compose stack and the images.
+  images' Dockerfiles.
 - [`packages/peal-stacks/AGENTS.md`](packages/peal-stacks/AGENTS.md): the
   stacks and their layers, the servers' among them.
 
@@ -312,10 +316,12 @@ peal-ui and its theme: a reference is a starting point, not code to paste.
 
 ## Development stack
 
-- Start Postgres, the S3 store (SeaweedFS), Mailpit and the telemetry stack
-  with `bun nx run peal-docker:up`, which waits until every service is healthy.
-  Stop it with `bun nx run peal-docker:down` (`-- --volumes` also deletes the
-  data). The [contributing guide](.github/CONTRIBUTING.md) lists the ports.
+- Start Postgres, the S3 store (SeaweedFS), Mailpit and stripe-mock with
+  `bun nx run peal-stacks-dev:up`, an Alchemy stack on this machine's
+  engine, which waits until every service is healthy. Stop it with
+  `bun nx run peal-stacks-dev:down`, which keeps the data (its guide says
+  how to delete it). There is no local telemetry store. The
+  [contributing guide](.github/CONTRIBUTING.md) lists the ports.
 - On this branch the server's local entry (`bun nx run peal-server:dev`)
   needs none of it: the models, Better Auth, the bucket and the mail are in
   memory, unless `SMTP_URL` or `RESEND_API_KEY` sends the mail out and
@@ -338,7 +344,7 @@ peal-ui and its theme: a reference is a starting point, not code to paste.
   override it), store media in its SeaweedFS under `tests/media/`
   (`PEAL_S3_*` override it), and call its stripe-mock (`STRIPE_MOCK_URL`
   overrides it). CI runs its own Postgres, Mailpit and stripe-mock, pinned
-  by digest, and starts SeaweedFS from `compose.yaml`.
+  by digest; its blog job runs the development stack.
 - Tests that share a database with a running dev server share its jobs: leave
   no post scheduled or job waiting when a test ends, or the dev server runs
   it. Give each run its own database or `PEAL_S3_KEY_PREFIX` when several run
@@ -358,8 +364,9 @@ peal-ui and its theme: a reference is a starting point, not code to paste.
   bucket's media folder belongs to one database, whose media sweeps delete
   what it does not know of (off outside production unless
   `PEAL_MEDIA_SWEEPS=on`).
-- To run a second stack beside another, set `COMPOSE_PROJECT_NAME` and the
-  `PEAL_*_PORT` overrides listed in `packages/peal-docker/.env.example`.
+- The development stack is one per machine (its containers and volumes
+  have fixed names); the `PEAL_*_PORT` overrides in
+  `packages/peal-stacks/dev/.env.example` move its ports.
 
 ## Self-hosting
 
@@ -517,7 +524,7 @@ it reads besides, is the docs' environment variables page:
 
 ## Environments
 
-- `dev`: local, with the compose stack from `peal-docker`.
+- `dev`: local, with the development stack (`peal-stacks-dev`).
 - `sandbox`: pre-production, with its own database, R2 bucket, Stripe sandbox
   and platform redirect URIs.
 - `production`.

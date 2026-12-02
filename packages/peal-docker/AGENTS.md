@@ -1,33 +1,51 @@
-# The development stack and the images
+# The images' Dockerfiles
 
-Running the development stack is in the root [`AGENTS.md`](../../AGENTS.md),
-under Development stack. The App stack builds this package's Dockerfiles
-(`packages/peal-stacks/app/src/RepositoryImage.ts`,
-`packages/peal-server/src/Docker/Postgres.ts`); Peal's telemetry and alerts
-are the Telemetry stack's, at Axiom.
+This package holds every image's Dockerfile, and the files they copy
+(`config/`). Nothing here runs anything: the stacks build each image
+through Alchemy's `Docker.Image`, its `build.dockerfile` naming the file
+here (`peal-server/Docker/PealDocker`). The development stack is
+`packages/peal-stacks/dev`; there is no Compose file.
 
-## Compose file
+| Dockerfile                      | Image                                                              | Built by                                                      |
+| ------------------------------- | ------------------------------------------------------------------ | ------------------------------------------------------------- |
+| `web`, `static`, `docs`, `blog` | the web app, the site and docs on nginx, the docs server, the blog | the App stack's `RepositoryImage`, from the repository's root |
+| `postgres`                      | Postgres with pgBackRest                                           | `peal-server/Docker/Postgres`                                 |
+| `runtime`                       | the base the Api and the runners run on, with sharp and ffprobe    | `peal-server/Docker/Runtime`                                  |
+| `cloudflared`                   | the tunnel's connector                                             | the App stack's `Tunnel.ts`                                   |
+| `collector`                     | the OpenTelemetry collector, its configuration copied in           | the App stack's `Collector.ts`                                |
+| `door`                          | the operators' door (Caddy)                                        | the App stack's `Door.ts`                                     |
+| `uptime-gatus`, `uptime-caddy`  | the monitor, the status page and its Caddy                         | the Uptime stack                                              |
 
-- In `packages/peal-docker/compose.yaml`, pin every image to an exact
-  version, publish ports on 127.0.0.1 only, give every service a health
-  check, and use synthetic credentials.
-  `packages/peal-docker/test/compose.test.ts` enforces these rules, and checks
-  that every image built here runs as nonroot (Postgres's entrypoint drops
-  to its own user), uses the Bun in `.bun-version` or CI's Node, and pins
-  every image it builds on or copies from by digest. The server's image is
-  the App stack's (`packages/peal-server/src/Docker/images/`), not this
-  package's.
-- Mount no image (`type: image`): Docker mounts the image when it creates
-  the container and not again after its daemon restarts (a reboot, an engine
-  upgrade), so the container restarts on an empty folder.
-- Self-hosters have no Compose file: they deploy the App stack
-  (`PEAL_STAGE_KIND=self-host`).
-- Keep `MP_SMTP_DISABLE_RDNS` on Mailpit, in compose and CI: its reverse DNS
-  lookup otherwise stalls each SMTP greeting for about 10 seconds, and the
-  email tests time out.
+## How each is built
 
-## Images
+- The repository's images (`web`, `static`, `docs`, `blog`) build on the
+  deploying machine, from the repository's root, and are loaded into a
+  server's engine (`peal-server/Docker/ShippedImage`): never built on a
+  server, whose memory the running stack needs. Their tag hashes the
+  committed trees they build from (`RepositoryImage.ts`).
+- `postgres` and `cloudflared` copy nothing: their context is this
+  folder, and their tag hashes the file (`contentTag`). A change to
+  `postgres.Dockerfile`, a comment included, restarts Postgres.
+- `runtime`'s text, with the emails' pictures written after it, is what
+  the Api's image and the runners' pool build (`runtimeDockerfileText`):
+  the pool takes a Dockerfile's text, built in the runners' bundle folder.
+- `collector`, `door` and the Uptime stack's are a pinned base and a file
+  the stack writes at deploy (the collector's configuration, a Caddyfile,
+  a Gatus configuration), which is the build context. Their tag hashes
+  this file and that one, so their text is the bytes it was in
+  TypeScript: they name no BuildKit frontend, and a line added rolls their
+  service.
 
+## Rules
+
+- Pin every image a Dockerfile builds on or copies from by digest, and its
+  BuildKit frontend too where it names one. Use the Bun in `.bun-version`
+  and CI's Node. The images built from the repository's sources run as a
+  user without privileges. `test/dockerfiles.test.ts` holds these.
+  Dependabot reads the `FROM` lines here (`.github/dependabot.yml`).
+- The images that build a front install the workspace with `--filter`:
+  `test/images-workspace.test.ts` follows each one's workspace
+  dependencies, so a package that gains one fails here, not in a deploy.
 - The docs are static files in the `static` image unless
   `DOCS_ASSISTANT_MODEL` is set: their assistant then needs a server, the
   `docs` image (`docs.Dockerfile`), and the docs' host name goes to it.
@@ -45,3 +63,5 @@ are the Telemetry stack's, at Axiom.
 - The blog (`blog.Dockerfile`) is Peal's own, which a self-hoster does not
   run. It reads its database (`PG*`) and bucket (`S3_*`) only when it
   starts, never at build.
+- `nx run peal-docker:build-<name>-image` builds one of the repository's
+  images, or Postgres's, on this machine by hand.

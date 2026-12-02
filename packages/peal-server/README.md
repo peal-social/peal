@@ -35,6 +35,6 @@ The server runs on Docker swarm through the App stack, `packages/peal-stacks/app
 - `Peal.ts`: the cluster's pool of runners, and the models as the runners and the Api host them.
 - `PealApi.ts`: every route, as a swarm service in front of the pool.
 - `Crons.ts` and `Crons/`: one cluster cron per scheduled job.
-- `images/runtime.Dockerfile`: the image the Api and the runners run on, with sharp and ffprobe.
+- `packages/peal-docker/runtime.Dockerfile`: the image the Api and the runners run on, with sharp and ffprobe.
 
 `bun scripts/drive.ts <url>` checks a deployed stack end to end, and `bun scripts/key.ts <url> <file>` makes a synthetic owner and an API key for trying `peal` or `/mcp` against it.

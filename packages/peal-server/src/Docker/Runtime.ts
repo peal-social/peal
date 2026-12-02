@@ -7,11 +7,12 @@ import { fileURLToPath } from "node:url";
 import * as Docker from "@alchemy.run/docker";
 import * as Effect from "effect/Effect";
 import { Engine } from "./Engine.ts";
+import { pealDockerfile } from "./PealDocker.ts";
 import { sharedFolder, writeShared } from "./SharedFiles.ts";
 import { steadyBuild } from "./SteadyBuild.ts";
 
 /** The base image's Dockerfile: Node, sharp's C++ runtime and a static ffprobe. */
-export const runtimeDockerfile = fileURLToPath(new URL("images/runtime.Dockerfile", import.meta.url));
+export const runtimeDockerfile = pealDockerfile("runtime");
 
 /** The pictures the emails show (`peal-emails/src/assets`). */
 const emailAssetsFolder = fileURLToPath(new URL("../../../peal-emails/src/assets", import.meta.url));
@@ -39,7 +40,7 @@ const emailAssetLines = (): ReadonlyArray<string> =>
     });
 
 /**
- * The base image's whole Dockerfile: `images/runtime.Dockerfile`, then the
+ * The base image's whole Dockerfile: `packages/peal-docker/runtime.Dockerfile`, then the
  * emails' pictures. It copies nothing from its build context.
  */
 export const runtimeDockerfileText = (): string =>

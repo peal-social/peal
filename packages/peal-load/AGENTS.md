@@ -9,7 +9,7 @@ neither k6 nor the minutes they take.
 
 ## Run
 
-You need the development stack up (`bun nx run peal-docker:up`), Docker,
+You need the development stack up (`bun nx run peal-stacks-dev:up`), Docker,
 k6 (`brew install k6`) and OpenSSL. Then, from the repository root:
 
 1. `bun nx run peal-load:seed` makes `peal_loadscale` (any `DATABASE_URL`

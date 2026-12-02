@@ -190,10 +190,10 @@ from which the SDK is generated, is shaped over them.
 | [`peal-cli`](../packages/peal-cli)           | The `peal` command line over the models' Apis                              |
 | [`peal-docs`](../packages/peal-docs)         | The documentation, with the API reference from the contract's OpenAPI      |
 | [`peal-site`](../packages/peal-site)         | The marketing site (Astro), with the legal pages                           |
-| [`peal-docker`](../packages/peal-docker)     | The development, production and self-hosting stacks, and the images        |
+| [`peal-docker`](../packages/peal-docker)     | Every image's Dockerfile, which the stacks build through Alchemy           |
 | [`peal-e2e`](../packages/peal-e2e)           | End-to-end browser tests against the server and the web app's build        |
 | [`peal-load`](../packages/peal-load)         | Load tests with k6, run by hand: the API's rate and a burst of posts       |
-| [`peal-stacks`](../packages/peal-stacks)     | Peal's stacks on Alchemy                                                   |
+| [`peal-stacks`](../packages/peal-stacks)     | Peal's stacks on Alchemy, the development stack among them                 |
 
 The data lives in Postgres, one schema per bounded context, with Drizzle;
 media in any S3 API; and logs, metrics and traces go out over OpenTelemetry.
@@ -240,12 +240,12 @@ the checks, and say in the pull request when an agent wrote a large part of it.
 ## Set up
 
 You need Git, Bun (the version in [`.bun-version`](../.bun-version)), Node 26.13
-or later, and Docker (Engine 28 or later with Compose 2.35 or later).
+or later, and Docker (Engine 28 or later).
 
 ```sh
 bun install --frozen-lockfile
 bun run references                  # clone framework sources into .local/references
-bun nx run peal-docker:up           # start the development stack, wait until healthy
+bun nx run peal-stacks-dev:up       # start the development stack, wait until healthy
 ```
 
 `bun install` also patches the workspace's TypeScript with Effect's language
@@ -272,14 +272,15 @@ from the TypeScript version in the status bar, or put in your
 | Mailpit inbox                 | <http://127.0.0.1:18025>                    |                                                                   |
 | Stripe API mock (stripe-mock) | <http://127.0.0.1:12111>                    | any key that starts with `sk_test_`                               |
 
-Every port listens on 127.0.0.1 only. To change one, copy
-`packages/peal-docker/.env.example` to `packages/peal-docker/.env`; to run a
-second stack beside the first, also set `COMPOSE_PROJECT_NAME`.
+It is an Alchemy stack on your Docker engine
+([`packages/peal-stacks/dev`](../packages/peal-stacks/dev/AGENTS.md)), one per
+machine. Every port listens on 127.0.0.1 only. To change one, copy
+`packages/peal-stacks/dev/.env.example` to `packages/peal-stacks/dev/.env`.
 
 ```sh
-bun nx run peal-docker:logs               # follow the logs
-bun nx run peal-docker:down               # stop
-bun nx run peal-docker:down -- --volumes  # stop and delete the data
+docker logs --follow peal-dev-postgres     # follow one service's logs
+bun nx run peal-stacks-dev:down            # stop, keeping the data
+docker volume rm peal-dev-postgres peal-dev-seaweedfs peal-dev-mailpit  # then delete the data
 ```
 
 The apps you run from source listen on these ports:

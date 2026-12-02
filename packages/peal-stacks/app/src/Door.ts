@@ -7,13 +7,11 @@ import { doorCaddyfile, doorPorts } from "peal-server/Docker/Door";
 import { MemoryBudget, dockerMemory } from "peal-server/Docker/Memory";
 import { EdgeNetwork, edgeOrigins } from "peal-server/Docker/Edge";
 import { Engine } from "peal-server/Docker/Engine";
+import { pealDockerfile, pealDockerfileText } from "peal-server/Docker/PealDocker";
 import { steadyBuild } from "peal-server/Docker/SteadyBuild";
 import { Network } from "peal-server/Docker/Postgres";
 import { Settings } from "peal-server/Docker/Settings";
 import { sharedFolder, writeShared } from "peal-server/Docker/SharedFiles";
-
-/** Caddy, pinned by digest: the version the uptime stack and the self-host compose file run. */
-const caddyImage = "caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0";
 
 // The door's ports and its Caddyfile are the server's (`peal-server/Docker/Door`, tested there).
 export { doorCaddyfile, doorPorts } from "peal-server/Docker/Door";
@@ -31,20 +29,20 @@ export const Door = Effect.gen(function* () {
   const api = yield* EdgeNetwork(edgeOrigins.api.network);
   const network = yield* Network;
   const caddyfile = doorCaddyfile(settings.publicUrl);
-  const dockerfile = [`FROM ${caddyImage}`, "COPY Caddyfile /etc/caddy/Caddyfile", ""].join("\n");
+  // Caddy, pinned by digest, the version the proxy and the Uptime stack run.
+  const dockerfile = pealDockerfileText("door");
   const tag = createHash("sha256").update(dockerfile).update(caddyfile).digest("hex").slice(0, 16);
   const folder = yield* Effect.sync(() => {
     const path = join(tmpdir(), `peal-door-${tag}`);
     sharedFolder(path);
     writeShared(join(path, "Caddyfile"), caddyfile);
-    writeShared(join(path, "Dockerfile"), dockerfile);
     return path;
   });
   const image = yield* Docker.Image("DoorImage", {
     ...engine,
     name: "peal-door",
     tag,
-    build: { context: folder, dockerfile: join(folder, "Dockerfile"), options: steadyBuild() },
+    build: { context: folder, dockerfile: pealDockerfile("door"), options: steadyBuild() },
   });
   return yield* Docker.Container("Door", {
     ...engine,

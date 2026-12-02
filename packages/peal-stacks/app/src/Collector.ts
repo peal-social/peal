@@ -23,6 +23,7 @@ import { MemoryBudget, goMemoryLimit } from "peal-server/Docker/Memory";
 import { Network } from "peal-server/Docker/Postgres";
 import { Settings } from "peal-server/Docker/Settings";
 import { sharedFolder, writeShared } from "peal-server/Docker/SharedFiles";
+import { pealDockerfile, pealDockerfileText } from "peal-server/Docker/PealDocker";
 import { steadyBuild } from "peal-server/Docker/SteadyBuild";
 import { collectorAlias } from "peal-server/Telemetry";
 
@@ -41,21 +42,14 @@ export const AxiomIngest = Context.Reference<AxiomIngest | undefined>("peal/stac
 });
 
 /**
- * The collector's image: OpenTelemetry's contrib build with its
- * configuration inside, so the image is all a server's engine needs. The
+ * The collector's image (`packages/peal-docker/collector.Dockerfile`):
+ * OpenTelemetry's contrib build with its configuration inside, so the
+ * image is all a server's engine needs. The
  * image has no shell, and a swarm service's health check always runs
  * through one (Alchemy passes it as Docker's `--health-cmd`): BusyBox,
  * static, is its `/bin/sh` and its `wget`.
  */
-export const collectorDockerfile = [
-  "# syntax=docker/dockerfile:1.28.0@sha256:bb22d9815c728170f72750f4e5b0d672e06176142e1d602c7e66c050100b7e5b",
-  "FROM busybox:1.38.0-musl@sha256:80e38f9a1b39188b8bdb28879178edb322a4402b081a9aedda1924609decd6f6 AS busybox",
-  "FROM otel/opentelemetry-collector-contrib:0.165.0@sha256:e40d61f10c9a617cca1ffd1be4d7e2b3a4b0f0001798ff07e58cabe82e618cea",
-  "COPY --from=busybox /bin/busybox /bin/sh",
-  "COPY --from=busybox /bin/busybox /bin/wget",
-  "COPY config.yaml /etc/otelcol-contrib/config.yaml",
-  "",
-].join("\n");
+export const collectorDockerfile = pealDockerfileText("collector");
 
 /**
  * Where a stage's telemetry goes: Axiom's datasets on Peal's own server
@@ -123,14 +117,13 @@ export const Collector = (destinations: TelemetryDestinations) =>
       const path = join(tmpdir(), `peal-collector-${tag}`);
       sharedFolder(path);
       writeShared(join(path, "config.yaml"), config);
-      writeShared(join(path, "Dockerfile"), collectorDockerfile);
       return path;
     });
     const image = yield* Docker.Image("CollectorImage", {
       ...engine,
       name: "peal-collector",
       tag,
-      build: { context: folder, dockerfile: join(folder, "Dockerfile"), options: steadyBuild() },
+      build: { context: folder, dockerfile: pealDockerfile("collector"), options: steadyBuild() },
     });
 
     // The secrets travel in the service's environment, which the

@@ -1,5 +1,4 @@
 import { dirname } from "node:path";
-import { fileURLToPath } from "node:url";
 import * as Docker from "@alchemy.run/docker";
 import * as Cluster from "@alchemy.run/effect-cluster";
 import { makeRandom } from "alchemy";
@@ -11,6 +10,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import { contentTag } from "./ContentTag.ts";
+import { pealDockerfile } from "./PealDocker.ts";
 import { Engine, Swarm } from "./Engine.ts";
 import { steadyBuild } from "./SteadyBuild.ts";
 import type { BackupBucket } from "./Backups.ts";
@@ -28,7 +28,7 @@ export const databaseUser = user;
 export const alias = "postgres";
 
 /** Production's Postgres image, with pgBackRest: built from `packages/peal-docker/postgres.Dockerfile`. */
-export const dockerfile = fileURLToPath(new URL("../../../peal-docker/postgres.Dockerfile", import.meta.url));
+export const dockerfile = pealDockerfile("postgres");
 
 /**
  * The overlay network of Peal's processes: Postgres, the cluster's runners,

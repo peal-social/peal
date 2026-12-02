@@ -4,6 +4,7 @@ import { Engine } from "peal-server/Docker/Engine";
 import { Network } from "peal-server/Docker/Postgres";
 import { devServices, Settings } from "peal-server/Docker/Settings";
 import { MemoryBudget, dockerMemory } from "peal-server/Docker/Memory";
+import { devImages } from "peal-stacks-dev/Settings";
 
 /**
  * The hardening every development service shares, as the production
@@ -20,7 +21,7 @@ const hardened = {
   start: true,
 };
 
-/** A health check's timing, as `packages/peal-docker/compose.yaml` has it. */
+/** A health check's timing, as the development stack has it (`packages/peal-stacks/dev`). */
 const timing = { interval: "10 seconds", timeout: "5 seconds", retries: 5, startPeriod: "60 seconds" } as const;
 
 /**
@@ -45,7 +46,7 @@ export const MailCatcher = Effect.gen(function* () {
   const mailpit = yield* Docker.Container("Mailpit", {
     ...engine,
     ...hardened,
-    image: "axllent/mailpit:v1.34.0@sha256:23a2ef85bc50853ab3093645d1d64679afd8887e89da5e48a88940c172591a4e",
+    image: devImages.mailpit,
     environment: {
       MP_DATABASE: "/data/mailpit.db",
       MP_SMTP_AUTH_ACCEPT_ANY: "true",
@@ -65,7 +66,7 @@ export const MailCatcher = Effect.gen(function* () {
 
 /**
  * The development services, beside the server on a developer's engine, as
- * `packages/peal-docker/compose.yaml` runs them: Mailpit, the S3 store
+ * the development stack runs them (`packages/peal-stacks/dev`): Mailpit, the S3 store
  * (SeaweedFS) with its bucket, and the payment provider's mock. Plain
  * containers, not swarm services: a container publishes on the loopback
  * address alone, and takes the hardening options a service does not. They
@@ -86,7 +87,7 @@ export const DevServices = Effect.gen(function* () {
   const storage = yield* Docker.Container("Storage", {
     ...engine,
     ...hardened,
-    image: "chrislusf/seaweedfs:4.54@sha256:4b42c212543a0acd4c0e675215ecdcaf62a186ef98def76c7e12701871222d15",
+    image: devImages.seaweedfs,
     command: [
       "mini",
       "-dir=/data",
@@ -121,7 +122,7 @@ export const DevServices = Effect.gen(function* () {
   const paymentMock = yield* Docker.Container("PaymentMock", {
     ...engine,
     ...hardened,
-    image: "stripe/stripe-mock:v0.206.0@sha256:aeb96b83e87a893d2ac005e363ac01ffa6e59a5ad85b49c155dfc9129de02e78",
+    image: devImages.stripeMock,
     networks: on("stripe-mock"),
     ports: [loopback(12111)],
     healthcheck: { cmd: ["CMD-SHELL", "netstat -ltn | grep -q ':12111 '"], ...timing },

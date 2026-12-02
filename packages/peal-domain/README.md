@@ -231,18 +231,17 @@ The sandbox's and production's stages are deployed from the operator's machine w
 
 ## Observability
 
-The server exports traces, metrics and logs over OTLP to the collector `OTEL_EXPORTER_OTLP_ENDPOINT` names, as `peal-server` (`OTEL_SERVICE_NAME` overrides it), and nothing when it is unset (`peal-server/src/Telemetry.ts`). Peal's development stack runs that collector, with Tempo, Loki, Prometheus and Grafana behind it. The App stack runs one where the stage has somewhere to send, Axiom on Peal's own servers or the operator's OTLP endpoint, and keeps no store of its own.
+The server exports traces, metrics and logs over OTLP to the collector `OTEL_EXPORTER_OTLP_ENDPOINT` names, as `peal-server` (`OTEL_SERVICE_NAME` overrides it), and nothing when it is unset (`peal-server/src/Telemetry.ts`). The development stack runs no collector. The App stack runs one where the stage has somewhere to send, Axiom on Peal's own servers or the operator's OTLP endpoint, and keeps no store of its own.
 
 - **What is recorded.** The engine's own spans, one per building block (`Domain.send Settings.ChooseDefault`, `Domain.decide`, `Domain.view Default`, `Domain.policy LogDayExpiry`, `Domain.projection EntryLedger`…), each with its `domain.*` attributes, and nothing from a command's input. The metrics are `domain.commands` (Prometheus `domain_commands_total`), `domain.command.duration` (`domain_command_duration_*`, in milliseconds), `domain.events`, `domain.lag` (milliseconds), `domain.runs`, `domain.projection.batch_size` and `domain.queries`. Logs carry the trace and span id they came from.
 - **What is never recorded.** A short link's redirect (`/l/{code}`) has no HTTP span: the span would hold the visitor's browser and address. No handler annotates a destination or anything of a visitor.
-- **Try it locally.** Start the telemetry part of the development stack, then the local entry with the endpoint set:
+- **Try it locally.** Run any OpenTelemetry collector that takes OTLP over HTTP, then the local entry with the endpoint set:
 
 ```sh
-bun nx run peal-docker:up
-OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:14318 bun nx run peal-server:dev
+OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318 bun nx run peal-server:dev
 ```
 
-- **One flow, every trace.** A flow's spans share `domain.correlation_id`, the id of its first command. A projection batch lists the flows it served in `domain.correlation_ids`, and links to each event's span. Look for the spans whose `domain.correlation_id` is the id or whose `domain.correlation_ids` holds it, and for the links whose `domain.correlation_id` is the id. On the development stack's Tempo:
+- **One flow, every trace.** A flow's spans share `domain.correlation_id`, the id of its first command. A projection batch lists the flows it served in `domain.correlation_ids`, and links to each event's span. Look for the spans whose `domain.correlation_id` is the id or whose `domain.correlation_ids` holds it, and for the links whose `domain.correlation_id` is the id. In TraceQL:
 
 ```
 { span.domain.correlation_id = "<id>" || span.domain.correlation_ids = "<id>" || link.domain.correlation_id = "<id>" }

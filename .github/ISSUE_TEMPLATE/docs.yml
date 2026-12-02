@@ -7,7 +7,7 @@ body:
     attributes:
       label: Page
       description: Its URL, or the file in the repository.
-      placeholder: "https://docs.peal.social/self-hosting#compose"
+      placeholder: "https://docs.peal.social/self-hosting#deploy"
     validations:
       required: true
   - type: dropdown

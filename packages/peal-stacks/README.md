@@ -15,6 +15,7 @@ adopted everything the Pulumi project made (deleted on 2026-12-02).
 | [`uptime`](uptime/AGENTS.md)           | `peal-stacks-uptime`      | The uptime monitor and the public status page, on the sandbox's server                                                              |
 | [`telemetry`](telemetry/AGENTS.md)     | `peal-stacks-telemetry`   | What Peal holds at Axiom per stage: datasets, ingest token, notifiers, monitors                                                     |
 | [`github`](github/AGENTS.md)           | `peal-stacks-github`      | The Homebrew tap, its branch rule and the repository variables the release workflow reads                                           |
+| [`dev`](dev/AGENTS.md)                 | `peal-stacks-dev`         | The development stack: Postgres, the S3 store, Mailpit and stripe-mock on this machine's engine                                     |
 | [`cli-image`](cli-image/AGENTS.md)     | `peal-stacks-cli-image`   | The command line's container image on GHCR, pushed by the release workflow                                                          |
 | [`providers`](providers/AGENTS.md)     | `peal-stacks-providers`   | Peal's own Alchemy providers for PostHog and Resend, over the `@distilled.cloud` SDKs                                               |
 

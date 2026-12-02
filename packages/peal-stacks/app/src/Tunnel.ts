@@ -2,8 +2,10 @@ import * as Docker from "@alchemy.run/docker";
 import * as Effect from "effect/Effect";
 import type { AppInputs } from "./Inputs.ts";
 import { EdgeNetwork, type EdgeNetworkId } from "peal-server/Docker/Edge";
-import { Swarm } from "peal-server/Docker/Engine";
-import { ConfigImage } from "./ConfigImage.ts";
+import { contentTag } from "peal-server/Docker/ContentTag";
+import { Engine, Swarm } from "peal-server/Docker/Engine";
+import { pealDockerFolder, pealDockerfile } from "peal-server/Docker/PealDocker";
+import { steadyBuild } from "peal-server/Docker/SteadyBuild";
 import { MemoryBudget, goMemoryLimit } from "peal-server/Docker/Memory";
 
 /**
@@ -21,8 +23,15 @@ import { MemoryBudget, goMemoryLimit } from "peal-server/Docker/Memory";
 export const Tunnel = (token: AppInputs["tunnelToken"], networks: ReadonlyArray<EdgeNetworkId>) =>
   Effect.gen(function* () {
     const swarm = yield* Swarm;
+    const engine = yield* Engine;
     const budget = yield* MemoryBudget;
-    const image = yield* ConfigImage("CloudflaredImage", "cloudflared");
+    // `packages/peal-docker/cloudflared.Dockerfile`, which copies nothing in.
+    const dockerfile = pealDockerfile("cloudflared");
+    const image = yield* Docker.Image("CloudflaredImage", {
+      ...engine,
+      tag: contentTag(dockerfile),
+      build: { context: pealDockerFolder, dockerfile, options: steadyBuild() },
+    });
     const attached = [];
     for (const id of new Set(networks)) {
       const network = yield* EdgeNetwork(id);

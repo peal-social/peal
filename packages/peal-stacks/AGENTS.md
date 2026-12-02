@@ -9,6 +9,9 @@ Read the guide of the project a change touches:
   Peal's server on Docker with its Postgres, the cluster's runners and the
   collector that sends its telemetry to Axiom, on a developer's machine or
   on one of Peal's servers.
+- [`dev/AGENTS.md`](dev/AGENTS.md) (`peal-stacks-dev`): the development
+  stack, Postgres, the S3 store, Mailpit and stripe-mock on a developer's
+  engine or CI's runner, with a state local to the checkout.
 - [`cli-image/AGENTS.md`](cli-image/AGENTS.md) (`peal-stacks-cli-image`):
   the command line's container image on GHCR, built from each release's
   own executables and pushed by the release workflow, with a state local
