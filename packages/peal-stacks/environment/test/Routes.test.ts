@@ -21,7 +21,6 @@ const audiences = {
   app: "app-aud",
   admin: "admin-aud",
   blog: "blog-aud",
-  grafana: "grafana-aud",
   ssh: "ssh-aud",
 };
 
@@ -45,12 +44,6 @@ const matches = (route: Route, path: string) =>
 describe("the sandbox's routes", () => {
   it("open what carries no credentials, and check the app's audience everywhere else", () => {
     assert.deepStrictEqual(ingressRules(sandbox, audiences).map(compact), [
-      [
-        "sandbox-grafana.peal.social",
-        "*",
-        "http://grafana:3000",
-        "grafana-aud",
-      ],
       // The SSH name is SSH's own tunnel's (`sshTunnel: serving`).
       [
         "sandbox.peal.social",
@@ -139,9 +132,8 @@ describe("the sandbox's routes", () => {
 });
 
 describe("production's routes", () => {
-  it("guard the admin, the blog's admin and Grafana, leave SSH to its own tunnel and the rest public", () => {
+  it("guard the admin and the blog's admin, leave SSH to its own tunnel and the rest public", () => {
     assert.deepStrictEqual(ingressRules(production, audiences).map(compact), [
-      ["grafana.peal.social", "*", "http://grafana:3000", "grafana-aud"],
       [
         "app.peal.social",
         "(?i)^/+api/+auth/+admin(/|$)",
@@ -293,7 +285,6 @@ describe("the tunnel's routes at Cloudflare", () => {
         tunnelId: "Tunnel-id",
         ingress: ingressRules(sandbox, {
           app: "AccessApp-aud",
-          grafana: "AccessGrafana-aud",
           ssh: "AccessSsh-aud",
         }),
         catchAllService: "http_status:404",
@@ -304,7 +295,7 @@ describe("the tunnel's routes at Cloudflare", () => {
 
 describe("the sandbox's routes at the App stack", () => {
   it("reach the App stack's services by their aliases on its edge networks", () => {
-    const rules = ingressRules(sandbox, { app: "app-aud", grafana: "grafana-aud", ssh: "ssh-aud" });
+    const rules = ingressRules(sandbox, { app: "app-aud", ssh: "ssh-aud" });
     const serviceOf = (hostname: string, path?: string) =>
       rules.find((rule) => rule.hostname === hostname && rule.path === path)?.service;
     assert.strictEqual(sandbox.tunnelIngress, "remote");
@@ -313,11 +304,10 @@ describe("the sandbox's routes at the App stack", () => {
     assert.strictEqual(serviceOf("sandbox-site.peal.social"), "http://site:8080");
     assert.strictEqual(serviceOf("sandbox-docs.peal.social"), "http://site:8081");
     assert.strictEqual(serviceOf("sandbox-site.peal.social", "^/+blog(/|$)"), "http://blog:4324");
-    assert.strictEqual(serviceOf("sandbox-grafana.peal.social"), "http://grafana:3000");
     // SSH rides its own tunnel, never the main one, whose connector the App stack deploys over it.
     assert.isUndefined(serviceOf("sandbox-ssh.peal.social"));
     // Were SSH's tunnel off, the name would answer 404 here: the edge has no way to the host's sshd.
-    const without = ingressRules({ ...sandbox, sshTunnel: "none" }, { app: "app-aud", grafana: "grafana-aud", ssh: "ssh-aud" });
+    const without = ingressRules({ ...sandbox, sshTunnel: "none" }, { app: "app-aud", ssh: "ssh-aud" });
     assert.strictEqual(without.find((rule) => rule.hostname === "sandbox-ssh.peal.social")?.service, "http_status:404");
   });
 
