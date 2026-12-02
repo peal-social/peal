@@ -33,34 +33,39 @@ server's base image (Node, sharp's C++ runtime, a static ffprobe:
 `peal-server/Docker/Runtime`), the cluster's two runners and the Api
 service on it (`Peal`, `PealApi`): every model the server hosts, with
 sign-in's mail through the mailer the settings name and product analytics
-(off without `PEAL_POSTHOG_KEY`). Then the telemetry stack (`src/`: the
-collector, Tempo, Loki, Prometheus, Grafana) on an internal network.
-Development's configuration files on a local stage; production's
-(retention, the host's metrics with `/` mounted at `/hostfs`) on a server.
-The collector's configuration is written at deploy, as TypeScript
-(`peal-server/Docker/CollectorConfig`, its image's Dockerfile in
-`src/Collector.ts`): every record names its stage
-(`deployment.environment.name`); on the sandbox and production it also
-sends all three signals to Axiom, beside the stores, to the datasets of
-the Telemetry stage of the same kind, with that stage's ingest token
-from its outputs ([`../telemetry/AGENTS.md`](../telemetry/AGENTS.md)),
-given in the
-collector's environment, never in its file; on any stage it also sends
-them to `PEAL_TELEMETRY_OTLP_ENDPOINT` when that is set. The development
-compose stack and the old server still mount `peal-docker`'s
-`otel-collector.yaml` files: the App stack no longer reads them.
-Grafana's dashboards are provisioning files in its image; its data
-sources are `Grafana.DataSource` resources (`peal-stacks-providers`) on a
-stage whose Grafana the deploying machine reaches (a developer's), and a
-provisioning file in the image on a server's stage, until the deploy
-reaches that Grafana through the tunnel (`src/Grafana.ts`).
+(off without `PEAL_POSTHOG_KEY`). Then the OpenTelemetry collector
+(`src/Collector.ts`), where the stage has somewhere to send: the stack
+keeps no telemetry store of its own. On the sandbox and production it
+sends all three signals to Axiom, to the datasets of the Telemetry stage
+of the same kind, with that stage's ingest token from its outputs
+([`../telemetry/AGENTS.md`](../telemetry/AGENTS.md)), given in the
+collector's environment, never in its file, and those datasets' monitors
+are the stage's alerts; on any stage it also sends them to
+`PEAL_TELEMETRY_OTLP_ENDPOINT` when that is set. A stage with neither (a
+developer's, a self-hoster's without an endpoint) runs no collector, and
+its Api, runners and backups' scheduler export nothing (`CollectorRuns`,
+`peal-server/Docker/AGENTS.md`): their logs are still on `docker service
+logs`. The collector's configuration is written at deploy, as TypeScript
+(`peal-server/Docker/CollectorConfig`): every record names its stage
+(`deployment.environment.name`) and none keeps a client's address; on a
+server it also reads the host's metrics, with `/` mounted at `/hostfs`.
+The development compose stack and the old server still mount
+`peal-docker`'s `otel-collector.yaml` files and run their own stores: the
+App stack reads none of them.
+
+Until 2026-12-02 the stack also ran Tempo, Loki, Prometheus and Grafana,
+with Grafana's alert rules. The deploy that removed them deleted their
+swarm services, images, networks (`Observability`, `GrafanaEdge`) and
+volumes (`TempoData`, `LokiData`, `PrometheusData`, `GrafanaData`), which
+Alchemy made and so deletes: the records they held are gone, and the
+stages' history is Axiom's from 2026-12-02 on.
 
 A local stage adds the development services (`src/DevServices.ts`): Mailpit,
 the S3 store (SeaweedFS) with its bucket and the payment provider's mock,
 plain containers on the loopback address, which the server reaches on its
 network. `alchemy deploy` replaces `nx run peal-docker:up`. The stage
 publishes the Api on a port of its own (20000 to 29999, from the stage's
-name), and Grafana and the development services on ports Docker picks;
+name), and the development services on ports Docker picks;
 the deploy prints them.
 
 A developer's stage turns the test routes and the fakes on (the fake
@@ -120,9 +125,9 @@ differs from production by its settings record:
 - **The operators' door.** Nothing is published to the world, so the
   door, one Caddy container on the server's loopback, gives an SSH port
   forward the Api (13000, answering as at `https://sandbox.peal.social`:
-  host, scheme and origin), Grafana (13001) and the mail catcher (13002):
-  `ssh -N -L 13000:127.0.0.1:13000 -L 13001:127.0.0.1:13001 -L
-  13002:127.0.0.1:13002 ops@<server>`. Its networks are attachable for it:
+  host, scheme and origin) and the mail catcher (13002): `ssh -N -L
+  13000:127.0.0.1:13000 -L 13002:127.0.0.1:13002 ops@<server>`. The
+  stage's telemetry is read at Axiom (the Telemetry stack). Its networks are attachable for it:
   only a process on the server can join them.
 - **Media** goes to the sandbox's R2 bucket under the prefix
   `app-stack-sandbox/` (`PEAL_S3_KEY_PREFIX`), with the bucket key the
@@ -166,8 +171,10 @@ ones from its name (`localSecrets`). Losing the stack's state loses them,
 and what they sealed: keep the state store, and a copy in the owner's
 Proton Pass vault, `App stack · <stage>` (`bun scripts/keep-secrets.ts
 <stage> [--with-given]` after a deploy; the sandbox's is there since
-2026-12-01). Production is given all of them from there (`--new` before
-its first deploy, `production.pass.env`, CUTOVER.md). Until 2026-12-01 a
+2026-12-01). Both server stages are given them from there, so a deploy
+never makes new ones: production all of them (`--new` before its first
+deploy, `production.pass.env`, CUTOVER.md), the sandbox the table's first seven
+(`sandbox.pass.env`), the rest staying its state's. Until 2026-12-01 a
 generated secret reached the runners as the deploy's public stand-in,
 not its value (fixed in `peal-server`, `test/StageBindings.test.ts`):
 whatever the sandbox's runners sealed or signed with one before is
@@ -200,9 +207,7 @@ exposed.
 | `PEAL_AI_*`, `TURNSTILE_*`, `GOOGLE_SIGN_IN_*`, `PEAL_OIDC_*` | their providers | the feature off |
 | `DOCS_ASSISTANT_MODEL`, `DOCS_ANTHROPIC_API_KEY` | Anthropic | required where the docs server runs (production) |
 | `PEAL_BLOG_RESEND_API_KEY` | Resend | the blog sends no mail |
-| `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `SLACK_ALERTS_WEBHOOK_URL` | the owner's vault | alerts show in Grafana only ("Alerting") |
-| `PEAL_HEARTBEAT_URL`, `PEAL_HEARTBEAT_TOKEN` | the Uptime stack's output | no heartbeat |
-| `PEAL_TELEMETRY_OTLP_ENDPOINT`, `PEAL_TELEMETRY_OTLP_HEADERS` | the operator's own OTLP/HTTP endpoint and its headers (`name=value,…`), mostly a self-hoster's | telemetry stays on the stage (and, on Peal's server stages, Axiom) |
+| `PEAL_TELEMETRY_OTLP_ENDPOINT`, `PEAL_TELEMETRY_OTLP_HEADERS` | the operator's own OTLP/HTTP endpoint and its headers (`name=value,…`), mostly a self-hoster's | no export but Axiom's on Peal's server stages; elsewhere no collector, and no telemetry leaves the processes |
 | `PEAL_TUNNEL_CONNECTOR` | `off` to leave the connector out | `on` |
 | `PEAL_MEDIA_FOLDER_CLAIM` | a word, such as the day, on the deploy after a database made again: the new database claims the bucket's media folder once | nothing claimed |
 
@@ -233,11 +238,18 @@ workspace "Smoke" of an account of its own, which connects no social
 account, with `member:read` and the media permissions), and the object is
 checked in the bucket with the media key the script reads.
 
-The sandbox's are kept in a file of mode 600 outside the repository on the
-operator's machine and exported into the deploy's environment. Its
-`PEAL_TOKEN_KEYS`, `PEAL_VISITOR_SALT` and `PEAL_LEGAL_ROOT_KEY` were
-generated there before the stack made its own, and win over them while
-they stay in that file.
+The sandbox is planned and deployed with `sh scripts/sandbox.sh
+plan|deploy`, as production is with `production.sh`: `pass-cli run
+--env-file sandbox.pass.env` gives Peal's own seven secrets from the item
+`App stack · sandbox` (its `PEAL_TOKEN_KEYS`, `PEAL_VISITOR_SALT` and
+`PEAL_LEGAL_ROOT_KEY` were made on the operator's machine before the
+stack made its own, and win over those), and the script reads the media
+key from the Environment stack's outputs. Never deploy the sandbox
+without them: the stack would make new secrets, which signs everyone out
+and leaves the connected accounts' tokens, the webhooks' secrets and the
+models' wrapped keys unreadable. The sandbox never releases. The mode-600
+file on the operator's machine that gave the same values before
+(2026-12-01) is no longer read.
 
 ## Backups
 
@@ -275,29 +287,21 @@ systemd timers.
 
 ## Alerting
 
-Grafana's alert rules are provisioning files in its image
-(`peal-server/grafana/alerting/rules.yaml`, which
-`peal-server/test/AlertRules.test.ts` ties to what reports each name),
-on a server's stage, where Grafana provisions its data sources itself
-(`src/GrafanaAlerting.ts`): requests failing (the Api's `answered` lines),
-publishing late or failing (`domain_lag` and `domain_runs` of `Dispatch`
-and `SendTarget`), a cron that stopped (`peal_cron_last_success`), the
-disk and the memory (the collector's host metrics), a degraded RAID
-array or a failing disk (the host's `peal-disk-health`, posted on a
-dedicated server), errors logged, and backups older than 25 hours or
-failing. The Grafana SDK cannot write
-rules or contact points, so they stay files. Where alerts go is the
-stage's settings: `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`, with
-`SLACK_ALERTS_WEBHOOK_URL` for Slack too
-(`peal-docker/config/production/grafana/alerting/telegram*.yaml`); with
-neither, alerts show in Grafana and reach no one. `PEAL_HEARTBEAT_URL`
-and `PEAL_HEARTBEAT_TOKEN` add the heartbeat to the uptime monitor, which
-alerts when Grafana's own alerting stops. Whether the Api answers at all
-is the uptime monitor's check, from outside. Beside Grafana, each
-Telemetry stage runs the same twelve rules as Axiom monitors on its own
-datasets, with a dead man's switch and the backups' silence (the
-Telemetry stack's guide): production's by Slack, Telegram and the Claude
-Code routine, the sandbox's by Slack and Telegram.
+The App stack alerts no one itself. Each server stage's alerts are its
+Telemetry stage's monitors at Axiom, on the records its collector sends
+([`../telemetry/AGENTS.md`](../telemetry/AGENTS.md)): requests failing
+(the Api's `answered` lines), publishing late or failing (`domain.lag`
+and `domain.runs` of `Dispatch` and `SendTarget`), a cron that stopped
+(`peal.cron.last_success`), the disk and the memory (the collector's host
+metrics), a degraded RAID array or a failing disk (the host's
+`peal-disk-health`, posted on a dedicated server), errors logged, backups
+older than 25 hours, failing or unreported, and a stage that sends
+nothing at all; production's by Slack, Telegram and the Claude Code
+routine, the sandbox's by Slack and Telegram. `peal-server`'s
+`test/MonitoredSignals.test.ts` ties each name they read to what reports
+it. Whether the Api answers at all is the uptime monitor's check, from
+outside; the Telemetry stack's guide lists what the monitors cannot see
+("Known gaps"). A self-hoster's stage alerts as their own endpoint does.
 
 ## Production
 
@@ -378,11 +382,8 @@ bun nx run peal-stacks-app:destroy
 The swarm is the engine's, shared by every local stage: a stage adopts it
 and leaves it on destroy. Destroy your stage before deleting a worktree:
 its state is in `.alchemy/` here. A server's stage is deployed with
-`alchemy deploy --stage sandbox` (then `production`) from the operator's
-machine, after the Environment and Servers stacks.
-
-Grafana's `admin` password is in the stack's state and in the service's
-environment; read it into a variable, never print it.
+`sh scripts/sandbox.sh deploy` (then `scripts/production.sh`) from the
+operator's machine, after the Environment, Servers and Telemetry stacks.
 
 ## What Alchemy's Docker resources cannot keep yet
 
@@ -391,10 +392,10 @@ environment; read it into a variable, never print it.
   their scratch space, and the rest waits for `Docker.Service`. Until then
   each process bounds its own memory to its share of a 4 GB server
   (`peal-server/Docker/Memory`, sized from the sandbox's figures): Go's
-  `GOMEMLIMIT` for Tempo, Loki, Prometheus, Grafana, the collector and the
-  connector, Node's heap for the Api, the runners, the web app, the docs
-  server and the blog, the collector's `memory_limiter` by size, Docker's
-  own limit for the plain containers. A new service gets its budget
+  `GOMEMLIMIT` for the collector, the connector and Caddy, Node's heap
+  for the Api, the runners, the web app, the docs server and the blog,
+  the collector's `memory_limiter` by size, Docker's own limit for the
+  plain containers. A new service gets its budget
   there, and `test/StageSecrets.test.ts` keeps the sandbox's total
   (`stackBudget`, the processes its settings run) within three quarters
   of its server.

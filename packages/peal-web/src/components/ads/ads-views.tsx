@@ -156,6 +156,27 @@ const Fact = ({
 );
 
 /**
+ * What an ad account's section shows of its spending: the form to owners
+ * and a note to other members where it takes boosts on this server, the
+ * server's read-only notice where its network spends but the server only
+ * reads it, and nothing where its network never spends.
+ */
+export const spendingShownOf = (
+  account: AdAccount,
+  authorize: boolean
+): "form" | "ownersOnly" | "serverReadsOnly" | null => {
+  if (account.serverReadsOnly) {
+    return "serverReadsOnly";
+  }
+
+  if (!account.boosts) {
+    return null;
+  }
+
+  return authorize ? "form" : "ownersOnly";
+};
+
+/**
  * A connected ad account: its network, currency, time zone and status,
  * the spend cap set at its network and what it spent against it, whether
  * it may spend through Peal and up to what each month, what its boosts
@@ -177,6 +198,10 @@ export const AdAccountView = ({
   const { currency, minorUnitDigits: places } = account;
 
   const spendingText = () => {
+    if (account.serverReadsOnly) {
+      return t("accounts.readOnlyServer");
+    }
+
     if (!account.boosts) {
       return t("accounts.readOnly");
     }

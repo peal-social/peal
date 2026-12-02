@@ -29,10 +29,16 @@ export const OpeningLive = Opening.toLayer(
     return Effect.fn(function* ({ source, event }) {
       if (event.plan._tag !== "Multipart") return;
       const { uploadId } = yield* bucket.open({ key: event.key, contentType: event.contentType });
-      const receipt = yield* assets.send(new RecordParts({ assetId: source.id, uploadId }), {
-        commandId: `parts:${source.id}`,
-      });
-      if (receipt.reply.uploadId === uploadId) return;
+      const recorded = yield* assets
+        .send(new RecordParts({ assetId: source.id, uploadId }), {
+          commandId: `parts:${source.id}`,
+        })
+        .pipe(
+          Effect.map((receipt) => receipt.reply.uploadId),
+          // An earlier run recorded the upload it opened: this one is left over.
+          Effect.catchTag("CommandIdReused", () => Effect.succeed(null)),
+        );
+      if (recorded === uploadId) return;
       yield* bucket
         .abort({ key: event.key, uploadId })
         .pipe(Effect.catchTag("FolderNotOwned", ({ reason }) => Effect.logWarning(`media: an upload left open, folder ${reason}`)));

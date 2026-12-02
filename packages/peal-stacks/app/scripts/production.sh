@@ -7,8 +7,8 @@
 # Run from this package (`PEAL_TUNNEL_CONNECTOR=off` in front keeps the
 # connector out, as CUTOVER.md says). `pass-cli run` resolves
 # `production.pass.env`'s references into alchemy's environment, and the
-# media bucket's key and the heartbeat's token come from the Environment
-# and Uptime stacks' outputs into this shell's variables: no value is
+# media bucket's key comes from the Environment stack's outputs into this
+# shell's variables: no value is
 # written to a file or printed (`pass-cli run` also masks any it sees in
 # alchemy's output).
 #
@@ -59,7 +59,7 @@ fi
 # The app's release, with the posting key and accounts from Proton Pass in
 # its environment alone, never in alchemy's, and none of the deploy's.
 release() (
-  unset PEAL_S3_ACCESS_KEY_ID PEAL_S3_SECRET_ACCESS_KEY PEAL_HEARTBEAT_TOKEN
+  unset PEAL_S3_ACCESS_KEY_ID PEAL_S3_SECRET_ACCESS_KEY
   pass-cli run --env-file release.pass.env -- bun "$root/scripts/app-release.ts" "$@"
 )
 
@@ -100,10 +100,9 @@ PEAL_S3_ENDPOINT=$(output "$environment" .r2Endpoint)
 PEAL_S3_BUCKET=$(output "$environment" .media.bucket)
 PEAL_S3_ACCESS_KEY_ID=$(output "$environment" .media.key.accessKeyId)
 PEAL_S3_SECRET_ACCESS_KEY=$(output "$environment" .media.key.secretAccessKey)
-PEAL_HEARTBEAT_TOKEN=$(output Uptime/peal/output .productionHeartbeatToken)
 PEAL_S3_REGION=auto
 PEAL_S3_KEY_PREFIX=app-stack-production/
-export PEAL_S3_ENDPOINT PEAL_S3_BUCKET PEAL_S3_ACCESS_KEY_ID PEAL_S3_SECRET_ACCESS_KEY PEAL_S3_REGION PEAL_S3_KEY_PREFIX PEAL_HEARTBEAT_TOKEN
+export PEAL_S3_ENDPOINT PEAL_S3_BUCKET PEAL_S3_ACCESS_KEY_ID PEAL_S3_SECRET_ACCESS_KEY PEAL_S3_REGION PEAL_S3_KEY_PREFIX
 
 # The smoke test (`packages/peal-server/scripts/smoke.ts`): a made-up person
 # signs up at Resend's address that reaches no one, then the Smoke
@@ -111,7 +110,6 @@ export PEAL_S3_ENDPOINT PEAL_S3_BUCKET PEAL_S3_ACCESS_KEY_ID PEAL_S3_SECRET_ACCE
 # and deletes it, checked in the bucket with the media key read above.
 # Unknown short links are looked for at production's own name.
 if [ "$command" = smoke ]; then
-  unset PEAL_HEARTBEAT_TOKEN
   SHORT_LINK_BASE=https://peal.link/ pass-cli run --env-file smoke.pass.env -- \
     bun "$root/packages/peal-server/scripts/smoke.ts" https://app.peal.social
   exit

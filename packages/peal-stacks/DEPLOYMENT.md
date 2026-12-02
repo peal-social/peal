@@ -18,7 +18,7 @@ Peal's own instance runs the stack a [self-hosted](https://docs.peal.social/self
 | Sandbox    | The same, before production, with its own database, buckets, Stripe account and platform apps                      |
 | Uptime     | [Gatus](#uptime), which checks the other two from outside, and Caddy, its one public entry                         |
 
-Each is a server at a European provider, on Ubuntu LTS, with security updates every day, an admin account that signs in with a key, and a firewall that refuses every connection it does not need. Production and the sandbox are reached only through a Cloudflare Tunnel, which they dial out to, SSH included, and Cloudflare Access guards Grafana, SSH, the admin and the whole sandbox. The staff Access lets into Grafana are its admins, with full access. The uptime server has no tunnel, no private network and no secret of theirs, and is at another provider and in another city than production, so an outage at one company, or in one data centre, never takes both.
+Each is a server at a European provider, on Ubuntu LTS, with security updates every day, an admin account that signs in with a key, and a firewall that refuses every connection it does not need. Production and the sandbox are reached only through a Cloudflare Tunnel, which they dial out to, SSH included, and Cloudflare Access guards SSH, the admin and the whole sandbox. The uptime server has no tunnel, no private network and no secret of theirs, and is at another provider and in another city than production, so an outage at one company, or in one data centre, never takes both.
 
 The platforms' apps, one set for production and one for the sandbox, are given the addresses each server prints for its own name, with [the command](https://docs.peal.social/self-hosting/platforms#platform-addresses) that lists them from the server's routes, on the server itself: `sudo peal-compose exec server bun packages/peal-server/scripts/platform-addresses.ts`. None is written by hand. The sandbox, behind Access, lets through the ones that the platforms' servers call.
 
@@ -34,7 +34,7 @@ Postgres archives its write-ahead log to Cloudflare R2 with pgBackRest at least 
 
 ## Alerts
 
-The Grafana of production and of the sandbox sends its alerts to a Telegram chat, and to the environment's Slack channel once its webhook is set: when the server answers no requests, fails them or logs errors, when a platform refuses the server's app until it is paid for, when no backup has finished for 30 hours, when the disk is 85% full, when a RAID array is degraded, and when a disk reports that it is failing.
+Production and the sandbox send their traces, logs and metrics to Axiom, in the European Union, each to datasets of its own. Monitors there send each environment's alerts to a Telegram chat and a Slack channel of its own: when the server fails requests or logs errors, when publishing is late or keeps failing, when a scheduled job stops, when no backup has finished for 25 hours or the last one failed, when the disk or the memory is almost full, when a RAID array is degraded, when a disk reports that it is failing, and when an environment sends nothing for 15 minutes.
 
 ## Uptime
 
@@ -46,10 +46,7 @@ The uptime server watches production and the sandbox as people reach them, throu
 | The web app           | `/login` answers `200` within two seconds, every minute                    |
 | The API               | `/api/ready` answers `204` within a second, every minute                   |
 | Each host name        | Its certificate is valid for two more weeks, and it resolves through Quad9 |
-| Production's Grafana  | Its heartbeat arrived in the last 15 minutes                               |
 
 A redirect fails a check. The sandbox, behind Cloudflare Access, is checked with a service token that Access lets in.
 
-Production's Grafana posts a heartbeat to the uptime server every 5 minutes or so, as [Watching it from outside](https://docs.peal.social/self-hosting/monitoring#uptime) describes: when production's own alerting stops, the uptime server alerts instead. The token the heartbeat carries is generated on the uptime server, and given to production as one of its credentials.
-
-The same dashboard is Peal's public status page, at [status.peal.social](https://status.peal.social): read-only, it shows every check and when it failed. It has a name of its own, a DNS record that points at the uptime server without going through Cloudflare, so it answers when Cloudflare does not; the uptime server's own name takes the heartbeats and nothing else.
+The same dashboard is Peal's public status page, at [status.peal.social](https://status.peal.social): read-only, it shows every check and when it failed. It has a name of its own, a DNS record that points at the uptime server without going through Cloudflare, so it answers when Cloudflare does not; the uptime server's own name answers nothing else.

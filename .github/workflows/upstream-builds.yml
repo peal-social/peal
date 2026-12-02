@@ -3,8 +3,7 @@ name: Upstream builds
 # Alchemy's and distilled's packages follow the newest build of their main
 # branch, which their preview registries serve by commit and Dependabot
 # cannot read (it updates versions from a registry, not URLs). Once a day
-# this moves every pin to that build, rebuilds the AI tarballs from Alchemy's
-# sources at the same commit, and opens one pull request, or updates the
+# this moves every pin to that build and opens one pull request, or updates the
 # open one, with the upstream commits in between (scripts/upstream-builds.ts,
 # which runs by hand the same way). A pull request opened with the
 # workflow's token starts no workflow, so this asks CI to run on its branch:

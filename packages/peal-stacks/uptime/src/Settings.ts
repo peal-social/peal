@@ -25,7 +25,7 @@ export interface WatchedEnvironment {
   /** Lowercase letters and digits: it names a group and its secrets (`<NAME>_…`). */
   readonly name: string;
   readonly hostnames: Readonly<Record<HostKey, string>>;
-  /** Its Grafana sends a heartbeat, with the token this stack generates. */
+  /** Its own alerting sends a heartbeat, with the token this stack generates. */
   readonly heartbeat: boolean;
   /** The public status page shows its customer-facing checks. */
   readonly public: boolean;
@@ -63,7 +63,10 @@ export const uptimeSettings: UptimeSettings = {
     {
       name: "production",
       hostnames: { app: "app.peal.social", site: "peal.social", docs: "docs.peal.social", shortLinks: "peal.link" },
-      heartbeat: true,
+      // Its Grafana sent one until the App stack left Grafana for Axiom
+      // (2026-12-02), whose dead man's switch, the Telemetry stack's
+      // `silent` monitor, watches the stage's records instead.
+      heartbeat: false,
       public: true,
       access: false,
     },

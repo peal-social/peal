@@ -29,6 +29,7 @@ import { Oversight, OversightLive } from "./Workspace/Oversight.query.ts";
 import { Reslugging } from "./Workspace/Reslugging.decision.ts";
 import { SlugClaim } from "./Workspace/SlugClaim.aggregate.ts";
 import { IdClaim } from "./Workspace/IdClaim.aggregate.ts";
+import { CustomerOf, CustomerOfLive } from "./Workspace/CustomerOf.query.ts";
 import { Standing } from "./Workspace/Standing.view.ts";
 import { Workspace } from "./Workspace/Workspace.aggregate.ts";
 import { Workspaces, WorkspacesLive } from "./Workspace/Workspaces.query.ts";
@@ -57,7 +58,7 @@ export class Access extends Domain.Model(
     decisions: [Founding, Reslugging, Issuance, Onboarding, PartnerKeyIssuance],
     views: [Members, Standing, Keys, Bearer, Invitations, InvitationsFor, Memberships, Closure, Partnership, PartnerKeys, PartnerBearer],
     policies: [Inviting, Lapsing, Erasing, Closing, Offboarding],
-    queries: [Workspaces, WorkspacesOf, BySlug, Oversight, Belongings, SelfService, Tenancy, PendingInvitations],
+    queries: [Workspaces, WorkspacesOf, CustomerOf, BySlug, Oversight, Belongings, SelfService, Tenancy, PendingInvitations],
     sagas: [EraseWorkspace, ForgetAccount],
     rewrites: [DropWorkspace, DropSlug, DropKey, DropDigest],
   },
@@ -80,6 +81,7 @@ export const AccessHandlers = Layer.mergeAll(
   LapsingLive,
   PendingInvitationsLive,
   WorkspacesLive,
+  CustomerOfLive,
   WorkspacesOfLive,
   BySlugLive,
   ErasingLive,

@@ -6,17 +6,17 @@ Servers stack's `sandbox` stage), beside the App stack's `sandbox` stage:
 
 - the monitor, a Gatus (`peal-uptime-monitor`): every check of production
   and the sandbox through Cloudflare as people reach them, each name's
-  certificate and DNS through a public resolver outside Cloudflare,
-  production's Grafana heartbeat, and the alerts. Its dashboard is on the
+  certificate and DNS through a public resolver outside Cloudflare, and
+  the alerts. Its dashboard is on the
   server's loopback, port 18080: `ssh -L 18080:127.0.0.1:18080 ops@<server>`;
 - the status page, a Gatus of its own (`peal-uptime-status`): production's
   five customer-facing checks, with no URL, error, alert or secret, in
   Peal's design (`files/status.css`, the web app's mark, Geist);
 - Caddy (`peal-uptime-caddy`), the one container that publishes a port to
   the world, 443: `status.peal.social` serves the status page, read-only;
-  `uptime.peal.social` takes the heartbeats (`POST
-  /api/v1/endpoints/<group>_grafana-heartbeat/external`) and answers 404 to
-  anything else. Certificates by TLS-ALPN, so port 80 stays closed.
+  `uptime.peal.social` takes an environment's heartbeats, where one sends
+  them (`POST /api/v1/endpoints/<group>_alerting-heartbeat/external`; none
+  does today), and answers 404 to anything else. Certificates by TLS-ALPN, so port 80 stays closed.
 
 Plain containers, not swarm services: they publish on the loopback where
 they should, and take a read-only root, no capability, no new privilege
@@ -44,11 +44,15 @@ settings and that stack follow.
   with its uptime service token, the Environment stack's output
   (`uptimeAccessToken`), whose secret that stack rotates when it bumps
   `uptimeTokenVersion`.
-- Production's heartbeat token is generated here (`Alchemy.makeRandom`) and
-  kept in this stack's encrypted state; production's Grafana is given it
-  (the stack's output `productionHeartbeatToken`, read with `alchemy state
-  read Uptime/peal/output --reveal`). Until production's Grafana sends it,
-  the monitor's heartbeat endpoint fails.
+- No environment sends a heartbeat (`heartbeat` in `src/Settings.ts`):
+  production's Grafana sent one until the App stack left Grafana for Axiom
+  (2026-12-02), where the Telemetry stack's `silent` monitor alerts when a
+  stage's records stop. An environment whose own alerting sends one again
+  gets a token generated here (`Alchemy.makeRandom`), kept in this stack's
+  encrypted state, and given to it (the stack's output
+  `productionHeartbeatToken` for production, read with `alchemy state read
+  Uptime/peal/output --reveal`). The deploy that turned production's off
+  deleted its token.
 - The alerting credentials, secret settings read at deploy from the
   operator's environment, each optional:
   - `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`: alerting on. Without this

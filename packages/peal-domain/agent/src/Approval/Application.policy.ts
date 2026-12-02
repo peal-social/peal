@@ -34,9 +34,12 @@ export const applicationLive = (options?: Options) =>
         const approval = conversation._tag === "Open" ? conversation.approvals[event.approvalId] : undefined;
         if (conversation._tag !== "Open" || approval === undefined) return;
         const settle = (outcome: Outcome) =>
-          conversations.send(new SettleApproval({ conversationId: source.id, approvalId: event.approvalId, outcome }), {
-            commandId: `settle:${event.approvalId}`,
-          });
+          conversations
+            .send(new SettleApproval({ conversationId: source.id, approvalId: event.approvalId, outcome }), {
+              commandId: `settle:${event.approvalId}`,
+            })
+            // An earlier run settled this approval: its outcome stands.
+            .pipe(Effect.catchTag("CommandIdReused", () => Effect.void));
         let version = approval.confirmed;
         if (version === undefined) {
           const shown = yield* changes
@@ -46,10 +49,23 @@ export const applicationLive = (options?: Options) =>
             yield* settle({ _tag: "Changed" });
             return;
           }
-          version = shown.value.version;
-          yield* conversations.send(new ConfirmChange({ conversationId: source.id, approvalId: event.approvalId, version }), {
-            commandId: `confirm:${event.approvalId}`,
-          });
+          const read = shown.value.version;
+          version = yield* conversations
+            .send(new ConfirmChange({ conversationId: source.id, approvalId: event.approvalId, version: read }), {
+              commandId: `confirm:${event.approvalId}`,
+            })
+            .pipe(
+              Effect.as(read),
+              // An earlier run confirmed this approval at the version it read: that version stands, never this run's.
+              Effect.catchTag("CommandIdReused", () =>
+                conversations.get(source).pipe(
+                  Effect.flatMap((again) => {
+                    const confirmed = again._tag === "Open" ? again.approvals[event.approvalId]?.confirmed : undefined;
+                    return confirmed === undefined ? Effect.die("a reused confirmation with no version recorded") : Effect.succeed(confirmed);
+                  }),
+                ),
+              ),
+            );
         }
         const outcome = yield* changes
           .apply({

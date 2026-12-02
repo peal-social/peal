@@ -68,6 +68,7 @@ import { DropThread } from "./Thread/DropThread.rewrite.ts";
 import { Due, DueLive } from "./Thread/Due.query.ts";
 import { Following } from "./Thread/Following.decision.ts";
 import { Forgetting, ForgettingLive } from "./Thread/Forgetting.policy.ts";
+import { Kept, KeptLive } from "./Thread/Kept.query.ts";
 import { Removal, RemovalLive } from "./Thread/Removal.policy.ts";
 import { Schedule, ScheduleLive } from "./Thread/Schedule.projection.ts";
 import { Thread } from "./Thread/Thread.aggregate.ts";
@@ -136,7 +137,7 @@ export class Inbox extends Domain.Model(
     ],
     projections: [Schedule, Marking, Matching, ReviewDoubts, MailboxSchedule, Reading],
     sagas: [Delivery, Erasure, ReviewDelivery, ReviewCheck, PrivateDelivery, MessageDelivery],
-    queries: [Due, DueMailboxes, Threads, Comments, Matches, Conversations, Messages, Automations, Reviews, Abilities],
+    queries: [Due, DueMailboxes, Kept, Threads, Comments, Matches, Conversations, Messages, Automations, Reviews, Abilities],
     rewrites: [DropComment, DropThread, DropSocialAccount, DropAutomation, DropReview, DropConversation],
   },
   {
@@ -189,6 +190,7 @@ export const InboxHandlers = Layer.mergeAll(
   ReadingLive,
   DueLive,
   DueMailboxesLive,
+  KeptLive,
   ThreadsLive,
   CommentsLive,
   MatchesLive,

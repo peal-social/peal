@@ -19,7 +19,8 @@ export const FilesLive = Files.toLayer(
           .pipe(
             Effect.asVoid,
             Effect.catchTag(["AssetNotFound", "NotPublishable"], () => Effect.fail(new FileUnavailable({ assetId }))),
-            Effect.catchTag(["RpcClientError", "ConsistencyTimeout"], Effect.die),
+            // The id names the event, the post and the file, which are the whole input.
+            Effect.catchTag(["RpcClientError", "ConsistencyTimeout", "CommandIdReused"], Effect.die),
           ),
       release: ({ assetId, postId, occurrence }) =>
         media

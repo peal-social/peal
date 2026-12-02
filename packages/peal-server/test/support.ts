@@ -96,6 +96,14 @@ export const asStaff = (staffId: string) =>
 export const eventually = <A, E, R>(read: Effect.Effect<A, E, R>, done: (a: A) => boolean) =>
   read.pipe(Effect.repeat({ schedule: Schedule.spaced("20 millis"), until: done, times: 500 }));
 
+/**
+ * A command's commits as a read's `atLeast`. A commit's `sig` is typed
+ * `string | undefined` and `atLeast`'s `string`, which the repository's
+ * `exactOptionalPropertyTypes` tells apart: an absent one is left out.
+ */
+export const atLeastOf = (commits: ReadonlyArray<{ readonly stream: string; readonly version: number; readonly sig?: string | undefined }>) =>
+  commits.map(({ stream, version, sig }) => (sig === undefined ? { stream, version } : { stream, version, sig }));
+
 export const human = { method: "GET", purpose: undefined, userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X)" };
 export const crawler = { method: "GET", purpose: undefined, userAgent: "Mozilla/5.0 (compatible; Googlebot/2.1)" };
 

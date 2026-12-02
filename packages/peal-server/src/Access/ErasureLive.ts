@@ -251,7 +251,11 @@ export const erasureCalls = Effect.gen(function* () {
           },
           { commandId: `hold:${userId}` },
         )
-        .pipe(Effect.orDie);
+        .pipe(
+          // A closure run twice: the first placed the hold, closed at its own instant, which stands.
+          Effect.catchTag("CommandIdReused", () => Effect.void),
+          Effect.orDie,
+        );
     });
 
     const close = Effect.fn("Erasure.close")(function* (userId: UserId) {

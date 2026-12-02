@@ -180,7 +180,12 @@ export const PlacementLive = Placement.toLayer(
           Effect.flatMap((facts) =>
             boosts
               .send(new CheckAccount({ boostId, facts }), { commandId: ids.once(name, "check") })
-              .pipe(Effect.map(({ reply }) => reply.next)),
+              .pipe(
+                Effect.map(({ reply }) => reply.next),
+                // An earlier run checked, reading other facts: the boost answers as its reply did,
+                // still asked (the account passed) or settled (it failed it).
+                Effect.catchTag("CommandIdReused", () => Effect.map(read, (now) => (asked(now) === undefined ? "Stop" : "Continue") as Next)),
+              ),
           ),
           Effect.catchTag("TokenRejected", () => fail(name, "reconnectNeeded")),
           Effect.catchTag("NetworkUnavailable", () => Effect.succeed<Next>("Retry")),
@@ -217,8 +222,18 @@ export const PlacementLive = Placement.toLayer(
         yield* sent(s, call.seq, "pause", pause, () => campaignId);
       });
 
-      const step = <R>(name: string, execute: Effect.Effect<Next, never, R>) =>
-        Activity.make({ name, success: Next, execute });
+      // A command id used before with another input (an activity run again
+      // after a crash, which read something else) was applied the first
+      // time: the step runs again at once, reading the boost as that left
+      // it; a second reuse waits for the next attempt.
+      const step = <R>(name: string, execute: Effect.Effect<Next, Domain.CommandIdReused, R>) =>
+        Activity.make({
+          name,
+          success: Next,
+          execute: execute.pipe(
+            Effect.catchTag("CommandIdReused", () => execute.pipe(Effect.catchTag("CommandIdReused", () => Effect.succeed<Next>("Retry")))),
+          ),
+        });
 
       const attempt = (n: number) =>
         Effect.gen(function* () {
@@ -243,7 +258,11 @@ export const PlacementLive = Placement.toLayer(
         if (delay === undefined) break;
         yield* DurableClock.sleep({ name: `retry/${n}`, duration: delay, inMemoryThreshold: Duration.zero });
       }
-      yield* Activity.make({ name: "give-up", execute: giveUp });
+      yield* Activity.make({
+        name: "give-up",
+        // A command applied before under its id: the boost is where that left it.
+        execute: giveUp.pipe(Effect.catchTag("CommandIdReused", () => Effect.void)),
+      });
     });
   }),
 );

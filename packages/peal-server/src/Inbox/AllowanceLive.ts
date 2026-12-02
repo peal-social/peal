@@ -1,4 +1,3 @@
-import type * as Domain from "@alchemy.run/domain";
 import { CalendarMonth } from "peal-domain-billing/Period/Period.id";
 import { InternalApi as BillingInternalApi } from "peal-domain-billing/InternalApi.api";
 import { Allowance, LimitReached } from "peal-domain-inbox/Comment/Allowance.external";
@@ -10,7 +9,7 @@ import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import { payerOf } from "../Billing/Payers.ts";
+import { type PayerClients, payerOf } from "../Billing/Payers.ts";
 
 /**
  * The inbox's `Allowance`, over billing's `outboundMessages` meter: one unit
@@ -27,7 +26,7 @@ import { payerOf } from "../Billing/Payers.ts";
 export const InboxAllowanceLive = Allowance.toLayer(
   Effect.gen(function* () {
     const billing = yield* BillingInternalApi.Client;
-    const context = yield* Effect.context<Domain.Api.ClientKey<"billing-internal">>();
+    const context = yield* Effect.context<PayerClients>();
     const book = (workspaceId: WorkspaceId, at: DateTime.Utc) =>
       Effect.map(payerOf(workspaceId), (customerId) => ({
         workspaceId,

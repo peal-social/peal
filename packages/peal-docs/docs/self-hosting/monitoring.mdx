@@ -1,56 +1,28 @@
 ---
 title: Monitoring
-description: Watch a self-hosted Peal from outside, and export its logs, metrics and traces over OTLP.
+description: Send a self-hosted Peal's logs, metrics and traces to your own OTLP endpoint, alert on them, and watch it from outside.
 sidebar:
   icon: activity
 ---
 
-The App stack runs Grafana with alert rules beside the server, and exports every process's telemetry to its own collector. Grafana's alerts can't tell you when the server itself is down, so a second machine should watch it too.
-
-## Watch it from outside [#uptime]
-
-When the server, its network or Grafana stops, Grafana's alerts stop too. Watch the instance from another machine as well, one that shares nothing with it and sends alerts its own way.
-
-Check what people reach, through your edge:
-
-| Check                                   | Passes when                                                         |
-| --------------------------------------- | ------------------------------------------------------------------- |
-| `GET /api/ready`                        | It answers, so the server can serve requests, its database included |
-| A page of the web app, such as `/login` | It answers `200`                                                    |
-| The certificate                         | It has time left                                                    |
-
-Count a redirect as a failure, so a sign-in page in front of the instance never passes for it.
-
-### Set up Grafana's heartbeat [#heartbeat]
-
-Grafana can show that its own alerting works. Export `PEAL_HEARTBEAT_URL` (the checker's push address) and `PEAL_HEARTBEAT_TOKEN` (its token) before you deploy, and a rule that always fires posts to that address, with the token as a bearer token. If the posts stop, Grafana, Prometheus or the way out is down, and the other alerts may not reach you either. The checker tells you.
-
-Peal's own servers are watched this way, by the Uptime stack (`packages/peal-stacks/uptime`), which runs [Gatus](https://github.com/TwiN/gatus) on another machine.
-
-## Alerts [#alerts]
-
-On a server's stage, Grafana provisions these alert rules:
-
-| Alert                                            | Fires when                                                                |
-| ------------------------------------------------ | ------------------------------------------------------------------------- |
-| `peal-api-failing-requests`                      | The Api fails requests (5xx)                                              |
-| `peal-error-logs`                                | The server logs errors                                                    |
-| `peal-publishing-stalled`                        | Publishing is late                                                        |
-| `peal-publishing-runs-failing`                   | Publishing steps keep failing                                             |
-| `peal-crons-stopped`, `peal-daily-crons-stopped` | A scheduled job stopped running                                           |
-| `peal-disk-almost-full`                          | The server's disk is almost full                                          |
-| `peal-memory-low`                                | The server runs out of memory                                             |
-| `peal-backup-stale`, `peal-backup-failed`        | The database has no backup from the last 25 hours, or the last one failed |
-
-Alerts go to Telegram with `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`, and to Slack too with `SLACK_ALERTS_WEBHOOK_URL`. With neither, they show in Grafana and reach no one.
+The App stack keeps no telemetry and sends no alerts itself. Its collector sends every process's logs, metrics and traces to an OTLP endpoint you choose, and the service behind that endpoint stores them and alerts. A second machine should watch the instance from outside too, since no alert built on the server's own telemetry can tell you that the server is down.
 
 ## Export telemetry [#telemetry]
 
-Every process exports its logs, metrics and traces over OTLP to the collector `OTEL_EXPORTER_OTLP_ENDPOINT` names, as the service `peal-server` (`OTEL_SERVICE_NAME` changes it), and nothing when it's unset. The App stack sets it to its own collector. The domain models' metrics include `domain.commands`, `domain.command.duration`, `domain.events`, `domain.lag` and `domain.runs`, and Grafana's **Domain models** dashboard shows them.
+Set `PEAL_TELEMETRY_OTLP_ENDPOINT` to your OTLP/HTTP endpoint when you deploy the stack, and `PEAL_TELEMETRY_OTLP_HEADERS` to the headers it wants, such as its token:
 
-To keep a copy elsewhere, set `PEAL_TELEMETRY_OTLP_ENDPOINT` when you deploy the stack. The collector then also sends everything to that OTLP/HTTP endpoint, with the headers in `PEAL_TELEMETRY_OTLP_HEADERS`, and each record names its stage in `deployment.environment.name`.
+```sh
+export PEAL_TELEMETRY_OTLP_ENDPOINT=https://otlp.example.com
+export PEAL_TELEMETRY_OTLP_HEADERS='authorization=Bearer%20<token>'
+```
 
-The collector deletes clients' IP addresses (`client.address`, and the other attributes and forwarded headers that carry one) from every span, log and metric before it stores or sends them, so neither the stack's own stores nor that endpoint get them.
+The stack then runs an OpenTelemetry collector, which the Api, the runners and the backups' scheduler send to. It sends everything on to your endpoint, and each record names its stage in `deployment.environment.name`. On a server it also reads the host's disk, memory and load. Every process exports as the service `peal-server`, or `peal-api` and `peal-runner` on the stack.
+
+Without an endpoint the stack runs no collector, and nothing leaves the processes. Their logs stay readable with `docker service logs`.
+
+The collector deletes clients' IP addresses (`client.address`, and the other attributes and forwarded headers that carry one) from every span, log and metric before it sends them, so your endpoint never gets them.
+
+Outside the App stack, the server exports to the collector `OTEL_EXPORTER_OTLP_ENDPOINT` names, as the service `peal-server` (`OTEL_SERVICE_NAME` changes it), and nothing when it's unset.
 
 ### Web app errors [#web-errors]
 
@@ -69,10 +41,42 @@ The server takes 30 reports a minute from each address, which it reads from the 
 
 You'll find them here:
 
-| Where      | What                                                                                                |
-| ---------- | --------------------------------------------------------------------------------------------------- |
-| Metrics    | `peal.client_errors`, by kind. The reports it drops are in `peal.client_errors.dropped`, by reason. |
-| Prometheus | `peal_client_errors_total` and `peal_client_errors_dropped_total`                                   |
-| Loki       | `{service_name="peal-server"} \| event_name="peal.client_error"`                                    |
+| Where   | What                                                                                                |
+| ------- | --------------------------------------------------------------------------------------------------- |
+| Metrics | `peal.client_errors`, by kind. The reports it drops are in `peal.client_errors.dropped`, by reason. |
+| Logs    | The records whose event name is `peal.client_error`                                                 |
 
 To name the release the reports come from, set `PEAL_RELEASE` on the web app.
+
+## Alerts [#alerts]
+
+Alert in the service that receives the telemetry. These are the signals worth an alert, and the ones Peal's own servers alert on:
+
+| Signal                                                                                    | Alert when                                                              |
+| ----------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| Log lines `answered` of `peal-api`, with `http.status`                                    | At least 5 requests, and more than 5% of them, fail with a 5xx          |
+| Log records at error level of `peal-api` and `peal-runner`                                | More than 5 in 10 minutes                                               |
+| `domain.lag` of the consumers `Dispatch` and `SendTarget`                                 | Its 95th percentile is over 5 minutes: publishing is late               |
+| `domain.runs` of the same, with `domain.outcome` other than `ok`                          | More than 5 in 30 minutes                                               |
+| `peal.cron.last_success`, by `cron`                                                       | A scheduled job hasn't finished a run for 2 hours, or 26 for daily ones |
+| `system.filesystem.usage` and `system.memory.usage`, from the collector                   | Less than 10% of the disk or the memory is free                         |
+| `peal_backup_last_success_timestamp` and `peal_backup_last_failure_timestamp`, in seconds | No backup in the last 25 hours, or the last one failed                  |
+| Every span and log record                                                                 | None arrives for 15 minutes: the stage or its collector stopped         |
+
+Some failures don't show in these signals. When the database is down, the Api restarts again and again instead of answering 5xx, so only a check from outside sees it. The publishing signals exist only once posts have been published, and a job's or a backup's time has nothing to compare with until the stage is a day old.
+
+## Watch it from outside [#uptime]
+
+When the server or its network stops, its telemetry stops too. Watch the instance from another machine as well, one that shares nothing with it and sends alerts its own way.
+
+Check what people reach, through your edge:
+
+| Check                                   | Passes when                                                         |
+| --------------------------------------- | ------------------------------------------------------------------- |
+| `GET /api/ready`                        | It answers, so the server can serve requests, its database included |
+| A page of the web app, such as `/login` | It answers `200`                                                    |
+| The certificate                         | It has time left                                                    |
+
+Count a redirect as a failure, so a sign-in page in front of the instance never passes for it.
+
+Peal's own servers are watched this way, by the Uptime stack (`packages/peal-stacks/uptime`), which runs [Gatus](https://github.com/TwiN/gatus) on another machine.

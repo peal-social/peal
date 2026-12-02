@@ -1,7 +1,7 @@
 import { originUrl } from "./Edge.ts";
 
 /** The operators' door's ports on the server's loopback: `ssh -L 13000:127.0.0.1:13000 …`. */
-export const doorPorts = { api: 13000, grafana: 13001, mail: 13002 } as const;
+export const doorPorts = { api: 13000, mail: 13002 } as const;
 
 /**
  * The header the server reads a client's address from behind the edge
@@ -32,10 +32,6 @@ export const doorCaddyfile = (publicUrl: string): string => {
 		header_up X-Forwarded-Proto https
 		header_up Cf-Connecting-Ip {remote_host}
 	}
-}
-
-:${doorPorts.grafana} {
-	reverse_proxy ${originUrl("grafana")}
 }
 
 :${doorPorts.mail} {

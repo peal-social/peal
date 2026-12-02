@@ -19,7 +19,7 @@ La stack apporte Postgres et la télémétrie elle-même. Il vous faut un stocka
 | Facturation    | Facultatif | Les offres et l’usage                                                                                        | Stripe. Sans clé, la facturation est désactivée et aucune limite d’offre ne s’applique.                                                               |
 | Captcha        | Facultatif | La protection contre les robots à l’inscription, à la connexion et à la réinitialisation du mot de passe     | Cloudflare Turnstile. Sans ses clés, le captcha est désactivé.                                                                                        |
 | IA             | Facultatif | L’assistant de rédaction et les images qu’il crée                                                            | L’API d’Anthropic, ou n’importe quel point d’accès compatible OpenAI ([Assistant de rédaction](/self-hosting/assistant)). Sans, chacun est désactivé. |
-| Télémétrie     | Inclus     | Journaux, métriques, traces et alertes                                                                       | Le collecteur, Tempo, Loki, Prometheus et Grafana de la stack ([Surveillance](/self-hosting/monitoring))                                              |
+| Télémétrie     | Facultatif | Journaux, métriques et traces, et les alertes qui en découlent                                               | N’importe quel point d’accès OTLP/HTTP, par le collecteur de la stack ([Surveillance](/self-hosting/monitoring)). Sans, rien n’est exporté.           |
 
 ## Ce que fait tourner la stack [#run]
 
@@ -30,7 +30,7 @@ Un seul déploiement déclare chaque processus, avec le même code sur votre mac
 | Le service Api                               | L’API HTTP sous `/api/v1`, la connexion sous `/api/auth`, les Apis des modèles du domaine sous `/rpc/<model>` et `/api/rpc/<model>` (l’application web et la ligne de commande les appellent), MCP sur `/mcp` et `/api/mcp`, les routes du staff sous `/staff`, et les sondes |
 | Deux runners                                 | Hébergent chaque modèle du domaine sur Effect Cluster : commandes, événements, tâches qui publient et balayages planifiés                                                                                                                                                     |
 | Postgres                                     | Une seule base, `peal`, pour tout, archivée et sauvegardée par pgBackRest                                                                                                                                                                                                     |
-| La télémétrie                                | Un collecteur OpenTelemetry, Tempo, Loki, Prometheus et Grafana, sur un réseau interne                                                                                                                                                                                        |
+| La télémétrie                                | Un collecteur OpenTelemetry, quand l’étape a un point d’accès OTLP où envoyer                                                                                                                                                                                                 |
 | L’application web, le site, la documentation | Sur un stage de serveur seulement, chacun là où l’enregistrement du stage le demande                                                                                                                                                                                          |
 
 Sur un serveur, rien n’est publié vers l’extérieur : le connecteur d’un Cloudflare Tunnel atteint chaque processus par son nom, sur un réseau qui lui est propre. Les personnes, la ligne de commande et les clients MCP utilisent une seule adresse, `PUBLIC_URL`. L’application web transmet `/api/*` et les documents de découverte OAuth (`/.well-known/oauth-*`) à l’Api :
@@ -63,7 +63,7 @@ docker swarm init
 bun nx run peal-stacks-app:deploy
 ```
 
-Le stage porte le nom de la copie, ajoute Mailpit, un stockage S3 et l’imitation du prestataire de paiement, et affiche l’adresse de l’Api (`url`) et celle de Grafana. Détruisez-le avant de supprimer la copie, car son état est dans `packages/peal-stacks/app/.alchemy/` :
+Le stage porte le nom de la copie, ajoute Mailpit, un stockage S3 et l’imitation du prestataire de paiement, et affiche l’adresse de l’Api (`url`). Détruisez-le avant de supprimer la copie, car son état est dans `packages/peal-stacks/app/.alchemy/` :
 
 ```sh
 bun nx run peal-stacks-app:destroy

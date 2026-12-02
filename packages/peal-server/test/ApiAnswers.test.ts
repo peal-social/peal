@@ -8,7 +8,7 @@ import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import { answering } from "../src/Docker/Answers.ts";
 
-// The Api's answers reach Loki, where the alerts "The Api fails requests"
+// The Api's answers reach the collector, and the monitors "The Api fails requests"
 // and "The server logs errors" read them. The bootstrap gives the server's
 // fibers the process's OTLP logger, never the Api's start-up: a request
 // keeps the loggers its fiber has, and adds one JSON line on stdout for

@@ -57,7 +57,10 @@ export const ResumingLive = Resuming.toLayer(
           if (reply.call._tag === "Stop") return;
           const resume = network.setRunning({ networkAccountId: account, adAccountId: s.order.adAccountId, objectId: campaignId, running: true });
           yield* sent(s, reply.call.seq, "resume", resume, () => campaignId);
-        }),
+        }).pipe(
+          // A command applied before under its id: the boost is where that left it.
+          Effect.catchTag("CommandIdReused", () => Effect.void),
+        ),
       });
     });
   }),

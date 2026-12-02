@@ -17,6 +17,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { AccountDirectory } from "../src/Inbox/AccountDirectory.ts";
 import { DrizzleInboxStores } from "../src/Inbox/DrizzleStores.ts";
+import { InboxGate } from "../src/Inbox/GateLive.ts";
 import { FakeInbox, FakeInboxLive, plantComments, plantConversation, plantReview } from "../src/Inbox/FakeInbox.ts";
 import { InboxPlatforms } from "../src/Inbox/InboxPlatforms.ts";
 import { hostInbox, InboxApi, InboxInternalApi, inboxClients, MemoryInboxStores } from "../src/Inbox/Host.ts";
@@ -24,6 +25,8 @@ import { inboxSettingsFor } from "../src/Inbox/InboxSettings.ts";
 import { InboxMeter } from "../src/Inbox/InboxMeter.ts";
 import { receiveMetaEvents, signedBy } from "../src/Inbox/PlatformEvents.ts";
 import { ReviewLocations } from "../src/Inbox/ReviewLocations.ts";
+import { CommentStore } from "peal-domain-inbox/Comment/CommentStore";
+import { ConversationStore } from "peal-domain-inbox/Conversation/ConversationStore";
 import { ReviewStore } from "peal-domain-inbox/Review/ReviewStore";
 import { MemoryAccountDirectory } from "../src/Inbox/AccountDirectory.ts";
 import { sweepComments, sweepMessages, sweepReviews } from "../src/Inbox/Sweeps.ts";
@@ -32,7 +35,7 @@ import { claimOf } from "../src/SocialAccounts/Connect.ts";
 import { TokenVault } from "../src/SocialAccounts/TokenVault.ts";
 import * as Redacted from "effect/Redacted";
 import { databaseMissing, databaseUrl, Migrated, unique, url } from "./stores/support.ts";
-import { actingAs, apart, eventually } from "./support.ts";
+import { actingAs, apart, atLeastOf, eventually } from "./support.ts";
 
 // The inbox hosted end to end, in process, over the other models in
 // memory: social accounts connected through their model, the fake platform
@@ -152,7 +155,7 @@ for (const [where, [store, available]] of Object.entries(stores)) {
               { commandId: `follow:${threadId}` },
             );
             const now = yield* DateTime.now;
-            yield* inbox.Due({ before: now, limit: 1_000 }, { atLeast: followed.commits }).pipe(Effect.orDie);
+            yield* inbox.Due({ before: now, limit: 1_000 }, { atLeast: atLeastOf(followed.commits) }).pipe(Effect.orDie);
             const claims: Array<string> = [];
             const returned: Array<string> = [];
             // The sweep reads every thread due in the database, other suites' too: only this thread's reads count.
@@ -208,7 +211,7 @@ for (const [where, [store, available]] of Object.entries(stores)) {
           // command's `strong` waits for views only: wait until the projection
           // has the thread, as the cron's next run would find it.
           const now = yield* DateTime.now;
-          const due = yield* inbox.Due({ before: now, limit: 1_000 }, { atLeast: followed.commits }).pipe(Effect.orDie);
+          const due = yield* inbox.Due({ before: now, limit: 1_000 }, { atLeast: atLeastOf(followed.commits) }).pipe(Effect.orDie);
           assert.isTrue(due.some((row) => row.threadId === threadId));
           yield* sweepComments(now);
           assert.deepStrictEqual((yield* fake.state).reads, ["comments"]);
@@ -247,6 +250,157 @@ for (const [where, [store, available]] of Object.entries(stores)) {
           assert.strictEqual(settled.entries[0]?.unanswered, 0);
           assert.strictEqual((yield* fake.state).sent.length, 2);
         }).pipe(Effect.scoped, Effect.provide(world.layer));
+        }),
+      60_000,
+    );
+
+    it.live(
+      "a read whose record an earlier run sent (its id reused) is kept while the thread is followed, and not once it ended",
+      () =>
+        Effect.suspend(() => {
+          const world = worldOf(store);
+          return Effect.gen(function* () {
+            const ws = WorkspaceId.make(`ws-inbox-reused-${unique()}`);
+            const name = unique();
+            const accountId = yield* connect(ws, "mastodon", name);
+            const fake = yield* FakeInbox;
+            const post = `status-${name}`;
+            const writtenAt = DateTime.makeUnsafe(Date.now() - 60_000);
+            yield* fake.change(plantComments(post, [
+              { platformCommentId: `c1-${name}`, parentId: null, author: { platformId: "person-1", handle: "@one", displayName: null }, fromSocialAccount: false, text: "First!", permalink: null, writtenAt },
+            ]));
+            const inbox = yield* InboxInternalApi.Client;
+            const threadId = ThreadId.make(`target-reused-${name}`);
+            const followed = yield* inbox.FollowThread(
+              { threadId, workspaceId: ws, socialAccountId: accountId, postId: PostId.make(`post-${name}`), platformPostId: post, platform: "mastodon", publishedAt: DateTime.makeUnsafe(Date.now() - 120_000) },
+              { commandId: `follow:${threadId}` },
+            );
+            const now = yield* DateTime.now;
+            yield* inbox.Due({ before: now, limit: 1_000 }, { atLeast: atLeastOf(followed.commits) }).pipe(Effect.orDie);
+            // An earlier run of this sweep recorded, under the same id, a read put off.
+            yield* inbox.RecordRead({ threadId, result: { _tag: "PutOff" } }, { commandId: `read:${threadId}:${DateTime.formatIso(now)}` });
+            yield* sweepComments(now);
+            // Still followed: what this run wrote stays listed.
+            const members = yield* world.asActor(member(ws, answerer));
+            const threads = yield* eventually(members.Threads({}, { atLeast: [] }).pipe(Effect.orDie), (page) => page.entries[0]?.comments === 1);
+            assert.strictEqual(threads.entries[0]?.comments, 1);
+            assert.isTrue(yield* inbox.Kept({ ask: { _tag: "Thread", threadId } }));
+            // Ended, a reused record would take back what its run wrote.
+            yield* inbox.EndThread({ threadId, reason: "removed" }, { consistency: "strong" });
+            assert.isFalse(yield* inbox.Kept({ ask: { _tag: "Thread", threadId } }));
+            // Messages never turned on are not kept.
+            assert.isFalse(yield* inbox.Kept({ ask: { _tag: "Messages", socialAccountId: accountId } }));
+          }).pipe(Effect.scoped, Effect.provide(world.layer));
+        }),
+      60_000,
+    );
+
+    it.live(
+      "a sweep whose read record an earlier run sent, the thread ended since: what it wrote is taken back",
+      () =>
+        Effect.suspend(() => {
+          const world = worldOf(store);
+          return Effect.gen(function* () {
+            const ws = WorkspaceId.make(`ws-inbox-ended-${unique()}`);
+            const name = unique();
+            const accountId = yield* connect(ws, "mastodon", name);
+            const fake = yield* FakeInbox;
+            const post = `status-${name}`;
+            yield* fake.change(plantComments(post, [
+              { platformCommentId: `c1-${name}`, parentId: null, author: { platformId: "person-1", handle: "@one", displayName: null }, fromSocialAccount: false, text: "First!", permalink: null, writtenAt: DateTime.makeUnsafe(Date.now() - 60_000) },
+            ]));
+            const inbox = yield* InboxInternalApi.Client;
+            const threadId = ThreadId.make(`target-ended-${name}`);
+            const followed = yield* inbox.FollowThread(
+              { threadId, workspaceId: ws, socialAccountId: accountId, postId: PostId.make(`post-${name}`), platformPostId: post, platform: "mastodon", publishedAt: DateTime.makeUnsafe(Date.now() - 120_000) },
+              { commandId: `follow:${threadId}` },
+            );
+            const now = yield* DateTime.now;
+            yield* inbox.Due({ before: now, limit: 1_000 }, { atLeast: atLeastOf(followed.commits) }).pipe(Effect.orDie);
+            // While this run reads, an earlier run of it records under the same id, and the thread ends.
+            const gate = yield* InboxGate;
+            const racing = InboxGate.of({
+              through: (socialAccountId, call) =>
+                gate.through(socialAccountId, call).pipe(
+                  Effect.tap(() =>
+                    socialAccountId === accountId
+                      ? inbox
+                          .RecordRead({ threadId, result: { _tag: "PutOff" } }, { commandId: `read:${threadId}:${DateTime.formatIso(now)}` })
+                          .pipe(Effect.andThen(inbox.EndThread({ threadId, reason: "removed" }, { consistency: "strong" })), Effect.orDie)
+                      : Effect.void,
+                  ),
+                ),
+            });
+            const comments = yield* CommentStore;
+            const retracted: Array<string> = [];
+            const spying = CommentStore.of({
+              ...comments,
+              retract: (id, at) => Effect.andThen(Effect.sync(() => retracted.push(id)), comments.retract(id, at)),
+            });
+            yield* sweepComments(now).pipe(Effect.provideService(InboxGate, racing), Effect.provideService(CommentStore, spying));
+            assert.deepStrictEqual(retracted, [threadId]);
+          }).pipe(Effect.scoped, Effect.provide(world.layer));
+        }),
+      60_000,
+    );
+
+    it.live(
+      "a messages sweep whose record an earlier run sent, messages turned off since: what it wrote is forgotten",
+      () =>
+        Effect.suspend(() => {
+          const world = worldOf(store);
+          return Effect.gen(function* () {
+            const ws = WorkspaceId.make(`ws-inbox-off-${unique()}`);
+            const name = unique();
+            const accountId = yield* connect(ws, "mastodon", name);
+            const fake = yield* FakeInbox;
+            const owner = yield* world.asActor(member(ws, messenger, `owner-${name}`, inPerson));
+            yield* owner.TurnOnMessages({ socialAccountId: accountId, workspaceId: ws }).pipe(Effect.orDie);
+            yield* fake.change(plantConversation({
+              platformConversationId: `dm-${name}`,
+              participants: [{ platformId: "person-1", handle: "@one", displayName: null }],
+              request: false,
+              revision: "r1",
+              complete: true,
+              messages: [{ platformMessageId: `m1-${name}`, fromSocialAccount: false, senderId: "person-1", text: "Hello there", sentAt: yield* DateTime.now, files: 0 }],
+              deleted: [],
+            }));
+            const inbox = yield* InboxInternalApi.Client;
+            const gate = yield* InboxGate;
+            const conversations = yield* ConversationStore;
+            const forgotten: Array<string> = [];
+            const spying = ConversationStore.of({
+              ...conversations,
+              forgetSocialAccount: (id) => Effect.andThen(Effect.sync(() => forgotten.push(id)), conversations.forgetSocialAccount(id)),
+            });
+            // Swept until the account is due; on its read, an earlier run records under the same id and messages are turned off.
+            const sweep = Effect.suspend(() => {
+              const at = DateTime.makeUnsafe(Date.now() + 1000);
+              let calls = 0;
+              const racing = InboxGate.of({
+                through: (socialAccountId, call) =>
+                  gate.through(socialAccountId, call).pipe(
+                    Effect.tap(() => {
+                      if (socialAccountId !== accountId) return Effect.void;
+                      calls += 1;
+                      // The first call renews the platform's subscription; the second is the read.
+                      return calls !== 2
+                        ? Effect.void
+                        : inbox
+                            .RecordMessagesRead({ socialAccountId: accountId, result: { _tag: "PutOff", until: null } }, { commandId: `messages:${accountId}:${DateTime.formatIso(at)}` })
+                            .pipe(Effect.andThen(owner.TurnOffMessages({ socialAccountId: accountId }, { consistency: "strong" })), Effect.orDie);
+                    }),
+                  ),
+              });
+              return sweepMessages(at).pipe(
+                Effect.provideService(InboxGate, racing),
+                Effect.provideService(ConversationStore, spying),
+                Effect.as(forgotten.length),
+              );
+            });
+            yield* eventually(sweep, (n) => n > 0);
+            assert.deepStrictEqual(forgotten, [accountId]);
+          }).pipe(Effect.scoped, Effect.provide(world.layer));
         }),
       60_000,
     );
@@ -350,7 +504,7 @@ for (const [where, [store, available]] of Object.entries(stores)) {
             { commandId: `follow:${threadId}` },
           );
           const now = yield* DateTime.now;
-          yield* inbox.Due({ before: now, limit: 1_000 }, { atLeast: followed.commits }).pipe(Effect.orDie);
+          yield* inbox.Due({ before: now, limit: 1_000 }, { atLeast: atLeastOf(followed.commits) }).pipe(Effect.orDie);
           yield* sweepComments(now);
 
           const members = yield* world.asActor(member(ws, answerer));

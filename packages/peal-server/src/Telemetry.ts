@@ -38,12 +38,26 @@ export const ProcessTelemetry: Layer.Layer<never> = Layer.effectContext(
 );
 
 /**
+ * Whether the stage runs a collector, as the App stack decides at deploy:
+ * only where it has somewhere to send (Axiom, or the operator's endpoint;
+ * `sendsAnywhere` in `Docker/CollectorConfig`). Without one, the Api, the
+ * runners and the backups' scheduler export nothing.
+ */
+export const CollectorRuns = Context.Reference<boolean>("peal/server/CollectorRuns", { defaultValue: () => true });
+
+/**
  * Export to the stack's collector, as `name`: bound at deploy onto the
- * runtime whose Construction phase builds it. The Api service's bootstrap
- * runs the exporters itself.
+ * runtime whose Construction phase builds it, where the stage runs one
+ * (`CollectorRuns`). The Api service's bootstrap runs the exporters
+ * itself, from what was bound: nothing bound, nothing exported.
  */
 export const ExportToCollector = (name: string): Layer.Layer<never> =>
-  Alchemy.Telemetry.layerOtlp({ url: collectorUrl, serviceName: name });
+  Layer.unwrap(
+    Effect.gen(function* () {
+      const runs = yield* CollectorRuns;
+      return runs ? Alchemy.Telemetry.layerOtlp({ url: collectorUrl, serviceName: name }) : Layer.empty;
+    }),
+  );
 
 /**
  * The runners' telemetry, in two halves, since a runner's bootstrap
@@ -70,7 +84,7 @@ export const RunnerTelemetry = (name: string): Layer.Layer<never> => ExportToCol
  * runner never calls `provideProcessTelemetry`, as Alchemy's other
  * runtimes do). The gateway's HTTP and RPC server spans were then native,
  * never exported, and every command arriving through it started a subtree
- * whose parent Tempo never saw. Effect starts a span on the tracer in its
+ * whose parent the traces never showed. Effect starts a span on the tracer in its
  * fiber's context or, failing one, on `Tracer.nativeTracer`; this sends
  * that one's spans to the exporting tracer. The fix belongs in the
  * runner's bootstrap; until it is there, this is called on runners only,
@@ -99,7 +113,7 @@ const isGatewayAnswer = (message: unknown): boolean =>
  * A runner's bootstrap logs with the pretty console logger alone, and
  * what it builds at its root logs there: its own lines (which classes the
  * runner hosts, where it listens), Effect Cluster's sharding and the
- * gateway. They reached `docker service logs` and never Loki, where only
+ * gateway. They reached `docker service logs` and never the stage's logs, where only
  * the models' lines, under `telemetry`'s loggers, arrived; a runner whose
  * models had nothing to say had no line there at all (2026-12-01). The
  * bootstrap provides that set before it builds anything, so a set the root

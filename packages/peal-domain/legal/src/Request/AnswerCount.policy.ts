@@ -35,6 +35,9 @@ export const AnswerCountLive = AnswerCount.toLayer(
           connections: disclosure.connections === null ? null : disclosure.connections.length,
         }),
         { commandId: `count:${requestId}` },
+      ).pipe(
+        // An earlier run counted this answer: the first count stands.
+        Effect.catchTag("CommandIdReused", () => Effect.void),
       );
     });
   }),

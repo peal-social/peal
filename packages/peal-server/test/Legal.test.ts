@@ -187,8 +187,10 @@ describe("a hold the access model's closure places", () => {
       const sam = UserId.make("user-sam-synthetic");
       const closedAt = yield* DateTime.now;
       yield* placeHold(sam, closedAt);
-      // Sent again, as a closure run twice would: it records nothing, and keeps the first closing.
-      yield* placeHold(sam, DateTime.add(closedAt, { days: 3 }));
+      // Sent again, as a closure run twice would, at its own instant: refused
+      // under the id the first used, it records nothing, and keeps the first closing.
+      const again = yield* placeHold(sam, DateTime.add(closedAt, { days: 3 })).pipe(Effect.flip);
+      assert.strictEqual(again._tag, "CommandIdReused");
 
       // Everything the person has elsewhere is erased: every other model's
       // Vault shreds their key, and an erasure that reached the legal

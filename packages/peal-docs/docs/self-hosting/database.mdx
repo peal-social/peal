@@ -41,7 +41,7 @@ The backups are encrypted with `PEAL_BACKUP_CIPHER_PASS`, which the stack makes 
 | On a server     | The backups bucket the Environment stack makes, under `/app-stack` |
 | On your machine | A volume of the stage's own                                        |
 
-The scheduler reports when the last backup succeeded and failed every 10 minutes, and Grafana alerts when the newest is more than 25 hours old or one failed ([Monitoring](/self-hosting/monitoring)).
+The scheduler reports when the last backup succeeded and failed every 10 minutes, to the stack's collector, so the service that receives the telemetry can alert when the newest is more than 25 hours old or one failed ([Monitoring](/self-hosting/monitoring#alerts)).
 
 ## Check a restore [#restore-drill]
 

@@ -206,6 +206,7 @@
       "disconnected": "{name} is disconnected.",
       "untracked": "This month's managed ads are used: new ads of this account are not tracked until {date, date, long}. Ads already counted, and boosts made through Peal, keep updating. A payment method on the billing page lifts it.",
       "readOnly": "Never: Peal only reads Google Ads accounts",
+      "readOnlyServer": "Never: this server only reads ad accounts",
       "reachedThrough": "Read through the manager account",
       "syncedEvery": "Read every six hours",
       "unreachable": "Unreachable since {date, date, medium}: the manager account it was read through no longer holds it, and the sign-in reaches it no other way. Nothing is read of it until someone who reaches it signs in; what was read stays."
@@ -227,7 +228,7 @@
     },
     "campaigns": {
       "title": "Campaigns",
-      "description": "{network, select, google {As last read from Google Ads, every six hours, with what each campaign did over the last 30 days. Google Ads reports no reach and no results here.} other {As last read from the ad network, every hour, those made outside Peal included, with what their ads did over the last 30 days.}}",
+      "description": "{network, select, google {As last read from Google Ads, every six hours, with what each campaign did over the last 30 days. Google Ads reports no reach and no results here.} other {As last read from the ad network, every six hours, those made outside Peal included, with what their ads did over the last 30 days.}}",
       "caption": "{network, select, google {Campaigns of {account}, with what each did from {from} to {to}} other {Campaigns of {account}, with what their ads did from {from} to {to}}}",
       "empty": "This ad account has no campaign.",
       "name": "Campaign",

@@ -1,4 +1,3 @@
-import type * as Domain from "@alchemy.run/domain";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -10,7 +9,7 @@ import { Allowance } from "peal-domain-assistant/Request/Allowance.external";
 import { InternalApi as BillingInternalApi } from "peal-domain-billing/InternalApi.api";
 import { monthOf } from "peal-domain-billing/Period/Period.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
-import { payerOf } from "../Billing/Payers.ts";
+import { type PayerClients, payerOf } from "../Billing/Payers.ts";
 
 const Named = Schema.Struct({ input: Schema.Struct({ workspaceId: WorkspaceId }) });
 const namedOf = Schema.decodeUnknownOption(Named);
@@ -52,7 +51,7 @@ export const StandingLive = Layer.effect(
 export const AllowanceLive = Allowance.toLayer(
   Effect.gen(function* () {
     const billing = yield* BillingInternalApi.Client;
-    const context = yield* Effect.context<Domain.Api.ClientKey<"billing-internal">>();
+    const context = yield* Effect.context<PayerClients>();
     const book = (args: { readonly workspaceId: WorkspaceId; readonly meter: "assistantRequests" | "assistantImages"; readonly units: number }) =>
       Effect.gen(function* () {
         const customerId = yield* payerOf(args.workspaceId);

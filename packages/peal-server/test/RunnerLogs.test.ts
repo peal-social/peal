@@ -6,7 +6,7 @@ import { exportingRootLines } from "../src/Telemetry.ts";
 
 // A runner's bootstrap logs with the pretty console logger alone, and what
 // it builds at its root (its own lines, Effect Cluster's sharding, the
-// gateway) logged to `docker service logs` only: Loki had no `peal-runner`
+// gateway) logged to `docker service logs` only: the logs had no `peal-runner`
 // line after a deploy whose models had nothing to say (2026-12-01). The
 // runner's exporters now add their loggers to the root's set, but for the
 // gateway's line per call. Here a stand-in collector logger takes the

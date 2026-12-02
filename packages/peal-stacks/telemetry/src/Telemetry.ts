@@ -18,8 +18,7 @@ const pascal = (name: string) =>
  * What Slack is sent of an alert: the monitor's name (which names the
  * stage) and whether it fires or resolves, nothing of what it read. Slack
  * keeps what it is sent outside the European Union, so no value, no query
- * and no chart goes there (the same rule as Grafana's contact point,
- * `peal-docker/config/production/grafana/alerting/telegram-slack.yaml`).
+ * and no chart goes there.
  */
 export const slackMessage = {
   title: "Peal: {{.Name}}",

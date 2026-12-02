@@ -1,4 +1,3 @@
-import type * as Domain from "@alchemy.run/domain";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -12,7 +11,7 @@ import { Use } from "peal-domain-assistant/Provider/Catalogue";
 import { InternalApi as BillingInternalApi } from "peal-domain-billing/InternalApi.api";
 import { monthOf } from "peal-domain-billing/Period/Period.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
-import { payerOf } from "../Billing/Payers.ts";
+import { type PayerClients, payerOf } from "../Billing/Payers.ts";
 import { ChoicesReader } from "./ChoicesReader.ts";
 import { ServerModels } from "./ServerModels.ts";
 
@@ -50,7 +49,7 @@ export const TermsLive = Layer.effect(
     const billing = yield* BillingInternalApi.Client;
     const choices = yield* ChoicesReader;
     const models = yield* ServerModels;
-    const context = yield* Effect.context<Domain.Api.ClientKey<"billing-internal">>();
+    const context = yield* Effect.context<PayerClients>();
 
     const termsOf = (requestId: string, workspaceId: WorkspaceId, use: Use) =>
       Effect.gen(function* () {

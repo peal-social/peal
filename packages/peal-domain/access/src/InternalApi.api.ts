@@ -16,7 +16,7 @@ export class InternalApi extends Domain.Api(
     commands: ["AddMember", "AcceptInvitation", "RetireKey", "AddCustomer", "OffboardCustomer"],
     views: ["Standing", "Bearer", "Invitations", "InvitationsFor", "PartnerBearer"],
     streams: [],
-    queries: ["WorkspacesOf", "Tenancy"],
+    queries: ["WorkspacesOf", "Tenancy", "CustomerOf"],
   },
   { description: "Access as the server's session, sign-in and invitation route reach it, in process." },
 ) {}
