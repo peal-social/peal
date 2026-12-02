@@ -1,3 +1,7 @@
+import { existsSync, mkdirSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
 import * as ConfigProvider from "effect/ConfigProvider";
@@ -41,6 +45,126 @@ describe("the credential a call carries", () => {
       assert.isTrue(Option.isNone(none));
       const info = yield* fs.stat(file);
       assert.strictEqual(info.mode & 0o777, 0o600);
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  );
+});
+
+/** A file of sign-ins holding `servers`. */
+const credentials = (servers: Record<string, unknown>) => JSON.stringify({ version: 1, servers });
+
+/** A sign-in to `resource` whose access token ends now, with its refresh token. */
+const expiring = (resource: string, refreshToken: string) => ({
+  accessToken: "synthetic-expired-access",
+  refreshToken,
+  expiresAt: new Date(Date.now() - 1000).toISOString(),
+  scope: "workspace:read",
+  resource,
+});
+
+/**
+ * A server that renews a sign-in, running `meanwhile` before it answers
+ * (what another `peal` command does while this one waits), and records
+ * each refresh token revoked.
+ */
+const renewingServer = (meanwhile: () => void) =>
+  Effect.acquireRelease(
+    Effect.callback<{ url: string; revoked: string[]; close: () => void }>((resume) => {
+      const revoked: string[] = [];
+      const server = createServer((request, response) => {
+        let body = "";
+        request.on("data", (chunk: Buffer) => {
+          body += chunk.toString();
+        });
+        request.on("end", () => {
+          const form = new URLSearchParams(body);
+          if (request.url === "/api/auth/oauth2/revoke") {
+            revoked.push(form.get("token") ?? "");
+            response.writeHead(200, { "content-type": "application/json" }).end("{}");
+            return;
+          }
+          meanwhile();
+          response.writeHead(200, { "content-type": "application/json" }).end(
+            JSON.stringify({
+              access_token: "synthetic-renewed-access",
+              refresh_token: "synthetic-renewed-refresh",
+              expires_in: 3600,
+            }),
+          );
+        });
+      });
+      server.listen(0, "127.0.0.1", () => {
+        const { port } = server.address() as AddressInfo;
+        resume(Effect.succeed({ url: `http://127.0.0.1:${port}`, revoked, close: () => server.close() }));
+      });
+    }),
+    (server) => Effect.sync(server.close),
+  );
+
+describe("renewing a sign-in while another command changes the file", () => {
+  it.live("a sign-out during the renewal stays signed out, and another server's sign-in stays", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const directory = yield* fs.makeTempDirectoryScoped();
+      const file = `${directory}/credentials.json`;
+      const other = "http://other.localhost:8787";
+      const otherSignIn = { ...expiring(`${other}/api`, "synthetic-other-refresh"), expiresAt: new Date(Date.now() + 3_600_000).toISOString() };
+      const server = yield* renewingServer(() => {
+        // `peal logout` for this server, and `peal login` to another, land while the renewal waits.
+        writeFileSync(file, credentials({ [other]: otherSignIn }), { mode: 0o600 });
+      });
+      yield* fs.writeFileString(file, credentials({ [server.url]: expiring(`${server.url}/api`, "synthetic-refresh") }), {
+        mode: 0o600,
+      });
+      const token = yield* credential.pipe(withSettings({ PEAL_CONFIG_DIR: directory, PEAL_URL: server.url }));
+      assert.isTrue(Option.isNone(token));
+      const saved = JSON.parse(readFileSync(file, "utf8")) as { servers: Record<string, unknown> };
+      assert.deepStrictEqual(Object.keys(saved.servers), [other]);
+      // The renewed token, saved nowhere, is revoked.
+      assert.deepStrictEqual(server.revoked, ["synthetic-renewed-refresh"]);
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  );
+
+  it.live("with no change meanwhile, the renewed sign-in is saved beside the others", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const directory = yield* fs.makeTempDirectoryScoped();
+      const file = `${directory}/credentials.json`;
+      const other = "http://other.localhost:8787";
+      const otherSignIn = expiring(`${other}/api`, "synthetic-other-refresh");
+      const server = yield* renewingServer(() => undefined);
+      yield* fs.writeFileString(
+        file,
+        credentials({ [server.url]: expiring(`${server.url}/api`, "synthetic-refresh"), [other]: otherSignIn }),
+        { mode: 0o600 },
+      );
+      const token = yield* credential.pipe(withSettings({ PEAL_CONFIG_DIR: directory, PEAL_URL: server.url }));
+      assert.strictEqual(Option.map(token, Redacted.value).pipe(Option.getOrNull), "synthetic-renewed-access");
+      const saved = JSON.parse(readFileSync(file, "utf8")) as {
+        servers: Record<string, { accessToken: string; refreshToken?: string }>;
+      };
+      assert.strictEqual(saved.servers[server.url]?.refreshToken, "synthetic-renewed-refresh");
+      assert.strictEqual(saved.servers[other]?.refreshToken, "synthetic-other-refresh");
+      assert.deepStrictEqual(server.revoked, []);
+      const info = yield* fs.stat(file);
+      assert.strictEqual(info.mode & 0o777, 0o600);
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  );
+
+  it.live("a lock left behind by a command that ended without giving it back is taken once stale", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const directory = yield* fs.makeTempDirectoryScoped();
+      const file = `${directory}/credentials.json`;
+      const server = yield* renewingServer(() => undefined);
+      yield* fs.writeFileString(file, credentials({ [server.url]: expiring(`${server.url}/api`, "synthetic-refresh") }), {
+        mode: 0o600,
+      });
+      mkdirSync(`${file}.lock`);
+      const longAgo = new Date(Date.now() - 60_000);
+      utimesSync(`${file}.lock`, longAgo, longAgo);
+      const token = yield* credential.pipe(withSettings({ PEAL_CONFIG_DIR: directory, PEAL_URL: server.url }));
+      assert.strictEqual(Option.map(token, Redacted.value).pipe(Option.getOrNull), "synthetic-renewed-access");
+      assert.isFalse(existsSync(`${file}.lock`));
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   );
 });
