@@ -41,8 +41,7 @@ describe("a file a deploy writes for an image", () => {
   });
 
   it.each([
-    "../peal-stacks/app/src/Grafana.ts",
-    "../peal-stacks/app/src/GrafanaAlerting.ts",
+    "../peal-stacks/app/src/Collector.ts",
     "../peal-stacks/app/src/Door.ts",
     "src/Docker/Runtime.ts",
   ])("is written through the shared files' helpers in %s", (file) => {
@@ -54,7 +53,7 @@ describe("a file a deploy writes for an image", () => {
   it("is written by a deploy whose process makes every file readable, Alchemy's bundles included", () => {
     const root = new URL("../../peal-stacks/app/", import.meta.url).pathname;
     expect(readFileSync(join(root, "alchemy.run.ts"), "utf8")).toMatch(/process\.umask\(0o022\)/u);
-    for (const script of ["scripts/stage.sh", "scripts/production.sh"]) {
+    for (const script of ["scripts/stage.sh", "scripts/production.sh", "scripts/sandbox.sh"]) {
       expect(readFileSync(join(root, script), "utf8")).toMatch(/^umask 022$/mu);
     }
   });

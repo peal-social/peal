@@ -81,7 +81,8 @@ The stack itself is `packages/peal-stacks/app` ([its guide](../../../peal-stacks
   the process's exporting loggers to that set (`exportingRootLines` in
   `src/Telemetry.ts`), but for the gateway's `Sent HTTP response` line per
   call; never drop it, or the runner's own lines and Effect Cluster's
-  warnings stay on `docker service logs` and out of Loki.
+  warnings stay on `docker service logs` and out of the stage's logs at
+  Axiom.
 - A setting the runtime image sets (`NODE_ENV`, `ImageSettings.ts`) is
   never read from the deploying machine (`withoutImageSettings`, around
   the App stack's program): a read at deploy would bind it, wrapped, over
@@ -91,6 +92,15 @@ The stack itself is `packages/peal-stacks/app` ([its guide](../../../peal-stacks
   tracer, its start-up does not. `answering` (`Answers.ts`) keeps each
   request's own loggers and adds a JSON line on stdout; never give a
   request the start-up's loggers or context, or its lines stop reaching
-  Loki and the log alerts (`answered`, the 5xx one) go blind.
+  the collector and the log monitors (`answered`, the 5xx one) go blind.
+- The collector runs only where the stage has somewhere to send (Axiom's
+  datasets, an operator's endpoint: `sendsAnywhere` in
+  `CollectorConfig.ts`); the stack keeps no telemetry store of its own.
+  The App stack says so in `CollectorRuns` (`src/Telemetry.ts`), which
+  every exporter reads at deploy: `ExportToCollector` (the Api and the
+  runners) binds the collector's address only where it runs, and the
+  backups' scheduler reports to it only there. A new process that exports
+  goes through `ExportToCollector`, never `layerOtlp` to the collector
+  directly, or a stage without one logs a failed export forever.
 - The Api's swarm health check reads `/api/health`, never `/api/ready`: a
   failing readiness would roll the Api back, which cannot bring a runner up.

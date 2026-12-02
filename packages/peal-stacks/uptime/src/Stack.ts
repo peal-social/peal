@@ -3,7 +3,7 @@ import type * as Redacted from "effect/Redacted";
 
 /**
  * What the Uptime stack gives the stacks after it: the heartbeat's address
- * and production's heartbeat token, for production's Grafana, kept
+ * and production's heartbeat token, for an alerting that sends one, kept
  * `Redacted` in the stack's encrypted state.
  */
 export interface UptimeOutputs {

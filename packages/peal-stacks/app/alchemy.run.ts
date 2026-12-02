@@ -13,7 +13,6 @@ import { withoutImageSettings } from "peal-server/Docker/ImageSettings";
 import { BackupRepository, ServerPlatform } from "peal-server/Docker/Postgres";
 import { kindOf } from "peal-server/Docker/Settings";
 import { SteadyBuilds } from "peal-server/Docker/SteadyBuild";
-import * as Grafana from "peal-stacks-providers/Grafana/Providers";
 import { Environment } from "peal-stacks-environment/Stack";
 import { Servers } from "peal-stacks-servers/Stack";
 import { telemetrySettings } from "peal-stacks-telemetry/Settings";
@@ -24,7 +23,7 @@ import { StageSettings } from "./src/Secrets.ts";
 import { App } from "./src/Stack.ts";
 
 // What the deploy writes for an image (Alchemy's bundles of the Api and
-// the runners, Grafana's provisioning files) is copied in with its mode:
+// the runners, the collector's configuration) is copied in with its mode:
 // readable by every user whatever the operator's umask, or a service that
 // runs as its own user cannot read it (Grafana, production, 2026-12-01).
 process.umask(0o022);
@@ -57,7 +56,7 @@ export default App.make(
     // builds here into a server's engine (`peal-server/Docker/ShippedImage`).
     // SteadyBuilds: every build without BuildKit's default attestations, the
     // runners' image included, so a plan that changes nothing updates nothing.
-    providers: Layer.mergeAll(Docker.providers(), Cluster.providers(), Grafana.providers(), Command.providers(), SteadyBuilds),
+    providers: Layer.mergeAll(Docker.providers(), Cluster.providers(), Command.providers(), SteadyBuilds),
     state,
     secrets: [StageSettings, Alchemy.Secrets.DotEnv(), Alchemy.Secrets.ProcessEnv()],
   },
@@ -73,7 +72,7 @@ export default App.make(
     const { edgeUrl, datasets } = telemetrySettings[kind];
     return yield* app(environment).pipe(
       // The collector sends to the stage's own datasets at Axiom with its
-      // token, beside the stack's own stores.
+      // token.
       Effect.provideService(AxiomIngest, {
         edgeUrl,
         datasets: { traces: datasets.traces.name, logs: datasets.logs.name, metrics: datasets.metrics.name },

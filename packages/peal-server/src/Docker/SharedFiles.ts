@@ -3,9 +3,10 @@ import { dirname } from "node:path";
 
 /**
  * Files a deploy writes on the deploying machine for an image to copy:
- * Grafana's provisioning files, the door's Caddyfile, a Dockerfile. An
+ * the collector's configuration, the door's Caddyfile, a Dockerfile. An
  * image's `COPY` keeps a file's mode, and a service that runs as its own
- * user (Grafana) cannot read one only its owner may. A file's mode at
+ * user (the collector; Grafana, when the stack ran one) cannot read one
+ * only its owner may. A file's mode at
  * creation is the operator's umask's: production's cutover deploy ran
  * under `umask 077`, wrote Grafana's data sources 600, and Grafana
  * crash-looped on "permission denied" (2026-12-01). So each is given its

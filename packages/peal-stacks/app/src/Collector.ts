@@ -13,6 +13,8 @@ import {
   type AxiomExport,
   axiomTokenVariable,
   collectorConfigText,
+  type OperatorExport,
+  type OperatorHeader,
   operatorHeaderVariable,
   parseOperatorHeaders,
 } from "peal-server/Docker/CollectorConfig";
@@ -23,7 +25,6 @@ import { Settings } from "peal-server/Docker/Settings";
 import { sharedFolder, writeShared } from "peal-server/Docker/SharedFiles";
 import { steadyBuild } from "peal-server/Docker/SteadyBuild";
 import { collectorAlias } from "peal-server/Telemetry";
-import { Observability } from "./Observability.ts";
 
 /**
  * Where a server's stage sends at Axiom: the Telemetry stage of the same
@@ -57,85 +58,105 @@ export const collectorDockerfile = [
 ].join("\n");
 
 /**
- * The OpenTelemetry collector: it takes the OTLP export of the Api service
- * and of the runners on their network, where they reach it as
- * `otel-collector`, and writes traces to Tempo, logs to Loki and metrics to
- * Prometheus on the telemetry store's network. On Peal's own stages it
- * also sends all three to Axiom, with the stage's ingest token; on any
- * stage, to the OTLP endpoint `PEAL_TELEMETRY_OTLP_ENDPOINT` names, with
- * the headers of `PEAL_TELEMETRY_OTLP_HEADERS`. Every record names its
- * stage (`peal-server/Docker/CollectorConfig`).
- *
- * On a server it also reads the host's disk, memory and load from the
- * host's root, mounted read-only at `/hostfs`, which the disk-space alert
- * reads.
+ * Where a stage's telemetry goes: Axiom's datasets on Peal's own server
+ * stages (`AxiomIngest`), and the OTLP endpoint
+ * `PEAL_TELEMETRY_OTLP_ENDPOINT` names, with the headers of
+ * `PEAL_TELEMETRY_OTLP_HEADERS`, on any stage. Neither, and the stage runs
+ * no collector (`sendsAnywhere`).
  */
-export const Collector = Effect.gen(function* () {
-  const engine = yield* Engine;
-  const swarm = yield* Swarm;
-  const settings = yield* Settings;
-  const { stage } = yield* Stack;
-  const app = yield* Network;
-  const store = yield* Observability;
+export interface TelemetryDestinations {
+  readonly axiom: AxiomIngest | undefined;
+  readonly operator: (OperatorExport & { readonly values: ReadonlyArray<OperatorHeader> }) | undefined;
+}
+
+/** The stage's telemetry destinations, from the deploy's settings and the Telemetry stage's outputs. */
+export const telemetryDestinations = Effect.gen(function* () {
   const axiom = yield* AxiomIngest;
   const endpoint = yield* Config.option(Config.String("PEAL_TELEMETRY_OTLP_ENDPOINT")).pipe(Effect.orDie);
   const headersText = yield* Config.option(Config.Redacted("PEAL_TELEMETRY_OTLP_HEADERS")).pipe(Effect.orDie);
-  const operatorHeaders = parseOperatorHeaders(Option.getOrUndefined(Option.map(headersText, Redacted.value)));
+  const values = parseOperatorHeaders(Option.getOrUndefined(Option.map(headersText, Redacted.value)));
   const operator =
     Option.isSome(endpoint) && endpoint.value.trim() !== ""
-      ? { endpoint: endpoint.value.trim(), headers: operatorHeaders.map((header) => header.name) }
+      ? { endpoint: endpoint.value.trim(), headers: values.map((header) => header.name), values }
       : undefined;
-
-  const config = collectorConfigText({
-    telemetry: settings.telemetry,
-    stage,
-    axiom: axiom === undefined ? undefined : { edgeUrl: axiom.edgeUrl, datasets: axiom.datasets },
-    operator,
-  });
-  const tag = createHash("sha256").update(collectorDockerfile).update(config).digest("hex").slice(0, 16);
-  const folder = yield* Effect.sync(() => {
-    const path = join(tmpdir(), `peal-collector-${tag}`);
-    sharedFolder(path);
-    writeShared(join(path, "config.yaml"), config);
-    writeShared(join(path, "Dockerfile"), collectorDockerfile);
-    return path;
-  });
-  const image = yield* Docker.Image("CollectorImage", {
-    ...engine,
-    name: "peal-collector",
-    tag,
-    build: { context: folder, dockerfile: join(folder, "Dockerfile"), options: steadyBuild() },
-  });
-
-  // The secrets travel in the service's environment, which the
-  // configuration names: never in the image or the file.
-  const secrets: Record<string, Output.Output<Redacted.Redacted<string>> | Redacted.Redacted<string>> = {};
-  if (axiom !== undefined) secrets[axiomTokenVariable] = axiom.token;
-  if (operator !== undefined) {
-    operatorHeaders.forEach((header, index) => {
-      secrets[operatorHeaderVariable(index)] = Redacted.make(header.value);
-    });
-  }
-
-  return yield* Docker.Service("Collector", {
-    context: swarm,
-    image: image.imageRef,
-    replicas: 1,
-    // Its `memory_limiter` holds the pipelines below this (`CollectorConfig`).
-    environment: { ...goMemoryLimit("collector"), ...secrets },
-    networks: [
-      { name: app.name, aliases: [collectorAlias] },
-      { name: store.name, aliases: [collectorAlias] },
-    ],
-    volumes:
-      settings.telemetry === "production" ? [{ hostPath: "/", containerPath: "/hostfs", readOnly: true }] : [],
-    readOnlyRootFs: true,
-    healthcheck: {
-      cmd: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:13133/"],
-      interval: "10s",
-      timeout: "5s",
-      retries: 5,
-      startPeriod: "30s",
-    },
-  });
+  return { axiom, operator } satisfies TelemetryDestinations;
 });
+
+/**
+ * The OpenTelemetry collector: it takes the OTLP export of the Api service,
+ * of the runners and of the backups' scheduler on their network, where
+ * they reach it as `otel-collector`, and sends it on: on Peal's own stages
+ * to Axiom, with the stage's ingest token; on any stage, to the operator's
+ * own endpoint (`TelemetryDestinations`). The stack keeps no telemetry
+ * store of its own. Every record names its stage and none keeps a client's
+ * address (`peal-server/Docker/CollectorConfig`).
+ *
+ * On a server it also reads the host's disk, memory and load from the
+ * host's root, mounted read-only at `/hostfs`, which the disk and memory
+ * monitors read, and takes the disks' health a dedicated server's timer
+ * posts through its container.
+ */
+export const Collector = (destinations: TelemetryDestinations) =>
+  Effect.gen(function* () {
+    const engine = yield* Engine;
+    const swarm = yield* Swarm;
+    const settings = yield* Settings;
+    const { stage } = yield* Stack;
+    const app = yield* Network;
+    const { axiom } = destinations;
+    const operator =
+      destinations.operator === undefined
+        ? undefined
+        : { endpoint: destinations.operator.endpoint, headers: destinations.operator.headers };
+    const operatorHeaders = destinations.operator?.values ?? [];
+
+    const config = collectorConfigText({
+      telemetry: settings.telemetry,
+      stage,
+      axiom: axiom === undefined ? undefined : { edgeUrl: axiom.edgeUrl, datasets: axiom.datasets },
+      operator,
+    });
+    const tag = createHash("sha256").update(collectorDockerfile).update(config).digest("hex").slice(0, 16);
+    const folder = yield* Effect.sync(() => {
+      const path = join(tmpdir(), `peal-collector-${tag}`);
+      sharedFolder(path);
+      writeShared(join(path, "config.yaml"), config);
+      writeShared(join(path, "Dockerfile"), collectorDockerfile);
+      return path;
+    });
+    const image = yield* Docker.Image("CollectorImage", {
+      ...engine,
+      name: "peal-collector",
+      tag,
+      build: { context: folder, dockerfile: join(folder, "Dockerfile"), options: steadyBuild() },
+    });
+
+    // The secrets travel in the service's environment, which the
+    // configuration names: never in the image or the file.
+    const secrets: Record<string, Output.Output<Redacted.Redacted<string>> | Redacted.Redacted<string>> = {};
+    if (axiom !== undefined) secrets[axiomTokenVariable] = axiom.token;
+    if (operator !== undefined) {
+      operatorHeaders.forEach((header, index) => {
+        secrets[operatorHeaderVariable(index)] = Redacted.make(header.value);
+      });
+    }
+
+    return yield* Docker.Service("Collector", {
+      context: swarm,
+      image: image.imageRef,
+      replicas: 1,
+      // Its `memory_limiter` holds the pipelines below this (`CollectorConfig`).
+      environment: { ...goMemoryLimit("collector"), ...secrets },
+      networks: [{ name: app.name, aliases: [collectorAlias] }],
+      volumes:
+        settings.telemetry === "production" ? [{ hostPath: "/", containerPath: "/hostfs", readOnly: true }] : [],
+      readOnlyRootFs: true,
+      healthcheck: {
+        cmd: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:13133/"],
+        interval: "10s",
+        timeout: "5s",
+        retries: 5,
+        startPeriod: "30s",
+      },
+    });
+  });

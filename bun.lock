@@ -572,7 +572,6 @@
         "effect": "4.1.7",
         "peal-server": "workspace:*",
         "peal-stacks-environment": "workspace:*",
-        "peal-stacks-providers": "workspace:*",
         "peal-stacks-servers": "workspace:*",
         "peal-stacks-telemetry": "workspace:*",
       },
@@ -633,7 +632,6 @@
     "packages/peal-stacks/providers": {
       "name": "peal-stacks-providers",
       "dependencies": {
-        "@distilled.cloud/grafana": "https://pkg.distilled.cloud/@distilled.cloud/grafana/f0bcff8",
         "@distilled.cloud/posthog": "https://pkg.distilled.cloud/@distilled.cloud/posthog/f0bcff8",
         "@distilled.cloud/resend": "https://pkg.distilled.cloud/@distilled.cloud/resend/f0bcff8",
         "alchemy": "https://pkg.alchemy.run/alchemy/29465ef",
@@ -1193,8 +1191,6 @@
     "@distilled.cloud/gcp": ["@distilled.cloud/gcp@https://pkg.distilled.cloud/@distilled.cloud/gcp/f0bcff8", { "dependencies": { "@distilled.cloud/core": "https://pkg.distilled.cloud/@distilled.cloud/core/-/9c08a63408b834f8b5c7c05948e7caf02553b9bc6b752913dbe2d4f4af5b535f.tgz" }, "peerDependencies": { "effect": "~4.1.7" } }, "sha512-pJIkKsffaQfkToyRxnMaViwvTeFp2OaDp85NO0GpvamZiVXLPLESbPy6DHKM+S5asJeEtIWpdYAq4BKaIvuPdw=="],
 
     "@distilled.cloud/github": ["@distilled.cloud/github@https://pkg.alchemy.run/@distilled.cloud/github/-/3c069a61364900266ebb68867a7362a95cb136cee0372d03e0f2236c3cf6aa77.tgz", { "dependencies": { "@distilled.cloud/core": "https://pkg.alchemy.run/@distilled.cloud/core/-/29d3086f0b172d35b99a97c7768c404fea7563f303378768c2f24fa8795e14f6.tgz" }, "peerDependencies": { "effect": "~4.1.7" } }, "sha512-xsPqutuhm9qeGYu/gA3s8XLXLCow+EW5ujZAMqVQ3ptMnJmW6lQzErtK1RcdIHC1EDqcxS6LQGu09aytLYnwgA=="],
-
-    "@distilled.cloud/grafana": ["@distilled.cloud/grafana@https://pkg.distilled.cloud/@distilled.cloud/grafana/f0bcff8", { "dependencies": { "@distilled.cloud/core": "https://pkg.distilled.cloud/@distilled.cloud/core/-/9c08a63408b834f8b5c7c05948e7caf02553b9bc6b752913dbe2d4f4af5b535f.tgz" }, "peerDependencies": { "effect": "~4.1.7" } }, "sha512-+iOOwrA70F0FzU2r/MZIWI804VBwuIlnfgCCoh/dN3/bEtZWao+kmU0LkZdMAGZFjPXq7WrOpHG5t5Kv2kXi3g=="],
 
     "@distilled.cloud/hetzner": ["@distilled.cloud/hetzner@https://pkg.alchemy.run/@distilled.cloud/hetzner/-/1a316769504eb72a626766945b0fb346a9111fdbfd97adfe73d8bf8bc025a471.tgz", { "dependencies": { "@distilled.cloud/core": "https://pkg.alchemy.run/@distilled.cloud/core/-/29d3086f0b172d35b99a97c7768c404fea7563f303378768c2f24fa8795e14f6.tgz" }, "peerDependencies": { "effect": "~4.1.7" } }, "sha512-GF6zCygoIFRQOXPxi5EPSJ6Wl1j5E+1mvWx2PN+pTBMEoKxOi0Bx3Waq5M+rqvOuZyUa/x6W9NJj6Ddr4pOtEA=="],
 

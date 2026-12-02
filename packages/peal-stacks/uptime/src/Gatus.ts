@@ -187,14 +187,14 @@ export const monitorConfig = (settings: UptimeSettings, alerting: Alerting): str
     .filter((environment) => environment.heartbeat)
     .map(
       (environment): Json => ({
-        name: "grafana heartbeat",
+        name: "alerting heartbeat",
         group: environment.name,
         token: fromEnvironment(heartbeatSecretOf(environment)),
         heartbeat: { interval: settings.heartbeatInterval },
         alerts: alertsOf(alerting, environment.name, {
           "failure-threshold": 1,
           "success-threshold": 1,
-          description: `${environment.name}'s Grafana has sent no heartbeat for ${settings.heartbeatInterval}: its own alerts may not reach anyone. Check that Grafana runs there and reaches ${settings.hostname}.`,
+          description: `${environment.name}'s alerting has sent no heartbeat for ${settings.heartbeatInterval}: its own alerts may not reach anyone. Check that it runs and reaches ${settings.hostname}.`,
         }),
       }),
     );

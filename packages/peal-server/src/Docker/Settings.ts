@@ -64,9 +64,7 @@ export interface AppSettings {
    * there, while the server reaches the store as `seaweedfs`.
    */
   readonly storagePort: number | undefined;
-  /** Publish Grafana on a port the swarm picks, for a developer's browser. */
-  readonly publishGrafana: boolean;
-  /** The telemetry stack's configuration: development's files, or production's (retention, host metrics). */
+  /** The collector's pipelines: development's, or a server's (bounded by size, with the host's metrics). */
   readonly telemetry: "development" | "production";
   /** Mailpit, the S3 store with its bucket, and the payment provider's mock, beside the stack. */
   readonly devServices: boolean;
@@ -83,7 +81,7 @@ export interface AppSettings {
    */
   readonly mailCatcher: boolean;
   /**
-   * The operators' door on a server: the Api, Grafana and the mail catcher
+   * The operators' door on a server: the Api and the mail catcher
    * on the server's loopback alone, for an SSH port forward
    * (`app/src/Door.ts`). The Api answers there as at its public name.
    */
@@ -138,7 +136,6 @@ const local = (stage: string): AppSettings => {
     mailFrom: "Peal Local <notifications@peal.test>",
     apiPort: port,
     storagePort: port - 10000,
-    publishGrafana: true,
     telemetry: "development",
     devServices: true,
     tunnel: false,
@@ -175,7 +172,6 @@ const server: Readonly<Record<"sandbox" | "production", AppSettings>> = {
     mailFrom: "Peal Sandbox <notifications@peal.social>",
     apiPort: undefined,
     storagePort: undefined,
-    publishGrafana: false,
     telemetry: "production",
     devServices: false,
     tunnel: true,
@@ -208,7 +204,6 @@ const server: Readonly<Record<"sandbox" | "production", AppSettings>> = {
     mailFrom: "Peal <notifications@peal.social>",
     apiPort: undefined,
     storagePort: undefined,
-    publishGrafana: false,
     telemetry: "production",
     devServices: false,
     tunnel: true,
@@ -244,7 +239,8 @@ const originOf = (name: string, value: string | undefined): string => {
  * forwards to the Api), `SITE_URL` and `DOCS_URL` (the docs the app links
  * to, Peal's by default). With `PEAL_DOCKER_HOST` it deploys to that
  * engine over SSH, else to this machine's. It runs the server, Postgres,
- * the telemetry stack, the web app and Caddy in front, and keeps its data
+ * the web app and Caddy in front, with the collector when
+ * `PEAL_TELEMETRY_OTLP_ENDPOINT` names somewhere to send, and keeps its data
  * when destroyed; the site, the docs and the blog are Peal's own.
  */
 export const selfHost = (environment: StageEnvironment): AppSettings => {
@@ -265,7 +261,6 @@ export const selfHost = (environment: StageEnvironment): AppSettings => {
     mailFrom,
     apiPort: undefined,
     storagePort: undefined,
-    publishGrafana: false,
     telemetry: "production",
     devServices: false,
     tunnel: false,

@@ -4,8 +4,6 @@ import * as Alchemy from "alchemy";
 export interface AppOutputs {
   /** Where people reach the app: the stage's `PUBLIC_URL`. */
   readonly url: string;
-  /** Grafana's address on this machine, or `unpublished` on a server (the tunnel reaches it). */
-  readonly grafana: string;
   /** The Api's swarm service, for `docker service` commands. */
   readonly api: string;
   /** Postgres's swarm service. */

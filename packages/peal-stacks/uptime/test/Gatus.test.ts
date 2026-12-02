@@ -50,8 +50,18 @@ describe("the monitor's configuration", () => {
     assert.isUndefined(production?.headers);
   });
 
-  it("takes production's heartbeat with its token", () => {
+  it("takes no heartbeat: production's Grafana is gone, and Axiom's dead man's switch watches its records", () => {
     const external = parse(monitorConfig(uptimeSettings, off))["external-endpoints"];
+    assert.deepStrictEqual(external ?? [], []);
+    assert.isTrue(uptimeSettings.environments.every((environment) => !environment.heartbeat));
+  });
+
+  it("takes an environment's heartbeat with its token, where one sends it", () => {
+    const environments = uptimeSettings.environments.map((environment) => ({
+      ...environment,
+      heartbeat: environment.name === "production",
+    }));
+    const external = parse(monitorConfig({ ...uptimeSettings, environments }, off))["external-endpoints"];
     assert.deepStrictEqual(external?.map(({ group, token }) => ({ group, token })), [
       { group: "production", token: "${PRODUCTION_HEARTBEAT_TOKEN}" },
     ]);

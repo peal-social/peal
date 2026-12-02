@@ -2,10 +2,12 @@ import { type AppSettings, settingsOf } from "./Settings.ts";
 
 /**
  * What each process of the App stack may hold, in MiB, sized from the
- * sandbox's figures with sixteen models (2026-12-01, 4 GB server: Tempo
- * 592 and growing, each runner about 250, Grafana and the Api about 227,
- * Loki 128, Postgres 123, the collector 94, Prometheus 91), so the stack,
- * the uptime monitor beside it and the system fit in 4 GB.
+ * sandbox's figures with sixteen models (2026-12-01, 4 GB server: each
+ * runner about 250, the Api about 227, Postgres 123, the collector 94), so
+ * the stack, the uptime monitor beside it and the system fit in 4 GB. The
+ * telemetry stores that ran beside them (Tempo, Loki, Prometheus, Grafana:
+ * 1 GiB of budget) left with the move to Axiom (2026-12-02); the shares
+ * freed are not handed out yet.
  *
  * Alchemy's `Docker.Service` takes no memory limit yet (the App stack's
  * guide), so each process bounds itself: a Go program by `GOMEMLIMIT`
@@ -19,10 +21,6 @@ export const memoryBudget = {
   api: 384,
   /** Each runner; the pool runs two. */
   runner: 320,
-  tempo: 384,
-  loki: 192,
-  prometheus: 192,
-  grafana: 256,
   collector: 192,
   tunnel: 128,
   /** Caddy, in front of a self-hoster's stage (`proxy`). */

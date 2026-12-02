@@ -114,7 +114,7 @@ export const uptime = (settings: UptimeSettings, inputs: UptimeInputs) =>
     const alerting = alertingOf(settings, new Set(Object.keys(alertingValues) as Array<AlertingSetting>));
 
     // Each heartbeat's token, generated once and kept in the stack's
-    // encrypted state; the environment's Grafana is given it.
+    // encrypted state; the environment's alerting is given it.
     const heartbeats: Record<string, Input<Redacted.Redacted<string>>> = {};
     const monitorEnvironment: Record<string, Input<string | Redacted.Redacted<string>>> = {
       GATUS_CONFIG_PATH: "/config/config.yaml",
@@ -214,7 +214,7 @@ export const uptime = (settings: UptimeSettings, inputs: UptimeInputs) =>
     });
 
     return {
-      heartbeatUrl: `https://${settings.hostname}/api/v1/endpoints/<group>_grafana-heartbeat/external`,
+      heartbeatUrl: `https://${settings.hostname}/api/v1/endpoints/<group>_alerting-heartbeat/external`,
       statusPage: `https://${settings.statusHostname}/`,
       alerting: alerting.telegram ? "telegram" : "off",
       productionHeartbeatToken: heartbeats["production"],

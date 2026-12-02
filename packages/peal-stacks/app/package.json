@@ -1,7 +1,7 @@
 {
   "name": "peal-stacks-app",
   "private": true,
-  "description": "The App stack: Peal's server on a Docker swarm, with its Postgres, the cluster's runners, the Api service and the telemetry stack.",
+  "description": "The App stack: Peal's server on a Docker swarm, with its Postgres, the cluster's runners, the Api service and the collector that sends its telemetry on.",
   "homepage": "https://peal.social",
   "bugs": "https://github.com/peal-social/peal/issues",
   "license": "Apache-2.0",
@@ -23,7 +23,6 @@
     "effect": "4.1.7",
     "peal-server": "workspace:*",
     "peal-stacks-environment": "workspace:*",
-    "peal-stacks-providers": "workspace:*",
     "peal-stacks-servers": "workspace:*",
     "peal-stacks-telemetry": "workspace:*"
   },
