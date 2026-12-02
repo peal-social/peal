@@ -1,6 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
 import { ConnectLinkId } from "peal-domain-social-accounts/ConnectLink/ConnectLink.id";
-import { LinkUnusable } from "peal-domain-social-accounts/ConnectLink/LinkUnusable.rejection";
 import { InternalApi as SocialAccountsInternalApi } from "peal-domain-social-accounts/InternalApi.api";
 import { InternalApi as AccessInternalApi } from "peal-domain-access/InternalApi.api";
 import { Login, Platform, SocialPlatform } from "peal-domain-social-accounts/Platform";
@@ -366,6 +365,7 @@ export const LinkRoutes = Layer.mergeAll(
       // Started and finished in one request: the browser is bound for this request alone.
       const browser = sha256(randomBytes(32).toString("base64url"));
       yield* internal.StartLink({ linkId, platform: body.platform, browser }, { consistency: "strong" });
+      yield* internal.ContinueLink({ linkId, platform: body.platform, browser }, { consistency: "strong" });
       const client = yield* (yield* LinkClients).as({ linkId, workspaceId: hosted.workspaceId });
       const ended = yield* (yield* ConnectFlow).secret(client, Headers.empty, {
         workspaceId: hosted.workspaceId,
@@ -412,11 +412,11 @@ function linkStep<A>(
     const internal = yield* SocialAccountsInternalApi.Client;
     const hosted = yield* internal.Hosted.get(linkId, { atLeast: [] });
     if (hosted === null || hosted._tag !== "Open") return yield* refused({ _tag: "LinkNotFound" });
-    // Only the browser that started the platform's sign-in, checked before the platform sees the
-    // code: another browser holding the address must spend neither the code nor the attempt.
-    if (hosted.browser !== sha256(nonce) || hosted.startedPlatform !== platform) {
-      return yield* refused(new LinkUnusable({ reason: "browser" }));
-    }
+    // Only while the link is open, and only the browser that started the platform's sign-in,
+    // decided by the link itself before the platform sees the code: another browser holding the
+    // address spends neither the code nor the attempt, and a link taken back connects nothing
+    // more. Once it went on, what it connects is recorded whatever happens to the link meanwhile.
+    yield* internal.ContinueLink({ linkId, platform, browser: sha256(nonce) }, { consistency: "strong" });
     const client = yield* (yield* LinkClients).as({ linkId, workspaceId: hosted.workspaceId });
     const ended = yield* act(yield* ConnectFlow, client, body, platform);
     if (ended._tag === "Connected") {

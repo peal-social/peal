@@ -4,6 +4,9 @@ import { CurrentActor } from "peal-domain-shared/CurrentActor.context";
 import { UserId } from "peal-domain-shared/User.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { Agent, AgentHandlers } from "../src/Agent.model.ts";
+import * as Layer from "effect/Layer";
+import * as Schedule from "effect/Schedule";
+import { applicationLive } from "../src/Approval/Application.policy.ts";
 import { Changes } from "../src/Approval/Changes.external.ts";
 import { Conversation } from "../src/Conversation/Conversation.aggregate.ts";
 import { ConversationId } from "../src/Conversation/Conversation.id.ts";
@@ -26,6 +29,16 @@ export const morning = "2026-11-30T09:00:00Z";
 
 /** The sessions and the other models' changes are faked: each story answers their calls. */
 export const story = Story.make(Agent, { layer: AgentHandlers, stub: [Sessions, Changes] });
+
+/**
+ * The same, with a run of `Application` that stops on a defect run again at
+ * once, as the platform redelivers a run that crashed before its inbox row
+ * was deleted (the in-memory host never redelivers).
+ */
+export const redelivering = Story.make(Agent, {
+  layer: Layer.merge(AgentHandlers, applicationLive({ retry: Schedule.recurs(1) })),
+  stub: [Sessions, Changes],
+});
 
 export const user = ["assistant:use"];
 export const manager = ["assistant:use", "assistant:configure"];

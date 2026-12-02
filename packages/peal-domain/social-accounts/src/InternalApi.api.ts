@@ -32,6 +32,7 @@ export class InternalApi extends Domain.Api(
       "RemoveAccount",
       "MoveAccount",
       "StartLink",
+      "ContinueLink",
       "RecordLinkConnection",
     ],
     views: ["Access", "Hosted", "Holdings", "Shown", "Reconnecting"],

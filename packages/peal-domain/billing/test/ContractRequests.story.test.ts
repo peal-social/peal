@@ -19,10 +19,10 @@ import { ContractRequests } from "../src/Contract/ContractRequests.view.ts";
 import { RequestDecided, RequestRefused } from "../src/Contract/DecideRequest.command.ts";
 import { DesiredDayTooFar } from "../src/Contract/DesiredDayTooFar.rejection.ts";
 import { Holders } from "../src/Contract/Holders.external.ts";
-import { RequestLeftToStaff } from "../src/Contract/LeaveToStaff.command.ts";
+import { LeaveToStaff, RequestLeftToStaff } from "../src/Contract/LeaveToStaff.command.ts";
 import { OpenRequests } from "../src/Contract/OpenRequests.view.ts";
 import { ForeignSeal, ReceiveRequest } from "../src/Contract/ReceiveRequest.command.ts";
-import { RequestApplied } from "../src/Contract/RecordApplied.command.ts";
+import { RecordApplied, RequestApplied } from "../src/Contract/RecordApplied.command.ts";
 import type { ContractFacts } from "../src/Contract/Request.ts";
 import { RequestDetails } from "../src/Contract/RequestDetails.query.ts";
 import { RequestMail } from "../src/Contract/RequestMail.external.ts";
@@ -575,6 +575,37 @@ describe("a request from the form", () => {
       Story.rejected(new RequestNotOpen({ phase: "applied" })),
     ),
   );
+
+  it.effect("a reason to wait for staff that comes once the link was followed changes nothing: the request carried out is recorded applied", () => {
+    const tied = new RequestTied({
+      customerId: payer,
+      kind: "cancellation",
+      receivedAt: at("2026-11-20T10:00:00Z"),
+      by: "confirmation",
+      staffId: null,
+      reason: null,
+    });
+    return story(
+      Story.given(request, fromForm, new ConfirmationAwaited({ until: at("2026-12-20T10:00:00Z") }), tied),
+      Story.clock("2026-11-21T10:00:00Z"),
+      // The link's acknowledgement, withheld, and the link's end, both told late.
+      Story.when(new LeaveToStaff({ requestId, why: "withheld" })),
+      Story.then(request),
+      Story.given(request, decided()),
+      Story.when(new LeaveToStaff({ requestId, why: "unconfirmed" })),
+      Story.then(request),
+      // What the payment provider was asked is recorded.
+      Story.when(new RecordApplied({ requestId, refunded: null })),
+      Story.then(
+        request,
+        new RequestApplied({ customerId: payer, kind: "cancellation", plan: "payAsYouGo", effectiveAt: at("2026-12-01T00:00:00Z"), refunded: null }),
+      ),
+      // Its sender is told it was applied, not that a person will look at it.
+      Story.call(RequestMail.acknowledge, { outcome: "cancelled" }),
+      Story.succeed(RequestMail.acknowledge, {}),
+      Story.then(recipient, claimed("cancelled", "2026-11-21T10:00:00Z")),
+    );
+  });
 
   it.effect("the link stops working after 30 days", () =>
     story(

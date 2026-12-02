@@ -6,7 +6,7 @@ import { AccountNotFound } from "../src/Account/AccountNotFound.rejection.ts";
 import { AccountConnected } from "../src/Account/AdmitAccount.command.ts";
 import { ClaimKey } from "../src/Account/Claim.id.ts";
 import { AccountIdTaken, AlreadyConnected, ClaimTaken } from "../src/Account/ConnectAccount.command.ts";
-import { AccountDisconnected } from "../src/Account/DisconnectAccount.command.ts";
+import { AccountDisconnected, DisconnectAccount } from "../src/Account/DisconnectAccount.command.ts";
 import { AccountMovedIn, AlreadyThere, MoveAccount } from "../src/Account/MoveAccount.command.ts";
 import { ClaimReleased } from "../src/Account/ReleaseClaim.command.ts";
 import { AccountRenamed, RenameAccount } from "../src/Account/RenameAccount.command.ts";
@@ -21,10 +21,12 @@ import {
   a2,
   account1,
   account2,
+  as,
   at,
   claim1,
   claim2,
   connectNow,
+  connector,
   givenConnected,
   held1,
   held2,
@@ -115,6 +117,54 @@ describe("moving an account to another workspace of its plan", () => {
       Story.then(account1),
       Story.state(account1, { _tag: "Absent" }),
       Story.state(account2, { _tag: "Connected", workspaceId: otherWs }),
+    ),
+  );
+
+  it.effect("disconnected in the other workspace before its place followed it, it keeps neither the place nor the tokens", () =>
+    story(
+      Story.clock(at),
+      ...connectNow(),
+      Story.when(move()),
+      Story.then(
+        account1,
+        new AccountDisconnected({
+          workspaceId: ws,
+          platform: "mastodon",
+          claim: claim1,
+          cause: "moved",
+          movedTo: { accountId: a2, workspaceId: otherWs },
+        }),
+      ),
+      Story.then(
+        account2,
+        movedIn({ _tag: "Lasting" }),
+        new AccountConnected({ workspaceId: otherWs, platform: "mastodon", login: null, claim: claim2 }),
+      ),
+      Story.then(held2, new ClaimTaken({ accountId: a2 })),
+      Story.then(held1, new ClaimReleased({ accountId: a1 })),
+      Story.call(Tokens.rebind, { from: a1, to: a2 }),
+      // While the tokens are handed over, a member of the other workspace disconnects the account:
+      // its own departure finds nothing to let go yet.
+      as(otherWs, connector),
+      Story.when(new DisconnectAccount({ accountId: a2 })),
+      Story.then(
+        account2,
+        new AccountDisconnected({ workspaceId: otherWs, platform: "mastodon", claim: claim2, cause: "member", movedTo: null }),
+      ),
+      Story.then(held2, new ClaimReleased({ accountId: a2 })),
+      Story.call(Tokens.discard, { accountId: a2 }),
+      Story.succeed(Tokens.discard, {}),
+      Story.call(Allowance.release, { reservation: "social-account:acc-2", workspaceId: otherWs }),
+      Story.succeed(Allowance.release, {}),
+      // The first account's departure goes on, and hands its tokens and place to an account gone by now…
+      Story.succeed(Tokens.rebind, {}),
+      Story.call(Allowance.transfer, { from: "social-account:acc-1", to: "social-account:acc-2", workspaceId: otherWs }),
+      Story.succeed(Allowance.transfer, {}),
+      // …so it lets them go.
+      Story.call(Tokens.discard, { accountId: a2 }),
+      Story.succeed(Tokens.discard, {}),
+      Story.call(Allowance.release, { reservation: "social-account:acc-2", workspaceId: otherWs }),
+      Story.succeed(Allowance.release, {}),
     ),
   );
 

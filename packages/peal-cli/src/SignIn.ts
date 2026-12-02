@@ -2,6 +2,7 @@ import * as Command from "effect/cli/Command";
 import * as Config from "effect/Config";
 import * as Console from "effect/Console";
 import * as DateTime from "effect/DateTime";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
@@ -31,13 +32,19 @@ export const serverUrl = Config.String("PEAL_URL").pipe(
   Config.map((url) => new URL(url).origin),
 );
 
-/** One saved sign-in to one server: its OAuth tokens. */
+/**
+ * One saved sign-in to one server: its OAuth tokens, and the id `peal
+ * login` gave it, which its renewals keep (absent from a file written
+ * before it), so a renewal tells a newer token of the same sign-in from
+ * another sign-in.
+ */
 const Saved = Schema.Struct({
   accessToken: Schema.String,
   refreshToken: Schema.optionalKey(Schema.String),
   expiresAt: Schema.DateTimeUtcFromString,
   scope: Schema.String,
   resource: Schema.String,
+  signIn: Schema.optionalKey(Schema.String),
 });
 type Saved = typeof Saved.Type;
 
@@ -73,15 +80,70 @@ const readFile = Effect.gen(function* () {
   return yield* fs.readFileString(file).pipe(Effect.flatMap(Schema.decodeEffect(CredentialsFile)));
 });
 
+/**
+ * Writes the whole file: to a copy beside it, then renamed over it, so a
+ * command reading it meanwhile reads the old file or the new one, never
+ * half of one.
+ */
 const writeFile = (contents: CredentialsFile) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const { directory, file } = yield* credentialsPath;
     yield* fs.makeDirectory(directory, { recursive: true, mode: directoryMode });
-    yield* fs.writeFileString(file, yield* Schema.encodeEffect(CredentialsFile)(contents), { mode: fileMode });
-    // A file written before keeps its mode: set it again.
-    yield* fs.chmod(file, fileMode);
+    const copy = `${file}.${crypto.randomUUID()}`;
+    yield* fs.writeFileString(copy, yield* Schema.encodeEffect(CredentialsFile)(contents), { mode: fileMode });
+    // A umask may have narrowed the mode, never widened it: set it again.
+    yield* fs.chmod(copy, fileMode);
+    yield* fs.rename(copy, file);
   });
+
+/** A lock left by a command that ended without giving it back is taken after this long. */
+const staleLock = Duration.seconds(10);
+
+/**
+ * Runs `effect` holding the file's lock, a folder beside it that only one
+ * command can create: two `peal` commands, at once in two terminals or
+ * scripts, change the file one after the other, and neither writes back a
+ * copy it read before the other's change.
+ */
+const withFileLock = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const { directory, file } = yield* credentialsPath;
+    yield* fs.makeDirectory(directory, { recursive: true, mode: directoryMode });
+    const lock = `${file}.lock`;
+    const breakIfStale = Effect.gen(function* () {
+      const info = yield* fs.stat(lock);
+      const now = yield* DateTime.now;
+      const age = Option.map(info.mtime, (mtime) => DateTime.distance(DateTime.fromDateUnsafe(mtime), now));
+      if (Option.isSome(age) && Duration.isGreaterThan(age.value, staleLock)) {
+        yield* fs.remove(lock, { recursive: true });
+      }
+    }).pipe(Effect.ignore);
+    // Every 20 ms for up to 10 s, past which a lock left behind is stale.
+    const take = fs.makeDirectory(lock, { mode: directoryMode }).pipe(
+      Effect.tapError(() => breakIfStale),
+      Effect.retry({ schedule: Schedule.spaced("20 millis"), times: 600 }),
+    );
+    return yield* Effect.acquireUseRelease(
+      take,
+      () => effect,
+      () => fs.remove(lock, { recursive: true }).pipe(Effect.ignore),
+    );
+  });
+
+/**
+ * Changes the file under its lock, from what it holds now: `change` gives
+ * the file to write, or undefined to leave it, and what to return.
+ */
+const changeFile = <A>(change: (file: CredentialsFile) => readonly [CredentialsFile | undefined, A]) =>
+  withFileLock(
+    Effect.gen(function* () {
+      const [next, result] = change(yield* readFile.pipe(Effect.orElseSucceed(() => empty)));
+      if (next !== undefined) yield* writeFile(next);
+      return result;
+    }),
+  );
 
 const TokenAnswer = Schema.Struct({
   access_token: Schema.String,
@@ -120,6 +182,11 @@ const savedFrom = (answer: typeof TokenAnswer.Type, resource: string, previous?:
     expiresAt: DateTime.add(now, { seconds: answer.expires_in }),
     scope: answer.scope ?? previous?.scope ?? scope,
     resource,
+    ...(previous === undefined
+      ? { signIn: crypto.randomUUID() }
+      : previous.signIn === undefined
+        ? {}
+        : { signIn: previous.signIn }),
   }));
 
 /** Signed in at a terminal and refused or abandoned. */
@@ -165,28 +232,35 @@ export const login = Command.make("login", {}, () =>
         times: Math.ceil(device.expires_in / interval),
       }),
     );
-    const file = yield* readFile.pipe(Effect.orElseSucceed(() => empty));
-    yield* writeFile({ ...file, servers: { ...file.servers, [base]: yield* savedFrom(answer, resource) } });
+    const saved = yield* savedFrom(answer, resource);
+    yield* changeFile((file) => [{ ...file, servers: { ...file.servers, [base]: saved } }, undefined]);
     yield* Console.log(`Signed in to ${base}.`);
   }).pipe(Effect.provide(FetchHttpClient.layer)),
 ).pipe(Command.withDescription("Signs this terminal in to the server PEAL_URL names: it shows a code to enter in the web app."));
 
-/** `peal logout`: forgets this server's saved sign-in, and asks the server to revoke its refresh token. */
+/** Asks the server to revoke a refresh token; a refusal or no answer changes nothing here. */
+const revoke = (base: string, refreshToken: string) =>
+  post(`${base}/api/auth/oauth2/revoke`, {
+    token: refreshToken,
+    token_type_hint: "refresh_token",
+    client_id: cliClientId,
+  }).pipe(Effect.ignore);
+
+/**
+ * `peal logout`: forgets this server's saved sign-in, and asks the server
+ * to revoke its refresh token. It forgets first, under the file's lock,
+ * then revokes the token it removed: a command renewing the sign-in
+ * meanwhile finds it gone and saves nothing.
+ */
 export const logout = Command.make("logout", {}, () =>
   Effect.gen(function* () {
     const base = yield* serverUrl;
-    const file = yield* readFile.pipe(Effect.orElseSucceed(() => empty));
-    const saved = file.servers[base];
-    if (saved === undefined) return yield* Console.log(`Not signed in to ${base}.`);
-    if (saved.refreshToken !== undefined) {
-      yield* post(`${base}/api/auth/oauth2/revoke`, {
-        token: saved.refreshToken,
-        token_type_hint: "refresh_token",
-        client_id: cliClientId,
-      }).pipe(Effect.ignore);
-    }
-    const { [base]: _, ...others } = file.servers;
-    yield* writeFile({ ...file, servers: others });
+    const removed = yield* changeFile((file) => {
+      const { [base]: saved, ...others } = file.servers;
+      return saved === undefined ? [undefined, undefined] : [{ ...file, servers: others }, saved];
+    });
+    if (removed === undefined) return yield* Console.log(`Not signed in to ${base}.`);
+    if (removed.refreshToken !== undefined) yield* revoke(base, removed.refreshToken);
     yield* Console.log(`Signed out of ${base}.`);
   }).pipe(Effect.provide(FetchHttpClient.layer)),
 ).pipe(Command.withDescription("Forgets this terminal's sign-in to the server PEAL_URL names."));
@@ -213,8 +287,27 @@ export const savedAccessToken = Effect.gen(function* () {
     resource: saved.resource,
   }).pipe(Effect.flatMap(({ body }) => Schema.decodeUnknownEffect(TokenAnswer)(body)));
   const next = yield* savedFrom(renewed, saved.resource, saved);
-  yield* writeFile({ ...file, servers: { ...file.servers, [base]: next } });
-  return Option.some(Redacted.make(next.accessToken));
+  // Saved only over the sign-in it renewed, as the file holds it now: a
+  // `peal logout`, a `peal login` or another renewal that landed while this
+  // one waited wins. The token renewed here is revoked only when the file
+  // no longer holds this sign-in (signed out, or signed in again): while it
+  // does, the token is one the server gave another renewal too (its replay
+  // window), saved or since rotated by a third, and revoking a token that
+  // is not the newest of its family ends the whole family.
+  const kept = yield* changeFile((current) => {
+    const entry = current.servers[base];
+    return entry?.refreshToken === saved.refreshToken
+      ? [{ ...current, servers: { ...current.servers, [base]: next } }, next]
+      : [undefined, entry];
+  });
+  if (
+    next.refreshToken !== undefined &&
+    next.refreshToken !== saved.refreshToken &&
+    (kept === undefined || kept.signIn !== saved.signIn)
+  ) {
+    yield* revoke(base, next.refreshToken);
+  }
+  return Option.map(Option.fromUndefinedOr(kept), (entry) => Redacted.make(entry.accessToken));
 }).pipe(
   Effect.provide(FetchHttpClient.layer),
   Effect.orElseSucceed(() => Option.none<Redacted.Redacted<string>>()),

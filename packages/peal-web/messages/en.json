@@ -5924,6 +5924,7 @@
     "ReviewNotFound": "This review no longer exists, or is no longer kept.",
     "ReviewReplyPending": "A reply to this review is on its way or being checked. Wait until it has gone out.",
     "ReviewReplyUnavailable": "This location can’t answer reviews from Peal now: connect it again, or this server doesn’t answer there.",
+    "ReviewWithdrawalPending": "The reply to this review is being taken down. Wait until it’s gone, then write a new one.",
     "TooManyAutomations": "This workspace has as many rules as it may keep. Stop one first."
   },
   "AuditLog": {

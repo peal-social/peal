@@ -13,8 +13,10 @@ export class RequestLeftToStaff extends Domain.Event("RequestLeftToStaff", {
 /**
  * Leave a request to staff: no contract found for its address, its link
  * not followed in time, or the payment provider refusing what it was asked.
- * It never waits unseen. A request no longer open stays as it is; never
- * refused.
+ * It never waits unseen. A request no longer open stays as it is, and so
+ * does one tied to its contract, unless the provider refused it: the
+ * provider may have been asked already, and what it did is recorded.
+ * Never refused.
  */
 export class LeaveToStaff extends Domain.Command(
   "LeaveToStaff",

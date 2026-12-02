@@ -102,6 +102,8 @@ export const PlatformCallsLive = Layer.effect(
         Effect.provideService(TokenVault, vault),
         Effect.tap((saved) => recordRenewal(socialAccountId, saved)),
         Effect.catchTag("TokenRefused", () => reject(socialAccountId, set.generation, "renewalRefused")),
+        // A member signed in meanwhile: their set is the one to use, and their sign-in records it.
+        Effect.catchTag("NewerSignIn", () => Effect.void),
         Effect.flatMap(() => vault.current(socialAccountId)),
         Effect.flatMap((next) =>
           Option.isSome(next) ? Effect.succeed(next.value) : Effect.fail(new Unusable({ reason: "noToken" })),

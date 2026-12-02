@@ -1,5 +1,4 @@
 import * as Domain from "@alchemy.run/domain";
-import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Schema from "effect/Schema";
 import { PostId } from "peal-domain-shared/Post.id";
@@ -25,17 +24,6 @@ export class ItemRecorded extends Domain.Event("ItemRecorded", {
   reason: Schema.NullOr(ItemReason),
   postId: Schema.NullOr(PostId),
 }) {}
-
-/**
- * Claim an item before making its post: `go` when it is new, or claimed
- * less than `claimLifetime` ago (the run that claimed it may have stopped);
- * otherwise nothing is made.
- */
-export class ClaimItem extends Domain.Command(
-  "ClaimItem",
-  { input: { itemKey: ItemKey }, events: [ItemClaimed, ItemAbandoned], reply: { go: Schema.Boolean } },
-  { description: "Claims a feed's item before its post is made, or answers that it is not to be made." },
-) {}
 
 /** Record what became of an item. One recorded already stays as it was. */
 export class RecordItem extends Domain.Command(
@@ -75,14 +63,11 @@ export class Item extends Domain.Aggregate(
     id: ItemKey,
     state: ItemState,
     initial: { _tag: "Unseen" },
-    commands: [ClaimItem, RecordItem],
+    // Claimed with its feed (`ClaimingItem`).
+    events: [ItemClaimed, ItemAbandoned],
+    commands: [RecordItem],
     keyOf: (command) => command.itemKey,
     decide: {
-      ClaimItem: (s, _, { now }) => {
-        if (s._tag === "Unseen") return [new ItemClaimed()];
-        if (s._tag === "Done") return [];
-        return Duration.isLessThan(DateTime.distance(s.at, now), claimLifetime) ? [] : [new ItemAbandoned()];
-      },
       RecordItem: (s, cmd) =>
         s._tag === "Done" ? [] : [new ItemRecorded({ outcome: cmd.outcome, reason: cmd.reason, postId: cmd.postId })],
     },
@@ -90,9 +75,6 @@ export class Item extends Domain.Aggregate(
       ItemClaimed: (_, __, { at }) => ({ _tag: "Claimed" as const, at }),
       ItemAbandoned: () => ({ _tag: "Done" as const, outcome: "abandoned" as const, reason: null, postId: null }),
       ItemRecorded: (_, e) => ({ _tag: "Done" as const, outcome: e.outcome, reason: e.reason, postId: e.postId }),
-    },
-    reply: {
-      ClaimItem: (s, events) => ({ go: s._tag === "Claimed" && !events.some((event) => event._tag === "ItemAbandoned") }),
     },
   },
   { description: "One item of a feed, and what became of it: made into a post once." },

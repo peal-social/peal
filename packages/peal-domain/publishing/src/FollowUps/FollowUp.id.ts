@@ -23,3 +23,6 @@ export const SocialAccountDayId = Schema.String.pipe(Schema.brand("SocialAccount
 export type SocialAccountDayId = typeof SocialAccountDayId.Type;
 
 export const socialAccountDayIdOf = (socialAccountId: string, day: string): SocialAccountDayId => SocialAccountDayId.make(`${socialAccountId}@${day}`);
+
+/** The UTC day a social account's day is, `YYYY-MM-DD`. */
+export const dayOfSocialAccountDay = (id: SocialAccountDayId): string => id.slice(id.lastIndexOf("@") + 1);

@@ -5,6 +5,7 @@ import { PostId } from "peal-domain-shared/Post.id";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { UserId } from "peal-domain-shared/User.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
+import { RuntimeContext } from "alchemy";
 import * as ConfigProvider from "effect/ConfigProvider";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -13,10 +14,19 @@ import * as Option from "effect/Option";
 import { inMemorySecret } from "../src/Auth/Auth.ts";
 import { DigestLinks, DigestLinksLive } from "../src/Notifications/DigestLinks.ts";
 import { weekFromIndex } from "../src/Notifications/DigestSources.ts";
-import { rangeOf } from "../src/Notifications/MailerLive.ts";
+import { AccountNames, NotificationsMailerLive, rangeOf } from "../src/Notifications/MailerLive.ts";
+import { AppLinks } from "../src/Notifications/AppLinks.ts";
+import { DigestSources } from "../src/Notifications/DigestSources.ts";
+import { Workforce } from "../src/Notifications/MembersLive.ts";
 import { eventOf, pageOf } from "../src/Notifications/NoticeEvents.ts";
-import { personOf } from "../src/Notifications/People.ts";
+import { People, personOf } from "../src/Notifications/People.ts";
+import { MailDeliveryFailed } from "../src/Mail/MailDeliveryFailed.ts";
+import { Mailer } from "../src/Mail/Mailer.ts";
 import { Week } from "peal-domain-notifications/Digest/Week";
+import { EmailId } from "peal-domain-notifications/Email/Email.id";
+import { NoticeId } from "peal-domain-notifications/Notice/Notice.id";
+import { Mailer as NotificationsMailer } from "peal-domain-notifications/Systems/Mailer.external";
+import { PartlySent } from "peal-domain-notifications/Systems/PartlySent.rejection";
 
 // The notifications' server pieces on their own. Synthetic ids only.
 
@@ -111,6 +121,71 @@ describe("a notice's email", () => {
     const comments: Kind = { _tag: "CommentsReceived", postId, threadId: "post-ports/acc_ports", count: 1 };
     assert.strictEqual(pageOf(comments, ws), "/ws-ports/inbox/cG9zdC1wb3J0cy9hY2NfcG9ydHM");
   });
+});
+
+describe("an email of several notices", () => {
+  const noticeOf = (n: number) => NoticeId.make(`publishing:settled:target-ports-${n}:1`);
+  const told = (n: number) => ({
+    noticeId: noticeOf(n),
+    workspaceId: ws,
+    kind: { _tag: "PostPublished" as const, postId: PostId.make(`post-ports-${n}`), socialAccountId: null },
+  });
+  // A transport that takes the first `takes` emails, then refuses for now; what it took, by key.
+  const mailerTaking = (takes: number, taken: Array<string>) =>
+    Layer.succeed(
+      Mailer,
+      Mailer.of({
+        send: (email) =>
+          taken.length < takes
+            ? Effect.sync(() => void taken.push(email.idempotencyKey ?? ""))
+            : Effect.fail(new MailDeliveryFailed({ cause: "synthetic outage", retryable: true })),
+      }),
+    );
+  const sendAll = (takes: number, taken: Array<string>) =>
+    Effect.gen(function* () {
+      const mailer = yield* NotificationsMailer;
+      return yield* mailer.notices({
+        emailId: EmailId.make(`${ana}#1`),
+        userId: ana,
+        locale: "en",
+        notices: [told(1), told(2), told(3)],
+        idempotencyKey: "notices:synthetic",
+      });
+    }).pipe(
+      Effect.provide(Layer.mergeAll(
+        RuntimeContext.phantom,
+        NotificationsMailerLive.pipe(
+          Layer.provide(
+            Layer.mergeAll(
+              mailerTaking(takes, taken),
+              Layer.succeed(People, People.of({ find: () => Effect.succeed(Option.some({ email: "ana@peal.example", name: "Ana", locale: "en", confirmed: true, banned: false, twoFactor: false })) })),
+              Layer.succeed(Workforce, Workforce.of({ name: () => Effect.succeed(Option.some("Ports")), acting: () => Effect.succeed([]), one: () => Effect.succeed(Option.none()) })),
+              Layer.succeed(AppLinks, AppLinks.of({ page: (path) => `https://app.peal.example${path}`, api: (path) => `https://app.peal.example${path}`, assets: "https://app.peal.example/email" })),
+              Layer.succeed(DigestLinks, DigestLinks.of({ tokenOf: () => Effect.succeed("token"), read: () => Effect.succeed(Option.none()) })),
+              Layer.succeed(DigestSources, DigestSources.of({ workspacesOf: () => Effect.succeed([]), weekOf: () => Effect.die("unused"), engagementOf: () => Effect.succeed(Option.none()) })),
+              Layer.succeed(AccountNames, AccountNames.of({ names: () => Effect.succeed(() => Option.none()) })),
+            ),
+          ),
+          Layer.provide(ConfigProvider.layer(ConfigProvider.fromUnknown({}))),
+        ),
+      )),
+    );
+
+  it.effect("refused for now after some went, names those that went, so no later try sends them again", () =>
+    Effect.gen(function* () {
+      const taken: Array<string> = [];
+      const answer = yield* Effect.flip(sendAll(2, taken));
+      assert.deepStrictEqual(answer, new PartlySent({ sent: [noticeOf(1), noticeOf(2)] }));
+      assert.deepStrictEqual(taken, ["notices:synthetic#0", "notices:synthetic#1"]);
+    }),
+  );
+
+  it.effect("refused for now before any went, is refused for now", () =>
+    Effect.gen(function* () {
+      const answer = yield* Effect.flip(sendAll(0, []));
+      assert.strictEqual(answer._tag, "Deferred");
+    }),
+  );
 });
 
 describe("the digest's week, from publishing's index", () => {

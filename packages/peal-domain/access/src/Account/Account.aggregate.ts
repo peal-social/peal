@@ -17,14 +17,23 @@ import {
 /** Where a person's account stands, as access knows it: only its closing. Sign-in is Better Auth's. */
 export const AccountState = Schema.Union([
   Schema.TaggedStruct("Open", {}),
-  Schema.TaggedStruct("Closing", {}),
+  /**
+   * `closing`: the place of its `AccountClosing` in the account's history,
+   * which names its run. Missing on a closing recorded before runs were
+   * named after it, whose run, keyed by the user id, may be one a refusal
+   * had already finished.
+   */
+  Schema.TaggedStruct("Closing", { closing: Schema.optionalKey(Schema.Int) }),
   Schema.TaggedStruct("Closed", {}),
 ]);
 export type AccountState = typeof AccountState.Type;
 
 /**
  * A person's account, keyed by their user id: whether it is being closed.
- * Closing twice starts one run; a refused closing leaves it open.
+ * Closing twice starts one run; a refused closing leaves it open, and
+ * closing it again starts another. A closing recorded before runs were
+ * named after it is recorded again when asked again, so an account whose
+ * run never started is not left closing.
  */
 export class Account extends Domain.Aggregate(
   "Account",
@@ -39,7 +48,7 @@ export class Account extends Domain.Aggregate(
         const person = yield* signedIn();
         if (person.userId !== cmd.userId) return yield* new NotYourAccount();
         if (!isInPerson(person.via)) return yield* new PersonRequired();
-        return s._tag === "Open" ? [new AccountClosing()] : [];
+        return s._tag === "Open" || (s._tag === "Closing" && s.closing === undefined) ? [new AccountClosing()] : [];
       }),
       EndClosing: (s, cmd) =>
         s._tag !== "Closing"
@@ -49,7 +58,7 @@ export class Account extends Domain.Aggregate(
             : [new ClosureRefused({ reason: cmd.outcome, workspaceIds: cmd.workspaceIds })],
     },
     evolve: {
-      AccountClosing: () => ({ _tag: "Closing" as const }),
+      AccountClosing: (_, __, { seq }) => ({ _tag: "Closing" as const, closing: seq }),
       AccountClosed: () => ({ _tag: "Closed" as const }),
       ClosureRefused: () => ({ _tag: "Open" as const }),
     },

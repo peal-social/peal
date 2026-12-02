@@ -90,7 +90,8 @@ Peal relève les chiffres d’une publication toutes les heures pendant les 48 h
 Les relevés passent à tour de rôle avec les publications du canal. Peal fait un appel à la fois par compte, si bien qu’un relevé ne double jamais une publication en cours. Quand quelque chose bloque, Peal attend :
 
 - Quand une plateforme demande à Peal de ralentir, ou qu’il reste peu de requêtes au compte, Peal arrête de relever ce canal et reprend à l’heure suivante.
-- Une publication que la plateforme ne montre plus, parce qu’elle est supprimée ou non publique, attend son prochain tour. De même pour une publication que la plateforme n’arrive pas à montrer, et Peal reprend les autres publications du canal à l’heure suivante.
+- Une publication que la plateforme ne montre plus, parce qu’elle est supprimée ou non publique, attend son prochain tour. Après trois tours de suite sans elle, elle n’est plus lue, et garde les chiffres qu’elle avait. Une publication que Peal a supprimée de la plateforme n’est plus lue non plus.
+- Une publication que la plateforme n’arrive pas à montrer attend son prochain tour, et Peal reprend les autres publications du canal à l’heure suivante.
 - Un canal désactivé ou à reconnecter est laissé de côté jusqu’à ce qu’il fonctionne de nouveau.
 - Les publications d’un canal déconnecté ne sont plus relevées.
 

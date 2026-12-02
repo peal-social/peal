@@ -19,6 +19,7 @@ import { QueueNotFound } from "../src/Queue/QueueNotFound.rejection.ts";
 import { QueueReshuffled, ReshuffleQueue } from "../src/Queue/ReshuffleQueue.command.ts";
 import { QueueId, slotIdOf } from "../src/Queue/Slot.id.ts";
 import { SlotHeld } from "../src/Queue/SlotHeld.event.ts";
+import { stillPlanned } from "../src/Queue/Reshuffling.policy.ts";
 import { Timetable } from "../src/Queue/Timetable.view.ts";
 import { Month } from "../src/Schedule/Schedule.ts";
 import type { WeeklyTime } from "../src/Schedule/Week.ts";
@@ -169,6 +170,96 @@ describe("reshuffling a queue", () => {
         new SlotHeld({ postId: first, at: at("2026-12-02T09:00:00Z") }),
       ),
       Story.then(Post.ref(first)),
+    ),
+  );
+
+  const holds = (state: unknown, postId: PostId, iso: string) =>
+    typeof state === "object" &&
+    state !== null &&
+    "held" in state &&
+    Array.isArray(state.held) &&
+    state.held.some(
+      (held: { postId: PostId; at: { epochMilliseconds: number } }) =>
+        held.postId === postId && held.at.epochMilliseconds === at(iso).epochMilliseconds,
+    );
+
+  it.effect("refused a month, the posts after it get their old times back, each one's own, whatever their order", () =>
+    story(
+      Story.clock("2026-11-23T09:00:00Z"),
+      Story.given(Post.ref(first), createdPost(first), onQueue("2026-12-02T09:00:00Z")),
+      Story.given(Post.ref(second), createdPost(second), onQueue("2026-12-09T09:00:00Z")),
+      Story.given(
+        queue,
+        opened(wednesdays),
+        new SlotHeld({ postId: first, at: at("2026-12-02T09:00:00Z") }),
+        new SlotHeld({ postId: second, at: at("2026-12-09T09:00:00Z") }),
+      ),
+      as(scheduler),
+      Story.when(new ReshuffleQueue({ queueId })),
+      Story.then(
+        queue,
+        new QueueReshuffled({
+          moves: [move(first, "2026-12-02T09:00:00Z", "2026-11-25T09:00:00Z"), move(second, "2026-12-09T09:00:00Z", "2026-12-02T09:00:00Z")],
+          by,
+        }),
+      ),
+      Story.call(Allowance.claim, { claimId: "post-1@2026-11", month: november }),
+      Story.succeed(Allowance.claim, { _tag: "Refused", month: november, reason: "monthFull" }),
+      Story.then(
+        queue,
+        new SlotFreed({ postId: first, at: at("2026-11-25T09:00:00Z") }),
+        new SlotFreed({ postId: second, at: at("2026-12-02T09:00:00Z") }),
+        new SlotHeld({ postId: first, at: at("2026-12-02T09:00:00Z") }),
+        new SlotHeld({ postId: second, at: at("2026-12-09T09:00:00Z") }),
+      ),
+      Story.then(Post.ref(first)),
+      Story.then(Post.ref(second)),
+      Story.view(Timetable, queue, (state) => holds(state, first, "2026-12-02T09:00:00Z") && holds(state, second, "2026-12-09T09:00:00Z")),
+      // Delivered again, the reshuffle acts on no move: the queue holds no post's new time for it now.
+      Story.state(
+        queue,
+        (state) =>
+          state._tag === "Kept" &&
+          stillPlanned(state, [
+            move(first, "2026-12-02T09:00:00Z", "2026-11-25T09:00:00Z"),
+            move(second, "2026-12-09T09:00:00Z", "2026-12-02T09:00:00Z"),
+          ]).length === 0,
+      ),
+    ),
+  );
+
+  it.effect("refused a month, a post before it that would move onto its time stays too: no time ends with two posts", () =>
+    story(
+      // Tuesday 24 November, 09:00 UTC. The first post waits on a Tuesday, the second on the Wednesday after.
+      Story.clock("2026-11-24T09:00:00Z"),
+      Story.given(Post.ref(first), createdPost(first), onQueue("2026-11-24T10:00:00Z", 1, november)),
+      Story.given(Post.ref(second), createdPost(second), onQueue("2026-11-25T09:00:00Z", 1, november)),
+      Story.given(
+        queue,
+        opened(wednesdays),
+        new SlotHeld({ postId: first, at: at("2026-11-24T10:00:00Z") }),
+        new SlotHeld({ postId: second, at: at("2026-11-25T09:00:00Z") }),
+      ),
+      as(scheduler),
+      Story.when(new ReshuffleQueue({ queueId })),
+      Story.then(
+        queue,
+        new QueueReshuffled({
+          moves: [move(first, "2026-11-24T10:00:00Z", "2026-11-25T09:00:00Z"), move(second, "2026-11-25T09:00:00Z", "2026-12-02T09:00:00Z")],
+          by,
+        }),
+      ),
+      Story.call(Allowance.claim, { claimId: "post-2@2026-12", month: december }),
+      Story.succeed(Allowance.claim, { _tag: "Refused", month: december, reason: "monthFull" }),
+      Story.then(
+        queue,
+        new SlotFreed({ postId: first, at: at("2026-11-25T09:00:00Z") }),
+        new SlotFreed({ postId: second, at: at("2026-12-02T09:00:00Z") }),
+        new SlotHeld({ postId: first, at: at("2026-11-24T10:00:00Z") }),
+        new SlotHeld({ postId: second, at: at("2026-11-25T09:00:00Z") }),
+      ),
+      Story.then(Post.ref(first)),
+      Story.then(Post.ref(second)),
     ),
   );
 

@@ -12,7 +12,9 @@ import { TokenVault } from "./TokenVault.ts";
  * platform adapters, as its contract says (`Tokens.external.ts`): a renewal
  * runs in the account's gate, and renews and saves in one uninterrupted
  * step (`renewAndSave`); a set already renewed is answered as it was saved,
- * without asking the platform; a newer sign-in's set wins (`Superseded`).
+ * without asking the platform; a newer sign-in's set wins (`Superseded`),
+ * read in the gate or, for one saved meanwhile, under the renewal lock.
+ * A discard takes the same lock, so no renewal saves a set after it.
  * The platform's own refusal is `RenewalRefused`; no answer, an account
  * with no set (one handed over and not rebound yet), a platform without an
  * adapter or a renewal, or a gate that did not take the call is
@@ -47,16 +49,29 @@ export const TokensLive = Tokens.toLayer(
                 Effect.provideService(TokenVault, vault),
                 Effect.catchTag("TokenRefused", () => Effect.fail(new RenewalRefused())),
                 Effect.catchTag("Unavailable", () => Effect.fail(unavailable)),
+                Effect.catchTag("NewerSignIn", ({ generation: signedIn }) =>
+                  Effect.fail(new Superseded({ generation: Generation.make(signedIn) })),
+                ),
               );
               return { generation: Generation.make(saved.generation), lifetime: saved.lifetime, scopes: [...saved.scopes] };
             }),
           )
           .pipe(Effect.catchTag(["NotTaken", "Lost"], () => Effect.fail(unavailable))),
-      rebind: ({ from, to }) => vault.rebind(from, to).pipe(Effect.as({})),
+      // Under both accounts' renewal locks, taken in one order so two never
+      // wait on each other: a renewal of the old account running saves
+      // first and its set is handed over; one that comes after finds no set
+      // left there; none of the new account renews a set half handed.
+      rebind: ({ from, to }) => {
+        const [first, second] = from < to ? [from, to] : [to, from];
+        return vault.exclusive(first, vault.exclusive(second, vault.rebind(from, to))).pipe(Effect.as({}));
+      },
       // Best effort, ten seconds at most: the grant is taken back at the
-      // platform where it allows it, then every set is forgotten.
+      // platform where it allows it, then every set is forgotten. Under the
+      // account's renewal lock: a renewal running waits to have saved its
+      // set, which is then the one revoked, and one that comes after finds
+      // no set and saves nothing (`renewAndSave`).
       discard: ({ accountId }) =>
-        Effect.gen(function* () {
+        vault.exclusive(accountId, Effect.gen(function* () {
           const current = yield* vault.current(accountId);
           if (Option.isSome(current)) {
             const revoke = adapters.of(current.value.platform)?.revoke;
@@ -73,7 +88,7 @@ export const TokensLive = Tokens.toLayer(
           }
           yield* vault.discard(accountId);
           return {};
-        }),
+        })),
     };
   }),
 );

@@ -21,14 +21,18 @@ export class ChangeRefused extends Domain.Rejection("ChangeRefused", { reason: S
  * - `show` reads what the change acts on as the person may read it (the
  *   post whole: its text, files, social accounts and options) and answers all of
  *   what the change does, as text the page shows, never the agent's
- *   words, with the SHA-256 of that text. What cannot be shown whole is
- *   `Unshowable`.
+ *   words, with the SHA-256 of that text, and the `version` of what it
+ *   acts on (a post's revision, which making the change raises). What
+ *   cannot be shown whole is `Unshowable`.
  * - `apply` sends the change's command to its model as `actor`, the person
  *   who approved it, with their permissions then, under `commandId`, so a
  *   change applied twice is made once; and only if what it acts on still
- *   shows as `digest`: the server reads it again and sends the command
- *   with the version it read as the expected one, so no edit lands between
- *   (`SubjectChanged` otherwise). A refusal of the model is
+ *   shows as `digest` at `version`, the one confirmed before
+ *   (`SubjectChanged` otherwise). Once what it acts on is past `version`
+ *   and reads as the change leaves it, the change was made under
+ *   `commandId` by an earlier run (or the same change by someone else):
+ *   the command is sent again under that id, which answers the first
+ *   receipt, and `apply` succeeds. A refusal of the model is
  *   `ChangeRefused`, with its tag.
  */
 export class Changes extends Domain.ExternalSystem(
@@ -36,11 +40,11 @@ export class Changes extends Domain.ExternalSystem(
   {
     show: {
       args: { workspaceId: WorkspaceId, userId: UserId, change: Change },
-      success: { summary: Schema.String, digest: Schema.String },
+      success: { summary: Schema.String, digest: Schema.String, version: Schema.Int },
       error: Unshowable,
     },
     apply: {
-      args: { change: Change, actor: Actor, digest: Schema.String, commandId: Schema.String },
+      args: { change: Change, actor: Actor, digest: Schema.String, version: Schema.Int, commandId: Schema.String },
       success: {},
       error: [SubjectChanged, ChangeRefused],
     },

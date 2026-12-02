@@ -7,6 +7,7 @@ import { ApprovalId } from "../Approval/Approval.id.ts";
 import { ApprovalNotPending } from "../Approval/ApprovalNotPending.rejection.ts";
 import { ApproveChange, ChangeApproved, DigestMismatch } from "../Approval/ApproveChange.command.ts";
 import { type Approval, pending, type Status } from "../Approval/Change.ts";
+import { ChangeConfirmed, ConfirmChange } from "../Approval/ConfirmChange.command.ts";
 import { ExpireApproval } from "../Approval/ExpireApproval.command.ts";
 import { ApprovalPresented, PresentApproval } from "../Approval/PresentApproval.command.ts";
 import { ChangeRejected, RejectChange } from "../Approval/RejectChange.command.ts";
@@ -72,6 +73,7 @@ export class Conversation extends Domain.Aggregate("Conversation", {
     ApproveChange,
     RejectChange,
     ExpireApproval,
+    ConfirmChange,
     SettleApproval,
   ],
   keyOf: (cmd) => cmd.conversationId,
@@ -142,6 +144,12 @@ export class Conversation extends Domain.Aggregate("Conversation", {
         ? [new ApprovalExpired({ approvalId: cmd.approvalId, why: "lapsed" })]
         : [];
     },
+    ConfirmChange: (s, cmd) => {
+      const approval = approvalIn(s, cmd.approvalId);
+      return approval?.status === "approved" && approval.confirmed === undefined
+        ? [new ChangeConfirmed({ approvalId: cmd.approvalId, version: cmd.version })]
+        : [];
+    },
     SettleApproval: (s, cmd) =>
       approvalIn(s, cmd.approvalId)?.status === "approved"
         ? [new ApprovalSettled({ approvalId: cmd.approvalId, outcome: cmd.outcome })]
@@ -182,6 +190,7 @@ export class Conversation extends Domain.Aggregate("Conversation", {
     ChangeApproved: (s, e) => setApproval(s, e.approvalId, (a) => ({ ...a, status: "approved" })),
     ChangeRejected: (s, e) => setApproval(s, e.approvalId, (a) => ({ ...a, status: "rejected" })),
     ApprovalExpired: (s, e) => setApproval(s, e.approvalId, (a) => ({ ...a, status: "expired" })),
+    ChangeConfirmed: (s, e) => setApproval(s, e.approvalId, (a) => ({ ...a, confirmed: e.version })),
     ApprovalSettled: (s, e) => setApproval(s, e.approvalId, (a) => ({ ...a, status: "settled", outcome: e.outcome })),
   },
   reply: {

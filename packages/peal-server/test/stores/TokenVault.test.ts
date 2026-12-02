@@ -140,6 +140,51 @@ for (const [name, rows, available] of implementations) {
           assert.strictEqual(second.generation, 2);
         }),
       );
+
+      it.effect("a sign-in saved while a renewal waited for the lock wins: the old set is not renewed over it", () =>
+        Effect.gen(function* () {
+          const vault = yield* TokenVault;
+          const account = SocialAccountId.make(`acc-${unique()}`);
+          yield* vault.save(account, "x", secret(1), "signIn");
+          const set = Option.getOrThrow(yield* vault.current(account));
+          // A member signs in again, outside the gate, before the renewal takes the lock.
+          yield* vault.exclusive(account, vault.save(account, "x", secret(2), "signIn"));
+          const asked: Array<string | null> = [];
+          const adapter = {
+            renew: ({ secret: sent }: { readonly secret: { readonly refreshToken: string | null } }) =>
+              Effect.sync(() => {
+                asked.push(sent.refreshToken);
+                return { secret: secret(3), lifetime: { _tag: "Lasting" as const }, scopes: [] };
+              }),
+          };
+          const failure = yield* Effect.flip(renewAndSave(adapter, account, set));
+          assert.deepInclude(failure, { _tag: "NewerSignIn", generation: 2 });
+          assert.deepStrictEqual(asked, []);
+          assert.deepInclude(Option.getOrUndefined(yield* vault.current(account)), { generation: 2, source: "signIn", secret: secret(2) });
+        }),
+      );
+
+      it.effect("a renewal that reaches the lock once the account's sets were discarded saves nothing", () =>
+        Effect.gen(function* () {
+          const vault = yield* TokenVault;
+          const account = SocialAccountId.make(`acc-${unique()}`);
+          yield* vault.save(account, "x", secret(1), "signIn");
+          const set = Option.getOrThrow(yield* vault.current(account));
+          yield* vault.discard(account);
+          const asked: Array<string | null> = [];
+          const adapter = {
+            renew: ({ secret: sent }: { readonly secret: { readonly refreshToken: string | null } }) =>
+              Effect.sync(() => {
+                asked.push(sent.refreshToken);
+                return { secret: secret(2), lifetime: { _tag: "Lasting" as const }, scopes: [] };
+              }),
+          };
+          const failure = yield* Effect.flip(renewAndSave(adapter, account, set));
+          assert.strictEqual(failure._tag, "Unavailable");
+          assert.deepStrictEqual(asked, []);
+          assert.isTrue(Option.isNone(yield* vault.current(account)));
+        }),
+      );
     });
   });
 }

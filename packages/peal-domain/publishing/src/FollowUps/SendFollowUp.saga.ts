@@ -48,7 +48,9 @@ const due = (s: FollowUpState, attempt: number): s is Kept =>
  *    so; one begun and never ended is resumed through `Responder.resume`,
  *    never sent again; otherwise `StartFollowUpCall` records the call and
  *    counts it on the social account's day, committed, and only then is
- *    `Responder.send` called. A full day puts it off to the next.
+ *    `Responder.send` called. The day is the one the call is made on: a
+ *    run that comes after a UTC midnight is told it, and asks again on it.
+ *    A full day puts it off to the next.
  * 3. `record/<attempt>` records how it ended (`EndFollowUpCall`).
  */
 export class SendFollowUp extends Domain.Saga(
@@ -148,9 +150,11 @@ export const SendFollowUpLive = SendFollowUp.toLayer(
         const resumed = found(before);
         if (resumed !== undefined) return yield* resumed;
         if (before.status._tag !== "Due" || before.status.attempt !== attempt) return { _tag: "Ended" } as Called;
-        const { reply } = yield* starting.send(
-          new StartFollowUpCall({ followUpId, attempt, socialAccountDay: socialAccountDayIdOf(before.socialAccountId, before.status.day) }),
-        );
+        const start = (day: string) =>
+          starting.send(new StartFollowUpCall({ followUpId, attempt, socialAccountDay: socialAccountDayIdOf(before.socialAccountId, day) }));
+        // Asked on the day it fell due; past a UTC midnight since, asked again on the day it is made.
+        const first = yield* start(before.status.day);
+        const { reply } = first.reply.call._tag === "OtherDay" ? yield* start(first.reply.call.day) : first;
         if (reply.call._tag === "Go") return yield* ask(before, reply.call.startedAt, reply.call.idempotencyKey, false);
         if (reply.call._tag === "Full") {
           yield* putOff("dailyLimit");

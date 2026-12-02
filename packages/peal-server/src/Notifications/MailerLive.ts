@@ -2,6 +2,8 @@ import type * as Domain from "@alchemy.run/domain";
 import { Week } from "peal-domain-notifications/Digest/Week";
 import { Deferred } from "peal-domain-notifications/Systems/Deferred.rejection";
 import { Mailer as NotificationsMailer } from "peal-domain-notifications/Systems/Mailer.external";
+import type { NoticeId } from "peal-domain-notifications/Notice/Notice.id";
+import { PartlySent } from "peal-domain-notifications/Systems/PartlySent.rejection";
 import { Refused } from "peal-domain-notifications/Systems/Refused.rejection";
 import { WelcomeOff } from "peal-domain-notifications/Systems/WelcomeOff.rejection";
 import { InternalApi as SocialAccountsInternalApi } from "peal-domain-social-accounts/InternalApi.api";
@@ -108,7 +110,10 @@ export const unsubscribePath = "/api/notifications/weekly-digest/unsubscribe/";
  *
  * - `notices`: one email per notice, each with the email's key and its
  *   place in it, as `peal-emails` writes one notice per email. A notice
- *   its templates have no words for is left out.
+ *   its templates have no words for is left out. A transport that refuses
+ *   one after the first went answers `PartlySent` with those dealt with,
+ *   so the saga's next try tells only the rest, whatever the transport
+ *   keeps of its keys.
  * - `digest`: the person's workspaces where they may read posts now, each
  *   with its week; `Empty` when none has news. It carries the one-click
  *   unsubscribe headers (RFC 8058) with a token for the digest's
@@ -150,17 +155,23 @@ export const NotificationsMailerLive = NotificationsMailer.toLayer(
         Effect.gen(function* () {
           const person = yield* reader(userId);
           const nameOf = yield* names.names(notices.flatMap((told) => accountsOf(told.kind)));
+          // The notices dealt with so far: a refusal after the first tells the saga which went, so no try repeats them.
+          const sent: Array<NoticeId> = [];
           for (const [place, told] of notices.entries()) {
             const event = eventOf(told.kind, nameOf);
-            if (Option.isNone(event)) continue;
-            const workspaceName = Option.getOrElse(yield* workforce.name(told.workspaceId), () => "");
-            const rendered = yield* render(() =>
-              renderNoticeEmail(
-                { event: event.value, locale, url: links.page(pageOf(told.kind, told.workspaceId), locale), workspaceName },
-                letterheadIn(locale),
-              ),
-            );
-            yield* send(person.email, rendered, `${idempotencyKey}#${place}`);
+            if (Option.isSome(event)) {
+              const workspaceName = Option.getOrElse(yield* workforce.name(told.workspaceId), () => "");
+              const rendered = yield* render(() =>
+                renderNoticeEmail(
+                  { event: event.value, locale, url: links.page(pageOf(told.kind, told.workspaceId), locale), workspaceName },
+                  letterheadIn(locale),
+                ),
+              );
+              yield* send(person.email, rendered, `${idempotencyKey}#${place}`).pipe(
+                Effect.mapError((answer) => (sent.length === 0 ? answer : new PartlySent({ sent: [...sent] }))),
+              );
+            }
+            sent.push(told.noticeId);
           }
           return {};
         }).pipe(Effect.withSpan("NotificationsMailer.notices", { attributes: { "peal.notices": notices.length } })),

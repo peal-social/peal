@@ -191,11 +191,13 @@ export class Queue extends Domain.Aggregate(
       }),
       PutBack: (s, cmd) => {
         if (s._tag !== "Kept") return [];
-        const holdsNew = holderOf(s, cmd.to) === cmd.postId;
-        const oldFree = holderOf(s, cmd.from) === undefined;
+        // Every new time first, so an old time another of these posts was given is free again.
+        const freed = cmd.moves.filter((move) => holderOf(s, move.to) === move.postId);
+        const isFreed = (at: DateTime.Utc) => freed.some((move) => DateTime.Equivalence(move.to, at));
+        const held = cmd.moves.filter((move) => holderOf(s, move.from) === undefined || isFreed(move.from));
         return [
-          ...(holdsNew ? [new SlotFreed({ postId: cmd.postId, at: cmd.to })] : []),
-          ...(oldFree ? [new SlotHeld({ postId: cmd.postId, at: cmd.from })] : []),
+          ...freed.map((move) => new SlotFreed({ postId: move.postId, at: move.to })),
+          ...held.map((move) => new SlotHeld({ postId: move.postId, at: move.from })),
         ];
       },
     },
