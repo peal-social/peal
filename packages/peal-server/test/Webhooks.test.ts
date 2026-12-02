@@ -354,6 +354,153 @@ describe("the webhooks model, hosted", () => {
     ),
   );
 
+  it.live("a create that committed but timed out keeps its secret, so a rotation after it still signs", () =>
+    run(
+      Effect.gen(function* () {
+        const receiver = yield* Receiver;
+        // The member client, whose CreateEndpoint commits, then answers that its views did not catch up.
+        const timingOut = Layer.effect(
+          MemberApi.Client,
+          Effect.map(membersAs(manager), (client) => ({
+            ...client,
+            CreateEndpoint: (...args: Parameters<typeof client.CreateEndpoint>) =>
+              client.CreateEndpoint(...args).pipe(
+                Effect.flatMap((receipt) => {
+                  const commit = receipt.commits.find((each) => each.stream.startsWith("Endpoint/")) ?? receipt.commits[0];
+                  return Effect.fail(
+                    new Domain.ConsistencyTimeout({
+                      view: "Endpoints",
+                      key: ws,
+                      stream: commit?.stream ?? "",
+                      version: commit?.version ?? 0,
+                    }),
+                  );
+                }),
+              ),
+          })),
+        );
+        const endpointId = EndpointId.make("ep-timed-out-synthetic");
+        const failed = yield* Effect.exit(
+          createEndpoint(
+            {
+              endpointId,
+              workspaceId: ws,
+              url: "https://receiver.example/hooks",
+              description: "Synthetic receiver",
+              eventTypes: ["post.published"],
+              socialAccountIds: [],
+              enabled: true,
+              headers: [],
+            },
+            Headers.empty,
+          ).pipe(Effect.provide(timingOut)),
+        );
+        assert.strictEqual(tagOf(failed), "ConsistencyTimeout");
+        const rows = yield* SecretRows;
+        const kept = yield* rows.secretsOf(endpointId);
+        assert.deepStrictEqual(
+          kept.map((row) => row.recorded),
+          [true],
+        );
+        const rotated = yield* rotateSecret({ workspaceId: ws, endpointId }, Headers.empty).pipe(Effect.provide(asMember(manager)));
+        yield* publish(10);
+        yield* eventually(Effect.sync(() => receiver.sent.length), (n) => n === 1);
+        const [exchange] = receiver.sent;
+        if (exchange === undefined) return assert.fail("nothing was sent");
+        assert.strictEqual((headerOf(exchange, "webhook-signature") ?? "").split(" ").length, 2);
+        assert.isTrue(signedWith(exchange, Redacted.value(rotated.secret)));
+      }),
+    ),
+  );
+
+  it.live("a retiring secret the vault lost is left out of the signature; the current one still signs", () =>
+    run(
+      Effect.gen(function* () {
+        const receiver = yield* Receiver;
+        const created = yield* create("https://receiver.example/hooks");
+        const endpointId = EndpointId.make(created.endpoint?.endpointId ?? "");
+        // The first secret goes missing from the vault.
+        const rows = yield* SecretRows;
+        yield* rows.record(endpointId, { secretIds: [] }, 1_000_000);
+        assert.deepStrictEqual(yield* rows.secretsOf(endpointId), []);
+        const rotated = yield* rotateSecret({ workspaceId: ws, endpointId }, Headers.empty).pipe(Effect.provide(asMember(manager)));
+        yield* publish(11);
+        yield* eventually(Effect.sync(() => receiver.sent.length), (n) => n === 1);
+        const [exchange] = receiver.sent;
+        if (exchange === undefined) return assert.fail("nothing was sent");
+        assert.strictEqual((headerOf(exchange, "webhook-signature") ?? "").split(" ").length, 1);
+        assert.isTrue(signedWith(exchange, Redacted.value(rotated.secret)));
+      }),
+    ),
+  );
+
+  it.live("two rotations at once keep every secret the endpoint signs with", () =>
+    run(
+      Effect.gen(function* () {
+        const receiver = yield* Receiver;
+        const created = yield* create("https://receiver.example/hooks");
+        const endpointId = EndpointId.make(created.endpoint?.endpointId ?? "");
+        const rotate = rotateSecret({ workspaceId: ws, endpointId }, Headers.empty).pipe(Effect.provide(asMember(manager)));
+        const [first, second] = yield* Effect.all([rotate, rotate], { concurrency: "unbounded" });
+        yield* publish(12);
+        yield* eventually(Effect.sync(() => receiver.sent.length), (n) => n === 1);
+        const [exchange] = receiver.sent;
+        if (exchange === undefined) return assert.fail("nothing was sent");
+        assert.strictEqual((headerOf(exchange, "webhook-signature") ?? "").split(" ").length, 3);
+        for (const secret of [created.secret, first.secret, second.secret]) assert.isTrue(signedWith(exchange, Redacted.value(secret)));
+        const rows = yield* SecretRows;
+        assert.deepStrictEqual(
+          (yield* rows.secretsOf(endpointId)).map((row) => row.recorded),
+          [true, true, true],
+        );
+      }),
+    ),
+  );
+
+  it.live("headers: a value Peal could not send is refused, a kept header must be the endpoint's, manage alone changes them", () =>
+    run(
+      Effect.gen(function* () {
+        const receiver = yield* Receiver;
+        const injected = yield* Effect.exit(create("https://receiver.example/hooks", [{ name: "X-Token", value: "line\r\nInjected: yes" }]));
+        assert.strictEqual(tagOf(injected), "HeadersRefused");
+        const padded = yield* Effect.exit(create("https://receiver.example/hooks", [{ name: "X-Token", value: " synthetic" }]));
+        assert.strictEqual(tagOf(padded), "HeadersRefused");
+
+        const created = yield* create("https://receiver.example/hooks", [{ name: "X-Token", value: "synthetic-header-value" }]);
+        const endpointId = EndpointId.make(created.endpoint?.endpointId ?? "");
+        const managerOnly = member(ws, ["webhooks:manage"]);
+        const update = (actor: Actor, headers: ReadonlyArray<{ readonly name: string; readonly value: string | null }>) =>
+          updateEndpoint(
+            {
+              workspaceId: ws,
+              endpointId,
+              headers: headers.map(({ name, value }) => ({ name, value: value === null ? null : Redacted.make(value) })),
+            },
+            Headers.empty,
+          ).pipe(Effect.provide(asMember(actor)));
+        // A header kept without a value that the endpoint does not have: the model refuses it, as headers it cannot carry.
+        assert.strictEqual(tagOf(yield* Effect.exit(update(manager, [{ name: "X-Other", value: null }]))), "HeadersRefused");
+        // A member who may manage webhooks but not read them adds a header, keeping the other.
+        yield* update(managerOnly, [
+          { name: "X-Token", value: null },
+          { name: "X-Team", value: "synthetic-team" },
+        ]);
+        yield* publish(13);
+        yield* eventually(Effect.sync(() => receiver.sent.length), (n) => n === 1);
+        assert.strictEqual(headerOf(receiver.sent[0] as Exchange, "x-token"), "synthetic-header-value");
+        assert.strictEqual(headerOf(receiver.sent[0] as Exchange, "x-team"), "synthetic-team");
+        // A reader changes nothing, and nothing it drew is kept.
+        const rows = yield* SecretRows;
+        const before = (yield* rows.currentSet(endpointId)).map((row) => row.setId);
+        assert.strictEqual(tagOf(yield* Effect.exit(update(reader, [{ name: "X-Token", value: "synthetic-x" }]))), "MissingPermission");
+        assert.deepStrictEqual(
+          (yield* rows.currentSet(endpointId)).map((row) => row.setId),
+          before,
+        );
+      }),
+    ),
+  );
+
   it.live("a header value goes only to the origin it was sealed for", () =>
     run(
       Effect.gen(function* () {

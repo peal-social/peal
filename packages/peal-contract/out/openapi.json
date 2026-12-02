@@ -431,7 +431,7 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 255,
-              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something."
+              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike."
             },
             "required": false
           }
@@ -553,7 +553,7 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 255,
-              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something."
+              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike."
             },
             "required": false
           }
@@ -660,7 +660,7 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 255,
-              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something."
+              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike."
             },
             "required": false
           }
@@ -774,7 +774,7 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 255,
-              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something."
+              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike."
             },
             "required": false
           }
@@ -1396,7 +1396,7 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 255,
-              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something."
+              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike."
             },
             "required": false
           }
@@ -1638,7 +1638,7 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 255,
-              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something."
+              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike."
             },
             "required": false
           }
@@ -1862,7 +1862,7 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 255,
-              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something."
+              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike."
             },
             "required": false
           }
@@ -2018,7 +2018,7 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 255,
-              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something."
+              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike."
             },
             "required": false
           }
@@ -2293,7 +2293,7 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 255,
-              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something."
+              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike."
             },
             "required": false
           }
@@ -2422,7 +2422,7 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 255,
-              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something."
+              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike."
             },
             "required": false
           }
@@ -2669,7 +2669,7 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 255,
-              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something."
+              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike."
             },
             "required": false
           }
@@ -2918,7 +2918,7 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 255,
-              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something."
+              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike."
             },
             "required": false
           }
@@ -3216,7 +3216,7 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 255,
-              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something."
+              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike."
             },
             "required": false
           }
@@ -3365,7 +3365,7 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 255,
-              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something."
+              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike."
             },
             "required": false
           }
@@ -3489,7 +3489,7 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 255,
-              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something."
+              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike."
             },
             "required": false
           }
@@ -3679,7 +3679,7 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 255,
-              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something."
+              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike."
             },
             "required": false
           }
@@ -3855,7 +3855,7 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 255,
-              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something."
+              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike."
             },
             "required": false
           }
@@ -3979,7 +3979,7 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 255,
-              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something."
+              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike."
             },
             "required": false
           }
@@ -4103,7 +4103,7 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 255,
-              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something."
+              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike."
             },
             "required": false
           }
@@ -4349,7 +4349,7 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 255,
-              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something."
+              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike."
             },
             "required": false
           }
@@ -4488,7 +4488,7 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 255,
-              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something."
+              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike."
             },
             "required": false
           }
@@ -4637,7 +4637,7 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 255,
-              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something."
+              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike."
             },
             "required": false
           }
@@ -4779,7 +4779,7 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 255,
-              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something."
+              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike."
             },
             "required": false
           }
@@ -4938,7 +4938,7 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 255,
-              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something."
+              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike."
             },
             "required": false
           }
@@ -5069,7 +5069,7 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 255,
-              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something."
+              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike."
             },
             "required": false
           }
@@ -5217,7 +5217,7 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 255,
-              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something."
+              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike."
             },
             "required": false
           }
@@ -5433,7 +5433,7 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 255,
-              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something."
+              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike."
             },
             "required": false
           }
@@ -5745,7 +5745,7 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 255,
-              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something."
+              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike."
             },
             "required": false
           }
@@ -5983,7 +5983,7 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 255,
-              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something."
+              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike."
             },
             "required": false
           }
@@ -6115,7 +6115,7 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 255,
-              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something."
+              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike."
             },
             "required": false
           }
@@ -6300,7 +6300,7 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 255,
-              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something."
+              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike."
             },
             "required": false
           }
@@ -6538,7 +6538,7 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 255,
-              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something."
+              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike."
             },
             "required": false
           }
@@ -6670,7 +6670,7 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 255,
-              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something."
+              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike."
             },
             "required": false
           }
@@ -6855,7 +6855,7 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 255,
-              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something."
+              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike."
             },
             "required": false
           }
@@ -7093,7 +7093,7 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 255,
-              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something."
+              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike."
             },
             "required": false
           }
@@ -7225,7 +7225,7 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 255,
-              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something."
+              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike."
             },
             "required": false
           }
@@ -7410,7 +7410,7 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 255,
-              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something."
+              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike."
             },
             "required": false
           }
@@ -7665,7 +7665,7 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 255,
-              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something."
+              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike."
             },
             "required": false
           }
@@ -7814,7 +7814,7 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 255,
-              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something."
+              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike."
             },
             "required": false
           }
@@ -8099,7 +8099,7 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 255,
-              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something."
+              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike."
             },
             "required": false
           }
@@ -8959,7 +8959,7 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 255,
-              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something."
+              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike."
             },
             "required": false
           }
@@ -8970,7 +8970,7 @@
           }
         ],
         "responses": {
-          "201": {
+          "200": {
             "description": "WebhookWithSecret",
             "content": {
               "application/json": {
@@ -9021,7 +9021,7 @@
             }
           },
           "409": {
-            "description": "The workspace keeps as many of these as it may (`maximum`): remove one first. | A webhook endpoint was created under this `Idempotency-Key` already (`webhookId`), and nothing was made. Its secret was shown in that first answer only: read the endpoint, and rotate its secret if that answer was lost.",
+            "description": "The workspace keeps as many of these as it may (`maximum`): remove one first. | A webhook endpoint was created under this `Idempotency-Key` already (`webhookId`), and nothing was made. Its secret was shown in that first answer only: read the endpoint, and rotate its secret if that answer was lost. | The `Idempotency-Key` was sent before with another request: nothing was made. Send a new request under a new key.",
             "content": {
               "application/json": {
                 "schema": {
@@ -9031,6 +9031,9 @@
                     },
                     {
                       "$ref": "#/components/schemas/WebhookAlreadyCreatedEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/IdempotencyKeyReusedEncoded"
                     }
                   ]
                 }
@@ -9068,7 +9071,7 @@
             }
           }
         },
-        "description": "Registers an endpoint that Peal sends the workspace's events of the types named, and answers it with its signing secret, shown this once. Peal checks that the address's host resolves to public addresses, now and before every delivery. A workspace has 10 endpoints at most. Under an `Idempotency-Key`, the endpoint's id is drawn from the key: sent again, the request makes nothing and is refused with `WebhookAlreadyCreated`, which names the endpoint, since its secret is never shown twice. Each delivery is a POST of a JSON body with three headers: `webhook-id` (the event's id), `webhook-timestamp` (the attempt's time, in seconds since the epoch) and `webhook-signature`, `v1,` and the base64 HMAC-SHA256 of `<webhook-id>.<webhook-timestamp>.<raw body>`, keyed with the bytes the secret holds in base64 after `whsec_`; during a rotation, two such signatures separated by a space. Needs webhooks:manage.",
+        "description": "Registers an endpoint that Peal sends the workspace's events of the types named, and answers it with its signing secret, shown this once. Peal checks that the address's host resolves to public addresses, now and before every delivery. A workspace has 10 endpoints at most. Under an `Idempotency-Key`, the endpoint's id is drawn from the key, which never expires for this route: sent again, the request makes nothing and is refused with `WebhookAlreadyCreated`, which names the endpoint, since its secret is never shown twice; once that endpoint is deleted, with `IdempotencyKeyReused`. Each delivery is a POST of a JSON body with three headers: `webhook-id` (the event's id), `webhook-timestamp` (the attempt's time, in seconds since the epoch) and `webhook-signature`, `v1,` and the base64 HMAC-SHA256 of `<webhook-id>.<webhook-timestamp>.<raw body>`, keyed with the bytes the secret holds in base64 after `whsec_`; after a rotation, one such signature per secret still signing, separated by spaces. Needs webhooks:manage.",
         "summary": "Create a webhook endpoint",
         "requestBody": {
           "content": {
@@ -9214,7 +9217,7 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 255,
-              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something."
+              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike."
             },
             "required": false
           }
@@ -9316,7 +9319,7 @@
             }
           }
         },
-        "description": "Changes the fields sent; what is left out stays, so sending the same change again changes nothing more. `enabled: true` turns a disabled endpoint back on. A new `url` on another origin, on an endpoint with headers, needs every header's value again, or `headers: []`. Needs webhooks:manage.",
+        "description": "Changes the fields sent; what is left out stays, so sending the same change again changes nothing more. A body with no field is refused (`InvalidRequest`). `enabled: true` turns a disabled endpoint back on. A new `url` on another origin, on an endpoint with headers, needs every header's value again, or `headers: []`. Needs webhooks:manage.",
         "summary": "Change a webhook endpoint",
         "requestBody": {
           "content": {
@@ -9359,7 +9362,7 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 255,
-              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something."
+              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike."
             },
             "required": false
           }
@@ -9466,7 +9469,7 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 255,
-              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something."
+              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike."
             },
             "required": false
           },
@@ -9486,7 +9489,7 @@
           }
         ],
         "responses": {
-          "202": {
+          "200": {
             "description": "SentWebhookTest",
             "content": {
               "application/json": {
@@ -9613,7 +9616,7 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 255,
-              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something."
+              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike."
             },
             "required": false
           }
@@ -9692,7 +9695,7 @@
             }
           }
         },
-        "description": "Gives an endpoint a new signing secret, shown in this answer only. The previous one still signs beside it for 24 hours, so each delivery carries two signatures until then. Each call rotates again, `Idempotency-Key` or not. Each delivery is a POST of a JSON body with three headers: `webhook-id` (the event's id), `webhook-timestamp` (the attempt's time, in seconds since the epoch) and `webhook-signature`, `v1,` and the base64 HMAC-SHA256 of `<webhook-id>.<webhook-timestamp>.<raw body>`, keyed with the bytes the secret holds in base64 after `whsec_`; during a rotation, two such signatures separated by a space. Needs webhooks:manage.",
+        "description": "Gives an endpoint a new signing secret, shown in this answer only. The previous one still signs beside it for 24 hours, and so does each one before it still inside its own 24 hours, up to 10 secrets: each delivery carries one signature per secret until then. Each call rotates again, `Idempotency-Key` or not. Each delivery is a POST of a JSON body with three headers: `webhook-id` (the event's id), `webhook-timestamp` (the attempt's time, in seconds since the epoch) and `webhook-signature`, `v1,` and the base64 HMAC-SHA256 of `<webhook-id>.<webhook-timestamp>.<raw body>`, keyed with the bytes the secret holds in base64 after `whsec_`; after a rotation, one such signature per secret still signing, separated by spaces. Needs webhooks:manage.",
         "summary": "Rotate a webhook endpoint's secret"
       }
     }
@@ -10288,7 +10291,7 @@
               ],
               "additionalProperties": false
             },
-            "description": "The whole list that replaces the endpoint's headers; `[]` removes them all. A header given with `value: null` keeps the value it has under that name, on the same origin only."
+            "description": "The whole list that replaces the endpoint's headers; `[]` removes them all. A header given with `value: null` keeps the value it has under that name, on the same origin only. Each value is 1 to 4096 characters of visible ASCII, spaces and tabs, with no space or tab at either end (an HTTP field value, RFC 9110)."
           }
         },
         "additionalProperties": false
@@ -10409,7 +10412,7 @@
               ],
               "additionalProperties": false
             },
-            "description": "Up to 5 headers of your own sent with every delivery, such as a gateway's token. Their values are kept encrypted and never shown again."
+            "description": "Up to 5 headers of your own sent with every delivery, such as a gateway's token. Each value is 1 to 4096 characters of visible ASCII, spaces and tabs, with no space or tab at either end (an HTTP field value, RFC 9110). Their values are kept encrypted and never shown again."
           }
         },
         "required": [

@@ -120,25 +120,28 @@ for (const [name, stores, available] of implementations) {
             sealed: `k1.synthetic.${secretId}`,
             keyId: "k1",
             recorded: false,
+            version: null,
             createdAt: at(createdAt),
           });
           const [s1, s2, s3] = [`s-${unique()}`, `s-${unique()}`, `s-${unique()}`];
           yield* rows.putSecret(secret(s1, "2026-11-30T09:00:00Z"));
-          yield* rows.record(endpointId, { secretIds: [s1] });
+          yield* rows.record(endpointId, { secretIds: [s1] }, 1);
           yield* rows.putSecret(secret(s2, "2026-11-30T10:00:00Z"));
           yield* rows.putSecret(secret(s3, "2026-11-30T11:00:00Z"));
-          // s3 was drawn for a command that was refused.
+          // s3 was drawn for a command the model refused.
           yield* rows.abandon({ secretIds: [s3], setIds: [] });
-          yield* rows.record(endpointId, { secretIds: [s2, s1] });
+          // Abandoning never takes a row something recorded.
+          yield* rows.abandon({ secretIds: [s1], setIds: [] });
+          yield* rows.record(endpointId, { secretIds: [s2, s1] }, 2);
           const kept = yield* rows.secretsOf(endpointId);
           assert.deepStrictEqual(
-            kept.map((row) => [row.secretId, row.recorded]),
+            kept.map((row) => [row.secretId, row.recorded, row.version]),
             [
-              [s1, true],
-              [s2, true],
+              [s1, true, 2],
+              [s2, true, 2],
             ],
           );
-          yield* rows.record(endpointId, { secretIds: [s2] });
+          yield* rows.record(endpointId, { secretIds: [s2] }, 3);
           assert.deepStrictEqual((yield* rows.secretsOf(endpointId)).map((row) => row.secretId), [s2]);
           assert.isTrue(Option.isSome(yield* rows.secret(s2)));
 
@@ -151,18 +154,19 @@ for (const [name, stores, available] of implementations) {
             sealed: `k1.synthetic.${setId}.${position}`,
             keyId: "k1",
             recorded: false,
+            version: null,
             createdAt: at(createdAt),
           });
           const [h1, h2] = [`h-${unique()}`, `h-${unique()}`];
           yield* rows.putHeaders([header(h1, 0, "X-Token", "2026-11-30T09:00:00Z"), header(h1, 1, "X-Team", "2026-11-30T09:00:00Z")]);
           assert.deepStrictEqual(yield* rows.currentSet(endpointId), []);
-          yield* rows.record(endpointId, { setId: h1 });
+          yield* rows.record(endpointId, { setId: h1 }, 4);
           assert.deepStrictEqual((yield* rows.currentSet(endpointId)).map((row) => row.name), ["X-Token", "X-Team"]);
           yield* rows.putHeaders([header(h2, 0, "X-Token", "2026-11-30T10:00:00Z")]);
-          yield* rows.record(endpointId, { setId: h2 });
+          yield* rows.record(endpointId, { setId: h2 }, 5);
           assert.deepStrictEqual(yield* rows.headers(h1), []);
           assert.deepStrictEqual((yield* rows.headers(h2)).map((row) => [row.name, row.recorded]), [["X-Token", true]]);
-          yield* rows.record(endpointId, { setId: null });
+          yield* rows.record(endpointId, { setId: null }, 6);
           assert.deepStrictEqual(yield* rows.currentSet(endpointId), []);
 
           // What no endpoint recorded is swept; the rest stays until discarded.
@@ -171,8 +175,56 @@ for (const [name, stores, available] of implementations) {
           yield* rows.sweep(at("2026-11-30T08:30:00Z"));
           assert.isTrue(Option.isNone(yield* rows.secret(stray)));
           assert.isTrue(Option.isSome(yield* rows.secret(s2)));
+          yield* rows.record(endpointId, { origin: "https://receiver.example" }, 6);
+          assert.deepStrictEqual(yield* rows.origin(endpointId), Option.some("https://receiver.example"));
           yield* rows.discard(endpointId);
           assert.deepStrictEqual(yield* rows.secretsOf(endpointId), []);
+          assert.isTrue(Option.isNone(yield* rows.origin(endpointId)));
+        }),
+      );
+
+      it.effect("records overlapping commands in any order without losing what the newer one holds", () =>
+        Effect.gen(function* () {
+          const rows = yield* SecretRows;
+          const endpointId = `ep-${unique()}`;
+          const secret = (secretId: string) => ({
+            secretId,
+            endpointId,
+            sealed: `k1.synthetic.${secretId}`,
+            keyId: "k1",
+            recorded: false,
+            version: null,
+            createdAt: new Date("2026-11-30T09:00:00Z"),
+          });
+          const [s0, a, b] = [`s-${unique()}`, `s-${unique()}`, `s-${unique()}`];
+          yield* rows.putSecret(secret(s0));
+          yield* rows.record(endpointId, { secretIds: [s0] }, 1);
+          // Two rotations draw at once: the model takes a at version 2, then b at 3.
+          yield* rows.putSecret(secret(a));
+          yield* rows.putSecret(secret(b));
+          // The later one records first: a, not yet recorded, stays.
+          yield* rows.record(endpointId, { secretIds: [b, a, s0] }, 3);
+          // The earlier one records last: it deletes nothing the newer version holds.
+          yield* rows.record(endpointId, { secretIds: [a, s0] }, 2);
+          assert.deepStrictEqual(
+            (yield* rows.secretsOf(endpointId)).map((row) => [row.secretId, row.recorded, row.version]).toSorted(),
+            [
+              [a, true, 3],
+              [b, true, 3],
+              [s0, true, 3],
+            ].toSorted(),
+          );
+          // A row recorded at an unknown version is never deleted by a later record.
+          const unknown = `s-${unique()}`;
+          yield* rows.putSecret(secret(unknown));
+          yield* rows.record(endpointId, { secretIds: [unknown] }, null);
+          yield* rows.record(endpointId, { secretIds: [b] }, 4);
+          assert.deepStrictEqual((yield* rows.secretsOf(endpointId)).map((row) => row.secretId).toSorted(), [b, unknown].toSorted());
+          // An origin recorded at an older version does not replace a newer one.
+          yield* rows.record(endpointId, { origin: "https://new.example" }, 5);
+          yield* rows.record(endpointId, { origin: "https://old.example" }, 4);
+          assert.deepStrictEqual(yield* rows.origin(endpointId), Option.some("https://new.example"));
+          yield* rows.discard(endpointId);
         }),
       );
 

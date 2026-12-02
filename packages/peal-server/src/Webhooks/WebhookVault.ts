@@ -1,5 +1,4 @@
 import * as Context from "effect/Context";
-import * as Data from "effect/Data";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -27,9 +26,6 @@ export interface KeptHeader {
   readonly value: Redacted.Redacted<string> | null;
 }
 
-/** A header kept without its value, whose value the endpoint does not have for this origin. */
-export class HeaderValueMissing extends Data.TaggedError("HeaderValueMissing")<{ readonly name: string }> {}
-
 /**
  * Endpoints' signing secrets and header values, sealed with the social
  * accounts' token keyring (`TokenCipher`, `PEAL_TOKEN_KEYS`) and kept in
@@ -42,7 +38,9 @@ export class HeaderValueMissing extends Data.TaggedError("HeaderValueMissing")<{
  *
  * The issuer draws and seals before it sends a command, records what the
  * endpoint now holds once the command went through, and abandons what it
- * drew when the command was refused. What is never recorded is swept a
+ * drew when the model refused the command. A command whose outcome is not
+ * known keeps what it drew, recorded without a version, so a secret the
+ * endpoint may hold is never lost. What is never recorded is swept a
  * quarter of an hour later, at the next draw.
  */
 export class WebhookVault extends Context.Service<
@@ -52,13 +50,22 @@ export class WebhookVault extends Context.Service<
     readonly issueSecret: (
       endpointId: EndpointId,
     ) => Effect.Effect<{ readonly secretId: SecretId; readonly secret: Redacted.Redacted<string> }>;
-    /** Seals a set of header values for the origin; a value not given is copied from the endpoint's set when its origin is the same. */
+    /**
+     * Seals a set of header values for the origin; a value not given is
+     * copied from the endpoint's set when its origin is the same. A value
+     * it cannot copy is left out of the set and named in `missing`: the
+     * model refuses a change that keeps a header it cannot have kept.
+     */
     readonly sealHeaders: (
       endpointId: EndpointId,
       origin: string,
       headers: ReadonlyArray<KeptHeader>,
-    ) => Effect.Effect<HeaderSetId, HeaderValueMissing>;
-    /** The HMAC-SHA256 of `content` under each secret, in base64. */
+    ) => Effect.Effect<{ readonly setId: HeaderSetId; readonly missing: ReadonlyArray<string> }>;
+    /**
+     * The HMAC-SHA256 of `content` under each secret, in base64, current
+     * one first. A retiring secret the vault no longer holds is left out;
+     * only the current one missing is `NotConfigured`.
+     */
     readonly macs: (
       endpointId: EndpointId,
       secretIds: ReadonlyArray<SecretId>,
@@ -70,9 +77,10 @@ export class WebhookVault extends Context.Service<
       setId: HeaderSetId,
       origin: string,
     ) => Effect.Effect<ReadonlyArray<{ readonly name: string; readonly value: string }>, NotConfigured>;
-    readonly record: (endpointId: EndpointId, keep: Keep) => Effect.Effect<void>;
-    /** The newest secret the endpoint recorded, which a rotation keeps as its previous one. */
-    readonly latestSecret: (endpointId: EndpointId) => Effect.Effect<Option.Option<SecretId>>;
+    /** Records what the endpoint holds at `version` (null when not known), as {@link SecretRows} `record` says. */
+    readonly record: (endpointId: EndpointId, keep: Keep, version: number | null) => Effect.Effect<void>;
+    /** The origin the endpoint's deliveries go to, as the vault last recorded it, else its current header set's. */
+    readonly origin: (endpointId: EndpointId) => Effect.Effect<Option.Option<string>>;
     readonly abandon: (drawn: { readonly secretIds: ReadonlyArray<string>; readonly setIds: ReadonlyArray<string> }) => Effect.Effect<void>;
     readonly discard: (endpointId: EndpointId) => Effect.Effect<void>;
   }
@@ -131,6 +139,7 @@ export const WebhookVaultLive = Layer.effect(
             sealed: yield* cipher.seal(secret, secretContext(endpointId)),
             keyId: cipher.keyId,
             recorded: false,
+            version: null,
             createdAt: new Date(),
           });
           return { secretId, secret: Redacted.make(secret) };
@@ -141,47 +150,54 @@ export const WebhookVaultLive = Layer.effect(
           const current = yield* rows.currentSet(endpointId);
           const setId = HeaderSetId.make(crypto.randomUUID());
           const createdAt = new Date();
-          const sealed = yield* Effect.forEach(headers, (header, position) =>
-            Effect.gen(function* () {
-              const value: string =
-                header.value !== null
-                  ? Redacted.value(header.value)
-                  : yield* Option.match(
-                      Option.fromUndefinedOr(
-                        current.find((row) => row.name.toLowerCase() === header.name.toLowerCase() && row.origin === origin),
-                      ),
-                      {
-                        onNone: () => Effect.fail(new HeaderValueMissing({ name: header.name })),
-                        onSome: (row) =>
-                          cipher
-                            .open(row.sealed, headerContext(endpointId, row.name, row.origin))
-                            .pipe(Effect.catch(() => Effect.fail(new HeaderValueMissing({ name: header.name })))),
-                      },
-                    );
-              return {
-                setId,
-                position,
-                endpointId,
-                name: header.name,
-                origin,
-                sealed: yield* cipher.seal(value, headerContext(endpointId, header.name, origin)),
-                keyId: cipher.keyId,
-                recorded: false,
-                createdAt,
-              };
-            }),
+          const copied = (name: string) =>
+            Option.match(
+              Option.fromUndefinedOr(current.find((row) => row.name.toLowerCase() === name.toLowerCase() && row.origin === origin)),
+              {
+                onNone: () => Effect.succeed(Option.none<string>()),
+                onSome: (row) =>
+                  cipher.open(row.sealed, headerContext(endpointId, row.name, row.origin)).pipe(
+                    Effect.map(Option.some),
+                    Effect.catch(() => Effect.succeed(Option.none<string>())),
+                  ),
+              },
+            );
+          const values = yield* Effect.forEach(headers, (header) =>
+            header.value === null
+              ? copied(header.name).pipe(Effect.map((value) => ({ name: header.name, value })))
+              : Effect.succeed({ name: header.name, value: Option.some(Redacted.value(header.value)) }),
+          );
+          const sealed = yield* Effect.forEach(
+            values.flatMap(({ name, value }) => (Option.isSome(value) ? [{ name, value: value.value }] : [])),
+            ({ name, value }, position) =>
+              cipher.seal(value, headerContext(endpointId, name, origin)).pipe(
+                Effect.map((sealedValue) => ({
+                  setId,
+                  position,
+                  endpointId,
+                  name,
+                  origin,
+                  sealed: sealedValue,
+                  keyId: cipher.keyId,
+                  recorded: false,
+                  version: null,
+                  createdAt,
+                })),
+              ),
           );
           yield* rows.putHeaders(sealed);
-          return setId;
+          return { setId, missing: values.filter(({ value }) => Option.isNone(value)).map(({ name }) => name) };
         }),
       macs: (endpointId, secretIds, content) =>
-        Effect.forEach(secretIds, (secretId) =>
-          Effect.gen(function* () {
-            const key = yield* keyOf(yield* openSecret(endpointId, secretId));
-            const tag = yield* Effect.promise(() => crypto.subtle.sign("HMAC", key, encoder.encode(content)));
-            return Buffer.from(tag).toString("base64");
-          }),
-        ),
+        Effect.forEach(secretIds, (secretId, position) =>
+          openSecret(endpointId, secretId).pipe(
+            Effect.flatMap(keyOf),
+            Effect.flatMap((key) => Effect.promise(() => crypto.subtle.sign("HMAC", key, encoder.encode(content)))),
+            Effect.map((tag) => Option.some(Buffer.from(tag).toString("base64"))),
+            // A retiring secret lost signs no more; the current one is required.
+            Effect.catchTag("NotConfigured", (error) => (position === 0 ? Effect.fail(error) : Effect.succeed(Option.none<string>()))),
+          ),
+        ).pipe(Effect.map((tags) => tags.flatMap((tag) => Option.toArray(tag)))),
       openHeaders: (endpointId, setId, origin) =>
         rows.headers(setId).pipe(
           // A set the endpoint names always holds a value: none left is a set swept or discarded.
@@ -197,14 +213,14 @@ export const WebhookVaultLive = Layer.effect(
           ),
         ),
       record: rows.record,
-      latestSecret: (endpointId) =>
-        rows
-          .secretsOf(endpointId)
-          .pipe(
-            Effect.map((secrets) =>
-              Option.map(Option.fromUndefinedOr(secrets.filter((row) => row.recorded).at(-1)), (row) => SecretId.make(row.secretId)),
-            ),
+      origin: (endpointId) =>
+        rows.origin(endpointId).pipe(
+          Effect.flatMap((recorded) =>
+            Option.isSome(recorded)
+              ? Effect.succeed(recorded)
+              : rows.currentSet(endpointId).pipe(Effect.map((set) => Option.map(Option.fromUndefinedOr(set[0]), (row) => row.origin))),
           ),
+        ),
       abandon: rows.abandon,
       discard: rows.discard,
     });

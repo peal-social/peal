@@ -17,6 +17,8 @@ import * as Webhooks from "peal-contract/WebhooksGroup";
 import { SubscribableType } from "peal-domain-webhooks/Event/Catalogue";
 import { DisabledReason } from "peal-domain-webhooks/Endpoint/Listing";
 import * as WebhookLimits from "peal-domain-webhooks/Limits";
+import { maxHeaderNameLength, maxHeaderValueLength } from "peal-domain-webhooks/Endpoint/Headers";
+import { maxUrlLength } from "peal-domain-webhooks/Endpoint/Url";
 
 // peal-contract depends on no model, so what it promises repeats what
 // the models do. Each value here is declared in both: this file is where the
@@ -108,12 +110,18 @@ describe("the contract keeps the models' promises", () => {
       maxWebhookSocialAccounts: Webhooks.maxWebhookSocialAccounts,
       maxWebhookDescriptionLength: Webhooks.maxWebhookDescriptionLength,
       maxWebhookHeaders: Webhooks.maxWebhookHeaders,
+      maxWebhookHeaderNameLength: Webhooks.maxWebhookHeaderNameLength,
+      maxWebhookHeaderValueLength: Webhooks.maxWebhookHeaderValueLength,
+      maxWebhookUrlLength: Webhooks.maxWebhookUrlLength,
       webhookTestsPerHour: Webhooks.webhookTestsPerHour,
     }).toStrictEqual({
       maxWebhooks: WebhookLimits.maxEndpoints,
       maxWebhookSocialAccounts: WebhookLimits.maxSocialAccountFilter,
       maxWebhookDescriptionLength: WebhookLimits.maxDescriptionLength,
       maxWebhookHeaders: WebhookLimits.maxHeaders,
+      maxWebhookHeaderNameLength: maxHeaderNameLength,
+      maxWebhookHeaderValueLength: maxHeaderValueLength,
+      maxWebhookUrlLength: maxUrlLength,
       webhookTestsPerHour: WebhookLimits.manualSendsPerHour,
     });
   });

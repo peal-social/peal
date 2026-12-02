@@ -237,7 +237,9 @@ export const blogsCommands = [
  * What `peal webhooks` gives: changing (but its header values) and deleting
  * an endpoint, a test event, resending deliveries, the endpoints and the
  * delivery log. Creating one, rotating its secret and setting header
- * values draw secrets: `POST /api/webhooks/endpoints` and its routes.
+ * values draw secrets, which the public API's routes do: `POST
+ * /api/v1/webhooks`, `POST /api/v1/webhooks/{webhookId}/rotate-secret` and
+ * `PATCH /api/v1/webhooks/{webhookId}`.
  */
 export const webhooksCommands = [
   "UpdateEndpoint",
