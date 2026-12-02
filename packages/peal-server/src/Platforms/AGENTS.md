@@ -183,8 +183,8 @@ ported; this guide is how to port the others onto the same pattern.
   the record key or idempotency key a call is made under, `resume`'s
   lookup, the journal's dispatch step, the refusals and what marks an
   account.
-- Where no SDK exists (Mastodon, LinkedIn, TikTok, Pinterest, Snapchat,
-  the sites), the adapter keeps the hand-written requests over `PlatformHttp`
+- Where no SDK exists (Mastodon, LinkedIn, TikTok, Snapchat, the
+  sites), the adapter keeps the hand-written requests over `PlatformHttp`
   and `Exchange.ts`, as Mastodon does.
 - A fake server answers as the platform documents, `$type`s and required
   fields included: the SDK checks the shape the fake answers.
