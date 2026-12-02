@@ -219,12 +219,15 @@ export const PlacementLive = Placement.toLayer(
 
       // A command id used before with another input (an activity run again
       // after a crash, which read something else) was applied the first
-      // time: the next attempt reads the boost again and goes on from there.
+      // time: the step runs again at once, reading the boost as that left
+      // it; a second reuse waits for the next attempt.
       const step = <R>(name: string, execute: Effect.Effect<Next, Domain.CommandIdReused, R>) =>
         Activity.make({
           name,
           success: Next,
-          execute: execute.pipe(Effect.catchTag("CommandIdReused", () => Effect.succeed<Next>("Retry"))),
+          execute: execute.pipe(
+            Effect.catchTag("CommandIdReused", () => execute.pipe(Effect.catchTag("CommandIdReused", () => Effect.succeed<Next>("Retry")))),
+          ),
         });
 
       const attempt = (n: number) =>

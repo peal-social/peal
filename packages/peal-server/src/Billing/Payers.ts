@@ -3,32 +3,33 @@ import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import * as Effect from "effect/Effect";
 
 /**
+ * The command id of billing a workspace to a customer: one per pair.
+ * `AddWorkspace` is a decision, which answers an id sent before with that
+ * send's receipt whatever the new send asks: under one id per workspace,
+ * the second of two callers enrolling it to different customers would
+ * hear that its own customer won. Under one id per pair, the second is
+ * decided, and answered `BilledElsewhere` with the customer that pays.
+ */
+export const enrolId = (workspaceId: WorkspaceId, customerId: string) => `enrol:${workspaceId}:${customerId}`;
+
+/**
  * The customer that pays for a workspace, as billing says (`Payer`). A
  * workspace billed to none yet is opened as its own customer first
- * (`AddWorkspace` to itself, under a command id named after it, so it
- * happens once however many ports ask at once): the workspace's first
- * billing customer, made when a model first claims or counts for it
- * rather than when the access model creates the workspace (see the
- * hosting report). A workspace another customer took meanwhile is that
- * customer's.
+ * (`AddWorkspace` to itself, under `enrolId`, so it happens once however
+ * many ports ask at once): the workspace's first billing customer, made
+ * when a model first claims or counts for it rather than when the access
+ * model creates the workspace (see the hosting report). A workspace
+ * another customer took meanwhile (a partner's) is that customer's.
  */
 export const payerOf = Effect.fn("Peal.payerOf")(function* (workspaceId: WorkspaceId) {
   const billing = yield* BillingInternalApi.Client;
   const known = yield* billing.Payer.get(workspaceId).pipe(Effect.orDie);
   if (known !== null && known.customerId !== null) return known.customerId;
   return yield* billing
-    .AddWorkspace({ workspaceId, customerId: workspaceId }, { commandId: `enrol:${workspaceId}`, consistency: "strong" })
+    .AddWorkspace({ workspaceId, customerId: workspaceId }, { commandId: enrolId(workspaceId, workspaceId), consistency: "strong" })
     .pipe(
       Effect.as(workspaceId),
       Effect.catchTag("BilledElsewhere", ({ customerId }) => Effect.succeed(customerId)),
-      // A partner enrolled it meanwhile under the same id, with its own customer: read who pays.
-      Effect.catchTag("CommandIdReused", () =>
-        billing.Payer.get(workspaceId).pipe(
-          Effect.flatMap((payer) =>
-            payer === null || payer.customerId === null ? Effect.die("an enrolled workspace has no payer") : Effect.succeed(payer.customerId),
-          ),
-        ),
-      ),
       Effect.orDie,
     );
 });
