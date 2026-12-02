@@ -77,8 +77,6 @@ describe("a member answers a comment's author in private", () => {
       Story.call(Allowance.claim, claimOf(p2)),
       Story.fail(Allowance.claim, new LimitReached({ reason: "monthFull" })),
       Story.then(comment, new PrivateReplyFailed({ replyId: p2, reason: "limitReached" })),
-      Story.call(Allowance.release, claimOf(p2)),
-      Story.succeed(Allowance.release, {}),
     ),
   );
 
@@ -120,11 +118,9 @@ describe("a member answers a comment's author in private", () => {
       Story.call(Allowance.claim, claimOf()),
       Story.advance("1 hour"),
       Story.then(comment, new PrivateReplyFailed({ replyId: p1, reason: "stranded" })),
-      Story.call("refund", Allowance.release, claimOf()),
-      Story.succeed("refund", Allowance.release, {}),
       Story.succeed(Allowance.claim, {}),
-      Story.call("run", Allowance.release, claimOf()),
-      Story.succeed("run", Allowance.release, {}),
+      Story.call(Allowance.release, claimOf()),
+      Story.succeed(Allowance.release, {}),
     ),
   );
 });

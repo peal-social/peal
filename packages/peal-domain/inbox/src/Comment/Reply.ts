@@ -63,6 +63,16 @@ export type FailureReason = typeof FailureReason.Type;
 export const Doubt = Schema.Literals(["noResponse", "interrupted", "adapterFailure"]);
 export type Doubt = typeof Doubt.Type;
 
+/**
+ * Whether a reply, a private reply or a message that failed for `reason`
+ * has a claim its refund gives back: one whose call set out claimed first.
+ * Billing refused the claim of one that failed `limitReached`, so there is
+ * nothing to give back. One handed over `stranded` before its call may not
+ * have claimed yet: its run gives back what it claimed itself, when it
+ * comes back to it (`release`), and never a claim it did not make.
+ */
+export const refundsOnFailure = (reason: FailureReason): boolean => reason !== "limitReached" && reason !== "stranded";
+
 /** How a call to send a reply ended, as the platform's adapter tells it. */
 export const Outcome = Schema.Union([
   Schema.TaggedStruct("Sent", {

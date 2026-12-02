@@ -366,8 +366,6 @@ describe("an automation answers the comments that hold its keywords", () => {
       Story.call(Allowance.claim, {}),
       Story.fail(Allowance.claim, new LimitReached({ reason: "spendCapReached" })),
       Story.then(comment, new ReplyFailed({ replyId: r1, reason: "limitReached" })),
-      Story.call(Allowance.release, {}),
-      Story.succeed(Allowance.release, {}),
     );
   });
 
