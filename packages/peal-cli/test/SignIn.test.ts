@@ -64,12 +64,15 @@ const expiring = (resource: string, refreshToken: string) => ({
 /**
  * A server that renews a sign-in, running `meanwhile` before it answers
  * (what another `peal` command does while this one waits), and records
- * each refresh token revoked.
+ * each refresh token revoked. It holds its answers until `together`
+ * renewals have asked, then gives each the same tokens, as Better Auth
+ * does for a refresh token used again within its replay window.
  */
-const renewingServer = (meanwhile: () => void) =>
+const renewingServer = (meanwhile: () => void, together = 1) =>
   Effect.acquireRelease(
     Effect.callback<{ url: string; revoked: string[]; close: () => void }>((resume) => {
       const revoked: string[] = [];
+      const waiting: Array<() => void> = [];
       const server = createServer((request, response) => {
         let body = "";
         request.on("data", (chunk: Buffer) => {
@@ -82,14 +85,17 @@ const renewingServer = (meanwhile: () => void) =>
             response.writeHead(200, { "content-type": "application/json" }).end("{}");
             return;
           }
-          meanwhile();
-          response.writeHead(200, { "content-type": "application/json" }).end(
-            JSON.stringify({
-              access_token: "synthetic-renewed-access",
-              refresh_token: "synthetic-renewed-refresh",
-              expires_in: 3600,
-            }),
-          );
+          waiting.push(() => {
+            meanwhile();
+            response.writeHead(200, { "content-type": "application/json" }).end(
+              JSON.stringify({
+                access_token: "synthetic-renewed-access",
+                refresh_token: "synthetic-renewed-refresh",
+                expires_in: 3600,
+              }),
+            );
+          });
+          if (waiting.length >= together) for (const answer of waiting.splice(0)) answer();
         });
       });
       server.listen(0, "127.0.0.1", () => {
@@ -165,6 +171,27 @@ describe("renewing a sign-in while another command changes the file", () => {
       const token = yield* credential.pipe(withSettings({ PEAL_CONFIG_DIR: directory, PEAL_URL: server.url }));
       assert.strictEqual(Option.map(token, Redacted.value).pipe(Option.getOrNull), "synthetic-renewed-access");
       assert.isFalse(existsSync(`${file}.lock`));
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  );
+
+  it.live("two commands renewing at once get the same token: the file keeps it, and nothing is revoked", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const directory = yield* fs.makeTempDirectoryScoped();
+      const file = `${directory}/credentials.json`;
+      const server = yield* renewingServer(() => undefined, 2);
+      yield* fs.writeFileString(file, credentials({ [server.url]: expiring(`${server.url}/api`, "synthetic-refresh") }), {
+        mode: 0o600,
+      });
+      const settings = withSettings({ PEAL_CONFIG_DIR: directory, PEAL_URL: server.url });
+      const tokens = yield* Effect.all([credential.pipe(settings), credential.pipe(settings)], { concurrency: 2 });
+      assert.deepStrictEqual(
+        tokens.map((token) => Option.map(token, Redacted.value).pipe(Option.getOrNull)),
+        ["synthetic-renewed-access", "synthetic-renewed-access"],
+      );
+      const saved = JSON.parse(readFileSync(file, "utf8")) as { servers: Record<string, { refreshToken?: string }> };
+      assert.strictEqual(saved.servers[server.url]?.refreshToken, "synthetic-renewed-refresh");
+      assert.deepStrictEqual(server.revoked, []);
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   );
 });

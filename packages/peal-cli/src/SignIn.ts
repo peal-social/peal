@@ -278,14 +278,21 @@ export const savedAccessToken = Effect.gen(function* () {
   const next = yield* savedFrom(renewed, saved.resource, saved);
   // Saved only over the sign-in it renewed, as the file holds it now: a
   // `peal logout`, a `peal login` or another renewal that landed while this
-  // one waited wins, and the token renewed here, saved nowhere, is revoked.
+  // one waited wins. The token renewed here is revoked only when the file
+  // keeps another: two commands renewing at once get the same one from the
+  // server (its replay window), which the first saved and both now hold,
+  // and revoking a token twice ends its whole family.
   const kept = yield* changeFile((current) => {
     const entry = current.servers[base];
     return entry?.refreshToken === saved.refreshToken
       ? [{ ...current, servers: { ...current.servers, [base]: next } }, next]
       : [undefined, entry];
   });
-  if (kept !== next && next.refreshToken !== undefined && next.refreshToken !== saved.refreshToken) {
+  if (
+    next.refreshToken !== undefined &&
+    next.refreshToken !== saved.refreshToken &&
+    kept?.refreshToken !== next.refreshToken
+  ) {
     yield* revoke(base, next.refreshToken);
   }
   return Option.map(Option.fromUndefinedOr(kept), (entry) => Redacted.make(entry.accessToken));
