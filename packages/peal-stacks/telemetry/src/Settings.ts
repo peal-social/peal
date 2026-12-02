@@ -1,12 +1,17 @@
 import { retentionPeriods } from "peal-contract/data-processing";
 
-/** The Telemetry stack's one stage: Axiom's organisation holds one set of datasets, which every stage shares. */
-export const telemetryStage = "peal";
+/**
+ * The Telemetry stack's stages, one per stage of the App stack that sends
+ * to Axiom: each has its own datasets, its own ingest token, its own
+ * notifiers and its own monitors, as Alchemy keeps one stage's resources
+ * apart from another's.
+ */
+export const telemetryStages = ["sandbox", "production"] as const;
 
-/** The stages that send to Axiom, each with an ingest token of its own. */
-export const sendingStages = ["sandbox", "production"] as const;
+export type TelemetryStage = (typeof telemetryStages)[number];
 
-export type SendingStage = (typeof sendingStages)[number];
+export const isTelemetryStage = (stage: string): stage is TelemetryStage =>
+  (telemetryStages as ReadonlyArray<string>).includes(stage);
 
 /** The three OpenTelemetry signals, one dataset each (Axiom wants a dataset per signal). */
 export const signals = ["traces", "logs", "metrics"] as const;
@@ -20,57 +25,53 @@ export interface DatasetSettings {
   readonly retentionDays: number;
 }
 
-/**
- * The resource attribute that names the stage a record comes from, which the
- * stack's collector adds to every record (`peal-server/Docker/CollectorConfig`):
- * the stages share the datasets, so a query that means one stage filters on
- * it. OpenTelemetry's current name (`deployment.environment` before 1.27).
- */
-export const stageAttribute = "deployment.environment.name";
-
-/**
- * Where Axiom puts that attribute in a log or a span, as APL names it: the
- * attributes of the semantic conventions it knows nest under `resource`.
- * Read it from one record of the sandbox before production's alerts are
- * trusted (AGENTS.md, "After the first deploy").
- */
-export const stageField = `['resource.${stageAttribute}']`;
-
-/** The most days Axiom's free plan keeps a dataset. */
-export const freePlanRetentionDays = 30;
-
-/**
- * How long a dataset keeps its records: what the registry says (the privacy
- * policy's figure, which the stores keep too), within the plan's most.
- */
-const kept = (days: number) => Math.min(days, freePlanRetentionDays);
-
-/** Everything the stack declares, all of it public: no secret belongs here. */
+/** Everything a stage declares, all of it public: no secret belongs here. */
 export interface TelemetrySettings {
+  readonly stage: TelemetryStage;
   /**
    * Where the datasets must be: the organisation's default edge, which a
    * deploy checks (Axiom answers each dataset's `edgeDeploymentUrl`). The
    * sub-processors page says Frankfurt; a deploy that finds another edge
-   * fails before any stage is given a token.
+   * fails before the stage is given a token.
    */
   readonly edgeUrl: string;
   readonly datasets: Readonly<Record<Signal, DatasetSettings>>;
-  /** Who Axiom emails an alert to. */
+  /** Who Axiom emails the stage's alerts to; none makes no email notifier. */
   readonly alertEmails: ReadonlyArray<string>;
+  /**
+   * Whether the stage's alerts may wake the Claude Code routine, when the
+   * deploy is given its trigger: production's alone.
+   */
+  readonly wakesRoutine: boolean;
 }
 
-/**
- * Peal's own. Axiom's free plan allows three datasets, three monitors, email,
- * Discord and Slack notifiers, and 30 days of retention at most: the datasets
- * keep what the privacy policy says (the registry), within those 30 days.
- */
-export const telemetrySettings: TelemetrySettings = {
-  edgeUrl: "https://eu-central-1.aws.edge.axiom.co",
-  datasets: {
-    traces: { name: "peal-traces", kind: "otel:traces:v1", retentionDays: kept(retentionPeriods.traces.days) },
-    logs: { name: "peal-logs", kind: "otel:logs:v1", retentionDays: kept(retentionPeriods.serverLogs.days) },
-    metrics: { name: "peal-metrics", kind: "otel:metrics:v1", retentionDays: kept(retentionPeriods.metrics.days) },
-  },
-  alertEmails: ["hello@peal.social"],
-};
+/** A stage's three datasets, named after it, kept as long as the privacy policy says (the registry). */
+const datasetsOf = (stage: TelemetryStage): Readonly<Record<Signal, DatasetSettings>> => ({
+  traces: { name: `peal-${stage}-traces`, kind: "otel:traces:v1", retentionDays: retentionPeriods.traces.days },
+  logs: { name: `peal-${stage}-logs`, kind: "otel:logs:v1", retentionDays: retentionPeriods.serverLogs.days },
+  metrics: { name: `peal-${stage}-metrics`, kind: "otel:metrics:v1", retentionDays: retentionPeriods.metrics.days },
+});
 
+/** Frankfurt, where the privacy policy says the datasets are. */
+const euCentral = "https://eu-central-1.aws.edge.axiom.co";
+
+/**
+ * Peal's own stages. Production alerts by email, Slack and the Claude Code
+ * routine; the sandbox by Slack alone, to its own channel.
+ */
+export const telemetrySettings: Readonly<Record<TelemetryStage, TelemetrySettings>> = {
+  sandbox: {
+    stage: "sandbox",
+    edgeUrl: euCentral,
+    datasets: datasetsOf("sandbox"),
+    alertEmails: [],
+    wakesRoutine: false,
+  },
+  production: {
+    stage: "production",
+    edgeUrl: euCentral,
+    datasets: datasetsOf("production"),
+    alertEmails: ["hello@peal.social"],
+    wakesRoutine: true,
+  },
+};

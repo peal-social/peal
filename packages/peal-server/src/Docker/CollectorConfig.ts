@@ -185,7 +185,7 @@ export const collectorConfig = (options: CollectorOptions) => {
       // No end user's IP address is kept, by the stack's own stores or by
       // anyone the collector exports to: every pipeline of every stage.
       "attributes/client_address": { actions: clientAddressAttributes.map((key) => ({ key, action: "delete" })) },
-      // Every record names its stage: Axiom's datasets are shared by the stages.
+      // Every record names its stage, wherever it is sent.
       "resource/stage": { attributes: [{ key: stageAttribute, value: options.stage, action: "upsert" }] },
       batch: {},
       // Axiom refuses a metrics request over 4 MiB.

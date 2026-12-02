@@ -4,8 +4,8 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import type * as Redacted from "effect/Redacted";
 
-import { monitorsOf, watchedStage } from "./Monitors.ts";
-import { sendingStages, type SendingStage, signals, type Signal, type TelemetrySettings } from "./Settings.ts";
+import { monitorsOf } from "./Monitors.ts";
+import { signals, type Signal, type TelemetrySettings } from "./Settings.ts";
 
 /** A logical id from a kebab-case name (`failing-requests` to `FailingRequests`). */
 const pascal = (name: string) =>
@@ -15,13 +15,14 @@ const pascal = (name: string) =>
     .join("");
 
 /**
- * What Slack is sent of an alert: the monitor's name and whether it fires or
- * resolves, nothing of what it read. Slack keeps what it is sent outside
- * the European Union, so no value, no query and no chart goes there (the
- * same rule as Grafana's contact point, `peal-docker/config/production/grafana/alerting/telegram-slack.yaml`).
+ * What Slack is sent of an alert: the monitor's name (which names the
+ * stage) and whether it fires or resolves, nothing of what it read. Slack
+ * keeps what it is sent outside the European Union, so no value, no query
+ * and no chart goes there (the same rule as Grafana's contact point,
+ * `peal-docker/config/production/grafana/alerting/telegram-slack.yaml`).
  */
 export const slackMessage = {
-  title: `Peal ${watchedStage}: {{.Name}}`,
+  title: "Peal: {{.Name}}",
   body: "{{.Action}}. Read it in Axiom.",
 } as const;
 
@@ -32,47 +33,48 @@ export interface ClaudeRoutine {
 }
 
 /**
- * Where alerts go: Axiom's email to Peal's address, Slack when the deploy
- * is given its webhook, and the Claude Code routine when it is given the
- * routine's trigger.
+ * Where a stage's alerts go besides its email addresses: Slack when the
+ * deploy is given the stage's webhook, and the Claude Code routine when it
+ * is given the routine's trigger and the stage may wake it.
  */
 export interface AlertDestinations {
   readonly slackWebhook: Option.Option<Redacted.Redacted<string>>;
   readonly claudeRoutine: Option.Option<ClaudeRoutine>;
 }
 
+/** A monitor's name at Axiom: its title and its stage, as the console lists both stages' together. */
+export const monitorName = (settings: TelemetrySettings, title: string) => `${title} (${settings.stage})`;
+
 /**
- * The Telemetry stack's program, from its settings:
+ * One stage of the Telemetry stack, from its settings:
  *
- * - the three datasets every stage sends to, one per signal, kept as long
- *   as the registry says within the plan's 30 days; a record names its
- *   stage in its resource (`stageAttribute`);
- * - one ingest token per stage that sends, which may write to those three
- *   datasets and do nothing else, minted only once every dataset is on
- *   the edge the settings name (else the deploy fails, and no stage sends
- *   anywhere else);
- * - the notifiers (email always, Slack with its webhook, the Claude Code
- *   routine with its trigger) and the three monitors on production
- *   (`Monitors.ts`); the routine is woken by the monitors that leave it
- *   something to read, never by silence.
+ * - its three datasets, one per signal, kept as long as the registry says;
+ * - its ingest token, which may write to those three datasets and do
+ *   nothing else, minted only once every dataset is on the edge the
+ *   settings name (else the deploy fails, and the stage sends nowhere);
+ * - its notifiers (email to the stage's addresses, Slack with its
+ *   webhook, the Claude Code routine with its trigger where the stage may
+ *   wake it) and its monitors (`Monitors.ts`); the routine is woken only by
+ *   the monitors that leave it something to read.
  */
 export const telemetry = (settings: TelemetrySettings, destinations: AlertDestinations) =>
   Effect.gen(function* () {
+    const { stage } = settings;
     const datasets = {} as Record<Signal, Axiom.Dataset>;
     for (const signal of signals) {
       const dataset = settings.datasets[signal];
       datasets[signal] = yield* Axiom.Dataset(pascal(signal), {
         name: dataset.name,
         kind: dataset.kind,
-        description: `Peal's ${signal}, from every stage (resource attribute deployment.environment.name). Declared by the Telemetry stack.`,
+        description: `Peal's ${signal}, from the ${stage} stage. Declared by the Telemetry stack.`,
         retentionDays: dataset.retentionDays,
         useRetentionPeriod: true,
       });
     }
 
     // Ingest on the three datasets, once their edge is the one the privacy
-    // policy names: the token is the only way a stage sends, so a dataset
-    // elsewhere sends nothing.
+    // policy names: the token is the only way the stage sends, so a dataset
+    // elsewhere is sent nothing.
     const ingestOnly = Output.all(
       datasets.traces.edgeDeploymentUrl,
       datasets.logs.edgeDeploymentUrl,
@@ -90,38 +92,37 @@ export const telemetry = (settings: TelemetrySettings, destinations: AlertDestin
             })
           : Effect.die(
               new Error(
-                `Axiom put the datasets at ${[tracesEdge, logsEdge, metricsEdge].join(", ")}, not ${settings.edgeUrl}: no stage is given a token. The organisation's default edge must be EU Central 1.`,
+                `Axiom put the ${stage} datasets at ${[tracesEdge, logsEdge, metricsEdge].join(", ")}, not ${settings.edgeUrl}: the stage is given no token. The organisation's default edge must be EU Central 1.`,
               ),
             ),
       ),
     );
-    const ingestTokens = {} as Record<SendingStage, Output.Output<Redacted.Redacted<string>>>;
-    for (const stage of sendingStages) {
-      const token = yield* Axiom.ApiToken(`${pascal(stage)}Ingest`, {
-        name: `peal-${stage}-ingest`,
-        description: `The ${stage} stage's collector: ingest into Peal's three datasets, nothing else.`,
-        datasetCapabilities: ingestOnly,
-      });
-      ingestTokens[stage] = token.token;
-    }
-
-    const email = yield* Axiom.Notifier("Email", {
-      name: "peal-email",
-      properties: { email: { emails: [...settings.alertEmails] } },
+    const ingest = yield* Axiom.ApiToken("Ingest", {
+      name: `peal-${stage}-ingest`,
+      description: `The ${stage} stage's collector: ingest into its three datasets, nothing else.`,
+      datasetCapabilities: ingestOnly,
     });
-    const notifierIds = [email.id];
+
+    const notifierIds: Array<Output.Output<string>> = [];
+    if (settings.alertEmails.length > 0) {
+      const email = yield* Axiom.Notifier("Email", {
+        name: `peal-${stage}-email`,
+        properties: { email: { emails: [...settings.alertEmails] } },
+      });
+      notifierIds.push(email.id);
+    }
     if (Option.isSome(destinations.slackWebhook)) {
       const slack = yield* Axiom.Notifier("Slack", {
-        name: "peal-slack",
+        name: `peal-${stage}-slack`,
         properties: { slack: { slackUrl: destinations.slackWebhook.value, messageTemplate: slackMessage } },
       });
       notifierIds.push(slack.id);
     }
     // Axiom sends the routine a fixed text of its own when a monitor fires.
     const routineIds = [...notifierIds];
-    if (Option.isSome(destinations.claudeRoutine)) {
+    if (settings.wakesRoutine && Option.isSome(destinations.claudeRoutine)) {
       const routine = yield* Axiom.Notifier("ClaudeRoutine", {
-        name: "peal-claude-routine",
+        name: `peal-${stage}-claude-routine`,
         properties: { claudeCode: { ...destinations.claudeRoutine.value } },
       });
       routineIds.push(routine.id);
@@ -130,11 +131,14 @@ export const telemetry = (settings: TelemetrySettings, destinations: AlertDestin
     // Each query names its datasets by name: it waits for them.
     const named = Output.all(datasets.traces.name, datasets.logs.name, datasets.metrics.name);
     for (const monitor of monitorsOf(settings)) {
+      const text = "apl" in monitor.query ? monitor.query.apl : monitor.query.mpl;
+      const waited = named.pipe(Output.map(() => text));
+      const query = "apl" in monitor.query ? { aplQuery: waited } : { mplQuery: waited };
       yield* Axiom.Monitor(pascal(monitor.id), {
-        name: monitor.name,
+        name: monitorName(settings, monitor.title),
         description: monitor.description,
         type: "Threshold",
-        aplQuery: named.pipe(Output.map(() => monitor.aplQuery)),
+        ...query,
         operator: monitor.operator,
         threshold: monitor.threshold,
         intervalMinutes: monitor.intervalMinutes,
@@ -151,6 +155,6 @@ export const telemetry = (settings: TelemetrySettings, destinations: AlertDestin
     return {
       edgeUrl: settings.edgeUrl,
       datasets: { traces: datasets.traces.name, logs: datasets.logs.name, metrics: datasets.metrics.name },
-      ingestTokens,
+      ingestToken: ingest.token,
     };
   });

@@ -17,7 +17,7 @@ import {
 
 const axiom = {
   edgeUrl: "https://eu-central-1.aws.edge.axiom.co",
-  datasets: { traces: "peal-traces", logs: "peal-logs", metrics: "peal-metrics" },
+  datasets: { traces: "peal-production-traces", logs: "peal-production-logs", metrics: "peal-production-metrics" },
 };
 
 const options = (overrides: Partial<CollectorOptions> = {}): CollectorOptions => ({
@@ -56,17 +56,17 @@ describe("the collector's configuration", () => {
     const authorization = `Bearer \${env:${axiomTokenVariable}}`;
     expect(config.exporters["otlp_http/axiom_traces"]).toStrictEqual({
       traces_endpoint: "https://eu-central-1.aws.edge.axiom.co/v1/traces",
-      headers: { authorization, "x-axiom-dataset": "peal-traces" },
+      headers: { authorization, "x-axiom-dataset": "peal-production-traces" },
       compression: "zstd",
     });
     expect(config.exporters["otlp_http/axiom_logs"]).toStrictEqual({
       logs_endpoint: "https://eu-central-1.aws.edge.axiom.co/v1/logs",
-      headers: { authorization, "x-axiom-dataset": "peal-logs" },
+      headers: { authorization, "x-axiom-dataset": "peal-production-logs" },
       compression: "zstd",
     });
     expect(config.exporters["otlp_http/axiom_metrics"]).toStrictEqual({
       metrics_endpoint: "https://eu-central-1.aws.edge.axiom.co/v1/metrics",
-      headers: { authorization, "x-axiom-metrics-dataset": "peal-metrics" },
+      headers: { authorization, "x-axiom-metrics-dataset": "peal-production-metrics" },
       compression: "zstd",
     });
     // Axiom refuses a metrics request over 4 MiB.
