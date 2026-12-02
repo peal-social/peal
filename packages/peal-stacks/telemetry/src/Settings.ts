@@ -36,8 +36,6 @@ export interface TelemetrySettings {
    */
   readonly edgeUrl: string;
   readonly datasets: Readonly<Record<Signal, DatasetSettings>>;
-  /** Who Axiom emails the stage's alerts to; none makes no email notifier. */
-  readonly alertEmails: ReadonlyArray<string>;
   /**
    * Whether the stage's alerts may wake the Claude Code routine, when the
    * deploy is given its trigger: production's alone.
@@ -56,22 +54,21 @@ const datasetsOf = (stage: TelemetryStage): Readonly<Record<Signal, DatasetSetti
 const euCentral = "https://eu-central-1.aws.edge.axiom.co";
 
 /**
- * Peal's own stages. Production alerts by email, Slack and the Claude Code
- * routine; the sandbox by Slack alone, to its own channel.
+ * Peal's own stages. Each alerts to its own Slack channel and Telegram
+ * chat; production's failures also wake the Claude Code routine. No
+ * email: the owner reads Slack and Telegram.
  */
 export const telemetrySettings: Readonly<Record<TelemetryStage, TelemetrySettings>> = {
   sandbox: {
     stage: "sandbox",
     edgeUrl: euCentral,
     datasets: datasetsOf("sandbox"),
-    alertEmails: [],
     wakesRoutine: false,
   },
   production: {
     stage: "production",
     edgeUrl: euCentral,
     datasets: datasetsOf("production"),
-    alertEmails: ["hello@peal.social"],
     wakesRoutine: true,
   },
 };

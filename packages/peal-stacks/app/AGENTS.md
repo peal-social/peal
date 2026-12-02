@@ -296,8 +296,8 @@ alerts when Grafana's own alerting stops. Whether the Api answers at all
 is the uptime monitor's check, from outside. Beside Grafana, each
 Telemetry stage runs the same twelve rules as Axiom monitors on its own
 datasets, with a dead man's switch and the backups' silence (the
-Telemetry stack's guide): production's by email, Slack and the Claude
-Code routine, the sandbox's by Slack alone.
+Telemetry stack's guide): production's by Slack, Telegram and the Claude
+Code routine, the sandbox's by Slack and Telegram.
 
 ## Production
 

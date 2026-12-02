@@ -14,8 +14,8 @@ state in Cloudflare's encrypted store. Each stage declares its own:
   the same kind reads it from this stage's outputs (`ingestToken`), as it
   reads the Environment stack's, and gives it to its collector in its
   service's environment;
-- its notifiers: production's email to hello@peal.social, its Slack
-  channel and the Claude Code routine; the sandbox's Slack channel alone;
+- its notifiers: its own Slack channel and Telegram chat, and on
+  production the Claude Code routine. No email;
 - its monitors, `src/Monitors.ts`, the same on both stages.
 
 `src/Settings.ts` holds each stage's names, edge, retention and
@@ -42,14 +42,26 @@ datasets, 500 monitors, every notifier. So:
   dataset keeps anything longer than the policy says.
 - **Fields.** A log annotation becomes a field of the logs dataset: never
   annotate a log with a name that grows without bound.
-- **Notifiers.** Email, Slack and the Claude Code routine ("Peal · Axiom
-  alert", on the owner's claude.ai account), which production's failures
-  wake through its API trigger (`wakesRoutine`) to read the datasets and
-  investigate. Axiom sends the routine a fixed text of its own, which
-  Peal does not template. Slack is sent the monitor's name and state
-  only, and no monitor sends a chart: Slack keeps what it is sent outside
-  the European Union. Nothing goes to Telegram: Axiom has no Telegram
-  notifier, and the Uptime stack's Gatus keeps alerting there.
+- **Notifiers.** Slack, Telegram and the Claude Code routine ("Peal ·
+  Axiom alert", on the owner's claude.ai account), which production's
+  failures wake through its API trigger (`wakesRoutine`) to read the
+  datasets and investigate. No email: the owner reads Slack and Telegram.
+  Axiom sends the routine a fixed text of its own, which Peal does not
+  template. Slack and Telegram are sent the monitor's name, its state and
+  (Telegram) the time only, and no monitor sends a chart: both keep what
+  they are sent outside the European Union.
+- **Telegram** has no notifier at Axiom: a custom webhook posts to the
+  Bot API's `sendMessage` (`telegramWebhook` in `src/Telemetry.ts`), its
+  body Axiom's Go template (`{{.Name}}`, `{{.Action}}`, `{{.Timestamp}}`,
+  from Axiom's custom webhook page). The Bot API takes the bot's token in
+  the URL's path, and Axiom's schema types the URL and the body as plain
+  strings; the program passes both `Redacted` all the same (the client
+  unwraps them when it sends), so the plan, `--detailed` included, shows
+  `(redacted)` and the state keeps them as its other secrets. What Axiom
+  answers is another matter: its notifier, read back after a deploy, holds
+  the URL in clear, in Axiom's console and in the stage's state's
+  attributes. Treat both as secret, and rotate the bot's token
+  (BotFather) if either leaks.
 
 ## The monitors
 
@@ -57,8 +69,8 @@ Each stage runs fourteen threshold monitors: the twelve rules Grafana
 runs (`peal-server/grafana/alerting/rules.yaml`), each on the signal it
 reads there, with its threshold and its wait, and two more. Logs are
 queried in APL; metrics in MPL, which Axiom offers as a public preview.
-The routine column is production's: the sandbox's alerts go to its Slack
-channel alone.
+Every monitor alerts its stage's Slack channel and Telegram chat; the
+routine column is production's, as the sandbox never wakes the routine.
 
 | Monitor | Ports | Reads | Fires | Routine |
 | --- | --- | --- | --- | --- |
@@ -111,23 +123,26 @@ cloud server), which does not alert.
 - **Credentials, per stage.** Each stage has its own deploy token in
   `AXIOM_TOKEN` (an advanced API token: datasets, API tokens, monitors and
   notifiers, and ingest and query on every dataset), its Slack webhook in
-  `SLACK_ALERTS_WEBHOOK_URL`, and production the Claude Code routine's
+  `SLACK_ALERTS_WEBHOOK_URL`, its Telegram bot and chat in
+  `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`, and production the Claude Code routine's
   trigger in `CLAUDE_ROUTINE_ID` (`trig_…`) and `CLAUDE_ROUTINE_TOKEN`,
   all resolved from Proton Pass (vault Peal) by `pass-cli run --env-file
   <stage>.pass.env` into the run's environment alone:
-  - `sandbox.pass.env`: items `Axiom deploy · sandbox` and `Slack alerts
-    · sandbox`;
+  - `sandbox.pass.env`: items `Axiom deploy · sandbox`, `Slack alerts
+    · sandbox` and `Telegram bot · sandbox` (folder Sandbox);
   - `production.pass.env`: items `Axiom · production`, `Slack alerts ·
-    production` and `Claude routine · Axiom alert`.
-  Slack and the routine are optional: a deploy without their settings
-  makes none. The sandbox makes no email and no routine notifier, even
-  when its environment has the routine's settings.
+    production`, `Telegram bot · production` (folder Production) and
+    `Claude routine · Axiom alert`.
+  Slack, Telegram and the routine are optional in the program: a deploy
+  without their settings makes none. `pass-cli run` refuses to start when
+  a reference does not resolve. The sandbox makes no routine notifier,
+  even when its environment has the routine's settings.
   Never set `AXIOM_URL` or `AXIOM_ORG_ID`: the management API is
   `https://api.axiom.co` for every edge, and an org id makes the token a
   personal one. The state is reached through the profile `peal`'s
   Cloudflare sign-in.
 - **Secrets in the state.** The ingest token (Axiom shows it only once),
-  Slack's webhook and the routine's token are kept, `Redacted`, in the
+  Slack's webhook, Telegram's URL and body and the routine's token are kept, `Redacted`, in the
   stage's encrypted state: never `alchemy state read … --reveal` them into
   a terminal. A lost state means a new token: deploy the stage, then the
   App stage of the same kind. Changing a token's props replaces it, which

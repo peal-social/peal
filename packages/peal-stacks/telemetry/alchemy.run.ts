@@ -14,7 +14,8 @@ import { telemetry } from "./src/Telemetry.ts";
  * monitors (src/Settings.ts). Any other stage is refused, so a deploy
  * without `--stage` makes nothing. Axiom is reached with the stage's own
  * deploy token in `AXIOM_TOKEN`, Slack's webhook is the stage's
- * `SLACK_ALERTS_WEBHOOK_URL` and the Claude Code routine's trigger
+ * `SLACK_ALERTS_WEBHOOK_URL`, its Telegram bot and chat
+ * `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`, and the Claude Code routine's trigger
  * `CLAUDE_ROUTINE_ID` and `CLAUDE_ROUTINE_TOKEN` (production only), all
  * from Proton Pass through `pass-cli run --env-file <stage>.pass.env` and
  * never stored but in the state (AGENTS.md); the state is in Cloudflare's
@@ -34,9 +35,12 @@ export default Telemetry.make(
       );
     }
     const slackWebhook = yield* Config.option(Config.Redacted("SLACK_ALERTS_WEBHOOK_URL")).pipe(Effect.orDie);
+    const telegram = yield* Config.option(
+      Config.all({ botToken: Config.Redacted("TELEGRAM_BOT_TOKEN"), chatId: Config.Redacted("TELEGRAM_CHAT_ID") }),
+    ).pipe(Effect.orDie);
     const claudeRoutine = yield* Config.option(
       Config.all({ routineId: Config.String("CLAUDE_ROUTINE_ID"), token: Config.Redacted("CLAUDE_ROUTINE_TOKEN") }),
     ).pipe(Effect.orDie);
-    return yield* telemetry(telemetrySettings[stage], { slackWebhook, claudeRoutine });
+    return yield* telemetry(telemetrySettings[stage], { slackWebhook, telegram, claudeRoutine });
   }),
 );
