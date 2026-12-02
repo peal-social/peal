@@ -228,6 +228,20 @@ describe("sign-up by invitation", () => {
       assert.strictEqual(refused?.body.code, "SIGN_UP_BY_INVITATION");
     }).pipe(Effect.provide(served({ PEAL_SIGN_UP: "invitation" }))),
   );
+
+  it.live("a first sign-up the server refused holds the place: its address tries again and gets in, another is refused", () =>
+    Effect.gen(function* () {
+      const first = `first-${unique()}@example.test`;
+      // Its password too short: refused after the gate, which it passed.
+      const tooShort = yield* postJson("/api/auth/sign-up/email", { name: "Synthetic", email: first, password: "short" });
+      assert.strictEqual(tooShort.status, 400);
+      const other = yield* postJson("/api/auth/sign-up/email", { name: "Synthetic", email: `other-${unique()}@example.test`, password });
+      assert.strictEqual(other.status, 403);
+      assert.strictEqual(other.body.code, "SIGN_UP_BY_INVITATION");
+      const again = yield* postJson("/api/auth/sign-up/email", { name: "Synthetic", email: first.toUpperCase(), password });
+      assert.strictEqual(again.status, 200);
+    }).pipe(Effect.provide(served({ PEAL_SIGN_UP: "invitation" }))),
+  );
 });
 
 describe("the command line's sign-in and OAuth discovery", () => {
