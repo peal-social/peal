@@ -94,7 +94,21 @@ describe("the legal documents", () => {
         );
 
         expect(content).not.toMatch(/\[(?:TODO|TBD|INSERT|PLACEHOLDER)\b/iu);
+        expect(content).not.toContain("Peal SAS");
       }
+
+      const notice = readFileSync(
+        path.join(
+          import.meta.dirname,
+          "../src/content/legal",
+          locale,
+          "legal-notice.md"
+        ),
+        "utf-8"
+      );
+
+      expect(notice).toContain("FR24 133 102 822");
+      expect(notice).toContain("+33 7 66 90 46 73");
     }
   });
 

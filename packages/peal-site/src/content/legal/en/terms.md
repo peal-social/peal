@@ -21,7 +21,7 @@ This summary is here to help you read the terms. It is not part of them, and the
 
 ## About these terms
 
-These terms govern the use of the hosted Peal service at app.peal.social, provided by Peal SAS ("we"), 15 rue Paul Verlaine, 85710 La Garnache, France, registered with the La Roche-sur-Yon trade and companies register under number 133 102 822. You accept these terms when you create an account, and again when you order.
+These terms govern the use of the hosted Peal service at app.peal.social, provided by Peal ("we"), 15 rue Paul Verlaine, 85710 La Garnache, France, registered with the La Roche-sur-Yon trade and companies register under number 133 102 822. You accept these terms when you create an account, and again when you order.
 
 They do not cover the Peal source code. The source code, the SDKs and the API contract included, is licensed separately under the Apache License, Version 2.0, which governs self-hosting, modifying and redistributing it.
 
@@ -260,7 +260,7 @@ To make sure a stranger who knows your address cannot end your contract, a reque
 
 - A consumer has the right to withdraw from the contract within 14 days without giving any reason.
 - The withdrawal period expires 14 days after the day of the conclusion of the contract.
-- To exercise the right of withdrawal, you must inform us (Peal SAS, 15 rue Paul Verlaine, 85710 La Garnache, France, hello@peal.social) of your decision to withdraw from the contract by an unequivocal statement (for example a letter sent by post or an email).
+- To exercise the right of withdrawal, you must inform us (Peal, 15 rue Paul Verlaine, 85710 La Garnache, France, hello@peal.social) of your decision to withdraw from the contract by an unequivocal statement (for example a letter sent by post or an email).
 - You may use the model withdrawal form below, but it is not obligatory.
 - You can also exercise your right of withdrawal online with "Withdraw from contract here", on the workspace's billing page in Peal, then "Confirm withdrawal".
 - If you use this online function, we will send you an acknowledgement of receipt of the withdrawal on a durable medium (by email), including its content and the date and time of its submission, without undue delay.
@@ -275,7 +275,7 @@ Per-account pricing is billed after use, so nothing of it is paid in advance: wi
 
 Model withdrawal form (complete and return this form only if you wish to withdraw from the contract):
 
-> To Peal SAS, 15 rue Paul Verlaine, 85710 La Garnache, France, hello@peal.social:
+> To Peal, 15 rue Paul Verlaine, 85710 La Garnache, France, hello@peal.social:
 >
 > I/We (\*) hereby give notice that I/We (\*) withdraw from my/our (\*) contract for the provision of the following service: a Peal subscription.
 >

@@ -18,7 +18,7 @@ This summary is here to help you read the agreement. It is not part of it, and t
 
 ## About this agreement
 
-This data processing agreement is part of the [terms of service](/terms/) between Peal SAS ("we"), 15 rue Paul Verlaine, 85710 La Garnache, France, and the customer that accepted them ("you"). It applies whenever we process personal data on your behalf in the hosted Peal service at app.peal.social, and it is the contract that Article 28(3) of the EU General Data Protection Regulation (GDPR) requires.
+This data processing agreement is part of the [terms of service](/terms/) between Peal ("we"), 15 rue Paul Verlaine, 85710 La Garnache, France, and the customer that accepted them ("you"). It applies whenever we process personal data on your behalf in the hosted Peal service at app.peal.social, and it is the contract that Article 28(3) of the EU General Data Protection Regulation (GDPR) requires.
 
 You accept it with the terms, and it needs no signature. If your own rules call for a signed copy, write to privacy@peal.social and we send one countersigned.
 

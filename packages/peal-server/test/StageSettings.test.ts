@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "@effect/vitest";
 import { proxyCommand } from "../src/Docker/Edge.ts";
 import { budgetOf } from "../src/Docker/Memory.ts";
@@ -40,6 +42,66 @@ describe("the stages' settings", () => {
     expect(sandbox.blog).toBe(true);
     expect(budgetOf(sandbox, 4096).stack).toBeLessThanOrEqual(3072);
   });
+
+  it.each(["sandbox", "production"])(
+    "state Peal's company identity under emails on the %s stage, in the reader's language",
+    (stage) => {
+      const environment = serverEnvironment(settingsOf(stage));
+      const en = environment["PEAL_MAIL_IDENTITY"];
+      const fr = environment["PEAL_MAIL_IDENTITY_FR"];
+      expect(en).toBe(
+        "Peal is a French société par actions simplifiée with a share capital of €1,000. Registered office: 15 rue Paul Verlaine, 85710 La Garnache, France. Registered number: 133 102 822 RCS La Roche-sur-Yon.",
+      );
+      expect(fr).toBe(
+        "Peal, société par actions simplifiée au capital de 1\u00a0000\u00a0€. Siège social\u00a0: 15 rue Paul Verlaine, 85710 La Garnache, France. RCS La Roche-sur-Yon 133 102 822.",
+      );
+      // What the server takes: one line of 300 characters at most.
+      for (const line of [en, fr]) {
+        expect(line).toBeDefined();
+        expect(line?.length).toBeLessThanOrEqual(300);
+        expect(line).not.toMatch(/[\r\n]/u);
+      }
+    },
+  );
+
+  it.each(["en", "fr"])(
+    "match the %s legal pages in the company identity under Peal's emails",
+    (locale) => {
+      const legal = join(
+        new URL("../..", import.meta.url).pathname,
+        "peal-site",
+        "src",
+        "content",
+        "legal",
+        locale,
+      );
+      const environment = serverEnvironment(settingsOf("production"));
+      const facts = [
+        "Peal",
+        "15 rue Paul Verlaine, 85710 La Garnache, France",
+        "La Roche-sur-Yon",
+        "133 102 822",
+      ];
+      for (const page of ["terms.md", "privacy.md"]) {
+        const words = readFileSync(join(legal, page), "utf8")
+          .replaceAll("\u00a0", " ")
+          .replaceAll("\u202f", " ");
+        for (const fact of facts) expect(words).toContain(fact);
+      }
+      for (const line of [
+        environment["PEAL_MAIL_IDENTITY"],
+        environment["PEAL_MAIL_IDENTITY_FR"],
+      ]) {
+        for (const fact of facts) expect(line).toContain(fact);
+      }
+    },
+  );
+
+  it("leave the email company identity unset on a developer's stage", () => {
+    const local = serverEnvironment(settingsOf("live_synthetic_checkout"));
+    expect(local["PEAL_MAIL_IDENTITY"]).toBeUndefined();
+    expect(local["PEAL_MAIL_IDENTITY_FR"]).toBeUndefined();
+  });
 });
 
 describe("a self-hoster's stage", () => {
@@ -76,6 +138,8 @@ describe("a self-hoster's stage", () => {
     expect(environment["PUBLIC_URL"]).toBe("https://peal.example.com");
     expect(environment["PEAL_TEST_ROUTES"]).toBe("off");
     expect(environment["PEAL_FAKE_PLATFORM"]).toBe("off");
+    expect(environment["PEAL_MAIL_IDENTITY"]).toBeUndefined();
+    expect(environment["PEAL_MAIL_IDENTITY_FR"]).toBeUndefined();
   });
 
   it("reaches a server's engine where PEAL_DOCKER_HOST names one, and keeps a short-link base of its own", () => {

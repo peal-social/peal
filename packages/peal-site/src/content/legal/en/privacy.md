@@ -20,7 +20,7 @@ This summary is here to help you read the policy. It does not replace it: the se
 
 ## About this policy
 
-This policy explains how Peal SAS ("we") processes personal data when you use the hosted Peal service at app.peal.social and this website. It follows the transparency requirements of the EU General Data Protection Regulation (GDPR), Articles 13 and 14.
+This policy explains how Peal ("we") processes personal data when you use the hosted Peal service at app.peal.social and this website. It follows the transparency requirements of the EU General Data Protection Regulation (GDPR), Articles 13 and 14.
 
 It does not cover self-hosted instances of Peal. Whoever runs a self-hosted instance is the controller of the data it processes and is responsible for its own privacy notice.
 
@@ -37,7 +37,7 @@ Where we process personal data for an organisation, such as the comments under i
 
 ## Controller
 
-- Controller: Peal SAS
+- Controller: Peal
 - Address: 15 rue Paul Verlaine, 85710 La Garnache, France
 - Registration number: 133 102 822, La Roche-sur-Yon trade and companies register
 - Privacy contact: privacy@peal.social
@@ -47,7 +47,7 @@ Where we process personal data for an organisation, such as the comments under i
 
 **What it means**
 
-- Peal SAS, a French company, answers for the data this policy describes.
+- Peal, a French company, answers for the data this policy describes.
 - Write to privacy@peal.social about anything in it.
 
 </aside>

@@ -20,7 +20,7 @@ Ce résumé vous aide à lire la politique. Il ne la remplace pas : les sections
 
 ## À propos de cette politique
 
-Cette politique explique comment Peal SAS (« nous ») traite les données personnelles lorsque vous utilisez le service Peal hébergé à l’adresse app.peal.social et ce site. Elle suit les exigences de transparence du règlement général sur la protection des données (RGPD), articles 13 et 14.
+Cette politique explique comment Peal (« nous ») traite les données personnelles lorsque vous utilisez le service Peal hébergé à l’adresse app.peal.social et ce site. Elle suit les exigences de transparence du règlement général sur la protection des données (RGPD), articles 13 et 14.
 
 Elle ne couvre pas les instances auto-hébergées de Peal. Quiconque exploite une instance auto-hébergée est responsable du traitement de ses données et rédige sa propre politique de confidentialité.
 
@@ -37,7 +37,7 @@ Lorsque nous traitons des données personnelles pour une organisation, comme les
 
 ## Responsable du traitement
 
-- Responsable du traitement : Peal SAS
+- Responsable du traitement : Peal
 - Adresse : 15 rue Paul Verlaine, 85710 La Garnache, France
 - Numéro d’immatriculation : RCS La Roche-sur-Yon 133 102 822
 - Contact confidentialité : privacy@peal.social
@@ -47,7 +47,7 @@ Lorsque nous traitons des données personnelles pour une organisation, comme les
 
 **En clair**
 
-- Peal SAS, société française, répond des données que décrit cette politique.
+- Peal, société française, répond des données que décrit cette politique.
 - Écrivez à privacy@peal.social pour toute question à son sujet.
 
 </aside>

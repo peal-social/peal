@@ -5,7 +5,7 @@ draft: false
 updated: 2026-12-02
 ---
 
-Peal SAS (« nous ») fait fonctionner le service Peal hébergé avec les prestataires ci-dessous. Chacun ne traite des données personnelles que sur nos instructions, dans le cadre d’un accord de traitement des données (article 28 du RGPD). Nous répondons d’une partie de ces données, comme le décrit la [politique de confidentialité](/fr/privacy/). Le reste appartient aux organisations qui utilisent Peal, et nous le traitons pour elles selon l’[accord de traitement des données](/fr/dpa/).
+Peal (« nous ») fait fonctionner le service Peal hébergé avec les prestataires ci-dessous. Chacun ne traite des données personnelles que sur nos instructions, dans le cadre d’un accord de traitement des données (article 28 du RGPD). Nous répondons d’une partie de ces données, comme le décrit la [politique de confidentialité](/fr/privacy/). Le reste appartient aux organisations qui utilisent Peal, et nous le traitons pour elles selon l’[accord de traitement des données](/fr/dpa/).
 
 Une instance auto-hébergée de Peal n’utilise aucun de ces prestataires, sauf si la personne qui l’exploite les choisit.
 

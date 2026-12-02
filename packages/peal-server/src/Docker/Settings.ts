@@ -52,6 +52,15 @@ export interface AppSettings {
   /** Who mail leaves from: `MAIL_FROM`, and the blog's `EMAIL_SMTP_FROM`. */
   readonly mailFrom: string;
   /**
+   * Who sends Peal's emails, one line under each (`PEAL_MAIL_IDENTITY`), and
+   * the same for French readers (`PEAL_MAIL_IDENTITY_FR`): the company's name
+   * and form, its share capital, its registered office and its registration,
+   * as French law asks of a company's letters and emails (Code de commerce,
+   * R123-237 and R123-238) and its Kbis gives them. Set on Peal's own servers
+   * alone; self-hosters give their own through the environment.
+   */
+  readonly mailIdentity: { readonly en: string; readonly fr: string } | undefined;
+  /**
    * The Api's port on this machine, published through the swarm's routing
    * mesh. On a server nothing is published: the tunnel's connector reaches
    * every service by its alias on a network of its own, and a port the
@@ -134,6 +143,7 @@ const local = (stage: string): AppSettings => {
     siteUrl: publicUrl,
     docsUrl: publicUrl,
     mailFrom: "Peal Local <notifications@peal.test>",
+    mailIdentity: undefined,
     apiPort: port,
     storagePort: port - 10000,
     telemetry: "development",
@@ -156,6 +166,16 @@ const local = (stage: string): AppSettings => {
 };
 
 /**
+ * The company line under every email Peal's own servers send (Code de
+ * commerce, R123-237 and R123-238), as its Kbis gives it. `\u00a0` is the
+ * no-break space French writes before a colon and in a figure.
+ */
+const pealMailIdentity = {
+  en: "Peal is a French société par actions simplifiée with a share capital of €1,000. Registered office: 15 rue Paul Verlaine, 85710 La Garnache, France. Registered number: 133 102 822 RCS La Roche-sur-Yon.",
+  fr: "Peal, société par actions simplifiée au capital de 1\u00a0000\u00a0€. Siège social\u00a0: 15 rue Paul Verlaine, 85710 La Garnache, France. RCS La Roche-sur-Yon 133 102 822.",
+} as const;
+
+/**
  * The server stages. Their host names are the Environment stack's
  * (`packages/peal-stacks/environment/src/Settings.ts`, which this package
  * cannot import: the stacks import the server, not the reverse): change
@@ -170,6 +190,7 @@ const server: Readonly<Record<"sandbox" | "production", AppSettings>> = {
     siteUrl: "https://sandbox-site.peal.social",
     docsUrl: "https://sandbox-docs.peal.social",
     mailFrom: "Peal Sandbox <notifications@peal.social>",
+    mailIdentity: pealMailIdentity,
     apiPort: undefined,
     storagePort: undefined,
     telemetry: "production",
@@ -204,6 +225,7 @@ const server: Readonly<Record<"sandbox" | "production", AppSettings>> = {
     siteUrl: "https://peal.social",
     docsUrl: "https://docs.peal.social",
     mailFrom: "Peal <notifications@peal.social>",
+    mailIdentity: pealMailIdentity,
     apiPort: undefined,
     storagePort: undefined,
     telemetry: "production",
@@ -266,6 +288,7 @@ export const selfHost = (environment: StageEnvironment): AppSettings => {
     siteUrl: given("SITE_URL") ?? publicUrl,
     docsUrl: given("DOCS_URL") ?? "https://docs.peal.social",
     mailFrom,
+    mailIdentity: undefined,
     apiPort: undefined,
     storagePort: undefined,
     telemetry: "production",
@@ -334,6 +357,12 @@ export const serverEnvironment = (settings: AppSettings): Readonly<Record<string
   PUBLIC_URL: settings.publicUrl,
   SHORT_LINK_BASE: settings.shortLinkBase,
   MAIL_FROM: settings.mailFrom,
+  ...(settings.mailIdentity === undefined
+    ? {}
+    : {
+        PEAL_MAIL_IDENTITY: settings.mailIdentity.en,
+        PEAL_MAIL_IDENTITY_FR: settings.mailIdentity.fr,
+      }),
   AUTH_REQUIRE_EMAIL_VERIFICATION: settings.emailVerification ? "true" : "false",
   // Behind the tunnel, the reader's address is in the edge's header.
   // (The operators' door sets the same header: `Door.ts`.)

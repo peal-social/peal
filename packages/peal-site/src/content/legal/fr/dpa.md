@@ -18,7 +18,7 @@ Ce résumé vous aide à lire l’accord. Il n’en fait pas partie, et ce sont 
 
 ## À propos de cet accord
 
-- Cet accord de traitement des données fait partie des [conditions d’utilisation](/fr/terms/) conclues entre Peal SAS (« nous »), 15 rue Paul Verlaine, 85710 La Garnache, France, et le client qui les a acceptées (« vous »).
+- Cet accord de traitement des données fait partie des [conditions d’utilisation](/fr/terms/) conclues entre Peal (« nous »), 15 rue Paul Verlaine, 85710 La Garnache, France, et le client qui les a acceptées (« vous »).
 - Il s’applique chaque fois que nous traitons des données personnelles pour votre compte dans le service Peal hébergé à l’adresse app.peal.social, et il constitue le contrat qu’exige l’article 28, paragraphe 3, du règlement général sur la protection des données (RGPD) de l’Union européenne.
 
 Vous l’acceptez avec les conditions, et il ne demande aucune signature. Si vos propres règles demandent un exemplaire signé, écrivez à privacy@peal.social et nous vous en envoyons un contresigné.

@@ -3,21 +3,24 @@ title: Legal notice
 description: Who publishes Peal's websites and service, who hosts them, and which consumer mediator handles disputes.
 draft: false
 effective: 2026-11-27
+updated: 2026-12-05
 ---
 
 French law asks every website to say who publishes and hosts it (law no. 2004-575 of 21 June 2004 on confidence in the digital economy, Article 6 III). This page gives those details for peal.social, Peal's documentation and blog, and the hosted Peal service at app.peal.social.
 
 ## Publisher
 
-The websites and the service are published by Peal SAS, a French simplified joint-stock company with a single shareholder (société par actions simplifiée unipersonnelle) and a share capital of €1,000.
+The websites and the service are published by Peal, a French simplified joint-stock company with a single shareholder (société par actions simplifiée unipersonnelle) and a share capital of €1,000.
 
 - Registered office: 15 rue Paul Verlaine, 85710 La Garnache, France
 - Registered with the La Roche-sur-Yon trade and companies register under number 133 102 822
 - SIRET: 133 102 822 00011
+- VAT number: FR24 133 102 822
 - Activity code (APE): 58.29C, application software publishing
+- Phone: +33 7 66 90 46 73
 - Email: hello@peal.social
 
-The director of publication is Maxime Bourmaud, President of Peal SAS.
+The director of publication is Maxime Bourmaud, President of Peal.
 
 ## Hosting
 
@@ -37,7 +40,7 @@ The [terms of service](/terms/#governing-law-and-disputes) say when a request ca
 
 ## Intellectual property
 
-The Peal name and logo, and the text and pictures of these websites, belong to Peal SAS. The names and logos of the platforms Peal publishes to belong to their owners.
+The Peal name and logo, and the text and pictures of these websites, belong to Peal. The names and logos of the platforms Peal publishes to belong to their owners.
 
 Peal's source code, its SDKs and its API contract included, is published under the Apache License, Version 2.0. That licence, in the [repository](https://github.com/peal-social/peal), says what you may do with the code.
 

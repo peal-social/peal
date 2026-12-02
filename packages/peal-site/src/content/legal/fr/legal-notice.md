@@ -3,21 +3,24 @@ title: Mentions légales
 description: Qui édite les sites et le service de Peal, qui les héberge, et quel médiateur de la consommation traite les litiges.
 draft: false
 effective: 2026-11-27
+updated: 2026-12-05
 ---
 
 La loi française impose à tout site web d’indiquer qui l’édite et qui l’héberge (loi n° 2004-575 du 21 juin 2004 pour la confiance dans l’économie numérique, article 6 III). Cette page donne ces informations pour peal.social, la documentation et le blog de Peal, et le service Peal hébergé à l’adresse app.peal.social.
 
 ## Éditeur
 
-Les sites et le service sont édités par Peal SAS, société par actions simplifiée unipersonnelle au capital de 1 000 euros.
+Les sites et le service sont édités par Peal, société par actions simplifiée unipersonnelle au capital de 1 000 euros.
 
 - Siège social : 15 rue Paul Verlaine, 85710 La Garnache, France
 - Immatriculée au registre du commerce et des sociétés de La Roche-sur-Yon sous le numéro 133 102 822
 - SIRET : 133 102 822 00011
+- Numéro de TVA intracommunautaire : FR24 133 102 822
 - Code APE : 58.29C, édition de logiciels applicatifs
+- Téléphone : +33 7 66 90 46 73
 - E-mail : hello@peal.social
 
-Le directeur de la publication est Maxime Bourmaud, président de Peal SAS.
+Le directeur de la publication est Maxime Bourmaud, président de Peal.
 
 ## Hébergement
 
@@ -37,7 +40,7 @@ Les [conditions d’utilisation](/fr/terms/#droit-applicable-et-litiges) précis
 
 ## Propriété intellectuelle
 
-Le nom et le logo de Peal, ainsi que les textes et les images de ces sites, appartiennent à Peal SAS. Les noms et logos des plateformes sur lesquelles Peal publie appartiennent à leurs titulaires.
+Le nom et le logo de Peal, ainsi que les textes et les images de ces sites, appartiennent à Peal. Les noms et logos des plateformes sur lesquelles Peal publie appartiennent à leurs titulaires.
 
 Le code source de Peal, ses SDK et le contrat de son API compris, est publié sous la licence Apache, version 2.0. Cette licence, dans le [dépôt](https://github.com/peal-social/peal), indique ce que vous pouvez faire du code.
 

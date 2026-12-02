@@ -5,7 +5,7 @@ draft: false
 updated: 2026-12-02
 ---
 
-Peal SAS ("we") runs the hosted Peal service with the providers below. Each one processes personal data only on our instructions, under a data processing agreement (GDPR Article 28). Some of that data is ours to answer for, as the [privacy policy](/privacy/) describes. The rest belongs to the organisations that use Peal, and we process it for them under the [data processing agreement](/dpa/).
+Peal ("we") runs the hosted Peal service with the providers below. Each one processes personal data only on our instructions, under a data processing agreement (GDPR Article 28). Some of that data is ours to answer for, as the [privacy policy](/privacy/) describes. The rest belongs to the organisations that use Peal, and we process it for them under the [data processing agreement](/dpa/).
 
 A self-hosted instance of Peal uses none of these providers unless whoever runs it chooses them.
 
