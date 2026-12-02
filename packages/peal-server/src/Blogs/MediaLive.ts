@@ -16,7 +16,8 @@ export type Hold =
  * internal Api, acting as the system: an article holds a file with
  * `HoldAsset` (holder `article/<id>`) and lets it go with `ReleaseAsset`.
  * Each command is named after what asked: the member's command for a hold
- * (`hold:<commandId>:<assetId>`), the event for a release
+ * (`hold:<commandId>:<assetId>`), or the event for a hold again
+ * (`hold:<occurrence>:<assetId>`), the event for a release
  * (`release:<occurrence>:<assetId>`), so a second run asks once. A hold
  * says whether the file is an image (its kind, as `Delivery` reads it). A file media will not let the article hold (gone,
  * another workspace's, not ready, audio) is missing.
@@ -71,12 +72,18 @@ export const ArticleHoldsLive = Layer.effect(
   }),
 );
 
-/** The blogs model's `Media`: the `Release` policy's releases, over {@link ArticleHolds}. */
+/**
+ * The blogs model's `Media`: the `Release` policy's releases, and its holds
+ * of a file a late release let go, over {@link ArticleHolds}. A file media
+ * will not let the article hold again stays unheld.
+ */
 export const MediaLive = Media.toLayer(
   Effect.gen(function* () {
     const holds = yield* ArticleHolds;
     return {
       release: ({ assetId, holder, occurrence }) => holds.release({ assetId, articleId: holder.id, occurrence }),
+      hold: ({ assetId, holder, workspaceId, occurrence }) =>
+        holds.hold({ assetId, workspaceId, articleId: holder.id, commandId: occurrence }).pipe(Effect.asVoid),
     };
   }),
 );

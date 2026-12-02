@@ -37,6 +37,7 @@ import {
   standing,
   started,
   story,
+  ws,
 } from "./fixtures.ts";
 
 const now = "2026-11-30T10:00:00Z";
@@ -243,6 +244,32 @@ describe("an article gets its time, checked as its site would take it", () => {
 });
 
 describe("an article is taken back, or sent again", () => {
+  it.effect("scheduled again while its files were being let go: a file let go after is held again, as the article shows it", () =>
+    story(
+      Story.clock(now),
+      Story.given(article, created(illustrated)),
+      as(),
+      cleared({ files: images(cover, figure) }),
+      Story.when(new ScheduleArticle({ articleId, when: tomorrow })),
+      Story.then(article, scheduled(nine, 1, 0, [cover, figure])),
+      Story.when(new UnscheduleArticle({ articleId })),
+      Story.then(article, new ArticleUnscheduled({ revision: 2, released: [cover, figure] })),
+      // The cover's release is on its way when the article is scheduled again:
+      // the library holds its files still, so the new holds record nothing.
+      Story.call(Media.release, { assetId: cover, holder: holderOf(articleId) }),
+      cleared({ files: images(cover, figure) }),
+      Story.when(new ScheduleArticle({ articleId, when: tomorrow })),
+      Story.then(article, scheduled(nine, 3, 0, [cover, figure])),
+      Story.succeed(Media.release, undefined),
+      // The figure is not let go: the article holds it again. The cover, let go
+      // after the article held it again, is held once more.
+      Story.call(Media.hold, { assetId: cover, holder: holderOf(articleId), workspaceId: ws }),
+      Story.succeed(Media.hold, undefined),
+      Story.call(Media.hold, { assetId: figure, holder: holderOf(articleId), workspaceId: ws }),
+      Story.succeed(Media.hold, undefined),
+    ),
+  );
+
   it.effect("a scheduled article goes back to draft, lets its files go, and its deadline never fires", () =>
     story(
       Story.clock(now),
