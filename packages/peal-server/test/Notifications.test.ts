@@ -77,7 +77,8 @@ const people = memoryPeople({
 const recording = Effect.gen(function* () {
   const sent = yield* SubscriptionRef.make<ReadonlyArray<Email>>([]);
   const refuse = yield* Ref.make(false);
-  return { sent, refuse };
+  const refusals = yield* SubscriptionRef.make(0);
+  return { sent, refuse, refusals };
 });
 type Recording = Effect.Success<typeof recording>;
 /** The emails sent, once there are at least `count`: nothing left to move on the clock, only the transport to reach. */
@@ -87,6 +88,13 @@ const sentAtLeast = (recorded: Recording, count: number) =>
     Stream.runHead,
     Effect.map(Option.getOrElse((): ReadonlyArray<Email> => [])),
   );
+/** Once the transport has refused at least `count` emails, which, like a send, comes after a real promise. */
+const refusedAtLeast = (recorded: Recording, count: number) =>
+  SubscriptionRef.changes(recorded.refusals).pipe(
+    Stream.filter((refused) => refused >= count),
+    Stream.runHead,
+    Effect.asVoid,
+  );
 const transport = (recorded: Recording) =>
   Layer.succeed(
     Mailer,
@@ -94,7 +102,9 @@ const transport = (recorded: Recording) =>
       send: (email) =>
         Effect.flatMap(Ref.get(recorded.refuse), (refused) =>
           refused
-            ? Effect.fail(new MailDeliveryFailed({ cause: "synthetic refusal", retryable: true }))
+            ? SubscriptionRef.update(recorded.refusals, (count) => count + 1).pipe(
+                Effect.andThen(Effect.fail(new MailDeliveryFailed({ cause: "synthetic refusal", retryable: true }))),
+              )
             : SubscriptionRef.update(recorded.sent, (all) => [...all, email]),
         ),
     }),
@@ -306,6 +316,10 @@ describe("notifications, hosted", () => {
         yield* issue(4);
         yield* settle;
         yield* advance("5 minutes");
+        // The refusal comes after the email's render, a real promise: wait for it, and let the email
+        // put off its next try, before the clock moves on, or that try falls due past the last move.
+        yield* refusedAtLeast(recorded, 1);
+        yield* settle;
         assert.deepStrictEqual(yield* SubscriptionRef.get(recorded.sent), []);
         yield* Ref.set(recorded.refuse, false);
         yield* advance("1 minute");
