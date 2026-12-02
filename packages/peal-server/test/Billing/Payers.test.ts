@@ -69,7 +69,7 @@ const make = (key: string, externalId: string) =>
   );
 
 /** What the route does before it bills: the workspace made for the partner, and nothing else. */
-const madeOnly = (home: WorkspaceId, externalId: string) =>
+const madeOnly = (home: WorkspaceId, externalId: string, consistency: "strong" | "eventual" = "strong") =>
   Effect.gen(function* () {
     const access = yield* AccessInternalApi.Client;
     const workspaceId = WorkspaceId.make(crypto.randomUUID());
@@ -81,7 +81,7 @@ const madeOnly = (home: WorkspaceId, externalId: string) =>
         slug: Slug.make(`client-${unique()}`),
         externalId: ExternalId.make(externalId),
       },
-      { consistency: "strong" },
+      { consistency },
     );
     return workspaceId;
   });
@@ -122,6 +122,14 @@ describe("who pays for a partner's customer's workspace", () => {
       // The route's own step, after: the same pair, decided once.
       assert.strictEqual(yield* enrol(workspaceId, home), home);
       assert.strictEqual(yield* billedTo(workspaceId), home);
+    }).pipe(Effect.provide(served())),
+  );
+
+  it.live("used the moment it is made, before any view applied it: the partner pays, read from the workspace itself", () =>
+    Effect.gen(function* () {
+      const { home } = yield* partner;
+      const workspaceId = yield* madeOnly(home, `c-${unique()}`, "eventual");
+      assert.strictEqual(yield* payerOf(workspaceId), home);
     }).pipe(Effect.provide(served())),
   );
 

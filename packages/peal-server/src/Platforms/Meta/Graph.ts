@@ -22,7 +22,7 @@ import { MediaRefused } from "../Refusal/MediaRefused.ts";
 import { RateLimited } from "../Refusal/RateLimited.ts";
 import { TokenRefused } from "../Refusal/TokenRefused.ts";
 import { Unavailable } from "../Refusal/Unavailable.ts";
-import { type Limits, noAnswerOf, withLimits, withSdk } from "../SdkHttp.ts";
+import { type Limits, noAnswerOf, redirectOf, withLimits, withSdk } from "../SdkHttp.ts";
 
 // How Facebook Pages, Instagram and Threads reach Meta: the Graph API
 // through `@distilled.cloud/meta-business`, the Threads API through
@@ -160,6 +160,9 @@ const retryAfterOf = (error: object): number | null =>
 /** Reads what an SDK call failed with: its status, Meta's code and subcode from the body, never the message. */
 export const failedOf = (error: { readonly _tag: string }): Failed => {
   if (error instanceof HttpClientError.HttpClientError) {
+    // A redirect, never followed (`SdkHttp`): answered with its status.
+    const redirect = redirectOf(error);
+    if (redirect !== undefined) return { _tag: "Answered", status: redirect.status, ...errorOf(undefined), retryAfterMillis: null };
     const noAnswer: NoAnswer = noAnswerOf(error) ?? { _tag: "NoAnswer", sent: "unsent", reason: null };
     return { _tag: "NoAnswer", noAnswer };
   }

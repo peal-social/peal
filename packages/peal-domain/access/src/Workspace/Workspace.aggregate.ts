@@ -71,6 +71,8 @@ const FormerSlugs = Schema.optionalKey(Schema.Array(Slug));
 
 const Active = Schema.TaggedStruct("Active", {
   name: Schema.String,
+  /** The partner it was made for (`AddCustomer`); absent for any other workspace. */
+  partnerId: Schema.optionalKey(WorkspaceId),
   slug: Slug,
   formerSlugs: FormerSlugs,
   members: Membership,
@@ -270,6 +272,7 @@ export class Workspace extends Domain.Aggregate(
       // A partner's customer's workspace: no member; the partner's keys act in it.
       CustomerWorkspaceCreated: (_, e) => ({
         _tag: "Active" as const,
+        partnerId: e.partnerId,
         name: e.name,
         slug: e.slug,
         members: {},
