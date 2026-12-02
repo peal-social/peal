@@ -1,5 +1,6 @@
 import { listBoardSections, listBoards } from "@distilled.cloud/pinterest";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 import type { Answer, Ask } from "peal-domain-publishing/Lookup/Ask";
 import type { Grant, ReadRefusal } from "../Adapter.ts";
 import { unanswered } from "../Exchange.ts";
@@ -8,6 +9,7 @@ import { ContentRefused } from "../Refusal/ContentRefused.ts";
 import { RateLimited } from "../Refusal/RateLimited.ts";
 import { TokenRefused } from "../Refusal/TokenRefused.ts";
 import { Unavailable } from "../Refusal/Unavailable.ts";
+import { answerAs } from "../SdkHttp.ts";
 import { type Failed, onPinterest, tokenRefused } from "./PinterestApi.ts";
 import type { PinterestSettings } from "./PinterestSettings.ts";
 
@@ -24,6 +26,11 @@ export interface Listed<A> {
   readonly items: ReadonlyArray<A>;
   readonly next: string | null;
 }
+
+// What the lookups read of Pinterest's pages (`answerAs`).
+const page = <S extends Schema.Top>(item: S) => Schema.Struct({ bookmark: Schema.optional(Schema.NullOr(Schema.String)), items: Schema.Array(item) });
+const Boards = page(Schema.Struct({ id: Schema.String, name: Schema.String, privacy: Schema.optional(Schema.NullOr(Schema.String)) }));
+const Sections = page(Schema.Struct({ id: Schema.optional(Schema.NullOr(Schema.String)), name: Schema.String }));
 
 export const pinterestLookups = (settings: PinterestSettings) =>
   Effect.gen(function* () {
@@ -44,19 +51,19 @@ export const pinterestLookups = (settings: PinterestSettings) =>
 
     /** The account's boards, as publishing's `Lookups` answers `PinterestBoards`: `privacy` as Pinterest says it. */
     const boards = (grant: Grant, bookmark: string | null): Effect.Effect<Listed<{ readonly id: string; readonly name: string; readonly privacy: string | null }>, ReadRefusal | ContentRefused> =>
-      read(grant, listBoards(paging(bookmark))).pipe(
+      read(grant, listBoards(paging(bookmark)).pipe(answerAs(Boards))).pipe(
         Effect.map(({ items, bookmark: next }) => ({
-          items: (items ?? []).flatMap(({ id, name, privacy }) => (id === undefined ? [] : [{ id, name, privacy: privacy ?? null }])),
+          items: items.map(({ id, name, privacy }) => ({ id, name, privacy: privacy ?? null })),
           next: nextOf(next),
         })),
       );
 
     /** A board's sections, as publishing's `Lookups` answers `PinterestBoardSections`. */
     const sections = (grant: Grant, boardId: string, bookmark: string | null): Effect.Effect<Listed<{ readonly id: string; readonly name: string }>, ReadRefusal | ContentRefused> =>
-      read(grant, listBoardSections({ board_id: boardId, ...paging(bookmark) })).pipe(
+      read(grant, listBoardSections({ board_id: boardId, ...paging(bookmark) }).pipe(answerAs(Sections))).pipe(
         Effect.map(({ items, bookmark: next }) => ({
           // A section may come without an id, which nothing could refer to.
-          items: items.flatMap(({ id, name }) => (id === undefined ? [] : [{ id, name }])),
+          items: items.flatMap(({ id, name }) => (id === undefined || id === null ? [] : [{ id, name }])),
           next: nextOf(next),
         })),
       );

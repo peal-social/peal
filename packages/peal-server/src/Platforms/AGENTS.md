@@ -173,6 +173,11 @@ ported; this guide is how to port the others onto the same pattern.
   a write, never a refusal: the post may be live) instead of a typed value
   that lies. A field the spec leaves open (a record's `value`) is decoded
   with the adapter's own schema.
+- A read where Peal uses a few fields is decoded against Peal's own schema
+  of those fields (`answerAs(schema)` from `SdkHttp.ts`, piped before
+  `withSdk`): the SDK still builds and sends the request, but an SDK schema
+  stricter than the live answer never fails the read. A body outside that
+  schema is unreadable, as above.
 - `@distilled.cloud/gcp` holds 345 services: import one by path
   (`@distilled.cloud/gcp/youtube_v3`), never the package root.
 - Errors to refusals: read the SDK's failure as a status and the
@@ -221,6 +226,10 @@ ported; this guide is how to port the others onto the same pattern.
   under it, so a renewal that outlives its gate's turn (the turn ended,
   the call stopped as `Lost`) is never repeated by the next caller with
   the spent refresh token: a set renewed meanwhile is answered as saved.
+  A sign-in that connects an account again saves its set under the same
+  lock, and `Tokens.discard` deletes an account's sets under it: a newer
+  sign-in's set read there is never renewed over (`NewerSignIn`: the call
+  uses it), and an account with no set left saves none (`Unavailable`).
   `Tokens.renew` (the model's renewal deadlines) uses it too, inside the
   same gate.
 - The gate is the domain's `Gate` port (`serial`). On the pool it is the
@@ -416,11 +425,13 @@ account and information APIs, `googleads_v26` without its developer-token
 header); Discord `discord` (webhook calls carry no files); Telegram
 `telegram`; Slack `slack`; Threads `meta-threads` (containers, publish,
 replies, insights, long-lived token exchange and refresh); Pinterest
-`pinterest` (`Pinterest/PinterestApi.ts`; no token calls, and a delete's
-empty 204 typed as a Pin, so both stay written by hand); LinkedIn
+`pinterest` (`Pinterest/PinterestApi.ts`; no token calls, a delete's
+empty 204 typed as a Pin, and a Pin's analytics sending its metrics as
+repeated parameters, so those three stay written by hand); LinkedIn
 `linkedin` (`LinkedIn/LinkedInApi.ts`, its token calls included; the
-comment lists, which it cannot page, and a `ugcPost`'s statistics, which
-it cannot ask for, stay written by hand). None for TikTok, Snapchat or the
+comment lists, which it cannot page, a `ugcPost`'s statistics, which it
+cannot ask for, and a new comment, whose path it leaves with unescaped
+parentheses, stay written by hand). None for TikTok, Snapchat or the
 sites: those stay hand-written over `PlatformHttp`.
 
 The websites (WordPress, DEV, Hashnode, WordPress.com) are the blogs

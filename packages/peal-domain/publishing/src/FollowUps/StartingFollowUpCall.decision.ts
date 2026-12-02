@@ -1,8 +1,10 @@
 import * as Domain from "@alchemy.run/domain";
 import { SocialAccountDay, hasRoomFor } from "./SocialAccountDay.aggregate.ts";
 import { FollowUp } from "./FollowUp.aggregate.ts";
+import { dayOfSocialAccountDay } from "./FollowUp.id.ts";
 import type { FollowUpState } from "./FollowUpState.ts";
-import { FollowUpCallStarted, FollowUpCounted, StartFollowUpCall } from "./StartFollowUpCall.command.ts";
+import { FollowUpCallStarted, FollowUpCounted, FollowUpDayTurned, StartFollowUpCall } from "./StartFollowUpCall.command.ts";
+import { dayOf } from "./Terms.ts";
 
 const one = (s: FollowUpState | ReadonlyArray<FollowUpState>): FollowUpState | undefined => ("_tag" in s ? s : s[0]);
 
@@ -10,14 +12,22 @@ const one = (s: FollowUpState | ReadonlyArray<FollowUpState>): FollowUpState | u
  * Start a follow-up's call as one decision with its social account's day: the
  * call is recorded, and counted on the day, together, or not at all; a
  * day that carried out 10 already lets none start, so two follow-ups of
- * one social account cannot both take its tenth.
+ * one social account cannot both take its tenth. The day is the one the
+ * call is made on, by the decision's clock: asked on another (the day it
+ * fell due, when a UTC midnight passed since), it records the day it is
+ * now on the follow-up (`FollowUpDayTurned`) and starts nothing, and the
+ * run asks again on that day.
  */
 export class StartingFollowUpCall extends Domain.Decision(StartFollowUpCall, {
   reads: { followUp: FollowUp, day: SocialAccountDay },
   keyOf: (cmd) => ({ followUp: cmd.followUpId, day: cmd.socialAccountDay }),
-  decide: ({ followUp, day }, cmd) => {
+  decide: ({ followUp, day }, cmd, { now }) => {
     const s = followUp.state;
     if (s._tag !== "Kept" || s.status._tag !== "Due" || s.status.attempt !== cmd.attempt) return [];
+    const today = dayOf(now);
+    if (dayOfSocialAccountDay(cmd.socialAccountDay) !== today) {
+      return [followUp.record(new FollowUpDayTurned({ attempt: cmd.attempt, day: today }))];
+    }
     if (!hasRoomFor(day.state.counted, cmd.followUpId)) return [];
     return [
       followUp.record(new FollowUpCallStarted({ attempt: cmd.attempt, idempotencyKey: `${cmd.followUpId}/${cmd.attempt}` })),
@@ -29,6 +39,8 @@ export class StartingFollowUpCall extends Domain.Decision(StartFollowUpCall, {
   reply: ({ followUp }, events) => {
     const s = one(followUp);
     if (s?._tag !== "Kept") return { call: { _tag: "Stop" as const } };
+    const turned = events.find((event) => event._tag === "FollowUpDayTurned");
+    if (turned !== undefined) return { call: { _tag: "OtherDay" as const, day: turned.day } };
     if (s.status._tag === "Calling" && events.some((event) => event._tag === "FollowUpCallStarted")) {
       return { call: { _tag: "Go" as const, startedAt: s.status.startedAt, idempotencyKey: s.status.idempotencyKey } };
     }

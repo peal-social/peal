@@ -1,13 +1,17 @@
-import { getPinAnalytics, getUserAccount } from "@distilled.cloud/pinterest";
+import { getUserAccount } from "@distilled.cloud/pinterest";
 import { maxCount } from "peal-domain-analytics/Metrics";
 import { type PostFound, PutOff } from "peal-domain-analytics/Reader.external";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 import type { MetricsAdapter, ReadCall } from "../../Analytics/MetricsAdapters.ts";
+import { bodyAs } from "../Exchange.ts";
 import { PlatformHttp } from "../PlatformHttp.ts";
 import { TokenRefused } from "../Refusal/TokenRefused.ts";
-import { type Failed, notFound, onPinterest, tokenRefused } from "./PinterestApi.ts";
+import { answerAs } from "../SdkHttp.ts";
+import { type Failed, failedOfAnswer, notFound, onPinterest, pinAnalytics, tokenRefused } from "./PinterestApi.ts";
 import { type PinterestSettings, pinterestSettings } from "./PinterestSettings.ts";
 
 // Pinterest's metrics: a Pin's analytics over the 90 days `pins/analytics`
@@ -20,6 +24,19 @@ import { type PinterestSettings, pinterestSettings } from "./PinterestSettings.t
 const pinId = /^\d{1,30}$/u;
 const window = Duration.days(89);
 const metricTypes = ["IMPRESSION", "SAVE", "TOTAL_COMMENTS", "TOTAL_REACTIONS"] as const;
+
+// What the reader reads of Pinterest's answers: the analytics' counts per
+// metric, per split (`all` where it is not split), and the account's counters.
+const Counts = Schema.Record(Schema.String, Schema.Number);
+const Analytics = Schema.Record(
+  Schema.String,
+  Schema.Struct({ lifetime_metrics: Schema.optional(Schema.NullOr(Counts)), summary_metrics: Schema.optional(Schema.NullOr(Counts)) }),
+);
+const Counters = Schema.Struct({
+  follower_count: Schema.optional(Schema.NullOr(Schema.Number)),
+  following_count: Schema.optional(Schema.NullOr(Schema.Number)),
+  pin_count: Schema.optional(Schema.NullOr(Schema.Number)),
+});
 
 const countOf = (counts: Readonly<Record<string, number | undefined>> | null | undefined, name: string): number | null => {
   const value = counts?.[name];
@@ -38,25 +55,21 @@ export const pinterestMetrics = (settings: PinterestSettings) =>
         if (!pinId.test(call.platformPostId)) return { _tag: "Missing" } satisfies PostFound;
         const today = yield* DateTime.now;
         const day = (at: DateTime.Utc) => DateTime.formatIsoDateUtc(at);
-        const read = yield* getPinAnalytics({
-          pin_id: call.platformPostId,
+        // No answer says nothing of the Pin: the read is put off.
+        const answer = yield* pinAnalytics(http, settings, call.secret.accessToken, call.platformPostId, {
           start_date: day(DateTime.subtractDuration(today, window)),
           end_date: day(today),
-          metric_types: [...metricTypes],
-        }).pipe(
-          onPinterest(settings, call.secret.accessToken),
-          Effect.map((splits) => ({ _tag: "Read" as const, splits })),
-          Effect.catch((failed: Failed): Effect.Effect<{ readonly _tag: "Missing" | "Failed" }, TokenRefused | PutOff> =>
-            tokenRefused(failed)
-              ? Effect.fail(new TokenRefused())
-              : failed._tag === "Answered" && (failed.status === 429 || failed.status >= 500)
-                ? Effect.fail(new PutOff())
-                : Effect.succeed({ _tag: notFound(failed) ? ("Missing" as const) : ("Failed" as const) }),
-          ),
-          Effect.provideService(PlatformHttp, http),
-        );
-        if (read._tag !== "Read") return { _tag: read._tag } satisfies PostFound;
-        const metrics = read.splits["all"] ?? Object.values(read.splits)[0];
+          metric_types: metricTypes,
+        }).pipe(Effect.mapError(() => new PutOff()));
+        if (answer.status !== 200) {
+          const failed = failedOfAnswer(answer);
+          if (tokenRefused(failed)) return yield* new TokenRefused();
+          if (answer.status === 429 || answer.status >= 500) return yield* new PutOff();
+          return { _tag: notFound(failed) ? "Missing" : "Failed" } satisfies PostFound;
+        }
+        const splits = bodyAs(Analytics)(answer);
+        if (Option.isNone(splits)) return { _tag: "Failed" } satisfies PostFound;
+        const metrics = splits.value["all"] ?? Object.values(splits.value)[0];
         if (metrics === undefined) return { _tag: "Failed" } satisfies PostFound;
         const { lifetime_metrics: lifetime, summary_metrics: summary } = metrics;
         const overLife = (name: string) => countOf(lifetime, name) ?? countOf(summary, name) ?? 0;
@@ -79,6 +92,7 @@ export const pinterestMetrics = (settings: PinterestSettings) =>
     const socialAccount = (call: ReadCall) =>
       Effect.gen(function* () {
         const counters = yield* getUserAccount({}).pipe(
+          answerAs(Counters),
           onPinterest(settings, call.secret.accessToken),
           Effect.mapError(putOff),
           Effect.provideService(PlatformHttp, http),

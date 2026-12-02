@@ -6,7 +6,7 @@ import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import type { CallRefusal } from "../Adapter.ts";
 import { bodyAs, unanswered } from "../Exchange.ts";
-import type { NoAnswer, PlatformAnswer } from "../PlatformHttp.ts";
+import type { NoAnswer, PlatformAnswer, PlatformHttp } from "../PlatformHttp.ts";
 import { ContentRefused } from "../Refusal/ContentRefused.ts";
 import { MediaRefused } from "../Refusal/MediaRefused.ts";
 import { RateLimited } from "../Refusal/RateLimited.ts";
@@ -67,6 +67,26 @@ export const failedOfAnswer = (answer: PlatformAnswer): Failed => {
     code: Option.getOrNull(Option.map(bodyAs(PinterestError)(answer), ({ code }) => code)),
     retryAfterMillis: waitOf({ headers: answer.headers }, Number.isFinite(after) && after >= 0 ? Math.round(after * 1000) : null),
   };
+};
+
+/**
+ * A Pin's analytics over a window, for these metrics.
+ *
+ * SDK gap: `getPinAnalytics` sends `metric_types` as one parameter per
+ * metric (`metric_types=IMPRESSION&metric_types=SAVE`), where Pinterest's
+ * description takes one comma-separated list (`explode: false`). This read
+ * stays written by hand.
+ */
+export const pinAnalytics = (
+  http: PlatformHttp["Service"],
+  settings: PinterestSettings,
+  accessToken: string,
+  pinId: string,
+  window: { readonly start_date: string; readonly end_date: string; readonly metric_types: ReadonlyArray<string> },
+) => {
+  const url = new URL(`/v5/pins/${encodeURIComponent(pinId)}/analytics`, settings.api);
+  url.search = new URLSearchParams({ start_date: window.start_date, end_date: window.end_date, metric_types: window.metric_types.join(",") }).toString();
+  return http.send({ url, method: "GET", headers: { accept: "application/json", authorization: `Bearer ${accessToken}` }, body: null });
 };
 
 /** Runs one SDK call under the account's access token, failing with how it failed. */

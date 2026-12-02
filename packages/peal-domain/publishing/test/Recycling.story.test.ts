@@ -34,6 +34,7 @@ import { Repeated, SourceFreed, SourceTaken } from "../src/Recycling/Repeated.ag
 import { RecyclingResumed, ResumeRecycling } from "../src/Recycling/ResumeRecycling.command.ts";
 import { RecyclingRuleExists, RecyclingStarted, StartRecycling } from "../src/Recycling/StartRecycling.command.ts";
 import { StopRecycling } from "../src/Recycling/StopRecycling.command.ts";
+import { TidyRecycling } from "../src/Recycling/TidyRecycling.command.ts";
 import { TooManyRecyclingRules } from "../src/Recycling/TooManyRecyclingRules.rejection.ts";
 import type { Variant } from "../src/Recycling/Variant.ts";
 import { Directory } from "../src/Rules/Directory.external.ts";
@@ -502,6 +503,40 @@ describe("members change, pause, resume and stop a rule", () => {
       Story.rejected(new RecyclingRuleNotFound({ ruleId })),
       Story.when(new ResumeRecycling({ ruleId, workspaceId: ws, postId, variants: null })),
       Story.rejected(new RecyclingRuleNotFound({ ruleId })),
+    ),
+  );
+});
+
+describe("tidying after a rule ends", () => {
+  // `RecyclingTidying` reads the rule ended, then frees its source and its count; a member may
+  // resume the rule between the two. The freeing is decided with the rule, so it frees nothing then.
+  it.effect("a rule resumed before its tidying keeps its source and its count", () =>
+    story(
+      Story.clock("2026-12-08T09:00:00Z"),
+      Story.given(
+        rule,
+        startedEvent(),
+        new RecyclingEnded({ reason: "planLimit" }),
+        new RecyclingResumed({ nextDueAt: at("2026-12-14T09:00:00Z"), variants: [] }),
+      ),
+      Story.given(repeated, new SourceTaken({ ruleId })),
+      Story.given(counted, new RecyclingRuleCounted({ ruleId })),
+      Story.when(new TidyRecycling({ ruleId, workspaceId: ws, postId })),
+      Story.then(repeated),
+      Story.then(counted),
+    ),
+  );
+
+  it.effect("a rule still ended lets its source and its count go, once", () =>
+    story(
+      Story.given(rule, startedEvent(), new RecyclingEnded({ reason: "stopped" })),
+      Story.given(repeated, new SourceTaken({ ruleId })),
+      Story.given(counted, new RecyclingRuleCounted({ ruleId })),
+      Story.when(new TidyRecycling({ ruleId, workspaceId: ws, postId })),
+      ...tidied,
+      Story.when(new TidyRecycling({ ruleId, workspaceId: ws, postId })),
+      Story.then(repeated),
+      Story.then(counted),
     ),
   );
 });

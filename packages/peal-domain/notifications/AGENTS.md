@@ -39,7 +39,9 @@ weekly digest and a new account's welcome. It follows Alchemy's conventions
   each try of `SendEmail` (resolved, category off, no longer a member who
   may read: skipped). Notices told within `window` (5 minutes) of a
   person's first go in one email (`Outbox`, `CloseEmail` deadline). A try
-  refused for now waits `retries`, about five hours, then is given up.
+  refused for now waits `retries`, about five hours, then is given up. A
+  mailer that sends one message per notice answers `PartlySent` when the
+  transport took some before refusing: no later try tells those again.
 - The digest and the welcome are deadlines per person, never a scan:
   `OpenDigest` each Monday at the person's own minute (`digestAt`),
   `CheckWelcome` after each of `checks`. Each email's idempotency key is the

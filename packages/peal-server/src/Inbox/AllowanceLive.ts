@@ -18,7 +18,10 @@ import { payerOf } from "../Billing/Payers.ts";
  * written, to the customer that pays for the workspace. The command id is
  * the claim's own (`reply:<id>`, `message:<id>`), so a claim asked again
  * counts once, and its return is `<claim>:return`. A full month is
- * `LimitReached`. Billing's commands carry no session: the port acts as the
+ * `LimitReached`. A release first sends the claim again under its id, so
+ * it gives back only what that claim counted, whether its run claimed
+ * already, died after, or claims later (billing gives back a unit of the
+ * month whatever claimed it). Billing's commands carry no session: the port acts as the
  * system.
  */
 export const InboxAllowanceLive = Allowance.toLayer(
@@ -47,7 +50,20 @@ export const InboxAllowanceLive = Allowance.toLayer(
         }).pipe(Effect.provide(context)),
       release: ({ claimId, workspaceId, at }) =>
         Effect.gen(function* () {
-          yield* billing.ReturnUsage(yield* book(workspaceId, at), { commandId: `${claimId}:return` }).pipe(Effect.orDie);
+          const usage = yield* book(workspaceId, at);
+          // The claim, sent again under its own id: billing answers a counted one from its receipt and counts
+          // nothing more; one never counted is counted now, so the return below always gives back what this
+          // claim counted, once, and a run that claims later gets the receipt. Refused, nothing was counted.
+          const counted = yield* billing.ClaimUsage(usage, { commandId: claimId }).pipe(
+            Effect.as(true),
+            Effect.catchTags({
+              LimitReached: () => Effect.succeed(false),
+              NotCurrentPeriod: () => Effect.succeed(false),
+              NotBilledTo: () => Effect.succeed(false),
+            }),
+            Effect.orDie,
+          );
+          if (counted) yield* billing.ReturnUsage(usage, { commandId: `${claimId}:return` }).pipe(Effect.orDie);
           return {};
         }).pipe(Effect.provide(context)),
     };

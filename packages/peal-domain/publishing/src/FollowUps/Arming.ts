@@ -7,7 +7,8 @@ import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { Directory } from "../Rules/Directory.external.ts";
 import { ArmFollowUp } from "./ArmFollowUp.command.ts";
 import { FollowUp } from "./FollowUp.aggregate.ts";
-import { followUpIdOf } from "./FollowUp.id.ts";
+import { FollowUpRule } from "./FollowUpRule.aggregate.ts";
+import { type FollowUpId, followUpIdOf } from "./FollowUp.id.ts";
 import type { FollowUpRuleId } from "./FollowUpRule.id.ts";
 import { type Kept, kindsOf } from "./RuleState.ts";
 import { carries, putOffFirst, window } from "./Terms.ts";
@@ -36,11 +37,23 @@ export const firstDueOf = (rule: Kept, liveAt: DateTime.Utc): DateTime.Utc =>
  * Arm the rule's follow-ups on a target that went live, one per kind the
  * rule asks for and the social account's platform carries, each keyed by target
  * and kind. A social account the workspace no longer has, or a target whose
- * window passed, gets none. Built once, with the services it reads.
+ * window passed, gets none. A follow-up another rule armed and left waiting
+ * when it ended is taken over (`replaces`): a rule's end is final, so what
+ * was read stays true when the follow-up decides. Built once, with the
+ * services it reads.
  */
 export const Armer = Effect.gen(function* () {
   const directory = yield* Directory;
   const followUps = yield* FollowUp;
+  const rules = yield* FollowUpRule;
+  // The rule an earlier follow-up waits for, when that rule ended.
+  const endedHolder = Effect.fn(function* (followUpId: FollowUpId, ruleId: FollowUpRuleId) {
+    const existing = yield* followUps.get(FollowUp.ref(followUpId));
+    if (existing._tag !== "Kept" || existing.ruleId === ruleId) return {};
+    if (existing.status._tag !== "Armed" && existing.status._tag !== "Due") return {};
+    const holder = yield* rules.get(FollowUpRule.ref(existing.ruleId));
+    return holder._tag === "Kept" && holder.status._tag === "Ended" ? { replaces: existing.ruleId } : {};
+  });
   return Effect.fn(function* (ruleId: FollowUpRuleId, rule: Kept, target: LiveTarget, now: DateTime.Utc) {
   const until = DateTime.addDuration(target.liveAt, window);
   if (DateTime.isGreaterThan(now, until)) return;
@@ -49,9 +62,11 @@ export const Armer = Effect.gen(function* () {
   if (socialAccount === undefined) return;
   for (const kind of kindsOf(rule)) {
     if (!carries(socialAccount.platform, kind)) continue;
+    const followUpId = followUpIdOf(target.targetId, kind);
+    const over = yield* endedHolder(followUpId, ruleId);
     yield* followUps.send(
       new ArmFollowUp({
-        followUpId: followUpIdOf(target.targetId, kind),
+        followUpId,
         workspaceId: target.workspaceId,
         ruleId,
         postId: target.postId,
@@ -62,6 +77,7 @@ export const Armer = Effect.gen(function* () {
         liveAt: target.liveAt,
         until,
         dueAt: firstDueOf(rule, target.liveAt),
+        ...over,
       }),
     );
   }

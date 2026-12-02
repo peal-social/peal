@@ -51,16 +51,18 @@ export class ReshuffleQueue extends Domain.Command(
 ) {}
 
 /**
- * Give back to a post the time it held before a reshuffle that could not
- * move it (its month was refused, or it changed since): the new time is
- * freed if it holds it, and the old one held again if no other post took
- * it. Sent by `Reshuffling`; safe to send twice.
+ * Give back to the posts of a reshuffle that could not move them (a month
+ * was refused, or they changed since) the times they held before it, all
+ * at once: each new time a post holds is freed first, then each old time
+ * is held again if no other post holds it, or only a post of these whose
+ * new time this is. So posts given back in any order each get their own.
+ * Sent by `Reshuffling`; safe to send twice.
  */
 export class PutBack extends Domain.Command(
   "PutBack",
   {
-    input: { queueId: QueueId, postId: PostId, from: Schema.DateTimeUtc, to: Schema.DateTimeUtc },
+    input: { queueId: QueueId, moves: Schema.Array(Move) },
     events: [SlotFreed, SlotHeld],
   },
-  { description: "Gives a post back the queue's time it held before a reshuffle that could not move it." },
+  { description: "Gives posts back the queue's times they held before a reshuffle that could not move them." },
 ) {}

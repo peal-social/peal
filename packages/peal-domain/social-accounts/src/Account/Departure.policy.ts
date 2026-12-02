@@ -19,7 +19,7 @@ export const forgetAfter = "1 day";
  * its place in the plan, when it had one; then forget it a day later (at
  * once when its workspace is erased). An
  * account that moved hands its token sets and its place to the account it
- * became instead.
+ * became instead, and lets them go when that account has left already.
  * Each step is safe to run again: the claim is released once, the store
  * and billing are idempotent, and the deadline has one id per account.
  */
@@ -47,6 +47,15 @@ export const DepartureLive = Departure.toLayer(
           to: reservationOf(movedTo.accountId),
           workspaceId: movedTo.workspaceId,
         });
+        // The account it became may have left already, its own departure run
+        // before anything was handed to it: then what was just handed is let
+        // go here. Read after the handover, so a departure that comes later
+        // finds it handed and lets it go itself.
+        const arrived = yield* accounts.get(movedTo.accountId);
+        if (arrived._tag === "Gone") {
+          yield* tokens.discard({ accountId: movedTo.accountId });
+          yield* allowance.release({ reservation: reservationOf(movedTo.accountId), workspaceId: movedTo.workspaceId });
+        }
       } else {
         yield* tokens.discard({ accountId });
         // A refused account never got a place.

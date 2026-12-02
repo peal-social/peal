@@ -12,6 +12,12 @@
         "cwd": "{projectRoot}"
       }
     },
+    "test": {
+      "command": "vitest run",
+      "options": {
+        "cwd": "{projectRoot}"
+      }
+    },
     "plan": {
       "command": "sh scripts/stage.sh plan",
       "options": {

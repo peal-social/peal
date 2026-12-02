@@ -12,6 +12,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import type { Method } from "../Outbound/Transport.ts";
+import { AnswerParseError } from "./AnswerParseError.ts";
 import { type NoAnswer, PlatformHttp, type Upload } from "./PlatformHttp.ts";
 
 // A platform's SDK (`@distilled.cloud/<platform>`) takes Effect's
@@ -38,6 +39,23 @@ export interface Limits {
 export const SdkLimits = Context.Reference<Limits>("Peal/Platforms/SdkLimits", {
   defaultValue: () => ({ maxBytes: 1024 * 1024, timeout: Duration.seconds(20), maxRequestBytes: 64 * 1024 * 1024 }),
 });
+
+/**
+ * A call whose answer the adapter reads only a few fields of: the SDK
+ * builds and sends the request and maps the answer onto its own names,
+ * but the answer is checked against `schema`, the adapter's own schema of
+ * those fields, never against the SDK's whole output, which may be
+ * stricter than what the platform sends. A 2xx not in that shape fails as
+ * `AnswerParseError`, unreadable as an SDK's parse error is. Pipe it
+ * before `withSdk`, whose checking it replaces for this call.
+ */
+export const answerAs =
+  <T>(schema: Schema.Codec<T, unknown>) =>
+  <A, E, R>(call: Effect.Effect<A, E, R>): Effect.Effect<T, E | AnswerParseError, R> =>
+    call.pipe(
+      Effect.provide(ResponseValidation.lenient),
+      Effect.flatMap((answer) => Schema.decodeUnknownEffect(schema)(answer).pipe(Effect.mapError(() => new AnswerParseError()))),
+    );
 
 /** Runs `call` with these limits in place of the ones in force (an upload: a longer time, a bigger answer). */
 export const withLimits =

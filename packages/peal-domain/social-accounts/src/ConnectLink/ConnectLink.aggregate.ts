@@ -10,6 +10,7 @@ import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { connectSocialAccounts } from "../Permissions.ts";
 import { Login, SocialPlatform } from "../Platform.ts";
 import { ConnectLinkId } from "./ConnectLink.id.ts";
+import { ContinueLink, LinkContinued } from "./ContinueLink.command.ts";
 import { LinkCreated, Locale } from "./CreateLink.command.ts";
 import { ExpireLink, LinkExpired } from "./ExpireLink.command.ts";
 import { ForgetLink, LinkForgotten } from "./ForgetLink.command.ts";
@@ -35,6 +36,11 @@ const made = {
   startedPlatform: Schema.NullOr(SocialPlatform),
   connectedPlatforms: Schema.Array(SocialPlatform),
   connectedAccounts: Schema.Array(SocialAccountId),
+  // The sign-ins that came back from their platform while the link was open: what they connect is
+  // recorded. A state kept before it was read has none.
+  continuing: Schema.Array(Schema.Struct({ browser: Schema.String, platform: SocialPlatform })).pipe(
+    Schema.withDecodingDefaultKey(Effect.succeed([])),
+  ),
 };
 
 const Pending = Schema.TaggedStruct("Pending", made);
@@ -66,12 +72,23 @@ const usableAt = (s: ConnectLinkState, now: DateTime.Utc): Pending | LinkUnusabl
 const over = (s: ConnectLinkState, how: "completed" | "revoked" | "expired"): ConnectLinkState =>
   s._tag === "Pending" ? { ...s, _tag: "Over" as const, how, browser: null, forgotten: false } : s;
 
+/** Whether `browser`'s sign-in at `platform` went on while the link was open (`ContinueLink`). */
+const wentOn = (s: ConnectLinkState, browser: string, platform: string): s is Exclude<ConnectLinkState, { _tag: "Absent" }> =>
+  s._tag !== "Absent" && s.continuing.some((step) => step.browser === browser && step.platform === platform);
+
+/** The accounts of `ids` not among `known`, in order. */
+const newOnly = (known: ReadonlyArray<SocialAccountId>, ids: ReadonlyArray<SocialAccountId>) =>
+  ids.filter((id) => !known.includes(id));
+
 /**
  * A connect link: whoever holds its address connects an account of each
  * platform it names, in order, to its workspace, without a Peal account;
  * or connects one account again. Keyed by the digest of its token. It
  * works once a platform, 20 starts at most, until it runs out; only the
- * browser that started a sign-in finishes it. It is kept 30 days once
+ * browser that started a sign-in goes on with it once the platform
+ * answered (`ContinueLink`), and what a sign-in connected once it went on
+ * is recorded, even on a link taken back or run out meanwhile, or started
+ * again by another browser. It is kept 30 days once
  * over, for its maker to read, then removed (`LinkLifetime`).
  */
 export class ConnectLink extends Domain.Aggregate(
@@ -81,7 +98,7 @@ export class ConnectLink extends Domain.Aggregate(
     state: ConnectLinkState,
     initial: { _tag: "Absent" },
     events: [LinkCreated],
-    commands: [StartLink, RecordLinkConnection, RevokeLink, ExpireLink, ForgetLink],
+    commands: [StartLink, ContinueLink, RecordLinkConnection, RevokeLink, ExpireLink, ForgetLink],
     keyOf: (command) => command.linkId,
     decide: {
       StartLink: (s, cmd, { now }) => {
@@ -91,7 +108,27 @@ export class ConnectLink extends Domain.Aggregate(
         if (link.starts >= maxStarts) return new LinkUnusable({ reason: "exhausted" });
         return [new LinkStarted({ platform: cmd.platform, browser: cmd.browser, starts: link.starts + 1 })];
       },
+      ContinueLink: (s, cmd, { now }) => {
+        const link = usableAt(s, now);
+        if (link._tag === "LinkUnusable") return link;
+        if (link.browser !== cmd.browser || link.startedPlatform !== cmd.platform) {
+          return new LinkUnusable({ reason: "browser" });
+        }
+        return wentOn(link, cmd.browser, cmd.platform) ? [] : [new LinkContinued({ platform: cmd.platform, browser: cmd.browser })];
+      },
       RecordLinkConnection: (s, cmd, { now }) => {
+        // A sign-in that went on while the link was open: what it connected is the link's, whatever happened since.
+        if (wentOn(s, cmd.browser, cmd.platform)) {
+          const added = newOnly(s.connectedAccounts, cmd.accountIds);
+          const [first, ...rest] = added;
+          if (first === undefined) return [];
+          const progressed = new LinkProgressed({ platform: cmd.platform, accountIds: [first, ...rest] });
+          if (s._tag === "Over") return [progressed];
+          const done = waitingOf({ ...s, connectedPlatforms: [...s.connectedPlatforms, cmd.platform] }).length === 0;
+          return done
+            ? [progressed, new LinkCompleted({ workspaceId: s.workspaceId, accountIds: [...s.connectedAccounts, ...added] })]
+            : [progressed];
+        }
         const link = usableAt(s, now);
         if (link._tag === "LinkUnusable") return link;
         if (link.browser !== cmd.browser || link.startedPlatform !== cmd.platform) {
@@ -136,19 +173,24 @@ export class ConnectLink extends Domain.Aggregate(
         startedPlatform: null,
         connectedPlatforms: [],
         connectedAccounts: [],
+        continuing: [],
       }),
       LinkStarted: (s, e) =>
         s._tag === "Pending" ? { ...s, starts: e.starts, browser: e.browser, startedPlatform: e.platform } : s,
+      LinkContinued: (s, e) =>
+        s._tag === "Pending" ? { ...s, continuing: [...s.continuing, { browser: e.browser, platform: e.platform }] } : s,
       LinkProgressed: (s, e) =>
         s._tag === "Pending"
           ? {
               ...s,
-              browser: null,
-              startedPlatform: null,
-              connectedPlatforms: [...s.connectedPlatforms, e.platform],
-              connectedAccounts: [...s.connectedAccounts, ...e.accountIds.filter((id) => !s.connectedAccounts.includes(id))],
+              // A sign-in started since at another platform keeps its browser.
+              ...(s.startedPlatform === e.platform ? { browser: null, startedPlatform: null } : {}),
+              connectedPlatforms: s.connectedPlatforms.includes(e.platform) ? s.connectedPlatforms : [...s.connectedPlatforms, e.platform],
+              connectedAccounts: [...s.connectedAccounts, ...newOnly(s.connectedAccounts, e.accountIds)],
             }
-          : s,
+          : s._tag === "Over"
+            ? { ...s, connectedAccounts: [...s.connectedAccounts, ...newOnly(s.connectedAccounts, e.accountIds)] }
+            : s,
       LinkCompleted: (s) => over(s, "completed"),
       LinkRevoked: (s) => over(s, "revoked"),
       LinkExpired: (s) => over(s, "expired"),

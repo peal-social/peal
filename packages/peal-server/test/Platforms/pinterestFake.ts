@@ -71,7 +71,8 @@ export const fakePinterest = (app: { readonly id: string; readonly secret: strin
     }
     if (method === "POST" && path === "/v5/media") {
       const id = String(5_000 + media.size + 1);
-      const fields = { key: `uploads/${id}`, policy: "synthetic-policy", "x-amz-signature": "synthetic-signature" };
+      // One field the API description does not list, which the upload must send all the same.
+      const fields = { key: `uploads/${id}`, policy: "synthetic-policy", "x-amz-signature": "synthetic-signature", "x-amz-meta-synthetic": "kept" };
       media.set(id, { uploaded: 0, polls: 0, fields });
       return { status: 201, body: { media_id: id, media_type: "video", upload_url: "https://uploads.pinterest.test/", upload_parameters: fields } };
     }
@@ -114,6 +115,9 @@ export const fakePinterest = (app: { readonly id: string; readonly secret: strin
     const analytics = /^\/v5\/pins\/(\d+)\/analytics$/u.exec(path);
     if (method === "GET" && analytics !== null) {
       if (!pins.some((pin) => pin.id === analytics[1])) return error(404, 50);
+      // Pinterest takes the metrics as one comma-separated list (`explode: false`).
+      const metrics = request.query.getAll("metric_types");
+      if (metrics.length !== 1 || !(metrics[0] ?? "").includes(",")) return error(400, 1);
       return {
         status: 200,
         body: { all: { daily_metrics: [], summary_metrics: { IMPRESSION: 410, SAVE: 6 }, lifetime_metrics: { TOTAL_COMMENTS: 2, TOTAL_REACTIONS: 11 } } },
@@ -128,7 +132,7 @@ export const fakePinterest = (app: { readonly id: string; readonly secret: strin
           : error(400, 1);
     }
     if (method === "GET" && path === "/v5/boards/1001/sections") {
-      return { status: 200, body: { items: [{ id: "2001", name: "Synthetic section" }, { name: "No id" }], bookmark: null } };
+      return { status: 200, body: { items: [{ id: "2001", name: "Synthetic section" }, { id: null, name: "No id" }], bookmark: null } };
     }
     return error(404, 1);
   };
@@ -138,7 +142,8 @@ export const fakePinterest = (app: { readonly id: string; readonly secret: strin
     if (request.method !== "POST") return { status: 405 };
     const key = /name="key"\r\n\r\n([^\r]+)/u.exec(request.text)?.[1] ?? "";
     const found = [...media.values()].find((each) => each.fields["key"] === key);
-    if (found === undefined || !request.text.includes('name="file"')) return { status: 400 };
+    const sent = (name: string) => request.text.includes(`name="${name}"`);
+    if (found === undefined || !Object.keys(found.fields).every(sent) || !sent("file")) return { status: 400 };
     found.uploaded = request.bytes.byteLength;
     found.streamed = request.streamed;
     return { status: 204 };

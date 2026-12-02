@@ -8,7 +8,7 @@ import { EndFollowUpCall, FollowUpCallEnded } from "./EndFollowUpCall.command.ts
 import { FollowUpId } from "./FollowUp.id.ts";
 import { type AfterCall, FollowUpState, followUpFold } from "./FollowUpState.ts";
 import { FollowUpPutOff, PutOffFollowUp } from "./PutOffFollowUp.command.ts";
-import { FollowUpCallStarted } from "./StartFollowUpCall.command.ts";
+import { FollowUpCallStarted, FollowUpDayTurned } from "./StartFollowUpCall.command.ts";
 import { dayOf, nextDay, putOffAfter } from "./Terms.ts";
 
 /**
@@ -23,7 +23,7 @@ export class FollowUp extends Domain.Aggregate(
     id: FollowUpId,
     state: FollowUpState,
     initial: { _tag: "Absent" },
-    events: [FollowUpCallStarted],
+    events: [FollowUpCallStarted, FollowUpDayTurned],
     commands: [ArmFollowUp, CheckFollowUp, PutOffFollowUp, CancelFollowUp, EndFollowUpCall],
     keyOf: (command) => command.followUpId,
     decide: {
@@ -31,8 +31,15 @@ export class FollowUp extends Domain.Aggregate(
         const fresh = s._tag === "Absent";
         // One given up as its rule ended leaves its kind to the next rule.
         const freed = s._tag === "Kept" && s.status._tag === "Cancelled" && s.status.reason === "ruleEnded" && s.ruleId !== cmd.ruleId;
-        if (!fresh && !freed) return [];
-        const { followUpId: _, _tag: __, ...facts } = cmd;
+        // So does one still waiting for a rule that ended (the sender read it ended, which it stays): its call not begun.
+        const left =
+          s._tag === "Kept" &&
+          (s.status._tag === "Armed" || s.status._tag === "Due") &&
+          cmd.replaces !== undefined &&
+          s.ruleId === cmd.replaces &&
+          s.ruleId !== cmd.ruleId;
+        if (!fresh && !freed && !left) return [];
+        const { followUpId: _, _tag: __, replaces: ___, ...facts } = cmd;
         return [new FollowUpArmed(facts)];
       },
       CheckFollowUp: (s, cmd, { now }) => {
@@ -82,6 +89,7 @@ export class FollowUp extends Domain.Aggregate(
       FollowUpExpired: (s, e, { at }) => followUpFold.FollowUpExpired(s, e, at),
       FollowUpCancelled: (s, e, { at }) => followUpFold.FollowUpCancelled(s, e, at),
       FollowUpCallStarted: (s, e, { at }) => followUpFold.FollowUpCallStarted(s, e, at),
+      FollowUpDayTurned: (s, e) => followUpFold.FollowUpDayTurned(s, e),
       FollowUpCallEnded: (s, e, { at }) => followUpFold.FollowUpCallEnded(s, e, at),
     },
   },

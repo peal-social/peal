@@ -19,11 +19,12 @@ import { Gate, ReplyRefused } from "../src/Gate.external.ts";
 import { ArchiveReview, ReviewArchived } from "../src/Review/ArchiveReview.command.ts";
 import { ReplyWithdrawn, WithdrawalFailed } from "../src/Review/EndWithdrawal.command.ts";
 import { OpenReview, ReviewOpened } from "../src/Review/OpenReview.command.ts";
-import { ReviewNotFound, ReviewReplyPending, ReviewReplyWritten } from "../src/Review/ReplyToReview.command.ts";
+import { ReplyToReview, ReviewNotFound, ReviewReplyPending, ReviewReplyWritten } from "../src/Review/ReplyToReview.command.ts";
 import { Review } from "../src/Review/Review.aggregate.ts";
 import { ReviewId } from "../src/Review/Review.id.ts";
 import { type ReviewFactsValue, ReviewFacts } from "../src/Review/ReviewFacts.context.ts";
 import { Reviews } from "../src/Review/Reviews.query.ts";
+import { ReviewWithdrawalPending } from "../src/Review/ReviewWithdrawalPending.rejection.ts";
 import { WithdrawalRequested, WithdrawReviewReply } from "../src/Review/WithdrawReviewReply.command.ts";
 import { Abilities } from "../src/SocialAccount/Abilities.query.ts";
 import { type AccountFactsValue, AccountFacts } from "../src/SocialAccount/AccountFacts.context.ts";
@@ -396,6 +397,18 @@ describe("reviews", () => {
       as(answerer, inPerson),
       Story.when(new WithdrawReviewReply({ reviewId })),
       Story.rejected(new ReviewReplyPending({ replyId: replyIdOf(reviewId, 1) })),
+    ),
+  );
+
+  // Google keeps one reply a review, and the withdrawal deletes whatever reply is there when it runs:
+  // a reply written while it is on its way could be the one deleted.
+  it.effect("a new reply waits for a withdrawal on its way", () =>
+    seeded("Thank you!").story(
+      Story.given(review, new WithdrawalRequested({ workspaceId: ws, socialAccountId: location })),
+      as(answerer, inPerson),
+      shown(),
+      Story.when(new ReplyToReview({ reviewId, text: "Thanks again" })),
+      Story.rejected(new ReviewWithdrawalPending({ reviewId })),
     ),
   );
 });

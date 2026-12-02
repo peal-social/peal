@@ -147,6 +147,31 @@ describe("renewing a token unasked", () => {
     ),
   );
 
+  it.effect("a platform that did not answer for an old set never moves the renewal of a sign-in's newer set", () =>
+    story(
+      Story.clock(at),
+      ...connectNow({ lifetime: first }),
+      Story.clock("2026-12-20T12:00:00Z"),
+      Story.then(account1, new RenewalDue({ generation: 1 })),
+      Story.call(Tokens.renew, { accountId: a1, generation: 1 }),
+      // A member signs in meanwhile: the newer set's renewal is armed for its own time.
+      as(ws, connector),
+      Story.when(reconnect(2, second)),
+      Story.then(account1, ...reconnected(2, second)),
+      // Then the platform does not answer the old set's renewal: asking again in an hour is for the old set.
+      Story.fail(Tokens.renew, new PlatformUnavailable()),
+      Story.then(account1),
+      Story.clock("2026-12-20T13:00:00Z"),
+      Story.then(account1),
+      // The newer set is renewed at its own time.
+      Story.clock("2027-01-19T14:00:00Z"),
+      Story.then(account1, new RenewalDue({ generation: 2 })),
+      Story.call(Tokens.renew, { accountId: a1, generation: 2 }),
+      Story.succeed(Tokens.renew, { generation: 3, lifetime: renewable("2027-01-19T16:00:00Z", "2027-02-18T16:00:00Z"), scopes }),
+      Story.then(account1, new TokenRenewed({ generation: 3, lifetime: renewable("2027-01-19T16:00:00Z", "2027-02-18T16:00:00Z"), scopes })),
+    ),
+  );
+
   it.effect("a renewal a call made in the gate is recorded once and moves the deadline", () =>
     story(
       Story.clock(at),

@@ -62,7 +62,7 @@ export class LinkStatus extends Domain.View(
       LinkProgressed: (v, e) =>
         whileKnown(v, (k) => ({
           ...k,
-          connectedPlatforms: [...k.connectedPlatforms, e.platform],
+          connectedPlatforms: k.connectedPlatforms.includes(e.platform) ? k.connectedPlatforms : [...k.connectedPlatforms, e.platform],
           accountIds: [...k.accountIds, ...e.accountIds.filter((id) => !k.accountIds.includes(id))],
         })),
       LinkCompleted: (v) => whileKnown(v, (k) => ({ ...k, status: "completed" as const })),

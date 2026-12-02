@@ -40,12 +40,7 @@ export const Web = Effect.gen(function* () {
   const swarm = yield* Swarm;
   const settings = yield* Settings;
   const network = yield* EdgeNetwork(edgeOrigins.web.network);
-  const image = yield* RepositoryImage("WebImage", "web", [
-    "packages/peal-web",
-    "packages/peal-ui",
-    "packages/peal-contract",
-    "packages/peal-domain",
-  ]);
+  const image = yield* RepositoryImage("WebImage", "web");
   const cache = yield* Docker.Volume("WebCache", yield* Engine);
   return yield* Docker.Service("Web", {
     context: swarm,

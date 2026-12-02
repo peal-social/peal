@@ -63,9 +63,16 @@ export const Pending = Schema.Struct({
 });
 export type Pending = typeof Pending.Type;
 
+/**
+ * The slugs the workspace left, which stay its own until it is erased (a
+ * workspace made before they were kept has none listed).
+ */
+const FormerSlugs = Schema.optionalKey(Schema.Array(Slug));
+
 const Active = Schema.TaggedStruct("Active", {
   name: Schema.String,
   slug: Slug,
+  formerSlugs: FormerSlugs,
   members: Membership,
   twoStepRequired: Schema.Boolean,
   invitations: Schema.Record(Schema.String, Pending),
@@ -73,7 +80,7 @@ const Active = Schema.TaggedStruct("Active", {
 type Active = typeof Active.Type;
 
 /** Deleted: nobody acts in it any more, and its erasure runs; then its history is removed. */
-const Deleted = Schema.TaggedStruct("Deleted", { slug: Schema.NullOr(Slug) });
+const Deleted = Schema.TaggedStruct("Deleted", { slug: Schema.NullOr(Slug), formerSlugs: FormerSlugs });
 
 export const WorkspaceState = Schema.Union([Schema.TaggedStruct("Absent", {}), Active, Deleted]);
 export type WorkspaceState = typeof WorkspaceState.Type;
@@ -274,7 +281,13 @@ export class Workspace extends Domain.Aggregate(
       MemberRemoved: (s, e) => whileActive(s, (w) => ({ ...w, members: without(w.members, e.userId) })),
       TwoStepRequirementSet: (s, e) => whileActive(s, (w) => ({ ...w, twoStepRequired: e.required })),
       WorkspaceRenamed: (s, e) => whileActive(s, (w) => ({ ...w, name: e.name })),
-      SlugChanged: (s, e) => whileActive(s, (w) => ({ ...w, slug: e.slug })),
+      // The slug it leaves stays its own: listed, so its erasure frees it too. One taken back is its slug again.
+      SlugChanged: (s, e) =>
+        whileActive(s, (w) => ({
+          ...w,
+          slug: e.slug,
+          formerSlugs: [...(w.formerSlugs ?? []).filter((former) => former !== e.slug && former !== w.slug), ...(w.slug === e.slug ? [] : [w.slug])],
+        })),
       InvitationSent: (s, e) =>
         whileActive(s, (w) => ({
           ...w,
@@ -291,7 +304,10 @@ export class Workspace extends Domain.Aggregate(
         })),
       InvitationCancelled: (s, e) => whileActive(s, (w) => ({ ...w, invitations: without(w.invitations, e.invitationId) })),
       InvitationExpired: (s, e) => whileActive(s, (w) => ({ ...w, invitations: without(w.invitations, e.invitationId) })),
-      WorkspaceDeleted: (s) => ({ _tag: "Deleted" as const, slug: s._tag === "Active" ? s.slug : null }),
+      WorkspaceDeleted: (s) =>
+        s._tag === "Active"
+          ? { _tag: "Deleted" as const, slug: s.slug, ...(s.formerSlugs === undefined ? {} : { formerSlugs: s.formerSlugs }) }
+          : { _tag: "Deleted" as const, slug: null },
       InvitationAccepted: (s, e) =>
         whileActive(s, (w) => ({
           ...w,
