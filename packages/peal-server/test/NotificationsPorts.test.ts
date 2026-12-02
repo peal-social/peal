@@ -5,6 +5,7 @@ import { PostId } from "peal-domain-shared/Post.id";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { UserId } from "peal-domain-shared/User.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
+import { RuntimeContext } from "alchemy";
 import * as ConfigProvider from "effect/ConfigProvider";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -151,7 +152,8 @@ describe("an email of several notices", () => {
         idempotencyKey: "notices:synthetic",
       });
     }).pipe(
-      Effect.provide(
+      Effect.provide(Layer.mergeAll(
+        RuntimeContext.phantom,
         NotificationsMailerLive.pipe(
           Layer.provide(
             Layer.mergeAll(
@@ -166,7 +168,7 @@ describe("an email of several notices", () => {
           ),
           Layer.provide(ConfigProvider.layer(ConfigProvider.fromUnknown({}))),
         ),
-      ),
+      )),
     );
 
   it.effect("refused for now after some went, names those that went, so no later try sends them again", () =>
