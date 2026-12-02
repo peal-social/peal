@@ -183,8 +183,8 @@ export class ConnectLink extends Domain.Aggregate(
         s._tag === "Pending"
           ? {
               ...s,
-              browser: null,
-              startedPlatform: null,
+              // A sign-in started since at another platform keeps its browser.
+              ...(s.startedPlatform === e.platform ? { browser: null, startedPlatform: null } : {}),
               connectedPlatforms: s.connectedPlatforms.includes(e.platform) ? s.connectedPlatforms : [...s.connectedPlatforms, e.platform],
               connectedAccounts: [...s.connectedAccounts, ...newOnly(s.connectedAccounts, e.accountIds)],
             }

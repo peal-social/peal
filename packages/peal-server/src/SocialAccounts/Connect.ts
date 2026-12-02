@@ -9,7 +9,7 @@ import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import * as Effect from "effect/Effect";
 import type * as Headers from "effect/http/Headers";
 import type { Reached } from "../Platforms/Adapter.ts";
-import { TokenVault } from "./TokenVault.ts";
+import { type Secret, TokenVault } from "./TokenVault.ts";
 
 /** The social accounts model's in-process internal client. */
 export type SocialAccountsClient = typeof SocialAccountsInternalApi.Client.Service;
@@ -42,6 +42,18 @@ const profileOf = (reached: Reached) => ({
 
 /** The token set as the vault keeps it: the tokens, with how long they last and what they allow. */
 const secretOf = (reached: Reached) => ({ ...reached.secret, lifetime: reached.lifetime, scopes: [...reached.scopes] });
+
+/**
+ * Keeps a sign-in's set for an account that exists already, under the
+ * account's renewal lock: a renewal running saves first, and one that
+ * comes after reads this newer set and renews nothing over it
+ * (`renewAndSave`). Answers its generation.
+ */
+export const saveSignIn = (accountId: SocialAccountId, platform: Platform, secret: Secret) =>
+  Effect.gen(function* () {
+    const vault = yield* TokenVault;
+    return yield* vault.exclusive(accountId, vault.save(accountId, platform, secret, "signIn"));
+  });
 
 /**
  * The end of a sign-in, once the platform answered: the token set goes to
@@ -79,9 +91,9 @@ export const connectReached = Effect.fn("Peal.connectReached")(function* (
       ) {
         return yield* new ReconnectMismatch({ accountId });
       }
-      // Under the account's renewal lock: a renewal running saves first, and
-      // one that comes after reads this newer set and renews nothing over it.
-      const generation = yield* vault.exclusive(accountId, vault.save(accountId, destination.platform, secretOf(reached), "signIn"));
+      const generation = yield* saveSignIn(accountId, destination.platform, secretOf(reached)).pipe(
+        Effect.provideService(TokenVault, vault),
+      );
       yield* client
         .ReconnectAccount(
           {

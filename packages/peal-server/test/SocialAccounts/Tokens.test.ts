@@ -12,6 +12,7 @@ import * as Option from "effect/Option";
 import type { Grant, SiteAccountAdapter } from "../../src/Platforms/Adapter.ts";
 import { adaptersOf } from "../../src/Platforms/Registry.ts";
 import { tokenCipherOf } from "../../src/SocialAccounts/TokenCipher.ts";
+import { saveSignIn } from "../../src/SocialAccounts/Connect.ts";
 import { MemoryTokenRows } from "../../src/SocialAccounts/TokenRows.ts";
 import { TokensLive } from "../../src/SocialAccounts/TokensLive.ts";
 import { TokenVault, TokenVaultLive } from "../../src/SocialAccounts/TokenVault.ts";
@@ -66,6 +67,51 @@ describe("Tokens", () => {
         const late = yield* Effect.flip(tokens.renew({ accountId, generation: Generation.make(1) }));
         assert.strictEqual(late._tag, "PlatformUnavailable");
         assert.isTrue(Option.isNone(yield* vault.current(accountId)));
+      }).pipe(Effect.provide(Layer.mergeAll(layer, RuntimeContext.phantom)));
+    }),
+  );
+
+  it.effect("an account that moves while its token is renewed hands the renewed set over, and keeps none behind", () =>
+    Effect.gen(function* () {
+      const { answer, asked, layer } = yield* setUp;
+      yield* Effect.gen(function* () {
+        const vault = yield* TokenVault;
+        const tokens = yield* Tokens;
+        const [from, to] = [SocialAccountId.make("acc-synthetic-2"), SocialAccountId.make("acc-synthetic-3")];
+        yield* vault.save(from, "devto", secret(1), "signIn");
+        const renewal = yield* Effect.forkChild(tokens.renew({ accountId: from, generation: Generation.make(1) }));
+        yield* Deferred.await(asked);
+        // The account moves while the platform has the refresh token: Departure hands its sets over.
+        const rebind = yield* Effect.forkChild(tokens.rebind({ from, to }));
+        yield* Effect.yieldNow;
+        yield* Deferred.succeed(answer, undefined);
+        yield* Fiber.join(renewal).pipe(Effect.ignore);
+        yield* Fiber.join(rebind);
+        assert.isTrue(Option.isNone(yield* vault.current(from)));
+        const handed = Option.getOrUndefined(yield* vault.current(to));
+        assert.strictEqual(handed?.generation, 2);
+        assert.strictEqual(handed?.secret.accessToken, secret(2).accessToken);
+      }).pipe(Effect.provide(Layer.mergeAll(layer, RuntimeContext.phantom)));
+    }),
+  );
+
+  it.effect("a sign-in that lands while its account's token is renewed is saved after it, and wins", () =>
+    Effect.gen(function* () {
+      const { answer, asked, layer } = yield* setUp;
+      yield* Effect.gen(function* () {
+        const vault = yield* TokenVault;
+        const tokens = yield* Tokens;
+        const accountId = SocialAccountId.make("acc-synthetic-4");
+        yield* vault.save(accountId, "devto", secret(1), "signIn");
+        const renewal = yield* Effect.forkChild(tokens.renew({ accountId, generation: Generation.make(1) }));
+        yield* Deferred.await(asked);
+        // A member connects the account again while the platform renews the old set.
+        const signIn = yield* Effect.forkChild(saveSignIn(accountId, "devto", secret(9)));
+        yield* Effect.yieldNow;
+        yield* Deferred.succeed(answer, undefined);
+        yield* Fiber.join(renewal).pipe(Effect.ignore);
+        assert.strictEqual(yield* Fiber.join(signIn), 3);
+        assert.deepInclude(Option.getOrUndefined(yield* vault.current(accountId)), { generation: 3, source: "signIn", secret: secret(9) });
       }).pipe(Effect.provide(Layer.mergeAll(layer, RuntimeContext.phantom)));
     }),
   );

@@ -1,8 +1,10 @@
 import { Story } from "@alchemy.run/domain/Story";
-import { describe, it } from "@effect/vitest";
+import { assert, describe, it } from "@effect/vitest";
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 import { MissingPermission } from "peal-domain-shared/MissingPermission.rejection";
 import { UserId } from "peal-domain-shared/User.id";
-import { ConnectLink } from "../src/ConnectLink/ConnectLink.aggregate.ts";
+import { ConnectLink, ConnectLinkState } from "../src/ConnectLink/ConnectLink.aggregate.ts";
 import { ConnectLinkId } from "../src/ConnectLink/ConnectLink.id.ts";
 import {
   CreateLink,
@@ -178,6 +180,54 @@ describe("a connect link", () => {
       Story.when(new ContinueLink({ linkId, platform: "facebook", browser: "browser-2" })),
       Story.rejected(new LinkUnusable({ reason: "browser" })),
     ),
+  );
+
+  it.effect("what one browser connected at a platform leaves another's sign-in at the next platform going", () =>
+    story(
+      ...made(["facebook", "instagram"]),
+      Story.when(new StartLink({ linkId, platform: "facebook", browser: "browser-1" })),
+      Story.then(link, new LinkStarted({ platform: "facebook", browser: "browser-1", starts: 1 })),
+      Story.when(new ContinueLink({ linkId, platform: "facebook", browser: "browser-1" })),
+      Story.then(link, new LinkContinued({ platform: "facebook", browser: "browser-1" })),
+      Story.when(new StartLink({ linkId, platform: "instagram", browser: "browser-2" })),
+      Story.then(link, new LinkStarted({ platform: "instagram", browser: "browser-2", starts: 2 })),
+      Story.when(new RecordLinkConnection({ linkId, platform: "facebook", browser: "browser-1", accountIds: [a1] })),
+      Story.then(link, new LinkProgressed({ platform: "facebook", accountIds: [a1] })),
+      // The second browser's Instagram sign-in comes back and goes on.
+      Story.when(new ContinueLink({ linkId, platform: "instagram", browser: "browser-2" })),
+      Story.then(link, new LinkContinued({ platform: "instagram", browser: "browser-2" })),
+      Story.when(new RecordLinkConnection({ linkId, platform: "instagram", browser: "browser-2", accountIds: [a2] })),
+      Story.then(
+        link,
+        new LinkProgressed({ platform: "instagram", accountIds: [a2] }),
+        new LinkCompleted({ workspaceId: ws, accountIds: [a1, a2] }),
+      ),
+      Story.then(slots, new LinkSlotReleased({ linkId })),
+    ),
+  );
+
+  it.effect("a link kept before sign-ins went on decodes with none going on", () =>
+    Effect.gen(function* () {
+      const kept = {
+        _tag: "Pending",
+        workspaceId: ws,
+        platforms: ["facebook"],
+        accountId: null,
+        login: null,
+        expiresAt: "2026-11-27T10:00:00.000Z",
+        returnUrl: null,
+        locale: null,
+        createdBy: maker,
+        starts: 1,
+        browser: "browser-1",
+        startedPlatform: "facebook",
+        connectedPlatforms: [],
+        connectedAccounts: [],
+      };
+      const state = yield* Schema.decodeUnknownEffect(Schema.toCodecJson(ConnectLinkState))(kept);
+      assert.strictEqual(state._tag, "Pending");
+      if (state._tag === "Pending") assert.deepStrictEqual(state.continuing, []);
+    }),
   );
 
   it.effect("it starts 20 sign-ins at most", () =>

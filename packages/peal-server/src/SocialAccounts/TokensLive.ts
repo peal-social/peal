@@ -57,7 +57,14 @@ export const TokensLive = Tokens.toLayer(
             }),
           )
           .pipe(Effect.catchTag(["NotTaken", "Lost"], () => Effect.fail(unavailable))),
-      rebind: ({ from, to }) => vault.rebind(from, to).pipe(Effect.as({})),
+      // Under both accounts' renewal locks, taken in one order so two never
+      // wait on each other: a renewal of the old account running saves
+      // first and its set is handed over; one that comes after finds no set
+      // left there; none of the new account renews a set half handed.
+      rebind: ({ from, to }) => {
+        const [first, second] = from < to ? [from, to] : [to, from];
+        return vault.exclusive(first, vault.exclusive(second, vault.rebind(from, to))).pipe(Effect.as({}));
+      },
       // Best effort, ten seconds at most: the grant is taken back at the
       // platform where it allows it, then every set is forgotten. Under the
       // account's renewal lock: a renewal running waits to have saved its
