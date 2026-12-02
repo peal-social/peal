@@ -1,5 +1,6 @@
 import { findOrganizationsByVanityName } from "@distilled.cloud/linkedin/linkedin";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 import type { Answer, Ask } from "peal-domain-publishing/Lookup/Ask";
 import type { ReadRefusal } from "../Adapter.ts";
 import { unanswered } from "../Exchange.ts";
@@ -7,6 +8,7 @@ import { PlatformHttp } from "../PlatformHttp.ts";
 import { RateLimited } from "../Refusal/RateLimited.ts";
 import { TokenRefused } from "../Refusal/TokenRefused.ts";
 import { Unavailable } from "../Refusal/Unavailable.ts";
+import { answerAs } from "../SdkHttp.ts";
 import type { Grant } from "../Adapter.ts";
 import { type Failed, onLinkedIn, tokenRefused } from "./LinkedInApi.ts";
 import type { LinkedInSettings } from "./LinkedInSettings.ts";
@@ -23,6 +25,11 @@ export interface FoundPage {
   readonly urn: string;
 }
 
+// What the lookup reads of LinkedIn's answer (`answerAs`).
+const Organizations = Schema.Struct({
+  elements: Schema.optional(Schema.Array(Schema.Struct({ id: Schema.optional(Schema.Number), localizedName: Schema.optional(Schema.String) }))),
+});
+
 export const linkedinLookups = (settings: LinkedInSettings) =>
   Effect.gen(function* () {
     const http = yield* PlatformHttp;
@@ -38,6 +45,7 @@ export const linkedinLookups = (settings: LinkedInSettings) =>
     /** The page whose address ends in `vanityName`; none when LinkedIn has none. */
     const organization = (grant: Grant, vanityName: string): Effect.Effect<FoundPage | null, ReadRefusal> =>
       findOrganizationsByVanityName({ vanityName: vanityName.trim() }).pipe(
+        answerAs(Organizations),
         onLinkedIn(http, settings, grant.secret.accessToken),
         Effect.map(({ elements }): FoundPage | null => {
           const [first] = elements ?? [];

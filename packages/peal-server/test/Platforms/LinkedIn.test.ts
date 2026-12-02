@@ -42,7 +42,7 @@ const settings: LinkedInSettings = {
   processingPolls: 20,
 };
 
-const setUp = (options: { readonly refreshTokens?: boolean; readonly dailyCalls?: number } = {}) =>
+const setUp = (options: { readonly refreshTokens?: boolean; readonly dailyCalls?: number; readonly locale?: "string" | "object" } = {}) =>
   Effect.gen(function* () {
     const linkedin = fakeLinkedIn(api, apps, options);
     const tokens = scripted(linkedin.tokenHandler);
@@ -106,6 +106,18 @@ describe("LinkedIn", () => {
       assert.strictEqual(page.secret.account?.server, "urn:li:person:synthetic-member");
     }),
   );
+
+  for (const locale of ["string", "object"] as const) {
+    it.effect(`a member signs in whether LinkedIn answers the locale as a string or an object (${locale})`, () =>
+      Effect.gen(function* () {
+        const { member } = yield* setUp({ locale });
+        assert.deepStrictEqual(
+          [member.platformAccountId, member.handle, member.avatarUrl],
+          ["synthetic-member", "Synthetic Member", "https://media.linkedin.test/p.png"],
+        );
+      }),
+    );
+  }
 
   it.effect("a callback with another app's code is refused", () =>
     Effect.gen(function* () {

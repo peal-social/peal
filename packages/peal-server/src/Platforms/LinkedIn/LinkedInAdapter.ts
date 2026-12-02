@@ -1,7 +1,6 @@
 import {
   createAccessToken,
   createPost,
-  createSocialActionComment,
   deletePost,
   finalizeUploadVideo,
   findOrganizationAclsByRoleAssignee,
@@ -30,6 +29,7 @@ import { CallNotes } from "../CallNotes.ts";
 import { MediaFiles, streamOf } from "../MediaFiles.ts";
 import { clientErrors, type OAuthClient, scopesOf, type TokenAnswer } from "../OAuthCode.ts";
 import { type PlatformAnswer, PlatformHttp } from "../PlatformHttp.ts";
+import { answerAs } from "../SdkHttp.ts";
 import { ContentRefused } from "../Refusal/ContentRefused.ts";
 import { MediaRefused } from "../Refusal/MediaRefused.ts";
 import { SignInRefused } from "../Refusal/SignInRefused.ts";
@@ -38,6 +38,7 @@ import { Unavailable } from "../Refusal/Unavailable.ts";
 import {
   authorUrnOf,
   commentsPage,
+  createComment,
   type Failed,
   failedOfAnswer,
   isOrganization,
@@ -110,10 +111,43 @@ const recentPosts = 10;
 
 const organizationUrn = /^urn:li:organization:(?<id>\d+)$/u;
 
-// SDK gap: the role finder's `paging` has no `total` in the SDK's types,
-// though LinkedIn sends it; the answer keeps it, read with this schema.
-const Total = Schema.Struct({ paging: Schema.optional(Schema.Struct({ total: Schema.optional(Schema.Number) })) });
-const totalOf = (listed: unknown): number | undefined => Option.getOrUndefined(Schema.decodeUnknownOption(Total)(listed))?.paging?.total;
+// What the adapter reads of LinkedIn's answers, checked against these
+// schemas rather than the SDK's whole outputs (`answerAs`). The role
+// finder's `paging.total`, which LinkedIn sends, is not in the SDK's types.
+const UserInfo = Schema.Struct({
+  sub: Schema.NonEmptyString,
+  name: Schema.optional(Schema.String),
+  given_name: Schema.optional(Schema.String),
+  family_name: Schema.optional(Schema.String),
+  picture: Schema.optional(Schema.String),
+});
+const Roles = Schema.Struct({
+  elements: Schema.optional(
+    Schema.Array(
+      Schema.Struct({
+        organization: Schema.optional(Schema.String),
+        organizationTarget: Schema.optional(Schema.String),
+        role: Schema.optional(Schema.String),
+        roleAssignee: Schema.optional(Schema.String),
+        state: Schema.optional(Schema.String),
+      }),
+    ),
+  ),
+  paging: Schema.optional(Schema.Struct({ total: Schema.optional(Schema.Number) })),
+});
+const Organization = Schema.Struct({ localizedName: Schema.optional(Schema.String), vanityName: Schema.optional(Schema.String) });
+const AuthorPosts = Schema.Struct({
+  elements: Schema.optional(
+    Schema.Array(
+      Schema.Struct({
+        id: Schema.optional(Schema.String),
+        commentary: Schema.optional(Schema.String),
+        createdAt: Schema.optional(Schema.Number),
+        lifecycleState: Schema.optional(Schema.String),
+      }),
+    ),
+  ),
+});
 
 const UploadInstruction = Schema.Struct({ firstByte: Schema.Int, lastByte: Schema.Int, uploadUrl: Schema.NonEmptyString });
 const UploadInstructions = Schema.NonEmptyArray(UploadInstruction);
@@ -273,9 +307,8 @@ export const linkedinAdapter = (settings: LinkedInSettings) =>
         const token = yield* exchange(client, code, redirectUri);
         const scopes = scopesOf(token, profileScopes);
         if (!scopes.includes("w_member_social")) return yield* new SignInRefused({ reason: "denied" });
-        const user = yield* getUserinfo({}).pipe(on(token.access_token), Effect.mapError(signInRefusal));
-        const sub = user.sub ?? "";
-        if (sub === "") return yield* new SignInRefused({ reason: "failed" });
+        const user = yield* getUserinfo({}).pipe(answerAs(UserInfo), on(token.access_token), Effect.mapError(signInRefusal));
+        const sub = user.sub;
         const name = (user.name ?? [user.given_name, user.family_name].filter((part) => part !== undefined).join(" ")).trim();
         const reached: Reached = {
           platformAccountId: sub,
@@ -294,21 +327,16 @@ export const linkedinAdapter = (settings: LinkedInSettings) =>
     /** The member's approved roles, a page at a time, to `paging.total` or an empty page. */
     const rolesOf = (accessToken: string) =>
       Effect.gen(function* () {
-        const roles: Array<{
-          readonly organization?: string | undefined;
-          readonly organizationTarget?: string | undefined;
-          readonly role?: string | undefined;
-          readonly roleAssignee?: string | undefined;
-          readonly state?: string | undefined;
-        }> = [];
+        const roles: Array<NonNullable<typeof Roles.Type.elements>[number]> = [];
         for (let page = 0; page < rolePages; page += 1) {
           const listed = yield* findOrganizationAclsByRoleAssignee({ state: "APPROVED", count: rolesPerPage, start: roles.length }).pipe(
+            answerAs(Roles),
             on(accessToken),
             Effect.mapError(signInRefusal),
           );
           const elements = listed.elements ?? [];
           roles.push(...elements);
-          if (elements.length === 0 || roles.length >= (totalOf(listed) ?? Number.POSITIVE_INFINITY)) break;
+          if (elements.length === 0 || roles.length >= (listed.paging?.total ?? Number.POSITIVE_INFINITY)) break;
         }
         return roles;
       });
@@ -335,7 +363,7 @@ export const linkedinAdapter = (settings: LinkedInSettings) =>
         const reached: Array<Reached> = [];
         for (const id of ids) {
           // A page's name: its own entity, which its administrators read; its id when it shows none.
-          const found = yield* getOrganization({ organizationId: id }).pipe(on(token.access_token), Effect.option);
+          const found = yield* getOrganization({ organizationId: id }).pipe(answerAs(Organization), on(token.access_token), Effect.option);
           const name = Option.getOrNull(Option.flatMap(found, ({ localizedName }) => Option.fromNullishOr(localizedName?.trim() || null)));
           const vanity = Option.getOrNull(Option.flatMap(found, ({ vanityName }) => Option.fromNullishOr(vanityName?.trim() || null)));
           reached.push({
@@ -591,6 +619,7 @@ export const linkedinAdapter = (settings: LinkedInSettings) =>
         const sent = commentaryOf(call);
         if (!isOrganization(account) || sent.trim() === "") return unknown;
         const listed = yield* findPostsByAuthor({ author: account, count: recentPosts, sortBy: "CREATED" }).pipe(
+          answerAs(AuthorPosts),
           on(call.grant.secret.accessToken),
           Effect.result,
         );
@@ -640,12 +669,11 @@ export const linkedinAdapter = (settings: LinkedInSettings) =>
         if (call.kind === "repost" || !isOrganization(account)) return yield* new ContentRefused({ code: ownRefusalCodes.partsNotSupported });
         if (!postUrn.test(call.platformPostId)) return yield* new ContentRefused({ code: "invalidPlatformId" });
         yield* notes.note(call.idempotencyKey, "comment");
-        const made = yield* createSocialActionComment({
-          socialActionId: call.platformPostId,
+        const made = yield* createComment(http, settings, call.grant.secret.accessToken, call.platformPostId, {
           actor: account,
           object: call.platformPostId,
           message: { text: call.text ?? "" },
-        }).pipe(on(call.grant.secret.accessToken), Effect.result);
+        }).pipe(Effect.result);
         if (made._tag === "Failure") {
           const failed = made.failure;
           if (failed._tag === "NoAnswer") return yield* unknownOutcome(failed.noAnswer);

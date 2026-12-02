@@ -1,5 +1,6 @@
 import { check, Credentials } from "@distilled.cloud/linkedin/Credentials";
 import { Retry } from "@distilled.cloud/linkedin/Retry";
+import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -24,8 +25,8 @@ import type { LinkedInSettings } from "./LinkedInSettings.ts";
 // account's token per call, `LINKEDIN_API_VERSION` as the SDK's
 // `apiVersion` (without which LinkedIn answers 400, and 426 once it is
 // retired), and the API's and the token endpoint's origins from the
-// settings. Two reads the SDK cannot make stay written by hand here, each
-// marked as an SDK gap; the bytes of an upload go to the presigned address
+// settings. Two reads and a write the SDK cannot make stay written by hand
+// here, each marked as an SDK gap; the bytes of an upload go to the presigned address
 // LinkedIn gave (its storage, not its API), also by hand.
 
 /** A URN as Rest.li 2.0 takes one in a path or a query: every reserved character escaped, parentheses included. */
@@ -189,6 +190,14 @@ export const tokenOf = (answer: {
       });
 };
 
+/** The headers every SDK call sends, for the calls written by hand. */
+const restHeaders = (settings: LinkedInSettings, accessToken: string) => ({
+  accept: "application/json",
+  authorization: `Bearer ${accessToken}`,
+  "linkedin-version": settings.version,
+  "x-restli-protocol-version": "2.0.0",
+});
+
 /**
  * The reads written by hand, where the SDK cannot make them: a GET of the
  * versioned API with the headers every SDK call sends, the query written
@@ -198,15 +207,47 @@ const restGet = (http: PlatformHttp["Service"], settings: LinkedInSettings, acce
   http.send({
     url: new URL(`${path}?${query}`, settings.api),
     method: "GET",
-    headers: {
-      accept: "application/json",
-      authorization: `Bearer ${accessToken}`,
-      "linkedin-version": settings.version,
-      "x-restli-protocol-version": "2.0.0",
-    },
+    headers: restHeaders(settings, accessToken),
     body: null,
     maxBytes: readLimits.maxBytes ?? 2 * 1024 * 1024,
   });
+
+// What a new comment's answer may give: its URN in the body, its id in `x-restli-id`.
+const MadeComment = Schema.Struct({ commentUrn: Schema.optional(Schema.String) });
+
+/**
+ * A new comment under a post or a comment (`on`), as `actor`.
+ *
+ * SDK gap: `createSocialActionComment` puts `on` in its path with
+ * `encodeURIComponent`, which leaves a comment URN's parentheses as they
+ * are; Rest.li 2.0 takes them escaped (`%28`, `%29`), so a reply to a
+ * comment is refused. This write stays written by hand, with `encodedUrn`.
+ * It answers what the SDK's would: the URN LinkedIn gave, its id header,
+ * or how it failed.
+ */
+export const createComment = (
+  http: PlatformHttp["Service"],
+  settings: LinkedInSettings,
+  accessToken: string,
+  on: string,
+  comment: { readonly actor: string; readonly object: string; readonly parentComment?: string; readonly message: { readonly text: string } },
+): Effect.Effect<{ readonly commentUrn?: string | undefined; readonly xRestliId?: string | undefined }, Failed> =>
+  http
+    .send({
+      url: new URL(`/rest/socialActions/${encodedUrn(on)}/comments`, settings.api),
+      method: "POST",
+      headers: { ...restHeaders(settings, accessToken), "content-type": "application/json" },
+      body: new TextEncoder().encode(JSON.stringify(comment)),
+      maxBytes: readLimits.maxBytes ?? 2 * 1024 * 1024,
+    })
+    .pipe(
+      Effect.mapError((noAnswer): Failed => ({ _tag: "NoAnswer", noAnswer })),
+      Effect.flatMap((answer) =>
+        answer.status >= 200 && answer.status < 300
+          ? Effect.succeed({ commentUrn: Option.getOrUndefined(bodyAs(MadeComment)(answer))?.commentUrn, xRestliId: answer.headers["x-restli-id"] })
+          : Effect.flatMap(DateTime.now, (now) => Effect.fail(failedOfAnswer(answer, DateTime.toEpochMillis(now)))),
+      ),
+    );
 
 /**
  * One page of the comments under a post or a comment.

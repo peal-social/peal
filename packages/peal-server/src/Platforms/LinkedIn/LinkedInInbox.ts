@@ -8,10 +8,9 @@ import type { Secret } from "../../SocialAccounts/TokenVault.ts";
 import { bodyAs } from "../Exchange.ts";
 import { QuotaLedger as QuotaLedger } from "../Google/Quota.ts";
 import { QuotaLedgerFromConfig } from "../Google/DrizzleQuotaLedger.ts";
-import { createSocialActionComment } from "@distilled.cloud/linkedin/linkedin";
 import { PlatformHttp } from "../PlatformHttp.ts";
 import * as Layer from "effect/Layer";
-import { commentsPage, type Failed, failedOfAnswer, isOrganization, onLinkedIn } from "./LinkedInApi.ts";
+import { commentsPage, createComment, type Failed, failedOfAnswer, isOrganization } from "./LinkedInApi.ts";
 import { type LinkedInSettings, linkedinSettings } from "./LinkedInSettings.ts";
 
 // A LinkedIn company page's comments under its posts, for the inbox: the
@@ -19,9 +18,10 @@ import { type LinkedInSettings, linkedinSettings } from "./LinkedInSettings.ts";
 // has some (LinkedIn has two levels). A comment by the page is the
 // account's own. A reply is one request, as the page, under the comment;
 // LinkedIn takes no idempotency key, so a lost reply is looked for among
-// the comments under that one, never sent again. The reply goes through
-// LinkedIn's SDK; the comments are read by hand, a page of 100 at a time,
-// which the SDK's read cannot (`LinkedInApi.ts`). LinkedIn bounds keeping
+// the comments under that one, never sent again. The reply and the
+// comments are written by hand (`LinkedInApi.ts`): the SDK leaves a
+// comment URN's parentheses unescaped in the reply's path, and its read
+// cannot page by 100. LinkedIn bounds keeping
 // what it gave to a day (`refreshBy`).
 //
 // The Development tier allows 500 calls a day to the app and 100 to each
@@ -179,13 +179,12 @@ export const linkedinInbox = (settings: LinkedInSettings) =>
         const page = secret.account?.id ?? "";
         const thread = threadOf(platformCommentId);
         if (!isOrganization(page) || thread === null) return yield* new InboxRefused({ reason: "refused" });
-        const made = yield* createSocialActionComment({
-          socialActionId: platformCommentId,
+        const made = yield* createComment(http, settings, secret.accessToken, platformCommentId, {
           actor: page,
           object: thread,
           parentComment: platformCommentId,
           message: { text },
-        }).pipe(onLinkedIn(http, settings, secret.accessToken), Effect.result);
+        }).pipe(Effect.result);
         if (made._tag === "Success") return sentOf(made.success);
         const failed: Failed = made.failure;
         if (failed._tag === "NoAnswer") {

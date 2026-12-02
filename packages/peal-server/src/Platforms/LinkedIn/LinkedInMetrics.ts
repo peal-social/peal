@@ -7,6 +7,7 @@ import * as Schema from "effect/Schema";
 import type { MetricsAdapter, ReadCall } from "../../Analytics/MetricsAdapters.ts";
 import { bodyAs } from "../Exchange.ts";
 import { PlatformHttp } from "../PlatformHttp.ts";
+import { answerAs } from "../SdkHttp.ts";
 import { TokenRefused } from "../Refusal/TokenRefused.ts";
 import { type Failed, failedOfAnswer, isOrganization, onLinkedIn, tokenRefused, ugcPostStatistics } from "./LinkedInApi.ts";
 import { type LinkedInSettings, linkedinSettings } from "./LinkedInSettings.ts";
@@ -75,6 +76,7 @@ export const linkedinMetrics = (settings: LinkedInSettings) =>
     const statisticsOf = (call: ReadCall, page: string, urn: string, list: "shares" | "ugcPosts") =>
       list === "shares"
         ? findOrganizationalEntityShareStatisticsByOrganizationalEntity({ organizationalEntity: page, shares: [urn] }).pipe(
+            answerAs(Statistics),
             onLinkedIn(http, settings, call.secret.accessToken),
             Effect.catch(refused),
           )
