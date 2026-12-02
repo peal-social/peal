@@ -143,18 +143,25 @@ export const settledPerRound = 50;
 /** How many rounds {@link settleAll} runs at most, so a run ends whatever the vault holds. */
 export const settleRounds = 100;
 
+/** After this many endpoints in a row the model could not answer for, {@link settleAll} stops: the cluster is likely down. */
+export const failuresInARow = 5;
+
 /**
  * Settles every endpoint with rows still pending, as {@link settleStale}
  * does a few at a time before a draw, so a server that draws nothing
- * leaves none behind (the daily job, `Jobs.ts`'s `webhooksSettle`). An
- * endpoint the model could not answer for is left for the next run and
- * asked again by none of the next rounds: each round reads past those.
- * Answers how many endpoints it settled and how many it could not.
+ * leaves none behind (the daily job, `Jobs.ts`'s `webhooksSettle`). Each
+ * endpoint gets {@link settleWithin} to be settled. An endpoint the model
+ * could not answer for in time is left for the next run and asked again
+ * by none of the next rounds: each round reads past those. After
+ * {@link failuresInARow} such endpoints in a row the run stops (`stopped`),
+ * as the model is likely unreachable. Answers how many endpoints it
+ * settled and how many it could not.
  */
 export const settleAll = Effect.gen(function* () {
   const vault = yield* WebhookVault;
   const failed = new Set<string>();
   let settledCount = 0;
+  let inARow = 0;
   for (let round = 0; round < settleRounds; round += 1) {
     const pending = yield* vault.unsettled(yield* cutoff, failed.size + settledPerRound);
     const endpointIds = pending.filter((endpointId) => !failed.has(endpointId));
@@ -162,14 +169,23 @@ export const settleAll = Effect.gen(function* () {
       break;
     }
     for (const endpointId of endpointIds) {
-      if (yield* settle(EndpointId.make(endpointId))) {
+      const settledInTime = yield* settle(EndpointId.make(endpointId)).pipe(
+        Effect.timeoutOption(settleWithin),
+        Effect.map(Option.getOrElse(() => false)),
+      );
+      if (settledInTime) {
         settledCount += 1;
+        inARow = 0;
       } else {
         failed.add(endpointId);
+        inARow += 1;
+        if (inARow >= failuresInARow) {
+          return { settled: settledCount, failed: failed.size, stopped: true };
+        }
       }
     }
   }
-  return { settled: settledCount, failed: failed.size };
+  return { settled: settledCount, failed: failed.size, stopped: false };
 });
 
 /**

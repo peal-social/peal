@@ -6,6 +6,7 @@ import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
+import * as Fiber from "effect/Fiber";
 import * as Headers from "effect/http/Headers";
 import * as Layer from "effect/Layer";
 import * as Dns from "effect/net/Dns";
@@ -13,6 +14,7 @@ import * as NetAddress from "effect/net/NetAddress";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Schedule from "effect/Schedule";
+import * as TestClock from "effect/testing/TestClock";
 import { type Actor, member, staff } from "peal-domain-shared/Actor";
 import { Audited } from "peal-domain-shared/Audit.middleware";
 import { PostId } from "peal-domain-shared/Post.id";
@@ -30,9 +32,18 @@ import { PublicHttpOver } from "../src/Outbound/PublicHttp.ts";
 import { type Exchange, Transport, TransportFailed } from "../src/Outbound/Transport.ts";
 import { tokenCipherOf } from "../src/SocialAccounts/TokenCipher.ts";
 import { jobs } from "../src/Jobs.ts";
-import { createEndpoint, holdingsOf, rotateSecret, settledPerRound, updateEndpoint } from "../src/Webhooks/Issue.ts";
+import {
+  createEndpoint,
+  failuresInARow,
+  holdingsOf,
+  rotateSecret,
+  settleAll,
+  settledPerRound,
+  settleWithin,
+  updateEndpoint,
+} from "../src/Webhooks/Issue.ts";
 import { SecretRows } from "../src/Webhooks/SecretRows.ts";
-import { WebhookVault } from "../src/Webhooks/WebhookVault.ts";
+import { WebhookVault, WebhookVaultLive } from "../src/Webhooks/WebhookVault.ts";
 import type { SecretId } from "peal-domain-webhooks/Endpoint/Secret";
 import { WebhooksMemoryStores } from "../src/Webhooks/Stores.ts";
 import { refusalOf } from "../src/Webhooks/WebhookRoutes.ts";
@@ -648,7 +659,7 @@ describe("the webhooks model, hosted", () => {
         );
 
         const outcome = yield* jobs.webhooksSettle.run(yield* DateTime.now);
-        assert.deepStrictEqual(outcome, { settled: settledPerRound + 6, failed: 0 });
+        assert.deepStrictEqual(outcome, { settled: settledPerRound + 6, failed: 0, stopped: false });
         assert.deepStrictEqual(yield* rows.unsettled(new Date(Date.now() + 3_600_000), 1_000), []);
         const secrets = yield* rows.secretsOf(endpointId);
         assert.strictEqual(secrets.length, 2);
@@ -823,5 +834,35 @@ describe("the webhooks model, hosted", () => {
         assert.strictEqual(tagOf(yield* Effect.exit(stranger.Standing.get(endpointId))), "MissingPermission");
       }),
     ),
+  );
+});
+
+// The vault alone, over a model that never answers: the cluster is down.
+const unanswered = Layer.mergeAll(
+  WebhookVaultLive.pipe(Layer.provideMerge(Layer.mergeAll(WebhooksMemoryStores, tokenCipherOf(keyring()).pipe(Layer.orDie)))),
+  Layer.mock(InternalApi.Client)({ ReadHoldings: () => Effect.never }),
+);
+
+describe("the daily settling, when the model does not answer", () => {
+  it.effect("gives each endpoint a few seconds, and stops after a few in a row, leaving every row pending", () =>
+    Effect.gen(function* () {
+      const rows = yield* SecretRows;
+      const vault = yield* WebhookVault;
+      yield* Effect.forEach(Array.from({ length: failuresInARow + 2 }, (_, n) => n), (n) =>
+        Effect.gen(function* () {
+          const drawn = yield* vault.issueSecret(EndpointId.make(`ep-unanswered-synthetic-${n}`));
+          const row = Option.getOrUndefined(yield* rows.secret(drawn.secretId));
+          if (row === undefined) return yield* Effect.die("not drawn");
+          yield* rows.putSecret({ ...row, createdAt: new Date(Date.now() - 20 * 60_000) });
+        }),
+      );
+      const run = yield* Effect.forkChild(settleAll);
+      for (let n = 0; n < failuresInARow; n += 1) {
+        yield* TestClock.adjust(settleWithin);
+      }
+      const outcome = yield* Fiber.join(run);
+      assert.deepStrictEqual(outcome, { settled: 0, failed: failuresInARow, stopped: true });
+      assert.strictEqual((yield* rows.unsettled(new Date(Date.now() + 3_600_000), 100)).length, failuresInARow + 2);
+    }).pipe(Effect.provide(unanswered)),
   );
 });
