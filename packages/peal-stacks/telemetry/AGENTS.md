@@ -153,18 +153,29 @@ Found while the monitors were checked on real records (2026-12-02):
   `SLACK_ALERTS_WEBHOOK_URL`, its Telegram bot and chat in
   `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`, and production the Claude Code routine's
   trigger in `CLAUDE_ROUTINE_ID` (`trig_…`) and `CLAUDE_ROUTINE_TOKEN`,
-  all resolved from Proton Pass (vault Peal) by `pass-cli run --env-file
-  <stage>.pass.env` into the run's environment alone:
-  - `sandbox.pass.env`: items `Axiom deploy · sandbox`, `Slack alerts
+  all resolved from Proton Pass (vault Peal) by Varlock (varlock.dev)
+  and its Proton Pass plugin, through the operator's `pass-cli` (`pass-cli
+  login` first), into the run's environment alone. `.env.schema` declares
+  them; `ALCHEMY_STAGE`, which Alchemy reads too, picks the stage's file
+  of references:
+  - `.env.sandbox`: items `Axiom deploy · sandbox`, `Slack alerts
     · sandbox` and `Telegram bot · sandbox` (folder Sandbox);
-  - `production.pass.env`: items `Axiom · production`, `Slack alerts ·
+  - `.env.production`: items `Axiom · production`, `Slack alerts ·
     production`, `Telegram bot · production` (folder Production) and
     `Claude routine · Axiom alert`.
   Slack, Telegram and the routine are optional in the program: a deploy
-  without their settings makes none. `pass-cli run` refuses to start when
+  without their settings makes none. `varlock run` refuses to start when
   a reference does not resolve. The sandbox makes no routine notifier,
   even when its environment has the routine's settings.
-  Never set `AXIOM_URL` or `AXIOM_ORG_ID`: the management API is
+- **The program's `Config`** is generated from the schema by Varlock's
+  Effect plugin (`@generateEffectConfig`): `src/Env.generated.ts`, from
+  the items tagged `program`, each sensitive one `Redacted`. It is not
+  committed: `nx run peal-stacks-telemetry:typegen` (`varlock codegen`,
+  which reads no secret) writes it, typecheck runs it first, and
+  `varlock run` writes it again. A new setting the program reads: a line
+  in `.env.schema` tagged `program`, its reference in each `.env.<stage>`,
+  then `typegen`.
+- Never set `AXIOM_URL` or `AXIOM_ORG_ID`: the management API is
   `https://api.axiom.co` for every edge, and an org id makes the token a
   personal one. The state is reached through the profile `peal`'s
   Cloudflare sign-in.
@@ -174,10 +185,13 @@ Found while the monitors were checked on real records (2026-12-02):
   a terminal. A lost state means a new token: deploy the stage, then the
   App stage of the same kind. Changing a token's props replaces it, which
   rotates it; so does renaming it.
-- **Commands**, from this folder, each with `--profile peal`: `pass-cli run
-  --env-file sandbox.pass.env -- bunx alchemy plan --stage sandbox`, then
-  `… deploy --stage sandbox` once the plan holds what you meant; the same
-  with `production.pass.env` and `--stage production`.
+- **Commands**, from this folder, each with `--profile peal`:
+  `ALCHEMY_STAGE=sandbox bunx varlock run --inject vars -- alchemy plan
+  --profile peal`, then `… alchemy deploy --profile peal` once the plan
+  holds what you meant; the same with `ALCHEMY_STAGE=production`.
+  `--inject vars` keeps Varlock's blob of every value out of the
+  processes alchemy starts. `ALCHEMY_STAGE=<stage> bunx varlock load
+  --agent` shows what a stage resolves, redacted.
 - **Order.** A Telemetry stage first, then the App stage of the same kind:
   it reads its token from here. The sandbox before production, so its
   records check the monitors (below).

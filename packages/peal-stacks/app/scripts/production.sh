@@ -5,12 +5,13 @@
 #   sh scripts/production.sh deploy
 #
 # Run from this package (`PEAL_TUNNEL_CONNECTOR=off` in front keeps the
-# connector out, as CUTOVER.md says). `pass-cli run` resolves
-# `production.pass.env`'s references into alchemy's environment, and the
-# media bucket's key comes from the Environment stack's outputs into this
-# shell's variables: no value is
-# written to a file or printed (`pass-cli run` also masks any it sees in
-# alchemy's output).
+# connector out, as CUTOVER.md says). Varlock (`varlock run`,
+# `.env.schema`) resolves `.env.production`'s references into Proton Pass
+# into alchemy's environment, each command getting only its own settings
+# (`--filter`, by the schema's tags), and the media bucket's key comes from
+# the Environment stack's outputs into this shell's variables: no value is
+# written to a file or printed (`varlock run` also redacts any it sees in
+# a command's piped output).
 #
 # A deploy that serves (the connector on) is also the app's release, by
 # the repository's `scripts/app-release.ts`: before the deploy it checks
@@ -18,7 +19,7 @@
 # commit; after it, GitHub gets the commit's release, tagged after the day,
 # with the changelog entries it ships, and each entry's post goes out once
 # on Peal's own accounts through Peal's API, with the key and the accounts
-# `release.pass.env` names. A plan says what the release would be.
+# the schema's `#release` settings name. A plan says what the release would be.
 # `PEAL_PUBLISH_RELEASE=off` in front leaves the release out, as a deploy
 # with the connector off does.
 #
@@ -27,7 +28,7 @@
 #                                         the same keys: made once each
 #   sh scripts/production.sh smoke        the smoke test, at production's
 #                                         public names, with the key
-#                                         `smoke.pass.env` names (deploys
+#                                         the schema's `#smoke` names (deploys
 #                                         nothing)
 set -eu
 # What the deploy writes for an image is readable by every user, whatever
@@ -50,6 +51,12 @@ esac
 cd "$(dirname "$0")/.."
 export PATH="$PWD/node_modules/.bin:$PATH"
 root=$(cd ../../.. && pwd)
+# Varlock's environment flag: loads `.env.production`.
+export ALCHEMY_STAGE=production
+# The deploy's settings: every one but the release's and the smoke test's.
+# `--inject vars` leaves out Varlock's blob of them all, which every
+# process a command starts would otherwise inherit.
+deploy_settings='!#release,!#smoke'
 
 if ! pass-cli info >/dev/null 2>&1; then
   echo "pass-cli is not signed in: run pass-cli login first." >&2
@@ -57,11 +64,12 @@ if ! pass-cli info >/dev/null 2>&1; then
 fi
 
 # The app's release, with the posting key and accounts from Proton Pass in
-# its environment alone, never in alchemy's, and none of the deploy's.
-release() (
-  unset PEAL_S3_ACCESS_KEY_ID PEAL_S3_SECRET_ACCESS_KEY
-  pass-cli run --env-file release.pass.env -- bun "$root/scripts/app-release.ts" "$@"
-)
+# its environment alone, never in alchemy's, and none of the deploy's: the
+# filter also strips the schema's other settings (the media key among
+# them) from the environment it is given.
+release() {
+  varlock run --inject vars --filter '#release' -- bun "$root/scripts/app-release.ts" "$@"
+}
 
 releases=yes
 why=
@@ -106,23 +114,23 @@ export PEAL_S3_ENDPOINT PEAL_S3_BUCKET PEAL_S3_ACCESS_KEY_ID PEAL_S3_SECRET_ACCE
 
 # The smoke test (`packages/peal-server/scripts/smoke.ts`): a made-up person
 # signs up at Resend's address that reaches no one, then the Smoke
-# workspace's key (`smoke.pass.env`) sends one image through the public API
+# workspace's key (the schema's `#smoke`) sends one image through the public API
 # and deletes it, checked in the bucket with the media key read above.
 # Unknown short links are looked for at production's own name.
 if [ "$command" = smoke ]; then
-  SHORT_LINK_BASE=https://peal.link/ pass-cli run --env-file smoke.pass.env -- \
+  SHORT_LINK_BASE=https://peal.link/ varlock run --inject vars --filter '#smoke,PEAL_S3_*' -- \
     bun "$root/packages/peal-server/scripts/smoke.ts" https://app.peal.social
   exit
 fi
 
 if [ "$command" = deploy ]; then
-  pass-cli run --env-file production.pass.env -- alchemy deploy --stage production --profile peal --yes
+  varlock run --inject vars --filter "$deploy_settings" -- alchemy deploy --stage production --profile peal --yes
   if [ "$releases" = yes ]; then
     release publish
   fi
   exit
 fi
-pass-cli run --env-file production.pass.env -- alchemy plan --stage production --profile peal
+varlock run --inject vars --filter "$deploy_settings" -- alchemy plan --stage production --profile peal
 if [ "$releases" = yes ]; then
   release publish --dry-run
 fi

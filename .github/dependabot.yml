@@ -177,6 +177,11 @@ updates:
         patterns:
           - e2e
           - "@e2e-dev/*"
+      # Varlock and its plugins (Proton Pass, Effect) are released together.
+      varlock:
+        patterns:
+          - varlock
+          - "@varlock/*"
       lint-tooling:
         patterns:
           - ultracite
