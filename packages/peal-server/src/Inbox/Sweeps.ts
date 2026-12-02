@@ -91,10 +91,10 @@ export const sweepComments = Effect.fn("Peal.Inbox.sweepComments")(function* (no
   const due = yield* inbox.Due({ before: now, limit: batch }).pipe(Effect.orDie);
   const record = (row: DueRow, result: Parameters<typeof inbox.RecordRead>[0]["result"]) =>
     inbox.RecordRead({ threadId: row.threadId, result }, { commandId: `read:${row.threadId}:${iso(now)}` }).pipe(
-      Effect.map(({ reply }): boolean | null => reply.kept),
+      Effect.map(({ reply }) => reply.kept),
       // An id this sweep's earlier run sent, with what it read then: that read is recorded, and whether
-      // the thread is still kept is not known here (null): nothing is retracted, the next sweep decides.
-      Effect.catchTag("CommandIdReused", () => Effect.succeed(null)),
+      // the thread is still kept is read now, as the reply would have said it.
+      Effect.catchTag("CommandIdReused", () => inbox.Kept({ ask: { _tag: "Thread", threadId: row.threadId } })),
       Effect.orDie,
       Effect.provide(context),
     );
@@ -153,7 +153,7 @@ export const sweepComments = Effect.fn("Peal.Inbox.sweepComments")(function* (no
             seen: comments.map((comment) => comment.commentId),
             refreshBy: read.refreshBy,
           });
-          if (kept === false) yield* store.retract(row.threadId, now);
+          if (!kept) yield* store.retract(row.threadId, now);
         }),
       { discard: true },
     ),
@@ -264,10 +264,10 @@ export const sweepMessages = Effect.fn("Peal.Inbox.sweepMessages")(function* (no
         inbox
           .RecordMessagesRead({ socialAccountId, result }, { commandId: `messages:${socialAccountId}:${iso(now)}` })
           .pipe(
-            Effect.map(({ reply }): boolean | null => reply.kept),
+            Effect.map(({ reply }) => reply.kept),
             // An id this sweep's earlier run sent, with what it read then: that read is recorded, and whether
-            // the account's messages are still kept is not known here (null): nothing is forgotten, the next sweep decides.
-            Effect.catchTag("CommandIdReused", () => Effect.succeed(null)),
+            // the account's messages are still kept is read now, as the reply would have said it.
+            Effect.catchTag("CommandIdReused", () => inbox.Kept({ ask: { _tag: "Messages", socialAccountId } })),
             Effect.orDie,
             Effect.provide(context),
           );
@@ -297,7 +297,7 @@ export const sweepMessages = Effect.fn("Peal.Inbox.sweepMessages")(function* (no
         })),
       });
       const kept = yield* record({ _tag: "Read", received: written.received, lastMessageAt: written.lastMessageAt });
-      if (kept === false) yield* store.forgetSocialAccount(socialAccountId);
+      if (!kept) yield* store.forgetSocialAccount(socialAccountId);
     }),
   );
 });

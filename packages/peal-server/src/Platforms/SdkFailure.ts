@@ -4,7 +4,7 @@ import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import type { NoAnswer } from "./PlatformHttp.ts";
-import { noAnswerOf } from "./SdkHttp.ts";
+import { noAnswerOf, redirectOf } from "./SdkHttp.ts";
 
 // How a `@distilled.cloud` SDK call failed, as an adapter decides on it:
 // no answer (never sent, or maybe landed), an answer with a status and the
@@ -56,6 +56,9 @@ const unsent: SdkFailure = { _tag: "NoAnswer", noAnswer: { _tag: "NoAnswer", sen
 /** Reads what an SDK call failed with. Anything the SDK raised before a request left is `unsent`. */
 export const sdkFailureOf = (error: unknown): SdkFailure => {
   if (error instanceof HttpClientError.HttpClientError) {
+    // A redirect, never followed: answered with its status.
+    const redirect = redirectOf(error);
+    if (redirect !== undefined) return { _tag: "Answered", status: redirect.status, code: null, body: null, retryAfterMillis: null };
     // Anything but the transport's own `NoAnswer` failed before a request was made: nothing left.
     const noAnswer = noAnswerOf(error);
     return noAnswer === undefined ? unsent : { _tag: "NoAnswer", noAnswer };

@@ -29,6 +29,7 @@ import { Oversight, OversightLive } from "./Workspace/Oversight.query.ts";
 import { Reslugging } from "./Workspace/Reslugging.decision.ts";
 import { SlugClaim } from "./Workspace/SlugClaim.aggregate.ts";
 import { IdClaim } from "./Workspace/IdClaim.aggregate.ts";
+import { CustomerOf } from "./Workspace/CustomerOf.view.ts";
 import { Standing } from "./Workspace/Standing.view.ts";
 import { Workspace } from "./Workspace/Workspace.aggregate.ts";
 import { Workspaces, WorkspacesLive } from "./Workspace/Workspaces.query.ts";
@@ -55,7 +56,7 @@ export class Access extends Domain.Model(
   {
     aggregates: [Workspace, SlugClaim, IdClaim, Key, Digest, Account, Partner, PartnerKey],
     decisions: [Founding, Reslugging, Issuance, Onboarding, PartnerKeyIssuance],
-    views: [Members, Standing, Keys, Bearer, Invitations, InvitationsFor, Memberships, Closure, Partnership, PartnerKeys, PartnerBearer],
+    views: [Members, Standing, CustomerOf, Keys, Bearer, Invitations, InvitationsFor, Memberships, Closure, Partnership, PartnerKeys, PartnerBearer],
     policies: [Inviting, Lapsing, Erasing, Closing, Offboarding],
     queries: [Workspaces, WorkspacesOf, BySlug, Oversight, Belongings, SelfService, Tenancy, PendingInvitations],
     sagas: [EraseWorkspace, ForgetAccount],

@@ -1,4 +1,3 @@
-import type * as Domain from "@alchemy.run/domain";
 import { NoRoom, ReadsOff, Usage } from "peal-domain-analytics/Usage.external";
 import { InternalApi as BillingInternalApi } from "peal-domain-billing/InternalApi.api";
 import { CalendarMonth } from "peal-domain-billing/Period/Period.id";
@@ -8,7 +7,7 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import { payerOf } from "../Billing/Payers.ts";
+import { type PayerClients, payerOf } from "../Billing/Payers.ts";
 import { ReadClaims } from "./ReadClaims.ts";
 
 /** What a workspace reads on X a UTC day where the server does not bill, unless the operator says. */
@@ -55,7 +54,7 @@ export const UsageLive = Usage.toLayer(
     const settings = yield* XReadSettings;
     const billing = yield* BillingInternalApi.Client;
     const ledger = yield* ReadClaims;
-    const context = yield* Effect.context<Domain.Api.ClientKey<"billing-internal">>();
+    const context = yield* Effect.context<PayerClients>();
     const book = (workspaceId: WorkspaceId, month: string) =>
       Effect.map(payerOf(workspaceId), (customerId) => ({
         workspaceId,

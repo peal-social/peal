@@ -252,6 +252,47 @@ for (const [where, [store, available]] of Object.entries(stores)) {
     );
 
     it.live(
+      "a read whose record an earlier run sent (its id reused) is kept while the thread is followed, and not once it ended",
+      () =>
+        Effect.suspend(() => {
+          const world = worldOf(store);
+          return Effect.gen(function* () {
+            const ws = WorkspaceId.make(`ws-inbox-reused-${unique()}`);
+            const name = unique();
+            const accountId = yield* connect(ws, "mastodon", name);
+            const fake = yield* FakeInbox;
+            const post = `status-${name}`;
+            const writtenAt = DateTime.makeUnsafe(Date.now() - 60_000);
+            yield* fake.change(plantComments(post, [
+              { platformCommentId: `c1-${name}`, parentId: null, author: { platformId: "person-1", handle: "@one", displayName: null }, fromSocialAccount: false, text: "First!", permalink: null, writtenAt },
+            ]));
+            const inbox = yield* InboxInternalApi.Client;
+            const threadId = ThreadId.make(`target-reused-${name}`);
+            const followed = yield* inbox.FollowThread(
+              { threadId, workspaceId: ws, socialAccountId: accountId, postId: PostId.make(`post-${name}`), platformPostId: post, platform: "mastodon", publishedAt: DateTime.makeUnsafe(Date.now() - 120_000) },
+              { commandId: `follow:${threadId}` },
+            );
+            const now = yield* DateTime.now;
+            yield* inbox.Due({ before: now, limit: 1_000 }, { atLeast: atLeastOf(followed.commits) }).pipe(Effect.orDie);
+            // An earlier run of this sweep recorded, under the same id, a read put off.
+            yield* inbox.RecordRead({ threadId, result: { _tag: "PutOff" } }, { commandId: `read:${threadId}:${DateTime.formatIso(now)}` });
+            yield* sweepComments(now);
+            // Still followed: what this run wrote stays listed.
+            const members = yield* world.asActor(member(ws, answerer));
+            const threads = yield* eventually(members.Threads({}, { atLeast: [] }).pipe(Effect.orDie), (page) => page.entries[0]?.comments === 1);
+            assert.strictEqual(threads.entries[0]?.comments, 1);
+            assert.isTrue(yield* inbox.Kept({ ask: { _tag: "Thread", threadId } }));
+            // Ended, a reused record would take back what its run wrote.
+            yield* inbox.EndThread({ threadId, reason: "removed" }, { consistency: "strong" });
+            assert.isFalse(yield* inbox.Kept({ ask: { _tag: "Thread", threadId } }));
+            // Messages never turned on are not kept.
+            assert.isFalse(yield* inbox.Kept({ ask: { _tag: "Messages", socialAccountId: accountId } }));
+          }).pipe(Effect.scoped, Effect.provide(world.layer));
+        }),
+      60_000,
+    );
+
+    it.live(
       "messages are turned on in person, read, listed, answered once, nudged by a signed event",
       () =>
         Effect.suspend(() => {
