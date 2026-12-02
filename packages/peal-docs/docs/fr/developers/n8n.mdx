@@ -40,7 +40,7 @@ Ajoutez un nœud HTTP Request avec l'identifiant **Header Auth**, la méthode `P
 }
 ```
 
-Ajoutez un en-tête `Idempotency-Key` avec une valeur que le workflow tire une fois par publication, comme l'identifiant de l'exécution : si n8n relance le nœud, Peal ne fait qu'une publication. `GET /api/v1/social-accounts` donne les identifiants des comptes.
+Ajoutez un en-tête `Idempotency-Key` avec une valeur que le workflow tire une fois par publication, comme l'identifiant de l'exécution suivi du rang de l'élément (`{{ $execution.id }}-{{ $itemIndex }}`) : si n8n relance le nœud, Peal ne fait qu'une publication. L'identifiant de l'exécution seul se répète quand une exécution publie plusieurs éléments, et Peal refuse alors chaque publication après la première avec `idempotency_key_reused`. `GET /api/v1/social-accounts` donne les identifiants des comptes.
 
 ### Choisir l'heure [#time]
 
