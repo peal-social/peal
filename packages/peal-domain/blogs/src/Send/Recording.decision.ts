@@ -3,7 +3,7 @@ import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import { Article } from "../Article/Article.aggregate.ts";
 import { callOf } from "../Article/State.ts";
-import type { After, Outcome, Settlement } from "./Call.ts";
+import type { After, Settlement } from "./Call.ts";
 import { ArticleSettled, CallEnded, EndCall, SitePostClaimed } from "./EndCall.command.ts";
 import { countsAsRateLimited, countsAsUnavailable, type Next, nextAfter } from "./Retries.ts";
 import { SitePost } from "./SitePost.aggregate.ts";
@@ -13,13 +13,11 @@ const stopped: After = { _tag: "Stop" };
 
 /**
  * What follows a search: a refusal that waiting may lift is tried again;
- * any other leaves the article to check (`searchRefused`), never failed,
- * since the earlier round's post may be on the site.
+ * any other, or one waiting did not lift before the round ran out, leaves
+ * the article to check (`searchRefused`), never failed, since the earlier
+ * round's post may be on the site.
  */
-const afterFind = (outcome: Outcome, next: Next): Next =>
-  outcome._tag === "Refused" && next._tag === "Failed" && outcome.refusal !== "PlatformUnavailable" && outcome.refusal !== "RateLimited"
-    ? { _tag: "Unconfirmed", reason: "searchRefused" }
-    : next;
+const afterFind = (next: Next): Next => (next._tag === "Failed" ? { _tag: "Unconfirmed", reason: "searchRefused" } : next);
 
 /**
  * Record how a call ended, as one decision across the article and the
@@ -51,7 +49,7 @@ export class Recording extends Domain.Decision(EndCall, {
       claimed !== undefined && claimed.state._tag === "Claimed" && claimed.state.articleId !== cmd.articleId;
     const next: Next =
       call.kind === "find"
-        ? afterFind(cmd.outcome, counted)
+        ? afterFind(counted)
         : counted;
     const decided: Next = next._tag === "Live" && takenByAnother ? { _tag: "Unconfirmed", reason: "severalOnSite" } : next;
     const ended = (after: After) =>

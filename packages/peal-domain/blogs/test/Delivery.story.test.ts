@@ -10,7 +10,7 @@ import { ArticleMissed, PublishingStarted, StartPublishing } from "../src/Articl
 import { holderOf, Media } from "../src/Clearance/Media.external.ts";
 import { BadRequest } from "../src/Send/BadRequest.rejection.ts";
 import type { Live, Outcome, Settlement } from "../src/Send/Call.ts";
-import { ArticleSettled, CallEnded, SitePostClaimed } from "../src/Send/EndCall.command.ts";
+import { ArticleSettled, CallEnded, EndCall, SitePostClaimed } from "../src/Send/EndCall.command.ts";
 import { MediaRejected } from "../src/Send/MediaRejected.rejection.ts";
 import { Plan } from "../src/Send/Plan.external.ts";
 import { PlatformUnavailable } from "../src/Send/PlatformUnavailable.rejection.ts";
@@ -503,6 +503,38 @@ describe("an article left to check is searched for before it is sent again", () 
         article,
         callEnded(refused("BadRequest", "forbidden"), { _tag: "Stop" }, 1, 1),
         settled({ _tag: "Unconfirmed", reason: "searchRefused", attemptedAt: at("2026-11-30T15:00:00Z") }, noon, 1),
+      ),
+    ),
+  );
+
+  it.effect("a search the site stays too busy for until the round runs out keeps it to check, never failed", () =>
+    story(
+      Story.clock("2026-11-30T15:00:00Z"),
+      Story.given(
+        article,
+        created(),
+        scheduled(noon),
+        started(noon),
+        callStarted(),
+        callEnded({ _tag: "Unknown", reason: "noResponse" }, { _tag: "Stop" }),
+        settled({ _tag: "Unconfirmed", reason: "noResponse", attemptedAt: at(noon) }, noon),
+        new ArticleScheduled({
+          schedule: { at: at("2026-11-30T15:00:00Z"), timeZone: paris },
+          sendAt: at("2026-11-30T15:00:00Z"),
+          revision: 2,
+          round: 1,
+          held: [],
+        }),
+        new PublishingStarted({ revision: 2, round: 1, dueAt: at("2026-11-30T15:00:00Z") }),
+      ),
+      // A day later the site's gate is still busy: the round is over, its search never answered.
+      Story.clock("2026-12-01T15:00:00Z"),
+      Story.given(article, callStarted(1, "find", noon, 1)),
+      Story.when(new EndCall({ articleId, socialAccountId: blog, round: 1, attempt: 1, outcome: refused("PlatformUnavailable", "siteBusy") })),
+      Story.then(
+        article,
+        callEnded(refused("PlatformUnavailable", "siteBusy"), { _tag: "Stop" }, 1, 1),
+        settled({ _tag: "Unconfirmed", reason: "searchRefused", attemptedAt: at("2026-12-01T15:00:00Z") }, noon, 1),
       ),
     ),
   );
