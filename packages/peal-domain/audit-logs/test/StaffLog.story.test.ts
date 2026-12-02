@@ -143,11 +143,46 @@ describe("the staff's audit log", () => {
         new StaffEntryRecorded({ ...entry("accountsStaff.unban", "req-2", { type: "user", id: "user-1" }), entriesAfter: 1 }),
       ),
       Story.then(hold, new BanLifted({ books: [StaffBook.make(`${day}.bans`)], liftedOn: CalendarDay.make("2032-03-01") })),
-      Story.then(bans, new HeldBanReleased({ userId: "user-1" })),
+      Story.then(bans, new HeldBanReleased({ userId: "user-1", liftedOn: CalendarDay.make("2032-03-01") })),
       Story.clock("2037-03-01T23:00:00Z"),
       Story.state(bans, (s) => assert.deepStrictEqual([s.expired, s.held], [false, []])),
       Story.clock("2037-03-02T00:00:00Z"),
       Story.state(bans, { entries: 0, expired: false, held: [] }),
+    ),
+  );
+
+  it.effect("bans lifted before their book's five years are up keep it five years from the latest lifting, not from its day", () =>
+    story(
+      Story.clock("2026-11-20T09:00:00Z"),
+      Story.when(new RecordStaffEntry({ day, ...entry("accountsStaff.ban", "req-1", { type: "user", id: "user-1" }), untilLifted: true }), {
+        commandId: "req-1",
+      }),
+      Story.then(bans, new StaffEntryRecorded({ ...entry("accountsStaff.ban", "req-1", { type: "user", id: "user-1" }), entriesAfter: 1, untilLifted: true })),
+      Story.then(hold, new BanHeld({ book: StaffBook.make(`${day}.bans`) })),
+      Story.when(new RecordStaffEntry({ day, ...entry("accountsStaff.ban", "req-2", { type: "user", id: "user-2" }), untilLifted: true }), {
+        commandId: "req-2",
+      }),
+      Story.then(bans, new StaffEntryRecorded({ ...entry("accountsStaff.ban", "req-2", { type: "user", id: "user-2" }), entriesAfter: 2, untilLifted: true })),
+      Story.then(BanHold.ref("user-2"), new BanHeld({ book: StaffBook.make(`${day}.bans`) })),
+      // The first ban lifted in 2027, the second in 2028.
+      Story.clock("2027-03-01T09:00:00Z"),
+      Story.when(record("accountsStaff.unban", "req-3", { type: "user", id: "user-1" }, CalendarDay.make("2027-03-01")), { commandId: "req-3" }),
+      Story.then(hold, new BanLifted({ books: [StaffBook.make(`${day}.bans`)], liftedOn: CalendarDay.make("2027-03-01") })),
+      Story.then(bans, new HeldBanReleased({ userId: "user-1", liftedOn: CalendarDay.make("2027-03-01") })),
+      Story.clock("2028-03-01T09:00:00Z"),
+      Story.when(record("accountsStaff.unban", "req-4", { type: "user", id: "user-2" }, CalendarDay.make("2028-03-01")), { commandId: "req-4" }),
+      Story.then(BanHold.ref("user-2"), new BanLifted({ books: [StaffBook.make(`${day}.bans`)], liftedOn: CalendarDay.make("2028-03-01") })),
+      Story.then(bans, new HeldBanReleased({ userId: "user-2", liftedOn: CalendarDay.make("2028-03-01") })),
+      // Five years after the book's day, and after the first lifting: it stays.
+      Story.clock("2031-11-22T00:00:00Z"),
+      Story.state(bans, (s) => assert.deepStrictEqual([s.entries, s.expired], [2, false])),
+      Story.clock("2032-03-02T00:00:00Z"),
+      Story.state(bans, (s) => assert.deepStrictEqual([s.entries, s.expired], [2, false])),
+      // Five years and a day after the second lifting, it goes.
+      Story.clock("2033-03-01T23:00:00Z"),
+      Story.state(bans, (s) => assert.deepStrictEqual([s.entries, s.expired], [2, false])),
+      Story.clock("2033-03-02T00:00:00Z"),
+      Story.state(bans, (s) => assert.strictEqual(s.entries, 0)),
     ),
   );
 });
