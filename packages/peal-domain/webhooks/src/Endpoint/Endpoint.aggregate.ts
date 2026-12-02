@@ -12,7 +12,7 @@ import { Headers } from "./Headers.ts";
 import { Listing } from "./Listing.ts";
 import { DeliveriesFailing, EndpointDisabled, EndpointFailing, EndpointRecovered } from "./ReportAttempt.command.ts";
 import { RotateSecret, SecretRotated } from "./RotateSecret.command.ts";
-import { rotated, Secret } from "./Secret.ts";
+import { heldSecrets, rotated, Secret } from "./Secret.ts";
 import { EndpointUpdated } from "./UpdateEndpoint.command.ts";
 
 export const Registered = Schema.TaggedStruct("Registered", {
@@ -102,7 +102,10 @@ export class Endpoint extends Domain.Aggregate(
       DeliveriesFailing: (s, e) => whileRegistered(s, (r) => ({ ...r, noticeDay: e.day })),
       EndpointDeleted: (_, e) => ({ _tag: "Deleted" as const, workspaceId: e.workspaceId }),
     },
-    reply: { RotateSecret: (s) => ({ endpoint: s._tag === "Registered" ? s.listing : null }) },
+    reply: {
+      RotateSecret: (s) =>
+        s._tag === "Registered" ? { endpoint: s.listing, secretIds: heldSecrets(s.secret) } : { endpoint: null, secretIds: [] },
+    },
   },
   { description: "One endpoint: its address, what it hears, its secret's handles and how its attempts have gone." },
 ) {}

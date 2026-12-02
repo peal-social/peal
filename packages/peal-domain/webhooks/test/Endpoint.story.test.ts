@@ -31,6 +31,7 @@ import {
   roster,
   secret1,
   secret2,
+  secret3,
   story,
   t0,
   otherWs,
@@ -142,7 +143,17 @@ describe("registering an endpoint", () => {
   );
 
   it.effect("an id another endpoint has is refused", () =>
-    story(...registered(), as(manager), Story.when(create()), Story.rejected(new EndpointTaken())),
+    story(...registered(), as(manager), Story.when(create()), Story.rejected(new EndpointTaken({ deleted: false }))),
+  );
+
+  it.effect("the id of an endpoint deleted since is still refused, and says so", () =>
+    story(
+      ...registered(),
+      Story.given(endpoint1, new EndpointDeleted({ workspaceId: ws })),
+      as(manager),
+      Story.when(create()),
+      Story.rejected(new EndpointTaken({ deleted: true })),
+    ),
   );
 
   it.effect("a member who only reads webhooks cannot create one", () =>
@@ -363,7 +374,31 @@ describe("changing an endpoint", () => {
         endpoint1,
         new SecretRotated({ secret: { current: secret2, previous: { secretId: secret1, until: at("2026-12-02T09:00:00.000Z") } } }),
       ),
-      Story.replied({ endpoint: listing() }),
+      Story.replied({ endpoint: listing(), secretIds: [secret2, secret1] }),
+    ),
+  );
+
+  it.effect("rotating the secret again within the day keeps both earlier secrets", () =>
+    story(
+      ...registered(),
+      Story.clock(later),
+      as(manager),
+      Story.given(
+        endpoint1,
+        new SecretRotated({ secret: { current: secret2, previous: { secretId: secret1, until: at("2026-12-02T09:00:00.000Z") } } }),
+      ),
+      Story.when(new RotateSecret({ endpointId: ep1, workspaceId: ws, secretId: secret3 })),
+      Story.then(
+        endpoint1,
+        new SecretRotated({
+          secret: {
+            current: secret3,
+            previous: { secretId: secret2, until: at("2026-12-02T09:00:00.000Z") },
+            earlier: [{ secretId: secret1, until: at("2026-12-02T09:00:00.000Z") }],
+          },
+        }),
+      ),
+      Story.replied({ endpoint: listing(), secretIds: [secret3, secret2, secret1] }),
     ),
   );
 

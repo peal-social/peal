@@ -14,21 +14,61 @@ import { secretOverlap } from "../Limits.ts";
 export const SecretId = Schema.NonEmptyString.pipe(Schema.brand("SecretId"));
 export type SecretId = typeof SecretId.Type;
 
-/** An endpoint's secret, and the one before its last rotation, which still signs until `until`. */
+/** A secret an endpoint no longer signs with first, which still signs beside the current one until `until`. */
+export const Retiring = Schema.Struct({ secretId: SecretId, until: Schema.DateTimeUtc });
+export type Retiring = typeof Retiring.Type;
+
+/**
+ * How many secrets sign a delivery at most: the current one and the
+ * newest of those still inside their 24 hours. A rotation past it drops
+ * the oldest, whose receivers then fail to verify.
+ */
+export const maxSigningSecrets = 10;
+
+/**
+ * An endpoint's secret, the one before its last rotation, and the ones
+ * before that (`earlier`, newest first), each of which still signs until
+ * its `until`, so a rotation retried within the day drops none of them.
+ */
 export const Secret = Schema.Struct({
   current: SecretId,
-  previous: Schema.NullOr(Schema.Struct({ secretId: SecretId, until: Schema.DateTimeUtc })),
+  previous: Schema.NullOr(Retiring),
+  earlier: Schema.optionalKey(Schema.Array(Retiring)),
 });
 export type Secret = typeof Secret.Type;
 
-/** The secrets that sign at `now`: the current one, and the previous one within its overlap. */
-export const signingAt = (secret: Secret, now: DateTime.Utc): ReadonlyArray<SecretId> =>
-  secret.previous !== null && DateTime.isLessThan(now, secret.previous.until)
-    ? [secret.current, secret.previous.secretId]
-    : [secret.current];
+const retiring = (secret: Secret): ReadonlyArray<Retiring> => [
+  ...(secret.previous === null ? [] : [secret.previous]),
+  ...(secret.earlier ?? []),
+];
 
-/** The secret after a rotation at `now`: the old one signs beside the new one for `secretOverlap`. */
-export const rotated = (secret: Secret, next: SecretId, now: DateTime.Utc): Secret => ({
-  current: next,
-  previous: { secretId: secret.current, until: DateTime.addDuration(now, secretOverlap) },
-});
+/** The secrets that sign at `now`: the current one, then every retiring one within its overlap, newest first. */
+export const signingAt = (secret: Secret, now: DateTime.Utc): ReadonlyArray<SecretId> => [
+  secret.current,
+  ...retiring(secret)
+    .filter((entry) => DateTime.isLessThan(now, entry.until))
+    .map((entry) => entry.secretId),
+];
+
+/** Every secret the endpoint holds, whether or not its overlap is over: what the `Secrets` store keeps for it. */
+export const heldSecrets = (secret: Secret): ReadonlyArray<SecretId> => [
+  secret.current,
+  ...retiring(secret).map((entry) => entry.secretId),
+];
+
+/**
+ * The secret after a rotation at `now`: the old one signs beside the new
+ * one for `secretOverlap`, and the ones before it until their own end; a
+ * secret whose overlap is over is forgotten, and no more than
+ * {@link maxSigningSecrets} are kept.
+ */
+export const rotated = (secret: Secret, next: SecretId, now: DateTime.Utc): Secret => {
+  const earlier = retiring(secret)
+    .filter((entry) => DateTime.isLessThan(now, entry.until))
+    .slice(0, maxSigningSecrets - 2);
+  return {
+    current: next,
+    previous: { secretId: secret.current, until: DateTime.addDuration(now, secretOverlap) },
+    ...(earlier.length === 0 ? {} : { earlier }),
+  };
+};

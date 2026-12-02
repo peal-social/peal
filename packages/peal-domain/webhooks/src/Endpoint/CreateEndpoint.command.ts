@@ -21,11 +21,11 @@ export class TooManyEndpoints extends Domain.Rejection(
   { httpApiStatus: 409, description: `A workspace has ${maxEndpoints} endpoints at most. Delete one first.` },
 ) {}
 
-/** Another endpoint has this id: draw another. */
+/** Another endpoint has, or had, this id: draw another. `deleted` when that endpoint was deleted since. */
 export class EndpointTaken extends Domain.Rejection(
   "EndpointTaken",
-  {},
-  { httpApiStatus: 409, description: "Another endpoint has this id. Draw another." },
+  { deleted: Schema.optionalKey(Schema.Boolean) },
+  { httpApiStatus: 409, description: "Another endpoint has, or had, this id. Draw another." },
 ) {}
 
 /** A workspace registered an endpoint. */
