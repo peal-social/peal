@@ -19,6 +19,17 @@ import { waitBetween } from "../Workspace/EraseWorkspace.saga.ts";
 import { Account } from "./Account.aggregate.ts";
 import { EndClosing } from "./CloseAccount.command.ts";
 
+/**
+ * One closing of a person's account: their user id and the place of its
+ * `AccountClosing` in the account's history. A person refused may ask
+ * again, and each closing is a run of its own.
+ */
+export const ClosingId = Schema.String.pipe(Schema.brand("ClosingId"));
+export type ClosingId = typeof ClosingId.Type;
+
+/** The closing of `userId`'s account whose `AccountClosing` is event `seq` of the account. */
+export const closingIdOf = (userId: UserId, seq: number): ClosingId => ClosingId.make(`${userId}~${seq}`);
+
 /** A closing's plan, ids only: the workspaces deleted with the account, those it leaves, or why it cannot close. */
 const Plan = Schema.Struct({
   alone: Schema.Array(WorkspaceId),
@@ -59,11 +70,13 @@ const Plan = Schema.Struct({
  *    `EndClosing` `closed`.
  *
  * Every step is stored: a run stopped at any point resumes after its last
- * finished step, and each command is named after the person and the step.
+ * finished step, and each command is named after the closing (`ClosingId`)
+ * and the step, so a closing asked again after a refusal runs anew and
+ * none of its commands is taken for the refused one's.
  */
 export class ForgetAccount extends Domain.Saga(
   "ForgetAccount",
-  { key: UserId, input: {} },
+  { key: ClosingId, input: { userId: UserId } },
   { description: "Forgets a person who closes their account, across every model, the legal hold first." },
 ) {}
 
@@ -86,21 +99,21 @@ export const ForgetAccountLive = ForgetAccount.toLayer(
     const memberships = yield* Memberships;
     const asSystem = Effect.provideService(CurrentActor, system("ForgetAccount"));
 
-    return Effect.fn(function* ({ key }) {
+    return Effect.fn(function* ({ key: closing, userId }) {
       /** Their workspaces now, ids only, under the step `name`. */
       const planned = (name: string) =>
         Activity.make({
           name,
           success: Plan,
           execute: Effect.gen(function* () {
-            const mine = Option.getOrUndefined(yield* memberships.get(key).pipe(Effect.orDie));
+            const mine = Option.getOrUndefined(yield* memberships.get(userId).pipe(Effect.orDie));
             const alone: Array<WorkspaceId> = [];
             const shared: Array<WorkspaceId> = [];
             const lastOwnerOf: Array<WorkspaceId> = [];
             for (const [id, role] of Object.entries(mine?.workspaces ?? {})) {
               const workspaceId = WorkspaceId.make(id);
               const workspace = yield* workspaces.get(workspaceId);
-              if (workspace._tag !== "Active" || workspace.members[key] === undefined) continue;
+              if (workspace._tag !== "Active" || workspace.members[userId] === undefined) continue;
               const members = Object.keys(workspace.members);
               if (members.length === 1) alone.push(workspaceId);
               else if (role === "owner" && ownersIn(workspace.members) === 1) lastOwnerOf.push(workspaceId);
@@ -123,7 +136,7 @@ export const ForgetAccountLive = ForgetAccount.toLayer(
               name: `${step}delete/${workspaceId}`,
               success: Schema.Literals(["deleted", "shared"]),
               execute: workspaces
-                .send(new DeleteWorkspace({ workspaceId, name: "" }), { commandId: `closing:${key}:${step}delete:${workspaceId}` })
+                .send(new DeleteWorkspace({ workspaceId, name: "" }), { commandId: `closing:${closing}:${step}delete:${workspaceId}` })
                 .pipe(
                   asSystem,
                   Effect.as("deleted" as const),
@@ -140,7 +153,7 @@ export const ForgetAccountLive = ForgetAccount.toLayer(
               name: `${step}leave/${workspaceId}`,
               success: Schema.Literals(["left", "lastOwner"]),
               execute: workspaces
-                .send(new RemoveMember({ workspaceId, userId: key }), { commandId: `closing:${key}:${step}leave:${workspaceId}` })
+                .send(new RemoveMember({ workspaceId, userId }), { commandId: `closing:${closing}:${step}leave:${workspaceId}` })
                 .pipe(
                   asSystem,
                   Effect.as("left" as const),
@@ -159,7 +172,7 @@ export const ForgetAccountLive = ForgetAccount.toLayer(
         Activity.make({
           name: "refuse",
           execute: accounts
-            .send(new EndClosing({ userId: key, outcome: "lastOwner", workspaceIds: [...workspaceIds] }), { commandId: `closing:${key}:refused` })
+            .send(new EndClosing({ userId, outcome: "lastOwner", workspaceIds: [...workspaceIds] }), { commandId: `closing:${closing}:refused` })
             .pipe(Effect.orDie),
         });
 
@@ -171,7 +184,7 @@ export const ForgetAccountLive = ForgetAccount.toLayer(
               const outcome = yield* Activity.make({
                 name: `${step}forget/${model}/${n}`,
                 success: Schema.Literals(["done", "wait"]),
-                execute: erasure.forget({ step: model, userId: key, workspaceIds: [...workspaceIds] }).pipe(Effect.orDie),
+                execute: erasure.forget({ step: model, userId, workspaceIds: [...workspaceIds] }).pipe(Effect.orDie),
               });
               if (outcome === "done") break;
               yield* DurableClock.sleep({ name: `${step}wait/${model}/${n}`, duration: waitBetween, inMemoryThreshold: Duration.zero });
@@ -182,7 +195,7 @@ export const ForgetAccountLive = ForgetAccount.toLayer(
       const first = yield* planned("plan/1");
       if (first.lastOwnerOf.length > 0) return yield* refuse(first.lastOwnerOf);
 
-      yield* Activity.make({ name: "hold", execute: erasure.hold({ userId: key }).pipe(Effect.orDie) });
+      yield* Activity.make({ name: "hold", execute: erasure.hold({ userId }).pipe(Effect.orDie) });
 
       const left: Array<WorkspaceId> = [];
       let plan = first;
@@ -194,7 +207,7 @@ export const ForgetAccountLive = ForgetAccount.toLayer(
       }
 
       yield* forgotten("", left);
-      yield* Activity.make({ name: "close", execute: erasure.close({ userId: key }).pipe(Effect.orDie) });
+      yield* Activity.make({ name: "close", execute: erasure.close({ userId }).pipe(Effect.orDie) });
 
       // No session of theirs is left to make or join a workspace: what came in between goes now.
       const late = yield* planned("sweep/plan");
@@ -210,7 +223,7 @@ export const ForgetAccountLive = ForgetAccount.toLayer(
 
       yield* Activity.make({
         name: "closed",
-        execute: accounts.send(new EndClosing({ userId: key, outcome: "closed", workspaceIds: [] }), { commandId: `closing:${key}:closed` }).pipe(Effect.orDie),
+        execute: accounts.send(new EndClosing({ userId, outcome: "closed", workspaceIds: [] }), { commandId: `closing:${closing}:closed` }).pipe(Effect.orDie),
       });
     });
   }),

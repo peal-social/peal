@@ -24,7 +24,8 @@ export type AccountState = typeof AccountState.Type;
 
 /**
  * A person's account, keyed by their user id: whether it is being closed.
- * Closing twice starts one run; a refused closing leaves it open.
+ * Closing twice starts one run; a refused closing leaves it open, and
+ * closing it again starts another.
  */
 export class Account extends Domain.Aggregate(
   "Account",
