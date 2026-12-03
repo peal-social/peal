@@ -6,6 +6,12 @@ description: >-
   after actions/checkout.
 
 inputs:
+  bun-canary:
+    description: >-
+      Whether to install the pinned Bun canary binary at /usr/local/bin/bun-canary
+      for `bun test` (Vitest 5 TestContext + --timings). Stable Bun from
+      .bun-version always handles bun install and non-test commands.
+    default: "false"
   node:
     description: Whether to install Node.js in addition to Bun.
     default: "true"
@@ -24,15 +30,20 @@ runs:
       with:
         node-version: 26.13.1
         package-manager-cache: false
+    - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+      with:
+        bun-version-file: .bun-version
     # Exact pinned Bun canary (required for `bun test`'s Vitest 5 compat:
-    # aroundEach, inject, TestRunner, onTestFinished). Verified by SHA-256
-    # against the immutable npm registry tarball and cached across runs.
-    - id: bun-canary-cache
+    # TestContext, TestRunner, --timings). Installed beside stable Bun at
+    # /usr/local/bin/bun-canary so `bun install` always uses stable .bun-version.
+    - if: inputs.bun-canary == 'true'
+      id: bun-canary-cache
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ~/.cache/bun-canary
         key: bun-canary-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.bun-canary-version') }}
-    - name: Install pinned Bun canary
+    - if: inputs.bun-canary == 'true'
+      name: Install pinned Bun canary
       shell: bash
       env:
         BUN_CANARY_SHA256: f3b6d67fa8cc100028bf6163a91d56e3c412c4b22c5de23915aadcb30bee8ce8
@@ -47,11 +58,9 @@ runs:
           echo "$BUN_CANARY_SHA256  $tarball" | sha256sum --check --strict
           tar --extract --gzip --file "$tarball" --directory "$bin_dir" --strip-components=2 package/bin/bun
           chmod +x "$bin_dir/bun"
-          ln -sf "$bin_dir/bun" "$bin_dir/bunx"
           printf '%s\n' "$BUN_CANARY_VERSION" > "$HOME/.cache/bun-canary/version"
         fi
-        sudo install -m 0755 "$bin_dir/bun" /usr/local/bin/bun
-        sudo ln -sf /usr/local/bin/bun /usr/local/bin/bunx
+        sudo install -m 0755 "$bin_dir/bun" /usr/local/bin/bun-canary
     # Seeded on every push to main (nx-cache.yml): an exact hit restores
     # root and workspace node_modules (including effect-tsgo patches) and
     # skips bun install completely.
@@ -62,7 +71,7 @@ runs:
           node_modules
           packages/*/node_modules
           packages/*/*/node_modules
-        key: nm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.bun-canary-version', 'bun.lock', 'scripts/patch-typescript.ts') }}
+        key: nm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.bun-version', 'bun.lock', 'scripts/patch-typescript.ts') }}
     # On a lockfile change, restore Bun's tarball cache so bun install avoids
     # re-downloading unchanged packages over the network.
     - if: steps.node-modules.outputs.cache-hit != 'true'

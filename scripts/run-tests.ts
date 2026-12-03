@@ -9,6 +9,7 @@
 //   bun scripts/run-tests.ts --group=prove --shard=1/2
 //   bun scripts/run-tests.ts --projects=peal-domain-shared,peal-server
 import { execFileSync } from "node:child_process";
+import { existsSync } from "node:fs";
 import path from "node:path";
 
 import { loadWorkspaceGraph } from "./ci-plan.ts";
@@ -274,8 +275,12 @@ const main = async (): Promise<void> => {
   const outputTimingsPath = writeTimings ?? timingsPath;
   const hasTimingsFile = await Bun.file(outputTimingsPath).exists();
 
+  const bunTestBin = existsSync("/usr/local/bin/bun-canary")
+    ? "/usr/local/bin/bun-canary"
+    : process.execPath;
+
   const args = [
-    process.execPath,
+    bunTestBin,
     "test",
     parallelFlag,
     "--isolate",
