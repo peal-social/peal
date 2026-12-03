@@ -14,6 +14,7 @@ describe("typecheck sharding", () => {
     const partition = partitionTypecheckProjects(all);
     expect(partition.server).toEqual(["peal-server"]);
     expect(partition.web).toEqual(["peal-web"]);
+    expect(partition.docs).toEqual(["peal-docs"]);
     expect(partition.stacks).toContain("peal-stacks-app");
     expect(partition.domain.length).toBeGreaterThan(10);
     expect(partition.packages.length).toBeGreaterThan(5);
@@ -21,6 +22,7 @@ describe("typecheck sharding", () => {
     const shards = [
       partition.server,
       partition.web,
+      partition.docs,
       partition.stacks,
       partition.domain,
       partition.packages,

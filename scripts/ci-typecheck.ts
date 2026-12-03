@@ -18,12 +18,14 @@ export const typecheckParts = [
   "web",
   "stacks",
   "domain",
+  "docs",
   "packages",
 ] as const;
 
 export type TypecheckPart = (typeof typecheckParts)[number];
 
 export interface TypecheckPartition {
+  readonly docs: readonly string[];
   readonly domain: readonly string[];
   readonly packages: readonly string[];
   readonly server: readonly string[];
@@ -78,6 +80,7 @@ export const partitionTypecheckProjects = (
   const web: string[] = [];
   const stacks: string[] = [];
   const domain: string[] = [];
+  const docs: string[] = [];
   const packages: string[] = [];
 
   for (const name of projects) {
@@ -85,6 +88,8 @@ export const partitionTypecheckProjects = (
       server.push(name);
     } else if (name === "peal-web") {
       web.push(name);
+    } else if (name === "peal-docs") {
+      docs.push(name);
     } else if (name.startsWith("peal-stacks-")) {
       stacks.push(name);
     } else if (name.startsWith("peal-domain-")) {
@@ -94,10 +99,11 @@ export const partitionTypecheckProjects = (
     }
   }
 
-  return { domain, packages, server, stacks, web };
+  return { docs, domain, packages, server, stacks, web };
 };
 
 const parallelByPart: Record<TypecheckPart, string> = {
+  docs: "1",
   domain: "4",
   packages: "8",
   server: "1",

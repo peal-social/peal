@@ -175,9 +175,12 @@ jobs:
           - part: domain
             plan_key: typecheck_domain
             budget: 60
+          - part: docs
+            plan_key: typecheck_docs
+            budget: 65
           - part: packages
             plan_key: typecheck_packages
-            budget: 60
+            budget: 45
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
