@@ -57,11 +57,9 @@ export const pruneScript = [
   'engine() { docker --context "$TARGET" "$@"; }',
   // What the swarm's services name, and what each container was made from.
   "named=$(engine service ls --format '{{.Image}}' 2>/dev/null | sed 's/@sha256:.*//' | sort -u || true)",
-  "containers=$(engine ps --all --quiet)",
-  'used=""',
-  'if [ -n "$containers" ]; then',
-  "  used=$(engine container inspect --format '{{.Config.Image}}' $containers | sed 's/@sha256:.*//' | sort -u)",
-  "fi",
+  // One listing rather than `ps` then `container inspect`: a stopped task container
+  // can vanish between the two while Swarm cleans up a rolling update.
+  "used=$(engine ps --all --no-trunc --format '{{.Image}}' 2>/dev/null | sed 's/@sha256:.*//' | sort -u || true)",
   'has() { printf "%s\\n" "$1" | grep -Fqx -- "$2"; }',
   // The repositories whose newest tag, then the one before it, were seen.
   'newest=" "',

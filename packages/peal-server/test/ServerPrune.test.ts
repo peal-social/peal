@@ -50,11 +50,7 @@ const run = (server: Server = empty) => {
       server.refuses === undefined ? "" : `case "$*" in *"${server.refuses}"*) exit 125;; esac`,
       'case "$3 $4" in',
       `  "service ls") cat ${answer("services", server.services)};;`,
-      `  "ps --all") cat ${answer(
-        "ids",
-        server.containers.map((_, index) => `c${index}`),
-      )};;`,
-      `  "container inspect") cat ${answer("containers", server.containers)};;`,
+      `  "ps --all") cat ${answer("containers", server.containers)};;`,
       `  "image ls") cat ${answer(
         "images",
         server.images.map((line) => line.join("\t")),
