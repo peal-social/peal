@@ -73,6 +73,7 @@ import { agentApis, hostAgent, ServerHarness } from "./Agent/Host.ts";
 import { hostAnalytics, MemoryAnalyticsStores } from "./Analytics/AnalyticsHost.ts";
 import { AnalyticsAnnouncementsLive } from "./Analytics/Announcements.ts";
 import { ExternalSyncLive } from "./Analytics/ExternalSync.ts";
+import { MetaInsightsLive } from "./Analytics/MetaInsights.ts";
 import type { ReadClaims } from "./Analytics/ReadClaims.ts";
 import { announcingSlot } from "./Announcing.ts";
 import { assistantApis, hostAssistant } from "./Assistant/Host.ts";
@@ -128,6 +129,7 @@ import {
 import { MemorySignInStore, type SignInStore } from "./Platforms/Connect/SignInStore.ts";
 import { QuotaLedger } from "./Platforms/Google/Quota.ts";
 import { fillMediaFiles } from "./Platforms/MediaFiles.ts";
+import { PlatformHttpLive } from "./Platforms/PlatformHttp.ts";
 import { adsAnswers, mediaAnswers, postAnswers, socialAccountAnswers } from "./Public/Answering.ts";
 import { MemoryRateWindows, RateWindows } from "./Public/RateLimit.ts";
 import { MemoryWorkspaceLimits, WorkspaceLimits } from "./Public/WorkspaceLimits.ts";
@@ -662,6 +664,10 @@ export const hostPeal = <RP = never, RS = never>(
       ),
     ),
   );
+  const platformHttp = PlatformHttpLive.pipe(Layer.provide(shared));
+  const metaInsights = MetaInsightsLive.pipe(
+    Layer.provide(Layer.mergeAll(platformCalls, platformHttp, shared)),
+  );
   const clients = Layer.mergeAll(
     Layer.mergeAll(
       ShortLinksInternalApi.layerClientInProcess,
@@ -700,6 +706,7 @@ export const hostPeal = <RP = never, RS = never>(
     notificationsHost.clients,
     analyticsHost.clients,
     externalSync,
+    metaInsights,
     inboxClient,
     blogsHost.clients,
     adsHost.clients,

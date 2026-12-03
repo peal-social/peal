@@ -1526,6 +1526,410 @@ export type AdNetworkOffer = {
  */
 export type AdNetworkMode = 'off' | 'read' | 'spend';
 
+export type PlatformUnreachableEncoded = {
+    _tag: 'PlatformUnreachable';
+    code?: string;
+    message?: string;
+    requestId?: string;
+};
+
+export type SocialAccountCannotPostEncoded = {
+    _tag: 'SocialAccountCannotPost';
+    code?: string;
+    message?: string;
+    requestId?: string;
+};
+
+export type PostNotFoundEncoded = {
+    _tag: 'PostNotFound';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    postId?: string;
+};
+
+export type SocialAccountNotFoundEncoded = {
+    _tag: 'SocialAccountNotFound';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    socialAccountId?: string;
+};
+
+/**
+ * Live Facebook Page post reactions broken down by reaction type.
+ */
+export type FacebookPostReactions = {
+    /**
+     * Connected Facebook Page account id.
+     */
+    socialAccountId: string;
+    /**
+     * Native Facebook Page post id.
+     */
+    platformPostId: string;
+    /**
+     * Sum of all reactions on this post, or null when unavailable.
+     */
+    total: number | null;
+    reactions: FacebookReactionsBreakdown;
+};
+
+/**
+ * Facebook post reaction counts broken down by reaction type.
+ */
+export type FacebookReactionsBreakdown = {
+    /**
+     * Count of Like reactions, or null when unavailable.
+     */
+    like: number | null;
+    /**
+     * Count of Love reactions, or null when unavailable.
+     */
+    love: number | null;
+    /**
+     * Count of Wow reactions, or null when unavailable.
+     */
+    wow: number | null;
+    /**
+     * Count of Haha reactions, or null when unavailable.
+     */
+    haha: number | null;
+    /**
+     * Count of Sad reactions, or null when unavailable.
+     */
+    sad: number | null;
+    /**
+     * Count of Angry reactions, or null when unavailable.
+     */
+    angry: number | null;
+};
+
+/**
+ * Live audience demographics (age/gender, cities, countries) from the platform API.
+ */
+export type AnalyticsAudienceDemographics = {
+    /**
+     * Connected social account id.
+     */
+    socialAccountId: string;
+    platform: Platform;
+    /**
+     * Audience breakdown by age range and gender, highest count first.
+     */
+    ageGender: Array<AnalyticsAgeGenderBucket>;
+    /**
+     * Top audience cities, highest count first.
+     */
+    cities: Array<AnalyticsNamedCount>;
+    /**
+     * Top audience countries, highest count first.
+     */
+    countries: Array<AnalyticsCountryCount>;
+};
+
+/**
+ * Audience count for one country code.
+ */
+export type AnalyticsCountryCount = {
+    /**
+     * ISO 3166-1 alpha-2 country code.
+     */
+    code: string;
+    /**
+     * Count in this country.
+     */
+    count: number;
+};
+
+/**
+ * Count for one named demographic or breakdown segment.
+ */
+export type AnalyticsNamedCount = {
+    /**
+     * Segment name.
+     */
+    name: string;
+    /**
+     * Count in this segment.
+     */
+    count: number;
+};
+
+/**
+ * Audience count segmented by age range and gender.
+ */
+export type AnalyticsAgeGenderBucket = {
+    /**
+     * Age range bucket (for example `25-34`).
+     */
+    age: string;
+    /**
+     * Gender code reported by the platform (`F`, `M`, `U`).
+     */
+    gender: string;
+    /**
+     * Audience count in this segment.
+     */
+    count: number;
+};
+
+/**
+ * Live Facebook Page insights over the requested date range.
+ */
+export type FacebookPageInsights = {
+    /**
+     * Connected Facebook Page account id.
+     */
+    socialAccountId: string;
+    period: AnalyticsPeriod;
+    /**
+     * Current Page follower count, or null when omitted.
+     */
+    followers: number | null;
+    /**
+     * Current Page fan (like) count, or null when omitted.
+     */
+    fans: number | null;
+    summary: FacebookPageInsightSummary;
+    /**
+     * Chronological daily series, oldest first.
+     */
+    daily: Array<FacebookPageInsightDay>;
+};
+
+/**
+ * One UTC day of live Facebook Page insights.
+ */
+export type FacebookPageInsightDay = {
+    date: string;
+    /**
+     * Daily Page impressions, or null when omitted.
+     */
+    impressions: number | null;
+    /**
+     * Daily unique Page reach, or null when omitted.
+     */
+    reach: number | null;
+    /**
+     * Daily Page post engagements, or null when omitted.
+     */
+    postEngagements: number | null;
+    /**
+     * Daily Page profile views, or null when omitted.
+     */
+    pageViews: number | null;
+    /**
+     * Total Page fans on this day, or null when omitted.
+     */
+    fans: number | null;
+    /**
+     * New Page likes on this day, or null when omitted.
+     */
+    fanAdds: number | null;
+    /**
+     * Page unlikes on this day, or null when omitted.
+     */
+    fanRemoves: number | null;
+    /**
+     * Daily Page video views, or null when omitted.
+     */
+    videoViews: number | null;
+};
+
+/**
+ * Aggregated live Facebook Page insight totals over the requested range.
+ */
+export type FacebookPageInsightSummary = {
+    /**
+     * Total Page impressions over the range, or null when unavailable.
+     */
+    impressions: number | null;
+    /**
+     * Sum of daily unique Page reach over the range, or null when unavailable.
+     */
+    reach: number | null;
+    /**
+     * Total Page post engagements over the range, or null when unavailable.
+     */
+    postEngagements: number | null;
+    /**
+     * Total Page views over the range, or null when unavailable.
+     */
+    pageViews: number | null;
+    /**
+     * Total new fans added over the range, or null when unavailable.
+     */
+    fanAdds: number | null;
+    /**
+     * Total fans removed over the range, or null when unavailable.
+     */
+    fanRemoves: number | null;
+    /**
+     * Total Page video views over the range, or null when unavailable.
+     */
+    videoViews: number | null;
+};
+
+/**
+ * UTC calendar day range, both `from` and `to` included.
+ */
+export type AnalyticsPeriod = {
+    from: string;
+    to: string;
+};
+
+/**
+ * Live hourly distribution of when an Instagram account's followers are online.
+ */
+export type InstagramOnlineFollowers = {
+    /**
+     * Connected Instagram account id.
+     */
+    socialAccountId: string;
+    /**
+     * UTC date of the latest online-followers snapshot, or null when unavailable.
+     */
+    date: string | null;
+    /**
+     * Hourly follower counts ordered 0 through 23.
+     */
+    hours: Array<InstagramOnlineFollowerHour>;
+};
+
+/**
+ * Count of Instagram followers active during one hour of the day.
+ */
+export type InstagramOnlineFollowerHour = {
+    /**
+     * Hour of day (0–23, Pacific time as reported by Meta).
+     */
+    hour: number;
+    /**
+     * Followers online during this hour.
+     */
+    followers: number;
+};
+
+/**
+ * Live Instagram follower history over the requested range.
+ */
+export type InstagramFollowerHistory = {
+    /**
+     * Connected Instagram account id.
+     */
+    socialAccountId: string;
+    period: AnalyticsPeriod;
+    /**
+     * Current total follower count, or null when omitted.
+     */
+    currentFollowers: number | null;
+    /**
+     * Daily new follower deltas reported by Meta (up to 30 days), oldest first.
+     */
+    days: Array<InstagramFollowerHistoryDay>;
+};
+
+/**
+ * One UTC day of live Instagram new-follower counts.
+ */
+export type InstagramFollowerHistoryDay = {
+    date: string;
+    /**
+     * New followers gained on this UTC day, or null when omitted.
+     */
+    newFollowers: number | null;
+};
+
+/**
+ * Live Instagram account insights over the requested date range.
+ */
+export type InstagramAccountInsights = {
+    /**
+     * Connected Instagram account id.
+     */
+    socialAccountId: string;
+    period: AnalyticsPeriod;
+    /**
+     * Current follower count, or null when omitted.
+     */
+    followers: number | null;
+    /**
+     * Current following count, or null when omitted.
+     */
+    following: number | null;
+    /**
+     * Current published media count, or null when omitted.
+     */
+    mediaCount: number | null;
+    summary: InstagramAccountInsightSummary;
+    /**
+     * Chronological daily series, oldest first.
+     */
+    daily: Array<InstagramAccountInsightDay>;
+};
+
+/**
+ * One UTC day of Instagram account insights.
+ */
+export type InstagramAccountInsightDay = {
+    date: string;
+    /**
+     * Daily unique accounts reached, or null when omitted.
+     */
+    reach: number | null;
+    /**
+     * Daily new followers reported by Instagram, or null when omitted.
+     */
+    followerCount: number | null;
+};
+
+/**
+ * Aggregated live Instagram account insight totals over the requested range.
+ */
+export type InstagramAccountInsightSummary = {
+    /**
+     * Sum of daily reach across the range, or null when unavailable.
+     */
+    reach: number | null;
+    /**
+     * Total views over the range, or null when unavailable.
+     */
+    views: number | null;
+    /**
+     * Total accounts engaged over the range, or null when unavailable.
+     */
+    accountsEngaged: number | null;
+    /**
+     * Total interactions over the range, or null when unavailable.
+     */
+    totalInteractions: number | null;
+    /**
+     * Profile views over the range, or null when unavailable.
+     */
+    profileViews: number | null;
+    /**
+     * Website link clicks over the range, or null when unavailable.
+     */
+    websiteClicks: number | null;
+    /**
+     * Total likes over the range, or null when unavailable.
+     */
+    likes: number | null;
+    /**
+     * Total comments over the range, or null when unavailable.
+     */
+    comments: number | null;
+    /**
+     * Total shares over the range, or null when unavailable.
+     */
+    shares: number | null;
+    /**
+     * Total saves over the range, or null when unavailable.
+     */
+    saves: number | null;
+};
+
 /**
  * Weekly posting-frequency vs engagement correlation report computed from synced snapshots.
  */
@@ -1613,14 +2017,6 @@ export type AnalyticsPostingFrequencyWeek = {
      * Sum of views across posts this week, or null when none report views.
      */
     totalViews: number | null;
-};
-
-/**
- * UTC calendar day range, both `from` and `to` included.
- */
-export type AnalyticsPeriod = {
-    from: string;
-    to: string;
 };
 
 /**
@@ -1818,14 +2214,6 @@ export type AnalyticsUntrackReason = 'window' | 'disconnected' | 'unsupported' |
  * Whether the post was published through Peal (`peal`) or synced from outside Peal (`external`).
  */
 export type AnalyticsPostSource = 'peal' | 'external';
-
-export type SocialAccountNotFoundEncoded = {
-    _tag: 'SocialAccountNotFound';
-    code?: string;
-    message?: string;
-    requestId?: string;
-    socialAccountId?: string;
-};
 
 /**
  * Summary of a live external-post sync across one or all workspace accounts.
@@ -2272,14 +2660,6 @@ export type AnalyticsTotals = {
      * Aggregate engagement rate percentage across the totals, or null when no positive exposure count is reported.
      */
     engagementRate: number | 'Infinity' | '-Infinity' | 'NaN' | null;
-};
-
-export type PostNotFoundEncoded = {
-    _tag: 'PostNotFound';
-    code?: string;
-    message?: string;
-    requestId?: string;
-    postId?: string;
 };
 
 /**
@@ -3512,13 +3892,6 @@ export type OAuthAppList = {
     items: Array<OAuthApp>;
 };
 
-export type PlatformUnreachableEncoded = {
-    _tag: 'PlatformUnreachable';
-    code?: string;
-    message?: string;
-    requestId?: string;
-};
-
 export type ConnectRateLimitedEncoded = {
     _tag: 'ConnectRateLimited';
     code?: string;
@@ -3622,13 +3995,6 @@ export type ConnectPlatformInfo = {
 
 export type PlatformRateLimitedEncoded = {
     _tag: 'PlatformRateLimited';
-    code?: string;
-    message?: string;
-    requestId?: string;
-};
-
-export type SocialAccountCannotPostEncoded = {
-    _tag: 'SocialAccountCannotPost';
     code?: string;
     message?: string;
     requestId?: string;
@@ -10018,6 +10384,448 @@ export type AnalyticsPostingFrequencyResponses = {
 };
 
 export type AnalyticsPostingFrequencyResponse = AnalyticsPostingFrequencyResponses[keyof AnalyticsPostingFrequencyResponses];
+
+export type AnalyticsInstagramAccountInsightsData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path: {
+        /**
+         * Connected social account id.
+         */
+        socialAccountId: string;
+    };
+    query?: {
+        from?: string;
+        to?: string;
+    };
+    url: '/api/v1/analytics/platforms/instagram/{socialAccountId}/insights';
+};
+
+export type AnalyticsInstagramAccountInsightsErrors = {
+    /**
+     * The range of days ends before it starts, or spans more days than the endpoint counts. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidDateRangeEncoded | InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No social account of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | SocialAccountNotFoundEncoded;
+    /**
+     * The social account is turned off, or its platform refused its token: reconnect it in the web app.
+     */
+    409: SocialAccountCannotPostEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+    /**
+     * The platform did not answer: ask again later.
+     */
+    502: PlatformUnreachableEncoded;
+};
+
+export type AnalyticsInstagramAccountInsightsError = AnalyticsInstagramAccountInsightsErrors[keyof AnalyticsInstagramAccountInsightsErrors];
+
+export type AnalyticsInstagramAccountInsightsResponses = {
+    /**
+     * Live Instagram account insights over the requested date range.
+     */
+    200: InstagramAccountInsights;
+};
+
+export type AnalyticsInstagramAccountInsightsResponse = AnalyticsInstagramAccountInsightsResponses[keyof AnalyticsInstagramAccountInsightsResponses];
+
+export type AnalyticsInstagramDemographicsData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path: {
+        /**
+         * Connected social account id.
+         */
+        socialAccountId: string;
+    };
+    query?: {
+        /**
+         * Demographic audience cohort: `follower_demographics` (default) or `engaged_audience_demographics`.
+         */
+        metric?: 'follower_demographics' | 'engaged_audience_demographics';
+        /**
+         * Timeframe for demographic breakdown (default `last_30_days`).
+         */
+        timeframe?: 'this_month' | 'last_30_days' | 'last_90_days';
+    };
+    url: '/api/v1/analytics/platforms/instagram/{socialAccountId}/demographics';
+};
+
+export type AnalyticsInstagramDemographicsErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No social account of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | SocialAccountNotFoundEncoded;
+    /**
+     * The social account is turned off, or its platform refused its token: reconnect it in the web app.
+     */
+    409: SocialAccountCannotPostEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+    /**
+     * The platform did not answer: ask again later.
+     */
+    502: PlatformUnreachableEncoded;
+};
+
+export type AnalyticsInstagramDemographicsError = AnalyticsInstagramDemographicsErrors[keyof AnalyticsInstagramDemographicsErrors];
+
+export type AnalyticsInstagramDemographicsResponses = {
+    /**
+     * Live audience demographics (age/gender, cities, countries) from the platform API.
+     */
+    200: AnalyticsAudienceDemographics;
+};
+
+export type AnalyticsInstagramDemographicsResponse = AnalyticsInstagramDemographicsResponses[keyof AnalyticsInstagramDemographicsResponses];
+
+export type AnalyticsInstagramFollowerHistoryData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path: {
+        /**
+         * Connected social account id.
+         */
+        socialAccountId: string;
+    };
+    query?: {
+        from?: string;
+        to?: string;
+    };
+    url: '/api/v1/analytics/platforms/instagram/{socialAccountId}/follower-history';
+};
+
+export type AnalyticsInstagramFollowerHistoryErrors = {
+    /**
+     * The range of days ends before it starts, or spans more days than the endpoint counts. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidDateRangeEncoded | InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No social account of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | SocialAccountNotFoundEncoded;
+    /**
+     * The social account is turned off, or its platform refused its token: reconnect it in the web app.
+     */
+    409: SocialAccountCannotPostEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+    /**
+     * The platform did not answer: ask again later.
+     */
+    502: PlatformUnreachableEncoded;
+};
+
+export type AnalyticsInstagramFollowerHistoryError = AnalyticsInstagramFollowerHistoryErrors[keyof AnalyticsInstagramFollowerHistoryErrors];
+
+export type AnalyticsInstagramFollowerHistoryResponses = {
+    /**
+     * Live Instagram follower history over the requested range.
+     */
+    200: InstagramFollowerHistory;
+};
+
+export type AnalyticsInstagramFollowerHistoryResponse = AnalyticsInstagramFollowerHistoryResponses[keyof AnalyticsInstagramFollowerHistoryResponses];
+
+export type AnalyticsInstagramOnlineFollowersData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path: {
+        /**
+         * Connected social account id.
+         */
+        socialAccountId: string;
+    };
+    query?: never;
+    url: '/api/v1/analytics/platforms/instagram/{socialAccountId}/online-followers';
+};
+
+export type AnalyticsInstagramOnlineFollowersErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No social account of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | SocialAccountNotFoundEncoded;
+    /**
+     * The social account is turned off, or its platform refused its token: reconnect it in the web app.
+     */
+    409: SocialAccountCannotPostEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+    /**
+     * The platform did not answer: ask again later.
+     */
+    502: PlatformUnreachableEncoded;
+};
+
+export type AnalyticsInstagramOnlineFollowersError = AnalyticsInstagramOnlineFollowersErrors[keyof AnalyticsInstagramOnlineFollowersErrors];
+
+export type AnalyticsInstagramOnlineFollowersResponses = {
+    /**
+     * Live hourly distribution of when an Instagram account's followers are online.
+     */
+    200: InstagramOnlineFollowers;
+};
+
+export type AnalyticsInstagramOnlineFollowersResponse = AnalyticsInstagramOnlineFollowersResponses[keyof AnalyticsInstagramOnlineFollowersResponses];
+
+export type AnalyticsFacebookPageInsightsData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path: {
+        /**
+         * Connected social account id.
+         */
+        socialAccountId: string;
+    };
+    query?: {
+        from?: string;
+        to?: string;
+    };
+    url: '/api/v1/analytics/platforms/facebook/{socialAccountId}/insights';
+};
+
+export type AnalyticsFacebookPageInsightsErrors = {
+    /**
+     * The range of days ends before it starts, or spans more days than the endpoint counts. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidDateRangeEncoded | InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No social account of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | SocialAccountNotFoundEncoded;
+    /**
+     * The social account is turned off, or its platform refused its token: reconnect it in the web app.
+     */
+    409: SocialAccountCannotPostEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+    /**
+     * The platform did not answer: ask again later.
+     */
+    502: PlatformUnreachableEncoded;
+};
+
+export type AnalyticsFacebookPageInsightsError = AnalyticsFacebookPageInsightsErrors[keyof AnalyticsFacebookPageInsightsErrors];
+
+export type AnalyticsFacebookPageInsightsResponses = {
+    /**
+     * Live Facebook Page insights over the requested date range.
+     */
+    200: FacebookPageInsights;
+};
+
+export type AnalyticsFacebookPageInsightsResponse = AnalyticsFacebookPageInsightsResponses[keyof AnalyticsFacebookPageInsightsResponses];
+
+export type AnalyticsFacebookPageDemographicsData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path: {
+        /**
+         * Connected social account id.
+         */
+        socialAccountId: string;
+    };
+    query?: never;
+    url: '/api/v1/analytics/platforms/facebook/{socialAccountId}/demographics';
+};
+
+export type AnalyticsFacebookPageDemographicsErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No social account of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | SocialAccountNotFoundEncoded;
+    /**
+     * The social account is turned off, or its platform refused its token: reconnect it in the web app.
+     */
+    409: SocialAccountCannotPostEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+    /**
+     * The platform did not answer: ask again later.
+     */
+    502: PlatformUnreachableEncoded;
+};
+
+export type AnalyticsFacebookPageDemographicsError = AnalyticsFacebookPageDemographicsErrors[keyof AnalyticsFacebookPageDemographicsErrors];
+
+export type AnalyticsFacebookPageDemographicsResponses = {
+    /**
+     * Live audience demographics (age/gender, cities, countries) from the platform API.
+     */
+    200: AnalyticsAudienceDemographics;
+};
+
+export type AnalyticsFacebookPageDemographicsResponse = AnalyticsFacebookPageDemographicsResponses[keyof AnalyticsFacebookPageDemographicsResponses];
+
+export type AnalyticsFacebookPostReactionsData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path: {
+        /**
+         * Connected social account id.
+         */
+        socialAccountId: string;
+        /**
+         * Tracked Peal target id or native Facebook Page post id.
+         */
+        postId: string;
+    };
+    query?: never;
+    url: '/api/v1/analytics/platforms/facebook/{socialAccountId}/posts/{postId}/reactions';
+};
+
+export type AnalyticsFacebookPostReactionsErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No social account of the workspace has this id. | No post of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | SocialAccountNotFoundEncoded | PostNotFoundEncoded;
+    /**
+     * The social account is turned off, or its platform refused its token: reconnect it in the web app.
+     */
+    409: SocialAccountCannotPostEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+    /**
+     * The platform did not answer: ask again later.
+     */
+    502: PlatformUnreachableEncoded;
+};
+
+export type AnalyticsFacebookPostReactionsError = AnalyticsFacebookPostReactionsErrors[keyof AnalyticsFacebookPostReactionsErrors];
+
+export type AnalyticsFacebookPostReactionsResponses = {
+    /**
+     * Live Facebook Page post reactions broken down by reaction type.
+     */
+    200: FacebookPostReactions;
+};
+
+export type AnalyticsFacebookPostReactionsResponse = AnalyticsFacebookPostReactionsResponses[keyof AnalyticsFacebookPostReactionsResponses];
 
 export type AdsListNetworksData = {
     body?: never;

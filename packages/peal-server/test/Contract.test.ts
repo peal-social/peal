@@ -52,6 +52,7 @@ import {
   maxAccountsPerManualSync,
   maxExternalSyncMaxPosts,
 } from "../src/Analytics/ExternalSync.ts";
+import { liveInsightRequestsPerMinute } from "../src/Analytics/LiveInsights.ts";
 
 // peal-contract depends on no model, so what it promises repeats what
 // the models do. Each value here is declared in both: this file is where the
@@ -94,6 +95,7 @@ describe("the contract keeps the models' promises", () => {
     expect(AnalyticsExport.defaultAnalyticsDeltaPageSize).toBe(defaultDeltaPageSize);
     expect(AnalyticsExport.maxAnalyticsDeltaPageSize).toBe(maxDeltaPageSize);
     expect(AnalyticsExport.postingFrequencyMinimumCorrelationWeeks).toBe(minimumCorrelationWeeks);
+    expect(AnalyticsExport.liveInsightRequestsPerMinute).toBe(liveInsightRequestsPerMinute);
   });
 
   it("the audit logs' limits and retention", () => {

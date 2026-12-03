@@ -15,6 +15,7 @@ import {
   workspaceErrors,
   workspaceHeaders,
 } from "./Errors.ts";
+import { PlatformUnreachable, SocialAccountCannotPost } from "./LookupsGroup.ts";
 import { nextCursor, pageQuery } from "./Page.ts";
 import { PlatformSchema } from "./platform.ts";
 
@@ -48,6 +49,8 @@ export const maxAccountsPerManualSync = 25;
 export const defaultAnalyticsDeltaPageSize = 100;
 export const maxAnalyticsDeltaPageSize = 200;
 export const postingFrequencyMinimumCorrelationWeeks = 3;
+/** Per-account rate limit for explicit live platform deep-insight endpoints. */
+export const liveInsightRequestsPerMinute = 10;
 
 const nullableInt = (description: string) => Schema.NullOr(Schema.Int).annotate({ description });
 
@@ -752,6 +755,245 @@ export const AnalyticsPostingFrequencySchema = Schema.Struct({
 });
 export type AnalyticsPostingFrequency = typeof AnalyticsPostingFrequencySchema.Type;
 
+// --- Platform-specific live deep insights & demographics (Meta: Instagram & Facebook) ---
+
+/** Shared audience age+gender bucket. */
+export const AnalyticsAgeGenderBucketSchema = Schema.Struct({
+  age: Schema.String.annotate({ description: "Age range bucket (for example `25-34`)." }),
+  gender: Schema.String.annotate({
+    description: "Gender code reported by the platform (`F`, `M`, `U`).",
+  }),
+  count: Schema.Int.annotate({ description: "Audience count in this segment." }),
+}).annotate({
+  identifier: "AnalyticsAgeGenderBucket",
+  description: "Audience count segmented by age range and gender.",
+});
+export type AnalyticsAgeGenderBucket = typeof AnalyticsAgeGenderBucketSchema.Type;
+
+/** Shared named-entity count (city, industry, seniority, keyword, etc.). */
+export const AnalyticsNamedCountSchema = Schema.Struct({
+  name: Schema.String.annotate({ description: "Segment name." }),
+  count: Schema.Int.annotate({ description: "Count in this segment." }),
+}).annotate({
+  identifier: "AnalyticsNamedCount",
+  description: "Count for one named demographic or breakdown segment.",
+});
+export type AnalyticsNamedCount = typeof AnalyticsNamedCountSchema.Type;
+
+/** Shared ISO country count. */
+export const AnalyticsCountryCountSchema = Schema.Struct({
+  code: Schema.String.annotate({ description: "ISO 3166-1 alpha-2 country code." }),
+  count: Schema.Int.annotate({ description: "Count in this country." }),
+}).annotate({
+  identifier: "AnalyticsCountryCount",
+  description: "Audience count for one country code.",
+});
+export type AnalyticsCountryCount = typeof AnalyticsCountryCountSchema.Type;
+
+/** Shared live audience demographics response (Instagram & Facebook). */
+export const AnalyticsAudienceDemographicsSchema = Schema.Struct({
+  socialAccountId: Schema.String.annotate({ description: "Connected social account id." }),
+  platform: PlatformSchema,
+  ageGender: Schema.Array(AnalyticsAgeGenderBucketSchema).annotate({
+    description: "Audience breakdown by age range and gender, highest count first.",
+  }),
+  cities: Schema.Array(AnalyticsNamedCountSchema).annotate({
+    description: "Top audience cities, highest count first.",
+  }),
+  countries: Schema.Array(AnalyticsCountryCountSchema).annotate({
+    description: "Top audience countries, highest count first.",
+  }),
+}).annotate({
+  identifier: "AnalyticsAudienceDemographics",
+  description: "Live audience demographics (age/gender, cities, countries) from the platform API.",
+});
+export type AnalyticsAudienceDemographics = typeof AnalyticsAudienceDemographicsSchema.Type;
+
+/** Daily row for Instagram account insights. */
+export const InstagramAccountInsightDaySchema = Schema.Struct({
+  date: CalendarDay,
+  reach: nullableInt("Daily unique accounts reached, or null when omitted."),
+  followerCount: nullableInt("Daily new followers reported by Instagram, or null when omitted."),
+}).annotate({
+  identifier: "InstagramAccountInsightDay",
+  description: "One UTC day of Instagram account insights.",
+});
+export type InstagramAccountInsightDay = typeof InstagramAccountInsightDaySchema.Type;
+
+/** Aggregate summary for Instagram account insights. */
+export const InstagramAccountInsightSummarySchema = Schema.Struct({
+  reach: nullableInt("Sum of daily reach across the range, or null when unavailable."),
+  views: nullableInt("Total views over the range, or null when unavailable."),
+  accountsEngaged: nullableInt("Total accounts engaged over the range, or null when unavailable."),
+  totalInteractions: nullableInt("Total interactions over the range, or null when unavailable."),
+  profileViews: nullableInt("Profile views over the range, or null when unavailable."),
+  websiteClicks: nullableInt("Website link clicks over the range, or null when unavailable."),
+  likes: nullableInt("Total likes over the range, or null when unavailable."),
+  comments: nullableInt("Total comments over the range, or null when unavailable."),
+  shares: nullableInt("Total shares over the range, or null when unavailable."),
+  saves: nullableInt("Total saves over the range, or null when unavailable."),
+}).annotate({
+  identifier: "InstagramAccountInsightSummary",
+  description: "Aggregated live Instagram account insight totals over the requested range.",
+});
+export type InstagramAccountInsightSummary = typeof InstagramAccountInsightSummarySchema.Type;
+
+/** Response for `GET /api/v1/analytics/platforms/instagram/:socialAccountId/insights`. */
+export const InstagramAccountInsightsSchema = Schema.Struct({
+  socialAccountId: Schema.String.annotate({ description: "Connected Instagram account id." }),
+  period: AnalyticsPeriodSchema,
+  followers: nullableInt("Current follower count, or null when omitted."),
+  following: nullableInt("Current following count, or null when omitted."),
+  mediaCount: nullableInt("Current published media count, or null when omitted."),
+  summary: InstagramAccountInsightSummarySchema,
+  daily: Schema.Array(InstagramAccountInsightDaySchema).annotate({
+    description: "Chronological daily series, oldest first.",
+  }),
+}).annotate({
+  identifier: "InstagramAccountInsights",
+  description: "Live Instagram account insights over the requested date range.",
+});
+export type InstagramAccountInsights = typeof InstagramAccountInsightsSchema.Type;
+
+/** Daily new-followers row for Instagram follower history. */
+export const InstagramFollowerHistoryDaySchema = Schema.Struct({
+  date: CalendarDay,
+  newFollowers: nullableInt("New followers gained on this UTC day, or null when omitted."),
+}).annotate({
+  identifier: "InstagramFollowerHistoryDay",
+  description: "One UTC day of live Instagram new-follower counts.",
+});
+export type InstagramFollowerHistoryDay = typeof InstagramFollowerHistoryDaySchema.Type;
+
+/** Response for `GET /api/v1/analytics/platforms/instagram/:socialAccountId/follower-history`. */
+export const InstagramFollowerHistorySchema = Schema.Struct({
+  socialAccountId: Schema.String.annotate({ description: "Connected Instagram account id." }),
+  period: AnalyticsPeriodSchema,
+  currentFollowers: nullableInt("Current total follower count, or null when omitted."),
+  days: Schema.Array(InstagramFollowerHistoryDaySchema).annotate({
+    description: "Daily new follower deltas reported by Meta (up to 30 days), oldest first.",
+  }),
+}).annotate({
+  identifier: "InstagramFollowerHistory",
+  description: "Live Instagram follower history over the requested range.",
+});
+export type InstagramFollowerHistory = typeof InstagramFollowerHistorySchema.Type;
+
+/** One hour bucket of Instagram online followers. */
+export const InstagramOnlineFollowerHourSchema = Schema.Struct({
+  hour: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 23 })).annotate({
+    description: "Hour of day (0–23, Pacific time as reported by Meta).",
+  }),
+  followers: Schema.Int.annotate({ description: "Followers online during this hour." }),
+}).annotate({
+  identifier: "InstagramOnlineFollowerHour",
+  description: "Count of Instagram followers active during one hour of the day.",
+});
+export type InstagramOnlineFollowerHour = typeof InstagramOnlineFollowerHourSchema.Type;
+
+/** Response for `GET /api/v1/analytics/platforms/instagram/:socialAccountId/online-followers`. */
+export const InstagramOnlineFollowersSchema = Schema.Struct({
+  socialAccountId: Schema.String.annotate({ description: "Connected Instagram account id." }),
+  date: Schema.NullOr(CalendarDay).annotate({
+    description: "UTC date of the latest online-followers snapshot, or null when unavailable.",
+  }),
+  hours: Schema.Array(InstagramOnlineFollowerHourSchema).annotate({
+    description: "Hourly follower counts ordered 0 through 23.",
+  }),
+}).annotate({
+  identifier: "InstagramOnlineFollowers",
+  description: "Live hourly distribution of when an Instagram account's followers are online.",
+});
+export type InstagramOnlineFollowers = typeof InstagramOnlineFollowersSchema.Type;
+
+/** Daily row for Facebook Page insights. */
+export const FacebookPageInsightDaySchema = Schema.Struct({
+  date: CalendarDay,
+  impressions: nullableInt("Daily Page impressions, or null when omitted."),
+  reach: nullableInt("Daily unique Page reach, or null when omitted."),
+  postEngagements: nullableInt("Daily Page post engagements, or null when omitted."),
+  pageViews: nullableInt("Daily Page profile views, or null when omitted."),
+  fans: nullableInt("Total Page fans on this day, or null when omitted."),
+  fanAdds: nullableInt("New Page likes on this day, or null when omitted."),
+  fanRemoves: nullableInt("Page unlikes on this day, or null when omitted."),
+  videoViews: nullableInt("Daily Page video views, or null when omitted."),
+}).annotate({
+  identifier: "FacebookPageInsightDay",
+  description: "One UTC day of live Facebook Page insights.",
+});
+export type FacebookPageInsightDay = typeof FacebookPageInsightDaySchema.Type;
+
+/** Summary totals for Facebook Page insights. */
+export const FacebookPageInsightSummarySchema = Schema.Struct({
+  impressions: nullableInt("Total Page impressions over the range, or null when unavailable."),
+  reach: nullableInt("Sum of daily unique Page reach over the range, or null when unavailable."),
+  postEngagements: nullableInt(
+    "Total Page post engagements over the range, or null when unavailable.",
+  ),
+  pageViews: nullableInt("Total Page views over the range, or null when unavailable."),
+  fanAdds: nullableInt("Total new fans added over the range, or null when unavailable."),
+  fanRemoves: nullableInt("Total fans removed over the range, or null when unavailable."),
+  videoViews: nullableInt("Total Page video views over the range, or null when unavailable."),
+}).annotate({
+  identifier: "FacebookPageInsightSummary",
+  description: "Aggregated live Facebook Page insight totals over the requested range.",
+});
+export type FacebookPageInsightSummary = typeof FacebookPageInsightSummarySchema.Type;
+
+/** Response for `GET /api/v1/analytics/platforms/facebook/:socialAccountId/insights`. */
+export const FacebookPageInsightsSchema = Schema.Struct({
+  socialAccountId: Schema.String.annotate({ description: "Connected Facebook Page account id." }),
+  period: AnalyticsPeriodSchema,
+  followers: nullableInt("Current Page follower count, or null when omitted."),
+  fans: nullableInt("Current Page fan (like) count, or null when omitted."),
+  summary: FacebookPageInsightSummarySchema,
+  daily: Schema.Array(FacebookPageInsightDaySchema).annotate({
+    description: "Chronological daily series, oldest first.",
+  }),
+}).annotate({
+  identifier: "FacebookPageInsights",
+  description: "Live Facebook Page insights over the requested date range.",
+});
+export type FacebookPageInsights = typeof FacebookPageInsightsSchema.Type;
+
+/** Reaction breakdown counts for one Facebook Page post. */
+export const FacebookReactionsBreakdownSchema = Schema.Struct({
+  like: nullableInt("Count of Like reactions, or null when unavailable."),
+  love: nullableInt("Count of Love reactions, or null when unavailable."),
+  wow: nullableInt("Count of Wow reactions, or null when unavailable."),
+  haha: nullableInt("Count of Haha reactions, or null when unavailable."),
+  sad: nullableInt("Count of Sad reactions, or null when unavailable."),
+  angry: nullableInt("Count of Angry reactions, or null when unavailable."),
+}).annotate({
+  identifier: "FacebookReactionsBreakdown",
+  description: "Facebook post reaction counts broken down by reaction type.",
+});
+export type FacebookReactionsBreakdown = typeof FacebookReactionsBreakdownSchema.Type;
+
+/** Response for `GET /api/v1/analytics/platforms/facebook/:socialAccountId/posts/:postId/reactions`. */
+export const FacebookPostReactionsSchema = Schema.Struct({
+  socialAccountId: Schema.String.annotate({ description: "Connected Facebook Page account id." }),
+  platformPostId: Schema.String.annotate({ description: "Native Facebook Page post id." }),
+  total: nullableInt("Sum of all reactions on this post, or null when unavailable."),
+  reactions: FacebookReactionsBreakdownSchema,
+}).annotate({
+  identifier: "FacebookPostReactions",
+  description: "Live Facebook Page post reactions broken down by reaction type.",
+});
+export type FacebookPostReactions = typeof FacebookPostReactionsSchema.Type;
+
+const liveInsightErrors = [
+  ...workspaceErrors,
+  SocialAccountNotFound,
+  SocialAccountCannotPost,
+  RateLimited,
+  PlatformUnreachable,
+] as const;
+
+const accountParam = {
+  socialAccountId: Schema.String.annotate({ description: "Connected social account id." }),
+};
+
 const optionalRangeQuery = {
   from: Schema.optionalKey(CalendarDay),
   to: Schema.optionalKey(CalendarDay),
@@ -1018,6 +1260,142 @@ export class AnalyticsGroup extends HttpApiGroup.make("analytics")
       OpenApi.annotations({
         summary: "Get posting frequency vs engagement correlation",
         description: `Groups posts into ISO weeks (Monday UTC) and cadence tiers (\`1-2/wk\`, \`3-5/wk\`, \`6-10/wk\`, \`11+/wk\`) from Peal's synced snapshot store (never burns platform API quotas), returning the Pearson correlation between weekly post volume and average per-post engagement (null under ${postingFrequencyMinimumCorrelationWeeks} active weeks or zero variance). Defaults to the last ${defaultAnalyticsRangeDays} UTC days (at most ${maxAnalyticsRangeDays}). Needs analytics:read.`,
+      }),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.get(
+      "instagramAccountInsights",
+      "/platforms/instagram/:socialAccountId/insights",
+      {
+        headers: workspaceHeaders,
+        params: accountParam,
+        query: optionalRangeQuery,
+        success: InstagramAccountInsightsSchema,
+        error: [...liveInsightErrors, InvalidDateRange],
+      },
+    ).annotateMerge(
+      OpenApi.annotations({
+        summary: "Get Instagram account insights (live)",
+        description: `**Live platform call.** Queries Instagram Graph API account insights (reach, views, accounts engaged, interactions, profile views, website clicks, likes, comments, shares, saves, and daily reach/follower deltas). Guarded by per-account rate limiting (${liveInsightRequestsPerMinute} live insight calls per account per minute) and \`SocialAccountGate\`. Defaults to the last ${defaultAnalyticsRangeDays} UTC days (Meta serves up to 30 days for daily follower counts). Needs analytics:read.`,
+      }),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.get(
+      "instagramDemographics",
+      "/platforms/instagram/:socialAccountId/demographics",
+      {
+        headers: workspaceHeaders,
+        params: accountParam,
+        query: {
+          metric: Schema.optionalKey(
+            Schema.Literals(["follower_demographics", "engaged_audience_demographics"]).annotate({
+              description:
+                "Demographic audience cohort: `follower_demographics` (default) or `engaged_audience_demographics`.",
+            }),
+          ),
+          timeframe: Schema.optionalKey(
+            Schema.Literals(["this_month", "last_30_days", "last_90_days"]).annotate({
+              description: "Timeframe for demographic breakdown (default `last_30_days`).",
+            }),
+          ),
+        },
+        success: AnalyticsAudienceDemographicsSchema,
+        error: [...liveInsightErrors],
+      },
+    ).annotateMerge(
+      OpenApi.annotations({
+        summary: "Get Instagram audience demographics (live)",
+        description: `**Live platform call.** Queries Instagram Graph API audience demographics (age/gender, top cities, top countries). Instagram requires at least 100 followers to return demographic breakdowns. Guarded by per-account rate limiting (${liveInsightRequestsPerMinute} calls/account/minute) and \`SocialAccountGate\`. Needs analytics:read.`,
+      }),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.get(
+      "instagramFollowerHistory",
+      "/platforms/instagram/:socialAccountId/follower-history",
+      {
+        headers: workspaceHeaders,
+        params: accountParam,
+        query: optionalRangeQuery,
+        success: InstagramFollowerHistorySchema,
+        error: [...liveInsightErrors, InvalidDateRange],
+      },
+    ).annotateMerge(
+      OpenApi.annotations({
+        summary: "Get Instagram follower history (live)",
+        description: `**Live platform call.** Queries Instagram Graph API daily \`follower_count\` deltas (up to 30 days) alongside current follower count. For longer historical follower trends from Peal's snapshot store without calling Meta, use \`GET /api/v1/analytics/follower-stats\`. Guarded by per-account rate limiting (${liveInsightRequestsPerMinute} calls/account/minute) and \`SocialAccountGate\`. Needs analytics:read.`,
+      }),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.get(
+      "instagramOnlineFollowers",
+      "/platforms/instagram/:socialAccountId/online-followers",
+      {
+        headers: workspaceHeaders,
+        params: accountParam,
+        success: InstagramOnlineFollowersSchema,
+        error: [...liveInsightErrors],
+      },
+    ).annotateMerge(
+      OpenApi.annotations({
+        summary: "Get Instagram online followers by hour (live)",
+        description: `**Live platform call.** Queries Instagram Graph API \`online_followers\` hourly activity distribution (hours 0–23). Guarded by per-account rate limiting (${liveInsightRequestsPerMinute} calls/account/minute) and \`SocialAccountGate\`. Needs analytics:read.`,
+      }),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.get("facebookPageInsights", "/platforms/facebook/:socialAccountId/insights", {
+      headers: workspaceHeaders,
+      params: accountParam,
+      query: optionalRangeQuery,
+      success: FacebookPageInsightsSchema,
+      error: [...liveInsightErrors, InvalidDateRange],
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: "Get Facebook Page insights (live)",
+        description: `**Live platform call.** Queries Facebook Graph API daily Page insights (impressions, reach, post engagements, page views, fans, fan adds/removes, video views) plus current followers/fans. Guarded by per-account rate limiting (${liveInsightRequestsPerMinute} calls/account/minute) and \`SocialAccountGate\`. Needs analytics:read.`,
+      }),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.get(
+      "facebookPageDemographics",
+      "/platforms/facebook/:socialAccountId/demographics",
+      {
+        headers: workspaceHeaders,
+        params: accountParam,
+        success: AnalyticsAudienceDemographicsSchema,
+        error: [...liveInsightErrors],
+      },
+    ).annotateMerge(
+      OpenApi.annotations({
+        summary: "Get Facebook Page audience demographics (live)",
+        description: `**Live platform call.** Queries Facebook Graph API Page audience demographics (age/gender, top cities, top countries). Guarded by per-account rate limiting (${liveInsightRequestsPerMinute} calls/account/minute) and \`SocialAccountGate\`. Needs analytics:read.`,
+      }),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.get(
+      "facebookPostReactions",
+      "/platforms/facebook/:socialAccountId/posts/:postId/reactions",
+      {
+        headers: workspaceHeaders,
+        params: {
+          ...accountParam,
+          postId: Schema.String.annotate({
+            description: "Tracked Peal target id or native Facebook Page post id.",
+          }),
+        },
+        success: FacebookPostReactionsSchema,
+        error: [...liveInsightErrors, PostNotFound],
+      },
+    ).annotateMerge(
+      OpenApi.annotations({
+        summary: "Get Facebook post reactions breakdown (live)",
+        description: `**Live platform call.** Queries Facebook Graph API \`post_reactions_by_type_total\` breakdown (\`like\`, \`love\`, \`wow\`, \`haha\`, \`sad\`, \`angry\`) for one Page post. Guarded by per-account rate limiting (${liveInsightRequestsPerMinute} calls/account/minute) and \`SocialAccountGate\`. Needs analytics:read.`,
       }),
     ),
   )

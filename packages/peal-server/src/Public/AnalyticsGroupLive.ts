@@ -39,6 +39,7 @@ import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { contentTypes, exportLines } from "../Analytics/Export.ts";
 import { ExternalSync } from "../Analytics/ExternalSync.ts";
+import { MetaInsights } from "../Analytics/MetaInsights.ts";
 import {
   buildDailyMetrics,
   buildDashboard,
@@ -122,6 +123,7 @@ const Group = HttpApiBuilder.group(PublicApi, "analytics", (handlers) =>
     const analytics = yield* AnalyticsApi.Client;
     const postIndex = yield* PostIndex;
     const externalSync = yield* ExternalSync;
+    const metaInsights = yield* MetaInsights;
 
     return handlers
       .handle(
@@ -558,6 +560,138 @@ const Group = HttpApiBuilder.group(PublicApi, "analytics", (handlers) =>
             correlation: report.correlation,
             weeks: [...report.weeks],
             buckets: [...report.buckets],
+          };
+        }),
+      )
+      .handle(
+        "instagramAccountInsights",
+        Effect.fn(function* ({ headers, params, query, request }) {
+          const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
+          const apiHeaders = atSurface("api", request.headers);
+          yield* analytics.CountedPlatforms({}, { headers: apiHeaders }).pipe(answer({}));
+          const now = yield* DateTime.now;
+          const { range, invalid } = resolveRange(now, query.from, query.to);
+          if (invalid !== undefined) return yield* invalidRange(invalid);
+          const data = yield* metaInsights.instagramAccountInsights({
+            workspaceId,
+            socialAccountId: SocialAccountId.make(params.socialAccountId),
+            range,
+          });
+          return {
+            socialAccountId: params.socialAccountId,
+            period: range,
+            ...data,
+          };
+        }),
+      )
+      .handle(
+        "instagramDemographics",
+        Effect.fn(function* ({ headers, params, query, request }) {
+          const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
+          const apiHeaders = atSurface("api", request.headers);
+          yield* analytics.CountedPlatforms({}, { headers: apiHeaders }).pipe(answer({}));
+          const data = yield* metaInsights.instagramDemographics({
+            workspaceId,
+            socialAccountId: SocialAccountId.make(params.socialAccountId),
+            metric: query.metric ?? "follower_demographics",
+            timeframe: query.timeframe ?? "last_30_days",
+          });
+          return {
+            socialAccountId: params.socialAccountId,
+            platform: "instagram" as const,
+            ...data,
+          };
+        }),
+      )
+      .handle(
+        "instagramFollowerHistory",
+        Effect.fn(function* ({ headers, params, query, request }) {
+          const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
+          const apiHeaders = atSurface("api", request.headers);
+          yield* analytics.CountedPlatforms({}, { headers: apiHeaders }).pipe(answer({}));
+          const now = yield* DateTime.now;
+          const { range, invalid } = resolveRange(now, query.from, query.to);
+          if (invalid !== undefined) return yield* invalidRange(invalid);
+          const data = yield* metaInsights.instagramFollowerHistory({
+            workspaceId,
+            socialAccountId: SocialAccountId.make(params.socialAccountId),
+            range,
+          });
+          return {
+            socialAccountId: params.socialAccountId,
+            period: range,
+            ...data,
+          };
+        }),
+      )
+      .handle(
+        "instagramOnlineFollowers",
+        Effect.fn(function* ({ headers, params, request }) {
+          const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
+          const apiHeaders = atSurface("api", request.headers);
+          yield* analytics.CountedPlatforms({}, { headers: apiHeaders }).pipe(answer({}));
+          const data = yield* metaInsights.instagramOnlineFollowers({
+            workspaceId,
+            socialAccountId: SocialAccountId.make(params.socialAccountId),
+          });
+          return {
+            socialAccountId: params.socialAccountId,
+            ...data,
+          };
+        }),
+      )
+      .handle(
+        "facebookPageInsights",
+        Effect.fn(function* ({ headers, params, query, request }) {
+          const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
+          const apiHeaders = atSurface("api", request.headers);
+          yield* analytics.CountedPlatforms({}, { headers: apiHeaders }).pipe(answer({}));
+          const now = yield* DateTime.now;
+          const { range, invalid } = resolveRange(now, query.from, query.to);
+          if (invalid !== undefined) return yield* invalidRange(invalid);
+          const data = yield* metaInsights.facebookPageInsights({
+            workspaceId,
+            socialAccountId: SocialAccountId.make(params.socialAccountId),
+            range,
+          });
+          return {
+            socialAccountId: params.socialAccountId,
+            period: range,
+            ...data,
+          };
+        }),
+      )
+      .handle(
+        "facebookPageDemographics",
+        Effect.fn(function* ({ headers, params, request }) {
+          const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
+          const apiHeaders = atSurface("api", request.headers);
+          yield* analytics.CountedPlatforms({}, { headers: apiHeaders }).pipe(answer({}));
+          const data = yield* metaInsights.facebookPageDemographics({
+            workspaceId,
+            socialAccountId: SocialAccountId.make(params.socialAccountId),
+          });
+          return {
+            socialAccountId: params.socialAccountId,
+            platform: "facebook" as const,
+            ...data,
+          };
+        }),
+      )
+      .handle(
+        "facebookPostReactions",
+        Effect.fn(function* ({ headers, params, request }) {
+          const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
+          const apiHeaders = atSurface("api", request.headers);
+          yield* analytics.CountedPlatforms({}, { headers: apiHeaders }).pipe(answer({}));
+          const data = yield* metaInsights.facebookPostReactions({
+            workspaceId,
+            socialAccountId: SocialAccountId.make(params.socialAccountId),
+            postId: params.postId,
+          });
+          return {
+            socialAccountId: params.socialAccountId,
+            ...data,
           };
         }),
       );
