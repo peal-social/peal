@@ -21,7 +21,7 @@ import { type LinkedInSettings, linkedinSettings } from "./LinkedInSettings.ts";
 // the comments under that one, never sent again. The reply and the
 // comments are written by hand (`LinkedInApi.ts`): the SDK leaves a
 // comment URN's parentheses unescaped in the reply's path, and its read
-// cannot page by 100. LinkedIn bounds keeping
+// cannot page by 100 (alchemy-run/distilled#2145). LinkedIn bounds keeping
 // what it gave to a day (`refreshBy`).
 //
 // The Development tier allows 500 calls a day to the app and 100 to each
