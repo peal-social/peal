@@ -215,12 +215,15 @@ describe("what a deploy sends to one server's engine", () => {
       docker,
       [
         "#!/bin/bash",
-        `others() { ls ${JSON.stringify(busy)}.* 2>/dev/null | grep -v "\\.$$\\$" | grep -q .; }`,
+        `seen() { ls ${JSON.stringify(busy)}.* 2>/dev/null | grep -v "\\.$$\\$"; }`,
+        "others() { seen | grep -q .; }",
+        // An overlap names the call's pid, the time and the busy markers it saw, so a failure in CI says what ran together.
+        `overlap() { echo "overlap: $* (pid $$ at $(date +%T.%N) saw $(seen | sed 's/.*busy\\.//' | tr '\\n' ' '))" >> ${JSON.stringify(log)}; }`,
         'if [ "$1" = --context ]; then',
-        `  if others; then echo "overlap: $*" >> ${JSON.stringify(log)}; fi`,
+        '  if others; then overlap "$@"; fi',
         '  if [ "$3" = load ] || [ "$3" = builder ]; then',
         `    touch ${JSON.stringify(busy)}.$$; sleep 1`,
-        `    if others; then echo "overlap: $*" >> ${JSON.stringify(log)}; fi`,
+        '    if others; then overlap "$@"; fi',
         `    rm -f ${JSON.stringify(busy)}.$$`,
         "  fi",
         "fi",
@@ -256,14 +259,22 @@ describe("what a deploy sends to one server's engine", () => {
         OWN_REPOSITORIES: "^(app|peal)-",
       },
     });
-    await Promise.all([
+    const ran = await Promise.all([
       ship("peal-production-blogimage:0123456789abcdef"),
       ship("peal-production-docsserverimage:fedcba9876543210"),
       prune,
     ]);
     const calls = readFileSync(log, "utf8").trim().split("\n");
+    // What a failure shows: every call in order, and each script's waits for the lock.
+    const story = [...calls, ...ran.map(({ stderr }) => stderr.trim())].join("\n");
     // Each load once, counted apart from the stand-in's `overlap: …` lines, which end the same way.
-    expect(calls.filter((call) => call === "--context peal-production load")).toHaveLength(2);
-    expect(calls.filter((call) => call.startsWith("overlap"))).toEqual([]);
+    expect(
+      calls.filter((call) => call === "--context peal-production load"),
+      story,
+    ).toHaveLength(2);
+    expect(
+      calls.filter((call) => call.startsWith("overlap")),
+      story,
+    ).toEqual([]);
   }, 30_000);
 });
