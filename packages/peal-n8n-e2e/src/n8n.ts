@@ -564,18 +564,23 @@ try {
     throw new Error("The Draft node did not answer one post");
   }
 
-  // The draft is in Peal, as its API lists it.
-  const posts = await answered(
-    await fetch(`${pealUrl}/api/v1/posts?status=draft`, {
-      headers: { authorization: `Bearer ${peal.key}` },
-    }),
-    "Listing the drafts",
-    PostsSchema
-  );
+  // The draft is in Peal, as its API lists it (the read projection settles
+  // asynchronously right after the Draft node's POST returns).
+  await waitFor(
+    `Draft ${draftId} in Peal's list`,
+    async () => {
+      const posts = await answered(
+        await fetch(`${pealUrl}/api/v1/posts?status=draft`, {
+          headers: { authorization: `Bearer ${peal.key}` },
+        }),
+        "Listing the drafts",
+        PostsSchema
+      );
 
-  if (!posts.items.some((post) => post.id === draftId)) {
-    throw new Error(`Peal lists no draft ${draftId}`);
-  }
+      return posts.items.some((post) => post.id === draftId);
+    },
+    Date.now() + 10_000
+  );
 
   say(
     `Passed: the workflow listed ${peal.socialAccountId} and drafted ${draftId}.`
