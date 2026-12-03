@@ -27,14 +27,12 @@ export const ArrivalLive = Arrival.toLayer(
         byteSize: event.byteSize,
         parts: event.parts,
       });
-      yield* (
-        assets
-          .send(RecordArrival.make({ assetId: source.id, arrival }), {
-            commandId: `arrival:${source.id}:${envelope.seq}`,
-          })
-          // An earlier run recorded what it read of this arrival: the first stands.
-          .pipe(Effect.catchTag("CommandIdReused", () => Effect.void))
-      );
+      yield* assets
+        .send(RecordArrival.make({ assetId: source.id, arrival }), {
+          commandId: `arrival:${source.id}:${envelope.seq}`,
+        })
+        // An earlier run recorded what it read of this arrival: the first stands.
+        .pipe(Effect.catchTag("CommandIdReused", () => Effect.void));
     });
   }),
 );

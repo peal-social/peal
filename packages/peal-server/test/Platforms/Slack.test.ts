@@ -259,7 +259,7 @@ describe("Slack", () => {
       const platformPostId = live._tag === "Live" ? live.platformPostId : "";
       yield* (
         adapter.edit?.({ grant, platformPostId, resumed: false, text: "Edited & synthetic" }) ??
-        Effect.void
+          Effect.void
       );
       const update = slack.requests().find((request) => request.method === "chat.update");
       assert.strictEqual(update?.fields["text"], "Edited &amp; synthetic");

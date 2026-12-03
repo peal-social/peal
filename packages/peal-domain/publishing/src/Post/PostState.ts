@@ -574,7 +574,7 @@ export const applyAll = (
   events.reduce<PostState>(
     (state, event) =>
       (
-        ({ ...fold, ...liveFold } as Record<string, unknown>)[event._tag] as (
+        (({ ...fold, ...liveFold }) as Record<string, unknown>)[event._tag] as (
           state: PostState,
           event: Folded,
           at: DateTime.Utc,

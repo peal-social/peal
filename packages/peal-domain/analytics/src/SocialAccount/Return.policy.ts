@@ -35,14 +35,12 @@ export const ReturnLive = Return.toLayer(
     return Effect.fn(function* ({ source, event }) {
       if (event._tag === "SocialAccountTracked") {
         if (event.from === null) return;
-        yield* (
-          socialAccounts
-            .send(HandOverSocialAccount.make({ socialAccountId: event.from, to: source.id }), {
-              commandId: `return:${event.from}`,
-            })
-            // The hand-over under this id was applied before: done.
-            .pipe(Effect.catchTag("CommandIdReused", () => Effect.void))
-        );
+        yield* socialAccounts
+          .send(HandOverSocialAccount.make({ socialAccountId: event.from, to: source.id }), {
+            commandId: `return:${event.from}`,
+          })
+          // The hand-over under this id was applied before: done.
+          .pipe(Effect.catchTag("CommandIdReused", () => Effect.void));
         return;
       }
       const from = source.id;

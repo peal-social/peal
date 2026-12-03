@@ -110,18 +110,16 @@ export const sweep = Effect.fn("Peal.ads.sweep")(function* (now: Date) {
           .map((each) => each.campaignId),
         now,
       );
-      yield* (
-        ads
-          .RecordAccountFacts(
-            { adAccountId, name: row.name, status: outcome.success.facts.status },
-            { commandId: `sweep-facts:${run}` },
-          )
-          // An id this sweep's earlier run sent, with the facts it read then: those are recorded.
-          .pipe(
-            Effect.catchTag("CommandIdReused", () => Effect.void),
-            Effect.orDie,
-          )
-      );
+      yield* ads
+        .RecordAccountFacts(
+          { adAccountId, name: row.name, status: outcome.success.facts.status },
+          { commandId: `sweep-facts:${run}` },
+        )
+        // An id this sweep's earlier run sent, with the facts it read then: those are recorded.
+        .pipe(
+          Effect.catchTag("CommandIdReused", () => Effect.void),
+          Effect.orDie,
+        );
       read += 1;
       continue;
     }

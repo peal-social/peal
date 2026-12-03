@@ -271,7 +271,11 @@ export const readyFiles = (files: readonly File[]): readonly KnownFile[] =>
  * checks it: none while nothing is chosen, as the composer says so
  * itself.
  */
-export const problemsOf = (draft: Draft, facts: Facts, newId: () => string): readonly Violation[] =>
+export const problemsOf = (
+  draft: Draft,
+  facts: Facts,
+  newId: () => string,
+): readonly Violation[] =>
   draft.accounts.length === 0
     ? []
     : violationsOf(contentOf(draft), destinationsOf(draft, newId), facts);
