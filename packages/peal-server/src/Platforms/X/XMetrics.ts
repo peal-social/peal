@@ -57,6 +57,8 @@ export const xMetrics = (settings: XSettings) =>
         if (!postId.test(call.platformPostId)) return { _tag: "Missing" } satisfies PostFound;
         const answer = yield* read(call, `/2/tweets/${call.platformPostId}`, {
           "tweet.fields": "public_metrics",
+          expansions: "attachments.media_keys",
+          "media.fields": "public_metrics",
         });
         if (answer.status === 404) return { _tag: "Missing" } satisfies PostFound;
         if (answer.status !== 200) {
@@ -66,7 +68,7 @@ export const xMetrics = (settings: XSettings) =>
         }
         const found = bodyAs(OnePost)(answer);
         if (Option.isNone(found)) return { _tag: "Failed" } satisfies PostFound;
-        const { data, errors } = found.value;
+        const { data, includes, errors } = found.value;
         // A post X no longer shows is left out of `data`, named in `errors` beside, in a 200.
         if (data === undefined) {
           return (errors ?? []).some(({ type }) => type === notFoundProblem)
@@ -80,6 +82,17 @@ export const xMetrics = (settings: XSettings) =>
         // A like, reply or repost count left out: not counted this time, rather than counted as zero.
         if (likes === null || comments === null || shares === null)
           return { _tag: "Failed" } satisfies PostFound;
+        const mediaViews = (includes?.media ?? []).flatMap((item) => {
+          const count = countOf(item.public_metrics?.view_count);
+          return count === null ? [] : [count];
+        });
+        const views =
+          mediaViews.length > 0
+            ? Math.min(
+                mediaViews.reduce((sum, value) => sum + value, 0),
+                maxCount,
+              )
+            : null;
         const counted: PostFound = {
           _tag: "Counted",
           metrics: {
@@ -91,6 +104,7 @@ export const xMetrics = (settings: XSettings) =>
             clicks: null,
             reach: null,
             saves: countOf(metrics?.bookmark_count),
+            views,
           },
         };
         return counted;

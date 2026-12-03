@@ -5,13 +5,43 @@ import * as OpenApi from "effect/http-api/OpenApi";
 import * as Schema from "effect/Schema";
 import { CalendarDay } from "peal-domain-shared/CalendarDay";
 import { docsLink } from "./docs-link.ts";
-import { InvalidDateRange, workspaceErrors, workspaceHeaders } from "./Errors.ts";
+import {
+  InvalidCursor,
+  InvalidDateRange,
+  PostNotFound,
+  SocialAccountNotFound,
+  workspaceErrors,
+  workspaceHeaders,
+} from "./Errors.ts";
+import { nextCursor, pageQuery } from "./Page.ts";
+import { PlatformSchema } from "./platform.ts";
 
-// What the API promises. The contract depends on no model, so this repeats
-// the analytics model's own limit (`Range.ts`), and peal-server's
-// test/Contract.test.ts fails when the two part.
-/** The most days one export covers. */
+// What the API promises. The contract depends on no model, so shared bounds
+// repeat the analytics model's own limits (`Range.ts`, `BestTimes.ts`), and
+// peal-server's test/Contract.test.ts fails when the two part.
+
+/** The most days one export or analytics range covers. */
 export const maxExportRangeDays = 366;
+export const maxAnalyticsRangeDays = maxExportRangeDays;
+/** The default number of UTC days covered when `from` and `to` are omitted. */
+export const defaultAnalyticsRangeDays = 30;
+/** Page sizes for `GET /api/v1/analytics/posts`. */
+export const defaultAnalyticsPostsPageSize = 50;
+export const maxAnalyticsPostsPageSize = 100;
+/** Default and maximum post list lengths on `GET /api/v1/analytics/dashboard`. */
+export const defaultDashboardPostsLimit = 10;
+export const maxDashboardPostsLimit = 50;
+/** The most tag ids accepted in a single `tags` filter. */
+export const maxAnalyticsTagFilter = 50;
+/** Best-times model bounds repeated for documentation and contract tests. */
+export const bestTimePeriods = [30, 90, 180] as const;
+export const bestTimeMinimumPosts = 20;
+export const bestTimeMinimumPostsPerHour = 3;
+
+const nullableInt = (description: string) => Schema.NullOr(Schema.Int).annotate({ description });
+
+const nullableNumber = (description: string) =>
+  Schema.NullOr(Schema.Number).annotate({ description });
 
 /** An export as CSV (RFC 4180), its first line the columns. */
 export const AnalyticsCsvSchema = Schema.String.pipe(
@@ -28,6 +58,466 @@ export const AnalyticsNdjsonSchema = Schema.String.pipe(
   identifier: "AnalyticsNdjson",
   description: "One JSON object a line, a post or a social account's day, keyed by the columns.",
 });
+
+/** A UTC calendar day range, both endpoints included. */
+export const AnalyticsPeriodSchema = Schema.Struct({
+  from: CalendarDay,
+  to: CalendarDay,
+}).annotate({
+  identifier: "AnalyticsPeriod",
+  description: "UTC calendar day range, both `from` and `to` included.",
+});
+export type AnalyticsPeriod = typeof AnalyticsPeriodSchema.Type;
+
+/** Origin of a tracked post in analytics. */
+export const AnalyticsPostSourceSchema = Schema.Literals(["peal", "external"]).annotate({
+  identifier: "AnalyticsPostSource",
+  description:
+    "Whether the post was published through Peal (`peal`) or synced from outside Peal (`external`).",
+});
+export type AnalyticsPostSource = typeof AnalyticsPostSourceSchema.Type;
+
+/** Why a post is no longer actively refreshed. */
+export const AnalyticsUntrackReasonSchema = Schema.Literals([
+  "window",
+  "disconnected",
+  "unsupported",
+  "removed",
+]).annotate({
+  identifier: "AnalyticsUntrackReason",
+  description:
+    "Why Peal stopped refreshing this post: `window` (past 30-day refresh window), `removed` (deleted), `disconnected` (account left), or `unsupported` (platform gives no post metrics).",
+});
+export type AnalyticsUntrackReason = typeof AnalyticsUntrackReasonSchema.Type;
+
+/** Sortable fields for `GET /api/v1/analytics/posts`. */
+export const AnalyticsPostSortSchema = Schema.Literals([
+  "publishedAt",
+  "likes",
+  "comments",
+  "shares",
+  "impressions",
+  "reach",
+  "views",
+  "engagementRate",
+]).annotate({
+  identifier: "AnalyticsPostSort",
+  description: "Field to sort analytics posts by. Posts with null metric values sort last.",
+});
+export type AnalyticsPostSort = typeof AnalyticsPostSortSchema.Type;
+
+/** Sort direction. */
+export const AnalyticsSortOrderSchema = Schema.Literals(["asc", "desc"]).annotate({
+  identifier: "AnalyticsSortOrder",
+  description:
+    "Sort direction: `desc` (highest or newest first) or `asc` (lowest or oldest first).",
+});
+export type AnalyticsSortOrder = typeof AnalyticsSortOrderSchema.Type;
+
+/** Source filter for `GET /api/v1/analytics/posts`. */
+export const AnalyticsPostSourceFilterSchema = Schema.Literals([
+  "all",
+  "peal",
+  "external",
+]).annotate({
+  identifier: "AnalyticsPostSourceFilter",
+  description: "Filter posts by origin: `all`, `peal` (published via Peal), or `external`.",
+});
+export type AnalyticsPostSourceFilter = typeof AnalyticsPostSourceFilterSchema.Type;
+
+/** Granularity for `GET /api/v1/analytics/follower-stats`. */
+export const AnalyticsGranularitySchema = Schema.Literals(["daily", "weekly", "monthly"]).annotate({
+  identifier: "AnalyticsGranularity",
+  description: "Time bucket granularity for follower statistics: `daily`, `weekly`, or `monthly`.",
+});
+export type AnalyticsGranularity = typeof AnalyticsGranularitySchema.Type;
+
+/** Weekday name for `GET /api/v1/analytics/best-time`. */
+export const AnalyticsWeekdaySchema = Schema.Literals([
+  "sunday",
+  "monday",
+  "tuesday",
+  "wednesday",
+  "thursday",
+  "friday",
+  "saturday",
+]).annotate({
+  identifier: "AnalyticsWeekday",
+  description: "Day of the week in the requested IANA time zone.",
+});
+export type AnalyticsWeekday = typeof AnalyticsWeekdaySchema.Type;
+
+/** A post's metrics snapshot with derived engagement and engagementRate. */
+export const AnalyticsPostMetricsSchema = Schema.Struct({
+  likes: Schema.Int.annotate({
+    description: "Likes, reactions, or favourites reported by the platform.",
+  }),
+  comments: Schema.Int.annotate({
+    description: "Comments or replies reported by the platform.",
+  }),
+  shares: Schema.Int.annotate({
+    description: "Shares, reposts, retweets, or boosts reported by the platform.",
+  }),
+  quotes: nullableInt("Quote posts counted by the platform, or null when unsupported."),
+  impressions: nullableInt("Total impressions reported by the platform, or null when unsupported."),
+  clicks: nullableInt("Post or link clicks reported by the platform, or null when unsupported."),
+  reach: nullableInt(
+    "Unique accounts reached as reported by the platform, or null when unsupported.",
+  ),
+  saves: nullableInt("Saves or bookmarks reported by the platform, or null when unsupported."),
+  views: nullableInt(
+    "Video, reel, or post views reported by the platform, or null when unsupported.",
+  ),
+  engagement: Schema.Int.annotate({
+    description: "Total interactions: `likes + comments + shares + (quotes ?? 0) + (saves ?? 0)`.",
+  }),
+  engagementRate: nullableNumber(
+    "Engagement rate as a percentage (e.g. `5.25` means 5.25%), computed as `(engagement / exposure) * 100` where `exposure` is the first positive count in `[impressions, reach, views]`. Null when no positive exposure count is reported.",
+  ),
+}).annotate({
+  identifier: "AnalyticsPostMetrics",
+  description:
+    "Platform metrics for one post at a point in time. Null indicates the platform does not report that metric (distinct from 0).",
+});
+export type AnalyticsPostMetrics = typeof AnalyticsPostMetricsSchema.Type;
+
+/** A single post row returned by analytics endpoints. */
+export const AnalyticsPostSchema = Schema.Struct({
+  targetId: Schema.String.annotate({
+    description: "Unique tracked post target identifier in Peal analytics.",
+  }),
+  postId: Schema.NullOr(Schema.String).annotate({
+    description: "Peal publishing post id, or null for posts synced from outside Peal.",
+  }),
+  socialAccountId: Schema.String.annotate({
+    description: "Connected social account id where this post lives.",
+  }),
+  platform: PlatformSchema,
+  platformPostId: Schema.String.annotate({
+    description: "Native post identifier assigned by the social platform.",
+  }),
+  permalink: Schema.NullOr(Schema.String).annotate({
+    description: "Public URL of the post on the platform, when known.",
+  }),
+  source: AnalyticsPostSourceSchema,
+  publishedAt: Schema.DateTimeUtc,
+  untracked: Schema.NullOr(AnalyticsUntrackReasonSchema),
+  refreshedAt: Schema.NullOr(Schema.DateTimeUtc),
+  metrics: Schema.NullOr(AnalyticsPostMetricsSchema),
+}).annotate({
+  identifier: "AnalyticsPost",
+  description: "A tracked post with its latest synced metrics.",
+});
+export type AnalyticsPost = typeof AnalyticsPostSchema.Type;
+
+/** Paginated list of analytics posts. */
+export const AnalyticsPostPageSchema = Schema.Struct({
+  items: Schema.Array(AnalyticsPostSchema).annotate({
+    description: "Tracked posts matching the requested filters and sort order.",
+  }),
+  nextCursor,
+  period: AnalyticsPeriodSchema,
+}).annotate({
+  identifier: "AnalyticsPostPage",
+  description: "One page of tracked posts with their latest metrics.",
+});
+export type AnalyticsPostPage = typeof AnalyticsPostPageSchema.Type;
+
+/** One historical snapshot in a post's timeline. */
+export const AnalyticsPostSnapshotSchema = Schema.Struct({
+  at: Schema.DateTimeUtc,
+  metrics: AnalyticsPostMetricsSchema,
+}).annotate({
+  identifier: "AnalyticsPostSnapshot",
+  description: "Metrics recorded for a post at a specific refresh timestamp.",
+});
+export type AnalyticsPostSnapshot = typeof AnalyticsPostSnapshotSchema.Type;
+
+/** Full snapshot history for one post. */
+export const AnalyticsPostTimelineSchema = Schema.Struct({
+  targetId: Schema.String.annotate({
+    description: "Unique tracked post target identifier in Peal analytics.",
+  }),
+  postId: Schema.NullOr(Schema.String).annotate({
+    description: "Peal publishing post id, or null for posts synced from outside Peal.",
+  }),
+  socialAccountId: Schema.String.annotate({
+    description: "Connected social account id where this post lives.",
+  }),
+  platform: PlatformSchema,
+  platformPostId: Schema.String.annotate({
+    description: "Native post identifier assigned by the social platform.",
+  }),
+  permalink: Schema.NullOr(Schema.String).annotate({
+    description: "Public URL of the post on the platform, when known.",
+  }),
+  source: AnalyticsPostSourceSchema,
+  publishedAt: Schema.DateTimeUtc,
+  untracked: Schema.NullOr(AnalyticsUntrackReasonSchema),
+  refreshedAt: Schema.NullOr(Schema.DateTimeUtc),
+  latest: Schema.NullOr(AnalyticsPostMetricsSchema),
+  snapshots: Schema.Array(AnalyticsPostSnapshotSchema).annotate({
+    description: "Chronological metric snapshots for this post, oldest first.",
+  }),
+}).annotate({
+  identifier: "AnalyticsPostTimeline",
+  description: "A post's latest metrics alongside its historical snapshot timeline.",
+});
+export type AnalyticsPostTimeline = typeof AnalyticsPostTimelineSchema.Type;
+
+/** Aggregated totals over a range of posts. */
+export const AnalyticsTotalsSchema = Schema.Struct({
+  posts: Schema.Int.annotate({ description: "Number of counted posts in the range." }),
+  likes: Schema.Int.annotate({ description: "Sum of likes across counted posts." }),
+  comments: Schema.Int.annotate({ description: "Sum of comments across counted posts." }),
+  shares: Schema.Int.annotate({ description: "Sum of shares across counted posts." }),
+  quotes: nullableInt("Sum of quotes across counted posts, or null when no post reports quotes."),
+  impressions: nullableInt(
+    "Sum of impressions across counted posts, or null when no post reports impressions.",
+  ),
+  clicks: nullableInt("Sum of clicks across counted posts, or null when no post reports clicks."),
+  reach: nullableInt("Sum of reach across counted posts, or null when no post reports reach."),
+  saves: nullableInt("Sum of saves across counted posts, or null when no post reports saves."),
+  views: nullableInt("Sum of views across counted posts, or null when no post reports views."),
+  engagement: Schema.Int.annotate({
+    description: "Total interactions: `likes + comments + shares + (quotes ?? 0) + (saves ?? 0)`.",
+  }),
+  engagementRate: nullableNumber(
+    "Aggregate engagement rate percentage across the totals, or null when no positive exposure count is reported.",
+  ),
+}).annotate({
+  identifier: "AnalyticsTotals",
+  description: "Aggregated post metrics over a date range, preserving null where unreported.",
+});
+export type AnalyticsTotals = typeof AnalyticsTotalsSchema.Type;
+
+/** Per-account summary row in the dashboard response. */
+export const AnalyticsAccountSummarySchema = Schema.Struct({
+  socialAccountId: Schema.String.annotate({ description: "Connected social account id." }),
+  platform: PlatformSchema,
+  followers: nullableInt("Latest synced follower count for this account, or null when unreported."),
+  totals: AnalyticsTotalsSchema,
+  previousTotals: AnalyticsTotalsSchema,
+}).annotate({
+  identifier: "AnalyticsAccountSummary",
+  description: "One social account's current and prior-period analytics totals.",
+});
+export type AnalyticsAccountSummary = typeof AnalyticsAccountSummarySchema.Type;
+
+/** One UTC day in a daily metrics series. */
+export const AnalyticsDailyMetricSchema = Schema.Struct({
+  date: CalendarDay,
+  posts: Schema.Int.annotate({ description: "Number of counted posts published on this UTC day." }),
+  likes: Schema.Int.annotate({ description: "Likes on posts published on this UTC day." }),
+  comments: Schema.Int.annotate({ description: "Comments on posts published on this UTC day." }),
+  shares: Schema.Int.annotate({ description: "Shares on posts published on this UTC day." }),
+  quotes: nullableInt("Quotes on posts published on this UTC day, or null when unreported."),
+  impressions: nullableInt(
+    "Impressions on posts published on this UTC day, or null when unreported.",
+  ),
+  clicks: nullableInt("Clicks on posts published on this UTC day, or null when unreported."),
+  reach: nullableInt("Post reach on posts published on this UTC day, or null when unreported."),
+  saves: nullableInt("Saves on posts published on this UTC day, or null when unreported."),
+  views: nullableInt("Post views on posts published on this UTC day, or null when unreported."),
+  engagement: Schema.Int.annotate({
+    description: "Total post interactions for posts published on this UTC day.",
+  }),
+  engagementRate: nullableNumber(
+    "Aggregate engagement rate percentage for posts published on this UTC day, or null when no positive exposure count is reported.",
+  ),
+  followers: nullableInt(
+    "Sum of account followers recorded on this UTC day, or null when no account was read.",
+  ),
+  accountViews: nullableInt(
+    "Sum of platform-dated account views for this UTC day, or null when unreported.",
+  ),
+  accountReach: nullableInt(
+    "Sum of platform-dated account reach for this UTC day, or null when unreported.",
+  ),
+}).annotate({
+  identifier: "AnalyticsDailyMetric",
+  description: "Aggregated post and account metrics for a single UTC calendar day.",
+});
+export type AnalyticsDailyMetric = typeof AnalyticsDailyMetricSchema.Type;
+
+/** Response for `GET /api/v1/analytics/daily-metrics`. */
+export const AnalyticsDailyMetricsSchema = Schema.Struct({
+  period: AnalyticsPeriodSchema,
+  days: Schema.Array(AnalyticsDailyMetricSchema).annotate({
+    description: "One aggregated entry per UTC day in the requested period, oldest first.",
+  }),
+}).annotate({
+  identifier: "AnalyticsDailyMetrics",
+  description: "Daily aggregated metrics across the workspace or filtered account/platform.",
+});
+export type AnalyticsDailyMetrics = typeof AnalyticsDailyMetricsSchema.Type;
+
+/** Response for `GET /api/v1/analytics/dashboard`. */
+export const AnalyticsDashboardSchema = Schema.Struct({
+  period: AnalyticsPeriodSchema,
+  previousPeriod: AnalyticsPeriodSchema,
+  previousKept: Schema.Boolean.annotate({
+    description:
+      "Whether every connected platform's retention window covers the entire prior period. When false, period-over-period comparisons against `previousTotals` are incomplete.",
+  }),
+  totals: AnalyticsTotalsSchema,
+  previousTotals: AnalyticsTotalsSchema,
+  socialAccounts: Schema.Array(AnalyticsAccountSummarySchema).annotate({
+    description: "Per-account totals for the current and prior periods.",
+  }),
+  daily: Schema.Array(AnalyticsDailyMetricSchema).annotate({
+    description: "Daily aggregated metrics across the requested period, oldest first.",
+  }),
+  topPosts: Schema.Array(AnalyticsPostSchema).annotate({
+    description: "Top performing posts in the period, sorted by total engagement descending.",
+  }),
+  recentPosts: Schema.Array(AnalyticsPostSchema).annotate({
+    description: "Most recently published posts in the period, newest first.",
+  }),
+}).annotate({
+  identifier: "AnalyticsDashboard",
+  description:
+    "Single-call analytics dashboard combining period totals, prior-period comparison, daily series, and top/recent posts.",
+});
+export type AnalyticsDashboard = typeof AnalyticsDashboardSchema.Type;
+
+/** One weekday/hour bucket for best posting times. */
+export const AnalyticsBestTimeHourSchema = Schema.Struct({
+  weekday: AnalyticsWeekdaySchema,
+  hour: Schema.Int.annotate({
+    description: "Hour of the day (0 to 23) in the requested time zone.",
+  }),
+  posts: Schema.Int.annotate({ description: "Number of settled posts published in this slot." }),
+  median: nullableNumber(
+    "Median engagement score (`likes + comments + shares + quotes`) for this slot, or null when below the minimum sample floor.",
+  ),
+}).annotate({
+  identifier: "AnalyticsBestTimeHour",
+  description: "Aggregated performance for one weekday and hour slot.",
+});
+export type AnalyticsBestTimeHour = typeof AnalyticsBestTimeHourSchema.Type;
+
+/** Response for `GET /api/v1/analytics/best-time`. */
+export const AnalyticsBestTimeSchema = Schema.Struct({
+  socialAccountId: Schema.String.annotate({ description: "Social account id evaluated." }),
+  days: Schema.Literals([30, 90, 180]).annotate({
+    description: "Lookback window in days (30, 90, or 180).",
+  }),
+  timeZone: Schema.String.annotate({
+    description: "IANA time zone used to bucket post publish times.",
+  }),
+  best: Schema.Array(AnalyticsBestTimeHourSchema).annotate({
+    description: "Up to 5 top-performing weekday/hour slots, empty when `enough` is false.",
+  }),
+  hours: Schema.Array(AnalyticsBestTimeHourSchema).annotate({
+    description: "Every weekday/hour slot with at least one settled post.",
+  }),
+  enough: Schema.Boolean.annotate({
+    description: `Whether at least ${bestTimeMinimumPosts} settled posts were available to rank.`,
+  }),
+  posts: Schema.Int.annotate({
+    description: "Total settled posts weighed in this calculation.",
+  }),
+  minimumPosts: Schema.Int.annotate({
+    description: "Minimum total posts required before slots are ranked.",
+  }),
+  minimumPostsPerHour: Schema.Int.annotate({
+    description: "Minimum posts required in a slot before a median is computed.",
+  }),
+}).annotate({
+  identifier: "AnalyticsBestTime",
+  description: "Best posting times for a connected social account based on historical engagement.",
+});
+export type AnalyticsBestTime = typeof AnalyticsBestTimeSchema.Type;
+
+/** One time-bucketed point in a follower statistics series. */
+export const AnalyticsFollowerPointSchema = Schema.Struct({
+  date: CalendarDay,
+  followers: nullableInt("Follower count at the end of this bucket, or null when unreported."),
+  following: nullableInt("Following count at the end of this bucket, or null when unreported."),
+  posts: nullableInt("Total post count at the end of this bucket, or null when unreported."),
+  views: nullableInt(
+    "Sum of platform-dated account views in this bucket, or null when unreported.",
+  ),
+  reach: nullableInt(
+    "Sum of platform-dated account reach in this bucket, or null when unreported.",
+  ),
+  change: nullableInt(
+    "Absolute follower delta compared to the previous bucket with a follower reading, or null when unavailable.",
+  ),
+}).annotate({
+  identifier: "AnalyticsFollowerPoint",
+  description: "One daily, weekly, or monthly bucket of account follower statistics.",
+});
+export type AnalyticsFollowerPoint = typeof AnalyticsFollowerPointSchema.Type;
+
+/** Follower statistics for one social account. */
+export const AnalyticsAccountFollowerStatsSchema = Schema.Struct({
+  socialAccountId: Schema.String.annotate({ description: "Connected social account id." }),
+  platform: PlatformSchema,
+  refreshedAt: Schema.NullOr(Schema.DateTimeUtc),
+  currentFollowers: nullableInt("Latest known follower count, or null when unreported."),
+  following: nullableInt("Latest known following count, or null when unreported."),
+  posts: nullableInt("Latest known platform post count, or null when unreported."),
+  growth: nullableInt(
+    "Absolute follower change from the first reading in the range to the latest reading in the range, or null when fewer than two readings exist.",
+  ),
+  growthPercent: nullableNumber(
+    "Percentage follower growth (`(growth / startFollowers) * 100`, rounded to 4 decimal places), or null when `growth` is null or `startFollowers` is 0.",
+  ),
+  points: Schema.Array(AnalyticsFollowerPointSchema).annotate({
+    description: "Bucketed follower series for this account, oldest first.",
+  }),
+}).annotate({
+  identifier: "AnalyticsAccountFollowerStats",
+  description: "Follower counts, growth, and bucketed history for one social account.",
+});
+export type AnalyticsAccountFollowerStats = typeof AnalyticsAccountFollowerStatsSchema.Type;
+
+/** Response for `GET /api/v1/analytics/follower-stats`. */
+export const AnalyticsFollowerStatsSchema = Schema.Struct({
+  period: AnalyticsPeriodSchema,
+  granularity: AnalyticsGranularitySchema,
+  currentFollowers: nullableInt(
+    "Aggregate latest follower count across matched accounts, or null when none report followers.",
+  ),
+  growth: nullableInt(
+    "Aggregate absolute follower change across matched accounts over the range, or null when no account has at least two readings.",
+  ),
+  growthPercent: nullableNumber(
+    "Aggregate percentage follower growth over the range, or null when `growth` is null or baseline followers are 0.",
+  ),
+  points: Schema.Array(AnalyticsFollowerPointSchema).annotate({
+    description: "Aggregate bucketed follower series across matched accounts, oldest first.",
+  }),
+  accounts: Schema.Array(AnalyticsAccountFollowerStatsSchema).annotate({
+    description: "Per-account follower statistics.",
+  }),
+}).annotate({
+  identifier: "AnalyticsFollowerStats",
+  description:
+    "Follower statistics across one or all connected social accounts at daily, weekly, or monthly granularity.",
+});
+export type AnalyticsFollowerStats = typeof AnalyticsFollowerStatsSchema.Type;
+
+const optionalRangeQuery = {
+  from: Schema.optionalKey(CalendarDay),
+  to: Schema.optionalKey(CalendarDay),
+};
+
+const optionalScopeQuery = {
+  socialAccountId: Schema.optionalKey(
+    Schema.String.annotate({ description: "Limit results to one connected social account id." }),
+  ),
+  platform: Schema.optionalKey(PlatformSchema),
+};
+
+const positiveLimit = (maximum: number, description: string) =>
+  Schema.optionalKey(
+    Schema.NumberFromString.pipe(
+      Schema.decodeTo(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum }))),
+    ).annotate({ description }),
+  );
 
 export class AnalyticsGroup extends HttpApiGroup.make("analytics")
   .add(
@@ -50,6 +540,141 @@ export class AnalyticsGroup extends HttpApiGroup.make("analytics")
       OpenApi.annotations({
         summary: "Export the analytics",
         description: `Answers the workspace's analytics from \`from\` to \`to\` (UTC days, both included, at most ${maxExportRangeDays}) as a file to save: CSV, or one JSON object a line. A cell a spreadsheet would read as a formula is written as text. Needs analytics:read.`,
+      }),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.get("posts", "/posts", {
+      headers: workspaceHeaders,
+      query: {
+        ...optionalRangeQuery,
+        ...optionalScopeQuery,
+        source: Schema.optionalKey(AnalyticsPostSourceFilterSchema),
+        tags: Schema.optionalKey(
+          Schema.String.check(Schema.isMaxLength(2048)).annotate({
+            description: `Comma-separated tag ids (at most ${maxAnalyticsTagFilter}) to filter Peal posts by.`,
+          }),
+        ),
+        sort: Schema.optionalKey(AnalyticsPostSortSchema),
+        order: Schema.optionalKey(AnalyticsSortOrderSchema),
+        ...pageQuery(maxAnalyticsPostsPageSize),
+      },
+      success: AnalyticsPostPageSchema,
+      error: [...workspaceErrors, InvalidCursor, InvalidDateRange],
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: "List post analytics",
+        description: `Lists tracked posts and their latest synced metrics from Peal's snapshot store (never burns platform API quotas), ${defaultAnalyticsPostsPageSize} per page up to ${maxAnalyticsPostsPageSize}. Defaults to the last ${defaultAnalyticsRangeDays} UTC days (at most ${maxAnalyticsRangeDays}), sorted by \`publishedAt\` descending. Supports filtering by account, platform, source, and tags, and sorting by metrics or \`engagementRate\` (null values always sort last). Needs analytics:read.`,
+      }),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.get("postTimeline", "/posts/:postId/timeline", {
+      headers: workspaceHeaders,
+      params: {
+        postId: Schema.String.annotate({
+          description: "A tracked target id or Peal publishing post id.",
+        }),
+      },
+      query: {
+        socialAccountId: Schema.optionalKey(
+          Schema.String.annotate({
+            description:
+              "When looking up a multi-account publishing post id, narrow to one connected social account.",
+          }),
+        ),
+      },
+      success: AnalyticsPostTimelineSchema,
+      error: [...workspaceErrors, PostNotFound],
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: "Get a post's metric timeline",
+        description:
+          "Returns a tracked post's latest synced metrics and chronological snapshot history from Peal's snapshot store, oldest first. Accepts either a target id or a publishing post id. Needs analytics:read.",
+      }),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.get("dashboard", "/dashboard", {
+      headers: workspaceHeaders,
+      query: {
+        ...optionalRangeQuery,
+        ...optionalScopeQuery,
+        topPostsLimit: positiveLimit(
+          maxDashboardPostsLimit,
+          `How many top posts to include, 1 to ${maxDashboardPostsLimit} (default ${defaultDashboardPostsLimit}).`,
+        ),
+        recentPostsLimit: positiveLimit(
+          maxDashboardPostsLimit,
+          `How many recent posts to include, 1 to ${maxDashboardPostsLimit} (default ${defaultDashboardPostsLimit}).`,
+        ),
+      },
+      success: AnalyticsDashboardSchema,
+      error: [...workspaceErrors, InvalidDateRange],
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: "Get the analytics dashboard rollup",
+        description: `Single-call rollup reading Peal's synced snapshot store: period totals beside the prior period of equal length (with \`previousKept\` retention indicator), per-account breakdown, daily time series, top posts by engagement, and most recent posts. Defaults to the last ${defaultAnalyticsRangeDays} UTC days (at most ${maxAnalyticsRangeDays}). Needs analytics:read.`,
+      }),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.get("dailyMetrics", "/daily-metrics", {
+      headers: workspaceHeaders,
+      query: {
+        ...optionalRangeQuery,
+        ...optionalScopeQuery,
+      },
+      success: AnalyticsDailyMetricsSchema,
+      error: [...workspaceErrors, InvalidDateRange],
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: "Get daily aggregated metrics",
+        description: `Returns one aggregated metric row per UTC calendar day across the workspace, optionally filtered by \`socialAccountId\` or \`platform\`, combining post metrics and account day snapshots from Peal's store. Defaults to the last ${defaultAnalyticsRangeDays} UTC days (at most ${maxAnalyticsRangeDays}). Needs analytics:read.`,
+      }),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.get("bestTime", "/best-time", {
+      headers: workspaceHeaders,
+      query: {
+        socialAccountId: Schema.String.annotate({
+          description: "Connected social account id to compute best posting times for.",
+        }),
+        days: Schema.optionalKey(
+          Schema.NumberFromString.pipe(Schema.decodeTo(Schema.Literals([30, 90, 180]))).annotate({
+            description: "Lookback window in days: `30`, `90` (default), or `180`.",
+          }),
+        ),
+        timeZone: Schema.optionalKey(
+          Schema.String.annotate({
+            description: "IANA time zone such as `Europe/Paris` (defaults to `UTC`).",
+          }),
+        ),
+      },
+      success: AnalyticsBestTimeSchema,
+      error: [...workspaceErrors, SocialAccountNotFound],
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: "Get best times to post",
+        description: `Computes when a social account's settled posts (older than 48 hours) performed best over the last 30, 90, or 180 days by weekday and hour in the requested IANA time zone. Slots with fewer than ${bestTimeMinimumPostsPerHour} posts have a null median, and nothing is ranked under ${bestTimeMinimumPosts} posts. Needs analytics:read.`,
+      }),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.get("followerStats", "/follower-stats", {
+      headers: workspaceHeaders,
+      query: {
+        ...optionalRangeQuery,
+        ...optionalScopeQuery,
+        granularity: Schema.optionalKey(AnalyticsGranularitySchema),
+      },
+      success: AnalyticsFollowerStatsSchema,
+      error: [...workspaceErrors, InvalidDateRange, SocialAccountNotFound],
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: "Get follower statistics",
+        description: `Returns current follower counts, absolute growth, growth percentage, and bucketed time series (\`daily\`, \`weekly\`, or \`monthly\`) from Peal's synced social account snapshots. Defaults to the last ${defaultAnalyticsRangeDays} UTC days (at most ${maxAnalyticsRangeDays}) at \`daily\` granularity. Preserves null where a platform does not report followers or when baseline is 0. Needs analytics:read.`,
       }),
     ),
   )

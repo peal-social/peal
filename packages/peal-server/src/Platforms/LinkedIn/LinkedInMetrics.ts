@@ -134,6 +134,7 @@ export const linkedinMetrics = (settings: LinkedInSettings) =>
             clicks: given(statistics.clickCount ?? 0),
             reach: given(statistics.uniqueImpressionsCount ?? 0),
             saves: null,
+            views: null,
           },
         };
         return counted;

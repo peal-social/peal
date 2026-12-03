@@ -6,7 +6,12 @@ import { PostDeadlines, PostDeadlinesLive } from "./Post/PostDeadlines.policy.ts
 import { PostLedger, PostLedgerLive } from "./Post/PostLedger.projection.ts";
 import { PostLikes, PostLikesLive } from "./Post/PostLikes.query.ts";
 import { PostRefresh, PostRefreshLive } from "./Post/PostRefresh.policy.ts";
-import { PostSnapshots, PostSnapshotsLive } from "./Post/PostSnapshots.query.ts";
+import {
+  PostSnapshots,
+  PostSnapshotsLive,
+  PostTimeline,
+  PostTimelineLive,
+} from "./Post/PostSnapshots.query.ts";
 import { Settling, SettlingLive } from "./Post/Settling.policy.ts";
 import { Tracking } from "./Post/Tracking.decision.ts";
 import { BestTimes, BestTimesLive } from "./SocialAccount/BestTimes.query.ts";
@@ -72,6 +77,7 @@ export class Analytics extends Domain.Model(
     projections: [PostLedger, SocialAccountLedger],
     queries: [
       PostSnapshots,
+      PostTimeline,
       SocialAccountSnapshots,
       Summary,
       Comparison,
@@ -109,6 +115,7 @@ export const AnalyticsHandlers = Layer.mergeAll(
   PostLedgerLive,
   SocialAccountLedgerLive,
   PostSnapshotsLive,
+  PostTimelineLive,
   SocialAccountSnapshotsLive,
   SummaryLive,
   ComparisonLive,

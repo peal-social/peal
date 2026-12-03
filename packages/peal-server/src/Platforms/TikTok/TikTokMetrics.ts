@@ -101,6 +101,7 @@ export const tiktokMetrics = (settings: TikTokSettings) =>
               clicks: null,
               reach: null,
               saves: null,
+              views: video.view_count ?? null,
             },
           } as const;
         }),

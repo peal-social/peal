@@ -497,6 +497,7 @@ describe("LinkedIn", () => {
             clicks: 4,
             reach: 250,
             saves: null,
+            views: null,
           },
         },
       );
@@ -513,6 +514,7 @@ describe("LinkedIn", () => {
           clicks: 2,
           reach: 100,
           saves: null,
+          views: null,
         },
       });
       // A ugcPost LinkedIn returns nothing for counts zero, as LinkedIn says; a URN of neither kind is missing.
@@ -527,6 +529,7 @@ describe("LinkedIn", () => {
           clicks: 0,
           reach: 0,
           saves: null,
+          views: null,
         },
       });
       assert.deepStrictEqual(

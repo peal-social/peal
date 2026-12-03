@@ -32,6 +32,7 @@ const metrics = {
   reach: null,
   saves: null,
   shares: 4,
+  views: null,
 };
 
 const history = (fields: Partial<PostHistory> = {}): PostHistory => ({

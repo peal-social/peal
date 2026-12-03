@@ -22,8 +22,10 @@ import { maxCampaigns } from "peal-domain-ads/Reads/CampaignInsights.query";
 import { ObjectStatus } from "peal-domain-ads/Reads/Insights";
 import { maxBoosts } from "peal-domain-ads/Reads/PostInsights.query";
 import { maxRangeDays as maxAdsInsightsRangeDays } from "peal-domain-ads/Reads/Totals";
+import { UntrackReason } from "peal-domain-analytics/Post/UntrackPost.command";
 import * as AnalyticsRange from "peal-domain-analytics/Range";
 import * as AnalyticsRetention from "peal-domain-analytics/Retention";
+import * as AnalyticsBestTimes from "peal-domain-analytics/SocialAccount/BestTimes";
 import { EntryActor, Surface } from "peal-domain-audit-logs/Entry";
 import * as AuditLogList from "peal-domain-audit-logs/List.query";
 import { retentionDays } from "peal-domain-audit-logs/Retention";
@@ -31,6 +33,7 @@ import { maxReplyLength } from "peal-domain-inbox/Comment/Reply";
 import * as InboxPage from "peal-domain-inbox/Page";
 import * as LegalRetention from "peal-domain-legal/Retention";
 import { maxImportLength } from "peal-domain-publishing/Import/ImportPosts.command";
+import { maxFilterIds } from "peal-domain-publishing/Post/List.query";
 import { TextUnitSchema } from "peal-domain-publishing/Rules/PostText";
 import { UserId } from "peal-domain-shared/User.id";
 import * as ClickRange from "peal-domain-short-links/Clicks/ClickRange";
@@ -59,8 +62,21 @@ describe("the contract keeps the models' promises", () => {
     });
   });
 
-  it("the analytics export's range", () => {
+  it("the analytics' ranges, best-times bounds, untrack reasons, and tag filter limit", () => {
     expect(AnalyticsExport.maxExportRangeDays).toBe(AnalyticsRange.maxRangeDays);
+    expect(AnalyticsExport.maxAnalyticsRangeDays).toBe(AnalyticsRange.maxRangeDays);
+    expect(AnalyticsExport.bestTimePeriods).toStrictEqual(AnalyticsBestTimes.Period.literals);
+    expect(AnalyticsExport.bestTimeMinimumPosts).toBe(AnalyticsBestTimes.minimumPosts);
+    expect(AnalyticsExport.bestTimeMinimumPostsPerHour).toBe(
+      AnalyticsBestTimes.minimumPostsPerHour,
+    );
+    expect(AnalyticsExport.AnalyticsWeekdaySchema.literals).toStrictEqual(
+      AnalyticsBestTimes.Weekday.literals,
+    );
+    expect(AnalyticsExport.AnalyticsUntrackReasonSchema.literals).toStrictEqual(
+      UntrackReason.literals,
+    );
+    expect(AnalyticsExport.maxAnalyticsTagFilter).toBe(maxFilterIds);
   });
 
   it("the audit logs' limits and retention", () => {

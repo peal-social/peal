@@ -330,6 +330,7 @@ describe("Pinterest", () => {
             clicks: null,
             reach: null,
             saves: 6,
+            views: null,
           },
         },
       );

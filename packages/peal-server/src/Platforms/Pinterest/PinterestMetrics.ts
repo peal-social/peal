@@ -105,6 +105,7 @@ export const pinterestMetrics = (settings: PinterestSettings) =>
             clicks: null,
             reach: null,
             saves: countOf(summary, "SAVE"),
+            views: null,
           },
         };
         return counted;

@@ -42,6 +42,7 @@ const metrics = (likes: number, over: Partial<PostMetrics> = {}): PostMetrics =>
   clicks: null,
   reach: null,
   saves: null,
+  views: null,
   ...over,
 });
 
@@ -316,6 +317,7 @@ for (const [name, store, available] of implementations) {
                 clicks: null,
                 reach: null,
                 saves: null,
+                views: null,
               });
               assert.deepStrictEqual(
                 summary.socialAccounts.map((line) => [

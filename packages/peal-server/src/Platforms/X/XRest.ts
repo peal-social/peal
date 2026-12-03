@@ -73,9 +73,25 @@ export const PostList = Schema.Struct({
   meta: Schema.optional(Schema.Struct({ next_token: Schema.optional(Schema.String) })),
 });
 
+/** A media object in X's `includes.media`, read for its video view count. */
+export const IncludedMedia = Schema.Struct({
+  media_key: Schema.optional(Schema.String),
+  type: Schema.optional(Schema.String),
+  public_metrics: Schema.optional(
+    Schema.Struct({
+      view_count: Schema.optional(Schema.Number),
+    }),
+  ),
+});
+
 /** One post, or the problem X answered beside it (a post it no longer shows answers 200 with `errors`). */
 export const OnePost = Schema.Struct({
   data: Schema.optional(ListedPost),
+  includes: Schema.optional(
+    Schema.Struct({
+      media: IncludedMedia.pipe(Schema.Array, Schema.optional),
+    }),
+  ),
   errors: Schema.Struct({ type: Schema.optional(Schema.String) }).pipe(
     Schema.Array,
     Schema.optional,

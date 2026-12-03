@@ -156,6 +156,7 @@ export const inboxTools = [
 /** What an agent gets of analytics: every report. */
 export const analyticsTools = [
   "PostSnapshots",
+  "PostTimeline",
   "SocialAccountSnapshots",
   "Summary",
   "Comparison",

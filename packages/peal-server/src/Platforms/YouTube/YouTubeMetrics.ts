@@ -49,6 +49,7 @@ export const youtubeMetrics = Effect.gen(function* () {
           const video = answer.items.find((item) => item.id === platformPostId);
           if (video === undefined) return { _tag: "Missing" } as const;
           const statistics = video.statistics;
+          const views = countOf(statistics?.viewCount);
           return {
             _tag: "Counted",
             metrics: {
@@ -56,10 +57,11 @@ export const youtubeMetrics = Effect.gen(function* () {
               comments: countOf(statistics?.commentCount) ?? 0,
               shares: 0,
               quotes: null,
-              impressions: countOf(statistics?.viewCount),
+              impressions: views,
               clicks: null,
               reach: null,
               saves: null,
+              views,
             },
           } as const;
         }),

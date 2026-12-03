@@ -28,6 +28,7 @@ const counts = {
   clicks: integer("clicks"),
   reach: integer("reach"),
   saves: integer("saves"),
+  views: integer("views"),
 };
 
 /**
@@ -54,6 +55,8 @@ export const posts = analyticsSchema.table(
   (table) => [
     // A workspace's posts by when they went live, paged by (published_at, target_id).
     index("posts_workspace_published").on(table.workspaceId, table.publishedAt, table.targetId),
+    // A post's targets looked up by publishing post id.
+    index("posts_workspace_post").on(table.workspaceId, table.postId),
     // A social account's posts: a return, a removal, best times.
     index("posts_social_account_published").on(table.socialAccountId, table.publishedAt),
     // A post found by its id on its platform: follow-up rules' likes.

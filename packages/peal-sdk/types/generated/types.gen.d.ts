@@ -1388,6 +1388,513 @@ export type AdNetworkOffer = {
  * `off`: disabled on this server; `read`: accounts connect and campaigns and insights are read without spending; `spend`: boosting is enabled on accounts whose owner allowed spending.
  */
 export type AdNetworkMode = 'off' | 'read' | 'spend';
+export type SocialAccountNotFoundEncoded = {
+    _tag: 'SocialAccountNotFound';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    socialAccountId?: string;
+};
+/**
+ * Follower statistics across one or all connected social accounts at daily, weekly, or monthly granularity.
+ */
+export type AnalyticsFollowerStats = {
+    period: AnalyticsPeriod;
+    granularity: AnalyticsGranularity;
+    /**
+     * Aggregate latest follower count across matched accounts, or null when none report followers.
+     */
+    currentFollowers: number | null;
+    /**
+     * Aggregate absolute follower change across matched accounts over the range, or null when no account has at least two readings.
+     */
+    growth: number | null;
+    /**
+     * Aggregate percentage follower growth over the range, or null when `growth` is null or baseline followers are 0.
+     */
+    growthPercent: number | 'Infinity' | '-Infinity' | 'NaN' | null;
+    /**
+     * Aggregate bucketed follower series across matched accounts, oldest first.
+     */
+    points: Array<AnalyticsFollowerPoint>;
+    /**
+     * Per-account follower statistics.
+     */
+    accounts: Array<AnalyticsAccountFollowerStats>;
+};
+/**
+ * Follower counts, growth, and bucketed history for one social account.
+ */
+export type AnalyticsAccountFollowerStats = {
+    /**
+     * Connected social account id.
+     */
+    socialAccountId: string;
+    platform: Platform;
+    refreshedAt: string | null;
+    /**
+     * Latest known follower count, or null when unreported.
+     */
+    currentFollowers: number | null;
+    /**
+     * Latest known following count, or null when unreported.
+     */
+    following: number | null;
+    /**
+     * Latest known platform post count, or null when unreported.
+     */
+    posts: number | null;
+    /**
+     * Absolute follower change from the first reading in the range to the latest reading in the range, or null when fewer than two readings exist.
+     */
+    growth: number | null;
+    /**
+     * Percentage follower growth (`(growth / startFollowers) * 100`, rounded to 4 decimal places), or null when `growth` is null or `startFollowers` is 0.
+     */
+    growthPercent: number | 'Infinity' | '-Infinity' | 'NaN' | null;
+    /**
+     * Bucketed follower series for this account, oldest first.
+     */
+    points: Array<AnalyticsFollowerPoint>;
+};
+/**
+ * One daily, weekly, or monthly bucket of account follower statistics.
+ */
+export type AnalyticsFollowerPoint = {
+    date: string;
+    /**
+     * Follower count at the end of this bucket, or null when unreported.
+     */
+    followers: number | null;
+    /**
+     * Following count at the end of this bucket, or null when unreported.
+     */
+    following: number | null;
+    /**
+     * Total post count at the end of this bucket, or null when unreported.
+     */
+    posts: number | null;
+    /**
+     * Sum of platform-dated account views in this bucket, or null when unreported.
+     */
+    views: number | null;
+    /**
+     * Sum of platform-dated account reach in this bucket, or null when unreported.
+     */
+    reach: number | null;
+    /**
+     * Absolute follower delta compared to the previous bucket with a follower reading, or null when unavailable.
+     */
+    change: number | null;
+};
+/**
+ * Time bucket granularity for follower statistics: `daily`, `weekly`, or `monthly`.
+ */
+export type AnalyticsGranularity = 'daily' | 'weekly' | 'monthly';
+/**
+ * UTC calendar day range, both `from` and `to` included.
+ */
+export type AnalyticsPeriod = {
+    from: string;
+    to: string;
+};
+/**
+ * Best posting times for a connected social account based on historical engagement.
+ */
+export type AnalyticsBestTime = {
+    /**
+     * Social account id evaluated.
+     */
+    socialAccountId: string;
+    /**
+     * Lookback window in days (30, 90, or 180).
+     */
+    days: 30 | 90 | 180;
+    /**
+     * IANA time zone used to bucket post publish times.
+     */
+    timeZone: string;
+    /**
+     * Up to 5 top-performing weekday/hour slots, empty when `enough` is false.
+     */
+    best: Array<AnalyticsBestTimeHour>;
+    /**
+     * Every weekday/hour slot with at least one settled post.
+     */
+    hours: Array<AnalyticsBestTimeHour>;
+    /**
+     * Whether at least 20 settled posts were available to rank.
+     */
+    enough: boolean;
+    /**
+     * Total settled posts weighed in this calculation.
+     */
+    posts: number;
+    /**
+     * Minimum total posts required before slots are ranked.
+     */
+    minimumPosts: number;
+    /**
+     * Minimum posts required in a slot before a median is computed.
+     */
+    minimumPostsPerHour: number;
+};
+/**
+ * Aggregated performance for one weekday and hour slot.
+ */
+export type AnalyticsBestTimeHour = {
+    weekday: AnalyticsWeekday;
+    /**
+     * Hour of the day (0 to 23) in the requested time zone.
+     */
+    hour: number;
+    /**
+     * Number of settled posts published in this slot.
+     */
+    posts: number;
+    /**
+     * Median engagement score (`likes + comments + shares + quotes`) for this slot, or null when below the minimum sample floor.
+     */
+    median: number | 'Infinity' | '-Infinity' | 'NaN' | null;
+};
+/**
+ * Day of the week in the requested IANA time zone.
+ */
+export type AnalyticsWeekday = 'sunday' | 'monday' | 'tuesday' | 'wednesday' | 'thursday' | 'friday' | 'saturday';
+/**
+ * Daily aggregated metrics across the workspace or filtered account/platform.
+ */
+export type AnalyticsDailyMetrics = {
+    period: AnalyticsPeriod;
+    /**
+     * One aggregated entry per UTC day in the requested period, oldest first.
+     */
+    days: Array<AnalyticsDailyMetric>;
+};
+/**
+ * Aggregated post and account metrics for a single UTC calendar day.
+ */
+export type AnalyticsDailyMetric = {
+    date: string;
+    /**
+     * Number of counted posts published on this UTC day.
+     */
+    posts: number;
+    /**
+     * Likes on posts published on this UTC day.
+     */
+    likes: number;
+    /**
+     * Comments on posts published on this UTC day.
+     */
+    comments: number;
+    /**
+     * Shares on posts published on this UTC day.
+     */
+    shares: number;
+    /**
+     * Quotes on posts published on this UTC day, or null when unreported.
+     */
+    quotes: number | null;
+    /**
+     * Impressions on posts published on this UTC day, or null when unreported.
+     */
+    impressions: number | null;
+    /**
+     * Clicks on posts published on this UTC day, or null when unreported.
+     */
+    clicks: number | null;
+    /**
+     * Post reach on posts published on this UTC day, or null when unreported.
+     */
+    reach: number | null;
+    /**
+     * Saves on posts published on this UTC day, or null when unreported.
+     */
+    saves: number | null;
+    /**
+     * Post views on posts published on this UTC day, or null when unreported.
+     */
+    views: number | null;
+    /**
+     * Total post interactions for posts published on this UTC day.
+     */
+    engagement: number;
+    /**
+     * Aggregate engagement rate percentage for posts published on this UTC day, or null when no positive exposure count is reported.
+     */
+    engagementRate: number | 'Infinity' | '-Infinity' | 'NaN' | null;
+    /**
+     * Sum of account followers recorded on this UTC day, or null when no account was read.
+     */
+    followers: number | null;
+    /**
+     * Sum of platform-dated account views for this UTC day, or null when unreported.
+     */
+    accountViews: number | null;
+    /**
+     * Sum of platform-dated account reach for this UTC day, or null when unreported.
+     */
+    accountReach: number | null;
+};
+/**
+ * Single-call analytics dashboard combining period totals, prior-period comparison, daily series, and top/recent posts.
+ */
+export type AnalyticsDashboard = {
+    period: AnalyticsPeriod;
+    previousPeriod: AnalyticsPeriod;
+    /**
+     * Whether every connected platform's retention window covers the entire prior period. When false, period-over-period comparisons against `previousTotals` are incomplete.
+     */
+    previousKept: boolean;
+    totals: AnalyticsTotals;
+    previousTotals: AnalyticsTotals;
+    /**
+     * Per-account totals for the current and prior periods.
+     */
+    socialAccounts: Array<AnalyticsAccountSummary>;
+    /**
+     * Daily aggregated metrics across the requested period, oldest first.
+     */
+    daily: Array<AnalyticsDailyMetric>;
+    /**
+     * Top performing posts in the period, sorted by total engagement descending.
+     */
+    topPosts: Array<AnalyticsPost>;
+    /**
+     * Most recently published posts in the period, newest first.
+     */
+    recentPosts: Array<AnalyticsPost>;
+};
+/**
+ * A tracked post with its latest synced metrics.
+ */
+export type AnalyticsPost = {
+    /**
+     * Unique tracked post target identifier in Peal analytics.
+     */
+    targetId: string;
+    /**
+     * Peal publishing post id, or null for posts synced from outside Peal.
+     */
+    postId: string | null;
+    /**
+     * Connected social account id where this post lives.
+     */
+    socialAccountId: string;
+    platform: Platform;
+    /**
+     * Native post identifier assigned by the social platform.
+     */
+    platformPostId: string;
+    /**
+     * Public URL of the post on the platform, when known.
+     */
+    permalink: string | null;
+    source: AnalyticsPostSource;
+    publishedAt: string;
+    untracked: AnalyticsUntrackReason | null;
+    refreshedAt: string | null;
+    metrics: AnalyticsPostMetrics | null;
+};
+/**
+ * Platform metrics for one post at a point in time. Null indicates the platform does not report that metric (distinct from 0).
+ */
+export type AnalyticsPostMetrics = {
+    /**
+     * Likes, reactions, or favourites reported by the platform.
+     */
+    likes: number;
+    /**
+     * Comments or replies reported by the platform.
+     */
+    comments: number;
+    /**
+     * Shares, reposts, retweets, or boosts reported by the platform.
+     */
+    shares: number;
+    /**
+     * Quote posts counted by the platform, or null when unsupported.
+     */
+    quotes: number | null;
+    /**
+     * Total impressions reported by the platform, or null when unsupported.
+     */
+    impressions: number | null;
+    /**
+     * Post or link clicks reported by the platform, or null when unsupported.
+     */
+    clicks: number | null;
+    /**
+     * Unique accounts reached as reported by the platform, or null when unsupported.
+     */
+    reach: number | null;
+    /**
+     * Saves or bookmarks reported by the platform, or null when unsupported.
+     */
+    saves: number | null;
+    /**
+     * Video, reel, or post views reported by the platform, or null when unsupported.
+     */
+    views: number | null;
+    /**
+     * Total interactions: `likes + comments + shares + (quotes ?? 0) + (saves ?? 0)`.
+     */
+    engagement: number;
+    /**
+     * Engagement rate as a percentage (e.g. `5.25` means 5.25%), computed as `(engagement / exposure) * 100` where `exposure` is the first positive count in `[impressions, reach, views]`. Null when no positive exposure count is reported.
+     */
+    engagementRate: number | 'Infinity' | '-Infinity' | 'NaN' | null;
+};
+/**
+ * Why Peal stopped refreshing this post: `window` (past 30-day refresh window), `removed` (deleted), `disconnected` (account left), or `unsupported` (platform gives no post metrics).
+ */
+export type AnalyticsUntrackReason = 'window' | 'disconnected' | 'unsupported' | 'removed';
+/**
+ * Whether the post was published through Peal (`peal`) or synced from outside Peal (`external`).
+ */
+export type AnalyticsPostSource = 'peal' | 'external';
+/**
+ * One social account's current and prior-period analytics totals.
+ */
+export type AnalyticsAccountSummary = {
+    /**
+     * Connected social account id.
+     */
+    socialAccountId: string;
+    platform: Platform;
+    /**
+     * Latest synced follower count for this account, or null when unreported.
+     */
+    followers: number | null;
+    totals: AnalyticsTotals;
+    previousTotals: AnalyticsTotals;
+};
+/**
+ * Aggregated post metrics over a date range, preserving null where unreported.
+ */
+export type AnalyticsTotals = {
+    /**
+     * Number of counted posts in the range.
+     */
+    posts: number;
+    /**
+     * Sum of likes across counted posts.
+     */
+    likes: number;
+    /**
+     * Sum of comments across counted posts.
+     */
+    comments: number;
+    /**
+     * Sum of shares across counted posts.
+     */
+    shares: number;
+    /**
+     * Sum of quotes across counted posts, or null when no post reports quotes.
+     */
+    quotes: number | null;
+    /**
+     * Sum of impressions across counted posts, or null when no post reports impressions.
+     */
+    impressions: number | null;
+    /**
+     * Sum of clicks across counted posts, or null when no post reports clicks.
+     */
+    clicks: number | null;
+    /**
+     * Sum of reach across counted posts, or null when no post reports reach.
+     */
+    reach: number | null;
+    /**
+     * Sum of saves across counted posts, or null when no post reports saves.
+     */
+    saves: number | null;
+    /**
+     * Sum of views across counted posts, or null when no post reports views.
+     */
+    views: number | null;
+    /**
+     * Total interactions: `likes + comments + shares + (quotes ?? 0) + (saves ?? 0)`.
+     */
+    engagement: number;
+    /**
+     * Aggregate engagement rate percentage across the totals, or null when no positive exposure count is reported.
+     */
+    engagementRate: number | 'Infinity' | '-Infinity' | 'NaN' | null;
+};
+export type PostNotFoundEncoded = {
+    _tag: 'PostNotFound';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    postId?: string;
+};
+/**
+ * A post's latest metrics alongside its historical snapshot timeline.
+ */
+export type AnalyticsPostTimeline = {
+    /**
+     * Unique tracked post target identifier in Peal analytics.
+     */
+    targetId: string;
+    /**
+     * Peal publishing post id, or null for posts synced from outside Peal.
+     */
+    postId: string | null;
+    /**
+     * Connected social account id where this post lives.
+     */
+    socialAccountId: string;
+    platform: Platform;
+    /**
+     * Native post identifier assigned by the social platform.
+     */
+    platformPostId: string;
+    /**
+     * Public URL of the post on the platform, when known.
+     */
+    permalink: string | null;
+    source: AnalyticsPostSource;
+    publishedAt: string;
+    untracked: AnalyticsUntrackReason | null;
+    refreshedAt: string | null;
+    latest: AnalyticsPostMetrics | null;
+    /**
+     * Chronological metric snapshots for this post, oldest first.
+     */
+    snapshots: Array<AnalyticsPostSnapshot>;
+};
+/**
+ * Metrics recorded for a post at a specific refresh timestamp.
+ */
+export type AnalyticsPostSnapshot = {
+    at: string;
+    metrics: AnalyticsPostMetrics;
+};
+/**
+ * One page of tracked posts with their latest metrics.
+ */
+export type AnalyticsPostPage = {
+    /**
+     * Tracked posts matching the requested filters and sort order.
+     */
+    items: Array<AnalyticsPost>;
+    nextCursor: string | null;
+    period: AnalyticsPeriod;
+};
+/**
+ * Sort direction: `desc` (highest or newest first) or `asc` (lowest or oldest first).
+ */
+export type AnalyticsSortOrder = 'asc' | 'desc';
+/**
+ * Field to sort analytics posts by. Posts with null metric values sort last.
+ */
+export type AnalyticsPostSort = 'publishedAt' | 'likes' | 'comments' | 'shares' | 'impressions' | 'reach' | 'views' | 'engagementRate';
+/**
+ * Filter posts by origin: `all`, `peal` (published via Peal), or `external`.
+ */
+export type AnalyticsPostSourceFilter = 'all' | 'peal' | 'external';
 /**
  * One JSON object a line, a post or a social account's day, keyed by the columns.
  */
@@ -1867,13 +2374,6 @@ export type ApprovalChangedEncoded = {
     code?: string;
     message?: string;
     requestId?: string;
-};
-export type PostNotFoundEncoded = {
-    _tag: 'PostNotFound';
-    code?: string;
-    message?: string;
-    requestId?: string;
-    postId?: string;
 };
 export type Post = {
     id: string;
@@ -2382,13 +2882,6 @@ export type TooManyConnectLinksEncoded = {
     message?: string;
     requestId?: string;
     maximum?: number;
-};
-export type SocialAccountNotFoundEncoded = {
-    _tag: 'SocialAccountNotFound';
-    code?: string;
-    message?: string;
-    requestId?: string;
-    socialAccountId?: string;
 };
 export type CreatedConnectLink = {
     id: string;
@@ -7773,6 +8266,325 @@ export type AnalyticsExportResponses = {
     200: AnalyticsCsv;
 };
 export type AnalyticsExportResponse = AnalyticsExportResponses[keyof AnalyticsExportResponses];
+export type AnalyticsPostsData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path?: never;
+    query?: {
+        from?: string;
+        to?: string;
+        /**
+         * Limit results to one connected social account id.
+         */
+        socialAccountId?: string;
+        platform?: Platform;
+        source?: AnalyticsPostSourceFilter;
+        /**
+         * Comma-separated tag ids (at most 50) to filter Peal posts by.
+         */
+        tags?: string;
+        sort?: AnalyticsPostSort;
+        order?: AnalyticsSortOrder;
+        /**
+         * The `nextCursor` of the page before, as given. Leave it out for the first page.
+         */
+        cursor?: string;
+        limit?: string;
+    };
+    url: '/api/v1/analytics/posts';
+};
+export type AnalyticsPostsErrors = {
+    /**
+     * The cursor is not one this list gave. Start again from the first page. | The range of days ends before it starts, or spans more days than the endpoint counts. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidCursorEncoded | InvalidDateRangeEncoded | InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
+     */
+    404: WorkspaceNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+export type AnalyticsPostsError = AnalyticsPostsErrors[keyof AnalyticsPostsErrors];
+export type AnalyticsPostsResponses = {
+    /**
+     * One page of tracked posts with their latest metrics.
+     */
+    200: AnalyticsPostPage;
+};
+export type AnalyticsPostsResponse = AnalyticsPostsResponses[keyof AnalyticsPostsResponses];
+export type AnalyticsPostTimelineData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path: {
+        /**
+         * A tracked target id or Peal publishing post id.
+         */
+        postId: string;
+    };
+    query?: {
+        /**
+         * When looking up a multi-account publishing post id, narrow to one connected social account.
+         */
+        socialAccountId?: string;
+    };
+    url: '/api/v1/analytics/posts/{postId}/timeline';
+};
+export type AnalyticsPostTimelineErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No post of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | PostNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+export type AnalyticsPostTimelineError = AnalyticsPostTimelineErrors[keyof AnalyticsPostTimelineErrors];
+export type AnalyticsPostTimelineResponses = {
+    /**
+     * A post's latest metrics alongside its historical snapshot timeline.
+     */
+    200: AnalyticsPostTimeline;
+};
+export type AnalyticsPostTimelineResponse = AnalyticsPostTimelineResponses[keyof AnalyticsPostTimelineResponses];
+export type AnalyticsDashboardData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path?: never;
+    query?: {
+        from?: string;
+        to?: string;
+        /**
+         * Limit results to one connected social account id.
+         */
+        socialAccountId?: string;
+        platform?: Platform;
+        topPostsLimit?: string;
+        recentPostsLimit?: string;
+    };
+    url: '/api/v1/analytics/dashboard';
+};
+export type AnalyticsDashboardErrors = {
+    /**
+     * The range of days ends before it starts, or spans more days than the endpoint counts. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidDateRangeEncoded | InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
+     */
+    404: WorkspaceNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+export type AnalyticsDashboardError = AnalyticsDashboardErrors[keyof AnalyticsDashboardErrors];
+export type AnalyticsDashboardResponses = {
+    /**
+     * Single-call analytics dashboard combining period totals, prior-period comparison, daily series, and top/recent posts.
+     */
+    200: AnalyticsDashboard;
+};
+export type AnalyticsDashboardResponse = AnalyticsDashboardResponses[keyof AnalyticsDashboardResponses];
+export type AnalyticsDailyMetricsData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path?: never;
+    query?: {
+        from?: string;
+        to?: string;
+        /**
+         * Limit results to one connected social account id.
+         */
+        socialAccountId?: string;
+        platform?: Platform;
+    };
+    url: '/api/v1/analytics/daily-metrics';
+};
+export type AnalyticsDailyMetricsErrors = {
+    /**
+     * The range of days ends before it starts, or spans more days than the endpoint counts. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidDateRangeEncoded | InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
+     */
+    404: WorkspaceNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+export type AnalyticsDailyMetricsError = AnalyticsDailyMetricsErrors[keyof AnalyticsDailyMetricsErrors];
+export type AnalyticsDailyMetricsResponses = {
+    /**
+     * Daily aggregated metrics across the workspace or filtered account/platform.
+     */
+    200: AnalyticsDailyMetrics;
+};
+export type AnalyticsDailyMetricsResponse = AnalyticsDailyMetricsResponses[keyof AnalyticsDailyMetricsResponses];
+export type AnalyticsBestTimeData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path?: never;
+    query: {
+        /**
+         * Connected social account id to compute best posting times for.
+         */
+        socialAccountId: string;
+        days?: string;
+        /**
+         * IANA time zone such as `Europe/Paris` (defaults to `UTC`).
+         */
+        timeZone?: string;
+    };
+    url: '/api/v1/analytics/best-time';
+};
+export type AnalyticsBestTimeErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No social account of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | SocialAccountNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+export type AnalyticsBestTimeError = AnalyticsBestTimeErrors[keyof AnalyticsBestTimeErrors];
+export type AnalyticsBestTimeResponses = {
+    /**
+     * Best posting times for a connected social account based on historical engagement.
+     */
+    200: AnalyticsBestTime;
+};
+export type AnalyticsBestTimeResponse = AnalyticsBestTimeResponses[keyof AnalyticsBestTimeResponses];
+export type AnalyticsFollowerStatsData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path?: never;
+    query?: {
+        from?: string;
+        to?: string;
+        /**
+         * Limit results to one connected social account id.
+         */
+        socialAccountId?: string;
+        platform?: Platform;
+        granularity?: AnalyticsGranularity;
+    };
+    url: '/api/v1/analytics/follower-stats';
+};
+export type AnalyticsFollowerStatsErrors = {
+    /**
+     * The range of days ends before it starts, or spans more days than the endpoint counts. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidDateRangeEncoded | InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No social account of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | SocialAccountNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+export type AnalyticsFollowerStatsError = AnalyticsFollowerStatsErrors[keyof AnalyticsFollowerStatsErrors];
+export type AnalyticsFollowerStatsResponses = {
+    /**
+     * Follower statistics across one or all connected social accounts at daily, weekly, or monthly granularity.
+     */
+    200: AnalyticsFollowerStats;
+};
+export type AnalyticsFollowerStatsResponse = AnalyticsFollowerStatsResponses[keyof AnalyticsFollowerStatsResponses];
 export type AdsListNetworksData = {
     body?: never;
     headers?: {

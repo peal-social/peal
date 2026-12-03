@@ -636,6 +636,7 @@ describe("Bluesky with OAuth", () => {
           clicks: null,
           reach: null,
           saves: null,
+          views: null,
         },
       });
       assert.deepStrictEqual(yield* reader.socialAccount(call), {

@@ -12518,6 +12518,846 @@
         "summary": "Export the analytics"
       }
     },
+    "/api/v1/analytics/posts": {
+      "get": {
+        "tags": [
+          "analytics"
+        ],
+        "operationId": "analytics.posts",
+        "parameters": [
+          {
+            "name": "peal-workspace",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "description": "The workspace the request acts in. An API key acts in its own workspace, so it may leave this out."
+            },
+            "required": false
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            },
+            "required": false
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            },
+            "required": false
+          },
+          {
+            "name": "socialAccountId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "description": "Limit results to one connected social account id."
+            },
+            "required": false
+          },
+          {
+            "name": "platform",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/Platform"
+            },
+            "required": false
+          },
+          {
+            "name": "source",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/AnalyticsPostSourceFilter"
+            },
+            "required": false
+          },
+          {
+            "name": "tags",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 2048,
+              "description": "Comma-separated tag ids (at most 50) to filter Peal posts by."
+            },
+            "required": false
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/AnalyticsPostSort"
+            },
+            "required": false
+          },
+          {
+            "name": "order",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/AnalyticsSortOrder"
+            },
+            "required": false
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 1024,
+              "description": "The `nextCursor` of the page before, as given. Leave it out for the first page."
+            },
+            "required": false
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "required": false
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page of tracked posts with their latest metrics.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnalyticsPostPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The cursor is not one this list gave. Start again from the first page. | The range of days ends before it starts, or spans more days than the endpoint counts. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/InvalidCursorEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/InvalidDateRangeEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/InvalidRequestEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Send an API key as a bearer token, or sign in: the request has no valid credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthenticatedEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceNotFoundEncoded"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Lists tracked posts and their latest synced metrics from Peal's snapshot store (never burns platform API quotas), 50 per page up to 100. Defaults to the last 30 UTC days (at most 366), sorted by `publishedAt` descending. Supports filtering by account, platform, source, and tags, and sorting by metrics or `engagementRate` (null values always sort last). Needs analytics:read.",
+        "summary": "List post analytics"
+      }
+    },
+    "/api/v1/analytics/posts/{postId}/timeline": {
+      "get": {
+        "tags": [
+          "analytics"
+        ],
+        "operationId": "analytics.postTimeline",
+        "parameters": [
+          {
+            "name": "postId",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "description": "A tracked target id or Peal publishing post id."
+            },
+            "required": true
+          },
+          {
+            "name": "peal-workspace",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "description": "The workspace the request acts in. An API key acts in its own workspace, so it may leave this out."
+            },
+            "required": false
+          },
+          {
+            "name": "socialAccountId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "description": "When looking up a multi-account publishing post id, narrow to one connected social account."
+            },
+            "required": false
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A post's latest metrics alongside its historical snapshot timeline.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnalyticsPostTimeline"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Send an API key as a bearer token, or sign in: the request has no valid credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthenticatedEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No post of the workspace has this id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/WorkspaceNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PostNotFoundEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Returns a tracked post's latest synced metrics and chronological snapshot history from Peal's snapshot store, oldest first. Accepts either a target id or a publishing post id. Needs analytics:read.",
+        "summary": "Get a post's metric timeline"
+      }
+    },
+    "/api/v1/analytics/dashboard": {
+      "get": {
+        "tags": [
+          "analytics"
+        ],
+        "operationId": "analytics.dashboard",
+        "parameters": [
+          {
+            "name": "peal-workspace",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "description": "The workspace the request acts in. An API key acts in its own workspace, so it may leave this out."
+            },
+            "required": false
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            },
+            "required": false
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            },
+            "required": false
+          },
+          {
+            "name": "socialAccountId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "description": "Limit results to one connected social account id."
+            },
+            "required": false
+          },
+          {
+            "name": "platform",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/Platform"
+            },
+            "required": false
+          },
+          {
+            "name": "topPostsLimit",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "required": false
+          },
+          {
+            "name": "recentPostsLimit",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "required": false
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Single-call analytics dashboard combining period totals, prior-period comparison, daily series, and top/recent posts.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnalyticsDashboard"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The range of days ends before it starts, or spans more days than the endpoint counts. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/InvalidDateRangeEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/InvalidRequestEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Send an API key as a bearer token, or sign in: the request has no valid credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthenticatedEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceNotFoundEncoded"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Single-call rollup reading Peal's synced snapshot store: period totals beside the prior period of equal length (with `previousKept` retention indicator), per-account breakdown, daily time series, top posts by engagement, and most recent posts. Defaults to the last 30 UTC days (at most 366). Needs analytics:read.",
+        "summary": "Get the analytics dashboard rollup"
+      }
+    },
+    "/api/v1/analytics/daily-metrics": {
+      "get": {
+        "tags": [
+          "analytics"
+        ],
+        "operationId": "analytics.dailyMetrics",
+        "parameters": [
+          {
+            "name": "peal-workspace",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "description": "The workspace the request acts in. An API key acts in its own workspace, so it may leave this out."
+            },
+            "required": false
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            },
+            "required": false
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            },
+            "required": false
+          },
+          {
+            "name": "socialAccountId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "description": "Limit results to one connected social account id."
+            },
+            "required": false
+          },
+          {
+            "name": "platform",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/Platform"
+            },
+            "required": false
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Daily aggregated metrics across the workspace or filtered account/platform.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnalyticsDailyMetrics"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The range of days ends before it starts, or spans more days than the endpoint counts. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/InvalidDateRangeEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/InvalidRequestEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Send an API key as a bearer token, or sign in: the request has no valid credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthenticatedEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceNotFoundEncoded"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Returns one aggregated metric row per UTC calendar day across the workspace, optionally filtered by `socialAccountId` or `platform`, combining post metrics and account day snapshots from Peal's store. Defaults to the last 30 UTC days (at most 366). Needs analytics:read.",
+        "summary": "Get daily aggregated metrics"
+      }
+    },
+    "/api/v1/analytics/best-time": {
+      "get": {
+        "tags": [
+          "analytics"
+        ],
+        "operationId": "analytics.bestTime",
+        "parameters": [
+          {
+            "name": "peal-workspace",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "description": "The workspace the request acts in. An API key acts in its own workspace, so it may leave this out."
+            },
+            "required": false
+          },
+          {
+            "name": "socialAccountId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "description": "Connected social account id to compute best posting times for."
+            },
+            "required": true
+          },
+          {
+            "name": "days",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "required": false
+          },
+          {
+            "name": "timeZone",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "description": "IANA time zone such as `Europe/Paris` (defaults to `UTC`)."
+            },
+            "required": false
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Best posting times for a connected social account based on historical engagement.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnalyticsBestTime"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Send an API key as a bearer token, or sign in: the request has no valid credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthenticatedEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No social account of the workspace has this id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/WorkspaceNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SocialAccountNotFoundEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Computes when a social account's settled posts (older than 48 hours) performed best over the last 30, 90, or 180 days by weekday and hour in the requested IANA time zone. Slots with fewer than 3 posts have a null median, and nothing is ranked under 20 posts. Needs analytics:read.",
+        "summary": "Get best times to post"
+      }
+    },
+    "/api/v1/analytics/follower-stats": {
+      "get": {
+        "tags": [
+          "analytics"
+        ],
+        "operationId": "analytics.followerStats",
+        "parameters": [
+          {
+            "name": "peal-workspace",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "description": "The workspace the request acts in. An API key acts in its own workspace, so it may leave this out."
+            },
+            "required": false
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            },
+            "required": false
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            },
+            "required": false
+          },
+          {
+            "name": "socialAccountId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "description": "Limit results to one connected social account id."
+            },
+            "required": false
+          },
+          {
+            "name": "platform",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/Platform"
+            },
+            "required": false
+          },
+          {
+            "name": "granularity",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/AnalyticsGranularity"
+            },
+            "required": false
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Follower statistics across one or all connected social accounts at daily, weekly, or monthly granularity.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnalyticsFollowerStats"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The range of days ends before it starts, or spans more days than the endpoint counts. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/InvalidDateRangeEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/InvalidRequestEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Send an API key as a bearer token, or sign in: the request has no valid credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthenticatedEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No social account of the workspace has this id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/WorkspaceNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SocialAccountNotFoundEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Returns current follower counts, absolute growth, growth percentage, and bucketed time series (`daily`, `weekly`, or `monthly`) from Peal's synced social account snapshots. Defaults to the last 30 UTC days (at most 366) at `daily` granularity. Preserves null where a platform does not report followers or when baseline is 0. Needs analytics:read.",
+        "summary": "Get follower statistics"
+      }
+    },
     "/api/v1/ads/networks": {
       "get": {
         "tags": [
@@ -23304,6 +24144,1411 @@
         ],
         "description": "`off`: disabled on this server; `read`: accounts connect and campaigns and insights are read without spending; `spend`: boosting is enabled on accounts whose owner allowed spending."
       },
+      "SocialAccountNotFoundEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "SocialAccountNotFound"
+            ]
+          },
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "socialAccountId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "AnalyticsFollowerStats": {
+        "type": "object",
+        "properties": {
+          "period": {
+            "$ref": "#/components/schemas/AnalyticsPeriod"
+          },
+          "granularity": {
+            "$ref": "#/components/schemas/AnalyticsGranularity"
+          },
+          "currentFollowers": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Aggregate latest follower count across matched accounts, or null when none report followers."
+          },
+          "growth": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Aggregate absolute follower change across matched accounts over the range, or null when no account has at least two readings."
+          },
+          "growthPercent": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "Infinity",
+                  "-Infinity",
+                  "NaN"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Aggregate percentage follower growth over the range, or null when `growth` is null or baseline followers are 0."
+          },
+          "points": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AnalyticsFollowerPoint"
+            },
+            "description": "Aggregate bucketed follower series across matched accounts, oldest first."
+          },
+          "accounts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AnalyticsAccountFollowerStats"
+            },
+            "description": "Per-account follower statistics."
+          }
+        },
+        "required": [
+          "period",
+          "granularity",
+          "currentFollowers",
+          "growth",
+          "growthPercent",
+          "points",
+          "accounts"
+        ],
+        "additionalProperties": false,
+        "description": "Follower statistics across one or all connected social accounts at daily, weekly, or monthly granularity."
+      },
+      "AnalyticsAccountFollowerStats": {
+        "type": "object",
+        "properties": {
+          "socialAccountId": {
+            "type": "string",
+            "description": "Connected social account id."
+          },
+          "platform": {
+            "$ref": "#/components/schemas/Platform"
+          },
+          "refreshedAt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "currentFollowers": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Latest known follower count, or null when unreported."
+          },
+          "following": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Latest known following count, or null when unreported."
+          },
+          "posts": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Latest known platform post count, or null when unreported."
+          },
+          "growth": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Absolute follower change from the first reading in the range to the latest reading in the range, or null when fewer than two readings exist."
+          },
+          "growthPercent": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "Infinity",
+                  "-Infinity",
+                  "NaN"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Percentage follower growth (`(growth / startFollowers) * 100`, rounded to 4 decimal places), or null when `growth` is null or `startFollowers` is 0."
+          },
+          "points": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AnalyticsFollowerPoint"
+            },
+            "description": "Bucketed follower series for this account, oldest first."
+          }
+        },
+        "required": [
+          "socialAccountId",
+          "platform",
+          "refreshedAt",
+          "currentFollowers",
+          "following",
+          "posts",
+          "growth",
+          "growthPercent",
+          "points"
+        ],
+        "additionalProperties": false,
+        "description": "Follower counts, growth, and bucketed history for one social account."
+      },
+      "AnalyticsFollowerPoint": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+          },
+          "followers": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Follower count at the end of this bucket, or null when unreported."
+          },
+          "following": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Following count at the end of this bucket, or null when unreported."
+          },
+          "posts": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Total post count at the end of this bucket, or null when unreported."
+          },
+          "views": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Sum of platform-dated account views in this bucket, or null when unreported."
+          },
+          "reach": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Sum of platform-dated account reach in this bucket, or null when unreported."
+          },
+          "change": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Absolute follower delta compared to the previous bucket with a follower reading, or null when unavailable."
+          }
+        },
+        "required": [
+          "date",
+          "followers",
+          "following",
+          "posts",
+          "views",
+          "reach",
+          "change"
+        ],
+        "additionalProperties": false,
+        "description": "One daily, weekly, or monthly bucket of account follower statistics."
+      },
+      "AnalyticsGranularity": {
+        "type": "string",
+        "enum": [
+          "daily",
+          "weekly",
+          "monthly"
+        ],
+        "description": "Time bucket granularity for follower statistics: `daily`, `weekly`, or `monthly`."
+      },
+      "AnalyticsPeriod": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+          },
+          "to": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+          }
+        },
+        "required": [
+          "from",
+          "to"
+        ],
+        "additionalProperties": false,
+        "description": "UTC calendar day range, both `from` and `to` included."
+      },
+      "AnalyticsBestTime": {
+        "type": "object",
+        "properties": {
+          "socialAccountId": {
+            "type": "string",
+            "description": "Social account id evaluated."
+          },
+          "days": {
+            "type": "number",
+            "enum": [
+              30,
+              90,
+              180
+            ],
+            "description": "Lookback window in days (30, 90, or 180)."
+          },
+          "timeZone": {
+            "type": "string",
+            "description": "IANA time zone used to bucket post publish times."
+          },
+          "best": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AnalyticsBestTimeHour"
+            },
+            "description": "Up to 5 top-performing weekday/hour slots, empty when `enough` is false."
+          },
+          "hours": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AnalyticsBestTimeHour"
+            },
+            "description": "Every weekday/hour slot with at least one settled post."
+          },
+          "enough": {
+            "type": "boolean",
+            "description": "Whether at least 20 settled posts were available to rank."
+          },
+          "posts": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Total settled posts weighed in this calculation."
+          },
+          "minimumPosts": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Minimum total posts required before slots are ranked."
+          },
+          "minimumPostsPerHour": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Minimum posts required in a slot before a median is computed."
+          }
+        },
+        "required": [
+          "socialAccountId",
+          "days",
+          "timeZone",
+          "best",
+          "hours",
+          "enough",
+          "posts",
+          "minimumPosts",
+          "minimumPostsPerHour"
+        ],
+        "additionalProperties": false,
+        "description": "Best posting times for a connected social account based on historical engagement."
+      },
+      "AnalyticsBestTimeHour": {
+        "type": "object",
+        "properties": {
+          "weekday": {
+            "$ref": "#/components/schemas/AnalyticsWeekday"
+          },
+          "hour": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Hour of the day (0 to 23) in the requested time zone."
+          },
+          "posts": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Number of settled posts published in this slot."
+          },
+          "median": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "Infinity",
+                  "-Infinity",
+                  "NaN"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Median engagement score (`likes + comments + shares + quotes`) for this slot, or null when below the minimum sample floor."
+          }
+        },
+        "required": [
+          "weekday",
+          "hour",
+          "posts",
+          "median"
+        ],
+        "additionalProperties": false,
+        "description": "Aggregated performance for one weekday and hour slot."
+      },
+      "AnalyticsWeekday": {
+        "type": "string",
+        "enum": [
+          "sunday",
+          "monday",
+          "tuesday",
+          "wednesday",
+          "thursday",
+          "friday",
+          "saturday"
+        ],
+        "description": "Day of the week in the requested IANA time zone."
+      },
+      "AnalyticsDailyMetrics": {
+        "type": "object",
+        "properties": {
+          "period": {
+            "$ref": "#/components/schemas/AnalyticsPeriod"
+          },
+          "days": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AnalyticsDailyMetric"
+            },
+            "description": "One aggregated entry per UTC day in the requested period, oldest first."
+          }
+        },
+        "required": [
+          "period",
+          "days"
+        ],
+        "additionalProperties": false,
+        "description": "Daily aggregated metrics across the workspace or filtered account/platform."
+      },
+      "AnalyticsDailyMetric": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+          },
+          "posts": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Number of counted posts published on this UTC day."
+          },
+          "likes": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Likes on posts published on this UTC day."
+          },
+          "comments": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Comments on posts published on this UTC day."
+          },
+          "shares": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Shares on posts published on this UTC day."
+          },
+          "quotes": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Quotes on posts published on this UTC day, or null when unreported."
+          },
+          "impressions": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Impressions on posts published on this UTC day, or null when unreported."
+          },
+          "clicks": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Clicks on posts published on this UTC day, or null when unreported."
+          },
+          "reach": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Post reach on posts published on this UTC day, or null when unreported."
+          },
+          "saves": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Saves on posts published on this UTC day, or null when unreported."
+          },
+          "views": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Post views on posts published on this UTC day, or null when unreported."
+          },
+          "engagement": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Total post interactions for posts published on this UTC day."
+          },
+          "engagementRate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "Infinity",
+                  "-Infinity",
+                  "NaN"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Aggregate engagement rate percentage for posts published on this UTC day, or null when no positive exposure count is reported."
+          },
+          "followers": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Sum of account followers recorded on this UTC day, or null when no account was read."
+          },
+          "accountViews": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Sum of platform-dated account views for this UTC day, or null when unreported."
+          },
+          "accountReach": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Sum of platform-dated account reach for this UTC day, or null when unreported."
+          }
+        },
+        "required": [
+          "date",
+          "posts",
+          "likes",
+          "comments",
+          "shares",
+          "quotes",
+          "impressions",
+          "clicks",
+          "reach",
+          "saves",
+          "views",
+          "engagement",
+          "engagementRate",
+          "followers",
+          "accountViews",
+          "accountReach"
+        ],
+        "additionalProperties": false,
+        "description": "Aggregated post and account metrics for a single UTC calendar day."
+      },
+      "AnalyticsDashboard": {
+        "type": "object",
+        "properties": {
+          "period": {
+            "$ref": "#/components/schemas/AnalyticsPeriod"
+          },
+          "previousPeriod": {
+            "$ref": "#/components/schemas/AnalyticsPeriod"
+          },
+          "previousKept": {
+            "type": "boolean",
+            "description": "Whether every connected platform's retention window covers the entire prior period. When false, period-over-period comparisons against `previousTotals` are incomplete."
+          },
+          "totals": {
+            "$ref": "#/components/schemas/AnalyticsTotals"
+          },
+          "previousTotals": {
+            "$ref": "#/components/schemas/AnalyticsTotals"
+          },
+          "socialAccounts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AnalyticsAccountSummary"
+            },
+            "description": "Per-account totals for the current and prior periods."
+          },
+          "daily": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AnalyticsDailyMetric"
+            },
+            "description": "Daily aggregated metrics across the requested period, oldest first."
+          },
+          "topPosts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AnalyticsPost"
+            },
+            "description": "Top performing posts in the period, sorted by total engagement descending."
+          },
+          "recentPosts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AnalyticsPost"
+            },
+            "description": "Most recently published posts in the period, newest first."
+          }
+        },
+        "required": [
+          "period",
+          "previousPeriod",
+          "previousKept",
+          "totals",
+          "previousTotals",
+          "socialAccounts",
+          "daily",
+          "topPosts",
+          "recentPosts"
+        ],
+        "additionalProperties": false,
+        "description": "Single-call analytics dashboard combining period totals, prior-period comparison, daily series, and top/recent posts."
+      },
+      "AnalyticsPost": {
+        "type": "object",
+        "properties": {
+          "targetId": {
+            "type": "string",
+            "description": "Unique tracked post target identifier in Peal analytics."
+          },
+          "postId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Peal publishing post id, or null for posts synced from outside Peal."
+          },
+          "socialAccountId": {
+            "type": "string",
+            "description": "Connected social account id where this post lives."
+          },
+          "platform": {
+            "$ref": "#/components/schemas/Platform"
+          },
+          "platformPostId": {
+            "type": "string",
+            "description": "Native post identifier assigned by the social platform."
+          },
+          "permalink": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Public URL of the post on the platform, when known."
+          },
+          "source": {
+            "$ref": "#/components/schemas/AnalyticsPostSource"
+          },
+          "publishedAt": {
+            "type": "string"
+          },
+          "untracked": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AnalyticsUntrackReason"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "refreshedAt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "metrics": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AnalyticsPostMetrics"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "targetId",
+          "postId",
+          "socialAccountId",
+          "platform",
+          "platformPostId",
+          "permalink",
+          "source",
+          "publishedAt",
+          "untracked",
+          "refreshedAt",
+          "metrics"
+        ],
+        "additionalProperties": false,
+        "description": "A tracked post with its latest synced metrics."
+      },
+      "AnalyticsPostMetrics": {
+        "type": "object",
+        "properties": {
+          "likes": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Likes, reactions, or favourites reported by the platform."
+          },
+          "comments": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Comments or replies reported by the platform."
+          },
+          "shares": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Shares, reposts, retweets, or boosts reported by the platform."
+          },
+          "quotes": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Quote posts counted by the platform, or null when unsupported."
+          },
+          "impressions": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Total impressions reported by the platform, or null when unsupported."
+          },
+          "clicks": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Post or link clicks reported by the platform, or null when unsupported."
+          },
+          "reach": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Unique accounts reached as reported by the platform, or null when unsupported."
+          },
+          "saves": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Saves or bookmarks reported by the platform, or null when unsupported."
+          },
+          "views": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Video, reel, or post views reported by the platform, or null when unsupported."
+          },
+          "engagement": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Total interactions: `likes + comments + shares + (quotes ?? 0) + (saves ?? 0)`."
+          },
+          "engagementRate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "Infinity",
+                  "-Infinity",
+                  "NaN"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Engagement rate as a percentage (e.g. `5.25` means 5.25%), computed as `(engagement / exposure) * 100` where `exposure` is the first positive count in `[impressions, reach, views]`. Null when no positive exposure count is reported."
+          }
+        },
+        "required": [
+          "likes",
+          "comments",
+          "shares",
+          "quotes",
+          "impressions",
+          "clicks",
+          "reach",
+          "saves",
+          "views",
+          "engagement",
+          "engagementRate"
+        ],
+        "additionalProperties": false,
+        "description": "Platform metrics for one post at a point in time. Null indicates the platform does not report that metric (distinct from 0)."
+      },
+      "AnalyticsUntrackReason": {
+        "type": "string",
+        "enum": [
+          "window",
+          "disconnected",
+          "unsupported",
+          "removed"
+        ],
+        "description": "Why Peal stopped refreshing this post: `window` (past 30-day refresh window), `removed` (deleted), `disconnected` (account left), or `unsupported` (platform gives no post metrics)."
+      },
+      "AnalyticsPostSource": {
+        "type": "string",
+        "enum": [
+          "peal",
+          "external"
+        ],
+        "description": "Whether the post was published through Peal (`peal`) or synced from outside Peal (`external`)."
+      },
+      "AnalyticsAccountSummary": {
+        "type": "object",
+        "properties": {
+          "socialAccountId": {
+            "type": "string",
+            "description": "Connected social account id."
+          },
+          "platform": {
+            "$ref": "#/components/schemas/Platform"
+          },
+          "followers": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Latest synced follower count for this account, or null when unreported."
+          },
+          "totals": {
+            "$ref": "#/components/schemas/AnalyticsTotals"
+          },
+          "previousTotals": {
+            "$ref": "#/components/schemas/AnalyticsTotals"
+          }
+        },
+        "required": [
+          "socialAccountId",
+          "platform",
+          "followers",
+          "totals",
+          "previousTotals"
+        ],
+        "additionalProperties": false,
+        "description": "One social account's current and prior-period analytics totals."
+      },
+      "AnalyticsTotals": {
+        "type": "object",
+        "properties": {
+          "posts": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Number of counted posts in the range."
+          },
+          "likes": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Sum of likes across counted posts."
+          },
+          "comments": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Sum of comments across counted posts."
+          },
+          "shares": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Sum of shares across counted posts."
+          },
+          "quotes": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Sum of quotes across counted posts, or null when no post reports quotes."
+          },
+          "impressions": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Sum of impressions across counted posts, or null when no post reports impressions."
+          },
+          "clicks": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Sum of clicks across counted posts, or null when no post reports clicks."
+          },
+          "reach": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Sum of reach across counted posts, or null when no post reports reach."
+          },
+          "saves": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Sum of saves across counted posts, or null when no post reports saves."
+          },
+          "views": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Sum of views across counted posts, or null when no post reports views."
+          },
+          "engagement": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Total interactions: `likes + comments + shares + (quotes ?? 0) + (saves ?? 0)`."
+          },
+          "engagementRate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "Infinity",
+                  "-Infinity",
+                  "NaN"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Aggregate engagement rate percentage across the totals, or null when no positive exposure count is reported."
+          }
+        },
+        "required": [
+          "posts",
+          "likes",
+          "comments",
+          "shares",
+          "quotes",
+          "impressions",
+          "clicks",
+          "reach",
+          "saves",
+          "views",
+          "engagement",
+          "engagementRate"
+        ],
+        "additionalProperties": false,
+        "description": "Aggregated post metrics over a date range, preserving null where unreported."
+      },
+      "PostNotFoundEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "PostNotFound"
+            ]
+          },
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "postId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "AnalyticsPostTimeline": {
+        "type": "object",
+        "properties": {
+          "targetId": {
+            "type": "string",
+            "description": "Unique tracked post target identifier in Peal analytics."
+          },
+          "postId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Peal publishing post id, or null for posts synced from outside Peal."
+          },
+          "socialAccountId": {
+            "type": "string",
+            "description": "Connected social account id where this post lives."
+          },
+          "platform": {
+            "$ref": "#/components/schemas/Platform"
+          },
+          "platformPostId": {
+            "type": "string",
+            "description": "Native post identifier assigned by the social platform."
+          },
+          "permalink": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Public URL of the post on the platform, when known."
+          },
+          "source": {
+            "$ref": "#/components/schemas/AnalyticsPostSource"
+          },
+          "publishedAt": {
+            "type": "string"
+          },
+          "untracked": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AnalyticsUntrackReason"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "refreshedAt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "latest": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AnalyticsPostMetrics"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "snapshots": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AnalyticsPostSnapshot"
+            },
+            "description": "Chronological metric snapshots for this post, oldest first."
+          }
+        },
+        "required": [
+          "targetId",
+          "postId",
+          "socialAccountId",
+          "platform",
+          "platformPostId",
+          "permalink",
+          "source",
+          "publishedAt",
+          "untracked",
+          "refreshedAt",
+          "latest",
+          "snapshots"
+        ],
+        "additionalProperties": false,
+        "description": "A post's latest metrics alongside its historical snapshot timeline."
+      },
+      "AnalyticsPostSnapshot": {
+        "type": "object",
+        "properties": {
+          "at": {
+            "type": "string"
+          },
+          "metrics": {
+            "$ref": "#/components/schemas/AnalyticsPostMetrics"
+          }
+        },
+        "required": [
+          "at",
+          "metrics"
+        ],
+        "additionalProperties": false,
+        "description": "Metrics recorded for a post at a specific refresh timestamp."
+      },
+      "AnalyticsPostPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AnalyticsPost"
+            },
+            "description": "Tracked posts matching the requested filters and sort order."
+          },
+          "nextCursor": {
+            "anyOf": [
+              {
+                "type": "string",
+                "description": "Pass it as `cursor` for the next page; null on the last one."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "period": {
+            "$ref": "#/components/schemas/AnalyticsPeriod"
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor",
+          "period"
+        ],
+        "additionalProperties": false,
+        "description": "One page of tracked posts with their latest metrics."
+      },
+      "AnalyticsSortOrder": {
+        "type": "string",
+        "enum": [
+          "asc",
+          "desc"
+        ],
+        "description": "Sort direction: `desc` (highest or newest first) or `asc` (lowest or oldest first)."
+      },
+      "AnalyticsPostSort": {
+        "type": "string",
+        "enum": [
+          "publishedAt",
+          "likes",
+          "comments",
+          "shares",
+          "impressions",
+          "reach",
+          "views",
+          "engagementRate"
+        ],
+        "description": "Field to sort analytics posts by. Posts with null metric values sort last."
+      },
+      "AnalyticsPostSourceFilter": {
+        "type": "string",
+        "enum": [
+          "all",
+          "peal",
+          "external"
+        ],
+        "description": "Filter posts by origin: `all`, `peal` (published via Peal), or `external`."
+      },
       "AnalyticsNdjson": {
         "type": "string",
         "description": "One JSON object a line, a post or a social account's day, keyed by the columns."
@@ -25503,33 +27748,6 @@
             "type": "string"
           },
           "requestId": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "_tag"
-        ],
-        "additionalProperties": false
-      },
-      "PostNotFoundEncoded": {
-        "type": "object",
-        "properties": {
-          "_tag": {
-            "type": "string",
-            "enum": [
-              "PostNotFound"
-            ]
-          },
-          "code": {
-            "type": "string"
-          },
-          "message": {
-            "type": "string"
-          },
-          "requestId": {
-            "type": "string"
-          },
-          "postId": {
             "type": "string"
           }
         },
@@ -27998,33 +30216,6 @@
             "type": "integer",
             "minimum": -9007199254740991,
             "maximum": 9007199254740991
-          }
-        },
-        "required": [
-          "_tag"
-        ],
-        "additionalProperties": false
-      },
-      "SocialAccountNotFoundEncoded": {
-        "type": "object",
-        "properties": {
-          "_tag": {
-            "type": "string",
-            "enum": [
-              "SocialAccountNotFound"
-            ]
-          },
-          "code": {
-            "type": "string"
-          },
-          "message": {
-            "type": "string"
-          },
-          "requestId": {
-            "type": "string"
-          },
-          "socialAccountId": {
-            "type": "string"
           }
         },
         "required": [

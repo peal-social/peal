@@ -67,6 +67,7 @@ export const metrics = (likes: number, over: Partial<PostMetrics> = {}): PostMet
   clicks: null,
   reach: null,
   saves: null,
+  views: null,
   ...over,
 });
 

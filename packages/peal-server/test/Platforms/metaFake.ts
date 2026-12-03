@@ -519,6 +519,7 @@ export const fakeFacebook = (
           "post_impressions",
           "post_impressions_unique",
           "post_clicks",
+          "post_video_views",
         ]);
         if (refused !== null) return refused;
         return {
@@ -527,6 +528,9 @@ export const fakeFacebook = (
             data: [
               { name: "post_impressions", period: "lifetime", values: [{ value: 300 }] },
               { name: "post_impressions_unique", period: "lifetime", values: [{ value: 250 }] },
+              ...(post.kind === "video" || post.kind === "reel"
+                ? [{ name: "post_video_views", period: "lifetime", values: [{ value: 180 }] }]
+                : []),
             ],
           },
         };

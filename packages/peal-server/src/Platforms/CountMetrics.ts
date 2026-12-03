@@ -35,7 +35,7 @@ export const metricsOf = (adapter: PlatformAdapter): MetricsAdapter | undefined 
             ? { _tag: "Missing" }
             : {
                 _tag: "Counted",
-                metrics: { ...read.counts, clicks: null, reach: null, saves: null },
+                metrics: { ...read.counts, clicks: null, reach: null, saves: null, views: null },
               },
         ),
         Effect.catch(putOff),

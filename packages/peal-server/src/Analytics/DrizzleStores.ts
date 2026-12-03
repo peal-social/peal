@@ -66,6 +66,7 @@ interface Counted {
   readonly clicks: number | null;
   readonly reach: number | null;
   readonly saves: number | null;
+  readonly views: number | null;
 }
 
 /** A row's counts as metrics: none until a refresh counted it, which always gives likes, comments and shares. */
@@ -81,6 +82,7 @@ const metricsOf = (row: Counted): PostMetrics | null =>
         clicks: row.clicks,
         reach: row.reach,
         saves: row.saves,
+        views: row.views,
       };
 
 type PostSelect = typeof posts.$inferSelect;
@@ -117,6 +119,7 @@ interface SummedRow {
   readonly clicks: string | null;
   readonly reach: string | null;
   readonly saves: string | null;
+  readonly views: string | null;
 }
 
 const numberOf = (value: string | null) => (value === null ? null : Number(value));
@@ -134,6 +137,7 @@ const totalsFrom = (row: SummedRow | undefined): Totals =>
         clicks: numberOf(row.clicks),
         reach: numberOf(row.reach),
         saves: numberOf(row.saves),
+        views: numberOf(row.views),
       };
 
 const addTotals = (all: ReadonlyArray<Totals>): Totals => ({
@@ -146,6 +150,7 @@ const addTotals = (all: ReadonlyArray<Totals>): Totals => ({
   clicks: sumGiven(all.map((t) => t.clicks)),
   reach: sumGiven(all.map((t) => t.reach)),
   saves: sumGiven(all.map((t) => t.saves)),
+  views: sumGiven(all.map((t) => t.views)),
 });
 
 /**
@@ -245,24 +250,24 @@ export const DrizzleSnapshots = <E, R>(url: Effect.Effect<Redacted.Redacted<stri
             int(metrics.clicks),
             int(metrics.reach),
             int(metrics.saves),
+            int(metrics.views),
           ];
           return execute(sql`
             WITH kept AS (
               UPDATE ${posts} SET
                 ${column("likes", metrics.likes)}, ${column("comments", metrics.comments)}, ${column("shares", metrics.shares)},
                 ${column("quotes", metrics.quotes)}, ${column("impressions", metrics.impressions)}, ${column("clicks", metrics.clicks)},
-                ${column("reach", metrics.reach)}, ${column("saves", metrics.saves)},
+                ${column("reach", metrics.reach)}, ${column("saves", metrics.saves)}, ${column("views", metrics.views)},
                 refreshed_at = CASE WHEN ${newer} THEN ${when} ELSE refreshed_at END
               WHERE target_id = ${targetId} AND untracked IS DISTINCT FROM 'removed'
               RETURNING target_id
             )
-            INSERT INTO ${snapshots} (target_id, at, likes, comments, shares, quotes, impressions, clicks, reach, saves)
+            INSERT INTO ${snapshots} (target_id, at, likes, comments, shares, quotes, impressions, clicks, reach, saves, views)
             SELECT target_id, ${when}, ${sql.join(values, sql`, `)} FROM kept
             ON CONFLICT (target_id, at) DO UPDATE SET
               likes = excluded.likes, comments = excluded.comments, shares = excluded.shares, quotes = excluded.quotes,
-              impressions = excluded.impressions, clicks = excluded.clicks, reach = excluded.reach, saves = excluded.saves`).pipe(
-            Effect.asVoid,
-          );
+              impressions = excluded.impressions, clicks = excluded.clicks, reach = excluded.reach, saves = excluded.saves,
+              views = excluded.views`).pipe(Effect.asVoid);
         },
         thinPost: (targetId) =>
           execute(sql`
@@ -431,6 +436,41 @@ export const DrizzleSnapshots = <E, R>(url: Effect.Effect<Redacted.Redacted<stri
             }
             return Option.some({ ...kept, snapshots: taken });
           }),
+        postByPostId: (workspaceId, postId, socialAccountId) =>
+          Effect.gen(function* () {
+            const rows = yield* run(
+              db
+                .select()
+                .from(posts)
+                .where(
+                  and(
+                    eq(posts.workspaceId, workspaceId),
+                    eq(posts.postId, postId),
+                    ...(socialAccountId === null
+                      ? []
+                      : [eq(posts.socialAccountId, socialAccountId)]),
+                  ),
+                )
+                .orderBy(asc(posts.publishedAt), asc(posts.targetId))
+                .limit(1),
+            );
+            const row = rows[0];
+            if (row === undefined) return Option.none();
+            const series = yield* run(
+              db
+                .select()
+                .from(snapshots)
+                .where(eq(snapshots.targetId, row.targetId))
+                .orderBy(asc(snapshots.at)),
+            );
+            const kept = yield* postRowOf(row);
+            const taken: Array<Snapshot> = [];
+            for (const each of series) {
+              const metrics = metricsOf(each);
+              if (metrics !== null) taken.push({ at: utcOf(each.at), metrics });
+            }
+            return Option.some({ ...kept, snapshots: taken });
+          }),
         likesOf: (socialAccountId, platformPostId) =>
           run(
             db
@@ -586,7 +626,7 @@ export const DrizzleSnapshots = <E, R>(url: Effect.Effect<Redacted.Redacted<stri
               SELECT social_account_id AS "socialAccountId", count(*)::integer AS posts,
                 sum(likes)::text AS likes, sum(comments)::text AS comments, sum(shares)::text AS shares,
                 sum(quotes)::text AS quotes, sum(impressions)::text AS impressions, sum(clicks)::text AS clicks,
-                sum(reach)::text AS reach, sum(saves)::text AS saves
+                sum(reach)::text AS reach, sum(saves)::text AS saves, sum(views)::text AS views
               FROM ${posts}
               WHERE workspace_id = ${workspaceId} AND likes IS NOT NULL
                 AND published_at >= ${startOf(range.from)}::timestamptz AND published_at < ${endOf(range.to)}::timestamptz

@@ -649,6 +649,7 @@ describe("TikTok", () => {
                 clicks: null,
                 reach: null,
                 saves: null,
+                views: 300,
               },
             },
           );

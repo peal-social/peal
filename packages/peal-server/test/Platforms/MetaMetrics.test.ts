@@ -9,7 +9,7 @@ import { threadsAdapter } from "../../src/Platforms/Threads/ThreadsAdapter.ts";
 import { fakeHttp } from "./fakeServers.ts";
 import { fakeInstagram } from "./instagramFake.ts";
 import { fakeFacebook, hosts } from "./metaFake.ts";
-import { app, jpeg, MetaFiles, quick } from "./metaSupport.ts";
+import { app, jpeg, MetaFiles, quick, video } from "./metaSupport.ts";
 import { callOf, socialAccountId } from "./support.ts";
 import { fakeThreads } from "./threadsFake.ts";
 
@@ -85,6 +85,11 @@ const setUp = Effect.gen(function* () {
   const liveOf = (outcome: { readonly _tag: string; readonly platformPostId?: string }) =>
     outcome.platformPostId ?? "";
   const fbPost = liveOf(yield* fb.publish(yield* callOf(page.secret, "fb", { media: [] })));
+  const fbVideoPost = liveOf(
+    yield* fb.publish(
+      yield* callOf(page.secret, "fb-video", { media: [{ assetId: video, altText: "" }] }),
+    ),
+  );
   const igPost = liveOf(
     yield* ig.publish(
       yield* callOf(gram.secret, "ig", { media: [{ assetId: jpeg, altText: "" }] }),
@@ -99,6 +104,7 @@ const setUp = Effect.gen(function* () {
     gram: read(gram.secret),
     thread: read(thread.secret),
     fbPost,
+    fbVideoPost,
     igPost,
     thPost,
   };
@@ -122,6 +128,7 @@ describe("Meta's metrics", () => {
             clicks: null,
             reach: 250,
             saves: null,
+            views: null,
           },
         });
         const account = yield* readers.facebook.socialAccount(page);
@@ -133,6 +140,16 @@ describe("Meta's metrics", () => {
       }),
   );
 
+  it.effect("a Facebook video post populates views from post_video_views", () =>
+    Effect.gen(function* () {
+      const { readers, page, fbPost, fbVideoPost } = yield* setUp;
+      const feedPost = yield* readers.facebook.post({ ...page, platformPostId: fbPost });
+      assert.strictEqual(feedPost._tag === "Counted" ? feedPost.metrics.views : -1, null);
+      const videoPost = yield* readers.facebook.post({ ...page, platformPostId: fbVideoPost });
+      assert.strictEqual(videoPost._tag === "Counted" ? videoPost.metrics.views : -1, 180);
+    }),
+  );
+
   it.effect("an Instagram post's likes, comments and insights; the account's counters", () =>
     Effect.gen(function* () {
       const { readers, gram, igPost } = yield* setUp;
@@ -140,6 +157,7 @@ describe("Meta's metrics", () => {
       assert.strictEqual(post._tag === "Counted" ? post.metrics.likes : -1, 5);
       assert.strictEqual(post._tag === "Counted" ? post.metrics.reach : -1, 10);
       assert.strictEqual(post._tag === "Counted" ? post.metrics.saves : -1, 12);
+      assert.strictEqual(post._tag === "Counted" ? post.metrics.views : -1, 11);
       const account = yield* readers.instagram.socialAccount(gram);
       assert.deepStrictEqual(account.counters, { followers: 40, following: 4, posts: 1 });
       assert.deepStrictEqual(JSON.parse(JSON.stringify(account.days)) as unknown, [
@@ -163,6 +181,7 @@ describe("Meta's metrics", () => {
           clicks: null,
           reach: null,
           saves: null,
+          views: 1,
         },
       });
       const account = yield* readers.threads.socialAccount(thread);

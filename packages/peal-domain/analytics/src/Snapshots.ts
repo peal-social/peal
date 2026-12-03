@@ -82,6 +82,7 @@ export const Totals = Schema.Struct({
   clicks: Given,
   reach: Given,
   saves: Given,
+  views: Given.pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 });
 export type Totals = typeof Totals.Type;
 
@@ -236,6 +237,12 @@ export class Snapshots extends Context.Service<
       workspaceId: WorkspaceId,
       targetId: PostTargetId,
     ) => Effect.Effect<Option.Option<PostHistory>>;
+    /** A post's metrics over time, looked up by its publishing `postId` (optionally narrowed to one social account). */
+    readonly postByPostId: (
+      workspaceId: WorkspaceId,
+      postId: PostId,
+      socialAccountId: SocialAccountId | null,
+    ) => Effect.Effect<Option.Option<PostHistory>>;
     /** The likes last counted of a post, found by its social account and its id on the platform. */
     readonly likesOf: (
       socialAccountId: SocialAccountId,
@@ -292,6 +299,7 @@ export const totalsOf = (all: ReadonlyArray<PostMetrics>): Totals => ({
   clicks: sumGiven(all.map((m) => m.clicks)),
   reach: sumGiven(all.map((m) => m.reach)),
   saves: sumGiven(all.map((m) => m.saves)),
+  views: sumGiven(all.map((m) => m.views)),
 });
 
 /** The order pages follow: when a post went live, then its target. */
@@ -480,6 +488,23 @@ export const memorySnapshots = () => {
         const row = posts.get(targetId);
         if (row === undefined || row.workspaceId !== workspaceId) return Option.none();
         const series = [...(snapshots.get(targetId)?.values() ?? [])].sort(
+          (a, b) => millis(a.at) - millis(b.at),
+        );
+        return Option.some({ ...row, snapshots: series });
+      }),
+    postByPostId: (workspaceId, postId, socialAccountId) =>
+      Effect.sync(() => {
+        const matches = [...posts.values()]
+          .filter(
+            (row) =>
+              row.workspaceId === workspaceId &&
+              row.postId === postId &&
+              (socialAccountId === null || row.socialAccountId === socialAccountId),
+          )
+          .sort(byPublication);
+        const row = matches[0];
+        if (row === undefined) return Option.none();
+        const series = [...(snapshots.get(row.targetId)?.values() ?? [])].sort(
           (a, b) => millis(a.at) - millis(b.at),
         );
         return Option.some({ ...row, snapshots: series });

@@ -418,6 +418,7 @@ describe("X", () => {
             clicks: null,
             reach: null,
             saves: 3,
+            views: null,
           },
         });
         assert.deepStrictEqual(yield* metrics.post({ ...read, platformPostId: "999999" }), {
@@ -430,6 +431,24 @@ describe("X", () => {
           .pipe(Effect.flip);
         assert.strictEqual(paused._tag, "Unreadable");
       }),
+  );
+
+  it.live("reads video views from includes.media[].public_metrics.view_count", () =>
+    Effect.gen(function* () {
+      const { adapter, metrics, reached } = yield* setUp;
+      const read = { socialAccountId, secret: reached.secret, scopes: reached.scopes };
+      const videoLive = yield* adapter.publish(
+        yield* callOf(reached.secret, "key-video-metrics", {
+          media: [{ assetId: video, altText: "" }],
+        }),
+      );
+      if (videoLive._tag !== "Live") return assert.fail("video live");
+      const videoFound = yield* metrics.post({
+        ...read,
+        platformPostId: videoLive.platformPostId,
+      });
+      assert.strictEqual(videoFound._tag === "Counted" ? videoFound.metrics.views : -1, 85);
+    }),
   );
 
   it.effect("a metrics read with a refused token answers TokenRefused, for the gate to renew", () =>

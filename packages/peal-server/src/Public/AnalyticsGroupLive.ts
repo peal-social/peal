@@ -1,12 +1,54 @@
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
+import type * as Headers from "effect/http/Headers";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
-import { InvalidDateRange } from "peal-contract/Errors";
+import {
+  defaultAnalyticsPostsPageSize,
+  defaultDashboardPostsLimit,
+  maxAnalyticsTagFilter,
+} from "peal-contract/AnalyticsGroup";
+import {
+  InvalidCursor,
+  InvalidDateRange,
+  InvalidRequest,
+  PostNotFound,
+  SocialAccountNotFound,
+} from "peal-contract/Errors";
 import { PublicApi } from "peal-contract/PublicApi";
+import { MemberApi as AnalyticsApi } from "peal-domain-analytics/MemberApi.api";
+import type { Range } from "peal-domain-analytics/Range";
+import {
+  type Cursor,
+  maxPage,
+  type PostPage,
+  type PostRow,
+  type SocialAccountHistory,
+} from "peal-domain-analytics/Snapshots";
+import { minimumPosts, minimumPostsPerHour } from "peal-domain-analytics/SocialAccount/BestTimes";
+import { TimeZone } from "peal-domain-analytics/TimeZone";
+import {
+  PostIndex,
+  parseCursor as parsePostIndexCursor,
+} from "peal-domain-publishing/Post/PostIndex";
+import { TagId } from "peal-domain-publishing/Tag/Tag.id";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
+import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { contentTypes, exportLines } from "../Analytics/Export.ts";
-import { answer, atSurface, workspaceOf } from "./Domain.ts";
+import {
+  buildDailyMetrics,
+  buildDashboard,
+  buildFollowerStats,
+  decodePostsCursor,
+  paginatePosts,
+  resolveRange,
+  toPublicPost,
+  toPublicTimeline,
+} from "../Analytics/PublicReports.ts";
+import { answer, atSurface, decodeWith, workspaceOf } from "./Domain.ts";
 import { PublicMiddlewareLive } from "./Middleware.ts";
 
 const invalidRange = ({ maxDays }: { readonly maxDays: number }) =>
@@ -14,33 +56,355 @@ const invalidRange = ({ maxDays }: { readonly maxDays: number }) =>
     message: `The range of days must run forwards and cover ${maxDays} days at most.`,
   });
 
+/** Collects every tracked post row in `range` (optionally scoped to one account) through the member Api. */
+const allPostsInRange = (
+  analytics: Effect.Success<typeof AnalyticsApi.Client>,
+  headers: Headers.Headers,
+  range: Range,
+  socialAccountId?: SocialAccountId,
+) =>
+  Effect.gen(function* () {
+    const collected: Array<PostRow> = [];
+    let after: Cursor | null = null;
+    do {
+      const page: PostPage = yield* analytics
+        .Posts(
+          {
+            from: range.from,
+            to: range.to,
+            ...(socialAccountId === undefined ? {} : { socialAccountId }),
+            after,
+            take: maxPage,
+          },
+          { headers },
+        )
+        .pipe(answer({ InvalidRange: invalidRange }));
+      collected.push(...page.posts);
+      after = page.cursor;
+    } while (after !== null);
+    return collected;
+  });
+
+/** Resolves all workspace post ids carrying at least one of `tagIds`. */
+const postIdsForTags = (
+  index: Effect.Success<typeof PostIndex>,
+  workspaceId: WorkspaceId,
+  tagIds: ReadonlyArray<TagId>,
+) =>
+  Effect.gen(function* () {
+    const ids = new Set<string>();
+    let after: Option.Option<
+      ReturnType<typeof parsePostIndexCursor> extends Option.Option<infer T> ? T : never
+    > = Option.none();
+    for (;;) {
+      const page = yield* index.page(
+        workspaceId,
+        { tagIds, sort: "createdDesc" },
+        { after, take: 100 },
+      );
+      for (const row of page.entries) ids.add(row.postId);
+      if (page.cursor === null) break;
+      const parsed = parsePostIndexCursor(page.cursor);
+      if (Option.isNone(parsed)) break;
+      after = parsed;
+    }
+    return ids;
+  });
+
 /**
- * The analytics group: `GET /api/v1/analytics/export`, a workspace's
- * report as a file, read through the analytics member Api with the
- * caller's own headers, so the model judges it as any read. The file is
- * read whole before it is answered, so a refusal is an error of the
- * contract and never a file cut short.
+ * The analytics group (`/api/v1/analytics/*`): every read goes through the
+ * analytics member Api with the caller's own headers (reading Peal's synced
+ * snapshot store — never burning platform API quotas on reads).
  */
 const Group = HttpApiBuilder.group(PublicApi, "analytics", (handlers) =>
-  Effect.succeed(
-    handlers.handle(
-      "export",
-      Effect.fn(function* ({ headers, query, request }) {
-        yield* workspaceOf(request.headers, headers["peal-workspace"]);
-        const { kind, format, from, to } = query;
-        const read = yield* Stream.runCollect(
-          exportLines(kind, format, { from, to }, atSurface("api", request.headers)),
-        ).pipe(answer({ InvalidRange: invalidRange }));
-        return HttpServerResponse.text(read.join(""), {
-          contentType: contentTypes[format],
-          headers: {
-            "cache-control": "private, no-store",
-            "content-disposition": `attachment; filename="analytics-${kind}-${from}-${to}.${format}"`,
-          },
-        });
-      }),
-    ),
-  ),
+  Effect.gen(function* () {
+    const analytics = yield* AnalyticsApi.Client;
+    const postIndex = yield* PostIndex;
+
+    return handlers
+      .handle(
+        "export",
+        Effect.fn(function* ({ headers, query, request }) {
+          yield* workspaceOf(request.headers, headers["peal-workspace"]);
+          const { kind, format, from, to } = query;
+          const read = yield* Stream.runCollect(
+            exportLines(kind, format, { from, to }, atSurface("api", request.headers)),
+          ).pipe(answer({ InvalidRange: invalidRange }));
+          return HttpServerResponse.text(read.join(""), {
+            contentType: contentTypes[format],
+            headers: {
+              "cache-control": "private, no-store",
+              "content-disposition": `attachment; filename="analytics-${kind}-${from}-${to}.${format}"`,
+            },
+          });
+        }),
+      )
+      .handle(
+        "posts",
+        Effect.fn(function* ({ headers, query, request }) {
+          const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
+          const apiHeaders = atSurface("api", request.headers);
+          const now = yield* DateTime.now;
+          const { range, invalid } = resolveRange(now, query.from, query.to);
+          if (invalid !== undefined) return yield* invalidRange(invalid);
+
+          const sort = query.sort ?? "publishedAt";
+          const order = query.order ?? "desc";
+          const limit = query.limit ?? defaultAnalyticsPostsPageSize;
+          const cursor =
+            query.cursor === undefined ? undefined : decodePostsCursor(query.cursor, sort, order);
+          if (query.cursor !== undefined && cursor === undefined) {
+            return yield* InvalidCursor.make({});
+          }
+
+          const rawTags =
+            query.tags === undefined
+              ? undefined
+              : query.tags
+                  .split(",")
+                  .map((each) => each.trim())
+                  .filter((each) => each !== "");
+          if (rawTags !== undefined && rawTags.length > maxAnalyticsTagFilter) {
+            return yield* InvalidRequest.make({
+              field: "query.tags",
+              issues: [
+                {
+                  path: ["query", "tags"],
+                  message: `At most ${maxAnalyticsTagFilter} tag ids may be given.`,
+                },
+              ],
+            });
+          }
+
+          const rows = yield* allPostsInRange(
+            analytics,
+            apiHeaders,
+            range,
+            query.socialAccountId === undefined
+              ? undefined
+              : SocialAccountId.make(query.socialAccountId),
+          );
+
+          const sourceFilter = query.source ?? "all";
+          let filtered = rows
+            .filter((row) => query.platform === undefined || row.platform === query.platform)
+            .map((row) => toPublicPost(row, "peal"))
+            .filter((post) => sourceFilter === "all" || post.source === sourceFilter);
+
+          if (rawTags !== undefined) {
+            if (rawTags.length === 0) {
+              filtered = [];
+            } else {
+              const allowedPostIds = yield* postIdsForTags(
+                postIndex,
+                workspaceId,
+                rawTags.map((id) => TagId.make(id)),
+              );
+              filtered = filtered.filter(
+                (post) => post.postId !== null && allowedPostIds.has(post.postId),
+              );
+            }
+          }
+
+          const page = paginatePosts(filtered, { sort, order, cursor, limit });
+          return {
+            items: page.items,
+            nextCursor: page.nextCursor,
+            period: range,
+          };
+        }),
+      )
+      .handle(
+        "postTimeline",
+        Effect.fn(function* ({ headers, params, query, request }) {
+          yield* workspaceOf(request.headers, headers["peal-workspace"]);
+          const apiHeaders = atSurface("api", request.headers);
+          const history = yield* analytics
+            .PostTimeline(
+              {
+                id: params.postId,
+                ...(query.socialAccountId === undefined
+                  ? {}
+                  : { socialAccountId: SocialAccountId.make(query.socialAccountId) }),
+              },
+              { headers: apiHeaders },
+            )
+            .pipe(
+              answer({
+                PostNotFound: () => PostNotFound.make({ postId: params.postId }),
+              }),
+            );
+          return toPublicTimeline(history, "peal");
+        }),
+      )
+      .handle(
+        "dashboard",
+        Effect.fn(function* ({ headers, query, request }) {
+          yield* workspaceOf(request.headers, headers["peal-workspace"]);
+          const apiHeaders = atSurface("api", request.headers);
+          const now = yield* DateTime.now;
+          const { range, invalid } = resolveRange(now, query.from, query.to);
+          if (invalid !== undefined) return yield* invalidRange(invalid);
+
+          const [compared, daysResult, posts] = yield* Effect.all([
+            analytics
+              .Comparison(range, { headers: apiHeaders })
+              .pipe(answer({ InvalidRange: invalidRange })),
+            analytics
+              .Days(range, { headers: apiHeaders })
+              .pipe(answer({ InvalidRange: invalidRange })),
+            allPostsInRange(
+              analytics,
+              apiHeaders,
+              range,
+              query.socialAccountId === undefined
+                ? undefined
+                : SocialAccountId.make(query.socialAccountId),
+            ),
+          ]);
+
+          return buildDashboard({
+            range,
+            compared,
+            days: daysResult.days,
+            posts,
+            ...(query.socialAccountId === undefined
+              ? {}
+              : { socialAccountId: query.socialAccountId }),
+            ...(query.platform === undefined ? {} : { platform: query.platform }),
+            topPostsLimit: query.topPostsLimit ?? defaultDashboardPostsLimit,
+            recentPostsLimit: query.recentPostsLimit ?? defaultDashboardPostsLimit,
+          });
+        }),
+      )
+      .handle(
+        "dailyMetrics",
+        Effect.fn(function* ({ headers, query, request }) {
+          yield* workspaceOf(request.headers, headers["peal-workspace"]);
+          const apiHeaders = atSurface("api", request.headers);
+          const now = yield* DateTime.now;
+          const { range, invalid } = resolveRange(now, query.from, query.to);
+          if (invalid !== undefined) return yield* invalidRange(invalid);
+
+          const [daysResult, posts] = yield* Effect.all([
+            analytics
+              .Days(range, { headers: apiHeaders })
+              .pipe(answer({ InvalidRange: invalidRange })),
+            allPostsInRange(
+              analytics,
+              apiHeaders,
+              range,
+              query.socialAccountId === undefined
+                ? undefined
+                : SocialAccountId.make(query.socialAccountId),
+            ),
+          ]);
+
+          const scopedDays = daysResult.days.filter(
+            (row) =>
+              (query.socialAccountId === undefined ||
+                row.socialAccountId === query.socialAccountId) &&
+              (query.platform === undefined || row.platform === query.platform),
+          );
+          const scopedPosts = posts.filter(
+            (row) =>
+              (query.socialAccountId === undefined ||
+                row.socialAccountId === query.socialAccountId) &&
+              (query.platform === undefined || row.platform === query.platform),
+          );
+
+          return {
+            period: range,
+            days: buildDailyMetrics(range, scopedPosts, scopedDays),
+          };
+        }),
+      )
+      .handle(
+        "bestTime",
+        Effect.fn(function* ({ headers, query, request }) {
+          yield* workspaceOf(request.headers, headers["peal-workspace"]);
+          const apiHeaders = atSurface("api", request.headers);
+          const days = query.days ?? 90;
+          const timeZone = yield* decodeWith(TimeZone, ["query", "timeZone"])(
+            query.timeZone ?? "UTC",
+          );
+          const result = yield* analytics
+            .BestTimes(
+              {
+                socialAccountId: SocialAccountId.make(query.socialAccountId),
+                days,
+                timeZone,
+              },
+              { headers: apiHeaders },
+            )
+            .pipe(answer({ SocialAccountNotFound }));
+          return {
+            socialAccountId: query.socialAccountId,
+            days,
+            timeZone,
+            best: result.best,
+            hours: result.hours,
+            enough: result.enough,
+            posts: result.posts,
+            minimumPosts,
+            minimumPostsPerHour,
+          };
+        }),
+      )
+      .handle(
+        "followerStats",
+        Effect.fn(function* ({ headers, query, request }) {
+          yield* workspaceOf(request.headers, headers["peal-workspace"]);
+          const apiHeaders = atSurface("api", request.headers);
+          const now = yield* DateTime.now;
+          const { range, invalid } = resolveRange(now, query.from, query.to);
+          if (invalid !== undefined) return yield* invalidRange(invalid);
+          const granularity = query.granularity ?? "daily";
+
+          if (query.socialAccountId !== undefined) {
+            const history = yield* analytics
+              .SocialAccountSnapshots(
+                {
+                  socialAccountId: SocialAccountId.make(query.socialAccountId),
+                  from: range.from,
+                  to: range.to,
+                },
+                { headers: apiHeaders },
+              )
+              .pipe(answer({ SocialAccountNotFound, InvalidRange: invalidRange }));
+            const histories =
+              query.platform !== undefined && history.platform !== query.platform ? [] : [history];
+            return buildFollowerStats(range, granularity, histories);
+          }
+
+          const summary = yield* analytics
+            .Summary(range, { headers: apiHeaders })
+            .pipe(answer({ InvalidRange: invalidRange }));
+          const matched = summary.socialAccounts.filter(
+            (line) => query.platform === undefined || line.platform === query.platform,
+          );
+          const histories: Array<SocialAccountHistory> = [];
+          for (const line of matched) {
+            const history = yield* analytics
+              .SocialAccountSnapshots(
+                {
+                  socialAccountId: line.socialAccountId,
+                  from: range.from,
+                  to: range.to,
+                },
+                { headers: apiHeaders },
+              )
+              .pipe(
+                Effect.map((found): SocialAccountHistory | null => found),
+                Effect.catchTag("SocialAccountNotFound", () => Effect.succeed(null)),
+                answer({ InvalidRange: invalidRange }),
+              );
+            if (history !== null) histories.push(history);
+          }
+          return buildFollowerStats(range, granularity, histories);
+        }),
+      );
+  }),
 );
 
 /** The analytics group, with the middlewares the public API declares. */

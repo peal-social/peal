@@ -82,7 +82,6 @@ export const formerReferencePages: [string, string][] = [
   ["/reference/ads/ads-status", "/reference/ads/ads-list-networks"],
   ["/reference/analytics/analytics-best-times", "/guides/engage/analytics"],
   ["/reference/analytics/analytics-channel", "/guides/engage/analytics"],
-  ["/reference/analytics/analytics-dashboard", "/guides/engage/analytics"],
   ["/reference/analytics/analytics-post", "/guides/engage/analytics"],
   ["/reference/analytics/analytics-summary", "/guides/engage/analytics"],
   ["/reference/api-keys/api-keys-create", "/guides/workspace"],

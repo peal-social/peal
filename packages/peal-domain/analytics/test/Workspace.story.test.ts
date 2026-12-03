@@ -43,6 +43,7 @@ describe("the workspace's summary", () => {
             clicks: null,
             reach: null,
             saves: null,
+            views: null,
           });
           assert.deepStrictEqual(
             summary.socialAccounts.map((line) => [

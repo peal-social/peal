@@ -7,6 +7,10 @@ import {
   adsListAccounts,
   adsListBoosts,
   adsListNetworks,
+  analyticsDailyMetrics,
+  analyticsDashboard,
+  analyticsFollowerStats,
+  analyticsPosts,
   commentsList,
   connectPlatforms,
   connectSecret,
@@ -98,6 +102,7 @@ describe("the TypeScript SDK", () => {
           "post:read",
           "post:create",
           "ads:read",
+          "analytics:read",
           "inbox:read",
           "post:schedule",
           "post:publish",
@@ -349,6 +354,40 @@ describe("the TypeScript SDK", () => {
           JSON.stringify(connectedSecret.error),
         );
         assert.strictEqual(connectedSecret.data?.status, "connected");
+
+        // Analytics JSON endpoints through the generated SDK.
+        const analyticsPostsRes = yield* Effect.promise(() =>
+          analyticsPosts({
+            client,
+            query: { from: "2026-11-01", to: "2026-11-10", sort: "engagementRate", order: "desc" },
+          }),
+        );
+        assert.strictEqual(analyticsPostsRes.response?.status, 200);
+        assert.deepStrictEqual(analyticsPostsRes.data?.items, []);
+
+        const dashboardRes = yield* Effect.promise(() =>
+          analyticsDashboard({ client, query: { from: "2026-11-01", to: "2026-11-10" } }),
+        );
+        assert.strictEqual(dashboardRes.response?.status, 200);
+        assert.strictEqual(dashboardRes.data?.totals.posts, 0);
+        assert.isNull(dashboardRes.data?.totals.views);
+        assert.isNull(dashboardRes.data?.totals.engagementRate);
+
+        const dailyRes = yield* Effect.promise(() =>
+          analyticsDailyMetrics({ client, query: { from: "2026-11-01", to: "2026-11-03" } }),
+        );
+        assert.strictEqual(dailyRes.response?.status, 200);
+        assert.strictEqual(dailyRes.data?.days.length, 3);
+
+        const followersRes = yield* Effect.promise(() =>
+          analyticsFollowerStats({
+            client,
+            query: { from: "2026-11-01", to: "2026-11-10", granularity: "weekly" },
+          }),
+        );
+        assert.strictEqual(followersRes.response?.status, 200);
+        assert.strictEqual(followersRes.data?.granularity, "weekly");
+        assert.isNull(followersRes.data?.currentFollowers);
       }).pipe(Effect.provide(served())),
     60_000,
   );

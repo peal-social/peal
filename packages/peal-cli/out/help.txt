@@ -3073,6 +3073,7 @@ GLOBAL FLAGS
 
 SUBCOMMANDS
   post-snapshots      One post on one account: where it lives, why it is no longer refreshed if it is not, its latest metrics and every snapshot, oldest first. A count the platform does not give is null, never zero. Needs analytics:read.
+  post-timeline       One tracked post's snapshot timeline, oldest first, looked up by target id or publishing post id (optionally narrowed by socialAccountId). Needs analytics:read.
   social-account-snapshots One social account of the workspace: its followers, following and posts as last refreshed, and its days from `from` to `to` (UTC days, both included, at most 366) with the views and reach its platform counted. Null where the platform gives none. Needs analytics:read.
   summary             The caller's workspace from `from` to `to` (UTC days, both included, at most 366): for each social account still connected, its followers and the posts published in the range with the sum of their latest metrics, then the same for the whole workspace. A sum no post gives is null, never zero. Needs analytics:read.
   comparison          The caller's workspace from `from` to `to` (UTC days, both included, at most 366) as `Summary` gives it, beside the range of as many days just before, and whether every platform of the workspace still keeps that range whole (`previousKept`): where one does not, show no change. Needs analytics:read.
@@ -3093,6 +3094,26 @@ FLAGS
   --json json           The flags as one JSON object. Flags given as well override its fields.
   --target-id string    Required.
   --at-least json       A JSON value.
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)
+
+$ peal analytics post-timeline --help
+DESCRIPTION
+  One tracked post's snapshot timeline, oldest first, looked up by target id or publishing post id (optionally narrowed by socialAccountId). Needs analytics:read.
+
+USAGE
+  peal analytics post-timeline [flags]
+
+FLAGS
+  --json json                 The flags as one JSON object. Flags given as well override its fields.
+  --id string                 Required.
+  --social-account-id json    A JSON value.
+  --at-least json             A JSON value.
 
 GLOBAL FLAGS
   --help, -h                                                          Show help information

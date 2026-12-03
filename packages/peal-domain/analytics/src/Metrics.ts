@@ -1,3 +1,4 @@
+import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { CalendarDay } from "peal-domain-shared/CalendarDay";
 
@@ -19,13 +20,17 @@ export type Count = typeof Count.Type;
 /** A count only some platforms give: null where the platform gives none, which is never zero, in a total too. */
 export const Given = Schema.NullOr(Count);
 
+/** A nullable count added after earlier snapshots were stored: absent keys decode as null. */
+const GivenAddedLater = Given.pipe(Schema.withDecodingDefaultKey(Effect.succeed(null)));
+
 /**
  * A post's metrics on its platform at one moment. Likes are Mastodon's
  * favourites and Bluesky's likes, shares its boosts and reposts, comments
  * its replies; quotes where the platform counts them, impressions where it
  * tells them, clicks (on the post or its link), reach (social accounts that saw
- * it) and saves (bookmarks) on the few that tell them. A count added later
- * joins as nullable, so stored snapshots still decode.
+ * it), saves (bookmarks) and views (video, reel or post views) on the
+ * platforms that tell them. A count added later joins as nullable with a
+ * null decoding default, so stored snapshots still decode.
  */
 export const PostMetrics = Schema.Struct({
   likes: Count,
@@ -36,8 +41,46 @@ export const PostMetrics = Schema.Struct({
   clicks: Given,
   reach: Given,
   saves: Given,
+  views: GivenAddedLater,
 });
 export type PostMetrics = typeof PostMetrics.Type;
+
+/**
+ * Total engagement interactions on a post or rollup: likes, comments,
+ * shares, plus quotes and saves when reported by the platform.
+ */
+export const engagementOf = (
+  metrics: Pick<PostMetrics, "likes" | "comments" | "shares" | "quotes" | "saves">,
+): number =>
+  metrics.likes + metrics.comments + metrics.shares + (metrics.quotes ?? 0) + (metrics.saves ?? 0);
+
+/**
+ * Derived engagement rate as a percentage (e.g. `5.25` means 5.25%),
+ * rounded to 4 decimal places:
+ *
+ * `((likes + comments + shares + (quotes ?? 0) + (saves ?? 0)) / exposure) * 100`
+ *
+ * where `exposure` is the first positive count in `[impressions, reach, views]`.
+ * Returns `null` when no positive exposure count is reported by the platform,
+ * preserving null-vs-zero semantics (never fabricates `0`).
+ */
+export const engagementRateOf = (
+  metrics: Pick<
+    PostMetrics,
+    "likes" | "comments" | "shares" | "quotes" | "saves" | "impressions" | "reach" | "views"
+  >,
+): number | null => {
+  const exposure =
+    metrics.impressions !== null && metrics.impressions > 0
+      ? metrics.impressions
+      : metrics.reach !== null && metrics.reach > 0
+        ? metrics.reach
+        : metrics.views !== null && metrics.views > 0
+          ? metrics.views
+          : null;
+  if (exposure === null) return null;
+  return Math.round((engagementOf(metrics) / exposure) * 1_000_000) / 10_000;
+};
 
 /**
  * A social account's counters as its platform shows them now: its followers

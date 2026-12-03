@@ -542,6 +542,7 @@ describe("Mastodon's metrics", () => {
               clicks: null,
               reach: null,
               saves: null,
+              views: null,
             },
           },
         );

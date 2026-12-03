@@ -594,6 +594,7 @@ describe("YouTube", () => {
           clicks: null,
           reach: null,
           saves: null,
+          views: 321,
         },
       });
       assert.deepStrictEqual(

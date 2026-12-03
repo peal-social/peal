@@ -306,7 +306,26 @@ export const fakeX = (
                 ],
               },
             }
-          : { status: 200, body: { data: postView(found) } };
+          : {
+              status: 200,
+              body: {
+                data: postView(found),
+                ...((request.query.get("expansions") ?? "").includes("attachments.media_keys") &&
+                found.mediaIds.some((mid) => media.get(mid)?.category === "tweet_video")
+                  ? {
+                      includes: {
+                        media: found.mediaIds
+                          .filter((mid) => media.get(mid)?.category === "tweet_video")
+                          .map((mid) => ({
+                            media_key: `7_${mid}`,
+                            type: "video",
+                            public_metrics: { view_count: 85 },
+                          })),
+                      },
+                    }
+                  : {}),
+              },
+            };
       }
     }
     if (method === "POST" && path === `/2/users/${account.id}/retweets`) {

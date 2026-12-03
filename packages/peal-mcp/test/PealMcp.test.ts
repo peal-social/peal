@@ -25,6 +25,7 @@ describe("the MCP tools", () => {
         "analytics_Days_ask",
         "analytics_Engagement_ask",
         "analytics_PostSnapshots_ask",
+        "analytics_PostTimeline_ask",
         "analytics_Posts_ask",
         "analytics_SocialAccountSnapshots_ask",
         "analytics_Summary_ask",

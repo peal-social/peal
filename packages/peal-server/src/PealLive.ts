@@ -38,7 +38,7 @@ import { InternalApi as NotificationsInternalApi } from "peal-domain-notificatio
 import { MemberApi as NotificationsApi } from "peal-domain-notifications/MemberApi.api";
 import { InternalApi as PublishingInternalApi } from "peal-domain-publishing/InternalApi.api";
 import { MemberApi as PublishingApi } from "peal-domain-publishing/MemberApi.api";
-import { MemoryPostIndex, type PostIndex } from "peal-domain-publishing/Post/PostIndex";
+import { MemoryPostIndex, PostIndex } from "peal-domain-publishing/Post/PostIndex";
 import { Publishing, PublishingHandlers } from "peal-domain-publishing/Publishing.model";
 import { StaffApi as PublishingStaffApi } from "peal-domain-publishing/StaffApi.api";
 import { type LinkIndex, MemoryLinkIndex } from "peal-domain-short-links/Clicks/LinkIndex";
@@ -702,6 +702,8 @@ export const hostPeal = <RP = never, RS = never>(
     onlyThe(RateWindows, shared),
     // The limits staff set for one workspace, which the rate limit and the staff's page read.
     onlyThe(WorkspaceLimits, shared),
+    // Publishing's post index, so analytics' public routes can filter posts by tags without needing post:read.
+    onlyThe(PostIndex, shared),
     aiNeeds(agentHost.clients),
     OwnersLive,
     // The social accounts' adapters read files through media's client, handed it once media is up.

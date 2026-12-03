@@ -37,6 +37,7 @@ export const exportColumns = {
     "clicks",
     "reach",
     "saves",
+    "views",
     "refreshedAt",
   ],
   days: [
@@ -102,6 +103,7 @@ export const postCells = (row: PostRow): ReadonlyArray<Cell> => [
   row.latest?.clicks ?? null,
   row.latest?.reach ?? null,
   row.latest?.saves ?? null,
+  row.latest?.views ?? null,
   row.refreshedAt === null ? null : DateTime.formatIso(row.refreshedAt),
 ];
 

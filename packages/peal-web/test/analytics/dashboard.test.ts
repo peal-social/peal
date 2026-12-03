@@ -28,6 +28,7 @@ const totals = (fields: Partial<Totals> = {}): Totals => ({
   reach: null,
   saves: null,
   shares: 0,
+  views: null,
   ...fields,
 });
 
@@ -62,6 +63,7 @@ const post = (
     reach: null,
     saves: null,
     shares: 2,
+    views: null,
   },
   permalink: null,
   platform: "mastodon",

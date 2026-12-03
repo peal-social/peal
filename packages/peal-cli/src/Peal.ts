@@ -193,6 +193,7 @@ export const inboxCommands = [
 /** What `peal analytics` gives: every report the workspace reads. */
 export const analyticsCommands = [
   "PostSnapshots",
+  "PostTimeline",
   "SocialAccountSnapshots",
   "Summary",
   "Comparison",

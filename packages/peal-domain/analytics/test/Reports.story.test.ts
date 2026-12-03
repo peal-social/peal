@@ -4,6 +4,7 @@ import { member } from "peal-domain-shared/Actor";
 import { CurrentActor } from "peal-domain-shared/CurrentActor.context";
 import { MissingPermission } from "peal-domain-shared/MissingPermission.rejection";
 import { PostLikes } from "../src/Post/PostLikes.query.ts";
+import { PostNotFound, PostTimeline } from "../src/Post/PostSnapshots.query.ts";
 import { InvalidRange } from "../src/Range.ts";
 import { BestTimes } from "../src/SocialAccount/BestTimes.query.ts";
 import { SocialAccountNotFound } from "../src/SocialAccount/SocialAccountSnapshots.query.ts";
@@ -183,6 +184,25 @@ describe("best times", () => {
       reader(otherWs),
       Story.query(BestTimes, { socialAccountId: a1, days: 30, timeZone: paris }),
       Story.rejected(SocialAccountNotFound.make({ socialAccountId: a1 })),
+    ),
+  );
+});
+
+describe("a post's timeline", () => {
+  it.effect("resolves by targetId or postId and rejects unknown posts", () =>
+    story(
+      ...twoPostsRead,
+      reader(),
+      Story.query(PostTimeline, { id: t1 }, (history) => {
+        assert.strictEqual(history.targetId, t1);
+        assert.strictEqual(history.snapshots.length, 1);
+      }),
+      Story.query(PostTimeline, { id: "post-1", socialAccountId: a1 }, (history) => {
+        assert.strictEqual(history.targetId, t1);
+        assert.strictEqual(history.latest?.likes, 3);
+      }),
+      Story.query(PostTimeline, { id: "nonexistent-post" }),
+      Story.rejected(PostNotFound.make({ targetId: "nonexistent-post" as typeof t1 })),
     ),
   );
 });

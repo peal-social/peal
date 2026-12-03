@@ -71,6 +71,7 @@ const metrics = (likes: number): PostMetrics => ({
   clicks: null,
   reach: null,
   saves: null,
+  views: null,
 });
 
 /**

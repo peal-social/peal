@@ -220,7 +220,12 @@ export const metaMetrics = (settings: {
               as,
               listPagePostInsights({
                 page_post_id: call.platformPostId,
-                metric: ["post_impressions", "post_impressions_unique", "post_clicks"],
+                metric: [
+                  "post_impressions",
+                  "post_impressions_unique",
+                  "post_clicks",
+                  "post_video_views",
+                ],
               }),
             ).pipe(Effect.flatMap(decoded(Insights))),
           );
@@ -235,6 +240,7 @@ export const metaMetrics = (settings: {
               clicks: insight(insights, "post_clicks"),
               reach: insight(insights, "post_impressions_unique"),
               saves: null,
+              views: insight(insights, "post_video_views"),
             },
           };
           return found;
@@ -302,6 +308,7 @@ export const metaMetrics = (settings: {
               }),
             ).pipe(Effect.flatMap(decoded(Insights))),
           );
+          const views = insight(insights, "views");
           const found: PostFound = {
             _tag: "Counted",
             metrics: {
@@ -309,10 +316,11 @@ export const metaMetrics = (settings: {
               comments: countOf(media.comments_count) ?? 0,
               shares: insight(insights, "shares") ?? 0,
               quotes: null,
-              impressions: insight(insights, "views"),
+              impressions: views,
               clicks: null,
               reach: insight(insights, "reach"),
               saves: insight(insights, "saved"),
+              views,
             },
           };
           return found;
@@ -369,19 +377,23 @@ export const metaMetrics = (settings: {
           }),
         ).pipe(
           Effect.flatMap(decoded(Insights)),
-          Effect.map((insights): PostFound => ({
-            _tag: "Counted",
-            metrics: {
-              likes: insight(insights, "likes") ?? 0,
-              comments: insight(insights, "replies") ?? 0,
-              shares: (insight(insights, "reposts") ?? 0) + (insight(insights, "shares") ?? 0),
-              quotes: insight(insights, "quotes"),
-              impressions: insight(insights, "views"),
-              clicks: null,
-              reach: null,
-              saves: null,
-            },
-          })),
+          Effect.map((insights): PostFound => {
+            const views = insight(insights, "views");
+            return {
+              _tag: "Counted",
+              metrics: {
+                likes: insight(insights, "likes") ?? 0,
+                comments: insight(insights, "replies") ?? 0,
+                shares: (insight(insights, "reposts") ?? 0) + (insight(insights, "shares") ?? 0),
+                quotes: insight(insights, "quotes"),
+                impressions: views,
+                clicks: null,
+                reach: null,
+                saves: null,
+                views,
+              },
+            };
+          }),
           Effect.catch(postFailed),
         ),
       socialAccount: (call) =>
