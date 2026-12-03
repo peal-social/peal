@@ -25,7 +25,7 @@
       "inputs": ["default", "^default", { "runtime": "node_modules/.bin/tsc --version" }]
     },
     "build": {
-      "dependsOn": ["^build", "typecheck"],
+      "dependsOn": ["^build"],
       "cache": true,
       "inputs": ["default", "^default"]
     },

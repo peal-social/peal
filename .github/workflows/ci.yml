@@ -151,10 +151,18 @@ jobs:
           fi
           bun scripts/lint-effect.ts --skip-format --batch="$batch"
 
-  # tsc with Effect's language service, on the workspace and every project.
+  # Typechecking across 4 bounded-memory shards so heavy Effect projects
+  # (`peal-server`, `peal-web`, `peal-stacks-app`) run in parallel without
+  # exhausting a single 16 GB runner, while all ~30 smaller projects run
+  # concurrently in `core`. Zero-Effect packages use `bun check`.
   typecheck:
+    name: typecheck (${{ matrix.part }})
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [server, web, stacks, core]
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -167,28 +175,31 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           nx-cache: typecheck
-      # One project at a time: tsc with Effect's language service peaks at
-      # about 7 GB on the server and 6 GB on the web app, and two at once
-      # exhaust the runner's memory, which then shuts down.
-      - run: bun run typecheck
+      - run: bun scripts/ci-typecheck.ts --part="$PART"
         env:
-          NX_PARALLEL: 1
+          PART: ${{ matrix.part }}
       # Only main saves Nx's cache, which every branch restores: a branch's
       # copy would be readable by that branch alone, and push main's out of
       # the repository's 10 GB.
       - if: github.ref == 'refs/heads/main'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        continue-on-error: true
         with:
           path: |
             .nx/cache
             .nx/workspace-data
-          key: nx-${{ runner.os }}-typecheck-${{ github.sha }}
+          key: nx-${{ runner.os }}-typecheck-${{ matrix.part }}-${{ github.sha }}
 
-  # Every build, after the typecheck of the projects it builds, which Nx
-  # runs first (nx.json): the typecheck job checks the others.
+  # All 7 buildable packages split into 2 parallel shards (`docs` and `apps`),
+  # running independently of `typecheck` (which runs in parallel above).
   build:
+    name: build (${{ matrix.part }})
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [docs, apps]
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -201,17 +212,21 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           nx-cache: build
-      - run: bun run build
+      - if: matrix.part == 'docs'
+        run: bun nx run peal-docs:build
+      - if: matrix.part == 'apps'
+        run: bun nx run-many -t build --projects=peal-web,peal-site,peal-blog,peal-sdk,peal-cli,peal-n8n --parallel=3
       # Only main saves Nx's cache, which every branch restores: a branch's
       # copy would be readable by that branch alone, and push main's out of
       # the repository's 10 GB.
       - if: github.ref == 'refs/heads/main'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        continue-on-error: true
         with:
           path: |
             .nx/cache
             .nx/workspace-data
-          key: nx-${{ runner.os }}-build-${{ github.sha }}
+          key: nx-${{ runner.os }}-build-${{ matrix.part }}-${{ github.sha }}
 
   # All non-server, non-prove workspace unit tests under `bun test --parallel
   # --isolate --randomize`, balanced across 2 shards from recorded file times.

@@ -14,7 +14,7 @@
       "inputs": ["default"]
     },
     "typecheck": {
-      "command": "tsc --noEmit && tsc --noEmit -p test",
+      "command": "bun check --no-script && bun check --no-script -p test",
       "options": {
         "cwd": "{projectRoot}"
       }
