@@ -25,6 +25,9 @@ const Present = Schema.TaggedStruct("Present", {
   status: Status,
   // Kept beside the status, which shows `disabled` first.
   reconnectNeeded: Schema.Boolean,
+  reconnectReason: Schema.NullOr(Schema.Literals(["tokenRejected", "tokenExpired"])).pipe(
+    Schema.optionalKey,
+  ),
   scopes: Schema.Array(Schema.String),
   tokenExpiresAt: Schema.NullOr(Schema.DateTimeUtc),
   /** Whether Peal renews the token before `tokenExpiresAt`, so no member has to connect it again by then. */
@@ -80,6 +83,7 @@ export class Details extends Domain.View(
         label: null,
         status: "pending" as const,
         reconnectNeeded: false,
+        reconnectReason: null,
         scopes: [],
         tokenExpiresAt: null,
         tokenRenews: false,
@@ -95,6 +99,7 @@ export class Details extends Domain.View(
       TokenIssued: (v, e) =>
         whilePresent(v, (p) => ({
           ...p,
+          reconnectReason: null,
           scopes: e.scopes,
           tokenExpiresAt: expiryOf(e.lifetime),
           tokenRenews: e.lifetime._tag === "Renewable",
@@ -102,6 +107,7 @@ export class Details extends Domain.View(
       TokenRenewed: (v, e) =>
         whilePresent(v, (p) => ({
           ...p,
+          reconnectReason: null,
           scopes: e.scopes,
           tokenExpiresAt: expiryOf(e.lifetime),
           tokenRenews: e.lifetime._tag === "Renewable",
@@ -130,7 +136,7 @@ export class Details extends Domain.View(
         whilePresent(v, (p) => ({ ...p, status: "active" as const, connectedAt: at })),
       AccountReconnected: (v, e) =>
         whilePresent(v, (p) => {
-          const next = { ...p, login: e.login, reconnectNeeded: false };
+          const next = { ...p, login: e.login, reconnectNeeded: false, reconnectReason: null };
           return { ...next, status: restatus(next, p.status === "disabled") };
         }),
       AccountDisabled: (v) => whilePresent(v, (p) => ({ ...p, status: "disabled" as const })),
@@ -138,12 +144,12 @@ export class Details extends Domain.View(
       AccountRenamed: (v, e) => whilePresent(v, (p) => ({ ...p, label: e.label })),
       TokenRejected: (v) =>
         whilePresent(v, (p) => {
-          const next = { ...p, reconnectNeeded: true };
+          const next = { ...p, reconnectNeeded: true, reconnectReason: "tokenRejected" as const };
           return { ...next, status: restatus(next, p.status === "disabled") };
         }),
       TokenExpired: (v) =>
         whilePresent(v, (p) => {
-          const next = { ...p, reconnectNeeded: true };
+          const next = { ...p, reconnectNeeded: true, reconnectReason: "tokenExpired" as const };
           return { ...next, status: restatus(next, p.status === "disabled") };
         }),
       AccountRefused: (v) =>

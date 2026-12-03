@@ -229,6 +229,24 @@ export interface CommentsRead {
   readonly complete: boolean;
 }
 
+/** One post published directly on a platform (by Peal or outside Peal). */
+export interface ExternalPost {
+  readonly platformPostId: string;
+  readonly permalink: string | null;
+  readonly text: string;
+  readonly publishedAt: DateTime.Utc | null;
+  readonly mediaType: "text" | "image" | "video" | "carousel" | "unknown";
+  readonly likes: number | null;
+  readonly comments: number | null;
+  readonly shares: number | null;
+}
+
+/** One page of recent posts read from a connected platform account. */
+export interface ExternalPostsPage {
+  readonly items: ReadonlyArray<ExternalPost>;
+  readonly nextCursor: string | null;
+}
+
 // --- The adapter -----------------------------------------------------------
 
 /**
@@ -308,6 +326,11 @@ export interface PlatformAdapter {
     grant: Grant,
     platformPostId: string,
   ) => Effect.Effect<CommentsRead, ReadRefusal>;
+  /** Lists recent posts published on the connected account directly from the platform. */
+  readonly listPosts?: (
+    grant: Grant,
+    query: { readonly limit: number; readonly cursor: string | null },
+  ) => Effect.Effect<ExternalPostsPage, ReadRefusal>;
 }
 
 /** What a website's account adapter leaves out: everything about posts. */

@@ -21,11 +21,14 @@ import * as Schema from "effect/Schema";
 import type { Secret } from "../../SocialAccounts/TokenVault.ts";
 import type {
   ChangeCall,
+  ExternalPost,
+  ExternalPostsPage,
   Grant,
   Outcome,
   PlatformAdapter,
   PublishCall,
   Reached,
+  ReadRefusal,
   RedirectSignIn,
   Renewed,
   ReplyCall,
@@ -719,6 +722,68 @@ export const threadsAdapter = (settings: ThreadsSettings) =>
         );
       });
 
+    const ExternalThreadsPage = Schema.Struct({
+      data: Schema.Array(
+        Schema.Struct({
+          id: Schema.String,
+          text: Schema.optional(Schema.String),
+          timestamp: Schema.optional(Schema.String),
+          permalink: Schema.optional(Schema.String),
+          media_type: Schema.optional(Schema.String),
+        }),
+      ),
+      paging: Schema.optional(
+        Schema.Struct({
+          cursors: Schema.optional(Schema.Struct({ after: Schema.optional(Schema.String) })),
+          next: Schema.optional(Schema.String),
+        }),
+      ),
+    });
+
+    const listPosts = (
+      grant: Grant,
+      query: { readonly limit: number; readonly cursor: string | null },
+    ): Effect.Effect<ExternalPostsPage, ReadRefusal> =>
+      Effect.gen(function* () {
+        const accountId = yield* accountOf(grant.secret);
+        const listed = yield* call(
+          grant.secret.accessToken,
+          listUserThreads({
+            threads_user_id: accountId,
+            fields: ["id", "text", "timestamp", "permalink", "media_type"],
+            limit: Math.min(Math.max(query.limit, 1), 100),
+            ...(query.cursor === null ? {} : { after: query.cursor }),
+          }),
+        ).pipe(Effect.flatMap(decoded(ExternalThreadsPage)), Effect.mapError(readRefusal));
+        const items: ReadonlyArray<ExternalPost> = listed.data.map((thread) => ({
+          platformPostId: thread.id,
+          permalink: thread.permalink ?? null,
+          text: thread.text ?? "",
+          publishedAt:
+            thread.timestamp === undefined
+              ? null
+              : Option.getOrNull(DateTime.make(thread.timestamp)),
+          mediaType:
+            thread.media_type === "CAROUSEL_ALBUM"
+              ? "carousel"
+              : thread.media_type === "VIDEO"
+                ? "video"
+                : thread.media_type === "IMAGE"
+                  ? "image"
+                  : thread.media_type === "TEXT_POST"
+                    ? "text"
+                    : "unknown",
+          likes: null,
+          comments: null,
+          shares: null,
+        }));
+        return {
+          items,
+          nextCursor:
+            listed.paging?.next === undefined ? null : (listed.paging.cursors?.after ?? null),
+        };
+      });
+
     const adapter: PlatformAdapter = {
       platform: "threads",
       capabilities: { server: false, threads: true, maxMedia: 20, lookUp: true },
@@ -730,6 +795,7 @@ export const threadsAdapter = (settings: ThreadsSettings) =>
       remove,
       reply,
       findReply,
+      listPosts,
     };
     return adapter;
   });

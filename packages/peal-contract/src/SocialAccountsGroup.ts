@@ -15,6 +15,11 @@ import {
   workspaceErrors,
   workspaceHeaders,
 } from "./Errors.ts";
+import {
+  PlatformRateLimited,
+  PlatformUnreachable,
+  SocialAccountCannotPost,
+} from "./LookupsGroup.ts";
 import { pageOf, pageQuery } from "./Page.ts";
 import { TargetOptionsSchema } from "./PostsGroup.ts";
 
@@ -89,6 +94,71 @@ export const SetSocialAccountDefaultsSchema = Schema.Struct({
   options: TargetOptionsSchema,
 }).annotate({ identifier: "SetSocialAccountDefaults" });
 
+export const ReconnectReasonSchema = Schema.Literals(["tokenRejected", "tokenExpired"]).annotate({
+  identifier: "ReconnectReason",
+});
+
+export const SocialAccountHealthSchema = Schema.Struct({
+  id: Schema.String,
+  platform: Schema.String,
+  handle: Schema.String,
+  status: SocialAccountStatusSchema,
+  /** True when the account is active, its token is valid, and all required publishing scopes are present. */
+  healthy: Schema.Boolean,
+  /** False when the token was rejected or expired and the account must be reconnected. */
+  tokenValid: Schema.Boolean,
+  /** When the current token runs out unless renewed; null when lasting. */
+  tokenExpiresAt: Schema.NullOr(Schema.DateTimeUtc),
+  /** Whether Peal renews the token automatically before `tokenExpiresAt`. */
+  tokenRenews: Schema.Boolean,
+  /** OAuth scopes granted to this account. */
+  scopes: Schema.Array(Schema.String),
+  /** Required publishing scopes missing from `scopes`, if any. */
+  missingScopes: Schema.Array(Schema.String),
+  /** Whether the account needs to be reconnected on its platform. */
+  reconnectNeeded: Schema.Boolean,
+  /** Why reconnection is needed (`tokenRejected` or `tokenExpired`); null otherwise. */
+  reconnectReason: Schema.NullOr(ReconnectReasonSchema),
+}).annotate({ identifier: "SocialAccountHealth" });
+
+export const SocialAccountHealthListSchema = Schema.Struct({
+  summary: Schema.Struct({
+    total: Schema.Int,
+    healthy: Schema.Int,
+    unhealthy: Schema.Int,
+    reconnectNeeded: Schema.Int,
+    disabled: Schema.Int,
+    pending: Schema.Int,
+  }),
+  items: Schema.Array(SocialAccountHealthSchema),
+}).annotate({ identifier: "SocialAccountHealthList" });
+
+export const ExternalPostSchema = Schema.Struct({
+  platformPostId: Schema.String,
+  permalink: Schema.NullOr(Schema.String),
+  text: Schema.String,
+  publishedAt: Schema.NullOr(Schema.DateTimeUtc),
+  mediaType: Schema.Literals(["text", "image", "video", "carousel", "unknown"]),
+  likes: Schema.NullOr(Schema.Int),
+  comments: Schema.NullOr(Schema.Int),
+  shares: Schema.NullOr(Schema.Int),
+}).annotate({ identifier: "ExternalPost" });
+
+export const ExternalPostPageSchema = Schema.Struct({
+  items: Schema.Array(ExternalPostSchema),
+  /** Opaque platform cursor for the next page; null when there are no more posts. */
+  nextCursor: Schema.NullOr(Schema.String),
+}).annotate({ identifier: "ExternalPostPage" });
+
+export const ExternalPostsQuerySchema = Schema.Struct({
+  /** Maximum number of recent posts to return (1 to 50; 20 by default). */
+  limit: Schema.optionalKey(
+    Schema.FiniteFromString.check(Schema.isInt(), Schema.isBetween({ minimum: 1, maximum: 50 })),
+  ),
+  /** Platform pagination cursor returned by the previous page's `nextCursor`. */
+  cursor: Schema.optionalKey(Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(512))),
+}).annotate({ identifier: "ExternalPostsQuery" });
+
 const socialAccountId = { socialAccountId: Schema.String };
 const accountErrors = [...workspaceErrors, SocialAccountNotFound];
 const accountsDocs = OpenApi.annotations({
@@ -106,6 +176,19 @@ export class SocialAccountsGroup extends HttpApiGroup.make("socialAccounts")
       OpenApi.annotations({
         summary: "List the social accounts",
         description: `Lists the workspace's social accounts, by id, ${defaultSocialAccountPageSize} a page unless \`limit\` says otherwise. Needs social-accounts:read.`,
+      }),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.get("healthSummary", "/health", {
+      headers: workspaceHeaders,
+      success: SocialAccountHealthListSchema,
+      error: workspaceErrors,
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: "Get health of all social accounts",
+        description:
+          "Reports token validity, expiry, automatic renewal status, granted and missing publishing scopes, and reconnect reasons for every social account in the workspace without exposing any tokens or secrets. Needs social-accounts:read.",
       }),
     ),
   )
@@ -177,6 +260,41 @@ export class SocialAccountsGroup extends HttpApiGroup.make("socialAccounts")
         summary: "Disconnect a social account",
         description:
           "Disconnects a social account from the workspace: its token is deleted and it leaves the plan. Connecting the same account later makes a new social account. Needs social-accounts:connect.",
+      }),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.get("health", "/:socialAccountId/health", {
+      headers: workspaceHeaders,
+      params: socialAccountId,
+      success: SocialAccountHealthSchema,
+      error: accountErrors,
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: "Get a social account's health",
+        description:
+          "Reports token validity, expiry, automatic renewal status, granted and missing publishing scopes, and reconnect reason for one social account without exposing any tokens or secrets. Needs social-accounts:read.",
+      }),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.get("listPosts", "/:socialAccountId/posts", {
+      headers: workspaceHeaders,
+      params: socialAccountId,
+      query: ExternalPostsQuerySchema,
+      success: ExternalPostPageSchema,
+      error: [
+        ...accountErrors,
+        PlatformNotSupported,
+        SocialAccountCannotPost,
+        PlatformUnreachable,
+        PlatformRateLimited,
+      ],
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: "List recent posts published on the platform",
+        description:
+          "Reads recent posts published directly on the connected platform account (whether published through Peal or directly on the platform), for external-post commenting, analytics, and boosting. Supported on Mastodon, Bluesky, Instagram, Facebook, Threads, YouTube, and Pinterest. Needs social-accounts:read.",
       }),
     ),
   )

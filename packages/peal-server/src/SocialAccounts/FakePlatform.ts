@@ -6,10 +6,11 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import { type Login, Platform } from "peal-domain-social-accounts/Platform";
-import type { CallRefusal, Outcome, PlatformAdapter } from "../Platforms/Adapter.ts";
+import type { CallRefusal, ExternalPost, Outcome, PlatformAdapter } from "../Platforms/Adapter.ts";
 import { ContentRefused } from "../Platforms/Refusal/ContentRefused.ts";
 import { Unavailable } from "../Platforms/Refusal/Unavailable.ts";
 import { PlatformAdapters } from "../Platforms/Registry.ts";
+import { requiredScopesOf } from "../Platforms/RequiredScopes.ts";
 import type { Looks } from "../Publishing/LookupsLive.ts";
 import { type FakeStateStore, memoryFakeState } from "../SharedFakeState.ts";
 
@@ -301,14 +302,14 @@ export const fakePlatformOver = <E, R>(
               avatarUrl: null,
               secret: { accessToken: `synthetic-fake-token-${identifier}`, refreshToken: null },
               lifetime: { _tag: "Lasting" },
-              scopes: [],
+              scopes: [...requiredScopesOf(platform, null)],
             }),
         },
         renew: ({ secret }) =>
           Effect.succeed({
             secret: { ...secret, accessToken: `${secret.accessToken}-renewed` },
             lifetime: { _tag: "Lasting" },
-            scopes: [],
+            scopes: [...requiredScopesOf(platform, null)],
           }),
         publish: (request) =>
           call<Outcome>(
@@ -430,6 +431,38 @@ export const fakePlatformOver = <E, R>(
             () => Effect.succeed(lost),
           ),
         findReply: (request) => byKey(request.idempotencyKey),
+        listPosts: (grant, query) =>
+          store.update(
+            reading((state) => {
+              const all = state.posts
+                .filter(
+                  (post) =>
+                    post.socialAccountId === grant.socialAccountId &&
+                    post.kind === "post" &&
+                    !post.removed,
+                )
+                .toReversed();
+              const offset =
+                query.cursor === null ? 0 : Math.max(0, Number.parseInt(query.cursor, 10) || 0);
+              const page = all.slice(offset, offset + query.limit);
+              const items: ReadonlyArray<ExternalPost> = page.map((post) => ({
+                platformPostId: post.platformPostId,
+                permalink: `https://fake.invalid/${post.platformPostId}`,
+                text: post.text,
+                publishedAt: null,
+                mediaType:
+                  post.media.length > 1 ? "carousel" : post.media.length === 1 ? "image" : "text",
+                likes: 0,
+                comments: 0,
+                shares: 0,
+              }));
+              const nextOffset = offset + page.length;
+              return {
+                items,
+                nextCursor: nextOffset < all.length ? String(nextOffset) : null,
+              };
+            }),
+          ),
       });
       const every = Platform.literals.map(adapterFor);
       return Context.make(FakePlatform, {

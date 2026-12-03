@@ -19,6 +19,9 @@ import {
   postsSetCommentsEnabled,
   postsUnpinTarget,
   postsUpdateTargetMetadata,
+  socialAccountsHealth,
+  socialAccountsHealthSummary,
+  socialAccountsListPosts,
   validateMedia,
   validatePost,
   validatePostLength,
@@ -85,6 +88,7 @@ describe("the TypeScript SDK", () => {
           .pipe(Effect.orDie);
         const apiKey = yield* secretOf(owner, workspaceId, [
           "member:read",
+          "social-accounts:read",
           "post:read",
           "post:create",
           "ads:read",
@@ -266,6 +270,21 @@ describe("the TypeScript SDK", () => {
           }),
         );
         assert.strictEqual(missingBoard.response?.status, 404);
+
+        // Account health summary & external posts through the SDK
+        const healthAll = yield* Effect.promise(() => socialAccountsHealthSummary({ client }));
+        assert.strictEqual(healthAll.response?.status, 200, JSON.stringify(healthAll.error));
+        assert.strictEqual(healthAll.data?.summary.total, 0);
+
+        const missingHealth = yield* Effect.promise(() =>
+          socialAccountsHealth({ client, path: { socialAccountId: "synthetic-missing-acc" } }),
+        );
+        assert.strictEqual(missingHealth.response?.status, 404);
+
+        const missingPosts = yield* Effect.promise(() =>
+          socialAccountsListPosts({ client, path: { socialAccountId: "synthetic-missing-acc" } }),
+        );
+        assert.strictEqual(missingPosts.response?.status, 404);
       }).pipe(Effect.provide(served())),
     60_000,
   );

@@ -17,6 +17,8 @@ import type {
   Attached,
   CallRefusal,
   CommentsRead,
+  ExternalPost,
+  ExternalPostsPage,
   File,
   Grant,
   Outcome,
@@ -25,6 +27,7 @@ import type {
   PostRead,
   PublishCall,
   Reached,
+  ReadRefusal,
   Renewed,
   ReplyCall,
 } from "../Adapter.ts";
@@ -1243,6 +1246,41 @@ export const blueskyPlatform = (settings: BlueskySettings) =>
         );
       });
 
+    const listPosts = (
+      grant: Grant,
+      query: { readonly limit: number; readonly cursor: string | null },
+    ): Effect.Effect<ExternalPostsPage, ReadRefusal> =>
+      Effect.gen(function* () {
+        const { did } = yield* accountOf(grant.secret);
+        const answer = yield* read(
+          grant,
+          Feed.getAuthorFeed({
+            actor: did,
+            limit: Math.min(Math.max(query.limit, 1), 100),
+            filter: "posts_no_replies",
+            ...(query.cursor === null ? {} : { cursor: query.cursor }),
+          }),
+        );
+        const items: ReadonlyArray<ExternalPost> = answer.feed.map(({ post }) => {
+          const record = postValueOf(post.record);
+          const rkey = keyOf(post.uri);
+          return {
+            platformPostId: post.uri,
+            permalink: permalinkOf(did, rkey),
+            text: record.text ?? "",
+            publishedAt: Option.getOrNull(DateTime.make(record.createdAt ?? post.indexedAt)),
+            mediaType: "unknown",
+            likes: post.likeCount ?? null,
+            comments: post.replyCount ?? null,
+            shares: post.repostCount ?? null,
+          };
+        });
+        return {
+          items,
+          nextCursor: answer.cursor ?? null,
+        };
+      });
+
     const adapter: PlatformAdapter = {
       platform: "bluesky",
       capabilities: { server: false, threads: true, maxMedia: maxImages, lookUp: true },
@@ -1259,6 +1297,7 @@ export const blueskyPlatform = (settings: BlueskySettings) =>
       postCounts,
       accountCounts,
       comments,
+      listPosts,
     };
     return { adapter, inbox: { thread, answer, findAnswer, hideReply } };
   });

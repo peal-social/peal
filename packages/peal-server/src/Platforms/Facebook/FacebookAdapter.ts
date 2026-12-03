@@ -16,16 +16,20 @@ import type { MetaBusinessOpContext } from "@distilled.cloud/meta-business/Proto
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import type { Secret } from "../../SocialAccounts/TokenVault.ts";
 import type {
   CallRefusal,
   ChangeCall,
+  ExternalPost,
+  ExternalPostsPage,
   File,
   Grant,
   Outcome,
   PlatformAdapter,
   PublishCall,
+  ReadRefusal,
   ReplyCall,
 } from "../Adapter.ts";
 import { CallNotes } from "../CallNotes.ts";
@@ -711,6 +715,58 @@ export const facebookAdapter = (settings: FacebookSettings) =>
           : [],
     });
 
+    const ExternalPagePosts = Schema.Struct({
+      data: Schema.Array(
+        Schema.Struct({
+          id: Schema.String,
+          message: Schema.optional(Schema.String),
+          created_time: Schema.optional(Schema.String),
+          permalink_url: Schema.optional(Schema.String),
+        }),
+      ),
+      paging: Schema.optional(
+        Schema.Struct({
+          cursors: Schema.optional(Schema.Struct({ after: Schema.optional(Schema.String) })),
+          next: Schema.optional(Schema.String),
+        }),
+      ),
+    });
+
+    const listPosts = (
+      grant: Grant,
+      query: { readonly limit: number; readonly cursor: string | null },
+    ): Effect.Effect<ExternalPostsPage, ReadRefusal> =>
+      Effect.gen(function* () {
+        const pageId = yield* pageOf(grant.secret);
+        const listed = yield* call(
+          grant.secret,
+          listPagePublishedPosts({
+            page_id: pageId,
+            fields: ["id", "message", "created_time", "permalink_url"],
+            limit: Math.min(Math.max(query.limit, 1), 100),
+            ...(query.cursor === null ? {} : { after: query.cursor }),
+          }),
+        ).pipe(Effect.flatMap(decoded(ExternalPagePosts)), Effect.mapError(readRefusal));
+        const items: ReadonlyArray<ExternalPost> = listed.data.map((post) => ({
+          platformPostId: post.id,
+          permalink: post.permalink_url ?? permalinkOf(post.id),
+          text: post.message ?? "",
+          publishedAt:
+            post.created_time === undefined
+              ? null
+              : Option.getOrNull(DateTime.make(post.created_time)),
+          mediaType: "unknown",
+          likes: null,
+          comments: null,
+          shares: null,
+        }));
+        return {
+          items,
+          nextCursor:
+            listed.paging?.next === undefined ? null : (listed.paging.cursors?.after ?? null),
+        };
+      });
+
     const adapter: PlatformAdapter = {
       platform: "facebook",
       capabilities: { server: false, threads: false, maxMedia: 10, lookUp: true },
@@ -722,6 +778,7 @@ export const facebookAdapter = (settings: FacebookSettings) =>
       edit,
       reply,
       findReply,
+      listPosts,
     };
     return adapter;
   });

@@ -2126,6 +2126,39 @@ export type SocialAccountDefaults = {
 export type SetSocialAccountDefaults = {
     options: TargetOptions;
 };
+export type ExternalPostPage = {
+    items: Array<ExternalPost>;
+    nextCursor: string | null;
+};
+export type ExternalPost = {
+    platformPostId: string;
+    permalink: string | null;
+    text: string;
+    publishedAt: string | null;
+    mediaType: 'text' | 'image' | 'video' | 'carousel' | 'unknown';
+    likes: number | null;
+    comments: number | null;
+    shares: number | null;
+};
+export type SocialAccountHealth = {
+    id: string;
+    platform: string;
+    handle: string;
+    status: SocialAccountStatus;
+    healthy: boolean;
+    tokenValid: boolean;
+    tokenExpiresAt: string | null;
+    tokenRenews: boolean;
+    scopes: Array<string>;
+    missingScopes: Array<string>;
+    reconnectNeeded: boolean;
+    reconnectReason: ReconnectReason | null;
+};
+export type ReconnectReason = 'tokenRejected' | 'tokenExpired';
+/**
+ * `pending` while its sign-in is being admitted, `active`, `reconnectNeeded` once its token stopped working, `disabled` while turned off.
+ */
+export type SocialAccountStatus = 'pending' | 'active' | 'reconnectNeeded' | 'disabled';
 export type SocialAccountDetails = {
     id: string;
     platform: string;
@@ -2139,15 +2172,22 @@ export type SocialAccountDetails = {
     tokenExpiresAt: string | null;
     connectedAt: string | null;
 };
-/**
- * `pending` while its sign-in is being admitted, `active`, `reconnectNeeded` once its token stopped working, `disabled` while turned off.
- */
-export type SocialAccountStatus = 'pending' | 'active' | 'reconnectNeeded' | 'disabled';
 export type SocialAccountRename = {
     /**
      * The name the workspace calls the social account by; null takes it back.
      */
     label: string | null;
+};
+export type SocialAccountHealthList = {
+    summary: {
+        total: number;
+        healthy: number;
+        unhealthy: number;
+        reconnectNeeded: number;
+        disabled: number;
+        pending: number;
+    };
+    items: Array<SocialAccountHealth>;
 };
 export type SocialAccountPage = {
     items: Array<SocialAccount>;
@@ -2309,6 +2349,48 @@ export type SocialAccountsListResponses = {
     200: SocialAccountPage;
 };
 export type SocialAccountsListResponse = SocialAccountsListResponses[keyof SocialAccountsListResponses];
+export type SocialAccountsHealthSummaryData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/social-accounts/health';
+};
+export type SocialAccountsHealthSummaryErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
+     */
+    404: WorkspaceNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+export type SocialAccountsHealthSummaryError = SocialAccountsHealthSummaryErrors[keyof SocialAccountsHealthSummaryErrors];
+export type SocialAccountsHealthSummaryResponses = {
+    /**
+     * SocialAccountHealthList
+     */
+    200: SocialAccountHealthList;
+};
+export type SocialAccountsHealthSummaryResponse = SocialAccountsHealthSummaryResponses[keyof SocialAccountsHealthSummaryResponses];
 export type SocialAccountsDisconnectData = {
     body?: never;
     headers?: {
@@ -2545,6 +2627,105 @@ export type SocialAccountsEnableResponses = {
     200: SocialAccountDetails;
 };
 export type SocialAccountsEnableResponse = SocialAccountsEnableResponses[keyof SocialAccountsEnableResponses];
+export type SocialAccountsHealthData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path: {
+        socialAccountId: string;
+    };
+    query?: never;
+    url: '/api/v1/social-accounts/{socialAccountId}/health';
+};
+export type SocialAccountsHealthErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No social account of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | SocialAccountNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+export type SocialAccountsHealthError = SocialAccountsHealthErrors[keyof SocialAccountsHealthErrors];
+export type SocialAccountsHealthResponses = {
+    /**
+     * SocialAccountHealth
+     */
+    200: SocialAccountHealth;
+};
+export type SocialAccountsHealthResponse = SocialAccountsHealthResponses[keyof SocialAccountsHealthResponses];
+export type SocialAccountsListPostsData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path: {
+        socialAccountId: string;
+    };
+    query?: {
+        limit?: string;
+        cursor?: string;
+    };
+    url: '/api/v1/social-accounts/{socialAccountId}/posts';
+};
+export type SocialAccountsListPostsErrors = {
+    /**
+     * Connect links do not connect this platform. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: PlatformNotSupportedEncoded | InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No social account of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | SocialAccountNotFoundEncoded;
+    /**
+     * The social account is turned off, or its platform refused its token: reconnect it in the web app.
+     */
+    409: SocialAccountCannotPostEncoded;
+    /**
+     * The platform asked to slow down for this account: ask again in a few minutes. | The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: PlatformRateLimitedEncoded | RateLimitedEncoded;
+    /**
+     * The platform did not answer: ask again later.
+     */
+    502: PlatformUnreachableEncoded;
+};
+export type SocialAccountsListPostsError = SocialAccountsListPostsErrors[keyof SocialAccountsListPostsErrors];
+export type SocialAccountsListPostsResponses = {
+    /**
+     * ExternalPostPage
+     */
+    200: ExternalPostPage;
+};
+export type SocialAccountsListPostsResponse = SocialAccountsListPostsResponses[keyof SocialAccountsListPostsResponses];
 export type SocialAccountsClearDefaultsData = {
     body?: never;
     headers?: {

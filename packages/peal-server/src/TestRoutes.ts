@@ -14,6 +14,7 @@ import { Platform } from "peal-domain-social-accounts/Platform";
 import { Auth } from "./Auth/Auth.ts";
 import { dateAt } from "./Dates.ts";
 import { MemoryFiles } from "./Media/MemoryBucket.ts";
+import { requiredScopesOf } from "./Platforms/RequiredScopes.ts";
 import { atSurface } from "./Public/Domain.ts";
 import { connectReached } from "./SocialAccounts/Connect.ts";
 import { FakeMode, FakePlatform } from "./SocialAccounts/FakePlatform.ts";
@@ -23,6 +24,7 @@ const SignIn = Schema.Struct({
   platform: Platform,
   platformAccountId: Schema.NonEmptyString,
   handle: Schema.NonEmptyString,
+  scopes: Schema.Array(Schema.String).pipe(Schema.optionalKey),
 });
 
 const Roles = Schema.Struct({ email: Schema.NonEmptyString, role: Schema.NonEmptyString });
@@ -121,7 +123,10 @@ export const TestRoutes = Layer.unwrap(
                   refreshToken: null,
                 },
                 lifetime: { _tag: "Lasting" },
-                scopes: [],
+                scopes:
+                  body.scopes === undefined
+                    ? [...requiredScopesOf(body.platform, null)]
+                    : [...body.scopes],
               },
             );
             return yield* HttpServerResponse.json({ socialAccountId });

@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
 import * as Schema from "effect/Schema";
@@ -12,6 +13,11 @@ import {
   SocialAccountNotFound,
   TooManyConnectLinks,
 } from "peal-contract/Errors";
+import {
+  PlatformRateLimited,
+  PlatformUnreachable,
+  SocialAccountCannotPost,
+} from "peal-contract/LookupsGroup";
 import { PublicApi } from "peal-contract/PublicApi";
 import { defaultSocialAccountPageSize } from "peal-contract/SocialAccountsGroup";
 import { MemberApi as PublishingApi } from "peal-domain-publishing/MemberApi.api";
@@ -24,6 +30,10 @@ import { Locale } from "peal-domain-social-accounts/ConnectLink/CreateLink.comma
 import { defaultHours } from "peal-domain-social-accounts/ConnectLink/Rules";
 import { MemberApi as SocialAccountsApi } from "peal-domain-social-accounts/MemberApi.api";
 import { Login, SocialPlatform } from "peal-domain-social-accounts/Platform";
+import { makesPosts, type ReadRefusal } from "../Platforms/Adapter.ts";
+import { type GateFailure, PlatformCalls } from "../Platforms/Calls.ts";
+import { PlatformAdapters } from "../Platforms/Registry.ts";
+import { missingScopesOf } from "../Platforms/RequiredScopes.ts";
 import { publicUrlConfig } from "../PublicUrl.ts";
 import { SocialAccountAnswers } from "./Answering.ts";
 import { answer, atSurface, callerOf, decodeWith, idempotency, workspaceOf } from "./Domain.ts";
@@ -49,6 +59,70 @@ export const SocialAccountsGroupLive = HttpApiBuilder.group(
       const publishing = yield* PublishingApi.Client;
       // A command answers the account it changed through `answers` (`Answering.ts`).
       const answers = yield* SocialAccountAnswers;
+      const calls = yield* PlatformCalls;
+      const adapters = yield* PlatformAdapters;
+
+      const healthOf = (
+        id: string,
+        state: {
+          readonly platform: string;
+          readonly login: string | null;
+          readonly handle: string;
+          readonly status: "pending" | "active" | "reconnectNeeded" | "disabled";
+          readonly reconnectNeeded: boolean;
+          readonly reconnectReason?: "tokenRejected" | "tokenExpired" | null;
+          readonly scopes: ReadonlyArray<string>;
+          readonly tokenExpiresAt: DateTime.Utc | null;
+          readonly tokenRenews: boolean;
+        },
+        now: DateTime.Utc,
+      ) => {
+        const missingScopes = [...missingScopesOf(state.platform, state.login, state.scopes)];
+        const expiredNow =
+          state.tokenExpiresAt !== null &&
+          !state.tokenRenews &&
+          DateTime.isLessThanOrEqualTo(state.tokenExpiresAt, now);
+        const tokenValid = !state.reconnectNeeded && !expiredNow && state.status !== "pending";
+        const reconnectReason =
+          state.reconnectReason ??
+          (expiredNow
+            ? ("tokenExpired" as const)
+            : state.reconnectNeeded
+              ? ("tokenRejected" as const)
+              : null);
+        const healthy =
+          state.status === "active" &&
+          tokenValid &&
+          !state.reconnectNeeded &&
+          missingScopes.length === 0;
+        return {
+          id,
+          platform: state.platform,
+          handle: state.handle,
+          status: state.status,
+          healthy,
+          tokenValid,
+          tokenExpiresAt: state.tokenExpiresAt,
+          tokenRenews: state.tokenRenews,
+          scopes: [...state.scopes],
+          missingScopes,
+          reconnectNeeded: state.reconnectNeeded || expiredNow,
+          reconnectReason,
+        };
+      };
+
+      const readFailure = (failure: ReadRefusal | GateFailure) => {
+        switch (failure._tag) {
+          case "RateLimited":
+            return PlatformRateLimited.make({});
+          case "TokenRefused":
+            return SocialAccountCannotPost.make({});
+          case "Unusable":
+            return SocialAccountCannotPost.make({});
+          default:
+            return PlatformUnreachable.make({});
+        }
+      };
 
       const details = Effect.fn(function* (
         id: string,
@@ -112,6 +186,40 @@ export const SocialAccountsGroupLive = HttpApiBuilder.group(
               items: page.map(([id, entry]) => ({ id, ...entry })),
               nextCursor:
                 all.length > take && last !== undefined ? yield* encodeCursor(last[0]) : null,
+            };
+          }),
+        )
+        .handle(
+          "healthSummary",
+          Effect.fn(function* ({ headers, request }) {
+            const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
+            const asCaller = { headers: atSurface("api", request.headers) };
+            const roster = yield* socialAccounts.Roster.get(workspaceId, asCaller).pipe(answer({}));
+            const now = yield* DateTime.now;
+            const ids = Object.keys(roster?.accounts ?? {}).toSorted();
+            const items = (yield* Effect.forEach(
+              ids,
+              (id) =>
+                socialAccounts.Details.get(SocialAccountId.make(id), asCaller).pipe(
+                  answer({ AccountNotFound: notFound }),
+                  Effect.map((state) =>
+                    state !== null && state._tag === "Present" ? [healthOf(id, state, now)] : [],
+                  ),
+                  Effect.catchTag("SocialAccountNotFound", () => Effect.succeed([])),
+                ),
+              { concurrency: 8 },
+            )).flat();
+            const healthyCount = items.filter((item) => item.healthy).length;
+            return {
+              summary: {
+                total: items.length,
+                healthy: healthyCount,
+                unhealthy: items.length - healthyCount,
+                reconnectNeeded: items.filter((item) => item.reconnectNeeded).length,
+                disabled: items.filter((item) => item.status === "disabled").length,
+                pending: items.filter((item) => item.status === "pending").length,
+              },
+              items,
             };
           }),
         )
@@ -196,6 +304,53 @@ export const SocialAccountsGroupLive = HttpApiBuilder.group(
                 ),
               )
               .pipe(answer({ AccountNotFound: notFound }));
+          }),
+        )
+        .handle(
+          "health",
+          Effect.fn(function* ({ headers, params, request }) {
+            yield* workspaceOf(request.headers, headers["peal-workspace"]);
+            const state = yield* socialAccounts.Details.get(
+              SocialAccountId.make(params.socialAccountId),
+              { headers: atSurface("api", request.headers) },
+            ).pipe(answer({ AccountNotFound: notFound }));
+            if (state === null || state._tag !== "Present") {
+              return yield* SocialAccountNotFound.make({ socialAccountId: params.socialAccountId });
+            }
+            return healthOf(params.socialAccountId, state, yield* DateTime.now);
+          }),
+        )
+        .handle(
+          "listPosts",
+          Effect.fn(function* ({ headers, params, query, request }) {
+            yield* workspaceOf(request.headers, headers["peal-workspace"]);
+            const state = yield* socialAccounts.Details.get(
+              SocialAccountId.make(params.socialAccountId),
+              { headers: atSurface("api", request.headers) },
+            ).pipe(answer({ AccountNotFound: notFound }));
+            if (state === null || state._tag !== "Present") {
+              return yield* SocialAccountNotFound.make({ socialAccountId: params.socialAccountId });
+            }
+            const adapter = adapters.of(state.platform);
+            if (adapter === undefined || !makesPosts(adapter) || adapter.listPosts === undefined) {
+              return yield* PlatformNotSupported.make({ platform: state.platform });
+            }
+            const readPostsFromPlatform = adapter.listPosts;
+            const page = yield* calls
+              .withToken(
+                SocialAccountId.make(params.socialAccountId),
+                (grant) =>
+                  readPostsFromPlatform(grant, {
+                    limit: query.limit ?? 20,
+                    cursor: query.cursor ?? null,
+                  }),
+                (failure) => failure._tag === "TokenRefused",
+              )
+              .pipe(Effect.mapError(readFailure));
+            return {
+              items: [...page.items],
+              nextCursor: page.nextCursor,
+            };
           }),
         )
         .handle(

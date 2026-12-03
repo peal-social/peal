@@ -2977,6 +2977,20 @@
                 "reconnectNeeded": {
                   "type": "boolean"
                 },
+                "reconnectReason": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "enum": [
+                        "tokenRejected",
+                        "tokenExpired"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
                 "scopes": {
                   "type": "array",
                   "items": {

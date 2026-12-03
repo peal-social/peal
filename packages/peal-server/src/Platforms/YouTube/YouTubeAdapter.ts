@@ -9,6 +9,7 @@ import {
   listCaptions,
   listChannels,
   listCommentThreads,
+  listPlaylistItems,
   listPlaylists,
   listVideoCategories,
   listVideos,
@@ -29,6 +30,8 @@ import type { Secret } from "../../SocialAccounts/TokenVault.ts";
 import type {
   CallRefusal,
   ChangeCall,
+  ExternalPost,
+  ExternalPostsPage,
   File,
   Grant,
   Live,
@@ -36,6 +39,7 @@ import type {
   PlatformAdapter,
   PublishCall,
   Reached,
+  ReadRefusal,
   ReplyCall,
 } from "../Adapter.ts";
 import { type Failed, google } from "../Google/Gcp.ts";
@@ -860,6 +864,47 @@ export const youtubeAdapter = (settings: YouTubeSettings) =>
         }
       });
 
+    const listPosts = (
+      grant: Grant,
+      query: { readonly limit: number; readonly cursor: string | null },
+    ): Effect.Effect<ExternalPostsPage, ReadRefusal> =>
+      Effect.gen(function* () {
+        const channels = yield* listChannels({
+          mine: true,
+          part: ["contentDetails"],
+        }).pipe(sdk(grant.secret.accessToken));
+        const uploadsId = channels.items?.[0]?.contentDetails?.relatedPlaylists?.uploads;
+        if (uploadsId === undefined) return { items: [], nextCursor: null };
+        const listed = yield* listPlaylistItems({
+          playlistId: uploadsId,
+          part: ["snippet", "contentDetails"],
+          maxResults: Math.min(Math.max(query.limit, 1), 50),
+          ...(query.cursor === null ? {} : { pageToken: query.cursor }),
+        }).pipe(sdk(grant.secret.accessToken));
+        const items: ReadonlyArray<ExternalPost> = (listed.items ?? []).flatMap((item) => {
+          const videoId = item.contentDetails?.videoId ?? item.snippet?.resourceId?.videoId;
+          if (videoId === undefined) return [];
+          const published = item.contentDetails?.videoPublishedAt ?? item.snippet?.publishedAt;
+          return [
+            {
+              platformPostId: videoId,
+              permalink: watchUrl(videoId),
+              text: item.snippet?.title ?? "",
+              publishedAt:
+                published === undefined ? null : Option.getOrNull(DateTime.make(published)),
+              mediaType: "video" as const,
+              likes: null,
+              comments: null,
+              shares: null,
+            },
+          ];
+        });
+        return {
+          items,
+          nextCursor: listed.nextPageToken ?? null,
+        };
+      }).pipe(Effect.mapError((failed) => readRefusalOf(failed, nowUtc())));
+
     const adapter: PlatformAdapter & Looks = {
       platform: "youtube",
       // The composer's lookups: playlists, captions and video categories (`YouTubeLookup.ts`, over `youtubeLookups` below).
@@ -876,6 +921,7 @@ export const youtubeAdapter = (settings: YouTubeSettings) =>
       updateMetadata,
       reply: comment,
       findReply: findComment,
+      listPosts,
     };
     return adapter;
   });

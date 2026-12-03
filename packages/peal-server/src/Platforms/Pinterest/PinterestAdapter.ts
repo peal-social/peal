@@ -5,6 +5,7 @@ import {
   getUserAccount,
   listBoardPins,
   listBoardSectionPins,
+  listPins,
   updatePin,
 } from "@distilled.cloud/pinterest";
 import type { PinMediaSource } from "@distilled.cloud/pinterest";
@@ -21,12 +22,15 @@ import type { Looks } from "../../Publishing/LookupsLive.ts";
 import type { Secret } from "../../SocialAccounts/TokenVault.ts";
 import type {
   ChangeCall,
+  ExternalPost,
+  ExternalPostsPage,
   File,
   Grant,
   Outcome,
   PlatformAdapter,
   PublishCall,
   Reached,
+  ReadRefusal,
   Renewed,
 } from "../Adapter.ts";
 import { CallNotes } from "../CallNotes.ts";
@@ -37,6 +41,7 @@ import { basicOf, scopesOf, TokenAnswer } from "../OAuthCode.ts";
 import { type NoAnswer, type PlatformAnswer, PlatformHttp } from "../PlatformHttp.ts";
 import { ContentRefused } from "../Refusal/ContentRefused.ts";
 import { MediaRefused } from "../Refusal/MediaRefused.ts";
+import { RateLimited } from "../Refusal/RateLimited.ts";
 import { SignInRefused } from "../Refusal/SignInRefused.ts";
 import { TokenRefused } from "../Refusal/TokenRefused.ts";
 import { Unavailable } from "../Refusal/Unavailable.ts";
@@ -593,6 +598,53 @@ export const pinterestAdapter = (settings: PinterestSettings) =>
         );
       });
 
+    const listPosts = (
+      grant: Grant,
+      query: { readonly limit: number; readonly cursor: string | null },
+    ): Effect.Effect<ExternalPostsPage, ReadRefusal> =>
+      listPins({
+        page_size: Math.min(Math.max(query.limit, 1), 100),
+        ...(query.cursor === null ? {} : { bookmark: query.cursor }),
+      }).pipe(
+        answerAs(Pins),
+        on(grant.secret.accessToken),
+        Effect.mapError((failed): ReadRefusal => {
+          if (failed._tag === "NoAnswer") return unanswered(failed.noAnswer);
+          if (failed._tag === "Unreadable") return Unavailable.make({ code: "unreadableAnswer" });
+          if (tokenRefused(failed)) return TokenRefused.make();
+          if (failed.status === 429)
+            return RateLimited.make({ code: null, retryAfterMillis: null });
+          return Unavailable.make({ code: `http${failed.status}` });
+        }),
+        Effect.map((listed) => {
+          const items: ReadonlyArray<ExternalPost> = listed.items.map((pin) => ({
+            platformPostId: pin.id,
+            permalink: permalinkOf(pin.id),
+            text: pin.description ?? pin.title ?? "",
+            publishedAt:
+              pin.created_at === undefined || pin.created_at === null
+                ? null
+                : Option.getOrNull(DateTime.make(pin.created_at)),
+            mediaType:
+              pin.media?.media_type === "video"
+                ? "video"
+                : pin.media?.media_type === "multiple_images"
+                  ? "carousel"
+                  : pin.media?.media_type === "image"
+                    ? "image"
+                    : "unknown",
+            likes: null,
+            comments: null,
+            shares: null,
+          }));
+          const bookmark = listed.bookmark ?? null;
+          return {
+            items,
+            nextCursor: bookmark === null || bookmark === "" ? null : bookmark,
+          };
+        }),
+      );
+
     const lookups = yield* pinterestLookups(settings);
 
     const adapter: PlatformAdapter & Looks = {
@@ -607,6 +659,7 @@ export const pinterestAdapter = (settings: PinterestSettings) =>
       resume,
       remove,
       updateMetadata,
+      listPosts,
     };
     return adapter;
   });

@@ -11,6 +11,8 @@ import type {
   AccountCounts,
   CallRefusal,
   CommentsRead,
+  ExternalPost,
+  ExternalPostsPage,
   Grant,
   Outcome,
   PlatformAdapter,
@@ -755,6 +757,48 @@ export const mastodonPlatform = (settings: MastodonSettings) =>
           : { comments: [], complete: true },
       );
 
+    const listPosts = (
+      grant: Grant,
+      query: { readonly limit: number; readonly cursor: string | null },
+    ): Effect.Effect<ExternalPostsPage, TokenRefused | RateLimited | Unavailable> =>
+      Effect.gen(function* () {
+        const accountId = grant.secret.account?.id;
+        if (accountId === undefined || accountId === "") return yield* TokenRefused.make();
+        const params = new URLSearchParams({
+          limit: String(Math.min(Math.max(query.limit, 1), 40)),
+          exclude_replies: "true",
+          exclude_reblogs: "true",
+          ...(query.cursor === null ? {} : { max_id: query.cursor }),
+        });
+        const answer = yield* read(
+          grant.secret,
+          `/api/v1/accounts/${encodeURIComponent(accountId)}/statuses?${params.toString()}`,
+        );
+        if (answer.status !== 200) return yield* readRefusal(answer);
+        const statuses = yield* readAs(Schema.Array(Status))(answer);
+        const items: ReadonlyArray<ExternalPost> = statuses.map((status) => {
+          const mediaCount = status.media_attachments?.length ?? 0;
+          return {
+            platformPostId: status.id,
+            permalink: status.url ?? status.uri ?? null,
+            text: textOf(status.content ?? ""),
+            publishedAt: status.created_at === undefined ? null : createdAtOf(status),
+            mediaType: mediaCount > 1 ? "carousel" : mediaCount === 1 ? "image" : "text",
+            likes: status.favourites_count ?? null,
+            comments: status.replies_count ?? null,
+            shares: status.reblogs_count ?? null,
+          };
+        });
+        const last = statuses.at(-1);
+        return {
+          items,
+          nextCursor:
+            statuses.length >= Math.min(Math.max(query.limit, 1), 40) && last !== undefined
+              ? last.id
+              : null,
+        };
+      });
+
     // --- The inbox: answering comments, direct messages --------------------
 
     /**
@@ -1067,6 +1111,7 @@ export const mastodonPlatform = (settings: MastodonSettings) =>
       postCounts,
       accountCounts,
       comments,
+      listPosts,
     };
     return { adapter, inbox };
   });

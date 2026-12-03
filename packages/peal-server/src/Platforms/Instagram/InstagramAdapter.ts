@@ -23,11 +23,14 @@ import type { Login } from "peal-domain-social-accounts/Platform";
 import type { Secret } from "../../SocialAccounts/TokenVault.ts";
 import type {
   ChangeCall,
+  ExternalPost,
+  ExternalPostsPage,
   Grant,
   Outcome,
   PlatformAdapter,
   PublishCall,
   Reached,
+  ReadRefusal,
   RedirectSignIn,
   Renewed,
   ReplyCall,
@@ -994,6 +997,74 @@ export const instagramAdapter = (settings: InstagramSettings) =>
         );
       });
 
+    const ExternalMediaPage = Schema.Struct({
+      data: Schema.Array(
+        Schema.Struct({
+          id: Schema.String,
+          caption: Schema.optional(Schema.String),
+          media_type: Schema.optional(Schema.String),
+          permalink: Schema.optional(Schema.String),
+          timestamp: Schema.optional(Schema.String),
+          like_count: Schema.optional(Schema.Int),
+          comments_count: Schema.optional(Schema.Int),
+        }),
+      ),
+      paging: Schema.optional(
+        Schema.Struct({
+          cursors: Schema.optional(Schema.Struct({ after: Schema.optional(Schema.String) })),
+          next: Schema.optional(Schema.String),
+        }),
+      ),
+    });
+
+    const listPosts = (
+      grant: Grant,
+      query: { readonly limit: number; readonly cursor: string | null },
+    ): Effect.Effect<ExternalPostsPage, ReadRefusal> =>
+      Effect.gen(function* () {
+        const accountId = yield* accountOf(grant.secret);
+        const listed = yield* call(
+          grant.secret,
+          listIGUserMedia({
+            ig_user_id: accountId,
+            fields: [
+              "id",
+              "caption",
+              "media_type",
+              "permalink",
+              "timestamp",
+              "like_count",
+              "comments_count",
+            ],
+            limit: Math.min(Math.max(query.limit, 1), 100),
+            ...(query.cursor === null ? {} : { after: query.cursor }),
+          }),
+        ).pipe(Effect.flatMap(decoded(ExternalMediaPage)), Effect.mapError(readRefusal));
+        const items: ReadonlyArray<ExternalPost> = listed.data.map((media) => ({
+          platformPostId: media.id,
+          permalink: media.permalink ?? null,
+          text: media.caption ?? "",
+          publishedAt:
+            media.timestamp === undefined ? null : Option.getOrNull(DateTime.make(media.timestamp)),
+          mediaType:
+            media.media_type === "CAROUSEL_ALBUM"
+              ? "carousel"
+              : media.media_type === "VIDEO"
+                ? "video"
+                : media.media_type === "IMAGE"
+                  ? "image"
+                  : "unknown",
+          likes: media.like_count ?? null,
+          comments: media.comments_count ?? null,
+          shares: null,
+        }));
+        return {
+          items,
+          nextCursor:
+            listed.paging?.next === undefined ? null : (listed.paging.cursors?.after ?? null),
+        };
+      });
+
     const adapter: PlatformAdapter = {
       platform: "instagram",
       capabilities: { server: false, threads: false, maxMedia: 10, lookUp: true, logins },
@@ -1006,6 +1077,7 @@ export const instagramAdapter = (settings: InstagramSettings) =>
       setCommentsEnabled,
       reply,
       findReply,
+      listPosts,
     };
     return adapter;
   });
