@@ -1,0 +1,12 @@
+{
+  "description": "Declare the 403 issueListLabels answers for a credential that cannot read the repository. The Swagger document declares only 404 on the label list, yet a private repository the token is not a collaborator on is refused with 403 like every other repository-scoped read; undeclared, that surfaces as an out-of-union Forbidden a caller sweeping many repositories cannot skip without loosening types.",
+  "patches": [
+    {
+      "op": "add",
+      "path": "/shapes/com.forgejo.issue#IssueListLabels/errors/0",
+      "value": {
+        "target": "com.forgejo.issue#Forbidden"
+      }
+    }
+  ]
+}

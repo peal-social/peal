@@ -1,0 +1,12 @@
+{
+  "description": "Type Conflict (409) on createVolumeSnapshot so concurrent snapshot races are catchable.",
+  "patches": [
+    {
+      "op": "add",
+      "path": "/shapes/com.flyio.machines#CreateVolumeSnapshot/errors/1",
+      "value": {
+        "target": "com.flyio.machines#Conflict"
+      }
+    }
+  ]
+}

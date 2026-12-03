@@ -1,0 +1,155 @@
+{
+  "description": "Add 422 validation error responses to operations with parameters or request body",
+  "patches": [
+    {
+      "op": "add",
+      "path": "/shapes/com.prisma#PostV1Connections/errors/-",
+      "value": {
+        "target": "com.prisma#UnprocessableEntity"
+      }
+    },
+    {
+      "op": "add",
+      "path": "/shapes/com.prisma#GetV1ConnectionsById/errors/-",
+      "value": {
+        "target": "com.prisma#UnprocessableEntity"
+      }
+    },
+    {
+      "op": "add",
+      "path": "/shapes/com.prisma#DeleteV1ConnectionsById/errors/-",
+      "value": {
+        "target": "com.prisma#UnprocessableEntity"
+      }
+    },
+    {
+      "op": "add",
+      "path": "/shapes/com.prisma#PostV1Databases/errors/-",
+      "value": {
+        "target": "com.prisma#UnprocessableEntity"
+      }
+    },
+    {
+      "op": "add",
+      "path": "/shapes/com.prisma#GetV1DatabasesByDatabaseId/errors/-",
+      "value": {
+        "target": "com.prisma#UnprocessableEntity"
+      }
+    },
+    {
+      "op": "add",
+      "path": "/shapes/com.prisma#PatchV1DatabasesByDatabaseId/errors/-",
+      "value": {
+        "target": "com.prisma#UnprocessableEntity"
+      }
+    },
+    {
+      "op": "add",
+      "path": "/shapes/com.prisma#DeleteV1DatabasesByDatabaseId/errors/-",
+      "value": {
+        "target": "com.prisma#UnprocessableEntity"
+      }
+    },
+    {
+      "op": "add",
+      "path": "/shapes/com.prisma#GetV1DatabasesByDatabaseIdConnections/errors",
+      "before": "traits",
+      "value": [
+        {
+          "target": "com.prisma#UnprocessableEntity"
+        }
+      ]
+    },
+    {
+      "op": "add",
+      "path": "/shapes/com.prisma#PostV1DatabasesByDatabaseIdConnections/errors/-",
+      "value": {
+        "target": "com.prisma#UnprocessableEntity"
+      }
+    },
+    {
+      "op": "add",
+      "path": "/shapes/com.prisma#GetV1DatabasesByDatabaseIdUsage/errors/-",
+      "value": {
+        "target": "com.prisma#UnprocessableEntity"
+      }
+    },
+    {
+      "op": "add",
+      "path": "/shapes/com.prisma#PostV1Projects/errors/-",
+      "value": {
+        "target": "com.prisma#UnprocessableEntity"
+      }
+    },
+    {
+      "op": "add",
+      "path": "/shapes/com.prisma#GetV1ProjectsById/errors/-",
+      "value": {
+        "target": "com.prisma#UnprocessableEntity"
+      }
+    },
+    {
+      "op": "add",
+      "path": "/shapes/com.prisma#DeleteV1ProjectsById/errors/-",
+      "value": {
+        "target": "com.prisma#UnprocessableEntity"
+      }
+    },
+    {
+      "op": "add",
+      "path": "/shapes/com.prisma#PostV1ProjectsByIdTransfer/errors/-",
+      "value": {
+        "target": "com.prisma#UnprocessableEntity"
+      }
+    },
+    {
+      "op": "add",
+      "path": "/shapes/com.prisma#GetV1ProjectsByProjectIdDatabases/errors/-",
+      "value": {
+        "target": "com.prisma#UnprocessableEntity"
+      }
+    },
+    {
+      "op": "add",
+      "path": "/shapes/com.prisma#PostV1ProjectsByProjectIdDatabases/errors/-",
+      "value": {
+        "target": "com.prisma#UnprocessableEntity"
+      }
+    },
+    {
+      "op": "add",
+      "path": "/shapes/com.prisma#GetV1IntegrationsById/errors/-",
+      "value": {
+        "target": "com.prisma#UnprocessableEntity"
+      }
+    },
+    {
+      "op": "add",
+      "path": "/shapes/com.prisma#DeleteV1IntegrationsById/errors/-",
+      "value": {
+        "target": "com.prisma#UnprocessableEntity"
+      }
+    },
+    {
+      "op": "add",
+      "path": "/shapes/com.prisma#GetV1WorkspacesByWorkspaceIdIntegrations/errors/-",
+      "value": {
+        "target": "com.prisma#UnprocessableEntity"
+      }
+    },
+    {
+      "op": "add",
+      "path": "/shapes/com.prisma#DeleteV1WorkspacesByWorkspaceIdIntegrationsByClientId/errors/-",
+      "value": {
+        "target": "com.prisma#UnprocessableEntity"
+      }
+    },
+    {
+      "op": "add",
+      "path": "/shapes/com.prisma#GetV1WorkspacesById/errors/-",
+      "value": {
+        "target": "com.prisma#UnprocessableEntity"
+      }
+    }
+  ]
+}

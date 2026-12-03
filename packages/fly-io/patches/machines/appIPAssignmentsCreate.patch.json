@@ -1,0 +1,22 @@
+{
+  "description": "Type Conflict (409) on appIPAssignmentsCreate so allocate races are catchable. IPAssignment responses include type (v4 | v6 | shared_v4) omitted from the spec.",
+  "patches": [
+    {
+      "op": "add",
+      "path": "/shapes/com.flyio.machines#IPAssignment/members/type",
+      "value": {
+        "target": "smithy.api#String"
+      }
+    },
+    {
+      "op": "add",
+      "path": "/shapes/com.flyio.machines#AppIPAssignmentsCreate/errors",
+      "before": "traits",
+      "value": [
+        {
+          "target": "com.flyio.machines#Conflict"
+        }
+      ]
+    }
+  ]
+}
