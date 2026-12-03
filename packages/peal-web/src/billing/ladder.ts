@@ -1,8 +1,4 @@
-import {
-  accountsMonthly,
-  rateCard,
-  withDisplayVat,
-} from "peal-contract/rate-card";
+import { accountsMonthly, rateCard, withDisplayVat } from "peal-contract/rate-card";
 import type { RateCard } from "peal-contract/rate-card";
 
 /** A price excluding VAT, with France's VAT beside it, in cents. */
@@ -53,17 +49,13 @@ const countOf = (accounts: number): number =>
  * What one more account costs a month, after `accounts` connected across
  * the billing account: the band it falls in, by the ladder.
  */
-export const nextAccountOf = (
-  accounts: number,
-  card: RateCard = rateCard
-): NextAccount => {
+export const nextAccountOf = (accounts: number, card: RateCard = rateCard): NextAccount => {
   const connected = countOf(accounts);
 
   return {
     position: connected + 1,
     price: priced(
-      accountsMonthly(connected + 1, "usd", card) -
-        accountsMonthly(connected, "usd", card)
+      accountsMonthly(connected + 1, "usd", card) - accountsMonthly(connected, "usd", card),
     ),
   };
 };

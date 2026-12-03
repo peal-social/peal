@@ -1,10 +1,5 @@
-import {
-  maxFollowUps,
-  partRulesFor,
-  rulesFor,
-} from "peal-domain-publishing/Rules/PostText";
+import { maxFollowUps, partRulesFor, rulesFor } from "peal-domain-publishing/Rules/PostText";
 import type { FollowUpKind } from "peal-domain-publishing/Rules/PostText";
-
 import { fitOn, fits } from "#posts/character-count.ts";
 import type {
   MediaAttachment,
@@ -35,9 +30,7 @@ export interface PartDraft {
 }
 
 /** The parts of a post's content, to edit; none for a new post. */
-export const partsOf = (
-  content: PostContent | undefined
-): readonly PartDraft[] =>
+export const partsOf = (content: PostContent | undefined): readonly PartDraft[] =>
   (content?.followUps ?? []).map((part, index) => ({
     ...part,
     key: `stored-${String(index)}`,
@@ -48,19 +41,14 @@ export const roomForParts = (parts: readonly PartDraft[]): number =>
   Math.max(0, maxFollowUps - parts.length);
 
 /** The parts with an empty one at the end, named `key`, while there is room. */
-export const addPart = (
-  parts: readonly PartDraft[],
-  key: string
-): readonly PartDraft[] =>
+export const addPart = (parts: readonly PartDraft[], key: string): readonly PartDraft[] =>
   roomForParts(parts) === 0
     ? parts
     : [...parts, { delaySeconds: 0, key, media: [], overrides: [], text: "" }];
 
 /** The parts without this one. */
-export const removePart = (
-  parts: readonly PartDraft[],
-  key: string
-): readonly PartDraft[] => parts.filter((part) => part.key !== key);
+export const removePart = (parts: readonly PartDraft[], key: string): readonly PartDraft[] =>
+  parts.filter((part) => part.key !== key);
 
 /**
  * The parts with this one moved `offset` places, earlier when negative, and
@@ -69,7 +57,7 @@ export const removePart = (
 export const movePart = (
   parts: readonly PartDraft[],
   key: string,
-  offset: number
+  offset: number,
 ): readonly PartDraft[] => {
   const from = parts.findIndex((part) => part.key === key);
   const moved = parts[from];
@@ -89,10 +77,8 @@ export const movePart = (
  */
 export const partTextOn = (
   part: Pick<PartDraft, "overrides" | "text">,
-  channelId: string
-): string =>
-  part.overrides.find((override) => override.channelId === channelId)?.text ??
-  part.text;
+  channelId: string,
+): string => part.overrides.find((override) => override.channelId === channelId)?.text ?? part.text;
 
 /**
  * A part's overrides with the channel's own text changed (its media of its
@@ -102,21 +88,20 @@ export const partTextOn = (
 export const withPartOverride = (
   overrides: readonly TextOverride[],
   channelId: string,
-  text: string | null
+  text: string | null,
 ): readonly TextOverride[] =>
   text === null
     ? overrides.filter((override) => override.channelId !== channelId)
     : overrides.map((override) =>
-        override.channelId === channelId ? { ...override, text } : override
+        override.channelId === channelId ? { ...override, text } : override,
       );
 
 /** The parts with `changes` made to this one. */
 export const updatePart = (
   parts: readonly PartDraft[],
   key: string,
-  changes: Partial<Omit<PartDraft, "key">>
-): readonly PartDraft[] =>
-  parts.map((part) => (part.key === key ? { ...part, ...changes } : part));
+  changes: Partial<Omit<PartDraft, "key">>,
+): readonly PartDraft[] => parts.map((part) => (part.key === key ? { ...part, ...changes } : part));
 
 /**
  * The parts as the post's content holds them: in order, each with a text
@@ -124,14 +109,12 @@ export const updatePart = (
  */
 export const followUpsOf = (
   parts: readonly PartDraft[],
-  channelIds: readonly string[]
+  channelIds: readonly string[],
 ): PostPart[] =>
   parts.map(({ delaySeconds, media, overrides, text }) => ({
     delaySeconds,
     media,
-    overrides: overrides.filter(({ channelId }) =>
-      channelIds.includes(channelId)
-    ),
+    overrides: overrides.filter(({ channelId }) => channelIds.includes(channelId)),
     text,
   }));
 
@@ -156,7 +139,7 @@ export const partsTaken = (
   platform: Platform,
   count: number,
   options?: TargetOptions,
-  offered = true
+  offered = true,
 ): PartsTaken => {
   const rules = rulesFor(platform, options).followUps;
 
@@ -175,9 +158,7 @@ export const partsTaken = (
 
 // One, five, fifteen and thirty minutes, one, two, six and twelve hours,
 // and a day: the longest a part waits.
-const offeredDelays = [
-  0, 60, 300, 900, 1800, 3600, 7200, 21_600, 43_200, 86_400,
-];
+const offeredDelays = [0, 60, 300, 900, 1800, 3600, 7200, 21_600, 43_200, 86_400];
 
 /**
  * The waits a part may be given, in seconds, shortest first, with the one
@@ -194,22 +175,16 @@ export const delayChoices = (current: number): readonly number[] =>
  * rules in a thread and a comment's where they are comments. Their images
  * and videos are checked where they are shown, and again by the server.
  */
-export const partsFitOn = <
-  C extends { readonly id: string; readonly platform: Platform },
->(
+export const partsFitOn = <C extends { readonly id: string; readonly platform: Platform }>(
   channels: readonly C[],
   parts: readonly PartDraft[],
   optionsOn: (channelId: string) => TargetOptions | undefined,
-  offered: (channel: C) => boolean
+  offered: (channel: C) => boolean,
 ): boolean =>
   channels.every(
     (channel) =>
-      partsTaken(
-        channel.platform,
-        parts.length,
-        optionsOn(channel.id),
-        offered(channel)
-      )._tag === "taken" &&
+      partsTaken(channel.platform, parts.length, optionsOn(channel.id), offered(channel))._tag ===
+        "taken" &&
       parts.every((part) =>
         fits(
           fitOn(
@@ -217,8 +192,8 @@ export const partsFitOn = <
             partTextOn(part, channel.id),
             part.media.length,
             optionsOn(channel.id),
-            partRulesFor(channel.platform, optionsOn(channel.id))
-          )
-        )
-      )
+            partRulesFor(channel.platform, optionsOn(channel.id)),
+          ),
+        ),
+      ),
   );

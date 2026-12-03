@@ -1,5 +1,4 @@
 import { describe, expect, it } from "@effect/vitest";
-
 import { makeAnswerConsent } from "#auth/answer-consent.ts";
 import type { ConsentReply } from "#auth/answer-consent.ts";
 import { makeChooseWorkspace } from "#auth/choose-workspace.ts";
@@ -83,8 +82,7 @@ describe(makeAnswerConsent, () => {
   it("does not allow when setting the workspace could not be sent", async () => {
     const answer = makeAnswerConsent({
       consent: async () => await Promise.resolve(redirect),
-      setActive: async () =>
-        await Promise.reject(new TypeError("Failed to fetch")),
+      setActive: async () => await Promise.reject(new TypeError("Failed to fetch")),
     });
 
     await expect(answer({ accept: true }, picked)).resolves.toBeFalsy();

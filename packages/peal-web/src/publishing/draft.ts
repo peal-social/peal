@@ -74,8 +74,7 @@ export const draftOf = (post: {
   })[];
 }): Draft => {
   const kept = post.targets.filter(
-    (target) =>
-      !(target.status?._tag === "Cancelled" && target.status.dropped === true)
+    (target) => !(target.status?._tag === "Cancelled" && target.status.dropped === true),
   );
 
   return {
@@ -95,31 +94,26 @@ export const draftOf = (post: {
               socialAccountId: target.socialAccountId,
               targetId: target.targetId,
             },
-      ])
+      ]),
     ),
   };
 };
 
 /** The draft's content, as `CreatePost`, `EditPost` and `SendPost` take it. */
 export const contentOf = (draft: Draft): Content =>
-  draft.poll === undefined
-    ? { parts: draft.parts }
-    : { parts: draft.parts, poll: draft.poll };
+  draft.poll === undefined ? { parts: draft.parts } : { parts: draft.parts, poll: draft.poll };
 
 /**
  * Where the post goes: an account it already went to keeps its target,
  * another gets a target id `newId` makes.
  */
-export const destinationsOf = (
-  draft: Draft,
-  newId: () => string
-): readonly Destination[] =>
+export const destinationsOf = (draft: Draft, newId: () => string): readonly Destination[] =>
   draft.accounts.map(
     (account) =>
       draft.targets[account] ?? {
         socialAccountId: SocialAccountId.make(account),
         targetId: PostTargetId.make(newId()),
-      }
+      },
   );
 
 /**
@@ -129,10 +123,7 @@ export const destinationsOf = (
 export const withTargets = (draft: Draft, newId: () => string): Draft => ({
   ...draft,
   targets: Object.fromEntries(
-    destinationsOf(draft, newId).map((target) => [
-      target.socialAccountId,
-      target,
-    ])
+    destinationsOf(draft, newId).map((target) => [target.socialAccountId, target]),
   ),
 });
 
@@ -149,9 +140,7 @@ export const toggleAccount = (draft: Draft, account: string): Draft =>
     : { ...draft, accounts: [...draft.accounts, account] };
 
 const withoutOverride = (part: Part, account: string): Part => {
-  const overrides = (part.overrides ?? []).filter(
-    (each) => each.socialAccountId !== account
-  );
+  const overrides = (part.overrides ?? []).filter((each) => each.socialAccountId !== account);
 
   const { overrides: _gone, ...rest } = part;
 
@@ -170,20 +159,16 @@ export const withOwnText = (
   draft: Draft,
   index: number,
   account: string,
-  text: string | null
+  text: string | null,
 ): Draft =>
   withPart(draft, index, (part) => {
     if (text === null) {
       return withoutOverride(part, account);
     }
 
-    const others = (part.overrides ?? []).filter(
-      (each) => each.socialAccountId !== account
-    );
+    const others = (part.overrides ?? []).filter((each) => each.socialAccountId !== account);
 
-    const own = (part.overrides ?? []).find(
-      (each) => each.socialAccountId === account
-    );
+    const own = (part.overrides ?? []).find((each) => each.socialAccountId === account);
 
     return {
       ...part,
@@ -203,21 +188,15 @@ export const ownTextOf = (part: Part, account: string): string | undefined =>
   (part.overrides ?? []).find((each) => each.socialAccountId === account)?.text;
 
 /** Attaches a file to a part, or takes it off. */
-export const toggleMedia = (
-  draft: Draft,
-  index: number,
-  assetId: string
-): Draft =>
+export const toggleMedia = (draft: Draft, index: number, assetId: string): Draft =>
   withPart(draft, index, (part) =>
     part.media.includes(MediaAssetId.make(assetId))
       ? {
           ...part,
-          altTexts: (part.altTexts ?? []).filter(
-            (each) => each.assetId !== assetId
-          ),
+          altTexts: (part.altTexts ?? []).filter((each) => each.assetId !== assetId),
           media: part.media.filter((each) => each !== assetId),
         }
-      : { ...part, media: [...part.media, MediaAssetId.make(assetId)] }
+      : { ...part, media: [...part.media, MediaAssetId.make(assetId)] },
   );
 
 /** Adds a part after the last one. */
@@ -228,22 +207,13 @@ export const addPart = (draft: Draft): Draft => ({
 
 /** Removes a part after the first. */
 export const removePart = (draft: Draft, index: number): Draft =>
-  index === 0
-    ? draft
-    : { ...draft, parts: draft.parts.filter((_, at) => at !== index) };
+  index === 0 ? draft : { ...draft, parts: draft.parts.filter((_, at) => at !== index) };
 
 /** How long a part waits after the one before it. */
-export const withDelay = (
-  draft: Draft,
-  index: number,
-  delaySeconds: number
-): Draft => withPart(draft, index, (part) => ({ ...part, delaySeconds }));
+export const withDelay = (draft: Draft, index: number, delaySeconds: number): Draft =>
+  withPart(draft, index, (part) => ({ ...part, delaySeconds }));
 
-const withPart = (
-  draft: Draft,
-  index: number,
-  change: (part: Part) => Part
-): Draft => ({
+const withPart = (draft: Draft, index: number, change: (part: Part) => Part): Draft => ({
   ...draft,
   parts: draft.parts.map((part, at) => (at === index ? change(part) : part)),
 });
@@ -255,9 +225,7 @@ const isMediaType = Schema.is(MediaType);
 const isLogin = Schema.is(Login);
 
 /** The accounts a post can go to: active, on a platform that takes posts. */
-export const postableAccounts = (
-  accounts: readonly Account[]
-): readonly KnownSocialAccount[] =>
+export const postableAccounts = (accounts: readonly Account[]): readonly KnownSocialAccount[] =>
   accounts.flatMap((account) =>
     account.status === "active" && isPlatform(account.platform)
       ? [
@@ -267,7 +235,7 @@ export const postableAccounts = (
             socialAccountId: SocialAccountId.make(account.id),
           },
         ]
-      : []
+      : [],
   );
 
 /** A file of the workspace as the media model describes it. */
@@ -295,7 +263,7 @@ export const readyFiles = (files: readonly File[]): readonly KnownFile[] =>
             width: file.width,
           },
         ]
-      : []
+      : [],
   );
 
 /**
@@ -303,11 +271,7 @@ export const readyFiles = (files: readonly File[]): readonly KnownFile[] =>
  * checks it: none while nothing is chosen, as the composer says so
  * itself.
  */
-export const problemsOf = (
-  draft: Draft,
-  facts: Facts,
-  newId: () => string
-): readonly Violation[] =>
+export const problemsOf = (draft: Draft, facts: Facts, newId: () => string): readonly Violation[] =>
   draft.accounts.length === 0
     ? []
     : violationsOf(contentOf(draft), destinationsOf(draft, newId), facts);
@@ -328,14 +292,9 @@ export interface Count {
  * text it receives (its own, or the part's), against the first limit its
  * rules set for a part with or without files.
  */
-export const countsOf = (
-  draft: Draft,
-  accounts: readonly KnownSocialAccount[]
-): readonly Count[] =>
+export const countsOf = (draft: Draft, accounts: readonly KnownSocialAccount[]): readonly Count[] =>
   draft.accounts.flatMap((account) => {
-    const known = accounts.find(
-      ({ socialAccountId }) => socialAccountId === account
-    );
+    const known = accounts.find(({ socialAccountId }) => socialAccountId === account);
 
     if (known === undefined) {
       return [];
@@ -344,17 +303,13 @@ export const countsOf = (
     const options = draft.targets[account]?.options;
 
     return draft.parts.map((part, index): Count => {
-      const override = (part.overrides ?? []).find(
-        (each) => each.socialAccountId === account
-      );
+      const override = (part.overrides ?? []).find((each) => each.socialAccountId === account);
 
       const text = override?.text ?? part.text;
       const media = override?.media ?? part.media;
 
       const rules =
-        index === 0
-          ? rulesFor(known.platform, options)
-          : partRulesFor(known.platform, options);
+        index === 0 ? rulesFor(known.platform, options) : partRulesFor(known.platform, options);
 
       const [limit] = textLimitsOf(rules, media.length > 0);
       const unit = limit?.unit ?? "graphemes";
@@ -402,12 +357,10 @@ export const whenOf = (choice: WallClockChoice): Option.Option<When> => {
           date: choice.date,
           time: { hour, minute },
           timeZone,
-        }))
+        })),
       );
 };
 
 /** Now, on the person's zone, which the post keeps as its own. */
 export const nowIn = (timeZone: string): Option.Option<When> =>
-  decodeTimeZone(timeZone).pipe(
-    Option.map((zone): When => ({ _tag: "Now", timeZone: zone }))
-  );
+  decodeTimeZone(timeZone).pipe(Option.map((zone): When => ({ _tag: "Now", timeZone: zone })));

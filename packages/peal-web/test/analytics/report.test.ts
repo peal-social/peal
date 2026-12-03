@@ -1,6 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
 import { DateTime } from "effect";
-
 import {
   dayDate,
   engagementOf,
@@ -32,17 +31,13 @@ const summaryWith = (quotes: number | null, posts = 1): AnalyticsSummary => ({
 
 describe(rangeEnding, () => {
   it("ends on today, which it counts", () => {
-    expect(
-      rangeEnding({ day: 9, month: 11, year: 2026 }, "7", "Europe/Paris")
-    ).toStrictEqual({
+    expect(rangeEnding({ day: 9, month: 11, year: 2026 }, "7", "Europe/Paris")).toStrictEqual({
       from: "2026-11-03",
       timeZone: "Europe/Paris",
       to: "2026-11-09",
     });
 
-    expect(
-      rangeEnding({ day: 1, month: 3, year: 2028 }, "30", "America/New_York")
-    ).toStrictEqual({
+    expect(rangeEnding({ day: 1, month: 3, year: 2028 }, "30", "America/New_York")).toStrictEqual({
       // 2028 is a leap year: February has 29 days.
       from: "2028-02-01",
       timeZone: "America/New_York",
@@ -55,7 +50,7 @@ describe(summaryTimeZone, () => {
   it("takes the reader's zone, or UTC when the browser cannot tell it", () => {
     expect(summaryTimeZone("Europe/Paris")).toBe("Europe/Paris");
     expect(summaryTimeZone("America/Argentina/Buenos_Aires")).toBe(
-      "America/Argentina/Buenos_Aires"
+      "America/Argentina/Buenos_Aires",
     );
     // What engines answer when the system's zone is not one they know.
     expect(summaryTimeZone("Etc/Unknown")).toBe("UTC");
@@ -65,25 +60,14 @@ describe(summaryTimeZone, () => {
 
 describe(dayDate, () => {
   it("puts a day at midnight UTC, to be written in UTC", () => {
-    expect(dayDate("2026-11-09").toISOString()).toBe(
-      "2026-11-09T00:00:00.000Z"
-    );
+    expect(dayDate("2026-11-09").toISOString()).toBe("2026-11-09T00:00:00.000Z");
   });
 });
 
 describe(shownKeys, () => {
   it("draws quotes only where a platform counts them", () => {
-    expect(shownKeys(summaryWith(null))).toStrictEqual([
-      "likes",
-      "reposts",
-      "replies",
-    ]);
-    expect(shownKeys(summaryWith(0))).toStrictEqual([
-      "likes",
-      "reposts",
-      "replies",
-      "quotes",
-    ]);
+    expect(shownKeys(summaryWith(null))).toStrictEqual(["likes", "reposts", "replies"]);
+    expect(shownKeys(summaryWith(0))).toStrictEqual(["likes", "reposts", "replies", "quotes"]);
   });
 
   it("knows a range where nothing went out", () => {
@@ -104,7 +88,7 @@ describe(engagementOf, () => {
         replies: 2,
         reposts: 1,
         saves: null,
-      })
+      }),
     ).toBe(6);
   });
 });
@@ -126,7 +110,7 @@ describe(readingRows, () => {
             saves: null,
           },
         },
-      ])
+      ]),
     ).toStrictEqual([
       {
         at: Date.UTC(2026, 10, 9, 10, 7),

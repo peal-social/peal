@@ -1,5 +1,4 @@
 import { describe, expect, it } from "@effect/vitest";
-
 import { duplicateFailureOf, mayDuplicate } from "#posts/duplicate.ts";
 
 describe(mayDuplicate, () => {

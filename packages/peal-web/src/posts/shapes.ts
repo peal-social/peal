@@ -4,17 +4,12 @@ import type { Approvals } from "peal-domain-publishing/Approval/ChooseApprovals.
 import type { Content, Part, Poll } from "peal-domain-publishing/Post/Content";
 import type { Origin } from "peal-domain-publishing/Post/Origin";
 import type { Written } from "peal-domain-publishing/Post/PostState";
-import type {
-  FailureReason,
-  Target,
-  UnconfirmedReason,
-} from "peal-domain-publishing/Post/Target";
+import type { FailureReason, Target, UnconfirmedReason } from "peal-domain-publishing/Post/Target";
 import { queueOfSlot } from "peal-domain-publishing/Queue/Slot.id";
 import { PlatformName } from "peal-domain-publishing/Rules/PlatformName";
 import type { TargetOptions } from "peal-domain-publishing/Rules/TargetOptions";
 import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
-
 import type { Channel } from "#channels/accounts.ts";
 import { statusOf } from "#publishing/standing.ts";
 import type { Status } from "#publishing/standing.ts";
@@ -44,13 +39,9 @@ export type SocialChannel = Omit<Channel, "platform"> & {
 const isPlatform = Schema.is(PlatformName);
 
 /** The workspace's channels posts go out on, in the roster's order. */
-export const socialChannelsOf = (
-  channels: readonly Channel[]
-): readonly SocialChannel[] =>
+export const socialChannelsOf = (channels: readonly Channel[]): readonly SocialChannel[] =>
   channels.flatMap((channel) =>
-    isPlatform(channel.platform)
-      ? [{ ...channel, platform: channel.platform }]
-      : []
+    isPlatform(channel.platform) ? [{ ...channel, platform: channel.platform }] : [],
   );
 
 export type { Media } from "#media/media.ts";
@@ -63,7 +54,7 @@ export type { TargetOptions } from "peal-domain-publishing/Rules/TargetOptions";
 export type { Kind as MediaKind } from "peal-domain-media/Asset/Format";
 
 /** Which of a workspace's posts wait for an approval. */
-export type ApprovalPolicy = typeof Approvals.Type;
+export type ApprovalPolicy = Approvals;
 
 /** An image or a video of the library shown with a part, and its description. */
 export interface MediaAttachment {
@@ -187,7 +178,7 @@ export interface PostOrigin {
 
 const attachmentsOf = (
   media: readonly string[],
-  altTexts: Part["altTexts"]
+  altTexts: Part["altTexts"],
 ): readonly MediaAttachment[] =>
   media.map((mediaId) => ({
     altText: altTexts?.find(({ assetId }) => assetId === mediaId)?.text ?? "",
@@ -202,7 +193,7 @@ const overridesOf = (part: Part): readonly TextOverride[] =>
           channelId: override.socialAccountId,
           media: attachmentsOf(override.media, part.altTexts),
           text: override.text,
-        }
+        },
   );
 
 /** What a post the model holds says, as the composer edits it. */
@@ -226,14 +217,11 @@ export const postContentOf = (content: Content): PostContent => {
 // The descriptions of a part's files and of its overrides' own, each once.
 const altTextsOf = (
   media: readonly MediaAttachment[],
-  overrides: readonly TextOverride[]
+  overrides: readonly TextOverride[],
 ): Part["altTexts"] => {
   const described = new Map<string, string>();
 
-  for (const attachment of [
-    ...media,
-    ...overrides.flatMap((override) => override.media ?? []),
-  ]) {
+  for (const attachment of [...media, ...overrides.flatMap((override) => override.media ?? [])]) {
     if (attachment.altText !== "" && !described.has(attachment.mediaId)) {
       described.set(attachment.mediaId, attachment.altText);
     }
@@ -265,7 +253,7 @@ const partOf = (
   text: string,
   media: readonly MediaAttachment[],
   overrides: readonly TextOverride[],
-  delaySeconds: number
+  delaySeconds: number,
 ): Part => {
   const altTexts = altTextsOf(media, overrides) ?? [];
 
@@ -276,9 +264,7 @@ const partOf = (
   };
 
   const overridden: Part =
-    overrides.length === 0
-      ? part
-      : { ...part, overrides: overrides.map(overrideOf) };
+    overrides.length === 0 ? part : { ...part, overrides: overrides.map(overrideOf) };
 
   // A part keeps alt texts only when one of its files has some.
   return altTexts.length === 0 ? overridden : { ...overridden, altTexts };
@@ -290,7 +276,7 @@ export const contentOfPost = (content: PostContent): Content => {
     parts: [
       partOf(content.text, content.media, content.overrides, 0),
       ...(content.followUps ?? []).map((part) =>
-        partOf(part.text, part.media, part.overrides, part.delaySeconds)
+        partOf(part.text, part.media, part.overrides, part.delaySeconds),
       ),
     ],
   };
@@ -310,13 +296,10 @@ const reasonWords: ReadonlyMap<string, string> = new Map([
 ]);
 
 /** A failure reason of the model's, by the catalogues' words. */
-export const reasonWordOf = (reason: FailureReason): string =>
-  reasonWords.get(reason) ?? reason;
+export const reasonWordOf = (reason: FailureReason): string => reasonWords.get(reason) ?? reason;
 
 // A target's status by the catalogues' words, from the model's tag.
-const targetStatuses: Readonly<
-  Record<Target["status"]["_tag"], PostTargetStatus>
-> = {
+const targetStatuses: Readonly<Record<Target["status"]["_tag"], PostTargetStatus>> = {
   Cancelled: "cancelled",
   Failed: "failed",
   Pending: "pending",
@@ -325,8 +308,7 @@ const targetStatuses: Readonly<
   Unconfirmed: "unconfirmed",
 };
 
-const targetStatusOf = (status: Target["status"]): PostTargetStatus =>
-  targetStatuses[status._tag];
+const targetStatusOf = (status: Target["status"]): PostTargetStatus => targetStatuses[status._tag];
 
 /** A target of the model's, as a post's page reads it. */
 export const postTargetOf = (target: Target, partCount: number): PostTarget => {
@@ -337,15 +319,13 @@ export const postTargetOf = (target: Target, partCount: number): PostTarget => {
     channelId: target.socialAccountId,
     dropped: status._tag === "Cancelled" && status.dropped === true,
     editedAt: target.editedAt ?? null,
-    failureReason:
-      status._tag === "Failed" ? reasonWordOf(status.reason) : null,
+    failureReason: status._tag === "Failed" ? reasonWordOf(status.reason) : null,
     id: target.targetId,
     keptPrivate: published?.keptPrivate ?? false,
     options: target.options ?? null,
     parts: { count: partCount, live: target.liveParts },
     partsLeftOut: published?.partsLeftOut ?? false,
-    permalink:
-      published?.permalink ?? target.liveParts.at(0)?.permalink ?? null,
+    permalink: published?.permalink ?? target.liveParts.at(0)?.permalink ?? null,
     publishedAt: published?.publishedAt ?? null,
     removedAt: target.removedAt ?? null,
     round: target.round,
@@ -363,9 +343,7 @@ export const postOf = (postId: string, written: Written): Post => {
   const schedule = status._tag === "Draft" ? null : (status.schedule ?? null);
 
   const slot =
-    status._tag === "Scheduled" || status._tag === "PendingApproval"
-      ? status.slot
-      : null;
+    status._tag === "Scheduled" || status._tag === "PendingApproval" ? status.slot : null;
 
   return {
     authorId: written.authorId,
@@ -378,15 +356,10 @@ export const postOf = (postId: string, written: Written): Post => {
       scheduledVia: written.scheduledVia ?? null,
     },
     queueId: slot === null ? null : queueOfSlot(slot),
-    schedule:
-      schedule === null
-        ? null
-        : { at: schedule.at, timeZone: schedule.timeZone },
+    schedule: schedule === null ? null : { at: schedule.at, timeZone: schedule.timeZone },
     shortenLinks: written.shortenLinks === true,
     status: statusOf(status._tag),
-    targets: written.targets.map((target) =>
-      postTargetOf(target, written.content.parts.length)
-    ),
+    targets: written.targets.map((target) => postTargetOf(target, written.content.parts.length)),
     written,
   };
 };

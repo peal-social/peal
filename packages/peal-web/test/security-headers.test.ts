@@ -1,55 +1,54 @@
-import { describe, expect, it } from "@effect/vitest";
+import { describe, expect, it } from "vitest";
+import {
+  applySecurityHeaders,
+  hstsValue,
+  isHostedLinkPath,
+  securityHeadersFor,
+} from "#server/headers.ts";
 
-import config from "../next.config.ts";
+describe("security headers", () => {
+  it("sets base security headers on every page", () => {
+    const headers = securityHeadersFor("/login", false);
 
-const rules = async () => (await config.headers?.()) ?? [];
-
-describe("next.config.ts", () => {
-  it("does not advertise Next.js", () => {
-    expect(config.poweredByHeader).toBeFalsy();
+    expect(headers.get("content-security-policy")).toContain("frame-ancestors 'none'");
+    expect(headers.get("x-frame-options")).toBe("DENY");
+    expect(headers.get("x-content-type-options")).toBe("nosniff");
+    expect(headers.get("x-robots-tag")).toBe("noindex, nofollow");
+    expect(headers.get("referrer-policy")).toBe("strict-origin-when-cross-origin");
+    expect(headers.get("strict-transport-security")).toBeNull();
   });
 
-  it("applies its headers to every path, /api/* included", async () => {
-    const [everywhere] = await rules();
+  it("includes HSTS only in production", () => {
+    const headers = securityHeadersFor("/login", true);
 
-    expect(everywhere?.source).toBe("/:path*");
+    expect(headers.get("strict-transport-security")).toBe(hstsValue);
   });
 
-  it("keeps a connect link's page and the confirmation page, whose addresses hold a token, out of referers, caches and search engines", async () => {
-    const [, ...hosted] = await rules();
-
-    expect(hosted.map((rule) => rule.source)).toStrictEqual([
+  it("sets strict no-store and no-referrer on hosted link and email confirmation paths", () => {
+    for (const pathname of [
       "/connect/link",
-      "/:locale/connect/link",
-      "/verify-email",
-      "/:locale/verify-email",
+      "/fr/connect/link",
       "/confirm-email",
-      "/:locale/confirm-email",
-    ]);
+      "/fr/confirm-email",
+      "/verify-email",
+    ]) {
+      expect(isHostedLinkPath(pathname)).toBeTruthy();
 
-    for (const rule of hosted) {
-      expect(rule.headers).toStrictEqual([
-        { key: "Cache-Control", value: "no-store" },
-        { key: "Referrer-Policy", value: "no-referrer" },
-        { key: "X-Robots-Tag", value: "noindex, nofollow" },
-      ]);
+      const headers = securityHeadersFor(pathname, true);
+
+      expect(headers.get("cache-control")).toBe("no-store");
+      expect(headers.get("referrer-policy")).toBe("no-referrer");
     }
   });
 
-  it.each([
-    [
-      "Content-Security-Policy",
-      "base-uri 'self'; form-action 'self'; frame-ancestors 'none'; object-src 'none'",
-    ],
-    ["X-Frame-Options", "DENY"],
-    ["X-Content-Type-Options", "nosniff"],
-    ["Referrer-Policy", "strict-origin-when-cross-origin"],
-    ["Permissions-Policy", "camera=(), microphone=(), geolocation=()"],
-    ["X-Robots-Tag", "noindex, nofollow"],
-  ])("sends %s", async (key, value) => {
-    const [everywhere] = await rules();
-    const headers = everywhere?.headers ?? [];
+  it("preserves a route-specific CSP when applying security headers", () => {
+    const response = new Response("ok", {
+      headers: { "Content-Security-Policy": "default-src 'none'; sandbox" },
+    });
 
-    expect(headers.find((header) => header.key === key)?.value).toBe(value);
+    const secured = applySecurityHeaders(response, "/studio-assets/a.svg", true);
+
+    expect(secured.headers.get("content-security-policy")).toBe("default-src 'none'; sandbox");
+    expect(secured.headers.get("x-frame-options")).toBe("DENY");
   });
 });

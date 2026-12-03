@@ -1,5 +1,4 @@
 import type { CommentRow } from "peal-domain-inbox/Comment/CommentStore";
-
 import type { ComposerChoice } from "#inbox/composer-choice.ts";
 import { stateOf } from "#inbox/thread-tree.ts";
 
@@ -13,12 +12,11 @@ import { stateOf } from "#inbox/thread-tree.ts";
  */
 export const commentTargetOf = (
   comments: readonly CommentRow[],
-  choice: ComposerChoice | null
+  choice: ComposerChoice | null,
 ): CommentRow | undefined =>
   comments.find(
     (comment) =>
-      comment.commentId === choice?.id &&
-      (choice.written || stateOf(comment) !== "deleted")
+      comment.commentId === choice?.id && (choice.written || stateOf(comment) !== "deleted"),
   ) ??
   comments.find((comment) => stateOf(comment) === "new") ??
   comments.findLast((comment) => stateOf(comment) !== "deleted");

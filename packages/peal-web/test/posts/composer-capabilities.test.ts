@@ -1,30 +1,17 @@
 import { describe, expect, it } from "@effect/vitest";
-
 import { capabilitiesOf } from "#posts/composer-capabilities.ts";
 import type { Permission, Post, PostStatus } from "#posts/shapes.ts";
-
 import { writtenFixture } from "./fixtures.ts";
 
 const author = "5b1c5f7e-3d2a-4c1b-9e8f-7a6b5c4d3e2f";
 
 const colleague = "0e9d8c7b-6a5f-4e3d-8c2b-1a0f9e8d7c6b";
 
-const contributor: readonly Permission[] = [
-  "post:read",
-  "post:create",
-  "post:update",
-];
+const contributor: readonly Permission[] = ["post:read", "post:create", "post:update"];
 
-const editor: readonly Permission[] = [
-  ...contributor,
-  "post:delete",
-  "post:schedule",
-];
+const editor: readonly Permission[] = [...contributor, "post:delete", "post:schedule"];
 
-const postIn = (
-  status: PostStatus,
-  authorId: string | null = author
-): Post => ({
+const postIn = (status: PostStatus, authorId: string | null = author): Post => ({
   authorId,
   content: { media: [], overrides: [], text: "A synthetic post" },
   id: "00000000-0000-7000-8000-000000000001",
@@ -48,7 +35,7 @@ describe(capabilitiesOf, () => {
         post: draft,
         saved: true,
         userId: author,
-      }).canDiscard
+      }).canDiscard,
     ).toBeTruthy();
     expect(
       capabilitiesOf({
@@ -56,7 +43,7 @@ describe(capabilitiesOf, () => {
         post: draft,
         saved: true,
         userId: colleague,
-      }).canDiscard
+      }).canDiscard,
     ).toBeFalsy();
     expect(
       capabilitiesOf({
@@ -64,7 +51,7 @@ describe(capabilitiesOf, () => {
         post: draft,
         saved: true,
         userId: colleague,
-      }).canDiscard
+      }).canDiscard,
     ).toBeTruthy();
   });
 
@@ -75,7 +62,7 @@ describe(capabilitiesOf, () => {
         post: undefined,
         saved: false,
         userId: author,
-      }).canDiscard
+      }).canDiscard,
     ).toBeFalsy();
     expect(
       capabilitiesOf({
@@ -83,7 +70,7 @@ describe(capabilitiesOf, () => {
         post: undefined,
         saved: true,
         userId: author,
-      }).canDiscard
+      }).canDiscard,
     ).toBeTruthy();
   });
 
@@ -96,7 +83,7 @@ describe(capabilitiesOf, () => {
         post: scheduled,
         saved: true,
         userId: author,
-      })
+      }),
     ).toMatchObject({
       canCancel: true,
       canDiscard: false,
@@ -109,7 +96,7 @@ describe(capabilitiesOf, () => {
         post: scheduled,
         saved: true,
         userId: author,
-      }).canUnschedule
+      }).canUnschedule,
     ).toBeFalsy();
     expect(
       capabilitiesOf({
@@ -117,7 +104,7 @@ describe(capabilitiesOf, () => {
         post: postIn("draft"),
         saved: true,
         userId: author,
-      })
+      }),
     ).toMatchObject({ canCancel: false, canUnschedule: false });
   });
 });
@@ -127,7 +114,7 @@ const approver: readonly Permission[] = [...editor, "post:approve"];
 const of = (
   permissions: readonly Permission[],
   post: Post | undefined,
-  approvalPolicy: "always" | "contributorsAndApplications" | "never"
+  approvalPolicy: "always" | "contributorsAndApplications" | "never",
 ) =>
   capabilitiesOf({
     approvalPolicy,
@@ -142,20 +129,14 @@ describe("capabilitiesOf, where posts wait for an approval", () => {
     expect(of(contributor, postIn("draft"), "never").canSchedule).toBeFalsy();
 
     for (const policy of ["contributorsAndApplications", "always"] as const) {
-      const { canSchedule, willWait } = of(
-        contributor,
-        postIn("draft"),
-        policy
-      );
+      const { canSchedule, willWait } = of(contributor, postIn("draft"), policy);
 
       expect([canSchedule, willWait]).toStrictEqual([true, true]);
     }
   });
 
   it("tells an editor whether what they schedule waits", () => {
-    expect(
-      of(editor, postIn("draft"), "contributorsAndApplications").willWait
-    ).toBeFalsy();
+    expect(of(editor, postIn("draft"), "contributorsAndApplications").willWait).toBeFalsy();
     expect(of(editor, postIn("draft"), "always").willWait).toBeTruthy();
     expect(of(editor, postIn("draft"), "never").willWait).toBeFalsy();
   });
@@ -187,12 +168,8 @@ describe("capabilitiesOf, where posts wait for an approval", () => {
   });
 
   it("lets those who may approve decide on a post that waits, not staff acting as them", () => {
-    expect(
-      of(approver, postIn("awaitingApproval"), "always").canDecide
-    ).toBeTruthy();
-    expect(
-      of(editor, postIn("awaitingApproval"), "always").canDecide
-    ).toBeFalsy();
+    expect(of(approver, postIn("awaitingApproval"), "always").canDecide).toBeTruthy();
+    expect(of(editor, postIn("awaitingApproval"), "always").canDecide).toBeFalsy();
     expect(of(approver, postIn("scheduled"), "always").canDecide).toBeFalsy();
   });
 });

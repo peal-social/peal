@@ -109,7 +109,7 @@ const closingBracket = (source: string, from: number): number => {
 
 const emphasisAt = (
   source: string,
-  index: number
+  index: number,
 ): { readonly marker: string; readonly strong: boolean } | null => {
   const character = source[index];
 
@@ -134,11 +134,7 @@ const emphasisAt = (
   return { marker, strong };
 };
 
-const closingMarker = (
-  source: string,
-  from: number,
-  marker: string
-): number => {
+const closingMarker = (source: string, from: number, marker: string): number => {
   let index = source.indexOf(marker, from);
 
   while (index !== -1) {
@@ -182,10 +178,7 @@ const codeAt = (source: string, index: number): Read | null => {
 const linkAt = (source: string, index: number): Read | null => {
   const close = closingBracket(source, index + 1);
 
-  const end =
-    close !== -1 && source[close + 1] === "("
-      ? source.indexOf(")", close + 2)
-      : -1;
+  const end = close !== -1 && source[close + 1] === "(" ? source.indexOf(")", close + 2) : -1;
 
   if (end === -1) {
     return null;
@@ -218,9 +211,7 @@ const emphasizedAt = (source: string, index: number): Read | null => {
 
   return {
     next: end + emphasis.marker.length,
-    nodes: [
-      emphasis.strong ? { _tag: "strong", children } : { _tag: "em", children },
-    ],
+    nodes: [emphasis.strong ? { _tag: "strong", children } : { _tag: "em", children }],
   };
 };
 
@@ -336,10 +327,7 @@ export const parseMarkdown = (source: string): readonly Block[] => {
     if (line.trim() === "") {
       flush();
     } else if (item !== null) {
-      if (
-        paragraph.length > 0 ||
-        (list !== null && list.ordered !== item.ordered)
-      ) {
+      if (paragraph.length > 0 || (list !== null && list.ordered !== item.ordered)) {
         flush();
       }
 

@@ -1,12 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Option } from "effect";
-
-import {
-  heardOtherTab,
-  keepsItsPlace,
-  restoredPage,
-  tabAnswer,
-} from "#auth/other-tabs.ts";
+import { heardOtherTab, keepsItsPlace, restoredPage, tabAnswer } from "#auth/other-tabs.ts";
 import type { TabSide } from "#auth/other-tabs.ts";
 import { sessionNewsKey, tellOtherTabs } from "#auth/session-news.ts";
 
@@ -57,9 +51,7 @@ const browserOf = (...tabs: readonly ReturnType<typeof tabAt>[]) =>
 describe("what a tab does once the person signed in changes", () => {
   it("leaves a page nobody was signed in to as it is", () => {
     for (const now of [Option.some(ada), Option.none()]) {
-      expect(tabAnswer({ keepsPlace: false, now, shown: Option.none() })).toBe(
-        "stay"
-      );
+      expect(tabAnswer({ keepsPlace: false, now, shown: Option.none() })).toBe("stay");
     }
   });
 
@@ -70,7 +62,7 @@ describe("what a tab does once the person signed in changes", () => {
           keepsPlace,
           now: Option.some(ada),
           shown: Option.some(ada),
-        })
+        }),
       ).toBe("stay");
     }
   });
@@ -81,7 +73,7 @@ describe("what a tab does once the person signed in changes", () => {
         keepsPlace: false,
         now: Option.some(bob),
         shown: Option.some(ada),
-      })
+      }),
     ).toBe("openHome");
   });
 
@@ -91,7 +83,7 @@ describe("what a tab does once the person signed in changes", () => {
         keepsPlace: false,
         now: Option.none(),
         shown: Option.some(ada),
-      })
+      }),
     ).toBe("reloadHere");
   });
 
@@ -101,14 +93,14 @@ describe("what a tab does once the person signed in changes", () => {
         keepsPlace: true,
         now: Option.some(bob),
         shown: Option.some(ada),
-      })
+      }),
     ).toBe("reloadHere");
     expect(
       tabAnswer({
         keepsPlace: true,
         now: Option.none(),
         shown: Option.some(ada),
-      })
+      }),
     ).toBe("reloadHere");
   });
 
@@ -138,7 +130,7 @@ describe("a tab hearing another tab's news", () => {
       heardOtherTab(tab.side, {
         key: "peal.measurement-news",
         newValue: JSON.stringify({ kind: "signedOut" }),
-      })
+      }),
     ).toBe("stay");
     expect(tab.did).toStrictEqual([]);
   });
@@ -160,7 +152,7 @@ describe("two tabs of one browser", () => {
     // Ada writes in tab A; her session ended, and she signs in in tab B.
     const [writing, signingIn] = browserOf(
       tabAt("/studio/posts", Option.some(ada)),
-      tabAt("/login", Option.some(ada))
+      tabAt("/login", Option.some(ada)),
     );
 
     tellOtherTabs({ kind: "signedIn", userId: ada }, signingIn?.storage);
@@ -171,7 +163,7 @@ describe("two tabs of one browser", () => {
   it("opens the app's home anew for someone else signed in elsewhere", () => {
     const [adas, bobs] = browserOf(
       tabAt("/studio/posts", Option.some(ada)),
-      tabAt("/login", Option.none())
+      tabAt("/login", Option.none()),
     );
 
     tellOtherTabs({ kind: "signedIn", userId: bob }, bobs?.storage);
@@ -182,7 +174,7 @@ describe("two tabs of one browser", () => {
   it("loads the page again once its person signed out elsewhere", () => {
     const [left, signingOut] = browserOf(
       tabAt("/studio/posts", Option.some(ada)),
-      tabAt("/settings/account", Option.some(ada))
+      tabAt("/settings/account", Option.some(ada)),
     );
 
     tellOtherTabs({ kind: "signedOut" }, signingOut?.storage);
@@ -195,7 +187,7 @@ describe("two tabs of one browser", () => {
   it("keeps an authorization's page where it is", () => {
     const [consent, bobs] = browserOf(
       tabAt("/oauth/consent", Option.some(ada)),
-      tabAt("/login", Option.none())
+      tabAt("/login", Option.none()),
     );
 
     tellOtherTabs({ kind: "signedIn", userId: bob }, bobs?.storage);
@@ -206,7 +198,7 @@ describe("two tabs of one browser", () => {
   it("leaves a page nobody was signed in to as it is", () => {
     const [review, signingIn] = browserOf(
       tabAt("/review/synthetic-link", Option.none()),
-      tabAt("/login", Option.none())
+      tabAt("/login", Option.none()),
     );
 
     tellOtherTabs({ kind: "signedIn", userId: ada }, signingIn?.storage);
@@ -240,27 +232,21 @@ describe("a page the back-forward cache restores", () => {
   it("keeps the same person's page", async () => {
     const tab = tabAt("/studio/posts", Option.some(ada));
 
-    await expect(
-      restoredPage(tab.side, answering(Option.some(ada)))
-    ).resolves.toBe("stay");
+    await expect(restoredPage(tab.side, answering(Option.some(ada)))).resolves.toBe("stay");
     expect(tab.did).toStrictEqual([]);
   });
 
   it("opens the app's home for someone else", async () => {
     const tab = tabAt("/studio/posts", Option.some(ada));
 
-    await expect(
-      restoredPage(tab.side, answering(Option.some(bob)))
-    ).resolves.toBe("openHome");
+    await expect(restoredPage(tab.side, answering(Option.some(bob)))).resolves.toBe("openHome");
     expect(tab.did).toStrictEqual(["markLeaving", "openHome"]);
   });
 
   it("loads the page again once signed out", async () => {
     const tab = tabAt("/studio/posts", Option.some(ada));
 
-    await expect(
-      restoredPage(tab.side, answering(Option.none()))
-    ).resolves.toBe("reloadHere");
+    await expect(restoredPage(tab.side, answering(Option.none()))).resolves.toBe("reloadHere");
     expect(tab.did).toStrictEqual(["markLeaving", "reloadHere"]);
   });
 
@@ -272,7 +258,7 @@ describe("a page the back-forward cache restores", () => {
         await Promise.resolve();
 
         throw new Error("synthetic unreachable server");
-      })
+      }),
     ).resolves.toBe("stay");
     expect(tab.did).toStrictEqual([]);
   });

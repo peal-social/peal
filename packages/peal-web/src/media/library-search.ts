@@ -69,7 +69,7 @@ const PageKeySchema = Schema.fromJsonString(
     kind: Schema.NullOr(MediaKindSchema),
     text: Schema.String,
     workspaceId: Schema.String,
-  })
+  }),
 );
 
 const encodeKey = Schema.encodeSync(PageKeySchema);
@@ -80,7 +80,7 @@ const decodeKey = Schema.decodeUnknownSync(PageKeySchema);
 export const pageKeyOf = (
   workspaceId: string,
   search: LibrarySearch,
-  cursor: Option.Option<string>
+  cursor: Option.Option<string>,
 ): string =>
   encodeKey({
     cursor: Option.getOrNull(cursor),

@@ -1,6 +1,5 @@
 import { Context, Effect } from "effect";
 import type { SignedRequest } from "peal-domain-media/Systems/Signer";
-
 import { TransferFailed } from "#media/transfer-failed.ts";
 
 /**
@@ -14,7 +13,7 @@ export class Transfer extends Context.Service<
     readonly put: (
       request: SignedRequest,
       body: Blob,
-      onProgress: (sentBytes: number) => void
+      onProgress: (sentBytes: number) => void,
     ) => Effect.Effect<void, TransferFailed>;
   }
 >()("peal-web/media/Transfer") {}
@@ -43,12 +42,12 @@ export const browserTransfer = Transfer.of({
         resume(
           xhr.status >= 200 && xhr.status < 300
             ? Effect.succeed(undefined)
-            : Effect.fail(new TransferFailed({ status: xhr.status }))
+            : Effect.fail(TransferFailed.make({ status: xhr.status })),
         );
       });
 
       const noAnswer = () => {
-        resume(Effect.fail(new TransferFailed({ status: null })));
+        resume(Effect.fail(TransferFailed.make({ status: null })));
       };
 
       xhr.addEventListener("error", noAnswer);

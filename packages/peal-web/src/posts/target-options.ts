@@ -1,5 +1,4 @@
 import { Match, Option, Result, Schema } from "effect";
-import type { useTranslations } from "next-intl";
 import {
   instagramCoverTypes,
   LinkedInMentionSchema,
@@ -64,21 +63,16 @@ export type PostMediaKinds = readonly MediaKind[] | undefined;
  * The kinds of the post's attachments, once each is read: unknown while
  * one is not, so every field shows until then.
  */
-export const mediaKindsOf = (
-  attached: readonly AttachedKind[]
-): PostMediaKinds => {
+export const mediaKindsOf = (attached: readonly AttachedKind[]): PostMediaKinds => {
   const kinds = attached.flatMap(({ media }) =>
-    Option.match(media, { onNone: () => [], onSome: ({ kind }) => [kind] })
+    Option.match(media, { onNone: () => [], onSome: ({ kind }) => [kind] }),
   );
 
   return kinds.length === attached.length ? kinds : undefined;
 };
 
 /** Whether the post's media are those a field is for. */
-export const matchesMedia = (
-  condition: MediaCondition,
-  media: readonly MediaKind[]
-): boolean => {
+export const matchesMedia = (condition: MediaCondition, media: readonly MediaKind[]): boolean => {
   if (condition === "video") {
     return media.includes("video");
   }
@@ -90,10 +84,8 @@ export const matchesMedia = (
   return media.length > 0 && media.every((kind) => kind === "image");
 };
 
-/** A message of the `Posts.Options` namespace. */
-export type OptionsText = Parameters<
-  ReturnType<typeof useTranslations<"Posts.Options">>
->[0];
+/** A message key of the `Posts.Options` namespace. */
+export type OptionsText = string;
 
 interface Described {
   /** The option's name, as the API and its violations write it. */
@@ -1033,7 +1025,7 @@ export const optionFields = {
 } satisfies { readonly [P in OptionsPlatform]: readonly OptionField[] };
 
 const fieldsByPlatform: ReadonlyMap<string, readonly OptionField[]> = new Map(
-  Object.entries(optionFields)
+  Object.entries(optionFields),
 );
 
 const none: readonly OptionField[] = [];
@@ -1043,13 +1035,8 @@ export const fieldsOf = (platform: Platform): readonly OptionField[] =>
   fieldsByPlatform.get(platform) ?? none;
 
 /** The platform's field named `name`, if it has one. */
-export const fieldOf = (
-  platform: Platform,
-  name: string
-): Option.Option<OptionField> =>
-  Option.fromUndefinedOr(
-    fieldsOf(platform).find((field) => field.name === name)
-  );
+export const fieldOf = (platform: Platform, name: string): Option.Option<OptionField> =>
+  Option.fromUndefinedOr(fieldsOf(platform).find((field) => field.name === name));
 
 /**
  * What the member has filled in on one channel: text and tags as typed
@@ -1060,10 +1047,10 @@ export const fieldOf = (
 export type OptionValues = Readonly<Record<string, boolean | string>>;
 
 // One field's value, as an entry of the values.
-const entry = (
-  name: string,
-  value: boolean | string
-): readonly [string, boolean | string] => [name, value];
+const entry = (name: string, value: boolean | string): readonly [string, boolean | string] => [
+  name,
+  value,
+];
 
 const MentionsSchema = Schema.Array(LinkedInMentionSchema);
 
@@ -1128,7 +1115,7 @@ export const mentionsOf = (typed: string): readonly LinkedInMention[] =>
 // The value a stored option shows in its field.
 const valueOf = (
   field: OptionField,
-  stored: StoredValue | undefined
+  stored: StoredValue | undefined,
 ): Option.Option<boolean | string> =>
   Match.value(field).pipe(
     Match.discriminatorsExhaustive("kind")({
@@ -1138,12 +1125,11 @@ const valueOf = (
       media: () => decodeText(stored),
       mentions: () => decodeMentions(stored).pipe(Option.map(mentionsText)),
       number: () => decodeNumber(stored).pipe(Option.map(String)),
-      tags: () =>
-        decodeTags(stored).pipe(Option.map((tags) => tags.join(tagSeparator))),
+      tags: () => decodeTags(stored).pipe(Option.map((tags) => tags.join(tagSeparator))),
       text: () => decodeText(stored),
       toggle: () => decodeBoolean(stored),
       yesNo: () => decodeBoolean(stored),
-    })
+    }),
   );
 
 // What a field holds on a new target: its box as it says, nothing else.
@@ -1160,15 +1146,11 @@ export const isShown = (
   platform: Platform,
   field: OptionField,
   values: OptionValues,
-  media?: PostMediaKinds
+  media?: PostMediaKinds,
 ): boolean => {
   const { shownFor, shownWith } = field;
 
-  if (
-    shownFor !== undefined &&
-    media !== undefined &&
-    !matchesMedia(shownFor, media)
-  ) {
+  if (shownFor !== undefined && media !== undefined && !matchesMedia(shownFor, media)) {
     return false;
   }
 
@@ -1176,9 +1158,7 @@ export const isShown = (
     return true;
   }
 
-  const governing = fieldsOf(platform).find(
-    ({ name }) => name === shownWith.name
-  );
+  const governing = fieldsOf(platform).find(({ name }) => name === shownWith.name);
 
   if (governing !== undefined && !isShown(platform, governing, values, media)) {
     return false;
@@ -1191,9 +1171,7 @@ export const isShown = (
     return !empty;
   }
 
-  return empty
-    ? shownWith.unset === true
-    : shownWith.values.some((value) => value === held);
+  return empty ? shownWith.unset === true : shownWith.values.some((value) => value === held);
 };
 
 /**
@@ -1203,30 +1181,24 @@ export const isShown = (
  */
 export const valuesOf = (
   platform: Platform,
-  options: TargetOptions | null | undefined
+  options: TargetOptions | null | undefined,
 ): OptionValues => {
   const stored = decodeStored(options ?? {}).pipe(
-    Option.getOrElse((): typeof StoredSchema.Type => ({}))
+    Option.getOrElse((): typeof StoredSchema.Type => ({})),
   );
 
   return Object.fromEntries(
     fieldsOf(platform).flatMap((field) =>
-      Option.match(
-        valueOf(field, stored[field.name]).pipe(
-          Option.orElse(() => initialOf(field))
-        ),
-        {
-          onNone: () => [],
-          onSome: (value) => [entry(field.name, value)],
-        }
-      )
-    )
+      Option.match(valueOf(field, stored[field.name]).pipe(Option.orElse(() => initialOf(field))), {
+        onNone: () => [],
+        onSome: (value) => [entry(field.name, value)],
+      }),
+    ),
   );
 };
 
 /** What a new target starts with: every box as its field says. */
-export const initialValues = (platform: Platform): OptionValues =>
-  valuesOf(platform, null);
+export const initialValues = (platform: Platform): OptionValues => valuesOf(platform, null);
 
 /** The values of a post's channels' options, by channel id. */
 export type ValuesByChannel = Readonly<Record<string, OptionValues>>;
@@ -1240,18 +1212,16 @@ export interface TargetWithOptions {
 /** The values each of the post's targets has, by channel (`#posts/shapes.ts`'s `Post`). */
 export const valuesOfPost = (
   post: { readonly targets: readonly TargetWithOptions[] } | undefined,
-  platformOf: (channelId: string) => Option.Option<Platform>
+  platformOf: (channelId: string) => Option.Option<Platform>,
 ): ValuesByChannel =>
   Object.fromEntries(
     (post?.targets ?? []).flatMap(({ channelId, options }) =>
       Option.match(platformOf(channelId), {
         onNone: () => [],
         onSome: (platform) =>
-          fieldsOf(platform).length === 0
-            ? []
-            : [[channelId, valuesOf(platform, options)]],
-      })
-    )
+          fieldsOf(platform).length === 0 ? [] : [[channelId, valuesOf(platform, options)]],
+      }),
+    ),
   );
 
 /**
@@ -1263,24 +1233,20 @@ export const withValue = (
   platform: Platform,
   values: OptionValues,
   name: string,
-  value: boolean | string | undefined
+  value: boolean | string | undefined,
 ): OptionValues => {
   const cleared = fieldsOf(platform).flatMap((field) =>
-    field.kind === "toggle" && field.within === name && value !== true
-      ? [field.name]
-      : []
+    field.kind === "toggle" && field.within === name && value !== true ? [field.name] : [],
   );
 
   const emptied = new Set(
     fieldsOf(platform).flatMap((field) =>
-      field.kind === "lookup" && field.under === name && values[name] !== value
-        ? [field.name]
-        : []
-    )
+      field.kind === "lookup" && field.under === name && values[name] !== value ? [field.name] : [],
+    ),
   );
 
   const kept = Object.entries(values).filter(
-    ([key]) => key !== name && !cleared.includes(key) && !emptied.has(key)
+    ([key]) => key !== name && !cleared.includes(key) && !emptied.has(key),
   );
 
   const changed = [
@@ -1312,18 +1278,13 @@ export type OptionProblem =
     }
   | { readonly _tag: "invalid"; readonly field: string };
 
-type OptionValue =
-  | boolean
-  | number
-  | string
-  | readonly LinkedInMention[]
-  | readonly string[];
+type OptionValue = boolean | number | string | readonly LinkedInMention[] | readonly string[];
 
 // A field's value as the API takes it: none when it is not filled in, a
 // problem when what is typed is no value of the field's kind.
 const optionOf = (
   field: OptionField,
-  value: boolean | string | undefined
+  value: boolean | string | undefined,
 ): Result.Result<Option.Option<OptionValue>, OptionProblem> => {
   if (value === undefined || value === "") {
     return Result.succeed(Option.none());
@@ -1342,8 +1303,7 @@ const optionOf = (
   }
 
   if (field.kind === "mentions" || field.kind === "tags") {
-    const entries =
-      field.kind === "mentions" ? mentionsOf(typed) : tagsOf(typed);
+    const entries = field.kind === "mentions" ? mentionsOf(typed) : tagsOf(typed);
 
     if (entries.length > field.maximum) {
       return Result.fail({
@@ -1354,9 +1314,7 @@ const optionOf = (
       });
     }
 
-    return Result.succeed(
-      entries.length === 0 ? Option.none() : Option.some(entries)
-    );
+    return Result.succeed(entries.length === 0 ? Option.none() : Option.some(entries));
   }
 
   return Result.succeed(Option.some(value));
@@ -1370,11 +1328,8 @@ const decodeOptions = Schema.decodeUnknownOption(TargetOptionsSchema);
 const filledOf = (
   platform: Platform,
   values: OptionValues,
-  media: PostMediaKinds
-): Result.Result<
-  readonly (readonly [string, OptionValue])[],
-  readonly OptionProblem[]
-> => {
+  media: PostMediaKinds,
+): Result.Result<readonly (readonly [string, OptionValue])[], readonly OptionProblem[]> => {
   const filled: (readonly [string, OptionValue])[] = [];
   const problems: OptionProblem[] = [];
 
@@ -1409,7 +1364,7 @@ const filledOf = (
 export const optionsOf = (
   platform: Platform,
   values: OptionValues,
-  media?: PostMediaKinds
+  media?: PostMediaKinds,
 ): Result.Result<Option.Option<TargetOptions>, readonly OptionProblem[]> =>
   filledOf(platform, values, media).pipe(
     Result.flatMap((filled) => {
@@ -1423,24 +1378,21 @@ export const optionsOf = (
       }
 
       // Each field passed alone: the problem is between them.
-      return Result.fail(
-        filled.map(([field]): OptionProblem => ({ _tag: "invalid", field }))
-      );
-    })
+      return Result.fail(filled.map(([field]): OptionProblem => ({ _tag: "invalid", field })));
+    }),
   );
 
 /** What is wrong with the values on a channel of the platform, by field. */
 export const problemsByField = (
   platform: Platform,
   values: OptionValues,
-  media?: PostMediaKinds
+  media?: PostMediaKinds,
 ): ReadonlyMap<string, OptionProblem> =>
   new Map(
     Result.match(optionsOf(platform, values, media), {
-      onFailure: (problems) =>
-        problems.map((problem) => [problem.field, problem] as const),
+      onFailure: (problems) => problems.map((problem) => [problem.field, problem] as const),
       onSuccess: () => [],
-    })
+    }),
   );
 
 /** A problem with one of the options filled in on a channel. */
@@ -1466,18 +1418,17 @@ const leftOutOf = (platform: Platform, media: PostMediaKinds): string =>
   JSON.stringify(
     optionsOf(platform, initialValues(platform), media).pipe(
       Result.getOrElse(() => Option.none<TargetOptions>()),
-      Option.getOrUndefined
-    )
+      Option.getOrUndefined,
+    ),
   );
 
 // Whether the options choose anything leaving them out does not give.
 const chooses = (
   platform: Platform,
   options: Option.Option<TargetOptions>,
-  media: PostMediaKinds
+  media: PostMediaKinds,
 ): options is Option.Some<TargetOptions> =>
-  Option.isSome(options) &&
-  JSON.stringify(options.value) !== leftOutOf(platform, media);
+  Option.isSome(options) && JSON.stringify(options.value) !== leftOutOf(platform, media);
 
 /**
  * The options of the post on each of these channels whose platform takes
@@ -1492,22 +1443,16 @@ export const channelOptionsOf = (
   channels: readonly { readonly id: string; readonly platform: Platform }[],
   values: ValuesByChannel,
   media?: PostMediaKinds,
-  settled: ReadonlySet<string> = new Set()
+  settled: ReadonlySet<string> = new Set(),
 ): ChannelOptionsState => {
   const options: Record<string, TargetOptions> = {};
   const problems: ChannelOptionProblem[] = [];
 
   for (const { id, platform } of channels) {
-    const given = optionsOf(
-      platform,
-      values[id] ?? initialValues(platform),
-      media
-    );
+    const given = optionsOf(platform, values[id] ?? initialValues(platform), media);
 
     if (Result.isFailure(given)) {
-      problems.push(
-        ...given.failure.map((problem) => ({ ...problem, channelId: id }))
-      );
+      problems.push(...given.failure.map((problem) => ({ ...problem, channelId: id })));
     } else if (
       Option.isSome(given.success) &&
       (settled.has(id) || chooses(platform, given.success, media))
@@ -1528,7 +1473,7 @@ export type OptionViolation = Extract<
 /** The violations about the channel's options, by field. */
 export const violationsByField = (
   violations: readonly Violation[],
-  channelId: string
+  channelId: string,
 ): ReadonlyMap<string, OptionViolation> => {
   const byField = new Map<string, OptionViolation>();
 

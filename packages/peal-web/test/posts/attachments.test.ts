@@ -1,7 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import { DateTime } from "effect";
 import { maxMediaPerPost } from "peal-domain-publishing/Rules/PostText";
-
 import {
   attach,
   describe as describeAttachment,
@@ -34,14 +33,11 @@ const media = (id: string, altText: string | null = null): Media => ({
 const attached = (...ids: readonly string[]): readonly MediaAttachment[] =>
   ids.map((mediaId) => ({ altText: `Alt ${mediaId}`, mediaId }));
 
-const ids = (attachments: readonly MediaAttachment[]) =>
-  attachments.map(({ mediaId }) => mediaId);
+const ids = (attachments: readonly MediaAttachment[]) => attachments.map(({ mediaId }) => mediaId);
 
 describe(attach, () => {
   it("adds media at the end, in order, with the library's description", () => {
-    expect(
-      attach(attached("a"), [media("b", "A chart"), media("c")])
-    ).toStrictEqual([
+    expect(attach(attached("a"), [media("b", "A chart"), media("c")])).toStrictEqual([
       { altText: "Alt a", mediaId: "a" },
       { altText: "A chart", mediaId: "b" },
       { altText: "", mediaId: "c" },
@@ -49,15 +45,15 @@ describe(attach, () => {
   });
 
   it("leaves media attached already where it is, and adds each once", () => {
-    expect(
-      ids(attach(attached("a", "b"), [media("b"), media("c"), media("c")]))
-    ).toStrictEqual(["a", "b", "c"]);
+    expect(ids(attach(attached("a", "b"), [media("b"), media("c"), media("c")]))).toStrictEqual([
+      "a",
+      "b",
+      "c",
+    ]);
   });
 
   it("stops at the most a post shows", () => {
-    const full = Array.from({ length: maxMediaPerPost - 1 }, (_, index) =>
-      String(index)
-    );
+    const full = Array.from({ length: maxMediaPerPost - 1 }, (_, index) => String(index));
 
     const added = attach(attached(...full), [media("x"), media("y")]);
 

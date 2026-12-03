@@ -9,10 +9,7 @@ import { Option } from "effect";
 // Deleting the account forgets all of the person's (`forgetPersonKeys`).
 
 /** What a page reads and writes of the browser's `localStorage`. */
-export type PersonStorage = Pick<
-  Storage,
-  "getItem" | "key" | "length" | "removeItem" | "setItem"
->;
+export type PersonStorage = Pick<Storage, "getItem" | "key" | "length" | "removeItem" | "setItem">;
 
 /** What the browser keeps per person and workspace. */
 export type KeptKind = "agent-panel" | "analytics-board" | "studio-draft";
@@ -21,19 +18,13 @@ export type KeptKind = "agent-panel" | "analytics-board" | "studio-draft";
  * Where an older page kept each kind under the workspace alone, which
  * anyone signed in to it would have loaded.
  */
-const workspaceKeys: Readonly<
-  Record<KeptKind, (workspaceId: string) => string>
-> = {
+const workspaceKeys: Readonly<Record<KeptKind, (workspaceId: string) => string>> = {
   "agent-panel": (workspaceId) => `peal.agent-panel.${workspaceId}`,
   "analytics-board": (workspaceId) => `peal.analytics.board.${workspaceId}`,
   "studio-draft": (workspaceId) => `peal.studio-draft.${workspaceId}`,
 };
 
-const keptKinds: readonly KeptKind[] = [
-  "agent-panel",
-  "analytics-board",
-  "studio-draft",
-];
+const keptKinds: readonly KeptKind[] = ["agent-panel", "analytics-board", "studio-draft"];
 
 /** Whose work it is, and in which workspace. */
 export interface KeptFor {
@@ -42,10 +33,8 @@ export interface KeptFor {
 }
 
 /** Where the browser keeps a person's work of a kind in a workspace. */
-export const personKeyOf = (
-  kind: KeptKind,
-  { userId, workspaceId }: KeptFor
-): string => `peal.${kind}.${userId}.${workspaceId}`;
+export const personKeyOf = (kind: KeptKind, { userId, workspaceId }: KeptFor): string =>
+  `peal.${kind}.${userId}.${workspaceId}`;
 
 /**
  * The page's `localStorage`, or none where the browser refuses it, and
@@ -68,7 +57,7 @@ export const browserStorage = (): Option.Option<PersonStorage> => {
 export const dropWorkspaceKey = (
   storage: PersonStorage,
   kind: KeptKind,
-  workspaceId: string
+  workspaceId: string,
 ): void => {
   try {
     storage.removeItem(workspaceKeys[kind](workspaceId));
@@ -81,19 +70,13 @@ export const dropWorkspaceKey = (
  * Forgets everything the browser keeps of the person, in every
  * workspace: once their account is deleted.
  */
-export const forgetPersonKeys = (
-  storage: Option.Option<PersonStorage>,
-  userId: string
-): void => {
+export const forgetPersonKeys = (storage: Option.Option<PersonStorage>, userId: string): void => {
   const prefixes = keptKinds.map((kind) => `peal.${kind}.${userId}.`);
 
   for (const kept of Option.toArray(storage)) {
     try {
-      const theirs = Array.from({ length: kept.length }, (_, index) =>
-        kept.key(index)
-      ).filter(
-        (key): key is string =>
-          key !== null && prefixes.some((prefix) => key.startsWith(prefix))
+      const theirs = Array.from({ length: kept.length }, (_, index) => kept.key(index)).filter(
+        (key): key is string => key !== null && prefixes.some((prefix) => key.startsWith(prefix)),
       );
 
       for (const key of theirs) {

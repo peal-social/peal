@@ -29,10 +29,7 @@ export const tabStorage = (): Option.Option<TabStorage> => {
 };
 
 /** Keeps the notice for the next page, when the browser lets it. */
-export const keepSignedOutNotice = (
-  storage: TabStorage,
-  notice: SignedOutNotice
-): void => {
+export const keepSignedOutNotice = (storage: TabStorage, notice: SignedOutNotice): void => {
   try {
     storage.setItem(signedOutNoticeKey, notice);
   } catch {
@@ -41,9 +38,7 @@ export const keepSignedOutNotice = (
 };
 
 /** The notice the last page kept, once: taking it forgets it. */
-export const takeSignedOutNotice = (
-  storage: TabStorage
-): Option.Option<SignedOutNotice> => {
+export const takeSignedOutNotice = (storage: TabStorage): Option.Option<SignedOutNotice> => {
   try {
     const kept = storage.getItem(signedOutNoticeKey);
 

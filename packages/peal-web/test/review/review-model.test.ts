@@ -6,7 +6,6 @@ import { PostId } from "peal-domain-shared/Post.id";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { UserId } from "peal-domain-shared/User.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
-
 import { previewOf } from "#review/previewed.ts";
 import { shownOptionsOf } from "#review/shown-options.ts";
 import { shownThreadOf, stillSays } from "#review/threads.ts";
@@ -26,9 +25,7 @@ const content: Content = {
       altTexts: [{ assetId: image, text: "A red bicycle" }],
       delaySeconds: 0,
       media: [image],
-      overrides: [
-        { media: [own], socialAccountId: second, text: "Its own text" },
-      ],
+      overrides: [{ media: [own], socialAccountId: second, text: "Its own text" }],
       text: "Launch day",
     },
     { delaySeconds: 300, media: [], text: "See you there." },
@@ -50,7 +47,7 @@ describe(previewOf, () => {
     [
       { id: "account-1", name: "@studio", platform: "mastodon" },
       { id: "account-2", name: "Synthetic Videos", platform: "youtube" },
-    ]
+    ],
   );
 
   it("gives each channel the text and files it receives, its own or the post's", () => {
@@ -93,10 +90,8 @@ describe(shownOptionsOf, () => {
       shownOptionsOf({
         madeWithAi: true,
         platform: "x",
-      })
-    ).toStrictEqual([
-      { label: null, name: "madeWithAi", value: { kind: "yes" } },
-    ]);
+      }),
+    ).toStrictEqual([{ label: null, name: "madeWithAi", value: { kind: "yes" } }]);
   });
 });
 
@@ -130,12 +125,10 @@ describe(shownThreadOf, () => {
         postId: PostId.make("post-1"),
         resolution: { at, by: member },
         workspaceId: WorkspaceId.make("ws-1"),
-      })
+      }),
     ).toStrictEqual({
       anchor: null,
-      comments: [
-        { at, author: { _tag: "Member", userId: "user-1" }, text: "Hi." },
-      ],
+      comments: [{ at, author: { _tag: "Member", userId: "user-1" }, text: "Hi." }],
       id: "thread-1",
       resolved: true,
     });

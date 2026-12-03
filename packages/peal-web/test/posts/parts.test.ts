@@ -1,5 +1,4 @@
 import { describe, expect, it } from "@effect/vitest";
-
 import {
   addPart,
   delayChoices,
@@ -43,34 +42,24 @@ describe("a part's text on a channel", () => {
     const changed = withPartOverride(own.overrides, bluesky, "Rewritten");
 
     expect(changed).toStrictEqual([{ channelId: bluesky, text: "Rewritten" }]);
-    expect(partTextOn({ ...own, overrides: changed }, bluesky)).toBe(
-      "Rewritten"
-    );
+    expect(partTextOn({ ...own, overrides: changed }, bluesky)).toBe("Rewritten");
 
     const dropped = withPartOverride(own.overrides, bluesky, null);
 
     expect(dropped).toStrictEqual([]);
-    expect(partTextOn({ ...own, overrides: dropped }, bluesky)).toBe(
-      "For everyone"
-    );
+    expect(partTextOn({ ...own, overrides: dropped }, bluesky)).toBe("For everyone");
   });
 
   it("keeps the media a part's override gives its channel when its text changes", () => {
     const media = [{ altText: "", mediaId: "m1" }];
 
     expect(
-      withPartOverride(
-        [{ channelId: bluesky, media, text: "Before" }],
-        bluesky,
-        "After"
-      )
+      withPartOverride([{ channelId: bluesky, media, text: "Before" }], bluesky, "After"),
     ).toStrictEqual([{ channelId: bluesky, media, text: "After" }]);
   });
 
   it("gives a channel no text of its own it did not have", () => {
-    expect(withPartOverride(own.overrides, mastodon, "New")).toStrictEqual(
-      own.overrides
-    );
+    expect(withPartOverride(own.overrides, mastodon, "New")).toStrictEqual(own.overrides);
   });
 });
 
@@ -86,17 +75,13 @@ describe("the parts that follow a post, as the composer edits them", () => {
       text: "First",
     });
 
-    expect(
-      parts.map(({ delaySeconds, text }) => [text, delaySeconds])
-    ).toStrictEqual([
+    expect(parts.map(({ delaySeconds, text }) => [text, delaySeconds])).toStrictEqual([
       ["Second", 60],
       ["Third", 0],
     ]);
     expect(new Set(parts.map(({ key }) => key)).size).toBe(2);
     expect(partsOf(undefined)).toStrictEqual([]);
-    expect(partsOf({ media: [], overrides: [], text: "Alone" })).toStrictEqual(
-      []
-    );
+    expect(partsOf({ media: [], overrides: [], text: "Alone" })).toStrictEqual([]);
   });
 
   it("add an empty part at the end, while there is room", () => {
@@ -104,9 +89,7 @@ describe("the parts that follow a post, as the composer edits them", () => {
 
     expect(added).toStrictEqual([part("a", "Second"), part("b", "")]);
 
-    const full = Array.from({ length: 24 }, (_, index) =>
-      part(String(index), "More")
-    );
+    const full = Array.from({ length: 24 }, (_, index) => part(String(index), "More"));
 
     expect(roomForParts(full)).toBe(0);
     expect(addPart(full, "z")).toBe(full);

@@ -63,16 +63,9 @@ export const providerNames: Readonly<Record<Provider, string>> = {
 
 // The models the settings suggest for each provider's use, newest or
 // recommended first: a suggestion only, as the model takes any name.
-const suggested: Partial<
-  Record<Provider, Partial<Record<AssistantUse, readonly string[]>>>
-> = {
+const suggested: Partial<Record<Provider, Partial<Record<AssistantUse, readonly string[]>>>> = {
   anthropic: {
-    text: [
-      "claude-sonnet-5-5",
-      "claude-opus-5-5",
-      "claude-haiku-5-5",
-      "claude-fable-5-2",
-    ],
+    text: ["claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5", "claude-fable-5-2"],
   },
   cerebras: { text: ["gpt-oss-120b"] },
   deepseek: { text: ["deepseek-v4-pro", "deepseek-flash"] },
@@ -93,12 +86,7 @@ const suggested: Partial<
       "gemini-3-pro-image-preview",
     ],
     speech: ["gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts"],
-    text: [
-      "gemini-4-neon",
-      "gemini-4-carbon",
-      "gemini-4-hydrogen",
-      "gemini-4-argon",
-    ],
+    text: ["gemini-4-neon", "gemini-4-carbon", "gemini-4-hydrogen", "gemini-4-argon"],
     transcription: ["gemini-3.5-transcribe"],
     video: [
       "veo-3.1-generate-preview",
@@ -113,10 +101,7 @@ const suggested: Partial<
   mistral: {
     speech: ["voxtral-mini-tts-3-0"],
     text: ["mistral-large-latest", "mistral-small-latest"],
-    transcription: [
-      "voxtral-mini-transcribe-3-0",
-      "voxtral-small-transcribe-3-0",
-    ],
+    transcription: ["voxtral-mini-transcribe-3-0", "voxtral-small-transcribe-3-0"],
   },
   openai: {
     image: ["gpt-image-2.6-flare", "gpt-image-2.6-sunburst"],
@@ -129,11 +114,7 @@ const suggested: Partial<
   },
   togetherai: {
     image: ["black-forest-labs/FLUX.2-pro", "black-forest-labs/FLUX.1-schnell"],
-    text: [
-      "moonshotai/Kimi-K3.1-Pro",
-      "zai-org/GLM-5.3",
-      "openai/gpt-oss-120b",
-    ],
+    text: ["moonshotai/Kimi-K3.1-Pro", "zai-org/GLM-5.3", "openai/gpt-oss-120b"],
   },
   xai: {
     image: ["grok-imagine-image-2.0", "grok-imagine-image-pro"],
@@ -145,12 +126,10 @@ const suggested: Partial<
 };
 
 /** Whether a provider is the one with no address of its own. */
-export const isAnotherProvider = (provider: Provider): boolean =>
-  homeOf[provider] === null;
+export const isAnotherProvider = (provider: Provider): boolean => homeOf[provider] === null;
 
 /** Where a provider is reached when none is typed; null for another one. */
-export const defaultAddressOf = (provider: Provider): string | null =>
-  homeOf[provider];
+export const defaultAddressOf = (provider: Provider): string | null => homeOf[provider];
 
 /**
  * Whether the provider is reached at its own addresses alone (ElevenLabs,
@@ -171,27 +150,19 @@ export const sandboxAddressOf = (provider: Provider): string | null =>
  * The models to suggest for a provider's use, newest or recommended
  * first; none for another provider, whose model is typed.
  */
-export const modelsFor = (
-  provider: Provider,
-  capability: AssistantUse
-): readonly string[] =>
-  offersUse(provider, capability)
-    ? (suggested[provider]?.[capability] ?? [])
-    : [];
+export const modelsFor = (provider: Provider, capability: AssistantUse): readonly string[] =>
+  offersUse(provider, capability) ? (suggested[provider]?.[capability] ?? []) : [];
 
 /**
  * Whether a use takes a model: every one but `composition`, whose service
  * renders what it is given, so its row shows the provider alone.
  */
-export const takesModel = (capability: AssistantUse): boolean =>
-  capability !== "composition";
+export const takesModel = (capability: AssistantUse): boolean => capability !== "composition";
 
 /** Whether a provider offers a use, as the model's catalogue says. */
 export const offers = (provider: Provider, capability: AssistantUse): boolean =>
   offersUse(provider, capability);
 
 /** The providers a workspace may still connect, in the settings' order. */
-export const connectable = (
-  connected: readonly Provider[]
-): readonly Provider[] =>
+export const connectable = (connected: readonly Provider[]): readonly Provider[] =>
   providerOrder.filter((provider) => !connected.includes(provider));

@@ -1,12 +1,7 @@
 import { Option, Schema } from "effect";
-import { hasLocale } from "next-intl";
-
 import { clientErrorLimits } from "#errors/client-error.ts";
-import type {
-  ClientErrorKind,
-  ClientErrorReport,
-} from "#errors/client-error.ts";
-import { routing } from "#i18n/routing.ts";
+import type { ClientErrorKind, ClientErrorReport } from "#errors/client-error.ts";
+import { hasLocale, routing } from "#i18n/routing.ts";
 import { isWorkspaceSegment } from "#shell/workspace-path.ts";
 
 // What could name someone in an error's text, which the server replaces
@@ -19,16 +14,14 @@ const emails = /[^\s@"'<>()[\]/]+@[^\s@"'<>()[\]/]+\.[a-z]{2,}/giu;
 // hold one, so a long text without any costs one pass.
 const words = /\S+/gu;
 
-const uuids =
-  /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/giu;
+const uuids = /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/giu;
 
 const apiKeys = /\bpeal_[\w-]+/gu;
 
 const jwts = /\beyJ[\w-]*\.[\w-]+\.[\w-]*/gu;
 
 // A word that is, or holds, a link: an absolute address, or a path.
-const isLink = (word: string): boolean =>
-  word.includes("://") || /^[("'`[]?\//u.test(word);
+const isLink = (word: string): boolean => word.includes("://") || /^[("'`[]?\//u.test(word);
 
 // What follows a link's query in a stack frame or a sentence, and stays: a
 // line and column, closing brackets and quotes, punctuation.
@@ -44,9 +37,7 @@ const withoutQuery = (word: string): string => {
   const rest = word.slice(start + 1);
   const tail = linkTail.exec(rest)?.[0] ?? "";
 
-  return rest.length === tail.length
-    ? word
-    : `${word.slice(0, start + 1)}[redacted]${tail}`;
+  return rest.length === tail.length ? word : `${word.slice(0, start + 1)}[redacted]${tail}`;
 };
 
 // A path segment that is an id: a UUID, or a long run of digits or of
@@ -55,8 +46,7 @@ const idSegment =
   /^(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|\d{6,}|[\w-]{24,})$/iu;
 
 /** Whether a path's segment is an id, which a page's pattern writes `:id`. */
-export const isIdSegment = (segment: string): boolean =>
-  idSegment.test(segment);
+export const isIdSegment = (segment: string): boolean => idSegment.test(segment);
 
 /** At most `limit` characters, the end cut off. */
 export const cut = (text: string, limit: number): string =>
@@ -68,9 +58,7 @@ export const redactText = (text: string): string =>
     .replaceAll(words, (word) => {
       const unlinked = isLink(word) ? withoutQuery(word) : word;
 
-      return unlinked.includes("@")
-        ? unlinked.replaceAll(emails, "[email]")
-        : unlinked;
+      return unlinked.includes("@") ? unlinked.replaceAll(emails, "[email]") : unlinked;
     })
     .replaceAll(jwts, "[token]")
     .replaceAll(uuids, "[id]")
@@ -100,33 +88,22 @@ export const pathOf = (url: string): string => {
 
   const redacted = segments
     .map((segment, index) =>
-      isIdSegment(segment) || isWorkspaceAt(segments, index) ? ":id" : segment
+      isIdSegment(segment) || isWorkspaceAt(segments, index) ? ":id" : segment,
     )
     .join("/");
 
-  return cut(
-    redacted.startsWith("/") ? redacted : `/${redacted}`,
-    clientErrorLimits.path
-  );
+  return cut(redacted.startsWith("/") ? redacted : `/${redacted}`, clientErrorLimits.path);
 };
 
-const decodeMessage = Schema.decodeUnknownOption(
-  Schema.Struct({ message: Schema.String })
-);
+const decodeMessage = Schema.decodeUnknownOption(Schema.Struct({ message: Schema.String }));
 
-const decodeName = Schema.decodeUnknownOption(
-  Schema.Struct({ name: Schema.String })
-);
+const decodeName = Schema.decodeUnknownOption(Schema.Struct({ name: Schema.String }));
 
 const decodeText = Schema.decodeUnknownOption(Schema.String);
 
-const decodeStack = Schema.decodeUnknownOption(
-  Schema.Struct({ stack: Schema.String })
-);
+const decodeStack = Schema.decodeUnknownOption(Schema.Struct({ stack: Schema.String }));
 
-const decodeDigest = Schema.decodeUnknownOption(
-  Schema.Struct({ digest: Schema.String })
-);
+const decodeDigest = Schema.decodeUnknownOption(Schema.Struct({ digest: Schema.String }));
 
 /** What a thrown value says about itself: an error's message, or text. */
 export const messageOf = (cause: unknown): string =>
@@ -135,21 +112,21 @@ export const messageOf = (cause: unknown): string =>
     Option.filter((message) => message.trim() !== ""),
     Option.orElse(() => decodeName(cause).pipe(Option.map(({ name }) => name))),
     Option.orElse(() => decodeText(cause)),
-    Option.getOrElse(() => "A value that is not an error was thrown")
+    Option.getOrElse(() => "A value that is not an error was thrown"),
   );
 
 /** Where an error came from, if it says. */
 export const stackOf = (cause: unknown): string | null =>
   decodeStack(cause).pipe(
     Option.map(({ stack }) => redactedCut(stack, clientErrorLimits.stack)),
-    Option.getOrNull
+    Option.getOrNull,
   );
 
 /** Next's digest of an error it rendered on the server, if any. */
 export const digestOf = (cause: unknown): string | null =>
   decodeDigest(cause).pipe(
     Option.map(({ digest }) => cut(digest, clientErrorLimits.digest)),
-    Option.getOrNull
+    Option.getOrNull,
   );
 
 /** Where the error happened, and in which build. */
@@ -166,20 +143,13 @@ export interface ErrorPlace {
  * The report of an error, as POST /api/client-errors takes it: nothing that
  * names who met it, each field cut to what the server reads.
  */
-export const reportOf = (
-  cause: unknown,
-  place: ErrorPlace
-): ClientErrorReport => ({
+export const reportOf = (cause: unknown, place: ErrorPlace): ClientErrorReport => ({
   digest: digestOf(cause),
   kind: place.kind,
   message: redactedCut(messageOf(cause), clientErrorLimits.message),
   path: pathOf(place.page),
   release: cut(place.release, clientErrorLimits.release),
-  route:
-    place.route === null ? null : cut(place.route, clientErrorLimits.route),
+  route: place.route === null ? null : cut(place.route, clientErrorLimits.route),
   stack: stackOf(cause),
-  userAgent:
-    place.userAgent === null
-      ? null
-      : cut(place.userAgent, clientErrorLimits.userAgent),
+  userAgent: place.userAgent === null ? null : cut(place.userAgent, clientErrorLimits.userAgent),
 });

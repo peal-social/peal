@@ -1,0 +1,259 @@
+import { Option, Schema } from "effect";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import { Command, UiSchema } from "effect/ui";
+import { Html } from "effect/ui/html";
+import { Plus, Power, Trash2 } from "lucide";
+import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
+import { WorkspaceId } from "peal-domain-shared/Workspace.id";
+import { SocialAccountsUI } from "#api/domain-ui.ts";
+import { createTranslator } from "#i18n/translator.ts";
+import { localizePath } from "#routes.ts";
+import { icon } from "#ui/icon.ts";
+import {
+  uiAlert,
+  uiBadge,
+  uiButton,
+  uiEmptyState,
+  uiLinkButton,
+  uiListFrame,
+  uiSkeleton,
+} from "#ui/primitives.ts";
+
+// ---------------------------------------------------------------------------
+// Channels List Page (live SocialAccountsUI.Roster stream query)
+// ---------------------------------------------------------------------------
+
+const ChannelsMsg = UiSchema.TaggedEnum({
+  ClickedDisconnect: { accountId: Schema.String },
+  ClickedToggle: { accountId: Schema.String, enabled: Schema.Boolean },
+  CommandDone: {},
+  CommandFailed: { message: Schema.String },
+});
+
+export const ChannelsPage = Html.component({
+  message: ChannelsMsg,
+  model: Schema.Struct({
+    error: Schema.NullOr(Schema.String),
+  }),
+  name: "ChannelsPage",
+  props: Schema.Struct({
+    locale: Schema.Literals(["en", "fr"]),
+    workspaceId: Schema.String,
+  }),
+  queries: {
+    roster: {
+      args: ({ props }) => ({ key: WorkspaceId.make(props.workspaceId) }),
+      query: SocialAccountsUI.Roster,
+    },
+  },
+}).make({
+  init: () => ({ error: null }),
+  update: {
+    ClickedDisconnect: ($, { accountId }) =>
+      $.evolve({ error: null }).run(
+        SocialAccountsUI.DisconnectAccount.make({
+          input: {
+            accountId: SocialAccountId.make(accountId),
+          },
+        }).pipe(
+          Command.match({
+            onFailure: (f) => ChannelsMsg.CommandFailed({ message: f._tag }),
+            onSuccess: () => ChannelsMsg.CommandDone(),
+          }),
+        ),
+      ),
+    ClickedToggle: ($, { accountId, enabled }) =>
+      $.evolve({ error: null }).run(
+        enabled
+          ? SocialAccountsUI.DisableAccount.make({
+              input: {
+                accountId: SocialAccountId.make(accountId),
+              },
+            }).pipe(
+              Command.match({
+                onFailure: (f) => ChannelsMsg.CommandFailed({ message: f._tag }),
+                onSuccess: () => ChannelsMsg.CommandDone(),
+              }),
+            )
+          : SocialAccountsUI.EnableAccount.make({
+              input: {
+                accountId: SocialAccountId.make(accountId),
+              },
+            }).pipe(
+              Command.match({
+                onFailure: (f) => ChannelsMsg.CommandFailed({ message: f._tag }),
+                onSuccess: () => ChannelsMsg.CommandDone(),
+              }),
+            ),
+      ),
+    CommandDone: ($) => $.evolve({ error: null }),
+    CommandFailed: ($, { message }) => $.evolve({ error: message }),
+  },
+  view: (h, model) => {
+    const tr = createTranslator(h.props.locale);
+
+    const newHref = localizePath(`/${h.props.workspaceId}/channels/new`, h.props.locale);
+
+    return h.div.class("mx-auto flex max-w-4xl flex-col gap-4 p-6").children(
+      model.error !== null && uiAlert(h, { description: model.error, variant: "destructive" }),
+      h.div
+        .class("flex items-center justify-end")
+        .children(
+          uiLinkButton(h, { href: newHref, size: "sm" }).children(
+            icon(h, Plus, "size-3.5"),
+            tr.t("Channels.connect"),
+          ),
+        ),
+      AsyncResult.match(h.queries.roster, {
+        onFailure: () =>
+          uiAlert(h, {
+            description: tr.t("Common.error"),
+            variant: "destructive",
+          }),
+        onInitial: () =>
+          h.div
+            .class("flex flex-col gap-2")
+            .children(uiSkeleton(h, "h-14 w-full"), uiSkeleton(h, "h-14 w-full")),
+        onSuccess: ({ value }) => {
+          const accounts = Option.match(value.state, {
+            onNone: () => [],
+            onSome: (s) =>
+              Object.entries(s.accounts).map(([socialAccountId, info]) => ({
+                ...info,
+                socialAccountId,
+              })),
+          });
+
+          if (accounts.length === 0) {
+            return uiEmptyState(h, {
+              action: uiLinkButton(h, { href: newHref, size: "sm" }).children(
+                icon(h, Plus, "size-3.5"),
+                tr.t("Channels.connect"),
+              ),
+              description: tr.t("Channels.emptyDescription"),
+              title: tr.t("Channels.empty"),
+            });
+          }
+
+          return uiListFrame(
+            h,
+            ...accounts.map((acc) => {
+              const isEnabled = acc.status === "active";
+
+              return h.div
+                .key(acc.socialAccountId)
+                .class("flex items-center justify-between gap-3 px-4 py-3")
+                .children(
+                  h.div
+                    .class("min-w-0 flex-1")
+                    .children(
+                      h.div
+                        .class("flex items-center gap-2")
+                        .children(
+                          h.span
+                            .class("truncate font-medium text-foreground")
+                            .children(acc.handle ?? acc.platform),
+                          uiBadge(h, acc.platform, "secondary"),
+                          uiBadge(h, acc.status, isEnabled ? "outline" : "destructive"),
+                        ),
+                      acc.handle !== null &&
+                        h.p
+                          .class("truncate text-xs text-muted-foreground")
+                          .children(`@${acc.handle}`),
+                    ),
+                  h.div.class("flex shrink-0 items-center gap-1.5").children(
+                    uiButton(h, {
+                      ariaLabel: isEnabled ? tr.t("Channels.disable") : tr.t("Channels.enable"),
+                      onPress: ChannelsMsg.ClickedToggle({
+                        accountId: acc.socialAccountId,
+                        enabled: isEnabled,
+                      }),
+                      size: "icon-sm",
+                      variant: "ghost",
+                    }).children(icon(h, Power, "size-3.5")),
+                    uiButton(h, {
+                      ariaLabel: tr.t("Channels.disconnect"),
+                      onPress: ChannelsMsg.ClickedDisconnect({
+                        accountId: acc.socialAccountId,
+                      }),
+                      size: "icon-sm",
+                      variant: "ghost",
+                    }).children(icon(h, Trash2, "size-3.5")),
+                  ),
+                );
+            }),
+          );
+        },
+      }),
+    );
+  },
+});
+
+// ---------------------------------------------------------------------------
+// New Channel Catalogue (/channels/new & /channels/new/:platform)
+// ---------------------------------------------------------------------------
+
+const knownPlatforms: readonly {
+  readonly id: string;
+  readonly name: string;
+}[] = [
+  { id: "bluesky", name: "Bluesky" },
+  { id: "facebook", name: "Facebook" },
+  { id: "instagram", name: "Instagram" },
+  { id: "linkedin", name: "LinkedIn" },
+  { id: "mastodon", name: "Mastodon" },
+  { id: "pinterest", name: "Pinterest" },
+  { id: "reddit", name: "Reddit" },
+  { id: "threads", name: "Threads" },
+  { id: "tiktok", name: "TikTok" },
+  { id: "x", name: "X" },
+  { id: "youtube", name: "YouTube" },
+  { id: "wordpress", name: "WordPress" },
+  { id: "ghost", name: "Ghost" },
+  { id: "shopify", name: "Shopify" },
+  { id: "slack", name: "Slack" },
+  { id: "discord", name: "Discord" },
+  { id: "telegram", name: "Telegram" },
+];
+
+export const renderNewChannelPage = <Msg>(
+  h: Html.H<Msg>,
+  options: {
+    readonly locale: "en" | "fr";
+    readonly platform?: string;
+    readonly workspaceId: string;
+  },
+) => {
+  const tr = createTranslator(options.locale);
+
+  if (options.platform !== undefined) {
+    return h.div.class("mx-auto flex max-w-lg flex-col gap-4 p-6").children(
+      h.h2.class("text-base font-semibold capitalize").children(options.platform),
+      h.p.class("text-sm text-muted-foreground").children(
+        tr.t("Channels.connectPlatformDescription", {
+          platform: options.platform,
+        }),
+      ),
+      uiLinkButton(h, {
+        href: `/api/social-accounts/connect/${encodeURIComponent(options.platform)}?workspaceId=${encodeURIComponent(options.workspaceId)}`,
+      }).children(tr.t("Channels.continueToPlatform")),
+    );
+  }
+
+  return h.div.class("mx-auto flex max-w-4xl flex-col gap-4 p-6").children(
+    h.div.class("grid gap-3 sm:grid-cols-2 md:grid-cols-3").children(
+      ...knownPlatforms.map((p) =>
+        h.a
+          .key(p.id)
+          .attr(
+            "href",
+            localizePath(`/${options.workspaceId}/channels/new/${p.id}`, options.locale),
+          )
+          .class(
+            "flex items-center justify-between rounded-xl border border-border bg-card px-4 py-3 text-sm font-medium text-foreground transition-colors hover:bg-muted/50",
+          )
+          .children(p.name, uiBadge(h, tr.t("Channels.connect"), "outline")),
+      ),
+    ),
+  );
+};

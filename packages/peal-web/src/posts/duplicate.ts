@@ -8,9 +8,7 @@ export const mayDuplicate = (permissions: readonly Permission[]): boolean =>
 export type DuplicateFailure = "forbidden" | "notFound" | "other";
 
 /** The reason behind the error a duplicate request failed with, by its tag. */
-export const duplicateFailureOf = (
-  tag: string | undefined
-): DuplicateFailure => {
+export const duplicateFailureOf = (tag: string | undefined): DuplicateFailure => {
   if (tag === "MissingPermission") {
     return "forbidden";
   }

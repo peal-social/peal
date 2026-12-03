@@ -35,19 +35,14 @@ export interface SignatureDetails {
   readonly isDefault: boolean;
 }
 
-export const ScopeKindSchema = Schema.Literals([
-  "workspace",
-  "platform",
-  "channel",
-]);
+export const ScopeKindSchema = Schema.Literals(["workspace", "platform", "channel"]);
 
 export type ScopeKind = typeof ScopeKindSchema.Type;
 
 const decodePlatform = Schema.decodeUnknownOption(PlatformName);
 
 /** The platform a select named, if it named one. */
-export const platformOf = (value: string | null): Option.Option<Platform> =>
-  decodePlatform(value);
+export const platformOf = (value: string | null): Option.Option<Platform> => decodePlatform(value);
 
 /**
  * The form's fields. The platform and the channel are kept while another
@@ -75,21 +70,15 @@ export const emptySignatureDraft: SignatureDraft = {
 
 /** The form of a signature the workspace keeps. */
 export const signatureDraftOf = (signature: Signature): SignatureDraft => ({
-  channelId:
-    signature.scope._tag === "channel" ? signature.scope.channelId : "",
+  channelId: signature.scope._tag === "channel" ? signature.scope.channelId : "",
   isDefault: signature.isDefault,
   name: signature.name,
-  platform:
-    signature.scope._tag === "platform" ? signature.scope.platform : undefined,
+  platform: signature.scope._tag === "platform" ? signature.scope.platform : undefined,
   scope: signature.scope._tag,
   text: signature.text,
 });
 
-const scopeOf = ({
-  channelId,
-  platform,
-  scope,
-}: SignatureDraft): Option.Option<SignatureScope> => {
+const scopeOf = ({ channelId, platform, scope }: SignatureDraft): Option.Option<SignatureScope> => {
   if (scope === "workspace") {
     return Option.some({ _tag: "workspace" });
   }
@@ -99,13 +88,11 @@ const scopeOf = ({
       Option.map((chosen): SignatureScope => ({
         _tag: "platform",
         platform: chosen,
-      }))
+      })),
     );
   }
 
-  return channelId === ""
-    ? Option.none()
-    : Option.some({ _tag: "channel", channelId });
+  return channelId === "" ? Option.none() : Option.some({ _tag: "channel", channelId });
 };
 
 const isName = Schema.is(nameOf(maxSignatureNameLength));
@@ -116,9 +103,7 @@ const isText = Schema.is(SignatureText);
  * What the form would save, if the model would take it: a name, a text
  * within the limit, and a scope that names its platform or its channel.
  */
-export const signatureDetailsOf = (
-  draft: SignatureDraft
-): Option.Option<SignatureDetails> => {
+export const signatureDetailsOf = (draft: SignatureDraft): Option.Option<SignatureDetails> => {
   const name = draft.name.trim();
   const text = draft.text.trim();
 
@@ -129,12 +114,11 @@ export const signatureDetailsOf = (
           name,
           scope,
           text,
-        }))
+        })),
       )
     : Option.none();
 };
 
 /** The signatures new posts take when they ask for the defaults. */
-export const defaultSignatures = (
-  signatures: readonly Signature[]
-): readonly Signature[] => signatures.filter(({ isDefault }) => isDefault);
+export const defaultSignatures = (signatures: readonly Signature[]): readonly Signature[] =>
+  signatures.filter(({ isDefault }) => isDefault);

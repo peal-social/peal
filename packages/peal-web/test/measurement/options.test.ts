@@ -1,7 +1,6 @@
 // What the SDK is started with: every option that keeps what leaves the
 // browser to page views, errors and masked recordings, pinned.
 import { describe, expect, it } from "@effect/vitest";
-
 import { initOptionsOf } from "#measurement/options.ts";
 import {
   elsewhere,
@@ -82,9 +81,7 @@ describe(initOptionsOf, () => {
 
   // Flags off, not the remote configuration replay needs.
   it("leaves the project's configuration on", () => {
-    expect(optionsOf(true).options).not.toHaveProperty(
-      "advanced_disable_flags"
-    );
+    expect(optionsOf(true).options).not.toHaveProperty("advanced_disable_flags");
   });
 });
 
@@ -137,18 +134,11 @@ describe("the recording's masking", () => {
 
   it("keeps Peal's own address as its pattern, and other attributes as they are", () => {
     expect(
-      maskAttribute(
-        "href",
-        "/fr/app/4d5e6f7a-8b9c-4d0e-9f1a-2b3c4d5e6f70/posts?token=secret#y"
-      )
+      maskAttribute("href", "/fr/app/4d5e6f7a-8b9c-4d0e-9f1a-2b3c4d5e6f70/posts?token=secret#y"),
     ).toBe("/app/:id/posts");
-    expect(maskAttribute("action", `${origin}/app/account?x=1`)).toBe(
-      "/app/account"
-    );
+    expect(maskAttribute("action", `${origin}/app/account?x=1`)).toBe("/app/account");
     expect(maskAttribute("class", "flex gap-2")).toBe("flex gap-2");
-    expect(replayMaskingOf(origin).maskAttributeFn("role", "link")).toBe(
-      "link"
-    );
+    expect(replayMaskingOf(origin).maskAttributeFn("role", "link")).toBe("link");
   });
 
   it.each([

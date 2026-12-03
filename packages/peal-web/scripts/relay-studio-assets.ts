@@ -11,7 +11,6 @@
 //   bun packages/peal-web/scripts/relay-studio-assets.ts <the folder bun patch named>/dist/shotstack-studio.es.js
 //   bun patch --commit <the folder bun patch named>
 import { readFileSync, writeFileSync } from "node:fs";
-
 import { relayPrefix, relayedHosts } from "../src/studio/asset-relay.ts";
 
 const [file] = process.argv.slice(2);
@@ -63,9 +62,6 @@ for (const host of relayedHosts) {
 const notice =
   "/*! @shotstack/shotstack-studio, PolyForm Shield License 1.0.0 (https://polyformproject.org/licenses/shield/1.0.0). Required Notice: Copyright Shotstack Pty Ltd (https://shotstack.io). Changed by Peal to fetch its fonts and WebAssembly from the page's origin. */\n";
 
-writeFileSync(
-  file,
-  rewritten.startsWith("/*! @shotstack") ? rewritten : `${notice}${rewritten}`
-);
+writeFileSync(file, rewritten.startsWith("/*! @shotstack") ? rewritten : `${notice}${rewritten}`);
 
 process.stdout.write(`Relayed ${String(count)} addresses.\n`);

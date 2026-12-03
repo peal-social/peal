@@ -57,10 +57,7 @@ export interface Chosen extends ConsentNow {
  * answer is still the one it was made over, the server's once the page
  * read it again (after a refresh, another tab's choice, an expiry).
  */
-export const consentNow = (
-  server: ConsentNow,
-  chosen: Chosen | null
-): ConsentNow =>
+export const consentNow = (server: ConsentNow, chosen: Chosen | null): ConsentNow =>
   chosen !== null &&
   chosen.over.consent === server.consent &&
   chosen.over.decidedAt === server.decidedAt
@@ -69,9 +66,7 @@ export const consentNow = (
 
 // Better Auth's `GET /api/auth/get-session`, as far as the measurement
 // reads it: the person, or null for nobody.
-const AnswerSchema = Schema.NullOr(
-  Schema.Struct({ user: Schema.Struct({ id: Schema.String }) })
-);
+const AnswerSchema = Schema.NullOr(Schema.Struct({ user: Schema.Struct({ id: Schema.String }) }));
 
 /**
  * What the session's answer says against the person the page measures:
@@ -79,22 +74,14 @@ const AnswerSchema = Schema.NullOr(
  * someone else signed in, in another tab. An answer it cannot read says
  * nothing changed.
  */
-export const answerNews = (
-  answer: string,
-  userId: string
-): "changed" | "otherPerson" | "same" =>
-  Option.match(
-    Schema.decodeUnknownOption(Schema.fromJsonString(AnswerSchema))(answer),
-    {
-      onNone: () => "same" as const,
-      onSome: (session) => {
-        if (session === null) {
-          return "changed" as const;
-        }
+export const answerNews = (answer: string, userId: string): "changed" | "otherPerson" | "same" =>
+  Option.match(Schema.decodeOption(Schema.fromJsonString(AnswerSchema))(answer), {
+    onNone: () => "same" as const,
+    onSome: (session) => {
+      if (session === null) {
+        return "changed" as const;
+      }
 
-        return session.user.id === userId
-          ? ("same" as const)
-          : ("otherPerson" as const);
-      },
-    }
-  );
+      return session.user.id === userId ? ("same" as const) : ("otherPerson" as const);
+    },
+  });

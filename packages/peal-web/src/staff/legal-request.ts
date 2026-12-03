@@ -6,7 +6,7 @@ export const subjectKinds = ["email", "userId", "workspaceId"] as const;
 
 export type SubjectKind = (typeof subjectKinds)[number];
 
-export type LegalCover = typeof Cover.Type;
+export type LegalCover = Cover;
 
 /** What a legal request may ask for (the model's `Cover`), in the form's order. */
 export const legalCovers: readonly LegalCover[] = Cover.literals;
@@ -52,8 +52,8 @@ const decodeWire = Schema.decodeUnknownOption(
       since: Schema.optionalKey(Schema.DateTimeUtc),
       subject: Subject,
       until: Schema.optionalKey(Schema.DateTimeUtc),
-    })
-  )
+    }),
+  ),
 );
 
 // A day as a date field writes it. Anything else is not a period.
@@ -61,10 +61,7 @@ const day = /^\d{4}-\d{2}-\d{2}$/u;
 
 // An end of the period: none typed, or the instant its UTC day starts or
 // ends at, as ISO; none of none when what was typed is no day.
-const endOf = (
-  value: string,
-  time: string
-): Option.Option<Option.Option<string>> => {
+const endOf = (value: string, time: string): Option.Option<Option.Option<string>> => {
   if (value === "") {
     return Option.some(Option.none());
   }
@@ -84,9 +81,7 @@ const endOf = (
  * included; one that ends before it starts is the server's to refuse
  * (`InvalidPeriod`).
  */
-export const legalRequestOf = (
-  fields: LegalRequestFields
-): Option.Option<LegalRequestInput> => {
+export const legalRequestOf = (fields: LegalRequestFields): Option.Option<LegalRequestInput> => {
   const identifier = fields.identifier.trim();
 
   if (identifier === "") {
@@ -112,6 +107,6 @@ export const legalRequestOf = (
         onSome: (to) => ({ until: to }),
       }),
     })),
-    Option.filter((input) => Option.isSome(decodeWire(input)))
+    Option.filter((input) => Option.isSome(decodeWire(input))),
   );
 };

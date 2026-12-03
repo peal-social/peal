@@ -1,6 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
 import { partRulesFor } from "peal-domain-publishing/Rules/PostText";
-
 import { fitOn, fits } from "#posts/character-count.ts";
 
 describe(fitOn, () => {
@@ -45,24 +44,17 @@ describe(fitOn, () => {
   });
 
   it("counts a Threads emoji by its UTF-8 bytes, as Threads does", () => {
-    expect(
-      fitOn("threads", `${"a".repeat(480)}${"😀".repeat(5)}`, 0).tightest
-    ).toStrictEqual({
+    expect(fitOn("threads", `${"a".repeat(480)}${"😀".repeat(5)}`, 0).tightest).toStrictEqual({
       length: 500,
       maximum: 500,
       remaining: 0,
       unit: "emojiBytes",
     });
-    expect(
-      fits(fitOn("threads", `${"a".repeat(481)}${"😀".repeat(5)}`, 0))
-    ).toBeFalsy();
+    expect(fits(fitOn("threads", `${"a".repeat(481)}${"😀".repeat(5)}`, 0))).toBeFalsy();
   });
 
   it("takes 5 different links on Threads", () => {
-    const links = Array.from(
-      { length: 6 },
-      (_, index) => `https://example.com/${index}`
-    );
+    const links = Array.from({ length: 6 }, (_, index) => `https://example.com/${index}`);
 
     expect(fits(fitOn("threads", links.slice(0, 5).join(" "), 0))).toBeTruthy();
     expect(fitOn("threads", links.join(" "), 0).problems).toStrictEqual([
@@ -97,9 +89,7 @@ describe(fitOn, () => {
   });
 
   it("flags an empty post, and too many images", () => {
-    expect(fitOn("mastodon", "  ", 0).problems).toStrictEqual([
-      { _tag: "empty" },
-    ]);
+    expect(fitOn("mastodon", "  ", 0).problems).toStrictEqual([{ _tag: "empty" }]);
     expect(fitOn("mastodon", "Hi", 5).problems).toStrictEqual([
       { _tag: "tooManyMedia", count: 5, maximum: 4 },
     ]);
@@ -112,9 +102,7 @@ describe(fitOn, () => {
     } as const;
 
     expect(fits(fitOn("mastodon", "b".repeat(400), 0, warned))).toBeTruthy();
-    expect(
-      fitOn("mastodon", "b".repeat(401), 0, warned).tightest
-    ).toStrictEqual({
+    expect(fitOn("mastodon", "b".repeat(401), 0, warned).tightest).toStrictEqual({
       length: 501,
       maximum: 500,
       remaining: -1,
@@ -179,9 +167,7 @@ describe("a chat's count", () => {
   });
 
   it("counts an emoji as two on Discord, up to 2,000", () => {
-    expect(
-      fitOn("discord", "\u{1F600}".repeat(1000), 0).tightest
-    ).toStrictEqual({
+    expect(fitOn("discord", "\u{1F600}".repeat(1000), 0).tightest).toStrictEqual({
       length: 2000,
       maximum: 2000,
       remaining: 0,
@@ -228,18 +214,11 @@ describe("the text of a story", () => {
 
 describe("a first comment's count", () => {
   it("follows the comment's rules: text alone, no file needed", () => {
-    const fit = fitOn(
-      "instagram",
-      "The link is here",
-      0,
-      undefined,
-      partRulesFor("instagram")
-    );
+    const fit = fitOn("instagram", "The link is here", 0, undefined, partRulesFor("instagram"));
 
     expect(fit.problems).toStrictEqual([]);
     expect(
-      fitOn("instagram", "With a file", 1, undefined, partRulesFor("instagram"))
-        .problems
+      fitOn("instagram", "With a file", 1, undefined, partRulesFor("instagram")).problems,
     ).toStrictEqual([{ _tag: "tooManyMedia", count: 1, maximum: 0 }]);
   });
 });

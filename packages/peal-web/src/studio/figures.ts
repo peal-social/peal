@@ -9,9 +9,7 @@ export type FigureKind = "circle" | "rectangle";
 // How long a shape shows when it is added, as a still does.
 const figureSeconds = 4;
 
-const sizes: Readonly<
-  Record<FigureKind, { readonly height: number; readonly width: number }>
-> = {
+const sizes: Readonly<Record<FigureKind, { readonly height: number; readonly width: number }>> = {
   circle: { height: 400, width: 400 },
   rectangle: { height: 400, width: 600 },
 };

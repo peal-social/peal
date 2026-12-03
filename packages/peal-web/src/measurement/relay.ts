@@ -1,17 +1,11 @@
 import { isIP } from "node:net";
-
 import { Config, Effect, Option, Schema } from "effect";
-
 import { relayPrefix } from "./relay-prefix.ts";
 
 /** Where PostHog's EU Cloud takes events, as the server's default. */
 const defaultPostHogHost = "https://eu.i.posthog.com";
 
-const loopbackHostnames: ReadonlySet<string> = new Set([
-  "localhost",
-  "127.0.0.1",
-  "[::1]",
-]);
+const loopbackHostnames: ReadonlySet<string> = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
 // https, or http on this machine (tests, a local instance), with no
 // credentials, query or fragment: the server's rule for the same setting.
@@ -31,16 +25,15 @@ const isHost = (text: string): boolean => {
 
 const HostSchema = Schema.Trim.check(
   Schema.makeFilter(isHost, {
-    expected:
-      "an https URL without a query or fragment (http only on a loopback host)",
-  })
+    expected: "an https URL without a query or fragment (http only on a loopback host)",
+  }),
 );
 
 // The project token, as the server takes it for the web app.
 const TokenSchema = Schema.Trim.check(
   Schema.isPattern(/^phc_[A-Za-z0-9]+$/u, {
     expected: "a project token, `phc_` then letters and digits",
-  })
+  }),
 );
 
 /** Where the relay sends, and the one project it relays for. */
@@ -59,7 +52,7 @@ const targetWhen = (name: string) =>
       mode === "on"
         ? Config.all({
             host: Config.schema(HostSchema, "PEAL_POSTHOG_HOST").pipe(
-              Config.withDefault(defaultPostHogHost)
+              Config.withDefault(defaultPostHogHost),
             ),
             token: Config.schema(TokenSchema, "PEAL_POSTHOG_KEY"),
           }).pipe(
@@ -67,11 +60,11 @@ const targetWhen = (name: string) =>
               Option.some<RelayTarget>({
                 host: host.replace(/\/+$/u, ""),
                 token,
-              })
-            )
+              }),
+            ),
           )
-        : Config.succeed(Option.none<RelayTarget>())
-    )
+        : Config.succeed(Option.none<RelayTarget>()),
+    ),
   );
 
 /**
@@ -101,18 +94,14 @@ export const siteRelayConfig = Config.all({
   addressHeaders: Config.Array(Schema.String, "AUTH_IP_HEADERS").pipe(
     Config.withDefault<readonly string[]>([]),
     Config.map((names) =>
-      names
-        .map((name) => name.trim().toLowerCase())
-        .filter((name) => name !== "")
-    )
+      names.map((name) => name.trim().toLowerCase()).filter((name) => name !== ""),
+    ),
   ),
   target: targetWhen("PEAL_POSTHOG_SITE"),
 }).pipe(
   Config.map(({ addressHeaders, target }) =>
-    target.pipe(
-      Option.map((found): SiteRelayTarget => ({ ...found, addressHeaders }))
-    )
-  )
+    target.pipe(Option.map((found): SiteRelayTarget => ({ ...found, addressHeaders }))),
+  ),
 );
 
 /**
@@ -120,8 +109,7 @@ export const siteRelayConfig = Config.all({
  * its EU and US Clouds, the host itself anywhere else.
  */
 export const assetsHostOf = (host: string): string => {
-  const region = /^https:\/\/(?<region>[a-z]+)\.i\.posthog\.com$/u.exec(host)
-    ?.groups?.["region"];
+  const region = /^https:\/\/(?<region>[a-z]+)\.i\.posthog\.com$/u.exec(host)?.groups?.["region"];
 
   return region === undefined ? host : `https://${region}-assets.i.posthog.com`;
 };
@@ -152,7 +140,7 @@ const readBounded = async (
   reader: ReadableStreamDefaultReader<Uint8Array>,
   bound: number,
   chunks: readonly Uint8Array[],
-  size: number
+  size: number,
 ): Promise<readonly Uint8Array[] | typeof tooLarge> => {
   const { done, value } = await reader.read();
 
@@ -166,17 +154,12 @@ const readBounded = async (
     return tooLarge;
   }
 
-  return await readBounded(
-    reader,
-    bound,
-    [...chunks, value],
-    size + value.byteLength
-  );
+  return await readBounded(reader, bound, [...chunks, value], size + value.byteLength);
 };
 
 const boundedBody = async (
   request: Request,
-  bound: number
+  bound: number,
 ): Promise<ArrayBuffer | typeof tooLarge> => {
   const reader = request.body?.getReader();
 
@@ -212,9 +195,7 @@ const ContentLengthSchema = Schema.NumberFromString.check(Schema.isInt());
 
 // What a request says it carries, none when it does not say.
 const declaredLength = (request: Request): Option.Option<number> =>
-  Schema.decodeUnknownOption(ContentLengthSchema)(
-    request.headers.get("content-length")
-  );
+  Schema.decodeUnknownOption(ContentLengthSchema)(request.headers.get("content-length"));
 
 // The request headers PostHog receives from the app's mode, and no other:
 // never a cookie, a credential, the visitor's address, the page they came
@@ -246,14 +227,11 @@ const copied = (request: Request, names: readonly string[]): Headers => {
  * The visitor's address: the first value of the first of `names` that the
  * request carries, when it is an IP address; none otherwise.
  */
-export const visitorAddress = (
-  request: Request,
-  names: readonly string[]
-): Option.Option<string> =>
+export const visitorAddress = (request: Request, names: readonly string[]): Option.Option<string> =>
   Option.fromNullishOr(
     names
       .map((name) => request.headers.get(name)?.split(",")[0]?.trim())
-      .find((value) => value !== undefined && value !== "")
+      .find((value) => value !== undefined && value !== ""),
   ).pipe(Option.filter((address) => isIP(address) !== 0));
 
 const answer = (status: number) => new Response(null, { status });
@@ -262,33 +240,21 @@ const answer = (status: number) => new Response(null, { status });
 // `/s/`, until the project's configuration names PostHog's newer
 // endpoints, `/i/v0/e/` for events (as PostHog's cloud does) and
 // `/i/v0/s/` for recordings.
-const ingestion: ReadonlySet<string> = new Set([
-  "/e/",
-  "/i/v0/e/",
-  "/i/v0/s/",
-  "/s/",
-]);
+const ingestion: ReadonlySet<string> = new Set(["/e/", "/i/v0/e/", "/i/v0/s/", "/s/"]);
 
 const ConfigSchema = Schema.Record(Schema.String, Schema.Json);
 
-const decodeConfig = Schema.decodeUnknownOption(
-  Schema.fromJsonString(ConfigSchema)
-);
+const decodeConfig = Schema.decodeUnknownOption(Schema.fromJsonString(ConfigSchema));
 
 const isAnyRecord = Schema.is(ConfigSchema);
 
 type ConfigPart = typeof ConfigSchema.Type;
 
-const isPart = (
-  value: typeof Schema.Json.Type | undefined
-): value is ConfigPart => isAnyRecord(value);
+const isPart = (value: Schema.Json | undefined): value is ConfigPart => isAnyRecord(value);
 
 // A part of the configuration with its endpoint set to `endpoint`, where
 // it names one; anything else as it is.
-const withEndpoint = (
-  part: typeof Schema.Json.Type,
-  endpoint: string
-): typeof Schema.Json.Type =>
+const withEndpoint = (part: Schema.Json, endpoint: string): Schema.Json =>
   isPart(part) && part["endpoint"] !== undefined
     ? Object.fromEntries([
         ...Object.entries(part).filter(([key]) => key !== "endpoint"),
@@ -318,12 +284,9 @@ export const withOwnEndpoints = (body: ArrayBuffer): ArrayBuffer | string =>
           Object.entries(config).map(([key, part]) => {
             const endpoint = ownEndpoints.get(key);
 
-            return [
-              key,
-              endpoint === undefined ? part : withEndpoint(part, endpoint),
-            ];
-          })
-        )
+            return [key, endpoint === undefined ? part : withEndpoint(part, endpoint)];
+          }),
+        ),
       ),
   });
 
@@ -345,11 +308,7 @@ interface Route {
 
 // The app's: its events and its recordings by POST, its project's
 // configuration by GET, with the request's type alone.
-const appRouteOf = (
-  request: Request,
-  path: string,
-  target: RelayTarget
-): Option.Option<Route> => {
+const appRouteOf = (request: Request, path: string, target: RelayTarget): Option.Option<Route> => {
   const headers = () => copied(request, forwardedRequestHeaders);
 
   if (ingestion.has(path)) {
@@ -377,7 +336,7 @@ const appRouteOf = (
 const siteRouteOf = (
   request: Request,
   path: string,
-  target: SiteRelayTarget
+  target: SiteRelayTarget,
 ): Option.Option<Route> =>
   path === "/e/"
     ? Option.some({
@@ -403,16 +362,16 @@ const routeOf = (request: Request, pathname: string) =>
     ? siteRelayConfig.pipe(
         Effect.map(
           Option.flatMap((target) =>
-            siteRouteOf(request, pathname.slice(siteRelayPrefix.length), target)
-          )
-        )
+            siteRouteOf(request, pathname.slice(siteRelayPrefix.length), target),
+          ),
+        ),
       )
     : relayConfig.pipe(
         Effect.map(
           Option.flatMap((target) =>
-            appRouteOf(request, pathname.slice(relayPrefix.length), target)
-          )
-        )
+            appRouteOf(request, pathname.slice(relayPrefix.length), target),
+          ),
+        ),
       );
 
 /**
@@ -438,7 +397,7 @@ const routeOf = (request: Request, pathname: string) =>
 export const relayToPostHog = Effect.fn("relayToPostHog")(function* relay(
   request: Request,
   send: Send,
-  timeoutMs: number = relayTimeoutMs
+  timeoutMs: number = relayTimeoutMs,
 ) {
   const url = new URL(request.url);
   const route = yield* routeOf(request, url.pathname);
@@ -487,16 +446,14 @@ export const relayToPostHog = Effect.fn("relayToPostHog")(function* relay(
     const replied = await reply.arrayBuffer();
 
     return new Response(
-      route.value.method === "GET" && reply.ok
-        ? withOwnEndpoints(replied)
-        : replied,
+      route.value.method === "GET" && reply.ok ? withOwnEndpoints(replied) : replied,
       {
         headers: type === null ? {} : { "content-type": type },
         status: reply.status,
-      }
+      },
     );
   }).pipe(
     // Too slow is 504, unreachable 502.
-    Effect.orElseSucceed(() => answer(signal.aborted ? 504 : 502))
+    Effect.orElseSucceed(() => answer(signal.aborted ? 504 : 502)),
   );
 });

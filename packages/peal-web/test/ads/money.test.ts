@@ -1,12 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Option } from "effect";
-
-import {
-  decimalOf,
-  digitsOfCurrency,
-  formatMoney,
-  parseAmount,
-} from "#ads/money.ts";
+import { decimalOf, digitsOfCurrency, formatMoney, parseAmount } from "#ads/money.ts";
 
 describe(parseAmount, () => {
   it("reads units and cents as minor units, digit by digit", () => {
@@ -30,26 +24,15 @@ describe(parseAmount, () => {
     expect(parseAmount("5000,00", 0)).toStrictEqual(Option.none());
   });
 
-  it.each([
-    "",
-    " ",
-    "abc",
-    "-5",
-    "+5",
-    "5.",
-    ".5",
-    "1.234",
-    "1e3",
-    "5 0",
-    "€5",
-  ])("refuses %j", (text) => {
-    expect(parseAmount(text, 2)).toStrictEqual(Option.none());
-  });
+  it.each(["", " ", "abc", "-5", "+5", "5.", ".5", "1.234", "1e3", "5 0", "€5"])(
+    "refuses %j",
+    (text) => {
+      expect(parseAmount(text, 2)).toStrictEqual(Option.none());
+    },
+  );
 
   it("refuses more than Peal keeps", () => {
-    expect(parseAmount("10000000000", 2)).toStrictEqual(
-      Option.some(1_000_000_000_000)
-    );
+    expect(parseAmount("10000000000", 2)).toStrictEqual(Option.some(1_000_000_000_000));
     expect(parseAmount("10000000000.01", 2)).toStrictEqual(Option.none());
     expect(parseAmount("1000000000001", 0)).toStrictEqual(Option.none());
   });
@@ -64,12 +47,8 @@ describe(decimalOf, () => {
   });
 
   it("is read back as the same amount", () => {
-    expect(parseAmount(decimalOf(123_456, 2), 2)).toStrictEqual(
-      Option.some(123_456)
-    );
-    expect(parseAmount(decimalOf(123_456, 0), 0)).toStrictEqual(
-      Option.some(123_456)
-    );
+    expect(parseAmount(decimalOf(123_456, 2), 2)).toStrictEqual(Option.some(123_456));
+    expect(parseAmount(decimalOf(123_456, 0), 0)).toStrictEqual(Option.some(123_456));
   });
 });
 
@@ -77,9 +56,7 @@ describe(formatMoney, () => {
   it("writes money with two digits, in English and in French", () => {
     expect(formatMoney("en", 5000, "EUR", 2)).toBe("€50.00");
     expect(formatMoney("en", 123_456, "USD", 2)).toBe("$1,234.56");
-    expect(formatMoney("fr", 5005, "EUR", 2).replaceAll(/\s/gu, " ")).toBe(
-      "50,05 €"
-    );
+    expect(formatMoney("fr", 5005, "EUR", 2).replaceAll(/\s/gu, " ")).toBe("50,05 €");
   });
 
   it("writes a currency without a minor unit whole", () => {
@@ -87,9 +64,7 @@ describe(formatMoney, () => {
   });
 
   it("writes a currency the engine refuses by its code", () => {
-    expect(formatMoney("en", 5000, "not a currency", 2)).toBe(
-      "50.00 not a currency"
-    );
+    expect(formatMoney("en", 5000, "not a currency", 2)).toBe("50.00 not a currency");
   });
 });
 

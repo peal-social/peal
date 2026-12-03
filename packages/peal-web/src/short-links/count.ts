@@ -1,7 +1,4 @@
-import {
-  keepsLinksAsWritten,
-  linksToShorten,
-} from "peal-domain-publishing/Rules/ShortLinks";
+import { keepsLinksAsWritten, linksToShorten } from "peal-domain-publishing/Rules/ShortLinks";
 import type { ShortAddresses } from "peal-domain-publishing/Rules/ShortLinks";
 
 /** A platform, by the publishing model's name. */
@@ -29,20 +26,18 @@ const anyShortening: Platform = "mastodon";
 export const shortenedCount = (
   texts: readonly string[],
   platforms: readonly Platform[],
-  addresses: ShortAddresses
+  addresses: ShortAddresses,
 ): ShortenedCount => {
-  const shortening = platforms.filter(
-    (platform) => !keepsLinksAsWritten(platform)
-  );
+  const shortening = platforms.filter((platform) => !keepsLinksAsWritten(platform));
 
   const on = platforms.length === 0 ? [anyShortening] : shortening;
 
   const links = new Set(
     on.flatMap((platform) =>
       texts.flatMap((text) =>
-        linksToShorten(text, platform, addresses).map(({ address }) => address)
-      )
-    )
+        linksToShorten(text, platform, addresses).map(({ address }) => address),
+      ),
+    ),
   );
 
   return {

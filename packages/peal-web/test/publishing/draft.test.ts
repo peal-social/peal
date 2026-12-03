@@ -2,7 +2,6 @@ import { describe, expect, it } from "@effect/vitest";
 import { Option } from "effect";
 import { PostTargetId } from "peal-domain-shared/PostTarget.id";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
-
 import {
   addPart,
   contentOf,
@@ -47,17 +46,11 @@ const facts = { files: [], socialAccounts: known };
 
 describe("the composer's draft", () => {
   it("offers only active accounts on platforms that take posts", () => {
-    expect(known.map(({ socialAccountId }) => socialAccountId)).toStrictEqual([
-      "bsky",
-      "x",
-    ]);
+    expect(known.map(({ socialAccountId }) => socialAccountId)).toStrictEqual(["bsky", "x"]);
   });
 
   it("gives each chosen account a target once, kept as the post's", () => {
-    const draft = withTargets(
-      toggleAccount(toggleAccount(emptyDraft, "bsky"), "x"),
-      ids()
-    );
+    const draft = withTargets(toggleAccount(toggleAccount(emptyDraft, "bsky"), "x"), ids());
 
     expect(destinationsOf(draft, ids())).toStrictEqual([
       { socialAccountId: "bsky", targetId: "target-1" },
@@ -98,9 +91,7 @@ describe("the composer's draft", () => {
     const own = withOwnText(chosen, 0, "x", "Only on X");
     const [part] = own.parts;
 
-    expect(part === undefined ? undefined : ownTextOf(part, "x")).toBe(
-      "Only on X"
-    );
+    expect(part === undefined ? undefined : ownTextOf(part, "x")).toBe("Only on X");
 
     const [left] = toggleAccount(own, "x").parts;
 
@@ -125,11 +116,8 @@ describe("the composer's draft", () => {
 
   it("counts each part as each platform does", () => {
     const draft = withTargets(
-      toggleAccount(
-        toggleAccount(withText(emptyDraft, 0, "a".repeat(290)), "bsky"),
-        "x"
-      ),
-      ids()
+      toggleAccount(toggleAccount(withText(emptyDraft, 0, "a".repeat(290)), "bsky"), "x"),
+      ids(),
     );
 
     expect(
@@ -138,7 +126,7 @@ describe("the composer's draft", () => {
         maximum,
         over,
         unit,
-      }))
+      })),
     ).toStrictEqual([
       { account: "bsky", maximum: 300, over: false, unit: "graphemes" },
       { account: "x", maximum: 280, over: true, unit: "weighted" },
@@ -148,12 +136,8 @@ describe("the composer's draft", () => {
   it("says what each platform would refuse, as scheduling checks it", () => {
     const empty = withTargets(toggleAccount(emptyDraft, "bsky"), ids());
 
-    expect(
-      problemsOf(empty, facts, ids()).map(({ _tag }) => _tag)
-    ).toStrictEqual(["empty"]);
-    expect(problemsOf(withText(empty, 0, "Hello"), facts, ids())).toStrictEqual(
-      []
-    );
+    expect(problemsOf(empty, facts, ids()).map(({ _tag }) => _tag)).toStrictEqual(["empty"]);
+    expect(problemsOf(withText(empty, 0, "Hello"), facts, ids())).toStrictEqual([]);
     expect(problemsOf(emptyDraft, facts, ids())).toStrictEqual([]);
   });
 
@@ -178,7 +162,7 @@ describe("the composer's draft", () => {
           ready: false,
           width: null,
         },
-      ]).map(({ assetId }) => assetId)
+      ]).map(({ assetId }) => assetId),
     ).toStrictEqual(["ready"]);
   });
 
@@ -188,14 +172,14 @@ describe("the composer's draft", () => {
         date: { day: 2, month: 3, year: 2027 },
         time: "09:30",
         timeZone: "Europe/Paris",
-      })
+      }),
     ).toStrictEqual(
       Option.some({
         _tag: "WallClock",
         date: { day: 2, month: 3, year: 2027 },
         time: { hour: 9, minute: 30 },
         timeZone: "Europe/Paris",
-      })
+      }),
     );
     expect(
       Option.isNone(
@@ -203,8 +187,8 @@ describe("the composer's draft", () => {
           date: { day: 2, month: 3, year: 2027 },
           time: "25:00",
           timeZone: "Europe/Paris",
-        })
-      )
+        }),
+      ),
     ).toBeTruthy();
     expect(Option.isNone(nowIn("Not/AZone"))).toBeTruthy();
   });

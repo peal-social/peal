@@ -1,6 +1,5 @@
 import { Effect, Option, Schema } from "effect";
 import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http";
-
 import { serverUrl } from "#api/server-url.ts";
 import { StaffRefused } from "#api/staff-refused.ts";
 import { StaffUnreachable } from "#api/staff-unreachable.ts";
@@ -35,9 +34,7 @@ export { StaffUnreachable } from "#api/staff-unreachable.ts";
 
 export type StaffFailure = StaffRefused | StaffUnreachable;
 
-const decodeTag = Schema.decodeUnknownOption(
-  Schema.Struct({ _tag: Schema.String })
-);
+const decodeTag = Schema.decodeUnknownOption(Schema.Struct({ _tag: Schema.String }));
 
 /** Where the calls go, and the cookie they carry when the app's server makes them. */
 interface Target {
@@ -48,7 +45,7 @@ interface Target {
 const call = <A>(
   target: Target,
   request: HttpClientRequest.HttpClientRequest,
-  success: Schema.Decoder<A>
+  success: Schema.Decoder<A>,
 ): Effect.Effect<A, StaffFailure> =>
   Effect.gen(function* staffCall() {
     const client = yield* HttpClient.HttpClient;
@@ -60,15 +57,13 @@ const call = <A>(
 
     const response = yield* client.execute(sent);
 
-    const body: unknown = yield* response.json.pipe(
-      Effect.orElseSucceed(() => null)
-    );
+    const body: unknown = yield* response.json.pipe(Effect.orElseSucceed(() => null));
 
     if (response.status >= 300) {
       return yield* new StaffRefused({
         status: response.status,
         tag: decodeTag(body).pipe(
-          Option.match({ onNone: () => "Unknown", onSome: ({ _tag }) => _tag })
+          Option.match({ onNone: () => "Unknown", onSome: ({ _tag }) => _tag }),
         ),
       });
     }
@@ -79,9 +74,9 @@ const call = <A>(
   }).pipe(
     Effect.catchIf(
       (failure) => !(failure instanceof StaffRefused),
-      (cause) => Effect.fail(new StaffUnreachable({ cause }))
+      (cause) => Effect.fail(new StaffUnreachable({ cause })),
     ),
-    Effect.provide(FetchHttpClient.layer)
+    Effect.provide(FetchHttpClient.layer),
   );
 
 const urlOf = (target: Target, model: StaffModel, path: string) =>
@@ -96,7 +91,7 @@ export const staffCommand = <A>(
     readonly model: StaffModel;
     readonly name: string;
     readonly reply: Schema.Decoder<A>;
-  }
+  },
 ) =>
   call(
     target,
@@ -105,9 +100,9 @@ export const staffCommand = <A>(
         commandId: options.commandId,
         consistency: "strong",
         input: options.input,
-      })
+      }),
     ),
-    Schema.Struct({ reply: options.reply })
+    Schema.Struct({ reply: options.reply }),
   ).pipe(Effect.map(({ reply }) => reply));
 
 /** A query's body: its input, and where its page starts and how long it is. */
@@ -141,14 +136,14 @@ export const staffQuery = <A>(
     readonly name: string;
     readonly success: Schema.Decoder<A>;
     readonly take?: number;
-  }
+  },
 ) =>
   call(
     target,
     HttpClientRequest.query(urlOf(target, options.model, options.name)).pipe(
-      HttpClientRequest.bodyJsonUnsafe(queryBodyOf(options))
+      HttpClientRequest.bodyJsonUnsafe(queryBodyOf(options)),
     ),
-    options.success
+    options.success,
   );
 
 /** A staff view's state at `key`, or null for a key it holds nothing for. */
@@ -159,18 +154,14 @@ export const staffView = <A>(
     readonly model: StaffModel;
     readonly name: string;
     readonly state: Schema.Decoder<A>;
-  }
+  },
 ) =>
   call(
     target,
     HttpClientRequest.get(
-      urlOf(
-        target,
-        options.model,
-        `${options.name}/${encodeURIComponent(options.key)}`
-      )
+      urlOf(target, options.model, `${options.name}/${encodeURIComponent(options.key)}`),
     ),
-    Schema.NullOr(options.state)
+    Schema.NullOr(options.state),
   );
 
 /**
@@ -180,13 +171,8 @@ export const staffView = <A>(
  */
 export const staffGet = <A>(
   target: Target,
-  options: { readonly path: string; readonly success: Schema.Decoder<A> }
-) =>
-  call(
-    target,
-    HttpClientRequest.get(`${target.base}/staff/${options.path}`),
-    options.success
-  );
+  options: { readonly path: string; readonly success: Schema.Decoder<A> },
+) => call(target, HttpClientRequest.get(`${target.base}/staff/${options.path}`), options.success);
 
 /**
  * An action of the server's own staff routes beside the models' (`POST
@@ -200,14 +186,14 @@ export const staffPost = <A>(
     readonly body: unknown;
     readonly path: string;
     readonly success: Schema.Decoder<A>;
-  }
+  },
 ) =>
   call(
     target,
     HttpClientRequest.post(`${target.base}/staff/${options.path}`).pipe(
-      HttpClientRequest.bodyJsonUnsafe(options.body)
+      HttpClientRequest.bodyJsonUnsafe(options.body),
     ),
-    options.success
+    options.success,
   );
 
 /** Where the browser sends staff commands: its own origin, under `/api`. */
@@ -218,6 +204,4 @@ export const browserStaff = (): Target => ({
 
 /** Where the app's server reads staff calls: PEAL_API_URL, as its visitor. */
 export const serverStaff = (cookie: string) =>
-  serverUrl.pipe(
-    Effect.map((base): Target => ({ base: base.replace(/\/+$/u, ""), cookie }))
-  );
+  serverUrl.pipe(Effect.map((base): Target => ({ base: base.replace(/\/+$/u, ""), cookie })));

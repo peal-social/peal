@@ -24,6 +24,4 @@ export const declaredTypeOf = (browserType: string): string => {
 };
 
 /** What the file picker offers: the types the API takes, and their aliases. */
-export const pickerAccept = [...ContentType.literals, ...aliases.keys()].join(
-  ","
-);
+export const pickerAccept = [...ContentType.literals, ...aliases.keys()].join(",");

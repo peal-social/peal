@@ -48,15 +48,11 @@ export const readImportFile = async (file: ChosenFile): Promise<ImportFile> => {
     return refused("unreadable");
   }
 
-  const csv = text.startsWith(byteOrderMark)
-    ? text.slice(byteOrderMark.length)
-    : text;
+  const csv = text.startsWith(byteOrderMark) ? text.slice(byteOrderMark.length) : text;
 
   if (csv === "") {
     return refused("empty");
   }
 
-  return csv.length > maxImportLength
-    ? refused("tooLong")
-    : { _tag: "read", csv };
+  return csv.length > maxImportLength ? refused("tooLong") : { _tag: "read", csv };
 };

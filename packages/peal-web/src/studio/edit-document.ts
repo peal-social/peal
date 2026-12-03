@@ -1,7 +1,6 @@
 import type { components } from "@shotstack/schemas";
 import { Schema } from "effect";
 import type { ImageAspect } from "peal-domain-assistant/Request/Asks";
-
 import type { Media } from "#media/media.ts";
 import { relayedAddressOf, upstreamAddressOf } from "#studio/asset-relay.ts";
 
@@ -20,8 +19,7 @@ export type StudioTrack = components["schemas"]["Track"];
 export const mediaRefPrefix = "peal:media/";
 
 /** A library file's name in a document. */
-export const mediaRefOf = (mediaId: string): string =>
-  `${mediaRefPrefix}${mediaId}`;
+export const mediaRefOf = (mediaId: string): string => `${mediaRefPrefix}${mediaId}`;
 
 /** The library file a document's `src` names, or null. */
 export const mediaIdOfRef = (src: string): string | null =>
@@ -36,7 +34,7 @@ export const mediaIdOfRef = (src: string): string | null =>
  */
 export const mediaIdAt = (
   files: Iterable<Pick<Media, "id" | "url">>,
-  address: string
+  address: string,
 ): string | null => {
   const [place] = address.split("?", 1);
 
@@ -53,21 +51,13 @@ type StudioAsset = StudioClip["asset"];
 
 // An asset with its file swapped, for the kinds that take a file (images,
 // videos, sounds, lumas, captions, SVGs, AI inputs).
-const withAssetSource = (
-  asset: StudioAsset,
-  swap: (src: string) => string
-): StudioAsset =>
-  "src" in asset && asset.src !== undefined
-    ? { ...asset, src: swap(asset.src) }
-    : asset;
+const withAssetSource = (asset: StudioAsset, swap: (src: string) => string): StudioAsset =>
+  "src" in asset && asset.src !== undefined ? { ...asset, src: swap(asset.src) } : asset;
 
 // Every `src` the editor writes (each clip's asset, the fonts), replaced
 // as `swap` says; the rest of the document as it is. The editor puts
 // sound on tracks, never in the soundtrack Shotstack deprecates.
-const withSources = (
-  edit: StudioEdit,
-  swap: (src: string) => string
-): StudioEdit => {
+const withSources = (edit: StudioEdit, swap: (src: string) => string): StudioEdit => {
   const timeline: StudioEdit["timeline"] = {
     ...edit.timeline,
     tracks: edit.timeline.tracks.map((track) => ({
@@ -98,29 +88,25 @@ const withSources = (
 export const previewOf = (
   edit: StudioEdit,
   addressOf: (mediaId: string) => string | null,
-  origin: string
+  origin: string,
 ): StudioEdit =>
   withSources(edit, (src) => {
     const mediaId = mediaIdOfRef(src);
 
-    return mediaId === null
-      ? relayedAddressOf(src, origin)
-      : (addressOf(mediaId) ?? src);
+    return mediaId === null ? relayedAddressOf(src, origin) : (addressOf(mediaId) ?? src);
   });
 
 /** A clip as the preview loads it: its file by address. */
 export const clipPreviewOf = (
   clip: StudioClip,
   addressOf: (mediaId: string) => string | null,
-  origin: string
+  origin: string,
 ): StudioClip => ({
   ...clip,
   asset: withAssetSource(clip.asset, (src) => {
     const mediaId = mediaIdOfRef(src);
 
-    return mediaId === null
-      ? relayedAddressOf(src, origin)
-      : (addressOf(mediaId) ?? src);
+    return mediaId === null ? relayedAddressOf(src, origin) : (addressOf(mediaId) ?? src);
   }),
 });
 
@@ -147,7 +133,7 @@ const sizedOutput = (output: StudioEdit["output"]): StudioEdit["output"] => {
 
 // The SDK adds a font it has by the relay's address again by its host's.
 const eachOnce = (
-  fonts: NonNullable<StudioEdit["timeline"]["fonts"]>
+  fonts: NonNullable<StudioEdit["timeline"]["fonts"]>,
 ): NonNullable<StudioEdit["timeline"]["fonts"]> => [
   ...new Map(fonts.map((font) => [font.src, font])).values(),
 ];
@@ -161,14 +147,12 @@ const eachOnce = (
 export const storedOf = (
   edit: StudioEdit,
   mediaIdOf: (address: string) => string | null,
-  origin: string
+  origin: string,
 ): StudioEdit => {
   const stored = withSources(edit, (src) => {
     const mediaId = mediaIdOf(src);
 
-    return mediaId === null
-      ? upstreamAddressOf(src, origin)
-      : mediaRefOf(mediaId);
+    return mediaId === null ? upstreamAddressOf(src, origin) : mediaRefOf(mediaId);
   });
 
   const { fonts } = stored.timeline;
@@ -177,16 +161,11 @@ export const storedOf = (
     ...stored,
     output: sizedOutput(stored.output),
     timeline:
-      fonts === undefined
-        ? stored.timeline
-        : { ...stored.timeline, fonts: eachOnce(fonts) },
+      fonts === undefined ? stored.timeline : { ...stored.timeline, fonts: eachOnce(fonts) },
   };
 };
 
-type GenerativeAsset = Extract<
-  StudioAsset,
-  { readonly type: "audio" | "image" | "video" }
->;
+type GenerativeAsset = Extract<StudioAsset, { readonly type: "audio" | "image" | "video" }>;
 
 // The assets a prompt may make, as the editor adds them.
 const isGenerative = (asset: StudioAsset): asset is GenerativeAsset =>
@@ -200,11 +179,8 @@ const isGenerative = (asset: StudioAsset): asset is GenerativeAsset =>
 export const waitsToBeGenerated = (edit: StudioEdit): boolean =>
   edit.timeline.tracks.some(({ clips }) =>
     clips.some(
-      ({ asset }) =>
-        isGenerative(asset) &&
-        asset.prompt !== undefined &&
-        asset.src === undefined
-    )
+      ({ asset }) => isGenerative(asset) && asset.prompt !== undefined && asset.src === undefined,
+    ),
   );
 
 // An asset made from a prompt is its file alone: with the prompt, the
@@ -269,9 +245,8 @@ export const promptedFilmOf = (prompt: string, start: number): StudioClip => ({
 });
 
 /** How long a generated file plays, in seconds, when the library knows. */
-export const playedSecondsOf = (
-  media: Pick<Media, "durationMs">
-): number | null => secondsOf(media);
+export const playedSecondsOf = (media: Pick<Media, "durationMs">): number | null =>
+  secondsOf(media);
 
 /** A new portrait edit of these clips, on one track. */
 export const emptyEdit = (clips: readonly StudioClip[]): StudioEdit => ({
@@ -289,7 +264,7 @@ const secondsOf = (media: Pick<Media, "durationMs">): number | null =>
 /** The clip a library file makes, at `start`. */
 export const clipOfMedia = (
   media: Pick<Media, "durationMs" | "id" | "kind">,
-  start: number
+  start: number,
 ): StudioClip | null => {
   const src = mediaRefOf(media.id);
   const length = secondsOf(media) ?? stillSeconds;
@@ -319,7 +294,7 @@ const isSeconds = Schema.is(Schema.Finite);
 /** Library files as clips one after the other from `start`, documents left out. */
 export const laidEnd = (
   files: readonly Pick<Media, "durationMs" | "id" | "kind">[],
-  start: number
+  start: number,
 ): readonly StudioClip[] => {
   let at = start;
 
@@ -330,10 +305,7 @@ export const laidEnd = (
       return [];
     }
 
-    at =
-      Math.round(
-        (at + (isSeconds(clip.length) ? clip.length : stillSeconds)) * 10
-      ) / 10;
+    at = Math.round((at + (isSeconds(clip.length) ? clip.length : stillSeconds)) * 10) / 10;
 
     return [clip];
   });

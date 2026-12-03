@@ -1,7 +1,6 @@
 import { DateTime, Duration } from "effect";
 import { countedPlatforms } from "peal-domain-analytics/Platform";
 import type { PostHistory } from "peal-domain-analytics/Snapshots";
-
 import { metricsOf } from "./dashboard.ts";
 import type { MetricsSnapshot, Platform, PostMetrics } from "./shapes.ts";
 
@@ -97,8 +96,7 @@ export interface CountsRow {
 const counted: readonly Platform[] = countedPlatforms;
 
 const isRecent = (publishedAt: DateTime.Utc | null, now: DateTime.Utc) =>
-  publishedAt !== null &&
-  Duration.isLessThan(DateTime.distance(publishedAt, now), followedWithin);
+  publishedAt !== null && Duration.isLessThan(DateTime.distance(publishedAt, now), followedWithin);
 
 /** A post's history as the page draws it. */
 export const trackedOf = (history: PostHistory): TargetMetrics => ({
@@ -110,10 +108,7 @@ export const trackedOf = (history: PostHistory): TargetMetrics => ({
   })),
 });
 
-const foundState = (
-  history: PostHistory,
-  target: PostMetricsTarget
-): CountsState => {
+const foundState = (history: PostHistory, target: PostMetricsTarget): CountsState => {
   if (history.untracked === "unsupported") {
     return history.latest === null
       ? { _tag: "uncounted", platform: target.platform }
@@ -137,15 +132,13 @@ const foundState = (
     return { _tag: "ended", reason: ended };
   }
 
-  return paused === undefined
-    ? { _tag: "toCome" }
-    : { _tag: "paused", status: paused };
+  return paused === undefined ? { _tag: "toCome" } : { _tag: "paused", status: paused };
 };
 
 const notFoundState = (
   target: PostMetricsTarget,
   now: DateTime.Utc,
-  countedOn: readonly Platform[]
+  countedOn: readonly Platform[],
 ): CountsState => {
   // Analytics never follows a post removed from its platform.
   if (target.removed) {
@@ -174,7 +167,7 @@ export const countsStateOf = (
   target: PostMetricsTarget,
   answer: Answer,
   now: DateTime.Utc,
-  countedOn: readonly Platform[] = counted
+  countedOn: readonly Platform[] = counted,
 ): CountsState =>
   answer._tag === "found"
     ? foundState(answer.history, target)
@@ -187,7 +180,7 @@ export const countsStateOf = (
 export const likelyCharted = (
   target: PostMetricsTarget,
   now: DateTime.Utc,
-  countedOn: readonly Platform[] = counted
+  countedOn: readonly Platform[] = counted,
 ): boolean =>
   countedOn.includes(target.platform) &&
   target.publishedAt !== null &&

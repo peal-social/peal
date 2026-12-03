@@ -23,7 +23,7 @@ export interface RenderRegistry extends AtomRegistry.AtomRegistry {
 const refusedIn = (node: AtomRegistry.Node<unknown>) =>
   Option.exists(
     node.valueOption(),
-    (value) => AsyncResult.isAsyncResult(value) && AsyncResult.isFailure(value)
+    (value) => AsyncResult.isAsyncResult(value) && AsyncResult.isFailure(value),
   );
 
 interface Hold {
@@ -48,7 +48,7 @@ interface Hold {
  */
 export const renderRegistry = (
   registry: AtomRegistry.AtomRegistry,
-  holdMs: number = renderHoldMs
+  holdMs: number = renderHoldMs,
 ): RenderRegistry => {
   const holds = new Map<AtomRegistry.Node<unknown>, Hold>();
   // Nodes held once, or subscribed to: never held (again).
@@ -82,12 +82,7 @@ export const renderRegistry = (
   // A node never read before, nothing listening to it: the render's own
   // read, before its commit.
   const hold = (node: AtomRegistry.Node<unknown>) => {
-    if (
-      !holding ||
-      seen.has(node) ||
-      node.listeners.size > 0 ||
-      refusedIn(node)
-    ) {
+    if (!holding || seen.has(node) || node.listeners.size > 0 || refusedIn(node)) {
       return;
     }
 
@@ -143,10 +138,8 @@ export const renderRegistry = (
         releaseAll();
       };
     },
-    modify: <R, W, A>(
-      atom: Atom.Writable<R, W>,
-      f: (_: R) => [returnValue: A, nextValue: W]
-    ): A => registry.modify(atom, f),
+    modify: <R, W, A>(atom: Atom.Writable<R, W>, f: (_: R) => [returnValue: A, nextValue: W]): A =>
+      registry.modify(atom, f),
     mount: <A>(atom: Atom.Atom<A>) => {
       const unmount = registry.mount(atom);
 
@@ -188,7 +181,7 @@ export const renderRegistry = (
     subscribe: <A>(
       atom: Atom.Atom<A>,
       f: (_: A) => void,
-      options?: { readonly immediate?: boolean }
+      options?: { readonly immediate?: boolean },
     ) => {
       const unsubscribe = registry.subscribe(atom, f, options);
 

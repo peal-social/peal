@@ -1,5 +1,4 @@
 import { describe, expect, it } from "@effect/vitest";
-
 import { choiceOnDraft, replyChoice } from "#inbox/composer-choice.ts";
 
 describe("what an inbox composer's member has chosen", () => {
@@ -25,9 +24,9 @@ describe("what an inbox composer's member has chosen", () => {
     const pinned = choiceOnDraft(null, "c2", "T");
     const fromReply = choiceOnDraft(replyChoice("c3"), "c3", "T");
 
-    expect([
-      choiceOnDraft(pinned, "c2", ""),
-      choiceOnDraft(fromReply, "c3", ""),
-    ]).toStrictEqual([null, replyChoice("c3")]);
+    expect([choiceOnDraft(pinned, "c2", ""), choiceOnDraft(fromReply, "c3", "")]).toStrictEqual([
+      null,
+      replyChoice("c3"),
+    ]);
   });
 });

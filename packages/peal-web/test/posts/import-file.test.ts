@@ -1,5 +1,4 @@
 import { describe, expect, it } from "@effect/vitest";
-
 import { maxImportLength, readImportFile } from "#posts/import-file.ts";
 
 // A file as the browser hands it over: its size in bytes, and its text.
@@ -30,7 +29,7 @@ describe(readImportFile, () => {
 
   it("drops the mark some programs write before the first character", async () => {
     await expect(
-      readImportFile(file(`${String.fromCodePoint(0xfe_ff)}${csv}`))
+      readImportFile(file(`${String.fromCodePoint(0xfe_ff)}${csv}`)),
     ).resolves.toStrictEqual({ _tag: "read", csv });
   });
 
@@ -42,9 +41,10 @@ describe(readImportFile, () => {
   });
 
   it("refuses a file that holds only the mark", async () => {
-    await expect(
-      readImportFile(file(String.fromCodePoint(0xfe_ff)))
-    ).resolves.toStrictEqual({ _tag: "refused", reason: "empty" });
+    await expect(readImportFile(file(String.fromCodePoint(0xfe_ff)))).resolves.toStrictEqual({
+      _tag: "refused",
+      reason: "empty",
+    });
   });
 
   it("refuses a file larger than four bytes a character allow, unread", async () => {
@@ -67,9 +67,10 @@ describe(readImportFile, () => {
   });
 
   it("refuses a text one character longer", async () => {
-    await expect(
-      readImportFile(file("x".repeat(maxImportLength + 1)))
-    ).resolves.toStrictEqual({ _tag: "refused", reason: "tooLong" });
+    await expect(readImportFile(file("x".repeat(maxImportLength + 1)))).resolves.toStrictEqual({
+      _tag: "refused",
+      reason: "tooLong",
+    });
   });
 
   it("says when the browser could not read the file", async () => {
@@ -81,7 +82,7 @@ describe(readImportFile, () => {
 
           throw new Error("synthetic read failure");
         },
-      })
+      }),
     ).resolves.toStrictEqual({ _tag: "refused", reason: "unreadable" });
   });
 });

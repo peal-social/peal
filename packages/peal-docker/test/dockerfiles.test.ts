@@ -137,11 +137,10 @@ describe.each(repositoryImages)("%s", (file) => {
 });
 
 describe("web.Dockerfile", () => {
-  // The standalone server leaves .next/static out.
-  it("copies Next's static files beside the server", () => {
+  it("copies the Vite client bundle beside the server", () => {
     expect(
       instructionsOf(read("..", "web.Dockerfile"))("COPY").some((copy) =>
-        copy.endsWith(" packages/peal-web/.next/static")
+        copy.endsWith(" packages/peal-web/dist/client")
       )
     ).toBeTruthy();
   });

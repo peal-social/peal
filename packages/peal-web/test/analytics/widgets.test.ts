@@ -1,5 +1,4 @@
 import { describe, expect, it } from "@effect/vitest";
-
 import {
   addWidget,
   boardFrom,
@@ -47,9 +46,7 @@ describe(boardFrom, () => {
     expect(boardFrom(null)).toStrictEqual(defaultBoard);
     expect(boardFrom("not json")).toStrictEqual(defaultBoard);
     expect(
-      boardFrom(
-        JSON.stringify({ version: 1, widgets: [{ id: "x", kind: "pie" }] })
-      )
+      boardFrom(JSON.stringify({ version: 1, widgets: [{ id: "x", kind: "pie" }] })),
     ).toStrictEqual(defaultBoard);
   });
 
@@ -110,13 +107,9 @@ describe("changing the board", () => {
 
 describe(periodOf, () => {
   it("falls back on the kind's period for one it does not offer", () => {
-    expect(periodOf({ id: "a", kind: "bestTimes", period: "month" })).toBe(
-      "90"
-    );
+    expect(periodOf({ id: "a", kind: "bestTimes", period: "month" })).toBe("90");
     expect(periodOf({ id: "a", kind: "followers", period: "180" })).toBe("30");
-    expect(periodOf({ id: "a", kind: "followers", period: "year" })).toBe(
-      "year"
-    );
+    expect(periodOf({ id: "a", kind: "followers", period: "year" })).toBe("year");
     expect(kinds.followers.periods).toStrictEqual(reportPeriods);
   });
 });
@@ -125,20 +118,14 @@ describe(channelOf, () => {
   it("shows the channel chosen while the workspace has it", () => {
     const [widget] = setChannel(board, "a", "ch1").widgets;
 
-    expect(widget === undefined ? null : channelOf(widget, ["ch1"])).toBe(
-      "ch1"
-    );
+    expect(widget === undefined ? null : channelOf(widget, ["ch1"])).toBe("ch1");
     expect(widget === undefined ? null : channelOf(widget, ["ch2"])).toBeNull();
   });
 
   it("gives best times the first channel when none is chosen", () => {
-    expect(channelOf({ id: "x", kind: "bestTimes" }, ["ch1", "ch2"])).toBe(
-      "ch1"
-    );
+    expect(channelOf({ id: "x", kind: "bestTimes" }, ["ch1", "ch2"])).toBe("ch1");
     expect(channelOf({ id: "x", kind: "bestTimes" }, [])).toBeNull();
-    expect(
-      channelOf({ channelId: "ch1", id: "x", kind: "topPosts" }, ["ch1"])
-    ).toBeNull();
+    expect(channelOf({ channelId: "ch1", id: "x", kind: "topPosts" }, ["ch1"])).toBeNull();
   });
 });
 

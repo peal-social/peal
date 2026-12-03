@@ -2,7 +2,6 @@ import { Effect, Option } from "effect";
 import { Atom } from "effect/reactivity";
 import type { Ability } from "peal-domain-publishing/Rules/Abilities.query";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
-
 import { domainRuntime } from "#api/atoms.ts";
 import { inWorkspace, PublishingApi } from "#api/domain.ts";
 import type { LiveAbility } from "#posts/live-post.ts";
@@ -13,10 +12,8 @@ import type { LiveAbility } from "#posts/live-post.ts";
 // whether a live post can be edited or deleted there.
 
 /** The key of some channels' abilities: their workspace, then their ids. */
-export const abilitiesKey = (
-  workspaceId: string,
-  channelIds: readonly string[]
-): string => `${workspaceId} ${[...new Set(channelIds)].toSorted().join(",")}`;
+export const abilitiesKey = (workspaceId: string, channelIds: readonly string[]): string =>
+  `${workspaceId} ${[...new Set(channelIds)].toSorted().join(",")}`;
 
 const noAbilities: readonly Ability[] = [];
 
@@ -24,37 +21,31 @@ const noAbilities: readonly Ability[] = [];
 export const abilitiesAtom = Atom.family((key: string) => {
   const [workspaceId = "", ids = ""] = key.split(" ");
 
-  const socialAccountIds =
-    ids === "" ? [] : ids.split(",").map((id) => SocialAccountId.make(id));
+  const socialAccountIds = ids === "" ? [] : ids.split(",").map((id) => SocialAccountId.make(id));
 
   return domainRuntime.atom(
     PublishingApi.Client.pipe(
       Effect.flatMap((publishing) =>
         socialAccountIds.length === 0
           ? Effect.succeed({ accounts: noAbilities })
-          : publishing.Abilities({ socialAccountIds }, inWorkspace(workspaceId))
+          : publishing.Abilities({ socialAccountIds }, inWorkspace(workspaceId)),
       ),
-      Effect.map(({ accounts }) => accounts)
-    )
+      Effect.map(({ accounts }) => accounts),
+    ),
   );
 });
 
 /** A channel's ability, among those read; none when it was not answered. */
 export const abilityOf = (
   abilities: readonly Ability[],
-  channelId: string
+  channelId: string,
 ): Option.Option<Ability> =>
-  Option.fromUndefinedOr(
-    abilities.find(({ socialAccountId }) => socialAccountId === channelId)
-  );
+  Option.fromUndefinedOr(abilities.find(({ socialAccountId }) => socialAccountId === channelId));
 
 /** What a live post's page offers on a channel, from its ability. */
-export const liveAbilityOf = (
-  ability: Option.Option<Ability>
-): Option.Option<LiveAbility> =>
+export const liveAbilityOf = (ability: Option.Option<Ability>): Option.Option<LiveAbility> =>
   ability.pipe(Option.map(({ edit, remove }) => ({ edit, unpublish: remove })));
 
 /** Whether the parts after the first go out on a channel: some, by its ability. */
-export const takesParts = (
-  ability: Option.Option<Ability>
-): Option.Option<boolean> => ability.pipe(Option.map(({ parts }) => parts > 0));
+export const takesParts = (ability: Option.Option<Ability>): Option.Option<boolean> =>
+  ability.pipe(Option.map(({ parts }) => parts > 0));

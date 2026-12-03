@@ -21,9 +21,7 @@ export type ExceptionProperties = Readonly<{
 }>;
 
 /** What the exception carries besides: the report's kind and release. */
-export const exceptionPropertiesOf = (
-  report: ClientErrorReport
-): ExceptionProperties => ({
+export const exceptionPropertiesOf = (report: ClientErrorReport): ExceptionProperties => ({
   error_kind: report.kind,
   release: report.release,
 });

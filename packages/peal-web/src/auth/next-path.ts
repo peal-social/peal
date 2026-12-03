@@ -1,7 +1,6 @@
 import { Option, Schema } from "effect";
-import type { Locale } from "next-intl";
-
 import { routing } from "#i18n/routing.ts";
+import type { Locale } from "#i18n/routing.ts";
 import { isAppPath } from "#shell/workspace-path.ts";
 
 // A page's path: segments of letters, digits and the few marks a page's
@@ -55,7 +54,7 @@ const isPagePath = (next: string): boolean => {
 // A page of this app, never another site's (a second slash or a backslash
 // that browsers read as another host) nor a path the server answers.
 const NextPathSchema = Schema.String.check(
-  Schema.makeFilter(isPagePath, { expected: "a page of this app" })
+  Schema.makeFilter(isPagePath, { expected: "a page of this app" }),
 );
 
 const decodeNextPath = Schema.decodeUnknownOption(NextPathSchema);
@@ -64,20 +63,14 @@ const decodeNextPath = Schema.decodeUnknownOption(NextPathSchema);
  * Where to go after signing in, from a page's `next` query parameter: a
  * path on this site, never another one, so a link cannot send people away.
  */
-export const nextPathOf = (
-  value: string | readonly string[] | undefined
-): Option.Option<string> => decodeNextPath(value);
+export const nextPathOf = (value: string | readonly string[] | undefined): Option.Option<string> =>
+  decodeNextPath(value);
 
-const decodeLocale = Schema.decodeUnknownOption(
-  Schema.Literals(routing.locales)
-);
+const decodeLocale = Schema.decodeUnknownOption(Schema.Literals(routing.locales));
 
 // The language a path opens in of its own: /fr, /fr/posts, /fr?x, in any
 // case, as next-intl reads it.
-const localePrefix = new RegExp(
-  `^/(${routing.locales.join("|")})(?=[/?#]|$)`,
-  "iu"
-);
+const localePrefix = new RegExp(`^/(${routing.locales.join("|")})(?=[/?#]|$)`, "iu");
 
 /** The language a page's address names (`/fr/…`), if any. */
 export const languageOf = (address: string): Option.Option<Locale> =>
@@ -118,10 +111,7 @@ export interface Landing {
  * (#i18n/account-language.ts); another page in the language its path
  * names, else in the account's. None: the router's own, the page's.
  */
-export const landingOf = (
-  next: string,
-  accountLocale: string | null | undefined
-): Landing => {
+export const landingOf = (next: string, accountLocale: string | null | undefined): Landing => {
   const href = withoutLanguage(next);
   const named = languageOf(next);
   const account = decodeLocale(accountLocale);
@@ -146,12 +136,12 @@ export const landingOf = (
 export const landingAddressOf = (
   next: string,
   accountLocale: string | null | undefined,
-  pageLocale: Locale
+  pageLocale: Locale,
 ): string => {
   const { href, locale } = landingOf(next, accountLocale);
 
   return inLanguage(
     Option.getOrElse(locale, () => pageLocale),
-    href
+    href,
   );
 };

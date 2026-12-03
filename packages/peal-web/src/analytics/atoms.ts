@@ -6,10 +6,8 @@ import { previousRange } from "peal-domain-analytics/Workspace/Comparison.query"
 import { CalendarDay } from "peal-domain-shared/CalendarDay";
 import { PostTargetId } from "peal-domain-shared/PostTarget.id";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
-
 import { domainRuntime } from "#api/atoms.ts";
 import { AnalyticsApi, inWorkspace } from "#api/domain.ts";
-
 import { channelSeriesOf, dashboardOf } from "./dashboard.ts";
 import type { BestTimes } from "./shapes.ts";
 
@@ -47,7 +45,7 @@ const maxPages = 10;
 const postsOver = (
   workspaceId: string,
   range: { readonly from: CalendarDay; readonly to: CalendarDay },
-  socialAccountId: string | null = null
+  socialAccountId: string | null = null,
 ) =>
   Effect.gen(function* read() {
     const analytics = yield* AnalyticsApi.Client;
@@ -59,13 +57,10 @@ const postsOver = (
         {
           ...range,
           after,
-          socialAccountId:
-            socialAccountId === null
-              ? null
-              : SocialAccountId.make(socialAccountId),
+          socialAccountId: socialAccountId === null ? null : SocialAccountId.make(socialAccountId),
           take: 500,
         },
-        inWorkspace(workspaceId)
+        inWorkspace(workspaceId),
       );
 
       posts.push(...answer.posts);
@@ -90,17 +85,16 @@ export const dashboardAtom = Atom.family((key: string) => {
         const analytics = yield* AnalyticsApi.Client;
         const before = previousRange({ from, to });
 
-        const [compared, days, previousDays, posts, engagement] =
-          yield* Effect.all(
-            [
-              analytics.Comparison({ from, to }, options),
-              analytics.Days({ from, to }, options),
-              analytics.Days(before, options),
-              postsOver(workspaceId, { from, to }),
-              analytics.Engagement({ from, to }, options),
-            ],
-            { concurrency: 4 }
-          );
+        const [compared, days, previousDays, posts, engagement] = yield* Effect.all(
+          [
+            analytics.Comparison({ from, to }, options),
+            analytics.Days({ from, to }, options),
+            analytics.Days(before, options),
+            postsOver(workspaceId, { from, to }),
+            analytics.Engagement({ from, to }, options),
+          ],
+          { concurrency: 4 },
+        );
 
         return dashboardOf({
           compared,
@@ -111,17 +105,14 @@ export const dashboardAtom = Atom.family((key: string) => {
           previousDays: previousDays.days,
           to,
         });
-      })
+      }),
     )
     .pipe(Atom.withReactivity(analyticsKeys));
 });
 
 /** The key of one account's series: `<workspace> <account> <from> <to>`. */
-export const seriesKey = (
-  workspaceId: string,
-  socialAccountId: string,
-  range: DayRange
-): string => `${workspaceId} ${socialAccountId} ${range.from} ${range.to}`;
+export const seriesKey = (workspaceId: string, socialAccountId: string, range: DayRange): string =>
+  `${workspaceId} ${socialAccountId} ${range.from} ${range.to}`;
 
 /** One account's numbers day by day over a range (`seriesKey`). */
 export const channelSeriesAtom = Atom.family((key: string) => {
@@ -137,15 +128,15 @@ export const channelSeriesAtom = Atom.family((key: string) => {
           [
             analytics.SocialAccountSnapshots(
               { ...range, socialAccountId: SocialAccountId.make(account) },
-              inWorkspace(workspaceId)
+              inWorkspace(workspaceId),
             ),
             postsOver(workspaceId, range, account),
           ],
-          { concurrency: 2 }
+          { concurrency: 2 },
         );
 
         return channelSeriesOf(history, range, posts);
-      })
+      }),
     )
     .pipe(Atom.withReactivity(analyticsKeys));
 });
@@ -155,13 +146,12 @@ export const bestTimesKey = (
   workspaceId: string,
   socialAccountId: string,
   days: 30 | 90 | 180,
-  timeZone: string
+  timeZone: string,
 ): string => `${workspaceId} ${socialAccountId} ${String(days)} ${timeZone}`;
 
 /** When one account's posts did best (`bestTimesKey`). */
 export const bestTimesAtom = Atom.family((key: string) => {
-  const [workspaceId = "", account = "", days = "90", zone = "UTC"] =
-    key.split(" ");
+  const [workspaceId = "", account = "", days = "90", zone = "UTC"] = key.split(" ");
 
   const periods = { "180": 180, "30": 30 } as const;
   const period = days === "30" || days === "180" ? periods[days] : 90;
@@ -177,7 +167,7 @@ export const bestTimesAtom = Atom.family((key: string) => {
             socialAccountId: SocialAccountId.make(account),
             timeZone: TimeZone.make(zone),
           },
-          inWorkspace(workspaceId)
+          inWorkspace(workspaceId),
         );
 
         return {
@@ -189,7 +179,7 @@ export const bestTimesAtom = Atom.family((key: string) => {
           minimumPostsPerHour: 3,
           posts: found.posts,
         } satisfies BestTimes;
-      })
+      }),
     )
     .pipe(Atom.withReactivity(analyticsKeys));
 });
@@ -201,11 +191,9 @@ export const bestTimesAtom = Atom.family((key: string) => {
 export const countedPlatformsAtom = Atom.family((workspaceId: string) =>
   domainRuntime.atom(
     AnalyticsApi.Client.pipe(
-      Effect.flatMap((analytics) =>
-        analytics.CountedPlatforms({}, inWorkspace(workspaceId))
-      )
-    )
-  )
+      Effect.flatMap((analytics) => analytics.CountedPlatforms({}, inWorkspace(workspaceId))),
+    ),
+  ),
 );
 
 /** The key of a post's counts on one channel: `<workspace> <target>`. */
@@ -225,10 +213,10 @@ export const postSnapshotsAtom = Atom.family((key: string) => {
         Effect.flatMap((analytics) =>
           analytics.PostSnapshots(
             { targetId: PostTargetId.make(targetId) },
-            inWorkspace(workspaceId)
-          )
-        )
-      )
+            inWorkspace(workspaceId),
+          ),
+        ),
+      ),
     )
     .pipe(Atom.withReactivity(analyticsKeys));
 });
@@ -246,10 +234,8 @@ export const exportUrl = (kind: "posts" | "days", range: DayRange): string =>
   }).toString()}`;
 
 /** The key of a post's latest counts: `<workspace> <target>,<target>…`. */
-export const postCountsKey = (
-  workspaceId: string,
-  targetIds: readonly string[]
-): string => `${workspaceId} ${targetIds.join(",")}`;
+export const postCountsKey = (workspaceId: string, targetIds: readonly string[]): string =>
+  `${workspaceId} ${targetIds.join(",")}`;
 
 /**
  * The latest counts of a post on each of its channels (`postCountsKey`),
@@ -267,10 +253,7 @@ export const postCountsAtom = Atom.family((key: string) => {
             targets === "" ? [] : targets.split(","),
             (targetId) =>
               analytics
-                .PostSnapshots(
-                  { targetId: PostTargetId.make(targetId) },
-                  inWorkspace(workspaceId)
-                )
+                .PostSnapshots({ targetId: PostTargetId.make(targetId) }, inWorkspace(workspaceId))
                 .pipe(
                   Effect.map((history) => ({
                     impressions: history.latest?.impressions ?? null,
@@ -288,13 +271,13 @@ export const postCountsAtom = Atom.family((key: string) => {
                       replies: null,
                       reposts: null,
                       targetId,
-                    })
-                  )
+                    }),
+                  ),
                 ),
-            { concurrency: 4 }
-          )
-        )
-      )
+            { concurrency: 4 },
+          ),
+        ),
+      ),
     )
     .pipe(Atom.withReactivity(analyticsKeys));
 });

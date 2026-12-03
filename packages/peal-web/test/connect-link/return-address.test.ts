@@ -1,5 +1,4 @@
 import { describe, expect, it } from "@effect/vitest";
-
 import { returnAddressOf } from "#connect-link/return-address.ts";
 
 // A script address, spelt in parts so no line of this file holds one.
@@ -8,11 +7,9 @@ const scriptScheme = ["java", "script:"].join("");
 describe("where a connect link's page sends its holder back", () => {
   it("follows a web address", () => {
     expect(returnAddressOf("https://app.example.com/settings/social")).toBe(
-      "https://app.example.com/settings/social"
+      "https://app.example.com/settings/social",
     );
-    expect(returnAddressOf("http://localhost:3000/back")).toBe(
-      "http://localhost:3000/back"
-    );
+    expect(returnAddressOf("http://localhost:3000/back")).toBe("http://localhost:3000/back");
   });
 
   it("never follows a script, data, or anything that is not an address", () => {

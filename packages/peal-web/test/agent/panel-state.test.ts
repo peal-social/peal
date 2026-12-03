@@ -1,5 +1,4 @@
 import { describe, expect, it } from "@effect/vitest";
-
 import {
   adoptChat,
   closeChat,
@@ -56,16 +55,14 @@ describe("the agent's panel", () => {
       tabs: ["c9"],
     });
     // Made while another chat shows: it stays out of the bar.
-    expect(
-      adoptChat(openChat(toggleAgent(closedPanel), "c1"), "c9")
-    ).toStrictEqual({ shown: "c1", tabs: ["c1"] });
+    expect(adoptChat(openChat(toggleAgent(closedPanel), "c1"), "c9")).toStrictEqual({
+      shown: "c1",
+      tabs: ["c1"],
+    });
   });
 
   it("keeps the latest tabs only", () => {
-    const ids = Array.from(
-      { length: maxPanelTabs + 2 },
-      (_, index) => `c${index}`
-    );
+    const ids = Array.from({ length: maxPanelTabs + 2 }, (_, index) => `c${index}`);
 
     let state = closedPanel;
 
@@ -87,9 +84,7 @@ describe("the agent's panel", () => {
       tabs: ["c1"],
     });
     expect(
-      ["", "null", "{", '{"tabs":[1]}', null].map((stored) =>
-        panelStateOf(stored)
-      )
+      ["", "null", "{", '{"tabs":[1]}', null].map((stored) => panelStateOf(stored)),
     ).toStrictEqual(Array.from({ length: 5 }, () => closedPanel));
   });
 });

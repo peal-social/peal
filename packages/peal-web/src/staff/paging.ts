@@ -10,7 +10,7 @@ export const queryOf = (value: SearchParameter): string | undefined =>
   decodeText(value).pipe(
     Option.map((text) => text.trim()),
     Option.filter((text) => text !== "" && text.length <= 200),
-    Option.getOrUndefined
+    Option.getOrUndefined,
   );
 
 /**
@@ -21,14 +21,14 @@ export const queryOf = (value: SearchParameter): string | undefined =>
 export const afterOf = (value: SearchParameter): string | undefined =>
   decodeText(value).pipe(
     Option.filter((text) => /^[\w-]{1,512}$/u.test(text)),
-    Option.getOrUndefined
+    Option.getOrUndefined,
   );
 
 /** The address of the page after this one, keeping the page's other parameters. */
 export const nextPageHref = (
   pathname: string,
   cursor: string,
-  kept: Readonly<Record<string, string | undefined>> = {}
+  kept: Readonly<Record<string, string | undefined>> = {},
 ): string => {
   const query = new URLSearchParams();
 

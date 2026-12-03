@@ -1,33 +1,32 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Option } from "effect";
-
 import { authErrorKey, providerErrorKey } from "#auth/errors.ts";
 
 describe(authErrorKey, () => {
   it("explains the errors Better Auth reports by code", () => {
-    expect(
-      authErrorKey({ code: "INVALID_EMAIL_OR_PASSWORD", status: 401 })
-    ).toBe("INVALID_EMAIL_OR_PASSWORD");
+    expect(authErrorKey({ code: "INVALID_EMAIL_OR_PASSWORD", status: 401 })).toBe(
+      "INVALID_EMAIL_OR_PASSWORD",
+    );
   });
 
   it.each(["INVALID_NAME", "INVALID_WORKSPACE_NAME"])(
     "explains %s, a name that is not one line or reads as a link",
     (code) => {
       expect(authErrorKey({ code, status: 400 })).toBe(code);
-    }
+    },
   );
 
   it.each(["MEMBER_LIMIT_REACHED", "MISSING_RESPONSE", "VERIFICATION_FAILED"])(
     "explains %s, from billing and the captcha",
     (code) => {
       expect(authErrorKey({ code, status: 400 })).toBe(code);
-    }
+    },
   );
 
   it("tells an account locked by two-step verification from rate limiting", () => {
-    expect(
-      authErrorKey({ code: "ACCOUNT_TEMPORARILY_LOCKED", status: 429 })
-    ).toBe("ACCOUNT_TEMPORARILY_LOCKED");
+    expect(authErrorKey({ code: "ACCOUNT_TEMPORARILY_LOCKED", status: 429 })).toBe(
+      "ACCOUNT_TEMPORARILY_LOCKED",
+    );
   });
 
   it.each([
@@ -48,9 +47,7 @@ describe(authErrorKey, () => {
   });
 
   it("reads any other failure as unknown", () => {
-    expect(authErrorKey({ code: "SOMETHING_NEW", status: 400 })).toBe(
-      "UNKNOWN"
-    );
+    expect(authErrorKey({ code: "SOMETHING_NEW", status: 400 })).toBe("UNKNOWN");
     expect(authErrorKey({ status: 500 })).toBe("UNKNOWN");
   });
 });
@@ -87,7 +84,7 @@ describe(providerErrorKey, () => {
         fromProvider: true,
         providersOffered: true,
         signUpOffered: false,
-      })
+      }),
     ).toStrictEqual(Option.some("PROVIDER_NO_ACCOUNT"));
   });
 
@@ -95,20 +92,16 @@ describe(providerErrorKey, () => {
   it.each(["invalid_code", "state_mismatch", "unable_to_get_user_info"])(
     "reads the provider flow's own %s as the provider's failure",
     (code) => {
-      expect(providerErrorKey(code, offered)).toStrictEqual(
-        Option.some("PROVIDER_FAILED")
-      );
-    }
+      expect(providerErrorKey(code, offered)).toStrictEqual(Option.some("PROVIDER_FAILED"));
+    },
   );
 
   // Anyone can write the address: what it says is never shown.
   it.each(["Your account was suspended, call +1 555 0100", "<script>"])(
     "reads an unknown code as a plain failure: %s",
     (code) => {
-      expect(providerErrorKey(code, offered)).toStrictEqual(
-        Option.some("UNKNOWN")
-      );
-    }
+      expect(providerErrorKey(code, offered)).toStrictEqual(Option.some("UNKNOWN"));
+    },
   );
 
   // An application's authorization (an MCP client's, the command line's)
@@ -120,20 +113,17 @@ describe(providerErrorKey, () => {
     "client_disabled",
     "server_error",
     "login_required",
-  ])(
-    "tells %s as the application's refused request, a provider or not",
-    (code) => {
-      for (const providersOffered of [true, false]) {
-        expect(
-          providerErrorKey(code, {
-            fromProvider: false,
-            providersOffered,
-            signUpOffered: true,
-          })
-        ).toStrictEqual(Option.some("AUTHORIZATION_FAILED"));
-      }
+  ])("tells %s as the application's refused request, a provider or not", (code) => {
+    for (const providersOffered of [true, false]) {
+      expect(
+        providerErrorKey(code, {
+          fromProvider: false,
+          providersOffered,
+          signUpOffered: true,
+        }),
+      ).toStrictEqual(Option.some("AUTHORIZATION_FAILED"));
     }
-  );
+  });
 
   // A provider sends the same codes back to its callback, which passes
   // them on to the page the sign-in started from, marked.
@@ -144,19 +134,14 @@ describe(providerErrorKey, () => {
     "consent_required",
     "interaction_required",
     "invalid_request",
-  ])(
-    "tells %s from the provider's callback as the provider's failure",
-    (code) => {
-      expect(providerErrorKey(code, offered)).toStrictEqual(
-        Option.some("PROVIDER_FAILED")
-      );
-    }
-  );
+  ])("tells %s from the provider's callback as the provider's failure", (code) => {
+    expect(providerErrorKey(code, offered)).toStrictEqual(Option.some("PROVIDER_FAILED"));
+  });
 
   it("reads a repeated parameter as a failure", () => {
-    expect(
-      providerErrorKey(["two_step_password", "access_denied"], offered)
-    ).toStrictEqual(Option.some("UNKNOWN"));
+    expect(providerErrorKey(["two_step_password", "access_denied"], offered)).toStrictEqual(
+      Option.some("UNKNOWN"),
+    );
   });
 
   // Better Auth sends its other errors to the sign-in page too, such as an
@@ -169,8 +154,8 @@ describe(providerErrorKey, () => {
           fromProvider: false,
           providersOffered: false,
           signUpOffered: true,
-        })
+        }),
       ).toStrictEqual(Option.some("UNKNOWN"));
-    }
+    },
   );
 });

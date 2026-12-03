@@ -1,12 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
-
-import {
-  emptyDraft,
-  messageIdFor,
-  refusedFrom,
-  sendingFrom,
-  sentFrom,
-} from "#agent/drafts.ts";
+import { emptyDraft, messageIdFor, refusedFrom, sendingFrom, sentFrom } from "#agent/drafts.ts";
 
 const skills = [{ name: "Tone", skillId: "s1" }];
 
@@ -26,7 +19,7 @@ describe("a conversation's draft", () => {
       sendingFrom(emptyDraft),
       { skills, text: "Hello" },
       { _tag: "Refused", key: "MissingPermission" },
-      "m1"
+      "m1",
     );
 
     expect(refused).toStrictEqual({
@@ -43,7 +36,7 @@ describe("a conversation's draft", () => {
       { ...sendingFrom(emptyDraft), text: "Other" },
       { skills, text: "Hello" },
       { _tag: "Refused", key: "generic" },
-      "m1"
+      "m1",
     );
 
     expect(refused.text).toBe("Other");
@@ -55,7 +48,7 @@ describe("a conversation's draft", () => {
       sendingFrom(emptyDraft),
       { skills: [], text: "Hello" },
       { _tag: "Unknown", commandId: "send:m1" },
-      "m1"
+      "m1",
     );
 
     expect(messageIdFor(lost, "Hello", () => "m2")).toBe("m1");

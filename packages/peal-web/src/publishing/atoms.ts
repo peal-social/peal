@@ -12,10 +12,8 @@ import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
 import { PostId } from "peal-domain-shared/Post.id";
 import { PostTargetId } from "peal-domain-shared/PostTarget.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
-
 import { domainRuntime, liveView, sendOnce } from "#api/atoms.ts";
 import { inWorkspace, MediaApi, PublishingApi } from "#api/domain.ts";
-
 import type { File } from "./draft.ts";
 import { keepWrites, lastWrites, waitingFor } from "./written.ts";
 
@@ -41,7 +39,7 @@ export interface Listed {
 export const postsPageKey = (
   workspaceId: string,
   listed: PostRow["status"] | undefined,
-  after: string | null
+  after: string | null,
 ): string => `${workspaceId} ${listed ?? ""} ${after ?? ""}`;
 
 /** How many posts a page of the list holds. */
@@ -69,7 +67,7 @@ export const postsPageAtom = Atom.family((key: string) => {
                     ...waitingFor(get(lastWrites(workspaceId))),
                     take: postsPageSize,
                   }
-                : { ...options, after, take: postsPageSize }
+                : { ...options, after, take: postsPageSize },
             )
             .pipe(
               Effect.flatMap((page) =>
@@ -81,18 +79,14 @@ export const postsPageAtom = Atom.family((key: string) => {
                         post: state?._tag === "Created" ? state : null,
                         row,
                       })),
-                      Effect.catch(() =>
-                        Effect.succeed<Listed>({ post: null, row })
-                      )
+                      Effect.orElseSucceed(() => ({ post: null, row })),
                     ),
-                  { concurrency: 6 }
-                ).pipe(
-                  Effect.map((entries) => ({ cursor: page.cursor, entries }))
-                )
-              )
-            )
-        )
-      )
+                  { concurrency: 6 },
+                ).pipe(Effect.map((entries) => ({ cursor: page.cursor, entries }))),
+              ),
+            ),
+        ),
+      ),
     )
     .pipe(Atom.withReactivity(postsChanged(workspaceId)));
 });
@@ -110,8 +104,7 @@ const listedOf = (written: string): PostRow["status"] =>
   listedStatuses.find((status) => status === written) ?? "draft";
 
 /** The key of one post: its workspace, then its id. */
-export const postKey = (workspaceId: string, postId: string): string =>
-  `${workspaceId} ${postId}`;
+export const postKey = (workspaceId: string, postId: string): string => `${workspaceId} ${postId}`;
 
 /** A post the model holds, or none for one deleted or never written. */
 const writtenOf = (state: PostState | null): Written | null =>
@@ -125,16 +118,14 @@ export const postAtom = Atom.family((key: string) => {
 
   return liveView({
     follow: Stream.unwrap(
-      PublishingApi.Client.pipe(
-        Effect.map((publishing) => publishing.Details.watch(id, options))
-      )
+      PublishingApi.Client.pipe(Effect.map((publishing) => publishing.Details.watch(id, options))),
     ).pipe(Stream.map(({ state }) => writtenOf(state))),
     keys: postsChanged(workspaceId),
     read: PublishingApi.Client.pipe(
       Effect.flatMap((publishing) => publishing.Details.get(id, options)),
       Effect.map(writtenOf),
       // A post deleted, or never written, reads as none.
-      Effect.catchTag("PostNotFound", () => Effect.succeed(null))
+      Effect.catchTag("PostNotFound", () => Effect.succeed(null)),
     ),
   });
 });
@@ -155,11 +146,7 @@ interface SendOptions {
 }
 
 const postCommand = <I extends Sent, A, E>(
-  send: (
-    publishing: Publishing,
-    input: I,
-    options: SendOptions
-  ) => Effect.Effect<A, E>
+  send: (publishing: Publishing, input: I, options: SendOptions) => Effect.Effect<A, E>,
 ) =>
   domainRuntime.fn((input: I, get) =>
     PublishingApi.Client.pipe(
@@ -171,12 +158,12 @@ const postCommand = <I extends Sent, A, E>(
               commandId,
               consistency: "strong",
             }),
-          input.commandId
-        )
+          input.commandId,
+        ),
       ),
-      // The lists wait for the index to hold it (`#publishing/written.ts`).
-      Effect.tap(keepWrites(get, input.workspaceId))
-    ).pipe(Reactivity.mutation(postsChanged(input.workspaceId)))
+      Effect.tap(keepWrites(get, input.workspaceId)),
+      Reactivity.mutation(postsChanged(input.workspaceId)),
+    ),
   );
 
 interface OnPost extends Sent {
@@ -200,11 +187,7 @@ const shortening = (input: { readonly shortenLinks?: boolean }) =>
 
 /** Writes a draft: its id is the composer's, so a retry is the same post. */
 export const createDraft = postCommand(
-  (
-    publishing,
-    input: Written_ & { readonly defaultSignatures?: boolean },
-    options
-  ) =>
+  (publishing, input: Written_ & { readonly defaultSignatures?: boolean }, options) =>
     publishing.CreatePost(
       {
         content: input.content,
@@ -215,8 +198,8 @@ export const createDraft = postCommand(
         targets: input.targets,
         workspaceId: WorkspaceId.make(input.workspaceId),
       },
-      options
-    )
+      options,
+    ),
 );
 
 /** Changes a draft's content and accounts. */
@@ -228,8 +211,8 @@ export const editDraft = postCommand((publishing, input: Written_, options) =>
       postId: PostId.make(input.postId),
       targets: input.targets,
     },
-    options
-  )
+    options,
+  ),
 );
 
 /**
@@ -249,8 +232,8 @@ export const sendPost = postCommand(
         when: input.when,
         workspaceId: WorkspaceId.make(input.workspaceId),
       },
-      options
-    )
+      options,
+    ),
 );
 
 /** Gives a draft its time, or moves a post that has one. */
@@ -258,7 +241,7 @@ export const schedulePost = postCommand(
   (
     publishing,
     input: OnPost & { readonly when: When; readonly queueId?: string | null },
-    options
+    options,
   ) =>
     publishing.SchedulePost(
       {
@@ -270,8 +253,8 @@ export const schedulePost = postCommand(
         when: input.when,
         workspaceId: WorkspaceId.make(input.workspaceId),
       },
-      options
-    )
+      options,
+    ),
 );
 
 /**
@@ -284,7 +267,7 @@ export const revisePost = postCommand(
   (
     publishing,
     input: Written_ & { readonly when: When; readonly queueId?: string | null },
-    options
+    options,
   ) =>
     publishing.RevisePost(
       {
@@ -299,23 +282,22 @@ export const revisePost = postCommand(
         workspaceId: WorkspaceId.make(input.workspaceId),
         ...shortening(input),
       },
-      options
-    )
+      options,
+    ),
 );
 
 /** Takes a post that waits for its time, or an approval, back to draft. */
-export const unschedulePost = postCommand(
-  (publishing, input: OnPost, options) =>
-    publishing.UnschedulePost({ postId: PostId.make(input.postId) }, options)
+export const unschedulePost = postCommand((publishing, input: OnPost, options) =>
+  publishing.UnschedulePost({ postId: PostId.make(input.postId) }, options),
 );
 
 export const cancelPost = postCommand((publishing, input: OnPost, options) =>
-  publishing.CancelPost({ postId: PostId.make(input.postId) }, options)
+  publishing.CancelPost({ postId: PostId.make(input.postId) }, options),
 );
 
 /** Deletes a post from Peal: the composer's Discard. */
 export const deletePost = postCommand((publishing, input: OnPost, options) =>
-  publishing.DeletePost({ postId: PostId.make(input.postId) }, options)
+  publishing.DeletePost({ postId: PostId.make(input.postId) }, options),
 );
 
 /** Sends a target again, in a new round. */
@@ -325,8 +307,8 @@ export const retryTarget = postCommand((publishing, input: OnTarget, options) =>
       postId: PostId.make(input.postId),
       targetId: PostTargetId.make(input.targetId),
     },
-    options
-  )
+    options,
+  ),
 );
 
 /** Records what a member found on the platform for a target that may be live. */
@@ -337,7 +319,7 @@ export const confirmTarget = postCommand(
       readonly found: boolean;
       readonly permalink: string | null;
     },
-    options
+    options,
   ) =>
     publishing.ConfirmTarget(
       {
@@ -347,20 +329,19 @@ export const confirmTarget = postCommand(
         postId: PostId.make(input.postId),
         targetId: PostTargetId.make(input.targetId),
       },
-      options
-    )
+      options,
+    ),
 );
 
 /** Publishes a target without the parts after its first that did not go out. */
-export const leaveOutRest = postCommand(
-  (publishing, input: OnTarget, options) =>
-    publishing.LeaveOutRest(
-      {
-        postId: PostId.make(input.postId),
-        targetId: PostTargetId.make(input.targetId),
-      },
-      options
-    )
+export const leaveOutRest = postCommand((publishing, input: OnTarget, options) =>
+  publishing.LeaveOutRest(
+    {
+      postId: PostId.make(input.postId),
+      targetId: PostTargetId.make(input.targetId),
+    },
+    options,
+  ),
 );
 
 /** Takes one account off a post that waits for its time. */
@@ -370,8 +351,8 @@ export const dropTarget = postCommand((publishing, input: OnTarget, options) =>
       postId: PostId.make(input.postId),
       targetId: PostTargetId.make(input.targetId),
     },
-    options
-  )
+    options,
+  ),
 );
 
 /** What deciding on a post that waits names: the request, and what was read. */
@@ -387,8 +368,8 @@ export const approvePost = postCommand((publishing, input: Decision, options) =>
       requestId: input.requestId,
       subjectHash: input.subjectHash,
     },
-    options
-  )
+    options,
+  ),
 );
 
 /** Sends a post that waits back to draft: the list's Request changes. */
@@ -405,7 +386,7 @@ export const rejectPost = postCommand(
     return comment === ""
       ? publishing.RejectPost(decided, options)
       : publishing.RejectPost({ ...decided, comment }, options);
-  }
+  },
 );
 
 /**
@@ -416,14 +397,11 @@ export const readyMediaAtom = Atom.family((workspaceId: string) =>
   domainRuntime.atom(
     MediaApi.Client.pipe(
       Effect.flatMap((media) =>
-        media.List(
-          { status: "ready" },
-          { ...inWorkspace(workspaceId), take: 100 }
-        )
+        media.List({ status: "ready" }, { ...inWorkspace(workspaceId), take: 100 }),
       ),
-      Effect.map((page) => page.entries)
-    )
-  )
+      Effect.map((page) => page.entries),
+    ),
+  ),
 );
 
 /** What reads a workspace's approval policy again once it changes. */
@@ -442,15 +420,12 @@ export const approvalsAtom = Atom.family((workspaceId: string) =>
     .atom(
       PublishingApi.Client.pipe(
         Effect.flatMap((publishing) =>
-          publishing.Approvals.get(
-            WorkspaceId.make(workspaceId),
-            inWorkspace(workspaceId)
-          )
+          publishing.Approvals.get(WorkspaceId.make(workspaceId), inWorkspace(workspaceId)),
         ),
-        Effect.map((settings) => settings?.approvals ?? "never")
-      )
+        Effect.map((settings) => settings?.approvals ?? "never"),
+      ),
     )
-    .pipe(Atom.withReactivity(approvalsChanged(workspaceId)))
+    .pipe(Atom.withReactivity(approvalsChanged(workspaceId))),
 );
 
 /** Chooses which of the workspace's posts wait for an approval, sent once. */
@@ -469,19 +444,18 @@ export const chooseApprovals = domainRuntime.fn(
                 approvals: input.approvals,
                 workspaceId: WorkspaceId.make(input.workspaceId),
               },
-              { ...inWorkspace(input.workspaceId), commandId }
+              { ...inWorkspace(input.workspaceId), commandId },
             ),
-          input.commandId
-        )
-      )
-    ).pipe(Reactivity.mutation(approvalsChanged(input.workspaceId)))
+          input.commandId,
+        ),
+      ),
+      Reactivity.mutation(approvalsChanged(input.workspaceId)),
+    ),
 );
 
 /** The key of some files: their workspace, then their ids. */
-export const filesKey = (
-  workspaceId: string,
-  assetIds: readonly string[]
-): string => `${workspaceId} ${assetIds.join(",")}`;
+export const filesKey = (workspaceId: string, assetIds: readonly string[]): string =>
+  `${workspaceId} ${assetIds.join(",")}`;
 
 /**
  * Some files as the platforms' rules read them (their type, size, sides
@@ -497,10 +471,7 @@ export const filesAtom = Atom.family((key: string) => {
         Effect.forEach(
           assetIds,
           (assetId) =>
-            media.Details.get(
-              MediaAssetId.make(assetId),
-              inWorkspace(workspaceId)
-            ).pipe(
+            media.Details.get(MediaAssetId.make(assetId), inWorkspace(workspaceId)).pipe(
               Effect.map((details): readonly File[] =>
                 details === null || details.status === null
                   ? []
@@ -514,14 +485,14 @@ export const filesAtom = Atom.family((key: string) => {
                         ready: details.status === "ready",
                         width: details.metadata?.width ?? null,
                       },
-                    ]
+                    ],
               ),
-              Effect.catch(() => Effect.succeed<readonly File[]>([]))
+              Effect.orElseSucceed(() => []),
             ),
-          { concurrency: 4 }
-        )
+          { concurrency: 4 },
+        ),
       ),
-      Effect.map((found) => found.flat())
-    )
+      Effect.map((found) => found.flat()),
+    ),
   );
 });

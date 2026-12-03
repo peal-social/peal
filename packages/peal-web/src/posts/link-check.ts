@@ -14,8 +14,7 @@ const closing = /[)"'>\]}»”’.,;:!?…]+$/u;
 
 // Letters, then what stands where "://" would: the start of something
 // written as a link.
-const written =
-  /^(?<scheme>[a-z]+)(?<separator>:\/*|;\/+|\/{2,})(?<rest>.*)$/iu;
+const written = /^(?<scheme>[a-z]+)(?<separator>:\/*|;\/+|\/{2,})(?<rest>.*)$/iu;
 
 // How many single edits (a letter added, dropped or replaced, or two
 // swapped) turn one word into the other, counted up to two.
@@ -30,7 +29,7 @@ const distance = (from: string, to: string): number => {
       }
 
       return column === 0 ? row : 0;
-    })
+    }),
   );
 
   const at = (row: number, column: number) => table[row]?.[column] ?? 0;
@@ -48,15 +47,13 @@ const distance = (from: string, to: string): number => {
       const edited = Math.min(
         at(row - 1, column) + 1,
         at(row, column - 1) + 1,
-        at(row - 1, column - 1) + (same ? 0 : 1)
+        at(row - 1, column - 1) + (same ? 0 : 1),
       );
 
       const cells = table[row];
 
       if (cells !== undefined) {
-        cells[column] = swapped
-          ? Math.min(edited, at(row - 2, column - 2) + 1)
-          : edited;
+        cells[column] = swapped ? Math.min(edited, at(row - 2, column - 2) + 1) : edited;
       }
     }
   }
@@ -66,8 +63,7 @@ const distance = (from: string, to: string): number => {
 
 // A scheme one edit away from http or https, such as "htp" or "htps".
 const isMistyped = (scheme: string) =>
-  !schemes.includes(scheme) &&
-  schemes.some((known) => distance(scheme, known) === 1);
+  !schemes.includes(scheme) && schemes.some((known) => distance(scheme, known) === 1);
 
 // Underscores are not allowed in host names, yet some resolve: they pass.
 const label = /^[\p{L}\p{N}_](?:[\p{L}\p{N}_-]*[\p{L}\p{N}_])?$/u;

@@ -1,7 +1,5 @@
 import { setTimeout as wait } from "node:timers/promises";
-
 import { describe, expect, it } from "@effect/vitest";
-
 import { oneAtATime } from "#posts/one-at-a-time.ts";
 
 describe(oneAtATime, () => {
@@ -38,7 +36,7 @@ describe(oneAtATime, () => {
     await expect(
       guard.run(async () => {
         await wait(10);
-      })
+      }),
     ).resolves.toBeFalsy();
     await expect(taken).resolves.toBeTruthy();
   });
@@ -50,12 +48,12 @@ describe(oneAtATime, () => {
       guard.run(async () => {
         await wait(1);
         throw new Error("synthetic failure");
-      })
+      }),
     ).rejects.toThrow("synthetic failure");
     await expect(
       guard.run(async () => {
         await wait(1);
-      })
+      }),
     ).resolves.toBeTruthy();
   });
 });

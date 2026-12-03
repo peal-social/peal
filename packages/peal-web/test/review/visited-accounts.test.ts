@@ -1,14 +1,11 @@
 import { describe, expect, it } from "@effect/vitest";
 import type { Content } from "peal-domain-publishing/Post/Content";
-
 import { visitedPreviewOf } from "#review/previewed.ts";
 
 // Synthetic ids and names only.
 
 const content: Content = {
-  parts: [
-    { delaySeconds: 0, media: [], text: "Hello from a synthetic workspace" },
-  ],
+  parts: [{ delaySeconds: 0, media: [], text: "Hello from a synthetic workspace" }],
 };
 
 describe("the channels a review link's visitor reads", () => {
@@ -24,7 +21,7 @@ describe("the channels a review link's visitor reads", () => {
         },
         { name: null, options: null, platform: null, socialAccountId: "a-2" },
       ],
-      (position) => `Channel ${String(position)}`
+      (position) => `Channel ${String(position)}`,
     );
 
     expect(
@@ -32,7 +29,7 @@ describe("the channels a review link's visitor reads", () => {
         channel.handle,
         channel.platform,
         channel.options === null,
-      ])
+      ]),
     ).toStrictEqual([
       ["Synthetic Mastodon", "mastodon", false],
       ["Channel 2", null, true],

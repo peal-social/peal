@@ -1,6 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
 import { editSchema } from "@shotstack/schemas/zod";
-
 import { emptyEdit, storedOf } from "#studio/edit-document.ts";
 import { figureClipOf } from "#studio/figures.ts";
 import type { FigureKind } from "#studio/figures.ts";
@@ -18,7 +17,7 @@ describe("the editor's shapes", () => {
           editSchema.safeParse(structuredClone(stored)).success,
           JSON.stringify(stored) === JSON.stringify(edit),
         ];
-      })
+      }),
     ).toStrictEqual([
       [true, true],
       [true, true],

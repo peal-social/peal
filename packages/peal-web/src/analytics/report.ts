@@ -1,14 +1,7 @@
 import { DateTime, Option, Schema } from "effect";
-
 import { addDays, dateKey, wallClockOf, zoneOf } from "#posts/zoned-time.ts";
 import type { CalendarDate } from "#posts/zoned-time.ts";
-
-import type {
-  AnalyticsSummary,
-  CalendarDay,
-  MetricsSnapshot,
-  PostMetrics,
-} from "./shapes.ts";
+import type { AnalyticsSummary, CalendarDay, MetricsSnapshot, PostMetrics } from "./shapes.ts";
 
 /** The days a range covers, as days run in `timeZone`. */
 export interface SummaryRange {
@@ -31,8 +24,8 @@ const decodeZone = Schema.decodeUnknownOption(
   Schema.String.check(
     Schema.makeFilter((zone) => Option.isSome(zoneOf(zone)), {
       expected: "a time zone",
-    })
-  )
+    }),
+  ),
 );
 
 /**
@@ -55,11 +48,7 @@ export const todayIn = (timeZone: string): CalendarDate =>
   });
 
 /** The `days` days ending on `today`, as the server takes them. */
-export const rangeEnding = (
-  today: CalendarDate,
-  range: Range,
-  timeZone: string
-): SummaryRange => ({
+export const rangeEnding = (today: CalendarDate, range: Range, timeZone: string): SummaryRange => ({
   from: dateKey(addDays(today, 1 - Number(range))),
   timeZone,
   to: dateKey(today),
@@ -73,12 +62,7 @@ export const dayDate = (day: CalendarDay): Date => {
 };
 
 /** The counts a chart draws, in the order it stacks them. */
-export const engagementKeys = [
-  "likes",
-  "reposts",
-  "replies",
-  "quotes",
-] as const;
+export const engagementKeys = ["likes", "reposts", "replies", "quotes"] as const;
 
 export type EngagementKey = (typeof engagementKeys)[number];
 
@@ -86,18 +70,14 @@ export type EngagementKey = (typeof engagementKeys)[number];
  * Whether quotes are worth a series: some post of the range was on a
  * platform that counts them.
  */
-export const countsQuotes = (summary: AnalyticsSummary): boolean =>
-  summary.totals.quotes !== null;
+export const countsQuotes = (summary: AnalyticsSummary): boolean => summary.totals.quotes !== null;
 
 /** The series a summary's chart shows. */
-export const shownKeys = (
-  summary: AnalyticsSummary
-): readonly EngagementKey[] =>
+export const shownKeys = (summary: AnalyticsSummary): readonly EngagementKey[] =>
   engagementKeys.filter((key) => key !== "quotes" || countsQuotes(summary));
 
 /** Whether anything at all was read over the range. */
-export const isEmpty = (summary: AnalyticsSummary): boolean =>
-  summary.totals.posts === 0;
+export const isEmpty = (summary: AnalyticsSummary): boolean => summary.totals.posts === 0;
 
 /** Likes, reposts, replies and quotes: what people did with a post. */
 export const engagementOf = (metrics: PostMetrics): number =>
@@ -112,9 +92,7 @@ export interface ReadingRow {
   readonly reposts: number;
 }
 
-export const readingRows = (
-  snapshots: readonly MetricsSnapshot[]
-): readonly ReadingRow[] =>
+export const readingRows = (snapshots: readonly MetricsSnapshot[]): readonly ReadingRow[] =>
   snapshots.map(({ collectedAt, metrics }) => ({
     at: DateTime.toEpochMillis(collectedAt),
     likes: metrics.likes,
@@ -125,8 +103,7 @@ export const readingRows = (
 
 /** How many days a range covers, both ends included. */
 export const daysBetween = (from: CalendarDay, to: CalendarDay): number =>
-  Math.round((dayDate(to).getTime() - dayDate(from).getTime()) / 86_400_000) +
-  1;
+  Math.round((dayDate(to).getTime() - dayDate(from).getTime()) / 86_400_000) + 1;
 
 /** A number against the period before: the difference, and its share. */
 export interface Trend {
@@ -139,10 +116,7 @@ export interface Trend {
  * How a number moved against the period before. Null when either is
  * unknown: a number a platform does not give has no trend.
  */
-export const trendOf = (
-  now: number | null,
-  before: number | null
-): Trend | null =>
+export const trendOf = (now: number | null, before: number | null): Trend | null =>
   now === null || before === null
     ? null
     : {

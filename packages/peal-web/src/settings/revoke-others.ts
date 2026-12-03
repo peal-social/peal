@@ -20,9 +20,7 @@ export interface RevokeOthersSteps {
 }
 
 // Better Auth's answer, or the failure of a request that never got one.
-const answered = async (
-  steps: RevokeOthersSteps
-): Promise<AuthClientError | null> => {
+const answered = async (steps: RevokeOthersSteps): Promise<AuthClientError | null> => {
   try {
     const { error } = await steps.revoke();
 
@@ -34,9 +32,7 @@ const answered = async (
 };
 
 /** Signs out every other session: whether Better Auth did. */
-export const signOutOtherSessions = async (
-  steps: RevokeOthersSteps
-): Promise<boolean> => {
+export const signOutOtherSessions = async (steps: RevokeOthersSteps): Promise<boolean> => {
   const error = await answered(steps);
 
   if (error === null) {

@@ -1,6 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
 import { DateTime, Option, Schema } from "effect";
-
 import {
   addMonths,
   dateKey,
@@ -19,8 +18,7 @@ import type { CalendarDate } from "#posts/zoned-time.ts";
 
 const utc = (iso: string) => DateTime.makeUnsafe(iso);
 
-const iso = (instant: Option.Option<DateTime.Utc>) =>
-  instant.pipe(Option.map(DateTime.formatIso));
+const iso = (instant: Option.Option<DateTime.Utc>) => instant.pipe(Option.map(DateTime.formatIso));
 
 const on = (year: number, month: number, day: number): CalendarDate => ({
   day,
@@ -31,44 +29,24 @@ const on = (year: number, month: number, day: number): CalendarDate => ({
 describe(instantOf, () => {
   it("reads a wall clock in its zone", () => {
     expect(
-      iso(
-        instantOf(
-          { date: on(2026, 6, 16), time: { hour: 9, minute: 30 } },
-          "Europe/Paris"
-        )
-      )
+      iso(instantOf({ date: on(2026, 6, 16), time: { hour: 9, minute: 30 } }, "Europe/Paris")),
     ).toStrictEqual(Option.some("2026-06-16T07:30:00.000Z"));
 
     expect(
-      iso(
-        instantOf(
-          { date: on(2026, 1, 16), time: { hour: 9, minute: 30 } },
-          "America/New_York"
-        )
-      )
+      iso(instantOf({ date: on(2026, 1, 16), time: { hour: 9, minute: 30 } }, "America/New_York")),
     ).toStrictEqual(Option.some("2026-01-16T14:30:00.000Z"));
   });
 
   // As the server does: 02:30 does not exist on 29 March 2026 in Paris.
   it("moves a time the clocks skip to the moment they jump", () => {
     expect(
-      iso(
-        instantOf(
-          { date: on(2026, 3, 29), time: { hour: 2, minute: 30 } },
-          "Europe/Paris"
-        )
-      )
+      iso(instantOf({ date: on(2026, 3, 29), time: { hour: 2, minute: 30 } }, "Europe/Paris")),
     ).toStrictEqual(Option.some("2026-03-29T01:00:00.000Z"));
   });
 
   it("takes the earlier of a time the clocks repeat", () => {
     expect(
-      iso(
-        instantOf(
-          { date: on(2026, 10, 25), time: { hour: 2, minute: 30 } },
-          "Europe/Paris"
-        )
-      )
+      iso(instantOf({ date: on(2026, 10, 25), time: { hour: 2, minute: 30 } }, "Europe/Paris")),
     ).toStrictEqual(Option.some("2026-10-25T00:30:00.000Z"));
   });
 
@@ -84,9 +62,9 @@ describe(instantOf, () => {
       wall: on(2026, 2, 30),
     },
   ])("names nothing for $label", ({ timeZone, wall }) => {
-    expect(
-      instantOf({ date: wall, time: { hour: 9, minute: 0 } }, timeZone)
-    ).toStrictEqual(Option.none());
+    expect(instantOf({ date: wall, time: { hour: 9, minute: 0 } }, timeZone)).toStrictEqual(
+      Option.none(),
+    );
   });
 });
 
@@ -95,10 +73,10 @@ describe(wallClockOf, () => {
     const instant = utc("2026-06-16T23:30:00Z");
 
     expect(wallClockOf(instant, "Europe/Paris")).toStrictEqual(
-      Option.some({ date: on(2026, 6, 17), time: { hour: 1, minute: 30 } })
+      Option.some({ date: on(2026, 6, 17), time: { hour: 1, minute: 30 } }),
     );
     expect(wallClockOf(instant, "America/Los_Angeles")).toStrictEqual(
-      Option.some({ date: on(2026, 6, 16), time: { hour: 16, minute: 30 } })
+      Option.some({ date: on(2026, 6, 16), time: { hour: 16, minute: 30 } }),
     );
   });
 });
@@ -142,14 +120,11 @@ describe(monthOf, () => {
 describe(rangeOf, () => {
   it("spans the days from midnight to midnight in the zone", () => {
     const range = rangeOf(weekOf(on(2026, 6, 17), 1), "Europe/Paris").pipe(
-      Option.map(({ from, to }) => [
-        DateTime.formatIso(from),
-        DateTime.formatIso(to),
-      ])
+      Option.map(({ from, to }) => [DateTime.formatIso(from), DateTime.formatIso(to)]),
     );
 
     expect(range).toStrictEqual(
-      Option.some(["2026-06-14T22:00:00.000Z", "2026-06-21T22:00:00.000Z"])
+      Option.some(["2026-06-14T22:00:00.000Z", "2026-06-21T22:00:00.000Z"]),
     );
   });
 });
@@ -158,20 +133,20 @@ describe(movedTo, () => {
   const post = utc("2026-06-16T07:45:00Z");
 
   it("moves to an hour of another day, keeping the minutes", () => {
-    expect(
-      iso(movedTo(post, "Europe/Paris", on(2026, 6, 18), 14))
-    ).toStrictEqual(Option.some("2026-06-18T12:45:00.000Z"));
+    expect(iso(movedTo(post, "Europe/Paris", on(2026, 6, 18), 14))).toStrictEqual(
+      Option.some("2026-06-18T12:45:00.000Z"),
+    );
   });
 
   it("moves to another day at the same time of day, on the viewer's clock", () => {
-    expect(
-      iso(movedTo(post, "America/New_York", on(2026, 6, 20)))
-    ).toStrictEqual(Option.some("2026-06-20T07:45:00.000Z"));
+    expect(iso(movedTo(post, "America/New_York", on(2026, 6, 20)))).toStrictEqual(
+      Option.some("2026-06-20T07:45:00.000Z"),
+    );
   });
 
   it("keeps the wall clock across a change of offset", () => {
     expect(
-      iso(movedTo(utc("2026-03-27T08:00:00Z"), "Europe/Paris", on(2026, 3, 30)))
+      iso(movedTo(utc("2026-03-27T08:00:00Z"), "Europe/Paris", on(2026, 3, 30))),
     ).toStrictEqual(Option.some("2026-03-30T07:00:00.000Z"));
   });
 });

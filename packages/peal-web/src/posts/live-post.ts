@@ -1,7 +1,6 @@
 import { DateTime, Option } from "effect";
 import type { ChangeRefusal } from "peal-domain-publishing/Change/Change";
 import type { Target } from "peal-domain-publishing/Post/Target";
-
 import type { Platform, Post, PostContent, PostTarget } from "#posts/shapes.ts";
 
 /**
@@ -99,12 +98,12 @@ export type EditState =
 /** The latest change asked of the target, if any. */
 export const latestChangeOf = (
   changes: readonly LivePostChange[],
-  targetId: string
+  targetId: string,
 ): Option.Option<LivePostChange> =>
   Option.fromUndefinedOr(
     changes
       .filter((change) => change.targetId === targetId)
-      .toSorted((a, b) => b.id.localeCompare(a.id))[0]
+      .toSorted((a, b) => b.id.localeCompare(a.id))[0],
   );
 
 /**
@@ -117,7 +116,7 @@ export const liveStateOf = (
   target: PostTarget,
   changes: readonly LivePostChange[],
   ability: Option.Option<LiveAbility>,
-  windowPassed = false
+  windowPassed = false,
 ): LiveState => {
   if (target.status !== "published") {
     return { _tag: "none" };
@@ -150,15 +149,11 @@ export const liveStateOf = (
 
   // A failed edit leaves the post as it was, and removal offered.
   return Option.match(
-    latest.pipe(
-      Option.filter(
-        ({ kind, status }) => status === "failed" && kind === "unpublish"
-      )
-    ),
+    latest.pipe(Option.filter(({ kind, status }) => status === "failed" && kind === "unpublish")),
     {
       onNone: (): LiveState => ({ _tag: "offered" }),
       onSome: ({ code }): LiveState => ({ _tag: "failed", code }),
-    }
+    },
   );
 };
 
@@ -170,7 +165,7 @@ export const liveStateOf = (
 export const editStateOf = (
   target: PostTarget,
   changes: readonly LivePostChange[],
-  ability: Option.Option<LiveAbility>
+  ability: Option.Option<LiveAbility>,
 ): EditState => {
   if (target.status !== "published" || target.removedAt !== null) {
     return { _tag: "none" };
@@ -193,15 +188,11 @@ export const editStateOf = (
   }
 
   return Option.match(
-    latest.pipe(
-      Option.filter(
-        ({ kind, status }) => status === "failed" && kind === "edit"
-      )
-    ),
+    latest.pipe(Option.filter(({ kind, status }) => status === "failed" && kind === "edit")),
     {
       onNone: (): EditState => ({ _tag: "offered" }),
       onSome: ({ code }): EditState => ({ _tag: "failed", code }),
-    }
+    },
   );
 };
 
@@ -212,7 +203,7 @@ export const editStateOf = (
 export const partTextOn = (
   content: Pick<PostContent, "followUps" | "overrides" | "text">,
   part: number,
-  channelId: string
+  channelId: string,
 ): string => {
   const chosen = part === 0 ? content : (content.followUps ?? []).at(part - 1);
 
@@ -220,10 +211,7 @@ export const partTextOn = (
     return "";
   }
 
-  return (
-    chosen.overrides.find((override) => override.channelId === channelId)
-      ?.text ?? chosen.text
-  );
+  return chosen.overrides.find((override) => override.channelId === channelId)?.text ?? chosen.text;
 };
 
 /** Whether a removal of the post is still going, so the page reads again. */
@@ -241,13 +229,13 @@ export const isRemoving = (changes: readonly LivePostChange[]): boolean =>
 export const endedSince = (
   before: Option.Option<readonly LivePostChange[]>,
   now: readonly LivePostChange[],
-  targetId: string
+  targetId: string,
 ): boolean =>
   Option.match(before, {
     onNone: () => false,
     onSome: (earlier) => {
       const pending = new Set(
-        earlier.flatMap(({ id, status }) => (status === "pending" ? [id] : []))
+        earlier.flatMap(({ id, status }) => (status === "pending" ? [id] : [])),
       );
 
       const seen = new Set(earlier.map(({ id }) => id));
@@ -256,7 +244,7 @@ export const endedSince = (
         (change) =>
           change.targetId === targetId &&
           change.status !== "pending" &&
-          (pending.has(change.id) || !seen.has(change.id))
+          (pending.has(change.id) || !seen.has(change.id)),
       );
     },
   });
@@ -288,7 +276,7 @@ export const deletionWindowOf = (platform: Platform): number | undefined =>
 export const deletionWindowPassed = (
   target: PostTarget,
   platform: Platform,
-  now: Date
+  now: Date,
 ): boolean => {
   const hours = deletionWindowOf(platform);
 
@@ -301,7 +289,5 @@ export const deletionWindowPassed = (
       ? target.parts.live.map(({ publishedAt }) => publishedAt)
       : [target.publishedAt].filter((at) => at !== null);
 
-  return sent.some(
-    (at) => now.getTime() > DateTime.toEpochMillis(at) + hours * 3_600_000
-  );
+  return sent.some((at) => now.getTime() > DateTime.toEpochMillis(at) + hours * 3_600_000);
 };

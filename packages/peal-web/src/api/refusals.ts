@@ -82,19 +82,16 @@ export type Refusal =
   | { readonly _tag: "Unknown"; readonly commandId: string };
 
 const decodeUnknown = Schema.decodeUnknownOption(
-  Schema.Struct({
-    _tag: Schema.Literal("UnknownOutcome"),
-    commandId: Schema.String,
-  })
+  Schema.TaggedStruct("UnknownOutcome", { commandId: Schema.String }),
 );
 
 const decodeWorded = Schema.decodeUnknownOption(
-  Schema.Struct({ _tag: Schema.Literals(wordedRefusals) })
+  Schema.Struct({ _tag: Schema.Literals(wordedRefusals) }),
 );
 
 /** The refusal a failed call's cause is, for the screen to word. */
 export const refusalOf = (cause: Cause.Cause<unknown>): Refusal => {
-  const failure = Option.getOrUndefined(Cause.findErrorOption(cause));
+  const failure = cause.pipe(Cause.findErrorOption, Option.getOrUndefined);
 
   return Option.match(decodeUnknown(failure), {
     onNone: () => ({
@@ -110,8 +107,6 @@ export const refusalOf = (cause: Cause.Cause<unknown>): Refusal => {
 
 /** The refusal of a failed atom's result, if it failed. */
 export const refusalOfResult = <A, E>(
-  result: AsyncResult.AsyncResult<A, E>
+  result: AsyncResult.AsyncResult<A, E>,
 ): Option.Option<Refusal> =>
-  AsyncResult.isFailure(result)
-    ? Option.some(refusalOf(result.cause))
-    : Option.none();
+  AsyncResult.isFailure(result) ? result.cause.pipe(refusalOf, Option.some) : Option.none();

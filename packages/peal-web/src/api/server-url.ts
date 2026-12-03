@@ -4,9 +4,7 @@ import { Config } from "effect";
 // `next dev` runs on 3001.
 const developmentServer = "http://localhost:8787";
 
-const nodeEnv = Config.String("NODE_ENV").pipe(
-  Config.withDefault("development")
-);
+const nodeEnv = Config.String("NODE_ENV").pipe(Config.withDefault("development"));
 
 // The Peal server as this Next process reaches it. It is read at request
 // time, never at build time, so one build runs against any server. Outside
@@ -17,8 +15,6 @@ export const serverUrl = nodeEnv.pipe(
   Config.flatMap((environment) => {
     const url = Config.String("PEAL_API_URL");
 
-    return environment === "production"
-      ? url
-      : url.pipe(Config.withDefault(developmentServer));
-  })
+    return environment === "production" ? url : url.pipe(Config.withDefault(developmentServer));
+  }),
 );

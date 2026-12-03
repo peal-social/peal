@@ -5,12 +5,7 @@ import { Cause, Exit, Option, Schema } from "effect";
 // anything else (the network, an answer lost: `UnknownOutcome`).
 
 /** What the settings page says of a failed save or delete. */
-export type SkillProblem =
-  | "forbidden"
-  | "nameTaken"
-  | "notFound"
-  | "tooMany"
-  | "unexpected";
+export type SkillProblem = "forbidden" | "nameTaken" | "notFound" | "tooMany" | "unexpected";
 
 const byTag = new Map<string, SkillProblem>([
   ["MissingPermission", "forbidden"],
@@ -20,14 +15,10 @@ const byTag = new Map<string, SkillProblem>([
   ["TooManySkills", "tooMany"],
 ]);
 
-const decodeTagged = Schema.decodeUnknownOption(
-  Schema.Struct({ _tag: Schema.String })
-);
+const decodeTagged = Schema.decodeUnknownOption(Schema.Struct({ _tag: Schema.String }));
 
 /** What an exit that failed says to the person; null for a success. */
-export const skillProblemOf = <A, E>(
-  exit: Exit.Exit<A, E>
-): SkillProblem | null => {
+export const skillProblemOf = <A, E>(exit: Exit.Exit<A, E>): SkillProblem | null => {
   if (Exit.isSuccess(exit)) {
     return null;
   }
@@ -35,6 +26,6 @@ export const skillProblemOf = <A, E>(
   return Cause.findErrorOption(exit.cause).pipe(
     Option.flatMap(decodeTagged),
     Option.flatMap(({ _tag }) => Option.fromUndefinedOr(byTag.get(_tag))),
-    Option.getOrElse((): SkillProblem => "unexpected")
+    Option.getOrElse((): SkillProblem => "unexpected"),
   );
 };

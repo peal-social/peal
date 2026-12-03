@@ -10,11 +10,7 @@ import { PlatformName } from "peal-domain-publishing/Rules/PlatformName";
 // values the views and the tests read without the model's client.
 
 /** Why a rule ended, as the catalogue names it. */
-export type EndedReason =
-  | "stopped"
-  | "completed"
-  | "starterGone"
-  | "channelGone";
+export type EndedReason = "stopped" | "completed" | "starterGone" | "channelGone";
 
 /** A follow-up rule of the workspace. */
 export interface FollowUpRule {
@@ -61,8 +57,7 @@ export const ruleOf = (id: string, kept: Kept): FollowUpRule => {
 
   return {
     approval: approvals[kept.approval._tag],
-    channelId:
-      kept.scope._tag === "Account" ? kept.scope.socialAccountId : null,
+    channelId: kept.scope._tag === "Account" ? kept.scope.socialAccountId : null,
     comment: kept.comment,
     endedReason: endedReasonOf(status),
     id,
@@ -109,7 +104,7 @@ export const followUpOfferOn = (
       readonly socialAccountId?: string;
     })[];
   },
-  platformOf: (socialAccountId: string) => string | undefined = unknownPlatform
+  platformOf: (socialAccountId: string) => string | undefined = unknownPlatform,
 ): FollowUpOffer => {
   const live = post.targets.filter(followable);
 
@@ -118,9 +113,7 @@ export const followUpOfferOn = (
   }
 
   const platforms = live.map((target) =>
-    target.socialAccountId === undefined
-      ? undefined
-      : platformOf(target.socialAccountId)
+    target.socialAccountId === undefined ? undefined : platformOf(target.socialAccountId),
   );
 
   if (platforms.some((platform) => platform === undefined)) {
@@ -158,11 +151,7 @@ const notCarried = (platform: string): Carriage =>
   platform === "linkedin" ? "notAllowed" : "notBuilt";
 
 // One kind on one account: not asked, carried, or why not.
-const carriage = (
-  asked: boolean,
-  carried: boolean,
-  platform: string
-): Carriage => {
+const carriage = (asked: boolean, carried: boolean, platform: string): Carriage => {
   if (!asked) {
     return "notAsked";
   }
@@ -179,7 +168,7 @@ export interface Carried {
 /** What a rule does on one account it reaches: its comment and its repost, each asked or not, carried there or not. */
 export const carriedOf = (
   rule: Pick<FollowUpRule, "comment" | "repost">,
-  reached: Reached
+  reached: Reached,
 ): Carried => ({
   comment: carriage(rule.comment !== null, reached.comment, reached.platform),
   repost: carriage(rule.repost, reached.repost, reached.platform),
@@ -190,9 +179,8 @@ export const rulesOnShelf = <A extends string>(
   shelf: {
     readonly followUpRule: readonly A[];
     readonly endedFollowUpRule: readonly A[];
-  } | null
-): readonly A[] =>
-  shelf === null ? [] : [...shelf.followUpRule, ...shelf.endedFollowUpRule];
+  } | null,
+): readonly A[] => (shelf === null ? [] : [...shelf.followUpRule, ...shelf.endedFollowUpRule]);
 
 /** What the form holds while a member writes a rule. */
 export interface FollowUpDraft {
@@ -222,7 +210,7 @@ const likesPattern = /^\d{1,7}$/u;
  * the rest.
  */
 export const followUpRequestOf = (
-  draft: FollowUpDraft
+  draft: FollowUpDraft,
 ): Option.Option<FollowUpRequest> | "likes" | "nothing" => {
   const comment = draft.comment.trim();
   const likes = draft.likes.trim();
@@ -245,6 +233,6 @@ export const followUpRequestOf = (
 /** The rule of a post that has not ended, if one has. */
 export const ruleOfPost = (
   rules: readonly FollowUpRule[],
-  postId: string
+  postId: string,
 ): FollowUpRule | undefined =>
   rules.find((rule) => rule.postId === postId && rule.status !== "ended");

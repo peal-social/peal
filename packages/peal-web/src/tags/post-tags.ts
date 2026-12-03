@@ -7,7 +7,7 @@ import { maxTagsPerPost } from "peal-domain-publishing/Tag/TagPost.command";
 // What a workspace's tag is to its screens, what a post's tags are among
 // the workspace's, and how a member changes them.
 
-export type TagColour = typeof Colour.Type;
+export type TagColour = Colour;
 
 /** One of the workspace's tags, as its card shows it. */
 export interface Tag {
@@ -28,14 +28,11 @@ export type TagDetails = typeof TagDetailsSchema.Type;
  * The post's tags, in the workspace's order. An id the workspace no longer
  * has, as a tag deleted meanwhile, names nothing.
  */
-export const tagsOf = (
-  tagIds: readonly string[],
-  tags: readonly Tag[]
-): readonly Tag[] => tags.filter(({ id }) => tagIds.includes(id));
+export const tagsOf = (tagIds: readonly string[], tags: readonly Tag[]): readonly Tag[] =>
+  tags.filter(({ id }) => tagIds.includes(id));
 
 /** Whether a post with these tags may take one more. */
-export const hasRoomForTag = (tagIds: readonly string[]): boolean =>
-  tagIds.length < maxTagsPerPost;
+export const hasRoomForTag = (tagIds: readonly string[]): boolean => tagIds.length < maxTagsPerPost;
 
 /**
  * The tags with one added or taken off, in the workspace's order, without
@@ -46,7 +43,7 @@ export const withTag = (
   tagIds: readonly string[],
   tags: readonly Tag[],
   tagId: string,
-  chosen: boolean
+  chosen: boolean,
 ): readonly string[] => {
   const known = tagsOf(tagIds, tags).map(({ id }) => id);
 

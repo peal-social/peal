@@ -1,7 +1,6 @@
 import { Option, Schema } from "effect";
 import { ChannelPlatformSchema } from "peal-contract/platform";
 import type { ChannelPlatform } from "peal-contract/platform";
-
 import { forgetLink } from "#connect-link/pending-link.ts";
 
 // The platform sends the browser back to one callback page for every
@@ -17,9 +16,7 @@ const PendingSchema = Schema.Struct({
 
 export type PendingConnection = typeof PendingSchema.Type;
 
-const decodePending = Schema.decodeUnknownOption(
-  Schema.fromJsonString(PendingSchema)
-);
+const decodePending = Schema.decodeUnknownOption(Schema.fromJsonString(PendingSchema));
 
 const storage = (): Option.Option<Storage> => {
   try {
@@ -55,7 +52,7 @@ export const pendingWorkspace = (platform: ChannelPlatform): string | null =>
     Option.flatMap(decodePending),
     Option.filter((pending) => pending.platform === platform),
     Option.map(({ workspaceId }) => workspaceId),
-    Option.getOrNull
+    Option.getOrNull,
   );
 
 /** Forgets the connection once the platform sent the member back. */

@@ -1,5 +1,4 @@
 import { describe, expect, it } from "@effect/vitest";
-
 import { signOutAndLoad } from "#auth/sign-out.ts";
 import type { SignOutSteps } from "#auth/sign-out.ts";
 

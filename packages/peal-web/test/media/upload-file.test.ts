@@ -3,7 +3,6 @@ import { DateTime, Effect, Fiber, Latch, Ref } from "effect";
 import { TestClock } from "effect/testing";
 import type { UploadTarget } from "peal-domain-media/Asset/Target.query";
 import type { SignedRequest } from "peal-domain-media/Systems/Signer";
-
 import type { Media } from "#media/media.ts";
 import { TransferFailed } from "#media/transfer-failed.ts";
 import { Transfer } from "#media/transfer.ts";
@@ -78,7 +77,7 @@ interface Sent {
  */
 const fakes = Effect.fn("fakes")(function* fakes(
   target: UploadTarget,
-  statuses: Readonly<Record<string, readonly (number | null)[]>> = {}
+  statuses: Readonly<Record<string, readonly (number | null)[]>> = {},
 ) {
   const created = yield* Ref.make<readonly NewUpload[]>([]);
   const completed = yield* Ref.make(0);
@@ -89,11 +88,10 @@ const fakes = Effect.fn("fakes")(function* fakes(
   const mostInFlight = yield* Ref.make(0);
 
   const api: UploadApi = {
-    complete: () =>
-      Ref.update(completed, (count) => count + 1).pipe(Effect.as(ready)),
+    complete: () => Ref.update(completed, (count) => count + 1).pipe(Effect.as(ready)),
     create: (upload) =>
       Ref.update(created, (all) => [...all, upload]).pipe(
-        Effect.as({ media: pending, upload: target })
+        Effect.as({ media: pending, upload: target }),
       ),
     discard: (id) => Ref.update(discarded, (all) => [...all, id]),
   };
@@ -126,7 +124,7 @@ const fakes = Effect.fn("fakes")(function* fakes(
 
         yield* status === undefined
           ? Ref.update(sent, (all) => [...all, { bytes, url: signed.url }])
-          : Effect.fail(new TransferFailed({ status }));
+          : Effect.fail(TransferFailed.make({ status }));
       }),
   });
 
@@ -143,13 +141,15 @@ const fakes = Effect.fn("fakes")(function* fakes(
 });
 
 const listening = Effect.gen(function* listening() {
+  const effectContext = yield* Effect.context<never>();
+
   const progress = yield* Ref.make<readonly number[]>([]);
   const prepared = yield* Ref.make(0);
   const completing = yield* Ref.make(0);
 
   const events: UploadEvents = {
     onCompleting: () => {
-      Effect.runSync(Ref.update(completing, (count) => count + 1));
+      Effect.runSyncWith(effectContext)(Ref.update(completing, (count) => count + 1));
     },
     onPrepared: () => {
       Effect.runSync(Ref.update(prepared, (count) => count + 1));
@@ -192,7 +192,7 @@ describe(uploadFile, () => {
       assert.strictEqual(yield* Ref.get(completing), 1);
       assert.strictEqual((yield* Ref.get(progress)).at(-1), 1);
       assert.strictEqual(yield* Ref.get(store.completed), 1);
-    })
+    }),
   );
 
   it.effect("sends the file's name, for the library to find it by", () =>
@@ -205,14 +205,11 @@ describe(uploadFile, () => {
       });
 
       yield* uploadFile(store.api, file, { altText: "", events }).pipe(
-        Effect.provideService(Transfer, store.transfer)
+        Effect.provideService(Transfer, store.transfer),
       );
 
-      assert.strictEqual(
-        (yield* Ref.get(store.created))[0]?.fileName,
-        "Launch day.mp4"
-      );
-    })
+      assert.strictEqual((yield* Ref.get(store.created))[0]?.fileName, "Launch day.mp4");
+    }),
   );
 
   it.effect("sends no description when none was written", () =>
@@ -221,11 +218,11 @@ describe(uploadFile, () => {
       const { events } = yield* listening;
 
       yield* uploadFile(store.api, fileOf(3), { altText: "   ", events }).pipe(
-        Effect.provideService(Transfer, store.transfer)
+        Effect.provideService(Transfer, store.transfer),
       );
 
       assert.isNull((yield* Ref.get(store.created))[0]?.altText);
-    })
+    }),
   );
 
   it.effect("takes a 412 on a new try as the file an earlier try stored", () =>
@@ -239,17 +236,14 @@ describe(uploadFile, () => {
       const fiber = yield* uploadFile(store.api, fileOf(12), {
         altText: "",
         events,
-      }).pipe(
-        Effect.provideService(Transfer, store.transfer),
-        Effect.forkChild
-      );
+      }).pipe(Effect.provideService(Transfer, store.transfer), Effect.forkChild);
 
       yield* TestClock.adjust("1 minute");
 
       assert.deepStrictEqual(yield* Fiber.join(fiber), ready);
       assert.strictEqual((yield* Ref.get(store.tries))[request("file").url], 2);
       assert.deepStrictEqual(yield* Ref.get(store.discarded), []);
-    })
+    }),
   );
 
   it.effect(
@@ -267,19 +261,16 @@ describe(uploadFile, () => {
             Ref.updateAndGet(asked, (count) => count + 1).pipe(
               Effect.flatMap((count) =>
                 count <= 2
-                  ? Effect.fail(new UploadFailed({ reason: "busy" }))
-                  : store.api.complete(id)
-              )
+                  ? Effect.fail(UploadFailed.make({ reason: "busy" }))
+                  : store.api.complete(id),
+              ),
             ),
         };
 
         const fiber = yield* uploadFile(api, fileOf(4), {
           altText: "",
           events,
-        }).pipe(
-          Effect.provideService(Transfer, store.transfer),
-          Effect.forkChild
-        );
+        }).pipe(Effect.provideService(Transfer, store.transfer), Effect.forkChild);
 
         yield* TestClock.adjust("1 minute");
 
@@ -290,25 +281,22 @@ describe(uploadFile, () => {
         // Busy every time: it gives up, and keeps the file.
         const always: UploadApi = {
           ...store.api,
-          complete: () => Effect.fail(new UploadFailed({ reason: "busy" })),
+          complete: () => Effect.fail(UploadFailed.make({ reason: "busy" })),
         };
 
         const givenUp = yield* uploadFile(always, fileOf(4), {
           altText: "",
           events,
-        }).pipe(
-          Effect.provideService(Transfer, store.transfer),
-          Effect.forkChild
-        );
+        }).pipe(Effect.provideService(Transfer, store.transfer), Effect.forkChild);
 
         yield* TestClock.adjust("10 minutes");
 
         assert.deepStrictEqual(
-          yield* Effect.flip(Fiber.join(givenUp)),
-          new UploadFailed({ reason: "busy" })
+          yield* givenUp.pipe(Fiber.join, Effect.flip),
+          UploadFailed.make({ reason: "busy" }),
         );
         assert.deepStrictEqual(yield* Ref.get(store.discarded), []);
-      })
+      }),
   );
 
   it.effect("sends a large file's parts at once, each with its bytes", () =>
@@ -324,10 +312,7 @@ describe(uploadFile, () => {
       const fiber = yield* uploadFile(store.api, fileOf(size), {
         altText: "",
         events,
-      }).pipe(
-        Effect.provideService(Transfer, store.transfer),
-        Effect.forkChild
-      );
+      }).pipe(Effect.provideService(Transfer, store.transfer), Effect.forkChild);
 
       yield* TestClock.adjust("1 minute");
       yield* Fiber.join(fiber);
@@ -341,20 +326,17 @@ describe(uploadFile, () => {
         Array.from({ length: 8 }, (_, index) => [
           request(`part-${index + 1}`).url,
           index === 7 ? 3 : 5,
-        ])
+        ]),
       );
 
       const third = sent.find(({ url }) => url === request("part-3").url);
 
       assert.deepStrictEqual(third?.bytes, indices(10, 15));
-      assert.strictEqual(
-        (yield* Ref.get(store.tries))[request("part-3").url],
-        2
-      );
+      assert.strictEqual((yield* Ref.get(store.tries))[request("part-3").url], 2);
       assert.strictEqual(yield* Ref.get(store.mostInFlight), partConcurrency);
       assert.strictEqual((yield* Ref.get(progress)).at(-1), 1);
       assert.strictEqual(yield* Ref.get(store.completed), 1);
-    })
+    }),
   );
 
   it.effect("gives up on an expired link, and deletes the media", () =>
@@ -367,17 +349,14 @@ describe(uploadFile, () => {
 
       const failure = yield* Effect.flip(
         uploadFile(store.api, fileOf(12), { altText: "", events }).pipe(
-          Effect.provideService(Transfer, store.transfer)
-        )
+          Effect.provideService(Transfer, store.transfer),
+        ),
       );
 
-      assert.deepStrictEqual(
-        failure,
-        new UploadFailed({ reason: "linkExpired" })
-      );
+      assert.deepStrictEqual(failure, UploadFailed.make({ reason: "linkExpired" }));
       assert.deepStrictEqual(yield* Ref.get(store.discarded), [mediaId]);
       assert.strictEqual(yield* Ref.get(store.completed), 0);
-    })
+    }),
   );
 
   it.effect("reports a connection that keeps dropping", () =>
@@ -391,19 +370,16 @@ describe(uploadFile, () => {
       const fiber = yield* uploadFile(store.api, fileOf(4), {
         altText: "",
         events,
-      }).pipe(
-        Effect.provideService(Transfer, store.transfer),
-        Effect.forkChild
-      );
+      }).pipe(Effect.provideService(Transfer, store.transfer), Effect.forkChild);
 
       yield* TestClock.adjust("5 minutes");
 
       assert.deepStrictEqual(
-        yield* Effect.flip(Fiber.join(fiber)),
-        new UploadFailed({ reason: "network" })
+        yield* fiber.pipe(Fiber.join, Effect.flip),
+        UploadFailed.make({ reason: "network" }),
       );
       assert.deepStrictEqual(yield* Ref.get(store.discarded), [mediaId]);
-    })
+    }),
   );
 
   it.effect("cancels: stops sending and deletes the media", () =>
@@ -426,7 +402,7 @@ describe(uploadFile, () => {
 
       assert.deepStrictEqual(yield* Ref.get(store.discarded), [mediaId]);
       assert.strictEqual(yield* Ref.get(store.completed), 0);
-    })
+    }),
   );
 
   it.effect("cancels while the file is checked, and deletes the media", () =>
@@ -443,17 +419,14 @@ describe(uploadFile, () => {
       const fiber = yield* uploadFile(api, fileOf(4), {
         altText: "",
         events,
-      }).pipe(
-        Effect.provideService(Transfer, store.transfer),
-        Effect.forkChild
-      );
+      }).pipe(Effect.provideService(Transfer, store.transfer), Effect.forkChild);
 
       yield* checking.await;
       yield* Fiber.interrupt(fiber);
 
       assert.strictEqual(yield* Ref.get(completing), 1);
       assert.deepStrictEqual(yield* Ref.get(store.discarded), [mediaId]);
-    })
+    }),
   );
 
   it.effect.each([
@@ -469,18 +442,18 @@ describe(uploadFile, () => {
 
         const api: UploadApi = {
           ...store.api,
-          complete: () => Effect.fail(new UploadFailed({ reason })),
+          complete: () => Effect.fail(UploadFailed.make({ reason })),
         };
 
         const failure = yield* Effect.flip(
           uploadFile(api, fileOf(4), { altText: "", events }).pipe(
-            Effect.provideService(Transfer, store.transfer)
-          )
+            Effect.provideService(Transfer, store.transfer),
+          ),
         );
 
-        assert.deepStrictEqual(failure, new UploadFailed({ reason }));
+        assert.deepStrictEqual(failure, UploadFailed.make({ reason }));
         assert.deepStrictEqual(yield* Ref.get(store.discarded), [mediaId]);
-      })
+      }),
   );
 
   it.effect("refuses a plan that does not cover the file", () =>
@@ -490,16 +463,13 @@ describe(uploadFile, () => {
 
       const failure = yield* Effect.flip(
         uploadFile(store.api, fileOf(12), { altText: "", events }).pipe(
-          Effect.provideService(Transfer, store.transfer)
-        )
+          Effect.provideService(Transfer, store.transfer),
+        ),
       );
 
-      assert.deepStrictEqual(
-        failure,
-        new UploadFailed({ reason: "unexpected" })
-      );
+      assert.deepStrictEqual(failure, UploadFailed.make({ reason: "unexpected" }));
       assert.deepStrictEqual(yield* Ref.get(store.sent), []);
       assert.deepStrictEqual(yield* Ref.get(store.discarded), [mediaId]);
-    })
+    }),
   );
 });

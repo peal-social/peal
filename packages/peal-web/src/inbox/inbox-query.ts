@@ -23,9 +23,7 @@ export const threadsInput = (filter: ThreadFilter): ThreadsAsked => {
 
   const socialAccountId = SocialAccountId.make(filter.channelId);
 
-  return filter.unanswered
-    ? { socialAccountId, waiting: true }
-    : { socialAccountId };
+  return filter.unanswered ? { socialAccountId, waiting: true } : { socialAccountId };
 };
 
 // What the inbox's list shows, kept in the address (DESIGN.md, "Filters
@@ -38,11 +36,7 @@ export const threadsInput = (filter: ThreadFilter): ThreadsAsked => {
 /** The inbox's tabs. */
 export type InboxView = "comments" | "messages" | "reviews";
 
-export const inboxViews: readonly InboxView[] = [
-  "comments",
-  "reviews",
-  "messages",
-];
+export const inboxViews: readonly InboxView[] = ["comments", "reviews", "messages"];
 
 /** What the list shows: a tab, and the comments' filters. */
 export interface InboxState {
@@ -78,9 +72,7 @@ export const inboxStateOf = (query: QueryString): InboxState => {
 };
 
 /** A server page's `searchParams`: a value, or each value of a name. */
-export type PageQuery = Readonly<
-  Record<string, string | readonly string[] | undefined>
->;
+export type PageQuery = Readonly<Record<string, string | readonly string[] | undefined>>;
 
 /**
  * The list a server page's `searchParams` name, as `inboxStateOf` reads
@@ -91,9 +83,9 @@ export const inboxStateOfParams = (params: PageQuery): InboxState =>
   inboxStateOf(
     new URLSearchParams(
       Object.entries(params).flatMap(([name, value]) =>
-        [value ?? []].flat().map((each) => [name, each])
-      )
-    )
+        [value ?? []].flat().map((each) => [name, each]),
+      ),
+    ),
   );
 
 /** The address's query for a list, the defaults left out. */
@@ -112,7 +104,7 @@ export const inboxQueryOf = ({ filter, view }: InboxState): string =>
 export const withInboxQuery = (
   path: string,
   state: InboxState,
-  more: Readonly<Record<string, string>> = {}
+  more: Readonly<Record<string, string>> = {},
 ): string => {
   const query = new URLSearchParams([
     ...new URLSearchParams(inboxQueryOf(state)),
@@ -129,7 +121,7 @@ export const withInboxQuery = (
  */
 export const knownThreadFilter = (
   filter: ThreadFilter,
-  readable: readonly string[]
+  readable: readonly string[],
 ): ThreadFilter =>
   filter.channelId === null || readable.includes(filter.channelId)
     ? filter
@@ -143,14 +135,11 @@ export const knownThreadFilter = (
 const Segment = Schema.StringFromBase64Url;
 
 /** A thread's id as its address's segment. */
-export const threadSegmentOf = (threadId: string): string =>
-  Schema.encodeSync(Segment)(threadId);
+export const threadSegmentOf = (threadId: string): string => Schema.encodeSync(Segment)(threadId);
 
 /** The thread an address's segment names, or the segment as it is. */
 export const threadIdOf = (segment: string): string =>
-  Schema.decodeUnknownOption(Segment)(segment).pipe(
-    Option.getOrElse(() => segment)
-  );
+  Schema.decodeOption(Segment)(segment).pipe(Option.getOrElse(() => segment));
 
 /** A conversation's id as its address's segment. */
 export const conversationSegmentOf = (conversationId: string): string =>
@@ -158,6 +147,4 @@ export const conversationSegmentOf = (conversationId: string): string =>
 
 /** The conversation an address's segment names, or the segment as it is. */
 export const conversationIdOf = (segment: string): string =>
-  Schema.decodeUnknownOption(Segment)(segment).pipe(
-    Option.getOrElse(() => segment)
-  );
+  Schema.decodeOption(Segment)(segment).pipe(Option.getOrElse(() => segment));

@@ -45,27 +45,24 @@ const reasons: ReadonlyMap<string, StaffErrorKey> = new Map([
 ]);
 
 const decodeRefused = Schema.decodeUnknownOption(
-  Schema.Struct({ _tag: Schema.Literal("StaffRefused"), tag: Schema.String })
+  Schema.TaggedStruct("StaffRefused", { tag: Schema.String }),
 );
 
 /** The catalogue key of a refusal's tag; anything else is unknown. */
-export const staffErrorKeyOfTag = (tag: string): StaffErrorKey =>
-  reasons.get(tag) ?? "unknown";
+export const staffErrorKeyOfTag = (tag: string): StaffErrorKey => reasons.get(tag) ?? "unknown";
 
 /**
  * The catalogue key that explains how a staff action ended, or none if it
  * worked. Anything but the models' own refusals, such as the server being
  * down, is unknown.
  */
-export const staffErrorKey = <A, E>(
-  exit: Exit.Exit<A, E>
-): Option.Option<StaffErrorKey> =>
+export const staffErrorKey = <A, E>(exit: Exit.Exit<A, E>): Option.Option<StaffErrorKey> =>
   Exit.isSuccess(exit)
     ? Option.none()
-    : Option.some(
-        Cause.findErrorOption(exit.cause).pipe(
-          Option.flatMap(decodeRefused),
-          Option.map(({ tag }) => staffErrorKeyOfTag(tag)),
-          Option.getOrElse((): StaffErrorKey => "unknown")
-        )
+    : exit.cause.pipe(
+        Cause.findErrorOption,
+        Option.flatMap(decodeRefused),
+        Option.map(({ tag }) => staffErrorKeyOfTag(tag)),
+        Option.getOrElse((): StaffErrorKey => "unknown"),
+        Option.some,
       );

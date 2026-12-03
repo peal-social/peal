@@ -26,8 +26,8 @@ const packages = fileURLToPath(new URL("../../../", import.meta.url));
 
 /** The status page's mark, icon and fonts, from the repository (DESIGN.md). */
 const brandFiles: ReadonlyArray<{ readonly from: string; readonly to: string }> = [
-  { from: join(packages, "peal-web/src/app/icon.svg"), to: "mark.svg" },
-  { from: join(packages, "peal-web/src/app/apple-icon.png"), to: "apple-touch-icon.png" },
+  { from: join(packages, "peal-web/public/icon.svg"), to: "mark.svg" },
+  { from: join(packages, "peal-web/public/apple-icon.png"), to: "apple-touch-icon.png" },
   {
     from: join(packages, "peal-ui/node_modules/geist/dist/fonts/geist-sans/Geist-Variable.woff2"),
     to: "geist.woff2",

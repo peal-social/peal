@@ -2,14 +2,8 @@
 // `before_send`, which keeps ids, enums, numbers and booleans alone.
 import { readFileSync } from "node:fs";
 import path from "node:path";
-
 import { describe, expect, it } from "@effect/vitest";
-
-import {
-  rewrittenOrRequired,
-  sanitized,
-  sentProperties,
-} from "#measurement/sanitize.ts";
+import { rewrittenOrRequired, sanitized, sentProperties } from "#measurement/sanitize.ts";
 import type { MeasuredEvent } from "#measurement/sanitize.ts";
 
 const userId = "3c4d5e6f-7a8b-4c9d-8e0f-1a2b3c4d5e6f";
@@ -130,12 +124,10 @@ describe(sanitized, () => {
           $prev_pageview_pathname: "/synthetic-studio",
         },
       },
-      identified
+      identified,
     );
 
-    expect(sent?.properties["$current_url"]).toBe(
-      "https://app.peal.test/:id/posts/:id"
-    );
+    expect(sent?.properties["$current_url"]).toBe("https://app.peal.test/:id/posts/:id");
     expect(sent?.properties["$pathname"]).toBe("/:id/posts/:id");
     expect(sent?.properties["$prev_pageview_pathname"]).toBe("/:id");
     expect(JSON.stringify(sent)).not.toContain("synthetic-studio");
@@ -153,7 +145,7 @@ describe(sanitized, () => {
           $pathname: "/create",
         },
       },
-      identified
+      identified,
     );
 
     expect(sent?.properties["$pathname"]).toBe("/create");
@@ -194,8 +186,8 @@ describe(sanitized, () => {
           properties: { $snapshot_data: "compressed", distinct_id: userId },
           uuid: "019a7b2c-0000-7000-8000-00000000000c",
         },
-        identified
-      )
+        identified,
+      ),
     ).toBeNull();
   });
 
@@ -220,9 +212,7 @@ describe(sanitized, () => {
       uuid: "019a7b2c-0000-7000-8000-00000000000b",
     };
 
-    expect(
-      sanitized(snapshot, identified)?.properties["$snapshot_data"]
-    ).toStrictEqual([
+    expect(sanitized(snapshot, identified)?.properties["$snapshot_data"]).toStrictEqual([
       {
         data: {
           height: 720,
@@ -273,9 +263,7 @@ describe(sanitized, () => {
       uuid: "019a7b2c-0000-7000-8000-000000000008",
     };
 
-    expect(
-      sanitized(group, identified)?.properties["$group_set"]
-    ).toStrictEqual({});
+    expect(sanitized(group, identified)?.properties["$group_set"]).toStrictEqual({});
     expect(sanitized(group, anonymous)).toBeNull();
   });
 
@@ -312,12 +300,10 @@ describe(sanitized, () => {
           ...event,
           properties: { ...event.properties, $new_thing: "x" },
         },
-        anonymous
-      )?.properties
+        anonymous,
+      )?.properties,
     ).not.toHaveProperty("$new_thing");
-    expect(
-      sanitized({ ...event, event: "$autocapture" }, identified)
-    ).toBeNull();
+    expect(sanitized({ ...event, event: "$autocapture" }, identified)).toBeNull();
     expect(sanitized({ ...event, event: "$rageclick" }, identified)).toBeNull();
   });
 });
@@ -325,21 +311,13 @@ describe(sanitized, () => {
 // The server's words no key may hold (peal-server's ProductAnalytics/ProductEvent.ts).
 const refusedKeyWords = (): readonly string[] => {
   const source = readFileSync(
-    path.join(
-      import.meta.dirname,
-      "../../../peal-server/src/ProductAnalytics/ProductEvent.ts"
-    ),
-    "utf-8"
+    path.join(import.meta.dirname, "../../../peal-server/src/ProductAnalytics/ProductEvent.ts"),
+    "utf-8",
   );
 
-  const list =
-    /refusedKeyWords[^[]*\[(?<words>[^\]]*)\]/u.exec(source)?.groups?.[
-      "words"
-    ] ?? "";
+  const list = /refusedKeyWords[^[]*\[(?<words>[^\]]*)\]/u.exec(source)?.groups?.["words"] ?? "";
 
-  return [...list.matchAll(/"(?<word>[a-z]+)"/gu)].map(
-    (match) => match.groups?.["word"] ?? ""
-  );
+  return [...list.matchAll(/"(?<word>[a-z]+)"/gu)].map((match) => match.groups?.["word"] ?? "");
 };
 
 describe("the properties the web app sends", () => {
@@ -352,9 +330,7 @@ describe("the properties the web app sends", () => {
     const words = new Set(refusedKeyWords());
 
     const refused = [...sentProperties].filter(
-      (key) =>
-        !rewrittenOrRequired.has(key) &&
-        key.split(/[_$]/u).some((word) => words.has(word))
+      (key) => !rewrittenOrRequired.has(key) && key.split(/[_$]/u).some((word) => words.has(word)),
     );
 
     expect(refused).toStrictEqual([]);

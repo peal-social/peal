@@ -47,8 +47,7 @@ export interface LookupItems<Item> {
 // no posts now (`UnknownSocialAccounts`: one turned off, or waiting).
 const decodeRefusal = Schema.decodeUnknownOption(
   Schema.Union([
-    Schema.Struct({
-      _tag: Schema.Literal("LookupFailed"),
+    Schema.TaggedStruct("LookupFailed", {
       reason: Schema.Literals([
         "notSupported",
         "unavailable",
@@ -57,17 +56,14 @@ const decodeRefusal = Schema.decodeUnknownOption(
         "notFound",
       ]),
     }),
-    Schema.Struct({ _tag: Schema.Literal("UnknownSocialAccounts") }),
+    Schema.TaggedStruct("UnknownSocialAccounts", {}),
     // The server's own routes (a TikTok creator): an account off or to
     // reconnect, the platform's wait, a platform this server has no
     // adapter for.
-    Schema.Struct({
-      _tag: Schema.Literal("CannotPost"),
-      reason: Schema.Literals(["disabled", "reconnect"]),
-    }),
-    Schema.Struct({ _tag: Schema.Literal("RateLimited") }),
-    Schema.Struct({ _tag: Schema.Literal("NotOffered") }),
-  ])
+    Schema.TaggedStruct("CannotPost", { reason: Schema.Literals(["disabled", "reconnect"]) }),
+    Schema.TaggedStruct("RateLimited", {}),
+    Schema.TaggedStruct("NotOffered", {}),
+  ]),
 );
 
 const byReason = {
@@ -92,13 +88,13 @@ export const lookupFailureOf = (cause: Cause.Cause<unknown>): LookupFailure =>
           RateLimited: (): LookupFailure => "rateLimited",
           UnknownSocialAccounts: (): LookupFailure => "disabled",
         }),
-    })
+    }),
   );
 
 /** The choices a lookup's result gives, each item shown by `choiceOf`. */
 export const choicesOf = <Item>(
   result: AsyncResult.AsyncResult<LookupItems<Item>, unknown>,
-  choiceOf: (item: Item) => LookupChoice
+  choiceOf: (item: Item) => LookupChoice,
 ): LookupChoices => {
   if (AsyncResult.isSuccess(result)) {
     return {

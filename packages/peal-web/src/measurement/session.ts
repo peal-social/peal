@@ -1,9 +1,5 @@
 import type { Mode } from "./mode.ts";
-import {
-  anonymousConfig,
-  identifiedConfigOf,
-  initOptionsOf,
-} from "./options.ts";
+import { anonymousConfig, identifiedConfigOf, initOptionsOf } from "./options.ts";
 import type { MeasuredEvent } from "./sanitize.ts";
 import type { MeasurementSdk } from "./sdk.ts";
 
@@ -75,11 +71,7 @@ const anonymous: Applied = { ...notStarted, configured: "anonymous" };
  * browser's storage, in memory, no recording, no tracing header. Nothing
  * of one person or one consent carries over to the next.
  */
-const forgotten = (
-  sdk: MeasurementSdk,
-  session: MeasuredSession,
-  applied: Applied
-): Applied => {
+const forgotten = (sdk: MeasurementSdk, session: MeasuredSession, applied: Applied): Applied => {
   if (applied.recording) {
     sdk.stopSessionRecording();
   }
@@ -96,7 +88,7 @@ const forgotten = (
 const started = (
   sdk: MeasurementSdk,
   session: MeasuredSession,
-  mode: "anonymous" | "identified"
+  mode: "anonymous" | "identified",
 ): Applied => {
   sdk.init(
     session.token,
@@ -105,7 +97,7 @@ const started = (
       hostname: session.hostname,
       identified: mode === "identified",
       origin: session.origin,
-    })
+    }),
   );
 
   // What the browser's storage held came from someone else, or from
@@ -152,7 +144,7 @@ const configured = (
   sdk: MeasurementSdk,
   session: MeasuredSession,
   applied: Applied,
-  mode: "anonymous" | "identified"
+  mode: "anonymous" | "identified",
 ): Applied => {
   if (applied.configured === null) {
     return started(sdk, session, mode);
@@ -197,11 +189,7 @@ const configured = (
 
 // The workspace an identified page names, or none on a personal page:
 // set once after each identification, then on each change.
-const grouped = (
-  sdk: MeasurementSdk,
-  applied: Applied,
-  workspaceId: string | null
-): Applied => {
+const grouped = (sdk: MeasurementSdk, applied: Applied, workspaceId: string | null): Applied => {
   if (applied.grouped && applied.workspaceId === workspaceId) {
     return applied;
   }
@@ -228,7 +216,7 @@ export const applyState = (
   sdk: MeasurementSdk,
   session: MeasuredSession,
   applied: Applied,
-  wanted: Wanted
+  wanted: Wanted,
 ): Applied => {
   if (wanted.mode === "off") {
     if (applied.recording) {
@@ -242,9 +230,7 @@ export const applyState = (
 
   const now = configured(sdk, session, applied, wanted.mode);
 
-  return wanted.mode === "identified"
-    ? grouped(sdk, now, wanted.workspaceId)
-    : now;
+  return wanted.mode === "identified" ? grouped(sdk, now, wanted.workspaceId) : now;
 };
 
 /**

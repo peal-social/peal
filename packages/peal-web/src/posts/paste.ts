@@ -20,10 +20,7 @@ export const pasteOf = <F>(clipboard: Clipboard<F> | null): Paste<F> => {
 
   const written =
     clipboard !== null &&
-    (clipboard.getData("text/plain") !== "" ||
-      clipboard.getData("text/html") !== "");
+    (clipboard.getData("text/plain") !== "" || clipboard.getData("text/html") !== "");
 
-  return files.length === 0 || written
-    ? { _tag: "text" }
-    : { _tag: "files", files };
+  return files.length === 0 || written ? { _tag: "text" } : { _tag: "files", files };
 };

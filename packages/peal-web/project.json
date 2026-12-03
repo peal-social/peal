@@ -4,28 +4,21 @@
   "projectType": "application",
   "tags": [],
   "targets": {
-    "typegen": {
-      "command": "next typegen",
-      "options": {
-        "cwd": "{projectRoot}"
-      }
-    },
     "typecheck": {
       "command": "tsc --noEmit",
       "options": {
         "cwd": "{projectRoot}"
-      },
-      "dependsOn": ["typegen"]
+      }
     },
     "build": {
-      "command": "next build",
+      "command": "vite build",
       "options": {
         "cwd": "{projectRoot}"
       },
-      "outputs": ["{projectRoot}/.next"]
+      "outputs": ["{projectRoot}/dist"]
     },
     "dev": {
-      "command": "next dev --port 3001",
+      "command": "vite --port 3001",
       "options": {
         "cwd": "{projectRoot}"
       },

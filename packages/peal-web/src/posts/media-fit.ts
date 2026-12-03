@@ -1,16 +1,7 @@
 import { Option } from "effect";
 import { measureText, rulesFor } from "peal-domain-publishing/Rules/PostText";
-import type {
-  FormatLimits,
-  MediaRules,
-} from "peal-domain-publishing/Rules/PostText";
-
-import type {
-  Media,
-  MediaKind,
-  Platform,
-  TargetOptions,
-} from "#posts/shapes.ts";
+import type { FormatLimits, MediaRules } from "peal-domain-publishing/Rules/PostText";
+import type { Media, MediaKind, Platform, TargetOptions } from "#posts/shapes.ts";
 
 // What each platform would refuse in the post's images and videos, checked
 // as the server checks them (src/publishing/domain/content-rules.ts in
@@ -121,7 +112,7 @@ export interface MediaFit {
 const durationProblems = (
   { maxDurationMs, minDurationMs }: FormatLimits,
   place: MediaPlace,
-  durationMs: number
+  durationMs: number,
 ): readonly MediaProblem[] => [
   ...(maxDurationMs !== undefined && durationMs > maxDurationMs
     ? [
@@ -148,7 +139,7 @@ const durationProblems = (
 const dimensionProblems = (
   { aspectRatio, maxPixels, maxSideSum, sideRange }: FormatLimits,
   place: MediaPlace,
-  { height, width }: { readonly height: number; readonly width: number }
+  { height, width }: { readonly height: number; readonly width: number },
 ): readonly MediaProblem[] => {
   const ratio = width / height;
 
@@ -165,9 +156,7 @@ const dimensionProblems = (
         ]
       : []),
     ...(sideRange !== undefined &&
-    [width, height].some(
-      (side) => side < sideRange.minimum || side > sideRange.maximum
-    )
+    [width, height].some((side) => side < sideRange.minimum || side > sideRange.maximum)
       ? [
           {
             ...place,
@@ -190,8 +179,7 @@ const dimensionProblems = (
           },
         ]
       : []),
-    ...(aspectRatio !== undefined &&
-    (ratio < aspectRatio.minimum || ratio > aspectRatio.maximum)
+    ...(aspectRatio !== undefined && (ratio < aspectRatio.minimum || ratio > aspectRatio.maximum)
       ? [
           {
             ...place,
@@ -210,7 +198,7 @@ const fileProblems = (
   rules: MediaRules,
   media: Media,
   altText: string,
-  position: number
+  position: number,
 ): readonly MediaProblem[] => {
   const place: MediaPlace = { kind: media.kind, position };
   const limits = rules.formats[media.contentType];
@@ -250,12 +238,8 @@ const fileProblems = (
           },
         ]
       : []),
-    ...(media.durationMs === null
-      ? []
-      : durationProblems(limits, place, media.durationMs)),
-    ...(media.dimensions === null
-      ? []
-      : dimensionProblems(limits, place, media.dimensions)),
+    ...(media.durationMs === null ? [] : durationProblems(limits, place, media.durationMs)),
+    ...(media.dimensions === null ? [] : dimensionProblems(limits, place, media.dimensions)),
     ...(maxAltTextLength !== undefined && altTextLength > maxAltTextLength
       ? [
           {
@@ -280,7 +264,7 @@ const fileProblems = (
 export const mediaFitOn = (
   platform: Platform,
   attached: readonly AttachedMedia[],
-  options?: TargetOptions
+  options?: TargetOptions,
 ): MediaFit => {
   const inForce = rulesFor(platform, options);
   const rules = inForce.media;
@@ -301,8 +285,8 @@ export const mediaFitOn = (
                   position: index + 1,
                 },
               ]
-            : []
-        )
+            : [],
+        ),
       ),
     };
   }
@@ -312,7 +296,7 @@ export const mediaFitOn = (
       altText,
       file,
       position: index + 1,
-    }))
+    })),
   );
 
   const videos = known.filter(({ file }) => file.kind === "video").length;
@@ -324,14 +308,10 @@ export const mediaFitOn = (
   const { maxMedia } = inForce;
 
   const fewest = Math.min(
-    ...known.map(
-      ({ file }) => rules.formats[file.contentType]?.maxMediaWith ?? Infinity
-    )
+    ...known.map(({ file }) => rules.formats[file.contentType]?.maxMediaWith ?? Infinity),
   );
 
-  const tooMany =
-    known.length > fewest &&
-    (maxMedia === undefined || attached.length <= maxMedia);
+  const tooMany = known.length > fewest && (maxMedia === undefined || attached.length <= maxMedia);
 
   const total = known.reduce((sum, { file }) => sum + file.byteSize, 0);
   const { maxTotalByteSize } = rules;
@@ -341,13 +321,12 @@ export const mediaFitOn = (
     missingAltText: rules.showsAltText
       ? attached.filter(
           ({ altText, media }) =>
-            altText.trim() === "" &&
-            !Option.exists(media, ({ kind }) => kind === "document")
+            altText.trim() === "" && !Option.exists(media, ({ kind }) => kind === "document"),
         ).length
       : 0,
     problems: [
       ...known.flatMap(({ altText, file, position }) =>
-        fileProblems(rules, file, altText, position)
+        fileProblems(rules, file, altText, position),
       ),
       ...(tooMany
         ? [
@@ -388,10 +367,8 @@ export const mediaFits = (fit: MediaFit): boolean => fit.problems.length === 0;
  * Where a platform shows alt text to people who need it, with the
  * channel's `options`: a story keeps none.
  */
-export const showsAltText = (
-  platform: Platform,
-  options?: TargetOptions
-): boolean => rulesFor(platform, options).media?.showsAltText ?? false;
+export const showsAltText = (platform: Platform, options?: TargetOptions): boolean =>
+  rulesFor(platform, options).media?.showsAltText ?? false;
 
 /**
  * Whether the post shows photos alone, each read already: TikTok posts
@@ -399,6 +376,4 @@ export const showsAltText = (
  */
 export const showsPhotosOnly = (attached: readonly AttachedMedia[]): boolean =>
   attached.length > 0 &&
-  attached.every(({ media }) =>
-    Option.exists(media, ({ kind }) => kind === "image")
-  );
+  attached.every(({ media }) => Option.exists(media, ({ kind }) => kind === "image"));

@@ -14,11 +14,9 @@ export interface FileSlice {
 
 const slicesOfParts = (
   target: Extract<UploadTarget, { readonly _tag: "Multipart" }>,
-  byteSize: number
+  byteSize: number,
 ): Option.Option<readonly FileSlice[]> => {
-  const parts = target.parts.toSorted(
-    (left, right) => left.partNumber - right.partNumber
-  );
+  const parts = target.parts.toSorted((left, right) => left.partNumber - right.partNumber);
 
   const slices = parts.map((part): FileSlice => ({
     end: (part.partNumber - 1) * target.partSize + part.byteSize,
@@ -36,7 +34,7 @@ const slicesOfParts = (
         slice.end > slice.start &&
         (index === slices.length - 1
           ? slice.end === byteSize && slice.end - slice.start <= target.partSize
-          : slice.end - slice.start === target.partSize)
+          : slice.end - slice.start === target.partSize),
     );
 
   return covers ? Option.some(slices) : Option.none();
@@ -49,12 +47,10 @@ const slicesOfParts = (
  */
 export const slicesOf = (
   target: UploadTarget,
-  byteSize: number
+  byteSize: number,
 ): Option.Option<readonly FileSlice[]> =>
   target._tag === "Single"
-    ? Option.some([
-        { end: byteSize, partNumber: 1, request: target.request, start: 0 },
-      ])
+    ? Option.some([{ end: byteSize, partNumber: 1, request: target.request, start: 0 }])
     : slicesOfParts(target, byteSize);
 
 /** How many parts of an upload go at once. */
@@ -64,10 +60,7 @@ export const partConcurrency = 4;
  * How much of an upload has gone, from 0 to 1: the bytes each slice sent so
  * far, out of the file's.
  */
-export const progressOf = (
-  sent: ReadonlyMap<number, number>,
-  byteSize: number
-): number => {
+export const progressOf = (sent: ReadonlyMap<number, number>, byteSize: number): number => {
   let total = 0;
 
   for (const bytes of sent.values()) {

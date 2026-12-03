@@ -1,6 +1,5 @@
 import { Option } from "effect";
 import type { TikTokPrivacyLevel } from "peal-domain-publishing/Rules/TargetOptions";
-
 import type { OptionsText, OptionValues } from "./target-options.ts";
 
 // What TikTok's content sharing guidelines ask of the composer, from the
@@ -77,13 +76,11 @@ const promoted = (values: OptionValues) =>
   values["commercialContent"] === true && values["brandOrganic"] === true;
 
 /** The creator, when TikTok says they can post. */
-export const creatorOf = (
-  account: Option.Option<TikTokAccount>
-): Option.Option<TikTokCreator> =>
+export const creatorOf = (account: Option.Option<TikTokAccount>): Option.Option<TikTokCreator> =>
   account.pipe(
     Option.flatMap(({ posting }) =>
-      posting._tag === "ready" ? Option.some(posting.creator) : Option.none()
-    )
+      posting._tag === "ready" ? Option.some(posting.creator) : Option.none(),
+    ),
   );
 
 /**
@@ -94,16 +91,14 @@ export const creatorOf = (
 export const creatorLimits = (
   account: Option.Option<TikTokAccount>,
   values: OptionValues,
-  photos: boolean
+  photos: boolean,
 ): CreatorLimits => {
   const creator = creatorOf(account);
   const fields = new Map<string, FieldLimits>();
 
   // The audiences the account offers; "Only me" closed to branded content.
   const choices = creator.pipe(
-    Option.map(
-      ({ privacyLevels }): ReadonlySet<string> => new Set(privacyLevels)
-    )
+    Option.map(({ privacyLevels }): ReadonlySet<string> => new Set(privacyLevels)),
   );
 
   const closedChoices: ReadonlyMap<string, OptionsText> = branded(values)
@@ -115,7 +110,7 @@ export const creatorLimits = (
     Option.match(choices, {
       onNone: () => ({ closedChoices }),
       onSome: (offered) => ({ choices: offered, closedChoices }),
-    })
+    }),
   );
 
   for (const [field, setting] of interactions) {
@@ -150,7 +145,7 @@ export const creatorLimits = (
  */
 export const fittedToCreator = (
   account: Option.Option<TikTokAccount>,
-  values: OptionValues
+  values: OptionValues,
 ): OptionValues => {
   const creator = creatorOf(account);
 
@@ -162,20 +157,17 @@ export const fittedToCreator = (
   const level = values["privacyLevel"];
 
   const turnedOff = interactions.flatMap(([field, setting]) =>
-    creator.value[setting] && values[field] !== true ? [field] : []
+    creator.value[setting] && values[field] !== true ? [field] : [],
   );
 
-  const unoffered =
-    level !== undefined && !privacyLevels.some((offered) => offered === level);
+  const unoffered = level !== undefined && !privacyLevels.some((offered) => offered === level);
 
   if (turnedOff.length === 0 && !unoffered) {
     return values;
   }
 
   return Object.fromEntries([
-    ...Object.entries(values).filter(
-      ([field]) => !(unoffered && field === "privacyLevel")
-    ),
+    ...Object.entries(values).filter(([field]) => !(unoffered && field === "privacyLevel")),
     ...turnedOff.map((field) => [field, true] as const),
   ]);
 };

@@ -71,12 +71,10 @@ const unknownMedia: MediaFacts = () => ({ kind: null, url: null });
 const mediaOf = (
   ids: readonly string[],
   part: Part,
-  facts: MediaFacts
+  facts: MediaFacts,
 ): readonly PreviewedMedia[] =>
   ids.map((mediaId) => ({
-    altText:
-      (part.altTexts ?? []).find(({ assetId }) => assetId === mediaId)?.text ??
-      "",
+    altText: (part.altTexts ?? []).find(({ assetId }) => assetId === mediaId)?.text ?? "",
     mediaId,
     ...facts(mediaId),
   }));
@@ -92,7 +90,7 @@ export const previewOf = (
     readonly options?: TargetOptions | undefined;
   }[],
   channels: readonly KnownChannel[],
-  facts: MediaFacts = unknownMedia
+  facts: MediaFacts = unknownMedia,
 ): PreviewedPost => {
   const [first] = content.parts;
 
@@ -100,13 +98,10 @@ export const previewOf = (
     channels: targets.map((target): PreviewedChannel => {
       const channel = channels.find(({ id }) => id === target.socialAccountId);
 
-      const sent = partsOn(
-        content,
-        SocialAccountId.make(target.socialAccountId)
-      );
+      const sent = partsOn(content, SocialAccountId.make(target.socialAccountId));
 
       const own = first?.overrides?.find(
-        ({ socialAccountId }) => socialAccountId === target.socialAccountId
+        ({ socialAccountId }) => socialAccountId === target.socialAccountId,
       )?.media;
 
       return {
@@ -116,16 +111,12 @@ export const previewOf = (
 
           return {
             delaySeconds: source?.delaySeconds ?? 0,
-            media:
-              source === undefined ? [] : mediaOf(part.media, source, facts),
+            media: source === undefined ? [] : mediaOf(part.media, source, facts),
             text: part.text,
           };
         }),
         handle: channel?.name ?? null,
-        media:
-          own === undefined || first === undefined
-            ? undefined
-            : mediaOf(own, first, facts),
+        media: own === undefined || first === undefined ? undefined : mediaOf(own, first, facts),
         options: target.options ?? null,
         platform: channel?.platform ?? target.options?.platform ?? null,
         text: sent[0]?.text ?? "",
@@ -164,7 +155,7 @@ const visitedTargetOf = (account: VisitedAccount): VisitedTarget =>
 export const visitedPreviewOf = (
   content: Content,
   accounts: readonly VisitedAccount[],
-  placeName: (position: number) => string
+  placeName: (position: number) => string,
 ): PreviewedPost =>
   previewOf(
     content,
@@ -173,5 +164,5 @@ export const visitedPreviewOf = (
       id: account.socialAccountId,
       name: account.name ?? placeName(index + 1),
       platform: account.platform,
-    }))
+    })),
   );

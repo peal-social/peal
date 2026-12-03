@@ -10,7 +10,14 @@ import type { ThreadRow } from "peal-domain-inbox/Thread/ThreadIndex";
 import { PostId } from "peal-domain-shared/Post.id";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 
-import type { InboxAccount } from "#components/inbox/inbox-views.tsx";
+export interface InboxAccount {
+  readonly avatarUrl: string | null;
+  readonly displayName: string;
+  readonly handle: string | null;
+  readonly label?: string | null;
+  readonly platform: string;
+  readonly [key: string]: unknown;
+}
 
 // Synthetic rows as the inbox model answers them, for the inbox's tests.
 
@@ -47,10 +54,7 @@ export const thread: ThreadRow = {
 };
 
 /** A comment of the thread, waiting, written by Ada unless told otherwise. */
-export const commentOf = (
-  id: string,
-  changes: Partial<CommentRow> = {}
-): CommentRow => ({
+export const commentOf = (id: string, changes: Partial<CommentRow> = {}): CommentRow => ({
   answered: false,
   archived: false,
   author: {
@@ -69,10 +73,7 @@ export const commentOf = (
 });
 
 /** A reply sent from Peal, in the status given. */
-export const replyOf = (
-  status: Reply["status"],
-  text = "Thank you!"
-): Reply => ({
+export const replyOf = (status: Reply["status"], text = "Thank you!"): Reply => ({
   authorId: null,
   automationId: null,
   replyId: ReplyId.make(`${threadId}/c1#1`),

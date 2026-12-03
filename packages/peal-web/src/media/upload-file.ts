@@ -1,6 +1,5 @@
 import { Cause, Effect, Option } from "effect";
 import type { UploadTarget } from "peal-domain-media/Asset/Target.query";
-
 import { declaredTypeOf } from "#media/content-type.ts";
 import type { Media } from "#media/media.ts";
 import { completeRetrySchedule, withRetry } from "#media/retry.ts";
@@ -42,11 +41,11 @@ export interface UploadEvents {
 
 const transferFailure = ({ status }: TransferFailed): UploadFailed => {
   if (status === null) {
-    return new UploadFailed({ reason: "network" });
+    return UploadFailed.make({ reason: "network" });
   }
 
   // The store refuses a signature that expired with 403.
-  return new UploadFailed({
+  return UploadFailed.make({
     reason: status === 403 ? "linkExpired" : "storeRefused",
   });
 };
@@ -64,7 +63,7 @@ const transferFailure = ({ status }: TransferFailed): UploadFailed => {
 export const uploadFile = Effect.fn("uploadFile")(function* uploadFile(
   api: UploadApi,
   file: Blob,
-  options: { readonly altText: string; readonly events: UploadEvents }
+  options: { readonly altText: string; readonly events: UploadEvents },
 ) {
   const { events } = options;
   const transfer = yield* Transfer;
@@ -91,29 +90,24 @@ export const uploadFile = Effect.fn("uploadFile")(function* uploadFile(
 
   const send = (slice: FileSlice) =>
     withRetry(
-      transfer.put(
-        slice.request,
-        file.slice(slice.start, slice.end),
-        (bytes) => {
-          report(slice, bytes);
-        }
-      )
+      transfer.put(slice.request, file.slice(slice.start, slice.end), (bytes) => {
+        report(slice, bytes);
+      }),
     ).pipe(
       Effect.catchIf(
-        (failure) =>
-          prepared.upload._tag === "Single" && failure.status === 412,
-        () => Effect.void
+        (failure) => prepared.upload._tag === "Single" && failure.status === 412,
+        () => Effect.void,
       ),
       Effect.tap(() =>
         Effect.sync(() => {
           report(slice, slice.end - slice.start);
-        })
-      )
+        }),
+      ),
     );
 
   const sendAndCheck = Effect.gen(function* sendAndCheck() {
     yield* Option.match(slicesOf(prepared.upload, file.size), {
-      onNone: () => Effect.fail(new UploadFailed({ reason: "unexpected" })),
+      onNone: () => Effect.fail(UploadFailed.make({ reason: "unexpected" })),
       onSome: (slices) =>
         Effect.forEach(slices, send, {
           concurrency: partConcurrency,
@@ -125,9 +119,7 @@ export const uploadFile = Effect.fn("uploadFile")(function* uploadFile(
 
     // The API checks a few files at once: past them it answers busy, the
     // file uploaded, and completing again later checks it.
-    return yield* api
-      .complete(mediaId)
-      .pipe(Effect.retry(completeRetrySchedule));
+    return yield* api.complete(mediaId).pipe(Effect.retry(completeRetrySchedule));
   });
 
   // Once the media exists, an upload that does not end with it uploaded
@@ -136,11 +128,9 @@ export const uploadFile = Effect.fn("uploadFile")(function* uploadFile(
   // API was too busy to check is uploaded, and stays.
   return yield* sendAndCheck.pipe(
     Effect.onError((cause) =>
-      Cause.findErrorOption(cause).pipe(
-        Option.exists((failure) => failure.reason === "busy")
-      )
+      Cause.findErrorOption(cause).pipe(Option.exists((failure) => failure.reason === "busy"))
         ? Effect.void
-        : api.discard(mediaId)
-    )
+        : api.discard(mediaId),
+    ),
   );
 });

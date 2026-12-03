@@ -3,7 +3,6 @@ import type { Target } from "peal-domain-publishing/Post/Target";
 import { PostTargetId } from "peal-domain-shared/PostTarget.id";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
-
 import type { Post, PostTarget } from "#posts/shapes.ts";
 
 // Posts and targets as the composer and a post's page read them, for the
@@ -24,7 +23,7 @@ export const modelTarget = (id: string, channelId: string): Target => ({
 export const targetFixture = (
   id: string,
   channelId: string,
-  fields: Partial<PostTarget> = {}
+  fields: Partial<PostTarget> = {},
 ): PostTarget => ({
   channelId,
   dropped: false,

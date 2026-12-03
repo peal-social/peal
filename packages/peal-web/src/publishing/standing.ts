@@ -85,9 +85,7 @@ export const listedOf = (status: string | null): Tab => {
     return { listed: tab.listed, view: tab.view };
   }
 
-  return status === "publishing" ||
-    status === "finished" ||
-    status === "cancelled"
+  return status === "publishing" || status === "finished" || status === "cancelled"
     ? { listed: status, view: "all" }
     : { listed: undefined, view: "all" };
 };
@@ -118,7 +116,7 @@ export interface Offered {
 /** What the composer offers on a post, by its status and the member's permissions. */
 export const offeredOn = (
   status: Written["status"]["_tag"] | "New",
-  permissions: readonly string[]
+  permissions: readonly string[],
 ): Offered => {
   const may = (permission: string) => permissions.includes(permission);
   const unwritten = status === "New" || status === "Draft";
@@ -129,8 +127,7 @@ export const offeredOn = (
   // A post with a time goes back to draft to change, then gets it again.
   const editTimed = timed && may("post:update") && may("post:schedule");
 
-  const editUnwritten =
-    status === "New" ? may("post:create") : unwritten && may("post:update");
+  const editUnwritten = status === "New" ? may("post:create") : unwritten && may("post:update");
 
   return {
     cancel: timed && may("post:schedule"),
@@ -154,10 +151,7 @@ export interface TargetOffer {
  * have, and publish without the rest one whose later parts did not go
  * out: each needs post:schedule.
  */
-export const offeredOnTarget = (
-  target: Target,
-  permissions: readonly string[]
-): TargetOffer => {
+export const offeredOnTarget = (target: Target, permissions: readonly string[]): TargetOffer => {
   const may = permissions.includes("post:schedule");
   const { status } = target;
 
@@ -178,7 +172,7 @@ export const offeredOnTarget = (
  */
 export const admissionFor = (
   approvals: string,
-  permissions: readonly string[]
+  permissions: readonly string[],
 ): "schedule" | "ask" | "none" => {
   const maySchedule = permissions.includes("post:schedule");
   const mayAsk = maySchedule || permissions.includes("post:create");
@@ -187,11 +181,8 @@ export const admissionFor = (
     return "none";
   }
 
-  return approvals === "never" || (approvals !== "always" && maySchedule)
-    ? "schedule"
-    : "ask";
+  return approvals === "never" || (approvals !== "always" && maySchedule) ? "schedule" : "ask";
 };
 
 /** A target's status by the catalogues' words (`Posts.targetStatus`). */
-export const targetStatusOf = (target: Target): string =>
-  target.status._tag.toLowerCase();
+export const targetStatusOf = (target: Target): string => target.status._tag.toLowerCase();

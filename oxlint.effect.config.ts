@@ -397,6 +397,37 @@ export default defineConfig({
       },
     },
     {
+      // The web app's Node HTTP server streams static files and proxies
+      // WebSockets directly; its scripts run standalone under Node/Bun.
+      files: [
+        "packages/peal-web/src/server.ts",
+        "packages/peal-web/scripts/relay-studio-assets.ts",
+        "packages/peal-web/scripts/smoke.ts",
+      ],
+      rules: {
+        "effecttsgo/global-date-in-effect": "off",
+        "no-restricted-imports": "off",
+      },
+    },
+    {
+      // Pure synchronous browser helpers ported from the previous web app.
+      files: [
+        "packages/peal-web/src/articles/article-draft.ts",
+        "packages/peal-web/src/inbox/inbox-query.ts",
+        "packages/peal-web/src/media/library-search.ts",
+        "packages/peal-web/src/media/upload-api.ts",
+        "packages/peal-web/src/publishing/listing.ts",
+        "packages/peal-web/src/webhooks/atoms.ts",
+        "packages/peal-web/test/media/upload-file.test.ts",
+      ],
+      rules: {
+        "effecttsgo/any-unknown-in-error-context": "off",
+        "effecttsgo/crypto-random-uuid-in-effect": "off",
+        "effecttsgo/run-effect-inside-effect": "off",
+        "effecttsgo/schema-sync": "off",
+      },
+    },
+    {
       // Better Auth reads its database through a pg Pool of its own.
       files: ["packages/peal-server/src/Auth/AuthDatabase.ts"],
       rules: { "no-restricted-imports": "off" },

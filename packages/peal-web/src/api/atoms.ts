@@ -3,7 +3,6 @@ import { Effect, Layer, Predicate, Schedule, Stream } from "effect";
 import { FetchHttpClient } from "effect/http";
 import { Atom } from "effect/reactivity";
 import { Socket } from "effect/socket";
-
 import { browserRpcPath, clientsAt } from "#api/domain.ts";
 import type { DomainApiName, DomainClients } from "#api/domain.ts";
 import { noticingRefusals } from "#api/noticing-refusals.ts";
@@ -29,22 +28,15 @@ const browserProtocol = (name: DomainApiName) =>
       noticingRefusals(
         byWorkspace(
           `${globalThis.location.origin}${browserRpcPath(name)}`,
-          Domain.protocolWebSocket
-        )
-      )
-    )
+          Domain.protocolWebSocket,
+        ),
+      ),
+    ),
   );
 
 /** Every client, in the browser. */
-export const browserClients: Layer.Layer<DomainClients> = clientsAt(
-  browserProtocol
-).pipe(
-  Layer.provide(
-    Layer.mergeAll(
-      FetchHttpClient.layer,
-      Socket.layerWebSocketConstructorGlobal
-    )
-  )
+export const browserClients: Layer.Layer<DomainClients> = clientsAt(browserProtocol).pipe(
+  Layer.provide(Layer.mergeAll(FetchHttpClient.layer, Socket.layerWebSocketConstructorGlobal)),
 );
 
 /** The runtime the app's atoms run the clients in, for the tab's life. */
@@ -67,8 +59,8 @@ export const liveView = <A, E, F>(options: {
     .atom(
       Stream.concat(
         Stream.fromEffect(options.read),
-        options.follow.pipe(Stream.catchCause(() => Stream.never))
-      )
+        options.follow.pipe(Stream.catchCause(() => Stream.never)),
+      ),
     )
     .pipe(Atom.withReactivity(options.keys));
 
@@ -83,7 +75,7 @@ export const newCommandId = (): string => globalThis.crypto.randomUUID();
  */
 export const sendOnce = <A, E, R>(
   send: (commandId: string) => Effect.Effect<A, E, R>,
-  commandId: string = newCommandId()
+  commandId: string = newCommandId(),
 ): Effect.Effect<A, E | UnknownOutcome, R> =>
   send(commandId).pipe(
     Effect.retry({
@@ -94,8 +86,6 @@ export const sendOnce = <A, E, R>(
       while: (failure) => Predicate.isTagged(failure, "RpcClientError"),
     }),
     Effect.mapError((failure) =>
-      Predicate.isTagged(failure, "RpcClientError")
-        ? new UnknownOutcome({ commandId })
-        : failure
-    )
+      Predicate.isTagged(failure, "RpcClientError") ? new UnknownOutcome({ commandId }) : failure,
+    ),
   );

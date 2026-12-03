@@ -1,5 +1,4 @@
 import { Option, Schema } from "effect";
-
 import { personKeyOf } from "#auth/person-storage.ts";
 import type { KeptFor } from "#auth/person-storage.ts";
 
@@ -72,20 +71,16 @@ export const closeChat = (state: PanelState, chat: string): PanelState => ({
 export const adoptChat = (state: PanelState, id: string): PanelState => {
   const tabs = state.tabs.filter((tab) => tab !== newChat);
 
-  return state.shown === newChat
-    ? { shown: id, tabs: withTab(tabs, id) }
-    : { ...state, tabs };
+  return state.shown === newChat ? { shown: id, tabs: withTab(tabs, id) } : { ...state, tabs };
 };
 
-const decodeStored = Schema.decodeUnknownOption(
-  Schema.fromJsonString(PanelStateSchema)
-);
+const decodeStored = Schema.decodeUnknownOption(Schema.fromJsonString(PanelStateSchema));
 
 /** The panel a stored value names, or a closed one for anything else. */
 export const panelStateOf = (stored: string | null): PanelState => {
   const state = Option.getOrElse(
     Option.fromNullishOr(stored).pipe(Option.flatMap(decodeStored)),
-    () => closedPanel
+    () => closedPanel,
   );
 
   // A new chat is never a tab, as an older browser may have kept it.
@@ -96,5 +91,4 @@ export const panelStateOf = (stored: string | null): PanelState => {
  * Where the person's panel of a workspace is kept, in the browser's local
  * storage: theirs alone, as others may sign in on the same browser.
  */
-export const panelStorageKey = (owner: KeptFor): string =>
-  personKeyOf("agent-panel", owner);
+export const panelStorageKey = (owner: KeptFor): string => personKeyOf("agent-panel", owner);

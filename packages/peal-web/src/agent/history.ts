@@ -61,7 +61,7 @@ const dayKey = (instant: DateTime.Utc, timeZone: string): string =>
 export const relativeDayOf = (
   at: DateTime.Utc,
   now: DateTime.Utc,
-  timeZone: string
+  timeZone: string,
 ): "other" | "today" | "yesterday" => {
   const key = dayKey(at, timeZone);
 
@@ -69,9 +69,7 @@ export const relativeDayOf = (
     return "today";
   }
 
-  return key === dayKey(DateTime.subtract(now, { days: 1 }), timeZone)
-    ? "yesterday"
-    : "other";
+  return key === dayKey(DateTime.subtract(now, { days: 1 }), timeZone) ? "yesterday" : "other";
 };
 
 /** A group of the history: today's chats, yesterday's, or a day's. */
@@ -85,7 +83,7 @@ export interface DayGroup {
 const dayOf = (
   key: string,
   near: { readonly today: string; readonly yesterday: string },
-  first: DateTime.Utc
+  first: DateTime.Utc,
 ): DayGroup["day"] => {
   if (key === near.today) {
     return "today";
@@ -101,18 +99,15 @@ const dayOf = (
 export const dayGroupsOf = (
   chats: readonly ListedChat[],
   now: DateTime.Utc,
-  timeZone: string
+  timeZone: string,
 ): readonly DayGroup[] => {
   const today = dayKey(now, timeZone);
   const yesterday = dayKey(DateTime.subtract(now, { days: 1 }), timeZone);
 
-  const groups: { key: string; day: DayGroup["day"]; chats: ListedChat[] }[] =
-    [];
+  const groups: { key: string; day: DayGroup["day"]; chats: ListedChat[] }[] = [];
 
   const sorted = chats.toSorted(
-    (a, b) =>
-      DateTime.toEpochMillis(b.lastMessageAt) -
-      DateTime.toEpochMillis(a.lastMessageAt)
+    (a, b) => DateTime.toEpochMillis(b.lastMessageAt) - DateTime.toEpochMillis(a.lastMessageAt),
   );
 
   for (const chat of sorted) {

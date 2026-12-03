@@ -33,7 +33,7 @@ export interface PlatformRow {
 export const platformRowsOf = (
   platforms: readonly string[],
   channels: readonly { readonly platform: string }[],
-  counted: ReadonlySet<string>
+  counted: ReadonlySet<string>,
 ): readonly PlatformRow[] =>
   platforms.flatMap((platform) => {
     if (!isSocial(platform)) {
@@ -44,8 +44,7 @@ export const platformRowsOf = (
 
     return {
       analytics: counted.has(platform),
-      channels: channels.filter((channel) => channel.platform === platform)
-        .length,
+      channels: channels.filter((channel) => channel.platform === platform).length,
       followUps: rules.followUps?.kind ?? null,
       maxMedia: rules.maxMedia ?? 0,
       platform,
@@ -61,14 +60,14 @@ export const platformRowsOf = (
 export const rowMatches = (
   row: PlatformRow,
   query: string,
-  words: { readonly name: string; readonly capabilities: readonly string[] }
+  words: { readonly name: string; readonly capabilities: readonly string[] },
 ): boolean => {
   const needle = query.trim().toLocaleLowerCase();
 
   return (
     needle === "" ||
     [row.platform, words.name, ...words.capabilities].some((word) =>
-      word.toLocaleLowerCase().includes(needle)
+      word.toLocaleLowerCase().includes(needle),
     )
   );
 };

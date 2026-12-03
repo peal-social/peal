@@ -37,10 +37,7 @@ const reasons = new Map<string, SavedItemErrorKey>([
 ]);
 
 const Refusal = Schema.Union([
-  Schema.Struct({
-    _tag: Schema.Literal("LimitReached"),
-    maximum: Schema.Number,
-  }),
+  Schema.TaggedStruct("LimitReached", { maximum: Schema.Number }),
   Schema.Struct({ _tag: Schema.String }),
 ]);
 
@@ -69,14 +66,14 @@ const explain =
 export const savedItemErrorOf = <A, E>(
   exit: Exit.Exit<A, E>,
   // Whether the change was to a queue, which names a channel set.
-  inQueue = false
+  inQueue = false,
 ): Option.Option<SavedItemError> =>
   Exit.isSuccess(exit)
     ? Option.none()
-    : Option.some(
-        Cause.findErrorOption(exit.cause).pipe(
-          Option.flatMap(decodeRefusal),
-          Option.map(explain(inQueue)),
-          Option.getOrElse((): SavedItemError => ({ key: "unknown" }))
-        )
+    : exit.cause.pipe(
+        Cause.findErrorOption,
+        Option.flatMap(decodeRefusal),
+        Option.map(explain(inQueue)),
+        Option.getOrElse((): SavedItemError => ({ key: "unknown" })),
+        Option.some,
       );

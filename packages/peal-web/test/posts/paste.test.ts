@@ -1,5 +1,4 @@
 import { describe, expect, it } from "@effect/vitest";
-
 import { pasteOf } from "#posts/paste.ts";
 
 const image = { name: "chart.png", type: "image/png" };
@@ -7,7 +6,7 @@ const video = { name: "clip.mp4", type: "video/mp4" };
 
 const clipboard = (
   files: readonly object[],
-  { html = "", text = "" }: { readonly html?: string; readonly text?: string }
+  { html = "", text = "" }: { readonly html?: string; readonly text?: string },
 ) => ({
   files,
   getData: (format: string) => {
@@ -39,8 +38,8 @@ describe(pasteOf, () => {
         clipboard([image], {
           html: "<table><tr><td>Launch day</td></tr></table>",
           text: "Launch day",
-        })
-      )
+        }),
+      ),
     ).toStrictEqual({ _tag: "text" });
   });
 

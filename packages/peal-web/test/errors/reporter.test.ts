@@ -1,5 +1,4 @@
 import { describe, expect, it } from "@effect/vitest";
-
 import type { ClientErrorReport } from "#errors/client-error.ts";
 import { makeReporter, maxReportsPerPage } from "#errors/reporter.ts";
 
@@ -26,10 +25,7 @@ describe(makeReporter, () => {
     reportError(report("Synthetic loop"));
     reportError({ ...report("Synthetic loop"), kind: "boundary" });
 
-    expect(sent.map(({ kind }) => kind)).toStrictEqual([
-      "uncaught",
-      "boundary",
-    ]);
+    expect(sent.map(({ kind }) => kind)).toStrictEqual(["uncaught", "boundary"]);
   });
 
   it("sends a page's first errors only", () => {

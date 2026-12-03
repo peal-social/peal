@@ -1,5 +1,4 @@
 import { describe, expect, it } from "@effect/vitest";
-
 import { linkTarget, parseInline, parseMarkdown } from "#agent/markdown.ts";
 
 // An address that would run a script, built so no linter takes it for one.
@@ -25,9 +24,7 @@ describe(parseMarkdown, () => {
 
   it("reads bulleted and numbered lists, an item going on under it", () => {
     expect(
-      parseMarkdown(
-        "Drafts:\n- Spring sale\n  for Monday\n* Launch\n\n1. First\n2) Second"
-      )
+      parseMarkdown("Drafts:\n- Spring sale\n  for Monday\n* Launch\n\n1. First\n2) Second"),
     ).toStrictEqual([
       { _tag: "paragraph", children: [{ _tag: "text", text: "Drafts:" }] },
       {
@@ -40,10 +37,7 @@ describe(parseMarkdown, () => {
       },
       {
         _tag: "list",
-        items: [
-          [{ _tag: "text", text: "First" }],
-          [{ _tag: "text", text: "Second" }],
-        ],
+        items: [[{ _tag: "text", text: "First" }], [{ _tag: "text", text: "Second" }]],
         ordered: true,
       },
     ]);
@@ -67,9 +61,7 @@ describe(parseMarkdown, () => {
 
 describe(parseInline, () => {
   it("reads bold, italics and inline code", () => {
-    expect(
-      parseInline("**Due** on _Monday_, see `post_id` *now*")
-    ).toStrictEqual([
+    expect(parseInline("**Due** on _Monday_, see `post_id` *now*")).toStrictEqual([
       { _tag: "strong", children: [{ _tag: "text", text: "Due" }] },
       { _tag: "text", text: " on " },
       { _tag: "em", children: [{ _tag: "text", text: "Monday" }] },
@@ -81,9 +73,7 @@ describe(parseInline, () => {
   });
 
   it("leaves markers that open nothing as text", () => {
-    expect(
-      parseInline("2 * 3 = 6, snake_case_name, a ` alone, **open")
-    ).toStrictEqual([
+    expect(parseInline("2 * 3 = 6, snake_case_name, a ` alone, **open")).toStrictEqual([
       { _tag: "text", text: "2 * 3 = 6, snake_case_name, a ` alone, **open" },
     ]);
   });
@@ -98,9 +88,7 @@ describe(parseInline, () => {
     // A link out could carry what the agent read in its query, as text
     // a tool answered can ask it to write.
     expect(
-      parseInline(
-        "[the post](/studio/posts/p1) or [docs](https://docs.example.com/x?q=secret)"
-      )
+      parseInline("[the post](/studio/posts/p1) or [docs](https://docs.example.com/x?q=secret)"),
     ).toStrictEqual([
       {
         _tag: "link",
@@ -112,9 +100,9 @@ describe(parseInline, () => {
   });
 
   it("keeps the words of a link to anywhere else, without the link", () => {
-    expect(
-      parseInline(`[click](${scriptUrl}) and [here](//evil.example)`)
-    ).toStrictEqual([{ _tag: "text", text: "click) and here" }]);
+    expect(parseInline(`[click](${scriptUrl}) and [here](//evil.example)`)).toStrictEqual([
+      { _tag: "text", text: "click) and here" },
+    ]);
   });
 });
 
@@ -137,7 +125,7 @@ describe(linkTarget, () => {
         "data:text/html,hi",
         "mailto:someone@example.com",
         "relative/path",
-      ].map((href) => linkTarget(href))
+      ].map((href) => linkTarget(href)),
     ).toStrictEqual([
       "/a/b",
       "/a/b?tab=drafts#top",

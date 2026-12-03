@@ -83,7 +83,7 @@ export const decodeAnswer = Schema.decodeUnknownOption(Answer);
 export const issuedOf = (
   ok: boolean,
   answer: Option.Option<typeof Answer.Type>,
-  withSecret: boolean
+  withSecret: boolean,
 ): Issued => {
   const read = Option.getOrUndefined(answer);
   const secret = read?.secret;
@@ -98,9 +98,7 @@ export const issuedOf = (
     return { _tag: "Done" };
   }
 
-  return secret === undefined
-    ? { _tag: "Refused", code: "unknown" }
-    : { _tag: "Secret", secret };
+  return secret === undefined ? { _tag: "Refused", code: "unknown" } : { _tag: "Secret", secret };
 };
 
 const call = async (
@@ -108,7 +106,7 @@ const call = async (
   path: string,
   method: "PATCH" | "POST",
   body: HeadersChange | NewEndpoint | Readonly<Record<string, never>>,
-  withSecret: boolean
+  withSecret: boolean,
 ): Promise<Issued> => {
   try {
     const response = await fetch(path, {
@@ -133,29 +131,16 @@ const endpointPath = (endpointId: string) =>
   `/api/webhooks/endpoints/${encodeURIComponent(endpointId)}`;
 
 /** Creates an endpoint, answering its signing secret once. */
-export const createEndpoint = async (
-  workspaceId: string,
-  endpoint: NewEndpoint
-): Promise<Issued> =>
+export const createEndpoint = async (workspaceId: string, endpoint: NewEndpoint): Promise<Issued> =>
   await call(workspaceId, "/api/webhooks/endpoints", "POST", endpoint, true);
 
 /** Gives an endpoint a new secret; the previous one signs a day more. */
-export const rotateSecret = async (
-  workspaceId: string,
-  endpointId: string
-): Promise<Issued> =>
-  await call(
-    workspaceId,
-    `${endpointPath(endpointId)}/rotate`,
-    "POST",
-    {},
-    true
-  );
+export const rotateSecret = async (workspaceId: string, endpointId: string): Promise<Issued> =>
+  await call(workspaceId, `${endpointPath(endpointId)}/rotate`, "POST", {}, true);
 
 /** Changes an endpoint and its headers, their values sealed by the server. */
 export const changeWithHeaders = async (
   workspaceId: string,
   endpointId: string,
-  change: HeadersChange
-): Promise<Issued> =>
-  await call(workspaceId, endpointPath(endpointId), "PATCH", change, false);
+  change: HeadersChange,
+): Promise<Issued> => await call(workspaceId, endpointPath(endpointId), "PATCH", change, false);

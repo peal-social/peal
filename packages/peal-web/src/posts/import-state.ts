@@ -1,11 +1,6 @@
 import { Cause, Exit, Option, Schema } from "effect";
-
 import type { ImportFile, ImportFileRefusal } from "./import-file.ts";
-import type {
-  ImportProblem,
-  ImportResult,
-  ImportRowResult,
-} from "./import-result.ts";
+import type { ImportProblem, ImportResult, ImportRowResult } from "./import-result.ts";
 
 // The CSV import screen, step by step: a file is chosen, checked row by
 // row, and only a file whose every row passed is imported, once, under the
@@ -101,9 +96,8 @@ export const isBusy = (state: ImportState): boolean =>
   state._tag === "checking" || state._tag === "importing";
 
 /** The rows the import refused, after the check had passed them. */
-export const refusedMeanwhile = (
-  rows: readonly ImportRowResult[]
-): ImportRowResult[] => rows.filter(({ _tag }) => _tag === "refused");
+export const refusedMeanwhile = (rows: readonly ImportRowResult[]): ImportRowResult[] =>
+  rows.filter(({ _tag }) => _tag === "refused");
 
 const chose = (file: ImportFile): ImportState =>
   file._tag === "read"
@@ -115,10 +109,7 @@ const chose = (file: ImportFile): ImportState =>
  * it as it is: a second confirm while importing, an answer that comes
  * after another file was chosen, a file chosen while one is imported.
  */
-export const nextImport = (
-  state: ImportState,
-  event: ImportEvent
-): ImportState => {
+export const nextImport = (state: ImportState, event: ImportEvent): ImportState => {
   switch (event._tag) {
     case "chosen": {
       return state._tag === "importing" ? state : chose(event.file);
@@ -175,9 +166,7 @@ export const nextImport = (
         return state;
       }
 
-      return state.step._tag === "importing"
-        ? { ...state.step, retried: true }
-        : state.step;
+      return state.step._tag === "importing" ? { ...state.step, retried: true } : state.step;
     }
 
     default: {
@@ -187,8 +176,7 @@ export const nextImport = (
 };
 
 const isUnreadable = Schema.is(
-  Schema.Struct({
-    _tag: Schema.Literal("ImportUnreadable"),
+  Schema.TaggedStruct("ImportUnreadable", {
     column: Schema.NullOr(Schema.String),
     problem: Schema.Literals([
       "empty",
@@ -199,13 +187,11 @@ const isUnreadable = Schema.is(
       "unknownColumn",
       "unterminatedQuote",
     ]),
-  })
+  }),
 );
 
 // The role no longer lets the member check or send posts.
-const isForbidden = Schema.is(
-  Schema.Struct({ _tag: Schema.Literal("MissingPermission") })
-);
+const isForbidden = Schema.is(Schema.TaggedStruct("MissingPermission", {}));
 
 /**
  * The event a request's end makes: its answer, a file the server cannot
@@ -215,7 +201,7 @@ const isForbidden = Schema.is(
 export const answerOf = <E>(
   exit: Exit.Exit<ImportResult, E>,
   step: "check" | "import",
-  newKey: () => string
+  newKey: () => string,
 ): ImportEvent => {
   if (Exit.isSuccess(exit)) {
     return step === "check"
@@ -238,7 +224,7 @@ export const answerOf = <E>(
         reason: isForbidden(error) ? "forbidden" : "unknown",
       };
     }),
-    Option.getOrElse((): ImportEvent => ({ _tag: "failed", reason: "unknown" }))
+    Option.getOrElse((): ImportEvent => ({ _tag: "failed", reason: "unknown" })),
   );
 };
 
@@ -251,7 +237,7 @@ export const answerOf = <E>(
 export const settle = async <E>(
   step: "check" | "import",
   key: () => string,
-  request: (key: string) => Promise<Exit.Exit<ImportResult, E>>
+  request: (key: string) => Promise<Exit.Exit<ImportResult, E>>,
 ): Promise<ImportEvent> => {
   try {
     const made = key();

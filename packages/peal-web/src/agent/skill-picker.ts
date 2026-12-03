@@ -1,5 +1,4 @@
 import { maxPicked } from "peal-domain-agent/Limits";
-
 import type { PickedSkill } from "#agent/timeline.ts";
 
 /** A skill the menu offers: its id and its name. */
@@ -20,18 +19,16 @@ interface Offered {
  */
 export const offeredSkills = <S extends Offered>(
   skills: readonly S[],
-  picked: readonly PickedSkill[]
+  picked: readonly PickedSkill[],
 ): readonly S[] =>
   picked.length >= maxPicked
     ? []
-    : skills.filter(
-        ({ skillId }) => !picked.some((each) => each.skillId === skillId)
-      );
+    : skills.filter(({ skillId }) => !picked.some((each) => each.skillId === skillId));
 
 /** The skills whose name holds the query, whatever its case. */
 export const matchingSkills = <S extends Offered>(
   skills: readonly S[],
-  query: string
+  query: string,
 ): readonly S[] => {
   const wanted = query.toLocaleLowerCase();
 
@@ -46,7 +43,7 @@ export const matchingSkills = <S extends Offered>(
  */
 export const slashSkillsOf = <S extends Offered>(
   query: string,
-  offered: readonly S[]
+  offered: readonly S[],
 ): readonly S[] | null => {
   const listed = matchingSkills(offered, query);
 
@@ -56,10 +53,9 @@ export const slashSkillsOf = <S extends Offered>(
 /** The skills picked once this one joins them, never twice, three at most. */
 export const pickSkill = (
   picked: readonly PickedSkill[],
-  skill: PickedSkill
+  skill: PickedSkill,
 ): readonly PickedSkill[] =>
-  picked.some(({ skillId }) => skillId === skill.skillId) ||
-  picked.length >= maxPicked
+  picked.some(({ skillId }) => skillId === skill.skillId) || picked.length >= maxPicked
     ? picked
     : [...picked, { name: skill.name, skillId: skill.skillId }];
 
@@ -67,10 +63,7 @@ export const pickSkill = (
  * The text a message sends: what was written, or, with only skills
  * picked, their names, as a message needs text.
  */
-export const sentTextOf = (
-  text: string,
-  picked: readonly PickedSkill[]
-): string => {
+export const sentTextOf = (text: string, picked: readonly PickedSkill[]): string => {
   const written = text.trim();
 
   return written === "" ? picked.map(({ name }) => name).join(", ") : written;

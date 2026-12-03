@@ -85,10 +85,7 @@ const decodeReason = Schema.decodeUnknownOption(SignInReasonSchema);
 const decodeTag = Schema.decodeUnknownOption(RefusalTagSchema);
 
 /** The words for a refusal of this kind, with the reason a sign-in's refusal carries. */
-export const channelErrorOf = (
-  kind: string,
-  reason?: string
-): ChannelErrorKey =>
+export const channelErrorOf = (kind: string, reason?: string): ChannelErrorKey =>
   kind === "SignInRefused"
     ? Option.match(decodeReason(reason), {
         onNone: () => "authorizationFailed",
@@ -109,18 +106,15 @@ const FailureSchema = Schema.Struct({
 const decodeFailure = Schema.decodeUnknownOption(FailureSchema);
 
 /** The message key for what a call ended with, or none if it worked. */
-export const failureOf = <A, E>(
-  exit: Exit.Exit<A, E>
-): Option.Option<ChannelErrorKey> =>
+export const failureOf = <A, E>(exit: Exit.Exit<A, E>): Option.Option<ChannelErrorKey> =>
   Exit.isFailure(exit)
-    ? Option.some(
-        Cause.findErrorOption(exit.cause).pipe(
-          Option.flatMap(decodeFailure),
-          Option.match({
-            onNone: (): ChannelErrorKey => "unknown",
-            onSome: ({ _tag, kind, reason }) =>
-              channelErrorOf(kind ?? _tag, reason),
-          })
-        )
+    ? exit.cause.pipe(
+        Cause.findErrorOption,
+        Option.flatMap(decodeFailure),
+        Option.match({
+          onNone: (): ChannelErrorKey => "unknown",
+          onSome: ({ _tag, kind, reason }) => channelErrorOf(kind ?? _tag, reason),
+        }),
+        Option.some,
       )
     : Option.none();

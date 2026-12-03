@@ -1,19 +1,8 @@
 import { Option, Schema } from "effect";
 import type { DateTime } from "effect";
-import {
-  dueAt,
-  isWithinEnding,
-  maxInterval,
-} from "peal-domain-publishing/Recycling/Interval";
-import type {
-  Ending,
-  Interval,
-  Unit,
-} from "peal-domain-publishing/Recycling/Interval";
-import type {
-  EndReason,
-  Kept,
-} from "peal-domain-publishing/Recycling/RuleState";
+import { dueAt, isWithinEnding, maxInterval } from "peal-domain-publishing/Recycling/Interval";
+import type { Ending, Interval, Unit } from "peal-domain-publishing/Recycling/Interval";
+import type { EndReason, Kept } from "peal-domain-publishing/Recycling/RuleState";
 import { resumableReasons } from "peal-domain-publishing/Recycling/RuleState";
 import { variantFor } from "peal-domain-publishing/Recycling/Variant";
 import type { Variant } from "peal-domain-publishing/Recycling/Variant";
@@ -70,17 +59,8 @@ const comingOf = (kept: Kept): readonly Coming[] => {
 
   const coming: Coming[] = [];
 
-  for (
-    let occurrence = kept.made + 1;
-    coming.length < comingShown;
-    occurrence += 1
-  ) {
-    const at = dueAt(
-      kept.interval,
-      kept.anchorAt,
-      kept.timeZone,
-      occurrence - 1
-    );
+  for (let occurrence = kept.made + 1; coming.length < comingShown; occurrence += 1) {
+    const at = dueAt(kept.interval, kept.anchorAt, kept.timeZone, occurrence - 1);
 
     if (!isWithinEnding(kept.ending, kept.timeZone, occurrence, at)) {
       break;
@@ -91,8 +71,7 @@ const comingOf = (kept: Kept): readonly Coming[] => {
     coming.push({
       at,
       occurrence,
-      variant:
-        variant === undefined ? null : kept.variants.indexOf(variant) + 1,
+      variant: variant === undefined ? null : kept.variants.indexOf(variant) + 1,
     });
   }
 
@@ -130,10 +109,7 @@ export const ruleOf = (id: string, kept: Kept): RecyclingRule => {
     sourcePostId: kept.sourcePostId,
     status: statuses[status._tag],
 
-    until:
-      until === null
-        ? null
-        : `${pad(until.year, 4)}-${pad(until.month)}-${pad(until.day)}`,
+    until: until === null ? null : `${pad(until.year, 4)}-${pad(until.month)}-${pad(until.day)}`,
     variants: kept.variants.map(({ text }) => ({ text })),
   };
 };
@@ -192,9 +168,7 @@ const localDateOf = (day: string) => {
  * The rule the form asks the model to start on the post; none while it is
  * to end on a date left empty, which would start a rule with no ending.
  */
-export const ruleRequestOf = (
-  draft: RepeatDraft
-): Option.Option<RuleRequest> => {
+export const ruleRequestOf = (draft: RepeatDraft): Option.Option<RuleRequest> => {
   if (draft.ending === "until" && !/^\d{4}-\d{2}-\d{2}$/u.test(draft.until)) {
     return Option.none();
   }
@@ -216,20 +190,16 @@ export const ruleRequestOf = (
 /** The rule that repeats the post and goes on, if one does. */
 export const ruleOfSource = (
   rules: readonly RecyclingRule[],
-  postId: string
+  postId: string,
 ): RecyclingRule | undefined =>
-  rules.find(
-    ({ sourcePostId, status }) => sourcePostId === postId && status !== "ended"
-  );
+  rules.find(({ sourcePostId, status }) => sourcePostId === postId && status !== "ended");
 
 /** Whether the rule can be resumed, as the model decides it. */
 export const isResumable = ({ endedReason, status }: RecyclingRule): boolean =>
   status === "paused" ||
   (status === "ended" &&
     endedReason !== null &&
-    resumableReasons.includes(
-      endedReason === "noChannels" ? "noSocialAccounts" : endedReason
-    ));
+    resumableReasons.includes(endedReason === "noChannels" ? "noSocialAccounts" : endedReason));
 
 /** A key no variant of the draft has yet. */
 export const nextVariantKey = ({ variants }: RepeatDraft): number => {
@@ -247,7 +217,7 @@ export const nextVariantKey = ({ variants }: RepeatDraft): number => {
  * before, so two equal variants keep apart.
  */
 export const keyedTexts = (
-  texts: readonly string[]
+  texts: readonly string[],
 ): readonly { readonly key: string; readonly text: string }[] => {
   const seen = new Map<string, number>();
 
@@ -265,6 +235,5 @@ export const rulesOnShelf = <A extends string>(
   shelf: {
     readonly recyclingRule: readonly A[];
     readonly endedRecyclingRule: readonly A[];
-  } | null
-): readonly A[] =>
-  shelf === null ? [] : [...shelf.recyclingRule, ...shelf.endedRecyclingRule];
+  } | null,
+): readonly A[] => (shelf === null ? [] : [...shelf.recyclingRule, ...shelf.endedRecyclingRule]);

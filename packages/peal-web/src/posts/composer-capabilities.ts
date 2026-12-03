@@ -17,19 +17,13 @@ export interface ComposerSubject {
 }
 
 // Whether what a member with these rights schedules waits for an approval.
-const waitsUnder = (
-  policy: ApprovalPolicy,
-  can: (permission: Permission) => boolean
-) =>
-  policy === "always" ||
-  (policy === "contributorsAndApplications" && !can("post:schedule"));
+const waitsUnder = (policy: ApprovalPolicy, can: (permission: Permission) => boolean) =>
+  policy === "always" || (policy === "contributorsAndApplications" && !can("post:schedule"));
 
 // Who may discard a draft: those with post:delete, or its author while
 // they may edit drafts.
-const mayDiscard = (
-  can: (permission: Permission) => boolean,
-  authored: boolean
-) => can("post:delete") || (authored && can("post:update"));
+const mayDiscard = (can: (permission: Permission) => boolean, authored: boolean) =>
+  can("post:delete") || (authored && can("post:update"));
 
 /**
  * What the member may do with the post, as it is. A new post is created by
@@ -57,13 +51,11 @@ export const capabilitiesOf = ({
   const draft = status === "draft";
 
   // Whoever may schedule, and, where posts wait, whoever writes drafts.
-  const mayAsk =
-    can("post:schedule") || (approvalPolicy !== "never" && can("post:create"));
+  const mayAsk = can("post:schedule") || (approvalPolicy !== "never" && can("post:create"));
 
   // A post that waits is its asker's to move, take back or cancel; a
   // scheduled one stays with those who may schedule.
-  const held =
-    (waiting && mayAsk) || (status === "scheduled" && can("post:schedule"));
+  const held = (waiting && mayAsk) || (status === "scheduled" && can("post:schedule"));
 
   return {
     // A draft is discarded rather than cancelled.

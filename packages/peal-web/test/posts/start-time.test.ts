@@ -1,12 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import { DateTime, Option } from "effect";
-
-import {
-  isAhead,
-  startAtOf,
-  startChoiceOf,
-  startTimeOn,
-} from "#posts/start-time.ts";
+import { isAhead, startAtOf, startChoiceOf, startTimeOn } from "#posts/start-time.ts";
 
 const paris = "Europe/Paris";
 
@@ -15,9 +9,9 @@ const now = DateTime.makeUnsafe("2026-11-10T13:20:00Z");
 
 describe(startAtOf, () => {
   it("writes a date and a time as the composer's address takes them", () => {
-    expect(
-      startAtOf({ day: 5, month: 3, year: 2027 }, { hour: 9, minute: 0 })
-    ).toBe("2027-03-05T09:00");
+    expect(startAtOf({ day: 5, month: 3, year: 2027 }, { hour: 9, minute: 0 })).toBe(
+      "2027-03-05T09:00",
+    );
   });
 });
 
@@ -28,14 +22,12 @@ describe(startChoiceOf, () => {
         date: { day: 12, month: 11, year: 2026 },
         time: "09:00",
         timeZone: paris,
-      })
+      }),
     );
   });
 
   it("reads a time later the same day", () => {
-    expect(
-      Option.isSome(startChoiceOf("2026-11-10T15:00", paris, now))
-    ).toBeTruthy();
+    expect(Option.isSome(startChoiceOf("2026-11-10T15:00", paris, now))).toBeTruthy();
   });
 
   it.each([
@@ -54,9 +46,7 @@ describe(startChoiceOf, () => {
   });
 
   it("ignores a zone that does not exist", () => {
-    expect(
-      startChoiceOf("2026-11-12T09:00", "Mars/Olympus", now)
-    ).toStrictEqual(Option.none());
+    expect(startChoiceOf("2026-11-12T09:00", "Mars/Olympus", now)).toStrictEqual(Option.none());
   });
 });
 
@@ -71,28 +61,26 @@ describe(isAhead, () => {
 
 describe(startTimeOn, () => {
   it("starts a day to come at nine", () => {
-    expect(
-      startTimeOn({ day: 11, month: 11, year: 2026 }, paris, now)
-    ).toStrictEqual(Option.some({ hour: 9, minute: 0 }));
+    expect(startTimeOn({ day: 11, month: 11, year: 2026 }, paris, now)).toStrictEqual(
+      Option.some({ hour: 9, minute: 0 }),
+    );
   });
 
   it("starts today at the next full hour, once nine has passed", () => {
-    expect(
-      startTimeOn({ day: 10, month: 11, year: 2026 }, paris, now)
-    ).toStrictEqual(Option.some({ hour: 15, minute: 0 }));
+    expect(startTimeOn({ day: 10, month: 11, year: 2026 }, paris, now)).toStrictEqual(
+      Option.some({ hour: 15, minute: 0 }),
+    );
   });
 
   it("starts nothing on a day that is over, or in today's last hour", () => {
-    expect(
-      startTimeOn({ day: 9, month: 11, year: 2026 }, paris, now)
-    ).toStrictEqual(Option.none());
+    expect(startTimeOn({ day: 9, month: 11, year: 2026 }, paris, now)).toStrictEqual(Option.none());
 
     expect(
       startTimeOn(
         { day: 10, month: 11, year: 2026 },
         paris,
-        DateTime.makeUnsafe("2026-11-10T22:30:00Z")
-      )
+        DateTime.makeUnsafe("2026-11-10T22:30:00Z"),
+      ),
     ).toStrictEqual(Option.none());
   });
 });

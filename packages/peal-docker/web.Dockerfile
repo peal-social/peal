@@ -1,8 +1,7 @@
 # syntax=docker/dockerfile:1.28.0@sha256:bb22d9815c728170f72750f4e5b0d672e06176142e1d602c7e66c050100b7e5b
 
-# The production image of peal-web: Next's standalone server with its static
-# files, on Node, as a user without privileges. Build it from the repository
-# root:
+# The production image of peal-web: Effect UI SSR + Vite client bundle served
+# on Node, as a user without privileges. Build it from the repository root:
 #
 #   bun nx run peal-docker:build-web-image
 #
@@ -10,7 +9,6 @@
 # runtime, so one build runs against any server. Base images are pinned by
 # digest, with the tag for reading.
 
-# Bun installs the workspace; Node runs Next, as in CI.
 FROM oven/bun:1.4.5-slim@sha256:b780593f3e10918cbdaec3d5a08d52224b9198069a65eb47812085c2ec007643 AS bun
 
 FROM node:26.13.1-trixie-slim@sha256:e6bedef217677b276c591795e169840edd9096dbf13f29df8ef8d1856b8820bc AS build
@@ -19,14 +17,6 @@ COPY --from=bun /usr/local/bin/bun /usr/local/bin/bun
 
 WORKDIR /app
 
-ENV NEXT_TELEMETRY_DISABLED=1
-
-# The web app and the workspace packages it compiles: the contract, the
-# design system and every domain model whose Api it calls, and nothing the
-# other workspaces need. Bun skips the workspaces listed in bun.lock whose
-# manifests are not copied here, but refuses one a copied package depends
-# on (test/images-workspace.test.ts follows them). The root names the SDK,
-# so its manifest comes too, never its sources.
 COPY package.json bun.lock ./
 COPY patches patches
 COPY packages/peal-contract/package.json packages/peal-contract/
@@ -76,33 +66,29 @@ COPY packages/peal-domain/webhooks packages/peal-domain/webhooks
 COPY packages/peal-ui packages/peal-ui
 COPY packages/peal-web packages/peal-web
 
-RUN cd packages/peal-web && ./node_modules/.bin/next build
+RUN cd packages/peal-web && ./node_modules/.bin/vite build
 
-# Runtime: the traced server only. Next serves .next/static itself, but the
-# standalone output leaves it out, so it is copied beside the server.
+# Runtime: Node serving the Effect UI SSR handler and Vite client assets.
 FROM node:26.13.1-trixie-slim@sha256:e6bedef217677b276c591795e169840edd9096dbf13f29df8ef8d1856b8820bc
 
 WORKDIR /app
 
-# Docker sets HOSTNAME to the container id, which Next would listen on.
 ENV NODE_ENV=production \
-    NEXT_TELEMETRY_DISABLED=1 \
     HOSTNAME=0.0.0.0 \
     PORT=3001
 
-COPY --from=build /app/packages/peal-web/.next/standalone ./
-COPY --from=build /app/packages/peal-web/.next/static packages/peal-web/.next/static
-
-# The files belong to root and stay read-only; only Next's cache is the
-# server's to write.
-RUN mkdir packages/peal-web/.next/cache && chown node:node packages/peal-web/.next/cache
+COPY --from=build /app/node_modules ./node_modules
+COPY --from=build /app/packages/peal-web/package.json packages/peal-web/
+COPY --from=build /app/packages/peal-web/node_modules packages/peal-web/node_modules
+COPY --from=build /app/packages/peal-web/dist/client packages/peal-web/dist/client
+COPY --from=build /app/packages/peal-web/dist/server packages/peal-web/dist/server
+COPY --from=build /app/packages/peal-web/src packages/peal-web/src
 
 USER node
 
 EXPOSE 3001
 
-# Any answer below 500 means the server is up; pages render without the API.
 HEALTHCHECK --interval=10s --timeout=5s --start-period=30s --start-interval=1s --retries=3 \
     CMD ["node", "--eval", "fetch(`http://127.0.0.1:${process.env.PORT}/login`, { redirect: 'manual' }).then((response) => process.exit(response.status < 500 ? 0 : 1), () => process.exit(1));"]
 
-CMD ["node", "packages/peal-web/server.js"]
+CMD ["node", "packages/peal-web/src/server.ts"]

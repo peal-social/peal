@@ -161,28 +161,23 @@ const server = spawn(process.execPath, ["src/Dev.ts"], {
   stdio: "inherit",
 });
 
-// `next start` rather than the standalone server, which needs the static
-// files copied beside it. Without --hostname it listens on every interface:
-// bound to 127.0.0.1, Next rewrites each page to localhost, as an external
-// URL, and the page redirects to itself.
-const web = spawn(
-  path.join(packages, "peal-web", "node_modules", ".bin", "next"),
-  ["start", "--port", String(webPort)],
-  {
-    cwd: path.join(packages, "peal-web"),
-    env: {
-      HOME: process.env["HOME"] ?? "",
-      NEXT_TELEMETRY_DISABLED: "1",
-      PATH: process.env["PATH"] ?? "",
-      PEAL_API_URL: `http://127.0.0.1:${String(serverPort)}`,
-      ...measured,
-      // The header the run's site gives the visitor's address in, as the
-      // tunnel does in production.
-      AUTH_IP_HEADERS: "cf-connecting-ip",
-    },
-    stdio: "inherit",
-  }
-);
+// The Effect UI production server serving dist/client + dist/server.
+const web = spawn(process.execPath, ["src/server.ts"], {
+  cwd: path.join(packages, "peal-web"),
+  env: {
+    HOME: process.env["HOME"] ?? "",
+    HOSTNAME: "0.0.0.0",
+    NODE_ENV: "production",
+    PATH: process.env["PATH"] ?? "",
+    PEAL_API_URL: `http://127.0.0.1:${String(serverPort)}`,
+    PORT: String(webPort),
+    ...measured,
+    // The header the run's site gives the visitor's address in, as the
+    // tunnel does in production.
+    AUTH_IP_HEADERS: "cf-connecting-ip",
+  },
+  stdio: "inherit",
+});
 
 // The marketing site, measured, its /pulse/ forwarded to the web app.
 const site = await startSite(webPort);

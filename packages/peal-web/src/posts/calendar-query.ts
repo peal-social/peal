@@ -1,5 +1,4 @@
 import { Option, Schema } from "effect";
-
 import { noFilter } from "#posts/calendar-filter.ts";
 import type { CalendarFilter } from "#posts/calendar-filter.ts";
 import { DateKeySchema, dateKey, parseDate } from "#posts/zoned-time.ts";
@@ -38,9 +37,7 @@ const decodeDateKey = Schema.decodeUnknownOption(DateKeySchema);
 
 // A list of ids, comma separated, each once; an empty one is none.
 const idsOf = (value: string | null): readonly string[] =>
-  value === null
-    ? []
-    : [...new Set(value.split(",").filter((id) => id.trim() !== ""))];
+  value === null ? [] : [...new Set(value.split(",").filter((id) => id.trim() !== ""))];
 
 /**
  * The calendar an address names. A value it does not know, as a link
@@ -64,24 +61,16 @@ const sameDate = (left: CalendarDate, right: CalendarDate): boolean =>
  * The address's query for a calendar, without what is its default: the
  * week, today, nothing filtered.
  */
-export const calendarQueryOf = (
-  state: CalendarState,
-  today: CalendarDate
-): string =>
+export const calendarQueryOf = (state: CalendarState, today: CalendarDate): string =>
   new URLSearchParams([
     ...(state.view === "week" ? [] : [["view", state.view]]),
     ...Option.match(state.date, {
       onNone: () => [],
-      onSome: (date) =>
-        sameDate(date, today) ? [] : [["date", dateKey(date)]],
+      onSome: (date) => (sameDate(date, today) ? [] : [["date", dateKey(date)]]),
     }),
     ...(state.filter.channelIds.length === 0
       ? []
       : [["channel", state.filter.channelIds.join(",")]]),
-    ...(state.filter.tagIds.length === 0
-      ? []
-      : [["tag", state.filter.tagIds.join(",")]]),
-    ...(state.filter.queueIds.length === 0
-      ? []
-      : [["queue", state.filter.queueIds.join(",")]]),
+    ...(state.filter.tagIds.length === 0 ? [] : [["tag", state.filter.tagIds.join(",")]]),
+    ...(state.filter.queueIds.length === 0 ? [] : [["queue", state.filter.queueIds.join(",")]]),
   ]).toString();

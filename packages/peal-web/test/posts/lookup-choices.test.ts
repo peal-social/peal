@@ -1,7 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Cause } from "effect";
 import { AsyncResult } from "effect/reactivity";
-
 import { choicesOf, lookupFailureOf } from "#posts/lookup-choices.ts";
 import type { LookupFailure } from "#posts/lookup-choices.ts";
 
@@ -38,15 +37,15 @@ describe(choicesOf, () => {
           items: [{ id: "549755885001", name: "Synthetic recipes" }],
           truncated: true,
         }),
-        ({ id, name }) => ({ label: name, value: id })
-      )
+        ({ id, name }) => ({ label: name, value: id }),
+      ),
     ).toStrictEqual({
       _tag: "loaded",
       choices: [{ label: "Synthetic recipes", value: "549755885001" }],
       truncated: true,
     });
-    expect(
-      choicesOf(AsyncResult.initial(), () => ({ label: "", value: "" }))
-    ).toStrictEqual({ _tag: "loading" });
+    expect(choicesOf(AsyncResult.initial(), () => ({ label: "", value: "" }))).toStrictEqual({
+      _tag: "loading",
+    });
   });
 });

@@ -1,5 +1,4 @@
 import { Option } from "effect";
-
 import { addDays, dateKey, parseDate, weekdayOf } from "#posts/zoned-time.ts";
 import type { CalendarDate, TimeOfDay, WallClock } from "#posts/zoned-time.ts";
 
@@ -125,8 +124,7 @@ export const normalized = (phrase: string): string =>
     .replaceAll(/\s+/gu, " ")
     .trim();
 
-const isDate = (date: CalendarDate): boolean =>
-  Option.isSome(parseDate(dateKey(date)));
+const isDate = (date: CalendarDate): boolean => Option.isSome(parseDate(dateKey(date)));
 
 const minutesIn = { hour: 60, minute: 1 } as const;
 
@@ -159,10 +157,7 @@ const countOf = (word: string): number | null => {
 };
 
 // The day `count` months after `date`, kept within the month it lands in.
-const addMonthsKeepingDay = (
-  date: CalendarDate,
-  count: number
-): CalendarDate => {
+const addMonthsKeepingDay = (date: CalendarDate, count: number): CalendarDate => {
   const index = date.year * 12 + (date.month - 1) + count;
   const year = Math.floor(index / 12);
   const month = (index % 12) + 1;
@@ -178,7 +173,7 @@ const nextDate = (
   today: CalendarDate,
   month: number | undefined,
   day: number,
-  year: string | undefined
+  year: string | undefined,
 ): CalendarDate | null => {
   if (month === undefined) {
     return null;
@@ -199,9 +194,7 @@ const nextDate = (
     return isDate(nextYear) ? nextYear : null;
   }
 
-  return dateKey(thisYear) >= dateKey(today)
-    ? thisYear
-    : { ...thisYear, year: today.year + 1 };
+  return dateKey(thisYear) >= dateKey(today) ? thisYear : { ...thisYear, year: today.year + 1 };
 };
 
 interface Found {
@@ -213,20 +206,11 @@ interface Found {
 
 type Groups = Readonly<Record<string, string | undefined>>;
 
-type Rule = (
-  rest: string,
-  found: Found,
-  now: WallClock,
-  order: NumericOrder
-) => string;
+type Rule = (rest: string, found: Found, now: WallClock, order: NumericOrder) => string;
 
 // Each rule takes what it understands out of the phrase, once, and says
 // what it found; a second date or time is not understood.
-const takeOnce = (
-  rest: string,
-  pattern: RegExp,
-  take: (groups: Groups) => boolean
-): string => {
+const takeOnce = (rest: string, pattern: RegExp, take: (groups: Groups) => boolean): string => {
   const match = pattern.exec(rest);
 
   if (match === null || !take(match.groups ?? {})) {
@@ -262,13 +246,9 @@ const setDate = (found: Found, date: CalendarDate | null): boolean => {
 
 const timeRules: readonly Rule[] = [
   (rest, found) =>
-    takeOnce(rest, /\b(?:noon|midday|midi)\b/u, () =>
-      setTime(found, { hour: 12, minute: 0 })
-    ),
+    takeOnce(rest, /\b(?:noon|midday|midi)\b/u, () => setTime(found, { hour: 12, minute: 0 })),
   (rest, found) =>
-    takeOnce(rest, /\b(?:midnight|minuit)\b/u, () =>
-      setTime(found, { hour: 0, minute: 0 })
-    ),
+    takeOnce(rest, /\b(?:midnight|minuit)\b/u, () => setTime(found, { hour: 0, minute: 0 })),
   // 10am, 10:30 pm
   (rest, found) =>
     takeOnce(
@@ -280,77 +260,58 @@ const timeRules: readonly Rule[] = [
         return (
           hours >= 1 &&
           hours <= 12 &&
-          setTime(
-            found,
-            clockOf((hours % 12) + (half === "pm" ? 12 : 0), Number(minute))
-          )
+          setTime(found, clockOf((hours % 12) + (half === "pm" ? 12 : 0), Number(minute)))
         );
-      }
+      },
     ),
   // 10h, 10h30, 10 h 30
   (rest, found) =>
-    takeOnce(
-      rest,
-      /\b(?<hour>\d{1,2}) ?h ?(?<minute>\d{2})?\b/u,
-      ({ hour = "", minute = "0" }) =>
-        setTime(found, clockOf(Number(hour), Number(minute)))
+    takeOnce(rest, /\b(?<hour>\d{1,2}) ?h ?(?<minute>\d{2})?\b/u, ({ hour = "", minute = "0" }) =>
+      setTime(found, clockOf(Number(hour), Number(minute))),
     ),
   // 14:30
   (rest, found) =>
-    takeOnce(
-      rest,
-      /\b(?<hour>\d{1,2}):(?<minute>\d{2})\b/u,
-      ({ hour = "", minute = "" }) =>
-        setTime(found, clockOf(Number(hour), Number(minute)))
+    takeOnce(rest, /\b(?<hour>\d{1,2}):(?<minute>\d{2})\b/u, ({ hour = "", minute = "" }) =>
+      setTime(found, clockOf(Number(hour), Number(minute))),
     ),
 ];
 
 const dateRules: readonly Rule[] = [
   // in 3 days, dans 2 semaines, in an hour
   (rest, found, now) =>
-    takeOnce(
-      rest,
-      /\b(?:in|dans) (?<amount>\S+) (?<word>\S+)\b/u,
-      ({ amount = "", word = "" }) => {
-        const count = countOf(amount);
-        const unit = unitOf(word);
+    takeOnce(rest, /\b(?:in|dans) (?<amount>\S+) (?<word>\S+)\b/u, ({ amount = "", word = "" }) => {
+      const count = countOf(amount);
+      const unit = unitOf(word);
 
-        if (count === null || unit === null || found.date !== null) {
-          return false;
-        }
-
-        if (unit === "minute" || unit === "hour") {
-          found.minutesFromNow = count * minutesIn[unit];
-
-          return true;
-        }
-
-        return setDate(
-          found,
-          unit === "month"
-            ? addMonthsKeepingDay(now.date, count)
-            : addDays(now.date, count * (unit === "week" ? 7 : 1))
-        );
+      if (count === null || unit === null || found.date !== null) {
+        return false;
       }
+
+      if (unit === "minute" || unit === "hour") {
+        found.minutesFromNow = count * minutesIn[unit];
+
+        return true;
+      }
+
+      return setDate(
+        found,
+        unit === "month"
+          ? addMonthsKeepingDay(now.date, count)
+          : addDays(now.date, count * (unit === "week" ? 7 : 1)),
+      );
+    }),
+  (rest, found, now) =>
+    takeOnce(rest, /\b(?:day after tomorrow|apres demain|apres-demain)\b/u, () =>
+      setDate(found, addDays(now.date, 2)),
     ),
   (rest, found, now) =>
-    takeOnce(
-      rest,
-      /\b(?:day after tomorrow|apres demain|apres-demain)\b/u,
-      () => setDate(found, addDays(now.date, 2))
-    ),
+    takeOnce(rest, /\b(?:tomorrow|tmrw|demain)\b/u, () => setDate(found, addDays(now.date, 1))),
   (rest, found, now) =>
-    takeOnce(rest, /\b(?:tomorrow|tmrw|demain)\b/u, () =>
-      setDate(found, addDays(now.date, 1))
-    ),
-  (rest, found, now) =>
-    takeOnce(rest, /\b(?:today|aujourd hui|auj)\b/u, () =>
-      setDate(found, now.date)
-    ),
+    takeOnce(rest, /\b(?:today|aujourd hui|auj)\b/u, () => setDate(found, now.date)),
   // next week, la semaine prochaine: the Monday after this week
   (rest, found, now) =>
     takeOnce(rest, /\b(?:next week|semaine prochaine)\b/u, () =>
-      setDate(found, addDays(now.date, 8 - weekdayOf(now.date)))
+      setDate(found, addDays(now.date, 8 - weekdayOf(now.date))),
     ),
   // 2026-11-27
   (rest, found) =>
@@ -365,7 +326,7 @@ const dateRules: readonly Rule[] = [
         };
 
         return setDate(found, isDate(date) ? date : null);
-      }
+      },
     ),
   // 27 nov, 27th november 2027, 1er décembre
   (rest, found, now) =>
@@ -373,13 +334,10 @@ const dateRules: readonly Rule[] = [
       rest,
       new RegExp(
         `\\b(?<day>\\d{1,2})(?:st|nd|rd|th|er)? (?<month>${monthWords})(?: (?<year>\\d{4}))?\\b`,
-        "u"
+        "u",
       ),
       ({ day = "", month, year }) =>
-        setDate(
-          found,
-          nextDate(now.date, lookUp(months, month), Number(day), year)
-        )
+        setDate(found, nextDate(now.date, lookUp(months, month), Number(day), year)),
     ),
   // nov 27, november 27th 2027
   (rest, found, now) =>
@@ -387,13 +345,10 @@ const dateRules: readonly Rule[] = [
       rest,
       new RegExp(
         `\\b(?<month>${monthWords}) (?<day>\\d{1,2})(?:st|nd|rd|th)?(?: (?<year>\\d{4}))?\\b`,
-        "u"
+        "u",
       ),
       ({ day = "", month, year }) =>
-        setDate(
-          found,
-          nextDate(now.date, lookUp(months, month), Number(day), year)
-        )
+        setDate(found, nextDate(now.date, lookUp(months, month), Number(day), year)),
     ),
   // 11/27 in English, 27/11 in French, a year after them or not
   (rest, found, now, order) =>
@@ -407,7 +362,7 @@ const dateRules: readonly Rule[] = [
             : [Number(second), Number(first)];
 
         return setDate(found, nextDate(now.date, month, day, year));
-      }
+      },
     ),
   // friday, this friday, on fri, vendredi: the coming such day, never
   // today. next friday, vendredi prochain: the one a week after it.
@@ -418,7 +373,7 @@ const dateRules: readonly Rule[] = [
       rest,
       new RegExp(
         `\\b(?:(?<next>next )|this |on )?(?<weekday>${weekdayWords})(?<prochain> prochaine?)?\\b`,
-        "u"
+        "u",
       ),
       ({ next, prochain, weekday: word }) => {
         const weekday = lookUp(weekdays, word);
@@ -432,7 +387,7 @@ const dateRules: readonly Rule[] = [
         const later = next === undefined && prochain === undefined ? 0 : 7;
 
         return setDate(found, addDays(now.date, coming + later));
-      }
+      },
     ),
 ];
 
@@ -459,7 +414,7 @@ const isLater = (time: TimeOfDay, than: TimeOfDay): boolean =>
 export const readPhrase = (
   phrase: string,
   now: WallClock,
-  order: NumericOrder
+  order: NumericOrder,
 ): Option.Option<PhraseDate> => {
   const found: Found = { date: null, minutesFromNow: null, time: null };
   let rest = ` ${normalized(phrase)} `;
@@ -468,9 +423,7 @@ export const readPhrase = (
     rest = rule(rest, found, now, order);
   }
 
-  const unread = rest
-    .split(" ")
-    .filter((word) => word !== "" && !fillers.has(word));
+  const unread = rest.split(" ").filter((word) => word !== "" && !fillers.has(word));
 
   if (unread.length > 0) {
     return Option.none();

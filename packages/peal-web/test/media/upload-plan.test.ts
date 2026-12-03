@@ -2,15 +2,11 @@ import { describe, expect, it } from "@effect/vitest";
 import { DateTime, Option } from "effect";
 import type { UploadTarget } from "peal-domain-media/Asset/Target.query";
 import type { SignedRequest } from "peal-domain-media/Systems/Signer";
-
 import { progressOf, slicesOf } from "#media/upload-plan.ts";
 
 const expiresAt = DateTime.makeUnsafe("2026-06-15T07:10:00Z");
 
-type UploadPart = Extract<
-  UploadTarget,
-  { readonly _tag: "Multipart" }
->["parts"][number];
+type UploadPart = Extract<UploadTarget, { readonly _tag: "Multipart" }>["parts"][number];
 
 const request = (name: string): SignedRequest => ({
   expiresAt,
@@ -52,12 +48,8 @@ const multipart = (planned: readonly UploadPart[]): UploadTarget => ({
 
 describe(slicesOf, () => {
   it("sends a single upload's file whole", () => {
-    expect(
-      slicesOf({ _tag: "Single", request: request("file") }, 500)
-    ).toStrictEqual(
-      Option.some([
-        { end: 500, partNumber: 1, request: request("file"), start: 0 },
-      ])
+    expect(slicesOf({ _tag: "Single", request: request("file") }, 500)).toStrictEqual(
+      Option.some([{ end: 500, partNumber: 1, request: request("file"), start: 0 }]),
     );
   });
 
@@ -69,7 +61,7 @@ describe(slicesOf, () => {
         end,
         partNumber,
         start,
-      }))
+      })),
     ).toStrictEqual([
       { end: 8 * mebibyte, partNumber: 1, start: 0 },
       { end: 16 * mebibyte, partNumber: 2, start: 8 * mebibyte },
@@ -98,16 +90,12 @@ describe(slicesOf, () => {
   ] satisfies { label: string; planned: UploadPart[] }[])(
     "refuses a plan with $label",
     ({ planned }) => {
-      expect(slicesOf(multipart(planned), byteSize)).toStrictEqual(
-        Option.none()
-      );
-    }
+      expect(slicesOf(multipart(planned), byteSize)).toStrictEqual(Option.none());
+    },
   );
 
   it("refuses a plan for a file of another size", () => {
-    expect(slicesOf(multipart(parts), byteSize + 1)).toStrictEqual(
-      Option.none()
-    );
+    expect(slicesOf(multipart(parts), byteSize + 1)).toStrictEqual(Option.none());
   });
 });
 
@@ -119,8 +107,8 @@ describe(progressOf, () => {
           [1, 50],
           [2, 25],
         ]),
-        200
-      )
+        200,
+      ),
     ).toBe(0.375);
   });
 

@@ -1,6 +1,5 @@
 import { Schema } from "effect";
 import { InvitationId } from "peal-domain-access/Invitation/Invitation.id";
-
 import type { SignUpMode } from "#auth/sign-in-settings.ts";
 
 // An invitation's id, as the access model writes it (`inv_…`): anything
@@ -19,13 +18,12 @@ const isInvitationId = Schema.is(InvitationId);
  */
 export const signUpFormShown = (
   mode: SignUpMode,
-  invitation: string | readonly string[] | undefined
+  invitation: string | readonly string[] | undefined,
 ): boolean => mode === "open" || isInvitationId(invitation);
 
 /** The invitation a visitor came from, which their sign-up sends. */
-export const invitationOf = (
-  invitation: string | readonly string[] | undefined
-): string | null => (isInvitationId(invitation) ? invitation : null);
+export const invitationOf = (invitation: string | readonly string[] | undefined): string | null =>
+  isInvitationId(invitation) ? invitation : null;
 
 /** Whether the sign-in page links to the sign-up page. */
 export const offersSignUp = (mode: SignUpMode): boolean => mode === "open";

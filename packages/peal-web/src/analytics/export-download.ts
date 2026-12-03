@@ -4,8 +4,7 @@ import { workspaceHeader } from "peal-domain-shared/Session.middleware";
 
 /** The name of the file an answer's `Content-Disposition` gives, if any. */
 export const fileNameOf = (disposition: string | null): string | null =>
-  /filename="(?<name>[^"]+)"/u.exec(disposition ?? "")?.groups?.["name"] ??
-  null;
+  /filename="(?<name>[^"]+)"/u.exec(disposition ?? "")?.groups?.["name"] ?? null;
 
 /**
  * What the server answered a request for an export: the file, under the
@@ -23,13 +22,9 @@ export type ExportAnswer =
   | { readonly _tag: "Failed" | "Refused" | "SignedOut" | "TwoStepRequired" };
 
 // The export route words a refusal by the model's tag, as `code`.
-const decodeCode = Schema.decodeUnknownOption(
-  Schema.Struct({ code: Schema.String })
-);
+const decodeCode = Schema.decodeUnknownOption(Schema.Struct({ code: Schema.String }));
 
-const refusalOf = (
-  code: string | undefined
-): Exclude<ExportAnswer["_tag"], "File"> => {
+const refusalOf = (code: string | undefined): Exclude<ExportAnswer["_tag"], "File"> => {
   if (code === "NotSignedIn" || code === "Unauthorized") {
     return "SignedOut";
   }
@@ -50,7 +45,7 @@ const refusalOf = (
 export const fetchExport = (
   workspaceId: string,
   url: string,
-  baseUrl = ""
+  baseUrl = "",
 ): Effect.Effect<ExportAnswer> =>
   Effect.gen(function* fetched() {
     const client = yield* HttpClient.HttpClient;
@@ -58,7 +53,7 @@ export const fetchExport = (
     const answer = yield* client.execute(
       HttpClientRequest.get(`${baseUrl}${url}`, {
         headers: { [workspaceHeader]: workspaceId },
-      })
+      }),
     );
 
     if (answer.status === 401) {
@@ -68,7 +63,7 @@ export const fetchExport = (
     if (answer.status >= 300) {
       const code = decodeCode(yield* answer.json).pipe(
         Option.map((refusal) => refusal.code),
-        Option.getOrUndefined
+        Option.getOrUndefined,
       );
 
       return { _tag: refusalOf(code) };
@@ -84,8 +79,8 @@ export const fetchExport = (
       name: fileNameOf(answer.headers["content-disposition"] ?? null),
     };
   }).pipe(
-    Effect.catch(() => Effect.succeed({ _tag: "Failed" as const })),
-    Effect.provide(FetchHttpClient.layer)
+    Effect.orElseSucceed(() => ({ _tag: "Failed" as const })),
+    Effect.provide(FetchHttpClient.layer),
   );
 
 /** What became of a download, for the page to tell. */
@@ -99,7 +94,7 @@ export type ExportOutcome = ExportAnswer["_tag"];
 export const downloadExport = async (
   workspaceId: string,
   url: string,
-  fallbackName: string
+  fallbackName: string,
 ): Promise<ExportOutcome> => {
   const answer = await Effect.runPromise(fetchExport(workspaceId, url));
 

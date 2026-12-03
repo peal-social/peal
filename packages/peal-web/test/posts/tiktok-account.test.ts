@@ -1,6 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Option } from "effect";
-
 import { initialValues } from "#posts/target-options.ts";
 import { creatorLimits, fittedToCreator } from "#posts/tiktok-account.ts";
 import type { TikTokAccount } from "#posts/tiktok-account.ts";
@@ -15,11 +14,7 @@ const privateAccount: TikTokAccount = {
       duetDisabled: true,
       maxVideoDurationMs: 180_000,
       nickname: "Peal Example",
-      privacyLevels: [
-        "FOLLOWER_OF_CREATOR",
-        "MUTUAL_FOLLOW_FRIENDS",
-        "SELF_ONLY",
-      ],
+      privacyLevels: ["FOLLOWER_OF_CREATOR", "MUTUAL_FOLLOW_FRIENDS", "SELF_ONLY"],
       stitchDisabled: true,
       username: "peal_example",
     },
@@ -29,22 +24,14 @@ const privateAccount: TikTokAccount = {
 
 describe(creatorLimits, () => {
   it("offers the account's audiences, and greys out what it turned off", () => {
-    const limits = creatorLimits(
-      Option.some(privateAccount),
-      initialValues("tiktok"),
-      false
-    );
+    const limits = creatorLimits(Option.some(privateAccount), initialValues("tiktok"), false);
 
-    expect([
-      ...(limits.fields.get("privacyLevel")?.choices ?? []),
-    ]).toStrictEqual([
+    expect([...(limits.fields.get("privacyLevel")?.choices ?? [])]).toStrictEqual([
       "FOLLOWER_OF_CREATOR",
       "MUTUAL_FOLLOW_FRIENDS",
       "SELF_ONLY",
     ]);
-    expect(limits.fields.get("disableComment")?.locked).toBe(
-      "tiktok.turnedOff"
-    );
+    expect(limits.fields.get("disableComment")?.locked).toBe("tiktok.turnedOff");
     expect(limits.fields.get("disableDuet")?.locked).toBe("tiktok.turnedOff");
     expect(limits.consent).toBe("tiktok.consentMusic");
     expect(limits.label).toStrictEqual(Option.none());
@@ -59,15 +46,13 @@ describe(creatorLimits, () => {
         brandOrganic: true,
         commercialContent: true,
       },
-      false
+      false,
     );
 
-    expect([
-      ...(limits.fields.get("privacyLevel")?.closedChoices?.keys() ?? []),
-    ]).toStrictEqual(["SELF_ONLY"]);
-    expect(limits.label).toStrictEqual(
-      Option.some("tiktok.labelPaidPartnership")
-    );
+    expect([...(limits.fields.get("privacyLevel")?.closedChoices?.keys() ?? [])]).toStrictEqual([
+      "SELF_ONLY",
+    ]);
+    expect(limits.label).toStrictEqual(Option.some("tiktok.labelPaidPartnership"));
     expect(limits.consent).toBe("tiktok.consentBranded");
   });
 
@@ -79,7 +64,7 @@ describe(creatorLimits, () => {
         brandOrganic: true,
         commercialContent: true,
       },
-      false
+      false,
     );
 
     expect(limits.label).toStrictEqual(Option.some("tiktok.labelPromotional"));
@@ -102,7 +87,7 @@ describe(fittedToCreator, () => {
         ...initialValues("tiktok"),
         disableComment: false,
         privacyLevel: "PUBLIC_TO_EVERYONE",
-      })
+      }),
     ).toStrictEqual({ ...initialValues("tiktok"), disableComment: true });
   });
 

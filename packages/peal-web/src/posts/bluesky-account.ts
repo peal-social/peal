@@ -1,5 +1,4 @@
 import { Option } from "effect";
-
 import type { OptionValues } from "./target-options.ts";
 import type { FieldLimits } from "./tiktok-account.ts";
 
@@ -60,10 +59,7 @@ const createsIn = (scope: string, collection: string): boolean => {
 
   const query = new URLSearchParams(groups["query"] ?? "");
 
-  const collections = new Set([
-    ...positioned.value,
-    ...query.getAll("collection"),
-  ]);
+  const collections = new Set([...positioned.value, ...query.getAll("collection")]);
 
   const actions = query.getAll("action");
 
@@ -77,12 +73,8 @@ const createsIn = (scope: string, collection: string): boolean => {
  * The gates a Bluesky channel with these scopes must be reconnected to
  * set: those whose record no scope lets Peal create.
  */
-export const gatesNeedingReconnect = (
-  scopes: readonly string[]
-): readonly GateField[] =>
-  gateFields.filter(
-    (field) => !scopes.some((scope) => createsIn(scope, gateCollections[field]))
-  );
+export const gatesNeedingReconnect = (scopes: readonly string[]): readonly GateField[] =>
+  gateFields.filter((field) => !scopes.some((scope) => createsIn(scope, gateCollections[field])));
 
 /**
  * How Bluesky's fields show on a channel whose account must be
@@ -95,11 +87,9 @@ export const gatesNeedingReconnect = (
  */
 export const blueskyLimits = (
   needing: Option.Option<readonly string[]>,
-  values: OptionValues
+  values: OptionValues,
 ): ReadonlyMap<string, FieldLimits> => {
-  const needed = new Set<string>(
-    Option.getOrElse(needing, (): readonly string[] => [])
-  );
+  const needed = new Set<string>(Option.getOrElse(needing, (): readonly string[] => []));
 
   const limits = new Map<string, FieldLimits>();
 
@@ -107,8 +97,8 @@ export const blueskyLimits = (
     limits.set("replies", {
       closedChoices: new Map(
         replyGates.flatMap((gate) =>
-          values["replies"] === gate ? [] : [[gate, reconnect] as const]
-        )
+          values["replies"] === gate ? [] : [[gate, reconnect] as const],
+        ),
       ),
     });
   }
@@ -116,9 +106,7 @@ export const blueskyLimits = (
   if (needed.has("disableQuotes")) {
     limits.set(
       "disableQuotes",
-      values["disableQuotes"] === true
-        ? { note: reconnect }
-        : { locked: reconnect }
+      values["disableQuotes"] === true ? { note: reconnect } : { locked: reconnect },
     );
   }
 

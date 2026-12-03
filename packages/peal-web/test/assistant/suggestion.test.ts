@@ -1,5 +1,4 @@
 import { describe, expect, it } from "@effect/vitest";
-
 import {
   acceptedText,
   languageLabel,
@@ -11,9 +10,9 @@ import {
 
 describe(acceptedText, () => {
   it("replaces the text with a suggested one", () => {
-    expect(
-      acceptedText("we shipped it", { _tag: "text", text: "We shipped it." })
-    ).toBe("We shipped it.");
+    expect(acceptedText("we shipped it", { _tag: "text", text: "We shipped it." })).toBe(
+      "We shipped it.",
+    );
   });
 
   it("adds hashtags on a line of their own", () => {
@@ -21,22 +20,22 @@ describe(acceptedText, () => {
       acceptedText("Our spring sale.\n", {
         _tag: "hashtags",
         hashtags: ["#spring", "#sale"],
-      })
+      }),
     ).toBe("Our spring sale.\n\n#spring #sale");
   });
 
   it("gives the hashtags alone to an empty text", () => {
-    expect(
-      acceptedText("  ", { _tag: "hashtags", hashtags: ["#spring"] })
-    ).toBe("#spring");
+    expect(acceptedText("  ", { _tag: "hashtags", hashtags: ["#spring"] })).toBe("#spring");
   });
 });
 
 describe(shortenablePlatforms, () => {
   it("offers the platforms of the post's channels that have a limit", () => {
-    expect(
-      shortenablePlatforms(["x", "pinterest", "x", "bluesky"])
-    ).toStrictEqual(["x", "bluesky", "pinterest"]);
+    expect(shortenablePlatforms(["x", "pinterest", "x", "bluesky"])).toStrictEqual([
+      "x",
+      "bluesky",
+      "pinterest",
+    ]);
   });
 
   it("offers every platform with a limit while no channel is picked", () => {
@@ -72,15 +71,14 @@ describe(languageLabel, () => {
 
 describe(writablePlatforms, () => {
   it("offers the post's platforms whose text limit is short", () => {
-    expect(
-      writablePlatforms(["linkedin", "threads", "x", "pinterest", "x"])
-    ).toStrictEqual(["x", "threads"]);
+    expect(writablePlatforms(["linkedin", "threads", "x", "pinterest", "x"])).toStrictEqual([
+      "x",
+      "threads",
+    ]);
   });
 
   it("offers a Spotlight, whose description takes 160 characters", () => {
-    expect(writablePlatforms(["snapchat", "youtube"])).toStrictEqual([
-      "snapchat",
-    ]);
+    expect(writablePlatforms(["snapchat", "youtube"])).toStrictEqual(["snapchat"]);
   });
 
   it("offers none for a post without such a platform", () => {
@@ -113,9 +111,11 @@ describe("the actions for a post that shows media", () => {
       _tag: "shorten",
       platform: "telegram",
     });
-    expect(
-      writeAction({ platform: "telegram", tone: null }, true)
-    ).toStrictEqual({ _tag: "write", media: true, platform: "telegram" });
+    expect(writeAction({ platform: "telegram", tone: null }, true)).toStrictEqual({
+      _tag: "write",
+      media: true,
+      platform: "telegram",
+    });
     // No platform, no limit: media changes nothing.
     expect(writeAction({ platform: null, tone: null }, true)).toStrictEqual({
       _tag: "write",

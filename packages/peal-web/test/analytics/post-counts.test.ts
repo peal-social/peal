@@ -5,19 +5,15 @@ import { PostId } from "peal-domain-shared/Post.id";
 import { PostTargetId } from "peal-domain-shared/PostTarget.id";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
-
 import { countsStateOf, likelyCharted } from "#analytics/post-counts.ts";
 import type { PostMetricsTarget } from "#analytics/post-counts.ts";
 
 // Every case reads at one instant, whatever the machine's clock.
 const now = DateTime.makeUnsafe("2026-11-25T12:00:00Z");
 
-const ago = (duration: Duration.Duration) =>
-  DateTime.subtractDuration(now, duration);
+const ago = (duration: Duration.Duration) => DateTime.subtractDuration(now, duration);
 
-const target = (
-  fields: Partial<PostMetricsTarget> = {}
-): PostMetricsTarget => ({
+const target = (fields: Partial<PostMetricsTarget> = {}): PostMetricsTarget => ({
   name: "@alice@mastodon.test on Mastodon",
   platform: "mastodon",
   publishedAt: ago(Duration.days(1)),
@@ -97,17 +93,9 @@ describe(countsStateOf, () => {
   });
 
   it("says why reads ended, as the model says it", () => {
-    const window = countsStateOf(
-      target(),
-      found({ latest: null, untracked: "window" }),
-      now
-    );
+    const window = countsStateOf(target(), found({ latest: null, untracked: "window" }), now);
 
-    const removed = countsStateOf(
-      target(),
-      found({ latest: null, untracked: "removed" }),
-      now
-    );
+    const removed = countsStateOf(target(), found({ latest: null, untracked: "removed" }), now);
 
     expect(window).toStrictEqual({ _tag: "ended", reason: "window" });
     expect(removed).toStrictEqual({ _tag: "ended", reason: "removed" });
@@ -118,21 +106,17 @@ describe(countsStateOf, () => {
       countsStateOf(
         target({ platform: "linkedin" }),
         found({ latest: null, untracked: "unsupported" }),
-        now
-      )
+        now,
+      ),
     ).toStrictEqual({ _tag: "uncounted", platform: "linkedin" });
   });
 
   it("says counts show once read, while analytics follows the post or may still", () => {
+    expect(countsStateOf(target(), found({ latest: null, snapshots: [] }), now)).toStrictEqual({
+      _tag: "toCome",
+    });
     expect(
-      countsStateOf(target(), found({ latest: null, snapshots: [] }), now)
-    ).toStrictEqual({ _tag: "toCome" });
-    expect(
-      countsStateOf(
-        target({ publishedAt: ago(Duration.minutes(30)) }),
-        notFound,
-        now
-      )
+      countsStateOf(target({ publishedAt: ago(Duration.minutes(30)) }), notFound, now),
     ).toStrictEqual({ _tag: "toCome" });
   });
 
@@ -141,8 +125,8 @@ describe(countsStateOf, () => {
       countsStateOf(
         target({ paused: "disabled", publishedAt: ago(Duration.minutes(30)) }),
         notFound,
-        now
-      )
+        now,
+      ),
     ).toStrictEqual({ _tag: "paused", status: "disabled" });
   });
 
@@ -150,24 +134,22 @@ describe(countsStateOf, () => {
     expect(countsStateOf(target(), notFound, now)).toStrictEqual({
       _tag: "none",
     });
-    expect(
-      countsStateOf(target({ platform: "discord" }), notFound, now)
-    ).toStrictEqual({ _tag: "uncounted", platform: "discord" });
-    expect(countsStateOf(target({ story: true }), notFound, now)).toStrictEqual(
-      { _tag: "story" }
-    );
-    expect(
-      countsStateOf(target({ removed: true }), notFound, now)
-    ).toStrictEqual({ _tag: "ended", reason: "removed" });
+    expect(countsStateOf(target({ platform: "discord" }), notFound, now)).toStrictEqual({
+      _tag: "uncounted",
+      platform: "discord",
+    });
+    expect(countsStateOf(target({ story: true }), notFound, now)).toStrictEqual({ _tag: "story" });
+    expect(countsStateOf(target({ removed: true }), notFound, now)).toStrictEqual({
+      _tag: "ended",
+      reason: "removed",
+    });
   });
 });
 
 describe(likelyCharted, () => {
   it("expects a chart only for a counted post past its first hours", () => {
     expect(likelyCharted(target(), now)).toBeTruthy();
-    expect(
-      likelyCharted(target({ publishedAt: ago(Duration.minutes(5)) }), now)
-    ).toBeFalsy();
+    expect(likelyCharted(target({ publishedAt: ago(Duration.minutes(5)) }), now)).toBeFalsy();
     expect(likelyCharted(target({ platform: "discord" }), now)).toBeFalsy();
   });
 });

@@ -1,7 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import { DateTime, Option } from "effect";
 import type { Weekday } from "peal-domain-publishing/Schedule/Week";
-
 import {
   dayRows,
   offsetChangesOn,
@@ -23,7 +22,7 @@ const on = (year: number, month: number, day: number): CalendarDate => ({
 const queue = (
   id: string,
   timeZone: string,
-  slots: readonly { readonly day: Weekday; readonly time: string }[]
+  slots: readonly { readonly day: Weekday; readonly time: string }[],
 ) => ({
   id,
   name: `Queue ${id}`,
@@ -52,7 +51,7 @@ describe(queueSlotsOn, () => {
         ]),
       ],
       springForward,
-      "Europe/Paris"
+      "Europe/Paris",
     );
 
     expect(isoOf(slots)).toStrictEqual(["2026-03-29T07:00:00.000Z"]);
@@ -69,7 +68,7 @@ describe(queueSlotsOn, () => {
         ]),
       ],
       springForward,
-      "Europe/Paris"
+      "Europe/Paris",
     );
 
     // 02:00, 02:30 and 03:00 are all 03:00 that day.
@@ -80,7 +79,7 @@ describe(queueSlotsOn, () => {
     const slots = queueSlotsOn(
       [queue("a", "Europe/Paris", [{ day: "sunday", time: "02:30" }])],
       fallBack,
-      "Europe/Paris"
+      "Europe/Paris",
     );
 
     expect(isoOf(slots)).toStrictEqual(["2026-10-25T00:30:00.000Z"]);
@@ -100,13 +99,10 @@ describe(queueSlotsOn, () => {
         ]),
       ],
       springForward,
-      "Europe/Paris"
+      "Europe/Paris",
     );
 
-    expect(isoOf(slots)).toStrictEqual([
-      "2026-03-29T03:30:00.000Z",
-      "2026-03-29T19:00:00.000Z",
-    ]);
+    expect(isoOf(slots)).toStrictEqual(["2026-03-29T03:30:00.000Z", "2026-03-29T19:00:00.000Z"]);
   });
 
   // Kiritimati is on UTC+14 and Pago Pago on UTC-11: 25 hours apart.
@@ -120,9 +116,9 @@ describe(queueSlotsOn, () => {
           // viewer's 10 June 00:30.
           [queue("p", "Pacific/Pago_Pago", [{ day: "monday", time: "23:30" }])],
           tenth,
-          "Pacific/Kiritimati"
-        )
-      )
+          "Pacific/Kiritimati",
+        ),
+      ),
     ).toStrictEqual(["2026-06-09T10:30:00.000Z"]);
 
     expect(
@@ -130,15 +126,11 @@ describe(queueSlotsOn, () => {
         queueSlotsOn(
           // Friday 12 June 00:30 in Kiritimati: 11 June 10:30 UTC, the
           // viewer's 10 June 23:30.
-          [
-            queue("k", "Pacific/Kiritimati", [
-              { day: "friday", time: "00:30" },
-            ]),
-          ],
+          [queue("k", "Pacific/Kiritimati", [{ day: "friday", time: "00:30" }])],
           tenth,
-          "Pacific/Pago_Pago"
-        )
-      )
+          "Pacific/Pago_Pago",
+        ),
+      ),
     ).toStrictEqual(["2026-06-11T10:30:00.000Z"]);
   });
 
@@ -147,8 +139,8 @@ describe(queueSlotsOn, () => {
       queueSlotsOn(
         [queue("a", "Mars/Olympus", [{ day: "sunday", time: "09:00" }])],
         springForward,
-        "Europe/Paris"
-      )
+        "Europe/Paris",
+      ),
     ).toStrictEqual([]);
   });
 });
@@ -174,7 +166,7 @@ describe(dayRows, () => {
         slot("2026-03-29T07:00:00Z", "b"),
         slot("2026-03-29T08:00:00Z", "a"),
       ],
-      [{ at: utc("2026-03-29T07:00:00Z"), postId: "queued", queueId: "a" }]
+      [{ at: utc("2026-03-29T07:00:00Z"), postId: "queued", queueId: "a" }],
     );
 
     expect(
@@ -183,7 +175,7 @@ describe(dayRows, () => {
         held: heldSlots.map(({ queueId }) => queueId),
         open: openSlots.map(({ queueId }) => queueId),
         posts: posts.map((placed) => placed.post.id),
-      }))
+      })),
     ).toStrictEqual([
       {
         at: "2026-03-29T07:00:00.000Z",
@@ -200,7 +192,7 @@ describe(dayRows, () => {
     const rows = dayRows(
       [],
       [slot("2026-03-29T07:00:00Z", "a")],
-      [{ at: utc("2026-03-29T07:00:00Z"), postId: "hidden", queueId: "a" }]
+      [{ at: utc("2026-03-29T07:00:00Z"), postId: "hidden", queueId: "a" }],
     );
 
     expect(
@@ -208,7 +200,7 @@ describe(dayRows, () => {
         held: heldSlots.map(({ queueId }) => queueId),
         open: openSlots.length,
         posts: posts.length,
-      }))
+      })),
     ).toStrictEqual([{ held: ["a"], open: 0, posts: 0 }]);
   });
 
@@ -240,30 +232,24 @@ describe(slotHolders, () => {
             post: { id: "free", queueId: null, status: "finished" },
           },
         ],
-        now
-      ).map(({ postId }) => postId)
+        now,
+      ).map(({ postId }) => postId),
     ).toStrictEqual(["ahead", "waiting", "out"]);
   });
 });
 
 describe(slotStartOf, () => {
   it("starts a post at a slot on the viewer's clock", () => {
-    expect(
-      slotStartOf(utc("2026-03-29T07:00:00Z"), "Europe/Paris")
-    ).toStrictEqual(
-      Option.some({ date: springForward, time: { hour: 9, minute: 0 } })
+    expect(slotStartOf(utc("2026-03-29T07:00:00Z"), "Europe/Paris")).toStrictEqual(
+      Option.some({ date: springForward, time: { hour: 9, minute: 0 } }),
     );
   });
 
   // 25 October 2026 in Paris: 02:30 comes twice, and a time written on the
   // clock is read with the earlier offset, so the second has no start.
   it("starts none at a time the clocks show twice, once it is the second", () => {
-    expect(
-      Option.isSome(slotStartOf(utc("2026-10-25T00:30:00Z"), "Europe/Paris"))
-    ).toBeTruthy();
-    expect(
-      slotStartOf(utc("2026-10-25T01:30:00Z"), "Europe/Paris")
-    ).toStrictEqual(Option.none());
+    expect(Option.isSome(slotStartOf(utc("2026-10-25T00:30:00Z"), "Europe/Paris"))).toBeTruthy();
+    expect(slotStartOf(utc("2026-10-25T01:30:00Z"), "Europe/Paris")).toStrictEqual(Option.none());
   });
 });
 

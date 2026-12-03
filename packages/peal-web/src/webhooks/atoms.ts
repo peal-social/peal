@@ -9,7 +9,6 @@ import type { Listing } from "peal-domain-webhooks/Endpoint/Listing";
 import type { SubscribableType } from "peal-domain-webhooks/Event/Catalogue";
 import { EventType } from "peal-domain-webhooks/Event/Catalogue";
 import { EventId } from "peal-domain-webhooks/Event/Event.id";
-
 import { domainRuntime, liveView, sendOnce } from "#api/atoms.ts";
 import { inWorkspace, WebhooksApi } from "#api/domain.ts";
 
@@ -35,11 +34,10 @@ export type Endpoint = Listing;
 
 /** The endpoints, oldest first. */
 export const endpointsOf = (
-  view: { readonly endpoints: Readonly<Record<string, Listing>> } | null
+  view: { readonly endpoints: Readonly<Record<string, Listing>> } | null,
 ): readonly Endpoint[] =>
   Object.values(view?.endpoints ?? {}).toSorted(
-    (a, b) =>
-      DateTime.toEpochMillis(a.createdAt) - DateTime.toEpochMillis(b.createdAt)
+    (a, b) => DateTime.toEpochMillis(a.createdAt) - DateTime.toEpochMillis(b.createdAt),
   );
 
 /** The workspace's endpoints, live. */
@@ -49,17 +47,13 @@ export const endpointsAtom = Atom.family((workspaceId: string) => {
   return liveView({
     follow: Stream.unwrap(
       WebhooksApi.Client.pipe(
-        Effect.map((webhooks) =>
-          webhooks.Endpoints.watch(key, inWorkspace(workspaceId))
-        )
-      )
+        Effect.map((webhooks) => webhooks.Endpoints.watch(key, inWorkspace(workspaceId))),
+      ),
     ).pipe(Stream.map(({ state }) => endpointsOf(state))),
     keys: [...endpointsChanged(workspaceId), ...deliveriesChanged(workspaceId)],
     read: WebhooksApi.Client.pipe(
-      Effect.flatMap((webhooks) =>
-        webhooks.Endpoints.get(key, inWorkspace(workspaceId))
-      ),
-      Effect.map(endpointsOf)
+      Effect.flatMap((webhooks) => webhooks.Endpoints.get(key, inWorkspace(workspaceId))),
+      Effect.map(endpointsOf),
     ),
   });
 });
@@ -78,7 +72,7 @@ const standingOf = (
   state: {
     readonly failingSince: DateTime.Utc | null;
     readonly previousSecretExpiresAt: DateTime.Utc | null;
-  } | null
+  } | null,
 ): Standing | null =>
   state === null
     ? null
@@ -91,9 +85,7 @@ const standingOf = (
 export const standingKeyOf = (workspaceId: string, endpointId: string) =>
   JSON.stringify([workspaceId, endpointId]);
 
-const StandingKey = Schema.fromJsonString(
-  Schema.Tuple([Schema.String, Schema.String])
-);
+const StandingKey = Schema.fromJsonString(Schema.Tuple([Schema.String, Schema.String]));
 
 const decodeStandingKey = Schema.decodeUnknownSync(StandingKey);
 
@@ -105,17 +97,13 @@ export const standingAtom = Atom.family((key: string) => {
   return liveView({
     follow: Stream.unwrap(
       WebhooksApi.Client.pipe(
-        Effect.map((webhooks) =>
-          webhooks.Standing.watch(id, inWorkspace(workspaceId))
-        )
-      )
+        Effect.map((webhooks) => webhooks.Standing.watch(id, inWorkspace(workspaceId))),
+      ),
     ).pipe(Stream.map(({ state }) => standingOf(state))),
     keys: [...endpointsChanged(workspaceId), ...deliveriesChanged(workspaceId)],
     read: WebhooksApi.Client.pipe(
-      Effect.flatMap((webhooks) =>
-        webhooks.Standing.get(id, inWorkspace(workspaceId))
-      ),
-      Effect.map(standingOf)
+      Effect.flatMap((webhooks) => webhooks.Standing.get(id, inWorkspace(workspaceId))),
+      Effect.map(standingOf),
     ),
   });
 });
@@ -139,7 +127,7 @@ const PageKey = Schema.fromJsonString(
     take: Schema.optionalKey(Schema.Int),
     type: Schema.optionalKey(EventType),
     workspaceId: Schema.String,
-  })
+  }),
 );
 
 const decodeKey = Schema.decodeUnknownSync(PageKey);
@@ -153,7 +141,7 @@ export const pageKeyOf = (
   endpointId: Option.Option<string>,
   after: Option.Option<string>,
   filter: LogFilter,
-  take?: number
+  take?: number,
 ): string =>
   JSON.stringify({
     after: Option.getOrUndefined(after),
@@ -206,11 +194,7 @@ export const deliveryPageAtom = Atom.family((key: string) => {
   }
 
   return domainRuntime
-    .atom(
-      WebhooksApi.Client.pipe(
-        Effect.flatMap((webhooks) => webhooks.List(input, options))
-      )
-    )
+    .atom(WebhooksApi.Client.pipe(Effect.flatMap((webhooks) => webhooks.List(input, options))))
     .pipe(Atom.withReactivity(deliveriesChanged(workspaceId)));
 });
 
@@ -236,14 +220,11 @@ export const updateEndpoint = domainRuntime.fn(
       readonly change: {
         readonly url?: string;
         readonly description?: string;
-        readonly eventTypes?: readonly [
-          SubscribableType,
-          ...SubscribableType[],
-        ];
+        readonly eventTypes?: readonly [SubscribableType, ...SubscribableType[]];
         readonly socialAccountIds?: readonly string[];
         readonly enabled?: boolean;
       };
-    }
+    },
   ) => {
     const { socialAccountIds, ...rest } = input.change;
 
@@ -252,9 +233,7 @@ export const updateEndpoint = domainRuntime.fn(
     } = { ...rest };
 
     if (socialAccountIds !== undefined) {
-      change.socialAccountIds = socialAccountIds.map((id) =>
-        SocialAccountId.make(id)
-      );
+      change.socialAccountIds = socialAccountIds.map((id) => SocialAccountId.make(id));
     }
 
     return WebhooksApi.Client.pipe(
@@ -263,13 +242,14 @@ export const updateEndpoint = domainRuntime.fn(
           (commandId) =>
             webhooks.UpdateEndpoint(
               { ...ids(input), ...change },
-              { ...inWorkspace(input.workspaceId), commandId }
+              { ...inWorkspace(input.workspaceId), commandId },
             ),
-          input.commandId
-        )
-      )
-    ).pipe(Reactivity.mutation(endpointsChanged(input.workspaceId)));
-  }
+          input.commandId,
+        ),
+      ),
+      Reactivity.mutation(endpointsChanged(input.workspaceId)),
+    );
+  },
 );
 
 /** Deletes an endpoint and its secrets; its log stays until it expires. */
@@ -282,10 +262,11 @@ export const deleteEndpoint = domainRuntime.fn((input: Target) =>
             ...inWorkspace(input.workspaceId),
             commandId,
           }),
-        input.commandId
-      )
-    )
-  ).pipe(Reactivity.mutation(endpointsChanged(input.workspaceId)))
+        input.commandId,
+      ),
+    ),
+    Reactivity.mutation(endpointsChanged(input.workspaceId)),
+  ),
 );
 
 /**
@@ -309,30 +290,31 @@ export const sendTest = domainRuntime.fn(
                   onSome: (type) => ({ type }),
                 }),
               },
-              { ...inWorkspace(input.workspaceId), commandId }
+              { ...inWorkspace(input.workspaceId), commandId },
             ),
-          input.commandId
-        )
-      )
-    ).pipe(Reactivity.mutation(deliveriesChanged(input.workspaceId)));
-  }
+          input.commandId,
+        ),
+      ),
+      Reactivity.mutation(deliveriesChanged(input.workspaceId)),
+    );
+  },
 );
 
 /** Sends one delivery's event to its endpoint again, as a new run. */
-export const resendDelivery = domainRuntime.fn(
-  (input: Target & { readonly deliveryId: string }) =>
-    WebhooksApi.Client.pipe(
-      Effect.flatMap((webhooks) =>
-        sendOnce(
-          (commandId) =>
-            webhooks.ResendDelivery(
-              { ...ids(input), deliveryId: DeliveryId.make(input.deliveryId) },
-              { ...inWorkspace(input.workspaceId), commandId }
-            ),
-          input.commandId
-        )
-      )
-    ).pipe(Reactivity.mutation(deliveriesChanged(input.workspaceId)))
+export const resendDelivery = domainRuntime.fn((input: Target & { readonly deliveryId: string }) =>
+  WebhooksApi.Client.pipe(
+    Effect.flatMap((webhooks) =>
+      sendOnce(
+        (commandId) =>
+          webhooks.ResendDelivery(
+            { ...ids(input), deliveryId: DeliveryId.make(input.deliveryId) },
+            { ...inWorkspace(input.workspaceId), commandId },
+          ),
+        input.commandId,
+      ),
+    ),
+    Reactivity.mutation(deliveriesChanged(input.workspaceId)),
+  ),
 );
 
 /** Sends the named deliveries of one endpoint again, spaced out. */
@@ -340,7 +322,7 @@ export const resendDeliveries = domainRuntime.fn(
   (
     input: Target & {
       readonly deliveryIds: readonly [string, ...string[]];
-    }
+    },
   ) =>
     WebhooksApi.Client.pipe(
       Effect.flatMap((webhooks) =>
@@ -351,10 +333,11 @@ export const resendDeliveries = domainRuntime.fn(
                 ...ids(input),
                 deliveryIds: input.deliveryIds.map((id) => DeliveryId.make(id)),
               },
-              { ...inWorkspace(input.workspaceId), commandId }
+              { ...inWorkspace(input.workspaceId), commandId },
             ),
-          input.commandId
-        )
-      )
-    ).pipe(Reactivity.mutation(deliveriesChanged(input.workspaceId)))
+          input.commandId,
+        ),
+      ),
+      Reactivity.mutation(deliveriesChanged(input.workspaceId)),
+    ),
 );

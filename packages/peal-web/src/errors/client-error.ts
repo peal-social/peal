@@ -38,15 +38,14 @@ export const ClientErrorKindSchema = Schema.Literals([
 
 export type ClientErrorKind = typeof ClientErrorKindSchema.Type;
 
-const upTo = (length: number) =>
-  Schema.String.check(Schema.isMaxLength(length));
+const upTo = (length: number) => Schema.String.check(Schema.isMaxLength(length));
 
 // A path without its query or fragment, which can carry tokens.
 const PathSchema = upTo(clientErrorLimits.path).check(
   Schema.isPattern(/^\/[^?#]*$/u, {
     description: "a path without a query or a fragment",
     expected: "a path without a query or a fragment",
-  })
+  }),
 );
 
 /**

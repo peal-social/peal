@@ -1,6 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Cause, Exit, Option } from "effect";
-
 import { apiErrorKey, settingsErrorKey } from "#settings/errors.ts";
 
 describe(settingsErrorKey, () => {
@@ -19,9 +18,7 @@ describe(settingsErrorKey, () => {
   });
 
   it("explains a plan with no room for one more member", () => {
-    expect(
-      settingsErrorKey({ code: "MEMBER_LIMIT_REACHED", status: 402 })
-    ).toBe("memberLimit");
+    expect(settingsErrorKey({ code: "MEMBER_LIMIT_REACHED", status: 402 })).toBe("memberLimit");
   });
 
   it("asks to wait when Better Auth limits the rate", () => {
@@ -29,9 +26,9 @@ describe(settingsErrorKey, () => {
   });
 
   it("tells the day's invitation emails from rate limiting", () => {
-    expect(
-      settingsErrorKey({ code: "DAILY_INVITATION_LIMIT_REACHED", status: 429 })
-    ).toBe("invitationsToday");
+    expect(settingsErrorKey({ code: "DAILY_INVITATION_LIMIT_REACHED", status: 429 })).toBe(
+      "invitationsToday",
+    );
   });
 });
 
@@ -51,14 +48,10 @@ describe(apiErrorKey, () => {
     ["Forbidden", "forbidden"],
     ["Unauthenticated", "unknown"],
   ])("explains %s as %s", (tag, key) => {
-    expect(apiErrorKey(Exit.fail({ _tag: tag }))).toStrictEqual(
-      Option.some(key)
-    );
+    expect(apiErrorKey(Exit.fail({ _tag: tag }))).toStrictEqual(Option.some(key));
   });
 
   it("calls anything but the API's errors unknown", () => {
-    expect(apiErrorKey(Exit.failCause(Cause.die("offline")))).toStrictEqual(
-      Option.some("unknown")
-    );
+    expect(apiErrorKey(Exit.failCause(Cause.die("offline")))).toStrictEqual(Option.some("unknown"));
   });
 });

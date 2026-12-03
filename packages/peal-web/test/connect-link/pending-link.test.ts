@@ -1,12 +1,7 @@
 import { afterEach, describe, expect, it } from "@effect/vitest";
-
 import { rememberConnection } from "#channels/pending-connection.ts";
 import { cameThroughLink, frameOf } from "#connect-link/frame.ts";
-import {
-  forgetLink,
-  pendingLink,
-  rememberLink,
-} from "#connect-link/pending-link.ts";
+import { forgetLink, pendingLink, rememberLink } from "#connect-link/pending-link.ts";
 
 const token = "synthetic-token-0123456789abcdefghijklmnopqrstuv";
 
@@ -64,6 +59,6 @@ describe(frameOf, () => {
     "frames %s, for a tab that came through a link: %s, as %s",
     (pathname, through, frame) => {
       expect(frameOf(pathname, through)).toBe(frame);
-    }
+    },
   );
 });

@@ -1,5 +1,4 @@
 import { DateTime } from "effect";
-
 import { channelName } from "#channels/channel-name.ts";
 import type { Post, PostStatus, SocialChannel } from "#posts/shapes.ts";
 
@@ -77,7 +76,7 @@ const dueWindow = { minutes: 10 };
  */
 export const isDue = (
   { schedule, status }: Pick<Post, "schedule" | "status">,
-  now: DateTime.Utc
+  now: DateTime.Utc,
 ): boolean =>
   status === "scheduled" &&
   schedule !== null &&
@@ -94,13 +93,11 @@ export interface WhereItGoes {
  * Where "Publish now" sends the post, by channel name: the channels that
  * publish, and apart those turned off or to reconnect, where it would fail.
  */
-export const whereItGoes = (
-  channels: readonly SocialChannel[]
-): WhereItGoes => ({
+export const whereItGoes = (channels: readonly SocialChannel[]): WhereItGoes => ({
   publishing: channels.flatMap((channel) =>
-    channel.status === "active" ? [channelName(channel)] : []
+    channel.status === "active" ? [channelName(channel)] : [],
   ),
   skipped: channels.flatMap((channel) =>
-    channel.status === "active" ? [] : [channelName(channel)]
+    channel.status === "active" ? [] : [channelName(channel)],
   ),
 });

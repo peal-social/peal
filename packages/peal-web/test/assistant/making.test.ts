@@ -1,5 +1,4 @@
 import { describe, expect, it } from "@effect/vitest";
-
 import { RouteRefused } from "#api/server-route.ts";
 import { generationErrorKey, videoErrorKey } from "#assistant/generations.ts";
 import { makingErrorKey } from "#assistant/making.ts";
@@ -16,7 +15,7 @@ describe(makingErrorKey, () => {
     [{ kind: "MakingFailed", reason: "timedOut" }, "provider"],
     [{ kind: "Unavailable" }, "generic"],
   ] as const)("words %o as %s", (refused, key) => {
-    expect(makingErrorKey(new RouteRefused(refused))).toBe(key);
+    expect(makingErrorKey(RouteRefused.make(refused))).toBe(key);
   });
 });
 
@@ -41,6 +40,6 @@ describe(generationErrorKey, () => {
     "a slideshow's own refusal reads as the generic one in the videos' words: %s",
     (key, worded) => {
       expect(videoErrorKey(key)).toBe(worded);
-    }
+    },
   );
 });

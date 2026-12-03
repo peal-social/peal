@@ -26,9 +26,7 @@ export const SessionNewsSchema = Schema.Union([
 
 export type SessionNews = typeof SessionNewsSchema.Type;
 
-const decodeNews = Schema.decodeUnknownOption(
-  Schema.fromJsonString(SessionNewsSchema)
-);
+const decodeNews = Schema.decodeUnknownOption(Schema.fromJsonString(SessionNewsSchema));
 
 type NewsStorage = Pick<Storage, "removeItem" | "setItem">;
 
@@ -49,7 +47,7 @@ const pageStorage = (): Option.Option<NewsStorage> => {
  */
 export const tellOtherTabs = (
   news: SessionNews,
-  storage: Option.Option<NewsStorage> = pageStorage()
+  storage: Option.Option<NewsStorage> = pageStorage(),
 ): void => {
   for (const kept of Option.toArray(storage)) {
     try {

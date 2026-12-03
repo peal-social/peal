@@ -1,10 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
-
-import {
-  grantableToKeys,
-  permissionsFor,
-  permissionsOf,
-} from "#workspaces/permissions.ts";
+import { grantableToKeys, permissionsFor, permissionsOf } from "#workspaces/permissions.ts";
 
 // Staff acting as a member read the workspace's numbers but no comment and
 // no message, and publish nothing: the server's session strips those
@@ -12,27 +7,19 @@ import {
 // the sidebar's Inbox offered to staff acting as an owner).
 describe("the permissions the pages read", () => {
   it("are the role's in the person's own session", () => {
-    expect(permissionsFor("owner", false)).toStrictEqual(
-      permissionsOf("owner")
-    );
+    expect(permissionsFor("owner", false)).toStrictEqual(permissionsOf("owner"));
   });
 
   it("leave out what the server withholds while staff act as the person", () => {
     const actingAs = permissionsFor("owner", true);
 
     expect(
-      [
-        "inbox:read",
-        "messages:read",
-        "post:publish",
-        "apiKey:read",
-        "organization:delete",
-      ].filter((permission) => actingAs.includes(permission))
+      ["inbox:read", "messages:read", "post:publish", "apiKey:read", "organization:delete"].filter(
+        (permission) => actingAs.includes(permission),
+      ),
     ).toStrictEqual([]);
     expect(
-      ["analytics:read", "post:read"].filter(
-        (permission) => !actingAs.includes(permission)
-      )
+      ["analytics:read", "post:read"].filter((permission) => !actingAs.includes(permission)),
     ).toStrictEqual([]);
   });
 
@@ -43,12 +30,9 @@ describe("the permissions the pages read", () => {
     expect(owner).toContain("audit-logs:read");
     expect(offered).toContain("audit-logs:read");
     expect(
-      [
-        "organization:secure",
-        "organization:delete",
-        "owner:manage",
-        "ads:authorize",
-      ].filter((permission) => offered.includes(permission))
+      ["organization:secure", "organization:delete", "owner:manage", "ads:authorize"].filter(
+        (permission) => offered.includes(permission),
+      ),
     ).toStrictEqual([]);
   });
 });

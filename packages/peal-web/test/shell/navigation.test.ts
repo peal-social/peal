@@ -1,11 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
-
-import {
-  crumbHrefOf,
-  hrefOf,
-  navigationOf,
-  pageLinksOf,
-} from "#shell/navigation.ts";
+import { crumbHrefOf, hrefOf, navigationOf, pageLinksOf } from "#shell/navigation.ts";
 
 /** A permission, as each model names it. */
 type Permission = string;
@@ -88,8 +82,7 @@ const editor: readonly Permission[] = [
 // An owner without the assistant and uploads: neither the agent nor the
 // video editor opens for them.
 const withoutAssistant: readonly Permission[] = owner.filter(
-  (permission) =>
-    permission !== "assistant:use" && permission !== "media:upload"
+  (permission) => permission !== "assistant:use" && permission !== "media:upload",
 );
 
 const pagesOf = (navigation: ReturnType<typeof navigationOf>) =>
@@ -97,9 +90,7 @@ const pagesOf = (navigation: ReturnType<typeof navigationOf>) =>
 
 // The pages of the Studio's group.
 const studio = (navigation: ReturnType<typeof navigationOf>) =>
-  navigation.groups
-    .find(({ group }) => group === "studio")
-    ?.links.map(({ page }) => page);
+  navigation.groups.find(({ group }) => group === "studio")?.links.map(({ page }) => page);
 
 // A website's channel, whose articles a blog's pages show.
 const site = "00000000-0000-7000-8000-0000000000d1";
@@ -114,13 +105,11 @@ const at = (path: string) =>
 
 describe(navigationOf, () => {
   it("opens the posts' import to a member who may schedule, as an editor may", () => {
+    expect(pageLinksOf({ permissions: editor, workspace }).map(({ page }) => page)).toContain(
+      "import",
+    );
     expect(
-      pageLinksOf({ permissions: editor, workspace }).map(({ page }) => page)
-    ).toContain("import");
-    expect(
-      pageLinksOf({ permissions: ["post:read"], workspace }).map(
-        ({ page }) => page
-      )
+      pageLinksOf({ permissions: ["post:read"], workspace }).map(({ page }) => page),
     ).not.toContain("import");
   });
 
@@ -143,11 +132,7 @@ describe(navigationOf, () => {
       "analytics",
       "ads",
     ]);
-    expect(navigation.groups.map(({ group }) => group)).toStrictEqual([
-      null,
-      "studio",
-      "engage",
-    ]);
+    expect(navigation.groups.map(({ group }) => group)).toStrictEqual([null, "studio", "engage"]);
     expect(navigation.breadcrumb).toStrictEqual({
       page: "media",
       trail: [],
@@ -186,10 +171,7 @@ describe(navigationOf, () => {
     });
 
     expect(pagesOf(navigation)).toStrictEqual(["home", "channels", "media"]);
-    expect(navigation.groups.map(({ group }) => group)).toStrictEqual([
-      null,
-      "studio",
-    ]);
+    expect(navigation.groups.map(({ group }) => group)).toStrictEqual([null, "studio"]);
     expect(navigation.modes.api).toBeNull();
     expect(navigation.modes.studio).toBe(base);
   });
@@ -203,12 +185,7 @@ describe(navigationOf, () => {
 
     expect(navigation.mode).toBe("api");
     expect(navigation.section).toBeNull();
-    expect(pagesOf(navigation)).toStrictEqual([
-      "platforms",
-      "apiKeys",
-      "webhooks",
-      "partner",
-    ]);
+    expect(pagesOf(navigation)).toStrictEqual(["platforms", "apiKeys", "webhooks", "partner"]);
     expect(navigation.modes.api).toBe(`${base}/platforms`);
   });
 
@@ -220,13 +197,8 @@ describe(navigationOf, () => {
     });
 
     expect(imported.section).toBe("posts");
-    expect(imported.sectionLinks.map(({ page }) => page)).toStrictEqual([
-      "posts",
-      "import",
-    ]);
-    expect(imported.sectionLinks.find(({ current }) => current)?.page).toBe(
-      "import"
-    );
+    expect(imported.sectionLinks.map(({ page }) => page)).toStrictEqual(["posts", "import"]);
+    expect(imported.sectionLinks.find(({ current }) => current)?.page).toBe("import");
     expect(imported.breadcrumb).toStrictEqual({
       page: "import",
       trail: ["posts"],
@@ -240,13 +212,13 @@ describe(navigationOf, () => {
           pathname: `${base}${gone}`,
           permissions: owner,
           workspace,
-        }).current
+        }).current,
     );
 
     expect(opened).toStrictEqual([null, null]);
-    expect(
-      pageLinksOf({ permissions: owner, workspace }).map(({ page }) => page)
-    ).toStrictEqual(expect.not.arrayContaining(["drafts", "approvals"]));
+    expect(pageLinksOf({ permissions: owner, workspace }).map(({ page }) => page)).toStrictEqual(
+      expect.not.arrayContaining(["drafts", "approvals"]),
+    );
   });
 
   it("nests New channel and a platform's form under Channels, which stays open", () => {
@@ -264,16 +236,9 @@ describe(navigationOf, () => {
 
   it("leads each step of the breadcrumb back to its page", () => {
     expect(
-      (
-        [
-          "posts",
-          "settings",
-          "blogs",
-          "blog",
-          "channels",
-          "newChannel",
-        ] as const
-      ).map((crumb) => crumbHrefOf(workspace, crumb, site))
+      (["posts", "settings", "blogs", "blog", "channels", "newChannel"] as const).map((crumb) =>
+        crumbHrefOf(workspace, crumb, site),
+      ),
     ).toStrictEqual([
       `${base}/posts`,
       `${base}/settings`,
@@ -298,7 +263,7 @@ describe(navigationOf, () => {
           pathname: `${base}/blogs`,
           permissions: ["post:read"],
           workspace,
-        })
+        }),
       ),
     ]).toStrictEqual([
       "blogs",
@@ -315,9 +280,11 @@ describe(navigationOf, () => {
     const newArticle = at(`/blogs/${site}/new`);
     const article = at(`/blogs/${site}/00000000-0000-7000-8000-0000000000c1`);
 
-    expect(
-      [blog, newArticle, article].map(({ site: open }) => open)
-    ).toStrictEqual([site, site, site]);
+    expect([blog, newArticle, article].map(({ site: open }) => open)).toStrictEqual([
+      site,
+      site,
+      site,
+    ]);
     expect(blog.breadcrumb).toStrictEqual({ page: "blog", trail: ["blogs"] });
     expect(newArticle.breadcrumb).toStrictEqual({
       page: "newArticle",
@@ -332,9 +299,9 @@ describe(navigationOf, () => {
 
   it("has no Articles page, as each blog lists its own", () => {
     expect(at("/articles").current).toBeNull();
-    expect(
-      pageLinksOf({ permissions: owner, workspace }).map(({ page }) => page)
-    ).toStrictEqual(expect.not.arrayContaining(["articles"]));
+    expect(pageLinksOf({ permissions: owner, workspace }).map(({ page }) => page)).toStrictEqual(
+      expect.not.arrayContaining(["articles"]),
+    );
   });
 
   it("keeps a post's own pages under Posts, and names them", () => {
@@ -351,14 +318,14 @@ describe(navigationOf, () => {
         pathname: `${base}/posts/new`,
         permissions: owner,
         workspace,
-      }).breadcrumb
+      }).breadcrumb,
     ).toStrictEqual({ page: "newPost", trail: ["posts"] });
     expect(
       navigationOf({
         pathname: `${base}/posts/import`,
         permissions: owner,
         workspace,
-      }).current
+      }).current,
     ).toBe("import");
   });
 
@@ -389,20 +356,11 @@ describe(navigationOf, () => {
       "auditLog",
     ]);
     expect(
-      navigation.sectionGroups.map(({ group, links }) => [
-        group,
-        links.map(({ page }) => page),
-      ])
+      navigation.sectionGroups.map(({ group, links }) => [group, links.map(({ page }) => page)]),
     ).toStrictEqual([
       [
         "personal",
-        [
-          "account",
-          "preferences",
-          "notifications",
-          "notificationSettings",
-          "accountSecurity",
-        ],
+        ["account", "preferences", "notifications", "notificationSettings", "accountSecurity"],
       ],
       ["publishing", ["tags", "signatures", "shortLinks"]],
       ["automations", ["recycling", "followUps", "feeds"]],
@@ -413,7 +371,7 @@ describe(navigationOf, () => {
         pathname: `${base}/billing`,
         permissions: owner,
         workspace,
-      }).section
+      }).section,
     ).toBe("settings");
   });
 

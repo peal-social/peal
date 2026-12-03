@@ -1,6 +1,5 @@
 import { ChannelPlatformSchema } from "peal-contract/platform";
 import type { ChannelPlatform } from "peal-contract/platform";
-
 import type { Channel } from "#channels/accounts.ts";
 import {
   categoryOf,
@@ -8,10 +7,7 @@ import {
   channelFeatures,
   featuresOf,
 } from "#channels/platform-features.ts";
-import type {
-  ChannelCategory,
-  ChannelFeature,
-} from "#channels/platform-features.ts";
+import type { ChannelCategory, ChannelFeature } from "#channels/platform-features.ts";
 
 /**
  * The Channels page's views: every channel, those whose account must be
@@ -63,8 +59,7 @@ export const withoutFilters = (filter: ChannelFilter): ChannelFilter => ({
 
 /** Whether the list is ordered other than by default. */
 export const isReordered = (filter: ChannelFilter): boolean =>
-  filter.order !== noChannelFilter.order ||
-  filter.direction !== noChannelFilter.direction;
+  filter.order !== noChannelFilter.order || filter.direction !== noChannelFilter.direction;
 
 interface Params {
   readonly get: (name: string) => string | null;
@@ -72,10 +67,7 @@ interface Params {
 
 // The values of a comma-separated parameter that are among `known`, once
 // each, in `known`'s order.
-const listOf = <A extends string>(
-  value: string | null,
-  known: readonly A[]
-): readonly A[] => {
+const listOf = <A extends string>(value: string | null, known: readonly A[]): readonly A[] => {
   const given = new Set((value ?? "").split(","));
 
   return known.filter((each) => given.has(each));
@@ -88,9 +80,7 @@ export const channelFilterOf = (params: Params): ChannelFilter => ({
     directions.find((direction) => direction === params.get("direction")) ??
     noChannelFilter.direction,
   features: listOf(params.get("feature"), channelFeatures),
-  order:
-    channelOrders.find((order) => order === params.get("order")) ??
-    noChannelFilter.order,
+  order: channelOrders.find((order) => order === params.get("order")) ?? noChannelFilter.order,
   platforms: listOf(params.get("platform"), ChannelPlatformSchema.literals),
   view: channelViews.find((view) => view === params.get("view")) ?? "all",
 });
@@ -127,9 +117,7 @@ export const channelQueryOf = (filter: ChannelFilter): string => {
 
 /** Whether the filter narrows the list beyond its view. */
 export const isNarrowed = (filter: ChannelFilter): boolean =>
-  filter.platforms.length > 0 ||
-  filter.categories.length > 0 ||
-  filter.features.length > 0;
+  filter.platforms.length > 0 || filter.categories.length > 0 || filter.features.length > 0;
 
 // A channel waiting for room in the plan needs a hand as one to
 // reconnect does: nothing goes out on it until then.
@@ -138,10 +126,7 @@ const viewOfStatus = {
   disabled: "off",
   pending: "attention",
   reconnectNeeded: "attention",
-} as const satisfies Record<
-  Channel["status"],
-  Exclude<ChannelView, "all"> | null
->;
+} as const satisfies Record<Channel["status"], Exclude<ChannelView, "all"> | null>;
 
 /** The view a channel belongs to, besides All. */
 export const viewOfChannel = (channel: Channel): "attention" | "off" | null =>
@@ -154,18 +139,15 @@ export const viewOfChannel = (channel: Channel): "attention" | "off" | null =>
 export const channelMatches = (
   channel: Channel,
   filter: ChannelFilter,
-  counted?: ReadonlySet<ChannelPlatform>
+  counted?: ReadonlySet<ChannelPlatform>,
 ): boolean => {
   const features = featuresOf(channel.platform, counted);
 
   return (
     (filter.view === "all" || viewOfChannel(channel) === filter.view) &&
-    (filter.platforms.length === 0 ||
-      filter.platforms.includes(channel.platform)) &&
-    (filter.categories.length === 0 ||
-      filter.categories.includes(categoryOf(channel.platform))) &&
-    (filter.features.length === 0 ||
-      filter.features.some((feature) => features.includes(feature)))
+    (filter.platforms.length === 0 || filter.platforms.includes(channel.platform)) &&
+    (filter.categories.length === 0 || filter.categories.includes(categoryOf(channel.platform))) &&
+    (filter.features.length === 0 || filter.features.some((feature) => features.includes(feature)))
   );
 };
 
@@ -191,33 +173,26 @@ export const orderedChannels = (
     readonly locale: string;
     readonly nameOf: (channel: Channel) => string;
     readonly platformNameOf: (platform: ChannelPlatform) => string;
-  }
+  },
 ): readonly Channel[] => {
   const collator = new Intl.Collator(words.locale, { sensitivity: "base" });
   const joined = new Map(channels.map((channel, index) => [channel.id, index]));
 
   // When each was let in, those still waiting last; then as the list came.
   const byAdded = (one: Channel, other: Channel) =>
-    (one.connectedAt ?? Number.MAX_SAFE_INTEGER) -
-      (other.connectedAt ?? Number.MAX_SAFE_INTEGER) ||
+    (one.connectedAt ?? Number.MAX_SAFE_INTEGER) - (other.connectedAt ?? Number.MAX_SAFE_INTEGER) ||
     (joined.get(one.id) ?? 0) - (joined.get(other.id) ?? 0);
 
-  const by: Readonly<
-    Record<ChannelOrder, (one: Channel, other: Channel) => number>
-  > = {
+  const by: Readonly<Record<ChannelOrder, (one: Channel, other: Channel) => number>> = {
     added: byAdded,
-    name: (one, other) =>
-      collator.compare(words.nameOf(one), words.nameOf(other)),
+    name: (one, other) => collator.compare(words.nameOf(one), words.nameOf(other)),
     platform: (one, other) =>
-      collator.compare(
-        words.platformNameOf(one.platform),
-        words.platformNameOf(other.platform)
-      ),
+      collator.compare(words.platformNameOf(one.platform), words.platformNameOf(other.platform)),
     status: (one, other) => statusRank[one.status] - statusRank[other.status],
   };
 
   const sorted = channels.toSorted(
-    (one, other) => by[filter.order](one, other) || byAdded(one, other)
+    (one, other) => by[filter.order](one, other) || byAdded(one, other),
   );
 
   return filter.direction === "asc" ? sorted : sorted.toReversed();

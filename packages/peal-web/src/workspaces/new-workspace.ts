@@ -1,5 +1,4 @@
 import { Schema } from "effect";
-
 import {
   isWorkspaceSlug,
   workspaceSlugOf,
@@ -21,12 +20,7 @@ export const suggestedSlugOf = (name: string, tail: string | null): string => {
 };
 
 /** Whether a new workspace's address can be taken, as far as is known. */
-export type SlugAvailability =
-  | "checking"
-  | "free"
-  | "invalid"
-  | "taken"
-  | "unknown";
+export type SlugAvailability = "checking" | "free" | "invalid" | "taken" | "unknown";
 
 /**
  * What the form says of `slug`: `invalid` before asking, else the answer
@@ -35,7 +29,7 @@ export type SlugAvailability =
  */
 export const slugAvailabilityOf = (
   slug: string,
-  checked: { readonly answer: SlugAvailability; readonly slug: string } | null
+  checked: { readonly answer: SlugAvailability; readonly slug: string } | null,
 ): SlugAvailability => {
   if (!isWorkspaceSlug(slug)) {
     return "invalid";
@@ -45,8 +39,7 @@ export const slugAvailabilityOf = (
 };
 
 /** The access model's refusal when the slug is another workspace's. */
-export const slugTaken = (code: string | undefined): boolean =>
-  code === "SlugTaken";
+export const slugTaken = (code: string | undefined): boolean => code === "SlugTaken";
 
 /**
  * What the form does when Better Auth refuses to make the workspace:
@@ -80,9 +73,7 @@ export const createRefusalOf = ({
 
   const spared = suggestedSlugOf(name, spare);
 
-  return written || tried === spared
-    ? { kind: "taken" }
-    : { kind: "retry", slug: spared };
+  return written || tried === spared ? { kind: "taken" } : { kind: "retry", slug: spared };
 };
 
 /**
@@ -109,7 +100,7 @@ const InvitationsSchema = Schema.Array(
     expiresAt: Schema.Union([Schema.Date, Schema.DateFromString]),
     id: Schema.String,
     status: Schema.String,
-  })
+  }),
 );
 
 export type Invitations = typeof InvitationsSchema.Type;
@@ -122,11 +113,7 @@ export const decodeInvitations = Schema.decodeUnknownOption(InvitationsSchema);
  * person (pending, not expired at `now`): someone invited joins that
  * workspace rather than get one of their own.
  */
-export const openInvitationOf = (
-  invitations: Invitations,
-  now: Date
-): string | null =>
+export const openInvitationOf = (invitations: Invitations, now: Date): string | null =>
   invitations.find(
-    ({ expiresAt, status }) =>
-      status === "pending" && expiresAt.getTime() > now.getTime()
+    ({ expiresAt, status }) => status === "pending" && expiresAt.getTime() > now.getTime(),
   )?.id ?? null;

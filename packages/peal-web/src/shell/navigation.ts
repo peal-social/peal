@@ -97,15 +97,8 @@ const crumbPaths: Readonly<Record<Exclude<Crumb, "blog">, string>> = {
  * Where a step of the breadcrumb leads, for a workspace, by its slug; a
  * blog's leads to its website's articles (`site`, the navigation's).
  */
-export const crumbHrefOf = (
-  workspace: string,
-  crumb: Crumb,
-  site: string | null
-): string =>
-  workspacePath(
-    workspace,
-    crumb === "blog" ? `/blogs/${site ?? ""}` : crumbPaths[crumb]
-  );
+export const crumbHrefOf = (workspace: string, crumb: Crumb, site: string | null): string =>
+  workspacePath(workspace, crumb === "blog" ? `/blogs/${site ?? ""}` : crumbPaths[crumb]);
 
 export type Group = "build" | "engage" | "partners" | "studio";
 
@@ -114,11 +107,7 @@ export type Group = "build" | "engage" | "partners" | "studio";
  * the person's own pages first, then the workspace's publishing tools and
  * automations, then what administers it.
  */
-export type SectionGroup =
-  | "administration"
-  | "automations"
-  | "personal"
-  | "publishing";
+export type SectionGroup = "administration" | "automations" | "personal" | "publishing";
 
 interface PageRule {
   /** Under /<workspace>; "" is the section's own address. */
@@ -357,10 +346,7 @@ const pages: Readonly<Record<Page, PageRule>> = {
 // Studio holds what makes and plans posts, Engage what answers and
 // measures them.
 const layout: Readonly<
-  Record<
-    Mode,
-    readonly { readonly group: Group | null; readonly pages: readonly Page[] }[]
-  >
+  Record<Mode, readonly { readonly group: Group | null; readonly pages: readonly Page[] }[]>
 > = {
   api: [
     { group: null, pages: ["platforms"] },
@@ -399,14 +385,7 @@ const sectionLayout: Readonly<
     },
     {
       group: "publishing",
-      pages: [
-        "tags",
-        "signatures",
-        "channelSets",
-        "shortLinks",
-        "messages",
-        "assistant",
-      ],
+      pages: ["tags", "signatures", "channelSets", "shortLinks", "messages", "assistant"],
     },
     {
       group: "automations",
@@ -479,18 +458,14 @@ interface PageAt {
 // Every page, from the sidebar's top levels and its sections, which
 // between them list each once at least.
 const pageNames: readonly Page[] = [
-  ...Object.values(layout).flatMap((groups) =>
-    groups.flatMap(({ pages: listed }) => listed)
-  ),
+  ...Object.values(layout).flatMap((groups) => groups.flatMap(({ pages: listed }) => listed)),
   ...sectionPages("posts"),
   ...sectionPages("settings"),
 ];
 
 // A blog's page under Blogs: its website's articles at /blogs/<channel>,
 // a new article at …/new, an article at …/<article>.
-const blogAt = (
-  path: string
-): { readonly detail: Detail; readonly site: string } | null => {
+const blogAt = (path: string): { readonly detail: Detail; readonly site: string } | null => {
   const [site = "", item, ...rest] = path.split("/").slice(2);
 
   if (!path.startsWith("/blogs/") || site === "" || rest.length > 0) {
@@ -501,9 +476,7 @@ const blogAt = (
     return { detail: "blog", site };
   }
 
-  return item === ""
-    ? null
-    : { detail: item === "new" ? "newArticle" : "article", site };
+  return item === "" ? null : { detail: item === "new" ? "newArticle" : "article", site };
 };
 
 // The page a path inside a workspace shows: its own path, or the longest
@@ -563,7 +536,7 @@ const pageAt = (path: string): PageAt => {
 const trailOf = (
   detail: Detail | null,
   current: Page | null,
-  section: Section | null
+  section: Section | null,
 ): readonly Crumb[] => {
   const items: Partial<Record<Detail, readonly Crumb[]>> = {
     agentChat: ["agent"],
@@ -582,9 +555,7 @@ const trailOf = (
     return under;
   }
 
-  return section === null || (detail === null && current === "posts")
-    ? []
-    : [section];
+  return section === null || (detail === null && current === "posts") ? [] : [section];
 };
 
 /** A page the command menu opens. */
@@ -629,7 +600,7 @@ export const pageLinksOf = ({
             section: pages[page].section ?? null,
           },
         ]
-      : []
+      : [],
   );
 };
 
@@ -653,8 +624,7 @@ export const navigationOf = ({
   const inside = pathname === base || pathname.startsWith(`${base}/`);
   const path = inside ? pathname.slice(base.length) : null;
 
-  const { detail, page: current } =
-    path === null ? { detail: null, page: null } : pageAt(path);
+  const { detail, page: current } = path === null ? { detail: null, page: null } : pageAt(path);
 
   const mode = current === null ? "studio" : pages[current].mode;
   const section = current === null ? null : (pages[current].section ?? null);
@@ -670,9 +640,7 @@ export const navigationOf = ({
   const groups = layout[mode]
     .map(({ group, pages: listed }) => ({
       group,
-      links: listed
-        .filter(allowed)
-        .map((page) => linkOf(page, page === "posts" ? "posts" : null)),
+      links: listed.filter(allowed).map((page) => linkOf(page, page === "posts" ? "posts" : null)),
     }))
     .filter(({ links }) => links.length > 0);
 
@@ -689,9 +657,7 @@ export const navigationOf = ({
   const sectionLinks = sectionGroups.flatMap(({ links }) => links);
 
   const firstOf = (of: Mode): string | null => {
-    const page = layout[of]
-      .flatMap(({ pages: listed }) => listed)
-      .find(allowed);
+    const page = layout[of].flatMap(({ pages: listed }) => listed).find(allowed);
 
     return page === undefined ? null : hrefOf(workspace, page);
   };

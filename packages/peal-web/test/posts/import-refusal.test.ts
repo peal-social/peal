@@ -1,10 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import { DateTime } from "effect";
 import { PostExists } from "peal-domain-publishing/Post/CreatePost.command";
-import {
-  EmptyPart,
-  ScheduleInPast,
-} from "peal-domain-publishing/Post/SchedulePost.command";
+import { EmptyPart, ScheduleInPast } from "peal-domain-publishing/Post/SchedulePost.command";
 import { DuplicatePost } from "peal-domain-publishing/Post/SendPost.command";
 import type { Verdict } from "peal-domain-publishing/Post/Verdict";
 import { QueueHasNoRoom } from "peal-domain-publishing/Queue/QueueHasNoRoom.rejection";
@@ -13,7 +10,6 @@ import { UnknownMedia } from "peal-domain-publishing/Rules/UnknownMedia.rejectio
 import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
 import { PostId } from "peal-domain-shared/Post.id";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
-
 import {
   cellWords,
   duplicateHours,
@@ -45,14 +41,12 @@ describe(importRefusalWords, () => {
       importRefusalWords({
         _tag: "Checked",
         verdict: verdict({
-          duplicates: [
-            { postId: PostId.make("post-1"), socialAccountId: account },
-          ],
+          duplicates: [{ postId: PostId.make("post-1"), socialAccountId: account }],
           emptyParts: [2],
           time: { _tag: "InPast", at },
           unknownSocialAccounts: [account],
         }),
-      })
+      }),
     ).toStrictEqual([
       { ids: "c9", key: "Posts.Import.refusal.unknownChannels" },
       { key: "Posts.Composer.errors.emptyPart" },
@@ -66,7 +60,7 @@ describe(importRefusalWords, () => {
       importRefusalWords({
         _tag: "Checked",
         verdict: verdict({ repeats: true, status: "Finished" }),
-      })
+      }),
     ).toStrictEqual([
       { key: "Posts.Import.refusal.keyTaken" },
       { key: "Posts.Import.refusal.repeatedChannel" },
@@ -82,57 +76,49 @@ describe(importRefusalWords, () => {
       },
     ];
 
-    expect(
-      importRefusalWords({ _tag: "Checked", verdict: verdict({ violations }) })
-    ).toStrictEqual([{ key: "Posts.Composer.errors.content", violations }]);
+    expect(importRefusalWords({ _tag: "Checked", verdict: verdict({ violations }) })).toStrictEqual(
+      [{ key: "Posts.Composer.errors.content", violations }],
+    );
   });
 
   it("never says nothing of a row it refused", () => {
-    expect(
-      importRefusalWords({ _tag: "Checked", verdict: verdict() })
-    ).toStrictEqual([{ key: "Posts.Composer.errors.generic" }]);
+    expect(importRefusalWords({ _tag: "Checked", verdict: verdict() })).toStrictEqual([
+      { key: "Posts.Composer.errors.generic" },
+    ]);
   });
 
   it("says a row repeats an earlier row of the file", () => {
-    expect(
-      importRefusalWords({ _tag: "RepeatsRow", earlier: 1 })
-    ).toStrictEqual([{ key: "Posts.Import.refusal.duplicateInFile" }]);
+    expect(importRefusalWords({ _tag: "RepeatsRow", earlier: 1 })).toStrictEqual([
+      { key: "Posts.Import.refusal.duplicateInFile" },
+    ]);
   });
 
   it.each([
     [
-      new DuplicatePost({
+      DuplicatePost.make({
         postId: PostId.make("post-1"),
         socialAccountId: account,
       }),
       { hours: 23, key: "Posts.Import.refusal.duplicate" },
     ],
     [
-      new UnknownMedia({
+      UnknownMedia.make({
         assetIds: [MediaAssetId.make("m1"), MediaAssetId.make("m2")],
       }),
       { ids: "m1, m2", key: "Posts.Import.refusal.unknownMedia" },
     ],
     [
-      new QueueHasNoRoom({ queueId: QueueId.make("queue-1"), reason: "full" }),
+      QueueHasNoRoom.make({ queueId: QueueId.make("queue-1"), reason: "full" }),
       { days: 366, key: "Posts.Composer.errors.queueNoRoom", reason: "full" },
     ],
-    [
-      new ScheduleInPast({ at, now: at }),
-      { key: "Posts.Composer.errors.inPast" },
-    ],
-    [new EmptyPart({ part: 1 }), { key: "Posts.Composer.errors.emptyPart" }],
-    [
-      new PostExists({ postId: PostId.make("post-1") }),
-      { key: "Posts.Import.refusal.keyTaken" },
-    ],
+    [ScheduleInPast.make({ at, now: at }), { key: "Posts.Composer.errors.inPast" }],
+    [EmptyPart.make({ part: 1 }), { key: "Posts.Composer.errors.emptyPart" }],
+    [PostExists.make({ postId: PostId.make("post-1") }), { key: "Posts.Import.refusal.keyTaken" }],
   ] as const)(
     "words what the model refused a row for when it was sent: %o",
     (rejection, expected) => {
-      expect(importRefusalWords({ _tag: "Rejected", rejection })).toStrictEqual(
-        [expected]
-      );
-    }
+      expect(importRefusalWords({ _tag: "Rejected", rejection })).toStrictEqual([expected]);
+    },
   );
 });
 

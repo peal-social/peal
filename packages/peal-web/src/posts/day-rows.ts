@@ -1,14 +1,7 @@
 import { DateTime, Option } from "effect";
 import { Weekday } from "peal-domain-publishing/Schedule/Week";
 import type { WeeklyTime } from "peal-domain-publishing/Schedule/Week";
-
-import {
-  addDays,
-  instantOf,
-  rangeOf,
-  wallClockOf,
-  weekdayOf,
-} from "#posts/zoned-time.ts";
+import { addDays, instantOf, rangeOf, wallClockOf, weekdayOf } from "#posts/zoned-time.ts";
 import type { CalendarDate, WallClock } from "#posts/zoned-time.ts";
 
 // The calendar's day view: one row per time of the day that holds a post
@@ -31,10 +24,8 @@ interface DayQueue {
 
 const within = (
   instant: DateTime.Utc,
-  { from, to }: { readonly from: DateTime.Utc; readonly to: DateTime.Utc }
-) =>
-  DateTime.isGreaterThanOrEqualTo(instant, from) &&
-  DateTime.isLessThan(instant, to);
+  { from, to }: { readonly from: DateTime.Utc; readonly to: DateTime.Utc },
+) => DateTime.isGreaterThanOrEqualTo(instant, from) && DateTime.isLessThan(instant, to);
 
 const byInstant = (left: DateTime.Utc, right: DateTime.Utc) =>
   DateTime.toEpochMillis(left) - DateTime.toEpochMillis(right);
@@ -49,7 +40,7 @@ const byInstant = (left: DateTime.Utc, right: DateTime.Utc) =>
 export const queueSlotsOn = (
   queues: readonly DayQueue[],
   date: CalendarDate,
-  timeZone: string
+  timeZone: string,
 ): readonly DaySlot[] =>
   Option.match(rangeOf([date], timeZone), {
     onNone: () => [],
@@ -64,19 +55,15 @@ export const queueSlotsOn = (
 
             return queue.week.flatMap((slot) =>
               slot.day === weekday
-                ? Option.toArray(
-                    instantOf({ date: day, time: slot.time }, queue.timeZone)
-                  )
-                : []
+                ? Option.toArray(instantOf({ date: day, time: slot.time }, queue.timeZone))
+                : [],
             );
           });
 
           const once = new Map(
             instants.flatMap((instant) =>
-              within(instant, range)
-                ? [[DateTime.toEpochMillis(instant), instant] as const]
-                : []
-            )
+              within(instant, range) ? [[DateTime.toEpochMillis(instant), instant] as const] : [],
+            ),
           );
 
           return [...once.values()].map((at): DaySlot => ({
@@ -126,13 +113,12 @@ export const slotHolders = (
       readonly status: string;
     };
   }[],
-  now: DateTime.Utc
+  now: DateTime.Utc,
 ): readonly SlotHolder[] =>
   loaded.flatMap(({ at, post }) =>
-    post.queueId !== null &&
-    (holdingStatuses.has(post.status) || DateTime.isLessThan(at, now))
+    post.queueId !== null && (holdingStatuses.has(post.status) || DateTime.isLessThan(at, now))
       ? [{ at, postId: post.id, queueId: post.queueId }]
-      : []
+      : [],
   );
 
 /** A time of the day, the posts at it and the queues' slots there. */
@@ -155,7 +141,7 @@ export interface DayRow<Placed extends DayPlaced> {
 export const dayRows = <Placed extends DayPlaced>(
   placed: readonly Placed[],
   slots: readonly DaySlot[],
-  holders: readonly SlotHolder[]
+  holders: readonly SlotHolder[],
 ): readonly DayRow<Placed>[] => {
   const shown = new Set(placed.map(({ post }) => post.id));
 
@@ -163,23 +149,19 @@ export const dayRows = <Placed extends DayPlaced>(
     holders.find(
       (holder) =>
         holder.queueId === slot.queueId &&
-        DateTime.toEpochMillis(holder.at) === DateTime.toEpochMillis(slot.at)
+        DateTime.toEpochMillis(holder.at) === DateTime.toEpochMillis(slot.at),
     );
 
   const instants = new Map<number, DateTime.Utc>(
-    [...placed, ...slots].map(({ at }) => [DateTime.toEpochMillis(at), at])
+    [...placed, ...slots].map(({ at }) => [DateTime.toEpochMillis(at), at]),
   );
 
   return [...instants.entries()]
     .toSorted(([left], [right]) => left - right)
     .flatMap(([millis, at]) => {
-      const posts = placed.filter(
-        (item) => DateTime.toEpochMillis(item.at) === millis
-      );
+      const posts = placed.filter((item) => DateTime.toEpochMillis(item.at) === millis);
 
-      const here = slots.filter(
-        (slot) => DateTime.toEpochMillis(slot.at) === millis
-      );
+      const here = slots.filter((slot) => DateTime.toEpochMillis(slot.at) === millis);
 
       const openSlots = here.filter((slot) => holderOf(slot) === undefined);
 
@@ -201,18 +183,14 @@ export const dayRows = <Placed extends DayPlaced>(
  * of a time the clocks show twice does: the composer reads a time written
  * on the clock with the earlier offset.
  */
-export const slotStartOf = (
-  at: DateTime.Utc,
-  timeZone: string
-): Option.Option<WallClock> =>
+export const slotStartOf = (at: DateTime.Utc, timeZone: string): Option.Option<WallClock> =>
   wallClockOf(at, timeZone).pipe(
     Option.filter((wall) =>
       Option.exists(
         instantOf(wall, timeZone),
-        (instant) =>
-          DateTime.toEpochMillis(instant) === DateTime.toEpochMillis(at)
-      )
-    )
+        (instant) => DateTime.toEpochMillis(instant) === DateTime.toEpochMillis(at),
+      ),
+    ),
   );
 
 const dayMillis = 24 * 60 * 60 * 1000;
@@ -221,10 +199,7 @@ const dayMillis = 24 * 60 * 60 * 1000;
  * Whether the clocks of `timeZone` change on `date`: its times are then
  * written with their offset, as one may be shown twice.
  */
-export const offsetChangesOn = (
-  date: CalendarDate,
-  timeZone: string
-): boolean =>
+export const offsetChangesOn = (date: CalendarDate, timeZone: string): boolean =>
   Option.match(rangeOf([date], timeZone), {
     onNone: () => false,
     onSome: ({ from, to }) =>

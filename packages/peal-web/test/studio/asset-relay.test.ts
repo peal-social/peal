@@ -1,5 +1,4 @@
 import { describe, expect, it } from "@effect/vitest";
-
 import {
   relayedAddressOf,
   relayedFileOf,
@@ -13,20 +12,9 @@ const origin = "https://app.example.com";
 describe("the Studio editor's relay", () => {
   it("serves the SDK's files from their one host", () => {
     expect([
-      relayedFileOf([
-        "fonts.gstatic.com",
-        "s",
-        "roboto",
-        "v50",
-        "KFOm-Me5.ttf",
-      ]),
+      relayedFileOf(["fonts.gstatic.com", "s", "roboto", "v50", "KFOm-Me5.ttf"]),
       relayedFileOf(["js.shotstack.io", "canvas", "hb.wasm"]),
-      relayedFileOf([
-        "unpkg.com",
-        "@resvg",
-        "resvg-wasm@2.6.2",
-        "index_bg.wasm",
-      ]),
+      relayedFileOf(["unpkg.com", "@resvg", "resvg-wasm@2.6.2", "index_bg.wasm"]),
       relayedFileOf([
         "cdn.jsdelivr.net",
         "gh",
@@ -35,13 +23,7 @@ describe("the Studio editor's relay", () => {
         "svg",
         "emoji_u1f600.svg",
       ]),
-      relayedFileOf([
-        "templates.shotstack.io",
-        "basic",
-        "asset",
-        "font",
-        "Roboto.ttf",
-      ]),
+      relayedFileOf(["templates.shotstack.io", "basic", "asset", "font", "Roboto.ttf"]),
     ]).toStrictEqual([
       {
         maxAge: 31_536_000,
@@ -73,15 +55,13 @@ describe("the Studio editor's relay", () => {
         ["js.shotstack.io", "studio.js"],
         ["cdn.jsdelivr.net", "npm", "anything.js"],
         [],
-      ].map(relayedFileOf)
+      ].map(relayedFileOf),
     ).toStrictEqual([null, null, null, null, null, null, null]);
   });
 
   it("serves each file as its kind", () => {
     expect(
-      ["a.wasm", "a.svg", "a.woff2", "a.woff", "a.otf", "a.ttf"].map(
-        relayedTypeOf
-      )
+      ["a.wasm", "a.svg", "a.woff2", "a.woff", "a.otf", "a.ttf"].map(relayedTypeOf),
     ).toStrictEqual([
       "application/wasm",
       "image/svg+xml",
@@ -94,14 +74,8 @@ describe("the Studio editor's relay", () => {
 
   it("sends a font's CSS source through the relay, its quotes kept", () => {
     expect([
-      relayedSourceOf(
-        'url("https://fonts.gstatic.com/s/geist/v4/a.ttf")',
-        origin
-      ),
-      relayedSourceOf(
-        "url(https://fonts.gstatic.com/s/geist/v4/a.ttf)",
-        origin
-      ),
+      relayedSourceOf('url("https://fonts.gstatic.com/s/geist/v4/a.ttf")', origin),
+      relayedSourceOf("url(https://fonts.gstatic.com/s/geist/v4/a.ttf)", origin),
       relayedSourceOf("url(blob:https://app.example.com/1)", origin),
     ]).toStrictEqual([
       `url("${origin}/studio-assets/fonts.gstatic.com/s/geist/v4/a.ttf")`,

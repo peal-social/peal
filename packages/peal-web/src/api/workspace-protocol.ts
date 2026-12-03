@@ -8,8 +8,7 @@ type Protocol = RpcClient.Protocol["Service"];
 type Write = (message: RpcMessage.FromServerEncoded) => Effect.Effect<void>;
 
 /** The calls the Domain protocol serves as live reads, each over its own WebSocket. */
-const isLiveRead = (tag: string) =>
-  tag.endsWith(".watch") || tag.endsWith(".events");
+const isLiveRead = (tag: string) => tag.endsWith(".watch") || tag.endsWith(".events");
 
 /** The workspace a request names in `peal-workspace`, if any. */
 const workspaceOf = (headers: readonly (readonly [string, string])[]) =>
@@ -30,7 +29,7 @@ const workspaceOf = (headers: readonly (readonly [string, string])[]) =>
  */
 export const byWorkspace = <R>(
   base: string,
-  protocolAt: (url: string) => Layer.Layer<RpcClient.Protocol, never, R>
+  protocolAt: (url: string) => Layer.Layer<RpcClient.Protocol, never, R>,
 ): Layer.Layer<RpcClient.Protocol, never, R> =>
   Layer.effect(
     RpcClient.Protocol,
@@ -41,7 +40,7 @@ export const byWorkspace = <R>(
       const build = (url: string) =>
         Layer.buildWithScope(protocolAt(url), scope).pipe(
           Effect.provideContext(context),
-          Effect.map((built) => Context.get(built, RpcClient.Protocol))
+          Effect.map((built) => Context.get(built, RpcClient.Protocol)),
         );
 
       const plain = yield* build(base);
@@ -60,9 +59,7 @@ export const byWorkspace = <R>(
             let protocol = workspaces.get(workspace);
 
             if (protocol === undefined) {
-              protocol = yield* build(
-                `${base}/w/${encodeURIComponent(workspace)}`
-              );
+              protocol = yield* build(`${base}/w/${encodeURIComponent(workspace)}`);
               workspaces.set(workspace, protocol);
             }
 
@@ -76,15 +73,15 @@ export const byWorkspace = <R>(
               yield* Effect.forkIn(
                 protocol.run(
                   clientId,
-                  (message) => writers.get(clientId)?.(message) ?? Effect.void
+                  (message) => writers.get(clientId)?.(message) ?? Effect.void,
                 ),
                 scope,
-                { startImmediately: true }
+                { startImmediately: true },
               );
             }
 
             return protocol;
-          })
+          }),
         );
 
       return RpcClient.Protocol.of({
@@ -102,9 +99,7 @@ export const byWorkspace = <R>(
             return read === undefined
               ? plain.send(clientId, message, transferables)
               : protocolOf(read, clientId).pipe(
-                  Effect.flatMap((protocol) =>
-                    protocol.send(clientId, message, transferables)
-                  )
+                  Effect.flatMap((protocol) => protocol.send(clientId, message, transferables)),
                 );
           }
 
@@ -124,14 +119,12 @@ export const byWorkspace = <R>(
 
             return protocolOf(workspace, clientId);
           }).pipe(
-            Effect.flatMap((protocol) =>
-              protocol.send(clientId, message, transferables)
-            ),
-            Effect.ensuring(Effect.sync(() => reads.delete(id)))
+            Effect.flatMap((protocol) => protocol.send(clientId, message, transferables)),
+            Effect.ensuring(Effect.sync(() => reads.delete(id))),
           );
         },
         supportsAck: plain.supportsAck,
         supportsTransferables: plain.supportsTransferables,
       });
-    })
+    }),
   );

@@ -1,6 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Option } from "effect";
-
 import { landingAddressOf, landingOf, nextPathOf } from "#auth/next-path.ts";
 
 describe(nextPathOf, () => {
@@ -100,9 +99,7 @@ describe(landingOf, () => {
   // The signed-in app is in the account's language, whatever its address
   // says (#i18n/account-language.ts): straight there, with no detour.
   it("opens a page of the app in the account's language, whatever the path names", () => {
-    expect(
-      landingOf("/fr/synthetic-studio/posts?status=draft", "en")
-    ).toStrictEqual({
+    expect(landingOf("/fr/synthetic-studio/posts?status=draft", "en")).toStrictEqual({
       href: "/synthetic-studio/posts?status=draft",
       locale: Option.some("en"),
     });
@@ -150,20 +147,18 @@ describe(landingOf, () => {
 // cookie from it before it drops the prefix.
 describe(landingAddressOf, () => {
   it("lands where the password's sign-in does", () => {
-    expect(
-      landingAddressOf("/fr/synthetic-studio/posts?status=draft", "en", "fr")
-    ).toBe("/en/synthetic-studio/posts?status=draft");
+    expect(landingAddressOf("/fr/synthetic-studio/posts?status=draft", "en", "fr")).toBe(
+      "/en/synthetic-studio/posts?status=draft",
+    );
     expect(landingAddressOf("/device?user_code=ABCD", "en", "fr")).toBe(
-      "/en/device?user_code=ABCD"
+      "/en/device?user_code=ABCD",
     );
     expect(landingAddressOf("/fr/device", "en", "en")).toBe("/fr/device");
   });
 
   it("names the language of the home page without a trailing slash", () => {
     expect(landingAddressOf("/", "fr", "en")).toBe("/fr");
-    expect(landingAddressOf("/fr?from=email", "en", "fr")).toBe(
-      "/en?from=email"
-    );
+    expect(landingAddressOf("/fr?from=email", "en", "fr")).toBe("/en?from=email");
   });
 
   it("keeps the page's language where neither the account nor the path names one", () => {

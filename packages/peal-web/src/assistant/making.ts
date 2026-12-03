@@ -1,7 +1,6 @@
 import { Effect, Schema } from "effect";
 import { Reactivity } from "effect/reactivity";
 import type { ImageAspect } from "peal-domain-assistant/Request/Asks";
-
 import { domainRuntime } from "#api/atoms.ts";
 import { callRoute } from "#api/server-route.ts";
 import type { RouteRefused } from "#api/server-route.ts";
@@ -42,17 +41,13 @@ export const makeImage = domainRuntime.fn(
         path: "/api/assistant/images",
         workspaceId: input.workspaceId,
       },
-      Made
-    ).pipe(Reactivity.mutation([mediaKey(input.workspaceId)]))
+      Made,
+    ).pipe(Reactivity.mutation([mediaKey(input.workspaceId)])),
 );
 
 /** Makes a voice-over into the library, in the voice named or the provider's own. */
 export const makeVoiceOver = domainRuntime.fn(
-  (input: {
-    readonly text: string;
-    readonly voice: string | null;
-    readonly workspaceId: string;
-  }) =>
+  (input: { readonly text: string; readonly voice: string | null; readonly workspaceId: string }) =>
     callRoute(
       {
         body: {
@@ -63,8 +58,8 @@ export const makeVoiceOver = domainRuntime.fn(
         path: "/api/assistant/voice-overs",
         workspaceId: input.workspaceId,
       },
-      Made
-    ).pipe(Reactivity.mutation([mediaKey(input.workspaceId)]))
+      Made,
+    ).pipe(Reactivity.mutation([mediaKey(input.workspaceId)])),
 );
 
 /** Transcribes a file of the library, keeping the text as its description when asked. */
@@ -84,14 +79,12 @@ export const transcribe = domainRuntime.fn(
         path: "/api/assistant/transcriptions",
         workspaceId: input.workspaceId,
       },
-      Transcribed
+      Transcribed,
     ).pipe(
       Effect.tap(({ descriptionSaved }) =>
-        descriptionSaved
-          ? Reactivity.invalidate([mediaKey(input.workspaceId)])
-          : Effect.void
-      )
-    )
+        descriptionSaved ? Reactivity.invalidate([mediaKey(input.workspaceId)]) : Effect.void,
+      ),
+    ),
 );
 
 /** A key of `Assistant.making.errors`. */

@@ -59,9 +59,7 @@ const chats: ReadonlySet<ChannelPlatform> = new Set<ChannelPlatform>([
   "slack",
 ]);
 
-const sites: ReadonlySet<ChannelPlatform> = new Set<ChannelPlatform>(
-  SitePlatformSchema.literals
-);
+const sites: ReadonlySet<ChannelPlatform> = new Set<ChannelPlatform>(SitePlatformSchema.literals);
 
 /** Whether a platform is a social network, a chat or a website. */
 export const categoryOf = (platform: ChannelPlatform): ChannelCategory => {
@@ -73,13 +71,15 @@ export const categoryOf = (platform: ChannelPlatform): ChannelCategory => {
 };
 
 /** The platforms whose direct messages Peal may read. */
-export const messagePlatforms: ReadonlySet<ChannelPlatform> =
-  new Set<ChannelPlatform>(["mastodon", "bluesky", "facebook", "instagram"]);
+export const messagePlatforms: ReadonlySet<ChannelPlatform> = new Set<ChannelPlatform>([
+  "mastodon",
+  "bluesky",
+  "facebook",
+  "instagram",
+]);
 
 // The platforms whose locations' reviews the inbox reads.
-const reviewPlatforms: ReadonlySet<ChannelPlatform> = new Set<ChannelPlatform>([
-  "googleBusiness",
-]);
+const reviewPlatforms: ReadonlySet<ChannelPlatform> = new Set<ChannelPlatform>(["googleBusiness"]);
 
 // The platforms whose published posts a boost puts in front of more
 // people, through Meta's ads.
@@ -88,16 +88,15 @@ const boostPlatforms: ReadonlySet<ChannelPlatform> = new Set<ChannelPlatform>([
   "instagram",
 ]);
 
-const commentPlatforms: ReadonlySet<ChannelPlatform> = new Set<ChannelPlatform>(
-  inboxPlatforms
-);
+const commentPlatforms: ReadonlySet<ChannelPlatform> = new Set<ChannelPlatform>(inboxPlatforms);
 
 /**
  * The platforms Peal reads counts on when the server's capabilities are
  * not known: every platform it has a reader for.
  */
-export const defaultCounted: ReadonlySet<ChannelPlatform> =
-  new Set<ChannelPlatform>(countedPlatforms);
+export const defaultCounted: ReadonlySet<ChannelPlatform> = new Set<ChannelPlatform>(
+  countedPlatforms,
+);
 
 /**
  * What Peal does on a platform, in `channelFeatures`' order. `counted`:
@@ -106,7 +105,7 @@ export const defaultCounted: ReadonlySet<ChannelPlatform> =
  */
 export const featuresOf = (
   platform: ChannelPlatform,
-  counted: ReadonlySet<ChannelPlatform> = defaultCounted
+  counted: ReadonlySet<ChannelPlatform> = defaultCounted,
 ): readonly ChannelFeature[] => {
   const has: Readonly<Record<ChannelFeature, boolean>> = {
     ads: boostPlatforms.has(platform),

@@ -1,13 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Option } from "effect";
 import { maxTagsPerPost } from "peal-domain-publishing/Tag/TagPost.command";
-
-import {
-  hasRoomForTag,
-  tagDetailsOf,
-  tagsOf,
-  withTag,
-} from "#tags/post-tags.ts";
+import { hasRoomForTag, tagDetailsOf, tagsOf, withTag } from "#tags/post-tags.ts";
 import type { Tag } from "#tags/post-tags.ts";
 
 const tag = (id: string): Tag => ({
@@ -20,10 +14,7 @@ const tags = ["a", "b", "c"].map(tag);
 
 describe(tagsOf, () => {
   it("names the post's tags, in the workspace's order", () => {
-    expect(tagsOf(["c", "a"], tags).map(({ id }) => id)).toStrictEqual([
-      "a",
-      "c",
-    ]);
+    expect(tagsOf(["c", "a"], tags).map(({ id }) => id)).toStrictEqual(["a", "c"]);
   });
 
   it("names nothing for a tag deleted since", () => {
@@ -45,9 +36,7 @@ describe(withTag, () => {
   });
 
   it("adds nothing to a post that has as many tags as it may", () => {
-    const many = Array.from({ length: maxTagsPerPost + 1 }, (_, index) =>
-      tag(`t${index}`)
-    );
+    const many = Array.from({ length: maxTagsPerPost + 1 }, (_, index) => tag(`t${index}`));
 
     const full = many.slice(0, maxTagsPerPost).map(({ id }) => id);
 
@@ -60,7 +49,7 @@ describe(withTag, () => {
 describe(tagDetailsOf, () => {
   it("saves a name without the spaces around it", () => {
     expect(tagDetailsOf({ colour: "teal", name: "  Launch  " })).toStrictEqual(
-      Option.some({ colour: "teal", name: "Launch" })
+      Option.some({ colour: "teal", name: "Launch" }),
     );
   });
 

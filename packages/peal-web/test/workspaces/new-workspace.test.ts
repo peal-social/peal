@@ -1,6 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Option } from "effect";
-
 import {
   createRefusalOf,
   decodeInvitations,
@@ -42,12 +41,8 @@ describe(isWorkspaceSlug, () => {
 
 describe(workspaceSlugOf, () => {
   it("writes a name's words in ASCII, then the tail", () => {
-    expect(workspaceSlugOf("Maxime’s workspace", "1a2b3c4d")).toBe(
-      "maximes-workspace-1a2b3c4d"
-    );
-    expect(workspaceSlugOf("Espace d’Élise", "1a2b3c4d")).toBe(
-      "espace-delise-1a2b3c4d"
-    );
+    expect(workspaceSlugOf("Maxime’s workspace", "1a2b3c4d")).toBe("maximes-workspace-1a2b3c4d");
+    expect(workspaceSlugOf("Espace d’Élise", "1a2b3c4d")).toBe("espace-delise-1a2b3c4d");
     expect(workspaceSlugOf("日本", "1a2b3c4d")).toBe("workspace-1a2b3c4d");
     expect(workspaceSlugWordsOf("  Café  Crème! ")).toBe("cafe-creme");
   });
@@ -63,12 +58,8 @@ describe(workspaceSlugOf, () => {
 
 describe(suggestedSlugOf, () => {
   it("offers the name's words alone, then with the tail once given", () => {
-    expect(suggestedSlugOf("Maxime’s workspace", null)).toBe(
-      "maximes-workspace"
-    );
-    expect(suggestedSlugOf("Maxime’s workspace", "1a2b")).toBe(
-      "maximes-workspace-1a2b"
-    );
+    expect(suggestedSlugOf("Maxime’s workspace", null)).toBe("maximes-workspace");
+    expect(suggestedSlugOf("Maxime’s workspace", "1a2b")).toBe("maximes-workspace-1a2b");
   });
 
   it("offers nothing for an empty name, and the tail for a reserved word", () => {
@@ -84,14 +75,12 @@ describe(slugAvailabilityOf, () => {
     expect(slugAvailabilityOf("create", null)).toBe("invalid");
     expect(slugAvailabilityOf("Two Words", null)).toBe("invalid");
     expect(slugAvailabilityOf("maple-studio", null)).toBe("checking");
-    expect(
-      slugAvailabilityOf("maple-studio", { answer: "free", slug: "maple" })
-    ).toBe("checking");
+    expect(slugAvailabilityOf("maple-studio", { answer: "free", slug: "maple" })).toBe("checking");
     expect(
       slugAvailabilityOf("maple-studio", {
         answer: "taken",
         slug: "maple-studio",
-      })
+      }),
     ).toBe("taken");
   });
 
@@ -113,7 +102,7 @@ describe(createRefusalOf, () => {
         spare: "1a2b",
         tried: "kims-workspace",
         written: false,
-      })
+      }),
     ).toStrictEqual({ kind: "retry", slug: "kims-workspace-1a2b" });
     expect(
       createRefusalOf({
@@ -122,7 +111,7 @@ describe(createRefusalOf, () => {
         spare: "1a2b",
         tried: "kims-workspace",
         written: false,
-      })
+      }),
     ).toStrictEqual({ kind: "retry", slug: "kims-workspace-1a2b" });
   });
 
@@ -134,7 +123,7 @@ describe(createRefusalOf, () => {
         spare: "1a2b",
         tried: "kims-workspace-1a2b",
         written: false,
-      })
+      }),
     ).toStrictEqual({ kind: "taken" });
   });
 
@@ -146,7 +135,7 @@ describe(createRefusalOf, () => {
         spare: "1a2b",
         tried: "kim",
         written: true,
-      })
+      }),
     ).toStrictEqual({ kind: "taken" });
   });
 
@@ -159,7 +148,7 @@ describe(createRefusalOf, () => {
           spare: "1a2b",
           tried: "kims-workspace",
           written,
-        })
+        }),
       ).toStrictEqual({ kind: "form" });
     }
 
@@ -170,7 +159,7 @@ describe(createRefusalOf, () => {
         spare: "1a2b",
         tried: "kims-workspace",
         written: false,
-      })
+      }),
     ).toStrictEqual({ kind: "form" });
   });
 });

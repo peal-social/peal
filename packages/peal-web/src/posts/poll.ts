@@ -1,12 +1,6 @@
 import { maxPollChoices } from "peal-domain-publishing/Post/Content";
 import { measureText, rulesFor } from "peal-domain-publishing/Rules/PostText";
-
-import type {
-  Platform,
-  Poll,
-  PostContent,
-  TargetOptions,
-} from "#posts/shapes.ts";
+import type { Platform, Poll, PostContent, TargetOptions } from "#posts/shapes.ts";
 
 // A poll the post asks with its first part, as the composer edits it: the
 // post's text is its question. Each function returns a new poll and
@@ -31,7 +25,7 @@ export const newPoll = (): PollDraft => ({
 
 /** The poll a post asks, to edit; none without one, or for a new post. */
 export const pollOf = (
-  post: { readonly content: PostContent } | undefined
+  post: { readonly content: PostContent } | undefined,
 ): PollDraft | undefined => {
   const poll = post?.content.poll;
 
@@ -63,9 +57,7 @@ export const pollContentOf = (draft: PollDraft | undefined): PollContent =>
 
 /** The poll with an empty choice at the end, while there is room. */
 export const addChoice = (poll: PollDraft): PollDraft =>
-  poll.choices.length >= maxPollChoices
-    ? poll
-    : { ...poll, choices: [...poll.choices, ""] };
+  poll.choices.length >= maxPollChoices ? poll : { ...poll, choices: [...poll.choices, ""] };
 
 /** The poll without the choice at `index`, keeping two at least. */
 export const removeChoice = (poll: PollDraft, index: number): PollDraft =>
@@ -77,15 +69,9 @@ export const removeChoice = (poll: PollDraft, index: number): PollDraft =>
       };
 
 /** The poll with the choice at `index` saying `text`. */
-export const changeChoice = (
-  poll: PollDraft,
-  index: number,
-  text: string
-): PollDraft => ({
+export const changeChoice = (poll: PollDraft, index: number, text: string): PollDraft => ({
   ...poll,
-  choices: poll.choices.map((choice, place) =>
-    place === index ? text : choice
-  ),
+  choices: poll.choices.map((choice, place) => (place === index ? text : choice)),
 });
 
 // Five, fifteen and thirty minutes, one, six and twelve hours, one, three
@@ -135,7 +121,7 @@ export const pollProblemsOn = (
   platform: Platform,
   poll: PollDraft,
   media: number,
-  options?: TargetOptions
+  options?: TargetOptions,
 ): readonly PollProblem[] => {
   const rules = rulesFor(platform, options).poll;
 
@@ -146,22 +132,20 @@ export const pollProblemsOn = (
   const count = poll.choices.length;
   const { choiceLimit, duration } = rules;
 
-  const lengths = poll.choices.flatMap(
-    (choice, index): readonly PollProblem[] => {
-      const length = measureText(choice.trim(), choiceLimit.unit);
+  const lengths = poll.choices.flatMap((choice, index): readonly PollProblem[] => {
+    const length = measureText(choice.trim(), choiceLimit.unit);
 
-      return length === 0 || length > choiceLimit.maximum
-        ? [
-            {
-              _tag: "choiceLength",
-              choice: index + 1,
-              length,
-              maximum: choiceLimit.maximum,
-            },
-          ]
-        : [];
-    }
-  );
+    return length === 0 || length > choiceLimit.maximum
+      ? [
+          {
+            _tag: "choiceLength",
+            choice: index + 1,
+            length,
+            maximum: choiceLimit.maximum,
+          },
+        ]
+      : [];
+  });
 
   const outOfRange =
     duration._tag === "range" &&
@@ -180,12 +164,10 @@ export const pollProblemsOn = (
       : []),
     ...lengths,
     ...poll.choices.flatMap((choice, index): readonly PollProblem[] =>
-      poll.choices
-        .slice(0, index)
-        .some((before) => before.trim() === choice.trim()) &&
+      poll.choices.slice(0, index).some((before) => before.trim() === choice.trim()) &&
       choice.trim() !== ""
         ? [{ _tag: "choiceRepeated", choice: index + 1 }]
-        : []
+        : [],
     ),
     ...(outOfRange
       ? [
@@ -196,9 +178,7 @@ export const pollProblemsOn = (
           },
         ]
       : []),
-    ...(poll.multipleChoice && !rules.multipleChoice
-      ? [{ _tag: "multipleChoice" as const }]
-      : []),
+    ...(poll.multipleChoice && !rules.multipleChoice ? [{ _tag: "multipleChoice" as const }] : []),
     ...(media > 0 ? [{ _tag: "withMedia" as const }] : []),
   ];
 };
@@ -211,10 +191,9 @@ export const pollFitsOn = (
   channels: readonly { readonly id: string; readonly platform: Platform }[],
   poll: PollDraft | undefined,
   mediaOn: (channelId: string) => number,
-  optionsOn: (channelId: string) => TargetOptions | undefined
+  optionsOn: (channelId: string) => TargetOptions | undefined,
 ): boolean =>
   poll === undefined ||
   channels.every(
-    ({ id, platform }) =>
-      pollProblemsOn(platform, poll, mediaOn(id), optionsOn(id)).length === 0
+    ({ id, platform }) => pollProblemsOn(platform, poll, mediaOn(id), optionsOn(id)).length === 0,
   );

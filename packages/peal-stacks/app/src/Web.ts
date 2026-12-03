@@ -3,7 +3,7 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Schema from "effect/Schema";
 import { EdgeNetwork, edgeOrigins } from "peal-server/Docker/Edge";
-import { Engine, Swarm } from "peal-server/Docker/Engine";
+import { Swarm } from "peal-server/Docker/Engine";
 import { MemoryBudget, nodeMemoryOptions } from "peal-server/Docker/Memory";
 import { Settings } from "peal-server/Docker/Settings";
 import { RepositoryImage, repositoryRoot } from "./RepositoryImage.ts";
@@ -45,7 +45,6 @@ export const Web = Effect.gen(function* () {
   const budget = yield* MemoryBudget;
   const network = yield* EdgeNetwork(edgeOrigins.web.network);
   const image = yield* RepositoryImage("WebImage", "web");
-  const cache = yield* Docker.Volume("WebCache", yield* Engine);
   return yield* Docker.Service("Web", {
     context: swarm,
     image: image.imageRef,
@@ -60,8 +59,6 @@ export const Web = Effect.gen(function* () {
       NODE_OPTIONS: nodeMemoryOptions(budget, "web"),
     },
     networks: [{ name: network.name, aliases: [edgeOrigins.web.alias] }],
-    // Next's cache is its one writable place.
-    volumes: [{ hostPath: cache.name, containerPath: "/app/packages/peal-web/.next/cache" }],
     readOnlyRootFs: true,
     healthcheck: {
       cmd: [

@@ -1,11 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Option } from "effect";
-
-import {
-  consentAnswer,
-  mayLeaveAdsOut,
-  withoutPublishing,
-} from "#auth/consent-scopes.ts";
+import { consentAnswer, mayLeaveAdsOut, withoutPublishing } from "#auth/consent-scopes.ts";
 
 const drafting = ["openid", "workspace:write", "workspace:publish"];
 
@@ -21,22 +16,18 @@ const nothing = { ads: false, publishing: false };
 
 describe(withoutPublishing, () => {
   it("offers nothing when publishing was not asked for", () => {
-    expect(withoutPublishing(["openid", "workspace:write"])).toStrictEqual(
-      Option.none()
-    );
+    expect(withoutPublishing(["openid", "workspace:write"])).toStrictEqual(Option.none());
   });
 
   it("says what is left: drafts for a client that writes, reading otherwise", () => {
     expect(withoutPublishing(drafting)).toStrictEqual(Option.some("drafts"));
-    expect(
-      withoutPublishing(["workspace:read", "workspace:publish"])
-    ).toStrictEqual(Option.some("reading"));
+    expect(withoutPublishing(["workspace:read", "workspace:publish"])).toStrictEqual(
+      Option.some("reading"),
+    );
   });
 
   it("offers nothing when publishing is all the client asked of the workspace", () => {
-    expect(withoutPublishing(["openid", "workspace:publish"])).toStrictEqual(
-      Option.none()
-    );
+    expect(withoutPublishing(["openid", "workspace:publish"])).toStrictEqual(Option.none());
   });
 });
 
@@ -53,14 +44,10 @@ describe(consentAnswer, () => {
   });
 
   it("narrows nothing when there was no choice to make", () => {
-    expect(consentAnswer(["openid", "workspace:write"], nothing)).toStrictEqual(
-      {
-        accept: true,
-      }
-    );
-    expect(
-      consentAnswer(["openid", "workspace:publish"], nothing)
-    ).toStrictEqual({ accept: true });
+    expect(consentAnswer(["openid", "workspace:write"], nothing)).toStrictEqual({
+      accept: true,
+    });
+    expect(consentAnswer(["openid", "workspace:publish"], nothing)).toStrictEqual({ accept: true });
   });
 });
 

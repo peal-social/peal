@@ -19,17 +19,12 @@ const patterns: Readonly<Record<MinorUnitDigits, RegExp>> = {
  * "50,50"), in minor units. None for anything else: a sign, a third
  * decimal, decimals in a currency that has none, or more than Peal keeps.
  */
-export const parseAmount = (
-  text: string,
-  digits: MinorUnitDigits
-): Option.Option<number> =>
+export const parseAmount = (text: string, digits: MinorUnitDigits): Option.Option<number> =>
   Option.fromNullishOr(patterns[digits].exec(text.trim())?.groups).pipe(
     Option.map(({ cents = "", units = "0" }) =>
-      digits === 0
-        ? Number(units)
-        : Number(units) * 100 + Number(cents.padEnd(2, "0"))
+      digits === 0 ? Number(units) : Number(units) * 100 + Number(cents.padEnd(2, "0")),
     ),
-    Option.filter((amount) => amount <= maxAdAmount)
+    Option.filter((amount) => amount <= maxAdAmount),
   );
 
 /**
@@ -57,7 +52,7 @@ export const formatMoney = (
   locale: string,
   amount: number,
   currency: string,
-  digits: MinorUnitDigits
+  digits: MinorUnitDigits,
 ): string => {
   const decimal = decimalOf(amount, digits);
 

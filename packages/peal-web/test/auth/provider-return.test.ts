@@ -1,10 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
-
-import {
-  cameFromProvider,
-  signInReturn,
-  signUpReturn,
-} from "#auth/provider-return.ts";
+import { cameFromProvider, signInReturn, signUpReturn } from "#auth/provider-return.ts";
 
 // As the pages write their paths, in French.
 const localized = (href: string) => `/fr${href}`;
@@ -48,9 +43,9 @@ describe(signInReturn, () => {
   // opens in: the provider comes back to the sign-in page, which sends on
   // to `next` as the password's sign-in does (`landingAddressOf`).
   it("comes back to the sign-in page, which sends on to next", () => {
-    expect(
-      signInReturn("/fr/synthetic-studio/posts", localized, false).next
-    ).toBe("/fr/login?next=%2Ffr%2Fsynthetic-studio%2Fposts&from=provider");
+    expect(signInReturn("/fr/synthetic-studio/posts", localized, false).next).toBe(
+      "/fr/login?next=%2Ffr%2Fsynthetic-studio%2Fposts&from=provider",
+    );
   });
 
   // Where anyone may sign up, an unknown address gets its account on the

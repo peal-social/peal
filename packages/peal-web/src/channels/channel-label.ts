@@ -11,9 +11,7 @@ const decode = Schema.decodeUnknownOption(Label);
  * nothing but spaces. None when the model refuses the name (too long, or
  * on several lines).
  */
-export const labelUpdateOf = (
-  typed: string
-): Option.Option<{ readonly label: string | null }> => {
+export const labelUpdateOf = (typed: string): Option.Option<{ readonly label: string | null }> => {
   const label = typed.trim();
 
   return label === ""

@@ -1,5 +1,4 @@
 import { describe, expect, it } from "@effect/vitest";
-
 import { mayPublish } from "#settings/api-key-publishing.ts";
 
 describe(mayPublish, () => {

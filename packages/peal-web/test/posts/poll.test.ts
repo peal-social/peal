@@ -1,5 +1,4 @@
 import { describe, expect, it } from "@effect/vitest";
-
 import {
   addChoice,
   changeChoice,
@@ -40,15 +39,13 @@ describe("a poll as the composer edits it", () => {
           },
           text: "Which?",
         },
-      })
+      }),
     ).toStrictEqual({
       choices: ["A", "B"],
       durationMinutes: 60,
       multipleChoice: false,
     });
-    expect(
-      pollOf({ content: { media: [], overrides: [], text: "None" } })
-    ).toBeUndefined();
+    expect(pollOf({ content: { media: [], overrides: [], text: "None" } })).toBeUndefined();
     expect(pollOf(undefined)).toBeUndefined();
   });
 
@@ -61,9 +58,7 @@ describe("a poll as the composer edits it", () => {
         multipleChoice: false,
       },
     });
-    expect(
-      pollContentOf({ ...yesNo, multipleChoice: true }).poll
-    ).toStrictEqual({
+    expect(pollContentOf({ ...yesNo, multipleChoice: true }).poll).toStrictEqual({
       choices: ["Yes", "No"],
       durationMinutes: 1440,
       multipleChoice: true,
@@ -77,10 +72,7 @@ describe("a poll as the composer edits it", () => {
     expect(addChoice(four)).toBe(four);
     expect(removeChoice(four, 1).choices).toStrictEqual(["Yes", "", ""]);
     expect(removeChoice(yesNo, 0)).toBe(yesNo);
-    expect(changeChoice(yesNo, 1, "Maybe").choices).toStrictEqual([
-      "Yes",
-      "Maybe",
-    ]);
+    expect(changeChoice(yesNo, 1, "Maybe").choices).toStrictEqual(["Yes", "Maybe"]);
   });
 
   it("offers the usual times, with the one it has when it is another", () => {
@@ -95,9 +87,7 @@ describe("what a platform refuses in a poll", () => {
   });
 
   it("is the poll itself where Peal sends none", () => {
-    expect(pollProblemsOn("bluesky", yesNo, 0)).toStrictEqual([
-      { _tag: "notSupported" },
-    ]);
+    expect(pollProblemsOn("bluesky", yesNo, 0)).toStrictEqual([{ _tag: "notSupported" }]);
   });
 
   it("names each bound it passes, as the server does", () => {
@@ -109,8 +99,8 @@ describe("what a platform refuses in a poll", () => {
           durationMinutes: 20_160,
           multipleChoice: true,
         },
-        1
-      )
+        1,
+      ),
     ).toStrictEqual([
       { _tag: "choiceLength", choice: 2, length: 26, maximum: 25 },
       { _tag: "choiceLength", choice: 3, length: 0, maximum: 25 },
@@ -118,12 +108,12 @@ describe("what a platform refuses in a poll", () => {
       { _tag: "multipleChoice" },
       { _tag: "withMedia" },
     ]);
-    expect(
-      pollProblemsOn("mastodon", { ...yesNo, choices: ["A", "B", "A"] }, 0)
-    ).toStrictEqual([{ _tag: "choiceRepeated", choice: 3 }]);
-    expect(
-      pollProblemsOn("threads", { ...yesNo, choices: ["Alone"] }, 0)
-    ).toStrictEqual([{ _tag: "choiceCount", maximum: 4, minimum: 2 }]);
+    expect(pollProblemsOn("mastodon", { ...yesNo, choices: ["A", "B", "A"] }, 0)).toStrictEqual([
+      { _tag: "choiceRepeated", choice: 3 },
+    ]);
+    expect(pollProblemsOn("threads", { ...yesNo, choices: ["Alone"] }, 0)).toStrictEqual([
+      { _tag: "choiceCount", maximum: 4, minimum: 2 },
+    ]);
   });
 });
 
@@ -139,16 +129,16 @@ describe("whether the post's channels take its poll", () => {
         channels,
         undefined,
         () => 1,
-        () => {}
-      )
+        () => {},
+      ),
     ).toBeTruthy();
     expect(
       pollFitsOn(
         channels,
         yesNo,
         () => 0,
-        () => {}
-      )
+        () => {},
+      ),
     ).toBeTruthy();
   });
 
@@ -158,8 +148,8 @@ describe("whether the post's channels take its poll", () => {
         channels,
         yesNo,
         (id) => (id === "b" ? 1 : 0),
-        () => {}
-      )
+        () => {},
+      ),
     ).toBeFalsy();
   });
 });

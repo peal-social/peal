@@ -1,6 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
 import { SkillId } from "peal-domain-agent/Skill/Skill";
-
 import {
   matchingSkills,
   offeredSkills,
@@ -34,9 +33,10 @@ describe(matchingSkills, () => {
 
 describe(offeredSkills, () => {
   it("leaves out the skills already picked", () => {
-    expect(
-      offeredSkills(skills, [{ name: "Plan", skillId: "s1" }])
-    ).toStrictEqual([review, report]);
+    expect(offeredSkills(skills, [{ name: "Plan", skillId: "s1" }])).toStrictEqual([
+      review,
+      report,
+    ]);
   });
 
   it("offers none once three are picked", () => {
@@ -47,8 +47,8 @@ describe(offeredSkills, () => {
           { name: "a", skillId: "s1" },
           { name: "b", skillId: "s2" },
           { name: "c", skillId: "s3" },
-        ]
-      )
+        ],
+      ),
     ).toStrictEqual([]);
   });
 });
@@ -85,9 +85,7 @@ describe(pickSkill, () => {
 
 describe(sentTextOf, () => {
   it("sends the text written, trimmed", () => {
-    expect(sentTextOf("  Plan it ", [{ name: "Plan", skillId: "s1" }])).toBe(
-      "Plan it"
-    );
+    expect(sentTextOf("  Plan it ", [{ name: "Plan", skillId: "s1" }])).toBe("Plan it");
   });
 
   it("sends the skills' names when nothing is written", () => {
@@ -95,7 +93,7 @@ describe(sentTextOf, () => {
       sentTextOf(" ", [
         { name: "Plan next week", skillId: "s1" },
         { name: "Monthly report", skillId: "s3" },
-      ])
+      ]),
     ).toBe("Plan next week, Monthly report");
   });
 });
@@ -111,14 +109,12 @@ describe(writtenTextOf, () => {
       writtenTextOf({
         skills: sentWith,
         text: "Plan next week, Monthly report",
-      })
+      }),
     ).toBeNull();
   });
 
   it("shows what the person wrote, even when it is a skill's name", () => {
-    expect(writtenTextOf({ skills: sentWith, text: "Plan next week" })).toBe(
-      "Plan next week"
-    );
+    expect(writtenTextOf({ skills: sentWith, text: "Plan next week" })).toBe("Plan next week");
     expect(writtenTextOf({ skills: [], text: "" })).toBe("");
   });
 });

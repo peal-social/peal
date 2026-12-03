@@ -36,8 +36,7 @@ export const agents: readonly Agent[] = [
  * The MCP endpoint of the Peal a browser has open: `/api/mcp` at the
  * address the person opens Peal at (the docs' "The endpoint").
  */
-export const endpointOf = (origin: string): string =>
-  `${origin.replace(/\/+$/u, "")}/api/mcp`;
+export const endpointOf = (origin: string): string => `${origin.replace(/\/+$/u, "")}/api/mcp`;
 
 const setups: Readonly<Record<Agent, (endpoint: string) => Setup>> = {
   chatgpt: (endpoint) => ({ kind: "address", text: endpoint }),
@@ -69,16 +68,11 @@ const setups: Readonly<Record<Agent, (endpoint: string) => Setup>> = {
  * documentation asks for a remote server over HTTP. Each signs in with
  * OAuth on its first request: no key is ever part of it.
  */
-export const setupOf = (agent: Agent, endpoint: string): Setup =>
-  setups[agent](endpoint);
+export const setupOf = (agent: Agent, endpoint: string): Setup => setups[agent](endpoint);
 
 /**
  * The configuration most other MCP clients take, as the docs' MCP page
  * gives it ("Other clients"): a remote server over HTTP at the endpoint.
  */
 export const genericSetupOf = (endpoint: string): string =>
-  JSON.stringify(
-    { mcpServers: { peal: { type: "http", url: endpoint } } },
-    null,
-    2
-  );
+  JSON.stringify({ mcpServers: { peal: { type: "http", url: endpoint } } }, null, 2);

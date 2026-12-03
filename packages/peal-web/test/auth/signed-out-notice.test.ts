@@ -1,6 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Option } from "effect";
-
 import {
   keepSignedOutNotice,
   signedOutNoticeKey,
@@ -8,10 +7,7 @@ import {
 } from "#auth/signed-out-notice.ts";
 
 // A tab's storage in memory, as `sessionStorage` behaves.
-const memoryStorage = (): Pick<
-  Storage,
-  "getItem" | "removeItem" | "setItem"
-> => {
+const memoryStorage = (): Pick<Storage, "getItem" | "removeItem" | "setItem"> => {
   const items = new Map<string, string>();
 
   return {
@@ -44,9 +40,7 @@ describe("what the page after a sign-out says", () => {
 
     keepSignedOutNotice(storage, "accountDeleted");
 
-    expect(takeSignedOutNotice(storage)).toStrictEqual(
-      Option.some("accountDeleted")
-    );
+    expect(takeSignedOutNotice(storage)).toStrictEqual(Option.some("accountDeleted"));
     expect(takeSignedOutNotice(storage)).toStrictEqual(Option.none());
   });
 

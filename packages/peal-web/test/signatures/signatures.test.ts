@@ -1,7 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Option } from "effect";
 import { maxSignatureLength } from "peal-domain-publishing/Signature/CreateSignature.command";
-
 import {
   defaultSignatures,
   emptySignatureDraft,
@@ -9,17 +8,9 @@ import {
   signatureDraftOf,
 } from "#signatures/draft.ts";
 import type { Signature } from "#signatures/draft.ts";
-import {
-  signedContent,
-  withSignature,
-  withSignatureUnderLastPart,
-} from "#signatures/insert.ts";
+import { signedContent, withSignature, withSignatureUnderLastPart } from "#signatures/insert.ts";
 
-const signature = (
-  id: string,
-  scope: Signature["scope"],
-  isDefault: boolean
-): Signature => ({
+const signature = (id: string, scope: Signature["scope"], isDefault: boolean): Signature => ({
   id,
 
   isDefault,
@@ -36,62 +27,47 @@ describe(signatureDetailsOf, () => {
         isDefault: true,
         name: " Team ",
         text: "\nThe Peal team\n",
-      })
+      }),
     ).toStrictEqual(
       Option.some({
         isDefault: true,
         name: "Team",
         scope: { _tag: "workspace" },
         text: "The Peal team",
-      })
+      }),
     );
   });
 
   it("saves a platform's and a channel's signature with what they name", () => {
     const draft = { ...emptySignatureDraft, name: "Team", text: "The team" };
 
-    expect(
-      signatureDetailsOf({ ...draft, platform: "mastodon", scope: "platform" })
-    ).toStrictEqual(
+    expect(signatureDetailsOf({ ...draft, platform: "mastodon", scope: "platform" })).toStrictEqual(
       Option.some({
         isDefault: false,
         name: "Team",
         scope: { _tag: "platform", platform: "mastodon" },
         text: "The team",
-      })
+      }),
     );
 
-    expect(
-      signatureDetailsOf({ ...draft, channelId: "c1", scope: "channel" })
-    ).toStrictEqual(
+    expect(signatureDetailsOf({ ...draft, channelId: "c1", scope: "channel" })).toStrictEqual(
       Option.some({
         isDefault: false,
         name: "Team",
         scope: { _tag: "channel", channelId: "c1" },
         text: "The team",
-      })
+      }),
     );
   });
 
   it.each([
     ["no name", { name: " ", text: "The team" }],
     ["no text", { name: "Team", text: "  " }],
-    [
-      "a text too long",
-      { name: "Team", text: "x".repeat(maxSignatureLength + 1) },
-    ],
-    [
-      "a platform not chosen",
-      { name: "Team", scope: "platform", text: "The team" },
-    ],
-    [
-      "a channel not chosen",
-      { name: "Team", scope: "channel", text: "The team" },
-    ],
+    ["a text too long", { name: "Team", text: "x".repeat(maxSignatureLength + 1) }],
+    ["a platform not chosen", { name: "Team", scope: "platform", text: "The team" }],
+    ["a channel not chosen", { name: "Team", scope: "channel", text: "The team" }],
   ] as const)("saves nothing with %s", (_, fields) => {
-    expect(
-      signatureDetailsOf({ ...emptySignatureDraft, ...fields })
-    ).toStrictEqual(Option.none());
+    expect(signatureDetailsOf({ ...emptySignatureDraft, ...fields })).toStrictEqual(Option.none());
   });
 
   it("takes a text as long as the limit", () => {
@@ -101,8 +77,8 @@ describe(signatureDetailsOf, () => {
           ...emptySignatureDraft,
           name: "Team",
           text: "x".repeat(maxSignatureLength),
-        })
-      )
+        }),
+      ),
     ).toBeTruthy();
   });
 });
@@ -117,7 +93,7 @@ describe(signatureDraftOf, () => {
         name: kept.name,
         scope: kept.scope,
         text: kept.text,
-      })
+      }),
     );
   });
 });
@@ -130,10 +106,7 @@ describe(defaultSignatures, () => {
       signature("s3", { _tag: "platform", platform: "bluesky" }, true),
     ];
 
-    expect(defaultSignatures(all).map(({ id }) => id)).toStrictEqual([
-      "s1",
-      "s3",
-    ]);
+    expect(defaultSignatures(all).map(({ id }) => id)).toStrictEqual(["s1", "s3"]);
   });
 });
 
@@ -156,11 +129,7 @@ describe(withSignature, () => {
 
   it("gives a channel without a text of its own the common text, signed", () => {
     expect(
-      withSignature(
-        { overrides: { c1: "  " }, text: "Hello" },
-        "c1",
-        "The team"
-      )
+      withSignature({ overrides: { c1: "  " }, text: "Hello" }, "c1", "The team"),
     ).toStrictEqual({
       overrides: { c1: "Hello\n\nThe team" },
       text: "Hello",
@@ -174,9 +143,7 @@ describe(withSignature, () => {
   });
 
   it("makes the signature the whole text of an empty post", () => {
-    expect(
-      withSignature({ overrides: {}, text: "" }, undefined, "The team").text
-    ).toBe("The team");
+    expect(withSignature({ overrides: {}, text: "" }, undefined, "The team").text).toBe("The team");
   });
 });
 
@@ -204,31 +171,24 @@ describe(withSignatureUnderLastPart, () => {
       withSignatureUnderLastPart(
         { overrides: {}, parts: [], text: "Hello" },
         undefined,
-        "The team"
-      )
+        "The team",
+      ),
     ).toStrictEqual({ overrides: {}, parts: [], text: "Hello\n\nThe team" });
   });
 
   it("signs the last part of a thread, and leaves the others", () => {
-    expect(
-      withSignatureUnderLastPart(thread, undefined, "The team")
-    ).toStrictEqual({
+    expect(withSignatureUnderLastPart(thread, undefined, "The team")).toStrictEqual({
       ...thread,
-      parts: [
-        part("p1", "Second"),
-        part("p2", "Last\n\nThe team", { c2: "Last, here" }),
-      ],
+      parts: [part("p1", "Second"), part("p2", "Last\n\nThe team", { c2: "Last, here" })],
     });
   });
 
   it("signs a channel's own text in the last part, or gives it one", () => {
-    expect(
-      withSignatureUnderLastPart(thread, "c2", "The team").parts[1]
-    ).toStrictEqual(part("p2", "Last", { c2: "Last, here\n\nThe team" }));
-    expect(
-      withSignatureUnderLastPart(thread, "c1", "The team").parts[1]
-    ).toStrictEqual(
-      part("p2", "Last", { c1: "Last\n\nThe team", c2: "Last, here" })
+    expect(withSignatureUnderLastPart(thread, "c2", "The team").parts[1]).toStrictEqual(
+      part("p2", "Last", { c2: "Last, here\n\nThe team" }),
+    );
+    expect(withSignatureUnderLastPart(thread, "c1", "The team").parts[1]).toStrictEqual(
+      part("p2", "Last", { c1: "Last\n\nThe team", c2: "Last, here" }),
     );
   });
 });
@@ -242,9 +202,11 @@ describe(signedContent, () => {
   };
 
   it("signs the last part, for every account or one", () => {
-    expect(
-      signedContent(content, undefined, "The team").parts[1]
-    ).toStrictEqual({ delaySeconds: 0, media: [], text: "Last\n\nThe team" });
+    expect(signedContent(content, undefined, "The team").parts[1]).toStrictEqual({
+      delaySeconds: 0,
+      media: [],
+      text: "Last\n\nThe team",
+    });
     expect(signedContent(content, "c1", "The team").parts[1]).toStrictEqual({
       delaySeconds: 0,
       media: [],

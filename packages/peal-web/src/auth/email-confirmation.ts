@@ -27,6 +27,5 @@ export const confirmationResultOf = (answer: {
     ? "signedIn"
     : Option.match(decodeError(answer.error), {
         onNone: (): ConfirmationResult => "failed",
-        onSome: ({ code }) =>
-          code === "TOKEN_EXPIRED" ? "expired" : "invalid",
+        onSome: ({ code }) => (code === "TOKEN_EXPIRED" ? "expired" : "invalid"),
       });

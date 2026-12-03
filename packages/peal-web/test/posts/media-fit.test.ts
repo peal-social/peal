@@ -1,7 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import { DateTime, Option } from "effect";
 import { PlatformName } from "peal-domain-publishing/Rules/PlatformName";
-
 import { mediaFitOn, mediaFits, showsAltText } from "#posts/media-fit.ts";
 import type { AttachedMedia } from "#posts/media-fit.ts";
 import type { Media } from "#posts/shapes.ts";
@@ -20,9 +19,7 @@ const kindOf = (contentType: Media["contentType"]): Media["kind"] => {
 
 const file = (
   id: string,
-  facts: Partial<
-    Pick<Media, "byteSize" | "contentType" | "dimensions" | "durationMs">
-  > = {}
+  facts: Partial<Pick<Media, "byteSize" | "contentType" | "dimensions" | "durationMs">> = {},
 ): Media => {
   const contentType = facts.contentType ?? "image/jpeg";
 
@@ -60,10 +57,7 @@ const small = (byteSize: number) =>
     durationMs: 30_000,
   });
 
-const loaded = (
-  media: Media,
-  altText = "A synthetic picture"
-): AttachedMedia => ({
+const loaded = (media: Media, altText = "A synthetic picture"): AttachedMedia => ({
   altText,
   media: Option.some(media),
   mediaId: media.id,
@@ -80,9 +74,7 @@ describe(mediaFitOn, () => {
       "x",
     ] as const) {
       expect(mediaFits(mediaFitOn(platform, [loaded(file("a"))]))).toBeTruthy();
-      expect(
-        mediaFits(mediaFitOn(platform, [loaded(video("a"))]))
-      ).toBeTruthy();
+      expect(mediaFits(mediaFitOn(platform, [loaded(video("a"))]))).toBeTruthy();
     }
   });
 
@@ -114,31 +106,26 @@ describe(mediaFitOn, () => {
   });
 
   it("weighs each file against its own type's limit", () => {
+    expect(mediaFitOn("x", [loaded(file("a", { byteSize: 6 * mebibyte }))]).problems).toStrictEqual(
+      [
+        {
+          _tag: "mediaTooLarge",
+          byteSize: 6 * mebibyte,
+          kind: "image",
+          maximum: 5 * mebibyte,
+          position: 1,
+        },
+      ],
+    );
     expect(
-      mediaFitOn("x", [loaded(file("a", { byteSize: 6 * mebibyte }))]).problems
-    ).toStrictEqual([
-      {
-        _tag: "mediaTooLarge",
-        byteSize: 6 * mebibyte,
-        kind: "image",
-        maximum: 5 * mebibyte,
-        position: 1,
-      },
-    ]);
-    expect(
-      mediaFitOn("x", [
-        loaded(file("a", { byteSize: 6 * mebibyte, contentType: "image/gif" })),
-      ]).problems
+      mediaFitOn("x", [loaded(file("a", { byteSize: 6 * mebibyte, contentType: "image/gif" }))])
+        .problems,
     ).toStrictEqual([]);
   });
 
   it("refuses a LinkedIn video smaller than LinkedIn takes", () => {
-    expect(
-      mediaFitOn("linkedin", [loaded(small(75_000))]).problems
-    ).toStrictEqual([]);
-    expect(
-      mediaFitOn("linkedin", [loaded(small(74_999))]).problems
-    ).toStrictEqual([
+    expect(mediaFitOn("linkedin", [loaded(small(75_000))]).problems).toStrictEqual([]);
+    expect(mediaFitOn("linkedin", [loaded(small(74_999))]).problems).toStrictEqual([
       {
         _tag: "mediaTooSmall",
         byteSize: 74_999,
@@ -151,8 +138,7 @@ describe(mediaFitOn, () => {
 
   it("keeps videos within the platform's durations and counts", () => {
     expect(
-      mediaFitOn("x", [loaded(video("a", 150_000)), loaded(video("b", 400))])
-        .problems
+      mediaFitOn("x", [loaded(video("a", 150_000)), loaded(video("b", 400))]).problems,
     ).toStrictEqual([
       {
         _tag: "videoTooLong",
@@ -173,9 +159,7 @@ describe(mediaFitOn, () => {
   });
 
   it("takes one MP4 on Snapchat, of 5 to 300 seconds", () => {
-    expect(
-      mediaFits(mediaFitOn("snapchat", [loaded(video("a"))]))
-    ).toBeTruthy();
+    expect(mediaFits(mediaFitOn("snapchat", [loaded(video("a"))]))).toBeTruthy();
 
     for (const media of [
       [loaded(file("a"))],
@@ -190,9 +174,7 @@ describe(mediaFitOn, () => {
   it("keeps a video apart from images where the platform must", () => {
     const both = [loaded(file("a")), loaded(video("b"))];
 
-    expect(mediaFitOn("mastodon", both).problems).toStrictEqual([
-      { _tag: "mixedMedia" },
-    ]);
+    expect(mediaFitOn("mastodon", both).problems).toStrictEqual([{ _tag: "mixedMedia" }]);
     expect(mediaFitOn("threads", both).problems).toStrictEqual([]);
   });
 
@@ -208,9 +190,7 @@ describe(mediaFitOn, () => {
   });
 
   it("checks the alt text against the platform's limit", () => {
-    expect(
-      mediaFitOn("x", [loaded(file("a"), "😀".repeat(1001))]).problems
-    ).toStrictEqual([
+    expect(mediaFitOn("x", [loaded(file("a"), "😀".repeat(1001))]).problems).toStrictEqual([
       {
         _tag: "altTextTooLong",
         kind: "image",
@@ -233,9 +213,7 @@ describe(mediaFitOn, () => {
     expect(mediaFitOn("instagram", attached).missingAltText).toBe(2);
     expect(mediaFitOn("tiktok", attached).missingAltText).toBe(0);
     expect(
-      (["mastodon", "instagram", "tiktok"] as const).map((platform) =>
-        showsAltText(platform)
-      )
+      (["mastodon", "instagram", "tiktok"] as const).map((platform) => showsAltText(platform)),
     ).toStrictEqual([true, true, false]);
   });
 
@@ -247,9 +225,7 @@ describe(mediaFitOn, () => {
     };
 
     expect(mediaFitOn("instagram", [pending]).problems).toStrictEqual([]);
-    expect(
-      mediaFitOn("facebook", [loaded(video("b", 7_200_000))]).problems
-    ).toStrictEqual([]);
+    expect(mediaFitOn("facebook", [loaded(video("b", 7_200_000))]).problems).toStrictEqual([]);
   });
 });
 
@@ -275,8 +251,8 @@ describe("a document attached to a post", () => {
     (platform) => {
       expect(
         mediaFitOn(platform, [attachedPdf]).problems.filter(
-          ({ _tag }) => _tag === "mediaTypeUnsupported"
-        )
+          ({ _tag }) => _tag === "mediaTypeUnsupported",
+        ),
       ).toStrictEqual([
         {
           _tag: "mediaTypeUnsupported",
@@ -285,7 +261,7 @@ describe("a document attached to a post", () => {
           position: 1,
         },
       ]);
-    }
+    },
   );
 });
 
@@ -294,24 +270,20 @@ describe("the media of a story or a reel", () => {
   const tall = file("a", { dimensions: { height: 1920, width: 1080 } });
 
   it("follow the format the channel's options choose", () => {
-    expect(
-      mediaFits(mediaFitOn("instagram", [loaded(tall)], story))
-    ).toBeTruthy();
+    expect(mediaFits(mediaFitOn("instagram", [loaded(tall)], story))).toBeTruthy();
     expect(mediaFits(mediaFitOn("instagram", [loaded(tall)]))).toBeFalsy();
     expect(
       mediaFitOn("facebook", [loaded(video("a", 91_000))], {
         format: "reel",
         platform: "facebook",
-      }).problems.map(({ _tag }) => _tag)
+      }).problems.map(({ _tag }) => _tag),
     ).toStrictEqual(["videoTooLong"]);
   });
 
   it("ask no alt text on a story, which keeps none", () => {
     expect(showsAltText("instagram")).toBeTruthy();
     expect(showsAltText("instagram", story)).toBeFalsy();
-    expect(
-      mediaFitOn("instagram", [loaded(tall, "")], story).missingAltText
-    ).toBe(0);
+    expect(mediaFitOn("instagram", [loaded(tall, "")], story).missingAltText).toBe(0);
   });
 });
 
@@ -339,9 +311,8 @@ describe("the chats' media", () => {
 
   it("refuses a Telegram photo whose sides add up to more than 10,000", () => {
     expect(
-      mediaFitOn("telegram", [
-        loaded(file("a", { dimensions: { height: 5000, width: 5001 } })),
-      ]).problems
+      mediaFitOn("telegram", [loaded(file("a", { dimensions: { height: 5000, width: 5001 } }))])
+        .problems,
     ).toStrictEqual([
       {
         _tag: "sideSumTooLarge",

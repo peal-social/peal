@@ -128,9 +128,7 @@ export const createdIn = (rows: readonly ImportRowResult[]): number =>
   rows.filter(({ _tag }) => _tag === "created").length;
 
 /** The dry run's rows as the screen shows them. */
-export const checkResultOf = (
-  rows: readonly ModelCheckedRow[]
-): ImportResult => ({
+export const checkResultOf = (rows: readonly ModelCheckedRow[]): ImportResult => ({
   created: 0,
   rows: rows.map((row) =>
     row._tag === "Unreadable"
@@ -139,7 +137,7 @@ export const checkResultOf = (
           repeats: row.repeats?.earlier ?? null,
           row: row.row,
           verdict: row.verdict,
-        })
+        }),
   ),
 });
 
@@ -149,7 +147,7 @@ export const checkResultOf = (
  * membership, which fails the import whole, as a request refused would.
  */
 export const importResultOf = (
-  progress: Extract<Progress, { readonly _tag: "Accepted" }>
+  progress: Extract<Progress, { readonly _tag: "Accepted" }>,
 ): ImportResult | "forbidden" => {
   const rows: ImportRowResult[] = [];
 

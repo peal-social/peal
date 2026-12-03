@@ -1,5 +1,4 @@
 import { describe, expect, it } from "@effect/vitest";
-
 import { shortLinkCodeOf } from "#staff/short-link-code.ts";
 
 describe(shortLinkCodeOf, () => {

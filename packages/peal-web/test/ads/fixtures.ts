@@ -1,5 +1,4 @@
 import { DateTime } from "effect";
-
 import type { AdAccount } from "#ads/shapes.ts";
 
 export const at = (iso: string) => DateTime.makeUnsafe(iso);

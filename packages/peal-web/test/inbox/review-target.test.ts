@@ -4,7 +4,6 @@ import { ReplyId } from "peal-domain-inbox/Comment/Reply.id";
 import { ReviewId } from "peal-domain-inbox/Review/Review.id";
 import type { ReviewRow } from "peal-domain-inbox/Review/Reviews.query";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
-
 import { replyChoice } from "#inbox/composer-choice.ts";
 import {
   hasLocationReply,
@@ -21,7 +20,7 @@ const reviewOf = (
   key: string,
   waiting: boolean,
   updatedAt: string,
-  over: Partial<ReviewRow> = {}
+  over: Partial<ReviewRow> = {},
 ): ReviewRow => ({
   archived: false,
   locationReply: null,
@@ -45,7 +44,7 @@ const answered = reviewOf("1", false, "2026-11-12T10:00:00Z");
 
 const reply = (
   status: ReviewRow["replies"][number]["status"],
-  writtenAt = "2026-11-14T11:00:00Z"
+  writtenAt = "2026-11-14T11:00:00Z",
 ): ReviewRow["replies"][number] => ({
   authorId: null,
   automationId: null,
@@ -58,12 +57,9 @@ const reply = (
 describe("whom the review composer answers", () => {
   it("answers the oldest review still waiting until the member chooses one", () => {
     expect(reviewTargetOf([latest, waiting, answered], null)).toBe(waiting);
-    expect(
-      reviewTargetOf(
-        [latest, waiting, answered],
-        replyChoice(answered.reviewId)
-      )
-    ).toBe(answered);
+    expect(reviewTargetOf([latest, waiting, answered], replyChoice(answered.reviewId))).toBe(
+      answered,
+    );
   });
 
   it("answers the latest when none waits, and nothing without reviews", () => {
@@ -88,12 +84,10 @@ describe("where a reply from Peal stands", () => {
           ...latest,
           withdrawal: { _tag: "Done", at: at("2026-11-14T12:00:00Z") },
         },
-        sent
-      )
+        sent,
+      ),
     ).toBe("withdrawn");
-    expect(
-      replyStatusOf(latest, reply({ _tag: "Pending", attemptedAt: null }))
-    ).toBe("sending");
+    expect(replyStatusOf(latest, reply({ _tag: "Pending", attemptedAt: null }))).toBe("sending");
   });
 
   it("holds the composer while one is on its way or in doubt", () => {
@@ -108,10 +102,8 @@ describe("where a reply from Peal stands", () => {
             reason: "noResponse",
           }),
         ],
-      })
+      }),
     ).toBeTruthy();
-    expect(
-      hasLocationReply({ ...latest, locationReply: "Thanks" })
-    ).toBeTruthy();
+    expect(hasLocationReply({ ...latest, locationReply: "Thanks" })).toBeTruthy();
   });
 });

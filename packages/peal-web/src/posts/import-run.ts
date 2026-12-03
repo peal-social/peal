@@ -2,11 +2,9 @@ import { Duration, Effect, Option, Schedule } from "effect";
 import { Reactivity } from "effect/reactivity";
 import type { Progress } from "peal-domain-publishing/Import/ImportState";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
-
 import { domainRuntime, sendOnce } from "#api/atoms.ts";
 import { inWorkspace, PublishingApi } from "#api/domain.ts";
 import { postsChanged } from "#publishing/atoms.ts";
-
 import { checkResultOf, importResultOf } from "./import-result.ts";
 import type { ImportResult, ImportUnreadable } from "./import-result.ts";
 
@@ -38,13 +36,13 @@ const notYet = { _tag: "NotYet" } as const;
 export const progressWhenDone = <E, R>(
   read: Effect.Effect<Progress | null, E, R>,
   every: Duration.Input,
-  within: Duration.Input
+  within: Duration.Input,
 ): Effect.Effect<Option.Option<Accepted>, E, R> =>
   read.pipe(
     Effect.flatMap((progress) =>
       progress?._tag === "Accepted" && progress.done
         ? Effect.succeed(progress)
-        : Effect.fail(notYet)
+        : Effect.fail(notYet),
     ),
     Effect.retry({
       schedule: Schedule.spaced(every),
@@ -53,8 +51,8 @@ export const progressWhenDone = <E, R>(
     Effect.timeoutOption(within),
     Effect.catchIf(
       (failure): failure is typeof notYet => failure === notYet,
-      () => Effect.succeedNone
-    )
+      () => Effect.succeedNone,
+    ),
   );
 
 // The model's refusal of a file it cannot read, as the screen's state reads it.
@@ -74,11 +72,7 @@ const flat = (failure: {
  * check it, and against the rows before it; nothing is made.
  */
 export const checkImport = domainRuntime.fn(
-  (input: {
-    readonly workspaceId: string;
-    readonly key: string;
-    readonly csv: string;
-  }) =>
+  (input: { readonly workspaceId: string; readonly key: string; readonly csv: string }) =>
     PublishingApi.Client.pipe(
       Effect.flatMap((publishing) =>
         publishing.CheckImport(
@@ -87,14 +81,12 @@ export const checkImport = domainRuntime.fn(
             importKey: input.key,
             workspaceId: WorkspaceId.make(input.workspaceId),
           },
-          inWorkspace(input.workspaceId)
-        )
+          inWorkspace(input.workspaceId),
+        ),
       ),
       Effect.map(({ rows }): ImportResult => checkResultOf(rows)),
-      Effect.catchTag("ImportUnreadable", (failure) =>
-        Effect.fail(flat(failure))
-      )
-    )
+      Effect.catchTag("ImportUnreadable", (failure) => failure.pipe(flat, Effect.fail)),
+    ),
 );
 
 /**
@@ -104,11 +96,7 @@ export const checkImport = domainRuntime.fn(
  * import, which a retry sends again under the same key.
  */
 export const runImport = domainRuntime.fn(
-  (input: {
-    readonly workspaceId: string;
-    readonly key: string;
-    readonly csv: string;
-  }) =>
+  (input: { readonly workspaceId: string; readonly key: string; readonly csv: string }) =>
     Effect.gen(function* importRows() {
       const publishing = yield* PublishingApi.Client;
       const options = inWorkspace(input.workspaceId);
@@ -121,19 +109,15 @@ export const runImport = domainRuntime.fn(
               importKey: input.key,
               workspaceId: WorkspaceId.make(input.workspaceId),
             },
-            { ...options, commandId, consistency: "strong" }
+            { ...options, commandId, consistency: "strong" },
           ),
-        `import:${input.key}`
-      ).pipe(
-        Effect.catchTag("ImportUnreadable", (failure) =>
-          Effect.fail(flat(failure))
-        )
-      );
+        `import:${input.key}`,
+      ).pipe(Effect.catchTag("ImportUnreadable", (failure) => failure.pipe(flat, Effect.fail)));
 
       const done = yield* progressWhenDone(
         publishing.ImportProgress.get(reply.importId, options),
         importReadEvery,
-        importFollowFor
+        importFollowFor,
       );
 
       if (Option.isNone(done)) {
@@ -145,5 +129,5 @@ export const runImport = domainRuntime.fn(
       return result === "forbidden"
         ? yield* Effect.fail({ _tag: "MissingPermission" as const })
         : result;
-    }).pipe(Reactivity.mutation(postsChanged(input.workspaceId)))
+    }).pipe(Reactivity.mutation(postsChanged(input.workspaceId))),
 );

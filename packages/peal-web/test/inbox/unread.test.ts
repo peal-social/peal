@@ -1,9 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
-
 import { unreadNow } from "#inbox/unread.ts";
-
 import { at, conversation } from "./fixtures.ts";
 
 const outboxReadAt = (readAt: string | null) => ({

@@ -1,16 +1,11 @@
 import { describe, expect, it } from "@effect/vitest";
 import { DateTime } from "effect";
-import type {
-  PostRow,
-  SocialAccountDayRow,
-  Totals,
-} from "peal-domain-analytics/Snapshots";
+import type { PostRow, SocialAccountDayRow, Totals } from "peal-domain-analytics/Snapshots";
 import { CalendarDay } from "peal-domain-shared/CalendarDay";
 import { PostId } from "peal-domain-shared/Post.id";
 import { PostTargetId } from "peal-domain-shared/PostTarget.id";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
-
 import {
   channelSeriesOf,
   daysOf,
@@ -40,7 +35,7 @@ const dayRow = (
   socialAccountId: typeof mastodon,
   date: string,
   followers: number | null,
-  views: number | null = null
+  views: number | null = null,
 ): SocialAccountDayRow => ({
   day: day(date),
   followers,
@@ -56,7 +51,7 @@ const post = (
   id: string,
   socialAccountId: typeof mastodon,
   publishedAt: string,
-  likes: number
+  likes: number,
 ): PostRow => ({
   latest: {
     clicks: null,
@@ -98,14 +93,15 @@ describe(followerChangeOf, () => {
         dayRow(mastodon, "2026-11-02", 110),
         dayRow(mastodon, "2026-11-01", 100),
         dayRow(bluesky, "2026-11-02", 50),
-      ])
+      ]),
     ).toStrictEqual({ current: 160, gained: 10 });
   });
 
   it("knows nothing where nothing was read", () => {
-    expect(
-      followerChangeOf([dayRow(mastodon, "2026-11-01", null)])
-    ).toStrictEqual({ current: null, gained: null });
+    expect(followerChangeOf([dayRow(mastodon, "2026-11-01", null)])).toStrictEqual({
+      current: null,
+      gained: null,
+    });
   });
 });
 
@@ -142,10 +138,7 @@ describe(dashboardOf, () => {
       previousKept: true,
       previousRange: { from: day("2026-10-30"), to: day("2026-10-31") },
     },
-    days: [
-      dayRow(mastodon, "2026-11-01", 100, 40),
-      dayRow(mastodon, "2026-11-02", 110, 60),
-    ],
+    days: [dayRow(mastodon, "2026-11-01", 100, 40), dayRow(mastodon, "2026-11-02", 110, 60)],
     posts: [post("1", mastodon, "2026-11-02T09:00:00Z", 20)],
     previousDays: [],
     ...range,
@@ -192,9 +185,7 @@ describe(dashboardOf, () => {
   });
 
   it("groups by channel and by platform", () => {
-    expect(dashboard.channels.map(({ channelId }) => channelId)).toStrictEqual([
-      "a1",
-    ]);
+    expect(dashboard.channels.map(({ channelId }) => channelId)).toStrictEqual(["a1"]);
     expect(dashboard.platforms[0]?.platform).toBe("mastodon");
     expect(dashboard.platforms[0]?.totals.likes).toBe(20);
     expect(dashboard.channels[0]?.previousTotals.posts).toBe(0);
@@ -217,7 +208,7 @@ describe(dashboardOf, () => {
       [
         post("1", mastodon, "2026-11-02T09:00:00Z", 20),
         post("2", bluesky, "2026-11-02T09:00:00Z", 99),
-      ]
+      ],
     );
 
     expect(series.totals.likes).toBe(20);

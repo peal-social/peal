@@ -5,11 +5,10 @@ import { Result } from "peal-domain-publishing/Post/PostIndex";
 import { QueueId } from "peal-domain-publishing/Queue/Slot.id";
 import { TagId } from "peal-domain-publishing/Tag/Tag.id";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
-
 import type { PostStatus } from "#posts/shapes.ts";
 
 /** How a finished post ended. */
-export type PostOutcome = typeof Result.Type;
+export type PostOutcome = Result;
 
 /**
  * What the publishing model's `List` is asked: its filters (a list of ids
@@ -58,13 +57,8 @@ interface QueryString {
   readonly get: (name: string) => string | null;
 }
 
-const read = <A>(
-  schema: Schema.Codec<A, string>,
-  value: string | null
-): Option.Option<A> =>
-  value === null || value === ""
-    ? Option.none()
-    : Schema.decodeUnknownOption(schema)(value);
+const read = <A>(schema: Schema.Codec<A, string>, value: string | null): Option.Option<A> =>
+  value === null || value === "" ? Option.none() : Schema.decodeOption(schema)(value);
 
 type Writable<T> = { -readonly [K in keyof T]: T[K] };
 
@@ -110,17 +104,13 @@ export const queryOf = (filters: PostListFilters): string =>
   new URLSearchParams([
     ...(filters.status === undefined ? [] : [["status", filters.status]]),
     ...(filters.outcome === undefined ? [] : [["outcome", filters.outcome]]),
-    ...(filters.channelId === undefined
-      ? []
-      : [["channel", filters.channelId]]),
+    ...(filters.channelId === undefined ? [] : [["channel", filters.channelId]]),
     ...(filters.tagId === undefined ? [] : [["tag", filters.tagId]]),
     ...(filters.queueId === undefined ? [] : [["queue", filters.queueId]]),
   ]).toString();
 
 /** The status the model's list is asked for, by its own names. */
-export const listedOf = (
-  status: PostStatus | undefined
-): PostRow["status"] | undefined =>
+export const listedOf = (status: PostStatus | undefined): PostRow["status"] | undefined =>
   status === "awaitingApproval" ? "pendingApproval" : status;
 
 /**
@@ -172,7 +162,7 @@ export type FilterName = "channel" | "outcome" | "queue" | "status" | "tag";
 export const withFilter = (
   filters: PostListFilters,
   name: FilterName,
-  value: string | undefined
+  value: string | undefined,
 ): PostListFilters => {
   const query = new URLSearchParams(queryOf(filters));
 
@@ -209,9 +199,7 @@ export type PostView = (typeof postViews)[number]["view"];
 export const postViewPath = (view: PostView): string => {
   const status = postViews.find((listed) => listed.view === view)?.status;
 
-  return status === undefined
-    ? "/posts"
-    : `/posts?${queryOf({ ...noFilters, status })}`;
+  return status === undefined ? "/posts" : `/posts?${queryOf({ ...noFilters, status })}`;
 };
 
 /** Whether a tab shows the list's status, so no chip repeats it. */

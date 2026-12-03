@@ -64,7 +64,7 @@ const ended = async (steps: SignOutSteps): Promise<boolean> => {
  */
 export const signOutAndLoad = async (
   steps: SignOutSteps,
-  request: SignOutRequest
+  request: SignOutRequest,
 ): Promise<boolean> => {
   if (!(await ended(steps)) && request.sessionGone !== true) {
     request.refused?.();

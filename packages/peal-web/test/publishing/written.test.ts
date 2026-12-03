@@ -2,13 +2,7 @@
 // composer opens once a post is scheduled read the index before it held
 // the post, and showed the week without it (the end-to-end run found it).
 import { describe, expect, it } from "@effect/vitest";
-
-import {
-  keptWrites,
-  waitingFor,
-  withWrites,
-  writtenOf,
-} from "#publishing/written.ts";
+import { keptWrites, waitingFor, withWrites, writtenOf } from "#publishing/written.ts";
 
 describe("what a command's answer says it wrote", () => {
   it("is its stream and version, for an aggregate's command", () => {
@@ -18,7 +12,7 @@ describe("what a command's answer says it wrote", () => {
         reply: null,
         stream: "Post/p-1",
         version: 3,
-      })
+      }),
     ).toStrictEqual([{ stream: "Post/p-1", version: 3 }]);
   });
 
@@ -31,7 +25,7 @@ describe("what a command's answer says it wrote", () => {
         ],
         events: [],
         reply: null,
-      })
+      }),
     ).toStrictEqual([
       { stream: "Post/p-1", version: 2 },
       { stream: "PostTags/p-1", version: 1 },
@@ -51,7 +45,7 @@ describe("the writes a workspace's lists wait for", () => {
         { stream: "Post/p-1", version: 1 },
         { stream: "Post/p-2", version: 1 },
       ],
-      [{ stream: "Post/p-1", version: 2 }]
+      [{ stream: "Post/p-1", version: 2 }],
     );
 
     expect(kept).toStrictEqual([

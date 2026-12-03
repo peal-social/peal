@@ -1,24 +1,9 @@
 {
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
-    "lib": ["esnext", "dom"],
-    "jsx": "react-jsx",
-    "types": ["node"],
-    // Next.js's plugin replaces the base's list, so Effect's is listed again:
-    // the language service merges its options with the base's entry, key by
-    // key, and drops them only when the entry is gone.
-    "plugins": [{ "name": "@effect/language-service" }, { "name": "next" }]
+    "lib": ["esnext", "dom", "dom.iterable"],
+    "types": ["node"]
   },
-  "include": [
-    "next-env.d.ts",
-    "next.config.ts",
-    "src/**/*.ts",
-    "src/**/*.tsx",
-    "scripts/**/*.ts",
-    "test/**/*.ts",
-    "test/**/*.tsx",
-    ".next/types/**/*.ts",
-    ".next/dev/types/**/*.ts"
-  ],
-  "exclude": ["node_modules"]
+  "include": ["vite.config.ts", "src/**/*.ts", "scripts/**/*.ts", "test/**/*.ts"],
+  "exclude": ["node_modules", "dist"]
 }

@@ -11,13 +11,10 @@ import { workspaceHeader } from "peal-domain-shared/Session.middleware";
 // one, its reason; never a platform's words.
 
 /** A refusal the route answered, by its kind, or `Unavailable` when no answer came. */
-export class RouteRefused extends Schema.TaggedError<RouteRefused>()(
-  "RouteRefused",
-  {
-    kind: Schema.String,
-    reason: Schema.optionalKey(Schema.String),
-  }
-) {}
+export class RouteRefused extends Schema.TaggedError<RouteRefused>()("RouteRefused", {
+  kind: Schema.String,
+  reason: Schema.optionalKey(Schema.String),
+}) {}
 
 const RefusalSchema = Schema.Struct({
   _tag: Schema.String,
@@ -28,13 +25,10 @@ const decodeRefusal = Schema.decodeUnknownOption(RefusalSchema);
 
 /** A JSON body: a key left undefined is not sent. */
 export type RouteBody = Readonly<
-  Record<
-    string,
-    string | number | boolean | null | readonly string[] | undefined
-  >
+  Record<string, string | number | boolean | null | readonly string[] | undefined>
 >;
 
-const unavailable = new RouteRefused({ kind: "Unavailable" });
+const unavailable = RouteRefused.make({ kind: "Unavailable" });
 
 /**
  * Calls one of the server's routes: a GET without `body`, a POST with
@@ -50,7 +44,7 @@ export const callRoute = <A>(
     /** Headers of the route's own (a connect link's token). */
     readonly headers?: Readonly<Record<string, string>>;
   },
-  answer: Schema.Codec<A, unknown>
+  answer: Schema.Codec<A, unknown>,
 ): Effect.Effect<A, RouteRefused> =>
   Effect.gen(function* requested() {
     const client = yield* HttpClient.HttpClient;
@@ -65,7 +59,7 @@ export const callRoute = <A>(
       request.body === undefined
         ? HttpClientRequest.get(url, { headers })
         : HttpClientRequest.post(url, { headers }).pipe(
-            HttpClientRequest.bodyJsonUnsafe(request.body)
+            HttpClientRequest.bodyJsonUnsafe(request.body),
           );
 
     const response = yield* client.execute(sent);
@@ -75,32 +69,27 @@ export const callRoute = <A>(
     if (response.status >= 400) {
       return yield* decodeRefusal(body).pipe(
         Effect.fromOption,
-        Effect.map(
-          ({ _tag, reason }) =>
-            new RouteRefused(
-              reason === undefined ? { kind: _tag } : { kind: _tag, reason }
-            )
+        Effect.map(({ _tag, reason }) =>
+          RouteRefused.make(reason === undefined ? { kind: _tag } : { kind: _tag, reason }),
         ),
-        Effect.orElseSucceed(
-          () =>
-            new RouteRefused({
-              kind: response.status === 404 ? "NotFound" : "Unavailable",
-            })
+        Effect.orElseSucceed(() =>
+          RouteRefused.make({
+            kind: response.status === 404 ? "NotFound" : "Unavailable",
+          }),
         ),
-        Effect.flatMap(Effect.fail)
+        Effect.flatMap(Effect.fail),
       );
     }
 
-    return yield* Schema.decodeUnknownEffect(answer)(body);
+    return yield* Schema.decodeEffect(answer)(body);
   }).pipe(
     Effect.mapError((failure) =>
-      Predicate.isTagged(failure, "RouteRefused") &&
-      failure instanceof RouteRefused
+      Predicate.isTagged(failure, "RouteRefused") && Schema.is(RouteRefused)(failure)
         ? failure
-        : unavailable
+        : unavailable,
     ),
     Effect.provide(FetchHttpClient.layer),
     Effect.provideService(FetchHttpClient.RequestInit, {
       credentials: "same-origin",
-    })
+    }),
   );

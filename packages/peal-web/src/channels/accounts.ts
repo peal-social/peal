@@ -4,7 +4,6 @@ import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import type { Status } from "peal-domain-social-accounts/Account/Standing";
 import type { Login, Platform } from "peal-domain-social-accounts/Platform";
-
 import { domainRuntime, liveView, sendOnce } from "#api/atoms.ts";
 import { inWorkspace, SocialAccountsApi } from "#api/domain.ts";
 
@@ -90,19 +89,13 @@ export const rosterAtom = Atom.family((workspaceId: string) => {
   return liveView({
     follow: Stream.unwrap(
       SocialAccountsApi.Client.pipe(
-        Effect.map((accounts) =>
-          accounts.Roster.watch(key, inWorkspace(workspaceId))
-        )
-      )
-    ).pipe(
-      Stream.map(({ state }) => (state === null ? [] : channelsOf(state)))
-    ),
+        Effect.map((accounts) => accounts.Roster.watch(key, inWorkspace(workspaceId))),
+      ),
+    ).pipe(Stream.map(({ state }) => (state === null ? [] : channelsOf(state)))),
     keys: channelsChanged(workspaceId),
     read: SocialAccountsApi.Client.pipe(
-      Effect.flatMap((accounts) =>
-        accounts.Roster.get(key, inWorkspace(workspaceId))
-      ),
-      Effect.map((roster) => (roster === null ? [] : channelsOf(roster)))
+      Effect.flatMap((accounts) => accounts.Roster.get(key, inWorkspace(workspaceId))),
+      Effect.map((roster) => (roster === null ? [] : channelsOf(roster))),
     ),
   });
 });
@@ -126,12 +119,13 @@ export const renameChannel = domainRuntime.fn(
                 accountId: SocialAccountId.make(input.channelId),
                 label: input.label,
               },
-              { ...inWorkspace(input.workspaceId), commandId }
+              { ...inWorkspace(input.workspaceId), commandId },
             ),
-          input.commandId
-        )
-      )
-    ).pipe(Reactivity.mutation(channelsChanged(input.workspaceId)))
+          input.commandId,
+        ),
+      ),
+      Reactivity.mutation(channelsChanged(input.workspaceId)),
+    ),
 );
 
 /** Turns a channel off: nothing goes out on it until it is turned back on. */
@@ -142,12 +136,13 @@ export const disableChannel = domainRuntime.fn((input: ChannelCommand) =>
         (commandId) =>
           accounts.DisableAccount(
             { accountId: SocialAccountId.make(input.channelId) },
-            { ...inWorkspace(input.workspaceId), commandId }
+            { ...inWorkspace(input.workspaceId), commandId },
           ),
-        input.commandId
-      )
-    )
-  ).pipe(Reactivity.mutation(channelsChanged(input.workspaceId)))
+        input.commandId,
+      ),
+    ),
+    Reactivity.mutation(channelsChanged(input.workspaceId)),
+  ),
 );
 
 /** Turns a channel back on. */
@@ -158,12 +153,13 @@ export const enableChannel = domainRuntime.fn((input: ChannelCommand) =>
         (commandId) =>
           accounts.EnableAccount(
             { accountId: SocialAccountId.make(input.channelId) },
-            { ...inWorkspace(input.workspaceId), commandId }
+            { ...inWorkspace(input.workspaceId), commandId },
           ),
-        input.commandId
-      )
-    )
-  ).pipe(Reactivity.mutation(channelsChanged(input.workspaceId)))
+        input.commandId,
+      ),
+    ),
+    Reactivity.mutation(channelsChanged(input.workspaceId)),
+  ),
 );
 
 /** Disconnects a channel: the workspace forgets it and its tokens. */
@@ -174,10 +170,11 @@ export const disconnectChannel = domainRuntime.fn((input: ChannelCommand) =>
         (commandId) =>
           accounts.DisconnectAccount(
             { accountId: SocialAccountId.make(input.channelId) },
-            { ...inWorkspace(input.workspaceId), commandId }
+            { ...inWorkspace(input.workspaceId), commandId },
           ),
-        input.commandId
-      )
-    )
-  ).pipe(Reactivity.mutation(channelsChanged(input.workspaceId)))
+        input.commandId,
+      ),
+    ),
+    Reactivity.mutation(channelsChanged(input.workspaceId)),
+  ),
 );

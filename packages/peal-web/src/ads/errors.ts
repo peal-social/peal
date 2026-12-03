@@ -74,48 +74,32 @@ const reasons = new Map<string, AdsErrorKey>([
 ]);
 
 const decodeOverCeiling = Schema.decodeUnknownOption(
-  Schema.Struct({
-    _tag: Schema.Literal("CeilingExceeded"),
+  Schema.TaggedStruct("CeilingExceeded", {
     ceiling: Schema.Struct({ amount: Schema.Number, currency: Schema.String }),
     committed: Schema.Number,
     requested: Schema.Number,
-  })
+  }),
 );
 
 const decodeMismatch = Schema.decodeUnknownOption(
-  Schema.Struct({
-    _tag: Schema.Literal("CurrencyMismatch"),
-    expected: Schema.String,
-  })
+  Schema.TaggedStruct("CurrencyMismatch", { expected: Schema.String }),
 );
 
 const decodeInvalid = Schema.decodeUnknownOption(
-  Schema.Struct({
-    _tag: Schema.Literal("InvalidBoost"),
-    violations: Schema.Array(Violation),
-  })
+  Schema.TaggedStruct("InvalidBoost", { violations: Schema.Array(Violation) }),
 );
 
 const decodeUnusable = Schema.decodeUnknownOption(
-  Schema.Struct({
-    _tag: Schema.Literal("AccountUnusable"),
-    status: AccountStatus,
-  })
+  Schema.TaggedStruct("AccountUnusable", { status: AccountStatus }),
 );
 
 const decodeLimit = Schema.decodeUnknownOption(
-  Schema.Struct({
-    _tag: Schema.Literal("LimitReached"),
-    reason: Schema.String,
-    resetsAt: Schema.DateTimeUtc,
-  })
+  Schema.TaggedStruct("LimitReached", { reason: Schema.String, resetsAt: Schema.DateTimeUtc }),
 );
 
 const isLimitReason = Schema.is(LimitReason);
 
-const decodeTag = Schema.decodeUnknownOption(
-  Schema.Struct({ _tag: Schema.String })
-);
+const decodeTag = Schema.decodeUnknownOption(Schema.Struct({ _tag: Schema.String }));
 
 /** What the catalogue explains a refusal with. */
 export const explainAdsError = (error: { readonly _tag: string }): AdsError =>
@@ -132,16 +116,16 @@ export const explainAdsError = (error: { readonly _tag: string }): AdsError =>
         Option.map(({ expected }): AdsError => ({
           accountCurrency: expected,
           key: "currencyMismatch",
-        }))
-      )
+        })),
+      ),
     ),
     Option.orElse(() =>
       decodeInvalid(error).pipe(
         Option.map(({ violations }): AdsError => ({
           key: "boostInvalid",
           violations,
-        }))
-      )
+        })),
+      ),
     ),
     Option.orElse(() =>
       decodeLimit(error).pipe(
@@ -149,23 +133,23 @@ export const explainAdsError = (error: { readonly _tag: string }): AdsError =>
           key: "limitReached",
           reason: isLimitReason(reason) ? reason : "other",
           resetsAt: DateTime.toDate(resetsAt),
-        }))
-      )
+        })),
+      ),
     ),
     Option.orElse(() =>
       decodeUnusable(error).pipe(
         Option.map((): AdsError => ({
           key: "accountUnusable",
           reason: "other",
-        }))
-      )
+        })),
+      ),
     ),
     Option.getOrElse((): AdsError => ({
       key: decodeTag(error).pipe(
         Option.flatMap(({ _tag }) => Option.fromUndefinedOr(reasons.get(_tag))),
-        Option.getOrElse((): AdsErrorKey => "unknown")
+        Option.getOrElse((): AdsErrorKey => "unknown"),
       ),
-    }))
+    })),
   );
 
 /**
@@ -174,13 +158,13 @@ export const explainAdsError = (error: { readonly _tag: string }): AdsError =>
  * down, is unknown.
  */
 export const adsErrorOf = <A, E extends { readonly _tag: string }>(
-  exit: Exit.Exit<A, E>
+  exit: Exit.Exit<A, E>,
 ): Option.Option<AdsError> =>
   Exit.isSuccess(exit)
     ? Option.none()
-    : Option.some(
-        Cause.findErrorOption(exit.cause).pipe(
-          Option.map(explainAdsError),
-          Option.getOrElse((): AdsError => ({ key: "unknown" }))
-        )
+    : exit.cause.pipe(
+        Cause.findErrorOption,
+        Option.map(explainAdsError),
+        Option.getOrElse((): AdsError => ({ key: "unknown" })),
+        Option.some,
       );

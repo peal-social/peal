@@ -1,11 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
-
-import {
-  assignableRoles,
-  mayRemove,
-  ownersAmong,
-  rolesFor,
-} from "#settings/member-rules.ts";
+import { assignableRoles, mayRemove, ownersAmong, rolesFor } from "#settings/member-rules.ts";
 import type { Manager } from "#settings/member-rules.ts";
 
 const owner: Manager = {
@@ -40,12 +34,7 @@ describe(rolesFor, () => {
   });
 
   it("lets an admin give every role but owner, and leave owners alone", () => {
-    expect(rolesFor(admin, editor, 1)).toStrictEqual([
-      "admin",
-      "editor",
-      "contributor",
-      "viewer",
-    ]);
+    expect(rolesFor(admin, editor, 1)).toStrictEqual(["admin", "editor", "contributor", "viewer"]);
     expect(rolesFor(admin, coOwner, 2)).toStrictEqual([]);
   });
 
@@ -76,14 +65,7 @@ describe(mayRemove, () => {
 
 describe(ownersAmong, () => {
   it("counts the members whose roles include owner", () => {
-    expect(
-      ownersAmong([
-        owner,
-        coOwner,
-        editor,
-        { role: "admin, owner", userId: "x" },
-      ])
-    ).toBe(3);
+    expect(ownersAmong([owner, coOwner, editor, { role: "admin, owner", userId: "x" }])).toBe(3);
   });
 });
 

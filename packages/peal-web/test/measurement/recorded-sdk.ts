@@ -8,7 +8,7 @@ export type RecordedCall = readonly [string, ...unknown[]];
 /** A fake SDK, and the calls it received so far. */
 export const recordedSdk = (
   stored = "019a7b2c-0000-7000-8000-00000000000a",
-  session = "019a7b2c-0000-7000-8000-000000000003"
+  session = "019a7b2c-0000-7000-8000-000000000003",
 ) => {
   const calls: RecordedCall[] = [];
   // What each start was given, the `before_send` it keeps among them.

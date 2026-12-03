@@ -2,9 +2,7 @@ import { describe, expect, it } from "@effect/vitest";
 import type { ReplyStatus } from "peal-domain-inbox/Comment/Reply";
 import type { Message } from "peal-domain-inbox/Conversation/Message";
 import { MessageId } from "peal-domain-inbox/Conversation/Message.id";
-
 import { outgoingShown } from "#inbox/outgoing.ts";
-
 import { at } from "./fixtures.ts";
 
 const message = (id: string, status: ReplyStatus): Message => ({
@@ -45,7 +43,7 @@ describe("what the workspace sent, beside the conversation's messages", () => {
       outgoingShown(outbox, [
         listed("m_read", "2026-12-02T14:25:05Z"),
         listed("m_other", "2026-12-02T14:20:00Z"),
-      ]).map(({ messageId }) => messageId)
+      ]).map(({ messageId }) => messageId),
     ).toStrictEqual(["not-read-yet", "on-its-way", "failed"]);
   });
 
@@ -54,8 +52,8 @@ describe("what the workspace sent, beside the conversation's messages", () => {
     expect(
       outgoingShown(
         [message("off-the-page", sent("m_gone"))],
-        [{ platformMessageId: "m_later", sentAt: at("2026-12-02T15:00:00Z") }]
-      )
+        [{ platformMessageId: "m_later", sentAt: at("2026-12-02T15:00:00Z") }],
+      ),
     ).toStrictEqual([]);
   });
 });

@@ -56,8 +56,7 @@ export const reservedWorkspaceSlugs: readonly string[] = [
 
 const slugPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
 
-const idPattern =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u;
+const idPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u;
 
 /** Whether a workspace may be made with this slug. */
 export const isWorkspaceSlug = (slug: string): boolean =>
@@ -86,8 +85,7 @@ const wordsOf = (name: string, limit: number): string => {
  * (`maximes-workspace`): it may be reserved, taken or empty, which
  * `isWorkspaceSlug` and the server tell.
  */
-export const workspaceSlugWordsOf = (name: string): string =>
-  wordsOf(name, workspaceSlugMaxLength);
+export const workspaceSlugWordsOf = (name: string): string => wordsOf(name, workspaceSlugMaxLength);
 
 /**
  * A slug for a workspace of this name that is always one: its words, or

@@ -1,0 +1,348 @@
+import { Schema } from "effect";
+import { Route } from "effect/ui";
+
+export type Locale = "en" | "fr";
+
+export const locales: readonly Locale[] = ["en", "fr"];
+export const defaultLocale: Locale = "en";
+
+export const isLocale = (value: string): value is Locale => value === "en" || value === "fr";
+
+/** Extract locale from a pathname (`/fr/...` -> `"fr"`, else `"en"`). */
+export const localeFromPathname = (pathname: string): Locale =>
+  pathname === "/fr" || pathname.startsWith("/fr/") ? "fr" : "en";
+
+/** Strip leading `/en` or `/fr` locale prefix from a pathname. */
+export const stripLocalePrefix = (pathname: string): string => {
+  if (pathname === "/en" || pathname === "/fr") {
+    return "/";
+  }
+
+  if (pathname.startsWith("/en/") || pathname.startsWith("/fr/")) {
+    return pathname.slice(3);
+  }
+
+  return pathname;
+};
+
+/** Prefix a pathname with `/fr` when locale is French; English stays unprefixed. */
+export const localizePath = (pathname: string, locale: Locale): string => {
+  const clean = stripLocalePrefix(pathname);
+
+  if (locale === "en") {
+    return clean;
+  }
+
+  return clean === "/" ? "/fr" : `/fr${clean}`;
+};
+
+const optionalString = Schema.optionalKey(Schema.String);
+
+// Every route of the Peal web app (unprefixed canonical paths).
+// French `/fr/...` URLs are normalized by the router layer while preserving locale.
+export const AppRoute = Route.union({
+  // Root & workspace setup
+  Home: Route.make("/"),
+  CreateWorkspace: Route.make("/create"),
+  SetupChannels: Route.make("/create/:workspaceId/channels", {
+    params: { workspaceId: Schema.String },
+  }),
+
+  // Authentication
+  Login: Route.make("/login", {
+    search: {
+      error: optionalString,
+      from: optionalString,
+      next: optionalString,
+    },
+  }),
+  Signup: Route.make("/signup", {
+    search: {
+      email: optionalString,
+      next: optionalString,
+    },
+  }),
+  ConfirmEmail: Route.make("/confirm-email", {
+    search: {
+      email: optionalString,
+      next: optionalString,
+      token: optionalString,
+    },
+  }),
+  VerifyEmail: Route.make("/verify-email", {
+    search: {
+      email: optionalString,
+      next: optionalString,
+      token: optionalString,
+    },
+  }),
+  ForgotPassword: Route.make("/forgot-password"),
+  ResetPassword: Route.make("/reset-password", {
+    search: {
+      error: optionalString,
+      token: optionalString,
+    },
+  }),
+  Invitation: Route.make("/invitations/:id", {
+    params: { id: Schema.String },
+  }),
+
+  // Contract functions & legal
+  CancelContract: Route.make("/cancel"),
+  WithdrawContract: Route.make("/withdraw"),
+  ContractRequest: Route.make("/contract-request", {
+    search: { token: optionalString },
+  }),
+  DataDeletion: Route.make("/data-deletion/:code", {
+    params: { code: Schema.String },
+  }),
+
+  // OAuth & Device authorization
+  Device: Route.make("/device", {
+    search: { user_code: optionalString },
+  }),
+  OAuthWorkspace: Route.make("/oauth/workspace"),
+  OAuthConsent: Route.make("/oauth/consent"),
+
+  // Platform & ad network connect callbacks + hosted connect link
+  ConnectLink: Route.make("/connect/link", {
+    search: { token: optionalString },
+  }),
+  ConnectWordpressCallback: Route.make("/connect/wordpress-com/callback", {
+    search: {
+      code: optionalString,
+      error: optionalString,
+      state: optionalString,
+    },
+  }),
+  ConnectAdsCallback: Route.make("/connect/ads/:network/callback", {
+    params: { network: Schema.String },
+    search: {
+      code: optionalString,
+      error: optionalString,
+      state: optionalString,
+    },
+  }),
+  ConnectPlatformCallback: Route.make("/connect/:platform/callback", {
+    params: { platform: Schema.String },
+    search: {
+      code: optionalString,
+      error: optionalString,
+      oauth_token: optionalString,
+      oauth_verifier: optionalString,
+      state: optionalString,
+    },
+  }),
+
+  // Public post review link (token in fragment)
+  Review: Route.make("/review"),
+
+  // Staff console
+  AdminSystem: Route.make("/admin"),
+  AdminWorkspaces: Route.make("/admin/workspaces"),
+  AdminWorkspaceDetail: Route.make("/admin/workspaces/:workspaceId", {
+    params: { workspaceId: Schema.String },
+  }),
+  AdminUsers: Route.make("/admin/users", {
+    search: { q: optionalString },
+  }),
+  AdminUserDetail: Route.make("/admin/users/:userId", {
+    params: { userId: Schema.String },
+  }),
+  AdminShortLinks: Route.make("/admin/short-links", {
+    search: { code: optionalString },
+  }),
+  AdminBillingAccounts: Route.make("/admin/billing-accounts"),
+  AdminContractRequests: Route.make("/admin/contract-requests"),
+  AdminAudit: Route.make("/admin/audit"),
+  AdminRateLimits: Route.make("/admin/rate-limits"),
+  AdminLegal: Route.make("/admin/legal", {
+    search: { answer: optionalString },
+  }),
+  AdminNotFound: Route.make("/admin/*"),
+
+  // Workspace routes
+  WorkspaceHome: Route.make("/:workspaceId", {
+    params: { workspaceId: Schema.String },
+  }),
+  WorkspacePlatforms: Route.make("/:workspaceId/platforms", {
+    params: { workspaceId: Schema.String },
+  }),
+  WorkspaceChannels: Route.make("/:workspaceId/channels", {
+    params: { workspaceId: Schema.String },
+  }),
+  WorkspaceChannelsNew: Route.make("/:workspaceId/channels/new", {
+    params: { workspaceId: Schema.String },
+  }),
+  WorkspaceChannelsNewPlatform: Route.make("/:workspaceId/channels/new/:platform", {
+    params: { platform: Schema.String, workspaceId: Schema.String },
+  }),
+  WorkspacePosts: Route.make("/:workspaceId/posts", {
+    params: { workspaceId: Schema.String },
+    search: {
+      layout: optionalString,
+      status: optionalString,
+      tab: optionalString,
+    },
+  }),
+  WorkspacePostsNew: Route.make("/:workspaceId/posts/new", {
+    params: { workspaceId: Schema.String },
+    search: {
+      channel: optionalString,
+      date: optionalString,
+      media: optionalString,
+    },
+  }),
+  WorkspacePostsImport: Route.make("/:workspaceId/posts/import", {
+    params: { workspaceId: Schema.String },
+  }),
+  WorkspacePostDetail: Route.make("/:workspaceId/posts/:postId", {
+    params: { postId: Schema.String, workspaceId: Schema.String },
+  }),
+  WorkspaceDrafts: Route.make("/:workspaceId/drafts", {
+    params: { workspaceId: Schema.String },
+  }),
+  WorkspaceApprovals: Route.make("/:workspaceId/approvals", {
+    params: { workspaceId: Schema.String },
+  }),
+  WorkspaceCalendar: Route.make("/:workspaceId/calendar", {
+    params: { workspaceId: Schema.String },
+  }),
+  WorkspaceMedia: Route.make("/:workspaceId/media", {
+    params: { workspaceId: Schema.String },
+  }),
+  WorkspaceAnalytics: Route.make("/:workspaceId/analytics", {
+    params: { workspaceId: Schema.String },
+  }),
+  WorkspaceInbox: Route.make("/:workspaceId/inbox", {
+    params: { workspaceId: Schema.String },
+  }),
+  WorkspaceInboxThread: Route.make("/:workspaceId/inbox/:threadId", {
+    params: { threadId: Schema.String, workspaceId: Schema.String },
+  }),
+  WorkspaceInboxReview: Route.make("/:workspaceId/inbox/reviews/:threadId", {
+    params: { threadId: Schema.String, workspaceId: Schema.String },
+  }),
+  WorkspaceInboxMessage: Route.make("/:workspaceId/inbox/messages/:conversationId", {
+    params: { conversationId: Schema.String, workspaceId: Schema.String },
+  }),
+  WorkspaceAds: Route.make("/:workspaceId/ads", {
+    params: { workspaceId: Schema.String },
+  }),
+  WorkspaceBlogs: Route.make("/:workspaceId/blogs", {
+    params: { workspaceId: Schema.String },
+  }),
+  WorkspaceBlogChannel: Route.make("/:workspaceId/blogs/:channelId", {
+    params: { channelId: Schema.String, workspaceId: Schema.String },
+  }),
+  WorkspaceBlogNewArticle: Route.make("/:workspaceId/blogs/:channelId/new", {
+    params: { channelId: Schema.String, workspaceId: Schema.String },
+  }),
+  WorkspaceBlogArticle: Route.make("/:workspaceId/blogs/:channelId/:articleId", {
+    params: {
+      articleId: Schema.String,
+      channelId: Schema.String,
+      workspaceId: Schema.String,
+    },
+  }),
+  WorkspaceAgent: Route.make("/:workspaceId/agent", {
+    params: { workspaceId: Schema.String },
+  }),
+  WorkspaceAgentChat: Route.make("/:workspaceId/agent/:chatId", {
+    params: { chatId: Schema.String, workspaceId: Schema.String },
+  }),
+  WorkspaceEditor: Route.make("/:workspaceId/editor", {
+    params: { workspaceId: Schema.String },
+  }),
+  WorkspaceBilling: Route.make("/:workspaceId/billing", {
+    params: { workspaceId: Schema.String },
+  }),
+  WorkspaceNotifications: Route.make("/:workspaceId/notifications", {
+    params: { workspaceId: Schema.String },
+  }),
+
+  // Workspace Settings
+  WorkspaceSettings: Route.make("/:workspaceId/settings", {
+    params: { workspaceId: Schema.String },
+  }),
+  WorkspaceSettingsMembers: Route.make("/:workspaceId/settings/members", {
+    params: { workspaceId: Schema.String },
+  }),
+  WorkspaceSettingsInvitations: Route.make("/:workspaceId/settings/invitations", {
+    params: { workspaceId: Schema.String },
+  }),
+  WorkspaceSettingsSecurity: Route.make("/:workspaceId/settings/security", {
+    params: { workspaceId: Schema.String },
+  }),
+  WorkspaceSettingsAuditLog: Route.make("/:workspaceId/settings/audit-log", {
+    params: { workspaceId: Schema.String },
+  }),
+  WorkspaceSettingsShortLinks: Route.make("/:workspaceId/settings/short-links", {
+    params: { workspaceId: Schema.String },
+  }),
+  WorkspaceSettingsTags: Route.make("/:workspaceId/settings/tags", {
+    params: { workspaceId: Schema.String },
+  }),
+  WorkspaceSettingsSignatures: Route.make("/:workspaceId/settings/signatures", {
+    params: { workspaceId: Schema.String },
+  }),
+  WorkspaceSettingsChannelSets: Route.make("/:workspaceId/settings/channel-sets", {
+    params: { workspaceId: Schema.String },
+  }),
+  WorkspaceSettingsMessages: Route.make("/:workspaceId/settings/messages", {
+    params: { workspaceId: Schema.String },
+  }),
+  WorkspaceSettingsAssistant: Route.make("/:workspaceId/settings/assistant", {
+    params: { workspaceId: Schema.String },
+  }),
+  WorkspaceSettingsQueues: Route.make("/:workspaceId/settings/queues", {
+    params: { workspaceId: Schema.String },
+  }),
+  WorkspaceSettingsRecycling: Route.make("/:workspaceId/settings/recycling", {
+    params: { workspaceId: Schema.String },
+  }),
+  WorkspaceSettingsFollowUps: Route.make("/:workspaceId/settings/follow-ups", {
+    params: { workspaceId: Schema.String },
+  }),
+  WorkspaceSettingsCommentRules: Route.make("/:workspaceId/settings/comment-rules", {
+    params: { workspaceId: Schema.String },
+  }),
+  WorkspaceSettingsFeeds: Route.make("/:workspaceId/settings/feeds", {
+    params: { workspaceId: Schema.String },
+  }),
+  WorkspaceSettingsApiKeys: Route.make("/:workspaceId/settings/api-keys", {
+    params: { workspaceId: Schema.String },
+  }),
+  WorkspaceSettingsWebhooks: Route.make("/:workspaceId/settings/webhooks", {
+    params: { workspaceId: Schema.String },
+  }),
+  WorkspaceSettingsPartner: Route.make("/:workspaceId/settings/partner", {
+    params: { workspaceId: Schema.String },
+  }),
+  WorkspaceSettingsAgent: Route.make("/:workspaceId/settings/agent", {
+    params: { workspaceId: Schema.String },
+  }),
+  WorkspaceSettingsAgentSkillNew: Route.make("/:workspaceId/settings/agent/skills/new", {
+    params: { workspaceId: Schema.String },
+  }),
+  WorkspaceSettingsAgentSkill: Route.make("/:workspaceId/settings/agent/skills/:skillId", {
+    params: { skillId: Schema.String, workspaceId: Schema.String },
+  }),
+  WorkspaceSettingsAccount: Route.make("/:workspaceId/settings/account", {
+    params: { workspaceId: Schema.String },
+  }),
+  WorkspaceSettingsAccountPreferences: Route.make("/:workspaceId/settings/account/preferences", {
+    params: { workspaceId: Schema.String },
+  }),
+  WorkspaceSettingsAccountSecurity: Route.make("/:workspaceId/settings/account/security", {
+    params: { workspaceId: Schema.String },
+  }),
+  WorkspaceSettingsNotifications: Route.make("/:workspaceId/settings/notifications", {
+    params: { workspaceId: Schema.String },
+  }),
+
+  // Catch-all
+  NotFound: Route.make("/*"),
+});
+
+export type AppRouteValue = typeof AppRoute.Type;

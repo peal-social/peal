@@ -1,7 +1,6 @@
 // Which pages the web app measures, and how: the three modes, from what
 // GET /api/me says, the page, and what the browser asks.
 import { describe, expect, it } from "@effect/vitest";
-
 import { modeOf } from "#measurement/mode.ts";
 import { placeOf } from "#measurement/place.ts";
 
@@ -23,13 +22,7 @@ describe(modeOf, () => {
     ["an older server", undefined, "/", none, "off"],
     ["a page outside the app", settings("granted"), "/login", none, "off"],
     ["the staff console", settings("granted"), "/admin", none, "off"],
-    [
-      "an excluded workspace",
-      settings("granted"),
-      `/${excludedId}/posts`,
-      none,
-      "off",
-    ],
+    ["an excluded workspace", settings("granted"), `/${excludedId}/posts`, none, "off"],
     [
       "Do Not Track",
       settings("granted"),
@@ -46,17 +39,9 @@ describe(modeOf, () => {
     ],
     ["no choice yet", settings("undecided"), "/", none, "anonymous"],
     ["a refusal", settings("refused"), `/${workspaceId}`, none, "anonymous"],
-    [
-      "a consent",
-      settings("granted"),
-      `/fr/${workspaceId}`,
-      none,
-      "identified",
-    ],
+    ["a consent", settings("granted"), `/fr/${workspaceId}`, none, "identified"],
   ] as const)("is right for %s", (_, given, path, signals, mode) => {
-    expect(modeOf({ place: placeOf(path), settings: given, signals })).toBe(
-      mode
-    );
+    expect(modeOf({ place: placeOf(path), settings: given, signals })).toBe(mode);
   });
 });
 
@@ -65,10 +50,7 @@ describe(placeOf, () => {
     ["/", { pattern: "/", workspaceId: null }],
     ["/fr", { pattern: "/", workspaceId: null }],
     ["/create", { pattern: "/create", workspaceId: null }],
-    [
-      `/${workspaceId}/posts?status=draft#top`,
-      { pattern: "/:id/posts", workspaceId },
-    ],
+    [`/${workspaceId}/posts?status=draft#top`, { pattern: "/:id/posts", workspaceId }],
     [
       `/fr/${workspaceId}/posts/019a7b2c-3d4e-7f50-8a1b-2c3d4e5f6a7b`,
       { pattern: "/:id/posts/:id", workspaceId },
@@ -90,7 +72,7 @@ describe(placeOf, () => {
     expect(
       placeOf("/fr/synthetic-studio/posts?status=draft", [
         { id: workspaceId, slug: "synthetic-studio" },
-      ])
+      ]),
     ).toStrictEqual({ pattern: "/:id/posts", workspaceId });
     expect(placeOf("/synthetic-studio/posts")).toStrictEqual({
       pattern: "/:id/posts",
@@ -98,14 +80,10 @@ describe(placeOf, () => {
     });
   });
 
-  it.each([
-    "/admin",
-    "/fr/admin/users",
-    "/login",
-    "/connect/link",
-    "/oauth/consent",
-    "/review",
-  ])("measures nothing of %s", (path) => {
-    expect(placeOf(path)).toBeNull();
-  });
+  it.each(["/admin", "/fr/admin/users", "/login", "/connect/link", "/oauth/consent", "/review"])(
+    "measures nothing of %s",
+    (path) => {
+      expect(placeOf(path)).toBeNull();
+    },
+  );
 });

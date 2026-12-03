@@ -3,7 +3,6 @@ import { DateTime } from "effect";
 import type { Target } from "peal-domain-publishing/Post/Target";
 import { PostTargetId } from "peal-domain-shared/PostTarget.id";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
-
 import {
   admissionFor,
   listedOf,
@@ -23,10 +22,7 @@ const editor = [
 
 const contributor = ["post:read", "post:create", "post:update"];
 
-const target = (
-  status: Target["status"],
-  liveParts: Target["liveParts"] = []
-): Target => ({
+const target = (status: Target["status"], liveParts: Target["liveParts"] = []): Target => ({
   calls: [],
   dueAt: null,
   liveParts,
@@ -100,31 +96,28 @@ describe("where a post stands", () => {
           failedAt: at,
           reason: "unavailable",
         }),
-        editor
-      )
+        editor,
+      ),
     ).toStrictEqual({ check: false, leaveOut: false, retry: true });
     expect(
       offeredOnTarget(
         target({ _tag: "Unconfirmed", attemptedAt: at, reason: "noResponse" }),
-        editor
-      )
+        editor,
+      ),
     ).toStrictEqual({ check: true, leaveOut: false, retry: true });
     expect(
       offeredOnTarget(
-        target(
-          { _tag: "Failed", code: null, failedAt: at, reason: "unavailable" },
-          [
-            {
-              index: 0,
-              permalink: null,
-              platformPostId: "1",
-              publishedAt: at,
-              round: 1,
-            },
-          ]
-        ),
-        contributor
-      )
+        target({ _tag: "Failed", code: null, failedAt: at, reason: "unavailable" }, [
+          {
+            index: 0,
+            permalink: null,
+            platformPostId: "1",
+            publishedAt: at,
+            round: 1,
+          },
+        ]),
+        contributor,
+      ),
     ).toStrictEqual({ check: false, leaveOut: false, retry: false });
   });
 });

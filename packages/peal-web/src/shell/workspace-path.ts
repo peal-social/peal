@@ -1,6 +1,4 @@
-import { hasLocale } from "next-intl";
-
-import { routing } from "#i18n/routing.ts";
+import { hasLocale, routing } from "#i18n/routing.ts";
 import { reservedWorkspaceSlugs } from "#workspaces/workspace-slug.ts";
 
 /** A workspace as its addresses need it: its id, and the slug they hold. */
@@ -30,10 +28,9 @@ export const setupChannelsPath = (slug: string): string =>
  */
 export const workspaceAt = <W extends WorkspaceAddress>(
   workspaces: readonly W[],
-  segment: string
+  segment: string,
 ): W | undefined =>
-  workspaces.find(({ slug }) => slug === segment) ??
-  workspaces.find(({ id }) => id === segment);
+  workspaces.find(({ slug }) => slug === segment) ?? workspaces.find(({ id }) => id === segment);
 
 /**
  * The workspace `/` opens: the one Better Auth keeps active on the
@@ -42,14 +39,14 @@ export const workspaceAt = <W extends WorkspaceAddress>(
  */
 export const homeWorkspaceOf = <W extends WorkspaceAddress>(
   workspaces: readonly W[],
-  active: string | null
+  active: string | null,
 ): W | undefined => workspaces.find(({ id }) => id === active) ?? workspaces[0];
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u;
 
 // A path's language prefix (`/fr`, or none) and its segments after it.
 const split = (
-  pathname: string
+  pathname: string,
 ): { readonly prefix: string; readonly segments: readonly string[] } => {
   const [, first = "", ...rest] = pathname.split("/");
 
@@ -78,11 +75,7 @@ export const createWorkspacePath = "/create";
 export const isAppPath = (pathname: string): boolean => {
   const [first = ""] = split(pathname.split(/[?#]/u)[0] ?? "").segments;
 
-  return (
-    first === "" ||
-    `/${first}` === createWorkspacePath ||
-    isWorkspaceSegment(first)
-  );
+  return first === "" || `/${first}` === createWorkspacePath || isWorkspaceSegment(first);
 };
 
 /**
@@ -101,7 +94,7 @@ export const namesWorkspaceById = (pathname: string): boolean =>
  */
 export const slugAddressOf = (
   url: { readonly pathname: string; readonly search: string },
-  workspaces: readonly WorkspaceAddress[]
+  workspaces: readonly WorkspaceAddress[],
 ): string | null => {
   if (!namesWorkspaceById(url.pathname)) {
     return null;

@@ -14,19 +14,17 @@ import type { Message } from "peal-domain-inbox/Conversation/Message";
  */
 export const outgoingShown = (
   sent: readonly Message[],
-  read: readonly Pick<MessageRow, "platformMessageId" | "sentAt">[]
+  read: readonly Pick<MessageRow, "platformMessageId" | "sentAt">[],
 ): readonly Message[] => {
   const ids = new Set(read.map(({ platformMessageId }) => platformMessageId));
 
-  const latest = Math.max(
-    ...read.map(({ sentAt }) => DateTime.toEpochMillis(sentAt))
-  );
+  const latest = Math.max(...read.map(({ sentAt }) => DateTime.toEpochMillis(sentAt)));
 
   return sent.filter(({ status }) =>
     status._tag === "Sent"
       ? status.platformReplyId !== null &&
         !ids.has(status.platformReplyId) &&
         DateTime.toEpochMillis(status.at) >= latest
-      : true
+      : true,
   );
 };

@@ -1,14 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import { DateTime, Option } from "effect";
-
-import {
-  checkBoost,
-  emptyBoostDraft,
-  parseCountries,
-  targetsEu,
-} from "#ads/boost-draft.ts";
+import { checkBoost, emptyBoostDraft, parseCountries, targetsEu } from "#ads/boost-draft.ts";
 import type { BoostContext, BoostDraft } from "#ads/boost-draft.ts";
-
 import { euroAccount, yenAccount } from "./fixtures.ts";
 
 const context: BoostContext = {
@@ -29,18 +22,14 @@ const ready: BoostDraft = {
 };
 
 const iso = (instant: DateTime.Utc | null | undefined) =>
-  instant === undefined || instant === null
-    ? undefined
-    : DateTime.formatIso(instant);
+  instant === undefined || instant === null ? undefined : DateTime.formatIso(instant);
 
 const problemsOf = (fields: Partial<BoostDraft>) =>
   checkBoost({ ...ready, ...fields }, context).problems;
 
 describe(parseCountries, () => {
   it("reads codes of two capital letters, between commas or spaces", () => {
-    expect(parseCountries("FR, DE ES")).toStrictEqual(
-      Option.some(["FR", "DE", "ES"])
-    );
+    expect(parseCountries("FR, DE ES")).toStrictEqual(Option.some(["FR", "DE", "ES"]));
     expect(parseCountries(" us ")).toStrictEqual(Option.none());
     expect(parseCountries("FRA")).toStrictEqual(Option.none());
     expect(parseCountries("")).toStrictEqual(Option.none());
@@ -48,14 +37,9 @@ describe(parseCountries, () => {
   });
 
   it("takes 25 countries at most", () => {
-    const codes = Array.from(
-      { length: 26 },
-      (_, index) => `A${String.fromCodePoint(65 + index)}`
-    );
+    const codes = Array.from({ length: 26 }, (_, index) => `A${String.fromCodePoint(65 + index)}`);
 
-    expect(
-      Option.isSome(parseCountries(codes.slice(0, 25).join(",")))
-    ).toBeTruthy();
+    expect(Option.isSome(parseCountries(codes.slice(0, 25).join(",")))).toBeTruthy();
     expect(parseCountries(codes.join(","))).toStrictEqual(Option.none());
   });
 });
@@ -86,11 +70,11 @@ describe(checkBoost, () => {
     const now = Option.getOrUndefined(checkBoost(ready, context).boost);
 
     const today = Option.getOrUndefined(
-      checkBoost({ ...ready, startDate: "2026-11-10" }, context).boost
+      checkBoost({ ...ready, startDate: "2026-11-10" }, context).boost,
     );
 
     const later = Option.getOrUndefined(
-      checkBoost({ ...ready, startDate: "2026-11-12" }, context).boost
+      checkBoost({ ...ready, startDate: "2026-11-12" }, context).boost,
     );
 
     expect(now).toBeDefined();
@@ -102,7 +86,7 @@ describe(checkBoost, () => {
   it("makes a daily budget in a currency without a minor unit", () => {
     const { boost } = checkBoost(
       { ...ready, accountId: yenAccount.id, amount: "5000", kind: "daily" },
-      { ...context, account: yenAccount }
+      { ...context, account: yenAccount },
     );
 
     const made = Option.getOrUndefined(boost);
@@ -113,10 +97,7 @@ describe(checkBoost, () => {
   });
 
   it("sends nothing without the declaration", () => {
-    const { boost, problems } = checkBoost(
-      { ...ready, declared: false },
-      context
-    );
+    const { boost, problems } = checkBoost({ ...ready, declared: false }, context);
 
     expect(problems).toStrictEqual(["declaration"]);
     expect(boost).toStrictEqual(Option.none());
@@ -126,21 +107,14 @@ describe(checkBoost, () => {
     const inEu = { ...ready, countries: "US, FR" };
 
     const named = Option.getOrUndefined(
-      checkBoost(
-        { ...inEu, beneficiary: " Synthetic Bakery ", payer: "Synthetic SARL" },
-        context
-      ).boost
+      checkBoost({ ...inEu, beneficiary: " Synthetic Bakery ", payer: "Synthetic SARL" }, context)
+        .boost,
     );
 
-    expect(checkBoost(inEu, context).problems).toStrictEqual([
-      "beneficiary",
-      "payer",
-    ]);
+    expect(checkBoost(inEu, context).problems).toStrictEqual(["beneficiary", "payer"]);
     expect(named?.beneficiary).toBe("Synthetic Bakery");
     expect(named?.payer).toBe("Synthetic SARL");
-    expect(
-      Option.getOrUndefined(checkBoost(ready, context).boost)?.beneficiary
-    ).toBeNull();
+    expect(Option.getOrUndefined(checkBoost(ready, context).boost)?.beneficiary).toBeNull();
   });
 
   it("names every field at fault", () => {
@@ -152,17 +126,10 @@ describe(checkBoost, () => {
         amount: "0",
         startDate: "2026-11-09",
       },
-      context
+      context,
     );
 
-    expect(problems).toStrictEqual([
-      "amount",
-      "start",
-      "end",
-      "countries",
-      "ages",
-      "declaration",
-    ]);
+    expect(problems).toStrictEqual(["amount", "start", "end", "countries", "ages", "declaration"]);
     expect(boost).toStrictEqual(Option.none());
   });
 
@@ -170,12 +137,8 @@ describe(checkBoost, () => {
     const sameDay = { ...ready, endDate: "2026-11-10" };
     const before = { ...ready, endDate: "2026-11-11", startDate: "2026-11-12" };
 
-    expect(checkBoost(sameDay, context).problems).toStrictEqual([
-      "endBeforeStart",
-    ]);
-    expect(checkBoost(before, context).problems).toStrictEqual([
-      "endBeforeStart",
-    ]);
+    expect(checkBoost(sameDay, context).problems).toStrictEqual(["endBeforeStart"]);
+    expect(checkBoost(before, context).problems).toStrictEqual(["endBeforeStart"]);
   });
 
   it("refuses ages out of range or out of order, and garbage amounts", () => {
@@ -187,8 +150,8 @@ describe(checkBoost, () => {
   });
 
   it("asks for an ad account first", () => {
-    expect(
-      checkBoost(ready, { ...context, account: undefined }).problems
-    ).toStrictEqual(["account"]);
+    expect(checkBoost(ready, { ...context, account: undefined }).problems).toStrictEqual([
+      "account",
+    ]);
   });
 });

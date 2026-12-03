@@ -1,10 +1,9 @@
 import { Option, Schema } from "effect";
-
 import type { Mode } from "./mode.ts";
 import { addressOf, patternOf } from "./place.ts";
 
 /** A property's value, as JSON holds it. */
-export type PropertyValue = typeof Schema.Json.Type;
+export type PropertyValue = Schema.Json;
 
 /** An event's properties, by key. */
 export type EventProperties = Record<string, PropertyValue>;
@@ -105,10 +104,7 @@ export const sentProperties: ReadonlySet<string> = new Set([
  * The keys above that name an address, rewritten to a pattern before the
  * event leaves, and the project's token, which every event must carry.
  */
-export const rewrittenOrRequired: ReadonlySet<string> = new Set([
-  "$current_url",
-  "token",
-]);
+export const rewrittenOrRequired: ReadonlySet<string> = new Set(["$current_url", "token"]);
 
 // What only an identified event carries: the workspace.
 const identifiedOnly: ReadonlySet<string> = new Set([
@@ -119,10 +115,7 @@ const identifiedOnly: ReadonlySet<string> = new Set([
   "workspace_id",
 ]);
 
-const patterned: ReadonlySet<string> = new Set([
-  "$pathname",
-  "$prev_pageview_pathname",
-]);
+const patterned: ReadonlySet<string> = new Set(["$pathname", "$prev_pageview_pathname"]);
 
 const decodeText = Schema.decodeUnknownOption(Schema.String);
 
@@ -130,9 +123,8 @@ const decodeText = Schema.decodeUnknownOption(Schema.String);
 // the whole page.
 const isAnyList = Schema.is(Schema.Array(Schema.Unknown));
 
-const isList = (
-  value: PropertyValue | undefined
-): value is readonly PropertyValue[] => isAnyList(value);
+const isList = (value: PropertyValue | undefined): value is readonly PropertyValue[] =>
+  isAnyList(value);
 
 // Whether a recording's event is rrweb's meta event (type 4), which names
 // the page as the browser shows it: read no deeper than its type.
@@ -145,8 +137,8 @@ const decodeMeta = Schema.decodeUnknownOption(
       data: Schema.Record(Schema.String, Schema.Json),
       type: Schema.Literal(4),
     }),
-    [Schema.Record(Schema.String, Schema.Json)]
-  )
+    [Schema.Record(Schema.String, Schema.Json)],
+  ),
 );
 
 // A recording's events with each page's address as its origin and its
@@ -172,7 +164,7 @@ const patternedRecording = (event: MeasuredEvent): MeasuredEvent | null => {
               }),
             }),
         })
-      : item
+      : item,
   );
 
   return {
@@ -194,21 +186,15 @@ const rewritten = (key: string, value: PropertyValue): PropertyValue =>
   });
 
 // The properties an event keeps, rewritten.
-const keptProperties = (
-  properties: EventProperties,
-  identified: boolean
-): EventProperties =>
+const keptProperties = (properties: EventProperties, identified: boolean): EventProperties =>
   Object.fromEntries(
     Object.entries(properties)
-      .filter(
-        ([key]) =>
-          sentProperties.has(key) && (identified || !identifiedOnly.has(key))
-      )
+      .filter(([key]) => sentProperties.has(key) && (identified || !identifiedOnly.has(key)))
       .map(([key, value]) => [
         key,
         // A group's properties are the server's to set.
         key === "$group_set" ? {} : rewritten(key, value),
-      ])
+      ]),
   );
 
 /**
@@ -222,7 +208,7 @@ const keptProperties = (
  */
 export const sanitized = (
   event: MeasuredEvent,
-  { mode, userId }: SanitizeState
+  { mode, userId }: SanitizeState,
 ): MeasuredEvent | null => {
   if (mode === "off" || !sentEvents.has(event.event)) {
     return null;

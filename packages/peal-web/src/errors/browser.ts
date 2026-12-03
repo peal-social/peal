@@ -1,8 +1,4 @@
-import type {
-  ClientErrorKind,
-  ClientErrorReport,
-} from "#errors/client-error.ts";
-
+import type { ClientErrorKind, ClientErrorReport } from "#errors/client-error.ts";
 import { releaseMeta } from "./release-meta.ts";
 import { reportOf } from "./report.ts";
 import { makeReportChannel } from "./reporter.ts";
@@ -15,9 +11,8 @@ const served = { release: "unknown" };
 /** Reads the page's release from its meta tag, once, before hydration. */
 export const rememberRelease = (): void => {
   served.release =
-    document
-      .querySelector(`meta[name="${releaseMeta}"]`)
-      ?.getAttribute("content") ?? served.release;
+    document.querySelector(`meta[name="${releaseMeta}"]`)?.getAttribute("content") ??
+    served.release;
 };
 
 // Without cookies: a report names nobody. A report that fails to go is
@@ -41,13 +36,12 @@ const channel = makeReportChannel(post);
  * function it answers is called: how errors reach the web app's
  * measurement, already redacted.
  */
-export const onReported = (listener: ReportListener): (() => void) =>
-  channel.listen(listener);
+export const onReported = (listener: ReportListener): (() => void) => channel.listen(listener);
 
 /** Reports an error the browser met to the server. */
 export const reportBrowserError = (
   cause: unknown,
-  kind: Exclude<ClientErrorKind, "server">
+  kind: Exclude<ClientErrorKind, "server">,
 ): void => {
   // The tag may stream in after the page started: look again.
   if (served.release === "unknown") {
@@ -61,6 +55,6 @@ export const reportBrowserError = (
       release: served.release,
       route: null,
       userAgent: navigator.userAgent,
-    })
+    }),
   );
 };

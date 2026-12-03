@@ -1,20 +1,16 @@
-import type {
-  MediaAttachment,
-  PostContent,
-  TextOverride,
-} from "#posts/shapes.ts";
+import type { MediaAttachment, PostContent, TextOverride } from "#posts/shapes.ts";
 
 /** The media some channels show instead of the post's, by channel. */
 export type ChannelMedia = Readonly<Record<string, readonly MediaAttachment[]>>;
 
 /** The media a saved post gives some of its channels, by channel. */
 export const channelMediaOf = (
-  content: PostContent | undefined
+  content: PostContent | undefined,
 ): Record<string, readonly MediaAttachment[]> =>
   Object.fromEntries(
     (content?.overrides ?? []).flatMap(({ channelId, media }) =>
-      media === undefined ? [] : [[channelId, media]]
-    )
+      media === undefined ? [] : [[channelId, media]],
+    ),
   );
 
 /**
@@ -23,13 +19,11 @@ export const channelMediaOf = (
  * repeats the post's text: it follows the post's text again, rather than
  * keep the words it had when it was saved.
  */
-export const channelTextsOf = (
-  content: PostContent | undefined
-): Record<string, string> =>
+export const channelTextsOf = (content: PostContent | undefined): Record<string, string> =>
   Object.fromEntries(
     (content?.overrides ?? []).flatMap(({ channelId, media, text }) =>
-      media !== undefined && text === content?.text ? [] : [[channelId, text]]
-    )
+      media !== undefined && text === content?.text ? [] : [[channelId, text]],
+    ),
   );
 
 /** What the composer holds of the texts and media by channel. */
@@ -82,13 +76,10 @@ export const overridesFrom = ({
  * nor the post have a text, which an override needs.
  */
 export const mediaWaitingForText = (composed: ByChannel): readonly string[] => {
-  const sent = new Set(
-    overridesFrom(composed).map(({ channelId }) => channelId)
-  );
+  const sent = new Set(overridesFrom(composed).map(({ channelId }) => channelId));
 
   return composed.channelIds.filter(
-    (channelId) =>
-      composed.channelMedia[channelId] !== undefined && !sent.has(channelId)
+    (channelId) => composed.channelMedia[channelId] !== undefined && !sent.has(channelId),
   );
 };
 
@@ -99,15 +90,11 @@ export const mediaWaitingForText = (composed: ByChannel): readonly string[] => {
 export const withChannelMedia = (
   channelMedia: ChannelMedia,
   channelId: string,
-  media: readonly MediaAttachment[] | undefined
+  media: readonly MediaAttachment[] | undefined,
 ): Record<string, readonly MediaAttachment[]> => {
-  const others = Object.entries(channelMedia).filter(
-    ([id]) => id !== channelId
-  );
+  const others = Object.entries(channelMedia).filter(([id]) => id !== channelId);
 
-  return Object.fromEntries(
-    media === undefined ? others : [...others, [channelId, media]]
-  );
+  return Object.fromEntries(media === undefined ? others : [...others, [channelId, media]]);
 };
 
 /**
@@ -116,7 +103,7 @@ export const withChannelMedia = (
  */
 export const isUnwritten = (
   { channelMedia, overrides, text }: ByChannel,
-  media: readonly MediaAttachment[]
+  media: readonly MediaAttachment[],
 ): boolean =>
   text.trim() === "" &&
   media.length === 0 &&

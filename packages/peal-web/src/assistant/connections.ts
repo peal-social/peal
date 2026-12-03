@@ -1,7 +1,6 @@
 import { Cause, Exit, Match, Option, Predicate, Schema } from "effect";
 import { addressOf as modelAddressOf } from "peal-domain-assistant/Provider/Address";
 import type { AddressProblem } from "peal-domain-assistant/Provider/Address";
-
 import {
   defaultAddressOf,
   isAnotherProvider,
@@ -10,10 +9,7 @@ import {
 } from "#assistant/provider-catalogue.ts";
 import type { ProviderId } from "#assistant/provider-catalogue.ts";
 
-export {
-  hasFixedAddress,
-  sandboxAddressOf,
-} from "#assistant/provider-catalogue.ts";
+export { hasFixedAddress, sandboxAddressOf } from "#assistant/provider-catalogue.ts";
 
 /**
  * A provider the workspace connected, as the assistant model's `Providers`
@@ -27,14 +23,12 @@ export interface SavedConnection {
 
 /** The workspace's connections, in the settings' order. */
 export const connectionsOf = (
-  connections: Readonly<Record<string, { readonly address: string }>>
+  connections: Readonly<Record<string, { readonly address: string }>>,
 ): readonly SavedConnection[] =>
   providerOrder.flatMap((provider) => {
     const connection = connections[provider];
 
-    return connection === undefined
-      ? []
-      : [{ baseUrl: connection.address, provider }];
+    return connection === undefined ? [] : [{ baseUrl: connection.address, provider }];
   });
 
 /** What the provider's form holds: which provider, its address, a key typed or not. */
@@ -48,20 +42,14 @@ export interface ConnectionDraft {
  * The form for a connection the workspace has, or for a new one of this
  * provider, at its own address.
  */
-export const draftOf = (
-  saved: SavedConnection | null,
-  provider: ProviderId
-): ConnectionDraft => ({
+export const draftOf = (saved: SavedConnection | null, provider: ProviderId): ConnectionDraft => ({
   apiKey: "",
   baseUrl: saved?.baseUrl ?? defaultAddressOf(provider) ?? "",
   provider: saved?.provider ?? provider,
 });
 
 /** The form once the member picks another provider: its own address. */
-export const providerChosen = (
-  draft: ConnectionDraft,
-  provider: ProviderId
-): ConnectionDraft => ({
+export const providerChosen = (draft: ConnectionDraft, provider: ProviderId): ConnectionDraft => ({
   ...draft,
   baseUrl: defaultAddressOf(provider) ?? "",
   provider,
@@ -73,10 +61,7 @@ const keptAddressOf = (text: string): string | null =>
   URL.parse(text.trim())?.href.replace(/\/+$/u, "") ?? null;
 
 /** Whether an address is the provider's own, which a row then leaves unsaid. */
-export const isOwnAddress = (
-  provider: ProviderId,
-  address: string
-): boolean => {
+export const isOwnAddress = (provider: ProviderId, address: string): boolean => {
   const own = defaultAddressOf(provider);
 
   return own !== null && keptAddressOf(own) === keptAddressOf(address);
@@ -89,34 +74,24 @@ export const isOwnAddress = (
  */
 export const keyNeeded = (
   draft: ConnectionDraft,
-  saved: SavedConnection | null
+  saved: SavedConnection | null,
 ): "keyAgain" | "noKey" | null => {
   if (saved === null) {
     return "noKey";
   }
 
-  return keptAddressOf(draft.baseUrl) === keptAddressOf(saved.baseUrl)
-    ? null
-    : "keyAgain";
+  return keptAddressOf(draft.baseUrl) === keptAddressOf(saved.baseUrl) ? null : "keyAgain";
 };
 
 /** Whether the form can be saved: an address, and a key if needed. */
-export const isSavable = (
-  draft: ConnectionDraft,
-  saved: SavedConnection | null
-): boolean =>
-  draft.baseUrl.trim() !== "" &&
-  (draft.apiKey.trim() !== "" || keyNeeded(draft, saved) === null);
+export const isSavable = (draft: ConnectionDraft, saved: SavedConnection | null): boolean =>
+  draft.baseUrl.trim() !== "" && (draft.apiKey.trim() !== "" || keyNeeded(draft, saved) === null);
 
 /** Whether the provider is one the member names by its address alone. */
-export const typesItsAddress = (provider: ProviderId): boolean =>
-  isAnotherProvider(provider);
+export const typesItsAddress = (provider: ProviderId): boolean => isAnotherProvider(provider);
 
 /** Whether an address is the provider's sandbox. */
-export const isSandboxAddress = (
-  provider: ProviderId,
-  address: string
-): boolean => {
+export const isSandboxAddress = (provider: ProviderId, address: string): boolean => {
   const sandbox = sandboxAddressOf(provider);
 
   return sandbox !== null && keptAddressOf(sandbox) === keptAddressOf(address);
@@ -126,15 +101,11 @@ export const isSandboxAddress = (
  * The form once the member picks the sandbox or production: the sandbox's
  * address, or the provider's own.
  */
-export const sandboxChosen = (
-  draft: ConnectionDraft,
-  sandbox: boolean
-): ConnectionDraft => ({
+export const sandboxChosen = (draft: ConnectionDraft, sandbox: boolean): ConnectionDraft => ({
   ...draft,
   baseUrl:
-    (sandbox
-      ? sandboxAddressOf(draft.provider)
-      : defaultAddressOf(draft.provider)) ?? draft.baseUrl,
+    (sandbox ? sandboxAddressOf(draft.provider) : defaultAddressOf(draft.provider)) ??
+    draft.baseUrl,
 });
 
 /** What a save sends: the address as the model keeps it, and the key when typed. */
@@ -177,7 +148,7 @@ const problemKeys: Readonly<Record<AddressProblem, ConnectionErrorKey>> = {
  * member hears before anything is sent), or why the address is refused.
  */
 export const connectionRequestOf = (
-  draft: ConnectionDraft
+  draft: ConnectionDraft,
 ):
   | { readonly _tag: "Refused"; readonly key: ConnectionErrorKey }
   | { readonly _tag: "Request"; readonly request: ConnectionRequest } => {
@@ -185,7 +156,7 @@ export const connectionRequestOf = (
 
   const address = modelAddressOf(
     draft.provider,
-    isOwnAddress(draft.provider, typed) ? null : typed
+    isOwnAddress(draft.provider, typed) ? null : typed,
   );
 
   if (address._tag === "Problem") {
@@ -206,8 +177,7 @@ export const connectionRequestOf = (
 };
 
 const ConnectionFailureSchema = Schema.Union([
-  Schema.Struct({
-    _tag: Schema.Literal("AddressRejected"),
+  Schema.TaggedStruct("AddressRejected", {
     problem: Schema.Literals([
       "missing",
       "invalid",
@@ -220,10 +190,7 @@ const ConnectionFailureSchema = Schema.Union([
     ]),
   }),
   // The server's outbound guard, before the key is sealed.
-  Schema.Struct({
-    _tag: Schema.Literal("AddressRefused"),
-    reason: Schema.Literals(["notPublic", "unknownHost"]),
-  }),
+  Schema.TaggedStruct("AddressRefused", { reason: Schema.Literals(["notPublic", "unknownHost"]) }),
   Schema.Struct({
     _tag: Schema.Literals([
       "KeyRequired",
@@ -244,19 +211,18 @@ const decodeFailure = Schema.decodeUnknownOption(ConnectionFailureSchema);
  * key route's answer (`KeyRefused`); none for anything else.
  */
 export const connectionFailureOf = <A, E>(
-  exit: Exit.Exit<A, E>
+  exit: Exit.Exit<A, E>,
 ): Option.Option<ConnectionFailure> => {
   if (Exit.isSuccess(exit)) {
     return Option.none();
   }
 
-  const failure = Option.getOrNull(Cause.findErrorOption(exit.cause));
+  const failure = exit.cause.pipe(Cause.findErrorOption, Option.getOrNull);
 
   return decodeFailure(
-    Predicate.isTagged(failure, "KeyRefused") &&
-      Predicate.hasProperty(failure, "answer")
+    Predicate.isTagged(failure, "KeyRefused") && Predicate.hasProperty(failure, "answer")
       ? failure.answer
-      : failure
+      : failure,
   );
 };
 
@@ -271,9 +237,7 @@ const keyOf = (known: ConnectionFailure): ConnectionErrorKey =>
   });
 
 /** Why a save or a removal failed, in `Assistant.connections.errors`. */
-export const connectionErrorKey = (
-  failure: Option.Option<ConnectionFailure>
-): ConnectionErrorKey =>
+export const connectionErrorKey = (failure: Option.Option<ConnectionFailure>): ConnectionErrorKey =>
   Option.match(failure, {
     onNone: (): ConnectionErrorKey => "generic",
     onSome: keyOf,

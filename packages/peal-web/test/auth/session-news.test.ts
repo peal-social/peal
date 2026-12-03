@@ -1,12 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Option } from "effect";
-
-import {
-  personOfNews,
-  sessionNewsKey,
-  sessionNewsOf,
-  tellOtherTabs,
-} from "#auth/session-news.ts";
+import { personOfNews, sessionNewsKey, sessionNewsOf, tellOtherTabs } from "#auth/session-news.ts";
 
 // A tab's `localStorage`, which writes down what is done to it and what
 // it holds, as the browser tells the other tabs of each change.
@@ -58,20 +52,17 @@ describe("the news of a session, from one tab to the others", () => {
   it("reaches them as someone signs in, and says who", () => {
     const { changes, storage } = recordedStorage();
 
-    tellOtherTabs(
-      { kind: "signedIn", userId: "user_synthetic_ada" },
-      Option.some(storage)
-    );
+    tellOtherTabs({ kind: "signedIn", userId: "user_synthetic_ada" }, Option.some(storage));
 
     expect(changes.map((change) => sessionNewsOf(change))[0]).toStrictEqual(
-      Option.some({ kind: "signedIn", userId: "user_synthetic_ada" })
+      Option.some({ kind: "signedIn", userId: "user_synthetic_ada" }),
     );
   });
 
   it("names who is signed in now, nobody once signed out", () => {
-    expect(
-      personOfNews({ kind: "signedIn", userId: "user_synthetic_ada" })
-    ).toStrictEqual(Option.some("user_synthetic_ada"));
+    expect(personOfNews({ kind: "signedIn", userId: "user_synthetic_ada" })).toStrictEqual(
+      Option.some("user_synthetic_ada"),
+    );
     expect(personOfNews({ kind: "signedOut" })).toStrictEqual(Option.none());
   });
 
@@ -80,28 +71,26 @@ describe("the news of a session, from one tab to the others", () => {
       sessionNewsOf({
         key: "peal.measurement-news",
         newValue: JSON.stringify({ kind: "signedOut" }),
-      })
+      }),
     ).toStrictEqual(Option.none());
     expect(
       sessionNewsOf({
         key: sessionNewsKey,
         newValue: JSON.stringify({ kind: "synthetic-unknown-news" }),
-      })
+      }),
     ).toStrictEqual(Option.none());
     // An older page's sign-in, which named nobody.
     expect(
       sessionNewsOf({
         key: sessionNewsKey,
         newValue: JSON.stringify({ kind: "signedIn" }),
-      })
+      }),
     ).toStrictEqual(Option.none());
-    expect(
-      sessionNewsOf({ key: sessionNewsKey, newValue: "not news" })
-    ).toStrictEqual(Option.none());
-    // Another tab cleared the whole storage.
-    expect(sessionNewsOf({ key: null, newValue: null })).toStrictEqual(
-      Option.none()
+    expect(sessionNewsOf({ key: sessionNewsKey, newValue: "not news" })).toStrictEqual(
+      Option.none(),
     );
+    // Another tab cleared the whole storage.
+    expect(sessionNewsOf({ key: null, newValue: null })).toStrictEqual(Option.none());
   });
 
   it("tells nothing, and breaks nothing, where storage is closed", () => {

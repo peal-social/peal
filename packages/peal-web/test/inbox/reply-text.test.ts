@@ -1,56 +1,42 @@
 import { describe, expect, it } from "@effect/vitest";
 import { maxReplyLength } from "peal-domain-inbox/Comment/Reply";
-
-import {
-  mentionFor,
-  outgoingText,
-  replyFit,
-  replyFits,
-} from "#inbox/reply-text.ts";
+import { mentionFor, outgoingText, replyFit, replyFits } from "#inbox/reply-text.ts";
 
 const handle = "ada@social.example";
 
 describe(outgoingText, () => {
   it("puts the mention of the person answered first on Mastodon", () => {
     expect(outgoingText("mastodon", handle, "  Thank you!  ")).toBe(
-      "@ada@social.example Thank you!"
+      "@ada@social.example Thank you!",
     );
   });
 
   it("adds no mention the text already holds, in any case", () => {
-    expect(
-      outgoingText("mastodon", handle, "Thank you @Ada@Social.Example!")
-    ).toBe("Thank you @Ada@Social.Example!");
+    expect(outgoingText("mastodon", handle, "Thank you @Ada@Social.Example!")).toBe(
+      "Thank you @Ada@Social.Example!",
+    );
     expect(mentionFor("mastodon", handle, "hi @ADA@SOCIAL.EXAMPLE")).toBeNull();
   });
 
   it("takes only a whole mention for one: another handle that starts alike is someone else", () => {
     expect(outgoingText("mastodon", "bob", "cc @bobby")).toBe("@bob cc @bobby");
     expect(outgoingText("mastodon", "bob", "cc @bob@other.example")).toBe(
-      "@bob cc @bob@other.example"
+      "@bob cc @bob@other.example",
     );
-    expect(outgoingText("mastodon", "bob", "cc @bob.smith")).toBe(
-      "@bob cc @bob.smith"
-    );
-    expect(outgoingText("mastodon", "bob", "write to x@bob")).toBe(
-      "@bob write to x@bob"
-    );
+    expect(outgoingText("mastodon", "bob", "cc @bob.smith")).toBe("@bob cc @bob.smith");
+    expect(outgoingText("mastodon", "bob", "write to x@bob")).toBe("@bob write to x@bob");
   });
 
   it("finds a whole mention after one that only starts alike, and before punctuation", () => {
     expect(outgoingText("mastodon", "bob", "@bobby and @bob, thanks.")).toBe(
-      "@bobby and @bob, thanks."
+      "@bobby and @bob, thanks.",
     );
-    expect(outgoingText("mastodon", "bob", "Thanks @bob.")).toBe(
-      "Thanks @bob."
-    );
+    expect(outgoingText("mastodon", "bob", "Thanks @bob.")).toBe("Thanks @bob.");
     expect(outgoingText("mastodon", "bob", "(@Bob)")).toBe("(@Bob)");
   });
 
   it("sends the text as written elsewhere, and without an author", () => {
-    expect(outgoingText("bluesky", "ada.example", " Thank you! ")).toBe(
-      "Thank you!"
-    );
+    expect(outgoingText("bluesky", "ada.example", " Thank you! ")).toBe("Thank you!");
     expect(outgoingText("mastodon", null, "Thank you!")).toBe("Thank you!");
     expect(outgoingText("mastodon", "", "Thank you!")).toBe("Thank you!");
   });

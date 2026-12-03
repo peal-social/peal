@@ -38,9 +38,7 @@ export interface CommentBranch {
  * newest first, each one after the one before it, so the whole reversed.
  * A comment two pages hold is shown once.
  */
-export const oldestFirst = (
-  pages: readonly (readonly CommentRow[])[]
-): readonly CommentRow[] => {
+export const oldestFirst = (pages: readonly (readonly CommentRow[])[]): readonly CommentRow[] => {
   const seen = new Set<string>();
 
   return pages
@@ -65,23 +63,18 @@ export const oldestFirst = (
  */
 export const nestComments = (
   threadId: string,
-  comments: readonly CommentRow[]
+  comments: readonly CommentRow[],
 ): readonly CommentBranch[] => {
-  const byId = new Map<string, CommentRow>(
-    comments.map((comment) => [comment.commentId, comment])
-  );
+  const byId = new Map<string, CommentRow>(comments.map((comment) => [comment.commentId, comment]));
 
   const parentOf = (comment: CommentRow): Option.Option<CommentRow> =>
     Option.fromNullOr(comment.parentId).pipe(
-      Option.flatMapNullishOr((parentId) => byId.get(`${threadId}/${parentId}`))
+      Option.flatMapNullishOr((parentId) => byId.get(`${threadId}/${parentId}`)),
     );
 
   // The comment a comment hangs under: none when it stands on its own, or
   // when its parents lead back to it, which no platform should say.
-  const rootOf = (
-    comment: CommentRow,
-    seen: ReadonlySet<string>
-  ): Option.Option<CommentRow> =>
+  const rootOf = (comment: CommentRow, seen: ReadonlySet<string>): Option.Option<CommentRow> =>
     parentOf(comment).pipe(
       Option.flatMap((parent) => {
         if (seen.has(parent.commentId)) {
@@ -91,24 +84,22 @@ export const nestComments = (
         return Option.isNone(parentOf(parent))
           ? Option.some(parent)
           : rootOf(parent, new Set([...seen, parent.commentId]));
-      })
+      }),
     );
 
   const placed = comments.map((comment) => ({
     comment,
     root: rootOf(comment, new Set([comment.commentId])).pipe(
       Option.map(({ commentId }) => commentId),
-      Option.getOrNull
+      Option.getOrNull,
     ),
   }));
 
   const answersTo = (commentId: string) =>
-    placed.flatMap(({ comment, root }) =>
-      root === commentId ? [comment] : []
-    );
+    placed.flatMap(({ comment, root }) => (root === commentId ? [comment] : []));
 
   return placed.flatMap(({ comment, root }) =>
-    root === null ? [{ answers: answersTo(comment.commentId), comment }] : []
+    root === null ? [{ answers: answersTo(comment.commentId), comment }] : [],
   );
 };
 
@@ -116,11 +107,9 @@ export const nestComments = (
  * The reply on its way or in doubt among a comment's, if one is: the
  * model refuses another until it is settled.
  */
-export const pendingReplyOf = (
-  replies: readonly Reply[]
-): "sending" | "unconfirmed" | null => {
+export const pendingReplyOf = (replies: readonly Reply[]): "sending" | "unconfirmed" | null => {
   const blocking = replies.find(
-    ({ status }) => status._tag === "Pending" || status._tag === "Unconfirmed"
+    ({ status }) => status._tag === "Pending" || status._tag === "Unconfirmed",
   );
 
   if (blocking === undefined) {

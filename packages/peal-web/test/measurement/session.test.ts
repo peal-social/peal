@@ -3,18 +3,10 @@
 // sets it aside off the app.
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
-
 import { describe, expect, it } from "@effect/vitest";
-
 import { anonymousConfig, identifiedConfigOf } from "#measurement/options.ts";
-import {
-  applyState,
-  notStarted,
-  parked,
-  signedOut,
-} from "#measurement/session.ts";
+import { applyState, notStarted, parked, signedOut } from "#measurement/session.ts";
 import type { Applied, Wanted } from "#measurement/session.ts";
-
 import { recordedSdk } from "./recorded-sdk.ts";
 
 const userId = "3c4d5e6f-7a8b-4c9d-8e0f-1a2b3c4d5e6f";
@@ -46,11 +38,7 @@ const personal = (mode: Wanted["mode"]): Wanted => ({
 const inWorkspace = (mode: Wanted["mode"]): Wanted => ({ mode, workspaceId });
 
 // Applies each wanted state in turn, recording only the last one's calls.
-const after = (
-  steps: readonly Wanted[],
-  last: Wanted,
-  lastSession = session
-) => {
+const after = (steps: readonly Wanted[], last: Wanted, lastSession = session) => {
   const { calls, sdk } = recordedSdk();
   let applied: Applied = notStarted;
 
@@ -121,11 +109,7 @@ describe(applyState, () => {
   });
 
   it("gives each anonymous person in the tab a new browser id", () => {
-    const { calls } = after(
-      [personal("anonymous")],
-      personal("anonymous"),
-      sessionOf(otherId)
-    );
+    const { calls } = after([personal("anonymous")], personal("anonymous"), sessionOf(otherId));
 
     expect(calls).toContainEqual(["reset", true]);
     expect(calls).not.toContainEqual(["identify", otherId]);
@@ -152,11 +136,7 @@ describe(applyState, () => {
   });
 
   it("forgets the person before another one signed in this tab", () => {
-    const { calls } = after(
-      [inWorkspace("identified")],
-      personal("anonymous"),
-      sessionOf(otherId)
-    );
+    const { calls } = after([inWorkspace("identified")], personal("anonymous"), sessionOf(otherId));
 
     expect(calls).toStrictEqual(forgetting);
   });
@@ -165,7 +145,7 @@ describe(applyState, () => {
     const { calls } = after(
       [inWorkspace("identified")],
       inWorkspace("identified"),
-      sessionOf(otherId)
+      sessionOf(otherId),
     );
 
     expect(calls.map(([name]) => name)).toStrictEqual([
@@ -182,43 +162,29 @@ describe(applyState, () => {
   });
 
   it("names the workspace of an identified page, and none on a personal one", () => {
-    const { calls } = after(
-      [inWorkspace("identified")],
-      personal("identified")
-    );
+    const { calls } = after([inWorkspace("identified")], personal("identified"));
 
-    expect(calls).toStrictEqual([
-      ["resetGroups"],
-      ["unregister", "workspace_id"],
-    ]);
+    expect(calls).toStrictEqual([["resetGroups"], ["unregister", "workspace_id"]]);
   });
 
   it("stops the recording on an unmeasured page of the app, and starts it again on coming back", () => {
+    expect(after([inWorkspace("identified")], personal("off")).calls).toStrictEqual([
+      ["stopSessionRecording"],
+    ]);
     expect(
-      after([inWorkspace("identified")], personal("off")).calls
-    ).toStrictEqual([["stopSessionRecording"]]);
-    expect(
-      after(
-        [inWorkspace("identified"), personal("off")],
-        inWorkspace("identified")
-      ).calls
+      after([inWorkspace("identified"), personal("off")], inWorkspace("identified")).calls,
     ).toStrictEqual([["startSessionRecording"]]);
   });
 
   it("never identifies, groups nor records an anonymous page", () => {
     expect(
-      after([personal("anonymous"), personal("off")], inWorkspace("anonymous"))
-        .calls
+      after([personal("anonymous"), personal("off")], inWorkspace("anonymous")).calls,
     ).toStrictEqual([]);
   });
 
   it("calls nothing for the same state again", () => {
-    expect(
-      after([inWorkspace("identified")], inWorkspace("identified")).calls
-    ).toStrictEqual([]);
-    expect(
-      after([personal("anonymous")], personal("anonymous")).calls
-    ).toStrictEqual([]);
+    expect(after([inWorkspace("identified")], inWorkspace("identified")).calls).toStrictEqual([]);
+    expect(after([personal("anonymous")], personal("anonymous")).calls).toStrictEqual([]);
   });
 });
 
@@ -226,12 +192,7 @@ describe(parked, () => {
   it("sets an identified SDK aside, and brings it back as it was", () => {
     const { calls, sdk } = recordedSdk();
 
-    const identified = applyState(
-      sdk,
-      session,
-      notStarted,
-      inWorkspace("identified")
-    );
+    const identified = applyState(sdk, session, notStarted, inWorkspace("identified"));
 
     calls.length = 0;
 
@@ -272,12 +233,7 @@ describe(signedOut, () => {
   it("forgets the person, in memory and in the browser, with a new browser id", () => {
     const { calls, sdk } = recordedSdk();
 
-    const identified = applyState(
-      sdk,
-      session,
-      notStarted,
-      personal("identified")
-    );
+    const identified = applyState(sdk, session, notStarted, personal("identified"));
 
     calls.length = 0;
 

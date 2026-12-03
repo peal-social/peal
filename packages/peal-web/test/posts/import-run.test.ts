@@ -7,7 +7,6 @@ import { DateTime, Effect, Option } from "effect";
 import type { Progress } from "peal-domain-publishing/Import/ImportState";
 import { UserId } from "peal-domain-shared/User.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
-
 import { progressWhenDone } from "#posts/import-run.ts";
 
 const accepted = (done: boolean): Progress => ({
@@ -40,17 +39,13 @@ const readsOf = (answers: readonly (Progress | null)[]) => {
 describe("an import's progress, read until it is done", () => {
   it.live("is read again until every row has its outcome", () =>
     Effect.gen(function* readUntilDone() {
-      const { read, reads } = readsOf([
-        { _tag: "Absent" },
-        accepted(false),
-        accepted(true),
-      ]);
+      const { read, reads } = readsOf([{ _tag: "Absent" }, accepted(false), accepted(true)]);
 
       const done = yield* progressWhenDone(read, "1 millis", "5 seconds");
 
       assert.isTrue(Option.isSome(done));
       assert.strictEqual(reads(), 3);
-    })
+    }),
   );
 
   it.live("is none when it is not done in time", () =>
@@ -60,7 +55,7 @@ describe("an import's progress, read until it is done", () => {
       const done = yield* progressWhenDone(read, "5 millis", "40 millis");
 
       assert.isTrue(Option.isNone(done));
-    })
+    }),
   );
 
   it.live("fails with a read's own failure, which is not read again", () =>
@@ -73,12 +68,10 @@ describe("an import's progress, read until it is done", () => {
         return Effect.fail({ _tag: "MissingPermission" as const });
       });
 
-      const failure = yield* Effect.flip(
-        progressWhenDone(refused, "1 millis", "5 seconds")
-      );
+      const failure = yield* Effect.flip(progressWhenDone(refused, "1 millis", "5 seconds"));
 
       assert.deepStrictEqual(failure, { _tag: "MissingPermission" });
       assert.strictEqual(reads, 1);
-    })
+    }),
   );
 });

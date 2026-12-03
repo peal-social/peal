@@ -60,14 +60,8 @@ const shortest = 5000;
  * signed until `expiresAt`: a minute before it stops working, and never
  * less than a few seconds, so a clock that runs ahead never loops.
  */
-export const readAgainIn = (
-  expiresAt: DateTime.Utc,
-  now: DateTime.Utc
-): number =>
-  Math.max(
-    DateTime.toEpochMillis(expiresAt) - DateTime.toEpochMillis(now) - margin,
-    shortest
-  );
+export const readAgainIn = (expiresAt: DateTime.Utc, now: DateTime.Utc): number =>
+  Math.max(DateTime.toEpochMillis(expiresAt) - DateTime.toEpochMillis(now) - margin, shortest);
 
 /** A row of the library's list, as a file of the screens. */
 export const mediaOfRow = (row: AssetRow): Media => ({
@@ -100,7 +94,7 @@ export const withDetails = (
       readonly durationMs: number | null;
       readonly pages: number | null;
     } | null;
-  }
+  },
 ): Media => ({
   ...media,
   aiGenerated: details.aiGenerated ?? media.aiGenerated,

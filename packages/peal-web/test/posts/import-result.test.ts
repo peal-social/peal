@@ -6,7 +6,6 @@ import { MissingPermission } from "peal-domain-shared/MissingPermission.rejectio
 import { PostId } from "peal-domain-shared/Post.id";
 import { UserId } from "peal-domain-shared/User.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
-
 import {
   checkedResult,
   checkResultOf,
@@ -34,22 +33,19 @@ const verdict = (sendable: boolean): Verdict => ({
 
 describe(checkedResult, () => {
   it("passes a row the check would send and that repeats no earlier one", () => {
-    expect(
-      checkedResult({ repeats: null, row: 1, verdict: verdict(true) })
-    ).toStrictEqual({ _tag: "valid", row: 1 });
+    expect(checkedResult({ repeats: null, row: 1, verdict: verdict(true) })).toStrictEqual({
+      _tag: "valid",
+      row: 1,
+    });
   });
 
   it("refuses a row the check refused, before saying it repeats another", () => {
-    expect(
-      checkedResult({ repeats: 1, row: 2, verdict: verdict(false) })
-    ).toStrictEqual({
+    expect(checkedResult({ repeats: 1, row: 2, verdict: verdict(false) })).toStrictEqual({
       _tag: "refused",
       refusal: { _tag: "Checked", verdict: verdict(false) },
       row: 2,
     });
-    expect(
-      checkedResult({ repeats: 1, row: 2, verdict: verdict(true) })
-    ).toStrictEqual({
+    expect(checkedResult({ repeats: 1, row: 2, verdict: verdict(true) })).toStrictEqual({
       _tag: "refused",
       refusal: { _tag: "RepeatsRow", earlier: 1 },
       row: 2,
@@ -64,7 +60,7 @@ describe(unreadableResult, () => {
         cellCount: null,
         problems: [{ column: "at", problem: "invalid" }],
         row: 3,
-      })
+      }),
     ).toStrictEqual({
       _tag: "unreadable",
       problems: [{ column: "at", problem: "invalid" }],
@@ -75,7 +71,7 @@ describe(unreadableResult, () => {
         cellCount: { expected: 3, found: 4 },
         problems: [],
         row: 4,
-      })
+      }),
     ).toStrictEqual({
       _tag: "unreadable",
       cells: { expected: 3, found: 4 },
@@ -91,7 +87,7 @@ describe(createdIn, () => {
       createdIn([
         { _tag: "created", postId: "p1", row: 1 },
         { _tag: "valid", row: 2 },
-      ])
+      ]),
     ).toBe(1);
   });
 });
@@ -120,7 +116,7 @@ describe(checkResultOf, () => {
           row: 3,
           verdict: verdict(true),
         },
-      ])
+      ]),
     ).toStrictEqual({
       created: 0,
       rows: [
@@ -153,7 +149,7 @@ describe(importResultOf, () => {
   };
 
   it("shows each row's post made, or what the model refused it for", () => {
-    const refused = new UnknownMedia({ assetIds: [] });
+    const refused = UnknownMedia.make({ assetIds: [] });
 
     expect(
       importResultOf({
@@ -167,7 +163,7 @@ describe(importResultOf, () => {
             row: 2,
           },
         ],
-      })
+      }),
     ).toStrictEqual({
       created: 1,
       rows: [
@@ -189,11 +185,11 @@ describe(importResultOf, () => {
           {
             _tag: "Refused",
             postId: PostId.make("post-1"),
-            rejection: new MissingPermission({ permission: "post:schedule" }),
+            rejection: MissingPermission.make({ permission: "post:schedule" }),
             row: 1,
           },
         ],
-      })
+      }),
     ).toBe("forbidden");
     expect(
       importResultOf({
@@ -206,7 +202,7 @@ describe(importResultOf, () => {
             row: 1,
           },
         ],
-      })
+      }),
     ).toBe("forbidden");
   });
 });

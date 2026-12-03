@@ -1,29 +1,25 @@
 import { Effect, Layer, Schema } from "effect";
 import { RpcClient } from "effect/rpc";
 import type { RpcMessage } from "effect/rpc";
-
 import { tellTwoStepRefusal } from "#two-step/refusals.ts";
 
 // A call's answer that failed, as the Domain protocol encodes it: the
 // reasons of its cause, of which a `Fail` carries the model's or the
 // session's error.
 const isFailedExit = Schema.is(
-  Schema.Struct({
-    _tag: Schema.Literal("Exit"),
-    exit: Schema.Struct({
-      _tag: Schema.Literal("Failure"),
+  Schema.TaggedStruct("Exit", {
+    exit: Schema.TaggedStruct("Failure", {
       cause: Schema.Array(Schema.Unknown),
     }),
-  })
+  }),
 );
 
 // The session's refusal for want of two-step verification
 // (peal-domain-shared's `SecondStepRequired`), as one of those reasons.
 const isTwoStepRefusal = Schema.is(
-  Schema.Struct({
-    _tag: Schema.Literal("Fail"),
-    error: Schema.Struct({ _tag: Schema.Literal("SecondStepRequired") }),
-  })
+  Schema.TaggedStruct("Fail", {
+    error: Schema.TaggedStruct("SecondStepRequired", {}),
+  }),
 );
 
 /** Tells the page when a failed answer is that refusal. */
@@ -40,7 +36,7 @@ const notice = (message: RpcMessage.FromServerEncoded): void => {
  * the caller unchanged.
  */
 export const noticingRefusals = <E, R>(
-  protocol: Layer.Layer<RpcClient.Protocol, E, R>
+  protocol: Layer.Layer<RpcClient.Protocol, E, R>,
 ): Layer.Layer<RpcClient.Protocol, E, R> =>
   Layer.effect(
     RpcClient.Protocol,
@@ -53,8 +49,8 @@ export const noticingRefusals = <E, R>(
           inner.run(clientId, (message) =>
             Effect.sync(() => {
               notice(message);
-            }).pipe(Effect.andThen(write(message)))
+            }).pipe(Effect.andThen(write(message))),
           ),
       });
-    })
+    }),
   ).pipe(Layer.provide(protocol));

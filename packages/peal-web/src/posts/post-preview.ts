@@ -1,12 +1,17 @@
 import { partsOn } from "peal-domain-publishing/Post/Content";
+import type { Content } from "peal-domain-publishing/Post/Content";
+import type { Target } from "peal-domain-publishing/Post/Target";
 import type { Verdict } from "peal-domain-publishing/Post/Verdict";
 import { partRulesFor, rulesFor } from "peal-domain-publishing/Rules/PostText";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
-
 import { fitOn } from "#posts/character-count.ts";
 import type { TextCount } from "#posts/character-count.ts";
 import type { Platform } from "#posts/shapes.ts";
-import type { Draft } from "#posts/use-post-requests.ts";
+
+export interface Draft {
+  readonly content: Content;
+  readonly targets: readonly Pick<Target, "options" | "socialAccountId" | "targetId">[];
+}
 
 /** One part after the first, as a channel receives it. */
 export interface PartPreview {
@@ -45,7 +50,7 @@ export interface PreviewAnswer {
 export const previewAnswerOf = (
   draft: Draft,
   platformOf: (channelId: string) => Platform | undefined,
-  verdict: Pick<Verdict, "violations">
+  verdict: Pick<Verdict, "violations">,
 ): PreviewAnswer => ({
   channels: draft.targets.flatMap((target) => {
     const platform = platformOf(target.socialAccountId);
@@ -61,7 +66,7 @@ export const previewAnswerOf = (
       first?.text ?? "",
       first?.media.length ?? 0,
       target.options,
-      rulesFor(platform, target.options)
+      rulesFor(platform, target.options),
     );
 
     return [
@@ -75,14 +80,12 @@ export const previewAnswerOf = (
             part.text,
             part.media.length,
             target.options,
-            partRulesFor(platform, target.options)
+            partRulesFor(platform, target.options),
           ).counts,
         })),
         platform,
         refused: verdict.violations.some(
-          (violation) =>
-            violation.socialAccountId ===
-            SocialAccountId.make(target.socialAccountId)
+          (violation) => violation.socialAccountId === SocialAccountId.make(target.socialAccountId),
         ),
         text: first?.text ?? "",
         textCounts: fit.counts,
@@ -128,10 +131,7 @@ export const noPreview = <A>(): PreviewState<A> => ({
  * The previews after an event: the latest request wins, and an answer or a
  * failure of an older one, which may arrive after it, changes nothing.
  */
-export const previewed = <A>(
-  state: PreviewState<A>,
-  event: PreviewEvent<A>
-): PreviewState<A> => {
+export const previewed = <A>(state: PreviewState<A>, event: PreviewEvent<A>): PreviewState<A> => {
   if (event._tag === "asked") {
     return {
       ...state,
@@ -155,10 +155,7 @@ export const previewed = <A>(
  * the moment it differs from the post last asked about, before the pause
  * after the last change ends.
  */
-export const previewOf = <A>(
-  state: PreviewState<A>,
-  key: string | undefined
-): PreviewState<A> =>
+export const previewOf = <A>(state: PreviewState<A>, key: string | undefined): PreviewState<A> =>
   key !== undefined && key !== state.asked && state.status !== "forbidden"
     ? { ...state, status: "loading" }
     : state;
@@ -168,8 +165,5 @@ export const previewOf = <A>(
  * last asked about, and never again once the member was refused, which no
  * change to the post would alter.
  */
-export const shouldAsk = <A>(
-  state: PreviewState<A>,
-  key: string | undefined
-): boolean =>
+export const shouldAsk = <A>(state: PreviewState<A>, key: string | undefined): boolean =>
   key !== undefined && key !== state.asked && state.status !== "forbidden";

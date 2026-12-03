@@ -1,6 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
 import { DateTime } from "effect";
-
 import { isDue, publishNowOf, whereItGoes } from "#posts/publish-now.ts";
 import type { PublishNowState } from "#posts/publish-now.ts";
 import type { PostSchedule, PostStatus, SocialChannel } from "#posts/shapes.ts";
@@ -59,9 +58,9 @@ describe(publishNowOf, () => {
   });
 
   it("never offers it on a post that waits, even to one who may schedule", () => {
-    expect(
-      publishNowOf({ ...scheduled, status: "awaitingApproval" })
-    ).toStrictEqual({ _tag: "none" });
+    expect(publishNowOf({ ...scheduled, status: "awaitingApproval" })).toStrictEqual({
+      _tag: "none",
+    });
   });
 
   it("is not offered to a member who may not schedule the draft", () => {
@@ -99,8 +98,7 @@ const at = (iso: string): PostSchedule => ({
 
 const now = DateTime.makeUnsafe("2026-11-12T10:00:00Z");
 
-const due = (status: PostStatus, schedule: PostSchedule | null) =>
-  isDue({ schedule, status }, now);
+const due = (status: PostStatus, schedule: PostSchedule | null) => isDue({ schedule, status }, now);
 
 describe(isDue, () => {
   it("holds for a scheduled post whose time has come", () => {
@@ -120,10 +118,7 @@ describe(isDue, () => {
   });
 });
 
-const channel = (
-  handle: string,
-  status: SocialChannel["status"]
-): SocialChannel => ({
+const channel = (handle: string, status: SocialChannel["status"]): SocialChannel => ({
   avatarUrl: null,
   login: null,
   displayName: null,
@@ -141,7 +136,7 @@ describe(whereItGoes, () => {
         channel("@on", "active"),
         channel("@off", "disabled"),
         channel("@stale", "reconnectNeeded"),
-      ])
+      ]),
     ).toStrictEqual({ publishing: ["@on"], skipped: ["@off", "@stale"] });
   });
 });

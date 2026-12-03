@@ -1,5 +1,4 @@
 import { describe, expect, it } from "@effect/vitest";
-
 import {
   aiLabelOf,
   aiLabelsNotice,
@@ -90,12 +89,7 @@ describe(presetAiLabels, () => {
     // Turned on, then off again, before any media made by AI.
     const once = labelledFor(tiktok, before, on, new Set());
 
-    const twice = labelledFor(
-      tiktok,
-      { [tiktok.id]: on },
-      { ...on, aiGenerated: false },
-      once
-    );
+    const twice = labelledFor(tiktok, { [tiktok.id]: on }, { ...on, aiGenerated: false }, once);
 
     const preset = presetAiLabels({
       channels: [tiktok],
@@ -114,12 +108,8 @@ describe(presetAiLabels, () => {
     const values = { [tiktok.id]: initialValues("tiktok") };
 
     expect(
-      labelledFor(
-        tiktok,
-        values,
-        { ...initialValues("tiktok"), disableComment: true },
-        new Set()
-      ).size
+      labelledFor(tiktok, values, { ...initialValues("tiktok"), disableComment: true }, new Set())
+        .size,
     ).toBe(0);
   });
 });
@@ -131,12 +121,7 @@ describe(aiLabelOf, () => {
       aiLabelOf("tiktok"),
       aiLabelOf("x"),
       aiLabelOf("linkedin"),
-    ]).toStrictEqual([
-      "containsSyntheticMedia",
-      "aiGenerated",
-      "madeWithAi",
-      undefined,
-    ]);
+    ]).toStrictEqual(["containsSyntheticMedia", "aiGenerated", "madeWithAi", undefined]);
   });
 });
 
@@ -170,12 +155,7 @@ describe("a label the member settled", () => {
       [x.id]: { ...preset.values[x.id], madeWithAi: false },
     };
 
-    const { options } = channelOptionsOf(
-      [x],
-      values,
-      ["image"],
-      preset.labelled
-    );
+    const { options } = channelOptionsOf([x], values, ["image"], preset.labelled);
 
     expect(Object.keys(options)).toStrictEqual([x.id]);
 
@@ -193,7 +173,7 @@ describe("a label the member settled", () => {
         madeByAi: true,
         values,
         writable: true,
-      }).changed
+      }).changed,
     ).toBeFalsy();
   });
 
@@ -205,7 +185,7 @@ describe("a label the member settled", () => {
         madeByAi: true,
         values: {},
         writable: false,
-      }).changed
+      }).changed,
     ).toBeFalsy();
   });
 });
@@ -220,7 +200,7 @@ describe(aiLabelsNotice, () => {
         madeByAi: true,
         presetBy: new Set([x.id]),
         values: on,
-      })
+      }),
     ).toStrictEqual({ _tag: "madeByAi", off: ["youtube"], on: ["x"] });
   });
 
@@ -231,7 +211,7 @@ describe(aiLabelsNotice, () => {
         madeByAi: false,
         presetBy: new Set([x.id]),
         values: on,
-      })
+      }),
     ).toStrictEqual({ _tag: "leftOn", platforms: ["x"] });
     expect(
       aiLabelsNotice({
@@ -239,7 +219,7 @@ describe(aiLabelsNotice, () => {
         madeByAi: false,
         presetBy: new Set(),
         values: on,
-      })
+      }),
     ).toStrictEqual({ _tag: "none" });
   });
 });

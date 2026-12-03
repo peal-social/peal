@@ -1,6 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
 import { platformRules } from "peal-domain-publishing/Rules/PostText";
-
 import { platformRowsOf, rowMatches } from "#platforms/rows.ts";
 
 describe(platformRowsOf, () => {
@@ -8,13 +7,10 @@ describe(platformRowsOf, () => {
     const rows = platformRowsOf(
       ["x", "bluesky", "wordpress"],
       [{ platform: "x" }, { platform: "x" }, { platform: "linkedin" }],
-      new Set(["x"])
+      new Set(["x"]),
     );
 
-    expect(rows.map(({ platform }) => platform)).toStrictEqual([
-      "x",
-      "bluesky",
-    ]);
+    expect(rows.map(({ platform }) => platform)).toStrictEqual(["x", "bluesky"]);
     expect(rows[0]).toStrictEqual({
       analytics: true,
       channels: 2,
@@ -39,12 +35,8 @@ describe(rowMatches, () => {
 
   it("matches the platform's name, its id or a capability, whatever the case", () => {
     expect(row !== undefined && rowMatches(row, "", words)).toBeTruthy();
-    expect(
-      row !== undefined && rowMatches(row, "google bus", words)
-    ).toBeTruthy();
-    expect(
-      row !== undefined && rowMatches(row, "BUSINESS", words)
-    ).toBeTruthy();
+    expect(row !== undefined && rowMatches(row, "google bus", words)).toBeTruthy();
+    expect(row !== undefined && rowMatches(row, "BUSINESS", words)).toBeTruthy();
     expect(row !== undefined && rowMatches(row, "analyt", words)).toBeTruthy();
     expect(row !== undefined && rowMatches(row, "mastodon", words)).toBeFalsy();
   });

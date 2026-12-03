@@ -1,6 +1,5 @@
 import type { DateTime } from "effect";
 import { Option } from "effect";
-
 import { wallClockOf } from "#posts/zoned-time.ts";
 import type { CalendarDate } from "#posts/zoned-time.ts";
 
@@ -27,9 +26,9 @@ export const queuedSlotFormat = (timeZone: string) =>
  */
 export const queuedSlotWeek = (
   schedule: { readonly at: DateTime.Utc },
-  shownIn: string
+  shownIn: string,
 ): CalendarDate | undefined =>
   wallClockOf(schedule.at, shownIn).pipe(
     Option.map(({ date }) => date),
-    Option.getOrUndefined
+    Option.getOrUndefined,
   );

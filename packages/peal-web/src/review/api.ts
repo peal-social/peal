@@ -7,10 +7,8 @@ import type { LinkEntry } from "peal-domain-publishing/Review/PostLinkList.view"
 import type { ThreadState } from "peal-domain-publishing/Review/Thread.aggregate";
 import { ThreadId } from "peal-domain-publishing/Review/Thread.id";
 import { PostId } from "peal-domain-shared/Post.id";
-
 import { domainRuntime, liveView, sendOnce } from "#api/atoms.ts";
 import { inWorkspace, PublishingApi, ReviewVisitorApi } from "#api/domain.ts";
-
 import { linkOfToken } from "./link-token.ts";
 import { shownThreadOf } from "./threads.ts";
 import type { ShownThread } from "./threads.ts";
@@ -24,23 +22,16 @@ import type { ShownThread } from "./threads.ts";
 // (`reviewChanged`).
 
 /** What reads a workspace's reviews again once a change of this tab lands. */
-export const reviewChanged = (workspaceId: string): readonly string[] => [
-  `review:${workspaceId}`,
-];
+export const reviewChanged = (workspaceId: string): readonly string[] => [`review:${workspaceId}`];
 
 /** What reads a link's page again once its holder wrote through it. */
 export const visitChanged: readonly string[] = ["review-visit"];
 
 /** The key of some threads: their workspace, then their ids. */
-export const threadsKey = (
-  workspaceId: string,
-  threadIds: readonly string[]
-): string => `${workspaceId} ${threadIds.join(",")}`;
+export const threadsKey = (workspaceId: string, threadIds: readonly string[]): string =>
+  `${workspaceId} ${threadIds.join(",")}`;
 
-const shownOf = (
-  threadId: string,
-  state: ThreadState | null
-): readonly ShownThread[] =>
+const shownOf = (threadId: string, state: ThreadState | null): readonly ShownThread[] =>
   state?._tag === "Open" ? [shownThreadOf(threadId, state)] : [];
 
 /**
@@ -61,13 +52,13 @@ export const threadsAtom = Atom.family((key: string) => {
             (threadId) =>
               publishing.Discussion.get(ThreadId.make(threadId), options).pipe(
                 Effect.map((state) => shownOf(threadId, state)),
-                Effect.catchTag("ThreadNotFound", () => Effect.succeed([]))
+                Effect.catchTag("ThreadNotFound", () => Effect.succeed([])),
               ),
-            { concurrency: 4 }
-          )
+            { concurrency: 4 },
+          ),
         ),
-        Effect.map((found) => found.flat())
-      )
+        Effect.map((found) => found.flat()),
+      ),
     )
     .pipe(Atom.withReactivity(reviewChanged(workspaceId)));
 });
@@ -83,13 +74,13 @@ export const postThreadIdsAtom = Atom.family((key: string) => {
   return liveView({
     follow: Stream.unwrap(
       PublishingApi.Client.pipe(
-        Effect.map((publishing) => publishing.ReviewThreads.watch(id, options))
-      )
+        Effect.map((publishing) => publishing.ReviewThreads.watch(id, options)),
+      ),
     ).pipe(Stream.map(({ state }) => state?.threads ?? noThreadIds)),
     keys: reviewChanged(workspaceId),
     read: PublishingApi.Client.pipe(
       Effect.flatMap((publishing) => publishing.ReviewThreads.get(id, options)),
-      Effect.map((list) => list?.threads ?? noThreadIds)
+      Effect.map((list) => list?.threads ?? noThreadIds),
     ),
   });
 });
@@ -103,24 +94,19 @@ export const approvalHistoryAtom = Atom.family((key: string) => {
   return liveView({
     follow: Stream.unwrap(
       PublishingApi.Client.pipe(
-        Effect.map((publishing) =>
-          publishing.ApprovalHistory.watch(id, options)
-        )
-      )
+        Effect.map((publishing) => publishing.ApprovalHistory.watch(id, options)),
+      ),
     ).pipe(Stream.map(({ state }) => state?.steps ?? [])),
     keys: reviewChanged(workspaceId),
     read: PublishingApi.Client.pipe(
-      Effect.flatMap((publishing) =>
-        publishing.ApprovalHistory.get(id, options)
-      ),
-      Effect.map((history) => history?.steps ?? [])
+      Effect.flatMap((publishing) => publishing.ApprovalHistory.get(id, options)),
+      Effect.map((history) => history?.steps ?? []),
     ),
   });
 });
 
 /** The key of a post's links: its workspace, then its id. */
-export const linksKey = (workspaceId: string, postId: string): string =>
-  `${workspaceId} ${postId}`;
+export const linksKey = (workspaceId: string, postId: string): string => `${workspaceId} ${postId}`;
 
 const noLinks: readonly LinkEntry[] = [];
 
@@ -133,13 +119,13 @@ export const linksAtom = Atom.family((key: string) => {
   return liveView({
     follow: Stream.unwrap(
       PublishingApi.Client.pipe(
-        Effect.map((publishing) => publishing.PostLinkList.watch(id, options))
-      )
+        Effect.map((publishing) => publishing.PostLinkList.watch(id, options)),
+      ),
     ).pipe(Stream.map(({ state }) => state?.links ?? noLinks)),
     keys: reviewChanged(workspaceId),
     read: PublishingApi.Client.pipe(
       Effect.flatMap((publishing) => publishing.PostLinkList.get(id, options)),
-      Effect.map((list) => list?.links ?? noLinks)
+      Effect.map((list) => list?.links ?? noLinks),
     ),
   });
 });
@@ -160,11 +146,7 @@ interface SendOptions {
 }
 
 const reviewCommand = <I extends Sent, A, E>(
-  send: (
-    publishing: Publishing,
-    input: I,
-    options: SendOptions
-  ) => Effect.Effect<A, E>
+  send: (publishing: Publishing, input: I, options: SendOptions) => Effect.Effect<A, E>,
 ) =>
   domainRuntime.fn((input: I) =>
     PublishingApi.Client.pipe(
@@ -176,10 +158,11 @@ const reviewCommand = <I extends Sent, A, E>(
               commandId,
               consistency: "strong",
             }),
-          input.commandId
-        )
-      )
-    ).pipe(Reactivity.mutation(reviewChanged(input.workspaceId)))
+          input.commandId,
+        ),
+      ),
+      Reactivity.mutation(reviewChanged(input.workspaceId)),
+    ),
   );
 
 /**
@@ -195,7 +178,7 @@ export const addComment = reviewCommand(
       readonly anchor: Anchor | null;
       readonly text: string;
     },
-    options
+    options,
   ) =>
     publishing.AddComment(
       {
@@ -204,27 +187,23 @@ export const addComment = reviewCommand(
         text: input.text,
         threadId: ThreadId.make(input.threadId),
       },
-      options
-    )
+      options,
+    ),
 );
 
 /** Resolves a thread, or reopens it. */
 export const resolveThread = reviewCommand(
-  (
-    publishing,
-    input: Sent & { readonly threadId: string; readonly resolved: boolean },
-    options
-  ) =>
+  (publishing, input: Sent & { readonly threadId: string; readonly resolved: boolean }, options) =>
     publishing.ResolveThread(
       { resolved: input.resolved, threadId: ThreadId.make(input.threadId) },
-      options
-    )
+      options,
+    ),
 );
 
 /** Ends a link now. */
 export const revokeLink = reviewCommand(
   (publishing, input: Sent & { readonly linkId: string }, options) =>
-    publishing.RevokeLink({ linkId: LinkId.make(input.linkId) }, options)
+    publishing.RevokeLink({ linkId: LinkId.make(input.linkId) }, options),
 );
 
 /**
@@ -237,12 +216,10 @@ export const visitAtom = Atom.family((token: string) =>
   domainRuntime
     .atom(
       ReviewVisitorApi.Client.pipe(
-        Effect.flatMap((visitor) =>
-          visitor.Visit({ linkId: linkOfToken(token) })
-        )
-      )
+        Effect.flatMap((visitor) => visitor.Visit({ linkId: linkOfToken(token) })),
+      ),
     )
-    .pipe(Atom.withReactivity(visitChanged))
+    .pipe(Atom.withReactivity(visitChanged)),
 );
 
 type Visitor = typeof ReviewVisitorApi.Client.Service;
@@ -262,14 +239,13 @@ const visitorCommand = <I extends { readonly token: string }, A, E>(
       readonly addressDigest: string;
       readonly window: string;
     },
-    commandId: string
-  ) => Effect.Effect<A, E>
+    commandId: string,
+  ) => Effect.Effect<A, E>,
 ) =>
   domainRuntime.fn((input: I & { readonly commandId?: string }) =>
     ReviewVisitorApi.Client.pipe(
       Effect.flatMap((visitor) => {
         const linkId = linkOfToken(input.token);
-
         return visitor.Visit({ linkId }).pipe(
           Effect.flatMap((visited) =>
             sendOnce(
@@ -283,14 +259,15 @@ const visitorCommand = <I extends { readonly token: string }, A, E>(
                     postId: visited.postId,
                     window: visited.window,
                   },
-                  commandId
+                  commandId,
                 ),
-              input.commandId
-            )
-          )
+              input.commandId,
+            ),
+          ),
         );
-      })
-    ).pipe(Reactivity.mutation(visitChanged))
+      }),
+      Reactivity.mutation(visitChanged),
+    ),
   );
 
 /** A visitor comments through a link, under the name they give. */
@@ -305,7 +282,7 @@ export const visitorComment = visitorCommand(
       readonly text: string;
     },
     seen,
-    commandId
+    commandId,
   ) =>
     visitor.AddVisitorComment(
       {
@@ -315,8 +292,8 @@ export const visitorComment = visitorCommand(
         text: input.text,
         threadId: ThreadId.make(input.threadId),
       },
-      { commandId }
-    )
+      { commandId },
+    ),
 );
 
 /** A visitor approves the link's post, or asks for changes, as they were shown it. */
@@ -337,7 +314,7 @@ export const visitorDecide = visitorCommand(
           };
     },
     seen,
-    commandId
+    commandId,
   ) =>
     visitor.DecideThroughLink(
       {
@@ -354,6 +331,6 @@ export const visitorDecide = visitorCommand(
         requestId: input.requestId,
         subjectHash: input.subjectHash,
       },
-      { commandId }
-    )
+      { commandId },
+    ),
 );

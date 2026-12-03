@@ -2,11 +2,9 @@
 // leaving the app sets aside, what a remount and another person find, and
 // what a load that fails leaves.
 import { describe, expect, it } from "@effect/vitest";
-
 import { makeController } from "#measurement/controller.ts";
 import type { Asked } from "#measurement/controller.ts";
 import type { MeasuredEvent } from "#measurement/sanitize.ts";
-
 import { recordedSdk } from "./recorded-sdk.ts";
 
 const userId = "3c4d5e6f-7a8b-4c9d-8e0f-1a2b3c4d5e6f";
@@ -40,8 +38,7 @@ const controlled = () => {
     return await Promise.resolve(sdk);
   });
 
-  const beforeSend = (event: MeasuredEvent) =>
-    started[0]?.before_send(event) ?? null;
+  const beforeSend = (event: MeasuredEvent) => started[0]?.before_send(event) ?? null;
 
   return { beforeSend, calls, controller, loads: () => loads };
 };

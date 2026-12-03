@@ -3,19 +3,11 @@ import { DateTime, Exit, Option, Schema } from "effect";
 import { Body } from "peal-domain-blogs/Article/Body";
 import { TimeZone } from "peal-domain-blogs/Schedule/TimeZone";
 import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
-
 import type { Article } from "#articles/api.ts";
-import {
-  articleFailureOf,
-  contentOf,
-  draftOf,
-  whenOf,
-} from "#articles/article-draft.ts";
+import { articleFailureOf, contentOf, draftOf, whenOf } from "#articles/article-draft.ts";
 
-const body = Schema.decodeUnknownSync(Body)({
-  content: [
-    { content: [{ text: "Sow early.", type: "text" }], type: "paragraph" },
-  ],
+const body = Schema.decodeSync(Body)({
+  content: [{ content: [{ text: "Sow early.", type: "text" }], type: "paragraph" }],
   type: "doc",
 });
 
@@ -67,7 +59,7 @@ describe("an article's draft", () => {
         siteStatus: "future",
         tags: ["peas", "beans"],
         title: "Spring sowing",
-      })
+      }),
     );
   });
 
@@ -88,14 +80,12 @@ describe("an article's draft", () => {
     expect(
       when.pipe(
         Option.map((given) =>
-          given._tag === "Instant" ? DateTime.formatIso(given.at) : given._tag
-        )
-      )
+          given._tag === "Instant" ? DateTime.formatIso(given.at) : given._tag,
+        ),
+      ),
     ).toStrictEqual(Option.some("2026-11-20T08:30:00.000Z"));
     expect(
-      whenOf({ ...draft, time: "" }, "Europe/Paris").pipe(
-        Option.map(({ _tag }) => _tag)
-      )
+      whenOf({ ...draft, time: "" }, "Europe/Paris").pipe(Option.map(({ _tag }) => _tag)),
     ).toStrictEqual(Option.some("Now"));
     expect(whenOf(draft, "+01:00")).toStrictEqual(Option.none());
   });
@@ -106,25 +96,23 @@ describe("an article's draft", () => {
         Exit.fail({
           _tag: "ArticleRejected",
           violations: [{ _tag: "titleMissing" }, { _tag: "timeInPast" }],
-        })
-      )
+        }),
+      ),
     ).toStrictEqual(
       Option.some({
         _tag: "violations",
         violations: ["titleMissing", "timeInPast"],
-      })
+      }),
     );
     expect(
-      articleFailureOf(
-        Exit.fail({ _tag: "MissingPermission", permission: "post:update" })
-      )
+      articleFailureOf(Exit.fail({ _tag: "MissingPermission", permission: "post:update" })),
     ).toStrictEqual(Option.some({ _tag: "error", key: "Forbidden" }));
     expect(articleFailureOf(Exit.fail({ _tag: "CallInFlight" }))).toStrictEqual(
-      Option.some({ _tag: "error", key: "CallInFlight" })
+      Option.some({ _tag: "error", key: "CallInFlight" }),
     );
-    expect(
-      articleFailureOf(Exit.fail({ _tag: "SomethingElse" }))
-    ).toStrictEqual(Option.some({ _tag: "error", key: "unknown" }));
+    expect(articleFailureOf(Exit.fail({ _tag: "SomethingElse" }))).toStrictEqual(
+      Option.some({ _tag: "error", key: "unknown" }),
+    );
     expect(articleFailureOf(Exit.succeed("done"))).toStrictEqual(Option.none());
   });
 });

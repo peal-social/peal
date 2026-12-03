@@ -10,10 +10,10 @@ import type { Post, SocialChannel } from "#posts/shapes.ts";
  */
 export const connectedTargets = (
   post: Post | undefined,
-  channels: readonly SocialChannel[]
+  channels: readonly SocialChannel[],
 ): readonly string[] =>
   (post?.targets ?? []).flatMap(({ channelId, dropped }) =>
-    !dropped && channels.some(({ id }) => id === channelId) ? [channelId] : []
+    !dropped && channels.some(({ id }) => id === channelId) ? [channelId] : [],
   );
 
 /**
@@ -24,8 +24,6 @@ export const connectedTargets = (
  */
 export const everyChannel = (
   channels: readonly SocialChannel[],
-  selected: readonly string[]
+  selected: readonly string[],
 ): readonly string[] =>
-  channels.flatMap(({ id, status }) =>
-    status === "active" || selected.includes(id) ? [id] : []
-  );
+  channels.flatMap(({ id, status }) => (status === "active" || selected.includes(id) ? [id] : []));

@@ -1,7 +1,6 @@
 import { Effect, Option, Schedule } from "effect";
 import type { ClosureState } from "peal-domain-access/Account/Closure.view";
 import { UserId } from "peal-domain-shared/User.id";
-
 import { domainRuntime, sendOnce } from "#api/atoms.ts";
 import { AccessApi } from "#api/domain.ts";
 
@@ -30,7 +29,7 @@ export type Closing =
  */
 export const closingOf = (
   state: ClosureState | null,
-  names: Readonly<Record<string, string>>
+  names: Readonly<Record<string, string>>,
 ): Option.Option<Closing> => {
   if (state === null || state._tag === "Open") {
     return Option.none();
@@ -60,7 +59,7 @@ export const closeAccount = domainRuntime.fn((userId: string) =>
   AccessApi.Client.pipe(
     Effect.flatMap((access) =>
       sendOnce((commandId) =>
-        access.CloseAccount({ userId: UserId.make(userId) }, { commandId })
+        access.CloseAccount({ userId: UserId.make(userId) }, { commandId }),
       ).pipe(
         Effect.andThen(
           access.Closure.get(UserId.make(userId)).pipe(
@@ -68,27 +67,24 @@ export const closeAccount = domainRuntime.fn((userId: string) =>
               schedule: waitFor,
               times: 24,
               until: (state) => Option.isSome(closingOf(state, {})),
-            })
-          )
+            }),
+          ),
         ),
         Effect.flatMap((state) =>
           state?._tag === "Refused"
             ? access.Workspaces({}).pipe(
                 Effect.map(({ workspaces }) =>
                   Object.fromEntries(
-                    workspaces.map(({ name, workspaceId }) => [
-                      workspaceId,
-                      name,
-                    ])
-                  )
+                    workspaces.map(({ name, workspaceId }) => [workspaceId, name]),
+                  ),
                 ),
                 Effect.orElseSucceed(() => ({})),
-                Effect.map((names) => closingOf(state, names))
+                Effect.map((names) => closingOf(state, names)),
               )
-            : Effect.succeed(closingOf(state, {}))
+            : Effect.succeed(closingOf(state, {})),
         ),
-        Effect.map(Option.getOrElse((): Closing => ({ _tag: "Closing" })))
-      )
-    )
-  )
+        Effect.map(Option.getOrElse((): Closing => ({ _tag: "Closing" }))),
+      ),
+    ),
+  ),
 );

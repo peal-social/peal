@@ -4,7 +4,6 @@
 // none).
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Option } from "effect";
-
 import { homeFrom } from "#workspaces/home.ts";
 
 const listing = (ids: readonly string[]) =>
@@ -16,7 +15,7 @@ describe("the workspace `/` opens from the access model's list", () => {
       const home = yield* homeFrom(listing(["ws_a", "ws_b"]), "ws_b");
 
       assert.deepStrictEqual(home, Option.some("ws_b"));
-    })
+    }),
   );
 
   it.effect("is the person's first without an active one", () =>
@@ -24,7 +23,7 @@ describe("the workspace `/` opens from the access model's list", () => {
       const home = yield* homeFrom(listing(["ws_a", "ws_b"]), null);
 
       assert.deepStrictEqual(home, Option.some("ws_a"));
-    })
+    }),
   );
 
   it.effect("is none for someone in no workspace, or a list refused", () =>
@@ -34,6 +33,6 @@ describe("the workspace `/` opens from the access model's list", () => {
 
       assert.isTrue(Option.isNone(empty));
       assert.isTrue(Option.isNone(refused));
-    })
+    }),
   );
 });

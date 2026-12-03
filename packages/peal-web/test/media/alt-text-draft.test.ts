@@ -1,12 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
-
-import {
-  carriedOver,
-  emptyDraft,
-  hasChange,
-  savedAs,
-  saveFailed,
-} from "#media/alt-text-draft.ts";
+import { carriedOver, emptyDraft, hasChange, savedAs, saveFailed } from "#media/alt-text-draft.ts";
 import type { AltTextDraft } from "#media/alt-text-draft.ts";
 
 const typed = (text: string): AltTextDraft => ({ ...emptyDraft, text });
@@ -21,9 +14,7 @@ describe(hasChange, () => {
 
 describe(savedAs, () => {
   it("marks the field saved once the media holds what it shows", () => {
-    expect(
-      savedAs({ ...typed("A cat"), saving: "saving" }, "A cat")
-    ).toStrictEqual({
+    expect(savedAs({ ...typed("A cat"), saving: "saving" }, "A cat")).toStrictEqual({
       saved: "A cat",
       saving: "saved",
       text: "A cat",

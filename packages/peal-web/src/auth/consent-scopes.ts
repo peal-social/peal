@@ -15,9 +15,7 @@ export type WithoutPublishing = "drafts" | "reading";
  * nothing else in the workspace: leaving publishing out would then leave
  * it nothing to do there.
  */
-export const withoutPublishing = (
-  scopes: readonly string[]
-): Option.Option<WithoutPublishing> => {
+export const withoutPublishing = (scopes: readonly string[]): Option.Option<WithoutPublishing> => {
   if (!scopes.includes(publishScope)) {
     return Option.none();
   }
@@ -26,9 +24,7 @@ export const withoutPublishing = (
     return Option.some("drafts");
   }
 
-  return scopes.includes("workspace:read")
-    ? Option.some("reading")
-    : Option.none();
+  return scopes.includes("workspace:read") ? Option.some("reading") : Option.none();
 };
 
 /**
@@ -48,8 +44,7 @@ const workspaceScopes: ReadonlySet<string> = new Set([
  * them, and for something else in the workspace, which it keeps.
  */
 export const mayLeaveAdsOut = (scopes: readonly string[]): boolean =>
-  scopes.includes(adsScope) &&
-  scopes.some((scope) => workspaceScopes.has(scope));
+  scopes.includes(adsScope) && scopes.some((scope) => workspaceScopes.has(scope));
 
 /** What the person lets the application do, of what they may leave out. */
 export interface ConsentChoices {
@@ -69,10 +64,7 @@ export interface ConsentAnswer {
  * the person left publishing or ads out, the scopes it asked for without
  * them.
  */
-export const consentAnswer = (
-  scopes: readonly string[],
-  allow: ConsentChoices
-): ConsentAnswer => {
+export const consentAnswer = (scopes: readonly string[], allow: ConsentChoices): ConsentAnswer => {
   const left = new Set<string>();
 
   if (!allow.publishing && Option.isSome(withoutPublishing(scopes))) {

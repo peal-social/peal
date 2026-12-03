@@ -9,7 +9,6 @@ import type { WeeklyTime } from "peal-domain-publishing/Schedule/Week";
 import { TagId } from "peal-domain-publishing/Tag/Tag.id";
 import { PostId } from "peal-domain-shared/Post.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
-
 import { domainRuntime, newCommandId, sendOnce } from "#api/atoms.ts";
 import { inWorkspace, PublishingApi } from "#api/domain.ts";
 import { listFilterOf } from "#posts/calendar-filter.ts";
@@ -45,18 +44,13 @@ export interface ListedPost extends Post {
 export const listedPostOf = (
   row: PostRow,
   post: Written | null,
-  tagIds: readonly string[]
+  tagIds: readonly string[],
 ): readonly ListedPost[] =>
-  post === null
-    ? []
-    : [{ ...postOf(row.postId, post), createdAt: row.createdAt, tagIds }];
+  post === null ? [] : [{ ...postOf(row.postId, post), createdAt: row.createdAt, tagIds }];
 
 /** Removed from every platform it went out on: kept, dimmed. */
 export const isRemovedEverywhere = (post: {
-  readonly targets: readonly Pick<
-    Post["targets"][number],
-    "removedAt" | "status"
-  >[];
+  readonly targets: readonly Pick<Post["targets"][number], "removedAt" | "status">[];
 }): boolean => {
   const live = post.targets.filter(({ status }) => status === "published");
 
@@ -65,7 +59,7 @@ export const isRemovedEverywhere = (post: {
 
 /** What a decision on a post names, while it waits for an approval. */
 export const decisionOf = (
-  post: Pick<Post, "written">
+  post: Pick<Post, "written">,
 ): {
   readonly requestId: RequestId;
   readonly subjectHash: string;
@@ -80,26 +74,22 @@ export const decisionOf = (
 type Publishing = typeof PublishingApi.Client.Service;
 
 /** One post's details and tags, beside its row. */
-const readListed = (
-  publishing: Publishing,
-  row: PostRow,
-  workspaceId: string
-) => {
+const readListed = (publishing: Publishing, row: PostRow, workspaceId: string) => {
   const options = inWorkspace(workspaceId);
 
   return Effect.all(
     [
       publishing.Details.get(row.postId, options).pipe(
         Effect.map((state) => (state?._tag === "Created" ? state : null)),
-        Effect.catch(() => Effect.succeed(null))
+        Effect.orElseSucceed(() => null),
       ),
       publishing.PostTagList.get(row.postId, options).pipe(
         Effect.map((tags): readonly string[] => tags?.tagIds ?? []),
         // A post never tagged has no list.
-        Effect.catch(() => Effect.succeed<readonly string[]>([]))
+        Effect.orElseSucceed(() => []),
       ),
     ],
-    { concurrency: 2 }
+    { concurrency: 2 },
   ).pipe(Effect.map(([post, tagIds]) => listedPostOf(row, post, tagIds)));
 };
 
@@ -117,7 +107,7 @@ const keyParts = (key: string): readonly string[] => key.split("|");
 export const listPageKey = (
   workspaceId: string,
   filters: PostListFilters,
-  after: string | null
+  after: string | null,
 ): string => [workspaceId, queryOf(filters), after ?? ""].join("|");
 
 /** What a page's key names: its workspace, its filters and its cursor. */
@@ -168,24 +158,22 @@ export const listPageAtom = Atom.family((key: string) => {
                     ...waitingFor(get(lastWrites(workspaceId))),
                     take: listPageSize,
                   }
-                : { ...options, after, take: listPageSize }
+                : { ...options, after, take: listPageSize },
             )
             .pipe(
               Effect.flatMap((page) =>
-                Effect.forEach(
-                  page.entries,
-                  (row) => readListed(publishing, row, workspaceId),
-                  { concurrency: 6 }
-                ).pipe(
+                Effect.forEach(page.entries, (row) => readListed(publishing, row, workspaceId), {
+                  concurrency: 6,
+                }).pipe(
                   Effect.map((entries): ListPage => ({
                     cursor: page.cursor,
                     entries: entries.flat(),
-                  }))
-                )
-              )
-            )
-        )
-      )
+                  })),
+                ),
+              ),
+            ),
+        ),
+      ),
     )
     .pipe(Atom.withReactivity(listingChanged(workspaceId)));
 });
@@ -195,7 +183,7 @@ export const spanKey = (
   workspaceId: string,
   from: DateTime.Utc,
   to: DateTime.Utc,
-  filter: CalendarFilter
+  filter: CalendarFilter,
 ): string =>
   [
     workspaceId,
@@ -206,8 +194,7 @@ export const spanKey = (
     filter.queueIds.join(","),
   ].join("|");
 
-const idsOf = (written: string): readonly string[] =>
-  written === "" ? [] : written.split(",");
+const idsOf = (written: string): readonly string[] => (written === "" ? [] : written.split(","));
 
 /** What a span's key names: its workspace, its bounds and the filter. */
 export interface SpanAsked {
@@ -219,14 +206,8 @@ export interface SpanAsked {
 
 /** What a span's key names. */
 export const spanOfKey = (key: string): SpanAsked => {
-  const [
-    workspaceId = "",
-    from = "0",
-    to = "0",
-    channels = "",
-    tags = "",
-    queues = "",
-  ] = keyParts(key);
+  const [workspaceId = "", from = "0", to = "0", channels = "", tags = "", queues = ""] =
+    keyParts(key);
 
   return {
     filter: {
@@ -255,7 +236,7 @@ export const isPlaced = (row: PostRow): boolean =>
  * the words the calendar's posts use: a cancelled one no longer goes out.
  */
 export const everyPlaced = (
-  rows: readonly PostRow[]
+  rows: readonly PostRow[],
 ): readonly {
   readonly at: DateTime.Utc;
   readonly post: {
@@ -273,13 +254,10 @@ export const everyPlaced = (
             post: {
               id: row.postId,
               queueId: row.queueId,
-              status:
-                row.status === "pendingApproval"
-                  ? "awaitingApproval"
-                  : row.status,
+              status: row.status === "pendingApproval" ? "awaitingApproval" : row.status,
             },
           },
-        ]
+        ],
   );
 
 /**
@@ -313,14 +291,14 @@ export const spanAtom = Atom.family((key: string) => {
     publishing: Publishing,
     input: ListInput,
     after: string | null,
-    writes: ReturnType<typeof waitingFor>
+    writes: ReturnType<typeof waitingFor>,
   ): Effect.Effect<readonly PostRow[], unknown> =>
     publishing
       .List(
         input,
         after === null
           ? { ...options, ...writes, take: spanPageSize }
-          : { ...options, after, take: spanPageSize }
+          : { ...options, after, take: spanPageSize },
       )
       .pipe(
         Effect.flatMap((page) => {
@@ -329,9 +307,9 @@ export const spanAtom = Atom.family((key: string) => {
           return page.cursor === null
             ? Effect.succeed(here)
             : rows(publishing, input, page.cursor, writes).pipe(
-                Effect.map((rest) => [...here, ...rest])
+                Effect.map((rest) => [...here, ...rest]),
               );
-        })
+        }),
       );
 
   const asked = { ...span, ...listFilterOf(filter) };
@@ -350,22 +328,20 @@ export const spanAtom = Atom.family((key: string) => {
                 ? rows(publishing, span, null, writes)
                 : Effect.succeed<readonly PostRow[] | null>(null),
             ],
-            { concurrency: 2 }
+            { concurrency: 2 },
           ).pipe(
             Effect.flatMap(([found, all]) =>
-              Effect.forEach(
-                found,
-                (row) => readListed(publishing, row, workspaceId),
-                { concurrency: 6 }
-              ).pipe(
+              Effect.forEach(found, (row) => readListed(publishing, row, workspaceId), {
+                concurrency: 6,
+              }).pipe(
                 Effect.map((posts): SpanRead => ({
                   everyRow: all ?? found,
                   posts: posts.flat(),
-                }))
-              )
-            )
-          )
-        )
+                })),
+              ),
+            ),
+          ),
+        ),
       );
     })
     .pipe(Atom.withReactivity(listingChanged(workspaceId)));
@@ -408,11 +384,11 @@ export const savedAtom = Atom.family((workspaceId: string) => {
                         Effect.map((card): readonly Tag[] =>
                           card?._tag === "Kept"
                             ? [{ colour: card.colour, id, name: card.name }]
-                            : []
+                            : [],
                         ),
-                        Effect.catch(() => Effect.succeed<readonly Tag[]>([]))
+                        Effect.orElseSucceed(() => []),
                       ),
-                    { concurrency: 6 }
+                    { concurrency: 6 },
                   ),
                   Effect.forEach(
                     shelf?.queue ?? [],
@@ -428,25 +404,23 @@ export const savedAtom = Atom.family((workspaceId: string) => {
                                   week: queue.week,
                                 },
                               ]
-                            : []
+                            : [],
                         ),
-                        Effect.catch(() =>
-                          Effect.succeed<readonly ListedQueue[]>([])
-                        )
+                        Effect.orElseSucceed(() => []),
                       ),
-                    { concurrency: 6 }
+                    { concurrency: 6 },
                   ),
                 ],
-                { concurrency: 2 }
-              )
+                { concurrency: 2 },
+              ),
             ),
             Effect.map(([tags, queues]): Saved => ({
               queues: queues.flat(),
               tags: tags.flat(),
-            }))
-          )
-        )
-      )
+            })),
+          ),
+        ),
+      ),
     )
     .pipe(Atom.withReactivity(listingChanged(workspaceId)));
 });
@@ -463,7 +437,7 @@ export const setPostTags = domainRuntime.fn(
       readonly postId: string;
       readonly tagIds: readonly string[];
     },
-    get
+    get,
   ) =>
     PublishingApi.Client.pipe(
       Effect.flatMap((publishing) =>
@@ -479,13 +453,14 @@ export const setPostTags = domainRuntime.fn(
                 ...inWorkspace(input.workspaceId),
                 commandId,
                 consistency: "strong",
-              }
+              },
             ),
-          input.commandId
-        )
+          input.commandId,
+        ),
       ),
-      Effect.tap(keepWrites(get, input.workspaceId))
-    ).pipe(Reactivity.mutation(listingChanged(input.workspaceId)))
+      Effect.tap(keepWrites(get, input.workspaceId)),
+      Reactivity.mutation(listingChanged(input.workspaceId)),
+    ),
 );
 
 /**
@@ -509,10 +484,11 @@ export const commentOnPost = domainRuntime.fn(
                 ...inWorkspace(input.workspaceId),
                 commandId,
                 consistency: "strong",
-              }
+              },
             ),
-          input.commandId
-        )
-      )
-    ).pipe(Reactivity.mutation(listingChanged(input.workspaceId)))
+          input.commandId,
+        ),
+      ),
+      Reactivity.mutation(listingChanged(input.workspaceId)),
+    ),
 );

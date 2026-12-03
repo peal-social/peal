@@ -1,7 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import { rateCard } from "peal-contract/rate-card";
 import type { RateCard } from "peal-contract/rate-card";
-
 import { ladderOf, nextAccountOf } from "#billing/ladder.ts";
 
 // A ladder no page shows, so the rows are read from the card, not typed.

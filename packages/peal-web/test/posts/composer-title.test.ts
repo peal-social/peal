@@ -1,8 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
-
 import { composerTitleOf } from "#posts/composer-title.ts";
 import type { Post, PostStatus } from "#posts/shapes.ts";
-
 import { writtenFixture } from "./fixtures.ts";
 
 const postIn = (status: PostStatus): Post => ({
@@ -30,9 +28,7 @@ describe(composerTitleOf, () => {
 
   it("names an existing post by its status", () => {
     expect(composerTitleOf(postIn("draft"), true)).toBe("editTitle");
-    expect(composerTitleOf(postIn("awaitingApproval"), true)).toBe(
-      "awaitingTitle"
-    );
+    expect(composerTitleOf(postIn("awaitingApproval"), true)).toBe("awaitingTitle");
     expect(composerTitleOf(postIn("scheduled"), true)).toBe("scheduledTitle");
     expect(composerTitleOf(postIn("finished"), true)).toBe("closedTitle");
   });

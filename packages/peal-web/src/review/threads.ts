@@ -69,7 +69,7 @@ export interface NewComment {
  */
 export const stillSays = (
   anchor: Anchor,
-  textOf: (channelId: string) => string | undefined
+  textOf: (channelId: string) => string | undefined,
 ): boolean => {
   if (anchor.selection === null) {
     return true;
@@ -78,7 +78,5 @@ export const stillSays = (
   const text = textOf(anchor.socialAccountId);
   const { quote, start } = anchor.selection;
 
-  return (
-    text !== undefined && text.slice(start, start + quote.length) === quote
-  );
+  return text !== undefined && text.slice(start, start + quote.length) === quote;
 };

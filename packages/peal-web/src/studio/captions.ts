@@ -1,5 +1,4 @@
 import { Schema } from "effect";
-
 import type { StudioClip, StudioEdit } from "#studio/edit-document.ts";
 
 // Captions: Shotstack's rich captions, whose words Shotstack transcribes
@@ -35,7 +34,7 @@ export const captionsLackSource = (edit: StudioEdit): boolean => {
       asset.type === "rich-caption" &&
       asset.src !== undefined &&
       asset.src.startsWith(aliasPrefix) &&
-      !aliases.has(asset.src.slice(aliasPrefix.length))
+      !aliases.has(asset.src.slice(aliasPrefix.length)),
   );
 };
 

@@ -70,9 +70,7 @@ export interface AuthClientError {
  */
 export const authErrorKey = (error: AuthClientError): AuthErrorKey =>
   decodeKnownError(error.code).pipe(
-    Option.getOrElse((): AuthErrorKey =>
-      error.status === 429 ? "TOO_MANY_REQUESTS" : "UNKNOWN"
-    )
+    Option.getOrElse((): AuthErrorKey => (error.status === 429 ? "TOO_MANY_REQUESTS" : "UNKNOWN")),
   );
 
 // What a sign-in provider's callback writes into the address it sends the
@@ -191,7 +189,7 @@ export const providerErrorKey = (
     /** Whether the server offers a provider: else no error is a provider's. */
     readonly providersOffered: boolean;
     readonly signUpOffered: boolean;
-  }
+  },
 ): Option.Option<ProviderErrorKey | "AUTHORIZATION_FAILED" | "UNKNOWN"> => {
   if (error === undefined) {
     return Option.none();
@@ -202,9 +200,7 @@ export const providerErrorKey = (
   if (code !== undefined && authorizationErrorCodes.has(code)) {
     // A provider sends the same codes back to its callback.
     return Option.some(
-      fromProvider && providersOffered
-        ? "PROVIDER_FAILED"
-        : "AUTHORIZATION_FAILED"
+      fromProvider && providersOffered ? "PROVIDER_FAILED" : "AUTHORIZATION_FAILED",
     );
   }
 
@@ -219,16 +215,14 @@ export const providerErrorKey = (
       Option.map((known): ProviderErrorKey => {
         const key = providerErrorKeys[known];
 
-        return key === "PROVIDER_SIGN_UP_DISABLED" && !signUpOffered
-          ? "PROVIDER_NO_ACCOUNT"
-          : key;
+        return key === "PROVIDER_SIGN_UP_DISABLED" && !signUpOffered ? "PROVIDER_NO_ACCOUNT" : key;
       }),
       Option.orElse(() =>
         providerFlowCodes.has(code)
           ? Option.some<ProviderErrorKey>("PROVIDER_FAILED")
-          : Option.none()
+          : Option.none(),
       ),
-      Option.getOrElse((): ProviderErrorKey | "UNKNOWN" => "UNKNOWN")
-    )
+      Option.getOrElse((): ProviderErrorKey | "UNKNOWN" => "UNKNOWN"),
+    ),
   );
 };

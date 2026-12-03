@@ -6,15 +6,8 @@ import {
   euCountries as modelEuCountries,
   minAge as minBoostAge,
 } from "peal-domain-ads/Boost/Targeting";
-
-import {
-  dateKey,
-  DateKeySchema,
-  instantOf,
-  parseDate,
-} from "#posts/zoned-time.ts";
+import { dateKey, DateKeySchema, instantOf, parseDate } from "#posts/zoned-time.ts";
 import type { CalendarDate } from "#posts/zoned-time.ts";
-
 import type { NewBoost } from "./api.ts";
 import { parseAmount } from "./money.ts";
 import type { AdAccount } from "./shapes.ts";
@@ -97,9 +90,7 @@ const written = (text: string): readonly string[] =>
  * The countries a field names: codes of two capital letters, each once,
  * 25 at most. None when it names none, or anything else.
  */
-export const parseCountries = (
-  text: string
-): Option.Option<readonly string[]> => {
+export const parseCountries = (text: string): Option.Option<readonly string[]> => {
   const codes = written(text);
 
   return codes.length > 0 &&
@@ -123,7 +114,7 @@ const parseAge = (text: string): Option.Option<number> =>
   Option.some(text.trim()).pipe(
     Option.filter((value) => age.test(value)),
     Option.map(Number),
-    Option.filter((years) => years >= minBoostAge && years <= maxBoostAge)
+    Option.filter((years) => years >= minBoostAge && years <= maxBoostAge),
   );
 
 const decodeDateKey = Schema.decodeUnknownOption(DateKeySchema);
@@ -170,12 +161,9 @@ const runOf = (draft: BoostDraft, today: CalendarDate, zone: string): Run => {
   const startKey = start.pipe(Option.map(dateKey));
   const firstDay = Option.getOrElse(startKey, () => todayKey);
 
-  const startProblem =
-    draft.startDate !== "" &&
-    !Option.exists(startKey, (key) => key >= todayKey);
+  const startProblem = draft.startDate !== "" && !Option.exists(startKey, (key) => key >= todayKey);
 
-  const endsEarly =
-    !startProblem && Option.exists(end, (date) => dateKey(date) <= firstDay);
+  const endsEarly = !startProblem && Option.exists(end, (date) => dateKey(date) <= firstDay);
 
   const problems: BoostProblem[] = [];
 
@@ -193,16 +181,12 @@ const runOf = (draft: BoostDraft, today: CalendarDate, zone: string): Run => {
 
   return {
     endsAt: end.pipe(
-      Option.flatMap((date) =>
-        instantOf({ date, time: { hour: 23, minute: 59 } }, zone)
-      )
+      Option.flatMap((date) => instantOf({ date, time: { hour: 23, minute: 59 } }, zone)),
     ),
     problems,
     startsAt: start.pipe(
       Option.filter((date) => dateKey(date) > todayKey),
-      Option.flatMap((date) =>
-        instantOf({ date, time: { hour: 0, minute: 0 } }, zone)
-      )
+      Option.flatMap((date) => instantOf({ date, time: { hour: 0, minute: 0 } }, zone)),
     ),
   };
 };
@@ -218,12 +202,7 @@ const audienceProblems = (draft: BoostDraft): readonly BoostProblem[] => {
     problems.push("countries");
   }
 
-  if (
-    !Option.exists(
-      Option.all({ ageMax, ageMin }),
-      (ages) => ages.ageMin <= ages.ageMax
-    )
-  ) {
+  if (!Option.exists(Option.all({ ageMax, ageMin }), (ages) => ages.ageMin <= ages.ageMax)) {
     problems.push("ages");
   }
 
@@ -245,14 +224,14 @@ const audienceProblems = (draft: BoostDraft): readonly BoostProblem[] => {
  */
 export const checkBoost = (
   draft: BoostDraft,
-  { account, boostId, postId, targetId, today }: BoostContext
+  { account, boostId, postId, targetId, today }: BoostContext,
 ): CheckedBoost => {
   if (account === undefined) {
     return { boost: Option.none(), problems: ["account"] };
   }
 
   const amount = parseAmount(draft.amount, account.minorUnitDigits).pipe(
-    Option.filter((minor) => minor > 0)
+    Option.filter((minor) => minor > 0),
   );
 
   const run = runOf(draft, today, account.timeZone);
@@ -300,7 +279,7 @@ export const checkBoost = (
         countries: fields.countries,
       },
       ...parties,
-    }))
+    })),
   );
 
   return { boost, problems };

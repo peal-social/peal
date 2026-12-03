@@ -1,6 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
 import { DateTime } from "effect";
-
 import { ageOf, dayGroupsOf } from "#agent/history.ts";
 import type { ListedChat } from "#agent/history.ts";
 
@@ -24,7 +23,7 @@ describe(ageOf, () => {
         "2026-11-22T10:00:00Z",
         "2026-11-19T12:00:00Z",
         "2026-11-01T12:00:00Z",
-      ].map((then) => ageOf(at(then), now))
+      ].map((then) => ageOf(at(then), now)),
     ).toStrictEqual([
       { unit: "now" },
       { unit: "minute", value: -15 },
@@ -46,14 +45,14 @@ describe(dayGroupsOf, () => {
         chat("yesterday", "2026-11-21T09:00:00Z"),
       ],
       at("2026-11-22T12:00:00Z"),
-      "Europe/Paris"
+      "Europe/Paris",
     );
 
     expect(
       groups.map(({ chats, day }) => [
         DateTime.isDateTime(day) ? DateTime.formatIso(day) : day,
         chats.map(({ conversationId }) => conversationId),
-      ])
+      ]),
     ).toStrictEqual([
       ["today", ["morning", "late"]],
       ["yesterday", ["yesterday"]],

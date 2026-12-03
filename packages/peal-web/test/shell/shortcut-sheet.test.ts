@@ -1,26 +1,16 @@
 import { describe, expect, it } from "@effect/vitest";
-
-import {
-  goKeys,
-  goViewKeys,
-  listKeys,
-  newPostKey,
-  selectionKeys,
-} from "#shell/keys.ts";
+import { goKeys, goViewKeys, listKeys, newPostKey, selectionKeys } from "#shell/keys.ts";
 import { shortcutGroupsOf } from "#shell/shortcut-sheet.ts";
 
-const rowsOf = (groups: ReturnType<typeof shortcutGroupsOf>) =>
-  groups.flatMap(({ rows }) => rows);
+const rowsOf = (groups: ReturnType<typeof shortcutGroupsOf>) => groups.flatMap(({ rows }) => rows);
 
 const actionsOf = (canCreate: boolean) =>
-  rowsOf(shortcutGroupsOf({ canCreate, pages: [] })).map(
-    ({ action }) => action
-  );
+  rowsOf(shortcutGroupsOf({ canCreate, pages: [] })).map(({ action }) => action);
 
 // The posts list's tabs the sheet's "Go to" lines open.
 const viewsOf = (pages: Parameters<typeof shortcutGroupsOf>[0]["pages"]) =>
   rowsOf(shortcutGroupsOf({ canCreate: true, pages })).flatMap(({ status }) =>
-    status === undefined ? [] : [status]
+    status === undefined ? [] : [status],
   );
 
 // The general group's lines, with or without the agent.
@@ -39,7 +29,7 @@ describe(shortcutGroupsOf, () => {
     expect(
       groups
         .find(({ name }) => name === "goTo")
-        ?.rows.map(({ keys, page }) => [page, keys.join(" ")])
+        ?.rows.map(({ keys, page }) => [page, keys.join(" ")]),
     ).toStrictEqual([
       ["home", "g h"],
       ["posts", "g p"],
@@ -71,12 +61,12 @@ describe(shortcutGroupsOf, () => {
   });
 
   it("gives every line a key of its own", () => {
-    const keys = rowsOf(
-      shortcutGroupsOf({ canCreate: true, pages: ["home", "posts"] })
-    ).flatMap(({ alternate, keys: pressed }) => [
-      pressed.join(" "),
-      ...(alternate === undefined ? [] : [alternate]),
-    ]);
+    const keys = rowsOf(shortcutGroupsOf({ canCreate: true, pages: ["home", "posts"] })).flatMap(
+      ({ alternate, keys: pressed }) => [
+        pressed.join(" "),
+        ...(alternate === undefined ? [] : [alternate]),
+      ],
+    );
 
     expect(keys).toHaveLength(new Set(keys).size);
   });
@@ -89,10 +79,9 @@ describe(shortcutGroupsOf, () => {
       ...Object.values(goViewKeys),
     ]);
 
-    const clashes = [
-      ...Object.values(listKeys),
-      ...Object.values(selectionKeys),
-    ].filter((key) => taken.has(key));
+    const clashes = [...Object.values(listKeys), ...Object.values(selectionKeys)].filter((key) =>
+      taken.has(key),
+    );
 
     expect(clashes).toStrictEqual([]);
   });

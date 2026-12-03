@@ -13,9 +13,8 @@ const providerMark = ["from", "provider"] as const;
 const decodeMark = Schema.decodeUnknownOption(Schema.Literal(providerMark[1]));
 
 /** Whether a page's `from` parameter is a provider's mark. */
-export const cameFromProvider = (
-  from: string | readonly string[] | undefined
-): boolean => Option.isSome(decodeMark(from));
+export const cameFromProvider = (from: string | readonly string[] | undefined): boolean =>
+  Option.isSome(decodeMark(from));
 
 const marked = (path: string, query: Readonly<Record<string, string>>) =>
   `${path}?${new URLSearchParams({ ...query, [providerMark[0]]: providerMark[1] }).toString()}`;
@@ -49,16 +48,13 @@ export const signUpLanding = (invitationId: string | null): string =>
  */
 export const signUpReturn = (
   invitationId: string | null,
-  localized: (href: string) => string
+  localized: (href: string) => string,
 ): ProviderReturn => {
   const landing = signUpLanding(invitationId);
 
   return {
     errorPath: localized(
-      marked(
-        "/signup",
-        invitationId === null ? {} : { invitation: invitationId }
-      )
+      marked("/signup", invitationId === null ? {} : { invitation: invitationId }),
     ),
     next: localized(landing),
     signUp: { invitationId, newUserPath: localized(landing) },
@@ -76,7 +72,7 @@ export const signUpReturn = (
 export const signInReturn = (
   next: string,
   localized: (href: string) => string,
-  signUpOffered: boolean
+  signUpOffered: boolean,
 ): ProviderReturn => {
   const back = localized(marked("/login", { next }));
 

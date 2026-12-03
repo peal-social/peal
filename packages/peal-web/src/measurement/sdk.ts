@@ -1,17 +1,11 @@
 import type { ExceptionProperties } from "./exceptions.ts";
-import type {
-  anonymousConfig,
-  identifiedConfigOf,
-  initOptionsOf,
-} from "./options.ts";
+import type { anonymousConfig, identifiedConfigOf, initOptionsOf } from "./options.ts";
 
 /** The SDK's options, as `initOptionsOf` writes them. */
 export type SdkOptions = ReturnType<typeof initOptionsOf>;
 
 /** What changes in place between the two measured modes. */
-export type SdkSwitch =
-  | ReturnType<typeof identifiedConfigOf>
-  | typeof anonymousConfig;
+export type SdkSwitch = ReturnType<typeof identifiedConfigOf> | typeof anonymousConfig;
 
 /** The part of the SDK the web app uses, which tests record. */
 export interface MeasurementSdk {
@@ -26,10 +20,7 @@ export interface MeasurementSdk {
   readonly set_config: (config: SdkSwitch) => void;
   readonly startSessionRecording: () => void;
   readonly stopSessionRecording: () => void;
-  readonly captureException: (
-    error: Error,
-    properties: ExceptionProperties
-  ) => void;
+  readonly captureException: (error: Error, properties: ExceptionProperties) => void;
   readonly get_session_id: () => string;
   /** Who the SDK says events are about now. */
   readonly get_distinct_id: () => string;
@@ -41,8 +32,7 @@ export interface MeasurementSdk {
 }
 
 // What the SDK writes to the browser's storage: `ph_<token>_…` keys.
-const isTheSdks = (key: string) =>
-  key.startsWith("ph_") || key.startsWith("__ph");
+const isTheSdks = (key: string) => key.startsWith("ph_") || key.startsWith("__ph");
 
 const clearStorage = () => {
   for (const storage of [localStorage, sessionStorage]) {

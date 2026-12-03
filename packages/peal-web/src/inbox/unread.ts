@@ -9,10 +9,7 @@ import type { ConversationRow } from "peal-domain-inbox/Conversation/Conversatio
  * reading a moment later, once the server's projection has it: read
  * alone, a conversation just marked read would still show unread.
  */
-export const unreadNow = (
-  row: ConversationRow,
-  outbox: ConversationState | null
-): boolean => {
+export const unreadNow = (row: ConversationRow, outbox: ConversationState | null): boolean => {
   if (
     !row.unread ||
     outbox?._tag !== "Known" ||
@@ -22,8 +19,5 @@ export const unreadNow = (
     return row.unread;
   }
 
-  return (
-    DateTime.toEpochMillis(outbox.readAt) <
-    DateTime.toEpochMillis(row.lastFromOthersAt)
-  );
+  return DateTime.toEpochMillis(outbox.readAt) < DateTime.toEpochMillis(row.lastFromOthersAt);
 };

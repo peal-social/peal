@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-
 import { exportUrl } from "#analytics/atoms.ts";
 import { fileNameOf } from "#analytics/export-download.ts";
 
@@ -10,7 +9,7 @@ describe(exportUrl, () => {
         from: "2026-11-01",
         to: "2026-11-07",
       }),
-      "https://app.peal.example"
+      "https://app.peal.example",
     );
 
     expect(url.pathname).toBe("/api/v1/analytics/export");
@@ -26,7 +25,7 @@ describe(exportUrl, () => {
 describe(fileNameOf, () => {
   it("reads the name the server gives", () => {
     expect(fileNameOf('attachment; filename="peal-analytics-posts.csv"')).toBe(
-      "peal-analytics-posts.csv"
+      "peal-analytics-posts.csv",
     );
   });
 

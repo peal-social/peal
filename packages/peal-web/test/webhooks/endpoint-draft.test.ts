@@ -4,7 +4,6 @@ import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { EndpointId } from "peal-domain-webhooks/Endpoint/Endpoint.id";
 import { Url } from "peal-domain-webhooks/Endpoint/Url";
 import { SubscribableType } from "peal-domain-webhooks/Event/Catalogue";
-
 import type { Endpoint } from "#webhooks/atoms.ts";
 import {
   changeOf,
@@ -47,12 +46,10 @@ const headersOf = (change: EndpointChange) =>
 describe(newEndpointOf, () => {
   it("is nothing without an address or an event", () => {
     expect(newEndpointOf(emptyDraft)).toStrictEqual(Option.none());
-    expect(
-      newEndpointOf({ ...emptyDraft, url: "https://hooks.example.com/peal" })
-    ).toStrictEqual(Option.none());
-    expect(
-      newEndpointOf(withType(emptyDraft, "media.ready", true))
-    ).toStrictEqual(Option.none());
+    expect(newEndpointOf({ ...emptyDraft, url: "https://hooks.example.com/peal" })).toStrictEqual(
+      Option.none(),
+    );
+    expect(newEndpointOf(withType(emptyDraft, "media.ready", true))).toStrictEqual(Option.none());
   });
 
   it("lists the chosen events in the catalogue's order, the address trimmed", () => {
@@ -64,10 +61,10 @@ describe(newEndpointOf, () => {
           url: " https://hooks.example.com/peal ",
         },
         "media.ready",
-        true
+        true,
       ),
       "post.failed",
-      true
+      true,
     );
 
     expect(newEndpointOf(draft)).toStrictEqual(
@@ -76,7 +73,7 @@ describe(newEndpointOf, () => {
         enabled: true,
         eventTypes: ["post.failed", "media.ready"],
         url: "https://hooks.example.com/peal",
-      })
+      }),
     );
   });
 });
@@ -85,9 +82,7 @@ describe(withEveryType, () => {
   it("chooses every event, or none", () => {
     const all = withEveryType(emptyDraft, true);
 
-    expect([...all.eventTypes].toSorted()).toStrictEqual(
-      SubscribableType.literals.toSorted()
-    );
+    expect([...all.eventTypes].toSorted()).toStrictEqual(SubscribableType.literals.toSorted());
     expect(everyTypeChosen(all)).toBeTruthy();
     expect(everyTypeChosen(withType(all, "media.ready", false))).toBeFalsy();
     expect(withEveryType(all, false).eventTypes.size).toBe(0);
@@ -105,14 +100,12 @@ describe(changeOf, () => {
           socialAccountIds: [],
           url: "https://hooks.example.com/peal",
         },
-      })
+      }),
     );
   });
 
   it("is nothing once no event is left", () => {
-    expect(changeOf(withEveryType(draftOf(endpoint), false))).toStrictEqual(
-      Option.none()
-    );
+    expect(changeOf(withEveryType(draftOf(endpoint), false))).toStrictEqual(Option.none());
   });
 
   it("starts a turned-off endpoint's form as off", () => {
@@ -120,7 +113,7 @@ describe(changeOf, () => {
       draftOf({
         ...endpoint,
         status: { _tag: "Disabled", at, reason: "failing" },
-      }).enabled
+      }).enabled,
     ).toBeFalsy();
   });
 });
@@ -132,28 +125,22 @@ describe("an endpoint's social accounts", () => {
     const draft = withType(
       { ...emptyDraft, url: "https://hooks.example.com/peal" },
       "post.published",
-      true
+      true,
     );
 
     expect(
       Option.map(newEndpointOf(withAccount(draft, account, true)), (made) =>
-        "socialAccountIds" in made ? made.socialAccountIds : []
-      )
+        "socialAccountIds" in made ? made.socialAccountIds : [],
+      ),
     ).toStrictEqual(Option.some([account]));
-    expect(
-      Option.map(newEndpointOf(draft), (made) => "socialAccountIds" in made)
-    ).toStrictEqual(Option.some(false));
+    expect(Option.map(newEndpointOf(draft), (made) => "socialAccountIds" in made)).toStrictEqual(
+      Option.some(false),
+    );
     expect(
       Option.map(
-        changeOf(
-          withAccount(
-            withAccount(draftOf(endpoint), account, true),
-            account,
-            false
-          )
-        ),
-        (change) => fieldsOf(change).socialAccountIds
-      )
+        changeOf(withAccount(withAccount(draftOf(endpoint), account, true), account, false)),
+        (change) => fieldsOf(change).socialAccountIds,
+      ),
     ).toStrictEqual(Option.some([]));
   });
 
@@ -162,10 +149,7 @@ describe("an endpoint's social accounts", () => {
 
     const filtered = draftOf({
       ...endpoint,
-      socialAccountIds: [
-        SocialAccountId.make(account),
-        SocialAccountId.make(gone),
-      ],
+      socialAccountIds: [SocialAccountId.make(account), SocialAccountId.make(gone)],
     });
 
     const connected = [{ id: account, label: "@peal_example" }];
@@ -174,8 +158,8 @@ describe("an endpoint's social accounts", () => {
     expect(
       Option.map(
         changeOf(withAccount(filtered, gone, false)),
-        (change) => fieldsOf(change).socialAccountIds
-      )
+        (change) => fieldsOf(change).socialAccountIds,
+      ),
     ).toStrictEqual(Option.some([account]));
     expect(goneAccountIds(draftOf(endpoint), connected)).toStrictEqual([]);
   });
@@ -185,7 +169,7 @@ describe("an endpoint's headers", () => {
   const ready = withType(
     { ...emptyDraft, url: "https://hooks.example.com/peal" },
     "post.published",
-    true
+    true,
   );
 
   const saved = draftOf({ ...endpoint, headerNames: ["Authorization"] });
@@ -197,32 +181,21 @@ describe("an endpoint's headers", () => {
     });
 
     expect(
-      Option.map(newEndpointOf(typed), (made) =>
-        "headers" in made ? made.headers : []
-      )
-    ).toStrictEqual(
-      Option.some([{ name: "Authorization", value: "Bearer synthetic-token" }])
-    );
+      Option.map(newEndpointOf(typed), (made) => ("headers" in made ? made.headers : [])),
+    ).toStrictEqual(Option.some([{ name: "Authorization", value: "Bearer synthetic-token" }]));
     // Half written: nothing to send yet.
-    expect(
-      newEndpointOf(withHeader(withNewHeader(ready), 0, { name: "X-Route" }))
-    ).toStrictEqual(Option.none());
+    expect(newEndpointOf(withHeader(withNewHeader(ready), 0, { name: "X-Route" }))).toStrictEqual(
+      Option.none(),
+    );
     // An empty row is no header.
     expect(
-      Option.map(
-        newEndpointOf(withNewHeader(ready)),
-        (made) => "headers" in made
-      )
+      Option.map(newEndpointOf(withNewHeader(ready)), (made) => "headers" in made),
     ).toStrictEqual(Option.some(false));
   });
 
   it("shows a saved header without its value, and sends none while nothing changed", () => {
-    expect(saved.headers).toStrictEqual([
-      { name: "Authorization", saved: true, value: "" },
-    ]);
-    expect(Option.map(changeOf(saved), headersOf)).toStrictEqual(
-      Option.some(null)
-    );
+    expect(saved.headers).toStrictEqual([{ name: "Authorization", saved: true, value: "" }]);
+    expect(Option.map(changeOf(saved), headersOf)).toStrictEqual(Option.some(null));
   });
 
   it("keeps a saved value unless it is typed again, and sends the whole list once one changes", () => {
@@ -235,19 +208,12 @@ describe("an endpoint's headers", () => {
       Option.some([
         { name: "Authorization", value: null },
         { name: "X-Route", value: "synthetic-route" },
-      ])
+      ]),
     );
     expect(
-      Option.map(
-        changeOf(withHeader(saved, 0, { value: "Bearer synthetic-new" })),
-        headersOf
-      )
-    ).toStrictEqual(
-      Option.some([{ name: "Authorization", value: "Bearer synthetic-new" }])
-    );
-    expect(
-      Option.map(changeOf(withoutHeader(saved, 0)), headersOf)
-    ).toStrictEqual(Option.some([]));
+      Option.map(changeOf(withHeader(saved, 0, { value: "Bearer synthetic-new" })), headersOf),
+    ).toStrictEqual(Option.some([{ name: "Authorization", value: "Bearer synthetic-new" }]));
+    expect(Option.map(changeOf(withoutHeader(saved, 0)), headersOf)).toStrictEqual(Option.some([]));
   });
 
   it("asks every saved value again once the address moves to another origin", () => {
@@ -257,16 +223,9 @@ describe("an endpoint's headers", () => {
     // Not sent while a saved value is not typed again.
     expect(changeOf(moved)).toStrictEqual(Option.none());
     expect(
-      Option.map(
-        changeOf(withHeader(moved, 0, { value: "Bearer synthetic-moved" })),
-        headersOf
-      )
-    ).toStrictEqual(
-      Option.some([{ name: "Authorization", value: "Bearer synthetic-moved" }])
-    );
-    expect(
-      Option.map(changeOf(withoutHeader(moved, 0)), headersOf)
-    ).toStrictEqual(Option.some([]));
+      Option.map(changeOf(withHeader(moved, 0, { value: "Bearer synthetic-moved" })), headersOf),
+    ).toStrictEqual(Option.some([{ name: "Authorization", value: "Bearer synthetic-moved" }]));
+    expect(Option.map(changeOf(withoutHeader(moved, 0)), headersOf)).toStrictEqual(Option.some([]));
   });
 
   it("keeps saved values on another path of the same origin", () => {
@@ -274,8 +233,6 @@ describe("an endpoint's headers", () => {
 
     expect(headersNeedValues(saved)).toBeFalsy();
     expect(headersNeedValues(samePlace)).toBeFalsy();
-    expect(Option.map(changeOf(samePlace), headersOf)).toStrictEqual(
-      Option.some(null)
-    );
+    expect(Option.map(changeOf(samePlace), headersOf)).toStrictEqual(Option.some(null));
   });
 });

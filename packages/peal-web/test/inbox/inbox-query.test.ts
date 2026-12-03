@@ -1,5 +1,4 @@
 import { describe, expect, it } from "@effect/vitest";
-
 import {
   conversationIdOf,
   conversationSegmentOf,
@@ -17,8 +16,7 @@ import type { PageQuery } from "#inbox/inbox-query.ts";
 
 const stateOf = (query: string) => inboxStateOf(new URLSearchParams(query));
 
-const back = (params: PageQuery) =>
-  withInboxQuery("/w/inbox", inboxStateOfParams(params));
+const back = (params: PageQuery) => withInboxQuery("/w/inbox", inboxStateOfParams(params));
 
 describe(inboxStateOf, () => {
   it("reads the tab and the comments' filters, and the default from what it does not know", () => {
@@ -135,14 +133,10 @@ describe(conversationSegmentOf, () => {
 
 describe(threadSegmentOf, () => {
   it("carries a thread's id, its post's target with a slash, in one path segment and back", () => {
-    const id =
-      "00000000-0000-7000-8000-0000000000a1/acc_00000000000000000000000000000001";
+    const id = "00000000-0000-7000-8000-0000000000a1/acc_00000000000000000000000000000001";
 
     const segment = threadSegmentOf(id);
 
-    expect([/^[\w-]+$/u.test(segment), threadIdOf(segment)]).toStrictEqual([
-      true,
-      id,
-    ]);
+    expect([/^[\w-]+$/u.test(segment), threadIdOf(segment)]).toStrictEqual([true, id]);
   });
 });

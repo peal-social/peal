@@ -1,11 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
-
-import {
-  expectSignIn,
-  forgetSignIn,
-  signInArrivalKey,
-  takeSignIn,
-} from "#auth/sign-in-arrival.ts";
+import { expectSignIn, forgetSignIn, signInArrivalKey, takeSignIn } from "#auth/sign-in-arrival.ts";
 
 // A tab's `sessionStorage`.
 const tabStorage = () => {

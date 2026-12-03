@@ -1,10 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Schema } from "effect";
-
-import {
-  ClientErrorReportSchema,
-  clientErrorLimits,
-} from "#errors/client-error.ts";
+import { ClientErrorReportSchema, clientErrorLimits } from "#errors/client-error.ts";
 import { pathOf, reportOf } from "#errors/report.ts";
 import type { ErrorPlace } from "#errors/report.ts";
 
@@ -31,9 +27,7 @@ describe(reportOf, () => {
   });
 
   it("reads what was thrown when it is not an error", () => {
-    expect(reportOf("Synthetic rejection", place).message).toBe(
-      "Synthetic rejection"
-    );
+    expect(reportOf("Synthetic rejection", place).message).toBe("Synthetic rejection");
     expect(reportOf({ reason: 42 }, place)).toMatchObject({
       message: "A value that is not an error was thrown",
       stack: null,
@@ -56,12 +50,12 @@ describe(reportOf, () => {
   it("names nobody: no address, id or key it quotes", () => {
     const report = reportOf(
       new Error(
-        "No member sam@example.test in 5b0c6e64-5d0f-4a7e-9a52-3f1c2d4e5f60, key peal_synthetic_123"
+        "No member sam@example.test in 5b0c6e64-5d0f-4a7e-9a52-3f1c2d4e5f60, key peal_synthetic_123",
       ),
       {
         ...place,
         page: "/fr/5b0c6e64-5d0f-4a7e-9a52-3f1c2d4e5f60/posts/new?draft=1#top",
-      }
+      },
     );
 
     expect(report.message).toBe("No member [email] in [id], key [key]");
@@ -71,7 +65,7 @@ describe(reportOf, () => {
 
   it("names nobody: no token, nor the query of a link it quotes", () => {
     const error = new Error(
-      "Failed to fetch RSC payload for http://localhost:3001/reset-password?token=Synthetic0Reset1Token. Falling back to browser navigation."
+      "Failed to fetch RSC payload for http://localhost:3001/reset-password?token=Synthetic0Reset1Token. Falling back to browser navigation.",
     );
 
     error.stack =
@@ -80,15 +74,14 @@ describe(reportOf, () => {
     const report = reportOf(error, place);
 
     expect(report.message).toBe(
-      "Failed to fetch RSC payload for http://localhost:3001/reset-password?[redacted]. Falling back to browser navigation."
+      "Failed to fetch RSC payload for http://localhost:3001/reset-password?[redacted]. Falling back to browser navigation.",
     );
     expect(report.stack).toBe(
-      "Error: Synthetic\n    at load (https://app.example.test/verify-email?[redacted]:3:7)"
+      "Error: Synthetic\n    at load (https://app.example.test/verify-email?[redacted]:3:7)",
     );
-    expect(
-      reportOf(new Error("Bad eyJhbGciOiJub25lIn0.eyJzdWIiOiJ4In0.c2ln"), place)
-        .message
-    ).toBe("Bad [token]");
+    expect(reportOf(new Error("Bad eyJhbGciOiJub25lIn0.eyJzdWIiOiJ4In0.c2ln"), place).message).toBe(
+      "Bad [token]",
+    );
   });
 
   it("cuts every field to what the server reads", () => {
@@ -125,9 +118,7 @@ describe(reportOf, () => {
 
 describe(pathOf, () => {
   it("keeps the path alone, its ids replaced", () => {
-    expect(pathOf("/invitations/aBcDeFgHiJkLmNoPqRsTuVwXyZ012345")).toBe(
-      "/invitations/:id"
-    );
+    expect(pathOf("/invitations/aBcDeFgHiJkLmNoPqRsTuVwXyZ012345")).toBe("/invitations/:id");
     expect(pathOf("/reset-password?token=synthetic")).toBe("/reset-password");
     expect(pathOf("")).toBe("/");
   });

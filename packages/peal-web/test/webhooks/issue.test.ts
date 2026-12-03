@@ -1,5 +1,4 @@
 import { describe, expect, it } from "@effect/vitest";
-
 import { decodeAnswer, issuedOf } from "#webhooks/issue.ts";
 
 // What the server's webhook routes answer, read: the secret shown once,
@@ -7,20 +6,14 @@ import { decodeAnswer, issuedOf } from "#webhooks/issue.ts";
 describe(issuedOf, () => {
   it("reads the secret a creation or a rotation answers", () => {
     expect(
-      issuedOf(
-        true,
-        decodeAnswer({ endpoint: {}, secret: "whsec_synthetic" }),
-        true
-      )
+      issuedOf(true, decodeAnswer({ endpoint: {}, secret: "whsec_synthetic" }), true),
     ).toStrictEqual({ _tag: "Secret", secret: "whsec_synthetic" });
   });
 
   it("reads a change that worked, which answers no secret", () => {
-    expect(issuedOf(true, decodeAnswer({ endpoint: {} }), false)).toStrictEqual(
-      {
-        _tag: "Done",
-      }
-    );
+    expect(issuedOf(true, decodeAnswer({ endpoint: {} }), false)).toStrictEqual({
+      _tag: "Done",
+    });
   });
 
   it("reads a refusal's fields beside its tag, and leaves the envelope", () => {
@@ -34,8 +27,8 @@ describe(issuedOf, () => {
           requestId: "req-synthetic",
           reason: "notPublic",
         }),
-        true
-      )
+        true,
+      ),
     ).toStrictEqual({
       _tag: "Refused",
       code: "UrlNotDeliverable",
@@ -51,8 +44,8 @@ describe(issuedOf, () => {
           requestId: "req-synthetic",
           retryAfterSeconds: 30,
         }),
-        true
-      )
+        true,
+      ),
     ).toStrictEqual({
       _tag: "Refused",
       code: "TooManySends",
@@ -69,8 +62,8 @@ describe(issuedOf, () => {
           code: "forbidden",
           permission: "webhooks:manage",
         }),
-        true
-      )
+        true,
+      ),
     ).toStrictEqual({
       _tag: "Refused",
       code: "Forbidden",

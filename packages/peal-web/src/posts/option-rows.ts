@@ -1,6 +1,5 @@
 import type { Violation } from "peal-domain-publishing/Rules/Violation";
 import type { Platform } from "peal-domain-social-accounts/Platform";
-
 import { fieldsOf, initialValues, isShown } from "#posts/target-options.ts";
 import type {
   OptionField,
@@ -25,17 +24,16 @@ export const copiesOptions = (platform: Platform): boolean =>
 export const copiedOptions = (
   platform: Platform,
   from: OptionValues,
-  to: OptionValues | undefined
+  to: OptionValues | undefined,
 ): OptionValues => {
   const own = to ?? initialValues(platform);
 
   return Object.fromEntries(
     fieldsOf(platform).flatMap(({ kind, name }) => {
-      const value =
-        kind === "lookup" || kind === "media" ? own[name] : from[name];
+      const value = kind === "lookup" || kind === "media" ? own[name] : from[name];
 
       return value === undefined ? [] : [[name, value]];
-    })
+    }),
   );
 };
 
@@ -48,7 +46,7 @@ const isEmpty = (value: boolean | string | undefined): boolean =>
  */
 export const chosenOptionsCount = (
   platform: Platform,
-  values: OptionValues | undefined
+  values: OptionValues | undefined,
 ): number => {
   if (values === undefined) {
     return 0;
@@ -63,25 +61,22 @@ export const chosenOptionsCount = (
   }).length;
 };
 
-const isRequired = (field: OptionField): boolean =>
-  "required" in field && field.required;
+const isRequired = (field: OptionField): boolean => "required" in field && field.required;
 
 /**
  * The channels whose options the violations name (what the last command
  * refused, `violationsOfExit`), each once, in the
  * order they name them: the composer opens their rows.
  */
-export const refusedChannelsOf = (
-  violations: readonly Violation[]
-): readonly string[] => [
+export const refusedChannelsOf = (violations: readonly Violation[]): readonly string[] => [
   ...new Set(
     violations.flatMap((violation) =>
       violation._tag === "optionInvalid" ||
       violation._tag === "optionMissing" ||
       violation._tag === "optionTooLong"
         ? [violation.socialAccountId]
-        : []
-    )
+        : [],
+    ),
   ),
 ];
 
@@ -93,15 +88,13 @@ export const refusedChannelsOf = (
 export const missingRequired = (
   platform: Platform,
   values: OptionValues | undefined,
-  media: PostMediaKinds
+  media: PostMediaKinds,
 ): readonly OptionsText[] => {
   const held = values ?? initialValues(platform);
 
   return fieldsOf(platform).flatMap((field) =>
-    isRequired(field) &&
-    isShown(platform, field, held, media) &&
-    isEmpty(held[field.name])
+    isRequired(field) && isShown(platform, field, held, media) && isEmpty(held[field.name])
       ? [field.label]
-      : []
+      : [],
   );
 };

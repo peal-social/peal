@@ -1,17 +1,10 @@
 import { describe, expect, it } from "@effect/vitest";
 import { LinkId } from "peal-domain-publishing/Review/Link.id";
-
-import {
-  linkOfToken,
-  reviewAddress,
-  tokenOfFragment,
-} from "#review/link-token.ts";
+import { linkOfToken, reviewAddress, tokenOfFragment } from "#review/link-token.ts";
 
 describe("a review link's token", () => {
   it("is what follows the # in its address", () => {
-    expect(tokenOfFragment("#VSohJ3yZiv7FXmf-TgIfJpiYQJ_P")).toBe(
-      "VSohJ3yZiv7FXmf-TgIfJpiYQJ_P"
-    );
+    expect(tokenOfFragment("#VSohJ3yZiv7FXmf-TgIfJpiYQJ_P")).toBe("VSohJ3yZiv7FXmf-TgIfJpiYQJ_P");
     expect(tokenOfFragment("#a%2Db")).toBe("a-b");
     expect(tokenOfFragment("")).toBe("");
   });
@@ -34,10 +27,10 @@ describe("a review link's token", () => {
 
   it("is handed out in the fragment of the review page, in the maker's language", () => {
     expect(reviewAddress("https://app.example.test", "en", "abc")).toBe(
-      "https://app.example.test/review#abc"
+      "https://app.example.test/review#abc",
     );
     expect(reviewAddress("https://app.example.test", "fr", "abc")).toBe(
-      "https://app.example.test/fr/review#abc"
+      "https://app.example.test/fr/review#abc",
     );
   });
 });

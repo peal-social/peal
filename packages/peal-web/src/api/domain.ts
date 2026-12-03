@@ -106,8 +106,7 @@ export type DomainClients =
 type Protocol = Layer.Success<ReturnType<typeof Domain.protocolHttp>>;
 
 /** Where the browser reaches an Api: on the app's own origin, under `/api`. */
-export const browserRpcPath = (name: DomainApiName): string =>
-  `/api/rpc/${name}`;
+export const browserRpcPath = (name: DomainApiName): string => `/api/rpc/${name}`;
 
 /** Where the server serves an Api's Domain protocol. */
 export const serverRpcPath = (name: DomainApiName): string => `/rpc/${name}`;
@@ -117,7 +116,7 @@ export const serverRpcPath = (name: DomainApiName): string => `/rpc/${name}`;
  * the WebSocket protocol in the browser, the HTTP one on the server.
  */
 export const clientsAt = <R>(
-  protocolAt: (name: DomainApiName) => Layer.Layer<Protocol, never, R>
+  protocolAt: (name: DomainApiName) => Layer.Layer<Protocol, never, R>,
 ): Layer.Layer<DomainClients, never, R> =>
   Layer.mergeAll(
     AccessApi.layerClient.pipe(Layer.provide(protocolAt("access"))),
@@ -131,18 +130,12 @@ export const clientsAt = <R>(
     BillingApi.layerClient.pipe(Layer.provide(protocolAt("billing"))),
     InboxApi.layerClient.pipe(Layer.provide(protocolAt("inbox"))),
     MediaApi.layerClient.pipe(Layer.provide(protocolAt("media"))),
-    NotificationsApi.layerClient.pipe(
-      Layer.provide(protocolAt("notifications"))
-    ),
+    NotificationsApi.layerClient.pipe(Layer.provide(protocolAt("notifications"))),
     PublishingApi.layerClient.pipe(Layer.provide(protocolAt("publishing"))),
-    ReviewVisitorApi.layerClient.pipe(
-      Layer.provide(protocolAt("publishing-visitor"))
-    ),
-    SocialAccountsApi.layerClient.pipe(
-      Layer.provide(protocolAt("social-accounts"))
-    ),
+    ReviewVisitorApi.layerClient.pipe(Layer.provide(protocolAt("publishing-visitor"))),
+    SocialAccountsApi.layerClient.pipe(Layer.provide(protocolAt("social-accounts"))),
     BlogsApi.layerClient.pipe(Layer.provide(protocolAt("blogs"))),
-    WebhooksApi.layerClient.pipe(Layer.provide(protocolAt("webhooks")))
+    WebhooksApi.layerClient.pipe(Layer.provide(protocolAt("webhooks"))),
   );
 
 /**

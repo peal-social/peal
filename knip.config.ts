@@ -112,12 +112,12 @@ const config: KnipConfig = {
       entry: ["alchemy.run.ts", "scripts/*.ts"],
     },
     "packages/peal-web": {
-      entry: ["scripts/*.ts"],
-      // next-intl's plugin is called without a path, so it reads
-      // src/i18n/request.ts, which Knip finds too.
-      ignoreUnresolved: ["./i18n/request.ts"],
-      // Effect's language service, a plugin in tsconfig.json (see the root).
-      ignoreDependencies: ["@effect/language-service"],
+      entry: [
+        "src/entry.server.ts",
+        "src/server.ts",
+        "src/styles.css",
+        "scripts/*.ts",
+      ],
     },
   },
 };

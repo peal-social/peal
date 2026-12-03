@@ -4,7 +4,6 @@ import { ScheduleInPast } from "peal-domain-publishing/Post/SchedulePost.command
 import { UnknownSocialAccounts } from "peal-domain-publishing/Rules/UnknownSocialAccounts.rejection";
 import { MissingPermission } from "peal-domain-shared/MissingPermission.rejection";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
-
 import type { ImportResult, ImportRowResult } from "#posts/import-result.ts";
 import {
   answerOf,
@@ -24,17 +23,14 @@ const refused = (row: number): ImportRowResult => ({
   _tag: "refused",
   refusal: {
     _tag: "Rejected",
-    rejection: new UnknownSocialAccounts({
+    rejection: UnknownSocialAccounts.make({
       socialAccountIds: [SocialAccountId.make("c9")],
     }),
   },
   row,
 });
 
-const answer = (
-  rows: readonly ImportRowResult[],
-  created = 0
-): ImportResult => ({ created, rows });
+const answer = (rows: readonly ImportRowResult[], created = 0): ImportResult => ({ created, rows });
 
 // The events, one after the other, from the screen's first state.
 const after = (...events: readonly ImportEvent[]): ImportState => {
@@ -61,9 +57,10 @@ describe(nextImport, () => {
   });
 
   it("refuses a file before any request", () => {
-    expect(
-      after({ _tag: "chosen", file: { _tag: "refused", reason: "tooLong" } })
-    ).toStrictEqual({ _tag: "fileRefused", reason: "tooLong" });
+    expect(after({ _tag: "chosen", file: { _tag: "refused", reason: "tooLong" } })).toStrictEqual({
+      _tag: "fileRefused",
+      reason: "tooLong",
+    });
   });
 
   it("keeps the key made when every row passed the check", () => {
@@ -81,7 +78,7 @@ describe(nextImport, () => {
         _tag: "checked",
         key: "key-1",
         result: answer([valid(1), refused(2)]),
-      })
+      }),
     ).toStrictEqual({
       _tag: "checked",
       csv,
@@ -96,7 +93,7 @@ describe(nextImport, () => {
         _tag: "unreadable",
         column: "title",
         problem: "unknownColumn",
-      })
+      }),
     ).toStrictEqual({
       _tag: "unreadable",
       column: "title",
@@ -147,8 +144,8 @@ describe(nextImport, () => {
         {
           _tag: "imported",
           result: answer(rows, 0),
-        }
-      )
+        },
+      ),
     ).toStrictEqual({ _tag: "imported", created: 0, retried: false, rows });
   });
 
@@ -190,16 +187,14 @@ describe(nextImport, () => {
       after(chosen, checkedValid, {
         _tag: "chosen",
         file: { _tag: "refused", reason: "empty" },
-      })
+      }),
     ).toStrictEqual({ _tag: "fileRefused", reason: "empty" });
   });
 
   it("takes no answer it did not wait for", () => {
     const checked = after(chosen, checkedValid);
 
-    expect(nextImport(checked, { _tag: "imported", result: answer([]) })).toBe(
-      checked
-    );
+    expect(nextImport(checked, { _tag: "imported", result: answer([]) })).toBe(checked);
     expect(nextImport(idleImport, checkedValid)).toBe(idleImport);
   });
 });
@@ -212,7 +207,7 @@ describe("a retried import", () => {
       { _tag: "confirmed" },
       { _tag: "failed", reason: "unknown" },
       { _tag: "retried" },
-      { _tag: "imported", result: answer([refused(1)], 0) }
+      { _tag: "imported", result: answer([refused(1)], 0) },
     );
 
     expect(retried).toMatchObject({ _tag: "imported", retried: true });
@@ -231,23 +226,17 @@ describe(canImport, () => {
           _tag: "checked",
           key: "key-1",
           result: answer([valid(1), refused(2)]),
-        })
-      )
+        }),
+      ),
     ).toBeFalsy();
   });
 
   it("does not offer Import for a file without rows", () => {
-    expect(
-      canImport(
-        after(chosen, { _tag: "checked", key: "k", result: answer([]) })
-      )
-    ).toBeFalsy();
+    expect(canImport(after(chosen, { _tag: "checked", key: "k", result: answer([]) }))).toBeFalsy();
   });
 
   it("does not offer it again while importing", () => {
-    expect(
-      canImport(after(chosen, checkedValid, { _tag: "confirmed" }))
-    ).toBeFalsy();
+    expect(canImport(after(chosen, checkedValid, { _tag: "confirmed" }))).toBeFalsy();
   });
 });
 
@@ -259,14 +248,12 @@ describe(refusedMeanwhile, () => {
       _tag: "refused",
       refusal: {
         _tag: "Rejected",
-        rejection: new ScheduleInPast({ at, now: at }),
+        rejection: ScheduleInPast.make({ at, now: at }),
       },
       row: 2,
     };
 
-    expect(refusedMeanwhile([{ _tag: "valid", row: 1 }, late])).toStrictEqual([
-      late,
-    ]);
+    expect(refusedMeanwhile([{ _tag: "valid", row: 1 }, late])).toStrictEqual([late]);
   });
 });
 
@@ -274,15 +261,18 @@ describe(answerOf, () => {
   const result = answer([valid(1)]);
 
   it("hands a check's answer over with a new key", () => {
-    expect(
-      answerOf(Exit.succeed(result), "check", () => "key-9")
-    ).toStrictEqual({ _tag: "checked", key: "key-9", result });
+    expect(answerOf(Exit.succeed(result), "check", () => "key-9")).toStrictEqual({
+      _tag: "checked",
+      key: "key-9",
+      result,
+    });
   });
 
   it("hands an import's answer over as it came", () => {
-    expect(
-      answerOf(Exit.succeed(result), "import", () => "unused")
-    ).toStrictEqual({ _tag: "imported", result });
+    expect(answerOf(Exit.succeed(result), "import", () => "unused")).toStrictEqual({
+      _tag: "imported",
+      result,
+    });
   });
 
   it("reads a file the model cannot read", () => {
@@ -294,8 +284,8 @@ describe(answerOf, () => {
           problem: "strayQuote",
         }),
         "check",
-        () => "unused"
-      )
+        () => "unused",
+      ),
     ).toStrictEqual({
       _tag: "unreadable",
       column: null,
@@ -306,15 +296,16 @@ describe(answerOf, () => {
   it("tells a role that changed from any other failure", () => {
     expect(
       answerOf(
-        Exit.fail(new MissingPermission({ permission: "post:schedule" })),
+        Exit.fail(MissingPermission.make({ permission: "post:schedule" })),
         "import",
-        () => "unused"
-      )
+        () => "unused",
+      ),
     ).toStrictEqual({ _tag: "failed", reason: "forbidden" });
 
-    expect(
-      answerOf(Exit.die("offline"), "import", () => "unused")
-    ).toStrictEqual({ _tag: "failed", reason: "unknown" });
+    expect(answerOf(Exit.die("offline"), "import", () => "unused")).toStrictEqual({
+      _tag: "failed",
+      reason: "unknown",
+    });
   });
 });
 
@@ -333,8 +324,8 @@ describe(settle, () => {
           keys.push(key);
 
           return Exit.succeed(result);
-        }
-      )
+        },
+      ),
     ).resolves.toStrictEqual({ _tag: "checked", key: "key-7", result });
     expect(keys).toStrictEqual(["key-7"]);
   });
@@ -350,8 +341,8 @@ describe(settle, () => {
           await Promise.resolve();
 
           return Exit.succeed(result);
-        }
-      )
+        },
+      ),
     ).resolves.toStrictEqual({ _tag: "failed", reason: "unknown" });
   });
 
@@ -364,8 +355,8 @@ describe(settle, () => {
           await Promise.resolve();
 
           throw new Error("synthetic");
-        }
-      )
+        },
+      ),
     ).resolves.toStrictEqual({ _tag: "failed", reason: "unknown" });
   });
 });

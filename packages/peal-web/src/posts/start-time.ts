@@ -1,5 +1,4 @@
 import { DateTime, Option, Schema } from "effect";
-
 import {
   dateKey,
   instantOf,
@@ -16,9 +15,7 @@ import type { CalendarDate, TimeOfDay } from "#posts/zoned-time.ts";
 
 /** A date and a time written `YYYY-MM-DDTHH:mm`, as in a URL. */
 export const StartAtSchema = Schema.String.check(
-  Schema.isPattern(
-    /^\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])T(?:[01]\d|2[0-3]):[0-5]\d$/u
-  )
+  Schema.isPattern(/^\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])T(?:[01]\d|2[0-3]):[0-5]\d$/u),
 );
 
 const decodeStartAt = Schema.decodeUnknownOption(StartAtSchema);
@@ -42,7 +39,7 @@ export interface StartChoice {
 export const startChoiceOf = (
   at: string | undefined,
   timeZone: string,
-  now: DateTime.Utc
+  now: DateTime.Utc,
 ): Option.Option<StartChoice> =>
   decodeStartAt(at).pipe(
     Option.flatMap((written) => {
@@ -52,10 +49,10 @@ export const startChoiceOf = (
     }),
     Option.filter(({ date, time }) =>
       Option.exists(instantOf({ date, time }, timeZone), (instant) =>
-        DateTime.isGreaterThan(instant, now)
-      )
+        DateTime.isGreaterThan(instant, now),
+      ),
     ),
-    Option.map(({ date, time }) => ({ date, time: timeKey(time), timeZone }))
+    Option.map(({ date, time }) => ({ date, time: timeKey(time), timeZone })),
   );
 
 /** Whether a new post can still start at this date and time. */
@@ -63,10 +60,10 @@ export const isAhead = (
   date: CalendarDate,
   time: TimeOfDay,
   timeZone: string,
-  now: DateTime.Utc
+  now: DateTime.Utc,
 ): boolean =>
   Option.exists(instantOf({ date, time }, timeZone), (instant) =>
-    DateTime.isGreaterThan(instant, now)
+    DateTime.isGreaterThan(instant, now),
   );
 
 const morning: TimeOfDay = { hour: 9, minute: 0 };
@@ -79,7 +76,7 @@ const morning: TimeOfDay = { hour: 9, minute: 0 };
 export const startTimeOn = (
   date: CalendarDate,
   timeZone: string,
-  now: DateTime.Utc
+  now: DateTime.Utc,
 ): Option.Option<TimeOfDay> => {
   if (isAhead(date, morning, timeZone, now)) {
     return Option.some(morning);
@@ -87,6 +84,6 @@ export const startTimeOn = (
 
   return wallClockOf(DateTime.add(now, { hours: 1 }), timeZone).pipe(
     Option.filter((next) => dateKey(next.date) === dateKey(date)),
-    Option.map(({ time }): TimeOfDay => ({ hour: time.hour, minute: 0 }))
+    Option.map(({ time }): TimeOfDay => ({ hour: time.hour, minute: 0 })),
   );
 };

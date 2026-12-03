@@ -14,8 +14,7 @@ export interface AltTextDraft {
 export const emptyDraft: AltTextDraft = { saved: "", saving: "idle", text: "" };
 
 /** Whether the field holds a change the media does not have yet. */
-export const hasChange = (draft: AltTextDraft): boolean =>
-  draft.text.trim() !== draft.saved.trim();
+export const hasChange = (draft: AltTextDraft): boolean => draft.text.trim() !== draft.saved.trim();
 
 /**
  * The field once the media holds `sent`. What was typed while it was saved

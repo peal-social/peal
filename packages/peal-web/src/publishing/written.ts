@@ -43,20 +43,17 @@ export const writtenOf = flow(
       "commits" in decoded
         ? decoded.commits.map(({ stream, version }) => ({ stream, version }))
         : [{ stream: decoded.stream, version: decoded.version }],
-  })
+  }),
 );
 
 /**
  * The writes kept once `added` lands: one per stream, its latest version,
  * the newest last, `keptWrites` at most.
  */
-export const withWrites = (
-  kept: readonly Write[],
-  added: readonly Write[]
-): readonly Write[] => {
+export const withWrites = (kept: readonly Write[], added: readonly Write[]): readonly Write[] => {
   const newer = added.filter(
     ({ stream, version }) =>
-      !kept.some((write) => write.stream === stream && write.version >= version)
+      !kept.some((write) => write.stream === stream && write.version >= version),
   );
 
   if (newer.length === 0) {
@@ -64,9 +61,7 @@ export const withWrites = (
   }
 
   return [
-    ...kept.filter(
-      ({ stream }) => !newer.some((write) => write.stream === stream)
-    ),
+    ...kept.filter(({ stream }) => !newer.some((write) => write.stream === stream)),
     ...newer,
   ].slice(-keptWrites);
 };
@@ -77,13 +72,11 @@ export const withWrites = (
  * the registry drops what nothing reads.
  */
 export const lastWrites = Atom.family((_workspaceId: string) =>
-  Atom.make<readonly Write[]>([]).pipe(Atom.keepAlive)
+  Atom.make<readonly Write[]>([]).pipe(Atom.keepAlive),
 );
 
 /** A list's options once it waits for `writes`: nothing added while there are none. */
-export const waitingFor = (
-  writes: readonly Write[]
-): { readonly atLeast?: readonly Write[] } =>
+export const waitingFor = (writes: readonly Write[]): { readonly atLeast?: readonly Write[] } =>
   writes.length === 0 ? {} : { atLeast: writes };
 
 /**
@@ -96,5 +89,5 @@ export const keepWrites = (get: Atom.FnContext, workspaceId: string) =>
       const kept = lastWrites(workspaceId);
 
       get.set(kept, withWrites(get(kept), written));
-    })
+    }),
   );

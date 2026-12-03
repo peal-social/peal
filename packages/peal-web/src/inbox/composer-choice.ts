@@ -31,7 +31,7 @@ export const replyChoice = (id: string): ComposerChoice => ({
 export const choiceOnDraft = (
   chosen: ComposerChoice | null,
   targetId: string,
-  text: string
+  text: string,
 ): ComposerChoice | null => {
   const replied = chosen?.id === targetId && chosen.replied;
 

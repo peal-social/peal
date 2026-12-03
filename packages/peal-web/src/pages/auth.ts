@@ -1,0 +1,961 @@
+import { Effect, Option, Schema } from "effect";
+import { Command, UiSchema } from "effect/ui";
+import { Html } from "effect/ui/html";
+import { Toaster } from "effect/ui/kit";
+import { loadAnew } from "#app-context.ts";
+import { authClient } from "#auth/client.ts";
+import { nextPathOf } from "#auth/next-path.ts";
+import { tellOtherTabs } from "#auth/session-news.ts";
+import { createTranslator } from "#i18n/translator.ts";
+import { plainFrame } from "#pages/shell.ts";
+import { localizePath } from "#routes.ts";
+import type { Locale } from "#routes.ts";
+import { inputClasses, labelClasses, uiAlert, uiButton } from "#ui/primitives.ts";
+
+// ---------------------------------------------------------------------------
+// Login Page
+// ---------------------------------------------------------------------------
+
+const LoginMsg = UiSchema.TaggedEnum({
+  ChangedCode: { value: Schema.String },
+  ChangedEmail: { value: Schema.String },
+  ChangedPassword: { value: Schema.String },
+  Failed: { message: Schema.String },
+  NeedsTwoFactor: {},
+  Submitted: {},
+  SubmittedTwoFactor: {},
+});
+
+const signInPasswordCmd = Command.make(
+  "Login/SignInPassword",
+  {
+    args: Schema.Struct({
+      email: Schema.String,
+      locale: Schema.Literals(["en", "fr"]),
+      next: Schema.NullOr(Schema.String),
+      password: Schema.String,
+    }),
+  },
+  ({ email, locale, next, password }) =>
+    Effect.tryPromise({
+      catch: () => "unexpected",
+      try: async () => {
+        const res = await authClient.signIn.email({ email, password });
+
+        if (res.error) {
+          return {
+            code: res.error.code ?? res.error.message ?? "INVALID_EMAIL_OR_PASSWORD",
+            kind: "error" as const,
+          };
+        }
+
+        const data = res.data as Record<string, unknown> | null;
+
+        if (data && data["twoFactorRedirect"] === true) {
+          return { kind: "twoFactor" as const };
+        }
+
+        const user = (data?.["user"] ?? null) as Record<string, unknown> | null;
+
+        if (user && typeof user["id"] === "string") {
+          tellOtherTabs({ kind: "signedIn", userId: user["id"] });
+        }
+
+        const safeNext = Option.getOrElse(nextPathOf(next ?? undefined), () => "/");
+        const target = localizePath(safeNext, locale);
+
+        loadAnew(target);
+
+        return { kind: "ok" as const };
+      },
+    }).pipe(
+      Effect.match({
+        onFailure: (code) => LoginMsg.Failed({ message: code }),
+        onSuccess: (outcome) => {
+          if (outcome.kind === "twoFactor") {
+            return LoginMsg.NeedsTwoFactor();
+          }
+
+          if (outcome.kind === "error") {
+            return LoginMsg.Failed({ message: outcome.code });
+          }
+
+          return LoginMsg.Failed({ message: "" });
+        },
+      }),
+    ),
+);
+
+const verifyTwoFactorCmd = Command.make(
+  "Login/VerifyTwoFactor",
+  {
+    args: Schema.Struct({
+      code: Schema.String,
+      locale: Schema.Literals(["en", "fr"]),
+      next: Schema.NullOr(Schema.String),
+    }),
+  },
+  ({ code, locale, next }) =>
+    Effect.tryPromise({
+      catch: () => "INVALID_TWO_FACTOR_CODE",
+      try: async () => {
+        const res = await authClient.twoFactor.verifyTotp({ code });
+
+        if (res.error) {
+          return {
+            code: res.error.code ?? "INVALID_TWO_FACTOR_CODE",
+            kind: "error" as const,
+          };
+        }
+
+        const safeNext = Option.getOrElse(nextPathOf(next ?? undefined), () => "/");
+
+        loadAnew(localizePath(safeNext, locale));
+
+        return { kind: "ok" as const };
+      },
+    }).pipe(
+      Effect.match({
+        onFailure: (err) => LoginMsg.Failed({ message: err }),
+        onSuccess: (outcome) =>
+          outcome.kind === "error"
+            ? LoginMsg.Failed({ message: outcome.code })
+            : LoginMsg.Failed({ message: "" }),
+      }),
+    ),
+);
+
+export const LoginPage = Html.component({
+  message: LoginMsg,
+  model: Schema.Struct({
+    code: Schema.String,
+    email: Schema.String,
+    error: Schema.NullOr(Schema.String),
+    password: Schema.String,
+    step: Schema.Literals(["credentials", "twoFactor"]),
+    submitting: Schema.Boolean,
+  }),
+  name: "LoginPage",
+  props: Schema.Struct({
+    initialError: Schema.NullOr(Schema.String),
+    locale: Schema.Literals(["en", "fr"]),
+    next: Schema.NullOr(Schema.String),
+  }),
+}).make({
+  init: ($) => ({
+    code: "",
+    email: "",
+    error: $.props.initialError,
+    password: "",
+    step: "credentials" as const,
+    submitting: false,
+  }),
+  update: {
+    ChangedCode: ($, { value }) => $.evolve({ code: value, error: null }),
+    ChangedEmail: ($, { value }) => $.evolve({ email: value, error: null }),
+    ChangedPassword: ($, { value }) => $.evolve({ error: null, password: value }),
+    Failed: ($, { message }) =>
+      $.evolve({
+        error: message === "" ? null : message,
+        submitting: false,
+      }),
+    NeedsTwoFactor: ($) => $.evolve({ error: null, step: "twoFactor" as const, submitting: false }),
+    Submitted: ($) =>
+      $.model.submitting
+        ? $.model
+        : $.evolve({ error: null, submitting: true }).run(
+            signInPasswordCmd.make({
+              email: $.model.email.trim(),
+              locale: $.props.locale,
+              next: $.props.next,
+              password: $.model.password,
+            }),
+          ),
+    SubmittedTwoFactor: ($) =>
+      $.model.submitting
+        ? $.model
+        : $.evolve({ error: null, submitting: true }).run(
+            verifyTwoFactorCmd.make({
+              code: $.model.code.trim(),
+              locale: $.props.locale,
+              next: $.props.next,
+            }),
+          ),
+  },
+  view: (h, model) => {
+    const tr = createTranslator(h.props.locale);
+
+    return plainFrame(
+      h,
+      {
+        locale: h.props.locale,
+        title: tr.t("LoginPage.title"),
+      },
+      model.step === "twoFactor"
+        ? h.form
+            .on("submit", () => LoginMsg.SubmittedTwoFactor(), {
+              preventDefault: true,
+            })
+            .class("flex flex-col gap-4")
+            .children(
+              model.error !== null &&
+                uiAlert(h, {
+                  description: model.error,
+                  variant: "destructive",
+                }),
+              h.div.class("flex flex-col gap-1.5").children(
+                h.label
+                  .attr("for", "totp-code")
+                  .class(labelClasses)
+                  .children(tr.t("TwoStep.codeLabel")),
+                h.input
+                  .attrs({
+                    autocomplete: "one-time-code",
+                    id: "totp-code",
+                    inputmode: "numeric",
+                    name: "code",
+                    required: "",
+                    type: "text",
+                  })
+                  .class(inputClasses)
+                  .value(model.code)
+                  .on("input", ({ value }) => LoginMsg.ChangedCode({ value })),
+              ),
+              uiButton(h, {
+                className: "w-full",
+                disabled: model.submitting,
+                type: "submit",
+              }).children(tr.t("TwoStep.verify")),
+            )
+        : h.form
+            .on("submit", () => LoginMsg.Submitted(), { preventDefault: true })
+            .class("flex flex-col gap-4")
+            .children(
+              model.error !== null &&
+                uiAlert(h, {
+                  description: model.error,
+                  variant: "destructive",
+                }),
+              h.div.class("flex flex-col gap-1.5").children(
+                h.label
+                  .attr("for", "login-email")
+                  .class(labelClasses)
+                  .children(tr.t("LoginPage.email")),
+                h.input
+                  .attrs({
+                    autocomplete: "email",
+                    id: "login-email",
+                    name: "email",
+                    required: "",
+                    type: "email",
+                  })
+                  .class(inputClasses)
+                  .value(model.email)
+                  .on("input", ({ value }) => LoginMsg.ChangedEmail({ value })),
+              ),
+              h.div.class("flex flex-col gap-1.5").children(
+                h.div
+                  .class("flex items-center justify-between")
+                  .children(
+                    h.label
+                      .attr("for", "login-password")
+                      .class(labelClasses)
+                      .children(tr.t("LoginPage.password")),
+                    h.a
+                      .attr("href", localizePath("/forgot-password", h.props.locale))
+                      .class("text-xs text-muted-foreground hover:text-foreground")
+                      .children(tr.t("LoginPage.forgotPassword")),
+                  ),
+                h.input
+                  .attrs({
+                    autocomplete: "current-password",
+                    id: "login-password",
+                    name: "password",
+                    required: "",
+                    type: "password",
+                  })
+                  .class(inputClasses)
+                  .value(model.password)
+                  .on("input", ({ value }) => LoginMsg.ChangedPassword({ value })),
+              ),
+              uiButton(h, {
+                className: "w-full",
+                disabled: model.submitting,
+                type: "submit",
+              }).children(
+                model.submitting ? tr.t("LoginPage.signingIn") : tr.t("LoginPage.submit"),
+              ),
+              h.p
+                .class("text-center text-xs text-muted-foreground")
+                .children(
+                  tr.t("LoginPage.noAccount"),
+                  " ",
+                  h.a
+                    .attr("href", localizePath("/signup", h.props.locale))
+                    .class("font-medium text-foreground underline underline-offset-4")
+                    .children(tr.t("LoginPage.signUp")),
+                ),
+            ),
+    );
+  },
+});
+
+// ---------------------------------------------------------------------------
+// Signup Page
+// ---------------------------------------------------------------------------
+
+const SignupMsg = UiSchema.TaggedEnum({
+  ChangedEmail: { value: Schema.String },
+  ChangedName: { value: Schema.String },
+  ChangedPassword: { value: Schema.String },
+  Failed: { message: Schema.String },
+  NeedsConfirmation: {},
+  Submitted: {},
+});
+
+const signUpCmd = Command.make(
+  "Signup/Submit",
+  {
+    args: Schema.Struct({
+      email: Schema.String,
+      locale: Schema.Literals(["en", "fr"]),
+      name: Schema.String,
+      next: Schema.NullOr(Schema.String),
+      password: Schema.String,
+    }),
+  },
+  ({ email, locale, name, next, password }) =>
+    Effect.tryPromise({
+      catch: () => "unexpected",
+      try: async () => {
+        const callbackURL = localizePath("/confirm-email", locale);
+
+        const res = await authClient.signUp.email({
+          callbackURL,
+          email,
+          name,
+          password,
+        });
+
+        if (res.error) {
+          return {
+            code: res.error.code ?? res.error.message ?? "SIGN_UP_FAILED",
+            kind: "error" as const,
+          };
+        }
+
+        const data = res.data as Record<string, unknown> | null;
+
+        if (data && typeof data["token"] === "string" && data["token"] !== "") {
+          const user = (data["user"] ?? null) as Record<string, unknown> | null;
+
+          if (user && typeof user["id"] === "string") {
+            tellOtherTabs({ kind: "signedIn", userId: user["id"] });
+          }
+
+          const safeNext = Option.getOrElse(nextPathOf(next ?? undefined), () => "/");
+
+          loadAnew(localizePath(safeNext, locale));
+
+          return { kind: "signedIn" as const };
+        }
+
+        return { kind: "confirm" as const };
+      },
+    }).pipe(
+      Effect.match({
+        onFailure: (code) => SignupMsg.Failed({ message: code }),
+        onSuccess: (outcome) => {
+          if (outcome.kind === "confirm") {
+            return SignupMsg.NeedsConfirmation();
+          }
+
+          if (outcome.kind === "error") {
+            return SignupMsg.Failed({ message: outcome.code });
+          }
+
+          return SignupMsg.Failed({ message: "" });
+        },
+      }),
+    ),
+);
+
+export const SignupPage = Html.component({
+  message: SignupMsg,
+  model: Schema.Struct({
+    confirmedPrompt: Schema.Boolean,
+    email: Schema.String,
+    error: Schema.NullOr(Schema.String),
+    name: Schema.String,
+    password: Schema.String,
+    submitting: Schema.Boolean,
+  }),
+  name: "SignupPage",
+  props: Schema.Struct({
+    initialEmail: Schema.NullOr(Schema.String),
+    locale: Schema.Literals(["en", "fr"]),
+    next: Schema.NullOr(Schema.String),
+  }),
+}).make({
+  init: ($) => ({
+    confirmedPrompt: false,
+    email: $.props.initialEmail ?? "",
+    error: null,
+    name: "",
+    password: "",
+    submitting: false,
+  }),
+  update: {
+    ChangedEmail: ($, { value }) => $.evolve({ email: value, error: null }),
+    ChangedName: ($, { value }) => $.evolve({ error: null, name: value }),
+    ChangedPassword: ($, { value }) => $.evolve({ error: null, password: value }),
+    Failed: ($, { message }) =>
+      $.evolve({ error: message === "" ? null : message, submitting: false }),
+    NeedsConfirmation: ($) => $.evolve({ confirmedPrompt: true, error: null, submitting: false }),
+    Submitted: ($) =>
+      $.model.submitting
+        ? $.model
+        : $.evolve({ error: null, submitting: true }).run(
+            signUpCmd.make({
+              email: $.model.email.trim(),
+              locale: $.props.locale,
+              name: $.model.name.trim(),
+              next: $.props.next,
+              password: $.model.password,
+            }),
+          ),
+  },
+  view: (h, model) => {
+    const tr = createTranslator(h.props.locale);
+
+    return plainFrame(
+      h,
+      {
+        locale: h.props.locale,
+        title: tr.t("SignupPage.title"),
+      },
+      model.confirmedPrompt
+        ? uiAlert(h, {
+            description: tr.t("ConfirmEmailPage.sentDescription", {
+              email: model.email,
+            }),
+            title: tr.t("ConfirmEmailPage.sentTitle"),
+          })
+        : h.form
+            .on("submit", () => SignupMsg.Submitted(), { preventDefault: true })
+            .class("flex flex-col gap-4")
+            .children(
+              model.error !== null &&
+                uiAlert(h, {
+                  description: model.error,
+                  variant: "destructive",
+                }),
+              h.div.class("flex flex-col gap-1.5").children(
+                h.label
+                  .attr("for", "signup-name")
+                  .class(labelClasses)
+                  .children(tr.t("SignupPage.name")),
+                h.input
+                  .attrs({
+                    autocomplete: "name",
+                    id: "signup-name",
+                    name: "name",
+                    required: "",
+                    type: "text",
+                  })
+                  .class(inputClasses)
+                  .value(model.name)
+                  .on("input", ({ value }) => SignupMsg.ChangedName({ value })),
+              ),
+              h.div.class("flex flex-col gap-1.5").children(
+                h.label
+                  .attr("for", "signup-email")
+                  .class(labelClasses)
+                  .children(tr.t("SignupPage.email")),
+                h.input
+                  .attrs({
+                    autocomplete: "email",
+                    id: "signup-email",
+                    name: "email",
+                    required: "",
+                    type: "email",
+                  })
+                  .class(inputClasses)
+                  .value(model.email)
+                  .on("input", ({ value }) => SignupMsg.ChangedEmail({ value })),
+              ),
+              h.div.class("flex flex-col gap-1.5").children(
+                h.label
+                  .attr("for", "signup-password")
+                  .class(labelClasses)
+                  .children(tr.t("SignupPage.password")),
+                h.input
+                  .attrs({
+                    autocomplete: "new-password",
+                    id: "signup-password",
+                    minlength: "8",
+                    name: "password",
+                    required: "",
+                    type: "password",
+                  })
+                  .class(inputClasses)
+                  .value(model.password)
+                  .on("input", ({ value }) => SignupMsg.ChangedPassword({ value })),
+              ),
+              uiButton(h, {
+                className: "w-full",
+                disabled: model.submitting,
+                type: "submit",
+              }).children(
+                model.submitting ? tr.t("SignupPage.creating") : tr.t("SignupPage.submit"),
+              ),
+              h.p
+                .class("text-center text-xs text-muted-foreground")
+                .children(
+                  tr.t("SignupPage.haveAccount"),
+                  " ",
+                  h.a
+                    .attr("href", localizePath("/login", h.props.locale))
+                    .class("font-medium text-foreground underline underline-offset-4")
+                    .children(tr.t("SignupPage.signIn")),
+                ),
+            ),
+    );
+  },
+});
+
+// ---------------------------------------------------------------------------
+// Confirm Email Page (/confirm-email & /verify-email)
+// ---------------------------------------------------------------------------
+
+const ConfirmMsg = UiSchema.TaggedEnum({
+  ClickedConfirm: {},
+  Failed: { message: Schema.String },
+  Succeeded: {},
+});
+
+const confirmEmailCmd = Command.make(
+  "ConfirmEmail/Verify",
+  {
+    args: Schema.Struct({
+      locale: Schema.Literals(["en", "fr"]),
+      next: Schema.NullOr(Schema.String),
+      token: Schema.String,
+    }),
+  },
+  ({ locale, next, token }) =>
+    Effect.tryPromise({
+      catch: () => "CONFIRM_FAILED",
+      try: async () => {
+        const res = await authClient.verifyEmail({ query: { token } });
+
+        if (res.error) {
+          return {
+            error: res.error.code ?? res.error.message ?? "CONFIRM_FAILED",
+            ok: false as const,
+          };
+        }
+
+        const safeNext = Option.getOrElse(nextPathOf(next ?? undefined), () => "/");
+
+        loadAnew(localizePath(safeNext, locale));
+
+        return { ok: true as const };
+      },
+    }).pipe(
+      Effect.match({
+        onFailure: (message) => ConfirmMsg.Failed({ message }),
+        onSuccess: (r) => (r.ok ? ConfirmMsg.Succeeded() : ConfirmMsg.Failed({ message: r.error })),
+      }),
+    ),
+);
+
+export const ConfirmEmailPage = Html.component({
+  message: ConfirmMsg,
+  model: Schema.Struct({
+    error: Schema.NullOr(Schema.String),
+    submitting: Schema.Boolean,
+  }),
+  name: "ConfirmEmailPage",
+  props: Schema.Struct({
+    email: Schema.NullOr(Schema.String),
+    locale: Schema.Literals(["en", "fr"]),
+    next: Schema.NullOr(Schema.String),
+    token: Schema.NullOr(Schema.String),
+  }),
+}).make({
+  init: () => ({ error: null, submitting: false }),
+  update: {
+    ClickedConfirm: ($) =>
+      $.props.token === null || $.model.submitting
+        ? $.model
+        : $.evolve({ error: null, submitting: true }).run(
+            confirmEmailCmd.make({
+              locale: $.props.locale,
+              next: $.props.next,
+              token: $.props.token,
+            }),
+          ),
+    Failed: ($, { message }) => $.evolve({ error: message, submitting: false }),
+    Succeeded: ($) => $.evolve({ submitting: false }),
+  },
+  view: (h, model) => {
+    const tr = createTranslator(h.props.locale);
+
+    return plainFrame(
+      h,
+      {
+        locale: h.props.locale,
+        title: tr.t("ConfirmEmailPage.title"),
+      },
+      h.div.class("flex flex-col gap-4").children(
+        model.error !== null && uiAlert(h, { description: model.error, variant: "destructive" }),
+        h.props.token === null
+          ? h.p.class("text-sm text-muted-foreground").children(tr.t("ConfirmEmailPage.checkInbox"))
+          : uiButton(h, {
+              className: "w-full",
+              disabled: model.submitting,
+              onPress: ConfirmMsg.ClickedConfirm(),
+            }).children(tr.t("ConfirmEmailPage.confirmAction")),
+      ),
+    );
+  },
+});
+
+// ---------------------------------------------------------------------------
+// Forgot Password & Reset Password Pages
+// ---------------------------------------------------------------------------
+
+const ForgotMsg = UiSchema.TaggedEnum({
+  ChangedEmail: { value: Schema.String },
+  Sent: {},
+  Submitted: {},
+});
+
+const postPasswordReset = async (email: string, redirectTo: string): Promise<void> => {
+  await fetch("/api/auth/request-password-reset", {
+    body: JSON.stringify({ email, redirectTo }),
+    credentials: "include",
+    headers: { "content-type": "application/json" },
+    method: "POST",
+  });
+};
+
+const forgotPasswordCmd = Command.make(
+  "ForgotPassword/Request",
+  {
+    args: Schema.Struct({
+      email: Schema.String,
+      locale: Schema.Literals(["en", "fr"]),
+    }),
+  },
+  ({ email, locale }) =>
+    Effect.tryPromise({
+      catch: () => {},
+      try: () => postPasswordReset(email, localizePath("/reset-password", locale)),
+    }).pipe(
+      Effect.match({
+        onFailure: () => ForgotMsg.Sent(),
+        onSuccess: () => ForgotMsg.Sent(),
+      }),
+    ),
+);
+
+export const ForgotPasswordPage = Html.component({
+  message: ForgotMsg,
+  model: Schema.Struct({
+    email: Schema.String,
+    sent: Schema.Boolean,
+    submitting: Schema.Boolean,
+  }),
+  name: "ForgotPasswordPage",
+  props: Schema.Struct({ locale: Schema.Literals(["en", "fr"]) }),
+}).make({
+  init: () => ({ email: "", sent: false, submitting: false }),
+  update: {
+    ChangedEmail: ($, { value }) => $.evolve({ email: value }),
+    Sent: ($) => $.evolve({ sent: true, submitting: false }),
+    Submitted: ($) =>
+      $.model.submitting
+        ? $.model
+        : $.evolve({ submitting: true }).run(
+            forgotPasswordCmd.make({
+              email: $.model.email.trim(),
+              locale: $.props.locale,
+            }),
+          ),
+  },
+  view: (h, model) => {
+    const tr = createTranslator(h.props.locale);
+
+    return plainFrame(
+      h,
+      { locale: h.props.locale, title: tr.t("ForgotPasswordPage.title") },
+      model.sent
+        ? uiAlert(h, {
+            description: tr.t("ForgotPasswordPage.sent"),
+          })
+        : h.form
+            .on("submit", () => ForgotMsg.Submitted(), { preventDefault: true })
+            .class("flex flex-col gap-4")
+            .children(
+              h.div.class("flex flex-col gap-1.5").children(
+                h.label
+                  .attr("for", "forgot-email")
+                  .class(labelClasses)
+                  .children(tr.t("LoginPage.email")),
+                h.input
+                  .attrs({
+                    autocomplete: "email",
+                    id: "forgot-email",
+                    required: "",
+                    type: "email",
+                  })
+                  .class(inputClasses)
+                  .value(model.email)
+                  .on("input", ({ value }) => ForgotMsg.ChangedEmail({ value })),
+              ),
+              uiButton(h, {
+                className: "w-full",
+                disabled: model.submitting,
+                type: "submit",
+              }).children(tr.t("ForgotPasswordPage.submit")),
+            ),
+    );
+  },
+});
+
+const ResetMsg = UiSchema.TaggedEnum({
+  ChangedPassword: { value: Schema.String },
+  Failed: { message: Schema.String },
+  Submitted: {},
+  Succeeded: {},
+});
+
+const resetPasswordCmd = Command.make(
+  "ResetPassword/Submit",
+  {
+    args: Schema.Struct({
+      locale: Schema.Literals(["en", "fr"]),
+      newPassword: Schema.String,
+      token: Schema.String,
+    }),
+  },
+  ({ locale, newPassword, token }) =>
+    Effect.gen(function* resetPasswordCmd() {
+      const ok = yield* Effect.tryPromise({
+        catch: () => "RESET_FAILED",
+        try: async () => {
+          const res = await authClient.resetPassword({ newPassword, token });
+
+          return !res.error;
+        },
+      });
+
+      if (!ok) {
+        return ResetMsg.Failed({ message: "RESET_FAILED" });
+      }
+
+      const toaster = yield* Effect.serviceOption(Toaster);
+
+      if (toaster._tag === "Some") {
+        yield* toaster.value.add({
+          id: "password-reset",
+          title: createTranslator(locale).t("ResetPasswordPage.done"),
+        });
+      }
+
+      loadAnew(localizePath("/login", locale));
+
+      return ResetMsg.Succeeded();
+    }).pipe(Effect.catch((error) => Effect.succeed(ResetMsg.Failed({ message: String(error) })))),
+);
+
+export const ResetPasswordPage = Html.component({
+  message: ResetMsg,
+  model: Schema.Struct({
+    error: Schema.NullOr(Schema.String),
+    password: Schema.String,
+    submitting: Schema.Boolean,
+  }),
+  name: "ResetPasswordPage",
+  props: Schema.Struct({
+    locale: Schema.Literals(["en", "fr"]),
+    token: Schema.NullOr(Schema.String),
+  }),
+}).make({
+  init: () => ({ error: null, password: "", submitting: false }),
+  update: {
+    ChangedPassword: ($, { value }) => $.evolve({ error: null, password: value }),
+    Failed: ($, { message }) => $.evolve({ error: message, submitting: false }),
+    Submitted: ($) =>
+      $.props.token === null || $.model.submitting
+        ? $.model
+        : $.evolve({ error: null, submitting: true }).run(
+            resetPasswordCmd.make({
+              locale: $.props.locale,
+              newPassword: $.model.password,
+              token: $.props.token,
+            }),
+          ),
+    Succeeded: ($) => $.evolve({ submitting: false }),
+  },
+  view: (h, model) => {
+    const tr = createTranslator(h.props.locale);
+
+    return plainFrame(
+      h,
+      { locale: h.props.locale, title: tr.t("ResetPasswordPage.title") },
+      h.props.token === null
+        ? uiAlert(h, {
+            description: tr.t("ResetPasswordPage.invalidLink"),
+            variant: "destructive",
+          })
+        : h.form
+            .on("submit", () => ResetMsg.Submitted(), { preventDefault: true })
+            .class("flex flex-col gap-4")
+            .children(
+              model.error !== null &&
+                uiAlert(h, {
+                  description: model.error,
+                  variant: "destructive",
+                }),
+              h.div.class("flex flex-col gap-1.5").children(
+                h.label
+                  .attr("for", "reset-password")
+                  .class(labelClasses)
+                  .children(tr.t("ResetPasswordPage.newPassword")),
+                h.input
+                  .attrs({
+                    autocomplete: "new-password",
+                    id: "reset-password",
+                    minlength: "8",
+                    required: "",
+                    type: "password",
+                  })
+                  .class(inputClasses)
+                  .value(model.password)
+                  .on("input", ({ value }) => ResetMsg.ChangedPassword({ value })),
+              ),
+              uiButton(h, {
+                className: "w-full",
+                disabled: model.submitting,
+                type: "submit",
+              }).children(tr.t("ResetPasswordPage.submit")),
+            ),
+    );
+  },
+});
+
+// ---------------------------------------------------------------------------
+// Invitation Page (/invitations/:id)
+// ---------------------------------------------------------------------------
+
+const InviteMsg = UiSchema.TaggedEnum({
+  ClickedAccept: {},
+  Failed: { message: Schema.String },
+  Succeeded: {},
+});
+
+const postAcceptInvite = async (id: string, locale: Locale): Promise<boolean> => {
+  const res = await fetch(`/api/invitations/${encodeURIComponent(id)}/accept`, {
+    credentials: "include",
+    method: "POST",
+  });
+
+  if (!res.ok) {
+    return false;
+  }
+
+  loadAnew(localizePath("/", locale));
+
+  return true;
+};
+
+const acceptInviteCmd = Command.make(
+  "Invitation/Accept",
+  {
+    args: Schema.Struct({
+      id: Schema.String,
+      locale: Schema.Literals(["en", "fr"]),
+    }),
+  },
+  ({ id, locale }) =>
+    Effect.tryPromise({
+      catch: () => "ACCEPT_FAILED",
+      try: () => postAcceptInvite(id, locale),
+    }).pipe(
+      Effect.match({
+        onFailure: (message) => InviteMsg.Failed({ message }),
+        onSuccess: (ok) =>
+          ok ? InviteMsg.Succeeded() : InviteMsg.Failed({ message: "ACCEPT_FAILED" }),
+      }),
+    ),
+);
+
+export const InvitationPage = Html.component({
+  message: InviteMsg,
+  model: Schema.Struct({
+    error: Schema.NullOr(Schema.String),
+    submitting: Schema.Boolean,
+  }),
+  name: "InvitationPage",
+  props: Schema.Struct({
+    id: Schema.String,
+    locale: Schema.Literals(["en", "fr"]),
+    signedIn: Schema.Boolean,
+  }),
+}).make({
+  init: () => ({ error: null, submitting: false }),
+  update: {
+    ClickedAccept: ($) =>
+      $.model.submitting
+        ? $.model
+        : $.evolve({ error: null, submitting: true }).run(
+            acceptInviteCmd.make({ id: $.props.id, locale: $.props.locale }),
+          ),
+    Failed: ($, { message }) => $.evolve({ error: message, submitting: false }),
+    Succeeded: ($) => $.evolve({ submitting: false }),
+  },
+  view: (h, model) => {
+    const tr = createTranslator(h.props.locale);
+
+    return plainFrame(
+      h,
+      { locale: h.props.locale, title: tr.t("InvitationPage.title") },
+      h.div.class("flex flex-col gap-4").children(
+        model.error !== null && uiAlert(h, { description: model.error, variant: "destructive" }),
+        h.props.signedIn
+          ? uiButton(h, {
+              className: "w-full",
+              disabled: model.submitting,
+              onPress: InviteMsg.ClickedAccept(),
+            }).children(tr.t("InvitationPage.accept"))
+          : h.div.class("flex flex-col gap-2").children(
+              h.a
+                .attr(
+                  "href",
+                  localizePath(
+                    `/login?next=${encodeURIComponent(`/invitations/${h.props.id}`)}`,
+                    h.props.locale,
+                  ),
+                )
+                .class("text-center text-sm font-medium text-primary underline")
+                .children(tr.t("LoginPage.submit")),
+              h.a
+                .attr(
+                  "href",
+                  localizePath(
+                    `/signup?next=${encodeURIComponent(`/invitations/${h.props.id}`)}`,
+                    h.props.locale,
+                  ),
+                )
+                .class("text-center text-sm text-muted-foreground underline")
+                .children(tr.t("LoginPage.signUp")),
+            ),
+      ),
+    );
+  },
+});
+
+export type AuthLocale = Locale;

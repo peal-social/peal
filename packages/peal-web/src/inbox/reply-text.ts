@@ -1,9 +1,6 @@
 import { maxReplyLength } from "peal-domain-inbox/Comment/Reply";
 import type { Platform } from "peal-domain-inbox/Platform";
-import {
-  measureText,
-  platformRules,
-} from "peal-domain-publishing/Rules/PostText";
+import { measureText, platformRules } from "peal-domain-publishing/Rules/PostText";
 import type { TextUnit } from "peal-domain-publishing/Rules/PostText";
 
 // What a reply's box tells while a member writes: the text that would go
@@ -70,21 +67,14 @@ const mentions = (text: string, handle: string): boolean => {
 export const mentionFor = (
   platform: Platform,
   handle: string | null,
-  text: string
+  text: string,
 ): string | null =>
-  platform !== "mastodon" ||
-  handle === null ||
-  handle === "" ||
-  mentions(text, handle)
+  platform !== "mastodon" || handle === null || handle === "" || mentions(text, handle)
     ? null
     : `@${handle}`;
 
 /** The text that goes out for what a member wrote, as the server writes it. */
-export const outgoingText = (
-  platform: Platform,
-  handle: string | null,
-  text: string
-): string => {
+export const outgoingText = (platform: Platform, handle: string | null, text: string): string => {
   const written = text.trim();
   const mention = mentionFor(platform, handle, written);
 
@@ -102,11 +92,7 @@ const count = (measured: string, maximum: number, unit: TextUnit) => {
  * closest of the platform's limits on what goes out, and of the longest
  * reply the API takes, which it counts on the text as written.
  */
-export const replyFit = (
-  platform: Platform,
-  handle: string | null,
-  text: string
-): ReplyFit => {
+export const replyFit = (platform: Platform, handle: string | null, text: string): ReplyFit => {
   const written = text.trim();
   const mention = mentionFor(platform, handle, written);
   const outgoing = outgoingText(platform, handle, text);
@@ -115,7 +101,7 @@ export const replyFit = (
 
   const [tightest = own] = [
     ...platformRules[platform].textLimits.map(({ maximum, unit }) =>
-      count(outgoing, maximum, unit)
+      count(outgoing, maximum, unit),
     ),
     own,
   ].toSorted((left, right) => left.remaining - right.remaining);
@@ -124,5 +110,4 @@ export const replyFit = (
 };
 
 /** Whether the reply can be sent as it is. */
-export const replyFits = (fit: ReplyFit): boolean =>
-  !fit.empty && fit.remaining >= 0;
+export const replyFits = (fit: ReplyFit): boolean => !fit.empty && fit.remaining >= 0;

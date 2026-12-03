@@ -29,12 +29,8 @@ export const sampleCsv = ({
       channelPlaceholder,
       `${String(year + 1)}-01-${days[index] ?? "05"} 09:00`,
       cell(timeZone),
-    ].join(",")
+    ].join(","),
   );
 
-  return [
-    ["text", "social_accounts", "at", "time_zone"].join(","),
-    ...rows,
-    "",
-  ].join("\r\n");
+  return [["text", "social_accounts", "at", "time_zone"].join(","), ...rows, ""].join("\r\n");
 };

@@ -1,7 +1,6 @@
 import { Effect } from "effect";
 import { Atom, AtomRegistry } from "effect/reactivity";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-
 import { renderHoldMs, renderRegistry } from "#api/registry.ts";
 
 // React renders a page the router opens before it commits it, and commits
@@ -45,8 +44,8 @@ const refused = (count: () => void, sync = false) =>
   Atom.make(
     Effect.sync(count).pipe(
       Effect.andThen(sync ? Effect.void : Effect.yieldNow),
-      Effect.andThen(Effect.fail("refused"))
-    )
+      Effect.andThen(Effect.fail("refused")),
+    ),
   );
 
 // What a registry of the library holds that the app's never reads, so the
@@ -342,13 +341,9 @@ describe("the app's atom registry", () => {
     // A member a new version adds fails here until the wrapper passes it on
     // or it joins the workings above.
     expect(
-      members.filter(
-        (member) => !(member in registry) && !workings.includes(member)
-      )
+      members.filter((member) => !(member in registry) && !workings.includes(member)),
     ).toStrictEqual([]);
-    expect(
-      workings.filter((member) => !members.includes(member))
-    ).toStrictEqual([]);
+    expect(workings.filter((member) => !members.includes(member))).toStrictEqual([]);
 
     registry.dispose();
   });

@@ -2,15 +2,9 @@ import { DateTime, Effect, Option, Stream } from "effect";
 import { Atom, Reactivity } from "effect/reactivity";
 import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
-
 import { domainRuntime, liveView, sendOnce } from "#api/atoms.ts";
 import { inWorkspace, MediaApi } from "#api/domain.ts";
-import {
-  everything,
-  pageKeyOf,
-  pageOfKey,
-  queryOf,
-} from "#media/library-search.ts";
+import { everything, pageKeyOf, pageOfKey, queryOf } from "#media/library-search.ts";
 import type { LibrarySearch } from "#media/library-search.ts";
 import { mediaOfRow, readAgainIn } from "#media/media.ts";
 import type { Media } from "#media/media.ts";
@@ -35,9 +29,7 @@ export const pageSize = 30;
  * library's first page waits until the list holds it, so a file shows as
  * soon as it is declared.
  */
-const lastDeclared = Atom.family((_workspaceId: string) =>
-  Atom.make<DeclaredReceipt | null>(null)
-);
+const lastDeclared = Atom.family((_workspaceId: string) => Atom.make<DeclaredReceipt | null>(null));
 
 // The write a read waits for: its stream and version, and the server's
 // signature of them when it signs its receipts.
@@ -78,8 +70,8 @@ const pages = Atom.family((key: string) => {
         Effect.map((page) => ({
           cursor: page.cursor,
           entries: page.entries.map(mediaOfRow),
-        }))
-      )
+        })),
+      ),
     )
     .pipe(Atom.withReactivity([mediaKey(workspaceId)]));
 });
@@ -91,7 +83,7 @@ const pages = Atom.family((key: string) => {
 export const mediaPage = (
   workspaceId: string,
   cursor: Option.Option<string> = Option.none(),
-  search: LibrarySearch = everything
+  search: LibrarySearch = everything,
 ) => pages(pageKeyOf(workspaceId, search, cursor));
 
 /**
@@ -106,10 +98,7 @@ export const mediaAddress = Atom.family((key: string) => {
   return domainRuntime.atom((get) =>
     MediaApi.Client.pipe(
       Effect.flatMap((media) =>
-        media.Download(
-          { assetId: MediaAssetId.make(mediaId) },
-          inWorkspace(workspaceId)
-        )
+        media.Download({ assetId: MediaAssetId.make(mediaId) }, inWorkspace(workspaceId)),
       ),
       Effect.flatMap((read) =>
         DateTime.now.pipe(
@@ -118,7 +107,7 @@ export const mediaAddress = Atom.family((key: string) => {
               () => {
                 get.refreshSelf();
               },
-              readAgainIn(read.download.expiresAt, now)
+              readAgainIn(read.download.expiresAt, now),
             );
 
             get.addFinalizer(() => {
@@ -126,23 +115,22 @@ export const mediaAddress = Atom.family((key: string) => {
             });
 
             return read.download.url;
-          })
-        )
-      )
-    )
+          }),
+        ),
+      ),
+    ),
   );
 });
 
 /** The key of one file's address. */
-export const addressKey = (workspaceId: string, mediaId: string) =>
-  `${workspaceId} ${mediaId}`;
+export const addressKey = (workspaceId: string, mediaId: string) => `${workspaceId} ${mediaId}`;
 
 /**
  * Lists the workspace's media again, for a file that arrived without a
  * request of this page's.
  */
 export const libraryChanged = domainRuntime.fn((workspaceId: string) =>
-  Reactivity.invalidate([mediaKey(workspaceId)])
+  Reactivity.invalidate([mediaKey(workspaceId)]),
 );
 
 /**
@@ -156,12 +144,9 @@ export const mediaDetails = Atom.family((key: string) => {
     .atom(
       MediaApi.Client.pipe(
         Effect.flatMap((media) =>
-          media.Details.get(
-            MediaAssetId.make(mediaId),
-            inWorkspace(workspaceId)
-          )
-        )
-      )
+          media.Details.get(MediaAssetId.make(mediaId), inWorkspace(workspaceId)),
+        ),
+      ),
     )
     .pipe(Atom.withReactivity([mediaKey(workspaceId)]));
 });
@@ -177,23 +162,18 @@ export const liveMediaDetails = Atom.family((key: string) => {
   return liveView({
     follow: Stream.unwrap(
       MediaApi.Client.pipe(
-        Effect.map((media) =>
-          media.Details.watch(assetId, inWorkspace(workspaceId))
-        )
-      )
+        Effect.map((media) => media.Details.watch(assetId, inWorkspace(workspaceId))),
+      ),
     ).pipe(Stream.map(({ state }) => state)),
     keys: [mediaKey(workspaceId)],
     read: MediaApi.Client.pipe(
-      Effect.flatMap((media) =>
-        media.Details.get(assetId, inWorkspace(workspaceId))
-      )
+      Effect.flatMap((media) => media.Details.get(assetId, inWorkspace(workspaceId))),
     ),
   });
 });
 
 /** The key of one file's details. */
-export const detailsKey = (workspaceId: string, mediaId: string) =>
-  `${workspaceId} ${mediaId}`;
+export const detailsKey = (workspaceId: string, mediaId: string) => `${workspaceId} ${mediaId}`;
 
 /** What the workspace's files count against its storage, in bytes, live. */
 export const storageUsage = Atom.family((workspaceId: string) => {
@@ -201,14 +181,12 @@ export const storageUsage = Atom.family((workspaceId: string) => {
 
   return liveView({
     follow: Stream.unwrap(
-      MediaApi.Client.pipe(
-        Effect.map((media) => media.Usage.watch(key, inWorkspace(workspaceId)))
-      )
+      MediaApi.Client.pipe(Effect.map((media) => media.Usage.watch(key, inWorkspace(workspaceId)))),
     ).pipe(Stream.map(({ state }) => state?.bytes ?? 0)),
     keys: [mediaKey(workspaceId)],
     read: MediaApi.Client.pipe(
       Effect.flatMap((media) => media.Usage.get(key, inWorkspace(workspaceId))),
-      Effect.map((usage) => usage?.bytes ?? 0)
+      Effect.map((usage) => usage?.bytes ?? 0),
     ),
   });
 });
@@ -229,12 +207,13 @@ export const deleteMedia = domainRuntime.fn(
                 assetId: MediaAssetId.make(input.mediaId),
                 workspaceId: WorkspaceId.make(input.workspaceId),
               },
-              { ...inWorkspace(input.workspaceId), commandId }
+              { ...inWorkspace(input.workspaceId), commandId },
             ),
-          input.commandId
-        )
-      )
-    ).pipe(Reactivity.mutation([mediaKey(input.workspaceId)]))
+          input.commandId,
+        ),
+      ),
+      Reactivity.mutation([mediaKey(input.workspaceId)]),
+    ),
 );
 
 /** Where an upload stands while it runs. */
@@ -253,9 +232,7 @@ const starting: UploadProgress = {
 };
 
 /** The progress of the upload with this id (one per file the uploader takes). */
-export const uploadProgress = Atom.family((_id: string) =>
-  Atom.make<UploadProgress>(starting)
-);
+export const uploadProgress = Atom.family((_id: string) => Atom.make<UploadProgress>(starting));
 
 /** A file to upload into a workspace. */
 export interface UploadRequest {
@@ -300,13 +277,13 @@ export const upload = Atom.family((id: string) =>
               update({ sent });
             },
           },
-        }
+        },
       ).pipe(
         Effect.provideService(Transfer, browserTransfer),
-        Reactivity.mutation([mediaKey(request.workspaceId)])
+        Reactivity.mutation([mediaKey(request.workspaceId)]),
       );
-    })
-  )
+    }),
+  ),
 );
 
 /** A description to save. */
@@ -331,11 +308,11 @@ export const describeUpload = Atom.family((_id: string) =>
               assetId: MediaAssetId.make(mediaId),
               workspaceId: WorkspaceId.make(workspaceId),
             },
-            { ...inWorkspace(workspaceId), commandId }
-          )
-        )
+            { ...inWorkspace(workspaceId), commandId },
+          ),
+        ),
       ),
-      Reactivity.mutation([mediaKey(workspaceId)])
-    )
-  )
+      Reactivity.mutation([mediaKey(workspaceId)]),
+    ),
+  ),
 );

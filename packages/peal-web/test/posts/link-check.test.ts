@@ -1,5 +1,4 @@
 import { describe, expect, it } from "@effect/vitest";
-
 import { suspiciousLinks } from "#posts/link-check.ts";
 
 describe(suspiciousLinks, () => {
@@ -74,8 +73,8 @@ describe(suspiciousLinks, () => {
   it("names each piece once, in the order written", () => {
     expect(
       suspiciousLinks(
-        "First htp://example.com\nthen https//example.org, and htp://example.com again; https://example.net works."
-      )
+        "First htp://example.com\nthen https//example.org, and htp://example.com again; https://example.net works.",
+      ),
     ).toStrictEqual(["htp://example.com", "https//example.org"]);
   });
 });

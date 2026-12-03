@@ -1,6 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Option } from "effect";
-
 import { legalRequestOf } from "#staff/legal-request.ts";
 import type { LegalRequestFields } from "#staff/legal-request.ts";
 
@@ -24,7 +23,7 @@ describe(legalRequestOf, () => {
         legalBasis: "Synthetic code of criminal procedure, article 60-1",
         reference: "Synthetic requisition 2026-0001",
         subject: { email: "Ana@Example.test" },
-      })
+      }),
     );
   });
 
@@ -33,13 +32,13 @@ describe(legalRequestOf, () => {
 
     expect(
       legalRequestOf({ ...fields, identifier: id, kind: "userId" }).pipe(
-        Option.map(({ subject }) => subject)
-      )
+        Option.map(({ subject }) => subject),
+      ),
     ).toStrictEqual(Option.some({ userId: id }));
     expect(
       legalRequestOf({ ...fields, identifier: id, kind: "workspaceId" }).pipe(
-        Option.map(({ subject }) => subject)
-      )
+        Option.map(({ subject }) => subject),
+      ),
     ).toStrictEqual(Option.some({ workspaceId: id }));
   });
 
@@ -51,10 +50,10 @@ describe(legalRequestOf, () => {
     });
 
     expect(request.pipe(Option.map(({ since }) => since))).toStrictEqual(
-      Option.some("2026-03-01T00:00:00.000Z")
+      Option.some("2026-03-01T00:00:00.000Z"),
     );
     expect(request.pipe(Option.map(({ until }) => until))).toStrictEqual(
-      Option.some("2026-03-31T23:59:59.999Z")
+      Option.some("2026-03-31T23:59:59.999Z"),
     );
   });
 
@@ -68,9 +67,7 @@ describe(legalRequestOf, () => {
       { since: "not a day" },
       { covers: ["identity", "identity"] },
     ] satisfies Partial<LegalRequestFields>[]) {
-      expect(legalRequestOf({ ...fields, ...missing })).toStrictEqual(
-        Option.none()
-      );
+      expect(legalRequestOf({ ...fields, ...missing })).toStrictEqual(Option.none());
     }
   });
 });

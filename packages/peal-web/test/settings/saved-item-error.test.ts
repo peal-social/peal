@@ -9,7 +9,6 @@ import { TagId } from "peal-domain-publishing/Tag/Tag.id";
 import { TagNotFound } from "peal-domain-publishing/Tag/TagNotFound.rejection";
 import { MissingPermission } from "peal-domain-shared/MissingPermission.rejection";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
-
 import { savedItemErrorOf } from "#settings/saved-item-error.ts";
 
 describe(savedItemErrorOf, () => {
@@ -18,45 +17,37 @@ describe(savedItemErrorOf, () => {
   });
 
   it.each([
-    ["a name already taken", new NameInUse({ name: "Launch" }), "nameTaken"],
+    ["a name already taken", NameInUse.make({ name: "Launch" }), "nameTaken"],
     [
       "something gone",
-      new SignatureNotFound({ signatureId: SignatureId.make("gone") }),
+      SignatureNotFound.make({ signatureId: SignatureId.make("gone") }),
       "notFound",
     ],
-    ["a tag gone", new TagNotFound({ tagId: TagId.make("gone") }), "notFound"],
+    ["a tag gone", TagNotFound.make({ tagId: TagId.make("gone") }), "notFound"],
     [
       "channels disconnected",
-      new UnknownSocialAccounts({
+      UnknownSocialAccounts.make({
         socialAccountIds: [SocialAccountId.make("gone")],
       }),
       "unknownChannels",
     ],
-    [
-      "a role that may not",
-      new MissingPermission({ permission: "post:update" }),
-      "forbidden",
-    ],
+    ["a role that may not", MissingPermission.make({ permission: "post:update" }), "forbidden"],
   ])("explains %s", (_, refusal, key) => {
-    expect(savedItemErrorOf(Exit.fail(refusal))).toStrictEqual(
-      Option.some({ key })
-    );
+    expect(savedItemErrorOf(Exit.fail(refusal))).toStrictEqual(Option.some({ key }));
   });
 
   it("says how many the workspace may keep", () => {
     expect(
-      savedItemErrorOf(
-        Exit.fail(new LimitReached({ kind: "tag", maximum: 100 }))
-      )
+      savedItemErrorOf(Exit.fail(LimitReached.make({ kind: "tag", maximum: 100 }))),
     ).toStrictEqual(Option.some({ allowed: 100, key: "tooMany" }));
   });
 
   it("calls anything else unknown: another error, or a defect", () => {
     expect(savedItemErrorOf(Exit.fail({ _tag: "SomethingNew" }))).toStrictEqual(
-      Option.some({ key: "unknown" })
+      Option.some({ key: "unknown" }),
     );
     expect(savedItemErrorOf(Exit.die("the server is down"))).toStrictEqual(
-      Option.some({ key: "unknown" })
+      Option.some({ key: "unknown" }),
     );
   });
 });

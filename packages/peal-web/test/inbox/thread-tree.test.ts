@@ -1,18 +1,10 @@
 import { describe, expect, it } from "@effect/vitest";
 import type { CommentRow } from "peal-domain-inbox/Comment/CommentStore";
-
-import {
-  nestComments,
-  oldestFirst,
-  pendingReplyOf,
-  stateOf,
-} from "#inbox/thread-tree.ts";
-
+import { nestComments, oldestFirst, pendingReplyOf, stateOf } from "#inbox/thread-tree.ts";
 import { at, commentOf, replyOf, threadId } from "./fixtures.ts";
 
 // A comment answering the platform's comment `parentId`.
-const comment = (id: string, parentId: string | null) =>
-  commentOf(id, { parentId, text: id });
+const comment = (id: string, parentId: string | null) => commentOf(id, { parentId, text: id });
 
 const nested = (comments: readonly CommentRow[]) =>
   nestComments(threadId, comments).map(({ answers, comment: { text } }) => [
@@ -29,7 +21,7 @@ describe(nestComments, () => {
         comment("a1", "a"),
         comment("b1", "b"),
         comment("a2", "a"),
-      ])
+      ]),
     ).toStrictEqual([
       ["a", ["a1", "a2"]],
       ["b", ["b1"]],
@@ -37,9 +29,9 @@ describe(nestComments, () => {
   });
 
   it("puts an answer to an answer under the same comment, after it", () => {
-    expect(
-      nested([comment("a", null), comment("a1", "a"), comment("a11", "a1")])
-    ).toStrictEqual([["a", ["a1", "a11"]]]);
+    expect(nested([comment("a", null), comment("a1", "a"), comment("a11", "a1")])).toStrictEqual([
+      ["a", ["a1", "a11"]],
+    ]);
   });
 
   it("lets a comment whose parent the page does not hold stand on its own", () => {
@@ -56,17 +48,13 @@ describe(nestComments, () => {
 
 describe(oldestFirst, () => {
   it("turns the pages, newest first, into one list oldest first, each comment once", () => {
-    const [newest, middle, oldest] = [
-      comment("n", null),
-      comment("m", null),
-      comment("o", null),
-    ];
+    const [newest, middle, oldest] = [comment("n", null), comment("m", null), comment("o", null)];
 
     expect(
       oldestFirst([
         [newest, middle],
         [middle, oldest],
-      ]).map(({ text }) => text)
+      ]).map(({ text }) => text),
     ).toStrictEqual(["o", "m", "n"]);
   });
 });
@@ -93,9 +81,7 @@ describe(pendingReplyOf, () => {
         replyOf({ _tag: "Failed", at: when, reason: "refused" }),
         replyOf({ _tag: "Pending", attemptedAt: null }),
       ]),
-      pendingReplyOf([
-        replyOf({ _tag: "Unconfirmed", at: when, reason: "noResponse" }),
-      ]),
+      pendingReplyOf([replyOf({ _tag: "Unconfirmed", at: when, reason: "noResponse" })]),
       pendingReplyOf([
         replyOf({
           _tag: "Sent",

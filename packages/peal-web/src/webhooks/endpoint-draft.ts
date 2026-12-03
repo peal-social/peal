@@ -1,6 +1,5 @@
 import { Option } from "effect";
 import { SubscribableType } from "peal-domain-webhooks/Event/Catalogue";
-
 import type { Endpoint } from "#webhooks/atoms.ts";
 import type { HeadersChange, NewEndpoint } from "#webhooks/issue.ts";
 
@@ -66,7 +65,7 @@ export const draftOf = (endpoint: Endpoint): EndpointDraft => ({
 export const withAccount = (
   draft: EndpointDraft,
   socialAccountId: string,
-  chosen: boolean
+  chosen: boolean,
 ): EndpointDraft => {
   const socialAccountIds = new Set(draft.socialAccountIds);
 
@@ -86,7 +85,7 @@ export const withAccount = (
  */
 export const goneAccountIds = (
   draft: EndpointDraft,
-  accounts: readonly { readonly id: string }[]
+  accounts: readonly { readonly id: string }[],
 ): string[] => {
   const offered = new Set(accounts.map(({ id }) => id));
 
@@ -103,7 +102,7 @@ export const withNewHeader = (draft: EndpointDraft): EndpointDraft => ({
 export const withHeader = (
   draft: EndpointDraft,
   index: number,
-  typed: { readonly name?: string; readonly value?: string }
+  typed: { readonly name?: string; readonly value?: string },
 ): EndpointDraft => ({
   ...draft,
   headers: draft.headers.map((row, at) =>
@@ -113,15 +112,12 @@ export const withHeader = (
           saved: row.saved,
           value: typed.value ?? row.value,
         }
-      : row
+      : row,
   ),
 });
 
 /** The draft without one header row. */
-export const withoutHeader = (
-  draft: EndpointDraft,
-  index: number
-): EndpointDraft => ({
+export const withoutHeader = (draft: EndpointDraft, index: number): EndpointDraft => ({
   ...draft,
   headers: draft.headers.filter((_row, at) => at !== index),
 });
@@ -134,7 +130,7 @@ const filledRows = (draft: EndpointDraft) =>
 
 // A new endpoint's headers, once each row has a name and a value.
 const newHeadersOf = (
-  draft: EndpointDraft
+  draft: EndpointDraft,
 ): Option.Option<readonly { name: string; value: string }[]> => {
   const rows = filledRows(draft);
 
@@ -169,17 +165,14 @@ export const headersNeedValues = (draft: EndpointDraft): boolean => {
 // keeping its own (null). A new row needs a name and a value, and so does
 // a saved one once the address moves to another origin.
 const changedHeadersOf = (
-  draft: EndpointDraft
-): Option.Option<
-  Option.Option<readonly { name: string; value: string | null }[]>
-> => {
+  draft: EndpointDraft,
+): Option.Option<Option.Option<readonly { name: string; value: string | null }[]>> => {
   const rows = filledRows(draft);
   const moving = headersNeedValues(draft);
 
   if (
     rows.some(
-      ({ name, saved, value }) =>
-        (!saved && name === "") || ((moving || !saved) && value === "")
+      ({ name, saved, value }) => (!saved && name === "") || ((moving || !saved) && value === ""),
     )
   ) {
     return Option.none();
@@ -189,7 +182,7 @@ const changedHeadersOf = (
     rows.length === draft.savedHeaderNames.length &&
     rows.every(
       ({ name, saved, value }, index) =>
-        saved && value === "" && draft.savedHeaderNames[index] === name
+        saved && value === "" && draft.savedHeaderNames[index] === name,
     );
 
   return Option.some(
@@ -199,8 +192,8 @@ const changedHeadersOf = (
           rows.map(({ name, value }) => ({
             name,
             value: value === "" ? null : value,
-          }))
-        )
+          })),
+        ),
   );
 };
 
@@ -208,7 +201,7 @@ const changedHeadersOf = (
 export const withType = (
   draft: EndpointDraft,
   type: SubscribableType,
-  chosen: boolean
+  chosen: boolean,
 ): EndpointDraft => {
   const eventTypes = new Set(draft.eventTypes);
 
@@ -222,10 +215,7 @@ export const withType = (
 };
 
 /** The draft with every event chosen, or none. */
-export const withEveryType = (
-  draft: EndpointDraft,
-  chosen: boolean
-): EndpointDraft => ({
+export const withEveryType = (draft: EndpointDraft, chosen: boolean): EndpointDraft => ({
   ...draft,
   eventTypes: new Set(chosen ? SubscribableType.literals : []),
 });
@@ -238,9 +228,7 @@ export const everyTypeChosen = (draft: EndpointDraft): boolean =>
 const written = (draft: EndpointDraft) => {
   const url = draft.url.trim();
 
-  const [first, ...rest] = SubscribableType.literals.filter((type) =>
-    draft.eventTypes.has(type)
-  );
+  const [first, ...rest] = SubscribableType.literals.filter((type) => draft.eventTypes.has(type));
 
   return url === "" || first === undefined
     ? Option.none()
@@ -255,9 +243,7 @@ const written = (draft: EndpointDraft) => {
  * The endpoint to create, once the draft has an address, an event, and a
  * name and a value for each header it lists.
  */
-export const newEndpointOf = (
-  draft: EndpointDraft
-): Option.Option<NewEndpoint> =>
+export const newEndpointOf = (draft: EndpointDraft): Option.Option<NewEndpoint> =>
   Option.all([written(draft), newHeadersOf(draft)]).pipe(
     Option.map(([fields, headers]): NewEndpoint => {
       const socialAccountIds = [...draft.socialAccountIds];
@@ -267,7 +253,7 @@ export const newEndpointOf = (
         socialAccountIds.length > 0 ? { ...made, socialAccountIds } : made;
 
       return headers.length > 0 ? { ...listening, headers } : listening;
-    })
+    }),
   );
 
 /** What to save of an endpoint's form, and whether its headers change. */
@@ -304,5 +290,5 @@ export const changeOf = (draft: EndpointDraft): Option.Option<EndpointChange> =>
           change: { ...change, headers: given },
         }),
       });
-    })
+    }),
   );

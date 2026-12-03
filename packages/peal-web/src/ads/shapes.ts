@@ -10,7 +10,6 @@ import { committedIn } from "peal-domain-ads/Ceiling/CeilingState";
 import { Month } from "peal-domain-ads/Ceiling/Month";
 import type { Network } from "peal-domain-ads/Network";
 import { networkOf, traits } from "peal-domain-ads/Network";
-
 import { digitsOfCurrency } from "./money.ts";
 import type { MinorUnitDigits } from "./money.ts";
 
@@ -67,7 +66,7 @@ export interface AdSignIn {
  */
 export const signInsOf = (
   signIns: Readonly<Record<string, SignInListed>>,
-  offers: readonly NetworkOffer[]
+  offers: readonly NetworkOffer[],
 ): readonly AdSignIn[] =>
   Object.entries(signIns)
     .flatMap(([id, signIn]): readonly AdSignIn[] => {
@@ -87,8 +86,8 @@ export const signInsOf = (
     })
     .toSorted(
       (a, b) =>
-        DateTime.toEpochMillis(b.signedInAt) -
-          DateTime.toEpochMillis(a.signedInAt) || a.id.localeCompare(b.id)
+        DateTime.toEpochMillis(b.signedInAt) - DateTime.toEpochMillis(a.signedInAt) ||
+        a.id.localeCompare(b.id),
     );
 
 /** The month an instant falls in, in a time zone: `2026-11`. */
@@ -99,8 +98,7 @@ export const monthIn = (now: DateTime.Utc, timeZone: string): Month => {
     year: "numeric",
   }).formatToParts(new Date(DateTime.toEpochMillis(now)));
 
-  const part = (type: string) =>
-    parts.find((each) => each.type === type)?.value ?? "";
+  const part = (type: string) => parts.find((each) => each.type === type)?.value ?? "";
 
   return Month.make(`${part("year")}-${part("month")}`);
 };
@@ -116,14 +114,12 @@ export const adAccountOf = (
   ceiling: CeilingState | null,
   offers: readonly NetworkOffer[],
   workspaceId: string,
-  now: DateTime.Utc
+  now: DateTime.Utc,
 ): AdAccount => {
   const network = networkOf(row.networkAccountId);
   const { spends } = traits[network];
 
-  const serverSpends = offers.some(
-    (offer) => offer.network === network && offer.mode === "spend"
-  );
+  const serverSpends = offers.some((offer) => offer.network === network && offer.mode === "spend");
 
   const held =
     ceiling !== null &&
@@ -135,16 +131,11 @@ export const adAccountOf = (
     boosts: spends && serverSpends,
     ceiling,
     committedThisMonth:
-      ceiling === null
-        ? null
-        : committedIn(ceiling, monthIn(now, row.timeZone), null),
+      ceiling === null ? null : committedIn(ceiling, monthIn(now, row.timeZone), null),
     currency: row.currency,
     id: row.adAccountId,
     minorUnitDigits: digitsOfCurrency(row.currency),
-    monthlyCeiling:
-      held && ceiling.spending._tag === "On"
-        ? ceiling.spending.ceiling.amount
-        : null,
+    monthlyCeiling: held && ceiling.spending._tag === "On" ? ceiling.spending.ceiling.amount : null,
     name: row.name,
     network,
     networkAccountId: row.networkAccountId,
@@ -210,8 +201,7 @@ export const boostOf = (row: BoostRow, details: Asked | null): Boost => ({
   committed: details?.committed ?? row.committed,
   currency: row.currency,
   endsAt: row.endsAt,
-  failureReason:
-    details?.status._tag === "Failed" ? details.status.reason : null,
+  failureReason: details?.status._tag === "Failed" ? details.status.reason : null,
   id: row.boostId,
   networkCode: details?.status._tag === "Failed" ? details.status.code : null,
   state: states[details?.status._tag ?? row.status],

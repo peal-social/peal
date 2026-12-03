@@ -1,5 +1,4 @@
 import { Duration, Effect, Schedule } from "effect";
-
 import type { TransferFailed } from "#media/transfer-failed.ts";
 import type { UploadFailed } from "#media/upload-failed.ts";
 
@@ -26,7 +25,7 @@ export const retrySchedule = Schedule.min([
   Schedule.jittered,
   Schedule.upTo({ times: maxAttempts - 1 }),
   Schedule.setInputType<TransferFailed>(),
-  Schedule.while(({ input }) => isRetryable(input))
+  Schedule.while(({ input }) => isRetryable(input)),
 );
 
 /** How many times completing an upload is tried while the API is busy. */
@@ -45,11 +44,10 @@ export const completeRetrySchedule = Schedule.min([
   Schedule.jittered,
   Schedule.upTo({ times: maxCompleteAttempts - 1 }),
   Schedule.setInputType<UploadFailed>(),
-  Schedule.while(({ input }) => input.reason === "busy")
+  Schedule.while(({ input }) => input.reason === "busy"),
 );
 
 /** A request to the store, tried again while it may still work. */
 export const withRetry = <A, R>(
-  send: Effect.Effect<A, TransferFailed, R>
-): Effect.Effect<A, TransferFailed, R> =>
-  send.pipe(Effect.retry(retrySchedule));
+  send: Effect.Effect<A, TransferFailed, R>,
+): Effect.Effect<A, TransferFailed, R> => send.pipe(Effect.retry(retrySchedule));

@@ -8,7 +8,6 @@ import { EndpointId } from "peal-domain-webhooks/Endpoint/Endpoint.id";
 import { EndpointNotEnabled } from "peal-domain-webhooks/Endpoint/EndpointNotEnabled.rejection";
 import { InvalidUrl } from "peal-domain-webhooks/Endpoint/InvalidUrl.rejection";
 import { UrlNotDeliverable } from "peal-domain-webhooks/Reachable.middleware";
-
 import { UnknownOutcome } from "#api/unknown-outcome.ts";
 import { webhookErrorOf, webhookErrorOfRefusal } from "#webhooks/errors.ts";
 
@@ -20,29 +19,27 @@ describe(webhookErrorOf, () => {
   });
 
   it("keeps how many endpoints a workspace may have", () => {
-    expect(
-      webhookErrorOf(Exit.fail(new TooManyEndpoints({ allowed: 10 })))
-    ).toStrictEqual(Option.some({ allowed: 10, key: "tooMany" }));
+    expect(webhookErrorOf(Exit.fail(TooManyEndpoints.make({ allowed: 10 })))).toStrictEqual(
+      Option.some({ allowed: 10, key: "tooMany" }),
+    );
   });
 
   it("keeps why an address is refused, by the model's rules or the network's", () => {
+    expect(webhookErrorOf(Exit.fail(InvalidUrl.make({ problem: "notHttps" })))).toStrictEqual(
+      Option.some({ key: "urlRefused", reason: "notHttps" }),
+    );
     expect(
-      webhookErrorOf(Exit.fail(new InvalidUrl({ problem: "notHttps" })))
-    ).toStrictEqual(Option.some({ key: "urlRefused", reason: "notHttps" }));
-    expect(
-      webhookErrorOf(Exit.fail(new UrlNotDeliverable({ reason: "notPublic" })))
+      webhookErrorOf(Exit.fail(UrlNotDeliverable.make({ reason: "notPublic" }))),
     ).toStrictEqual(Option.some({ key: "urlRefused", reason: "notPublic" }));
   });
 
   it.each([
-    [new MissingPermission({ permission: "webhooks:manage" }), "forbidden"],
-    [new EndpointNotEnabled({ endpointId }), "endpointDisabled"],
+    [MissingPermission.make({ permission: "webhooks:manage" }), "forbidden"],
+    [EndpointNotEnabled.make({ endpointId }), "endpointDisabled"],
     [new UnknownOutcome({ commandId: "synthetic" }), "lost"],
     [{ _tag: "Unauthenticated" }, "unknown"],
   ])("explains %o as %s", (failure, key) => {
-    expect(webhookErrorOf(Exit.fail(failure))).toStrictEqual(
-      Option.some({ key })
-    );
+    expect(webhookErrorOf(Exit.fail(failure))).toStrictEqual(Option.some({ key }));
   });
 
   it("says a delivery still on its way cannot be sent again yet", () => {
@@ -50,46 +47,40 @@ describe(webhookErrorOf, () => {
       Option.map(
         webhookErrorOf(
           Exit.fail(
-            new DeliveryPending({
+            DeliveryPending.make({
               deliveryId: DeliveryId.make("evt~ep"),
-            })
-          )
+            }),
+          ),
         ),
-        ({ key }) => key
-      )
+        ({ key }) => key,
+      ),
     ).toStrictEqual(Option.some("deliveryPending"));
   });
 
   it("calls anything but the model's refusals unknown", () => {
     expect(webhookErrorOf(Exit.failCause(Cause.die("offline")))).toStrictEqual(
-      Option.some({ key: "unknown" })
+      Option.some({ key: "unknown" }),
     );
   });
 });
 
 describe(webhookErrorOfRefusal, () => {
   it("explains what the routes answer by its tag and its fields", () => {
-    expect(
-      webhookErrorOfRefusal({ allowed: 10, code: "TooManyEndpoints" })
-    ).toStrictEqual({
+    expect(webhookErrorOfRefusal({ allowed: 10, code: "TooManyEndpoints" })).toStrictEqual({
       allowed: 10,
       key: "tooMany",
     });
-    expect(
-      webhookErrorOfRefusal({ code: "InvalidUrl", problem: "notHttps" })
-    ).toStrictEqual({
+    expect(webhookErrorOfRefusal({ code: "InvalidUrl", problem: "notHttps" })).toStrictEqual({
       key: "urlRefused",
       reason: "notHttps",
     });
-    expect(
-      webhookErrorOfRefusal({ code: "UrlNotDeliverable", reason: "notPublic" })
-    ).toStrictEqual({
-      key: "urlRefused",
-      reason: "notPublic",
-    });
-    expect(
-      webhookErrorOfRefusal({ code: "HeaderValuesRequired" })
-    ).toStrictEqual({
+    expect(webhookErrorOfRefusal({ code: "UrlNotDeliverable", reason: "notPublic" })).toStrictEqual(
+      {
+        key: "urlRefused",
+        reason: "notPublic",
+      },
+    );
+    expect(webhookErrorOfRefusal({ code: "HeaderValuesRequired" })).toStrictEqual({
       key: "headerValuesRequired",
     });
   });

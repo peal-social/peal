@@ -12,15 +12,14 @@ export const failedToSendAgain = (
     readonly createdAt: DateTime.Utc;
     readonly deliveryId: string;
     readonly status: string;
-  }[]
+  }[],
 ): readonly string[] =>
   deliveries
     .filter(({ status }) => status === "failed")
     .toSorted(
       (a, b) =>
-        DateTime.toEpochMillis(a.createdAt) -
-          DateTime.toEpochMillis(b.createdAt) ||
-        a.deliveryId.localeCompare(b.deliveryId)
+        DateTime.toEpochMillis(a.createdAt) - DateTime.toEpochMillis(b.createdAt) ||
+        a.deliveryId.localeCompare(b.deliveryId),
     )
     .slice(0, maxResend)
     .map(({ deliveryId }) => deliveryId);

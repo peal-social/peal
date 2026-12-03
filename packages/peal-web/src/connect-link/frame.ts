@@ -1,7 +1,5 @@
 import { PlatformSchema } from "peal-contract/platform";
-
 import { isAppPath } from "#shell/workspace-path.ts";
-
 import { pendingLink } from "./pending-link.ts";
 
 const linkPage = /^\/connect\/link$/u;
@@ -24,8 +22,7 @@ const callbackPage = /^\/connect\/(?<platform>[^/]+)\/callback$/u;
 export type Frame = "app" | "hosted" | "own" | "signIn" | "unknown";
 
 /** Whether the path is the platforms' callback page. */
-export const isCallbackPage = (pathname: string): boolean =>
-  callbackPage.test(pathname);
+export const isCallbackPage = (pathname: string): boolean => callbackPage.test(pathname);
 
 /**
  * Which frame a page gets: the hosted one for a connect link's page, and
@@ -56,5 +53,5 @@ export const cameThroughLink = (pathname: string): boolean =>
   PlatformSchema.literals.some(
     (platform) =>
       callbackPage.exec(pathname)?.groups?.["platform"] === platform &&
-      pendingLink(platform) !== null
+      pendingLink(platform) !== null,
   );

@@ -57,15 +57,13 @@ export interface ShortcutGroup {
 }
 
 // The posts list's tabs that G then a letter opens, in the list's order.
-const viewRows: readonly ShortcutRow[] = (
-  ["draft", "awaitingApproval"] as const
-).flatMap((status) => {
-  const key = goViewKeys[status];
+const viewRows: readonly ShortcutRow[] = (["draft", "awaitingApproval"] as const).flatMap(
+  (status) => {
+    const key = goViewKeys[status];
 
-  return key === undefined
-    ? []
-    : [{ action: "goTo", keys: ["g", key], status } as const];
-});
+    return key === undefined ? [] : [{ action: "goTo", keys: ["g", key], status } as const];
+  },
+);
 
 /**
  * Every shortcut of a workspace, grouped, for the sheet ⌘/ opens (DESIGN.md,
@@ -89,12 +87,8 @@ export const shortcutGroupsOf = ({
     rows: [
       { action: "openMenu", keys: [commandMenuKey] },
       { action: "showShortcuts", keys: [shortcutSheetKey] },
-      ...(canCreate
-        ? [{ action: "newPost", keys: [newPostKey] } as const]
-        : []),
-      ...(canAskAgent
-        ? [{ action: "openAgent", keys: [agentPanelKey] } as const]
-        : []),
+      ...(canCreate ? [{ action: "newPost", keys: [newPostKey] } as const] : []),
+      ...(canAskAgent ? [{ action: "openAgent", keys: [agentPanelKey] } as const] : []),
       { action: "undo", keys: [undoKey] },
     ],
   },

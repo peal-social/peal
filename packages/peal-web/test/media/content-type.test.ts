@@ -1,6 +1,5 @@
 import { ContentType } from "peal-domain-media/Asset/Format";
 import { describe, expect, it } from "vitest";
-
 import { declaredTypeOf, pickerAccept } from "#media/content-type.ts";
 
 describe(declaredTypeOf, () => {

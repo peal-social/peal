@@ -7,7 +7,6 @@ import type {
 } from "peal-domain-analytics/Snapshots";
 import type { Compared } from "peal-domain-analytics/Workspace/Comparison.query";
 import type { EngagementDay } from "peal-domain-analytics/Workspace/Engagement.query";
-
 import type {
   AnalyticsDashboard,
   CalendarDay,
@@ -41,10 +40,7 @@ const sumGiven = (a: number | null, b: number | null): number | null => {
 };
 
 /** A count added up over rows, null where none gives it. */
-const sumOver = <Row>(
-  rows: readonly Row[],
-  count: (row: Row) => number | null
-): number | null => {
+const sumOver = <Row>(rows: readonly Row[], count: (row: Row) => number | null): number | null => {
   let sum: number | null = null;
 
   for (const row of rows) {
@@ -55,16 +51,13 @@ const sumOver = <Row>(
 };
 
 /** A count added up over rows, zero where none gives it. */
-const totalOver = <Row>(
-  rows: readonly Row[],
-  count: (row: Row) => number
-): number => sumOver(rows, count) ?? 0;
+const totalOver = <Row>(rows: readonly Row[], count: (row: Row) => number): number =>
+  sumOver(rows, count) ?? 0;
 
 /** The model's totals in the dashboard's words. */
 export const totalsOf = (totals: Totals): DashboardTotals => ({
   clicks: totals.clicks,
-  engagement:
-    totals.likes + totals.comments + totals.shares + (totals.quotes ?? 0),
+  engagement: totals.likes + totals.comments + totals.shares + (totals.quotes ?? 0),
   impressions: totals.impressions,
   likes: totals.likes,
   posts: totals.posts,
@@ -89,10 +82,7 @@ export const noTotals: DashboardTotals = {
   saves: null,
 };
 
-const addTotals = (
-  a: DashboardTotals,
-  b: DashboardTotals
-): DashboardTotals => ({
+const addTotals = (a: DashboardTotals, b: DashboardTotals): DashboardTotals => ({
   clicks: sumGiven(a.clicks, b.clicks),
   engagement: a.engagement + b.engagement,
   impressions: sumGiven(a.impressions, b.impressions),
@@ -117,9 +107,7 @@ const addAll = (all: readonly DashboardTotals[]): DashboardTotals => {
 };
 
 /** A post's latest counts in the dashboard's words. */
-export const metricsOf = (
-  metrics: NonNullable<PostRow["latest"]>
-): PostMetrics => ({
+export const metricsOf = (metrics: NonNullable<PostRow["latest"]>): PostMetrics => ({
   clicks: metrics.clicks,
   impressions: metrics.impressions,
   likes: metrics.likes,
@@ -134,10 +122,7 @@ const engagementOf = (metrics: PostMetrics): number =>
   metrics.likes + metrics.reposts + metrics.replies + (metrics.quotes ?? 0);
 
 /** Every UTC day from `from` to `to`, both included. */
-export const daysOf = (
-  from: CalendarDay,
-  to: CalendarDay
-): readonly CalendarDay[] => {
+export const daysOf = (from: CalendarDay, to: CalendarDay): readonly CalendarDay[] => {
   const days: CalendarDay[] = [];
   const end = Date.parse(`${to}T00:00:00Z`);
 
@@ -158,10 +143,7 @@ export const daysOf = (
  * first reading of the range. Null where none was read.
  */
 export const followerChangeOf = (
-  rows: readonly Pick<
-    SocialAccountDayRow,
-    "day" | "followers" | "socialAccountId"
-  >[]
+  rows: readonly Pick<SocialAccountDayRow, "day" | "followers" | "socialAccountId">[],
 ): FollowerChange => {
   const byAccount = new Map<string, number[]>();
 
@@ -188,8 +170,7 @@ export const followerChangeOf = (
   return { current, gained };
 };
 
-const dayOfPost = (row: PostRow): CalendarDay =>
-  DateTime.formatIsoDateUtc(row.publishedAt);
+const dayOfPost = (row: PostRow): CalendarDay => DateTime.formatIsoDateUtc(row.publishedAt);
 
 /**
  * Each day of the range: the followers, views and reach of the accounts
@@ -199,19 +180,14 @@ const dayOfPost = (row: PostRow): CalendarDay =>
  */
 export const dashboardDaysOf = (
   range: { readonly from: CalendarDay; readonly to: CalendarDay },
-  rows: readonly Pick<
-    SocialAccountDayRow,
-    "day" | "followers" | "reach" | "views"
-  >[],
+  rows: readonly Pick<SocialAccountDayRow, "day" | "followers" | "reach" | "views">[],
   posts: readonly PostRow[],
-  gains?: readonly EngagementDay[]
+  gains?: readonly EngagementDay[],
 ): readonly DashboardDay[] =>
   daysOf(range.from, range.to).map((date) => {
     const ofDay = rows.filter(({ day }) => day === date);
 
-    const published = posts.filter(
-      (post) => post.latest !== null && dayOfPost(post) === date
-    );
+    const published = posts.filter((post) => post.latest !== null && dayOfPost(post) === date);
 
     const gained = gains?.find(({ day }) => day === date);
 
@@ -291,46 +267,40 @@ export const dashboardOf = ({
 }: DashboardSources): AnalyticsDashboard => {
   const { current, previous, previousKept } = compared;
 
-  const channels: readonly ChannelDashboard[] = current.socialAccounts.map(
-    (line) => {
-      const before = previous.socialAccounts.find(
-        ({ socialAccountId }) => socialAccountId === line.socialAccountId
-      );
+  const channels: readonly ChannelDashboard[] = current.socialAccounts.map((line) => {
+    const before = previous.socialAccounts.find(
+      ({ socialAccountId }) => socialAccountId === line.socialAccountId,
+    );
 
-      const own = (row: SocialAccountDayRow) =>
-        row.socialAccountId === line.socialAccountId;
-
-      return {
-        channelId: line.socialAccountId,
-        followers: followerChangeOf(days.filter(own)),
-        platform: line.platform,
-        previousFollowers: followerChangeOf(previousDays.filter(own)),
-        previousKept,
-        previousTotals:
-          before === undefined ? noTotals : totalsOf(before.totals),
-        totals: totalsOf(line.totals),
-      };
-    }
-  );
-
-  const platforms = [
-    ...new Set(channels.flatMap(({ platform }) => platform ?? [])),
-  ].map((platform: Platform): PlatformDashboard => {
-    const ofPlatform = channels.filter((each) => each.platform === platform);
-    const ids = new Set(ofPlatform.map(({ channelId }) => channelId));
-    const own = (row: SocialAccountDayRow) => ids.has(row.socialAccountId);
+    const own = (row: SocialAccountDayRow) => row.socialAccountId === line.socialAccountId;
 
     return {
+      channelId: line.socialAccountId,
       followers: followerChangeOf(days.filter(own)),
-      platform,
+      platform: line.platform,
       previousFollowers: followerChangeOf(previousDays.filter(own)),
       previousKept,
-      previousTotals: addAll(
-        ofPlatform.map(({ previousTotals }) => previousTotals)
-      ),
-      totals: addAll(ofPlatform.map(({ totals }) => totals)),
+      previousTotals: before === undefined ? noTotals : totalsOf(before.totals),
+      totals: totalsOf(line.totals),
     };
   });
+
+  const platforms = [...new Set(channels.flatMap(({ platform }) => platform ?? []))].map(
+    (platform: Platform): PlatformDashboard => {
+      const ofPlatform = channels.filter((each) => each.platform === platform);
+      const ids = new Set(ofPlatform.map(({ channelId }) => channelId));
+      const own = (row: SocialAccountDayRow) => ids.has(row.socialAccountId);
+
+      return {
+        followers: followerChangeOf(days.filter(own)),
+        platform,
+        previousFollowers: followerChangeOf(previousDays.filter(own)),
+        previousKept,
+        previousTotals: addAll(ofPlatform.map(({ previousTotals }) => previousTotals)),
+        totals: addAll(ofPlatform.map(({ totals }) => totals)),
+      };
+    },
+  );
 
   return {
     channels,
@@ -356,11 +326,9 @@ export const dashboardOf = ({
 export const channelSeriesOf = (
   history: SocialAccountHistory,
   range: { readonly from: CalendarDay; readonly to: CalendarDay },
-  posts: readonly PostRow[]
+  posts: readonly PostRow[],
 ): ChannelSeries => {
-  const own = posts.filter(
-    ({ socialAccountId }) => socialAccountId === history.socialAccountId
-  );
+  const own = posts.filter(({ socialAccountId }) => socialAccountId === history.socialAccountId);
 
   const engagement = dashboardDaysOf(range, [], own);
 
@@ -384,7 +352,7 @@ export const channelSeriesOf = (
         reposts: metrics.reposts,
         saves: metrics.saves,
       };
-    })
+    }),
   );
 
   return {
@@ -406,7 +374,7 @@ export const channelSeriesOf = (
         day: row.day,
         followers: row.followers,
         socialAccountId: history.socialAccountId,
-      }))
+      })),
     ),
     from: range.from,
     platform: history.platform,

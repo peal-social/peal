@@ -1,6 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
 import { editSchema } from "@shotstack/schemas/zod";
-
 import { captionClipOf, captionsLackSource } from "#studio/captions.ts";
 import { emptyEdit, mediaRefOf, textClipOf } from "#studio/edit-document.ts";
 import type { StudioClip, StudioEdit } from "#studio/edit-document.ts";
@@ -22,10 +21,7 @@ const withCaptions = (edit: StudioEdit): StudioEdit => {
     ...edit,
     timeline: {
       ...edit.timeline,
-      tracks: [
-        ...(clip === null ? [] : [{ clips: [clip] }]),
-        ...edit.timeline.tracks,
-      ],
+      tracks: [...(clip === null ? [] : [{ clips: [clip] }]), ...edit.timeline.tracks],
     },
   };
 };

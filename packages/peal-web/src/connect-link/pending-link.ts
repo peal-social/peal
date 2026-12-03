@@ -17,9 +17,7 @@ const PendingSchema = Schema.Struct({
 
 export type PendingLink = typeof PendingSchema.Type;
 
-const decodePending = Schema.decodeUnknownOption(
-  Schema.fromJsonString(PendingSchema)
-);
+const decodePending = Schema.decodeUnknownOption(Schema.fromJsonString(PendingSchema));
 
 const storage = (): Option.Option<Storage> => {
   try {
@@ -48,7 +46,7 @@ export const pendingLink = (platform: Platform): string | null =>
     Option.flatMap(decodePending),
     Option.filter((pending) => pending.platform === platform),
     Option.map(({ token }) => token),
-    Option.getOrNull
+    Option.getOrNull,
   );
 
 /** Forgets the link once its sign-in ended, or another connection starts. */

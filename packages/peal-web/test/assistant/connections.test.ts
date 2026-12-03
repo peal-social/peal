@@ -1,6 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Option } from "effect";
-
 import {
   connectionErrorKey,
   connectionRequestOf,
@@ -44,7 +43,7 @@ describe("the providers the model reads", () => {
       connectionsOf({
         anthropic: { address: "https://api.anthropic.com" },
         "openai-compatible": { address: "https://ai.example.com/v1" },
-      })
+      }),
     ).toStrictEqual([anthropic, compatible]);
   });
 
@@ -79,9 +78,7 @@ describe("a provider's form", () => {
       key: "sk-synthetic",
       provider: "openai",
     });
-    expect(
-      requestOf({ ...draft, baseUrl: "https://proxy.example.com/v1/" })
-    ).toStrictEqual({
+    expect(requestOf({ ...draft, baseUrl: "https://proxy.example.com/v1/" })).toStrictEqual({
       address: "https://proxy.example.com/v1",
       key: null,
       provider: "openai",
@@ -92,30 +89,20 @@ describe("a provider's form", () => {
   it("refuses an address before anything is sent, by the model's rules", () => {
     const draft = draftOf(null, "openai-compatible");
 
-    expect(requestOf({ ...draft, baseUrl: "http://ai.example.com" })).toBe(
-      "notHttps"
+    expect(requestOf({ ...draft, baseUrl: "http://ai.example.com" })).toBe("notHttps");
+    expect(requestOf({ ...draft, baseUrl: "https://ai.example.com:8443" })).toBe("notHttps");
+    expect(requestOf({ ...draft, baseUrl: "https://ai.example.com/?a=1" })).toBe("queryOrFragment");
+    expect(requestOf({ ...draft, baseUrl: "not an address" })).toBe("malformed");
+    expect(requestOf({ ...draftOf(null, "fal"), baseUrl: "https://other.example" })).toBe(
+      "fixedAddress",
     );
-    expect(
-      requestOf({ ...draft, baseUrl: "https://ai.example.com:8443" })
-    ).toBe("notHttps");
-    expect(
-      requestOf({ ...draft, baseUrl: "https://ai.example.com/?a=1" })
-    ).toBe("queryOrFragment");
-    expect(requestOf({ ...draft, baseUrl: "not an address" })).toBe(
-      "malformed"
-    );
-    expect(
-      requestOf({ ...draftOf(null, "fal"), baseUrl: "https://other.example" })
-    ).toBe("fixedAddress");
   });
 
   it("fills in another provider's address when one is picked, and leaves another provider's to type", () => {
     expect(providerChosen(draftOf(null, "openai"), "mistral").baseUrl).toBe(
-      "https://api.mistral.ai/v1"
+      "https://api.mistral.ai/v1",
     );
-    expect(
-      providerChosen(draftOf(null, "openai"), "openai-compatible").baseUrl
-    ).toBe("");
+    expect(providerChosen(draftOf(null, "openai"), "openai-compatible").baseUrl).toBe("");
     expect(isSavable(draftOf(null, "openai-compatible"), null)).toBeFalsy();
   });
 
@@ -124,35 +111,25 @@ describe("a provider's form", () => {
 
     expect(keyNeeded(draft, anthropic)).toBeNull();
     expect(isSavable(draft, anthropic)).toBeTruthy();
-    expect(
-      keyNeeded({ ...draft, baseUrl: "https://proxy.example.com" }, anthropic)
-    ).toBe("keyAgain");
+    expect(keyNeeded({ ...draft, baseUrl: "https://proxy.example.com" }, anthropic)).toBe(
+      "keyAgain",
+    );
     expect(keyNeeded(draft, null)).toBe("noKey");
   });
 
   it("says why a save failed, from the model's and the key route's refusals", () => {
     expect(
-      connectionErrorKey(
-        Option.some({ _tag: "AddressRejected", problem: "credentials" })
-      )
+      connectionErrorKey(Option.some({ _tag: "AddressRejected", problem: "credentials" })),
     ).toBe("credentials");
-    expect(
-      connectionErrorKey(
-        Option.some({ _tag: "AddressRefused", reason: "notPublic" })
-      )
-    ).toBe("notPublic");
+    expect(connectionErrorKey(Option.some({ _tag: "AddressRefused", reason: "notPublic" }))).toBe(
+      "notPublic",
+    );
   });
 
   it("says why the key route refused, and words anything else generically", () => {
-    expect(connectionErrorKey(Option.some({ _tag: "KeyRequired" }))).toBe(
-      "keyRequired"
-    );
-    expect(connectionErrorKey(Option.some({ _tag: "KeysNotConfigured" }))).toBe(
-      "notConfigured"
-    );
-    expect(connectionErrorKey(Option.some({ _tag: "MissingPermission" }))).toBe(
-      "forbidden"
-    );
+    expect(connectionErrorKey(Option.some({ _tag: "KeyRequired" }))).toBe("keyRequired");
+    expect(connectionErrorKey(Option.some({ _tag: "KeysNotConfigured" }))).toBe("notConfigured");
+    expect(connectionErrorKey(Option.some({ _tag: "MissingPermission" }))).toBe("forbidden");
     expect(connectionErrorKey(Option.none())).toBe("generic");
   });
 });
@@ -173,29 +150,23 @@ describe("a use's choice", () => {
       startingModelOf("anthropic", "text", {
         model: "claude-haiku-5-5",
         provider: "anthropic",
-      })
+      }),
     ).toBe("claude-haiku-5-5");
-    expect(
-      startingModelOf("openai", "image", { model: null, provider: null })
-    ).toBe("gpt-image-2.6-flare");
+    expect(startingModelOf("openai", "image", { model: null, provider: null })).toBe(
+      "gpt-image-2.6-flare",
+    );
     expect(
       startingModelOf("openai-compatible", "text", {
         model: null,
         provider: null,
-      })
+      }),
     ).toBeNull();
   });
 
   it("says why a choice failed", () => {
-    expect(modelErrorKey(Option.some({ _tag: "ProviderNotConnected" }))).toBe(
-      "notConnected"
-    );
-    expect(modelErrorKey(Option.some({ _tag: "UseNotOffered" }))).toBe(
-      "notOffered"
-    );
-    expect(modelErrorKey(Option.some({ _tag: "ImpersonationRefused" }))).toBe(
-      "forbidden"
-    );
+    expect(modelErrorKey(Option.some({ _tag: "ProviderNotConnected" }))).toBe("notConnected");
+    expect(modelErrorKey(Option.some({ _tag: "UseNotOffered" }))).toBe("notOffered");
+    expect(modelErrorKey(Option.some({ _tag: "ImpersonationRefused" }))).toBe("forbidden");
     expect(modelErrorKey(Option.none())).toBe("generic");
   });
 });
@@ -205,9 +176,7 @@ describe("Shotstack's sandbox", () => {
     const fresh = draftOf(null, "shotstack");
 
     expect(fresh.baseUrl).toBe("https://api.shotstack.io/edit/v1");
-    expect(sandboxAddressOf("shotstack")).toBe(
-      "https://api.shotstack.io/edit/stage"
-    );
+    expect(sandboxAddressOf("shotstack")).toBe("https://api.shotstack.io/edit/stage");
     expect(sandboxAddressOf("anthropic")).toBeNull();
     expect(sandboxAddressOf("fal")).toBeNull();
   });
@@ -221,8 +190,6 @@ describe("Shotstack's sandbox", () => {
       key: null,
       provider: "shotstack",
     });
-    expect(sandboxChosen(sandbox, false).baseUrl).toBe(
-      "https://api.shotstack.io/edit/v1"
-    );
+    expect(sandboxChosen(sandbox, false).baseUrl).toBe("https://api.shotstack.io/edit/v1");
   });
 });

@@ -12,7 +12,7 @@ const decodeRefusal = Schema.decodeUnknownOption(
   Schema.Struct({
     _tag: Schema.optionalKey(Schema.String),
     code: Schema.optionalKey(Schema.String),
-  })
+  }),
 );
 
 /**
@@ -22,9 +22,7 @@ const decodeRefusal = Schema.decodeUnknownOption(
  * workspace the person is a member of. Through a plain request, never
  * Better Auth's client, which during an authorization would resume it.
  */
-export const setActiveWorkspace = async (
-  workspaceId: string
-): Promise<SetActiveAnswer> => {
+export const setActiveWorkspace = async (workspaceId: string): Promise<SetActiveAnswer> => {
   const response = await fetch("/api/oauth/workspace", {
     body: JSON.stringify({ workspaceId }),
     credentials: "same-origin",
@@ -42,10 +40,8 @@ export const setActiveWorkspace = async (
   return {
     error: {
       code: refusal.pipe(
-        Option.flatMap(({ _tag, code }) =>
-          Option.fromUndefinedOr(code ?? _tag)
-        ),
-        Option.getOrUndefined
+        Option.flatMap(({ _tag, code }) => Option.fromUndefinedOr(code ?? _tag)),
+        Option.getOrUndefined,
       ),
       status: response.status,
     },

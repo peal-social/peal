@@ -1,5 +1,4 @@
 import { describe, expect, it } from "@effect/vitest";
-
 import { frameOf } from "#connect-link/frame.ts";
 
 describe(frameOf, () => {

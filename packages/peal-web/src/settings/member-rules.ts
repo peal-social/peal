@@ -5,13 +5,7 @@ import { Schema } from "effect";
 // accept, and they check it all again.
 
 /** A workspace's roles, from most to least trusted. */
-export const RoleSchema = Schema.Literals([
-  "owner",
-  "admin",
-  "editor",
-  "contributor",
-  "viewer",
-]);
+export const RoleSchema = Schema.Literals(["owner", "admin", "editor", "contributor", "viewer"]);
 
 export type Role = typeof RoleSchema.Type;
 
@@ -52,11 +46,7 @@ export const assignableRoles = (manager: Someone): readonly Role[] =>
  * change the member's role: only owners change owners, and the last owner
  * stays one.
  */
-export const rolesFor = (
-  manager: Manager,
-  member: Someone,
-  owners: number
-): readonly Role[] => {
+export const rolesFor = (manager: Manager, member: Someone, owners: number): readonly Role[] => {
   if (!manager.mayUpdate || (isOwner(member.role) && !isOwner(manager.role))) {
     return [];
   }
@@ -72,11 +62,7 @@ export const rolesFor = (
  * Whether the manager may remove the member: never themselves, an owner
  * only as an owner and while another owner remains.
  */
-export const mayRemove = (
-  manager: Manager,
-  member: Someone,
-  owners: number
-): boolean => {
+export const mayRemove = (manager: Manager, member: Someone, owners: number): boolean => {
   if (!manager.mayRemove || member.userId === manager.userId) {
     return false;
   }

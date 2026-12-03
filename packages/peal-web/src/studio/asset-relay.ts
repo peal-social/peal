@@ -62,9 +62,7 @@ export interface RelayedFile {
  * The upstream file a relay path names (`<host>/<path>`, as split by the
  * route), or none when the relay does not serve it.
  */
-export const relayedFileOf = (
-  segments: readonly string[]
-): RelayedFile | null => {
+export const relayedFileOf = (segments: readonly string[]): RelayedFile | null => {
   const [first, ...rest] = segments;
   const host = relayedHosts.find((each) => each === first);
   const path = rest.join("/");
@@ -102,9 +100,7 @@ export const relayedTypeOf = (url: string): string => {
  * goes through the relay at `origin`; any other stays.
  */
 export const relayedAddressOf = (address: string, origin: string): string => {
-  const host = relayedHosts.find((each) =>
-    address.startsWith(`https://${each}/`)
-  );
+  const host = relayedHosts.find((each) => address.startsWith(`https://${each}/`));
 
   return host === undefined
     ? address
@@ -119,7 +115,7 @@ export const relayedSourceOf = (source: string, origin: string): string =>
   source.replaceAll(
     /url\((?<quote>["']?)(?<address>https:\/\/[^"')]+)\k<quote>\)/gu,
     (_whole, quote: string, address: string) =>
-      `url(${quote}${relayedAddressOf(address, origin)}${quote})`
+      `url(${quote}${relayedAddressOf(address, origin)}${quote})`,
   );
 
 /**
@@ -129,7 +125,5 @@ export const relayedSourceOf = (source: string, origin: string): string =>
 export const upstreamAddressOf = (address: string, origin: string): string => {
   const prefix = `${origin}${relayPrefix}/`;
 
-  return address.startsWith(prefix)
-    ? `https://${address.slice(prefix.length)}`
-    : address;
+  return address.startsWith(prefix) ? `https://${address.slice(prefix.length)}` : address;
 };

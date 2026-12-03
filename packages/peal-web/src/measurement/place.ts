@@ -1,7 +1,5 @@
-import { hasLocale } from "next-intl";
-
 import { pathOf } from "#errors/report.ts";
-import { routing } from "#i18n/routing.ts";
+import { hasLocale, routing } from "#i18n/routing.ts";
 import { isAppPath, workspaceAt } from "#shell/workspace-path.ts";
 import type { WorkspaceAddress } from "#shell/workspace-path.ts";
 
@@ -29,16 +27,13 @@ const withoutLocale = (pathname: string): string => {
  * A path's pattern: without its language, its query or its fragment, each
  * id written `:id`.
  */
-export const patternOf = (path: string): string =>
-  pathOf(withoutLocale(pathOf(path)));
+export const patternOf = (path: string): string => pathOf(withoutLocale(pathOf(path)));
 
 /** An address as its origin and its page's pattern, or the pattern alone. */
 export const addressOf = (address: string): string => {
   const url = URL.parse(address);
 
-  return url === null
-    ? patternOf(address)
-    : `${url.origin}${patternOf(url.pathname)}`;
+  return url === null ? patternOf(address) : `${url.origin}${patternOf(url.pathname)}`;
 };
 
 /**
@@ -49,7 +44,7 @@ export const addressOf = (address: string): string => {
  */
 export const placeOf = (
   pathname: string,
-  workspaces: readonly WorkspaceAddress[] = []
+  workspaces: readonly WorkspaceAddress[] = [],
 ): Place | null => {
   const pattern = patternOf(pathname);
 

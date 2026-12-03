@@ -33,12 +33,7 @@ const maskedAttributes: ReadonlySet<string> = new Set([
 
 // Attributes that hold an address, which keeps its pattern alone when it is
 // Peal's own, and nothing of it otherwise.
-const addressAttributes: ReadonlySet<string> = new Set([
-  "action",
-  "href",
-  "poster",
-  "src",
-]);
+const addressAttributes: ReadonlySet<string> = new Set(["action", "href", "poster", "src"]);
 
 /**
  * What a recording shows of an address that leads away from Peal (a

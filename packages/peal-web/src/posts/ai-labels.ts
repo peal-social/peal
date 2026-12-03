@@ -11,8 +11,7 @@ const aiLabels: Partial<Record<Platform, string>> = {
 };
 
 /** The name of the platform's AI label option, if Peal has one. */
-export const aiLabelOf = (platform: Platform): string | undefined =>
-  aiLabels[platform];
+export const aiLabelOf = (platform: Platform): string | undefined => aiLabels[platform];
 
 /**
  * The channels of a saved post whose options already say whether it shows
@@ -26,15 +25,14 @@ export const labelledIn = (
           readonly options: object | null;
         }[];
       }
-    | undefined
+    | undefined,
 ): ReadonlySet<string> =>
   new Set(
     (post?.targets ?? []).flatMap(({ channelId, options }) =>
-      options !== null &&
-      Object.values(aiLabels).some((label) => label in options)
+      options !== null && Object.values(aiLabels).some((label) => label in options)
         ? [channelId]
-        : []
-    )
+        : [],
+    ),
   );
 
 /** A channel of the post, as the composer selects it. */
@@ -52,7 +50,7 @@ export const labelledFor = (
   channel: LabelledChannel,
   before: ValuesByChannel,
   after: OptionValues,
-  labelled: ReadonlySet<string>
+  labelled: ReadonlySet<string>,
 ): ReadonlySet<string> => {
   const label = aiLabelOf(channel.platform);
 
@@ -98,8 +96,7 @@ export const presetAiLabels = ({
   const due =
     madeByAi && writable
       ? channels.filter(
-          ({ id, platform }) =>
-            aiLabelOf(platform) !== undefined && !labelled.has(id)
+          ({ id, platform }) => aiLabelOf(platform) !== undefined && !labelled.has(id),
         )
       : [];
 
@@ -120,7 +117,7 @@ export const presetAiLabels = ({
             ...(values[id] ?? initialValues(platform)),
             [aiLabelOf(platform) ?? ""]: true,
           },
-        ])
+        ]),
       ),
     },
   };
@@ -162,15 +159,10 @@ export const aiLabelsNotice = ({
   const isOn = ({ id, platform }: LabelledChannel) => {
     const label = aiLabelOf(platform);
 
-    return (
-      label !== undefined &&
-      (values[id] ?? initialValues(platform))[label] === true
-    );
+    return label !== undefined && (values[id] ?? initialValues(platform))[label] === true;
   };
 
-  const labelled = channels.filter(
-    ({ platform }) => aiLabelOf(platform) !== undefined
-  );
+  const labelled = channels.filter(({ platform }) => aiLabelOf(platform) !== undefined);
 
   if (madeByAi) {
     return {
@@ -181,10 +173,8 @@ export const aiLabelsNotice = ({
   }
 
   const leftOn = platformsOf(
-    labelled.filter((channel) => presetBy.has(channel.id) && isOn(channel))
+    labelled.filter((channel) => presetBy.has(channel.id) && isOn(channel)),
   );
 
-  return leftOn.length === 0
-    ? { _tag: "none" }
-    : { _tag: "leftOn", platforms: leftOn };
+  return leftOn.length === 0 ? { _tag: "none" } : { _tag: "leftOn", platforms: leftOn };
 };

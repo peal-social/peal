@@ -1,17 +1,7 @@
-import {
-  DateTime,
-  Duration,
-  Effect,
-  Match,
-  Option,
-  Predicate,
-  Schedule,
-  Schema,
-} from "effect";
+import { DateTime, Duration, Effect, Match, Option, Predicate, Schedule, Schema } from "effect";
 import { contentTypeOf, kindOf } from "peal-domain-media/Asset/Format";
 import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
-
 import { sendOnce } from "#api/atoms.ts";
 import { inWorkspace } from "#api/domain.ts";
 import type { MediaApi } from "#api/domain.ts";
@@ -49,9 +39,7 @@ const reasons = {
   WorkspaceNotFound: "workspaceNotFound",
 } as const satisfies Record<typeof PlainTagSchema.Type, UploadFailureReason>;
 
-const decodePlain = Schema.decodeUnknownOption(
-  Schema.Struct({ _tag: PlainTagSchema })
-);
+const decodePlain = Schema.decodeUnknownOption(Schema.Struct({ _tag: PlainTagSchema }));
 
 // The refusals that carry what the uploader says of them.
 const decodeCarrying = Schema.decodeUnknownOption(
@@ -60,23 +48,19 @@ const decodeCarrying = Schema.decodeUnknownOption(
     Schema.TaggedStruct("StorageFull", { allowance: Schema.Int }),
     Schema.TaggedStruct("AltTextTooLong", { maxLength: Schema.Int }),
     Schema.TaggedStruct("AssetRejected", { reason: Schema.String }),
-  ])
+  ]),
 );
 
-const carried = (
-  refusal: Option.Option.Value<ReturnType<typeof decodeCarrying>>
-): UploadFailed =>
+const carried = (refusal: Option.Option.Value<ReturnType<typeof decodeCarrying>>): UploadFailed =>
   Match.valueTags(refusal, {
     AltTextTooLong: ({ maxLength }) =>
-      new UploadFailed({ limit: maxLength, reason: "altTextTooLong" }),
+      UploadFailed.make({ limit: maxLength, reason: "altTextTooLong" }),
     AssetRejected: ({ reason }) =>
-      new UploadFailed({
+      UploadFailed.make({
         reason: reason === "sizeMismatch" ? "rejectedSize" : "rejectedType",
       }),
-    StorageFull: ({ allowance }) =>
-      new UploadFailed({ limit: allowance, reason: "storageFull" }),
-    TooLarge: ({ maxByteSize }) =>
-      new UploadFailed({ limit: maxByteSize, reason: "tooLarge" }),
+    StorageFull: ({ allowance }) => UploadFailed.make({ limit: allowance, reason: "storageFull" }),
+    TooLarge: ({ maxByteSize }) => UploadFailed.make({ limit: maxByteSize, reason: "tooLarge" }),
   });
 
 /**
@@ -87,10 +71,10 @@ export const failureOf = (error: { readonly _tag: string }): UploadFailed =>
   Option.match(decodePlain(error), {
     onNone: () =>
       Option.match(decodeCarrying(error), {
-        onNone: () => new UploadFailed({ reason: "unexpected" }),
+        onNone: () => UploadFailed.make({ reason: "unexpected" }),
         onSome: carried,
       }),
-    onSome: ({ _tag }) => new UploadFailed({ reason: reasons[_tag] }),
+    onSome: ({ _tag }) => UploadFailed.make({ reason: reasons[_tag] }),
   });
 
 /** A file not waiting for its bytes yet: its parts are signed a moment after it is declared. */
@@ -112,9 +96,7 @@ const settled = (details: {
   details.status === "ready" ||
   details.status === "rejected" ||
   details.status === null ||
-  (details.status === "uploaded" &&
-    details.probe !== "pending" &&
-    details.probeFinal);
+  (details.status === "uploaded" && details.probe !== "pending" && details.probeFinal);
 
 /** The media model's commands and reads, in one workspace, as an upload uses them. */
 const ignoreReceipt = (): void => {
@@ -122,15 +104,13 @@ const ignoreReceipt = (): void => {
 };
 
 /** What a declaration answered: the receipt a read of the list waits for. */
-export type DeclaredReceipt = Effect.Success<
-  ReturnType<Client["CreateUpload"]>
->;
+export type DeclaredReceipt = Effect.Success<ReturnType<Client["CreateUpload"]>>;
 
 export const uploadApiOf = (
   client: Client,
   workspaceId: string,
   /** Told the declaration's receipt, so the library lists the file at once. */
-  onDeclared: (receipt: DeclaredReceipt) => void = ignoreReceipt
+  onDeclared: (receipt: DeclaredReceipt) => void = ignoreReceipt,
 ): UploadApi => {
   const options = inWorkspace(workspaceId);
   const workspace = WorkspaceId.make(workspaceId);
@@ -144,10 +124,7 @@ export const uploadApiOf = (
         const assetId = MediaAssetId.make(mediaId);
 
         yield* sendOnce((commandId) =>
-          client.CompleteUpload(
-            { assetId, workspaceId: workspace },
-            { ...options, commandId }
-          )
+          client.CompleteUpload({ assetId, workspaceId: workspace }, { ...options, commandId }),
         ).pipe(Effect.mapError(failureOf));
 
         // The bucket is checked and the file probed outside the command:
@@ -155,18 +132,15 @@ export const uploadApiOf = (
         const details = yield* read(assetId).pipe(
           Effect.repeat({
             schedule: Schedule.spaced(Duration.seconds(1)).pipe(
-              Schedule.upTo({ duration: followFor })
+              Schedule.upTo({ duration: followFor }),
             ),
             until: (state) => state !== null && settled(state),
-          })
+          }),
         );
 
         if (details?.status === "rejected") {
-          return yield* new UploadFailed({
-            reason:
-              details.rejection === "sizeMismatch"
-                ? "rejectedSize"
-                : "rejectedType",
+          return yield* UploadFailed.make({
+            reason: details.rejection === "sizeMismatch" ? "rejectedSize" : "rejectedType",
           });
         }
 
@@ -177,7 +151,7 @@ export const uploadApiOf = (
           details.kind === null ||
           details.createdAt === null
         ) {
-          return yield* new UploadFailed({ reason: "unexpected" });
+          return yield* UploadFailed.make({ reason: "unexpected" });
         }
 
         return withDetails(
@@ -196,7 +170,7 @@ export const uploadApiOf = (
             status: details.status,
             url: null,
           },
-          details
+          details,
         );
       }),
     create: (upload) =>
@@ -204,7 +178,7 @@ export const uploadApiOf = (
         const contentType = contentTypeOf(upload.contentType);
 
         if (contentType === undefined) {
-          return yield* new UploadFailed({ reason: "unsupportedType" });
+          return yield* UploadFailed.make({ reason: "unsupportedType" });
         }
 
         // The client draws the file's id; a retry sends the same one.
@@ -219,21 +193,16 @@ export const uploadApiOf = (
         };
 
         const named =
-          upload.fileName === null
-            ? declared
-            : { ...declared, fileName: upload.fileName };
+          upload.fileName === null ? declared : { ...declared, fileName: upload.fileName };
 
-        const input =
-          upload.altText === null
-            ? named
-            : { ...named, altText: upload.altText };
+        const input = upload.altText === null ? named : { ...named, altText: upload.altText };
 
         const receipt = yield* sendOnce((commandId) =>
           client.CreateUpload(input, {
             ...options,
             commandId,
             consistency: "strong",
-          })
+          }),
         ).pipe(Effect.mapError(failureOf));
 
         onDeclared(receipt);
@@ -244,7 +213,7 @@ export const uploadApiOf = (
             times: 10,
             while: partsNotOpen,
           }),
-          Effect.mapError(failureOf)
+          Effect.mapError(failureOf),
         );
 
         return {
@@ -270,8 +239,8 @@ export const uploadApiOf = (
       sendOnce((commandId) =>
         client.DeleteAsset(
           { assetId: MediaAssetId.make(mediaId), workspaceId: workspace },
-          { ...options, commandId }
-        )
+          { ...options, commandId },
+        ),
       ).pipe(Effect.ignore),
   };
 };

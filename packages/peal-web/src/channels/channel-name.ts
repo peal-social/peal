@@ -8,10 +8,7 @@ type Named = Pick<Channel, "displayName" | "handle" | "label">;
  * workspace gave it with the platform's handle beside it, or the handle
  * alone. The handle is never left out: it is what the platform posts as.
  */
-export const channelName = ({
-  handle,
-  label,
-}: Pick<Named, "handle" | "label">): string =>
+export const channelName = ({ handle, label }: Pick<Named, "handle" | "label">): string =>
   label === null ? handle : `${label} (${handle})`;
 
 /**

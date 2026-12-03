@@ -1,5 +1,4 @@
 import { afterEach, describe, expect, it } from "@effect/vitest";
-
 import {
   forgetConnection,
   pendingWorkspace,
@@ -25,10 +24,7 @@ describe("the connection a tab started", () => {
   });
 
   it("reads as none when the tab stored something else", () => {
-    globalThis.sessionStorage.setItem(
-      "peal.channels.pending-connection",
-      "{not json"
-    );
+    globalThis.sessionStorage.setItem("peal.channels.pending-connection", "{not json");
 
     expect(pendingWorkspace("mastodon")).toBeNull();
   });

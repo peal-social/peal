@@ -1,5 +1,4 @@
 import { describe, expect, it } from "@effect/vitest";
-
 import {
   answersSearch,
   groupChoiceOf,
@@ -14,7 +13,7 @@ const active: SocialChannel["status"] = "active";
 const channel = (
   id: string,
   platform: SocialChannel["platform"],
-  status: SocialChannel["status"] = active
+  status: SocialChannel["status"] = active,
 ): SocialChannel => ({
   avatarUrl: null,
   login: null,
@@ -40,7 +39,7 @@ describe(platformGroupsOf, () => {
       platformGroupsOf(workspace).map(({ channels, platform }) => [
         platform,
         channels.map(({ id }) => id),
-      ])
+      ]),
     ).toStrictEqual([
       ["mastodon", ["m1", "m2"]],
       ["instagram", ["i1", "i2"]],
@@ -54,9 +53,7 @@ describe(platformGroupsOf, () => {
 });
 
 describe(groupChoiceOf, () => {
-  const instagram = workspace.filter(
-    ({ platform }) => platform === "instagram"
-  );
+  const instagram = workspace.filter(({ platform }) => platform === "instagram");
 
   it("is empty while none of the platform's channels is chosen", () => {
     expect(groupChoiceOf(instagram, ["m1"])).toBe("none");
@@ -70,8 +67,8 @@ describe(groupChoiceOf, () => {
     expect(
       groupChoiceOf(
         workspace.filter(({ platform }) => platform === "mastodon"),
-        ["m2"]
-      )
+        ["m2"],
+      ),
     ).toBe("some");
   });
 
@@ -87,39 +84,26 @@ const on = (platform: SocialChannel["platform"]) =>
 
 describe(withGroup, () => {
   it("adds every channel of the group that publishes, in the list's order", () => {
-    expect(withGroup(workspace, ["x1"], on("mastodon"), true)).toStrictEqual([
-      "m1",
-      "m2",
-      "x1",
-    ]);
+    expect(withGroup(workspace, ["x1"], on("mastodon"), true)).toStrictEqual(["m1", "m2", "x1"]);
   });
 
   it("never adds a channel to reconnect, but keeps one chosen already", () => {
-    expect(withGroup(workspace, [], on("instagram"), true)).toStrictEqual([
-      "i1",
-    ]);
-    expect(withGroup(workspace, ["i2"], on("instagram"), true)).toStrictEqual([
-      "i1",
-      "i2",
-    ]);
+    expect(withGroup(workspace, [], on("instagram"), true)).toStrictEqual(["i1"]);
+    expect(withGroup(workspace, ["i2"], on("instagram"), true)).toStrictEqual(["i1", "i2"]);
   });
 
   it("takes every channel of the group off, the others kept", () => {
-    expect(
-      withGroup(workspace, ["m1", "i1", "x1"], on("instagram"), false)
-    ).toStrictEqual(["m1", "x1"]);
+    expect(withGroup(workspace, ["m1", "i1", "x1"], on("instagram"), false)).toStrictEqual([
+      "m1",
+      "x1",
+    ]);
   });
 
   it("acts on the channels a search shows alone", () => {
     const shown = on("mastodon").filter(({ id }) => id === "m2");
 
-    expect(withGroup(workspace, ["x1"], shown, true)).toStrictEqual([
-      "m2",
-      "x1",
-    ]);
-    expect(withGroup(workspace, ["m1", "m2"], shown, false)).toStrictEqual([
-      "m1",
-    ]);
+    expect(withGroup(workspace, ["x1"], shown, true)).toStrictEqual(["m2", "x1"]);
+    expect(withGroup(workspace, ["m1", "m2"], shown, false)).toStrictEqual(["m1"]);
   });
 });
 
@@ -141,9 +125,7 @@ describe(answersSearch, () => {
   });
 
   it("reads the workspace's own name for the channel", () => {
-    expect(
-      answersSearch({ ...bakery, label: "Client B" }, "Instagram", "client b")
-    ).toBeTruthy();
+    expect(answersSearch({ ...bakery, label: "Client B" }, "Instagram", "client b")).toBeTruthy();
   });
 
   it("finds every channel for a blank search", () => {

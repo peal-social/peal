@@ -24,8 +24,7 @@ const mostDayTicks = 8;
 const hourSteps = [1, 2, 3, 6, 12] as const;
 const daySteps = [1, 2, 3, 7, 14, 30] as const;
 
-const zoned = (at: number, timeZone: string) =>
-  DateTime.makeZonedUnsafe(at, { timeZone });
+const zoned = (at: number, timeZone: string) => DateTime.makeZonedUnsafe(at, { timeZone });
 
 // The instants from `first`'s start of `part` on, `step` parts apart,
 // that fall in [first, last], each on a multiple of `step` (an hour of
@@ -35,7 +34,7 @@ const marks = (
   last: number,
   timeZone: string,
   part: "day" | "hour",
-  step: number
+  step: number,
 ): readonly number[] => {
   const found: number[] = [];
   let mark = DateTime.startOf(zoned(first, timeZone), part);
@@ -52,9 +51,7 @@ const marks = (
     mark = DateTime.add(mark, part === "day" ? { days: 1 } : { hours: 1 });
   }
 
-  return part === "day"
-    ? found.filter((_, index) => index % step === 0)
-    : found;
+  return part === "day" ? found.filter((_, index) => index % step === 0) : found;
 };
 
 const dayOf = (at: number, timeZone: string) => {
@@ -64,10 +61,7 @@ const dayOf = (at: number, timeZone: string) => {
 };
 
 // Times, with the day on the first and wherever it changes.
-const timesOf = (
-  ticks: readonly number[],
-  timeZone: string
-): readonly ReadingTick[] =>
+const timesOf = (ticks: readonly number[], timeZone: string): readonly ReadingTick[] =>
   ticks.map((at, index) => {
     const before = ticks[index - 1];
 
@@ -84,16 +78,12 @@ const timesOf = (
 export const readingTicksOf = (
   first: number,
   last: number,
-  timeZone: string
+  timeZone: string,
 ): readonly ReadingTick[] => {
-  if (
-    Duration.isGreaterThanOrEqualTo(Duration.millis(last - first), daysFrom)
-  ) {
+  if (Duration.isGreaterThanOrEqualTo(Duration.millis(last - first), daysFrom)) {
     const step =
-      daySteps.find(
-        (days) =>
-          marks(first, last, timeZone, "day", days).length <= mostDayTicks
-      ) ?? 30;
+      daySteps.find((days) => marks(first, last, timeZone, "day", days).length <= mostDayTicks) ??
+      30;
 
     return marks(first, last, timeZone, "day", step).map((at) => ({
       at,

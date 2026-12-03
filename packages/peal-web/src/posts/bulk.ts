@@ -1,6 +1,5 @@
 import type { RequestId } from "peal-domain-publishing/Approval/Request.id";
 import { maxTagsPerPost } from "peal-domain-publishing/Tag/TagPost.command";
-
 import type { PostStatus } from "#posts/shapes.ts";
 
 // Several posts of the list chosen at once, and what may be done to them
@@ -36,7 +35,7 @@ export const toggled = (selection: Selection, id: string): Selection => {
 export const withRange = (
   selection: Selection,
   order: readonly string[],
-  id: string
+  id: string,
 ): Selection => {
   const from = selection.anchor === null ? -1 : order.indexOf(selection.anchor);
   const to = order.indexOf(id);
@@ -48,10 +47,7 @@ export const withRange = (
   const put = !selection.ids.has(id);
   const ids = new Set(selection.ids);
 
-  for (const listed of order.slice(
-    Math.min(from, to),
-    Math.max(from, to) + 1
-  )) {
+  for (const listed of order.slice(Math.min(from, to), Math.max(from, to) + 1)) {
     if (put) {
       ids.add(listed);
     } else {
@@ -75,7 +71,7 @@ export const allOf = (order: readonly string[]): Selection => ({
 export const nextFocus = (
   order: readonly string[],
   focused: string | null,
-  step: 1 | -1
+  step: 1 | -1,
 ): string | null => {
   if (order.length === 0) {
     return null;
@@ -104,7 +100,7 @@ export const extended = (
   selection: Selection,
   order: readonly string[],
   focused: string | null,
-  step: 1 | -1
+  step: 1 | -1,
 ): FocusedSelection => {
   const next = nextFocus(order, focused, step);
 
@@ -124,18 +120,12 @@ export const extended = (
 };
 
 /** The choice, kept to the posts still listed. */
-export const keptTo = (
-  selection: Selection,
-  order: readonly string[]
-): Selection => {
+export const keptTo = (selection: Selection, order: readonly string[]): Selection => {
   const listed = new Set(order);
   const ids = new Set([...selection.ids].filter((id) => listed.has(id)));
 
   return {
-    anchor:
-      selection.anchor !== null && listed.has(selection.anchor)
-        ? selection.anchor
-        : null,
+    anchor: selection.anchor !== null && listed.has(selection.anchor) ? selection.anchor : null,
     ids,
   };
 };
@@ -173,14 +163,12 @@ export interface Decision<P> {
  */
 export const decisionsOf = <P extends Bulk>(
   posts: readonly P[],
-  shownOf: (post: P) => Shown | null
+  shownOf: (post: P) => Shown | null,
 ): readonly Decision<P>[] =>
   posts.flatMap((post) => {
     const shown = shownOf(post);
 
-    return post.status === "awaitingApproval" && shown !== null
-      ? [{ post, shown }]
-      : [];
+    return post.status === "awaitingApproval" && shown !== null ? [{ post, shown }] : [];
   });
 
 /** Whether every chosen post has a tag, some do, or none. */
@@ -188,7 +176,7 @@ export type TagState = "all" | "none" | "some";
 
 export const tagStateOf = (
   posts: readonly { readonly tagIds: readonly string[] }[],
-  tagId: string
+  tagId: string,
 ): TagState => {
   const holding = posts.filter(({ tagIds }) => tagIds.includes(tagId)).length;
 
@@ -200,20 +188,14 @@ export const tagStateOf = (
 };
 
 /** A post's tags without one, or null when it does not have it. */
-export const withoutTag = (
-  tagIds: readonly string[],
-  tagId: string
-): readonly string[] | null =>
+export const withoutTag = (tagIds: readonly string[], tagId: string): readonly string[] | null =>
   tagIds.includes(tagId) ? tagIds.filter((id) => id !== tagId) : null;
 
 /**
  * A post's tags with one more, or null when it has the tag already, or
  * would hold more than a post may.
  */
-export const withTag = (
-  tagIds: readonly string[],
-  tagId: string
-): readonly string[] | null => {
+export const withTag = (tagIds: readonly string[], tagId: string): readonly string[] | null => {
   if (tagIds.includes(tagId) || tagIds.length >= maxTagsPerPost) {
     return null;
   }

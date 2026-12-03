@@ -1,5 +1,4 @@
 import { describe, expect, it } from "@effect/vitest";
-
 import { shortenedCount } from "#short-links/count.ts";
 
 const addresses = { base: "https://go.example.com/", codeLength: 7 };
@@ -12,8 +11,8 @@ describe("the composer's count of links to shorten", () => {
       shortenedCount(
         [`See ${landing}`, `Also ${landing} and https://ex.com/a`],
         ["mastodon", "x"],
-        addresses
-      )
+        addresses,
+      ),
     ).toStrictEqual({ keptAsWritten: false, links: 1 });
   });
 
@@ -26,9 +25,10 @@ describe("the composer's count of links to shorten", () => {
       keptAsWritten: true,
       links: 0,
     });
-    expect(
-      shortenedCount([landing], ["pinterest", "bluesky"], addresses)
-    ).toStrictEqual({ keptAsWritten: true, links: 1 });
+    expect(shortenedCount([landing], ["pinterest", "bluesky"], addresses)).toStrictEqual({
+      keptAsWritten: true,
+      links: 1,
+    });
   });
 
   it("leaves out links without a scheme and short ones", () => {
@@ -36,8 +36,8 @@ describe("the composer's count of links to shorten", () => {
       shortenedCount(
         ["example.com/a/long/path/without/any/scheme/at/all https://ex.com/a"],
         ["linkedin"],
-        addresses
-      ).links
+        addresses,
+      ).links,
     ).toBe(0);
   });
 });

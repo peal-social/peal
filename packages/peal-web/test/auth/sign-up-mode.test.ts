@@ -1,10 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
-
-import {
-  invitationOf,
-  offersSignUp,
-  signUpFormShown,
-} from "#auth/sign-up-mode.ts";
+import { invitationOf, offersSignUp, signUpFormShown } from "#auth/sign-up-mode.ts";
 
 describe(signUpFormShown, () => {
   it("shows the form to anyone on an open server", () => {

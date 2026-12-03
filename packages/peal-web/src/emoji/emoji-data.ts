@@ -36,7 +36,7 @@ export const withCategoryGroups = <
     readonly categories: readonly { readonly index: number; label: string }[];
   },
 >(
-  data: D
+  data: D,
 ): D => ({
   ...data,
   categories: data.categories.map((category) => ({

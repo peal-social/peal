@@ -49,10 +49,7 @@ export const modeOf = ({
     return "off";
   }
 
-  if (
-    place.workspaceId !== null &&
-    settings.excludedWorkspaceIds.includes(place.workspaceId)
-  ) {
+  if (place.workspaceId !== null && settings.excludedWorkspaceIds.includes(place.workspaceId)) {
     return "off";
   }
 

@@ -25,20 +25,18 @@ export interface WallClock {
   readonly time: TimeOfDay;
 }
 
-const pad = (value: number, length = 2) =>
-  value.toString().padStart(length, "0");
+const pad = (value: number, length = 2) => value.toString().padStart(length, "0");
 
 /** A date as `YYYY-MM-DD`, which sorts as dates do. */
 export const dateKey = ({ day, month, year }: CalendarDate): string =>
   `${pad(year, 4)}-${pad(month)}-${pad(day)}`;
 
 /** A time as `HH:mm`, as `<input type="time">` takes it. */
-export const timeKey = ({ hour, minute }: TimeOfDay): string =>
-  `${pad(hour)}:${pad(minute)}`;
+export const timeKey = ({ hour, minute }: TimeOfDay): string => `${pad(hour)}:${pad(minute)}`;
 
 /** A date written `YYYY-MM-DD`, as in a URL. */
 export const DateKeySchema = Schema.String.check(
-  Schema.isPattern(/^\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])$/u)
+  Schema.isPattern(/^\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])$/u),
 );
 
 export type DateKey = typeof DateKeySchema.Type;
@@ -54,9 +52,9 @@ export const parseDate = (key: DateKey): Option.Option<CalendarDate> =>
     Option.filter((date) =>
       Option.exists(
         DateTime.make(date),
-        (midnight) => DateTime.getPartUtc(midnight, "day") === date.day
-      )
-    )
+        (midnight) => DateTime.getPartUtc(midnight, "day") === date.day,
+      ),
+    ),
   );
 
 const timeInput = /^(?<hour>[01]\d|2[0-3]):(?<minute>[0-5]\d)$/u;
@@ -67,15 +65,14 @@ export const parseTime = (value: string): Option.Option<TimeOfDay> =>
     Option.map(({ hour = "0", minute = "0" }) => ({
       hour: Number(hour),
       minute: Number(minute),
-    }))
+    })),
   );
 
 /** The zone an IANA id names, if it names one. */
 export const zoneOf = (timeZone: string) => DateTime.zoneMakeNamed(timeZone);
 
 /** The zone the browser runs in. */
-export const browserTimeZone = (): string =>
-  Intl.DateTimeFormat().resolvedOptions().timeZone;
+export const browserTimeZone = (): string => Intl.DateTimeFormat().resolvedOptions().timeZone;
 
 /**
  * The zones a user may pick from, the given ones first when the engine's
@@ -84,9 +81,7 @@ export const browserTimeZone = (): string =>
 export const timeZoneChoices = (...first: readonly string[]): string[] => {
   const known = Intl.supportedValuesOf("timeZone");
 
-  return [
-    ...new Set([...first.filter((zone) => !known.includes(zone)), ...known]),
-  ];
+  return [...new Set([...first.filter((zone) => !known.includes(zone)), ...known])];
 };
 
 const wallClockIn = (zoned: DateTime.DateTime): WallClock => {
@@ -98,27 +93,19 @@ const wallClockIn = (zoned: DateTime.DateTime): WallClock => {
 /** What the clock of a zone shows at an instant, if the zone exists. */
 export const wallClockOf = (
   instant: DateTime.DateTime,
-  timeZone: string
+  timeZone: string,
 ): Option.Option<WallClock> =>
-  zoneOf(timeZone).pipe(
-    Option.map((zone) => wallClockIn(DateTime.setZone(instant, zone)))
-  );
+  zoneOf(timeZone).pipe(Option.map((zone) => wallClockIn(DateTime.setZone(instant, zone))));
 
 const showsWallClock = (zoned: DateTime.Zoned, wall: WallClock): boolean => {
   const shown = wallClockIn(zoned);
 
-  return (
-    dateKey(shown.date) === dateKey(wall.date) &&
-    timeKey(shown.time) === timeKey(wall.time)
-  );
+  return dateKey(shown.date) === dateKey(wall.date) && timeKey(shown.time) === timeKey(wall.time);
 };
 
 // The first instant on the new offset, between an instant before a
 // transition and one after it.
-const transitionBetween = (
-  before: DateTime.Zoned,
-  after: DateTime.Zoned
-): DateTime.Zoned => {
+const transitionBetween = (before: DateTime.Zoned, after: DateTime.Zoned): DateTime.Zoned => {
   const offsetAfter = DateTime.zonedOffset(after);
   let low = DateTime.toEpochMillis(before);
   let high = DateTime.toEpochMillis(after);
@@ -142,17 +129,12 @@ const transitionBetween = (
  * daylight-saving policy above. None for a zone that does not exist or a
  * date that is not on the calendar.
  */
-export const instantOf = (
-  wall: WallClock,
-  timeZone: string
-): Option.Option<DateTime.Utc> =>
+export const instantOf = (wall: WallClock, timeZone: string): Option.Option<DateTime.Utc> =>
   Option.all({
     utcWall: DateTime.make({ ...wall.date, ...wall.time }),
     zone: zoneOf(timeZone),
   }).pipe(
-    Option.filter(
-      ({ utcWall }) => DateTime.getPartUtc(utcWall, "day") === wall.date.day
-    ),
+    Option.filter(({ utcWall }) => DateTime.getPartUtc(utcWall, "day") === wall.date.day),
     Option.map(({ utcWall, zone }) => {
       const earlier = DateTime.setZone(utcWall, zone, {
         adjustForTimeZone: true,
@@ -169,7 +151,7 @@ export const instantOf = (
       });
 
       return DateTime.toUtc(transitionBetween(earlier, later));
-    })
+    }),
   );
 
 // Calendar arithmetic runs on midnight UTC, where no zone rule applies.
@@ -177,9 +159,7 @@ const midnightUtc = (date: CalendarDate) => DateTime.makeUnsafe(date);
 
 /** The date `days` days after `date`; negative counts go back. */
 export const addDays = (date: CalendarDate, days: number): CalendarDate => {
-  const { day, month, year } = DateTime.toParts(
-    DateTime.add(midnightUtc(date), { days })
-  );
+  const { day, month, year } = DateTime.toParts(DateTime.add(midnightUtc(date), { days }));
 
   return { day, month, year };
 };
@@ -195,14 +175,10 @@ export const weekdayOf = (date: CalendarDate): number => {
  * The first day of the week where the locale's people live, from 1
  * (Monday) to 7 (Sunday): Sunday for English, Monday for French.
  */
-export const firstDayOfWeek = (locale: string): number =>
-  locale.startsWith("en") ? 7 : 1;
+export const firstDayOfWeek = (locale: string): number => (locale.startsWith("en") ? 7 : 1);
 
 /** The seven days of the week `date` is in. */
-export const weekOf = (
-  date: CalendarDate,
-  firstDay: number
-): readonly CalendarDate[] => {
+export const weekOf = (date: CalendarDate, firstDay: number): readonly CalendarDate[] => {
   const start = addDays(date, -((weekdayOf(date) - firstDay + 7) % 7));
 
   return Array.from({ length: 7 }, (_, offset) => addDays(start, offset));
@@ -212,10 +188,7 @@ export const weekOf = (
  * The days a month view shows for the month of `date`: whole weeks, from the
  * week the month starts in to the week it ends in.
  */
-export const monthOf = (
-  date: CalendarDate,
-  firstDay: number
-): readonly CalendarDate[] => {
+export const monthOf = (date: CalendarDate, firstDay: number): readonly CalendarDate[] => {
   const first = { ...date, day: 1 };
   const start = weekOf(first, firstDay)[0] ?? first;
   const next = addDays({ ...first, day: 28 }, 4);
@@ -223,14 +196,11 @@ export const monthOf = (
   const end = weekOf(last, firstDay)[6] ?? last;
 
   const days = Math.round(
-    (DateTime.toEpochMillis(midnightUtc(end)) -
-      DateTime.toEpochMillis(midnightUtc(start))) /
-      86_400_000
+    (DateTime.toEpochMillis(midnightUtc(end)) - DateTime.toEpochMillis(midnightUtc(start))) /
+      86_400_000,
   );
 
-  return Array.from({ length: days + 1 }, (_, offset) =>
-    addDays(start, offset)
-  );
+  return Array.from({ length: days + 1 }, (_, offset) => addDays(start, offset));
 };
 
 /** The month before or after, on the first day. */
@@ -248,7 +218,7 @@ const midnight: TimeOfDay = { hour: 0, minute: 0 };
  */
 export const rangeOf = (
   days: readonly CalendarDate[],
-  timeZone: string
+  timeZone: string,
 ): Option.Option<{
   readonly from: DateTime.Utc;
   readonly to: DateTime.Utc;
@@ -273,13 +243,10 @@ export const movedTo = (
   instant: DateTime.DateTime,
   timeZone: string,
   date: CalendarDate,
-  hour?: number
+  hour?: number,
 ): Option.Option<DateTime.Utc> =>
   wallClockOf(instant, timeZone).pipe(
     Option.flatMap(({ time }) =>
-      instantOf(
-        { date, time: hour === undefined ? time : { ...time, hour } },
-        timeZone
-      )
-    )
+      instantOf({ date, time: hour === undefined ? time : { ...time, hour } }, timeZone),
+    ),
   );

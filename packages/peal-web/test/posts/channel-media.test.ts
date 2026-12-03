@@ -1,5 +1,4 @@
 import { describe, expect, it } from "@effect/vitest";
-
 import {
   channelMediaOf,
   channelTextsOf,
@@ -56,7 +55,7 @@ describe(overridesFrom, () => {
         channelMedia: channelMediaOf(saved),
         overrides: channelTextsOf(saved),
         text: "The post, edited",
-      })
+      }),
     ).toStrictEqual([
       { channelId: "bluesky", media: [photo("m2")], text: "The post, edited" },
       { channelId: "x", media: [], text: "Shorter" },
@@ -71,7 +70,7 @@ describe(overridesFrom, () => {
         channelMedia: channelMediaOf(saved),
         overrides: channelTextsOf(saved),
         text: "The post",
-      })
+      }),
     ).toStrictEqual([{ channelId: "mastodon", text: "Longer, here" }]);
   });
 
@@ -85,9 +84,7 @@ describe(overridesFrom, () => {
 
     expect(overridesFrom(blank)).toStrictEqual([]);
     expect(mediaWaitingForText(blank)).toStrictEqual(["bluesky"]);
-    expect(
-      mediaWaitingForText({ ...blank, overrides: { bluesky: "Here" } })
-    ).toStrictEqual([]);
+    expect(mediaWaitingForText({ ...blank, overrides: { bluesky: "Here" } })).toStrictEqual([]);
   });
 });
 

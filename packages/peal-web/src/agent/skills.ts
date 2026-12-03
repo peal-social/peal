@@ -5,7 +5,6 @@ import { SkillId } from "peal-domain-agent/Skill/Skill";
 import type { Skill } from "peal-domain-agent/Skill/Skill";
 import { UserId } from "peal-domain-shared/User.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
-
 import { deskOf } from "#agent/ids.ts";
 import type { SkillDraft } from "#agent/skill-draft.ts";
 import { liveView, domainRuntime, sendOnce } from "#api/atoms.ts";
@@ -44,16 +43,12 @@ export const personalSkillsAtom = Atom.family((key: string) => {
   return liveView({
     follow: Stream.unwrap(
       AgentApi.Client.pipe(
-        Effect.map((agent) =>
-          agent.PersonalSkills.watch(desk, inWorkspace(workspaceId))
-        )
-      )
+        Effect.map((agent) => agent.PersonalSkills.watch(desk, inWorkspace(workspaceId))),
+      ),
     ).pipe(Stream.map(({ state }) => state)),
     keys: skillsChanged(workspaceId),
     read: AgentApi.Client.pipe(
-      Effect.flatMap((agent) =>
-        agent.PersonalSkills.get(desk, inWorkspace(workspaceId))
-      )
+      Effect.flatMap((agent) => agent.PersonalSkills.get(desk, inWorkspace(workspaceId))),
     ),
   });
 });
@@ -65,16 +60,12 @@ export const workspaceSkillsAtom = Atom.family((workspaceId: string) => {
   return liveView({
     follow: Stream.unwrap(
       AgentApi.Client.pipe(
-        Effect.map((agent) =>
-          agent.WorkspaceSkills.watch(key, inWorkspace(workspaceId))
-        )
-      )
+        Effect.map((agent) => agent.WorkspaceSkills.watch(key, inWorkspace(workspaceId))),
+      ),
     ).pipe(Stream.map(({ state }) => state)),
     keys: skillsChanged(workspaceId),
     read: AgentApi.Client.pipe(
-      Effect.flatMap((agent) =>
-        agent.WorkspaceSkills.get(key, inWorkspace(workspaceId))
-      )
+      Effect.flatMap((agent) => agent.WorkspaceSkills.get(key, inWorkspace(workspaceId))),
     ),
   });
 });
@@ -84,7 +75,7 @@ const byName = (a: Skill, b: Skill) => a.name.localeCompare(b.name);
 /** Both lists as one, the person's first, each list by name. */
 export const usableSkillsOf = (
   personal: { readonly skills: readonly Skill[] } | null,
-  workspace: { readonly skills: readonly Skill[] } | null
+  workspace: { readonly skills: readonly Skill[] } | null,
 ): readonly UsableSkill[] => [
   ...(personal?.skills ?? [])
     .toSorted(byName)
@@ -125,13 +116,14 @@ export const createSkill = domainRuntime.fn(
                 userId,
                 workspaceId,
               },
-              { ...options, commandId }
+              { ...options, commandId },
             ),
-          input.commandId
-        )
-      )
-    ).pipe(Reactivity.mutation(skillsChanged(input.workspaceId)));
-  }
+          input.commandId,
+        ),
+      ),
+      Reactivity.mutation(skillsChanged(input.workspaceId)),
+    );
+  },
 );
 
 /**
@@ -140,16 +132,13 @@ export const createSkill = domainRuntime.fn(
  * changed. Nothing is sent for a form that changed nothing.
  */
 export const saveSkill = domainRuntime.fn(
-  (
-    input: Owner & { readonly skill: UsableSkill; readonly draft: SkillDraft }
-  ) => {
+  (input: Owner & { readonly skill: UsableSkill; readonly draft: SkillDraft }) => {
     const { options, userId, workspaceId } = ownerOf(input);
     const skillId = SkillId.make(input.skill.skillId);
     const name = input.draft.name.trim();
     const nameChanged = name !== input.skill.name;
 
-    const instructionsChanged =
-      input.draft.instructions !== input.skill.instructions;
+    const instructionsChanged = input.draft.instructions !== input.skill.instructions;
 
     return AgentApi.Client.pipe(
       Effect.flatMap((agent) => {
@@ -158,56 +147,46 @@ export const saveSkill = domainRuntime.fn(
             ? sendOnce((commandId) =>
                 agent.EditSkill(
                   {
-                    instructions: instructionsChanged
-                      ? input.draft.instructions
-                      : null,
+                    instructions: instructionsChanged ? input.draft.instructions : null,
                     name: nameChanged ? name : null,
                     skillId,
                     userId,
                     workspaceId,
                   },
-                  { ...options, commandId }
-                )
+                  { ...options, commandId },
+                ),
               ).pipe(Effect.asVoid)
             : Effect.void;
-
         const scope =
           input.draft.scope === input.skill.scope
             ? Effect.void
             : sendOnce((commandId) =>
                 input.draft.scope === "workspace"
-                  ? agent.ShareSkill(
-                      { skillId, userId, workspaceId },
-                      { ...options, commandId }
-                    )
-                  : agent.UnshareSkill(
-                      { skillId, userId, workspaceId },
-                      { ...options, commandId }
-                    )
+                  ? agent.ShareSkill({ skillId, userId, workspaceId }, { ...options, commandId })
+                  : agent.UnshareSkill({ skillId, userId, workspaceId }, { ...options, commandId }),
               ).pipe(Effect.asVoid);
-
         return edit.pipe(Effect.andThen(scope));
-      })
-    ).pipe(Reactivity.mutation(skillsChanged(input.workspaceId)));
-  }
+      }),
+      Reactivity.mutation(skillsChanged(input.workspaceId)),
+    );
+  },
 );
 
 /** Deletes a skill, for everyone who could use it. */
-export const deleteSkill = domainRuntime.fn(
-  (input: Owner & { readonly skillId: string }) => {
-    const { options, userId, workspaceId } = ownerOf(input);
+export const deleteSkill = domainRuntime.fn((input: Owner & { readonly skillId: string }) => {
+  const { options, userId, workspaceId } = ownerOf(input);
 
-    return AgentApi.Client.pipe(
-      Effect.flatMap((agent) =>
-        sendOnce(
-          (commandId) =>
-            agent.DeleteSkill(
-              { skillId: SkillId.make(input.skillId), userId, workspaceId },
-              { ...options, commandId }
-            ),
-          input.commandId
-        )
-      )
-    ).pipe(Reactivity.mutation(skillsChanged(input.workspaceId)));
-  }
-);
+  return AgentApi.Client.pipe(
+    Effect.flatMap((agent) =>
+      sendOnce(
+        (commandId) =>
+          agent.DeleteSkill(
+            { skillId: SkillId.make(input.skillId), userId, workspaceId },
+            { ...options, commandId },
+          ),
+        input.commandId,
+      ),
+    ),
+    Reactivity.mutation(skillsChanged(input.workspaceId)),
+  );
+});

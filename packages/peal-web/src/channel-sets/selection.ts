@@ -1,6 +1,5 @@
 import { Option, Schema } from "effect";
 import { SetDetails } from "peal-domain-publishing/Set/CreateSocialAccountSet.command";
-
 import type { ChannelOptions, SocialChannel } from "#posts/shapes.ts";
 import { fieldsOf, valuesOf } from "#posts/target-options.ts";
 import type { ValuesByChannel } from "#posts/target-options.ts";
@@ -29,18 +28,15 @@ export interface ChannelSetDetails {
  */
 export const connectedChannels = (
   set: Pick<ChannelSet, "channelIds">,
-  channels: readonly SocialChannel[]
-): readonly SocialChannel[] =>
-  channels.filter(({ id }) => set.channelIds.includes(id));
+  channels: readonly SocialChannel[],
+): readonly SocialChannel[] => channels.filter(({ id }) => set.channelIds.includes(id));
 
 /** A set's channels that are no longer connected. */
 export const missingChannels = (
   set: Pick<ChannelSet, "channelIds">,
-  channels: readonly SocialChannel[]
+  channels: readonly SocialChannel[],
 ): readonly string[] => {
-  const connected = new Set(
-    connectedChannels(set, channels).map(({ id }) => id)
-  );
+  const connected = new Set(connectedChannels(set, channels).map(({ id }) => id));
 
   return set.channelIds.filter((id) => !connected.has(id));
 };
@@ -60,10 +56,7 @@ export interface AppliedSet {
  * workspace's channels: those disconnected since the set was saved are
  * left out, and counted.
  */
-export const appliedSet = (
-  set: ChannelSet,
-  channels: readonly SocialChannel[]
-): AppliedSet => {
+export const appliedSet = (set: ChannelSet, channels: readonly SocialChannel[]): AppliedSet => {
   const connected = connectedChannels(set, channels);
 
   return {
@@ -76,7 +69,7 @@ export const appliedSet = (
         return kept === undefined || fieldsOf(platform).length === 0
           ? []
           : [[id, valuesOf(platform, kept.options)]];
-      })
+      }),
     ),
   };
 };
@@ -90,11 +83,9 @@ const decodeDetails = Schema.decodeUnknownOption(Schema.Struct(SetDetails));
 export const channelSetDetailsOf = (
   name: string,
   channelIds: readonly string[],
-  options: readonly ChannelOptions[]
+  options: readonly ChannelOptions[],
 ): Option.Option<ChannelSetDetails> => {
-  const kept = options.filter(({ channelId }) =>
-    channelIds.includes(channelId)
-  );
+  const kept = options.filter(({ channelId }) => channelIds.includes(channelId));
 
   return decodeDetails({
     name: name.trim(),
@@ -111,14 +102,14 @@ export const channelSetDetailsOf = (
         channelId: saved.socialAccountId,
         options: saved.options,
       })),
-    }))
+    })),
   );
 };
 
 /** The channels a set's form starts with: those still connected. */
 export const editableChannelIds = (
   set: ChannelSet,
-  channels: readonly SocialChannel[]
+  channels: readonly SocialChannel[],
 ): readonly string[] => connectedChannels(set, channels).map(({ id }) => id);
 
 /** The ids with one channel chosen or not, in the workspace's order. */
@@ -126,7 +117,7 @@ export const withChannel = (
   channelIds: readonly string[],
   channels: readonly SocialChannel[],
   channelId: string,
-  chosen: boolean
+  chosen: boolean,
 ): readonly string[] =>
   channels.flatMap(({ id }) => {
     const kept = id === channelId ? chosen : channelIds.includes(id);

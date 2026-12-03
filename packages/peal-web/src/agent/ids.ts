@@ -30,19 +30,16 @@ export const uuidV7Of = (millis: number, random: Uint8Array): string => {
   return `${text.slice(0, 8)}-${text.slice(8, 12)}-${text.slice(12, 16)}-${text.slice(16, 20)}-${text.slice(20)}`;
 };
 
-const randomBytes = (): Uint8Array =>
-  globalThis.crypto.getRandomValues(new Uint8Array(10));
+const randomBytes = (): Uint8Array => globalThis.crypto.getRandomValues(new Uint8Array(10));
 
 /** A new message's id. */
 export const newMessageId = (): string => uuidV7Of(Date.now(), randomBytes());
 
 /** A new conversation's id. */
-export const newConversationId = (): string =>
-  uuidV7Of(Date.now(), randomBytes());
+export const newConversationId = (): string => uuidV7Of(Date.now(), randomBytes());
 
 /** A new skill's id: its author's, chosen once. */
 export const newSkillId = (): string => uuidV7Of(Date.now(), randomBytes());
 
 /** The desk of a person in a workspace, as the model keys their lists. */
-export const deskOf = (workspaceId: string, userId: string): string =>
-  `${workspaceId}/${userId}`;
+export const deskOf = (workspaceId: string, userId: string): string => `${workspaceId}/${userId}`;

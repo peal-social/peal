@@ -1,5 +1,4 @@
 import { Option } from "effect";
-
 import { personOfNews, sessionNewsOf } from "#auth/session-news.ts";
 
 // How a tab answers the browser's other tabs (`#auth/session-news.ts`),
@@ -95,7 +94,7 @@ const answer = (tab: TabSide, now: Option.Option<string>): TabAnswer => {
  */
 export const heardOtherTab = (
   tab: TabSide,
-  change: { readonly key: string | null; readonly newValue: string | null }
+  change: { readonly key: string | null; readonly newValue: string | null },
 ): TabAnswer =>
   Option.match(sessionNewsOf(change), {
     onNone: (): TabAnswer => "stay",
@@ -109,7 +108,7 @@ export const heardOtherTab = (
  */
 export const restoredPage = async (
   tab: TabSide,
-  signedIn: () => Promise<Option.Option<string>>
+  signedIn: () => Promise<Option.Option<string>>,
 ): Promise<TabAnswer> => {
   if (Option.isNone(tab.shown())) {
     return "stay";

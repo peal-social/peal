@@ -1,7 +1,6 @@
 import { QueueId } from "peal-domain-publishing/Queue/Slot.id";
 import { TagId } from "peal-domain-publishing/Tag/Tag.id";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
-
 import type { ListInput } from "#posts/post-list-filter.ts";
 
 // What the calendar shows once the viewer chose tags, channels or queues:
@@ -24,11 +23,7 @@ export const noFilter: CalendarFilter = {
 };
 
 /** Whether the viewer chose anything. */
-export const isFiltering = ({
-  channelIds,
-  queueIds,
-  tagIds,
-}: CalendarFilter): boolean =>
+export const isFiltering = ({ channelIds, queueIds, tagIds }: CalendarFilter): boolean =>
   channelIds.length > 0 || queueIds.length > 0 || tagIds.length > 0;
 
 /**
@@ -37,11 +32,7 @@ export const isFiltering = ({
  * (one taken off it no longer counts), when some are, and given its time
  * by one of the chosen queues, when some are.
  */
-export const listFilterOf = ({
-  channelIds,
-  queueIds,
-  tagIds,
-}: CalendarFilter): ListInput => {
+export const listFilterOf = ({ channelIds, queueIds, tagIds }: CalendarFilter): ListInput => {
   const input: { -readonly [K in keyof ListInput]: ListInput[K] } = {};
 
   if (channelIds.length > 0) {
@@ -63,7 +54,7 @@ export const listFilterOf = ({
 export const withChoice = (
   ids: readonly string[],
   id: string,
-  chosen: boolean
+  chosen: boolean,
 ): readonly string[] => {
   const others = ids.filter((other) => other !== id);
 
@@ -82,7 +73,7 @@ export const knownFilter = (
     readonly channelIds: readonly string[];
     readonly queueIds: readonly string[];
     readonly tagIds: readonly string[];
-  }
+  },
 ): CalendarFilter => ({
   channelIds: filter.channelIds.filter((id) => known.channelIds.includes(id)),
   queueIds: filter.queueIds.filter((id) => known.queueIds.includes(id)),

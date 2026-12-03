@@ -1,6 +1,5 @@
 import { Array as Arr } from "effect";
 import { maxMediaPerPost } from "peal-domain-publishing/Rules/PostText";
-
 import type { Media, MediaAttachment } from "#posts/shapes.ts";
 
 // The images and videos a post shows, in order, as the composer edits them.
@@ -17,13 +16,13 @@ export const roomLeft = (attachments: readonly MediaAttachment[]): number =>
  */
 export const attach = (
   attachments: readonly MediaAttachment[],
-  added: readonly Media[]
+  added: readonly Media[],
 ): readonly MediaAttachment[] => {
   const attached = new Set(attachments.map(({ mediaId }) => mediaId));
 
   const fresh = Arr.dedupeWith(
     added.filter(({ id }) => !attached.has(id)),
-    (left, right) => left.id === right.id
+    (left, right) => left.id === right.id,
   );
 
   return [
@@ -37,9 +36,8 @@ export const attach = (
 /** The attachments without this media. */
 export const detach = (
   attachments: readonly MediaAttachment[],
-  mediaId: string
-): readonly MediaAttachment[] =>
-  attachments.filter((attachment) => attachment.mediaId !== mediaId);
+  mediaId: string,
+): readonly MediaAttachment[] => attachments.filter((attachment) => attachment.mediaId !== mediaId);
 
 /**
  * The attachments with this media moved `offset` places, earlier when
@@ -48,11 +46,9 @@ export const detach = (
 export const move = (
   attachments: readonly MediaAttachment[],
   mediaId: string,
-  offset: number
+  offset: number,
 ): readonly MediaAttachment[] => {
-  const from = attachments.findIndex(
-    (attachment) => attachment.mediaId === mediaId
-  );
+  const from = attachments.findIndex((attachment) => attachment.mediaId === mediaId);
 
   const moved = attachments[from];
 
@@ -70,12 +66,11 @@ export const move = (
 export const describe = (
   attachments: readonly MediaAttachment[],
   mediaId: string,
-  altText: string
+  altText: string,
 ): readonly MediaAttachment[] =>
   attachments.map((attachment) =>
-    attachment.mediaId === mediaId ? { ...attachment, altText } : attachment
+    attachment.mediaId === mediaId ? { ...attachment, altText } : attachment,
   );
 
 /** Whether the alt text says nothing: empty, or only spaces. */
-export const lacksAltText = ({ altText }: MediaAttachment): boolean =>
-  altText.trim() === "";
+export const lacksAltText = ({ altText }: MediaAttachment): boolean => altText.trim() === "";

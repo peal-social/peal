@@ -1,13 +1,9 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Option, Result } from "effect";
-import {
-  optionsPlatforms,
-  TargetOptionsSchema,
-} from "peal-domain-publishing/Rules/TargetOptions";
+import { optionsPlatforms, TargetOptionsSchema } from "peal-domain-publishing/Rules/TargetOptions";
 import type { Violation } from "peal-domain-publishing/Rules/Violation";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import type { Platform } from "peal-domain-social-accounts/Platform";
-
 import type { AttachedKind, MediaKind } from "#posts/target-options.ts";
 import {
   channelOptionsOf,
@@ -29,7 +25,7 @@ describe("the options fields", () => {
   it("describe every platform that takes options, field by field", () => {
     for (const platform of optionsPlatforms) {
       const member = TargetOptionsSchema.members.find(
-        ({ fields }) => fields.platform.literal === platform
+        ({ fields }) => fields.platform.literal === platform,
       );
 
       const names = Object.keys(member?.fields ?? {});
@@ -41,10 +37,7 @@ describe("the options fields", () => {
       }
     }
 
-    expect(fieldsOf("facebook").map(({ name }) => name)).toStrictEqual([
-      "format",
-      "videoTitle",
-    ]);
+    expect(fieldsOf("facebook").map(({ name }) => name)).toStrictEqual(["format", "videoTitle"]);
     expect(Option.isSome(fieldOf("youtube", "title"))).toBeTruthy();
     expect(Option.isNone(fieldOf("youtube", "privacyLevel"))).toBeTruthy();
   });
@@ -61,10 +54,8 @@ describe("the options fields", () => {
           ...field.choices.map(({ label }) => label),
         ];
 
-        return labels.length === new Set(labels).size
-          ? []
-          : [`${platform}.${field.name}`];
-      })
+        return labels.length === new Set(labels).size ? [] : [`${platform}.${field.name}`];
+      }),
     );
 
     expect(repeated).toStrictEqual([]);
@@ -73,17 +64,17 @@ describe("the options fields", () => {
   it("have a field for every option the contract takes, and no other", () => {
     for (const platform of optionsPlatforms) {
       const member = TargetOptionsSchema.members.find(
-        ({ fields }) => fields.platform.literal === platform
+        ({ fields }) => fields.platform.literal === platform,
       );
 
       expect(
         fieldsOf(platform)
           .map(({ name }) => name)
-          .toSorted()
+          .toSorted(),
       ).toStrictEqual(
         Object.keys(member?.fields ?? {})
           .filter((name) => name !== "platform")
-          .toSorted()
+          .toSorted(),
       );
     }
   });
@@ -101,10 +92,7 @@ describe("the options fields", () => {
         visibility: "loggedIn",
       },
     ],
-    [
-      "tiktok",
-      { ...initialValues("tiktok"), privacyLevel: "PUBLIC_TO_EVERYONE" },
-    ],
+    ["tiktok", { ...initialValues("tiktok"), privacyLevel: "PUBLIC_TO_EVERYONE" }],
     [
       "youtube",
       {
@@ -209,18 +197,16 @@ describe("the options fields", () => {
       const options = Result.getOrThrow(optionsOf(platform, values));
 
       expect(options.pipe(Option.map((given) => given.platform))).toStrictEqual(
-        Option.some(platform)
+        Option.some(platform),
       );
       // Every field kept its value: nothing was dropped on the way.
-      expect(
-        options.pipe(Option.map((given) => Object.keys(given).toSorted()))
-      ).toStrictEqual(
-        Option.some([...Object.keys(values), "platform"].toSorted())
+      expect(options.pipe(Option.map((given) => Object.keys(given).toSorted()))).toStrictEqual(
+        Option.some([...Object.keys(values), "platform"].toSorted()),
       );
-      expect(
-        options.pipe(Option.map((given) => valuesOf(platform, given)))
-      ).toStrictEqual(Option.some(values));
-    }
+      expect(options.pipe(Option.map((given) => valuesOf(platform, given)))).toStrictEqual(
+        Option.some(values),
+      );
+    },
   );
 
   it("cover every platform that takes options in the test above", () => {
@@ -269,24 +255,24 @@ describe(optionsOf, () => {
         madeForKids: false,
         tags: " launch, launch day ,, ",
         title: "",
-      })
+      }),
     ).toStrictEqual(
       Result.succeed(
         Option.some({
           madeForKids: false,
           platform: "youtube",
           tags: ["launch", "launch day"],
-        })
-      )
+        }),
+      ),
     );
     expect(optionsOf("youtube", { tags: " , " })).toStrictEqual(
-      Result.succeed(Option.some({ platform: "youtube" }))
+      Result.succeed(Option.some({ platform: "youtube" })),
     );
   });
 
   it("gives the platform alone where nothing it takes is filled in", () => {
     expect(optionsOf("instagram", { title: "Hi" })).toStrictEqual(
-      Result.succeed(Option.some({ platform: "instagram" }))
+      Result.succeed(Option.some({ platform: "instagram" })),
     );
   });
 
@@ -301,8 +287,8 @@ describe(optionsOf, () => {
 
     expect(
       Result.getOrThrow(optionsOf("youtube", values)).pipe(
-        Option.map((options) => valuesOf("youtube", options))
-      )
+        Option.map((options) => valuesOf("youtube", options)),
+      ),
     ).toStrictEqual(Option.some(values));
     // A target without options starts as a new one.
     expect(valuesOf("tiktok", null)).toStrictEqual(initialValues("tiktok"));
@@ -310,31 +296,25 @@ describe(optionsOf, () => {
 });
 
 // The names of the fields of the platform these values show.
-const shownOn =
-  (platform: Platform) =>
-  (values: Readonly<Record<string, boolean | string>>) =>
-    fieldsOf(platform)
-      .filter((field) => isShown(platform, field, values))
-      .map(({ name }) => name);
+const shownOn = (platform: Platform) => (values: Readonly<Record<string, boolean | string>>) =>
+  fieldsOf(platform)
+    .filter((field) => isShown(platform, field, values))
+    .map(({ name }) => name);
 
 describe("an X post's options", () => {
   it("offer to share with followers once a community is written, and send it only then", () => {
     const shown = shownOn("x");
 
     expect(shown(initialValues("x"))).not.toContain("shareWithFollowers");
-    expect(shown({ communityId: "1700000000000000001" })).toContain(
-      "shareWithFollowers"
-    );
-    expect(
-      optionsOf("x", { ...initialValues("x"), shareWithFollowers: true })
-    ).toStrictEqual(
+    expect(shown({ communityId: "1700000000000000001" })).toContain("shareWithFollowers");
+    expect(optionsOf("x", { ...initialValues("x"), shareWithFollowers: true })).toStrictEqual(
       Result.succeed(
         Option.some({
           madeWithAi: false,
           paidPartnership: false,
           platform: "x",
-        })
-      )
+        }),
+      ),
     );
   });
 });
@@ -364,10 +344,7 @@ describe("a Google Business Profile post's options", () => {
       "callToActionUrl",
     ]);
     // The call button rings the location: no address to give.
-    expect(shownWith({ callToAction: "call" })).toStrictEqual([
-      "postType",
-      "callToAction",
-    ]);
+    expect(shownWith({ callToAction: "call" })).toStrictEqual(["postType", "callToAction"]);
     expect(shownWith({ postType: "event" })).toStrictEqual([
       "postType",
       "title",
@@ -376,9 +353,7 @@ describe("a Google Business Profile post's options", () => {
       "callToAction",
     ]);
     // An offer shows Google's own button, whatever was chosen before.
-    expect(
-      shownWith({ callToAction: "book", postType: "offer" })
-    ).toStrictEqual([
+    expect(shownWith({ callToAction: "book", postType: "offer" })).toStrictEqual([
       "postType",
       "title",
       "startsAt",
@@ -399,19 +374,17 @@ describe("a Google Business Profile post's options", () => {
       title: "Synthetic open day",
     };
 
-    expect(
-      Option.getOrThrow(Result.getOrThrow(optionsOf("googleBusiness", filled)))
-    ).toStrictEqual({
-      callToAction: "order",
-      callToActionUrl: "https://example.com/order",
-      platform: "googleBusiness",
-    });
+    expect(Option.getOrThrow(Result.getOrThrow(optionsOf("googleBusiness", filled)))).toStrictEqual(
+      {
+        callToAction: "order",
+        callToActionUrl: "https://example.com/order",
+        platform: "googleBusiness",
+      },
+    );
     expect(
       Option.getOrThrow(
-        Result.getOrThrow(
-          optionsOf("googleBusiness", { ...filled, postType: "offer" })
-        )
-      )
+        Result.getOrThrow(optionsOf("googleBusiness", { ...filled, postType: "offer" })),
+      ),
     ).toStrictEqual({
       couponCode: "SYNTHETIC-10",
       endsAt: "2026-11-27T18:00",
@@ -431,7 +404,7 @@ describe("a Google Business Profile post's options", () => {
         postType: "event",
         startsAt: "2026-11-27T09:00",
         title: "Synthetic open day",
-      })
+      }),
     ).toStrictEqual({
       endsAt: "2026-11-27T18:00",
       postType: "event",
@@ -451,7 +424,7 @@ describe("Pinterest's fields", () => {
         dominantColor: "",
         link: "https://peal.example/recipes",
         title: "Tomato salad",
-      })
+      }),
     ).toStrictEqual(
       Result.succeed(
         Option.some({
@@ -461,8 +434,8 @@ describe("Pinterest's fields", () => {
           link: "https://peal.example/recipes",
           platform: "pinterest",
           title: "Tomato salad",
-        })
-      )
+        }),
+      ),
     );
   });
 
@@ -472,7 +445,7 @@ describe("Pinterest's fields", () => {
         boardId: "549755885001",
         coverSecond: 0,
         platform: "pinterest",
-      })
+      }),
     ).toStrictEqual({ boardId: "549755885001", coverSecond: "0" });
     expect(initialValues("pinterest")).toStrictEqual({});
   });
@@ -484,12 +457,11 @@ describe("Pinterest's fields", () => {
       title: "Tomato salad",
     };
 
-    expect(
-      withValue("pinterest", values, "boardId", "549755885002")
-    ).toStrictEqual({ boardId: "549755885002", title: "Tomato salad" });
-    expect(
-      withValue("pinterest", values, "boardId", "549755885001")
-    ).toStrictEqual(values);
+    expect(withValue("pinterest", values, "boardId", "549755885002")).toStrictEqual({
+      boardId: "549755885002",
+      title: "Tomato salad",
+    });
+    expect(withValue("pinterest", values, "boardId", "549755885001")).toStrictEqual(values);
     expect(withValue("pinterest", values, "title", "Salad")).toStrictEqual({
       ...values,
       title: "Salad",
@@ -511,7 +483,7 @@ describe(valuesOfPost, () => {
           options: id === "c1" ? { platform: "youtube", title: "Hi" } : null,
         })),
       },
-      (id) => Option.fromUndefinedOr(platforms.get(id))
+      (id) => Option.fromUndefinedOr(platforms.get(id)),
     );
 
     expect(values).toStrictEqual({
@@ -531,7 +503,7 @@ describe(withValue, () => {
         commercialContent: true,
       },
       "commercialContent",
-      false
+      false,
     );
 
     expect(disclosed).toMatchObject({
@@ -539,9 +511,7 @@ describe(withValue, () => {
       brandOrganic: false,
       commercialContent: false,
     });
-    expect(
-      withValue("youtube", { title: "Hi" }, "title", undefined)
-    ).toStrictEqual({});
+    expect(withValue("youtube", { title: "Hi" }, "title", undefined)).toStrictEqual({});
   });
 });
 
@@ -555,8 +525,8 @@ describe(channelOptionsOf, () => {
         ],
         { c1: { ...initialValues("tiktok"), privacyLevel: "SELF_ONLY" } },
         // A video: the photo post's box is not shown, and not sent.
-        ["video"]
-      )
+        ["video"],
+      ),
     ).toStrictEqual({
       options: {
         c1: {
@@ -593,11 +563,11 @@ describe(channelOptionsOf, () => {
       channelOptionsOf(channels, {
         c1: { contentWarning: "" },
         c3: { ...initialValues("x"), paidPartnership: false },
-      })
+      }),
     ).toStrictEqual({ options: {}, problems: [] });
-    expect(
-      channelOptionsOf(channels, { c1: { visibility: "private" } }).options
-    ).toStrictEqual({ c1: { platform: "mastodon", visibility: "private" } });
+    expect(channelOptionsOf(channels, { c1: { visibility: "private" } }).options).toStrictEqual({
+      c1: { platform: "mastodon", visibility: "private" },
+    });
   });
 
   it("keeps the defaults a new draft took on its next save", () => {
@@ -613,12 +583,12 @@ describe(channelOptionsOf, () => {
           },
         ],
       },
-      (id) => Option.fromUndefinedOr(platforms.get(id))
+      (id) => Option.fromUndefinedOr(platforms.get(id)),
     );
 
-    expect(
-      channelOptionsOf([{ id: "c1", platform: "mastodon" }], values).options
-    ).toStrictEqual({ c1: { platform: "mastodon", visibility: "private" } });
+    expect(channelOptionsOf([{ id: "c1", platform: "mastodon" }], values).options).toStrictEqual({
+      c1: { platform: "mastodon", visibility: "private" },
+    });
   });
 });
 
@@ -640,9 +610,7 @@ describe(violationsByField, () => {
       { _tag: "empty", platform: "youtube", socialAccountId: channelId },
     ];
 
-    expect([...violationsByField(violations, channelId).keys()]).toStrictEqual([
-      "title",
-    ]);
+    expect([...violationsByField(violations, channelId).keys()]).toStrictEqual(["title"]);
   });
 });
 
@@ -661,7 +629,7 @@ describe("LinkedIn's mentions", () => {
     });
 
     expect(values["mentions"]).toBe(
-      "Example Bakery <urn:li:organization:9000000001>; Example (UK) <urn:li:organization:9000000002>"
+      "Example Bakery <urn:li:organization:9000000001>; Example (UK) <urn:li:organization:9000000002>",
     );
     expect(optionsOf("linkedin", values)).toStrictEqual(
       Result.succeed(
@@ -669,21 +637,19 @@ describe("LinkedIn's mentions", () => {
           disableReshare: false,
           mentions: [bakery, bikes],
           platform: "linkedin",
-        })
-      )
+        }),
+      ),
     );
   });
 
   it("keep an entry typed without its URN, for scheduling to refuse", () => {
-    expect(
-      optionsOf("linkedin", { mentions: "Example Bakery;  " })
-    ).toStrictEqual(
+    expect(optionsOf("linkedin", { mentions: "Example Bakery;  " })).toStrictEqual(
       Result.succeed(
         Option.some({
           mentions: [{ name: "Example Bakery", urn: "" }],
           platform: "linkedin",
-        })
-      )
+        }),
+      ),
     );
   });
 });
@@ -700,13 +666,9 @@ describe("options the contract would refuse as filled in", () => {
 
   it("name the field at fault, and never answer that there are no options", () => {
     expect(optionsOf("bluesky", gated)).toStrictEqual(
-      Result.fail([
-        { _tag: "tooMany", count: 4, field: "languages", maximum: 3 },
-      ])
+      Result.fail([{ _tag: "tooMany", count: 4, field: "languages", maximum: 3 }]),
     );
-    expect(
-      optionsOf("bluesky", { ...gated, languages: "en, fr, de" })
-    ).toStrictEqual(
+    expect(optionsOf("bluesky", { ...gated, languages: "en, fr, de" })).toStrictEqual(
       Result.succeed(
         Option.some({
           contentLabel: "porn",
@@ -714,8 +676,8 @@ describe("options the contract would refuse as filled in", () => {
           languages: ["en", "fr", "de"],
           platform: "bluesky",
           replies: "nobody",
-        })
-      )
+        }),
+      ),
     );
   });
 
@@ -723,7 +685,7 @@ describe("options the contract would refuse as filled in", () => {
     expect(
       channelOptionsOf([{ id: bluesky, platform: "bluesky" }], {
         [bluesky]: gated,
-      })
+      }),
     ).toStrictEqual({
       options: {},
       problems: [
@@ -741,29 +703,26 @@ describe("options the contract would refuse as filled in", () => {
   it("find the same on the other platforms' fields", () => {
     const pages = Array.from(
       { length: 31 },
-      (_, index) =>
-        `Page ${String(index)} <urn:li:organization:${String(index)}>`
+      (_, index) => `Page ${String(index)} <urn:li:organization:${String(index)}>`,
     ).join("; ");
 
     expect(optionsOf("linkedin", { mentions: pages })).toStrictEqual(
-      Result.fail([
-        { _tag: "tooMany", count: 31, field: "mentions", maximum: 30 },
-      ])
+      Result.fail([{ _tag: "tooMany", count: 31, field: "mentions", maximum: 30 }]),
     );
     expect(
       optionsOf("linkedin", {
         mentions: `Example Bakery <urn:li:organization:${"9".repeat(80)}>`,
         visibility: "public",
-      })
+      }),
     ).toStrictEqual(Result.fail([{ _tag: "invalid", field: "mentions" }]));
-    expect(
-      optionsOf("pinterest", { boardId: "549755885001", coverSecond: "1.5" })
-    ).toStrictEqual(Result.fail([{ _tag: "invalid", field: "coverSecond" }]));
+    expect(optionsOf("pinterest", { boardId: "549755885001", coverSecond: "1.5" })).toStrictEqual(
+      Result.fail([{ _tag: "invalid", field: "coverSecond" }]),
+    );
     expect(
       optionsOf("x", {
         communityId: `17${String.fromCodePoint(0)}01`,
         replySettings: "following",
-      })
+      }),
     ).toStrictEqual(Result.fail([{ _tag: "invalid", field: "communityId" }]));
   });
 });
@@ -779,8 +738,8 @@ describe("fields that name a file of the library", () => {
         Option.map((options) => ({
           options,
           values: valuesOf("youtube", options),
-        }))
-      )
+        })),
+      ),
     ).toStrictEqual(
       Option.some({
         options: {
@@ -789,33 +748,29 @@ describe("fields that name a file of the library", () => {
           title: "A synthetic video",
         },
         values: { ...initialValues("youtube"), ...values },
-      })
+      }),
     );
     expect(fieldOf("youtube", "thumbnailMediaId")).toStrictEqual(
       Option.some(
         expect.objectContaining({
           contentTypes: ["image/jpeg", "image/png"],
           kind: "media",
-        })
-      )
+        }),
+      ),
     );
     expect(fieldOf("instagram", "coverMediaId")).toStrictEqual(
-      Option.some(
-        expect.objectContaining({ contentTypes: ["image/jpeg"], kind: "media" })
-      )
+      Option.some(expect.objectContaining({ contentTypes: ["image/jpeg"], kind: "media" })),
     );
   });
 
   it("take a file's id as the model does: scheduling finds it in the library or refuses it", () => {
-    expect(
-      optionsOf("youtube", { thumbnailMediaId: "asset-synthetic-1" })
-    ).toStrictEqual(
+    expect(optionsOf("youtube", { thumbnailMediaId: "asset-synthetic-1" })).toStrictEqual(
       Result.succeed(
         Option.some({
           platform: "youtube",
           thumbnailMediaId: "asset-synthetic-1",
-        })
-      )
+        }),
+      ),
     );
   });
 });
@@ -833,13 +788,7 @@ const shownInstagram = (media: readonly MediaKind[]) =>
     .map(({ name }) => name);
 
 describe("fields that follow the post's media", () => {
-  const reelFields = [
-    "shareToFeed",
-    "coverMediaId",
-    "thumbOffsetMs",
-    "audioName",
-    "trialReel",
-  ];
+  const reelFields = ["shareToFeed", "coverMediaId", "thumbOffsetMs", "audioName", "trialReel"];
 
   it("show a video's cover frame on a video, and the photos' fields on photos", () => {
     const video = shownTikTok(["video"]);
@@ -848,7 +797,7 @@ describe("fields that follow the post's media", () => {
     expect(video).toContain("videoCoverTimestampMs");
     expect(video).not.toContain("photoTitle");
     expect(photos).toStrictEqual(
-      expect.arrayContaining(["photoTitle", "autoAddMusic", "photoCoverIndex"])
+      expect.arrayContaining(["photoTitle", "autoAddMusic", "photoCoverIndex"]),
     );
     expect(photos).not.toContain("videoCoverTimestampMs");
   });
@@ -856,23 +805,13 @@ describe("fields that follow the post's media", () => {
   it("show neither without media, and every field while the media are read", () => {
     expect(shownTikTok([])).not.toContain("photoTitle");
     expect(shownTikTok([])).not.toContain("videoCoverTimestampMs");
-    expect(shownTikTok(undefined)).toStrictEqual(
-      fieldsOf("tiktok").map(({ name }) => name)
-    );
+    expect(shownTikTok(undefined)).toStrictEqual(fieldsOf("tiktok").map(({ name }) => name));
   });
 
   it("show a reel's fields on a post of one video alone", () => {
-    expect(shownInstagram(["video"])).toStrictEqual([
-      "format",
-      ...reelFields,
-      "collaborators",
-    ]);
+    expect(shownInstagram(["video"])).toStrictEqual(["format", ...reelFields, "collaborators"]);
 
-    const others: readonly (readonly MediaKind[])[] = [
-      ["video", "video"],
-      ["image"],
-      [],
-    ];
+    const others: readonly (readonly MediaKind[])[] = [["video", "video"], ["image"], []];
 
     expect(others.map(shownInstagram)).toStrictEqual([
       ["format", "collaborators"],
@@ -887,19 +826,17 @@ describe("fields that follow the post's media", () => {
     expect(
       fieldsOf("instagram")
         .filter((field) => isShown("instagram", field, story, ["video"]))
-        .map(({ name }) => name)
+        .map(({ name }) => name),
     ).toStrictEqual(["format"]);
     expect(optionsOf("instagram", story, ["video"])).toStrictEqual(
-      Result.succeed(Option.some({ format: "story", platform: "instagram" }))
+      Result.succeed(Option.some({ format: "story", platform: "instagram" })),
     );
     expect(
       fieldOf("facebook", "format").pipe(
         Option.map((field) =>
-          field.kind === "choice"
-            ? [field.none, ...field.choices.map(({ value }) => value)]
-            : []
-        )
-      )
+          field.kind === "choice" ? [field.none, ...field.choices.map(({ value }) => value)] : [],
+        ),
+      ),
     ).toStrictEqual(Option.some(["facebook.formatFeed", "story", "reel"]));
   });
 
@@ -911,26 +848,24 @@ describe("fields that follow the post's media", () => {
     };
 
     expect(optionsOf("instagram", values, ["image", "image"])).toStrictEqual(
-      Result.succeed(
-        Option.some({ collaborators: ["peal.example"], platform: "instagram" })
-      )
+      Result.succeed(Option.some({ collaborators: ["peal.example"], platform: "instagram" })),
     );
-    expect(
-      optionsOf("facebook", { videoTitle: "A synthetic video" }, ["image"])
-    ).toStrictEqual(Result.succeed(Option.some({ platform: "facebook" })));
+    expect(optionsOf("facebook", { videoTitle: "A synthetic video" }, ["image"])).toStrictEqual(
+      Result.succeed(Option.some({ platform: "facebook" })),
+    );
     expect(
       channelOptionsOf(
         [{ id: "c1", platform: "facebook" }],
         { c1: { videoTitle: "A synthetic video" } },
-        ["image"]
-      )
+        ["image"],
+      ),
     ).toStrictEqual({ options: {}, problems: [] });
     expect(
       channelOptionsOf(
         [{ id: "c1", platform: "facebook" }],
         { c1: { videoTitle: "A synthetic video" } },
-        ["image", "video"]
-      ).options
+        ["image", "video"],
+      ).options,
     ).toStrictEqual({
       c1: { platform: "facebook", videoTitle: "A synthetic video" },
     });
@@ -943,12 +878,7 @@ describe("fields that follow the post's media", () => {
       { id: "c3", platform: "tiktok" },
     ] as const;
 
-    for (const media of [
-      undefined,
-      [],
-      ["video"],
-      ["image", "image"],
-    ] as const) {
+    for (const media of [undefined, [], ["video"], ["image", "image"]] as const) {
       expect(channelOptionsOf(channels, {}, media)).toStrictEqual({
         options: {},
         problems: [],
@@ -965,48 +895,38 @@ describe("fields that follow the post's media", () => {
 
     expect(
       Result.getOrThrow(optionsOf("tiktok", values, ["image"])).pipe(
-        Option.map(
-          (options) => "autoAddMusic" in options && options.autoAddMusic
-        )
-      )
+        Option.map((options) => "autoAddMusic" in options && options.autoAddMusic),
+      ),
     ).toStrictEqual(Option.some(true));
     expect(
       Result.getOrThrow(optionsOf("tiktok", values, ["video"])).pipe(
-        Option.map((options) => "autoAddMusic" in options)
-      )
+        Option.map((options) => "autoAddMusic" in options),
+      ),
     ).toStrictEqual(Option.some(false));
   });
 
   it("name what is wrong in a field the media show, and nothing in one they hide", () => {
-    expect(
-      optionsOf("tiktok", { videoCoverTimestampMs: "1.5s" }, ["video"])
-    ).toStrictEqual(
-      Result.fail([{ _tag: "invalid", field: "videoCoverTimestampMs" }])
+    expect(optionsOf("tiktok", { videoCoverTimestampMs: "1.5s" }, ["video"])).toStrictEqual(
+      Result.fail([{ _tag: "invalid", field: "videoCoverTimestampMs" }]),
     );
-    expect(
-      optionsOf("tiktok", { videoCoverTimestampMs: "1.5s" }, ["image"])
-    ).toStrictEqual(Result.succeed(Option.some({ platform: "tiktok" })));
+    expect(optionsOf("tiktok", { videoCoverTimestampMs: "1.5s" }, ["image"])).toStrictEqual(
+      Result.succeed(Option.some({ platform: "tiktok" })),
+    );
   });
 });
 
 describe("Instagram's collaborators", () => {
   it("take three accounts at most", () => {
-    expect(
-      optionsOf("instagram", { collaborators: "a.one, b_two, c3, d4" })
-    ).toStrictEqual(
-      Result.fail([
-        { _tag: "tooMany", count: 4, field: "collaborators", maximum: 3 },
-      ])
+    expect(optionsOf("instagram", { collaborators: "a.one, b_two, c3, d4" })).toStrictEqual(
+      Result.fail([{ _tag: "tooMany", count: 4, field: "collaborators", maximum: 3 }]),
     );
-    expect(
-      optionsOf("instagram", { collaborators: "a.one, b_two, c3" })
-    ).toStrictEqual(
+    expect(optionsOf("instagram", { collaborators: "a.one, b_two, c3" })).toStrictEqual(
       Result.succeed(
         Option.some({
           collaborators: ["a.one", "b_two", "c3"],
           platform: "instagram",
-        })
-      )
+        }),
+      ),
     );
   });
 });
@@ -1020,9 +940,10 @@ describe(mediaKindsOf, () => {
     const pending: AttachedKind = { media: Option.none() };
 
     expect(mediaKindsOf([])).toStrictEqual([]);
-    expect(
-      mediaKindsOf([libraryFile("image"), libraryFile("video")])
-    ).toStrictEqual(["image", "video"]);
+    expect(mediaKindsOf([libraryFile("image"), libraryFile("video")])).toStrictEqual([
+      "image",
+      "video",
+    ]);
     expect(mediaKindsOf([libraryFile("image"), pending])).toBeUndefined();
   });
 });

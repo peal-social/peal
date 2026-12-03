@@ -5,14 +5,9 @@ import type { DetailsState } from "peal-domain-agent/Conversation/Details.view";
 import { MessageId } from "peal-domain-agent/Conversation/Message.id";
 import { SkillId } from "peal-domain-agent/Skill/Skill";
 import { PostId } from "peal-domain-shared/Post.id";
-
 import { uuidV7Of } from "#agent/ids.ts";
 import { approvalStateOf, markdownOf, timelineOf } from "#agent/timeline.ts";
-import {
-  noTranscript,
-  TranscriptSchema,
-  transcriptPath,
-} from "#agent/transcript.ts";
+import { noTranscript, TranscriptSchema, transcriptPath } from "#agent/transcript.ts";
 
 const at = (iso: string) => DateTime.makeUnsafe(iso);
 
@@ -29,7 +24,7 @@ const asked = (until: string): Approval => ({
 
 const details = (
   messages: readonly string[],
-  approvals: Record<string, Approval> = {}
+  approvals: Record<string, Approval> = {},
 ): DetailsState => ({
   approvals,
   messages: messages.map((iso, index) => ({
@@ -58,12 +53,10 @@ describe(timelineOf, () => {
         ],
         status: "idle",
       },
-      now
+      now,
     );
 
-    expect(
-      timeline.entries.map(({ _tag, text }) => [_tag, text])
-    ).toStrictEqual([
+    expect(timeline.entries.map(({ _tag, text }) => [_tag, text])).toStrictEqual([
       ["person", "message 0"],
       ["agent", "Answer"],
       ["person", "message 1"],
@@ -73,11 +66,7 @@ describe(timelineOf, () => {
   });
 
   it("works while the person's last message has no answer after it", () => {
-    const timeline = timelineOf(
-      details(["2026-12-01T10:00:00Z"]),
-      noTranscript,
-      now
-    );
+    const timeline = timelineOf(details(["2026-12-01T10:00:00Z"]), noTranscript, now);
 
     expect(timeline.working).toBeTruthy();
   });
@@ -92,7 +81,7 @@ describe(timelineOf, () => {
         ],
         status: "working",
       },
-      now
+      now,
     );
 
     expect(timeline.working).toBeTruthy();
@@ -102,7 +91,7 @@ describe(timelineOf, () => {
     const timeline = timelineOf(
       details([]),
       { messages: [{ role: "person", seq: 1 }], status: "idle" },
-      now
+      now,
     );
 
     expect(timeline.entries).toStrictEqual([]);
@@ -119,7 +108,7 @@ describe(timelineOf, () => {
         ],
         status: "idle",
       },
-      now
+      now,
     );
 
     expect(timeline.working).toBeTruthy();
@@ -133,12 +122,10 @@ describe(timelineOf, () => {
         b: asked("2026-12-02T11:00:00Z"),
       }),
       noTranscript,
-      now
+      now,
     );
 
-    expect(
-      timeline.approvals.map(({ approvalId, state }) => [approvalId, state])
-    ).toStrictEqual([
+    expect(timeline.approvals.map(({ approvalId, state }) => [approvalId, state])).toStrictEqual([
       ["b", "waiting"],
       ["a", "expired"],
     ]);
@@ -172,7 +159,7 @@ describe(approvalStateOf, () => {
         { ...base, status: "rejected" as const },
         { ...base, status: "expired" as const },
         { ...base, status: "withdrawn" as const },
-      ].map((approval) => approvalStateOf(approval, now))
+      ].map((approval) => approvalStateOf(approval, now)),
     ).toStrictEqual([
       "preparing",
       "waiting",
@@ -196,11 +183,9 @@ describe(markdownOf, () => {
           { _tag: "agent", text: "You have **two**." },
           { _tag: "agent", text: " " },
         ],
-        { agent: "Peal", person: "You", title: "Drafts" }
-      )
-    ).toBe(
-      "# Drafts\n\n**You**\n\nFind my drafts\n\n**Peal**\n\nYou have **two**."
-    );
+        { agent: "Peal", person: "You", title: "Drafts" },
+      ),
+    ).toBe("# Drafts\n\n**You**\n\nFind my drafts\n\n**Peal**\n\nYou have **two**.");
   });
 });
 
@@ -210,28 +195,22 @@ describe(uuidV7Of, () => {
     const first = uuidV7Of(1_700_000_000_000, random);
     const later = uuidV7Of(1_700_000_000_001, new Uint8Array(10));
 
-    expect(first).toMatch(
-      /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u
-    );
+    expect(first).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u);
     expect(first < later).toBeTruthy();
   });
 });
 
 describe("the transcript's route", () => {
   it("is the conversation's, its id escaped", () => {
-    expect(transcriptPath("a/b")).toBe(
-      "/api/agent/conversations/a%2Fb/transcript"
-    );
+    expect(transcriptPath("a/b")).toBe("/api/agent/conversations/a%2Fb/transcript");
   });
 
   it("reads a page after the last one read", () => {
-    expect(transcriptPath("c1", 7)).toBe(
-      "/api/agent/conversations/c1/transcript?after=7"
-    );
+    expect(transcriptPath("c1", 7)).toBe("/api/agent/conversations/c1/transcript?after=7");
   });
 
   it("decodes the server's answer, answers and marks in the session's order", () => {
-    const decoded = Schema.decodeUnknownSync(TranscriptSchema)({
+    const decoded = Schema.decodeSync(TranscriptSchema)({
       messages: [
         { role: "person", seq: 1 },
         { role: "agent", seq: 2, text: "Hi" },

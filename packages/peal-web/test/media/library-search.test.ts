@@ -1,6 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Option } from "effect";
-
 import {
   maxMediaQueryLength,
   isNarrowed,
@@ -31,11 +30,7 @@ describe(libraryQueryStringOf, () => {
       written,
       libraryQueryStringOf({ kind: null, text: "   " }),
       librarySearchOf(new URLSearchParams(written)),
-    ]).toStrictEqual([
-      "q=beach&kind=image",
-      "",
-      { kind: "image", text: "beach" },
-    ]);
+    ]).toStrictEqual(["q=beach&kind=image", "", { kind: "image", text: "beach" }]);
   });
 });
 
@@ -52,9 +47,7 @@ describe(queryOf, () => {
   });
 
   it("asks for the text composed, as the server keeps names", () => {
-    expect(queryOf({ kind: null, text: "e\u0301te\u0301" }).name).toBe(
-      "\u00E9t\u00E9"
-    );
+    expect(queryOf({ kind: null, text: "e\u0301te\u0301" }).name).toBe("\u00E9t\u00E9");
   });
 
   it("cuts a text longer than the API takes, never inside a character", () => {
@@ -87,8 +80,6 @@ describe(pageKeyOf, () => {
       workspaceId: "w1",
     });
     expect(key).not.toBe(pageKeyOf("w1", search, Option.none()));
-    expect(key).not.toBe(
-      pageKeyOf("w1", { ...search, kind: "image" }, Option.some("c1"))
-    );
+    expect(key).not.toBe(pageKeyOf("w1", { ...search, kind: "image" }, Option.some("c1")));
   });
 });

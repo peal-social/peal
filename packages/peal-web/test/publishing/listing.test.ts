@@ -11,7 +11,6 @@ import { PostTargetId } from "peal-domain-shared/PostTarget.id";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { UserId } from "peal-domain-shared/User.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
-
 import {
   decisionOf,
   isRemovedEverywhere,
@@ -72,7 +71,7 @@ describe(listedPostOf, () => {
         schedule,
         slot: SlotId.make("queue-1@2026-12-03T09:00:00.000Z"),
       }),
-      ["tag-1"]
+      ["tag-1"],
     );
 
     expect([
@@ -81,13 +80,7 @@ describe(listedPostOf, () => {
       post?.tagIds,
       post?.content.text,
       post?.schedule?.timeZone,
-    ]).toStrictEqual([
-      "scheduled",
-      "queue-1",
-      ["tag-1"],
-      "Launch day",
-      "Europe/Paris",
-    ]);
+    ]).toStrictEqual(["scheduled", "queue-1", ["tag-1"], "Launch day", "Europe/Paris"]);
   });
 
   it("leaves out a post that could not be read", () => {
@@ -109,22 +102,15 @@ describe(decisionOf, () => {
         slot: null,
         subjectHash: "5a",
       }),
-      []
+      [],
     );
 
-    const [draft] = listedPostOf(
-      row({ status: "draft" }),
-      written({ _tag: "Draft" }),
-      []
-    );
+    const [draft] = listedPostOf(row({ status: "draft" }), written({ _tag: "Draft" }), []);
 
     expect([
       waiting === undefined ? null : decisionOf(waiting),
       draft === undefined ? null : decisionOf(draft),
-    ]).toStrictEqual([
-      { requestId: RequestId.make("p1/approval/1"), subjectHash: "5a" },
-      null,
-    ]);
+    ]).toStrictEqual([{ requestId: RequestId.make("p1/approval/1"), subjectHash: "5a" }, null]);
   });
 });
 
@@ -145,10 +131,8 @@ describe(everyPlaced, () => {
         row({ queueId: QueueId.make("q1"), status: "pendingApproval" }),
         row({ status: "cancelled" }),
         row({ status: "draft" }),
-      ])
-    ).toStrictEqual([
-      { at, post: { id: "p1", queueId: "q1", status: "awaitingApproval" } },
-    ]);
+      ]),
+    ).toStrictEqual([{ at, post: { id: "p1", queueId: "q1", status: "awaitingApproval" } }]);
   });
 });
 

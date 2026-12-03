@@ -23,10 +23,7 @@ export const layoutOf = (query: QueryString): PostsLayout =>
 // several ids each, comma-separated, the list one.
 const sharedFilters = ["channel", "tag", "queue"] as const;
 
-const keptValue = (
-  value: string | null,
-  layout: PostsLayout
-): string | undefined => {
+const keptValue = (value: string | null, layout: PostsLayout): string | undefined => {
   if (value === null) {
     return undefined;
   }

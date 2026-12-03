@@ -1,8 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
-
 import { commentTargetOf } from "#inbox/comment-target.ts";
 import { choiceOnDraft, replyChoice } from "#inbox/composer-choice.ts";
-
 import { commentOf } from "./fixtures.ts";
 
 // Oldest first, as the thread's page lays them out.
@@ -32,9 +30,7 @@ describe("whom the comment composer answers", () => {
   it("leaves a chosen comment the platform deleted before the member wrote", () => {
     const gone = { ...later, shown: false };
 
-    expect(
-      commentTargetOf([answered, waiting, gone], replyChoice(later.commentId))
-    ).toBe(waiting);
+    expect(commentTargetOf([answered, waiting, gone], replyChoice(later.commentId))).toBe(waiting);
   });
 
   it("keeps a draft on its comment once the member writes, whatever a refresh answers", () => {
@@ -54,7 +50,7 @@ describe("whom the comment composer answers", () => {
     const emptied = choiceOnDraft(
       choiceOnDraft(null, waiting.commentId, "T"),
       waiting.commentId,
-      ""
+      "",
     );
 
     expect([

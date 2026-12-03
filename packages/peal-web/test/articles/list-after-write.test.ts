@@ -1,5 +1,4 @@
 import { describe, expect, it } from "@effect/vitest";
-
 import { listOptionsOf, receiptOf } from "#articles/api.ts";
 
 // The articles' list is a projection the blogs model writes a moment after

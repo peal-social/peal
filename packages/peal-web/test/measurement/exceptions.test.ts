@@ -1,14 +1,10 @@
 // Errors reach the measurement only as the intake was sent them: the same
 // reports, once each, ten a page, already redacted.
 import { describe, expect, it } from "@effect/vitest";
-
 import type { ClientErrorReport } from "#errors/client-error.ts";
 import { reportOf } from "#errors/report.ts";
 import { makeReportChannel, maxReportsPerPage } from "#errors/reporter.ts";
-import {
-  errorOfReport,
-  exceptionPropertiesOf,
-} from "#measurement/exceptions.ts";
+import { errorOfReport, exceptionPropertiesOf } from "#measurement/exceptions.ts";
 
 const place = {
   kind: "uncaught" as const,
@@ -54,7 +50,7 @@ describe(makeReportChannel, () => {
 describe(errorOfReport, () => {
   it("holds the report's redacted message and stack, never the raw ones", () => {
     const raw = new Error(
-      "Failed for someone@example.test on 4d5e6f7a-8b9c-4d0e-9f1a-2b3c4d5e6f70 with peal_synthetic_key at https://app.peal.test/reset?token=secret"
+      "Failed for someone@example.test on 4d5e6f7a-8b9c-4d0e-9f1a-2b3c4d5e6f70 with peal_synthetic_key at https://app.peal.test/reset?token=secret",
     );
 
     raw.stack = `Error: ${raw.message}\n    at https://app.peal.test/_next/x.js?token=secret:1:2`;

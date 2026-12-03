@@ -2,19 +2,14 @@ import { assert, describe, it } from "@effect/vitest";
 import { Effect, Layer } from "effect";
 import { RpcClient } from "effect/rpc";
 import type { RpcMessage } from "effect/rpc";
-
 import { noticingRefusals } from "#api/noticing-refusals.ts";
 import { onTwoStepRefusal } from "#two-step/refusals.ts";
 
 // A protocol that answers each request with the message `answer` gives,
 // through the writer its `run` was given, as the server's answer arrives.
-const answering = (
-  answer: (requestId: string) => RpcMessage.FromServerEncoded
-) =>
+const answering = (answer: (requestId: string) => RpcMessage.FromServerEncoded) =>
   Layer.sync(RpcClient.Protocol, () => {
-    let writer:
-      | ((message: RpcMessage.FromServerEncoded) => Effect.Effect<void>)
-      | undefined;
+    let writer: ((message: RpcMessage.FromServerEncoded) => Effect.Effect<void>) | undefined;
 
     return RpcClient.Protocol.of({
       codecFor: () => {
@@ -51,9 +46,7 @@ const request: RpcMessage.RequestEncoded = {
 };
 
 /** What the client receives and what the page is told, for one answer. */
-const exchange = (
-  answer: (requestId: string) => RpcMessage.FromServerEncoded
-) =>
+const exchange = (answer: (requestId: string) => RpcMessage.FromServerEncoded) =>
   Effect.gen(function* exchanged() {
     const received: RpcMessage.FromServerEncoded[] = [];
     let told = 0;
@@ -73,27 +66,21 @@ const exchange = (
   }).pipe(Effect.provide(noticingRefusals(answering(answer))));
 
 describe(noticingRefusals, () => {
-  it.effect(
-    "tells the page when the session refuses for want of two-step verification",
-    () =>
-      Effect.gen(function* refused() {
-        const { received, told } = yield* exchange((id) =>
-          failure(id, { _tag: "SecondStepRequired" })
-        );
+  it.effect("tells the page when the session refuses for want of two-step verification", () =>
+    Effect.gen(function* refused() {
+      const { received, told } = yield* exchange((id) =>
+        failure(id, { _tag: "SecondStepRequired" }),
+      );
 
-        assert.strictEqual(told, 1);
-        // The caller still gets the refusal, unchanged.
-        assert.deepStrictEqual(received, [
-          failure("1", { _tag: "SecondStepRequired" }),
-        ]);
-      })
+      assert.strictEqual(told, 1);
+      // The caller still gets the refusal, unchanged.
+      assert.deepStrictEqual(received, [failure("1", { _tag: "SecondStepRequired" })]);
+    }),
   );
 
   it.effect("stays quiet for any other answer", () =>
     Effect.gen(function* quiet() {
-      const other = yield* exchange((id) =>
-        failure(id, { _tag: "MissingPermission" })
-      );
+      const other = yield* exchange((id) => failure(id, { _tag: "MissingPermission" }));
 
       const success = yield* exchange((id) => ({
         _tag: "Exit",
@@ -104,6 +91,6 @@ describe(noticingRefusals, () => {
       assert.strictEqual(other.told, 0);
       assert.strictEqual(success.told, 0);
       assert.strictEqual(success.received.length, 1);
-    })
+    }),
   );
 });

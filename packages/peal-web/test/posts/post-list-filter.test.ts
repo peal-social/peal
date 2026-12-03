@@ -1,5 +1,4 @@
 import { describe, expect, it } from "@effect/vitest";
-
 import {
   filtersOf,
   isFiltering,
@@ -17,10 +16,8 @@ describe(filtersOf, () => {
   it("reads every filter the query string holds", () => {
     expect(
       filtersOf(
-        new URLSearchParams(
-          `status=finished&outcome=failed&channel=${channelId}&tag=${tagId}`
-        )
-      )
+        new URLSearchParams(`status=finished&outcome=failed&channel=${channelId}&tag=${tagId}`),
+      ),
     ).toStrictEqual({
       channelId,
       outcome: "failed",
@@ -34,18 +31,17 @@ describe(filtersOf, () => {
   });
 
   it("ignores a value it does not know, as a link written by hand may hold", () => {
-    expect(
-      filtersOf(new URLSearchParams("status=lost&sort=random&outcome=won"))
-    ).toStrictEqual(noFilters);
+    expect(filtersOf(new URLSearchParams("status=lost&sort=random&outcome=won"))).toStrictEqual(
+      noFilters,
+    );
   });
 
   it("keeps an outcome only with the finished posts", () => {
-    expect(
-      filtersOf(new URLSearchParams("status=scheduled&outcome=failed"))
-    ).toStrictEqual({ ...noFilters, status: "scheduled" });
-    expect(filtersOf(new URLSearchParams("outcome=failed"))).toStrictEqual(
-      noFilters
-    );
+    expect(filtersOf(new URLSearchParams("status=scheduled&outcome=failed"))).toStrictEqual({
+      ...noFilters,
+      status: "scheduled",
+    });
+    expect(filtersOf(new URLSearchParams("outcome=failed"))).toStrictEqual(noFilters);
   });
 });
 
@@ -68,7 +64,7 @@ describe(listInputOf, () => {
         queueId: "queue-1",
         status: "awaitingApproval",
         tagId,
-      })
+      }),
     ).toStrictEqual({
       queueIds: ["queue-1"],
       result: "failed",
@@ -88,18 +84,16 @@ describe(isFiltering, () => {
 
 describe(withFilter, () => {
   it("sets one filter and keeps the others", () => {
-    expect(
-      withFilter({ ...noFilters, tagId }, "channel", channelId)
-    ).toStrictEqual({ ...noFilters, channelId, tagId });
+    expect(withFilter({ ...noFilters, tagId }, "channel", channelId)).toStrictEqual({
+      ...noFilters,
+      channelId,
+      tagId,
+    });
   });
 
   it("takes a filter off, and the outcome with the finished status", () => {
     expect(
-      withFilter(
-        { ...noFilters, outcome: "failed", status: "finished" },
-        "status",
-        undefined
-      )
+      withFilter({ ...noFilters, outcome: "failed", status: "finished" }, "status", undefined),
     ).toStrictEqual(noFilters);
   });
 
@@ -110,9 +104,7 @@ describe(withFilter, () => {
 
 describe(postViewPath, () => {
   it("writes each tab's address as its link does", () => {
-    expect(
-      (["all", "drafts", "scheduled", "approval"] as const).map(postViewPath)
-    ).toStrictEqual([
+    expect((["all", "drafts", "scheduled", "approval"] as const).map(postViewPath)).toStrictEqual([
       "/posts",
       "/posts?status=draft",
       "/posts?status=scheduled",

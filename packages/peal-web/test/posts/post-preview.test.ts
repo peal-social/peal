@@ -2,7 +2,6 @@ import { describe, expect, it } from "@effect/vitest";
 import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
 import { PostTargetId } from "peal-domain-shared/PostTarget.id";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
-
 import {
   noPreview,
   previewAnswerOf,
@@ -10,7 +9,7 @@ import {
   previewed,
   shouldAsk,
 } from "#posts/post-preview.ts";
-import type { Draft } from "#posts/use-post-requests.ts";
+import type { Draft } from "#posts/post-preview.ts";
 
 const mastodon = SocialAccountId.make("00000000-0000-7000-8000-00000000c001");
 const x = SocialAccountId.make("00000000-0000-7000-8000-00000000c002");
@@ -49,10 +48,7 @@ describe(previewAnswerOf, () => {
   it("shows each channel the text it receives, its own or the post's, and its parts", () => {
     const { channels } = previewAnswerOf(draft, platformOf, { violations: [] });
 
-    expect(channels.map(({ channelId }) => channelId)).toStrictEqual([
-      mastodon,
-      x,
-    ]);
+    expect(channels.map(({ channelId }) => channelId)).toStrictEqual([mastodon, x]);
     expect(channels[0]?.text).toBe("Own text");
     expect(channels[1]?.text).toBe("Launch day");
     expect(channels[1]?.parts).toStrictEqual([
@@ -79,14 +75,13 @@ const answer = (text: string) => ({ text });
 
 describe(previewed, () => {
   it("keeps the last preview, dimmed, while a newer one is asked", () => {
-    const shown = previewed(
-      previewed(noPreview(), { _tag: "asked", key: "one", request: 1 }),
-      { _tag: "answered", request: 1, value: answer("one") }
-    );
+    const shown = previewed(previewed(noPreview(), { _tag: "asked", key: "one", request: 1 }), {
+      _tag: "answered",
+      request: 1,
+      value: answer("one"),
+    });
 
-    expect(
-      previewed(shown, { _tag: "asked", key: "two", request: 2 })
-    ).toStrictEqual({
+    expect(previewed(shown, { _tag: "asked", key: "two", request: 2 })).toStrictEqual({
       asked: "two",
       latest: 2,
       shown: answer("one"),
@@ -95,10 +90,11 @@ describe(previewed, () => {
   });
 
   it("drops an answer whose request is not the latest", () => {
-    const asked = previewed(
-      previewed(noPreview(), { _tag: "asked", key: "one", request: 1 }),
-      { _tag: "asked", key: "two", request: 2 }
-    );
+    const asked = previewed(previewed(noPreview(), { _tag: "asked", key: "one", request: 1 }), {
+      _tag: "asked",
+      key: "two",
+      request: 2,
+    });
 
     const late = previewed(asked, {
       _tag: "answered",
@@ -107,9 +103,7 @@ describe(previewed, () => {
     });
 
     expect(late).toStrictEqual(asked);
-    expect(
-      previewed(late, { _tag: "answered", request: 2, value: answer("two") })
-    ).toStrictEqual({
+    expect(previewed(late, { _tag: "answered", request: 2, value: answer("two") })).toStrictEqual({
       asked: "two",
       latest: 2,
       shown: answer("two"),
@@ -118,24 +112,21 @@ describe(previewed, () => {
   });
 
   it("says the latest request failed, keeping the last preview", () => {
-    const shown = previewed(
-      previewed(noPreview(), { _tag: "asked", key: "one", request: 1 }),
-      { _tag: "answered", request: 1, value: answer("one") }
-    );
+    const shown = previewed(previewed(noPreview(), { _tag: "asked", key: "one", request: 1 }), {
+      _tag: "answered",
+      request: 1,
+      value: answer("one"),
+    });
 
     const asked = previewed(shown, { _tag: "asked", key: "two", request: 2 });
 
-    expect(
-      previewed(asked, { _tag: "failed", forbidden: false, request: 2 })
-    ).toStrictEqual({
+    expect(previewed(asked, { _tag: "failed", forbidden: false, request: 2 })).toStrictEqual({
       asked: "two",
       latest: 2,
       shown: answer("one"),
       status: "failed",
     });
-    expect(
-      previewed(asked, { _tag: "failed", forbidden: false, request: 1 })
-    ).toStrictEqual(asked);
+    expect(previewed(asked, { _tag: "failed", forbidden: false, request: 1 })).toStrictEqual(asked);
   });
 
   it("hides the previews from a member who may not read what they need", () => {
@@ -145,17 +136,18 @@ describe(previewed, () => {
       request: 1,
     });
 
-    expect(
-      previewed(asked, { _tag: "failed", forbidden: true, request: 1 }).status
-    ).toBe("forbidden");
+    expect(previewed(asked, { _tag: "failed", forbidden: true, request: 1 }).status).toBe(
+      "forbidden",
+    );
   });
 });
 
 describe(previewOf, () => {
-  const shown = previewed(
-    previewed(noPreview(), { _tag: "asked", key: "one", request: 1 }),
-    { _tag: "answered", request: 1, value: answer("one") }
-  );
+  const shown = previewed(previewed(noPreview(), { _tag: "asked", key: "one", request: 1 }), {
+    _tag: "answered",
+    request: 1,
+    value: answer("one"),
+  });
 
   it("dims the preview as soon as the post differs from the one asked", () => {
     expect(previewOf(shown, "two").status).toBe("loading");
@@ -168,10 +160,11 @@ describe(previewOf, () => {
 });
 
 describe(shouldAsk, () => {
-  const shown = previewed(
-    previewed(noPreview(), { _tag: "asked", key: "one", request: 1 }),
-    { _tag: "answered", request: 1, value: answer("one") }
-  );
+  const shown = previewed(previewed(noPreview(), { _tag: "asked", key: "one", request: 1 }), {
+    _tag: "answered",
+    request: 1,
+    value: answer("one"),
+  });
 
   it("asks for a post that changed, and nothing while it is the same", () => {
     expect(shouldAsk(shown, "two")).toBeTruthy();
@@ -180,10 +173,11 @@ describe(shouldAsk, () => {
   });
 
   it("asks nothing more of a member refused once, whatever changes", () => {
-    const refused = previewed(
-      previewed(shown, { _tag: "asked", key: "two", request: 2 }),
-      { _tag: "failed", forbidden: true, request: 2 }
-    );
+    const refused = previewed(previewed(shown, { _tag: "asked", key: "two", request: 2 }), {
+      _tag: "failed",
+      forbidden: true,
+      request: 2,
+    });
 
     expect(shouldAsk(refused, "three")).toBeFalsy();
   });

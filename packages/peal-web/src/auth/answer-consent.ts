@@ -22,14 +22,12 @@ export const makeAnswerConsent =
     consent,
     setActive,
   }: {
-    readonly consent: (
-      answer: ConsentAnswer | { readonly accept: false }
-    ) => Promise<ConsentReply>;
+    readonly consent: (answer: ConsentAnswer | { readonly accept: false }) => Promise<ConsentReply>;
     readonly setActive: (organizationId: string) => Promise<SetActiveAnswer>;
   }) =>
   async (
     answer: ConsentAnswer | { readonly accept: false },
-    shown: string | undefined
+    shown: string | undefined,
   ): Promise<boolean> => {
     if (answer.accept && shown !== undefined) {
       const kept = await setActive(shown)

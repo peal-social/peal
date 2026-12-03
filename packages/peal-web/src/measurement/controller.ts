@@ -35,9 +35,7 @@ export interface MeasurementController {
  * where the last one left it. A load that fails leaves the page
  * unmeasured.
  */
-export const makeController = (
-  load: () => Promise<MeasurementSdk>
-): MeasurementController => {
+export const makeController = (load: () => Promise<MeasurementSdk>): MeasurementController => {
   let sdk: MeasurementSdk | null = null;
   let loading = false;
   let applied: Applied = notStarted;
@@ -47,12 +45,7 @@ export const makeController = (
   const beforeSend = (event: MeasuredEvent) => sanitized(event, state);
 
   const apply = (loaded: MeasurementSdk, asked: Asked) => {
-    applied = applyState(
-      loaded,
-      { ...asked.session, beforeSend },
-      applied,
-      asked.wanted
-    );
+    applied = applyState(loaded, { ...asked.session, beforeSend }, applied, asked.wanted);
   };
 
   const ask = async (asked: Asked) => {

@@ -1,6 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
 import { DateTime, Option } from "effect";
-
 import {
   defaultQueueOf,
   previewOf,
@@ -33,7 +32,7 @@ describe(slotsInWeek, () => {
         { day: "sunday", time: "08:00" },
         { day: "monday", time: "17:30" },
         { day: "monday", time: "09:00" },
-      ])
+      ]),
     ).toStrictEqual([
       { day: "monday", time: "09:00" },
       { day: "monday", time: "17:30" },
@@ -50,9 +49,7 @@ describe(withSlot, () => {
     });
 
     expect(added).toHaveLength(1);
-    expect(withoutSlot(added, { day: "monday", time: "09:00" })).toStrictEqual(
-      []
-    );
+    expect(withoutSlot(added, { day: "monday", time: "09:00" })).toStrictEqual([]);
   });
 });
 
@@ -65,7 +62,7 @@ describe(queueDetailsOf, () => {
         name: " Weekdays ",
         slots: [{ day: "monday", time: "09:30" }],
         timeZone: "Europe/Paris",
-      })
+      }),
     ).toStrictEqual(
       Option.some({
         isDefault: true,
@@ -73,7 +70,7 @@ describe(queueDetailsOf, () => {
         socialAccountIds: ["c1"],
         timeZone: "Europe/Paris",
         week: [{ day: "monday", time: { hour: 9, minute: 30 } }],
-      })
+      }),
     );
   });
 
@@ -86,18 +83,12 @@ describe(queueDetailsOf, () => {
       timeZone: "UTC",
     };
 
-    expect(queueDetailsOf({ ...draft, name: "  " })).toStrictEqual(
-      Option.none()
-    );
-    expect(
-      queueDetailsOf({ ...draft, timeZone: "Mars/Olympus" })
-    ).toStrictEqual(Option.none());
+    expect(queueDetailsOf({ ...draft, name: "  " })).toStrictEqual(Option.none());
+    expect(queueDetailsOf({ ...draft, timeZone: "Mars/Olympus" })).toStrictEqual(Option.none());
   });
 
   it("starts the form from a queue, without its channels disconnected since", () => {
-    expect(
-      queueDraftOf(queue({ channelIds: ["c1", "gone"] }), [{ id: "c1" }])
-    ).toStrictEqual({
+    expect(queueDraftOf(queue({ channelIds: ["c1", "gone"] }), [{ id: "c1" }])).toStrictEqual({
       channelIds: ["c1"],
       isDefault: false,
       name: "Weekdays",
@@ -112,9 +103,7 @@ describe(defaultQueueOf, () => {
     const first = queue({ id: "a" });
     const preferred = queue({ id: "b", isDefault: true });
 
-    expect(defaultQueueOf([first, preferred])).toStrictEqual(
-      Option.some(preferred)
-    );
+    expect(defaultQueueOf([first, preferred])).toStrictEqual(Option.some(preferred));
     expect(defaultQueueOf([first])).toStrictEqual(Option.some(first));
     expect(defaultQueueOf([])).toStrictEqual(Option.none());
   });
@@ -136,7 +125,7 @@ describe(timetableChanged, () => {
           { day: "monday", time: "09:00" },
         ],
         timeZone: before.timeZone,
-      })
+      }),
     ).toBeFalsy();
   });
 
@@ -145,11 +134,9 @@ describe(timetableChanged, () => {
       timetableChanged(before, {
         slots: [{ day: "monday", time: "09:00" }],
         timeZone: before.timeZone,
-      })
+      }),
     ).toBeTruthy();
-    expect(
-      timetableChanged(before, { slots: before.slots, timeZone: "Asia/Tokyo" })
-    ).toBeTruthy();
+    expect(timetableChanged(before, { slots: before.slots, timeZone: "Asia/Tokyo" })).toBeTruthy();
   });
 });
 

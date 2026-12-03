@@ -12,7 +12,7 @@ export interface PlatformGroup<C extends Pick<SocialChannel, "platform">> {
  * and its list of channels read the same groups.
  */
 export const platformGroupsOf = <C extends Pick<SocialChannel, "platform">>(
-  channels: readonly C[]
+  channels: readonly C[],
 ): readonly PlatformGroup<C>[] => {
   const groups = new Map<Platform, C[]>();
 
@@ -42,12 +42,12 @@ export type GroupChoice = "all" | "none" | "some";
  */
 export const groupChoiceOf = (
   group: readonly Pick<SocialChannel, "id" | "status">[],
-  selected: readonly string[]
+  selected: readonly string[],
 ): GroupChoice => {
   const chosen = group.filter(({ id }) => selected.includes(id)).length;
 
   const offered = group.filter(
-    ({ id, status }) => status === "active" || selected.includes(id)
+    ({ id, status }) => status === "active" || selected.includes(id),
   ).length;
 
   if (chosen === 0) {
@@ -68,7 +68,7 @@ export const withGroup = (
   channels: readonly Pick<SocialChannel, "id" | "status">[],
   selected: readonly string[],
   group: readonly Pick<SocialChannel, "id">[],
-  checked: boolean
+  checked: boolean,
 ): readonly string[] =>
   channels.flatMap(({ id, status }) => {
     if (!group.some((member) => member.id === id)) {
@@ -97,14 +97,9 @@ const wordsOf = (query: string): readonly string[] =>
 export const answersSearch = (
   channel: Pick<SocialChannel, "displayName" | "handle" | "label">,
   platformName: string,
-  query: string
+  query: string,
 ): boolean => {
-  const names = [
-    channel.label ?? "",
-    channel.displayName ?? "",
-    channel.handle,
-    platformName,
-  ]
+  const names = [channel.label ?? "", channel.displayName ?? "", channel.handle, platformName]
     .join(" ")
     .toLocaleLowerCase();
 

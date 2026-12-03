@@ -38,7 +38,7 @@ export interface PostTexts {
 export const withSignature = (
   { overrides, text }: PostTexts,
   channelId: string | undefined,
-  signature: string
+  signature: string,
 ): PostTexts => {
   if (channelId === undefined) {
     return { overrides, text: signedText(text, signature) };
@@ -65,9 +65,7 @@ export interface PartTexts {
 }
 
 /** A post's texts, and the parts that follow it. */
-export interface ThreadTexts<
-  P extends PartTexts = PartTexts,
-> extends PostTexts {
+export interface ThreadTexts<P extends PartTexts = PartTexts> extends PostTexts {
   readonly parts: readonly P[];
 }
 
@@ -78,7 +76,7 @@ export interface ThreadTexts<
 export const withSignatureUnderLastPart = <P extends PartTexts>(
   texts: ThreadTexts<P>,
   channelId: string | undefined,
-  signature: string
+  signature: string,
 ): ThreadTexts<P> => {
   const last = texts.parts.at(-1);
 
@@ -88,13 +86,11 @@ export const withSignatureUnderLastPart = <P extends PartTexts>(
 
   const signed = withSignature(
     {
-      overrides: Object.fromEntries(
-        last.overrides.map(({ channelId: id, text }) => [id, text])
-      ),
+      overrides: Object.fromEntries(last.overrides.map(({ channelId: id, text }) => [id, text])),
       text: last.text,
     },
     channelId,
-    signature
+    signature,
   );
 
   return {
@@ -114,22 +110,16 @@ export const withSignatureUnderLastPart = <P extends PartTexts>(
 
 // One part of the model's content with the signature under its text, or
 // under one social account's own text there.
-const signedPart = (
-  part: Part,
-  socialAccountId: string | undefined,
-  signature: string
-): Part => {
+const signedPart = (part: Part, socialAccountId: string | undefined, signature: string): Part => {
   const overrides = part.overrides ?? [];
 
   const signed = withSignature(
     {
-      overrides: Object.fromEntries(
-        overrides.map((each) => [each.socialAccountId, each.text])
-      ),
+      overrides: Object.fromEntries(overrides.map((each) => [each.socialAccountId, each.text])),
       text: part.text,
     },
     socialAccountId,
-    signature
+    signature,
   );
 
   const kept = overrides.map((each) => ({
@@ -164,12 +154,10 @@ const signedPart = (
 export const signedContent = (
   content: Content,
   socialAccountId: string | undefined,
-  signature: string
+  signature: string,
 ): Content => ({
   ...content,
   parts: content.parts.map((part, index) =>
-    index === content.parts.length - 1
-      ? signedPart(part, socialAccountId, signature)
-      : part
+    index === content.parts.length - 1 ? signedPart(part, socialAccountId, signature) : part,
   ),
 });

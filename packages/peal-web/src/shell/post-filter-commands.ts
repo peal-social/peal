@@ -1,9 +1,5 @@
 import { noFilters, postViews, queryOf } from "#posts/post-list-filter.ts";
-import type {
-  PostListFilters,
-  PostOutcome,
-  PostView,
-} from "#posts/post-list-filter.ts";
+import type { PostListFilters, PostOutcome, PostView } from "#posts/post-list-filter.ts";
 import type { PostStatus } from "#posts/shapes.ts";
 import { goViewKeys } from "#shell/keys.ts";
 import { workspacePath } from "#shell/workspace-path.ts";
@@ -32,10 +28,7 @@ const filtersOfCommand = (command: PostFilterCommand): PostListFilters =>
     : { ...noFilters, outcome: command.outcome, status: "finished" };
 
 /** Where a filter command opens the workspace's posts list, by its slug. */
-export const postFilterHref = (
-  workspace: string,
-  command: PostFilterCommand
-): string =>
+export const postFilterHref = (workspace: string, command: PostFilterCommand): string =>
   workspacePath(workspace, `/posts?${queryOf(filtersOfCommand(command))}`);
 
 /** The second key of G then … that opens the list as a command does. */

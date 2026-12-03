@@ -25,8 +25,8 @@ export const makeChooseWorkspace =
       if (error !== null) {
         report(
           new Error(
-            `Setting the active workspace answered ${String(error.status)} ${error.code ?? ""}`.trimEnd()
-          )
+            `Setting the active workspace answered ${String(error.status)} ${error.code ?? ""}`.trimEnd(),
+          ),
         );
       }
     } catch (error) {

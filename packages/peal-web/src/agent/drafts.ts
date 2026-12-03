@@ -1,5 +1,4 @@
 import { Atom } from "effect/reactivity";
-
 import type { PickedSkill } from "#agent/timeline.ts";
 import type { Refusal } from "#api/refusals.ts";
 
@@ -40,7 +39,7 @@ export const newChatKey = (workspaceId: string): string => `new:${workspaceId}`;
 
 /** A conversation's draft, by its id (or `newChatKey`). */
 export const draftAtom = Atom.family((_key: string) =>
-  Atom.make<Draft>(emptyDraft).pipe(Atom.keepAlive)
+  Atom.make<Draft>(emptyDraft).pipe(Atom.keepAlive),
 );
 
 /** The draft once its message is on its way: the field empties. */
@@ -72,7 +71,7 @@ export const refusedFrom = (
   draft: Draft,
   sent: { readonly text: string; readonly skills: readonly PickedSkill[] },
   refusal: Refusal,
-  messageId: string
+  messageId: string,
 ): Draft => {
   const untouched = draft.text === "" && draft.skills.length === 0;
 
@@ -89,11 +88,5 @@ export const refusedFrom = (
  * The id a message goes with: the lost one's when its words are the same,
  * a new one (`fresh`) otherwise.
  */
-export const messageIdFor = (
-  draft: Draft,
-  text: string,
-  fresh: () => string
-): string =>
-  draft.retry !== null && draft.retry.text === text
-    ? draft.retry.messageId
-    : fresh();
+export const messageIdFor = (draft: Draft, text: string, fresh: () => string): string =>
+  draft.retry !== null && draft.retry.text === text ? draft.retry.messageId : fresh();

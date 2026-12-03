@@ -1,5 +1,4 @@
 import { describe, expect, it } from "@effect/vitest";
-
 import type { Channel } from "#channels/accounts.ts";
 import {
   channelFilterOf,
@@ -48,19 +47,15 @@ const all = [channel, site, facebook, telegram];
 
 const shown = (query: string) =>
   all.flatMap((each) =>
-    channelMatches(each, channelFilterOf(new URLSearchParams(query)))
-      ? [each.platform]
-      : []
+    channelMatches(each, channelFilterOf(new URLSearchParams(query))) ? [each.platform] : [],
   );
 
 describe(channelFilterOf, () => {
   it("reads the address, and leaves out what it does not know", () => {
     expect(
       channelFilterOf(
-        new URLSearchParams(
-          "view=off&platform=x,nowhere,mastodon&type=chat&feature=ads,magic"
-        )
-      )
+        new URLSearchParams("view=off&platform=x,nowhere,mastodon&type=chat&feature=ads,magic"),
+      ),
     ).toStrictEqual({
       categories: ["chat"],
       direction: "asc",
@@ -70,9 +65,7 @@ describe(channelFilterOf, () => {
       platforms: ["x", "mastodon"],
       view: "off",
     });
-    expect(
-      channelFilterOf(new URLSearchParams("view=everything"))
-    ).toStrictEqual(noChannelFilter);
+    expect(channelFilterOf(new URLSearchParams("view=everything"))).toStrictEqual(noChannelFilter);
   });
 
   it("writes it back with its defaults left out", () => {
@@ -82,36 +75,23 @@ describe(channelFilterOf, () => {
         ...noChannelFilter,
         features: ["analytics", "comments"],
         view: "attention",
-      })
+      }),
     ).toBe("view=attention&feature=analytics,comments");
   });
 });
 
 describe(channelMatches, () => {
   it("shows a view's channels: those to reconnect, those turned off", () => {
-    expect(shown("")).toStrictEqual([
-      "mastodon",
-      "wordpress",
-      "facebook",
-      "telegram",
-    ]);
+    expect(shown("")).toStrictEqual(["mastodon", "wordpress", "facebook", "telegram"]);
     expect(shown("view=attention")).toStrictEqual(["facebook"]);
     expect(shown("view=off")).toStrictEqual(["telegram"]);
   });
 
   it("keeps any of a property's values, and every property chosen", () => {
-    expect(shown("platform=mastodon,telegram")).toStrictEqual([
-      "mastodon",
-      "telegram",
-    ]);
+    expect(shown("platform=mastodon,telegram")).toStrictEqual(["mastodon", "telegram"]);
     expect(shown("type=website")).toStrictEqual(["wordpress"]);
-    expect(shown("feature=ads,articles")).toStrictEqual([
-      "wordpress",
-      "facebook",
-    ]);
-    expect(shown("feature=comments&type=social&view=attention")).toStrictEqual([
-      "facebook",
-    ]);
+    expect(shown("feature=ads,articles")).toStrictEqual(["wordpress", "facebook"]);
+    expect(shown("feature=comments&type=social&view=attention")).toStrictEqual(["facebook"]);
   });
 });
 
@@ -123,19 +103,12 @@ describe(orderedChannels, () => {
   };
 
   const order = (query: string) =>
-    orderedChannels(
-      all,
-      channelFilterOf(new URLSearchParams(query)),
-      words
-    ).map(({ platform }) => platform);
+    orderedChannels(all, channelFilterOf(new URLSearchParams(query)), words).map(
+      ({ platform }) => platform,
+    );
 
   it("keeps the order they were connected in, unless asked another", () => {
-    expect(order("")).toStrictEqual([
-      "mastodon",
-      "wordpress",
-      "facebook",
-      "telegram",
-    ]);
+    expect(order("")).toStrictEqual(["mastodon", "wordpress", "facebook", "telegram"]);
     expect(order("direction=desc")).toStrictEqual([
       "telegram",
       "facebook",
@@ -145,41 +118,26 @@ describe(orderedChannels, () => {
   });
 
   it("orders by name, by platform, or those that need a hand first", () => {
-    expect(order("order=name")).toStrictEqual([
-      "mastodon",
-      "wordpress",
-      "telegram",
-      "facebook",
-    ]);
+    expect(order("order=name")).toStrictEqual(["mastodon", "wordpress", "telegram", "facebook"]);
     expect(order("order=platform")).toStrictEqual([
       "facebook",
       "mastodon",
       "telegram",
       "wordpress",
     ]);
-    expect(order("order=status")).toStrictEqual([
-      "facebook",
-      "telegram",
-      "mastodon",
-      "wordpress",
-    ]);
+    expect(order("order=status")).toStrictEqual(["facebook", "telegram", "mastodon", "wordpress"]);
   });
 
   it("writes an ordering other than the default to the address", () => {
-    expect(
-      channelQueryOf({ ...noChannelFilter, direction: "desc", order: "name" })
-    ).toBe("order=name&direction=desc");
+    expect(channelQueryOf({ ...noChannelFilter, direction: "desc", order: "name" })).toBe(
+      "order=name&direction=desc",
+    );
   });
 });
 
 describe(featuresOf, () => {
   it("says what Peal does on each kind of platform", () => {
-    expect(featuresOf("mastodon")).toStrictEqual([
-      "posts",
-      "analytics",
-      "comments",
-      "messages",
-    ]);
+    expect(featuresOf("mastodon")).toStrictEqual(["posts", "analytics", "comments", "messages"]);
     expect(featuresOf("wordpressCom")).toStrictEqual(["articles"]);
     expect(featuresOf("googleBusiness")).toContain("reviews");
     expect(featuresOf("instagram")).toContain("ads");
@@ -191,8 +149,8 @@ describe(featuresOf, () => {
   });
 
   it("calls Slack a chat, as Discord and Telegram", () => {
-    expect(
-      (["slack", "discord", "telegram", "x", "devto"] as const).map(categoryOf)
-    ).toStrictEqual(["chat", "chat", "chat", "social", "website"]);
+    expect((["slack", "discord", "telegram", "x", "devto"] as const).map(categoryOf)).toStrictEqual(
+      ["chat", "chat", "chat", "social", "website"],
+    );
   });
 });

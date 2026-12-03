@@ -1,5 +1,4 @@
 import { describe, expect, it } from "@effect/vitest";
-
 import {
   homeWorkspaceOf,
   isWorkspaceSegment,
@@ -29,7 +28,7 @@ describe(workspacePath, () => {
   it("writes a workspace's page under its slug", () => {
     expect(workspacePath("synthetic-studio")).toBe("/synthetic-studio");
     expect(workspacePath("synthetic-studio", "/posts?status=draft")).toBe(
-      "/synthetic-studio/posts?status=draft"
+      "/synthetic-studio/posts?status=draft",
     );
   });
 });
@@ -54,26 +53,20 @@ describe(namesWorkspaceById, () => {
 describe(slugAddressOf, () => {
   it("sends an address with the id on to the same page under the slug", () => {
     expect(
-      slugAddressOf(
-        { pathname: `/${studio.id}/posts/abc`, search: "?status=draft" },
-        [atelier, studio]
-      )
+      slugAddressOf({ pathname: `/${studio.id}/posts/abc`, search: "?status=draft" }, [
+        atelier,
+        studio,
+      ]),
     ).toBe("/synthetic-studio/posts/abc?status=draft");
-    expect(
-      slugAddressOf({ pathname: `/fr/${studio.id}`, search: "" }, [studio])
-    ).toBe("/fr/synthetic-studio");
+    expect(slugAddressOf({ pathname: `/fr/${studio.id}`, search: "" }, [studio])).toBe(
+      "/fr/synthetic-studio",
+    );
   });
 
   it("leaves a workspace the person is not in, and one whose slug is its id", () => {
-    expect(
-      slugAddressOf({ pathname: `/${studio.id}`, search: "" }, [atelier])
-    ).toBeNull();
-    expect(
-      slugAddressOf({ pathname: `/${customer.id}`, search: "" }, [customer])
-    ).toBeNull();
-    expect(
-      slugAddressOf({ pathname: "/synthetic-studio", search: "" }, [studio])
-    ).toBeNull();
+    expect(slugAddressOf({ pathname: `/${studio.id}`, search: "" }, [atelier])).toBeNull();
+    expect(slugAddressOf({ pathname: `/${customer.id}`, search: "" }, [customer])).toBeNull();
+    expect(slugAddressOf({ pathname: "/synthetic-studio", search: "" }, [studio])).toBeNull();
   });
 });
 

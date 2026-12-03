@@ -1,7 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import type { Violation } from "peal-domain-publishing/Rules/Violation";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
-
 import {
   chosenOptionsCount,
   copiedOptions,
@@ -28,8 +27,8 @@ describe(copiedOptions, () => {
       copiedOptions(
         "pinterest",
         { boardId: "board-a", link: "https://example.com/a", title: "A pin" },
-        { boardId: "board-b", title: "Its own" }
-      )
+        { boardId: "board-b", title: "Its own" },
+      ),
     ).toStrictEqual({
       boardId: "board-b",
       link: "https://example.com/a",
@@ -46,15 +45,16 @@ describe(copiedOptions, () => {
           thumbnailMediaId: "media-a",
           title: "T",
         },
-        { ...initialValues("youtube"), thumbnailMediaId: "media-b" }
-      )
+        { ...initialValues("youtube"), thumbnailMediaId: "media-b" },
+      ),
     ).toMatchObject({ thumbnailMediaId: "media-b", title: "T" });
   });
 
   it("starts from a new channel's values when the other has none", () => {
-    expect(
-      copiedOptions("youtube", { madeForKids: false, title: "T" }, undefined)
-    ).toMatchObject({ madeForKids: false, title: "T" });
+    expect(copiedOptions("youtube", { madeForKids: false, title: "T" }, undefined)).toMatchObject({
+      madeForKids: false,
+      title: "T",
+    });
   });
 });
 
@@ -67,7 +67,7 @@ describe(chosenOptionsCount, () => {
         ...initialValues("youtube"),
         madeForKids: false,
         title: "Field notes",
-      })
+      }),
     ).toBe(2);
   });
 
@@ -86,18 +86,14 @@ describe(missingRequired, () => {
       missingRequired(
         "youtube",
         { ...initialValues("youtube"), madeForKids: false, title: "T" },
-        undefined
-      )
+        undefined,
+      ),
     ).toStrictEqual([]);
   });
 
   it("names Pinterest's board until one is chosen", () => {
-    expect(missingRequired("pinterest", {}, undefined)).toStrictEqual([
-      "pinterest.board",
-    ]);
-    expect(
-      missingRequired("pinterest", { boardId: "board-a" }, undefined)
-    ).toStrictEqual([]);
+    expect(missingRequired("pinterest", {}, undefined)).toStrictEqual(["pinterest.board"]);
+    expect(missingRequired("pinterest", { boardId: "board-a" }, undefined)).toStrictEqual([]);
   });
 
   it("names nothing on a platform that needs nothing", () => {
@@ -136,10 +132,7 @@ describe(refusedChannelsOf, () => {
   ];
 
   it("names each channel whose options were refused, once", () => {
-    expect(refusedChannelsOf(violations)).toStrictEqual([
-      "youtube-1",
-      "pinterest-1",
-    ]);
+    expect(refusedChannelsOf(violations)).toStrictEqual(["youtube-1", "pinterest-1"]);
   });
 
   it("names none without a violation of an option", () => {

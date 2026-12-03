@@ -41,9 +41,7 @@ const check = (name: string, ok: boolean, detail: string | number = "") => {
     failures += 1;
   }
 
-  console.log(
-    `${ok ? "ok  " : "FAIL"} ${name}${ok ? "" : ` ${String(detail)}`}`
-  );
+  console.log(`${ok ? "ok  " : "FAIL"} ${name}${ok ? "" : ` ${String(detail)}`}`);
 };
 
 // Sign up through Better Auth on the app's origin, keeping the cookie.
@@ -57,9 +55,7 @@ const signUp = await fetch(`${app}/api/auth/sign-up/email`, {
   method: "POST",
 });
 
-const cookie = (signUp.headers.getSetCookie?.() ?? [])
-  .map((line) => line.split(";")[0])
-  .join("; ");
+const cookie = (signUp.headers.getSetCookie?.() ?? []).map((line) => line.split(";")[0]).join("; ");
 
 check("signs up through /api/auth", signUp.ok && cookie !== "", signUp.status);
 
@@ -68,12 +64,12 @@ const inWorkspace = { ...headers, "peal-workspace": workspaceId };
 
 const access = AccessApi.layerClient.pipe(
   Layer.provide(Domain.protocolHttp(`${app}/api/rpc/access`)),
-  Layer.provide(FetchHttpClient.layer)
+  Layer.provide(FetchHttpClient.layer),
 );
 
 const audit = AuditLogsApi.layerClient.pipe(
   Layer.provide(Domain.protocolHttp(`${app}/api/rpc/audit-logs`)),
-  Layer.provide(FetchHttpClient.layer)
+  Layer.provide(FetchHttpClient.layer),
 );
 
 const made = await Effect.runPromiseExit(
@@ -86,31 +82,28 @@ const made = await Effect.runPromiseExit(
         slug: Slug.make(`smoke-${run}`),
         workspaceId: WorkspaceId.make(workspaceId),
       },
-      { consistency: "strong", headers }
+      { consistency: "strong", headers },
     );
     yield* client.Invite(
       {
-        invitee: Invitee.plain(
-          inviteeSubject(`inv_smoke${run}`),
-          `invited-${run}@example.test`
-        ),
+        invitee: Invitee.plain(inviteeSubject(`inv_smoke${run}`), `invited-${run}@example.test`),
         invitationId: InvitationId.make(`inv_smoke${run}`),
         role: "editor",
         workspaceId: WorkspaceId.make(workspaceId),
       },
-      { consistency: "strong", headers: inWorkspace }
+      { consistency: "strong", headers: inWorkspace },
     );
 
     return yield* client.Members.get(WorkspaceId.make(workspaceId), {
       headers: inWorkspace,
     });
-  }).pipe(Effect.provide(access))
+  }).pipe(Effect.provide(access)),
 );
 
 check(
   "creates a workspace and invites through /api/rpc/access",
   made._tag === "Success" && made.value?.name === "Smoke workspace",
-  JSON.stringify(made)
+  JSON.stringify(made),
 );
 
 const activated = await fetch(`${app}/api/oauth/workspace`, {
@@ -119,11 +112,7 @@ const activated = await fetch(`${app}/api/oauth/workspace`, {
   method: "POST",
 });
 
-check(
-  "makes it the session's active workspace",
-  activated.ok,
-  activated.status
-);
+check("makes it the session's active workspace", activated.ok, activated.status);
 
 const issued = await fetch(`${app}/api/keys`, {
   body: JSON.stringify({ name: "Smoke", permissions: ["post:read"] }),
@@ -140,15 +129,15 @@ const logged = await Effect.runPromiseExit(
 
     return yield* client.List({}, { headers: inWorkspace }).pipe(
       Effect.filterOrFail((page) => page.entries.length > 0),
-      Effect.retry({ schedule: Schedule.spaced("500 millis"), times: 10 })
+      Effect.retry({ schedule: Schedule.spaced("500 millis"), times: 10 }),
     );
-  }).pipe(Effect.provide(audit))
+  }).pipe(Effect.provide(audit)),
 );
 
 check(
   "reads the audit log through /api/rpc/audit-logs",
   logged._tag === "Success" && logged.value.entries.length > 0,
-  JSON.stringify(logged)
+  JSON.stringify(logged),
 );
 
 // A live read over a WebSocket through the app's origin: a socket carries
@@ -161,26 +150,21 @@ const live = await Effect.runPromiseExit(
     return yield* client.Members.watch(WorkspaceId.make(workspaceId)).pipe(
       Stream.take(1),
       Stream.runCollect,
-      Effect.timeout("10 seconds")
+      Effect.timeout("10 seconds"),
     );
   }).pipe(
     Effect.provide(
       AccessApi.layerClient.pipe(
         Layer.provide(Domain.protocolWebSocket(`${app}/api/rpc/access`)),
         Layer.provide(
-          Layer.mergeAll(
-            FetchHttpClient.layer,
-            Socket.layerWebSocketConstructorGlobal
-          )
-        )
-      )
-    )
-  )
+          Layer.mergeAll(FetchHttpClient.layer, Socket.layerWebSocketConstructorGlobal),
+        ),
+      ),
+    ),
+  ),
 );
 
-console.log(
-  `     the live read answered: ${JSON.stringify(live).slice(0, 300)}`
-);
+console.log(`     the live read answered: ${JSON.stringify(live).slice(0, 300)}`);
 
 // A draft written through the publishing model, read back, and listed:
 // the posts' screens send and read the same.
@@ -204,7 +188,7 @@ const drafted = await Effect.runPromiseExit(
         ],
         workspaceId: WorkspaceId.make(workspaceId),
       },
-      { consistency: "strong", headers: inWorkspace }
+      { consistency: "strong", headers: inWorkspace },
     );
 
     const details = yield* client.Details.get(PostId.make(postId), {
@@ -213,7 +197,7 @@ const drafted = await Effect.runPromiseExit(
 
     const listed = yield* client.List({}, { headers: inWorkspace }).pipe(
       Effect.filterOrFail((page) => page.entries.length > 0),
-      Effect.retry({ schedule: Schedule.spaced("500 millis"), times: 10 })
+      Effect.retry({ schedule: Schedule.spaced("500 millis"), times: 10 }),
     );
 
     return { details, listed: listed.entries.length };
@@ -221,10 +205,10 @@ const drafted = await Effect.runPromiseExit(
     Effect.provide(
       PublishingApi.layerClient.pipe(
         Layer.provide(Domain.protocolHttp(`${app}/api/rpc/publishing`)),
-        Layer.provide(FetchHttpClient.layer)
-      )
-    )
-  )
+        Layer.provide(FetchHttpClient.layer),
+      ),
+    ),
+  ),
 );
 
 check(
@@ -232,31 +216,24 @@ check(
   drafted._tag === "Success" &&
     drafted.value.details?._tag === "Created" &&
     drafted.value.listed > 0,
-  JSON.stringify(drafted).slice(0, 300)
+  JSON.stringify(drafted).slice(0, 300),
 );
 
 // A channel connected through the server's connect route, with the fake
 // platform's secret sign-in, then read in the social accounts model's
 // roster; a file declared in the media model and its signed upload; the
 // billing model's standing of the workspace.
-const connected = await fetch(
-  `${app}/api/v1/social-accounts/connect/bluesky/secret`,
-  {
-    body: JSON.stringify({
-      identifier: `smoke-${run}`,
-      secret: "synthetic-app-password",
-      workspaceId,
-    }),
-    headers: { ...inWorkspace, "content-type": "application/json" },
-    method: "POST",
-  }
-);
+const connected = await fetch(`${app}/api/v1/social-accounts/connect/bluesky/secret`, {
+  body: JSON.stringify({
+    identifier: `smoke-${run}`,
+    secret: "synthetic-app-password",
+    workspaceId,
+  }),
+  headers: { ...inWorkspace, "content-type": "application/json" },
+  method: "POST",
+});
 
-check(
-  "connects a channel through the connect route",
-  connected.ok,
-  connected.status
-);
+check("connects a channel through the connect route", connected.ok, connected.status);
 
 const accounts = await Effect.runPromiseExit(
   Effect.gen(function* accounts() {
@@ -265,28 +242,26 @@ const accounts = await Effect.runPromiseExit(
     return yield* client.Roster.get(WorkspaceId.make(workspaceId), {
       headers: inWorkspace,
     }).pipe(
-      Effect.filterOrFail(
-        (roster) => Object.keys(roster?.accounts ?? {}).length > 0
-      ),
-      Effect.retry({ schedule: Schedule.spaced("500 millis"), times: 10 })
+      Effect.filterOrFail((roster) => Object.keys(roster?.accounts ?? {}).length > 0),
+      Effect.retry({ schedule: Schedule.spaced("500 millis"), times: 10 }),
     );
   }).pipe(
     Effect.provide(
       SocialAccountsApi.layerClient.pipe(
         Layer.provide(Domain.protocolHttp(`${app}/api/rpc/social-accounts`)),
-        Layer.provide(FetchHttpClient.layer)
-      )
-    )
-  )
+        Layer.provide(FetchHttpClient.layer),
+      ),
+    ),
+  ),
 );
 
 check(
   "reads the channel in the roster through /api/rpc/social-accounts",
   accounts._tag === "Success" &&
     Object.values(accounts.value?.accounts ?? {}).some(
-      (account) => account.handle === `@smoke-${run}`
+      (account) => account.handle === `@smoke-${run}`,
     ),
-  JSON.stringify(accounts).slice(0, 300)
+  JSON.stringify(accounts).slice(0, 300),
 );
 
 // The connect routes as accounts-complete left them: the listing's ways
@@ -294,9 +269,9 @@ check(
 const ListingSchema = Schema.Struct({
   platforms: Schema.Array(
     Schema.Struct({
-      logins: Schema.optionalKey(Schema.Array(Schema.String)),
+      logins: Schema.String.pipe(Schema.Array, Schema.optionalKey),
       platform: Schema.String,
-    })
+    }),
   ),
 });
 
@@ -304,16 +279,14 @@ const LinkSchema = Schema.Struct({ url: Schema.String });
 
 const HostedSchema = Schema.Struct({
   status: Schema.String,
-  waiting: Schema.optionalKey(Schema.Array(Schema.String)),
+  waiting: Schema.String.pipe(Schema.Array, Schema.optionalKey),
 });
 
 const answerOf = async <A>(
   response: Response,
-  schema: Schema.Codec<A, unknown>
+  schema: Schema.Codec<A, unknown>,
 ): Promise<A | null> =>
-  Option.getOrNull(
-    Schema.decodeUnknownOption(schema)(await response.json().catch(() => null))
-  );
+  Option.getOrNull(Schema.decodeUnknownOption(schema)(await response.json().catch(() => null)));
 
 const listing = await fetch(`${app}/api/v1/social-accounts/connect`, {
   headers: inWorkspace,
@@ -325,9 +298,9 @@ check(
   "lists each platform's ways in through the connect route",
   listing.ok &&
     (ways?.platforms ?? []).some(
-      (each) => each.platform === "linkedin" && (each.logins ?? []).length === 2
+      (each) => each.platform === "linkedin" && (each.logins ?? []).length === 2,
     ),
-  listing.status
+  listing.status,
 );
 
 const linked = await fetch(`${app}/api/v1/connect-links`, {
@@ -348,10 +321,8 @@ const hostedBody = await answerOf(hosted, HostedSchema);
 
 check(
   "reads a connect link's page by its token through /api/connect-links/hosted",
-  hosted.ok &&
-    hostedBody?.status === "open" &&
-    (hostedBody.waiting ?? []).includes("mastodon"),
-  `${linked.status} ${hosted.status}`
+  hosted.ok && hostedBody?.status === "open" && (hostedBody.waiting ?? []).includes("mastodon"),
+  `${linked.status} ${hosted.status}`,
 );
 
 const declared = await Effect.runPromiseExit(
@@ -367,7 +338,7 @@ const declared = await Effect.runPromiseExit(
         fileName: "smoke.png",
         workspaceId: WorkspaceId.make(workspaceId),
       },
-      { consistency: "strong", headers: inWorkspace }
+      { consistency: "strong", headers: inWorkspace },
     );
 
     const target = yield* client.Target({ assetId }, { headers: inWorkspace });
@@ -375,19 +346,13 @@ const declared = await Effect.runPromiseExit(
     // The library's index follows the command a moment later.
     const listed = yield* client.List({}, { headers: inWorkspace }).pipe(
       Effect.filterOrFail((page) => page.entries.length > 0),
-      Effect.retry({ schedule: Schedule.spaced("500 millis"), times: 10 })
+      Effect.retry({ schedule: Schedule.spaced("500 millis"), times: 10 }),
     );
 
     // A search by name finds it, letter case aside; another kind does not.
-    const named = yield* client.List(
-      { name: "SMOKE" },
-      { headers: inWorkspace }
-    );
+    const named = yield* client.List({ name: "SMOKE" }, { headers: inWorkspace });
 
-    const videos = yield* client.List(
-      { kind: "video" },
-      { headers: inWorkspace }
-    );
+    const videos = yield* client.List({ kind: "video" }, { headers: inWorkspace });
 
     return {
       found: named.entries.length > 0 && videos.entries.length === 0,
@@ -398,24 +363,22 @@ const declared = await Effect.runPromiseExit(
     Effect.provide(
       MediaApi.layerClient.pipe(
         Layer.provide(Domain.protocolHttp(`${app}/api/rpc/media`)),
-        Layer.provide(FetchHttpClient.layer)
-      )
-    )
-  )
+        Layer.provide(FetchHttpClient.layer),
+      ),
+    ),
+  ),
 );
 
 check(
   "finds the file by its name and kind through /api/rpc/media",
   declared._tag === "Success" && declared.value.found,
-  JSON.stringify(declared).slice(0, 300)
+  JSON.stringify(declared).slice(0, 300),
 );
 
 check(
   "declares a file and signs its upload through /api/rpc/media",
-  declared._tag === "Success" &&
-    declared.value.target === "Single" &&
-    declared.value.listed > 0,
-  JSON.stringify(declared).slice(0, 300)
+  declared._tag === "Success" && declared.value.target === "Single" && declared.value.listed > 0,
+  JSON.stringify(declared).slice(0, 300),
 );
 
 const standing = await Effect.runPromiseExit(
@@ -429,16 +392,16 @@ const standing = await Effect.runPromiseExit(
     Effect.provide(
       BillingApi.layerClient.pipe(
         Layer.provide(Domain.protocolHttp(`${app}/api/rpc/billing`)),
-        Layer.provide(FetchHttpClient.layer)
-      )
-    )
-  )
+        Layer.provide(FetchHttpClient.layer),
+      ),
+    ),
+  ),
 );
 
 check(
   "reads the workspace's standing through /api/rpc/billing",
   standing._tag === "Success",
-  JSON.stringify(standing).slice(0, 300)
+  JSON.stringify(standing).slice(0, 300),
 );
 
 // Whether the server bills, who pays for the workspace, and its month's
@@ -450,10 +413,7 @@ const billingReads = await Effect.runPromiseExit(
     const month = new Date().toISOString().slice(0, 7);
 
     return {
-      days: yield* client.AccountDays.get(
-        PeriodId.make(`${workspaceId}.${month}`),
-        options
-      ),
+      days: yield* client.AccountDays.get(PeriodId.make(`${workspaceId}.${month}`), options),
       payer: yield* client.Billed.get(WorkspaceId.make(workspaceId), options),
       prices: yield* client.Prices({}, options),
     };
@@ -461,16 +421,16 @@ const billingReads = await Effect.runPromiseExit(
     Effect.provide(
       BillingApi.layerClient.pipe(
         Layer.provide(Domain.protocolHttp(`${app}/api/rpc/billing`)),
-        Layer.provide(FetchHttpClient.layer)
-      )
-    )
-  )
+        Layer.provide(FetchHttpClient.layer),
+      ),
+    ),
+  ),
 );
 
 check(
   "reads the prices, the payer and the month's account-days through /api/rpc/billing",
   billingReads._tag === "Success",
-  JSON.stringify(billingReads).slice(0, 300)
+  JSON.stringify(billingReads).slice(0, 300),
 );
 
 const pages = [
@@ -541,17 +501,13 @@ const answers = await Promise.all(
       location: response.headers.get("location"),
       status: response.status,
     };
-  })
+  }),
 );
 
 for (const [index, [path, status]] of pages.entries()) {
   const answer = answers[index];
 
-  check(
-    `${path} answers ${status}`,
-    answer?.status === status,
-    JSON.stringify(answer)
-  );
+  check(`${path} answers ${status}`, answer?.status === status, JSON.stringify(answer));
 }
 
 const page = async (path: string): Promise<string> => {
@@ -566,10 +522,7 @@ check("the video editor's page opens", !editor.includes("Not available yet"));
 
 const members = await page(`/${workspaceId}/settings/members`);
 
-check(
-  "a workspace's page names it in its title",
-  members.includes("Smoke workspace")
-);
+check("a workspace's page names it in its title", members.includes("Smoke workspace"));
 
 // The partner account: none yet, and whether this server lets its owner open one.
 const partner = await Effect.runPromiseExit(
@@ -578,13 +531,12 @@ const partner = await Effect.runPromiseExit(
 
     const selfService = yield* client.SelfService({}, { headers: inWorkspace });
 
-    const account = yield* client.Partnership.get(
-      WorkspaceId.make(workspaceId),
-      { headers: inWorkspace }
-    );
+    const account = yield* client.Partnership.get(WorkspaceId.make(workspaceId), {
+      headers: inWorkspace,
+    });
 
     return { account, selfService };
-  }).pipe(Effect.provide(access))
+  }).pipe(Effect.provide(access)),
 );
 
 check(
@@ -592,21 +544,15 @@ check(
   partner._tag === "Success" &&
     partner.value.account === null &&
     [true, false].includes(partner.value.selfService.canOpen),
-  JSON.stringify(partner)
+  JSON.stringify(partner),
 );
 
 const signedOut = await fetch(`${app}/${workspaceId}/settings/members`, {
   redirect: "manual",
 });
 
-check(
-  "a signed-out visitor is sent to sign in",
-  signedOut.status === 307,
-  signedOut.status
-);
+check("a signed-out visitor is sent to sign in", signedOut.status === 307, signedOut.status);
 
-console.log(
-  failures === 0 ? "all checks passed" : `${String(failures)} failed`
-);
+console.log(failures === 0 ? "all checks passed" : `${String(failures)} failed`);
 
 process.exit(failures === 0 ? 0 : 1);

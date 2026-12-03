@@ -36,56 +36,40 @@ export interface DescribedOption {
 }
 
 /** The composer's field for an option of a platform, if it has one. */
-export type DescribeOption = (
-  platform: string,
-  name: string
-) => DescribedOption | undefined;
+export type DescribeOption = (platform: string, name: string) => DescribedOption | undefined;
 
 // The options as the model holds them: plain values under their names.
-const decodeHeld = Schema.decodeUnknownOption(
-  Schema.Record(Schema.String, Schema.Json)
-);
+const decodeHeld = Schema.decodeUnknownOption(Schema.Record(Schema.String, Schema.Json));
 
 const decodeText = Schema.decodeUnknownOption(Schema.String);
 const decodeBoolean = Schema.decodeUnknownOption(Schema.Boolean);
 const decodeNumber = Schema.decodeUnknownOption(Schema.Number);
 const decodeTags = Schema.decodeUnknownOption(Schema.Array(Schema.String));
 
-const decodeMentions = Schema.decodeUnknownOption(
-  Schema.Array(LinkedInMentionSchema)
-);
+const decodeMentions = Schema.decodeUnknownOption(Schema.Array(LinkedInMentionSchema));
 
 const text = (written: string): ShownValue => ({ kind: "text", text: written });
 
-const valueOf = (
-  field: DescribedOption | undefined,
-  held: Schema.Json
-): ShownValue =>
+const valueOf = (field: DescribedOption | undefined, held: Schema.Json): ShownValue =>
   decodeBoolean(held).pipe(
     Option.map((box): ShownValue => ({
       kind: box === (field?.inverted ?? false) ? "no" : "yes",
     })),
     Option.orElse(() =>
-      decodeText(held).pipe(
-        Option.map((words) => text(field?.choice(words) ?? words))
-      )
+      decodeText(held).pipe(Option.map((words) => text(field?.choice(words) ?? words))),
     ),
-    Option.orElse(() =>
-      decodeNumber(held).pipe(Option.map((count) => text(String(count))))
-    ),
-    Option.orElse(() =>
-      decodeTags(held).pipe(Option.map((tags) => text(tags.join(", "))))
-    ),
+    Option.orElse(() => decodeNumber(held).pipe(Option.map((count) => text(String(count))))),
+    Option.orElse(() => decodeTags(held).pipe(Option.map((tags) => text(tags.join(", "))))),
     Option.orElse(() =>
       decodeMentions(held).pipe(
         Option.map((mentions) =>
-          text(mentions.map(({ name, urn }) => `${name} <${urn}>`).join("; "))
-        )
-      )
+          text(mentions.map(({ name, urn }) => `${name} <${urn}>`).join("; ")),
+        ),
+      ),
     ),
     // Nothing an approval covers is left out: what has no other reading
     // is written as the model holds it.
-    Option.getOrElse(() => text(JSON.stringify(held)))
+    Option.getOrElse(() => text(JSON.stringify(held))),
   );
 
 /**
@@ -94,7 +78,7 @@ const valueOf = (
  */
 export const shownOptionsOf = (
   options: TargetOptions,
-  describe?: DescribeOption
+  describe?: DescribeOption,
 ): readonly ShownOption[] =>
   Object.entries(decodeHeld(options).pipe(Option.getOrElse(() => ({}))))
     .filter(([name]) => name !== "platform")

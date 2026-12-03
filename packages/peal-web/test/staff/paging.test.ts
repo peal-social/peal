@@ -1,5 +1,4 @@
 import { describe, expect, it } from "@effect/vitest";
-
 import { afterOf, nextPageHref, queryOf } from "#staff/paging.ts";
 
 describe("the console's lists", () => {
@@ -21,7 +20,7 @@ describe("the console's lists", () => {
       nextPageHref("/admin/workspaces/ws_1", "abc", {
         answer: undefined,
         status: "failed",
-      })
+      }),
     ).toBe("/admin/workspaces/ws_1?status=failed&after=abc");
   });
 });

@@ -33,10 +33,7 @@ export const PersonMarkSchema = Schema.Struct({
 });
 
 /** One item of the session's transcript. */
-export const TranscriptMessageSchema = Schema.Union([
-  AgentMessageSchema,
-  PersonMarkSchema,
-]);
+export const TranscriptMessageSchema = Schema.Union([AgentMessageSchema, PersonMarkSchema]);
 
 export type TranscriptMessage = typeof TranscriptMessageSchema.Type;
 
@@ -85,8 +82,8 @@ export const readTranscript = (workspaceId: string, conversationId: string) =>
         const response = yield* client
           .execute(
             HttpClientRequest.get(
-              `${globalThis.location.origin}${transcriptPath(conversationId, after)}`
-            ).pipe(HttpClientRequest.setHeader(workspaceHeader, workspaceId))
+              `${globalThis.location.origin}${transcriptPath(conversationId, after)}`,
+            ).pipe(HttpClientRequest.setHeader(workspaceHeader, workspaceId)),
           )
           .pipe(Effect.mapError(() => new TranscriptUnread({ status: null })));
 
@@ -99,15 +96,11 @@ export const readTranscript = (workspaceId: string, conversationId: string) =>
         }
 
         const body = yield* response.json.pipe(
-          Effect.mapError(
-            () => new TranscriptUnread({ status: response.status })
-          )
+          Effect.mapError(() => new TranscriptUnread({ status: response.status })),
         );
 
         return yield* decodePage(body).pipe(
-          Effect.mapError(
-            () => new TranscriptUnread({ status: response.status })
-          )
+          Effect.mapError(() => new TranscriptUnread({ status: response.status })),
         );
       });
 

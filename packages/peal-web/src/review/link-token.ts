@@ -29,8 +29,5 @@ export const linkOfToken = (token: string): LinkId => linkIdOf(token);
  * The address of a link: the review page of the app's own origin, in the
  * maker's language (English needs no prefix), the token in its fragment.
  */
-export const reviewAddress = (
-  origin: string,
-  locale: string,
-  token: string
-): string => `${origin}${locale === "en" ? "" : `/${locale}`}/review#${token}`;
+export const reviewAddress = (origin: string, locale: string, token: string): string =>
+  `${origin}${locale === "en" ? "" : `/${locale}`}/review#${token}`;

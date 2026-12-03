@@ -1,5 +1,4 @@
 import { Effect, Option } from "effect";
-
 import { AccessApi } from "#api/domain.ts";
 import { homeWorkspaceOf } from "#shell/workspace-path.ts";
 
@@ -25,7 +24,7 @@ export const homeFrom = <E, R>(
     E,
     R
   >,
-  active: string | null
+  active: string | null,
 ) =>
   listing.pipe(
     Effect.map(({ workspaces }) =>
@@ -35,15 +34,14 @@ export const homeFrom = <E, R>(
             id: workspaceId,
             slug: workspaceId,
           })),
-          active
-        )?.id
-      )
+          active,
+        )?.id,
+      ),
     ),
     Effect.timeout("5 seconds"),
     Effect.catchCause((cause) =>
-      Effect.logWarning(
-        "The person's workspaces could not be read",
-        cause
-      ).pipe(Effect.as(Option.none<string>()))
-    )
+      Effect.logWarning("The person's workspaces could not be read", cause).pipe(
+        Effect.as(Option.none<string>()),
+      ),
+    ),
   );

@@ -6,12 +6,8 @@ import {
   rulesFor,
   textLimitsOf,
 } from "peal-domain-publishing/Rules/PostText";
-import type {
-  PlatformRules,
-  TextUnit,
-} from "peal-domain-publishing/Rules/PostText";
+import type { PlatformRules, TextUnit } from "peal-domain-publishing/Rules/PostText";
 import { countedText } from "peal-domain-publishing/Rules/TargetOptions";
-
 import type { Platform, TargetOptions } from "#posts/shapes.ts";
 
 // What the composer tells about the text on each channel, counted as the
@@ -36,11 +32,7 @@ export type ChannelProblem =
       readonly characters: readonly string[];
     }
   | {
-      readonly _tag:
-        | "tooManyHashtags"
-        | "tooManyLinks"
-        | "tooManyMedia"
-        | "tooManyMentions";
+      readonly _tag: "tooManyHashtags" | "tooManyLinks" | "tooManyMedia" | "tooManyMentions";
       readonly count: number;
       readonly maximum: number;
     };
@@ -63,11 +55,9 @@ export interface ChannelFit {
 const tooMany = (
   tag: "tooManyHashtags" | "tooManyLinks" | "tooManyMedia" | "tooManyMentions",
   count: number,
-  maximum: number | undefined
+  maximum: number | undefined,
 ): readonly ChannelProblem[] =>
-  maximum !== undefined && count > maximum
-    ? [{ _tag: tag, count, maximum }]
-    : [];
+  maximum !== undefined && count > maximum ? [{ _tag: tag, count, maximum }] : [];
 
 /**
  * How `text`, shown with `media` images or videos, fits `platform` (a
@@ -83,7 +73,7 @@ export const fitOn = (
   media: number,
   options?: TargetOptions,
   // A part after the first follows its own (`partRulesFor`): a comment's.
-  rules: PlatformRules = rulesFor(platform, options)
+  rules: PlatformRules = rulesFor(platform, options),
 ): ChannelFit => {
   const sent = rules.sendsText !== false;
   const counted = countedText(sent ? text : "", options);
@@ -96,9 +86,7 @@ export const fitOn = (
       })
     : [];
 
-  const [tightest] = counts.toSorted(
-    (left, right) => left.remaining - right.remaining
-  );
+  const [tightest] = counts.toSorted((left, right) => left.remaining - right.remaining);
 
   const empty: readonly ChannelProblem[] =
     text.trim() === "" && media === 0 ? [{ _tag: "empty" }] : [];
@@ -110,7 +98,7 @@ export const fitOn = (
   const checked = sent ? text : "";
 
   const forbidden = (rules.forbiddenCharacters ?? []).filter((character) =>
-    checked.includes(character)
+    checked.includes(character),
   );
 
   const fit: ChannelFit = {
@@ -135,5 +123,4 @@ export const fitOn = (
 
 /** Whether the platform would take the post as it is. */
 export const fits = (fit: ChannelFit): boolean =>
-  fit.problems.length === 0 &&
-  fit.counts.every(({ remaining }) => remaining >= 0);
+  fit.problems.length === 0 && fit.counts.every(({ remaining }) => remaining >= 0);

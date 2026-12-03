@@ -1,10 +1,5 @@
 import { Option, Schema } from "effect";
-
-import {
-  browserStorage,
-  dropWorkspaceKey,
-  personKeyOf,
-} from "#auth/person-storage.ts";
+import { browserStorage, dropWorkspaceKey, personKeyOf } from "#auth/person-storage.ts";
 import type { KeptFor, PersonStorage } from "#auth/person-storage.ts";
 import type { StudioEdit } from "#studio/edit-document.ts";
 
@@ -15,8 +10,7 @@ import type { StudioEdit } from "#studio/edit-document.ts";
 // (`peal:media/<id>`), never by address, which lasts an hour.
 
 /** Where the person's draft of a workspace is kept in `localStorage`. */
-export const draftKeyOf = (owner: KeptFor): string =>
-  personKeyOf("studio-draft", owner);
+export const draftKeyOf = (owner: KeptFor): string => personKeyOf("studio-draft", owner);
 
 // What a draft's document must look like for the editor to read it: an
 // output and tracks. The SDK checks the rest against Shotstack's schema
@@ -27,29 +21,24 @@ const isDocument = Schema.is(
     timeline: Schema.Struct({
       tracks: Schema.Array(Schema.Record(Schema.String, Schema.Unknown)),
     }),
-  })
+  }),
 );
 
 // The document kept whole, every field the check does not name included.
-const StudioEditSchema = Schema.declare((input): input is StudioEdit =>
-  isDocument(input)
-);
+const StudioEditSchema = Schema.declare((input): input is StudioEdit => isDocument(input));
 
 const DraftSchema = Schema.fromJsonString(
-  Schema.Struct({ edit: StudioEditSchema, version: Schema.Literal(1) })
+  Schema.Struct({ edit: StudioEditSchema, version: Schema.Literal(1) }),
 );
 
 const decodeDraft = Schema.decodeUnknownOption(DraftSchema);
 
 /** The draft a stored text holds, or none when it is not one. */
 export const draftOf = (stored: string | null): Option.Option<StudioEdit> =>
-  stored === null
-    ? Option.none()
-    : decodeDraft(stored).pipe(Option.map(({ edit }) => edit));
+  stored === null ? Option.none() : decodeDraft(stored).pipe(Option.map(({ edit }) => edit));
 
 /** The text a draft is stored as. */
-export const storedDraftOf = (edit: StudioEdit): string =>
-  JSON.stringify({ edit, version: 1 });
+export const storedDraftOf = (edit: StudioEdit): string => JSON.stringify({ edit, version: 1 });
 
 /**
  * The person's draft of the workspace in this browser, or none. A draft
@@ -57,7 +46,7 @@ export const storedDraftOf = (edit: StudioEdit): string =>
  */
 export const readDraft = (
   owner: KeptFor,
-  storage: Option.Option<PersonStorage> = browserStorage()
+  storage: Option.Option<PersonStorage> = browserStorage(),
 ): Option.Option<StudioEdit> =>
   storage.pipe(
     Option.flatMap((kept) => {
@@ -68,14 +57,14 @@ export const readDraft = (
       } catch {
         return Option.none();
       }
-    })
+    }),
   );
 
 /** Keeps the person's draft in this browser, when the browser lets it. */
 export const writeDraft = (
   owner: KeptFor,
   edit: StudioEdit,
-  storage: Option.Option<PersonStorage> = browserStorage()
+  storage: Option.Option<PersonStorage> = browserStorage(),
 ): void => {
   for (const kept of Option.toArray(storage)) {
     try {
@@ -89,7 +78,7 @@ export const writeDraft = (
 /** Forgets the person's draft of the workspace in this browser. */
 export const clearDraft = (
   owner: KeptFor,
-  storage: Option.Option<PersonStorage> = browserStorage()
+  storage: Option.Option<PersonStorage> = browserStorage(),
 ): void => {
   for (const kept of Option.toArray(storage)) {
     try {

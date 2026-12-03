@@ -1,6 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Option } from "effect";
-
 import { readPhrase } from "#posts/date-phrase.ts";
 import type { NumericOrder } from "#posts/date-phrase.ts";
 import { dateKey, timeKey } from "#posts/zoned-time.ts";
@@ -26,9 +25,7 @@ const read = (phrase: string, order: NumericOrder = "monthFirst") =>
 
 // What each phrase reads as, keyed by the phrase, to compare in one go.
 const readAll = (cases: Readonly<Record<string, string | null>>) =>
-  Object.fromEntries(
-    Object.keys(cases).map((phrase) => [phrase, read(phrase)])
-  );
+  Object.fromEntries(Object.keys(cases).map((phrase) => [phrase, read(phrase)]));
 
 describe(readPhrase, () => {
   it("reads days counted from today, in English and in French", () => {
@@ -109,10 +106,10 @@ describe(readPhrase, () => {
   });
 
   it("reads a numeric date in the order of the page's language", () => {
-    expect([
-      read("12/3", "monthFirst"),
-      read("12/3", "dayFirst"),
-    ]).toStrictEqual(["2026-12-03", "2027-03-12"]);
+    expect([read("12/3", "monthFirst"), read("12/3", "dayFirst")]).toStrictEqual([
+      "2026-12-03",
+      "2027-03-12",
+    ]);
   });
 
   it("names nothing for a word it does not understand", () => {

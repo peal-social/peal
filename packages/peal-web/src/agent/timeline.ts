@@ -1,7 +1,6 @@
 import { DateTime } from "effect";
 import type { Approval, Change } from "peal-domain-agent/Approval/Change";
 import type { DetailsState } from "peal-domain-agent/Conversation/Details.view";
-
 import type { Transcript } from "#agent/transcript.ts";
 
 // A conversation as its page shows it: the person's messages (the agent
@@ -86,15 +85,11 @@ const plainStates = {
 } as const;
 
 /** Where a change stands now. */
-export const approvalStateOf = (
-  approval: Approval,
-  now: DateTime.Utc
-): ApprovalState => {
+export const approvalStateOf = (approval: Approval, now: DateTime.Utc): ApprovalState => {
   const { outcome, status, until } = approval;
 
   if (status === "asked") {
-    return until !== null &&
-      DateTime.toEpochMillis(until) <= DateTime.toEpochMillis(now)
+    return until !== null && DateTime.toEpochMillis(until) <= DateTime.toEpochMillis(now)
       ? "expired"
       : "waiting";
   }
@@ -150,7 +145,7 @@ export const answersOf = (transcript: Transcript): readonly Answer[] => {
 export const timelineOf = (
   details: DetailsState | null,
   transcript: Transcript,
-  now: DateTime.Utc
+  now: DateTime.Utc,
 ): Timeline => {
   const person: Entry[] = (details?.messages ?? []).map((message) => ({
     _tag: "person",
@@ -179,10 +174,7 @@ export const timelineOf = (
     }
 
     for (const answer of answers) {
-      if (
-        answer.after === index ||
-        (index === person.length && answer.after > person.length)
-      ) {
+      if (answer.after === index || (index === person.length && answer.after > person.length)) {
         entries.push({
           _tag: "agent",
           at: agentAt(Math.min(answer.after, person.length)),
@@ -198,8 +190,7 @@ export const timelineOf = (
       approvalId,
       change: approval.change,
       digest: approval.digest,
-      reason:
-        approval.outcome?._tag === "Refused" ? approval.outcome.reason : null,
+      reason: approval.outcome?._tag === "Refused" ? approval.outcome.reason : null,
       state: approvalStateOf(approval, now),
       summary: approval.summary,
       until: approval.until,
@@ -209,8 +200,7 @@ export const timelineOf = (
   const lastAnswer = answers.at(-1);
 
   const unanswered =
-    person.length > 0 &&
-    (lastAnswer === undefined || lastAnswer.after < person.length);
+    person.length > 0 && (lastAnswer === undefined || lastAnswer.after < person.length);
 
   return {
     approvals,
@@ -233,15 +223,13 @@ export interface TranscriptNames {
  */
 export const markdownOf = (
   entries: readonly Pick<Entry, "_tag" | "text">[],
-  names: TranscriptNames
+  names: TranscriptNames,
 ): string =>
   [
     `# ${names.title}`,
     ...entries.flatMap(({ _tag, text }) =>
       text.trim() === ""
         ? []
-        : [
-            `**${_tag === "person" ? names.person : names.agent}**\n\n${text.trim()}`,
-          ]
+        : [`**${_tag === "person" ? names.person : names.agent}**\n\n${text.trim()}`],
     ),
   ].join("\n\n");

@@ -13,10 +13,7 @@ export type ComposerTitle =
  * first save, which makes it a draft at its own address while the page
  * stays; then its status.
  */
-export const composerTitleOf = (
-  post: Post | undefined,
-  saved: boolean
-): ComposerTitle => {
+export const composerTitleOf = (post: Post | undefined, saved: boolean): ComposerTitle => {
   if (post === undefined) {
     return saved ? "editTitle" : "newTitle";
   }

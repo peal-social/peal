@@ -1,6 +1,5 @@
 import { maxInstructions, maxSkillName } from "peal-domain-agent/Limits";
 import type { Scope } from "peal-domain-agent/Skill/Skill";
-
 import type { UsableSkill } from "#agent/skills.ts";
 
 // A skill's form as the person fills it in: what keeps it from being
@@ -33,10 +32,7 @@ export interface SkillDraftProblems {
   readonly name: "empty" | "tooLong" | null;
 }
 
-const lengthProblem = (
-  text: string,
-  max: number
-): "empty" | "tooLong" | null => {
+const lengthProblem = (text: string, max: number): "empty" | "tooLong" | null => {
   if (text.trim() === "") {
     return "empty";
   }

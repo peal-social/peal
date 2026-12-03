@@ -30,9 +30,7 @@ export type ReportListener = (report: ClientErrorReport) => void;
  * duplicate, not one past the page's limit), to whoever listens: the web
  * app's measurement, while it runs.
  */
-export const makeReportChannel = (
-  send: (report: ClientErrorReport) => void
-) => {
+export const makeReportChannel = (send: (report: ClientErrorReport) => void) => {
   const listeners = new Set<ReportListener>();
 
   const report = makeReporter((sent) => {

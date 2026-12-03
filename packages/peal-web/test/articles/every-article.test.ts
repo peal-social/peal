@@ -1,6 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect } from "effect";
-
 import { everyArticle } from "#articles/api.ts";
 
 interface Page {
@@ -23,16 +22,14 @@ describe("the workspace's articles", () => {
       const all = yield* everyArticle((cursor) => {
         asked.push(cursor);
 
-        return Effect.succeed(
-          pages.get(cursor) ?? { cursor: null, entries: [] }
-        );
+        return Effect.succeed(pages.get(cursor) ?? { cursor: null, entries: [] });
       });
 
       assert.deepStrictEqual(
         all.items.map(({ id }) => id),
-        ["first", "second"]
+        ["first", "second"],
       );
       assert.deepStrictEqual(asked, [undefined, "a"]);
-    })
+    }),
   );
 });

@@ -1,7 +1,6 @@
 // The session the app's own requests name to Peal's API, which the
 // measurement sets while it runs and takes back when it stops.
 import { describe, expect, it } from "@effect/vitest";
-
 import { namedSession, nameSessionWith } from "#measurement/session-header.ts";
 
 describe(nameSessionWith, () => {

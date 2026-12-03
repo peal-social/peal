@@ -81,11 +81,7 @@ const weeklyOf = ({ day, time }: QueueSlot): WeeklyTime => {
 };
 
 /** The queue as its pages read it, from the model's timetable. */
-export const queueOf = (
-  id: string,
-  kept: Kept,
-  defaultQueue: string | null
-): Queue => ({
+export const queueOf = (id: string, kept: Kept, defaultQueue: string | null): Queue => ({
   channelIds: kept.socialAccountIds,
   held: kept.held,
   id,
@@ -99,29 +95,20 @@ const sameSlot = (left: QueueSlot, right: QueueSlot) =>
   left.day === right.day && left.time === right.time;
 
 /** The slots by day of the week, from Monday, then by time. */
-export const slotsInWeek = (
-  slots: readonly QueueSlot[]
-): readonly QueueSlot[] =>
+export const slotsInWeek = (slots: readonly QueueSlot[]): readonly QueueSlot[] =>
   slots.toSorted(
     (left, right) =>
       weekdays.indexOf(left.day) - weekdays.indexOf(right.day) ||
-      left.time.localeCompare(right.time)
+      left.time.localeCompare(right.time),
   );
 
 /** The slots with one more, kept once and in the week's order. */
-export const withSlot = (
-  slots: readonly QueueSlot[],
-  slot: QueueSlot
-): readonly QueueSlot[] =>
-  slots.some((kept) => sameSlot(kept, slot))
-    ? slots
-    : slotsInWeek([...slots, slot]);
+export const withSlot = (slots: readonly QueueSlot[], slot: QueueSlot): readonly QueueSlot[] =>
+  slots.some((kept) => sameSlot(kept, slot)) ? slots : slotsInWeek([...slots, slot]);
 
 /** The slots without one. */
-export const withoutSlot = (
-  slots: readonly QueueSlot[],
-  slot: QueueSlot
-): readonly QueueSlot[] => slots.filter((kept) => !sameSlot(kept, slot));
+export const withoutSlot = (slots: readonly QueueSlot[], slot: QueueSlot): readonly QueueSlot[] =>
+  slots.filter((kept) => !sameSlot(kept, slot));
 
 const DetailsSchema = Schema.Struct({
   isDefault: Schema.Boolean,
@@ -134,9 +121,7 @@ const DetailsSchema = Schema.Struct({
 const decodeDetails = Schema.decodeUnknownOption(DetailsSchema);
 
 /** The queue as the model takes it, once the form holds one it may save. */
-export const queueDetailsOf = (
-  draft: QueueDraft
-): Option.Option<QueueDetails> =>
+export const queueDetailsOf = (draft: QueueDraft): Option.Option<QueueDetails> =>
   draft.slots.every(({ time }) => /^\d{2}:\d{2}$/u.test(time))
     ? decodeDetails({
         isDefault: draft.isDefault,
@@ -150,11 +135,9 @@ export const queueDetailsOf = (
 /** The queue's channels no longer among the workspace's. */
 export const unavailableOf = (
   queue: Pick<Queue, "channelIds">,
-  channels: readonly { readonly id: string }[]
+  channels: readonly { readonly id: string }[],
 ): readonly string[] =>
-  queue.channelIds.filter(
-    (id) => !channels.some((channel) => channel.id === id)
-  );
+  queue.channelIds.filter((id) => !channels.some((channel) => channel.id === id));
 
 /**
  * A queue's form, from the queue: without its channels disconnected
@@ -162,7 +145,7 @@ export const unavailableOf = (
  */
 export const queueDraftOf = (
   queue: Queue,
-  channels: readonly { readonly id: string }[]
+  channels: readonly { readonly id: string }[],
 ): QueueDraft => {
   const gone = unavailableOf(queue, channels);
 
@@ -176,17 +159,10 @@ export const queueDraftOf = (
 };
 
 /** The queue a post is added to unless the member picks another. */
-export const defaultQueueOf = (
-  queues: readonly Queue[]
-): Option.Option<Queue> =>
-  Option.fromUndefinedOr(
-    queues.find(({ isDefault }) => isDefault) ?? queues[0]
-  );
+export const defaultQueueOf = (queues: readonly Queue[]): Option.Option<Queue> =>
+  Option.fromUndefinedOr(queues.find(({ isDefault }) => isDefault) ?? queues[0]);
 
-const timetableOf = ({
-  slots,
-  timeZone,
-}: Pick<QueueDraft, "slots" | "timeZone">) =>
+const timetableOf = ({ slots, timeZone }: Pick<QueueDraft, "slots" | "timeZone">) =>
   `${timeZone}|${slotsInWeek(slots)
     .map(({ day, time }) => `${day}@${time}`)
     .join(",")}`;
@@ -197,7 +173,7 @@ const timetableOf = ({
  */
 export const timetableChanged = (
   queue: Pick<Queue, "slots" | "timeZone">,
-  saved: Pick<QueueDraft, "slots" | "timeZone">
+  saved: Pick<QueueDraft, "slots" | "timeZone">,
 ): boolean => timetableOf(queue) !== timetableOf(saved);
 
 /** A queue's coming times, each free or held, and where a post added now goes. */
@@ -222,11 +198,7 @@ const holderOf = (queue: Queue, at: DateTime.Utc): string | null =>
  * holds it, and the first free one within the horizon, as the model
  * places a post added at `now`: advice, as the time is decided then.
  */
-export const previewOf = (
-  queue: Queue,
-  now: DateTime.Utc,
-  count: number
-): QueuePreview => {
+export const previewOf = (queue: Queue, now: DateTime.Utc, count: number): QueuePreview => {
   const zone = decodeZone(queue.timeZone);
 
   if (Option.isNone(zone) || queue.slots.length === 0) {
@@ -250,13 +222,7 @@ export const previewOf = (
   }
 
   const nextFree =
-    firstInstant(
-      week,
-      zone.value,
-      now,
-      until,
-      (at) => holderOf(queue, at) === null
-    ) ?? null;
+    firstInstant(week, zone.value, now, until, (at) => holderOf(queue, at) === null) ?? null;
 
   return { nextFree, noRoom: nextFree === null ? "full" : null, slots };
 };

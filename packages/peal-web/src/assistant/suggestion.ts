@@ -2,11 +2,7 @@ import { Match, Schema } from "effect";
 import type { Types } from "effect";
 import { PlatformName } from "peal-domain-publishing/Rules/PlatformName";
 import type { PlatformName as Platform } from "peal-domain-publishing/Rules/PlatformName";
-import {
-  platformRules,
-  rulesFor,
-  textLimitsOf,
-} from "peal-domain-publishing/Rules/PostText";
+import { platformRules, rulesFor, textLimitsOf } from "peal-domain-publishing/Rules/PostText";
 import type { TextLimit } from "peal-domain-publishing/Rules/PostText";
 
 // What the composer asks the writing assistant, and what it answers. A
@@ -86,10 +82,7 @@ export type Task =
     };
 
 /** The limits a platform holds a post to, as the task carries them. */
-const limitsOf = (
-  platform: Platform,
-  media: boolean | undefined
-): readonly TextLimit[] =>
+const limitsOf = (platform: Platform, media: boolean | undefined): readonly TextLimit[] =>
   textLimitsOf(rulesFor(platform, undefined), media === true);
 
 /**
@@ -140,11 +133,7 @@ export const AssistantFailureSchema = Schema.Union([
   }),
   Schema.TaggedStruct("OwnLimitReached", { limit: Schema.Int }),
   Schema.TaggedStruct("UsageRefused", {
-    reason: Schema.Literals([
-      "paymentMethodRequired",
-      "spendCapReached",
-      "thresholdReached",
-    ]),
+    reason: Schema.Literals(["paymentMethodRequired", "spendCapReached", "thresholdReached"]),
   }),
   Schema.TaggedStruct("Busy", {}),
   Schema.TaggedStruct("MissingPermission", {}),
@@ -160,9 +149,7 @@ export type AssistantFailure = typeof AssistantFailureSchema.Type;
  * it. The day's requests left are the server's to count, and a refusal
  * says so.
  */
-export const assistantBlockedBy = (
-  text: string
-): "needsText" | "textTooLong" | null => {
+export const assistantBlockedBy = (text: string): "needsText" | "textTooLong" | null => {
   if (text.trim() === "") {
     return "needsText";
   }
@@ -173,7 +160,7 @@ export const assistantBlockedBy = (
 // The platforms whose text limits are known: the only ones a post can be
 // shortened to fit.
 const limited = PlatformName.literals.filter(
-  (platform) => platformRules[platform].textLimits.length > 0
+  (platform) => platformRules[platform].textLimits.length > 0,
 );
 
 /**
@@ -181,9 +168,7 @@ const limited = PlatformName.literals.filter(
  * channels it goes to, or every platform with a known limit while no
  * channel is picked.
  */
-export const shortenablePlatforms = (
-  platforms: readonly Platform[]
-): readonly Platform[] => {
+export const shortenablePlatforms = (platforms: readonly Platform[]): readonly Platform[] => {
   const picked = limited.filter((platform) => platforms.includes(platform));
 
   return picked.length === 0 ? limited : picked;
@@ -199,15 +184,11 @@ const shortLimit = 500;
  * The platforms of the post's channels whose text limit is short, for which
  * the person may ask that a post written from a subject fits.
  */
-export const writablePlatforms = (
-  platforms: readonly Platform[]
-): readonly Platform[] =>
+export const writablePlatforms = (platforms: readonly Platform[]): readonly Platform[] =>
   limited.filter(
     (platform) =>
       platforms.includes(platform) &&
-      platformRules[platform].textLimits.some(
-        ({ maximum }) => maximum <= shortLimit
-      )
+      platformRules[platform].textLimits.some(({ maximum }) => maximum <= shortLimit),
   );
 
 /** What the person chose in the dialog that writes a post from a subject. */
@@ -224,22 +205,14 @@ type ShortenAction = Extract<AssistantAction, { readonly _tag: "shorten" }>;
  * The action that shortens the post for a platform: to a caption's limit
  * when the post shows media, where the platform sets one.
  */
-export const shortenAction = (
-  platform: Platform,
-  showsMedia: boolean
-): ShortenAction =>
-  showsMedia
-    ? { _tag: "shorten", media: true, platform }
-    : { _tag: "shorten", platform };
+export const shortenAction = (platform: Platform, showsMedia: boolean): ShortenAction =>
+  showsMedia ? { _tag: "shorten", media: true, platform } : { _tag: "shorten", platform };
 
 /**
  * The action that writes a post, naming only what the person chose, and
  * that the post shows media when it does and a platform is named.
  */
-export const writeAction = (
-  { platform, tone }: WriteChoices,
-  showsMedia = false
-): WriteAction => {
+export const writeAction = ({ platform, tone }: WriteChoices, showsMedia = false): WriteAction => {
   const action: Types.Mutable<WriteAction> = { _tag: "write" };
 
   if (platform !== null) {
@@ -279,7 +252,7 @@ export const acceptedText = (text: string, suggestion: Suggestion): string => {
 export const languageLabel = (
   names: Intl.DisplayNames,
   locale: string,
-  language: string
+  language: string,
 ): string => {
   const name = names.of(language) ?? language;
 

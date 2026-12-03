@@ -1,6 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Option } from "effect";
-
 import type { ChannelSet } from "#channel-sets/selection.ts";
 import {
   appliedSet,
@@ -13,10 +12,7 @@ import {
 import type { Platform, SocialChannel } from "#posts/shapes.ts";
 import { initialValues } from "#posts/target-options.ts";
 
-const channel = (
-  id: string,
-  platform: Platform = "mastodon"
-): SocialChannel => ({
+const channel = (id: string, platform: Platform = "mastodon"): SocialChannel => ({
   avatarUrl: null,
   displayName: null,
   handle: `@peal_${id}`,
@@ -43,9 +39,7 @@ describe(connectedChannels, () => {
       channelIds: ["b", "gone", "a"],
     });
 
-    expect(connectedChannels(kept, channels).map(({ id }) => id)).toStrictEqual(
-      ["a", "b"]
-    );
+    expect(connectedChannels(kept, channels).map(({ id }) => id)).toStrictEqual(["a", "b"]);
     expect(missingChannels(kept, channels)).toStrictEqual(["gone"]);
     expect(editableChannelIds(kept, channels)).toStrictEqual(["a", "b"]);
   });
@@ -58,8 +52,8 @@ describe(appliedSet, () => {
         set({
           channelIds: ["a", "gone", "other"],
         }),
-        channels
-      )
+        channels,
+      ),
     ).toStrictEqual({ channelIds: ["a"], dropped: 2, values: {} });
   });
 
@@ -74,7 +68,7 @@ describe(appliedSet, () => {
           },
         ],
       }),
-      channels
+      channels,
     );
 
     expect(applied.channelIds).toStrictEqual(["a", "y"]);
@@ -87,9 +81,7 @@ describe(appliedSet, () => {
   });
 
   it("fills nothing for a channel whose options the set does not keep", () => {
-    expect(
-      appliedSet(set({ channelIds: ["y"] }), channels).values
-    ).toStrictEqual({});
+    expect(appliedSet(set({ channelIds: ["y"] }), channels).values).toStrictEqual({});
   });
 });
 
@@ -105,7 +97,7 @@ describe(channelSetDetailsOf, () => {
         channelIds: ["a", "y"],
         name: "Launch",
         options: [{ channelId: "y", options: { platform: "youtube" } }],
-      })
+      }),
     );
   });
 
@@ -114,9 +106,7 @@ describe(channelSetDetailsOf, () => {
     ["no channel", "Launch", []],
     ["a name too long", "x".repeat(61), ["a"]],
   ])("saves nothing with %s", (_, name, channelIds) => {
-    expect(channelSetDetailsOf(name, channelIds, [])).toStrictEqual(
-      Option.none()
-    );
+    expect(channelSetDetailsOf(name, channelIds, [])).toStrictEqual(Option.none());
   });
 });
 

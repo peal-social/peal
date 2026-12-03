@@ -1,14 +1,13 @@
 import { describe, expect, it } from "@effect/vitest";
-
 import { isWebAddress } from "#posts/permalink.ts";
 
 describe(isWebAddress, () => {
-  it.each([
-    "https://social.example/@peal/1",
-    "http://bsky.example/profile/peal/post/1",
-  ])("takes %s", (address) => {
-    expect(isWebAddress(address)).toBeTruthy();
-  });
+  it.each(["https://social.example/@peal/1", "http://bsky.example/profile/peal/post/1"])(
+    "takes %s",
+    (address) => {
+      expect(isWebAddress(address)).toBeTruthy();
+    },
+  );
 
   it.each([
     "social.example/@peal/1",

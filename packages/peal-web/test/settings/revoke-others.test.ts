@@ -1,5 +1,4 @@
 import { describe, expect, it } from "@effect/vitest";
-
 import type { AuthClientError } from "#auth/errors.ts";
 import { signOutOtherSessions } from "#settings/revoke-others.ts";
 import type { RevokeOthersSteps } from "#settings/revoke-others.ts";
@@ -51,7 +50,7 @@ describe(signOutOtherSessions, () => {
         const { calls, steps } = recorded(refusal);
 
         return { calls, signedOut: await signOutOtherSessions(steps) };
-      })
+      }),
     );
 
     expect(outcomes).toStrictEqual([

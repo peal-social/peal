@@ -1,6 +1,5 @@
 import { Cause, Exit, Option, Schema } from "effect";
 import type { DateTime } from "effect";
-
 import type { AuthClientError } from "#auth/errors.ts";
 
 // Why a settings action failed, as the catalogues explain it, from Better
@@ -69,8 +68,8 @@ export const settingsErrorKey = (error: AuthClientError): SettingsErrorKey =>
   Option.fromUndefinedOr(error.code).pipe(
     Option.flatMap((code) => Option.fromUndefinedOr(reasons.get(code))),
     Option.getOrElse((): SettingsErrorKey =>
-      error.status === 429 ? "tooManyRequests" : "unknown"
-    )
+      error.status === 429 ? "tooManyRequests" : "unknown",
+    ),
   );
 
 // The API's errors, by tag.
@@ -98,17 +97,15 @@ const apiReasons = new Map<string, SettingsErrorKey>([
  * is unknown.
  */
 export const apiErrorKey = <A, E extends { readonly _tag: string }>(
-  exit: Exit.Exit<A, E>
+  exit: Exit.Exit<A, E>,
 ): Option.Option<SettingsErrorKey> =>
   Exit.isSuccess(exit)
     ? Option.none()
-    : Option.some(
-        Cause.findErrorOption(exit.cause).pipe(
-          Option.flatMap(({ _tag }) =>
-            Option.fromUndefinedOr(apiReasons.get(_tag))
-          ),
-          Option.getOrElse((): SettingsErrorKey => "unknown")
-        )
+    : exit.cause.pipe(
+        Cause.findErrorOption,
+        Option.flatMap(({ _tag }) => Option.fromUndefinedOr(apiReasons.get(_tag))),
+        Option.getOrElse((): SettingsErrorKey => "unknown"),
+        Option.some,
       );
 
 /** A subscription a deletion would cancel, as the server described it. */

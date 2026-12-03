@@ -3,7 +3,6 @@ import { Atom } from "effect/reactivity";
 import type { Brief } from "peal-domain-assistant/Generation/Brief";
 import { GenerationId } from "peal-domain-assistant/Generation/Generation.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
-
 import { domainRuntime, liveView, sendOnce } from "#api/atoms.ts";
 import { AssistantApi, inWorkspace } from "#api/domain.ts";
 
@@ -22,16 +21,12 @@ export interface Asked {
 
 /** The generations this tab asked for in a workspace, newest first, while the tab lives. */
 export const askedGenerations = Atom.family((_workspaceId: string) =>
-  Atom.make<readonly Asked[]>([]).pipe(Atom.keepAlive)
+  Atom.make<readonly Asked[]>([]).pipe(Atom.keepAlive),
 );
 
 /** Asks for a video or a slideshow under an id of this ask's own; a lost answer is sent again with it. */
 export const requestGeneration = domainRuntime.fn(
-  (input: {
-    readonly brief: Brief;
-    readonly generationId: string;
-    readonly workspaceId: string;
-  }) =>
+  (input: { readonly brief: Brief; readonly generationId: string; readonly workspaceId: string }) =>
     AssistantApi.Client.pipe(
       Effect.flatMap((assistant) =>
         sendOnce((commandId) =>
@@ -41,11 +36,11 @@ export const requestGeneration = domainRuntime.fn(
               generationId: GenerationId.make(input.generationId),
               workspaceId: WorkspaceId.make(input.workspaceId),
             },
-            { ...inWorkspace(input.workspaceId), commandId }
-          )
-        )
-      )
-    )
+            { ...inWorkspace(input.workspaceId), commandId },
+          ),
+        ),
+      ),
+    ),
 );
 
 /** Where one generation stands, read once then followed live (`workspaceId generationId`). */
@@ -56,16 +51,12 @@ export const generationProgress = Atom.family((key: string) => {
   return liveView({
     follow: Stream.unwrap(
       AssistantApi.Client.pipe(
-        Effect.map((assistant) =>
-          assistant.Progress.watch(id, inWorkspace(workspaceId))
-        )
-      )
+        Effect.map((assistant) => assistant.Progress.watch(id, inWorkspace(workspaceId))),
+      ),
     ).pipe(Stream.map(({ state }) => state)),
     keys: [`generation:${generationId}`],
     read: AssistantApi.Client.pipe(
-      Effect.flatMap((assistant) =>
-        assistant.Progress.get(id, inWorkspace(workspaceId))
-      )
+      Effect.flatMap((assistant) => assistant.Progress.get(id, inWorkspace(workspaceId))),
     ),
   });
 });
@@ -75,13 +66,7 @@ export const progressKey = (workspaceId: string, generationId: string) =>
   `${workspaceId} ${generationId}`;
 
 /** The refusals both generation dialogs word. */
-type CommonKey =
-  | "allowance"
-  | "busy"
-  | "forbidden"
-  | "generic"
-  | "tooLong"
-  | "unavailable";
+type CommonKey = "allowance" | "busy" | "forbidden" | "generic" | "tooLong" | "unavailable";
 
 /** A whole edit's problems, which only the slideshows' words name. */
 export type EditKey =
@@ -119,7 +104,7 @@ const byTag = new Map<string, CommonKey | "payment">([
  */
 export const generationErrorKey = (
   tag: string,
-  problem?: string
+  problem?: string,
 ): CommonKey | EditKey | "empty" | "payment" => {
   if (tag !== "BriefRejected") {
     return byTag.get(tag) ?? "generic";
@@ -133,7 +118,5 @@ export const generationErrorKey = (
 };
 
 /** A refusal's key as the videos' words name it: a slideshow's own reads as the generic one. */
-export const videoErrorKey = (
-  key: ReturnType<typeof generationErrorKey>
-): CommonKey | "empty" =>
+export const videoErrorKey = (key: ReturnType<typeof generationErrorKey>): CommonKey | "empty" =>
   key === "payment" || isEditKey(key) ? "generic" : key;

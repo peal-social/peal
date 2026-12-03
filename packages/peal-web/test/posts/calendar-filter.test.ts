@@ -1,5 +1,4 @@
 import { describe, expect, it } from "@effect/vitest";
-
 import {
   isFiltering,
   knownFilter,
@@ -19,7 +18,7 @@ describe(listFilterOf, () => {
         channelIds: ["mastodon", "bluesky"],
         queueIds: ["evergreen"],
         tagIds: ["campaign", "weekly"],
-      })
+      }),
     ).toStrictEqual({
       queueIds: ["evergreen"],
       socialAccountIds: ["mastodon", "bluesky"],
@@ -32,9 +31,7 @@ describe(listFilterOf, () => {
 
     expect(isFiltering(filter)).toBeTruthy();
     expect(
-      listFilterOf(
-        knownFilter(filter, { channelIds: [], queueIds: [], tagIds: [] })
-      )
+      listFilterOf(knownFilter(filter, { channelIds: [], queueIds: [], tagIds: [] })),
     ).toStrictEqual({});
   });
 });
@@ -42,12 +39,8 @@ describe(listFilterOf, () => {
 describe(isFiltering, () => {
   it("is true once a tag or a channel is chosen", () => {
     expect(isFiltering(noFilter)).toBeFalsy();
-    expect(
-      isFiltering({ channelIds: [], queueIds: [], tagIds: ["news"] })
-    ).toBeTruthy();
-    expect(
-      isFiltering({ channelIds: ["mastodon"], queueIds: [], tagIds: [] })
-    ).toBeTruthy();
+    expect(isFiltering({ channelIds: [], queueIds: [], tagIds: ["news"] })).toBeTruthy();
+    expect(isFiltering({ channelIds: ["mastodon"], queueIds: [], tagIds: [] })).toBeTruthy();
   });
 });
 
@@ -73,8 +66,8 @@ describe(knownFilter, () => {
           channelIds: ["mastodon", "bluesky"],
           queueIds: [],
           tagIds: ["news"],
-        }
-      )
+        },
+      ),
     ).toStrictEqual({
       channelIds: ["mastodon"],
       queueIds: [],

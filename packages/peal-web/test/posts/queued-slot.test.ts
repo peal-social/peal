@@ -1,6 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
 import { DateTime } from "effect";
-
 import { queuedSlotFormat, queuedSlotWeek } from "#posts/queued-slot.ts";
 
 // A slot at 09:30 in Paris on Monday 15 June 2026.
@@ -13,8 +12,8 @@ describe(queuedSlotFormat, () => {
   it("names the queue's zone beside the slot's time", () => {
     expect(
       new Intl.DateTimeFormat("en-GB", queuedSlotFormat(slot.timeZone)).format(
-        DateTime.toDate(slot.at)
-      )
+        DateTime.toDate(slot.at),
+      ),
     ).toBe("15 Jun 2026, 09:30 CEST");
   });
 });

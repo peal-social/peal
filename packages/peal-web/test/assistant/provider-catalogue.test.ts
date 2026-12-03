@@ -1,5 +1,4 @@
 import { describe, expect, it } from "@effect/vitest";
-
 import {
   capabilityOrder,
   connectable,
@@ -23,9 +22,7 @@ describe("the providers the settings offer", () => {
   });
 
   it("reaches each named provider on HTTPS, and offers a model for each use that takes one", () => {
-    for (const provider of providerOrder.filter(
-      (each) => !isAnotherProvider(each)
-    )) {
+    for (const provider of providerOrder.filter((each) => !isAnotherProvider(each))) {
       const address = defaultAddressOf(provider) ?? "";
 
       expect(new URL(address).protocol).toBe("https:");
@@ -33,7 +30,7 @@ describe("the providers the settings offer", () => {
 
       for (const capability of capabilityOrder) {
         expect(modelsFor(provider, capability).length > 0).toBe(
-          offers(provider, capability) && takesModel(capability)
+          offers(provider, capability) && takesModel(capability),
         );
       }
     }
@@ -45,22 +42,21 @@ describe("the providers the settings offer", () => {
   it("offers each use where the catalogue does: text everywhere but ElevenLabs, fal and Shotstack", () => {
     for (const provider of providerOrder) {
       expect(offers(provider, "text")).toBe(
-        provider !== "elevenlabs" &&
-          provider !== "fal" &&
-          provider !== "shotstack"
+        provider !== "elevenlabs" && provider !== "fal" && provider !== "shotstack",
       );
     }
 
-    expect(providerOrder.filter((each) => offers(each, "image"))).toStrictEqual(
-      ["openai", "google", "xai", "togetherai", "fal", "openai-compatible"]
-    );
-    expect(providerOrder.filter((each) => offers(each, "video"))).toStrictEqual(
-      ["google", "xai"]
-    );
+    expect(providerOrder.filter((each) => offers(each, "image"))).toStrictEqual([
+      "openai",
+      "google",
+      "xai",
+      "togetherai",
+      "fal",
+      "openai-compatible",
+    ]);
+    expect(providerOrder.filter((each) => offers(each, "video"))).toStrictEqual(["google", "xai"]);
     expect(modelsFor("xai", "video").length).toBeGreaterThan(0);
-    expect(
-      providerOrder.filter((each) => offers(each, "transcription"))
-    ).toStrictEqual([
+    expect(providerOrder.filter((each) => offers(each, "transcription"))).toStrictEqual([
       "openai",
       "google",
       "mistral",
@@ -80,18 +76,16 @@ describe("the providers the settings offer", () => {
   });
 
   it("composes slide videos with Shotstack alone, which takes no model", () => {
-    expect(
-      providerOrder.filter((each) => offers(each, "composition"))
-    ).toStrictEqual(["shotstack"]);
+    expect(providerOrder.filter((each) => offers(each, "composition"))).toStrictEqual([
+      "shotstack",
+    ]);
     expect(takesModel("composition")).toBeFalsy();
     expect(takesModel("video")).toBeTruthy();
     expect(modelsFor("shotstack", "composition")).toStrictEqual([]);
   });
 
   it("offers to connect only the providers not connected yet", () => {
-    expect(connectable(["anthropic", "openai-compatible"])).not.toContain(
-      "anthropic"
-    );
+    expect(connectable(["anthropic", "openai-compatible"])).not.toContain("anthropic");
     expect(connectable(providerOrder)).toStrictEqual([]);
   });
 });
