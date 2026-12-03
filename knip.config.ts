@@ -1,3 +1,5 @@
+import { existsSync } from "node:fs";
+
 import type { KnipConfig } from "knip";
 
 // Knip finds unused files, dependencies and exports across the Bun
@@ -41,8 +43,8 @@ const config: KnipConfig = {
         "packages/peal-skills/test/*.test.ts",
       ],
       // Trail-code's hook shim, which Trail writes and runs, and the vendored
-      // upstream reference repositories (git subtrees).
-      ignore: [".trail/**", "repos/**"],
+      // upstream reference repositories (git subtrees; excluded from CI sparse checkouts).
+      ignore: [".trail/**", ...(existsSync("repos") ? ["repos/**"] : [])],
       // Effect's language service: `effect-tsgo patch` (scripts/patch-typescript.ts)
       // patches TypeScript with it, and tsconfig.base.json names it as a
       // plugin, `@effect/language-service`.
