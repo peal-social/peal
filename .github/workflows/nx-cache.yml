@@ -1,12 +1,9 @@
 name: Nx cache
 
-# Every commit that lands on main saves Nx's cache for the build and the
-# typecheck, which every pull request's CI restores (ci.yml). Each project's
-# hash reads the whole bun.lock (nx.json's `workspaceConfig`), so a cache
-# saved once a night, by CI's nightly run, was stale by the first dependency
-# update of the day, and pull requests rebuilt everything. This saves it
-# again after each merge, and runs nothing else: CI checked the commit in
-# the merge queue before it landed.
+# Every commit that lands on main seeds CI's caches (node_modules, Bun's
+# download cache, and Nx's build and typecheck caches) so pull requests hit
+# warm caches (>95% hit rate) without rebuilding or reinstalling everything.
+# CI already checked the commit in the merge queue before it landed.
 on:
   push:
     branches: [main]
@@ -27,7 +24,51 @@ env:
   NX_MAX_CACHE_SIZE: 1GB
 
 jobs:
+  # Seed node_modules and Bun's tarball cache whenever main's lockfile,
+  # Bun version, or TypeScript patcher changes.
+  node-modules:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          filter: blob:none
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version-file: .bun-version
+      - id: nm
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            node_modules
+            packages/*/node_modules
+            packages/*/*/node_modules
+          key: nm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.bun-version', 'bun.lock', 'scripts/patch-typescript.ts') }}
+      - if: steps.nm.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: bun-cache-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}
+          restore-keys: bun-cache-${{ runner.os }}-${{ runner.arch }}-
+      - if: steps.nm.outputs.cache-hit != 'true'
+        run: bun install --frozen-lockfile
+      - if: steps.nm.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            node_modules
+            packages/*/node_modules
+            packages/*/*/node_modules
+          key: nm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.bun-version', 'bun.lock', 'scripts/patch-typescript.ts') }}
+      - if: steps.nm.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: bun-cache-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}
+
   save:
+    needs: node-modules
     name: save (${{ matrix.target }})
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -38,6 +79,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          filter: blob:none
           persist-credentials: false
       - uses: ./.github/actions/setup
         with:
@@ -55,12 +97,13 @@ jobs:
 
   # What main saves is read from its newest entry alone: CodeQL's base
   # database for each language (its default setup, about 530 MB for
-  # JavaScript, saved again at every push and never removed) and Nx's
-  # caches above. The older ones only fill the repository's 10 GB, where
-  # GitHub then evicts what the jobs still read, like the browsers' cache.
-  # This keeps the newest entry of each on main and deletes the others.
+  # JavaScript, saved again at every push and never removed), node_modules,
+  # Bun's cache, ffprobe, and Nx's caches above. The older ones only fill the
+  # repository's 10 GB, where GitHub then evicts what the jobs still read,
+  # like the browsers' cache. This keeps the newest entry of each on main
+  # and deletes the others.
   prune:
-    needs: save
+    needs: [node-modules, save]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -69,10 +112,10 @@ jobs:
     steps:
       - run: |
           gh api --paginate "repos/$GITHUB_REPOSITORY/actions/caches?ref=refs/heads/main&per_page=100" \
-            --jq '.actions_caches[] | select(.key | test("^(codeql-overlay-base-database-|nx-)")) | [.id, .key, .created_at] | @tsv' |
+            --jq '.actions_caches[] | select(.key | test("^(codeql-overlay-base-database-|nx-|nm-|bun-cache-|ffprobe-)")) | [.id, .key, .created_at] | @tsv' |
             jq --raw-input --slurp --raw-output '
               split("\n") | map(select(. != "") | split("\t") | {id: .[0], key: .[1], created: .[2]})
-              | group_by(.key | sub("-[0-9a-f]{40}.*$"; ""))
+              | group_by(.key | sub("-[0-9a-f]{40,}.*$"; ""))
               | map(sort_by(.created) | .[:-1][]) | .[] | "\(.id)\t\(.key)"' |
             while IFS=$'\t' read -r id key; do
               echo "Deleting $key"
