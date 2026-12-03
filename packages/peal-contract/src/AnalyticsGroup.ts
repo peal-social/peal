@@ -982,6 +982,232 @@ export const FacebookPostReactionsSchema = Schema.Struct({
 });
 export type FacebookPostReactions = typeof FacebookPostReactionsSchema.Type;
 
+// --- Platform-specific live deep insights & demographics (Google: YouTube & Business Profile) ---
+
+/** Response for `GET /api/v1/analytics/platforms/youtube/:socialAccountId/insights`. */
+export const YouTubeChannelInsightsSchema = Schema.Struct({
+  socialAccountId: Schema.String.annotate({ description: "Connected YouTube channel account id." }),
+  period: AnalyticsPeriodSchema,
+  views: nullableInt("Total views over the range, or null when unavailable."),
+  estimatedMinutesWatched: nullableInt(
+    "Total estimated minutes watched over the range, or null when unavailable.",
+  ),
+  averageViewDurationSeconds: nullableNumber(
+    "Average view duration in seconds, or null when unavailable.",
+  ),
+  averageViewPercentage: nullableNumber(
+    "Average percentage of video watched (0–100+), or null when unavailable.",
+  ),
+  likes: nullableInt("Total likes over the range, or null when unavailable."),
+  dislikes: nullableInt("Total dislikes over the range, or null when unavailable."),
+  comments: nullableInt("Total comments over the range, or null when unavailable."),
+  shares: nullableInt("Total shares over the range, or null when unavailable."),
+  subscribersGained: nullableInt("Subscribers gained over the range, or null when unavailable."),
+  subscribersLost: nullableInt("Subscribers lost over the range, or null when unavailable."),
+  netSubscribers: nullableInt(
+    "Net subscriber change (`subscribersGained - subscribersLost`), or null when unavailable.",
+  ),
+}).annotate({
+  identifier: "YouTubeChannelInsights",
+  description: "Live YouTube Analytics channel-level summary over the requested date range.",
+});
+export type YouTubeChannelInsights = typeof YouTubeChannelInsightsSchema.Type;
+
+/** One UTC day of live YouTube channel views and engagement. */
+export const YouTubeDailyViewRowSchema = Schema.Struct({
+  date: CalendarDay,
+  views: nullableInt("Daily views, or null when omitted."),
+  estimatedMinutesWatched: nullableInt("Daily estimated minutes watched, or null when omitted."),
+  likes: nullableInt("Daily likes, or null when omitted."),
+  comments: nullableInt("Daily comments, or null when omitted."),
+  shares: nullableInt("Daily shares, or null when omitted."),
+  subscribersGained: nullableInt("Daily subscribers gained, or null when omitted."),
+  subscribersLost: nullableInt("Daily subscribers lost, or null when omitted."),
+}).annotate({
+  identifier: "YouTubeDailyViewRow",
+  description: "One day of YouTube Analytics channel performance.",
+});
+export type YouTubeDailyViewRow = typeof YouTubeDailyViewRowSchema.Type;
+
+/** Response for `GET /api/v1/analytics/platforms/youtube/:socialAccountId/daily-views`. */
+export const YouTubeDailyViewsSchema = Schema.Struct({
+  socialAccountId: Schema.String.annotate({ description: "Connected YouTube channel account id." }),
+  period: AnalyticsPeriodSchema,
+  days: Schema.Array(YouTubeDailyViewRowSchema).annotate({
+    description: "Chronological daily YouTube views series, oldest first.",
+  }),
+}).annotate({
+  identifier: "YouTubeDailyViews",
+  description: "Live daily YouTube channel views and watch-time time series.",
+});
+export type YouTubeDailyViews = typeof YouTubeDailyViewsSchema.Type;
+
+/** One point on a YouTube video audience retention curve. */
+export const YouTubeRetentionPointSchema = Schema.Struct({
+  elapsedVideoTimeRatio: Schema.Number.annotate({
+    description: "Position through the video from 0.0 (start) to 1.0 (end).",
+  }),
+  audienceWatchRatio: nullableNumber(
+    "Ratio of views still watching at this point (can exceed 1.0 with rewatches), or null when omitted.",
+  ),
+  relativeRetentionPerformance: nullableNumber(
+    "Retention relative to YouTube videos of similar length (0.0–1.0), or null when omitted.",
+  ),
+}).annotate({
+  identifier: "YouTubeRetentionPoint",
+  description: "One retention sample along a YouTube video's elapsed duration.",
+});
+export type YouTubeRetentionPoint = typeof YouTubeRetentionPointSchema.Type;
+
+/** Response for `GET /api/v1/analytics/platforms/youtube/:socialAccountId/videos/:videoId/retention`. */
+export const YouTubeVideoRetentionSchema = Schema.Struct({
+  socialAccountId: Schema.String.annotate({ description: "Connected YouTube channel account id." }),
+  videoId: Schema.String.annotate({ description: "Native YouTube video id." }),
+  period: AnalyticsPeriodSchema,
+  points: Schema.Array(YouTubeRetentionPointSchema).annotate({
+    description: "Retention curve points ordered by `elapsedVideoTimeRatio` ascending.",
+  }),
+}).annotate({
+  identifier: "YouTubeVideoRetention",
+  description: "Live YouTube Analytics audience retention curve for one video.",
+});
+export type YouTubeVideoRetention = typeof YouTubeVideoRetentionSchema.Type;
+
+/** One YouTube viewer age-group & gender share row. */
+export const YouTubeAgeGenderShareSchema = Schema.Struct({
+  ageGroup: Schema.String.annotate({
+    description: "Age group reported by YouTube (e.g. `age25-34`).",
+  }),
+  gender: Schema.String.annotate({
+    description: "Gender reported by YouTube (`female`, `male`, `user_specified`).",
+  }),
+  viewerPercentage: Schema.Number.annotate({
+    description: "Percentage of viewers in this segment (0–100).",
+  }),
+}).annotate({
+  identifier: "YouTubeAgeGenderShare",
+  description: "YouTube viewer percentage share by age group and gender.",
+});
+export type YouTubeAgeGenderShare = typeof YouTubeAgeGenderShareSchema.Type;
+
+/** One YouTube viewer country row. */
+export const YouTubeCountryViewsSchema = Schema.Struct({
+  code: Schema.String.annotate({ description: "ISO 3166-1 alpha-2 country code." }),
+  views: nullableInt("Views from this country over the range, or null when omitted."),
+  estimatedMinutesWatched: nullableInt(
+    "Estimated minutes watched from this country, or null when omitted.",
+  ),
+}).annotate({
+  identifier: "YouTubeCountryViews",
+  description: "YouTube channel views and watch time for one country.",
+});
+export type YouTubeCountryViews = typeof YouTubeCountryViewsSchema.Type;
+
+/** Response for `GET /api/v1/analytics/platforms/youtube/:socialAccountId/demographics`. */
+export const YouTubeDemographicsSchema = Schema.Struct({
+  socialAccountId: Schema.String.annotate({ description: "Connected YouTube channel account id." }),
+  period: AnalyticsPeriodSchema,
+  ageGender: Schema.Array(YouTubeAgeGenderShareSchema).annotate({
+    description: "Viewer share breakdown by age group and gender.",
+  }),
+  countries: Schema.Array(YouTubeCountryViewsSchema).annotate({
+    description: "Top viewer countries by views.",
+  }),
+}).annotate({
+  identifier: "YouTubeDemographics",
+  description:
+    "Live YouTube Analytics audience demographics (age/gender shares and top countries).",
+});
+export type YouTubeDemographics = typeof YouTubeDemographicsSchema.Type;
+
+/** Daily or summary Google Business Profile performance metrics. */
+const gbpPerformanceFields = {
+  desktopMapsImpressions: nullableInt(
+    "Impressions on Google Maps (desktop), or null when uncounted.",
+  ),
+  desktopSearchImpressions: nullableInt(
+    "Impressions on Google Search (desktop), or null when uncounted.",
+  ),
+  mobileMapsImpressions: nullableInt(
+    "Impressions on Google Maps (mobile), or null when uncounted.",
+  ),
+  mobileSearchImpressions: nullableInt(
+    "Impressions on Google Search (mobile), or null when uncounted.",
+  ),
+  totalImpressions: nullableInt(
+    "Sum of Search and Maps impressions across desktop and mobile, or null when uncounted.",
+  ),
+  callClicks: nullableInt("Clicks on the location's phone number, or null when uncounted."),
+  websiteClicks: nullableInt("Clicks to the location's website, or null when uncounted."),
+  directionRequests: nullableInt(
+    "Requests for directions to the location, or null when uncounted.",
+  ),
+  conversations: nullableInt("Customer messaging conversations started, or null when uncounted."),
+};
+
+export const GoogleBusinessPerformanceSummarySchema = Schema.Struct(gbpPerformanceFields).annotate({
+  identifier: "GoogleBusinessPerformanceSummary",
+  description: "Aggregated Google Business Profile location performance totals over the range.",
+});
+export type GoogleBusinessPerformanceSummary = typeof GoogleBusinessPerformanceSummarySchema.Type;
+
+export const GoogleBusinessPerformanceDaySchema = Schema.Struct({
+  date: CalendarDay,
+  ...gbpPerformanceFields,
+}).annotate({
+  identifier: "GoogleBusinessPerformanceDay",
+  description: "One UTC day of Google Business Profile location performance metrics.",
+});
+export type GoogleBusinessPerformanceDay = typeof GoogleBusinessPerformanceDaySchema.Type;
+
+/** Response for `GET /api/v1/analytics/platforms/google-business/:socialAccountId/performance`. */
+export const GoogleBusinessPerformanceSchema = Schema.Struct({
+  socialAccountId: Schema.String.annotate({
+    description: "Connected Google Business Profile account id.",
+  }),
+  period: AnalyticsPeriodSchema,
+  summary: GoogleBusinessPerformanceSummarySchema,
+  daily: Schema.Array(GoogleBusinessPerformanceDaySchema).annotate({
+    description: "Chronological daily performance rows, oldest first.",
+  }),
+}).annotate({
+  identifier: "GoogleBusinessPerformance",
+  description:
+    "Live Google Business Profile location performance metrics (Search/Maps impressions and actions).",
+});
+export type GoogleBusinessPerformance = typeof GoogleBusinessPerformanceSchema.Type;
+
+/** One Google Business Profile search keyword impression entry. */
+export const GoogleBusinessSearchKeywordSchema = Schema.Struct({
+  keyword: Schema.String.annotate({ description: "Search query that surfaced this location." }),
+  impressions: nullableInt(
+    "Exact unique-user impression count when above Google's privacy threshold, or null when thresholded.",
+  ),
+  threshold: nullableInt(
+    "Upper privacy threshold reported by Google when exact `impressions` is withheld, or null otherwise.",
+  ),
+}).annotate({
+  identifier: "GoogleBusinessSearchKeyword",
+  description:
+    "Monthly search keyword impression count (or privacy threshold) for a Google Business Profile location.",
+});
+export type GoogleBusinessSearchKeyword = typeof GoogleBusinessSearchKeywordSchema.Type;
+
+/** Response for `GET /api/v1/analytics/platforms/google-business/:socialAccountId/search-keywords`. */
+export const GoogleBusinessSearchKeywordsSchema = Schema.Struct({
+  socialAccountId: Schema.String.annotate({
+    description: "Connected Google Business Profile account id.",
+  }),
+  period: AnalyticsPeriodSchema,
+  keywords: Schema.Array(GoogleBusinessSearchKeywordSchema).annotate({
+    description: "Top search keywords that surfaced the location in the requested month range.",
+  }),
+}).annotate({
+  identifier: "GoogleBusinessSearchKeywords",
+  description: "Live Google Business Profile monthly search keywords report.",
+});
+export type GoogleBusinessSearchKeywords = typeof GoogleBusinessSearchKeywordsSchema.Type;
+
 const liveInsightErrors = [
   ...workspaceErrors,
   SocialAccountNotFound,
@@ -1396,6 +1622,110 @@ export class AnalyticsGroup extends HttpApiGroup.make("analytics")
       OpenApi.annotations({
         summary: "Get Facebook post reactions breakdown (live)",
         description: `**Live platform call.** Queries Facebook Graph API \`post_reactions_by_type_total\` breakdown (\`like\`, \`love\`, \`wow\`, \`haha\`, \`sad\`, \`angry\`) for one Page post. Guarded by per-account rate limiting (${liveInsightRequestsPerMinute} calls/account/minute) and \`SocialAccountGate\`. Needs analytics:read.`,
+      }),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.get("youtubeChannelInsights", "/platforms/youtube/:socialAccountId/insights", {
+      headers: workspaceHeaders,
+      params: accountParam,
+      query: optionalRangeQuery,
+      success: YouTubeChannelInsightsSchema,
+      error: [...liveInsightErrors, InvalidDateRange],
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: "Get YouTube channel insights (live)",
+        description: `**Live platform call.** Queries YouTube Analytics API v2 channel summary metrics (views, watch time, average view duration/percentage, likes, dislikes, comments, shares, subscribers gained/lost). Requires the \`yt-analytics.readonly\` OAuth scope on the connected Google token. Guarded by per-account rate limiting (${liveInsightRequestsPerMinute} calls/account/minute) and \`SocialAccountGate\`. Needs analytics:read.`,
+      }),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.get("youtubeDailyViews", "/platforms/youtube/:socialAccountId/daily-views", {
+      headers: workspaceHeaders,
+      params: accountParam,
+      query: optionalRangeQuery,
+      success: YouTubeDailyViewsSchema,
+      error: [...liveInsightErrors, InvalidDateRange],
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: "Get YouTube daily views series (live)",
+        description: `**Live platform call.** Queries YouTube Analytics API v2 daily views, watch time, engagement, and subscriber deltas over the requested date range. Requires the \`yt-analytics.readonly\` scope. Guarded by per-account rate limiting (${liveInsightRequestsPerMinute} calls/account/minute) and \`SocialAccountGate\`. Needs analytics:read.`,
+      }),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.get(
+      "youtubeVideoRetention",
+      "/platforms/youtube/:socialAccountId/videos/:videoId/retention",
+      {
+        headers: workspaceHeaders,
+        params: {
+          ...accountParam,
+          videoId: Schema.String.annotate({
+            description: "Tracked Peal target id or native YouTube video id.",
+          }),
+        },
+        query: optionalRangeQuery,
+        success: YouTubeVideoRetentionSchema,
+        error: [...liveInsightErrors, InvalidDateRange, PostNotFound],
+      },
+    ).annotateMerge(
+      OpenApi.annotations({
+        summary: "Get YouTube video audience retention curve (live)",
+        description: `**Live platform call.** Queries YouTube Analytics API v2 \`elapsedVideoTimeRatio\` audience watch ratio and relative retention performance for one video. Requires the \`yt-analytics.readonly\` scope. Guarded by per-account rate limiting (${liveInsightRequestsPerMinute} calls/account/minute) and \`SocialAccountGate\`. Needs analytics:read.`,
+      }),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.get("youtubeDemographics", "/platforms/youtube/:socialAccountId/demographics", {
+      headers: workspaceHeaders,
+      params: accountParam,
+      query: optionalRangeQuery,
+      success: YouTubeDemographicsSchema,
+      error: [...liveInsightErrors, InvalidDateRange],
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: "Get YouTube audience demographics (live)",
+        description: `**Live platform call.** Queries YouTube Analytics API v2 viewer percentage by age group & gender and top countries by views and watch time. Requires the \`yt-analytics.readonly\` scope. Guarded by per-account rate limiting (${liveInsightRequestsPerMinute} calls/account/minute) and \`SocialAccountGate\`. Needs analytics:read.`,
+      }),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.get(
+      "googleBusinessPerformance",
+      "/platforms/google-business/:socialAccountId/performance",
+      {
+        headers: workspaceHeaders,
+        params: accountParam,
+        query: optionalRangeQuery,
+        success: GoogleBusinessPerformanceSchema,
+        error: [...liveInsightErrors, InvalidDateRange],
+      },
+    ).annotateMerge(
+      OpenApi.annotations({
+        summary: "Get Google Business Profile performance metrics (live)",
+        description: `**Live platform call.** Queries Google Business Profile Performance API for daily and summary Search/Maps impressions (desktop & mobile), website clicks, call clicks, direction requests, and customer conversations. Guarded by per-account rate limiting (${liveInsightRequestsPerMinute} calls/account/minute) and \`SocialAccountGate\`. Needs analytics:read.`,
+      }),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.get(
+      "googleBusinessSearchKeywords",
+      "/platforms/google-business/:socialAccountId/search-keywords",
+      {
+        headers: workspaceHeaders,
+        params: accountParam,
+        query: {
+          ...optionalRangeQuery,
+          limit: positiveLimit(100, "Maximum search keywords to return, 1 to 100 (default 50)."),
+        },
+        success: GoogleBusinessSearchKeywordsSchema,
+        error: [...liveInsightErrors, InvalidDateRange],
+      },
+    ).annotateMerge(
+      OpenApi.annotations({
+        summary: "Get Google Business Profile search keywords (live)",
+        description: `**Live platform call.** Queries Google Business Profile Performance API monthly search keywords impressions for the location, preserving Google's privacy \`threshold\` vs exact \`impressions\` semantics. Guarded by per-account rate limiting (${liveInsightRequestsPerMinute} calls/account/minute) and \`SocialAccountGate\`. Needs analytics:read.`,
       }),
     ),
   )

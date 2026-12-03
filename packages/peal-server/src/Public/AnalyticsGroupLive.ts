@@ -39,6 +39,7 @@ import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { contentTypes, exportLines } from "../Analytics/Export.ts";
 import { ExternalSync } from "../Analytics/ExternalSync.ts";
+import { GoogleInsights } from "../Analytics/GoogleInsights.ts";
 import { MetaInsights } from "../Analytics/MetaInsights.ts";
 import {
   buildDailyMetrics,
@@ -124,6 +125,7 @@ const Group = HttpApiBuilder.group(PublicApi, "analytics", (handlers) =>
     const postIndex = yield* PostIndex;
     const externalSync = yield* ExternalSync;
     const metaInsights = yield* MetaInsights;
+    const googleInsights = yield* GoogleInsights;
 
     return handlers
       .handle(
@@ -692,6 +694,134 @@ const Group = HttpApiBuilder.group(PublicApi, "analytics", (handlers) =>
           return {
             socialAccountId: params.socialAccountId,
             ...data,
+          };
+        }),
+      )
+      .handle(
+        "youtubeChannelInsights",
+        Effect.fn(function* ({ headers, params, query, request }) {
+          const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
+          const apiHeaders = atSurface("api", request.headers);
+          yield* analytics.CountedPlatforms({}, { headers: apiHeaders }).pipe(answer({}));
+          const now = yield* DateTime.now;
+          const { range, invalid } = resolveRange(now, query.from, query.to);
+          if (invalid !== undefined) return yield* invalidRange(invalid);
+          const data = yield* googleInsights.youtubeChannelInsights({
+            workspaceId,
+            socialAccountId: SocialAccountId.make(params.socialAccountId),
+            range,
+          });
+          return {
+            socialAccountId: params.socialAccountId,
+            period: range,
+            ...data,
+          };
+        }),
+      )
+      .handle(
+        "youtubeDailyViews",
+        Effect.fn(function* ({ headers, params, query, request }) {
+          const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
+          const apiHeaders = atSurface("api", request.headers);
+          yield* analytics.CountedPlatforms({}, { headers: apiHeaders }).pipe(answer({}));
+          const now = yield* DateTime.now;
+          const { range, invalid } = resolveRange(now, query.from, query.to);
+          if (invalid !== undefined) return yield* invalidRange(invalid);
+          const days = yield* googleInsights.youtubeDailyViews({
+            workspaceId,
+            socialAccountId: SocialAccountId.make(params.socialAccountId),
+            range,
+          });
+          return {
+            socialAccountId: params.socialAccountId,
+            period: range,
+            days,
+          };
+        }),
+      )
+      .handle(
+        "youtubeVideoRetention",
+        Effect.fn(function* ({ headers, params, query, request }) {
+          const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
+          const apiHeaders = atSurface("api", request.headers);
+          yield* analytics.CountedPlatforms({}, { headers: apiHeaders }).pipe(answer({}));
+          const now = yield* DateTime.now;
+          const { range, invalid } = resolveRange(now, query.from, query.to);
+          if (invalid !== undefined) return yield* invalidRange(invalid);
+          const data = yield* googleInsights.youtubeVideoRetention({
+            workspaceId,
+            socialAccountId: SocialAccountId.make(params.socialAccountId),
+            videoId: params.videoId,
+            range,
+          });
+          return {
+            socialAccountId: params.socialAccountId,
+            period: range,
+            ...data,
+          };
+        }),
+      )
+      .handle(
+        "youtubeDemographics",
+        Effect.fn(function* ({ headers, params, query, request }) {
+          const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
+          const apiHeaders = atSurface("api", request.headers);
+          yield* analytics.CountedPlatforms({}, { headers: apiHeaders }).pipe(answer({}));
+          const now = yield* DateTime.now;
+          const { range, invalid } = resolveRange(now, query.from, query.to);
+          if (invalid !== undefined) return yield* invalidRange(invalid);
+          const data = yield* googleInsights.youtubeDemographics({
+            workspaceId,
+            socialAccountId: SocialAccountId.make(params.socialAccountId),
+            range,
+          });
+          return {
+            socialAccountId: params.socialAccountId,
+            period: range,
+            ...data,
+          };
+        }),
+      )
+      .handle(
+        "googleBusinessPerformance",
+        Effect.fn(function* ({ headers, params, query, request }) {
+          const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
+          const apiHeaders = atSurface("api", request.headers);
+          yield* analytics.CountedPlatforms({}, { headers: apiHeaders }).pipe(answer({}));
+          const now = yield* DateTime.now;
+          const { range, invalid } = resolveRange(now, query.from, query.to);
+          if (invalid !== undefined) return yield* invalidRange(invalid);
+          const data = yield* googleInsights.googleBusinessPerformance({
+            workspaceId,
+            socialAccountId: SocialAccountId.make(params.socialAccountId),
+            range,
+          });
+          return {
+            socialAccountId: params.socialAccountId,
+            period: range,
+            ...data,
+          };
+        }),
+      )
+      .handle(
+        "googleBusinessSearchKeywords",
+        Effect.fn(function* ({ headers, params, query, request }) {
+          const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
+          const apiHeaders = atSurface("api", request.headers);
+          yield* analytics.CountedPlatforms({}, { headers: apiHeaders }).pipe(answer({}));
+          const now = yield* DateTime.now;
+          const { range, invalid } = resolveRange(now, query.from, query.to);
+          if (invalid !== undefined) return yield* invalidRange(invalid);
+          const keywords = yield* googleInsights.googleBusinessSearchKeywords({
+            workspaceId,
+            socialAccountId: SocialAccountId.make(params.socialAccountId),
+            range,
+            limit: query.limit ?? 50,
+          });
+          return {
+            socialAccountId: params.socialAccountId,
+            period: range,
+            keywords,
           };
         }),
       );

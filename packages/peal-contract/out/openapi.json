@@ -15029,6 +15029,920 @@
         "summary": "Get Facebook post reactions breakdown (live)"
       }
     },
+    "/api/v1/analytics/platforms/youtube/{socialAccountId}/insights": {
+      "get": {
+        "tags": [
+          "analytics"
+        ],
+        "operationId": "analytics.youtubeChannelInsights",
+        "parameters": [
+          {
+            "name": "socialAccountId",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "description": "Connected social account id."
+            },
+            "required": true
+          },
+          {
+            "name": "peal-workspace",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "description": "The workspace the request acts in. An API key acts in its own workspace, so it may leave this out."
+            },
+            "required": false
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            },
+            "required": false
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            },
+            "required": false
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Live YouTube Analytics channel-level summary over the requested date range.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/YouTubeChannelInsights"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The range of days ends before it starts, or spans more days than the endpoint counts. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/InvalidDateRangeEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/InvalidRequestEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Send an API key as a bearer token, or sign in: the request has no valid credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthenticatedEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No social account of the workspace has this id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/WorkspaceNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SocialAccountNotFoundEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The social account is turned off, or its platform refused its token: reconnect it in the web app.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SocialAccountCannotPostEncoded"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedEncoded"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The platform did not answer: ask again later.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformUnreachableEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "**Live platform call.** Queries YouTube Analytics API v2 channel summary metrics (views, watch time, average view duration/percentage, likes, dislikes, comments, shares, subscribers gained/lost). Requires the `yt-analytics.readonly` OAuth scope on the connected Google token. Guarded by per-account rate limiting (10 calls/account/minute) and `SocialAccountGate`. Needs analytics:read.",
+        "summary": "Get YouTube channel insights (live)"
+      }
+    },
+    "/api/v1/analytics/platforms/youtube/{socialAccountId}/daily-views": {
+      "get": {
+        "tags": [
+          "analytics"
+        ],
+        "operationId": "analytics.youtubeDailyViews",
+        "parameters": [
+          {
+            "name": "socialAccountId",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "description": "Connected social account id."
+            },
+            "required": true
+          },
+          {
+            "name": "peal-workspace",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "description": "The workspace the request acts in. An API key acts in its own workspace, so it may leave this out."
+            },
+            "required": false
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            },
+            "required": false
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            },
+            "required": false
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Live daily YouTube channel views and watch-time time series.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/YouTubeDailyViews"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The range of days ends before it starts, or spans more days than the endpoint counts. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/InvalidDateRangeEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/InvalidRequestEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Send an API key as a bearer token, or sign in: the request has no valid credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthenticatedEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No social account of the workspace has this id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/WorkspaceNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SocialAccountNotFoundEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The social account is turned off, or its platform refused its token: reconnect it in the web app.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SocialAccountCannotPostEncoded"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedEncoded"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The platform did not answer: ask again later.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformUnreachableEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "**Live platform call.** Queries YouTube Analytics API v2 daily views, watch time, engagement, and subscriber deltas over the requested date range. Requires the `yt-analytics.readonly` scope. Guarded by per-account rate limiting (10 calls/account/minute) and `SocialAccountGate`. Needs analytics:read.",
+        "summary": "Get YouTube daily views series (live)"
+      }
+    },
+    "/api/v1/analytics/platforms/youtube/{socialAccountId}/videos/{videoId}/retention": {
+      "get": {
+        "tags": [
+          "analytics"
+        ],
+        "operationId": "analytics.youtubeVideoRetention",
+        "parameters": [
+          {
+            "name": "socialAccountId",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "description": "Connected social account id."
+            },
+            "required": true
+          },
+          {
+            "name": "videoId",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "description": "Tracked Peal target id or native YouTube video id."
+            },
+            "required": true
+          },
+          {
+            "name": "peal-workspace",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "description": "The workspace the request acts in. An API key acts in its own workspace, so it may leave this out."
+            },
+            "required": false
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            },
+            "required": false
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            },
+            "required": false
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Live YouTube Analytics audience retention curve for one video.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/YouTubeVideoRetention"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The range of days ends before it starts, or spans more days than the endpoint counts. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/InvalidDateRangeEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/InvalidRequestEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Send an API key as a bearer token, or sign in: the request has no valid credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthenticatedEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No social account of the workspace has this id. | No post of the workspace has this id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/WorkspaceNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SocialAccountNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PostNotFoundEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The social account is turned off, or its platform refused its token: reconnect it in the web app.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SocialAccountCannotPostEncoded"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedEncoded"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The platform did not answer: ask again later.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformUnreachableEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "**Live platform call.** Queries YouTube Analytics API v2 `elapsedVideoTimeRatio` audience watch ratio and relative retention performance for one video. Requires the `yt-analytics.readonly` scope. Guarded by per-account rate limiting (10 calls/account/minute) and `SocialAccountGate`. Needs analytics:read.",
+        "summary": "Get YouTube video audience retention curve (live)"
+      }
+    },
+    "/api/v1/analytics/platforms/youtube/{socialAccountId}/demographics": {
+      "get": {
+        "tags": [
+          "analytics"
+        ],
+        "operationId": "analytics.youtubeDemographics",
+        "parameters": [
+          {
+            "name": "socialAccountId",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "description": "Connected social account id."
+            },
+            "required": true
+          },
+          {
+            "name": "peal-workspace",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "description": "The workspace the request acts in. An API key acts in its own workspace, so it may leave this out."
+            },
+            "required": false
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            },
+            "required": false
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            },
+            "required": false
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Live YouTube Analytics audience demographics (age/gender shares and top countries).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/YouTubeDemographics"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The range of days ends before it starts, or spans more days than the endpoint counts. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/InvalidDateRangeEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/InvalidRequestEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Send an API key as a bearer token, or sign in: the request has no valid credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthenticatedEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No social account of the workspace has this id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/WorkspaceNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SocialAccountNotFoundEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The social account is turned off, or its platform refused its token: reconnect it in the web app.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SocialAccountCannotPostEncoded"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedEncoded"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The platform did not answer: ask again later.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformUnreachableEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "**Live platform call.** Queries YouTube Analytics API v2 viewer percentage by age group & gender and top countries by views and watch time. Requires the `yt-analytics.readonly` scope. Guarded by per-account rate limiting (10 calls/account/minute) and `SocialAccountGate`. Needs analytics:read.",
+        "summary": "Get YouTube audience demographics (live)"
+      }
+    },
+    "/api/v1/analytics/platforms/google-business/{socialAccountId}/performance": {
+      "get": {
+        "tags": [
+          "analytics"
+        ],
+        "operationId": "analytics.googleBusinessPerformance",
+        "parameters": [
+          {
+            "name": "socialAccountId",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "description": "Connected social account id."
+            },
+            "required": true
+          },
+          {
+            "name": "peal-workspace",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "description": "The workspace the request acts in. An API key acts in its own workspace, so it may leave this out."
+            },
+            "required": false
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            },
+            "required": false
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            },
+            "required": false
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Live Google Business Profile location performance metrics (Search/Maps impressions and actions).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GoogleBusinessPerformance"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The range of days ends before it starts, or spans more days than the endpoint counts. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/InvalidDateRangeEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/InvalidRequestEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Send an API key as a bearer token, or sign in: the request has no valid credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthenticatedEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No social account of the workspace has this id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/WorkspaceNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SocialAccountNotFoundEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The social account is turned off, or its platform refused its token: reconnect it in the web app.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SocialAccountCannotPostEncoded"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedEncoded"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The platform did not answer: ask again later.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformUnreachableEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "**Live platform call.** Queries Google Business Profile Performance API for daily and summary Search/Maps impressions (desktop & mobile), website clicks, call clicks, direction requests, and customer conversations. Guarded by per-account rate limiting (10 calls/account/minute) and `SocialAccountGate`. Needs analytics:read.",
+        "summary": "Get Google Business Profile performance metrics (live)"
+      }
+    },
+    "/api/v1/analytics/platforms/google-business/{socialAccountId}/search-keywords": {
+      "get": {
+        "tags": [
+          "analytics"
+        ],
+        "operationId": "analytics.googleBusinessSearchKeywords",
+        "parameters": [
+          {
+            "name": "socialAccountId",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "description": "Connected social account id."
+            },
+            "required": true
+          },
+          {
+            "name": "peal-workspace",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "description": "The workspace the request acts in. An API key acts in its own workspace, so it may leave this out."
+            },
+            "required": false
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            },
+            "required": false
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            },
+            "required": false
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "required": false
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Live Google Business Profile monthly search keywords report.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GoogleBusinessSearchKeywords"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The range of days ends before it starts, or spans more days than the endpoint counts. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/InvalidDateRangeEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/InvalidRequestEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Send an API key as a bearer token, or sign in: the request has no valid credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthenticatedEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No social account of the workspace has this id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/WorkspaceNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SocialAccountNotFoundEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The social account is turned off, or its platform refused its token: reconnect it in the web app.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SocialAccountCannotPostEncoded"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedEncoded"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The platform did not answer: ask again later.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformUnreachableEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "**Live platform call.** Queries Google Business Profile Performance API monthly search keywords impressions for the location, preserving Google's privacy `threshold` vs exact `impressions` semantics. Guarded by per-account rate limiting (10 calls/account/minute) and `SocialAccountGate`. Needs analytics:read.",
+        "summary": "Get Google Business Profile search keywords (live)"
+      }
+    },
     "/api/v1/ads/networks": {
       "get": {
         "tags": [
@@ -25863,6 +26777,536 @@
         ],
         "additionalProperties": false
       },
+      "SocialAccountNotFoundEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "SocialAccountNotFound"
+            ]
+          },
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "socialAccountId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "GoogleBusinessSearchKeywords": {
+        "type": "object",
+        "properties": {
+          "socialAccountId": {
+            "type": "string",
+            "description": "Connected Google Business Profile account id."
+          },
+          "period": {
+            "$ref": "#/components/schemas/AnalyticsPeriod"
+          },
+          "keywords": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GoogleBusinessSearchKeyword"
+            },
+            "description": "Top search keywords that surfaced the location in the requested month range."
+          }
+        },
+        "required": [
+          "socialAccountId",
+          "period",
+          "keywords"
+        ],
+        "additionalProperties": false,
+        "description": "Live Google Business Profile monthly search keywords report."
+      },
+      "GoogleBusinessSearchKeyword": {
+        "type": "object",
+        "properties": {
+          "keyword": {
+            "type": "string",
+            "description": "Search query that surfaced this location."
+          },
+          "impressions": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Exact unique-user impression count when above Google's privacy threshold, or null when thresholded."
+          },
+          "threshold": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Upper privacy threshold reported by Google when exact `impressions` is withheld, or null otherwise."
+          }
+        },
+        "required": [
+          "keyword",
+          "impressions",
+          "threshold"
+        ],
+        "additionalProperties": false,
+        "description": "Monthly search keyword impression count (or privacy threshold) for a Google Business Profile location."
+      },
+      "AnalyticsPeriod": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+          },
+          "to": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+          }
+        },
+        "required": [
+          "from",
+          "to"
+        ],
+        "additionalProperties": false,
+        "description": "UTC calendar day range, both `from` and `to` included."
+      },
+      "GoogleBusinessPerformance": {
+        "type": "object",
+        "properties": {
+          "socialAccountId": {
+            "type": "string",
+            "description": "Connected Google Business Profile account id."
+          },
+          "period": {
+            "$ref": "#/components/schemas/AnalyticsPeriod"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/GoogleBusinessPerformanceSummary"
+          },
+          "daily": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GoogleBusinessPerformanceDay"
+            },
+            "description": "Chronological daily performance rows, oldest first."
+          }
+        },
+        "required": [
+          "socialAccountId",
+          "period",
+          "summary",
+          "daily"
+        ],
+        "additionalProperties": false,
+        "description": "Live Google Business Profile location performance metrics (Search/Maps impressions and actions)."
+      },
+      "GoogleBusinessPerformanceDay": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+          },
+          "desktopMapsImpressions": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Impressions on Google Maps (desktop), or null when uncounted."
+          },
+          "desktopSearchImpressions": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Impressions on Google Search (desktop), or null when uncounted."
+          },
+          "mobileMapsImpressions": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Impressions on Google Maps (mobile), or null when uncounted."
+          },
+          "mobileSearchImpressions": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Impressions on Google Search (mobile), or null when uncounted."
+          },
+          "totalImpressions": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Sum of Search and Maps impressions across desktop and mobile, or null when uncounted."
+          },
+          "callClicks": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Clicks on the location's phone number, or null when uncounted."
+          },
+          "websiteClicks": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Clicks to the location's website, or null when uncounted."
+          },
+          "directionRequests": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Requests for directions to the location, or null when uncounted."
+          },
+          "conversations": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Customer messaging conversations started, or null when uncounted."
+          }
+        },
+        "required": [
+          "date",
+          "desktopMapsImpressions",
+          "desktopSearchImpressions",
+          "mobileMapsImpressions",
+          "mobileSearchImpressions",
+          "totalImpressions",
+          "callClicks",
+          "websiteClicks",
+          "directionRequests",
+          "conversations"
+        ],
+        "additionalProperties": false,
+        "description": "One UTC day of Google Business Profile location performance metrics."
+      },
+      "GoogleBusinessPerformanceSummary": {
+        "type": "object",
+        "properties": {
+          "desktopMapsImpressions": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Impressions on Google Maps (desktop), or null when uncounted."
+          },
+          "desktopSearchImpressions": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Impressions on Google Search (desktop), or null when uncounted."
+          },
+          "mobileMapsImpressions": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Impressions on Google Maps (mobile), or null when uncounted."
+          },
+          "mobileSearchImpressions": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Impressions on Google Search (mobile), or null when uncounted."
+          },
+          "totalImpressions": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Sum of Search and Maps impressions across desktop and mobile, or null when uncounted."
+          },
+          "callClicks": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Clicks on the location's phone number, or null when uncounted."
+          },
+          "websiteClicks": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Clicks to the location's website, or null when uncounted."
+          },
+          "directionRequests": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Requests for directions to the location, or null when uncounted."
+          },
+          "conversations": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Customer messaging conversations started, or null when uncounted."
+          }
+        },
+        "required": [
+          "desktopMapsImpressions",
+          "desktopSearchImpressions",
+          "mobileMapsImpressions",
+          "mobileSearchImpressions",
+          "totalImpressions",
+          "callClicks",
+          "websiteClicks",
+          "directionRequests",
+          "conversations"
+        ],
+        "additionalProperties": false,
+        "description": "Aggregated Google Business Profile location performance totals over the range."
+      },
+      "YouTubeDemographics": {
+        "type": "object",
+        "properties": {
+          "socialAccountId": {
+            "type": "string",
+            "description": "Connected YouTube channel account id."
+          },
+          "period": {
+            "$ref": "#/components/schemas/AnalyticsPeriod"
+          },
+          "ageGender": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/YouTubeAgeGenderShare"
+            },
+            "description": "Viewer share breakdown by age group and gender."
+          },
+          "countries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/YouTubeCountryViews"
+            },
+            "description": "Top viewer countries by views."
+          }
+        },
+        "required": [
+          "socialAccountId",
+          "period",
+          "ageGender",
+          "countries"
+        ],
+        "additionalProperties": false,
+        "description": "Live YouTube Analytics audience demographics (age/gender shares and top countries)."
+      },
+      "YouTubeCountryViews": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "ISO 3166-1 alpha-2 country code."
+          },
+          "views": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Views from this country over the range, or null when omitted."
+          },
+          "estimatedMinutesWatched": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Estimated minutes watched from this country, or null when omitted."
+          }
+        },
+        "required": [
+          "code",
+          "views",
+          "estimatedMinutesWatched"
+        ],
+        "additionalProperties": false,
+        "description": "YouTube channel views and watch time for one country."
+      },
+      "YouTubeAgeGenderShare": {
+        "type": "object",
+        "properties": {
+          "ageGroup": {
+            "type": "string",
+            "description": "Age group reported by YouTube (e.g. `age25-34`)."
+          },
+          "gender": {
+            "type": "string",
+            "description": "Gender reported by YouTube (`female`, `male`, `user_specified`)."
+          },
+          "viewerPercentage": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "Infinity",
+                  "-Infinity",
+                  "NaN"
+                ]
+              }
+            ]
+          }
+        },
+        "required": [
+          "ageGroup",
+          "gender",
+          "viewerPercentage"
+        ],
+        "additionalProperties": false,
+        "description": "YouTube viewer percentage share by age group and gender."
+      },
       "PostNotFoundEncoded": {
         "type": "object",
         "properties": {
@@ -25890,32 +27334,423 @@
         ],
         "additionalProperties": false
       },
-      "SocialAccountNotFoundEncoded": {
+      "YouTubeVideoRetention": {
         "type": "object",
         "properties": {
-          "_tag": {
-            "type": "string",
-            "enum": [
-              "SocialAccountNotFound"
-            ]
-          },
-          "code": {
-            "type": "string"
-          },
-          "message": {
-            "type": "string"
-          },
-          "requestId": {
-            "type": "string"
-          },
           "socialAccountId": {
-            "type": "string"
+            "type": "string",
+            "description": "Connected YouTube channel account id."
+          },
+          "videoId": {
+            "type": "string",
+            "description": "Native YouTube video id."
+          },
+          "period": {
+            "$ref": "#/components/schemas/AnalyticsPeriod"
+          },
+          "points": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/YouTubeRetentionPoint"
+            },
+            "description": "Retention curve points ordered by `elapsedVideoTimeRatio` ascending."
           }
         },
         "required": [
-          "_tag"
+          "socialAccountId",
+          "videoId",
+          "period",
+          "points"
         ],
-        "additionalProperties": false
+        "additionalProperties": false,
+        "description": "Live YouTube Analytics audience retention curve for one video."
+      },
+      "YouTubeRetentionPoint": {
+        "type": "object",
+        "properties": {
+          "elapsedVideoTimeRatio": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "Infinity",
+                  "-Infinity",
+                  "NaN"
+                ]
+              }
+            ]
+          },
+          "audienceWatchRatio": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "Infinity",
+                  "-Infinity",
+                  "NaN"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Ratio of views still watching at this point (can exceed 1.0 with rewatches), or null when omitted."
+          },
+          "relativeRetentionPerformance": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "Infinity",
+                  "-Infinity",
+                  "NaN"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Retention relative to YouTube videos of similar length (0.0–1.0), or null when omitted."
+          }
+        },
+        "required": [
+          "elapsedVideoTimeRatio",
+          "audienceWatchRatio",
+          "relativeRetentionPerformance"
+        ],
+        "additionalProperties": false,
+        "description": "One retention sample along a YouTube video's elapsed duration."
+      },
+      "YouTubeDailyViews": {
+        "type": "object",
+        "properties": {
+          "socialAccountId": {
+            "type": "string",
+            "description": "Connected YouTube channel account id."
+          },
+          "period": {
+            "$ref": "#/components/schemas/AnalyticsPeriod"
+          },
+          "days": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/YouTubeDailyViewRow"
+            },
+            "description": "Chronological daily YouTube views series, oldest first."
+          }
+        },
+        "required": [
+          "socialAccountId",
+          "period",
+          "days"
+        ],
+        "additionalProperties": false,
+        "description": "Live daily YouTube channel views and watch-time time series."
+      },
+      "YouTubeDailyViewRow": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+          },
+          "views": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Daily views, or null when omitted."
+          },
+          "estimatedMinutesWatched": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Daily estimated minutes watched, or null when omitted."
+          },
+          "likes": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Daily likes, or null when omitted."
+          },
+          "comments": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Daily comments, or null when omitted."
+          },
+          "shares": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Daily shares, or null when omitted."
+          },
+          "subscribersGained": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Daily subscribers gained, or null when omitted."
+          },
+          "subscribersLost": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Daily subscribers lost, or null when omitted."
+          }
+        },
+        "required": [
+          "date",
+          "views",
+          "estimatedMinutesWatched",
+          "likes",
+          "comments",
+          "shares",
+          "subscribersGained",
+          "subscribersLost"
+        ],
+        "additionalProperties": false,
+        "description": "One day of YouTube Analytics channel performance."
+      },
+      "YouTubeChannelInsights": {
+        "type": "object",
+        "properties": {
+          "socialAccountId": {
+            "type": "string",
+            "description": "Connected YouTube channel account id."
+          },
+          "period": {
+            "$ref": "#/components/schemas/AnalyticsPeriod"
+          },
+          "views": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Total views over the range, or null when unavailable."
+          },
+          "estimatedMinutesWatched": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Total estimated minutes watched over the range, or null when unavailable."
+          },
+          "averageViewDurationSeconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "Infinity",
+                  "-Infinity",
+                  "NaN"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Average view duration in seconds, or null when unavailable."
+          },
+          "averageViewPercentage": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "Infinity",
+                  "-Infinity",
+                  "NaN"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Average percentage of video watched (0–100+), or null when unavailable."
+          },
+          "likes": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Total likes over the range, or null when unavailable."
+          },
+          "dislikes": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Total dislikes over the range, or null when unavailable."
+          },
+          "comments": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Total comments over the range, or null when unavailable."
+          },
+          "shares": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Total shares over the range, or null when unavailable."
+          },
+          "subscribersGained": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Subscribers gained over the range, or null when unavailable."
+          },
+          "subscribersLost": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Subscribers lost over the range, or null when unavailable."
+          },
+          "netSubscribers": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Net subscriber change (`subscribersGained - subscribersLost`), or null when unavailable."
+          }
+        },
+        "required": [
+          "socialAccountId",
+          "period",
+          "views",
+          "estimatedMinutesWatched",
+          "averageViewDurationSeconds",
+          "averageViewPercentage",
+          "likes",
+          "dislikes",
+          "comments",
+          "shares",
+          "subscribersGained",
+          "subscribersLost",
+          "netSubscribers"
+        ],
+        "additionalProperties": false,
+        "description": "Live YouTube Analytics channel-level summary over the requested date range."
       },
       "FacebookPostReactions": {
         "type": "object",
@@ -26447,25 +28282,6 @@
         ],
         "additionalProperties": false,
         "description": "Aggregated live Facebook Page insight totals over the requested range."
-      },
-      "AnalyticsPeriod": {
-        "type": "object",
-        "properties": {
-          "from": {
-            "type": "string",
-            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
-          },
-          "to": {
-            "type": "string",
-            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
-          }
-        },
-        "required": [
-          "from",
-          "to"
-        ],
-        "additionalProperties": false,
-        "description": "UTC calendar day range, both `from` and `to` included."
       },
       "InstagramOnlineFollowers": {
         "type": "object",

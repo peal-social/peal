@@ -1540,6 +1540,208 @@ export type SocialAccountCannotPostEncoded = {
     requestId?: string;
 };
 
+export type SocialAccountNotFoundEncoded = {
+    _tag: 'SocialAccountNotFound';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    socialAccountId?: string;
+};
+
+/**
+ * Live Google Business Profile monthly search keywords report.
+ */
+export type GoogleBusinessSearchKeywords = {
+    /**
+     * Connected Google Business Profile account id.
+     */
+    socialAccountId: string;
+    period: AnalyticsPeriod;
+    /**
+     * Top search keywords that surfaced the location in the requested month range.
+     */
+    keywords: Array<GoogleBusinessSearchKeyword>;
+};
+
+/**
+ * Monthly search keyword impression count (or privacy threshold) for a Google Business Profile location.
+ */
+export type GoogleBusinessSearchKeyword = {
+    /**
+     * Search query that surfaced this location.
+     */
+    keyword: string;
+    /**
+     * Exact unique-user impression count when above Google's privacy threshold, or null when thresholded.
+     */
+    impressions: number | null;
+    /**
+     * Upper privacy threshold reported by Google when exact `impressions` is withheld, or null otherwise.
+     */
+    threshold: number | null;
+};
+
+/**
+ * UTC calendar day range, both `from` and `to` included.
+ */
+export type AnalyticsPeriod = {
+    from: string;
+    to: string;
+};
+
+/**
+ * Live Google Business Profile location performance metrics (Search/Maps impressions and actions).
+ */
+export type GoogleBusinessPerformance = {
+    /**
+     * Connected Google Business Profile account id.
+     */
+    socialAccountId: string;
+    period: AnalyticsPeriod;
+    summary: GoogleBusinessPerformanceSummary;
+    /**
+     * Chronological daily performance rows, oldest first.
+     */
+    daily: Array<GoogleBusinessPerformanceDay>;
+};
+
+/**
+ * One UTC day of Google Business Profile location performance metrics.
+ */
+export type GoogleBusinessPerformanceDay = {
+    date: string;
+    /**
+     * Impressions on Google Maps (desktop), or null when uncounted.
+     */
+    desktopMapsImpressions: number | null;
+    /**
+     * Impressions on Google Search (desktop), or null when uncounted.
+     */
+    desktopSearchImpressions: number | null;
+    /**
+     * Impressions on Google Maps (mobile), or null when uncounted.
+     */
+    mobileMapsImpressions: number | null;
+    /**
+     * Impressions on Google Search (mobile), or null when uncounted.
+     */
+    mobileSearchImpressions: number | null;
+    /**
+     * Sum of Search and Maps impressions across desktop and mobile, or null when uncounted.
+     */
+    totalImpressions: number | null;
+    /**
+     * Clicks on the location's phone number, or null when uncounted.
+     */
+    callClicks: number | null;
+    /**
+     * Clicks to the location's website, or null when uncounted.
+     */
+    websiteClicks: number | null;
+    /**
+     * Requests for directions to the location, or null when uncounted.
+     */
+    directionRequests: number | null;
+    /**
+     * Customer messaging conversations started, or null when uncounted.
+     */
+    conversations: number | null;
+};
+
+/**
+ * Aggregated Google Business Profile location performance totals over the range.
+ */
+export type GoogleBusinessPerformanceSummary = {
+    /**
+     * Impressions on Google Maps (desktop), or null when uncounted.
+     */
+    desktopMapsImpressions: number | null;
+    /**
+     * Impressions on Google Search (desktop), or null when uncounted.
+     */
+    desktopSearchImpressions: number | null;
+    /**
+     * Impressions on Google Maps (mobile), or null when uncounted.
+     */
+    mobileMapsImpressions: number | null;
+    /**
+     * Impressions on Google Search (mobile), or null when uncounted.
+     */
+    mobileSearchImpressions: number | null;
+    /**
+     * Sum of Search and Maps impressions across desktop and mobile, or null when uncounted.
+     */
+    totalImpressions: number | null;
+    /**
+     * Clicks on the location's phone number, or null when uncounted.
+     */
+    callClicks: number | null;
+    /**
+     * Clicks to the location's website, or null when uncounted.
+     */
+    websiteClicks: number | null;
+    /**
+     * Requests for directions to the location, or null when uncounted.
+     */
+    directionRequests: number | null;
+    /**
+     * Customer messaging conversations started, or null when uncounted.
+     */
+    conversations: number | null;
+};
+
+/**
+ * Live YouTube Analytics audience demographics (age/gender shares and top countries).
+ */
+export type YouTubeDemographics = {
+    /**
+     * Connected YouTube channel account id.
+     */
+    socialAccountId: string;
+    period: AnalyticsPeriod;
+    /**
+     * Viewer share breakdown by age group and gender.
+     */
+    ageGender: Array<YouTubeAgeGenderShare>;
+    /**
+     * Top viewer countries by views.
+     */
+    countries: Array<YouTubeCountryViews>;
+};
+
+/**
+ * YouTube channel views and watch time for one country.
+ */
+export type YouTubeCountryViews = {
+    /**
+     * ISO 3166-1 alpha-2 country code.
+     */
+    code: string;
+    /**
+     * Views from this country over the range, or null when omitted.
+     */
+    views: number | null;
+    /**
+     * Estimated minutes watched from this country, or null when omitted.
+     */
+    estimatedMinutesWatched: number | null;
+};
+
+/**
+ * YouTube viewer percentage share by age group and gender.
+ */
+export type YouTubeAgeGenderShare = {
+    /**
+     * Age group reported by YouTube (e.g. `age25-34`).
+     */
+    ageGroup: string;
+    /**
+     * Gender reported by YouTube (`female`, `male`, `user_specified`).
+     */
+    gender: string;
+    viewerPercentage: number | 'Infinity' | '-Infinity' | 'NaN';
+};
+
 export type PostNotFoundEncoded = {
     _tag: 'PostNotFound';
     code?: string;
@@ -1548,12 +1750,143 @@ export type PostNotFoundEncoded = {
     postId?: string;
 };
 
-export type SocialAccountNotFoundEncoded = {
-    _tag: 'SocialAccountNotFound';
-    code?: string;
-    message?: string;
-    requestId?: string;
-    socialAccountId?: string;
+/**
+ * Live YouTube Analytics audience retention curve for one video.
+ */
+export type YouTubeVideoRetention = {
+    /**
+     * Connected YouTube channel account id.
+     */
+    socialAccountId: string;
+    /**
+     * Native YouTube video id.
+     */
+    videoId: string;
+    period: AnalyticsPeriod;
+    /**
+     * Retention curve points ordered by `elapsedVideoTimeRatio` ascending.
+     */
+    points: Array<YouTubeRetentionPoint>;
+};
+
+/**
+ * One retention sample along a YouTube video's elapsed duration.
+ */
+export type YouTubeRetentionPoint = {
+    elapsedVideoTimeRatio: number | 'Infinity' | '-Infinity' | 'NaN';
+    /**
+     * Ratio of views still watching at this point (can exceed 1.0 with rewatches), or null when omitted.
+     */
+    audienceWatchRatio: number | 'Infinity' | '-Infinity' | 'NaN' | null;
+    /**
+     * Retention relative to YouTube videos of similar length (0.0–1.0), or null when omitted.
+     */
+    relativeRetentionPerformance: number | 'Infinity' | '-Infinity' | 'NaN' | null;
+};
+
+/**
+ * Live daily YouTube channel views and watch-time time series.
+ */
+export type YouTubeDailyViews = {
+    /**
+     * Connected YouTube channel account id.
+     */
+    socialAccountId: string;
+    period: AnalyticsPeriod;
+    /**
+     * Chronological daily YouTube views series, oldest first.
+     */
+    days: Array<YouTubeDailyViewRow>;
+};
+
+/**
+ * One day of YouTube Analytics channel performance.
+ */
+export type YouTubeDailyViewRow = {
+    date: string;
+    /**
+     * Daily views, or null when omitted.
+     */
+    views: number | null;
+    /**
+     * Daily estimated minutes watched, or null when omitted.
+     */
+    estimatedMinutesWatched: number | null;
+    /**
+     * Daily likes, or null when omitted.
+     */
+    likes: number | null;
+    /**
+     * Daily comments, or null when omitted.
+     */
+    comments: number | null;
+    /**
+     * Daily shares, or null when omitted.
+     */
+    shares: number | null;
+    /**
+     * Daily subscribers gained, or null when omitted.
+     */
+    subscribersGained: number | null;
+    /**
+     * Daily subscribers lost, or null when omitted.
+     */
+    subscribersLost: number | null;
+};
+
+/**
+ * Live YouTube Analytics channel-level summary over the requested date range.
+ */
+export type YouTubeChannelInsights = {
+    /**
+     * Connected YouTube channel account id.
+     */
+    socialAccountId: string;
+    period: AnalyticsPeriod;
+    /**
+     * Total views over the range, or null when unavailable.
+     */
+    views: number | null;
+    /**
+     * Total estimated minutes watched over the range, or null when unavailable.
+     */
+    estimatedMinutesWatched: number | null;
+    /**
+     * Average view duration in seconds, or null when unavailable.
+     */
+    averageViewDurationSeconds: number | 'Infinity' | '-Infinity' | 'NaN' | null;
+    /**
+     * Average percentage of video watched (0–100+), or null when unavailable.
+     */
+    averageViewPercentage: number | 'Infinity' | '-Infinity' | 'NaN' | null;
+    /**
+     * Total likes over the range, or null when unavailable.
+     */
+    likes: number | null;
+    /**
+     * Total dislikes over the range, or null when unavailable.
+     */
+    dislikes: number | null;
+    /**
+     * Total comments over the range, or null when unavailable.
+     */
+    comments: number | null;
+    /**
+     * Total shares over the range, or null when unavailable.
+     */
+    shares: number | null;
+    /**
+     * Subscribers gained over the range, or null when unavailable.
+     */
+    subscribersGained: number | null;
+    /**
+     * Subscribers lost over the range, or null when unavailable.
+     */
+    subscribersLost: number | null;
+    /**
+     * Net subscriber change (`subscribersGained - subscribersLost`), or null when unavailable.
+     */
+    netSubscribers: number | null;
 };
 
 /**
@@ -1769,14 +2102,6 @@ export type FacebookPageInsightSummary = {
      * Total Page video views over the range, or null when unavailable.
      */
     videoViews: number | null;
-};
-
-/**
- * UTC calendar day range, both `from` and `to` included.
- */
-export type AnalyticsPeriod = {
-    from: string;
-    to: string;
 };
 
 /**
@@ -10826,6 +11151,389 @@ export type AnalyticsFacebookPostReactionsResponses = {
 };
 
 export type AnalyticsFacebookPostReactionsResponse = AnalyticsFacebookPostReactionsResponses[keyof AnalyticsFacebookPostReactionsResponses];
+
+export type AnalyticsYoutubeChannelInsightsData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path: {
+        /**
+         * Connected social account id.
+         */
+        socialAccountId: string;
+    };
+    query?: {
+        from?: string;
+        to?: string;
+    };
+    url: '/api/v1/analytics/platforms/youtube/{socialAccountId}/insights';
+};
+
+export type AnalyticsYoutubeChannelInsightsErrors = {
+    /**
+     * The range of days ends before it starts, or spans more days than the endpoint counts. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidDateRangeEncoded | InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No social account of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | SocialAccountNotFoundEncoded;
+    /**
+     * The social account is turned off, or its platform refused its token: reconnect it in the web app.
+     */
+    409: SocialAccountCannotPostEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+    /**
+     * The platform did not answer: ask again later.
+     */
+    502: PlatformUnreachableEncoded;
+};
+
+export type AnalyticsYoutubeChannelInsightsError = AnalyticsYoutubeChannelInsightsErrors[keyof AnalyticsYoutubeChannelInsightsErrors];
+
+export type AnalyticsYoutubeChannelInsightsResponses = {
+    /**
+     * Live YouTube Analytics channel-level summary over the requested date range.
+     */
+    200: YouTubeChannelInsights;
+};
+
+export type AnalyticsYoutubeChannelInsightsResponse = AnalyticsYoutubeChannelInsightsResponses[keyof AnalyticsYoutubeChannelInsightsResponses];
+
+export type AnalyticsYoutubeDailyViewsData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path: {
+        /**
+         * Connected social account id.
+         */
+        socialAccountId: string;
+    };
+    query?: {
+        from?: string;
+        to?: string;
+    };
+    url: '/api/v1/analytics/platforms/youtube/{socialAccountId}/daily-views';
+};
+
+export type AnalyticsYoutubeDailyViewsErrors = {
+    /**
+     * The range of days ends before it starts, or spans more days than the endpoint counts. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidDateRangeEncoded | InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No social account of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | SocialAccountNotFoundEncoded;
+    /**
+     * The social account is turned off, or its platform refused its token: reconnect it in the web app.
+     */
+    409: SocialAccountCannotPostEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+    /**
+     * The platform did not answer: ask again later.
+     */
+    502: PlatformUnreachableEncoded;
+};
+
+export type AnalyticsYoutubeDailyViewsError = AnalyticsYoutubeDailyViewsErrors[keyof AnalyticsYoutubeDailyViewsErrors];
+
+export type AnalyticsYoutubeDailyViewsResponses = {
+    /**
+     * Live daily YouTube channel views and watch-time time series.
+     */
+    200: YouTubeDailyViews;
+};
+
+export type AnalyticsYoutubeDailyViewsResponse = AnalyticsYoutubeDailyViewsResponses[keyof AnalyticsYoutubeDailyViewsResponses];
+
+export type AnalyticsYoutubeVideoRetentionData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path: {
+        /**
+         * Connected social account id.
+         */
+        socialAccountId: string;
+        /**
+         * Tracked Peal target id or native YouTube video id.
+         */
+        videoId: string;
+    };
+    query?: {
+        from?: string;
+        to?: string;
+    };
+    url: '/api/v1/analytics/platforms/youtube/{socialAccountId}/videos/{videoId}/retention';
+};
+
+export type AnalyticsYoutubeVideoRetentionErrors = {
+    /**
+     * The range of days ends before it starts, or spans more days than the endpoint counts. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidDateRangeEncoded | InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No social account of the workspace has this id. | No post of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | SocialAccountNotFoundEncoded | PostNotFoundEncoded;
+    /**
+     * The social account is turned off, or its platform refused its token: reconnect it in the web app.
+     */
+    409: SocialAccountCannotPostEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+    /**
+     * The platform did not answer: ask again later.
+     */
+    502: PlatformUnreachableEncoded;
+};
+
+export type AnalyticsYoutubeVideoRetentionError = AnalyticsYoutubeVideoRetentionErrors[keyof AnalyticsYoutubeVideoRetentionErrors];
+
+export type AnalyticsYoutubeVideoRetentionResponses = {
+    /**
+     * Live YouTube Analytics audience retention curve for one video.
+     */
+    200: YouTubeVideoRetention;
+};
+
+export type AnalyticsYoutubeVideoRetentionResponse = AnalyticsYoutubeVideoRetentionResponses[keyof AnalyticsYoutubeVideoRetentionResponses];
+
+export type AnalyticsYoutubeDemographicsData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path: {
+        /**
+         * Connected social account id.
+         */
+        socialAccountId: string;
+    };
+    query?: {
+        from?: string;
+        to?: string;
+    };
+    url: '/api/v1/analytics/platforms/youtube/{socialAccountId}/demographics';
+};
+
+export type AnalyticsYoutubeDemographicsErrors = {
+    /**
+     * The range of days ends before it starts, or spans more days than the endpoint counts. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidDateRangeEncoded | InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No social account of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | SocialAccountNotFoundEncoded;
+    /**
+     * The social account is turned off, or its platform refused its token: reconnect it in the web app.
+     */
+    409: SocialAccountCannotPostEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+    /**
+     * The platform did not answer: ask again later.
+     */
+    502: PlatformUnreachableEncoded;
+};
+
+export type AnalyticsYoutubeDemographicsError = AnalyticsYoutubeDemographicsErrors[keyof AnalyticsYoutubeDemographicsErrors];
+
+export type AnalyticsYoutubeDemographicsResponses = {
+    /**
+     * Live YouTube Analytics audience demographics (age/gender shares and top countries).
+     */
+    200: YouTubeDemographics;
+};
+
+export type AnalyticsYoutubeDemographicsResponse = AnalyticsYoutubeDemographicsResponses[keyof AnalyticsYoutubeDemographicsResponses];
+
+export type AnalyticsGoogleBusinessPerformanceData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path: {
+        /**
+         * Connected social account id.
+         */
+        socialAccountId: string;
+    };
+    query?: {
+        from?: string;
+        to?: string;
+    };
+    url: '/api/v1/analytics/platforms/google-business/{socialAccountId}/performance';
+};
+
+export type AnalyticsGoogleBusinessPerformanceErrors = {
+    /**
+     * The range of days ends before it starts, or spans more days than the endpoint counts. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidDateRangeEncoded | InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No social account of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | SocialAccountNotFoundEncoded;
+    /**
+     * The social account is turned off, or its platform refused its token: reconnect it in the web app.
+     */
+    409: SocialAccountCannotPostEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+    /**
+     * The platform did not answer: ask again later.
+     */
+    502: PlatformUnreachableEncoded;
+};
+
+export type AnalyticsGoogleBusinessPerformanceError = AnalyticsGoogleBusinessPerformanceErrors[keyof AnalyticsGoogleBusinessPerformanceErrors];
+
+export type AnalyticsGoogleBusinessPerformanceResponses = {
+    /**
+     * Live Google Business Profile location performance metrics (Search/Maps impressions and actions).
+     */
+    200: GoogleBusinessPerformance;
+};
+
+export type AnalyticsGoogleBusinessPerformanceResponse = AnalyticsGoogleBusinessPerformanceResponses[keyof AnalyticsGoogleBusinessPerformanceResponses];
+
+export type AnalyticsGoogleBusinessSearchKeywordsData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path: {
+        /**
+         * Connected social account id.
+         */
+        socialAccountId: string;
+    };
+    query?: {
+        from?: string;
+        to?: string;
+        limit?: string;
+    };
+    url: '/api/v1/analytics/platforms/google-business/{socialAccountId}/search-keywords';
+};
+
+export type AnalyticsGoogleBusinessSearchKeywordsErrors = {
+    /**
+     * The range of days ends before it starts, or spans more days than the endpoint counts. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidDateRangeEncoded | InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No social account of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | SocialAccountNotFoundEncoded;
+    /**
+     * The social account is turned off, or its platform refused its token: reconnect it in the web app.
+     */
+    409: SocialAccountCannotPostEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+    /**
+     * The platform did not answer: ask again later.
+     */
+    502: PlatformUnreachableEncoded;
+};
+
+export type AnalyticsGoogleBusinessSearchKeywordsError = AnalyticsGoogleBusinessSearchKeywordsErrors[keyof AnalyticsGoogleBusinessSearchKeywordsErrors];
+
+export type AnalyticsGoogleBusinessSearchKeywordsResponses = {
+    /**
+     * Live Google Business Profile monthly search keywords report.
+     */
+    200: GoogleBusinessSearchKeywords;
+};
+
+export type AnalyticsGoogleBusinessSearchKeywordsResponse = AnalyticsGoogleBusinessSearchKeywordsResponses[keyof AnalyticsGoogleBusinessSearchKeywordsResponses];
 
 export type AdsListNetworksData = {
     body?: never;

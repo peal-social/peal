@@ -73,6 +73,7 @@ import { agentApis, hostAgent, ServerHarness } from "./Agent/Host.ts";
 import { hostAnalytics, MemoryAnalyticsStores } from "./Analytics/AnalyticsHost.ts";
 import { AnalyticsAnnouncementsLive } from "./Analytics/Announcements.ts";
 import { ExternalSyncLive } from "./Analytics/ExternalSync.ts";
+import { GoogleInsightsLive } from "./Analytics/GoogleInsights.ts";
 import { MetaInsightsLive } from "./Analytics/MetaInsights.ts";
 import type { ReadClaims } from "./Analytics/ReadClaims.ts";
 import { announcingSlot } from "./Announcing.ts";
@@ -668,6 +669,9 @@ export const hostPeal = <RP = never, RS = never>(
   const metaInsights = MetaInsightsLive.pipe(
     Layer.provide(Layer.mergeAll(platformCalls, platformHttp, shared)),
   );
+  const googleInsights = GoogleInsightsLive.pipe(
+    Layer.provide(Layer.mergeAll(platformCalls, platformHttp, shared)),
+  );
   const clients = Layer.mergeAll(
     Layer.mergeAll(
       ShortLinksInternalApi.layerClientInProcess,
@@ -707,6 +711,7 @@ export const hostPeal = <RP = never, RS = never>(
     analyticsHost.clients,
     externalSync,
     metaInsights,
+    googleInsights,
     inboxClient,
     blogsHost.clients,
     adsHost.clients,
