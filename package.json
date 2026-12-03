@@ -26,6 +26,7 @@
     "nx": "nx"
   },
   "devDependencies": {
+    "@effect/platform-bun": "4.2.0",
     "@effect/tsgo": "0.74.3",
     "@peal-social/sdk": "workspace:*",
     "@types/bun": "1.4.5",

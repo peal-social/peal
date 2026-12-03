@@ -43,7 +43,14 @@ const config: KnipConfig = {
       // Effect's language service: `effect-tsgo patch` (scripts/patch-typescript.ts)
       // patches TypeScript with it, and tsconfig.base.json names it as a
       // plugin, `@effect/language-service`.
-      ignoreDependencies: ["@effect/tsgo", "@effect/language-service"],
+      // Alchemy's CLI, which every stack runs: launched by Bun (`bun nx`,
+      // `bunx`), it runs under Bun and loads its platform from this peer.
+      // Peal's own code runs on `@effect/platform-node`.
+      ignoreDependencies: [
+        "@effect/tsgo",
+        "@effect/language-service",
+        "@effect/platform-bun",
+      ],
     },
     "packages/peal-blog": {
       // `node server/serve.ts` starts the production build, EmDash loads
