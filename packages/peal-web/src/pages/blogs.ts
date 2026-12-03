@@ -8,6 +8,7 @@ import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { BlogsUI, SocialAccountsUI } from "#api/domain-ui.ts";
 import { createTranslator } from "#i18n/translator.ts";
 import { AppRoute, localizePath } from "#routes.ts";
+import { platformMark } from "#ui/brand-mark.ts";
 import { icon } from "#ui/icon.ts";
 import {
   inputClasses,
@@ -53,7 +54,7 @@ export const BlogsPage = Html.component({
       AsyncResult.match(h.queries.roster, {
         onFailure: () =>
           uiAlert(h, {
-            description: tr.t("Common.error"),
+            description: tr.t("Articles.blogs.loadFailed"),
             variant: "destructive",
           }),
         onInitial: () => uiSkeleton(h, "h-24 w-full"),
@@ -74,8 +75,9 @@ export const BlogsPage = Html.component({
               action: uiLinkButton(h, {
                 href: localizePath(`/${ws}/channels/new`, h.props.locale),
                 size: "sm",
-              }).children(tr.t("Channels.connect")),
-              title: tr.t("Blogs.empty"),
+              }).children(tr.t("Articles.blogs.connect")),
+              description: tr.t("Articles.blogs.empty"),
+              title: tr.t("Articles.blogs.emptyTitle"),
             });
           }
 
@@ -88,8 +90,11 @@ export const BlogsPage = Html.component({
                 .class("flex items-center justify-between px-4 py-3 text-sm hover:bg-muted/40")
                 .children(
                   h.span
-                    .class("font-medium text-foreground")
-                    .children(site.handle ?? site.platform),
+                    .class("inline-flex items-center gap-2 font-medium text-foreground")
+                    .children(
+                      platformMark(h, site.platform, "size-4 shrink-0"),
+                      site.handle ?? site.platform,
+                    ),
                   uiBadge(h, site.platform, "secondary"),
                 ),
             ),
@@ -141,13 +146,13 @@ export const BlogChannelPage = Html.component({
         .children(
           uiLinkButton(h, { href: newHref, size: "sm" }).children(
             icon(h, Plus, "size-3.5"),
-            tr.t("Blogs.newArticle"),
+            tr.t("Articles.list.new"),
           ),
         ),
       AsyncResult.match(h.queries.articles, {
         onFailure: () =>
           uiAlert(h, {
-            description: tr.t("Common.error"),
+            description: tr.t("Articles.list.loadFailed"),
             variant: "destructive",
           }),
         onInitial: () => uiSkeleton(h, "h-24 w-full"),
@@ -158,9 +163,9 @@ export const BlogChannelPage = Html.component({
             return uiEmptyState(h, {
               action: uiLinkButton(h, { href: newHref, size: "sm" }).children(
                 icon(h, Plus, "size-3.5"),
-                tr.t("Blogs.newArticle"),
+                tr.t("Articles.list.new"),
               ),
-              title: tr.t("Blogs.emptyArticles"),
+              title: tr.t("Articles.list.emptyTitle"),
             });
           }
 
@@ -180,7 +185,7 @@ export const BlogChannelPage = Html.component({
                 .children(
                   h.span
                     .class("truncate font-medium text-foreground")
-                    .children(article.title || tr.t("Blogs.untitled")),
+                    .children(article.title || tr.t("Articles.list.untitled")),
                   uiBadge(h, article.status, "secondary"),
                 ),
             ),
@@ -318,7 +323,10 @@ export const ArticleEditorPage = Html.component({
     return h.div.class("mx-auto flex max-w-3xl flex-col gap-4 p-6").children(
       model.error !== null && uiAlert(h, { description: model.error, variant: "destructive" }),
       h.div.class("flex flex-col gap-1.5").children(
-        h.label.attr("for", "article-title").class(labelClasses).children(tr.t("Blogs.titleLabel")),
+        h.label
+          .attr("for", "article-title")
+          .class(labelClasses)
+          .children(tr.t("Articles.editor.title")),
         h.input
           .attrs({ id: "article-title", type: "text" })
           .class(inputClasses)
@@ -335,11 +343,11 @@ export const ArticleEditorPage = Html.component({
             disabled: model.submitting,
             onPress: ArticleMsg.ClickedDelete(),
             variant: "destructive",
-          }).children(icon(h, Trash2, "size-3.5"), tr.t("Common.delete")),
+          }).children(icon(h, Trash2, "size-3.5"), tr.t("Articles.editor.delete")),
         uiButton(h, {
           disabled: model.submitting,
           onPress: ArticleMsg.ClickedSave(),
-        }).children(tr.t("Common.save")),
+        }).children(tr.t("Articles.editor.save")),
       ),
     );
   },

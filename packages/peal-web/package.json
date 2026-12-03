@@ -46,7 +46,8 @@
     "peal-domain-webhooks": "workspace:*",
     "peal-ui": "workspace:*",
     "posthog-js": "1.453.2",
-    "qrcode": "1.5.4"
+    "qrcode": "1.5.4",
+    "simple-icons": "16.38.1"
   },
   "devDependencies": {
     "@effect/vitest": "4.2.0",

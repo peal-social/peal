@@ -87,7 +87,7 @@ export const AnalyticsPage = Html.component({
       AsyncResult.match(h.queries.summary, {
         onFailure: () =>
           uiAlert(h, {
-            description: tr.t("Common.error"),
+            description: tr.t("Analytics.page.loadFailed"),
             variant: "destructive",
           }),
         onInitial: () =>
@@ -103,10 +103,13 @@ export const AnalyticsPage = Html.component({
           const totals = value.totals as Record<string, number | undefined>;
 
           const metrics: readonly (readonly [string, number])[] = [
-            [tr.t("Analytics.impressions"), totals["views"] ?? totals["impressions"] ?? 0],
-            [tr.t("Analytics.engagements"), totals["engagements"] ?? 0],
-            [tr.t("Analytics.likes"), totals["likes"] ?? 0],
-            [tr.t("Analytics.comments"), totals["comments"] ?? 0],
+            [
+              tr.t("Analytics.metric", { metric: "impressions" }),
+              totals["views"] ?? totals["impressions"] ?? 0,
+            ],
+            [tr.t("Analytics.metric", { metric: "engagement" }), totals["engagements"] ?? 0],
+            [tr.t("Analytics.metric", { metric: "likes" }), totals["likes"] ?? 0],
+            [tr.t("Analytics.metric", { metric: "replies" }), totals["comments"] ?? 0],
           ];
 
           return h.div.class("grid gap-4 sm:grid-cols-4").children(
@@ -125,13 +128,11 @@ export const AnalyticsPage = Html.component({
       }),
       // Daily engagement chart
       uiCard(h).children(
-        h.h2
-          .class("text-sm font-medium text-foreground")
-          .children(tr.t("Analytics.dailyEngagement")),
+        h.h2.class("text-sm font-medium text-foreground").children(tr.t("Analytics.chart.title")),
         AsyncResult.match(h.queries.daily, {
           onFailure: () =>
             uiAlert(h, {
-              description: tr.t("Common.error"),
+              description: tr.t("Analytics.page.loadFailed"),
               variant: "destructive",
             }),
           onInitial: () => uiSkeleton(h, "h-52 w-full"),
@@ -139,14 +140,14 @@ export const AnalyticsPage = Html.component({
             const rows = value.days ?? [];
 
             return rows.length === 0
-              ? uiEmptyState(h, { title: tr.t("Analytics.noData") })
+              ? uiEmptyState(h, { title: tr.t("Analytics.page.empty") })
               : svgBarChart(
                   h,
                   rows.map((row) => ({
                     label: row.day.slice(5),
                     value: row.views ?? row.reach ?? 0,
                   })),
-                  { ariaLabel: tr.t("Analytics.dailyEngagement") },
+                  { ariaLabel: tr.t("Analytics.chart.title") },
                 );
           },
         }),

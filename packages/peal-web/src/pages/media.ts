@@ -67,21 +67,21 @@ export const MediaPage = Html.component({
       h.div
         .class("flex items-center justify-between gap-2")
         .children(
-          h.p.class("text-xs text-muted-foreground").children(tr.t("Media.description")),
+          h.p.class("text-xs text-muted-foreground").children(tr.t("Media.page.description")),
           h.label
             .class(
               "inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/80",
             )
             .children(
               icon(h, Upload, "size-3.5"),
-              tr.t("Media.upload"),
+              tr.t("Media.library.upload"),
               h.input.attrs({ class: "sr-only", multiple: "", type: "file" }),
             ),
         ),
       AsyncResult.match(h.queries.assets, {
         onFailure: () =>
           uiAlert(h, {
-            description: tr.t("Common.error"),
+            description: tr.t("Media.library.loadFailed"),
             variant: "destructive",
           }),
         onInitial: () =>
@@ -92,7 +92,10 @@ export const MediaPage = Html.component({
           const { items } = value;
 
           if (items.length === 0) {
-            return uiEmptyState(h, { title: tr.t("Media.empty") });
+            return uiEmptyState(h, {
+              description: tr.t("Media.library.empty"),
+              title: tr.t("Media.library.emptyTitle"),
+            });
           }
 
           return uiListFrame(
@@ -111,7 +114,7 @@ export const MediaPage = Html.component({
                         .children(h.span(item.contentType), uiBadge(h, item.status, "secondary")),
                     ),
                   uiButton(h, {
-                    ariaLabel: tr.t("Common.delete"),
+                    ariaLabel: tr.t("Webhooks.delete"),
                     onPress: MediaMsg.ClickedDelete({ assetId: item.assetId }),
                     size: "icon-sm",
                     variant: "ghost",

@@ -1,6 +1,6 @@
 import { Schema } from "effect";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { Command, Head, UiSchema } from "effect/ui";
+import { Command, Head, Router, UiSchema } from "effect/ui";
 import { Html, HtmlHead } from "effect/ui/html";
 import { setActiveWorkspaceHeader } from "#api/domain-ui.ts";
 import { CurrentSessionQuery, effectiveLocale, SignOutCommand } from "#app-context.ts";
@@ -52,12 +52,13 @@ import {
 } from "#pages/settings.ts";
 import { plainFrame, setupFrame, workspaceFrame } from "#pages/shell.ts";
 import { renderStaffPage } from "#pages/staff.ts";
-import { AppRoute, localizePath } from "#routes.ts";
+import { AppRoute, localizePath, unwrapLocaleRoute } from "#routes.ts";
 import { uiAlert, uiLinkButton } from "#ui/primitives.ts";
 import { withToasts } from "#ui/toast.ts";
 
 const AppMsg = UiSchema.TaggedEnum({
   ClickedSignOut: {},
+  Navigated: { route: AppRoute },
   ToggledMobileMenu: {},
 });
 
@@ -91,6 +92,7 @@ export const App = Html.component({
   message: AppMsg,
   model: Schema.Struct({
     mobileMenuOpen: Schema.Boolean,
+    route: AppRoute,
   }),
   name: "PealApp",
   props: Schema.Struct({
@@ -103,14 +105,15 @@ export const App = Html.component({
     },
   },
 }).make({
-  head: ({ queries }) => {
+  head: ({ model, queries }) => {
     const user = AsyncResult.match(queries.session, {
       onFailure: () => null,
       onInitial: () => null,
       onSuccess: ({ value }) => value.user,
     });
 
-    const locale = effectiveLocale("en", user);
+    const { locale: urlLocale } = unwrapLocaleRoute(model.route);
+    const locale = effectiveLocale(urlLocale, user);
     const tr = createTranslator(locale);
 
     return [
@@ -122,14 +125,18 @@ export const App = Html.component({
       }),
     ];
   },
-  init: () => ({ mobileMenuOpen: false }),
+  init: ($) => ({ mobileMenuOpen: false, route: $.props.route }),
+  subscriptions: ({ model }) => [
+    Router.subscription(AppRoute, model.route, (route) => AppMsg.Navigated({ route })),
+  ],
   update: {
     ClickedSignOut: ($) =>
       $.run(SignOutCommand.make({ redirectTo: "/login" }).pipe(Command.asNoop)),
+    Navigated: ($, { route }) => $.evolve({ mobileMenuOpen: false, route }),
     ToggledMobileMenu: ($) => $.evolve({ mobileMenuOpen: (open) => !open }),
   },
   view: (h, model) => {
-    const { route } = h.props;
+    const { locale: urlLocale, route } = unwrapLocaleRoute(model.route);
 
     const sessionState = AsyncResult.match(h.queries.session, {
       onFailure: () => ({ hasPassword: false, user: null }),
@@ -138,7 +145,7 @@ export const App = Html.component({
     });
 
     const { user } = sessionState;
-    const locale = effectiveLocale("en", user);
+    const locale = effectiveLocale(urlLocale, user);
     const tr = createTranslator(locale);
     const wsId = workspaceIdOf(route);
 
@@ -382,13 +389,15 @@ export const App = Html.component({
         case "NotFound": {
           return plainFrame(
             h,
-            { locale, title: tr.t("NotFound.title") },
+            { locale, title: tr.t("NotFoundPage.title") },
             h.div
               .class("flex flex-col gap-4")
               .children(
-                h.p.class("text-sm text-muted-foreground").children(tr.t("NotFound.description")),
+                h.p
+                  .class("text-sm text-muted-foreground")
+                  .children(tr.t("NotFoundPage.description")),
                 uiLinkButton(h, { href: localizePath("/", locale) }).children(
-                  tr.t("NotFound.backHome"),
+                  tr.t("NotFoundPage.home"),
                 ),
               ),
           );
@@ -471,9 +480,9 @@ export const App = Html.component({
           if (user === null || wsId === null) {
             return plainFrame(
               h,
-              { locale, title: tr.t("LoginPage.title") },
+              { locale, title: tr.t("SignInPage.title") },
               uiAlert(h, {
-                description: tr.t("Auth.signInRequired"),
+                description: tr.t("OAuth.signedOut"),
                 variant: "destructive",
               }),
             );
@@ -892,6 +901,15 @@ export const App = Html.component({
                 renderGenericSettingsPage(h, {
                   locale,
                   pageKey: "agentSettings",
+                }),
+              );
+            }
+
+            default: {
+              return wrap(
+                WorkspaceHomePage(h, {
+                  key: `home-fallback-${wsId}`,
+                  props: { locale, workspaceId: wsId },
                 }),
               );
             }

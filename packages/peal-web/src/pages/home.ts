@@ -7,6 +7,7 @@ import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { SocialAccountsUI } from "#api/domain-ui.ts";
 import { createTranslator } from "#i18n/translator.ts";
 import { localizePath } from "#routes.ts";
+import { platformMark } from "#ui/brand-mark.ts";
 import { icon } from "#ui/icon.ts";
 import { uiBadge, uiCard, uiLinkButton, uiListFrame, uiSkeleton } from "#ui/primitives.ts";
 
@@ -60,8 +61,8 @@ export const WorkspaceHomePage = Html.component({
             .children(icon(h, Radio, "size-4 text-brand"), tr.t("WorkspaceShell.pages.channels")),
           h.p.class("text-xs text-muted-foreground").children(
             accounts === undefined
-              ? tr.t("Common.loading")
-              : tr.t("Home.channelsConnected", {
+              ? tr.t("WorkspaceHome.channels.title")
+              : tr.t("ChannelsPage.catalogue.connected", {
                   count: accounts?.length ?? 0,
                 }),
           ),
@@ -69,29 +70,32 @@ export const WorkspaceHomePage = Html.component({
             href: href("/channels/new"),
             size: "sm",
             variant: "outline",
-          }).children(tr.t("Channels.connect")),
+          }).children(tr.t("WorkspaceHome.channels.connect")),
         ),
         uiCard(h).children(
           h.div
             .class("flex items-center gap-2 font-medium text-foreground")
-            .children(icon(h, PenSquare, "size-4 text-brand"), tr.t("WorkspaceShell.newPost")),
-          h.p.class("text-xs text-muted-foreground").children(tr.t("Home.writeFirstPost")),
+            .children(
+              icon(h, PenSquare, "size-4 text-brand"),
+              tr.t("WorkspaceShell.pages.newPost"),
+            ),
+          h.p.class("text-xs text-muted-foreground").children(tr.t("WorkspaceHome.subtitle")),
           uiLinkButton(h, {
             href: href("/posts/new"),
             size: "sm",
             variant: "default",
-          }).children(tr.t("WorkspaceShell.newPost")),
+          }).children(tr.t("WorkspaceShell.pages.newPost")),
         ),
         uiCard(h).children(
           h.div
             .class("flex items-center gap-2 font-medium text-foreground")
             .children(icon(h, Bot, "size-4 text-brand"), tr.t("WorkspaceShell.pages.agent")),
-          h.p.class("text-xs text-muted-foreground").children(tr.t("Home.agentHint")),
+          h.p.class("text-xs text-muted-foreground").children(tr.t("Agent.welcomeLine")),
           uiLinkButton(h, {
             href: href("/agent"),
             size: "sm",
             variant: "outline",
-          }).children(tr.t("Home.openAgent")),
+          }).children(tr.t("Agent.newChat")),
         ),
       ),
       // MCP endpoint setup card
@@ -104,7 +108,9 @@ export const WorkspaceHomePage = Html.component({
               .children(icon(h, Sparkles, "size-4 text-brand"), "MCP"),
             uiBadge(h, "OAuth", "secondary"),
           ),
-        h.p.class("text-xs text-muted-foreground").children(tr.t("Home.mcpDescription")),
+        h.p
+          .class("text-xs text-muted-foreground")
+          .children(tr.t("WorkspaceHome.agents.description")),
         h.pre
           .class(
             "overflow-x-auto rounded-lg bg-code-background px-3 py-2 font-mono text-xs text-code-foreground",
@@ -141,7 +147,8 @@ export const PlatformsPage = Html.component({
 
     return h.div.class("mx-auto flex max-w-4xl flex-col gap-6 p-6").children(
       AsyncResult.match(h.queries.roster, {
-        onFailure: () => h.p.class("text-sm text-destructive-text").children(tr.t("Common.error")),
+        onFailure: () =>
+          h.p.class("text-sm text-destructive-text").children(tr.t("ChannelsPage.loadFailed")),
         onInitial: () =>
           h.div
             .class("flex flex-col gap-2")
@@ -159,7 +166,7 @@ export const PlatformsPage = Html.component({
           }
 
           return list.length === 0
-            ? h.p.class("text-sm text-muted-foreground").children(tr.t("Channels.empty"))
+            ? h.p.class("text-sm text-muted-foreground").children(tr.t("ChannelsPage.empty"))
             : uiListFrame(
                 h,
                 ...[...byPlatform.entries()].map(([platform, count]) =>
@@ -167,7 +174,9 @@ export const PlatformsPage = Html.component({
                     .key(platform)
                     .class("flex items-center justify-between px-4 py-3 text-sm")
                     .children(
-                      h.span.class("font-medium capitalize").children(platform),
+                      h.span
+                        .class("inline-flex items-center gap-2 font-medium capitalize")
+                        .children(platformMark(h, platform, "size-4 shrink-0"), platform),
                       uiBadge(h, String(count), "secondary"),
                     ),
                 ),

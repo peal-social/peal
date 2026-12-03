@@ -85,12 +85,51 @@ const formatIcu = (template: string, values: MessageValues | undefined, locale: 
 
         if (template[index] === "}") {
           index += 1;
-          out += rawVal === undefined ? "" : String(rawVal);
+
+          if (kind === "number" && rawVal !== undefined) {
+            out += new Intl.NumberFormat(locale).format(Number(rawVal));
+          } else {
+            out += rawVal === undefined ? "" : String(rawVal);
+          }
+
           continue;
         }
 
         // Skip comma after kind
         index += 1;
+
+        if (kind === "date" || kind === "time" || kind === "number") {
+          const styleStart = index;
+
+          while (index < template.length && template[index] !== "}") {
+            index += 1;
+          }
+
+          const style = template.slice(styleStart, index).trim();
+
+          if (template[index] === "}") {
+            index += 1;
+          }
+
+          if (rawVal === undefined) {
+            out += "";
+          } else if (kind === "number") {
+            out += new Intl.NumberFormat(locale).format(Number(rawVal));
+          } else {
+            const date = rawVal instanceof Date ? rawVal : new Date(rawVal);
+            const validStyle =
+              style === "short" || style === "medium" || style === "long" || style === "full"
+                ? style
+                : "medium";
+            out += new Intl.DateTimeFormat(
+              locale,
+              kind === "date" ? { dateStyle: validStyle } : { timeStyle: validStyle },
+            ).format(date);
+          }
+
+          continue;
+        }
+
         const branches: Record<string, string> = {};
 
         while (index < template.length) {

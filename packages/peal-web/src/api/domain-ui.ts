@@ -116,13 +116,31 @@ export const ServerCommandHeaders = Layer.succeed(DomainEffectUI.CommandHeaders,
     Effect.serviceOption(HttpServerRequest.HttpServerRequest).pipe(
       Effect.map(
         Option.match({
-          onNone: () => ({}),
+          onNone: () => {
+            const headers: Record<string, string> = {};
+
+            if (activeWorkspaceHeader !== null) {
+              headers[workspaceHeader] = activeWorkspaceHeader;
+            }
+
+            return headers;
+          },
           onSome: (request) => {
             const headers: Record<string, string> = {};
             const { cookie } = request.headers;
 
             if (cookie !== undefined) {
               headers["cookie"] = cookie;
+            }
+
+            const rawPath = request.url.split("?")[0] ?? "";
+            const stripped = rawPath.startsWith("/fr/") ? rawPath.slice(3) : rawPath;
+            const firstSegment = stripped.split("/").find((s) => s !== "") ?? null;
+
+            const ws = activeWorkspaceHeader ?? firstSegment;
+
+            if (ws !== null) {
+              headers[workspaceHeader] = ws;
             }
 
             return headers;

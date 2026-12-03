@@ -92,12 +92,12 @@ export const GeneralSettingsPage = Html.component({
       model.error !== null && uiAlert(h, { description: model.error, variant: "destructive" }),
       uiSettingsGroup(
         h,
-        { title: tr.t("Settings.general.title") },
+        { title: tr.t("WorkspaceSettings.general.title") },
         uiSettingsCard(
           h,
           uiSettingsRow(
             h,
-            { htmlFor: "ws-rename", label: tr.t("Settings.general.name") },
+            { htmlFor: "ws-rename", label: tr.t("WorkspaceSettings.general.name") },
             h.div.class("flex items-center gap-2").children(
               h.input
                 .attrs({ id: "ws-rename", type: "text" })
@@ -108,7 +108,7 @@ export const GeneralSettingsPage = Html.component({
                 disabled: model.saving,
                 onPress: GeneralSettingsMsg.ClickedSave(),
                 size: "sm",
-              }).children(tr.t("Common.save")),
+              }).children(tr.t("WorkspaceSettings.general.rename")),
             ),
           ),
         ),
@@ -145,11 +145,11 @@ export const MembersSettingsPage = Html.component({
       h,
       uiSettingsGroup(
         h,
-        { title: tr.t("Settings.members.title") },
+        { title: tr.t("WorkspaceShell.pages.members") },
         AsyncResult.match(h.queries.members, {
           onFailure: () =>
             uiAlert(h, {
-              description: tr.t("Common.error"),
+              description: tr.t("Auth.errors.UNKNOWN"),
               variant: "destructive",
             }),
           onInitial: () => uiSkeleton(h, "h-24 w-full"),
@@ -164,7 +164,7 @@ export const MembersSettingsPage = Html.component({
             });
 
             return list.length === 0
-              ? uiEmptyState(h, { title: tr.t("Settings.members.empty") })
+              ? uiEmptyState(h, { title: tr.t("WorkspaceSettings.members.description") })
               : uiListFrame(
                   h,
                   ...list.map((m) =>
@@ -216,7 +216,7 @@ export const AuditLogSettingsPage = Html.component({
         AsyncResult.match(h.queries.entries, {
           onFailure: () =>
             uiAlert(h, {
-              description: tr.t("Common.error"),
+              description: tr.t("Auth.errors.UNKNOWN"),
               variant: "destructive",
             }),
           onInitial: () => uiSkeleton(h, "h-24 w-full"),
@@ -224,7 +224,7 @@ export const AuditLogSettingsPage = Html.component({
             const items = value.items ?? [];
 
             return items.length === 0
-              ? uiEmptyState(h, { title: tr.t("Settings.auditLog.empty") })
+              ? uiEmptyState(h, { title: tr.t("AuditLog.empty") })
               : uiListFrame(
                   h,
                   ...items.map((entry, idx) =>
@@ -280,7 +280,7 @@ export const ShortLinksSettingsPage = Html.component({
         AsyncResult.match(h.queries.links, {
           onFailure: () =>
             uiAlert(h, {
-              description: tr.t("Common.error"),
+              description: tr.t("Auth.errors.UNKNOWN"),
               variant: "destructive",
             }),
           onInitial: () => uiSkeleton(h, "h-20 w-full"),
@@ -288,7 +288,7 @@ export const ShortLinksSettingsPage = Html.component({
             const items = value.items ?? [];
 
             return items.length === 0
-              ? uiEmptyState(h, { title: tr.t("Settings.shortLinks.empty") })
+              ? uiEmptyState(h, { title: tr.t("ShortLinks.post.empty") })
               : uiListFrame(
                   h,
                   ...items.map((link) =>
@@ -338,7 +338,7 @@ export const WebhooksSettingsPage = Html.component({
         AsyncResult.match(h.queries.endpoints, {
           onFailure: () =>
             uiAlert(h, {
-              description: tr.t("Common.error"),
+              description: tr.t("Auth.errors.UNKNOWN"),
               variant: "destructive",
             }),
           onInitial: () => uiSkeleton(h, "h-20 w-full"),
@@ -353,7 +353,7 @@ export const WebhooksSettingsPage = Html.component({
             });
 
             return items.length === 0
-              ? uiEmptyState(h, { title: tr.t("Settings.webhooks.empty") })
+              ? uiEmptyState(h, { title: tr.t("Webhooks.empty") })
               : uiListFrame(
                   h,
                   ...items.map((ep) =>
@@ -401,7 +401,7 @@ export const TagsSettingsPage = Html.component({
         AsyncResult.match(h.queries.tags, {
           onFailure: () =>
             uiAlert(h, {
-              description: tr.t("Common.error"),
+              description: tr.t("Auth.errors.UNKNOWN"),
               variant: "destructive",
             }),
           onInitial: () => uiSkeleton(h, "h-20 w-full"),
@@ -423,7 +423,7 @@ export const TagsSettingsPage = Html.component({
             });
 
             return items.length === 0
-              ? uiEmptyState(h, { title: tr.t("Settings.tags.empty") })
+              ? uiEmptyState(h, { title: tr.t("Tags.empty") })
               : uiListFrame(
                   h,
                   ...items.map((tag) =>
@@ -476,7 +476,7 @@ export const NotificationSettingsPage = Html.component({
           h,
           uiSettingsRow(
             h,
-            { label: tr.t("Settings.notifications.weeklyDigest") },
+            { label: tr.t("Notices.preferences.weeklyDigest") },
             uiSwitch(h, {
               checked: model.digest,
               onToggle: (enabled) => ({
@@ -548,7 +548,7 @@ export const AccountPreferencesPage = Html.component({
             h,
             {
               htmlFor: "account-language",
-              label: tr.t("Settings.preferences.language"),
+              label: tr.t("AccountSettings.language.label"),
             },
             h.select
               .attr("id", "account-language")
@@ -585,12 +585,12 @@ export const renderAccountProfilePage = <Msg>(
         h,
         uiSettingsRow(
           h,
-          { label: tr.t("SignupPage.name") },
+          { label: tr.t("AccountSettings.profile.name") },
           h.span.class("text-sm text-foreground").children(options.user.name),
         ),
         uiSettingsRow(
           h,
-          { label: tr.t("LoginPage.email") },
+          { label: tr.t("AccountSettings.profile.email") },
           h.span.class("text-sm text-foreground").children(options.user.email),
         ),
       ),

@@ -44,7 +44,7 @@ export const BillingPage = Html.component({
       AsyncResult.match(h.queries.prices, {
         onFailure: () =>
           uiAlert(h, {
-            description: tr.t("Common.error"),
+            description: tr.t("Billing.loadFailed"),
             variant: "destructive",
           }),
         onInitial: () => uiSkeleton(h, "h-32 w-full"),
@@ -55,8 +55,8 @@ export const BillingPage = Html.component({
               .class("text-sm text-muted-foreground")
               .children(
                 value._tag === "Metered"
-                  ? tr.t("Billing.managedDescription")
-                  : tr.t("Billing.unbilledDescription"),
+                  ? tr.t("Billing.payment.description")
+                  : tr.t("Billing.off.description"),
               ),
           ),
       }),
@@ -110,12 +110,12 @@ export const NotificationsPage = Html.component({
           onPress: NotificationsMsg.ClickedMarkAllRead(),
           size: "sm",
           variant: "outline",
-        }).children(icon(h, CheckCheck, "size-3.5"), tr.t("Notifications.markAllRead")),
+        }).children(icon(h, CheckCheck, "size-3.5"), tr.t("Notices.page.markAllRead")),
       ),
       AsyncResult.match(h.queries.list, {
         onFailure: () =>
           uiAlert(h, {
-            description: tr.t("Common.error"),
+            description: tr.t("Notices.page.loadFailed"),
             variant: "destructive",
           }),
         onInitial: () => uiSkeleton(h, "h-24 w-full"),
@@ -123,7 +123,7 @@ export const NotificationsPage = Html.component({
           const items = value.items ?? [];
 
           if (items.length === 0) {
-            return uiEmptyState(h, { title: tr.t("Notifications.empty") });
+            return uiEmptyState(h, { title: tr.t("Notices.page.empty") });
           }
 
           return uiListFrame(
@@ -139,7 +139,7 @@ export const NotificationsPage = Html.component({
                       h.p.class("font-medium text-foreground").children(n.kind._tag),
                       h.p.class("text-xs text-muted-foreground").children(String(n.issuedAt)),
                     ),
-                  !n.read && uiBadge(h, tr.t("Notifications.unread"), "default"),
+                  !n.read && uiBadge(h, tr.t("Notices.page.unread"), "default"),
                 ),
             ),
           );
@@ -166,7 +166,9 @@ export const renderStudioEditorPage = <Msg>(
         h.h2
           .class("text-base font-semibold text-foreground")
           .children(tr.t("WorkspaceShell.pages.editor")),
-        h.p.class("max-w-md text-xs text-muted-foreground").children(tr.t("Studio.description")),
+        h.p
+          .class("max-w-md text-xs text-muted-foreground")
+          .children(tr.t("Studio.addFilesDescription")),
       ),
     );
 };

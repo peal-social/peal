@@ -35,8 +35,12 @@ describe("Effect UI routes and i18n", () => {
 
     assert.strictEqual(en.t("Metadata.title"), "Peal");
     assert.strictEqual(fr.t("Metadata.title"), "Peal");
-    assert.notStrictEqual(en.t("LoginPage.title"), "");
-    assert.notStrictEqual(fr.t("LoginPage.title"), "");
+    assert.strictEqual(en.t("SignInPage.title"), "Sign in to Peal");
+    assert.notStrictEqual(fr.t("SignInPage.title"), "SignInPage.title");
+    assert.notStrictEqual(fr.t("SignInPage.title"), en.t("SignInPage.title"));
+    assert.include(en.t("ChannelsPage.catalogue.connected", { count: 2 }), "2");
+    assert.strictEqual(en.t("Analytics.metric", { metric: "impressions" }), "Impressions");
+    assert.include(en.t("Tags.rules", { max: 50 }), "50");
   });
 });
 
@@ -53,14 +57,37 @@ describe("Effect UI SSR and component play tests", () => {
 
       const rendered = yield* HtmlServer.renderToHtml(Root, Router.props(AppRoute));
 
+      assert.include(rendered.html, "Sign in to Peal");
       assert.include(rendered.html, 'id="login-email"');
       assert.include(rendered.html, 'id="login-password"');
+      assert.include(rendered.html, 'fill="#ffca00"');
       assert.include(rendered.html, 'role="region"');
       assert.include(rendered.html, 'aria-label="Notifications"');
     }).pipe(
       Effect.provide(
         Layer.mergeAll(
           Router.static({ routes: AppRoute, url: "/login" }),
+          SignedOutSession,
+          NoopSignOut,
+        ).pipe(Layer.provideMerge(Query.layer())),
+      ),
+    ),
+  );
+
+  it.effect("renders /fr/login in French on the server", () =>
+    Effect.gen(function* () {
+      const Root = Component.provide(App, Toaster.layer);
+      const fr = createTranslator("fr");
+
+      const rendered = yield* HtmlServer.renderToHtml(Root, Router.props(AppRoute));
+
+      assert.include(rendered.html, fr.t("SignInPage.title"));
+      assert.include(rendered.html, fr.t("Auth.email"));
+      assert.notInclude(rendered.html, "SignInPage.title");
+    }).pipe(
+      Effect.provide(
+        Layer.mergeAll(
+          Router.static({ routes: AppRoute, url: "/fr/login" }),
           SignedOutSession,
           NoopSignOut,
         ).pipe(Layer.provideMerge(Query.layer())),
@@ -78,9 +105,9 @@ describe("Effect UI SSR and component play tests", () => {
 
       const tr = createTranslator("en");
 
-      yield* play.type(HtmlLocator.label(tr.t("LoginPage.email")), "ada@peal.social");
-      yield* play.type(HtmlLocator.label(tr.t("LoginPage.password")), "secret12345");
-      yield* play.expect(HtmlLocator.label(tr.t("LoginPage.email"))).toHaveValue("ada@peal.social");
+      yield* play.type(HtmlLocator.label(tr.t("Auth.email")), "ada@peal.social");
+      yield* play.type(HtmlLocator.label(tr.t("Auth.password")), "secret123456");
+      yield* play.expect(HtmlLocator.label(tr.t("Auth.email"))).toHaveValue("ada@peal.social");
     }).pipe(Effect.provide(TestHost.layer())),
   );
 });

@@ -2,7 +2,8 @@ import tailwindcss from "@tailwindcss/vite";
 import * as HtmlServerVite from "effect/ui/html/HtmlServerVite";
 import { defineConfig } from "vite";
 
-const apiTarget = process.env["PEAL_API_URL"] ?? "http://127.0.0.1:3000";
+const apiTarget =
+  process.env["PEAL_SERVER_URL"] ?? process.env["PEAL_API_URL"] ?? "http://127.0.0.1:8787";
 
 export default defineConfig({
   build: {
@@ -18,20 +19,22 @@ export default defineConfig({
   server: {
     port: 3001,
     proxy: {
-      "/.well-known/": { changeOrigin: true, target: apiTarget },
+      "/.well-known/": { changeOrigin: false, target: apiTarget, xfwd: true },
       "/api/rpc/": {
-        changeOrigin: true,
+        changeOrigin: false,
         rewrite: (p) => p.slice("/api".length),
         target: apiTarget,
         ws: true,
+        xfwd: true,
       },
       "/api/staff/": {
-        changeOrigin: true,
+        changeOrigin: false,
         rewrite: (p) => p.slice("/api".length),
         target: apiTarget,
+        xfwd: true,
       },
-      "/api/": { changeOrigin: true, target: apiTarget },
-      "/llms.txt": { changeOrigin: true, target: apiTarget },
+      "/api/": { changeOrigin: false, target: apiTarget, xfwd: true },
+      "/llms.txt": { changeOrigin: false, target: apiTarget, xfwd: true },
     },
   },
   ssr: {

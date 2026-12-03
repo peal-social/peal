@@ -1,4 +1,4 @@
-import { Schema } from "effect";
+import { Option, Schema } from "effect";
 import { Route } from "effect/ui";
 
 export type Locale = "en" | "fr";
@@ -160,6 +160,10 @@ export const AppRoute = Route.union({
     search: { answer: optionalString },
   }),
   AdminNotFound: Route.make("/admin/*"),
+
+  // French locale prefix routes (matched before /:workspaceId)
+  FrRoot: Route.make("/fr"),
+  FrPath: Route.make("/fr/*"),
 
   // Workspace routes
   WorkspaceHome: Route.make("/:workspaceId", {
@@ -346,3 +350,27 @@ export const AppRoute = Route.union({
 });
 
 export type AppRouteValue = typeof AppRoute.Type;
+
+/** Unwrap `/fr` / `/fr/*` routes into the canonical route + URL locale. */
+export const unwrapLocaleRoute = (
+  route: AppRouteValue,
+): { readonly locale: Locale; readonly route: AppRouteValue } => {
+  if (route._tag === "FrRoot") {
+    return { locale: "fr", route: AppRoute.Home() };
+  }
+
+  if (route._tag === "FrPath") {
+    const rest = route.params["*"] ?? "";
+    const search =
+      typeof globalThis.location === "object" ? (globalThis.location.search ?? "") : "";
+    const inner = AppRoute.resolve(`/${rest}${search}`);
+
+    if (Option.isSome(inner)) {
+      return { locale: "fr", route: inner.value.route };
+    }
+
+    return { locale: "fr", route: AppRoute.NotFound({ params: { "*": rest } }) };
+  }
+
+  return { locale: "en", route };
+};

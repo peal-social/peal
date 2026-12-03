@@ -8,6 +8,7 @@ import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { SocialAccountsUI } from "#api/domain-ui.ts";
 import { createTranslator } from "#i18n/translator.ts";
 import { localizePath } from "#routes.ts";
+import { platformMark } from "#ui/brand-mark.ts";
 import { icon } from "#ui/icon.ts";
 import {
   uiAlert,
@@ -101,13 +102,13 @@ export const ChannelsPage = Html.component({
         .children(
           uiLinkButton(h, { href: newHref, size: "sm" }).children(
             icon(h, Plus, "size-3.5"),
-            tr.t("Channels.connect"),
+            tr.t("ChannelsPage.list.newChannel"),
           ),
         ),
       AsyncResult.match(h.queries.roster, {
         onFailure: () =>
           uiAlert(h, {
-            description: tr.t("Common.error"),
+            description: tr.t("ChannelsPage.loadFailed"),
             variant: "destructive",
           }),
         onInitial: () =>
@@ -128,10 +129,10 @@ export const ChannelsPage = Html.component({
             return uiEmptyState(h, {
               action: uiLinkButton(h, { href: newHref, size: "sm" }).children(
                 icon(h, Plus, "size-3.5"),
-                tr.t("Channels.connect"),
+                tr.t("WorkspaceHome.channels.connect"),
               ),
-              description: tr.t("Channels.emptyDescription"),
-              title: tr.t("Channels.empty"),
+              description: tr.t("ChannelsPage.connectDescription"),
+              title: tr.t("ChannelsPage.empty"),
             });
           }
 
@@ -150,6 +151,7 @@ export const ChannelsPage = Html.component({
                       h.div
                         .class("flex items-center gap-2")
                         .children(
+                          platformMark(h, acc.platform, "size-4 shrink-0"),
                           h.span
                             .class("truncate font-medium text-foreground")
                             .children(acc.handle ?? acc.platform),
@@ -163,7 +165,9 @@ export const ChannelsPage = Html.component({
                     ),
                   h.div.class("flex shrink-0 items-center gap-1.5").children(
                     uiButton(h, {
-                      ariaLabel: isEnabled ? tr.t("Channels.disable") : tr.t("Channels.enable"),
+                      ariaLabel: isEnabled
+                        ? tr.t("ChannelsPage.power.off")
+                        : tr.t("ChannelsPage.power.on"),
                       onPress: ChannelsMsg.ClickedToggle({
                         accountId: acc.socialAccountId,
                         enabled: isEnabled,
@@ -172,7 +176,7 @@ export const ChannelsPage = Html.component({
                       variant: "ghost",
                     }).children(icon(h, Power, "size-3.5")),
                     uiButton(h, {
-                      ariaLabel: tr.t("Channels.disconnect"),
+                      ariaLabel: tr.t("ChannelsPage.disconnect"),
                       onPress: ChannelsMsg.ClickedDisconnect({
                         accountId: acc.socialAccountId,
                       }),
@@ -228,15 +232,16 @@ export const renderNewChannelPage = <Msg>(
 
   if (options.platform !== undefined) {
     return h.div.class("mx-auto flex max-w-lg flex-col gap-4 p-6").children(
-      h.h2.class("text-base font-semibold capitalize").children(options.platform),
-      h.p.class("text-sm text-muted-foreground").children(
-        tr.t("Channels.connectPlatformDescription", {
-          platform: options.platform,
-        }),
-      ),
+      h.div
+        .class("flex items-center gap-2.5")
+        .children(
+          platformMark(h, options.platform, "size-6 shrink-0"),
+          h.h2.class("text-base font-semibold capitalize").children(options.platform),
+        ),
+      h.p.class("text-sm text-muted-foreground").children(tr.t("ChannelsPage.connectDescription")),
       uiLinkButton(h, {
         href: `/api/social-accounts/connect/${encodeURIComponent(options.platform)}?workspaceId=${encodeURIComponent(options.workspaceId)}`,
-      }).children(tr.t("Channels.continueToPlatform")),
+      }).children(tr.t("ChannelsPage.connectTitle")),
     );
   }
 
@@ -250,9 +255,14 @@ export const renderNewChannelPage = <Msg>(
             localizePath(`/${options.workspaceId}/channels/new/${p.id}`, options.locale),
           )
           .class(
-            "flex items-center justify-between rounded-xl border border-border bg-card px-4 py-3 text-sm font-medium text-foreground transition-colors hover:bg-muted/50",
+            "flex items-center justify-between gap-2 rounded-xl border border-border bg-card px-4 py-3 text-sm font-medium text-foreground transition-colors hover:bg-muted/50",
           )
-          .children(p.name, uiBadge(h, tr.t("Channels.connect"), "outline")),
+          .children(
+            h.span
+              .class("inline-flex items-center gap-2.5")
+              .children(platformMark(h, p.id, "size-4 shrink-0"), p.name),
+            uiBadge(h, tr.t("ChannelsPage.catalogue.connect", { platform: p.name }), "outline"),
+          ),
       ),
     ),
   );

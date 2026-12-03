@@ -15,7 +15,7 @@ registerTurnstileElement();
 const Root = Component.provide(App, Toaster.layer);
 
 const container = document.querySelector("#app");
-const stateScript = document.querySelector("#__effect_ui_state__");
+const stateScript = document.querySelector("#state");
 
 if (container !== null) {
   const AppServices = Layer.mergeAll(
@@ -24,15 +24,21 @@ if (container !== null) {
     AppRuntimeServicesLayer,
   ).pipe(Layer.provideMerge(Query.layer()));
 
-  const main =
-    stateScript !== null && stateScript.textContent
-      ? HtmlHydrate.hydrate(
-          Root,
-          Router.props(AppRoute),
-          container,
-          JSON.parse(stateScript.textContent),
-        ).pipe(Layer.provide(AppServices))
-      : BrowserHost.mount(Root, Router.props(AppRoute), container).pipe(Layer.provide(AppServices));
+  let main;
+
+  if (stateScript !== null && stateScript.textContent) {
+    main = HtmlHydrate.hydrate(
+      Root,
+      Router.props(AppRoute),
+      container,
+      JSON.parse(stateScript.textContent),
+    ).pipe(Layer.provide(AppServices));
+  } else {
+    container.replaceChildren();
+    main = BrowserHost.mount(Root, Router.props(AppRoute), container).pipe(
+      Layer.provide(AppServices),
+    );
+  }
 
   Layer.launch(main).pipe(Effect.runFork);
 }

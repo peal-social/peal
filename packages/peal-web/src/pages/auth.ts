@@ -184,12 +184,18 @@ export const LoginPage = Html.component({
   },
   view: (h, model) => {
     const tr = createTranslator(h.props.locale);
+    const errorText =
+      model.error === null
+        ? null
+        : tr.has(`Auth.errors.${model.error}`)
+          ? tr.t(`Auth.errors.${model.error}`)
+          : model.error;
 
     return plainFrame(
       h,
       {
         locale: h.props.locale,
-        title: tr.t("LoginPage.title"),
+        title: tr.t("SignInPage.title"),
       },
       model.step === "twoFactor"
         ? h.form
@@ -198,16 +204,13 @@ export const LoginPage = Html.component({
             })
             .class("flex flex-col gap-4")
             .children(
-              model.error !== null &&
+              errorText !== null &&
                 uiAlert(h, {
-                  description: model.error,
+                  description: errorText,
                   variant: "destructive",
                 }),
               h.div.class("flex flex-col gap-1.5").children(
-                h.label
-                  .attr("for", "totp-code")
-                  .class(labelClasses)
-                  .children(tr.t("TwoStep.codeLabel")),
+                h.label.attr("for", "totp-code").class(labelClasses).children(tr.t("TwoStep.code")),
                 h.input
                   .attrs({
                     autocomplete: "one-time-code",
@@ -231,16 +234,13 @@ export const LoginPage = Html.component({
             .on("submit", () => LoginMsg.Submitted(), { preventDefault: true })
             .class("flex flex-col gap-4")
             .children(
-              model.error !== null &&
+              errorText !== null &&
                 uiAlert(h, {
-                  description: model.error,
+                  description: errorText,
                   variant: "destructive",
                 }),
               h.div.class("flex flex-col gap-1.5").children(
-                h.label
-                  .attr("for", "login-email")
-                  .class(labelClasses)
-                  .children(tr.t("LoginPage.email")),
+                h.label.attr("for", "login-email").class(labelClasses).children(tr.t("Auth.email")),
                 h.input
                   .attrs({
                     autocomplete: "email",
@@ -260,11 +260,11 @@ export const LoginPage = Html.component({
                     h.label
                       .attr("for", "login-password")
                       .class(labelClasses)
-                      .children(tr.t("LoginPage.password")),
+                      .children(tr.t("Auth.password")),
                     h.a
                       .attr("href", localizePath("/forgot-password", h.props.locale))
                       .class("text-xs text-muted-foreground hover:text-foreground")
-                      .children(tr.t("LoginPage.forgotPassword")),
+                      .children(tr.t("SignInPage.forgotPassword")),
                   ),
                 h.input
                   .attrs({
@@ -283,17 +283,17 @@ export const LoginPage = Html.component({
                 disabled: model.submitting,
                 type: "submit",
               }).children(
-                model.submitting ? tr.t("LoginPage.signingIn") : tr.t("LoginPage.submit"),
+                model.submitting ? tr.t("SignInPage.submitting") : tr.t("SignInPage.submit"),
               ),
               h.p
                 .class("text-center text-xs text-muted-foreground")
                 .children(
-                  tr.t("LoginPage.noAccount"),
+                  tr.t("SignInPage.noAccount"),
                   " ",
                   h.a
                     .attr("href", localizePath("/signup", h.props.locale))
                     .class("font-medium text-foreground underline underline-offset-4")
-                    .children(tr.t("LoginPage.signUp")),
+                    .children(tr.t("SignInPage.signUp")),
                 ),
             ),
     );
@@ -427,34 +427,37 @@ export const SignupPage = Html.component({
   },
   view: (h, model) => {
     const tr = createTranslator(h.props.locale);
+    const errorText =
+      model.error === null
+        ? null
+        : tr.has(`Auth.errors.${model.error}`)
+          ? tr.t(`Auth.errors.${model.error}`)
+          : model.error;
 
     return plainFrame(
       h,
       {
         locale: h.props.locale,
-        title: tr.t("SignupPage.title"),
+        title: tr.t("SignUpPage.title"),
       },
       model.confirmedPrompt
         ? uiAlert(h, {
-            description: tr.t("ConfirmEmailPage.sentDescription", {
+            description: tr.t("SignUpPage.sent", {
               email: model.email,
             }),
-            title: tr.t("ConfirmEmailPage.sentTitle"),
+            title: tr.t("SignUpPage.checkInbox"),
           })
         : h.form
             .on("submit", () => SignupMsg.Submitted(), { preventDefault: true })
             .class("flex flex-col gap-4")
             .children(
-              model.error !== null &&
+              errorText !== null &&
                 uiAlert(h, {
-                  description: model.error,
+                  description: errorText,
                   variant: "destructive",
                 }),
               h.div.class("flex flex-col gap-1.5").children(
-                h.label
-                  .attr("for", "signup-name")
-                  .class(labelClasses)
-                  .children(tr.t("SignupPage.name")),
+                h.label.attr("for", "signup-name").class(labelClasses).children(tr.t("Auth.name")),
                 h.input
                   .attrs({
                     autocomplete: "name",
@@ -471,7 +474,7 @@ export const SignupPage = Html.component({
                 h.label
                   .attr("for", "signup-email")
                   .class(labelClasses)
-                  .children(tr.t("SignupPage.email")),
+                  .children(tr.t("Auth.email")),
                 h.input
                   .attrs({
                     autocomplete: "email",
@@ -488,12 +491,12 @@ export const SignupPage = Html.component({
                 h.label
                   .attr("for", "signup-password")
                   .class(labelClasses)
-                  .children(tr.t("SignupPage.password")),
+                  .children(tr.t("Auth.password")),
                 h.input
                   .attrs({
                     autocomplete: "new-password",
                     id: "signup-password",
-                    minlength: "8",
+                    minlength: "12",
                     name: "password",
                     required: "",
                     type: "password",
@@ -501,23 +504,24 @@ export const SignupPage = Html.component({
                   .class(inputClasses)
                   .value(model.password)
                   .on("input", ({ value }) => SignupMsg.ChangedPassword({ value })),
+                h.p.class("text-xs text-muted-foreground").children(tr.t("Auth.passwordHint")),
               ),
               uiButton(h, {
                 className: "w-full",
                 disabled: model.submitting,
                 type: "submit",
               }).children(
-                model.submitting ? tr.t("SignupPage.creating") : tr.t("SignupPage.submit"),
+                model.submitting ? tr.t("SignUpPage.submitting") : tr.t("SignUpPage.submit"),
               ),
               h.p
                 .class("text-center text-xs text-muted-foreground")
                 .children(
-                  tr.t("SignupPage.haveAccount"),
+                  tr.t("SignUpPage.haveAccount"),
                   " ",
                   h.a
                     .attr("href", localizePath("/login", h.props.locale))
                     .class("font-medium text-foreground underline underline-offset-4")
-                    .children(tr.t("SignupPage.signIn")),
+                    .children(tr.t("SignUpPage.signIn")),
                 ),
             ),
     );
@@ -606,17 +610,21 @@ export const ConfirmEmailPage = Html.component({
       h,
       {
         locale: h.props.locale,
-        title: tr.t("ConfirmEmailPage.title"),
+        title: tr.t("VerifyEmailPage.confirmTitle"),
       },
       h.div.class("flex flex-col gap-4").children(
         model.error !== null && uiAlert(h, { description: model.error, variant: "destructive" }),
         h.props.token === null
-          ? h.p.class("text-sm text-muted-foreground").children(tr.t("ConfirmEmailPage.checkInbox"))
+          ? h.p.class("text-sm text-muted-foreground").children(tr.t("SignUpPage.checkInbox"))
           : uiButton(h, {
               className: "w-full",
               disabled: model.submitting,
               onPress: ConfirmMsg.ClickedConfirm(),
-            }).children(tr.t("ConfirmEmailPage.confirmAction")),
+            }).children(
+              model.submitting
+                ? tr.t("VerifyEmailPage.confirming")
+                : tr.t("VerifyEmailPage.confirm"),
+            ),
       ),
     );
   },
@@ -703,7 +711,7 @@ export const ForgotPasswordPage = Html.component({
                 h.label
                   .attr("for", "forgot-email")
                   .class(labelClasses)
-                  .children(tr.t("LoginPage.email")),
+                  .children(tr.t("Auth.email")),
                 h.input
                   .attrs({
                     autocomplete: "email",
@@ -808,7 +816,8 @@ export const ResetPasswordPage = Html.component({
       { locale: h.props.locale, title: tr.t("ResetPasswordPage.title") },
       h.props.token === null
         ? uiAlert(h, {
-            description: tr.t("ResetPasswordPage.invalidLink"),
+            description: tr.t("ResetPasswordPage.invalidDescription"),
+            title: tr.t("ResetPasswordPage.invalidTitle"),
             variant: "destructive",
           })
         : h.form
@@ -824,12 +833,12 @@ export const ResetPasswordPage = Html.component({
                 h.label
                   .attr("for", "reset-password")
                   .class(labelClasses)
-                  .children(tr.t("ResetPasswordPage.newPassword")),
+                  .children(tr.t("Auth.newPassword")),
                 h.input
                   .attrs({
                     autocomplete: "new-password",
                     id: "reset-password",
-                    minlength: "8",
+                    minlength: "12",
                     required: "",
                     type: "password",
                   })
@@ -941,7 +950,7 @@ export const InvitationPage = Html.component({
                   ),
                 )
                 .class("text-center text-sm font-medium text-primary underline")
-                .children(tr.t("LoginPage.submit")),
+                .children(tr.t("SignInPage.submit")),
               h.a
                 .attr(
                   "href",
@@ -951,7 +960,7 @@ export const InvitationPage = Html.component({
                   ),
                 )
                 .class("text-center text-sm text-muted-foreground underline")
-                .children(tr.t("LoginPage.signUp")),
+                .children(tr.t("SignInPage.signUp")),
             ),
       ),
     );

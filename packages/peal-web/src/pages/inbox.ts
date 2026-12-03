@@ -72,7 +72,7 @@ export const InboxPage = Html.component({
               return AsyncResult.match(h.queries.reviews, {
                 onFailure: () =>
                   uiAlert(h, {
-                    description: tr.t("Common.error"),
+                    description: tr.t("InboxReviews.loadFailed"),
                     variant: "destructive",
                   }),
                 onInitial: () => uiSkeleton(h, "h-24 w-full"),
@@ -80,7 +80,10 @@ export const InboxPage = Html.component({
                   const { items } = value;
 
                   return items.length === 0
-                    ? uiEmptyState(h, { title: tr.t("Inbox.emptyReviews") })
+                    ? uiEmptyState(h, {
+                        description: tr.t("InboxList.reviewsKept"),
+                        title: tr.t("InboxList.noReviews"),
+                      })
                     : uiListFrame(
                         h,
                         ...items.map((rev) =>
@@ -108,7 +111,7 @@ export const InboxPage = Html.component({
               return AsyncResult.match(h.queries.conversations, {
                 onFailure: () =>
                   uiAlert(h, {
-                    description: tr.t("Common.error"),
+                    description: tr.t("InboxMessages.loadFailed"),
                     variant: "destructive",
                   }),
                 onInitial: () => uiSkeleton(h, "h-24 w-full"),
@@ -116,7 +119,10 @@ export const InboxPage = Html.component({
                   const { items } = value;
 
                   return items.length === 0
-                    ? uiEmptyState(h, { title: tr.t("Inbox.emptyMessages") })
+                    ? uiEmptyState(h, {
+                        description: tr.t("InboxList.messagesKept"),
+                        title: tr.t("InboxList.noMessages"),
+                      })
                     : uiListFrame(
                         h,
                         ...items.map((conv) =>
@@ -145,7 +151,7 @@ export const InboxPage = Html.component({
             return AsyncResult.match(h.queries.threads, {
               onFailure: () =>
                 uiAlert(h, {
-                  description: tr.t("Common.error"),
+                  description: tr.t("InboxList.loadFailed"),
                   variant: "destructive",
                 }),
               onInitial: () => uiSkeleton(h, "h-24 w-full"),
@@ -153,7 +159,7 @@ export const InboxPage = Html.component({
                 const { items } = value;
 
                 return items.length === 0
-                  ? uiEmptyState(h, { title: tr.t("Inbox.emptyComments") })
+                  ? uiEmptyState(h, { title: tr.t("InboxList.noComments") })
                   : uiListFrame(
                       h,
                       ...items.map((thread) =>
@@ -176,26 +182,27 @@ export const InboxPage = Html.component({
             });
           },
           tabs: [
-            { label: tr.t("Inbox.tabs.comments"), value: "comments" },
-            { label: tr.t("Inbox.tabs.reviews"), value: "reviews" },
-            { label: tr.t("Inbox.tabs.messages"), value: "messages" },
+            { label: tr.t("InboxList.comments"), value: "comments" },
+            { label: tr.t("InboxList.reviews"), value: "reviews" },
+            { label: tr.t("InboxList.messages"), value: "messages" },
           ],
           value: model.tab,
         }),
       ),
       // Right detail pane
-      h.div
-        .class("flex flex-col p-6 overflow-y-auto")
-        .children(
-          h.props.activeId === null
-            ? uiEmptyState(h, { title: tr.t("Inbox.selectThread") })
-            : h.div
-                .class("flex flex-col gap-3")
-                .children(
-                  h.h2.class("text-base font-semibold").children(h.props.activeId),
-                  h.p.class("text-xs text-muted-foreground").children(h.props.activeKind),
-                ),
-        ),
+      h.div.class("flex flex-col p-6 overflow-y-auto").children(
+        h.props.activeId === null
+          ? uiEmptyState(h, {
+              description: tr.t("InboxList.nothingOpenHint"),
+              title: tr.t("InboxList.nothingOpen"),
+            })
+          : h.div
+              .class("flex flex-col gap-3")
+              .children(
+                h.h2.class("text-base font-semibold").children(h.props.activeId),
+                h.p.class("text-xs text-muted-foreground").children(h.props.activeKind),
+              ),
+      ),
     );
   },
 });

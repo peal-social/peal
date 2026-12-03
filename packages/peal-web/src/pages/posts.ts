@@ -8,6 +8,7 @@ import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import { PublishingUI, SocialAccountsUI } from "#api/domain-ui.ts";
 import { createTranslator } from "#i18n/translator.ts";
 import { AppRoute, localizePath } from "#routes.ts";
+import { platformMark } from "#ui/brand-mark.ts";
 import { icon } from "#ui/icon.ts";
 import { uiTabs } from "#ui/overlays.ts";
 import {
@@ -73,22 +74,22 @@ export const PostsPage = Html.component({
             onPress: PostsListMsg.ChangedLayout({ layout: "list" }),
             size: "sm",
             variant: model.layout === "list" ? "secondary" : "ghost",
-          }).children(icon(h, List, "size-3.5"), tr.t("Posts.listView")),
+          }).children(icon(h, List, "size-3.5"), tr.t("Posts.List.layoutList")),
           uiButton(h, {
             onPress: PostsListMsg.ChangedLayout({ layout: "calendar" }),
             size: "sm",
             variant: model.layout === "calendar" ? "secondary" : "ghost",
-          }).children(icon(h, Calendar, "size-3.5"), tr.t("Posts.calendarView")),
+          }).children(icon(h, Calendar, "size-3.5"), tr.t("Posts.List.layoutCalendar")),
         ),
         uiLinkButton(h, { href: newPostHref, size: "sm" }).children(
           icon(h, Plus, "size-3.5"),
-          tr.t("WorkspaceShell.newPost"),
+          tr.t("Posts.List.newPost"),
         ),
       ),
       AsyncResult.match(h.queries.posts, {
         onFailure: () =>
           uiAlert(h, {
-            description: tr.t("Common.error"),
+            description: tr.t("Posts.List.loadFailed"),
             variant: "destructive",
           }),
         onInitial: () =>
@@ -114,8 +115,9 @@ export const PostsPage = Html.component({
                   action: uiLinkButton(h, {
                     href: newPostHref,
                     size: "sm",
-                  }).children(icon(h, PenSquare, "size-3.5"), tr.t("WorkspaceShell.newPost")),
-                  title: tr.t("Posts.empty"),
+                  }).children(icon(h, PenSquare, "size-3.5"), tr.t("Posts.List.newPost")),
+                  description: tr.t("Posts.List.empty"),
+                  title: tr.t("Posts.List.emptyTitle"),
                 });
               }
 
@@ -146,17 +148,17 @@ export const PostsPage = Html.component({
             tabs: [
               {
                 count: all.length,
-                label: tr.t("Posts.tabs.all"),
+                label: tr.t("Posts.List.title"),
                 value: "all",
               },
               {
                 count: drafts.length,
-                label: tr.t("Posts.tabs.drafts"),
+                label: tr.t("Posts.List.view", { view: "drafts" }),
                 value: "drafts",
               },
               {
                 count: approvals.length,
-                label: tr.t("Posts.tabs.approvals"),
+                label: tr.t("Posts.List.view", { view: "approval" }),
                 value: "approvals",
               },
             ],
@@ -315,9 +317,11 @@ export const PostComposerPage = Html.component({
       h.div.class("flex flex-col gap-2").children(
         h.p
           .class("text-xs font-medium text-muted-foreground")
-          .children(tr.t("Composer.channelsLabel")),
+          .children(tr.t("Posts.Composer.channelsLegend")),
         channels.length === 0
-          ? h.p.class("text-xs text-muted-foreground").children(tr.t("Channels.empty"))
+          ? h.p
+              .class("text-xs text-muted-foreground")
+              .children(tr.t("Posts.Composer.channelsEmpty"))
           : h.div.class("flex flex-wrap gap-2").children(
               ...channels.map((ch) => {
                 const checked = model.selectedChannels.includes(ch.socialAccountId);
@@ -336,6 +340,7 @@ export const PostComposerPage = Html.component({
                           checked: next,
                         }),
                     }),
+                    platformMark(h, ch.platform, "size-3.5 shrink-0"),
                     h.span(ch.handle ?? ch.platform),
                   );
               }),
@@ -343,7 +348,10 @@ export const PostComposerPage = Html.component({
       ),
       // Title & Body
       h.div.class("flex flex-col gap-1.5").children(
-        h.label.attr("for", "post-title").class(labelClasses).children(tr.t("Composer.titleLabel")),
+        h.label
+          .attr("for", "post-title")
+          .class(labelClasses)
+          .children(tr.t("Articles.editor.title")),
         h.input
           .attrs({ id: "post-title", type: "text" })
           .class(inputClasses)
@@ -351,9 +359,16 @@ export const PostComposerPage = Html.component({
           .on("input", ({ value }) => ComposerMsg.ChangedTitle({ value })),
       ),
       h.div.class("flex flex-col gap-1.5").children(
-        h.label.attr("for", "post-text").class(labelClasses).children(tr.t("Composer.bodyLabel")),
+        h.label
+          .attr("for", "post-text")
+          .class(labelClasses)
+          .children(tr.t("Posts.Composer.textLabel")),
         h.textarea
-          .attrs({ id: "post-text", rows: "6" })
+          .attrs({
+            id: "post-text",
+            placeholder: tr.t("Posts.Composer.textPlaceholder"),
+            rows: "6",
+          })
           .class(textareaClasses)
           .value(model.text)
           .on("input", ({ value }) => ComposerMsg.ChangedText({ value })),
@@ -362,7 +377,7 @@ export const PostComposerPage = Html.component({
       h.div.class("flex flex-wrap items-center justify-between gap-3 pt-2").children(
         h.input
           .attrs({
-            "aria-label": tr.t("Composer.scheduleAt"),
+            "aria-label": tr.t("Posts.Composer.scheduleLegend"),
             type: "datetime-local",
           })
           .class(Html.classNames(inputClasses, "w-auto"))
@@ -373,11 +388,11 @@ export const PostComposerPage = Html.component({
             disabled: model.submitting,
             onPress: ComposerMsg.ClickedSaveDraft(),
             variant: "outline",
-          }).children(tr.t("Composer.saveDraft")),
+          }).children(tr.t("Posts.Composer.saveDraft")),
           uiButton(h, {
             disabled: model.submitting,
             onPress: ComposerMsg.ClickedPublishNow(),
-          }).children(icon(h, Send, "size-3.5"), tr.t("Composer.publishNow")),
+          }).children(icon(h, Send, "size-3.5"), tr.t("Posts.Composer.publishNow")),
         ),
       ),
     );
@@ -459,7 +474,7 @@ export const PostDetailPage = Html.component({
       AsyncResult.match(h.queries.details, {
         onFailure: () =>
           uiAlert(h, {
-            description: tr.t("Common.error"),
+            description: tr.t("Posts.Composer.loadFailed"),
             variant: "destructive",
           }),
         onInitial: () => uiSkeleton(h, "h-40 w-full"),
@@ -467,13 +482,13 @@ export const PostDetailPage = Html.component({
           Option.match(value.state, {
             onNone: () =>
               uiAlert(h, {
-                description: tr.t("Posts.notFound"),
+                description: tr.t("PostDetail.errors.notFound"),
                 variant: "destructive",
               }),
             onSome: (post) =>
               post._tag === "Absent"
                 ? uiAlert(h, {
-                    description: tr.t("Posts.notFound"),
+                    description: tr.t("PostDetail.errors.notFound"),
                     variant: "destructive",
                   })
                 : h.div.class("flex flex-col gap-4").children(
@@ -489,12 +504,12 @@ export const PostDetailPage = Html.component({
                           uiButton(h, {
                             onPress: PostDetailMsg.ClickedSendNow(),
                             size: "sm",
-                          }).children(icon(h, Send, "size-3.5"), tr.t("Composer.publishNow")),
+                          }).children(icon(h, Send, "size-3.5"), tr.t("Posts.Composer.publishNow")),
                         uiButton(h, {
                           onPress: PostDetailMsg.ClickedDelete(),
                           size: "sm",
                           variant: "destructive",
-                        }).children(icon(h, Trash2, "size-3.5"), tr.t("Common.delete")),
+                        }).children(icon(h, Trash2, "size-3.5"), tr.t("Posts.Composer.discard")),
                       ),
                     ),
                   ),
@@ -515,7 +530,7 @@ export const renderPostImportPage = <Msg>(
   const tr = createTranslator(options.locale);
 
   return h.div.class("mx-auto flex max-w-3xl flex-col gap-4 p-6").children(
-    h.p.class("text-sm text-muted-foreground").children(tr.t("PostImport.description")),
+    h.p.class("text-sm text-muted-foreground").children(tr.t("Posts.Import.fileHint")),
     h.div
       .class(
         "flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-border p-10 text-center",
@@ -523,7 +538,7 @@ export const renderPostImportPage = <Msg>(
       .children(
         h.input.attrs({
           accept: ".csv,text/csv",
-          "aria-label": tr.t("PostImport.chooseFile"),
+          "aria-label": tr.t("Posts.Import.file"),
           type: "file",
         }),
       ),

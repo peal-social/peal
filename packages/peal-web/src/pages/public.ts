@@ -102,17 +102,15 @@ export const CreateWorkspaceComponent = Html.component({
           .children(
             h.h1
               .class("text-lg font-semibold text-foreground")
-              .children(tr.t("CreateWorkspace.title")),
-            h.p
-              .class("text-xs text-muted-foreground")
-              .children(tr.t("CreateWorkspace.description")),
+              .children(tr.t("AppPage.createTitle")),
+            h.p.class("text-xs text-muted-foreground").children(tr.t("AppPage.firstDescription")),
           ),
         model.error !== null && uiAlert(h, { description: model.error, variant: "destructive" }),
         h.div.class("flex flex-col gap-1.5").children(
           h.label
             .attr("for", "ws-name")
             .class(labelClasses)
-            .children(tr.t("CreateWorkspace.nameLabel")),
+            .children(tr.t("AppPage.workspaceName")),
           h.input
             .attrs({
               id: "ws-name",
@@ -128,7 +126,7 @@ export const CreateWorkspaceComponent = Html.component({
           h.label
             .attr("for", "ws-slug")
             .class(labelClasses)
-            .children(tr.t("CreateWorkspace.slugLabel")),
+            .children(tr.t("AppPage.address.label")),
           h.input
             .attrs({
               id: "ws-slug",
@@ -144,7 +142,7 @@ export const CreateWorkspaceComponent = Html.component({
           className: "w-full",
           disabled: model.submitting,
           type: "submit",
-        }).children(tr.t("CreateWorkspace.submit")),
+        }).children(model.submitting ? tr.t("AppPage.creating") : tr.t("AppPage.create")),
       );
   },
 });
@@ -187,10 +185,10 @@ export const renderSetupChannelsPage = <Msg>(
           .class(
             "text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline",
           )
-          .children(tr.t("SetupCard.skip")),
+          .children(tr.t("SetupCard.notNow")),
         uiLinkButton(h, {
           href: localizePath(`/${options.workspaceId}/channels/new`, options.locale),
-        }).children(tr.t("Channels.connect")),
+        }).children(tr.t("WorkspaceHome.channels.connect")),
       ),
     ),
   );
@@ -212,10 +210,13 @@ export const renderContractPage = <Msg>(
 
   const titleKey =
     options.kind === "cancel"
-      ? "ContractFunctions.cancelTitle"
+      ? "Contract.cancel.title"
       : options.kind === "withdraw"
-        ? "ContractFunctions.withdrawTitle"
-        : "ContractFunctions.requestTitle";
+        ? "Contract.withdraw.title"
+        : "Contract.linksLabel";
+
+  const descriptionKey =
+    options.kind === "withdraw" ? "Contract.withdraw.description" : "Contract.cancel.description";
 
   return plainFrame(
     h,
@@ -223,7 +224,7 @@ export const renderContractPage = <Msg>(
     h.div
       .class("flex flex-col gap-4")
       .children(
-        h.p.class("text-sm text-muted-foreground").children(tr.t("ContractFunctions.unavailable")),
+        h.p.class("text-sm text-muted-foreground").children(tr.t(descriptionKey)),
         options.token !== null &&
           h.p.class("font-mono text-xs text-muted-foreground").children(options.token),
       ),
@@ -245,11 +246,11 @@ export const renderDataDeletionPage = <Msg>(
 
   return plainFrame(
     h,
-    { locale: options.locale, title: tr.t("DataDeletion.title") },
+    { locale: options.locale, title: tr.t("DataDeletionPage.title") },
     h.div
       .class("flex flex-col gap-3")
       .children(
-        h.p.class("text-sm text-muted-foreground").children(tr.t("DataDeletion.description")),
+        h.p.class("text-sm text-muted-foreground").children(tr.t("DataDeletionPage.description")),
         h.p.class("font-mono text-xs text-foreground").children(options.code),
       ),
   );
@@ -329,9 +330,9 @@ export const DevicePage = Html.component({
 
     return plainFrame(
       h,
-      { locale: h.props.locale, title: tr.t("DevicePage.title") },
+      { locale: h.props.locale, title: tr.t("OAuth.device.title") },
       model.approved
-        ? uiAlert(h, { description: tr.t("DevicePage.approved") })
+        ? uiAlert(h, { description: tr.t("OAuth.device.approved") })
         : h.form
             .on("submit", () => DeviceMsg.Submitted(), { preventDefault: true })
             .class("flex flex-col gap-4")
@@ -345,7 +346,7 @@ export const DevicePage = Html.component({
                 h.label
                   .attr("for", "device-code")
                   .class(labelClasses)
-                  .children(tr.t("DevicePage.codeLabel")),
+                  .children(tr.t("OAuth.device.code")),
                 h.input
                   .attrs({
                     id: "device-code",
@@ -360,7 +361,7 @@ export const DevicePage = Html.component({
                 className: "w-full",
                 disabled: model.submitting,
                 type: "submit",
-              }).children(tr.t("DevicePage.approve")),
+              }).children(tr.t("OAuth.device.approve")),
             ),
     );
   },
@@ -379,20 +380,22 @@ export const renderOAuthPage = <Msg>(
     h,
     {
       locale: options.locale,
-      title: tr.t(options.kind === "consent" ? "OAuthConsent.title" : "OAuthWorkspace.title"),
+      title: tr.t(
+        options.kind === "consent" ? "OAuth.device.reviewDescription" : "OAuth.workspace.title",
+      ),
     },
     h.div.class("flex flex-col gap-4").children(
       h.p
         .class("text-sm text-muted-foreground")
         .children(
           tr.t(
-            options.kind === "consent" ? "OAuthConsent.description" : "OAuthWorkspace.description",
+            options.kind === "consent" ? "OAuth.device.onlyYours" : "OAuth.workspace.description",
           ),
         ),
       uiButton(h, {
         className: "w-full",
       }).children(
-        tr.t(options.kind === "consent" ? "OAuthConsent.allow" : "OAuthWorkspace.continue"),
+        tr.t(options.kind === "consent" ? "OAuth.device.approve" : "OAuth.device.continue"),
       ),
     ),
   );
@@ -413,7 +416,7 @@ export const renderConnectLinkPage = <Msg>(
     { locale: options.locale, title: tr.t("ConnectLink.title") },
     options.token === null
       ? uiAlert(h, {
-          description: tr.t("ConnectLink.invalid"),
+          description: tr.t("ConnectLink.failedTitle"),
           variant: "destructive",
         })
       : h.p.class("text-sm text-muted-foreground").children(tr.t("ConnectLink.loading")),
@@ -432,11 +435,9 @@ export const renderConnectCallbackPage = <Msg>(
 
   return plainFrame(
     h,
-    { locale: options.locale, title: tr.t("ConnectCallback.title") },
+    { locale: options.locale, title: tr.t("ConnectCallbackPage.title") },
     options.error === null
-      ? h.p
-          .class("text-sm text-muted-foreground")
-          .children(tr.t("ConnectCallback.completing", { platform: options.platform }))
+      ? h.p.class("text-sm text-muted-foreground").children(tr.t("ConnectCallbackPage.connecting"))
       : uiAlert(h, { description: options.error, variant: "destructive" }),
   );
 };
@@ -449,8 +450,8 @@ export const renderReviewPage = <Msg>(
 
   return plainFrame(
     h,
-    { locale: options.locale, title: tr.t("ReviewPage.title"), wide: true },
-    h.p.class("text-sm text-muted-foreground").children(tr.t("ReviewPage.loading")),
+    { locale: options.locale, title: tr.t("Review.preview.title"), wide: true },
+    h.p.class("text-sm text-muted-foreground").children(tr.t("Review.preview.hint")),
   );
 };
 

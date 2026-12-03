@@ -67,11 +67,11 @@ export const AdsPage = Html.component({
     return h.div.class("mx-auto flex max-w-4xl flex-col gap-6 p-6").children(
       model.error !== null && uiAlert(h, { description: model.error, variant: "destructive" }),
       h.section.class("flex flex-col gap-3").children(
-        h.h2.class("text-sm font-medium text-foreground").children(tr.t("Ads.accountsTitle")),
+        h.h2.class("text-sm font-medium text-foreground").children(tr.t("Ads.accounts.title")),
         AsyncResult.match(h.queries.accounts, {
           onFailure: () =>
             uiAlert(h, {
-              description: tr.t("Common.error"),
+              description: tr.t("Ads.errors.unknown"),
               variant: "destructive",
             }),
           onInitial: () => uiSkeleton(h, "h-16 w-full"),
@@ -79,7 +79,7 @@ export const AdsPage = Html.component({
             const list = value.items;
 
             return list.length === 0
-              ? uiEmptyState(h, { title: tr.t("Ads.emptyAccounts") })
+              ? uiEmptyState(h, { title: tr.t("Ads.accounts.empty") })
               : uiListFrame(
                   h,
                   ...list.map((acc) =>
@@ -96,11 +96,11 @@ export const AdsPage = Html.component({
         }),
       ),
       h.section.class("flex flex-col gap-3").children(
-        h.h2.class("text-sm font-medium text-foreground").children(tr.t("Ads.boostsTitle")),
+        h.h2.class("text-sm font-medium text-foreground").children(tr.t("Ads.paid.boostsTitle")),
         AsyncResult.match(h.queries.boosts, {
           onFailure: () =>
             uiAlert(h, {
-              description: tr.t("Common.error"),
+              description: tr.t("Ads.paid.loadFailed"),
               variant: "destructive",
             }),
           onInitial: () => uiSkeleton(h, "h-16 w-full"),
@@ -108,7 +108,7 @@ export const AdsPage = Html.component({
             const list = value.items;
 
             return list.length === 0
-              ? uiEmptyState(h, { title: tr.t("Ads.emptyBoosts") })
+              ? uiEmptyState(h, { title: tr.t("Ads.paid.noBoosts") })
               : uiListFrame(
                   h,
                   ...list.map((boost) =>
@@ -129,7 +129,7 @@ export const AdsPage = Html.component({
                             }),
                             size: "xs",
                             variant: "destructive",
-                          }).children(tr.t("Ads.stopBoost")),
+                          }).children(tr.t("Ads.paid.stop")),
                       ),
                   ),
                 );

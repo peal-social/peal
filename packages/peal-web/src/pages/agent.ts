@@ -141,7 +141,7 @@ export const AgentPage = Html.component({
                         : "text-muted-foreground hover:bg-muted/60 hover:text-foreground",
                     ),
                   )
-                  .children(c.title || tr.t("Agent.untitled")),
+                  .children(c.title || tr.t("Agent.newChat")),
               ),
             );
           },
@@ -153,8 +153,8 @@ export const AgentPage = Html.component({
           model.error !== null && uiAlert(h, { description: model.error, variant: "destructive" }),
           h.props.chatId === null
             ? uiEmptyState(h, {
-                description: tr.t("Agent.emptyDescription"),
-                title: tr.t("Agent.emptyTitle"),
+                description: tr.t("Agent.welcomeLine"),
+                title: tr.t("Agent.welcome"),
               })
             : h.p.class("text-sm text-muted-foreground").children(h.props.chatId),
         ),
@@ -164,8 +164,8 @@ export const AgentPage = Html.component({
           .children(
             h.input
               .attrs({
-                "aria-label": tr.t("Agent.promptPlaceholder"),
-                placeholder: tr.t("Agent.promptPlaceholder"),
+                "aria-label": tr.t("Agent.composerLabel"),
+                placeholder: tr.t("Agent.placeholder"),
                 type: "text",
               })
               .class(Html.classNames(inputClasses, "flex-1"))

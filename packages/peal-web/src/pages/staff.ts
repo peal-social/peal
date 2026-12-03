@@ -36,8 +36,8 @@ export const renderStaffPage = <Msg>(
   if (!isStaff) {
     return h.div.class("flex min-h-screen items-center justify-center p-6").children(
       uiAlert(h, {
-        description: tr.t("NotFound.description"),
-        title: tr.t("NotFound.title"),
+        description: tr.t("NotFoundPage.description"),
+        title: tr.t("NotFoundPage.title"),
         variant: "destructive",
       }),
     );
@@ -70,7 +70,8 @@ export const renderStaffPage = <Msg>(
         h.h1.class("text-lg font-semibold text-foreground").children(options.section),
         options.section === "Legal" &&
           uiAlert(h, {
-            description: tr.t("Staff.legal.recordedNotice"),
+            description: tr.t("Staff.legal.recorded"),
+            title: tr.t("Staff.legal.recordedTitle"),
           }),
         uiCard(h).children(
           h.p
