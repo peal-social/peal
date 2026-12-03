@@ -27,6 +27,61 @@ export type Job = (typeof jobs)[number];
 
 export type Plan = Readonly<Record<Job, boolean>>;
 
+/**
+ * Inputs outside workspace projects that force a full rerun on pull requests
+ * (every non-`.md` file outside `packages/` and `repos/`): root manifests and
+ * lockfile (`package.json`, `bun.lock`), build/TS/lint/format/Knip/test configs
+ * (`nx.json`, `tsconfig*.json`, `oxlint*.ts`, `oxfmt*.ts`, `knip.config.ts`,
+ * `bunfig.toml`), toolchain pins & hooks (`.bun*-version`, `hk.pkl`), patches
+ * (`patches/**`), CI workflows/actions (`.github/**`), and workspace scripts
+ * (`scripts/**`). Merge queue, main pushes, nightly schedules, and manual runs
+ * always run 100% of every job regardless of changed files.
+ */
+export const globalRerunInputs = [
+  "package.json",
+  "bun.lock",
+  "nx.json",
+  "tsconfig.json",
+  "tsconfig.base.json",
+  "oxlint.config.ts",
+  "oxlint.effect.config.ts",
+  "oxfmt.config.ts",
+  "oxfmt.effect.config.ts",
+  "knip.config.ts",
+  "bunfig.toml",
+  ".bun-version",
+  ".bun-canary-version",
+  "hk.pkl",
+  "patches/**",
+  "scripts/**",
+  ".github/**",
+] as const;
+
+export interface SelectionPlan {
+  readonly affected: readonly string[];
+  readonly blog: boolean;
+  readonly build_apps: boolean;
+  readonly build_docs: boolean;
+  readonly e2e: boolean;
+  readonly full: boolean;
+  readonly installers: boolean;
+  readonly lint_domain: boolean;
+  readonly lint_server: boolean;
+  readonly lint_stacks: boolean;
+  readonly lint_ultracite: boolean;
+  readonly lint_web: boolean;
+  readonly n8n: boolean;
+  readonly test_docs: boolean;
+  readonly test_prove: boolean;
+  readonly test_server: boolean;
+  readonly test_unit: boolean;
+  readonly typecheck_domain: boolean;
+  readonly typecheck_packages: boolean;
+  readonly typecheck_server: boolean;
+  readonly typecheck_stacks: boolean;
+  readonly typecheck_web: boolean;
+}
+
 interface Rule {
   /** Whether a change to this project, or to one it depends on, needs the job. */
   readonly project: (name: string) => boolean;
@@ -81,6 +136,157 @@ export const everything: Plan = {
   blog: true,
   e2e: true,
   n8n: true,
+};
+
+const proveProjects = new Set([
+  "peal-domain-ads",
+  "peal-domain-billing",
+  "peal-domain-publishing",
+]);
+
+const appBuildProjects = new Set([
+  "peal-blog",
+  "peal-cli",
+  "peal-n8n",
+  "peal-sdk",
+  "peal-site",
+  "peal-web",
+]);
+
+const domainLintProjects = new Set([
+  "peal-ai",
+  "peal-cli",
+  "peal-contract",
+  "peal-mcp",
+]);
+
+const noUnitTestProjects = new Set([
+  "peal-docs",
+  "peal-e2e",
+  "peal-load",
+  "peal-n8n-e2e",
+  "peal-server",
+]);
+
+const isAlchemyProject = (name: string): boolean =>
+  name === "peal-server" ||
+  name === "peal-web" ||
+  name.startsWith("peal-domain-") ||
+  name.startsWith("peal-stacks-") ||
+  domainLintProjects.has(name);
+
+/**
+ * Cross-package file reads that tests perform directly from disk without a
+ * package import (audited across `packages/**\/test/`).
+ */
+const extraAffectedForFiles = (files: readonly string[]): readonly string[] => {
+  const extra = new Set<string>();
+
+  for (const file of files) {
+    if (file === "DESIGN.md") {
+      extra.add("peal-emails");
+      extra.add("peal-ui");
+    }
+
+    if (file.startsWith("packages/peal-stacks/app/")) {
+      extra.add("peal-server");
+    }
+
+    if (file.startsWith("packages/peal-docs/docs/")) {
+      extra.add("peal-ui");
+      extra.add("peal-site");
+    }
+
+    if (file.startsWith("packages/peal-docker/")) {
+      extra.add("peal-stacks-environment");
+    }
+
+    if (file.startsWith("packages/") && file.endsWith("/package.json")) {
+      extra.add("peal-docker");
+    }
+  }
+
+  return [...extra];
+};
+
+export const fullSelection: SelectionPlan = {
+  affected: [],
+  blog: true,
+  build_apps: true,
+  build_docs: true,
+  e2e: true,
+  full: true,
+  installers: true,
+  lint_domain: true,
+  lint_server: true,
+  lint_stacks: true,
+  lint_ultracite: true,
+  lint_web: true,
+  n8n: true,
+  test_docs: true,
+  test_prove: true,
+  test_server: true,
+  test_unit: true,
+  typecheck_domain: true,
+  typecheck_packages: true,
+  typecheck_server: true,
+  typecheck_stacks: true,
+  typecheck_web: true,
+};
+
+/**
+ * Computes fine-grained PR job & project selection from `change`. Any file
+ * outside workspace projects (except prose `.md` and `repos/`) triggers a full
+ * rerun (`full: true`).
+ */
+export const selectionFor = (change: Change): SelectionPlan => {
+  if (outsideProjects(change).length > 0) {
+    return fullSelection;
+  }
+
+  const longJobs = plan(change);
+
+  const affected = [
+    ...new Set([...change.affected, ...extraAffectedForFiles(change.files)]),
+  ]
+    .filter((name) => name !== "peal-load")
+    .toSorted();
+
+  const has = (predicate: (name: string) => boolean): boolean =>
+    affected.some(predicate);
+
+  return {
+    affected,
+    blog: longJobs.blog,
+    build_apps: has((name) => appBuildProjects.has(name)),
+    build_docs: affected.includes("peal-docs"),
+    e2e: longJobs.e2e,
+    full: false,
+    installers: affected.includes("peal-cli"),
+    lint_domain: has(
+      (name) => name.startsWith("peal-domain-") || domainLintProjects.has(name)
+    ),
+    lint_server: affected.includes("peal-server"),
+    lint_stacks: has((name) => name.startsWith("peal-stacks-")),
+    lint_ultracite: has((name) => !isAlchemyProject(name)),
+    lint_web: affected.includes("peal-web"),
+    n8n: longJobs.n8n,
+    test_docs: affected.includes("peal-docs"),
+    test_prove: has((name) => proveProjects.has(name)),
+    test_server: affected.includes("peal-server"),
+    test_unit: has((name) => !noUnitTestProjects.has(name)),
+    typecheck_domain: has((name) => name.startsWith("peal-domain-")),
+    typecheck_packages: has(
+      (name) =>
+        name !== "peal-server" &&
+        name !== "peal-web" &&
+        !name.startsWith("peal-stacks-") &&
+        !name.startsWith("peal-domain-")
+    ),
+    typecheck_server: affected.includes("peal-server"),
+    typecheck_stacks: has((name) => name.startsWith("peal-stacks-")),
+    typecheck_web: affected.includes("peal-web"),
+  };
 };
 
 export const plan = (change: Change): Plan => {
@@ -461,15 +667,41 @@ const main = async (): Promise<void> => {
     process.exit(1);
   }
 
-  const result = change === undefined ? everything : plan(change);
-  const output = jobs.map((job) => `${job}=${result[job]}\n`).join("");
+  const selection = change === undefined ? fullSelection : selectionFor(change);
+
+  const outputLines = [
+    `full=${selection.full}`,
+    `affected=${selection.affected.join(",")}`,
+    `e2e=${selection.e2e}`,
+    `blog=${selection.blog}`,
+    `n8n=${selection.n8n}`,
+    `test_unit=${selection.test_unit}`,
+    `test_server=${selection.test_server}`,
+    `test_docs=${selection.test_docs}`,
+    `test_prove=${selection.test_prove}`,
+    `typecheck_server=${selection.typecheck_server}`,
+    `typecheck_web=${selection.typecheck_web}`,
+    `typecheck_stacks=${selection.typecheck_stacks}`,
+    `typecheck_domain=${selection.typecheck_domain}`,
+    `typecheck_packages=${selection.typecheck_packages}`,
+    `build_docs=${selection.build_docs}`,
+    `build_apps=${selection.build_apps}`,
+    `lint_ultracite=${selection.lint_ultracite}`,
+    `lint_server=${selection.lint_server}`,
+    `lint_web=${selection.lint_web}`,
+    `lint_domain=${selection.lint_domain}`,
+    `lint_stacks=${selection.lint_stacks}`,
+    `installers=${selection.installers}`,
+  ];
+
+  const output = `${outputLines.join("\n")}\n`;
 
   if (change !== undefined) {
     const outside = outsideProjects(change);
     process.stderr.write(
       outside.length > 0
         ? `Every job: these files belong to no project:\n${outside.join("\n")}\n`
-        : `Affected projects: ${change.affected.join(", ") || "none"}\n`
+        : `Affected projects: ${selection.affected.join(", ") || "none"}\n`
     );
   }
 

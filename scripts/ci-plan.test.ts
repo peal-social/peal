@@ -6,12 +6,15 @@ import {
   contractDocument,
   everything,
   fileAt,
+  fullSelection,
+  globalRerunInputs,
   loadWorkspaceGraph,
   n8nUnreleased,
   outsideProjects,
   plan,
   sdkRecord,
   sdkStale,
+  selectionFor,
 } from "./ci-plan.ts";
 
 // Every project's root, as Nx finds them: held equal to the folders that
@@ -340,6 +343,59 @@ describe("the CI plan", () => {
         roots,
       }).n8n
     ).toBe(false);
+  });
+
+  it("narrows PR selection to reachable jobs while rerunning everything on global inputs", () => {
+    expect(globalRerunInputs).toContain("bun.lock");
+    expect(globalRerunInputs).toContain("oxlint.config.ts");
+
+    const globalChange = selectionFor({
+      affected: [],
+      files: ["bun.lock"],
+      roots,
+    });
+
+    expect(globalChange).toEqual(fullSelection);
+
+    const emailsOnly = selectionFor({
+      affected: ["peal-emails"],
+      files: ["packages/peal-emails/src/welcome.tsx"],
+      roots,
+    });
+
+    expect(emailsOnly.full).toBe(false);
+    expect(emailsOnly.test_unit).toBe(true);
+    expect(emailsOnly.lint_ultracite).toBe(true);
+    expect(emailsOnly.typecheck_packages).toBe(true);
+    expect(emailsOnly.test_server).toBe(false);
+    expect(emailsOnly.test_docs).toBe(false);
+    expect(emailsOnly.test_prove).toBe(false);
+    expect(emailsOnly.build_apps).toBe(false);
+    expect(emailsOnly.build_docs).toBe(false);
+    expect(emailsOnly.e2e).toBe(false);
+    expect(emailsOnly.installers).toBe(false);
+
+    // Cross-package disk reads: DESIGN.md reaches peal-emails & peal-ui tests.
+    const designChange = selectionFor({
+      affected: [],
+      files: ["DESIGN.md"],
+      roots,
+    });
+
+    expect(designChange.affected).toContain("peal-emails");
+    expect(designChange.affected).toContain("peal-ui");
+    expect(designChange.test_unit).toBe(true);
+    expect(designChange.e2e).toBe(false);
+
+    // Cross-package disk reads: peal-stacks/app reaches peal-server tests.
+    const appStackChange = selectionFor({
+      affected: ["peal-stacks-app"],
+      files: ["packages/peal-stacks/app/src/index.ts"],
+      roots,
+    });
+
+    expect(appStackChange.affected).toContain("peal-server");
+    expect(appStackChange.test_server).toBe(true);
   });
 });
 

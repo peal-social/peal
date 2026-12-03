@@ -15,12 +15,15 @@ describe("typecheck sharding", () => {
     expect(partition.server).toEqual(["peal-server"]);
     expect(partition.web).toEqual(["peal-web"]);
     expect(partition.stacks).toContain("peal-stacks-app");
+    expect(partition.domain.length).toBeGreaterThan(10);
+    expect(partition.packages.length).toBeGreaterThan(5);
 
     const shards = [
       partition.server,
       partition.web,
       partition.stacks,
-      partition.core,
+      partition.domain,
+      partition.packages,
     ];
 
     expect(verifyShardCoverage(all, shards)).toEqual({

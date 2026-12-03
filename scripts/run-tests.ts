@@ -163,7 +163,7 @@ const selectFiles = async (): Promise<readonly string[]> => {
     filtered = filtered.filter((file) => classifyTestFile(file) === groupArg);
   }
 
-  if (projectsArg !== undefined) {
+  if (projectsArg !== undefined && projectsArg.trim() !== "") {
     const wanted = new Set(
       projectsArg
         .split(",")
