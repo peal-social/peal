@@ -441,8 +441,9 @@ once, and no stack owns them.
 
 ## The way back
 
-Within the rollback window (a week), while the old containers and
-volumes stay:
+Closed on 2026-12-02: the owner kept no rollback window, and the next
+Servers deploy removes the old containers (below). What the way back
+was, while the old containers and volumes stayed:
 
 1. `PEAL_TUNNEL_CONNECTOR=off sh scripts/production.sh deploy`: the new
    connector stops. SSH is not affected: it is on its own tunnel.
@@ -472,13 +473,13 @@ with the same pipe, the other way, or write them again.
 
 ## After the window
 
-Once the owner closes the window, in this order:
+The owner closed it on 2026-12-02, with no window:
 
-1. **The old release's leftovers.** Set production's
-   `host.ansibleLeftovers` to `removed` in
-   `packages/peal-stacks/servers/src/Settings.ts`, plan (`Host` updates:
-   the steps `ansible-cloudflared`, `ansible-backups`, `ansible-stack`),
-   deploy. It removes the host's `cloudflared` unit, its package and its
+1. **The old release's leftovers.** Production's `host.ansibleLeftovers`
+   is `removed` in `packages/peal-stacks/servers/src/Settings.ts`; the
+   Servers stack's next production deploy, after its plan (`Host`
+   updates: the steps `ansible-cloudflared`, `ansible-backups`,
+   `ansible-stack`), applies it. It removes the host's `cloudflared` unit, its package and its
    folders, the old backups' units and scripts, `peal-compose`, the old
    Compose project's containers and `/srv/peal` (EmDash's key moved
    already). Never a volume: the old database's, Grafana's and the
@@ -507,19 +508,9 @@ Dead once production has moved, and deleted with the Ansible project:
   back"), `failed-disk.md` (now `servers/runbooks/failed-disk.md`).
 - **`peal-docker`:** `compose.production.yaml`, `server.Dockerfile` (the
   old server's image; the App stack builds `peal-server`'s runtime
-  image), `config/production/grafana/alerting/rules.yaml` (the old
-  server's metrics; the stages' alerts are the Telemetry stack's monitors
-  at Axiom, the disks' among them).
-  This branch keeps no `server.Dockerfile`: `main`'s release builds its
-  own until the cutover. `web.Dockerfile`, `static.Dockerfile`,
-  `docs.Dockerfile`, `blog.Dockerfile` and `postgres.Dockerfile` stay: the
-  stack builds them. The telemetry configuration (`config/`, the contact
-  points and the heartbeat among it) stays for `compose.yaml` and
-  `compose.production.yaml` alone: the App stack has run no telemetry
-  store since 2026-12-02 and reads none of it, but for the folder the
-  connector's image is built in (`src/ConfigImage.ts`). `compose.yaml`, the
-  development stack, stays while developers use it beside a developer's
-  stage.
+  image), the telemetry configuration and Grafana's alert rules (the
+  stages' alerts are the Telemetry stack's monitors at Axiom, the disks'
+  among them), all deleted on 2026-12-02.
 
 Dead already, and removed: the `uptime` role, `playbooks/uptime.yml` and
 the `uptime` group (the Uptime stack runs the monitor).

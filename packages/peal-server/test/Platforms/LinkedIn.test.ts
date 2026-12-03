@@ -480,7 +480,7 @@ describe("LinkedIn", () => {
 
   it.effect("reads a page's post statistics and followers; a member's profile has none", () =>
     Effect.gen(function* () {
-      const { adapter, metrics, page, member } = yield* setUp();
+      const { linkedin, adapter, metrics, page, member } = yield* setUp();
       const live = yield* adapter.publish(yield* callOf(page.secret, "key-stats", { media: [] }));
       if (live._tag !== "Live") return assert.fail("live");
       const read = { socialAccountId, secret: page.secret, scopes: page.scopes };
@@ -500,22 +500,38 @@ describe("LinkedIn", () => {
           },
         },
       );
-      // A post made in the Posts API under a `ugcPost` URN, which the statistics name as such.
-      assert.deepStrictEqual(
-        yield* metrics.post({ ...read, platformPostId: "urn:li:ugcPost:7300" }),
-        {
-          _tag: "Counted",
-          metrics: {
-            likes: 5,
-            comments: 1,
-            shares: 0,
-            quotes: null,
-            impressions: 120,
-            clicks: 2,
-            reach: 100,
-            saves: null,
-          },
+      // A post under a `ugcPost` URN, asked in `ugcPosts`: the fake answers nothing for one asked in `shares`.
+      const ugcPost = linkedin.ugcPostBy(linkedin.page, "a synthetic ugcPost");
+      assert.deepStrictEqual(yield* metrics.post({ ...read, platformPostId: ugcPost }), {
+        _tag: "Counted",
+        metrics: {
+          likes: 5,
+          comments: 1,
+          shares: 0,
+          quotes: null,
+          impressions: 120,
+          clicks: 2,
+          reach: 100,
+          saves: null,
         },
+      });
+      // A ugcPost LinkedIn returns nothing for counts zero, as LinkedIn says; a URN of neither kind is missing.
+      assert.deepStrictEqual(yield* metrics.post({ ...read, platformPostId: "urn:li:ugcPost:1" }), {
+        _tag: "Counted",
+        metrics: {
+          likes: 0,
+          comments: 0,
+          shares: 0,
+          quotes: null,
+          impressions: 0,
+          clicks: 0,
+          reach: 0,
+          saves: null,
+        },
+      });
+      assert.deepStrictEqual(
+        yield* metrics.post({ ...read, platformPostId: "urn:li:activity:1" }),
+        { _tag: "Missing" },
       );
       assert.deepStrictEqual((yield* metrics.socialAccount(read)).counters, {
         followers: 1234,
@@ -581,6 +597,36 @@ describe("LinkedIn", () => {
           platformPostId: "urn:li:share:1",
         });
         assert.strictEqual(gone._tag, "Missing");
+      }),
+  );
+
+  it.effect(
+    "the inbox reads every page of a post's comments, past LinkedIn's ten a page, a hundred at a time",
+    () =>
+      Effect.gen(function* () {
+        const { linkedin, adapter, inbox, page } = yield* setUp();
+        const live = yield* adapter.publish(yield* callOf(page.secret, "key-paged", { media: [] }));
+        if (live._tag !== "Live") return assert.fail("live");
+        for (let index = 0; index < 150; index += 1)
+          linkedin.commentFrom(
+            live.platformPostId,
+            "urn:li:person:someone",
+            `synthetic comment ${index}`,
+          );
+        const read = yield* inbox.comments.read({
+          secret: page.secret,
+          platformPostId: live.platformPostId,
+        });
+        if (read._tag !== "Read") return assert.fail(read._tag);
+        assert.isTrue(read.complete);
+        assert.strictEqual(new Set(read.comments.map((each) => each.platformCommentId)).size, 150);
+        assert.deepStrictEqual(
+          linkedin.commentPages().map(({ start, count }) => [start, count]),
+          [
+            ["0", "100"],
+            ["100", "100"],
+          ],
+        );
       }),
   );
 

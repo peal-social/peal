@@ -7,14 +7,11 @@ import { doorCaddyfile, doorPorts } from "peal-server/Docker/Door";
 import { EdgeNetwork, edgeOrigins } from "peal-server/Docker/Edge";
 import { Engine } from "peal-server/Docker/Engine";
 import { MemoryBudget, dockerMemory } from "peal-server/Docker/Memory";
+import { pealDockerfileText } from "peal-server/Docker/PealDocker";
 import { Network } from "peal-server/Docker/Postgres";
 import { Settings } from "peal-server/Docker/Settings";
 import { sharedFolder, writeShared } from "peal-server/Docker/SharedFiles";
 import { steadyBuild } from "peal-server/Docker/SteadyBuild";
-
-/** Caddy, pinned by digest: the version the uptime stack and the self-host compose file run. */
-const caddyImage =
-  "caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0";
 
 // The door's ports and its Caddyfile are the server's (`peal-server/Docker/Door`, tested there).
 export { doorCaddyfile, doorPorts } from "peal-server/Docker/Door";
@@ -32,10 +29,14 @@ export const Door = Effect.gen(function* () {
   const api = yield* EdgeNetwork(edgeOrigins.api.network);
   const network = yield* Network;
   const caddyfile = doorCaddyfile(settings.publicUrl);
-  const dockerfile = [`FROM ${caddyImage}`, "COPY Caddyfile /etc/caddy/Caddyfile", ""].join("\n");
+  // Caddy, pinned by digest, the version the proxy and the Uptime stack run.
+  const dockerfile = yield* pealDockerfileText("door");
   const tag = createHash("sha256").update(dockerfile).update(caddyfile).digest("hex").slice(0, 16);
   const folder = yield* sharedFolder(join(tmpdir(), `peal-door-${tag}`));
   yield* writeShared(join(folder, "Caddyfile"), caddyfile);
+  // The text of its Dockerfile in peal-docker, copied into the context:
+  // with the Dockerfile outside it, a server's engine gave the image a
+  // new id though nothing had changed, rolling its service.
   yield* writeShared(join(folder, "Dockerfile"), dockerfile);
   const image = yield* Docker.Image("DoorImage", {
     ...engine,

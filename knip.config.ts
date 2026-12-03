@@ -17,13 +17,8 @@ const config: KnipConfig = {
   // A pattern below that matches nothing, or repeats what a plugin finds,
   // fails the run, so this file stays true.
   treatConfigHintsAsErrors: true,
-  // The parked package, and those about to be deleted: the development
-  // compose stack and the frozen Pulumi project.
-  ignoreWorkspaces: [
-    "packages/peal-load",
-    "packages/peal-docker",
-    "packages/peal-stacks/pulumi",
-  ],
+  // The parked package.
+  ignoreWorkspaces: ["packages/peal-load"],
   // The docs' components are Astro files, and the docs do not depend on
   // Astro, which turns this on elsewhere.
   compilers: { astro: true },

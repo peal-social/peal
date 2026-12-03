@@ -8,7 +8,7 @@ import { type EnvironmentSettings, hostOf } from "./Settings.ts";
 
 /**
  * The connector's image, pinned by digest: the cloudflared release the App
- * stack's connector runs (`app/images/cloudflared.Dockerfile`), pulled by
+ * stack's connector runs (`packages/peal-docker/cloudflared.Dockerfile`), pulled by
  * the server's engine from Docker Hub.
  */
 export const sshConnectorImage =

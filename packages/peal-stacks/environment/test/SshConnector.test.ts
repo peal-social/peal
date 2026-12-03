@@ -47,7 +47,7 @@ describe("SSH's own tunnel's connector", () => {
 
   it("runs the cloudflared release the App stack's connector runs, pinned by digest", () => {
     const dockerfile = readFileSync(
-      new URL("../../app/images/cloudflared.Dockerfile", import.meta.url),
+      new URL("../../../peal-docker/cloudflared.Dockerfile", import.meta.url),
       "utf8",
     );
     assert.include(dockerfile, `FROM ${sshConnectorImage}\n`);

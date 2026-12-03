@@ -9,7 +9,7 @@ Peal's server runs as the App stack, an [Alchemy](https://alchemy.run) stack tha
 
 ## Pick the services [#services]
 
-The stack brings Postgres and the telemetry stack itself. You need an object store and email, and the rest is optional:
+The stack brings Postgres and an OpenTelemetry collector itself. You need an object store and email, and the rest is optional:
 
 | Service        | Needed   | What Peal uses it for                                                              | Options                                                                                                                           |
 | -------------- | -------- | ---------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
@@ -96,7 +96,7 @@ From `packages/peal-stacks/app`, run `alchemy plan --stage <stage>`, read what i
 </Step>
 </Steps>
 
-A self-hosted stage runs the server, Postgres, the telemetry stack and the web app, with [Caddy in front](#reverse-proxy). The first deploy of a server's stage makes Peal's own secrets (`BETTER_AUTH_SECRET`, `PEAL_TOKEN_KEYS` and the root keys) from random bytes, keeps them in the stack's encrypted state, and gives the same values to the Api and every runner. A value you export wins over the generated one.
+A self-hosted stage runs the server, Postgres, an OpenTelemetry collector where you give it somewhere to send, and the web app, with [Caddy in front](#reverse-proxy). The first deploy of a server's stage makes Peal's own secrets (`BETTER_AUTH_SECRET`, `PEAL_TOKEN_KEYS` and the root keys) from random bytes, keeps them in the stack's encrypted state, and gives the same values to the Api and every runner. A value you export wins over the generated one.
 
 <Callout type="warning" title="Keep the stack's state">
   Losing the stack's state loses the secrets it made, and with them every

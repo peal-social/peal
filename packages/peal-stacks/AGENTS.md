@@ -2,13 +2,16 @@
 
 Peal's stacks: what runs Peal's own instance, one Nx project per folder,
 each with its own guide. Alchemy projects, one package per stack or
-tool, have replaced the Pulumi and Ansible projects; the root [`MIGRATION.md`](../../MIGRATION.md) says what replaces what.
+tool, have replaced the Pulumi and Ansible projects (both deleted); the root [`MIGRATION.md`](../../MIGRATION.md) says what replaces what.
 Read the guide of the project a change touches:
 
 - [`app/AGENTS.md`](app/AGENTS.md) (`peal-stacks-app`): the App stack,
   Peal's server on Docker with its Postgres, the cluster's runners and the
   collector that sends its telemetry to Axiom, on a developer's machine or
   on one of Peal's servers.
+- [`dev/AGENTS.md`](dev/AGENTS.md) (`peal-stacks-dev`): the development
+  stack, Postgres, the S3 store, Mailpit and stripe-mock on a developer's
+  engine or CI's runner, with a state local to the checkout.
 - [`cli-image/AGENTS.md`](cli-image/AGENTS.md) (`peal-stacks-cli-image`):
   the command line's container image on GHCR, built from each release's
   own executables and pushed by the release workflow, with a state local
@@ -45,10 +48,6 @@ Read the guide of the project a change touches:
 - [`providers/AGENTS.md`](providers/AGENTS.md) (`peal-stacks-providers`):
   Peal's own Alchemy providers for PostHog and Resend, over the
   `@distilled.cloud` SDKs.
-- [`pulumi/AGENTS.md`](pulumi/AGENTS.md) (`peal-stacks-pulumi`): frozen.
-  The Account and Environment stacks adopted everything it made: never run
-  `pulumi up` again, or the two owners undo each other. Its stacks stay
-  until the owner retires them.
 
 A new stack or tool gets a folder and an Nx project of its own
 (`peal-stacks-<name>`), not a subfolder of another project.

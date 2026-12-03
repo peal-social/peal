@@ -381,31 +381,16 @@ jobs:
     if: needs.plan.outputs.blog == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    services:
-      postgres:
-        image: postgres:18.6-alpine@sha256:123b17998ccaf47e53b502e8c6a1e79afd8f579c6f3eec83c563da026f957395
-        env:
-          POSTGRES_DB: peal
-          POSTGRES_PASSWORD: peal
-          POSTGRES_USER: peal
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready --username peal --dbname peal"
-          --health-interval 2s
-          --health-timeout 5s
-          --health-retries 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup
-      # The blog's own bucket: SeaweedFS from the development stack, on
-      # 127.0.0.1:18333, where the smoke test looks for S3.
-      - run: docker compose --file packages/peal-docker/compose.yaml up --detach --wait seaweedfs
+      # Postgres and the blog's bucket: the development stack, an Alchemy
+      # stack on the runner's engine (packages/peal-stacks/dev), on the
+      # ports where the smoke test looks for them.
+      - run: bun nx run peal-stacks-dev:up
       - run: bun nx run peal-blog:smoke
-        env:
-          PGPORT: "5432"
 
   # The n8n node in a real n8n (n8nio/n8n, pinned by digest, in Docker),
   # against the server's local entry: packages/peal-n8n-e2e/src/n8n.ts.

@@ -20,6 +20,7 @@ import {
 } from "peal-server/Docker/CollectorConfig";
 import { Engine, Swarm } from "peal-server/Docker/Engine";
 import { MemoryBudget, goMemoryLimit } from "peal-server/Docker/Memory";
+import { pealDockerfileText } from "peal-server/Docker/PealDocker";
 import { Network } from "peal-server/Docker/Postgres";
 import { Settings } from "peal-server/Docker/Settings";
 import { sharedFolder, writeShared } from "peal-server/Docker/SharedFiles";
@@ -44,21 +45,14 @@ export const AxiomIngest = Context.Reference<AxiomIngest | undefined>(
 );
 
 /**
- * The collector's image: OpenTelemetry's contrib build with its
- * configuration inside, so the image is all a server's engine needs. The
+ * The collector's image (`packages/peal-docker/collector.Dockerfile`):
+ * OpenTelemetry's contrib build with its configuration inside, so the
+ * image is all a server's engine needs. The
  * image has no shell, and a swarm service's health check always runs
  * through one (Alchemy passes it as Docker's `--health-cmd`): BusyBox,
  * static, is its `/bin/sh` and its `wget`.
  */
-export const collectorDockerfile = [
-  "# syntax=docker/dockerfile:1.28.0@sha256:bb22d9815c728170f72750f4e5b0d672e06176142e1d602c7e66c050100b7e5b",
-  "FROM busybox:1.38.0-musl@sha256:80e38f9a1b39188b8bdb28879178edb322a4402b081a9aedda1924609decd6f6 AS busybox",
-  "FROM otel/opentelemetry-collector-contrib:0.165.0@sha256:e40d61f10c9a617cca1ffd1be4d7e2b3a4b0f0001798ff07e58cabe82e618cea",
-  "COPY --from=busybox /bin/busybox /bin/sh",
-  "COPY --from=busybox /bin/busybox /bin/wget",
-  "COPY config.yaml /etc/otelcol-contrib/config.yaml",
-  "",
-].join("\n");
+const collectorDockerfile = pealDockerfileText("collector");
 
 /**
  * Where a stage's telemetry goes: Axiom's datasets on Peal's own server
@@ -131,14 +125,14 @@ export const Collector = (destinations: TelemetryDestinations) =>
       axiom: axiom === undefined ? undefined : { edgeUrl: axiom.edgeUrl, datasets: axiom.datasets },
       operator,
     });
-    const tag = createHash("sha256")
-      .update(collectorDockerfile)
-      .update(config)
-      .digest("hex")
-      .slice(0, 16);
+    const dockerfile = yield* collectorDockerfile;
+    const tag = createHash("sha256").update(dockerfile).update(config).digest("hex").slice(0, 16);
     const folder = yield* sharedFolder(join(tmpdir(), `peal-collector-${tag}`));
     yield* writeShared(join(folder, "config.yaml"), config);
-    yield* writeShared(join(folder, "Dockerfile"), collectorDockerfile);
+    // The text of its Dockerfile in peal-docker, copied into the context:
+    // with the Dockerfile outside it, a server's engine gave the image a
+    // new id though nothing had changed, rolling its service.
+    yield* writeShared(join(folder, "Dockerfile"), dockerfile);
     const image = yield* Docker.Image("CollectorImage", {
       ...engine,
       name: "peal-collector",

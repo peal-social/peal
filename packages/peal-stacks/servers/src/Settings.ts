@@ -217,7 +217,8 @@ export const serverSettings: Readonly<Record<ServerStage, ServerSettings>> = {
       imageUsers: ["install"],
       firewall: "deny-incoming",
       diskHealth: true,
-      ansibleLeftovers: "kept",
+      // Removed without a rollback window (the owner, 2026-12-02).
+      ansibleLeftovers: "removed",
     },
   },
 };

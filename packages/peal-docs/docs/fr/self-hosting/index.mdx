@@ -9,7 +9,7 @@ Le serveur de Peal tourne comme la stack App, une stack [Alchemy](https://alchem
 
 ## Choisir les services [#services]
 
-La stack apporte Postgres et la télémétrie elle-même. Il vous faut un stockage objet et l’e-mail, le reste est facultatif :
+La stack apporte elle-même Postgres et un collecteur OpenTelemetry. Il vous faut un stockage objet et l’e-mail, le reste est facultatif :
 
 | Service        | Requis     | Ce que Peal en fait                                                                                          | Options                                                                                                                                               |
 | -------------- | ---------- | ------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -96,7 +96,7 @@ Depuis `packages/peal-stacks/app`, lancez `alchemy plan --stage <stage>`, lisez 
 </Step>
 </Steps>
 
-Un stage auto-hébergé fait tourner le serveur, Postgres, la pile de télémétrie et l’application web, avec [Caddy devant](#reverse-proxy). Le premier déploiement d’un stage de serveur crée les secrets propres à Peal (`BETTER_AUTH_SECRET`, `PEAL_TOKEN_KEYS` et les clés racines) à partir d’octets aléatoires, les garde dans l’état chiffré de la stack, et donne les mêmes valeurs à l’Api et à chaque runner. Une valeur que vous exportez l’emporte sur celle qui est créée.
+Un stage auto-hébergé fait tourner le serveur, Postgres, un collecteur OpenTelemetry là où vous lui donnez une destination, et l’application web, avec [Caddy devant](#reverse-proxy). Le premier déploiement d’un stage de serveur crée les secrets propres à Peal (`BETTER_AUTH_SECRET`, `PEAL_TOKEN_KEYS` et les clés racines) à partir d’octets aléatoires, les garde dans l’état chiffré de la stack, et donne les mêmes valeurs à l’Api et à chaque runner. Une valeur que vous exportez l’emporte sur celle qui est créée.
 
 <Callout type="warning" title="Gardez l’état de la stack">
   Perdre l’état de la stack fait perdre les secrets qu’elle a créés, et avec eux

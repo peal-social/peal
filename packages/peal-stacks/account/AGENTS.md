@@ -3,9 +3,9 @@
 What Peal's whole Cloudflare account shares, as an Alchemy stack with one
 stage, `peal`: the main zone's settings, rulesets and records, the
 short-link zone with DNSSEC and its rewrite, Access's policies and the
-one-time PIN, and Email Routing. It replaces the Pulumi project's
-`account` program, resource for resource, with the same names and settings
-at Cloudflare.
+one-time PIN, and Email Routing. It replaced the Pulumi project's
+`account` program (deleted on 2026-12-02), resource for resource, with the
+same names and settings at Cloudflare.
 
 - `alchemy.run.ts` is the stack; `src/Account.ts` its program, a function
   of the settings (`src/Settings.ts`, public) and the secrets (read with
@@ -34,8 +34,8 @@ at Cloudflare.
 ## Deploying
 
 The stage `peal` was adopted from Pulumi on 2026-11-30: Alchemy's state
-owns these resources now, and Pulumi's `peal` stack still lists them
-(left in place, never `up` again: two owners would undo each other).
+owns these resources. Pulumi's state bucket still lists them until the
+owner deletes it; nothing may ever apply it again.
 
 - **Profile.** Deploys sign in through the Alchemy profile `peal`:
   Cloudflare by OAuth, on the Peal account alone, with Account API Token
@@ -50,18 +50,22 @@ owns these resources now, and Pulumi's `peal` stack still lists them
   bootstrapped once (`alchemy state bootstrap --profile peal`). The state
   holds the secrets below in clear, encrypted at rest by the store.
 - **Secrets.** `PEAL_OWNER_EMAIL`, `PEAL_UPTIME_IPV4` and
-  `PEAL_UPTIME_IPV6` reach a deploy in the process environment, never a
-  file in the repository. Until they have a home of their own, they are
-  read from Pulumi's `peal` stack, whose passphrase `scripts/pulumi.ts`
-  takes from Proton Pass:
-  `bun scripts/pulumi.ts account config get --stack peal peal:ownerEmail`,
-  and `--path peal:uptime.ipv4` and `peal:uptime.ipv6`, from
-  `packages/peal-stacks/pulumi`, each captured into its variable.
-  `plan --detailed` prints them: filter its output before keeping it.
-- **Commands**, from this folder, each with `--profile peal`:
-  `bunx alchemy plan --stage peal`, then `bunx alchemy deploy --stage peal`
-  once the plan holds what you meant, then `bunx alchemy drift --stage
-  peal`, which exits 0 when Cloudflare matches the state.
+  `PEAL_UPTIME_IPV6` live in the owner's Proton Pass vault (item `Account
+  stack · peal`), and reach a deploy through Varlock: `.env.schema`
+  declares them and `.env.peal` holds their references, which its Proton
+  Pass plugin resolves through the operator's `pass-cli` (`pass-cli login`
+  first) into alchemy's environment alone: never a file in the
+  repository. `varlock run` refuses to start when one does not resolve. `plan --detailed` prints them: filter its output
+  before keeping it.
+- **Commands**, from this folder, each through `ALCHEMY_STAGE=peal bunx
+  varlock run --inject vars --` and with `--profile peal`: `alchemy plan`,
+  then `alchemy deploy` once the plan holds what you meant, then `alchemy
+  drift`, which exits 0 when Cloudflare matches the state:
+
+  ```sh
+  cd packages/peal-stacks/account
+  ALCHEMY_STAGE=peal bunx varlock run --inject vars -- alchemy plan --profile peal
+  ```
 
 ### Adopting what exists
 

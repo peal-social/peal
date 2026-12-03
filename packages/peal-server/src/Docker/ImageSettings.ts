@@ -3,7 +3,7 @@ import * as Effect from "effect/Effect";
 
 /**
  * The settings the server's runtime image sets itself
- * (`images/runtime.Dockerfile`), with their values there.
+ * (`packages/peal-docker/runtime.Dockerfile`), with their values there.
  */
 export const imageSettings = { NODE_ENV: "production" } as const;
 

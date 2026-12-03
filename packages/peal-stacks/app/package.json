@@ -22,6 +22,7 @@
     "alchemy": "2.0.0-beta.88",
     "effect": "4.2.0",
     "peal-server": "workspace:*",
+    "peal-stacks-dev": "workspace:*",
     "peal-stacks-environment": "workspace:*",
     "peal-stacks-servers": "workspace:*",
     "peal-stacks-telemetry": "workspace:*"

@@ -7,13 +7,12 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import { Engine } from "./Engine.ts";
 import { type Budget, nodeMemoryOptions } from "./Memory.ts";
+import { pealDockerfile } from "./PealDocker.ts";
 import { sharedFolder, writeShared } from "./SharedFiles.ts";
 import { steadyBuild } from "./SteadyBuild.ts";
 
 /** The base image's Dockerfile: Node, sharp's C++ runtime and a static ffprobe. */
-export const runtimeDockerfile = fileURLToPath(
-  new URL("images/runtime.Dockerfile", import.meta.url),
-);
+export const runtimeDockerfile = pealDockerfile("runtime");
 
 /** The pictures the emails show (`peal-emails/src/assets`). */
 const emailAssetsFolder = fileURLToPath(
@@ -55,7 +54,7 @@ const emailAssetLines = Effect.gen(function* () {
 });
 
 /**
- * The base image's whole Dockerfile: `images/runtime.Dockerfile`, then the
+ * The base image's whole Dockerfile: `packages/peal-docker/runtime.Dockerfile`, then the
  * emails' pictures. It copies nothing from its build context.
  */
 export const runtimeDockerfileText = Effect.gen(function* () {

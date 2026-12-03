@@ -79,7 +79,7 @@ The stack itself is `packages/peal-stacks/app` ([its guide](../../../peal-stacks
   and `src/Jobs.ts`, whose `LocalJobs` runs it in the local entry.
 - The runners run a bundle, and Alchemy's runner bundler takes no external
   module. A native module (sharp) is imported by a name held in a variable
-  (`Media/FileProbe.ts`) and installed in `images/runtime.Dockerfile`, for
+  (`Media/FileProbe.ts`) and installed in `packages/peal-docker/runtime.Dockerfile`, for
   each architecture, at the version `package.json` pins:
   `test/Runtime.test.ts` fails while they part.
 - Every image a stage builds takes `steadyBuild()` in its build options

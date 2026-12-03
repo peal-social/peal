@@ -11,7 +11,8 @@ import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import type * as Redacted from "effect/Redacted";
-import { brandRoot, caddyfile } from "./Caddyfile.ts";
+import { pealDockerfileText } from "peal-server/Docker/PealDocker";
+import { caddyfile } from "./Caddyfile.ts";
 import {
   accessSecretsOf,
   alertingOf,
@@ -20,14 +21,6 @@ import {
   statusConfig,
 } from "./Gatus.ts";
 import { type AlertingSetting, alertingSettings, type UptimeSettings } from "./Settings.ts";
-
-/** Each image, pinned by digest. */
-export const images = {
-  gatus:
-    "twinproduction/gatus:v5.38.0@sha256:085ed63da963728965d00a3c78aa6167e3bf135218485b893201758e079e8415",
-  caddy:
-    "caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0",
-} as const;
 
 const packages = fileURLToPath(new URL("../../../", import.meta.url));
 
@@ -53,24 +46,28 @@ const brandFiles: ReadonlyArray<{ readonly from: string; readonly to: string }> 
 const statusCssFile = fileURLToPath(new URL("../files/status.css", import.meta.url));
 
 /**
- * An image built on the server's engine from a pinned base and files this
- * stack writes: the files go to a folder of their own, which is the build
- * context, and the tag is a hash of all of it, so a deploy that changes
- * nothing builds nothing, and a changed file rolls its container over.
+ * An image built on the server's engine from its Dockerfile in
+ * `packages/peal-docker` (`uptime-<name>.Dockerfile`, a pinned base) and
+ * files this stack writes: the files go to a folder of their own, which is
+ * the build context, and the tag is a hash of all of it, so a deploy that
+ * changes nothing builds nothing, and a changed file rolls its container
+ * over.
  */
 const builtImage = (
   id: string,
   context: Docker.Context,
-  base: string,
+  name: "gatus" | "caddy",
   files: ReadonlyArray<{ readonly path: string; readonly content: string | Uint8Array }>,
-  lines: ReadonlyArray<string>,
 ) =>
   Effect.gen(function* () {
-    const dockerfile = [`FROM ${base}`, ...lines, ""].join("\n");
+    const dockerfile = yield* pealDockerfileText(`uptime-${name}`);
     const hash = createHash("sha256").update(dockerfile);
     for (const file of files) hash.update(file.path).update("\0").update(file.content).update("\0");
     const tag = hash.digest("hex").slice(0, 16);
     const folder = join(tmpdir(), `peal-uptime-${id.toLowerCase()}-${tag}`);
+    // The text of its Dockerfile in peal-docker, copied into the context:
+    // with the Dockerfile outside it, a server's engine gave the image a
+    // new id though nothing had changed, rolling its service.
     yield* writtenContext(folder, files, dockerfile);
     return yield* Docker.Image(id, {
       context,
@@ -187,28 +184,22 @@ export const uptime = (settings: UptimeSettings, inputs: UptimeInputs) =>
     const on = (alias: string) => [{ name: network.name, aliases: [alias] }];
 
     const gatusFiles = (config: string) => [{ path: "config.yaml", content: config }];
-    const gatusLines = ["COPY config.yaml /config/config.yaml"];
     const monitorImage = yield* builtImage(
       "MonitorImage",
       context,
-      images.gatus,
+      "gatus",
       gatusFiles(monitorConfig(settings, alerting)),
-      gatusLines,
     );
     const statusImage = yield* builtImage(
       "StatusImage",
       context,
-      images.gatus,
+      "gatus",
       gatusFiles(statusConfig(settings, css)),
-      gatusLines,
     );
-    const caddyImage = yield* builtImage(
-      "CaddyImage",
-      context,
-      images.caddy,
-      [{ path: "Caddyfile", content: caddyfile(settings) }, ...brand],
-      ["COPY Caddyfile /etc/caddy/Caddyfile", `COPY brand/ ${brandRoot}/`],
-    );
+    const caddyImage = yield* builtImage("CaddyImage", context, "caddy", [
+      { path: "Caddyfile", content: caddyfile(settings) },
+      ...brand,
+    ]);
 
     const monitorData = yield* Docker.Volume("MonitorData", {
       context,

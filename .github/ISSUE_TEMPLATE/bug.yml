@@ -39,7 +39,7 @@ body:
         - Command line (peal)
         - MCP or agent skill
         - SDK
-        - Docker images or compose stacks
+        - Docker images or the stacks
         - Documentation or marketing site
         - Something else
     validations:

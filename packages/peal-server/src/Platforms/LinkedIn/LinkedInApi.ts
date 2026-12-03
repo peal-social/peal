@@ -309,7 +309,10 @@ export const createComment = (
  *
  * SDK gap: `listSocialActionComments` takes no `start` or `count`, so it
  * reads LinkedIn's first ten only and cannot page. This read stays
- * written by hand.
+ * written by hand until distilled gives it both
+ * (https://github.com/alchemy-run/distilled/issues/2145); it then moves to
+ * the SDK, but for a comment's own list, whose URN the SDK's path leaves
+ * with bare parentheses (see `createComment`).
  */
 export const commentsPage = (
   http: PlatformHttp["Service"],
@@ -331,7 +334,9 @@ export const commentsPage = (
  *
  * SDK gap: `findOrganizationalEntityShareStatisticsByOrganizationalEntity`
  * takes `shares` but not `ugcPosts`, so it cannot read a `urn:li:ugcPost`
- * post's. This read stays written by hand; a share's goes through the SDK.
+ * post's. This read stays written by hand until distilled adds `ugcPosts`
+ * (https://github.com/alchemy-run/distilled/issues/2146), then moves to
+ * the SDK beside a share's, which goes through it already.
  */
 export const ugcPostStatistics = (
   http: PlatformHttp["Service"],

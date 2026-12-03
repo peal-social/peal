@@ -42,5 +42,5 @@ body:
     id: logs
     attributes:
       label: Logs
-      description: The server's and the web app's output (`docker compose logs server web`), with secrets removed.
+      description: The server's and the web app's output (`docker service logs` of the Api service and the web app), with secrets removed.
       render: shell

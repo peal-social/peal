@@ -24,7 +24,7 @@ type SharpModule = typeof Sharp;
  * the import: sharp is native and cannot be bundled. The Api's and the
  * runners' bundles (`/app/*.mjs`) leave it to Node, which finds it in
  * `/app/node_modules`, where the runtime image installs it
- * (`Docker/images/runtime.Dockerfile`).
+ * (`packages/peal-docker/runtime.Dockerfile`).
  */
 const imageLibrary: string = "sharp";
 

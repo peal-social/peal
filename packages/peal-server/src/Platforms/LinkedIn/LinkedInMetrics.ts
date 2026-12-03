@@ -27,7 +27,7 @@ import { type LinkedInSettings, linkedinSettings } from "./LinkedInSettings.ts";
 // Development tier allows where it refuses batch reads) and the page's
 // followers (`networkSizes`). Both need `rw_organization_admin` and the
 // member's ADMINISTRATOR role. Through LinkedIn's SDK, but a `ugcPost`'s
-// statistics, which it cannot read (`LinkedInApi.ts`). A member's profile has no statistics an app
+// statistics, which it cannot read (`LinkedInApi.ts`, alchemy-run/distilled#2146). A member's profile has no statistics an app
 // like Peal's may read: unsupported. From the old server's
 // `linkedin-metrics.ts`.
 

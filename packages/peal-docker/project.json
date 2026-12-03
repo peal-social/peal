@@ -15,25 +15,6 @@
         "cwd": "{projectRoot}"
       }
     },
-    "up": {
-      "command": "docker compose up --detach --wait",
-      "options": {
-        "cwd": "{projectRoot}"
-      }
-    },
-    "down": {
-      "command": "docker compose down",
-      "options": {
-        "cwd": "{projectRoot}"
-      }
-    },
-    "logs": {
-      "command": "docker compose logs --follow",
-      "options": {
-        "cwd": "{projectRoot}"
-      },
-      "continuous": true
-    },
     "build-web-image": {
       "command": "docker build --file packages/peal-docker/web.Dockerfile --tag peal-web:local ."
     },
