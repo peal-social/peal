@@ -138,11 +138,11 @@ const entities: Readonly<Record<string, string>> = {
   "&#39;": "'",
 };
 
-/** A status's HTML without its tags, stripped until none is left. */
-const withoutTags = (html: string): string => {
-  const stripped = html.replace(/<[^>]*>/gu, "");
-  return stripped === html ? html : withoutTags(stripped);
-};
+/**
+ * A status's HTML without its tags: each tag removed, then any `<` left
+ * over (a tag cut short, or one a removal joined back together).
+ */
+const withoutTags = (html: string): string => html.replace(/<[^>]*>/gu, "").replaceAll("<", "");
 
 /**
  * A status's HTML as plain text, for a comment's facts: its tags stripped,

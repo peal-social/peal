@@ -11,7 +11,7 @@ import { spawn, spawnSync } from "node:child_process";
 import type { ChildProcess } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
-import { mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { chmodSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -434,6 +434,12 @@ const installPackage = (): void => {
   }
 
   say(`Packed ${packed}`);
+
+  // The container extracts it as n8n's own user, not this one: mkdtemp's
+  // folder is 0700, which Linux keeps across the mount (Docker Desktop
+  // hides it), so the folder and the tarball are made readable to all.
+  chmodSync(scratch, 0o755);
+  chmodSync(path.join(scratch, packed), 0o644);
 
   // n8n loads the community packages in ~/.n8n/nodes/node_modules.
   docker(["volume", "create", volume]);
