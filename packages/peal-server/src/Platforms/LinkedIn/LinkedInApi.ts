@@ -233,34 +233,6 @@ export const tokenOf = (answer: {
       });
 };
 
-/** The headers every SDK call sends, for the calls written by hand. */
-const restHeaders = (settings: LinkedInSettings, accessToken: string) => ({
-  accept: "application/json",
-  authorization: `Bearer ${accessToken}`,
-  "linkedin-version": settings.version,
-  "x-restli-protocol-version": "2.0.0",
-});
-
-/**
- * The reads written by hand, where the SDK cannot make them: a GET of the
- * versioned API with the headers every SDK call sends, the query written
- * whole as Rest.li 2.0 reads its lists (`List(…)`), never encoded again.
- */
-const restGet = (
-  http: PlatformHttp["Service"],
-  settings: LinkedInSettings,
-  accessToken: string,
-  path: string,
-  query: string,
-) =>
-  http.send({
-    url: new URL(`${path}?${query}`, settings.api),
-    method: "GET",
-    headers: restHeaders(settings, accessToken),
-    body: null,
-    maxBytes: readLimits.maxBytes ?? 2 * 1024 * 1024,
-  });
-
 /**
  * A new comment under a post or a comment (`on`), as `actor`, via
  * `@distilled.cloud/linkedin`'s `createSocialActionComment`.
@@ -348,30 +320,6 @@ export const deleteLike = (
   deleteReaction({ actor, entity: entityUrn }).pipe(
     onLinkedIn(http, settings, accessToken),
     Effect.asVoid,
-  );
-
-/**
- * A page's lifetime statistics of one post made in the Posts API.
- *
- * SDK gap: `findOrganizationalEntityShareStatisticsByOrganizationalEntity`
- * takes `shares` but not `ugcPosts`, so it cannot read a `urn:li:ugcPost`
- * post's. This read stays written by hand until distilled adds `ugcPosts`
- * (https://github.com/alchemy-run/distilled/issues/2146), then moves to
- * the SDK beside a share's, which goes through it already.
- */
-export const ugcPostStatistics = (
-  http: PlatformHttp["Service"],
-  settings: LinkedInSettings,
-  accessToken: string,
-  page: string,
-  urn: string,
-) =>
-  restGet(
-    http,
-    settings,
-    accessToken,
-    "/rest/organizationalEntityShareStatistics",
-    `q=organizationalEntity&organizationalEntity=${encodedUrn(page)}&ugcPosts=List(${encodeURIComponent(urn)})`,
   );
 
 /** Bytes to an upload address LinkedIn gave: with the token to its own hosts only. */

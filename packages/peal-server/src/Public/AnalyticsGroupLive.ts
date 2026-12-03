@@ -51,6 +51,7 @@ import {
   toPublicPost,
   toPublicTimeline,
 } from "../Analytics/PublicReports.ts";
+import { SocialPlatformInsights } from "../Analytics/SocialPlatformInsights.ts";
 import { answer, atSurface, decodeWith, workspaceOf } from "./Domain.ts";
 import { PublicMiddlewareLive } from "./Middleware.ts";
 
@@ -126,6 +127,7 @@ const Group = HttpApiBuilder.group(PublicApi, "analytics", (handlers) =>
     const externalSync = yield* ExternalSync;
     const metaInsights = yield* MetaInsights;
     const googleInsights = yield* GoogleInsights;
+    const socialPlatformInsights = yield* SocialPlatformInsights;
 
     return handlers
       .handle(
@@ -822,6 +824,97 @@ const Group = HttpApiBuilder.group(PublicApi, "analytics", (handlers) =>
             socialAccountId: params.socialAccountId,
             period: range,
             keywords,
+          };
+        }),
+      )
+      .handle(
+        "tiktokAccountInsights",
+        Effect.fn(function* ({ headers, params, query, request }) {
+          const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
+          const apiHeaders = atSurface("api", request.headers);
+          yield* analytics.CountedPlatforms({}, { headers: apiHeaders }).pipe(answer({}));
+          const now = yield* DateTime.now;
+          const { range, invalid } = resolveRange(now, query.from, query.to);
+          if (invalid !== undefined) return yield* invalidRange(invalid);
+          const data = yield* socialPlatformInsights.tiktokAccountInsights({
+            workspaceId,
+            socialAccountId: SocialAccountId.make(params.socialAccountId),
+            range,
+          });
+          return {
+            socialAccountId: params.socialAccountId,
+            period: range,
+            ...data,
+          };
+        }),
+      )
+      .handle(
+        "tiktokDemographics",
+        Effect.fn(function* ({ headers, params, request }) {
+          const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
+          const apiHeaders = atSurface("api", request.headers);
+          yield* analytics.CountedPlatforms({}, { headers: apiHeaders }).pipe(answer({}));
+          const data = yield* socialPlatformInsights.tiktokDemographics({
+            workspaceId,
+            socialAccountId: SocialAccountId.make(params.socialAccountId),
+          });
+          return {
+            socialAccountId: params.socialAccountId,
+            ...data,
+          };
+        }),
+      )
+      .handle(
+        "linkedinOrganizationInsights",
+        Effect.fn(function* ({ headers, params, query, request }) {
+          const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
+          const apiHeaders = atSurface("api", request.headers);
+          yield* analytics.CountedPlatforms({}, { headers: apiHeaders }).pipe(answer({}));
+          const now = yield* DateTime.now;
+          const { range, invalid } = resolveRange(now, query.from, query.to);
+          if (invalid !== undefined) return yield* invalidRange(invalid);
+          const data = yield* socialPlatformInsights.linkedinOrganizationInsights({
+            workspaceId,
+            socialAccountId: SocialAccountId.make(params.socialAccountId),
+            range,
+          });
+          return {
+            socialAccountId: params.socialAccountId,
+            period: range,
+            ...data,
+          };
+        }),
+      )
+      .handle(
+        "linkedinFollowerDemographics",
+        Effect.fn(function* ({ headers, params, request }) {
+          const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
+          const apiHeaders = atSurface("api", request.headers);
+          yield* analytics.CountedPlatforms({}, { headers: apiHeaders }).pipe(answer({}));
+          const data = yield* socialPlatformInsights.linkedinFollowerDemographics({
+            workspaceId,
+            socialAccountId: SocialAccountId.make(params.socialAccountId),
+          });
+          return {
+            socialAccountId: params.socialAccountId,
+            ...data,
+          };
+        }),
+      )
+      .handle(
+        "linkedinPostReactions",
+        Effect.fn(function* ({ headers, params, request }) {
+          const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
+          const apiHeaders = atSurface("api", request.headers);
+          yield* analytics.CountedPlatforms({}, { headers: apiHeaders }).pipe(answer({}));
+          const data = yield* socialPlatformInsights.linkedinPostReactions({
+            workspaceId,
+            socialAccountId: SocialAccountId.make(params.socialAccountId),
+            postId: params.postId,
+          });
+          return {
+            socialAccountId: params.socialAccountId,
+            ...data,
           };
         }),
       );

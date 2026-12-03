@@ -15943,6 +15943,688 @@
         "summary": "Get Google Business Profile search keywords (live)"
       }
     },
+    "/api/v1/analytics/platforms/tiktok/{socialAccountId}/insights": {
+      "get": {
+        "tags": [
+          "analytics"
+        ],
+        "operationId": "analytics.tiktokAccountInsights",
+        "parameters": [
+          {
+            "name": "socialAccountId",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "description": "Connected social account id."
+            },
+            "required": true
+          },
+          {
+            "name": "peal-workspace",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "description": "The workspace the request acts in. An API key acts in its own workspace, so it may leave this out."
+            },
+            "required": false
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            },
+            "required": false
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            },
+            "required": false
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Live TikTok account insights and recent in-range video totals.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TikTokAccountInsights"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The range of days ends before it starts, or spans more days than the endpoint counts. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/InvalidDateRangeEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/InvalidRequestEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Send an API key as a bearer token, or sign in: the request has no valid credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthenticatedEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No social account of the workspace has this id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/WorkspaceNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SocialAccountNotFoundEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The social account is turned off, or its platform refused its token: reconnect it in the web app.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SocialAccountCannotPostEncoded"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedEncoded"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The platform did not answer: ask again later.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformUnreachableEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "**Live platform call.** Queries TikTok Display API account stats (`followers`, `following`, `totalLikes`, `videoCount`) plus a rollup of recent videos published inside the requested date range when `video.list` is granted. Guarded by per-account rate limiting (10 calls/account/minute) and `SocialAccountGate`. Needs analytics:read.",
+        "summary": "Get TikTok account insights (live)"
+      }
+    },
+    "/api/v1/analytics/platforms/tiktok/{socialAccountId}/demographics": {
+      "get": {
+        "tags": [
+          "analytics"
+        ],
+        "operationId": "analytics.tiktokDemographics",
+        "parameters": [
+          {
+            "name": "socialAccountId",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "description": "Connected social account id."
+            },
+            "required": true
+          },
+          {
+            "name": "peal-workspace",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "description": "The workspace the request acts in. An API key acts in its own workspace, so it may leave this out."
+            },
+            "required": false
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Live TikTok Business Account follower demographics (gender, country, age).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TikTokDemographics"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Send an API key as a bearer token, or sign in: the request has no valid credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthenticatedEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No social account of the workspace has this id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/WorkspaceNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SocialAccountNotFoundEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The social account is turned off, or its platform refused its token: reconnect it in the web app.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SocialAccountCannotPostEncoded"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedEncoded"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The platform did not answer: ask again later.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformUnreachableEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "**Live platform call.** Queries TikTok Business Account API follower demographics (gender, country, age range). Requires the TikTok Business Account API `business.account.insights` scope; standard Display API accounts answer 409. Guarded by per-account rate limiting (10 calls/account/minute) and `SocialAccountGate`. Needs analytics:read.",
+        "summary": "Get TikTok follower demographics (live)"
+      }
+    },
+    "/api/v1/analytics/platforms/linkedin/{socialAccountId}/insights": {
+      "get": {
+        "tags": [
+          "analytics"
+        ],
+        "operationId": "analytics.linkedinOrganizationInsights",
+        "parameters": [
+          {
+            "name": "socialAccountId",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "description": "Connected social account id."
+            },
+            "required": true
+          },
+          {
+            "name": "peal-workspace",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "description": "The workspace the request acts in. An API key acts in its own workspace, so it may leave this out."
+            },
+            "required": false
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            },
+            "required": false
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            },
+            "required": false
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Live LinkedIn Organization Page aggregate share and page-view analytics.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkedInOrganizationInsights"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The range of days ends before it starts, or spans more days than the endpoint counts. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/InvalidDateRangeEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/InvalidRequestEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Send an API key as a bearer token, or sign in: the request has no valid credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthenticatedEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No social account of the workspace has this id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/WorkspaceNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SocialAccountNotFoundEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The social account is turned off, or its platform refused its token: reconnect it in the web app.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SocialAccountCannotPostEncoded"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedEncoded"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The platform did not answer: ask again later.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformUnreachableEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "**Live platform call.** Queries LinkedIn Community Management API for aggregate Organization Page share statistics (impressions, unique impressions, clicks, likes, comments, shares, engagement rate) and page views over the requested date range. Company pages with `rw_organization_admin` only. Guarded by per-account rate limiting (10 calls/account/minute) and `SocialAccountGate`. Needs analytics:read.",
+        "summary": "Get LinkedIn organization analytics (live)"
+      }
+    },
+    "/api/v1/analytics/platforms/linkedin/{socialAccountId}/demographics": {
+      "get": {
+        "tags": [
+          "analytics"
+        ],
+        "operationId": "analytics.linkedinFollowerDemographics",
+        "parameters": [
+          {
+            "name": "socialAccountId",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "description": "Connected social account id."
+            },
+            "required": true
+          },
+          {
+            "name": "peal-workspace",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "description": "The workspace the request acts in. An API key acts in its own workspace, so it may leave this out."
+            },
+            "required": false
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Live LinkedIn Organization Page lifetime follower demographics across seniority, industry, job function, country, and company size.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkedInFollowerDemographics"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Send an API key as a bearer token, or sign in: the request has no valid credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthenticatedEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No social account of the workspace has this id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/WorkspaceNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SocialAccountNotFoundEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The social account is turned off, or its platform refused its token: reconnect it in the web app.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SocialAccountCannotPostEncoded"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedEncoded"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The platform did not answer: ask again later.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformUnreachableEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "**Live platform call.** Queries LinkedIn Community Management API lifetime Organization Page follower statistics segmented by seniority, industry, job function, country, and company size (organic vs paid). Company pages with `rw_organization_admin` only. Guarded by per-account rate limiting (10 calls/account/minute) and `SocialAccountGate`. Needs analytics:read.",
+        "summary": "Get LinkedIn follower demographics (live)"
+      }
+    },
+    "/api/v1/analytics/platforms/linkedin/{socialAccountId}/posts/{postId}/reactions": {
+      "get": {
+        "tags": [
+          "analytics"
+        ],
+        "operationId": "analytics.linkedinPostReactions",
+        "parameters": [
+          {
+            "name": "socialAccountId",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "description": "Connected social account id."
+            },
+            "required": true
+          },
+          {
+            "name": "postId",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "description": "Tracked Peal target id or native LinkedIn post URN."
+            },
+            "required": true
+          },
+          {
+            "name": "peal-workspace",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "description": "The workspace the request acts in. An API key acts in its own workspace, so it may leave this out."
+            },
+            "required": false
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Live LinkedIn Organization post reactions breakdown.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkedInPostReactions"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Send an API key as a bearer token, or sign in: the request has no valid credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthenticatedEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No social account of the workspace has this id. | No post of the workspace has this id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/WorkspaceNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SocialAccountNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PostNotFoundEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The social account is turned off, or its platform refused its token: reconnect it in the web app.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SocialAccountCannotPostEncoded"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedEncoded"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The platform did not answer: ask again later.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformUnreachableEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "**Live platform call.** Queries LinkedIn social metadata for one Organization post's reaction counts by type (`like`, `celebrate`, `love`, `insightful`, `support`, `funny`) and comment total. Guarded by per-account rate limiting (10 calls/account/minute) and `SocialAccountGate`. Needs analytics:read.",
+        "summary": "Get LinkedIn post reactions breakdown (live)"
+      }
+    },
     "/api/v1/ads/networks": {
       "get": {
         "tags": [
@@ -26777,6 +27459,33 @@
         ],
         "additionalProperties": false
       },
+      "PostNotFoundEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "PostNotFound"
+            ]
+          },
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "postId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
       "SocialAccountNotFoundEncoded": {
         "type": "object",
         "properties": {
@@ -26803,6 +27512,693 @@
           "_tag"
         ],
         "additionalProperties": false
+      },
+      "LinkedInPostReactions": {
+        "type": "object",
+        "properties": {
+          "socialAccountId": {
+            "type": "string",
+            "description": "Connected LinkedIn Organization Page account id."
+          },
+          "platformPostId": {
+            "type": "string",
+            "description": "Native LinkedIn post URN (`urn:li:share:...` or `urn:li:ugcPost:...`)."
+          },
+          "total": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Sum of all reactions on this post, or null when unavailable."
+          },
+          "commentsCount": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Total comments reported by social metadata, or null when omitted."
+          },
+          "reactions": {
+            "$ref": "#/components/schemas/LinkedInReactionsBreakdown"
+          }
+        },
+        "required": [
+          "socialAccountId",
+          "platformPostId",
+          "total",
+          "commentsCount",
+          "reactions"
+        ],
+        "additionalProperties": false,
+        "description": "Live LinkedIn Organization post reactions breakdown."
+      },
+      "LinkedInReactionsBreakdown": {
+        "type": "object",
+        "properties": {
+          "like": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Count of Like (`LIKE`) reactions, or null when unavailable."
+          },
+          "celebrate": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Count of Celebrate (`PRAISE`) reactions, or null when unavailable."
+          },
+          "love": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Count of Love (`EMPATHY`) reactions, or null when unavailable."
+          },
+          "insightful": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Count of Insightful (`INTEREST`) reactions, or null when unavailable."
+          },
+          "support": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Count of Support (`APPRECIATION`) reactions, or null when unavailable."
+          },
+          "funny": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Count of Funny (`ENTERTAINMENT`) reactions, or null when unavailable."
+          }
+        },
+        "required": [
+          "like",
+          "celebrate",
+          "love",
+          "insightful",
+          "support",
+          "funny"
+        ],
+        "additionalProperties": false,
+        "description": "LinkedIn post reaction counts broken down by reaction type."
+      },
+      "LinkedInFollowerDemographics": {
+        "type": "object",
+        "properties": {
+          "socialAccountId": {
+            "type": "string",
+            "description": "Connected LinkedIn Organization Page account id."
+          },
+          "seniority": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LinkedInDemographicSegment"
+            },
+            "description": "Followers by seniority URN, highest total first."
+          },
+          "industry": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LinkedInDemographicSegment"
+            },
+            "description": "Followers by industry URN, highest total first."
+          },
+          "function": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LinkedInDemographicSegment"
+            },
+            "description": "Followers by job function URN, highest total first."
+          },
+          "country": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LinkedInDemographicSegment"
+            },
+            "description": "Followers by country geo URN, highest total first."
+          },
+          "staffCountRange": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LinkedInDemographicSegment"
+            },
+            "description": "Followers by employer size range, highest total first."
+          }
+        },
+        "required": [
+          "socialAccountId",
+          "seniority",
+          "industry",
+          "function",
+          "country",
+          "staffCountRange"
+        ],
+        "additionalProperties": false,
+        "description": "Live LinkedIn Organization Page lifetime follower demographics across seniority, industry, job function, country, and company size."
+      },
+      "LinkedInDemographicSegment": {
+        "type": "object",
+        "properties": {
+          "urn": {
+            "type": "string",
+            "description": "LinkedIn taxonomy URN or enum value identifying this segment."
+          },
+          "organic": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Organic follower count in this segment."
+          },
+          "paid": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Paid follower count in this segment."
+          },
+          "total": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Combined organic + paid follower count."
+          }
+        },
+        "required": [
+          "urn",
+          "organic",
+          "paid",
+          "total"
+        ],
+        "additionalProperties": false,
+        "description": "Organic, paid, and total LinkedIn follower counts for one demographic segment."
+      },
+      "LinkedInOrganizationInsights": {
+        "type": "object",
+        "properties": {
+          "socialAccountId": {
+            "type": "string",
+            "description": "Connected LinkedIn Organization Page account id."
+          },
+          "period": {
+            "$ref": "#/components/schemas/AnalyticsPeriod"
+          },
+          "impressions": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Total share impressions over the range, or null when unavailable."
+          },
+          "uniqueImpressions": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Sum of daily unique share impressions over the range, or null when unavailable."
+          },
+          "clicks": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Total clicks over the range, or null when unavailable."
+          },
+          "likes": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Total likes/reactions over the range, or null when unavailable."
+          },
+          "comments": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Total comments over the range, or null when unavailable."
+          },
+          "shares": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Total reposts/shares over the range, or null when unavailable."
+          },
+          "engagementRate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "Infinity",
+                  "-Infinity",
+                  "NaN"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Average LinkedIn share engagement rate (percentage, 0–100) across days in range, or null when unavailable."
+          },
+          "pageViews": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Total Organization Page views over the range, or null when unavailable."
+          },
+          "uniquePageViews": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Total unique Organization Page views over the range, or null when unavailable."
+          }
+        },
+        "required": [
+          "socialAccountId",
+          "period",
+          "impressions",
+          "uniqueImpressions",
+          "clicks",
+          "likes",
+          "comments",
+          "shares",
+          "engagementRate",
+          "pageViews",
+          "uniquePageViews"
+        ],
+        "additionalProperties": false,
+        "description": "Live LinkedIn Organization Page aggregate share and page-view analytics."
+      },
+      "AnalyticsPeriod": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+          },
+          "to": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+          }
+        },
+        "required": [
+          "from",
+          "to"
+        ],
+        "additionalProperties": false,
+        "description": "UTC calendar day range, both `from` and `to` included."
+      },
+      "TikTokDemographics": {
+        "type": "object",
+        "properties": {
+          "socialAccountId": {
+            "type": "string",
+            "description": "Connected TikTok account id."
+          },
+          "genders": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TikTokGenderShare"
+            },
+            "description": "Audience gender distribution, highest share first."
+          },
+          "countries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TikTokCountryShare"
+            },
+            "description": "Top audience countries, highest share first."
+          },
+          "ages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TikTokAgeShare"
+            },
+            "description": "Audience age-range distribution, highest share first."
+          }
+        },
+        "required": [
+          "socialAccountId",
+          "genders",
+          "countries",
+          "ages"
+        ],
+        "additionalProperties": false,
+        "description": "Live TikTok Business Account follower demographics (gender, country, age)."
+      },
+      "TikTokAgeShare": {
+        "type": "object",
+        "properties": {
+          "age": {
+            "type": "string",
+            "description": "Age bucket reported by TikTok (for example `25-34`)."
+          },
+          "percentage": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "Infinity",
+                  "-Infinity",
+                  "NaN"
+                ]
+              }
+            ]
+          }
+        },
+        "required": [
+          "age",
+          "percentage"
+        ],
+        "additionalProperties": false,
+        "description": "TikTok follower percentage for one age range."
+      },
+      "TikTokCountryShare": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "ISO 3166-1 alpha-2 country code."
+          },
+          "percentage": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "Infinity",
+                  "-Infinity",
+                  "NaN"
+                ]
+              }
+            ]
+          }
+        },
+        "required": [
+          "code",
+          "percentage"
+        ],
+        "additionalProperties": false,
+        "description": "TikTok follower percentage for one country."
+      },
+      "TikTokGenderShare": {
+        "type": "object",
+        "properties": {
+          "gender": {
+            "type": "string",
+            "description": "Gender label reported by TikTok."
+          },
+          "percentage": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "Infinity",
+                  "-Infinity",
+                  "NaN"
+                ]
+              }
+            ]
+          }
+        },
+        "required": [
+          "gender",
+          "percentage"
+        ],
+        "additionalProperties": false,
+        "description": "TikTok follower percentage for one gender segment."
+      },
+      "TikTokAccountInsights": {
+        "type": "object",
+        "properties": {
+          "socialAccountId": {
+            "type": "string",
+            "description": "Connected TikTok account id."
+          },
+          "period": {
+            "$ref": "#/components/schemas/AnalyticsPeriod"
+          },
+          "followers": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Current follower count, or null when omitted."
+          },
+          "following": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Current following count, or null when omitted."
+          },
+          "totalLikes": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Lifetime likes across the account, or null when omitted."
+          },
+          "videoCount": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Total published video count, or null when omitted."
+          },
+          "rangeSummary": {
+            "$ref": "#/components/schemas/TikTokAccountRangeSummary"
+          }
+        },
+        "required": [
+          "socialAccountId",
+          "period",
+          "followers",
+          "following",
+          "totalLikes",
+          "videoCount",
+          "rangeSummary"
+        ],
+        "additionalProperties": false,
+        "description": "Live TikTok account insights and recent in-range video totals."
+      },
+      "TikTokAccountRangeSummary": {
+        "type": "object",
+        "properties": {
+          "videosInRange": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Number of recent videos published inside the requested date range, or null when unavailable."
+          },
+          "views": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Sum of views across videos published in the range, or null when unavailable."
+          },
+          "likes": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Sum of likes across videos published in the range, or null when unavailable."
+          },
+          "comments": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Sum of comments across videos published in the range, or null when unavailable."
+          },
+          "shares": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Sum of shares across videos published in the range, or null when unavailable."
+          }
+        },
+        "required": [
+          "videosInRange",
+          "views",
+          "likes",
+          "comments",
+          "shares"
+        ],
+        "additionalProperties": false,
+        "description": "Rollup of recent TikTok videos published inside the requested date range."
       },
       "GoogleBusinessSearchKeywords": {
         "type": "object",
@@ -26871,25 +28267,6 @@
         ],
         "additionalProperties": false,
         "description": "Monthly search keyword impression count (or privacy threshold) for a Google Business Profile location."
-      },
-      "AnalyticsPeriod": {
-        "type": "object",
-        "properties": {
-          "from": {
-            "type": "string",
-            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
-          },
-          "to": {
-            "type": "string",
-            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
-          }
-        },
-        "required": [
-          "from",
-          "to"
-        ],
-        "additionalProperties": false,
-        "description": "UTC calendar day range, both `from` and `to` included."
       },
       "GoogleBusinessPerformance": {
         "type": "object",
@@ -27306,33 +28683,6 @@
         ],
         "additionalProperties": false,
         "description": "YouTube viewer percentage share by age group and gender."
-      },
-      "PostNotFoundEncoded": {
-        "type": "object",
-        "properties": {
-          "_tag": {
-            "type": "string",
-            "enum": [
-              "PostNotFound"
-            ]
-          },
-          "code": {
-            "type": "string"
-          },
-          "message": {
-            "type": "string"
-          },
-          "requestId": {
-            "type": "string"
-          },
-          "postId": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "_tag"
-        ],
-        "additionalProperties": false
       },
       "YouTubeVideoRetention": {
         "type": "object",

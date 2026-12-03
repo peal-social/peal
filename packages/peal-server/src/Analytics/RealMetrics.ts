@@ -7,6 +7,7 @@ import { linkedinMetricsEntry } from "../Platforms/LinkedIn/LinkedInMetrics.ts";
 import { metaMetricsEntry } from "../Platforms/Meta/MetaMetrics.ts";
 import { pinterestMetricsEntry } from "../Platforms/Pinterest/PinterestMetrics.ts";
 import type { PlatformHttp } from "../Platforms/PlatformHttp.ts";
+import { snapchatMetricsEntry } from "../Platforms/Snapchat/SnapchatMetrics.ts";
 import { tiktokMetricsEntry } from "../Platforms/TikTok/TikTokMetrics.ts";
 import { xMetricsEntry } from "../Platforms/X/XMetrics.ts";
 import { type MetricsAdapter, MetricsAdapters } from "./MetricsAdapters.ts";
@@ -40,6 +41,8 @@ export const RealMetrics: Layer.Layer<MetricsAdapters, never, PlatformHttp> = La
     Object.assign(adapters, yield* googleMetrics);
     // Facebook Pages, Instagram and Threads, where Meta's apps are set.
     Object.assign(adapters, yield* metaMetricsEntry);
+    // Snapchat Public Profiles, where Snap's app is set.
+    Object.assign(adapters, yield* snapchatMetricsEntry);
     return MetricsAdapters.of({ of: (platform) => adapters[platform] });
   }),
 );

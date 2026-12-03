@@ -1540,12 +1540,289 @@ export type SocialAccountCannotPostEncoded = {
     requestId?: string;
 };
 
+export type PostNotFoundEncoded = {
+    _tag: 'PostNotFound';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    postId?: string;
+};
+
 export type SocialAccountNotFoundEncoded = {
     _tag: 'SocialAccountNotFound';
     code?: string;
     message?: string;
     requestId?: string;
     socialAccountId?: string;
+};
+
+/**
+ * Live LinkedIn Organization post reactions breakdown.
+ */
+export type LinkedInPostReactions = {
+    /**
+     * Connected LinkedIn Organization Page account id.
+     */
+    socialAccountId: string;
+    /**
+     * Native LinkedIn post URN (`urn:li:share:...` or `urn:li:ugcPost:...`).
+     */
+    platformPostId: string;
+    /**
+     * Sum of all reactions on this post, or null when unavailable.
+     */
+    total: number | null;
+    /**
+     * Total comments reported by social metadata, or null when omitted.
+     */
+    commentsCount: number | null;
+    reactions: LinkedInReactionsBreakdown;
+};
+
+/**
+ * LinkedIn post reaction counts broken down by reaction type.
+ */
+export type LinkedInReactionsBreakdown = {
+    /**
+     * Count of Like (`LIKE`) reactions, or null when unavailable.
+     */
+    like: number | null;
+    /**
+     * Count of Celebrate (`PRAISE`) reactions, or null when unavailable.
+     */
+    celebrate: number | null;
+    /**
+     * Count of Love (`EMPATHY`) reactions, or null when unavailable.
+     */
+    love: number | null;
+    /**
+     * Count of Insightful (`INTEREST`) reactions, or null when unavailable.
+     */
+    insightful: number | null;
+    /**
+     * Count of Support (`APPRECIATION`) reactions, or null when unavailable.
+     */
+    support: number | null;
+    /**
+     * Count of Funny (`ENTERTAINMENT`) reactions, or null when unavailable.
+     */
+    funny: number | null;
+};
+
+/**
+ * Live LinkedIn Organization Page lifetime follower demographics across seniority, industry, job function, country, and company size.
+ */
+export type LinkedInFollowerDemographics = {
+    /**
+     * Connected LinkedIn Organization Page account id.
+     */
+    socialAccountId: string;
+    /**
+     * Followers by seniority URN, highest total first.
+     */
+    seniority: Array<LinkedInDemographicSegment>;
+    /**
+     * Followers by industry URN, highest total first.
+     */
+    industry: Array<LinkedInDemographicSegment>;
+    /**
+     * Followers by job function URN, highest total first.
+     */
+    function: Array<LinkedInDemographicSegment>;
+    /**
+     * Followers by country geo URN, highest total first.
+     */
+    country: Array<LinkedInDemographicSegment>;
+    /**
+     * Followers by employer size range, highest total first.
+     */
+    staffCountRange: Array<LinkedInDemographicSegment>;
+};
+
+/**
+ * Organic, paid, and total LinkedIn follower counts for one demographic segment.
+ */
+export type LinkedInDemographicSegment = {
+    /**
+     * LinkedIn taxonomy URN or enum value identifying this segment.
+     */
+    urn: string;
+    /**
+     * Organic follower count in this segment.
+     */
+    organic: number;
+    /**
+     * Paid follower count in this segment.
+     */
+    paid: number;
+    /**
+     * Combined organic + paid follower count.
+     */
+    total: number;
+};
+
+/**
+ * Live LinkedIn Organization Page aggregate share and page-view analytics.
+ */
+export type LinkedInOrganizationInsights = {
+    /**
+     * Connected LinkedIn Organization Page account id.
+     */
+    socialAccountId: string;
+    period: AnalyticsPeriod;
+    /**
+     * Total share impressions over the range, or null when unavailable.
+     */
+    impressions: number | null;
+    /**
+     * Sum of daily unique share impressions over the range, or null when unavailable.
+     */
+    uniqueImpressions: number | null;
+    /**
+     * Total clicks over the range, or null when unavailable.
+     */
+    clicks: number | null;
+    /**
+     * Total likes/reactions over the range, or null when unavailable.
+     */
+    likes: number | null;
+    /**
+     * Total comments over the range, or null when unavailable.
+     */
+    comments: number | null;
+    /**
+     * Total reposts/shares over the range, or null when unavailable.
+     */
+    shares: number | null;
+    /**
+     * Average LinkedIn share engagement rate (percentage, 0–100) across days in range, or null when unavailable.
+     */
+    engagementRate: number | 'Infinity' | '-Infinity' | 'NaN' | null;
+    /**
+     * Total Organization Page views over the range, or null when unavailable.
+     */
+    pageViews: number | null;
+    /**
+     * Total unique Organization Page views over the range, or null when unavailable.
+     */
+    uniquePageViews: number | null;
+};
+
+/**
+ * UTC calendar day range, both `from` and `to` included.
+ */
+export type AnalyticsPeriod = {
+    from: string;
+    to: string;
+};
+
+/**
+ * Live TikTok Business Account follower demographics (gender, country, age).
+ */
+export type TikTokDemographics = {
+    /**
+     * Connected TikTok account id.
+     */
+    socialAccountId: string;
+    /**
+     * Audience gender distribution, highest share first.
+     */
+    genders: Array<TikTokGenderShare>;
+    /**
+     * Top audience countries, highest share first.
+     */
+    countries: Array<TikTokCountryShare>;
+    /**
+     * Audience age-range distribution, highest share first.
+     */
+    ages: Array<TikTokAgeShare>;
+};
+
+/**
+ * TikTok follower percentage for one age range.
+ */
+export type TikTokAgeShare = {
+    /**
+     * Age bucket reported by TikTok (for example `25-34`).
+     */
+    age: string;
+    percentage: number | 'Infinity' | '-Infinity' | 'NaN';
+};
+
+/**
+ * TikTok follower percentage for one country.
+ */
+export type TikTokCountryShare = {
+    /**
+     * ISO 3166-1 alpha-2 country code.
+     */
+    code: string;
+    percentage: number | 'Infinity' | '-Infinity' | 'NaN';
+};
+
+/**
+ * TikTok follower percentage for one gender segment.
+ */
+export type TikTokGenderShare = {
+    /**
+     * Gender label reported by TikTok.
+     */
+    gender: string;
+    percentage: number | 'Infinity' | '-Infinity' | 'NaN';
+};
+
+/**
+ * Live TikTok account insights and recent in-range video totals.
+ */
+export type TikTokAccountInsights = {
+    /**
+     * Connected TikTok account id.
+     */
+    socialAccountId: string;
+    period: AnalyticsPeriod;
+    /**
+     * Current follower count, or null when omitted.
+     */
+    followers: number | null;
+    /**
+     * Current following count, or null when omitted.
+     */
+    following: number | null;
+    /**
+     * Lifetime likes across the account, or null when omitted.
+     */
+    totalLikes: number | null;
+    /**
+     * Total published video count, or null when omitted.
+     */
+    videoCount: number | null;
+    rangeSummary: TikTokAccountRangeSummary;
+};
+
+/**
+ * Rollup of recent TikTok videos published inside the requested date range.
+ */
+export type TikTokAccountRangeSummary = {
+    /**
+     * Number of recent videos published inside the requested date range, or null when unavailable.
+     */
+    videosInRange: number | null;
+    /**
+     * Sum of views across videos published in the range, or null when unavailable.
+     */
+    views: number | null;
+    /**
+     * Sum of likes across videos published in the range, or null when unavailable.
+     */
+    likes: number | null;
+    /**
+     * Sum of comments across videos published in the range, or null when unavailable.
+     */
+    comments: number | null;
+    /**
+     * Sum of shares across videos published in the range, or null when unavailable.
+     */
+    shares: number | null;
 };
 
 /**
@@ -1579,14 +1856,6 @@ export type GoogleBusinessSearchKeyword = {
      * Upper privacy threshold reported by Google when exact `impressions` is withheld, or null otherwise.
      */
     threshold: number | null;
-};
-
-/**
- * UTC calendar day range, both `from` and `to` included.
- */
-export type AnalyticsPeriod = {
-    from: string;
-    to: string;
 };
 
 /**
@@ -1740,14 +2009,6 @@ export type YouTubeAgeGenderShare = {
      */
     gender: string;
     viewerPercentage: number | 'Infinity' | '-Infinity' | 'NaN';
-};
-
-export type PostNotFoundEncoded = {
-    _tag: 'PostNotFound';
-    code?: string;
-    message?: string;
-    requestId?: string;
-    postId?: string;
 };
 
 /**
@@ -11534,6 +11795,316 @@ export type AnalyticsGoogleBusinessSearchKeywordsResponses = {
 };
 
 export type AnalyticsGoogleBusinessSearchKeywordsResponse = AnalyticsGoogleBusinessSearchKeywordsResponses[keyof AnalyticsGoogleBusinessSearchKeywordsResponses];
+
+export type AnalyticsTiktokAccountInsightsData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path: {
+        /**
+         * Connected social account id.
+         */
+        socialAccountId: string;
+    };
+    query?: {
+        from?: string;
+        to?: string;
+    };
+    url: '/api/v1/analytics/platforms/tiktok/{socialAccountId}/insights';
+};
+
+export type AnalyticsTiktokAccountInsightsErrors = {
+    /**
+     * The range of days ends before it starts, or spans more days than the endpoint counts. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidDateRangeEncoded | InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No social account of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | SocialAccountNotFoundEncoded;
+    /**
+     * The social account is turned off, or its platform refused its token: reconnect it in the web app.
+     */
+    409: SocialAccountCannotPostEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+    /**
+     * The platform did not answer: ask again later.
+     */
+    502: PlatformUnreachableEncoded;
+};
+
+export type AnalyticsTiktokAccountInsightsError = AnalyticsTiktokAccountInsightsErrors[keyof AnalyticsTiktokAccountInsightsErrors];
+
+export type AnalyticsTiktokAccountInsightsResponses = {
+    /**
+     * Live TikTok account insights and recent in-range video totals.
+     */
+    200: TikTokAccountInsights;
+};
+
+export type AnalyticsTiktokAccountInsightsResponse = AnalyticsTiktokAccountInsightsResponses[keyof AnalyticsTiktokAccountInsightsResponses];
+
+export type AnalyticsTiktokDemographicsData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path: {
+        /**
+         * Connected social account id.
+         */
+        socialAccountId: string;
+    };
+    query?: never;
+    url: '/api/v1/analytics/platforms/tiktok/{socialAccountId}/demographics';
+};
+
+export type AnalyticsTiktokDemographicsErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No social account of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | SocialAccountNotFoundEncoded;
+    /**
+     * The social account is turned off, or its platform refused its token: reconnect it in the web app.
+     */
+    409: SocialAccountCannotPostEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+    /**
+     * The platform did not answer: ask again later.
+     */
+    502: PlatformUnreachableEncoded;
+};
+
+export type AnalyticsTiktokDemographicsError = AnalyticsTiktokDemographicsErrors[keyof AnalyticsTiktokDemographicsErrors];
+
+export type AnalyticsTiktokDemographicsResponses = {
+    /**
+     * Live TikTok Business Account follower demographics (gender, country, age).
+     */
+    200: TikTokDemographics;
+};
+
+export type AnalyticsTiktokDemographicsResponse = AnalyticsTiktokDemographicsResponses[keyof AnalyticsTiktokDemographicsResponses];
+
+export type AnalyticsLinkedinOrganizationInsightsData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path: {
+        /**
+         * Connected social account id.
+         */
+        socialAccountId: string;
+    };
+    query?: {
+        from?: string;
+        to?: string;
+    };
+    url: '/api/v1/analytics/platforms/linkedin/{socialAccountId}/insights';
+};
+
+export type AnalyticsLinkedinOrganizationInsightsErrors = {
+    /**
+     * The range of days ends before it starts, or spans more days than the endpoint counts. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidDateRangeEncoded | InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No social account of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | SocialAccountNotFoundEncoded;
+    /**
+     * The social account is turned off, or its platform refused its token: reconnect it in the web app.
+     */
+    409: SocialAccountCannotPostEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+    /**
+     * The platform did not answer: ask again later.
+     */
+    502: PlatformUnreachableEncoded;
+};
+
+export type AnalyticsLinkedinOrganizationInsightsError = AnalyticsLinkedinOrganizationInsightsErrors[keyof AnalyticsLinkedinOrganizationInsightsErrors];
+
+export type AnalyticsLinkedinOrganizationInsightsResponses = {
+    /**
+     * Live LinkedIn Organization Page aggregate share and page-view analytics.
+     */
+    200: LinkedInOrganizationInsights;
+};
+
+export type AnalyticsLinkedinOrganizationInsightsResponse = AnalyticsLinkedinOrganizationInsightsResponses[keyof AnalyticsLinkedinOrganizationInsightsResponses];
+
+export type AnalyticsLinkedinFollowerDemographicsData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path: {
+        /**
+         * Connected social account id.
+         */
+        socialAccountId: string;
+    };
+    query?: never;
+    url: '/api/v1/analytics/platforms/linkedin/{socialAccountId}/demographics';
+};
+
+export type AnalyticsLinkedinFollowerDemographicsErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No social account of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | SocialAccountNotFoundEncoded;
+    /**
+     * The social account is turned off, or its platform refused its token: reconnect it in the web app.
+     */
+    409: SocialAccountCannotPostEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+    /**
+     * The platform did not answer: ask again later.
+     */
+    502: PlatformUnreachableEncoded;
+};
+
+export type AnalyticsLinkedinFollowerDemographicsError = AnalyticsLinkedinFollowerDemographicsErrors[keyof AnalyticsLinkedinFollowerDemographicsErrors];
+
+export type AnalyticsLinkedinFollowerDemographicsResponses = {
+    /**
+     * Live LinkedIn Organization Page lifetime follower demographics across seniority, industry, job function, country, and company size.
+     */
+    200: LinkedInFollowerDemographics;
+};
+
+export type AnalyticsLinkedinFollowerDemographicsResponse = AnalyticsLinkedinFollowerDemographicsResponses[keyof AnalyticsLinkedinFollowerDemographicsResponses];
+
+export type AnalyticsLinkedinPostReactionsData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path: {
+        /**
+         * Connected social account id.
+         */
+        socialAccountId: string;
+        /**
+         * Tracked Peal target id or native LinkedIn post URN.
+         */
+        postId: string;
+    };
+    query?: never;
+    url: '/api/v1/analytics/platforms/linkedin/{socialAccountId}/posts/{postId}/reactions';
+};
+
+export type AnalyticsLinkedinPostReactionsErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No social account of the workspace has this id. | No post of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | SocialAccountNotFoundEncoded | PostNotFoundEncoded;
+    /**
+     * The social account is turned off, or its platform refused its token: reconnect it in the web app.
+     */
+    409: SocialAccountCannotPostEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+    /**
+     * The platform did not answer: ask again later.
+     */
+    502: PlatformUnreachableEncoded;
+};
+
+export type AnalyticsLinkedinPostReactionsError = AnalyticsLinkedinPostReactionsErrors[keyof AnalyticsLinkedinPostReactionsErrors];
+
+export type AnalyticsLinkedinPostReactionsResponses = {
+    /**
+     * Live LinkedIn Organization post reactions breakdown.
+     */
+    200: LinkedInPostReactions;
+};
+
+export type AnalyticsLinkedinPostReactionsResponse = AnalyticsLinkedinPostReactionsResponses[keyof AnalyticsLinkedinPostReactionsResponses];
 
 export type AdsListNetworksData = {
     body?: never;

@@ -14,6 +14,7 @@ const countedPlatforms: readonly ChannelPlatform[] = [
   "facebook",
   "threads",
   "x",
+  "snapchat",
 ];
 
 // The platforms whose comments the inbox reads: Mastodon's and Bluesky's

@@ -1208,6 +1208,197 @@ export const GoogleBusinessSearchKeywordsSchema = Schema.Struct({
 });
 export type GoogleBusinessSearchKeywords = typeof GoogleBusinessSearchKeywordsSchema.Type;
 
+// --- Platform-specific live deep insights & demographics (TikTok & LinkedIn) ---
+
+/** Range video summary inside live TikTok account insights. */
+export const TikTokAccountRangeSummarySchema = Schema.Struct({
+  videosInRange: nullableInt(
+    "Number of recent videos published inside the requested date range, or null when unavailable.",
+  ),
+  views: nullableInt(
+    "Sum of views across videos published in the range, or null when unavailable.",
+  ),
+  likes: nullableInt(
+    "Sum of likes across videos published in the range, or null when unavailable.",
+  ),
+  comments: nullableInt(
+    "Sum of comments across videos published in the range, or null when unavailable.",
+  ),
+  shares: nullableInt(
+    "Sum of shares across videos published in the range, or null when unavailable.",
+  ),
+}).annotate({
+  identifier: "TikTokAccountRangeSummary",
+  description: "Rollup of recent TikTok videos published inside the requested date range.",
+});
+export type TikTokAccountRangeSummary = typeof TikTokAccountRangeSummarySchema.Type;
+
+/** Response for `GET /api/v1/analytics/platforms/tiktok/:socialAccountId/insights`. */
+export const TikTokAccountInsightsSchema = Schema.Struct({
+  socialAccountId: Schema.String.annotate({ description: "Connected TikTok account id." }),
+  period: AnalyticsPeriodSchema,
+  followers: nullableInt("Current follower count, or null when omitted."),
+  following: nullableInt("Current following count, or null when omitted."),
+  totalLikes: nullableInt("Lifetime likes across the account, or null when omitted."),
+  videoCount: nullableInt("Total published video count, or null when omitted."),
+  rangeSummary: TikTokAccountRangeSummarySchema,
+}).annotate({
+  identifier: "TikTokAccountInsights",
+  description: "Live TikTok account insights and recent in-range video totals.",
+});
+export type TikTokAccountInsights = typeof TikTokAccountInsightsSchema.Type;
+
+/** One gender share entry in TikTok follower demographics. */
+export const TikTokGenderShareSchema = Schema.Struct({
+  gender: Schema.String.annotate({ description: "Gender label reported by TikTok." }),
+  percentage: Schema.Number.annotate({
+    description: "Share of followers in this gender (0–1 or 0–100 as reported).",
+  }),
+}).annotate({
+  identifier: "TikTokGenderShare",
+  description: "TikTok follower percentage for one gender segment.",
+});
+export type TikTokGenderShare = typeof TikTokGenderShareSchema.Type;
+
+/** One country share entry in TikTok follower demographics. */
+export const TikTokCountryShareSchema = Schema.Struct({
+  code: Schema.String.annotate({ description: "ISO 3166-1 alpha-2 country code." }),
+  percentage: Schema.Number.annotate({ description: "Share of followers in this country." }),
+}).annotate({
+  identifier: "TikTokCountryShare",
+  description: "TikTok follower percentage for one country.",
+});
+export type TikTokCountryShare = typeof TikTokCountryShareSchema.Type;
+
+/** One age-bucket share entry in TikTok follower demographics. */
+export const TikTokAgeShareSchema = Schema.Struct({
+  age: Schema.String.annotate({
+    description: "Age bucket reported by TikTok (for example `25-34`).",
+  }),
+  percentage: Schema.Number.annotate({ description: "Share of followers in this age bucket." }),
+}).annotate({
+  identifier: "TikTokAgeShare",
+  description: "TikTok follower percentage for one age range.",
+});
+export type TikTokAgeShare = typeof TikTokAgeShareSchema.Type;
+
+/** Response for `GET /api/v1/analytics/platforms/tiktok/:socialAccountId/demographics`. */
+export const TikTokDemographicsSchema = Schema.Struct({
+  socialAccountId: Schema.String.annotate({ description: "Connected TikTok account id." }),
+  genders: Schema.Array(TikTokGenderShareSchema).annotate({
+    description: "Audience gender distribution, highest share first.",
+  }),
+  countries: Schema.Array(TikTokCountryShareSchema).annotate({
+    description: "Top audience countries, highest share first.",
+  }),
+  ages: Schema.Array(TikTokAgeShareSchema).annotate({
+    description: "Audience age-range distribution, highest share first.",
+  }),
+}).annotate({
+  identifier: "TikTokDemographics",
+  description: "Live TikTok Business Account follower demographics (gender, country, age).",
+});
+export type TikTokDemographics = typeof TikTokDemographicsSchema.Type;
+
+/** Response for `GET /api/v1/analytics/platforms/linkedin/:socialAccountId/insights`. */
+export const LinkedInOrganizationInsightsSchema = Schema.Struct({
+  socialAccountId: Schema.String.annotate({
+    description: "Connected LinkedIn Organization Page account id.",
+  }),
+  period: AnalyticsPeriodSchema,
+  impressions: nullableInt("Total share impressions over the range, or null when unavailable."),
+  uniqueImpressions: nullableInt(
+    "Sum of daily unique share impressions over the range, or null when unavailable.",
+  ),
+  clicks: nullableInt("Total clicks over the range, or null when unavailable."),
+  likes: nullableInt("Total likes/reactions over the range, or null when unavailable."),
+  comments: nullableInt("Total comments over the range, or null when unavailable."),
+  shares: nullableInt("Total reposts/shares over the range, or null when unavailable."),
+  engagementRate: nullableNumber(
+    "Average LinkedIn share engagement rate (percentage, 0–100) across days in range, or null when unavailable.",
+  ),
+  pageViews: nullableInt("Total Organization Page views over the range, or null when unavailable."),
+  uniquePageViews: nullableInt(
+    "Total unique Organization Page views over the range, or null when unavailable.",
+  ),
+}).annotate({
+  identifier: "LinkedInOrganizationInsights",
+  description: "Live LinkedIn Organization Page aggregate share and page-view analytics.",
+});
+export type LinkedInOrganizationInsights = typeof LinkedInOrganizationInsightsSchema.Type;
+
+/** One demographic segment for a LinkedIn Organization Page's followers. */
+export const LinkedInDemographicSegmentSchema = Schema.Struct({
+  urn: Schema.String.annotate({
+    description: "LinkedIn taxonomy URN or enum value identifying this segment.",
+  }),
+  organic: Schema.Int.annotate({ description: "Organic follower count in this segment." }),
+  paid: Schema.Int.annotate({ description: "Paid follower count in this segment." }),
+  total: Schema.Int.annotate({ description: "Combined organic + paid follower count." }),
+}).annotate({
+  identifier: "LinkedInDemographicSegment",
+  description: "Organic, paid, and total LinkedIn follower counts for one demographic segment.",
+});
+export type LinkedInDemographicSegment = typeof LinkedInDemographicSegmentSchema.Type;
+
+/** Response for `GET /api/v1/analytics/platforms/linkedin/:socialAccountId/demographics`. */
+export const LinkedInFollowerDemographicsSchema = Schema.Struct({
+  socialAccountId: Schema.String.annotate({
+    description: "Connected LinkedIn Organization Page account id.",
+  }),
+  seniority: Schema.Array(LinkedInDemographicSegmentSchema).annotate({
+    description: "Followers by seniority URN, highest total first.",
+  }),
+  industry: Schema.Array(LinkedInDemographicSegmentSchema).annotate({
+    description: "Followers by industry URN, highest total first.",
+  }),
+  function: Schema.Array(LinkedInDemographicSegmentSchema).annotate({
+    description: "Followers by job function URN, highest total first.",
+  }),
+  country: Schema.Array(LinkedInDemographicSegmentSchema).annotate({
+    description: "Followers by country geo URN, highest total first.",
+  }),
+  staffCountRange: Schema.Array(LinkedInDemographicSegmentSchema).annotate({
+    description: "Followers by employer size range, highest total first.",
+  }),
+}).annotate({
+  identifier: "LinkedInFollowerDemographics",
+  description:
+    "Live LinkedIn Organization Page lifetime follower demographics across seniority, industry, job function, country, and company size.",
+});
+export type LinkedInFollowerDemographics = typeof LinkedInFollowerDemographicsSchema.Type;
+
+/** Reaction breakdown counts for one LinkedIn post. */
+export const LinkedInReactionsBreakdownSchema = Schema.Struct({
+  like: nullableInt("Count of Like (`LIKE`) reactions, or null when unavailable."),
+  celebrate: nullableInt("Count of Celebrate (`PRAISE`) reactions, or null when unavailable."),
+  love: nullableInt("Count of Love (`EMPATHY`) reactions, or null when unavailable."),
+  insightful: nullableInt("Count of Insightful (`INTEREST`) reactions, or null when unavailable."),
+  support: nullableInt("Count of Support (`APPRECIATION`) reactions, or null when unavailable."),
+  funny: nullableInt("Count of Funny (`ENTERTAINMENT`) reactions, or null when unavailable."),
+}).annotate({
+  identifier: "LinkedInReactionsBreakdown",
+  description: "LinkedIn post reaction counts broken down by reaction type.",
+});
+export type LinkedInReactionsBreakdown = typeof LinkedInReactionsBreakdownSchema.Type;
+
+/** Response for `GET /api/v1/analytics/platforms/linkedin/:socialAccountId/posts/:postId/reactions`. */
+export const LinkedInPostReactionsSchema = Schema.Struct({
+  socialAccountId: Schema.String.annotate({
+    description: "Connected LinkedIn Organization Page account id.",
+  }),
+  platformPostId: Schema.String.annotate({
+    description: "Native LinkedIn post URN (`urn:li:share:...` or `urn:li:ugcPost:...`).",
+  }),
+  total: nullableInt("Sum of all reactions on this post, or null when unavailable."),
+  commentsCount: nullableInt("Total comments reported by social metadata, or null when omitted."),
+  reactions: LinkedInReactionsBreakdownSchema,
+}).annotate({
+  identifier: "LinkedInPostReactions",
+  description: "Live LinkedIn Organization post reactions breakdown.",
+});
+export type LinkedInPostReactions = typeof LinkedInPostReactionsSchema.Type;
+
 const liveInsightErrors = [
   ...workspaceErrors,
   SocialAccountNotFound,
@@ -1726,6 +1917,90 @@ export class AnalyticsGroup extends HttpApiGroup.make("analytics")
       OpenApi.annotations({
         summary: "Get Google Business Profile search keywords (live)",
         description: `**Live platform call.** Queries Google Business Profile Performance API monthly search keywords impressions for the location, preserving Google's privacy \`threshold\` vs exact \`impressions\` semantics. Guarded by per-account rate limiting (${liveInsightRequestsPerMinute} calls/account/minute) and \`SocialAccountGate\`. Needs analytics:read.`,
+      }),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.get("tiktokAccountInsights", "/platforms/tiktok/:socialAccountId/insights", {
+      headers: workspaceHeaders,
+      params: accountParam,
+      query: optionalRangeQuery,
+      success: TikTokAccountInsightsSchema,
+      error: [...liveInsightErrors, InvalidDateRange],
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: "Get TikTok account insights (live)",
+        description: `**Live platform call.** Queries TikTok Display API account stats (\`followers\`, \`following\`, \`totalLikes\`, \`videoCount\`) plus a rollup of recent videos published inside the requested date range when \`video.list\` is granted. Guarded by per-account rate limiting (${liveInsightRequestsPerMinute} calls/account/minute) and \`SocialAccountGate\`. Needs analytics:read.`,
+      }),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.get("tiktokDemographics", "/platforms/tiktok/:socialAccountId/demographics", {
+      headers: workspaceHeaders,
+      params: accountParam,
+      success: TikTokDemographicsSchema,
+      error: [...liveInsightErrors],
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: "Get TikTok follower demographics (live)",
+        description: `**Live platform call.** Queries TikTok Business Account API follower demographics (gender, country, age range). Requires the TikTok Business Account API \`business.account.insights\` scope; standard Display API accounts answer 409. Guarded by per-account rate limiting (${liveInsightRequestsPerMinute} calls/account/minute) and \`SocialAccountGate\`. Needs analytics:read.`,
+      }),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.get(
+      "linkedinOrganizationInsights",
+      "/platforms/linkedin/:socialAccountId/insights",
+      {
+        headers: workspaceHeaders,
+        params: accountParam,
+        query: optionalRangeQuery,
+        success: LinkedInOrganizationInsightsSchema,
+        error: [...liveInsightErrors, InvalidDateRange],
+      },
+    ).annotateMerge(
+      OpenApi.annotations({
+        summary: "Get LinkedIn organization analytics (live)",
+        description: `**Live platform call.** Queries LinkedIn Community Management API for aggregate Organization Page share statistics (impressions, unique impressions, clicks, likes, comments, shares, engagement rate) and page views over the requested date range. Company pages with \`rw_organization_admin\` only. Guarded by per-account rate limiting (${liveInsightRequestsPerMinute} calls/account/minute) and \`SocialAccountGate\`. Needs analytics:read.`,
+      }),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.get(
+      "linkedinFollowerDemographics",
+      "/platforms/linkedin/:socialAccountId/demographics",
+      {
+        headers: workspaceHeaders,
+        params: accountParam,
+        success: LinkedInFollowerDemographicsSchema,
+        error: [...liveInsightErrors],
+      },
+    ).annotateMerge(
+      OpenApi.annotations({
+        summary: "Get LinkedIn follower demographics (live)",
+        description: `**Live platform call.** Queries LinkedIn Community Management API lifetime Organization Page follower statistics segmented by seniority, industry, job function, country, and company size (organic vs paid). Company pages with \`rw_organization_admin\` only. Guarded by per-account rate limiting (${liveInsightRequestsPerMinute} calls/account/minute) and \`SocialAccountGate\`. Needs analytics:read.`,
+      }),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.get(
+      "linkedinPostReactions",
+      "/platforms/linkedin/:socialAccountId/posts/:postId/reactions",
+      {
+        headers: workspaceHeaders,
+        params: {
+          ...accountParam,
+          postId: Schema.String.annotate({
+            description: "Tracked Peal target id or native LinkedIn post URN.",
+          }),
+        },
+        success: LinkedInPostReactionsSchema,
+        error: [...liveInsightErrors, PostNotFound],
+      },
+    ).annotateMerge(
+      OpenApi.annotations({
+        summary: "Get LinkedIn post reactions breakdown (live)",
+        description: `**Live platform call.** Queries LinkedIn social metadata for one Organization post's reaction counts by type (\`like\`, \`celebrate\`, \`love\`, \`insightful\`, \`support\`, \`funny\`) and comment total. Guarded by per-account rate limiting (${liveInsightRequestsPerMinute} calls/account/minute) and \`SocialAccountGate\`. Needs analytics:read.`,
       }),
     ),
   )

@@ -47,4 +47,5 @@ export const countedPlatforms: ReadonlyArray<Platform> = [
   "facebook",
   "threads",
   "x",
+  "snapchat",
 ];

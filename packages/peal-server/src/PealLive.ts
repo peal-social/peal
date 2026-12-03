@@ -76,6 +76,7 @@ import { ExternalSyncLive } from "./Analytics/ExternalSync.ts";
 import { GoogleInsightsLive } from "./Analytics/GoogleInsights.ts";
 import { MetaInsightsLive } from "./Analytics/MetaInsights.ts";
 import type { ReadClaims } from "./Analytics/ReadClaims.ts";
+import { SocialPlatformInsightsLive } from "./Analytics/SocialPlatformInsights.ts";
 import { announcingSlot } from "./Announcing.ts";
 import { assistantApis, hostAssistant } from "./Assistant/Host.ts";
 import { NoticesLive as AssistantNoticesLive } from "./Assistant/NoticesLive.ts";
@@ -672,6 +673,9 @@ export const hostPeal = <RP = never, RS = never>(
   const googleInsights = GoogleInsightsLive.pipe(
     Layer.provide(Layer.mergeAll(platformCalls, platformHttp, shared)),
   );
+  const socialPlatformInsights = SocialPlatformInsightsLive.pipe(
+    Layer.provide(Layer.mergeAll(platformCalls, platformHttp, shared)),
+  );
   const clients = Layer.mergeAll(
     Layer.mergeAll(
       ShortLinksInternalApi.layerClientInProcess,
@@ -712,6 +716,7 @@ export const hostPeal = <RP = never, RS = never>(
     externalSync,
     metaInsights,
     googleInsights,
+    socialPlatformInsights,
     inboxClient,
     blogsHost.clients,
     adsHost.clients,

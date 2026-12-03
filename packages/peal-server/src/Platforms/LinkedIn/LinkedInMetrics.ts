@@ -3,7 +3,6 @@ import {
   findPostsByAuthor,
   getNetworkSize,
 } from "@distilled.cloud/linkedin/linkedin";
-import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -14,26 +13,18 @@ import type {
   MetricsAdapter,
   ReadCall,
 } from "../../Analytics/MetricsAdapters.ts";
-import { bodyAs } from "../Exchange.ts";
 import { PlatformHttp } from "../PlatformHttp.ts";
 import { TokenRefused } from "../Refusal/TokenRefused.ts";
 import { answerAs } from "../SdkHttp.ts";
-import {
-  type Failed,
-  failedOfAnswer,
-  isOrganization,
-  onLinkedIn,
-  tokenRefused,
-  ugcPostStatistics,
-} from "./LinkedInApi.ts";
+import { type Failed, isOrganization, onLinkedIn, tokenRefused } from "./LinkedInApi.ts";
 import { type LinkedInSettings, linkedinSettings } from "./LinkedInSettings.ts";
 
 // A company page's metrics on LinkedIn: a post's lifetime organic
 // statistics (`organizationalEntityShareStatistics`, a finder, which the
 // Development tier allows where it refuses batch reads) and the page's
 // followers (`networkSizes`). Both need `rw_organization_admin` and the
-// member's ADMINISTRATOR role. Through LinkedIn's SDK, but a `ugcPost`'s
-// statistics, which it cannot read (`LinkedInApi.ts`, alchemy-run/distilled#2146). A member's profile has no statistics an app
+// member's ADMINISTRATOR role. Both `shares` and `ugcPosts` go through
+// `@distilled.cloud/linkedin`. A member's profile has no statistics an app
 // like Peal's may read: unsupported. From the old server's
 // `linkedin-metrics.ts`.
 
@@ -93,34 +84,16 @@ export const linkedinMetrics = (settings: LinkedInSettings) =>
           ? Effect.fail(Unreadable.make({ reason: "unsupported" }))
           : Effect.fail(PutOff.make());
 
-    /** A post's statistics: a share's through the SDK, a `ugcPost`'s by hand. */
-    const statisticsOf = (
-      call: ReadCall,
-      page: string,
-      urn: string,
-      list: "shares" | "ugcPosts",
-    ) =>
-      list === "shares"
-        ? findOrganizationalEntityShareStatisticsByOrganizationalEntity({
-            organizationalEntity: page,
-            shares: [urn],
-          }).pipe(
-            answerAs(Statistics),
-            onLinkedIn(http, settings, call.secret.accessToken),
-            Effect.catch(refused),
-          )
-        : Effect.gen(function* () {
-            const answer = yield* ugcPostStatistics(
-              http,
-              settings,
-              call.secret.accessToken,
-              page,
-              urn,
-            ).pipe(Effect.mapError(() => PutOff.make()));
-            if (answer.status !== 200)
-              return yield* refused(failedOfAnswer(answer, yield* Clock.currentTimeMillis));
-            return yield* Effect.fromOption(bodyAs(Statistics)(answer), () => PutOff.make());
-          });
+    /** A post's statistics (share or `ugcPost`) through `@distilled.cloud/linkedin`. */
+    const statisticsOf = (call: ReadCall, page: string, urn: string, list: "shares" | "ugcPosts") =>
+      findOrganizationalEntityShareStatisticsByOrganizationalEntity({
+        organizationalEntity: page,
+        ...(list === "shares" ? { shares: [urn] } : { ugcPosts: [urn] }),
+      }).pipe(
+        answerAs(Statistics),
+        onLinkedIn(http, settings, call.secret.accessToken),
+        Effect.catch(refused),
+      );
 
     const post = (call: ReadCall & { readonly platformPostId: string }) =>
       Effect.gen(function* () {
