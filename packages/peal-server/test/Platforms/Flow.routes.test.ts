@@ -203,7 +203,7 @@ describe("Pinterest, Facebook, Instagram, Business Profile and Slack through the
           byteSize: bytes.byteLength,
           fileName: `${name}.jpg`,
         },
-        { headers },
+        { headers, consistency: "strong" },
       );
       yield* (yield* MemoryFiles).put(keyOfFile(workspaceId, assetId, "image/jpeg"), {
         bytes,

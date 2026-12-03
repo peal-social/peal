@@ -181,7 +181,7 @@ export const publishOnce = (name: string, mode: FakeMode) =>
         byteSize: png.byteLength,
         fileName: "synthetic.png",
       },
-      { headers },
+      { headers, consistency: "strong" },
     );
     yield* (yield* MemoryFiles).put(keyOfFile(workspaceId, assetId, "image/png"), {
       bytes: png,

@@ -109,7 +109,7 @@ describe.skipIf(databaseUrl === "")(
               byteSize: png.byteLength,
               fileName: `${markers.file}.png`,
             },
-            { headers },
+            { headers, consistency: "strong" },
           );
           const files = yield* MemoryFiles;
           yield* files.put(keyOfFile(workspaceId, assetId, "image/png"), {

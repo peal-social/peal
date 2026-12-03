@@ -188,7 +188,7 @@ const uploaded = (workspaceId: WorkspaceId, headers: Record<string, string>, nam
         byteSize: png.byteLength,
         fileName: "synthetic.png",
       },
-      { headers },
+      { headers, consistency: "strong" },
     );
     yield* (yield* MemoryFiles).put(keyOfFile(workspaceId, assetId, "image/png"), {
       bytes: png,
