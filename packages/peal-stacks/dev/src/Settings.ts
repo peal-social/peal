@@ -14,6 +14,8 @@ export const devImages = {
     "axllent/mailpit:v1.34.0@sha256:23a2ef85bc50853ab3093645d1d64679afd8887e89da5e48a88940c172591a4e",
   stripeMock:
     "stripe/stripe-mock:v0.206.0@sha256:aeb96b83e87a893d2ac005e363ac01ffa6e59a5ad85b49c155dfc9129de02e78",
+  otelLgtm:
+    "grafana/otel-lgtm:0.11.4@sha256:518d264f8f57afd9f0f73b9b85a4e6440afec0254ea1d78a8333330070d40175",
 } as const;
 
 /** The containers' names: one development stack per machine, as its ports are. */
@@ -22,6 +24,7 @@ export const devContainers = {
   seaweedfs: "peal-dev-seaweedfs",
   mailpit: "peal-dev-mailpit",
   stripeMock: "peal-dev-stripe-mock",
+  otelLgtm: "peal-dev-otel-lgtm",
 } as const;
 
 /**
@@ -45,6 +48,13 @@ export interface DevSettings {
   };
   readonly mailpit: { readonly smtpPort: number; readonly port: number };
   readonly stripeMock: { readonly port: number };
+  /** Opt-in local OTLP stack (`PEAL_DEV_TELEMETRY=on`); off by default. */
+  readonly telemetry: {
+    readonly enabled: boolean;
+    readonly uiPort: number;
+    readonly grpcPort: number;
+    readonly httpPort: number;
+  };
 }
 
 const port = (name: string, fallback: number) =>
@@ -73,5 +83,13 @@ export const readDevSettings = Effect.gen(function* () {
       port: yield* port("PEAL_MAILPIT_PORT", 18_025),
     },
     stripeMock: { port: yield* port("PEAL_STRIPE_MOCK_PORT", 12_111) },
+    telemetry: {
+      enabled:
+        (yield* text("PEAL_DEV_TELEMETRY", "off")).trim().toLowerCase() === "on" ||
+        (yield* text("PEAL_DEV_TELEMETRY", "off")).trim().toLowerCase() === "true",
+      uiPort: yield* port("PEAL_OTEL_UI_PORT", 13_000),
+      grpcPort: yield* port("PEAL_OTEL_GRPC_PORT", 14_317),
+      httpPort: yield* port("PEAL_OTEL_HTTP_PORT", 14_318),
+    },
   } satisfies DevSettings;
 }).pipe(Effect.orDie);

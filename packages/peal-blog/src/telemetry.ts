@@ -149,7 +149,7 @@ const attrsOf = (
 ): readonly OtlpAttribute[] => [
   { key: "http.request.method", value: { stringValue: method } },
   { key: "http.route", value: { stringValue: route } },
-  { key: "http.response.status_code", value: { intValue: String(status) } },
+  { key: "http.response.status_code", value: { stringValue: String(status) } },
   { key: "peal.surface", value: { stringValue: "blog" } },
 ];
 

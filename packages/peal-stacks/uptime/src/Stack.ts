@@ -12,6 +12,7 @@ export interface UptimeOutputs {
   readonly alerting: "telegram" | "off";
   readonly productionHeartbeatToken: Redacted.Redacted<string> | undefined;
   readonly monitor: string;
+  readonly canary?: string;
 }
 
 /** The one stage the Uptime stack has. */

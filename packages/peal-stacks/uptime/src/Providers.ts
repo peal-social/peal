@@ -1,3 +1,4 @@
+import * as Cloudflare from "@alchemy.run/cloudflare";
 import * as Docker from "@alchemy.run/docker";
 import * as Provider from "alchemy/Provider";
 import { Random, RandomProvider } from "alchemy/Random";
@@ -17,6 +18,7 @@ export class Providers extends Provider.ProviderCollection<Providers>()("Peal.Up
  */
 export const providers = () =>
   Layer.mergeAll(
+    Cloudflare.providers(),
     Docker.providers(),
     Layer.effect(Providers, Provider.collection([Random])).pipe(Layer.provide(RandomProvider())),
     SteadyBuilds,

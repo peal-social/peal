@@ -321,7 +321,13 @@ export const recordWebRequest = (input: {
   const route = normalizeWebRoute(input.pathname);
   const method = input.method.toUpperCase();
   const durationSeconds = Math.max(0, input.endMs - input.startMs) / 1000;
-  const attrs: ReadonlyArray<OtlpAttr> = [
+  const metricAttrs: ReadonlyArray<OtlpAttr> = [
+    strAttr("http.request.method", method),
+    strAttr("http.route", route),
+    strAttr("http.response.status_code", String(Math.trunc(input.status))),
+    strAttr("peal.surface", "web"),
+  ];
+  const spanAttrs: ReadonlyArray<OtlpAttr> = [
     strAttr("http.request.method", method),
     strAttr("http.route", route),
     intAttr("http.response.status_code", input.status),
@@ -335,7 +341,7 @@ export const recordWebRequest = (input: {
   if (existingCounter !== undefined) {
     existingCounter.count += 1;
   } else if (requestCounters.size < 500) {
-    requestCounters.set(key, { attributes: attrs, count: 1 });
+    requestCounters.set(key, { attributes: metricAttrs, count: 1 });
   }
 
   const histKey = `${method}|${route}|${input.status}`;
@@ -343,7 +349,7 @@ export const recordWebRequest = (input: {
 
   if (hist === undefined && durationHistograms.size < 500) {
     hist = {
-      attributes: attrs,
+      attributes: metricAttrs,
       bucketCounts: Array.from({ length: histogramBounds.length + 1 }, () => 0),
       count: 0,
       sum: 0,
@@ -363,7 +369,7 @@ export const recordWebRequest = (input: {
   // Record server span (tail sampling in otel-collector keeps 100% of errors/slow, samples healthy).
   if (pendingSpans.length < maxBuffered) {
     pendingSpans.push({
-      attributes: attrs,
+      attributes: spanAttrs,
       endTimeUnixNano: `${Math.trunc(input.endMs)}000000`,
       kind: 2,
       name: `${method} ${route}`,
@@ -386,7 +392,7 @@ export const recordWebRequest = (input: {
   if ((input.status >= 500 || input.error !== undefined) && pendingLogs.length < maxBuffered) {
     pendingLogs.push({
       attributes: [
-        ...attrs,
+        ...metricAttrs,
         strAttr("trace_id", input.span.traceId),
         ...(input.error === undefined
           ? []

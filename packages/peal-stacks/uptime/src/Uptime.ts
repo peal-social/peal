@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import * as Cloudflare from "@alchemy.run/cloudflare";
 import * as Docker from "@alchemy.run/docker";
 import * as Alchemy from "alchemy";
 import type { Input } from "alchemy/Input";
@@ -13,6 +14,7 @@ import * as FileSystem from "effect/FileSystem";
 import type * as Redacted from "effect/Redacted";
 import { pealDockerfileText } from "peal-server/Docker/PealDocker";
 import { caddyfile } from "./Caddyfile.ts";
+import { defaultCanaryTargets } from "./CanaryWorker.ts";
 import {
   accessSecretsOf,
   alertingOf,
@@ -264,11 +266,39 @@ export const uptime = (settings: UptimeSettings, inputs: UptimeInputs) =>
       },
     });
 
+    // Independent external dead-man's-switch on Cloudflare Workers Cron (*/5 * * * *),
+    // outside the Hetzner sandbox host, probing production /api/ready, status.peal.social,
+    // and Gatus itself so a sandbox server outage never silences uptime monitoring.
+    const productionEnv = settings.environments.find((env) => env.name === "production");
+    const canaryTargets = defaultCanaryTargets(
+      `https://${productionEnv?.hostnames.app ?? "app.peal.social"}`,
+      settings.statusHostname,
+    );
+    const canaryEnv: Record<string, string | Redacted.Redacted<string>> = {
+      CANARY_TARGETS_JSON: JSON.stringify(canaryTargets),
+    };
+    if (alertingValues.SLACK_ALERTS_WEBHOOK_URL !== undefined) {
+      canaryEnv["SLACK_WEBHOOK_URL"] = alertingValues.SLACK_ALERTS_WEBHOOK_URL;
+    }
+    if (alertingValues.TELEGRAM_BOT_TOKEN !== undefined) {
+      canaryEnv["TELEGRAM_BOT_TOKEN"] = alertingValues.TELEGRAM_BOT_TOKEN;
+    }
+    if (alertingValues.TELEGRAM_CHAT_ID !== undefined) {
+      canaryEnv["TELEGRAM_CHAT_ID"] = alertingValues.TELEGRAM_CHAT_ID;
+    }
+    const canary = yield* Cloudflare.Worker("Canary", {
+      name: "peal-uptime-canary",
+      main: fileURLToPath(new URL("./CanaryWorker.ts", import.meta.url)),
+      crons: ["*/5 * * * *"],
+      env: canaryEnv,
+    });
+
     return {
       heartbeatUrl: `https://${settings.hostname}/api/v1/endpoints/<group>_alerting-heartbeat/external`,
       statusPage: `https://${settings.statusHostname}/`,
       alerting: alerting.telegram ? "telegram" : "off",
       productionHeartbeatToken: heartbeats["production"],
       monitor: monitor.name,
+      canary: canary.workerName,
     };
   });

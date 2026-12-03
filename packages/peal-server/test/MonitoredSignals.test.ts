@@ -2,13 +2,17 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "@effect/vitest";
 import { schedulerScript } from "../src/Docker/Backups.ts";
-import { collectorConfig, collectorConfigText } from "../src/Docker/CollectorConfig.ts";
-import { jobs } from "../src/Jobs.ts";
+import {
+  collectorConfig,
+  collectorConfigText,
+  collectorInternalMetrics,
+} from "../src/Docker/CollectorConfig.ts";
+import { allCronNames, jobs } from "../src/Jobs.ts";
 
 // The Telemetry stack's monitors at Axiom (`peal-stacks/telemetry/src/Monitors.ts`)
-// read names the server's processes report: each name a monitor reads is
-// tied here to what reports it, so a rename breaks this test rather than
-// an alert.
+// read names the server's processes report: EVERY metric name, label, service name,
+// and log body a monitor reads is tied here to what emits it, so a rename breaks
+// this contract test rather than silently breaking an alert.
 
 const root = new URL("..", import.meta.url).pathname;
 const read = (path: string) => readFileSync(join(root, path), "utf8");
@@ -28,6 +32,11 @@ const serverOptions = {
     },
   },
   operator: undefined,
+  postgres: {
+    endpoint: "postgres:5432",
+    username: "peal_metrics",
+    database: "peal",
+  },
 } as const;
 
 /** The names a `const <name> = [...] as const` list of the monitors holds. */
@@ -41,17 +50,69 @@ const listIn = (name: string): ReadonlyArray<string> => {
 };
 
 describe("the signals the monitors read", () => {
-  it("name daily crons that exist; every other cron is watched hourly", () => {
+  it("name daily crons that exist; every other cron (including mediaOrphanSweep) is watched hourly", () => {
     const daily = listIn("dailyCrons");
     expect(daily.length).toBeGreaterThan(0);
     for (const cron of daily) expect(Object.keys(jobs)).toContain(cron);
+    expect(allCronNames).toContain("mediaOrphanSweep");
   });
 
-  it("read the crons' gauge under the name the runners export", () => {
+  it("read cron counters and gauges under the names the runners export", () => {
     const jobsSource = read("src/Jobs.ts");
+    const orphanSweepSource = read("src/Media/OrphanSweepCron.ts");
+    expect(jobsSource).toContain('Metric.counter("peal.cron.runs"');
     expect(jobsSource).toContain('Metric.gauge("peal.cron.last_success"');
-    expect(jobsSource).toContain("{ cron: name }");
-    expect(monitors).toContain('metric("peal.cron.last_success")');
+    expect(jobsSource).toContain('Metric.histogram("peal.cron.duration"');
+    expect(jobsSource).toContain("{ cron: name, outcome }");
+    expect(orphanSweepSource).toContain('recordCronRun("mediaOrphanSweep"');
+    expect(monitors).toContain('metric("peal.cron.runs")');
+    expect(monitors).toContain('outcome == "ok"');
+    expect(monitors).toContain('outcome == "failed"');
+  });
+
+  it("read HTTP RED metrics under the names Api, web, blog, and docs emit", () => {
+    const httpMetrics = read("src/HttpMetrics.ts");
+    const webInstr = read("../peal-web/src/instrumentation.ts");
+    const blogInstr = read("../peal-blog/src/telemetry.ts");
+    const docsInstr = read("../peal-docker/config/docs/serve.ts");
+
+    for (const source of [httpMetrics, webInstr, blogInstr, docsInstr]) {
+      expect(source).toContain("peal.http.requests");
+      expect(source).toContain("http.server.request.duration");
+      expect(source).toContain("http.response.status_code");
+      expect(source).toContain("peal.surface");
+    }
+    expect(monitors).toContain('mpl(metricsDataset, "peal.http.requests")');
+    expect(monitors).toContain('metric("http.server.request.duration")');
+    expect(monitors).toContain("`peal.surface`");
+  });
+
+  it("read client error and product analytics counters under the names the server emits", () => {
+    const clientErrors = read("src/ClientErrors.ts");
+    const analytics = read("src/ProductAnalytics/PostHogProductAnalytics.ts");
+    expect(clientErrors).toContain('Metric.counter("peal.client_errors"');
+    expect(clientErrors).toContain('Metric.counter("peal.client_errors.dropped"');
+    expect(clientErrors).toContain("The web app reported an error");
+    expect(analytics).toContain('Metric.counter("peal.product_analytics.events"');
+
+    expect(monitors).toContain('metric("peal.client_errors")');
+    expect(monitors).toContain('metric("peal.client_errors.dropped")');
+    expect(monitors).toContain('metric("peal.product_analytics.events")');
+    expect(monitors).toContain('body != "The web app reported an error"');
+  });
+
+  it("read webhook delivery metrics under the names ReceiversLive emits", () => {
+    const domainMetrics = read("src/DomainMetrics.ts");
+    expect(domainMetrics).toContain('Metric.counter("peal.webhooks.deliveries"');
+    expect(domainMetrics).toContain('Metric.histogram("peal.webhooks.delivery.duration"');
+    expect(monitors).toContain('metric("peal.webhooks.delivery.duration")');
+    expect(monitors).toContain('metric("peal.webhooks.deliveries")');
+  });
+
+  it("read runtime process starts under the name RuntimeMetrics emits", () => {
+    const runtimeMetrics = read("src/RuntimeMetrics.ts");
+    expect(runtimeMetrics).toContain('Metric.counter("peal.process.starts"');
+    expect(monitors).toContain('metric("peal.process.starts")');
   });
 
   it("read the backups' gauges under the names the scheduler posts, in seconds", () => {
@@ -77,27 +138,38 @@ describe("the signals the monitors read", () => {
     expect(listIn("publishingConsumers").toSorted()).toStrictEqual(["Dispatch", "SendTarget"]);
   });
 
-  it("read the Api's answers from the line it logs for each, under the Api's service name", () => {
+  it("read the Api's answers and service names from what the services export", () => {
     const answers = read("src/Docker/Answers.ts");
     expect(answers).toContain('Effect.logInfo("answered")');
     expect(answers).toContain('"http.status": response.status');
+    expect(answers).toContain("duration_ms: durationMs");
+    expect(answers).toContain('"http.route"');
     expect(read("src/Docker/PealApi.ts")).toContain('ExportToCollector("peal-api")');
-    expect(monitors).toContain(`['service.name'] == "peal-api" and body == "answered"`);
-    expect(monitors).toContain('logAttribute("http.status")');
+    expect(monitors).toContain("['service.name']");
+    expect(monitors).toContain('"peal-api"');
+    expect(monitors).toContain('"peal-runner"');
+    expect(monitors).toContain('"peal-web"');
+    expect(monitors).toContain('"peal-blog"');
+    expect(monitors).toContain('"peal-docs"');
   });
 
-  it("read the RAID arrays' and the disks' health under the names a dedicated server's timer posts", () => {
-    const script = read("../peal-stacks/servers/src/Host/DiskHealth.ts");
+  it("read the RAID arrays', disks', and container health under the names host timers post", () => {
+    const diskScript = read("../peal-stacks/servers/src/Host/DiskHealth.ts");
+    const containerScript = read("../peal-stacks/servers/src/Host/ContainerHealth.ts");
     for (const name of ["peal_host_raid_degraded", "peal_host_disks_failing"]) {
-      expect(script).toContain(`gauge ${name} `);
+      expect(diskScript).toContain(`gauge ${name} `);
       expect(monitors).toContain(`metric("${name}")`);
     }
-    // It reaches the collector's OTLP port inside its container, the port a server's configuration opens.
-    expect(script).toContain("http://127.0.0.1:4318/v1/metrics");
+    for (const name of ["peal_service_running", "peal_container_oom_killed"]) {
+      expect(containerScript).toContain(`gauge_service ${name} `);
+      expect(monitors).toContain(`metric("${name}")`);
+    }
+    expect(diskScript).toContain("http://127.0.0.1:4318/v1/metrics");
+    expect(containerScript).toContain("http://127.0.0.1:4318/v1/metrics");
     expect(collectorConfigText(serverOptions)).toContain('"endpoint": "0.0.0.0:4318"');
   });
 
-  it("read the server's disk and memory from what a server stage's collector scrapes of the host", () => {
+  it("read Postgres, host, and collector internal metrics from what the collector scrapes", () => {
     const collector = collectorConfig(serverOptions);
     expect(collector.receivers.host_metrics?.root_path).toBe("/hostfs");
     expect(
@@ -107,9 +179,65 @@ describe("the signals the monitors read", () => {
       mount_points: ["/"],
     });
     expect(collector.receivers.host_metrics?.scrapers.memory).toStrictEqual({});
-    expect(collector.service.pipelines.metrics.receivers).toStrictEqual(["otlp", "host_metrics"]);
-    expect(monitors).toContain('metric("system.filesystem.usage")');
-    expect(monitors).toContain('metric("system.memory.usage")');
+    expect(collector.service.pipelines.metrics.receivers).toStrictEqual([
+      "otlp",
+      "host_metrics",
+      "postgresql",
+    ]);
+    for (const name of [
+      "system.filesystem.usage",
+      "system.memory.usage",
+      "postgresql.backends",
+      "postgresql.connection.max",
+      "postgresql.deadlocks",
+    ]) {
+      expect(monitors).toContain(`metric("${name}")`);
+    }
+    for (const name of [
+      "otelcol_exporter_send_failed_spans",
+      "otelcol_exporter_send_failed_log_records",
+      "otelcol_exporter_send_failed_metric_points",
+      "otelcol_processor_refused_spans",
+    ]) {
+      expect(collectorInternalMetrics).toContain(name);
+      expect(monitors).toContain(`metric("${name}")`);
+    }
+  });
+
+  it("never leaves any metric(...) reference in Monitors.ts unverified", () => {
+    const referenced = new Set(
+      [...monitors.matchAll(/metric\("(?<name>[^"]+)"\)/gu)].map((m) => m.groups?.["name"] ?? ""),
+    );
+    const knownSources = new Set([
+      "http.server.request.duration",
+      "peal.client_errors",
+      "peal.client_errors.dropped",
+      "peal.product_analytics.events",
+      "domain.lag",
+      "domain.runs",
+      "peal.webhooks.delivery.duration",
+      "peal.webhooks.deliveries",
+      "peal.cron.runs",
+      "otelcol_exporter_send_failed_spans",
+      "otelcol_exporter_send_failed_log_records",
+      "otelcol_exporter_send_failed_metric_points",
+      "otelcol_processor_refused_spans",
+      "peal_service_running",
+      "postgresql.backends",
+      "postgresql.connection.max",
+      "postgresql.deadlocks",
+      "peal_container_oom_killed",
+      "peal.process.starts",
+      "system.filesystem.usage",
+      "system.memory.usage",
+      "peal_host_raid_degraded",
+      "peal_host_disks_failing",
+      "peal_backup_last_success_timestamp",
+      "peal_backup_last_failure_timestamp",
+    ]);
+    for (const name of referenced) {
+      expect(knownSources.has(name), `Unverified monitor metric: ${name}`).toBe(true);
+    }
   });
 });
 

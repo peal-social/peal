@@ -26,6 +26,12 @@ export default Alchemy.Stack(
       smtpUrl: `smtp://127.0.0.1:${settings.mailpit.smtpPort}`,
       mailpitUrl: `http://127.0.0.1:${settings.mailpit.port}`,
       stripeMockUrl: `http://127.0.0.1:${settings.stripeMock.port}`,
+      ...(settings.telemetry.enabled
+        ? {
+            telemetryUi: `http://127.0.0.1:${settings.telemetry.uiPort}`,
+            otlpEndpoint: `http://127.0.0.1:${settings.telemetry.httpPort}`,
+          }
+        : {}),
     };
   }),
 );

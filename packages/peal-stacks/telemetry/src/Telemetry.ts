@@ -3,6 +3,7 @@ import * as Output from "alchemy/Output";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
+import { dashboardsOf } from "./Dashboards.ts";
 import { monitorsOf } from "./Monitors.ts";
 import { signals, type Signal, type TelemetrySettings } from "./Settings.ts";
 
@@ -198,6 +199,23 @@ export const telemetry = (settings: TelemetrySettings, destinations: AlertDestin
         includeChart: false,
         notifierIds: monitor.wakesRoutine ? routineIds : notifierIds,
       });
+    }
+
+    for (const dashboard of dashboardsOf(settings)) {
+      const document = named.pipe(
+        Output.map((): Axiom.DashboardProps["dashboard"] => ({
+          name: dashboard.name,
+          owner: "",
+          description: dashboard.description,
+          charts: [...dashboard.charts],
+          layout: [...dashboard.layout],
+          refreshTime: 60,
+          schemaVersion: 2,
+          timeWindowStart: "qr-now-24h",
+          timeWindowEnd: "qr-now",
+        })),
+      );
+      yield* Axiom.Dashboard(dashboard.id, { dashboard: document });
     }
 
     return {

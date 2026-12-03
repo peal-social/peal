@@ -136,5 +136,25 @@ export const DevServices = (settings: DevSettings) =>
       },
     });
 
-    return { postgres, seaweedfs, mailpit, stripeMock };
+    const otelLgtm = settings.telemetry.enabled
+      ? yield* Docker.Container("Telemetry", {
+          ...restarted,
+          name: devContainers.otelLgtm,
+          image: devImages.otelLgtm,
+          ports: [
+            loopback(settings.telemetry.uiPort, 3000),
+            loopback(settings.telemetry.grpcPort, 4317),
+            loopback(settings.telemetry.httpPort, 4318),
+          ],
+          healthcheck: {
+            cmd: [
+              "CMD-SHELL",
+              "curl --fail --silent --output /dev/null http://127.0.0.1:3000/api/health",
+            ],
+            ...timing,
+          },
+        })
+      : undefined;
+
+    return { postgres, seaweedfs, mailpit, stripeMock, otelLgtm };
   });

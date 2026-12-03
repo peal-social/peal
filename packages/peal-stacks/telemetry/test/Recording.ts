@@ -43,6 +43,17 @@ const attributesOf = (options: RecordingOptions, type: string, id: string, props
     return { ...props, id: String(props["name"]), edgeDeploymentUrl: options.edgeUrl };
   if (type === "Axiom.ApiToken")
     return { ...props, id: `${id}-id`, token: Redacted.make(`synthetic-${id}-token`) };
+  if (type === "Axiom.Dashboard")
+    return {
+      ...props,
+      id: `${id}-id`,
+      uid: `${id}-uid`,
+      createdAt: undefined,
+      createdBy: undefined,
+      updatedAt: undefined,
+      updatedBy: undefined,
+      dashboard: props["dashboard"],
+    };
   return { ...props, id: `${id}-id` };
 };
 

@@ -10,7 +10,7 @@ import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as Schedule from "effect/Schedule";
 import * as Stream from "effect/Stream";
-import { devContainers } from "../src/Settings.ts";
+import { devContainers, readDevSettings } from "../src/Settings.ts";
 
 /** A container's health as `docker inspect` reports it; a container missing or without one is not healthy. */
 const healthOf = (name: string) =>
@@ -33,8 +33,31 @@ const healthOf = (name: string) =>
     Effect.orElseSucceed(() => "missing"),
   );
 
-const notHealthy = Effect.filter(Object.values(devContainers), (name) =>
-  healthOf(name).pipe(Effect.map((health) => health !== "healthy")),
+const expectedContainers = readDevSettings.pipe(
+  Effect.map((settings) =>
+    settings.telemetry.enabled
+      ? [
+          devContainers.postgres,
+          devContainers.seaweedfs,
+          devContainers.mailpit,
+          devContainers.stripeMock,
+          devContainers.otelLgtm,
+        ]
+      : [
+          devContainers.postgres,
+          devContainers.seaweedfs,
+          devContainers.mailpit,
+          devContainers.stripeMock,
+        ],
+  ),
+);
+
+const notHealthy = expectedContainers.pipe(
+  Effect.flatMap((containers) =>
+    Effect.filter(containers, (name) =>
+      healthOf(name).pipe(Effect.map((health) => health !== "healthy")),
+    ),
+  ),
 );
 
 const program = notHealthy.pipe(

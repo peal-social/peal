@@ -84,7 +84,7 @@ export const normalizeHttpRoute = (rawPath: string): string => {
   for (let i = 1; i < segments.length; i += 1) {
     const segment = segments[i] ?? "";
     const previous = segments[i - 1] ?? "";
-    if (previous === "w" && (segments[1] === "rpc" || segments[2] === "rpc")) {
+    if (previous === "w") {
       segments[i] = ":workspace";
       continue;
     }

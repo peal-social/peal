@@ -26,9 +26,17 @@ describe("the development stack", () => {
         [15_432, 18_333, 18_888, 11_025, 18_025, 12_111],
       );
       assert.strictEqual(settings.s3.bucket, "peal-media");
+      assert.strictEqual(settings.telemetry.enabled, false);
+      assert.deepStrictEqual(
+        [settings.telemetry.uiPort, settings.telemetry.grpcPort, settings.telemetry.httpPort],
+        [13_000, 14_317, 14_318],
+      );
 
-      const moved = yield* readDevSettings.pipe(withEnvironment({ PEAL_POSTGRES_PORT: "25432" }));
+      const moved = yield* readDevSettings.pipe(
+        withEnvironment({ PEAL_POSTGRES_PORT: "25432", PEAL_DEV_TELEMETRY: "on" }),
+      );
       assert.strictEqual(moved.postgres.port, 25_432);
+      assert.strictEqual(moved.telemetry.enabled, true);
     }),
   );
 });

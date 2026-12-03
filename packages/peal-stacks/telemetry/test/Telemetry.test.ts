@@ -4,6 +4,7 @@ import * as Exit from "effect/Exit";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import { retentionPeriods } from "peal-contract/data-processing";
+import { dashboardsOf, mplQueryPackOf } from "../src/Dashboards.ts";
 import { dailyCrons, monitorsOf, publishingConsumers } from "../src/Monitors.ts";
 import { type TelemetryStage, telemetrySettings, telemetryStages } from "../src/Settings.ts";
 import {
@@ -60,45 +61,30 @@ const props = (
   return found as Readonly<Record<string, unknown>>;
 };
 
-/** The monitors' logical ids, as the program names them. */
-const monitorIds = [
-  "Silent",
-  "FailingRequests",
-  "ErrorLogs",
-  "PublishingStalled",
-  "PublishingRunsFailing",
-  "CronsStopped",
-  "DailyCronsStopped",
-  "DiskAlmostFull",
-  "MemoryLow",
-  "RaidDegraded",
-  "DiskFailing",
-  "BackupStale",
-  "BackupsUnreported",
-  "BackupFailed",
-];
+const pascal = (name: string) =>
+  name
+    .split("-")
+    .map((part) => `${part.charAt(0).toUpperCase()}${part.slice(1)}`)
+    .join("");
 
-/** The monitors whose alert wakes the routine in production: failures that leave something to read. */
-const investigated = [
-  "FailingRequests",
-  "ErrorLogs",
-  "PublishingStalled",
-  "PublishingRunsFailing",
-  "CronsStopped",
-  "DailyCronsStopped",
-];
+const productionMonitors = monitorsOf(telemetrySettings.production);
+const monitorIds = productionMonitors.map((m) => pascal(m.id));
+const investigated = productionMonitors.filter((m) => m.wakesRoutine).map((m) => pascal(m.id));
+const dashboardIds = dashboardsOf(telemetrySettings.production).map((d) => d.id);
 
 describe("the Telemetry stack", () => {
   it.effect(
-    "has a stage per stage that sends, each making its own datasets, token, notifiers and monitors",
+    "has a stage per stage that sends, each making its own datasets, token, notifiers, monitors and dashboards",
     () =>
       Effect.gen(function* () {
         assert.deepStrictEqual(telemetryStages, ["sandbox", "production"]);
+        assert.strictEqual(dashboardIds.length, 8);
         const production = yield* record("production", withRoutine);
         assert.deepStrictEqual(
           production.recorded.map(({ type, id }) => `${type} ${id}`).toSorted(),
           [
             "Axiom.ApiToken Ingest",
+            ...dashboardIds.map((id) => `Axiom.Dashboard ${id}`),
             "Axiom.Dataset Logs",
             "Axiom.Dataset Metrics",
             "Axiom.Dataset Traces",
@@ -113,6 +99,7 @@ describe("the Telemetry stack", () => {
           sandbox.recorded.map(({ type, id }) => `${type} ${id}`).toSorted(),
           [
             "Axiom.ApiToken Ingest",
+            ...dashboardIds.map((id) => `Axiom.Dashboard ${id}`),
             "Axiom.Dataset Logs",
             "Axiom.Dataset Metrics",
             "Axiom.Dataset Traces",
@@ -254,7 +241,6 @@ describe("the Telemetry stack", () => {
           },
         );
         assert.deepStrictEqual(customWebhook.headers, { "Content-Type": "application/json" });
-        // Shown as a plan shows it, the token appears nowhere.
         assert.notInclude(JSON.stringify(telegram), syntheticBotToken);
       }),
   );
@@ -318,10 +304,8 @@ describe("the Telemetry stack", () => {
           const monitor = props(recorded, id);
           const query = String(monitor["aplQuery"] ?? monitor["mplQuery"]);
           assert.match(query, new RegExp(`peal-${stage}-(traces|logs|metrics)`), id);
-          // Never another stage's.
           const other = stage === "sandbox" ? "production" : "sandbox";
           assert.notInclude(query, `peal-${other}-`, id);
-          // Exactly one language per monitor: APL on events, MPL on the metrics dataset.
           assert.isTrue(
             (monitor["aplQuery"] === undefined) !== (monitor["mplQuery"] === undefined),
             id,
@@ -333,18 +317,56 @@ describe("the Telemetry stack", () => {
     }),
   );
 
-  it("names its monitors after the stage, each one once", () => {
+  it("names its monitors after the stage with structured runbook descriptions", () => {
     const monitors = monitorsOf(telemetrySettings.production);
     assert.strictEqual(new Set(monitors.map((monitor) => monitor.id)).size, monitors.length);
     assert.strictEqual(
-      monitorName(telemetrySettings.sandbox, "Publishing is late"),
-      "Publishing is late (sandbox)",
+      monitorName(telemetrySettings.sandbox, "Publishing lag exceeds 2m SLO"),
+      "Publishing lag exceeds 2m SLO (sandbox)",
     );
-    for (const monitor of monitors)
-      assert.match(monitor.description, /^(Critical|Warning)\. /u, monitor.id);
+    for (const monitor of monitors) {
+      assert.match(monitor.description, /^(Critical|Warning)\. .+ Action: .+ Query: /u, monitor.id);
+    }
   });
 
-  it.effect("keeps the thresholds and waits the Grafana rules had", () =>
+  it.effect("declares all 8 Axiom dashboards with valid v2 schema and stage-scoped queries", () =>
+    Effect.gen(function* () {
+      for (const stage of telemetryStages) {
+        const { recorded } = yield* record(stage);
+        const other = stage === "sandbox" ? "production" : "sandbox";
+        for (const id of dashboardIds) {
+          const doc = props(recorded, id)["dashboard"] as {
+            readonly name: string;
+            readonly owner: string;
+            readonly schemaVersion: number;
+            readonly timeWindowStart: string;
+            readonly timeWindowEnd: string;
+            readonly charts: ReadonlyArray<{ readonly id: string; readonly type: string }>;
+            readonly layout: ReadonlyArray<{ readonly i: string }>;
+          };
+          assert.include(doc.name, `(${stage})`, id);
+          assert.strictEqual(doc.owner, "", id);
+          assert.strictEqual(doc.schemaVersion, 2, id);
+          assert.strictEqual(doc.timeWindowStart, "qr-now-24h", id);
+          assert.strictEqual(doc.timeWindowEnd, "qr-now", id);
+          assert.deepStrictEqual(
+            doc.layout.map((cell) => cell.i),
+            doc.charts.map((chart) => chart.id),
+            id,
+          );
+          assert.notInclude(JSON.stringify(doc), `peal-${other}-`, id);
+        }
+        const pack = mplQueryPackOf(telemetrySettings[stage]);
+        assert.isAtLeast(pack.length, 8);
+        for (const entry of pack) {
+          assert.include(entry.mpl, `\`peal-${stage}-metrics\`:`, entry.id);
+          assert.notInclude(entry.mpl, `peal-${other}-`, entry.id);
+        }
+      }
+    }),
+  );
+
+  it.effect("enforces SLO burn rates, restart-safe cron checks, and ingest budget guardrails", () =>
     Effect.gen(function* () {
       const { recorded } = yield* record("production");
       const silent = props(recorded, "Silent");
@@ -355,28 +377,45 @@ describe("the Telemetry stack", () => {
         "union ['peal-production-traces'], ['peal-production-logs']",
       );
 
+      // Fast & slow API availability burn-rate alerts run on metrics, never sampled spans or logs.
       const failing = props(recorded, "FailingRequests");
-      assert.include(String(failing["aplQuery"]), `body == "answered"`);
-      assert.include(
-        String(failing["aplQuery"]),
-        "min_of(todouble(failed), 100.0 * failed / total)",
-      );
+      assert.include(String(failing["mplQuery"]), "`peal.http.requests`");
       assert.deepInclude(failing, {
         operator: "AboveOrEqual",
-        threshold: 5,
-        triggerAfterNPositiveResults: 5,
+        threshold: 0.02,
+        triggerAfterNPositiveResults: 3,
       });
 
+      const slowBurn = props(recorded, "ApiAvailabilitySlowBurn");
+      assert.include(String(slowBurn["mplQuery"]), "`peal.http.requests`");
+      assert.deepInclude(slowBurn, { operator: "AboveOrEqual", threshold: 0.006 });
+
+      // Publishing p95 lag SLO tightened to 2 minutes (120,000 ms).
       const stalled = props(recorded, "PublishingStalled");
       assert.include(String(stalled["mplQuery"]), "interpolate_cumulative_histogram(rate, 0.95)");
       assert.include(String(stalled["mplQuery"]), `in ["${publishingConsumers.join('", "')}"]`);
-      assert.deepInclude(stalled, { operator: "Above", threshold: 300_000 });
+      assert.deepInclude(stalled, { operator: "Above", threshold: 120_000 });
 
+      // Crons use restart-safe `peal.cron.runs` counts instead of brittle `offset -2h`/`-26h`.
       const crons = String(props(recorded, "CronsStopped")["mplQuery"]);
-      assert.include(crons, `where not (cron in ["${dailyCrons.join('", "')}"])`);
-      assert.include(crons, "offset -2h");
-      assert.include(String(props(recorded, "DailyCronsStopped")["mplQuery"]), "offset -26h");
-      assert.include(String(props(recorded, "BackupStale")["mplQuery"]), "offset -25h");
+      assert.include(crons, "`peal.cron.runs`");
+      assert.include(crons, `not (cron in ["${dailyCrons.join('", "')}"])`);
+      assert.notInclude(crons, "offset -2h");
+
+      const daily = String(props(recorded, "DailyCronsStopped")["mplQuery"]);
+      assert.include(daily, "`peal.cron.runs`");
+      assert.notInclude(daily, "offset -26h");
+
+      // Ingest budget guardrails at 60% (83 MB/h) and 80% (111 MB/h) of the $25/mo cap.
+      assert.deepInclude(props(recorded, "IngestBudget60pct"), {
+        operator: "Above",
+        threshold: 83,
+      });
+      assert.deepInclude(props(recorded, "IngestBudget80pct"), {
+        operator: "Above",
+        threshold: 111,
+      });
+
       assert.strictEqual(props(recorded, "BackupsUnreported")["alertOnNoData"], true);
       assert.deepInclude(props(recorded, "DiskAlmostFull"), { operator: "Below", threshold: 0.1 });
       assert.deepInclude(props(recorded, "MemoryLow"), {
