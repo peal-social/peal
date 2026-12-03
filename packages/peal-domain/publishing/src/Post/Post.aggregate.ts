@@ -11,10 +11,11 @@ import { isApplication, isImpersonated } from "../Approval/Admission.ts";
 import { ApprovalChanged } from "../Approval/ApprovalChanged.rejection.ts";
 import { ApprovePost, PostApproved } from "../Approval/ApprovePost.command.ts";
 import { PostRejected, RejectPost } from "../Approval/RejectPost.command.ts";
-import { hasChangeCallInFlight } from "../Change/Change.ts";
+import { hasChangeCallInFlight, type PartToChange } from "../Change/Change.ts";
 import {
   endCall,
   partsToRemove,
+  partToEdit,
   refusalOf,
   releaseHold,
   requested,
@@ -22,14 +23,18 @@ import {
   takeHold,
 } from "../Change/Changing.ts";
 import { EndChangeCall } from "../Change/EndChangeCall.command.ts";
+import { PinTarget } from "../Change/PinTarget.command.ts";
 import { ReleaseHold } from "../Change/ReleaseHold.command.ts";
+import { SetCommentsEnabled } from "../Change/SetCommentsEnabled.command.ts";
 import { StartChangeCall } from "../Change/StartChangeCall.command.ts";
 import { TakeHold } from "../Change/TakeHold.command.ts";
+import { UnpinTarget } from "../Change/UnpinTarget.command.ts";
 import {
   ChangeRequested,
   NotChangeable,
   UnpublishTarget,
 } from "../Change/UnpublishTarget.command.ts";
+import { UpdateTargetMetadata } from "../Change/UpdateTargetMetadata.command.ts";
 import {
   approvePosts,
   createPosts,
@@ -65,6 +70,7 @@ import { LeaveOutRest } from "./LeaveOutRest.command.ts";
 import { PostFinished } from "./PostFinished.event.ts";
 import { PostNotFound } from "./PostNotFound.rejection.ts";
 import { applyAll, fold, liveFold, PostState, type Written } from "./PostState.ts";
+import { RetryPost } from "./RetryPost.command.ts";
 import { RetryTarget, TargetNotFound, TargetRetried } from "./RetryTarget.command.ts";
 import { ApprovalRequested, PlanLimitReached, PostScheduled } from "./SchedulePost.command.ts";
 import { PostMissed, PublishingStarted, StartPublishing } from "./StartPublishing.command.ts";
@@ -96,6 +102,15 @@ export const freedBy = (post: Written): Freed =>
 
 const targetIn = (post: Written, targetId: string): Target | undefined =>
   post.targets.find((target) => target.targetId === targetId);
+
+const rootPartOf = (target: Target): PartToChange | undefined => {
+  const part = partToEdit(target, 0);
+  if (part !== undefined) return part;
+  if (target.status._tag === "Published" && target.status.platformPostId !== null) {
+    return { index: 0, platformPostId: target.status.platformPostId };
+  }
+  return undefined;
+};
 
 // The member of the post's workspace with this permission.
 const memberOf = (post: Written, permission: Permission) =>
@@ -177,11 +192,16 @@ export class Post extends Domain.Aggregate(
       StartCall,
       DispatchCall,
       EndCall,
+      RetryPost,
       RetryTarget,
       ConfirmTarget,
       ApprovePost,
       RejectPost,
       UnpublishTarget,
+      PinTarget,
+      UnpinTarget,
+      SetCommentsEnabled,
+      UpdateTargetMetadata,
       DropTarget,
       LeaveOutRest,
       StartChangeCall,
@@ -396,6 +416,22 @@ export class Post extends Domain.Aggregate(
           }
         }
       },
+      RetryPost: Effect.fn(function* (s, cmd) {
+        const post = found(s, cmd.postId);
+        if (post._tag !== "Created") return yield* post;
+        yield* memberOf(post, schedulePosts);
+        if (post.status._tag !== "Finished" && post.status._tag !== "Publishing") {
+          return yield* invalid(post, "retry");
+        }
+        // Only failed retryable targets: unconfirmed targets are never retried blindly.
+        const retryable = post.targets.filter(
+          (target) => target.status._tag === "Failed" && isRetryable(target),
+        );
+        if (retryable.length === 0) return yield* invalid(post, "retry");
+        return retryable.map((target) =>
+          TargetRetried.make({ targetId: target.targetId, round: target.round + 1 }),
+        );
+      }),
       RetryTarget: Effect.fn(function* (s, cmd) {
         const post = found(s, cmd.postId);
         if (post._tag !== "Created") return yield* post;
@@ -487,6 +523,76 @@ export class Post extends Domain.Aggregate(
         if (parts === undefined) return yield* NotChangeable.make({ reason: "noPlatformId" });
         return [
           requested(target, { kind: "unpublish", part: null, text: null }, parts, actor.userId),
+        ];
+      }),
+      PinTarget: Effect.fn(function* (s, cmd) {
+        const post = found(s, cmd.postId);
+        if (post._tag !== "Created") return yield* post;
+        const actor = yield* memberOf(post, publishPosts);
+        if (isImpersonated(actor.via))
+          return yield* MissingPermission.make({ permission: publishPosts });
+        const target = targetIn(post, cmd.targetId);
+        if (target === undefined) return yield* TargetNotFound.make({ targetId: cmd.targetId });
+        const refusal = refusalOf(post, target);
+        if (refusal !== undefined) return yield* NotChangeable.make({ reason: refusal });
+        const part = rootPartOf(target);
+        if (part === undefined) return yield* NotChangeable.make({ reason: "noPlatformId" });
+        return [requested(target, { kind: "pin", part: 0, text: null }, [part], actor.userId)];
+      }),
+      UnpinTarget: Effect.fn(function* (s, cmd) {
+        const post = found(s, cmd.postId);
+        if (post._tag !== "Created") return yield* post;
+        const actor = yield* memberOf(post, publishPosts);
+        if (isImpersonated(actor.via))
+          return yield* MissingPermission.make({ permission: publishPosts });
+        const target = targetIn(post, cmd.targetId);
+        if (target === undefined) return yield* TargetNotFound.make({ targetId: cmd.targetId });
+        const refusal = refusalOf(post, target);
+        if (refusal !== undefined) return yield* NotChangeable.make({ reason: refusal });
+        const part = rootPartOf(target);
+        if (part === undefined) return yield* NotChangeable.make({ reason: "noPlatformId" });
+        return [requested(target, { kind: "unpin", part: 0, text: null }, [part], actor.userId)];
+      }),
+      SetCommentsEnabled: Effect.fn(function* (s, cmd) {
+        const post = found(s, cmd.postId);
+        if (post._tag !== "Created") return yield* post;
+        const actor = yield* memberOf(post, publishPosts);
+        if (isImpersonated(actor.via))
+          return yield* MissingPermission.make({ permission: publishPosts });
+        const target = targetIn(post, cmd.targetId);
+        if (target === undefined) return yield* TargetNotFound.make({ targetId: cmd.targetId });
+        const refusal = refusalOf(post, target);
+        if (refusal !== undefined) return yield* NotChangeable.make({ reason: refusal });
+        const part = rootPartOf(target);
+        if (part === undefined) return yield* NotChangeable.make({ reason: "noPlatformId" });
+        return [
+          requested(
+            target,
+            { kind: "commentsEnabled", part: 0, text: null, commentsEnabled: cmd.enabled },
+            [part],
+            actor.userId,
+          ),
+        ];
+      }),
+      UpdateTargetMetadata: Effect.fn(function* (s, cmd) {
+        const post = found(s, cmd.postId);
+        if (post._tag !== "Created") return yield* post;
+        const actor = yield* memberOf(post, publishPosts);
+        if (isImpersonated(actor.via))
+          return yield* MissingPermission.make({ permission: publishPosts });
+        const target = targetIn(post, cmd.targetId);
+        if (target === undefined) return yield* TargetNotFound.make({ targetId: cmd.targetId });
+        const refusal = refusalOf(post, target);
+        if (refusal !== undefined) return yield* NotChangeable.make({ reason: refusal });
+        const part = rootPartOf(target);
+        if (part === undefined) return yield* NotChangeable.make({ reason: "noPlatformId" });
+        return [
+          requested(
+            target,
+            { kind: "metadata", part: 0, text: null, metadata: cmd.metadata },
+            [part],
+            actor.userId,
+          ),
         ];
       }),
       DropTarget: Effect.fn(function* (s, cmd) {
@@ -596,6 +702,10 @@ export class Post extends Domain.Aggregate(
       ChangeCallEnded: (s, e) => liveFold.ChangeCallEnded(s, e),
       TargetRemoved: (s, e, { at }) => liveFold.TargetRemoved(s, e, at),
       TargetEdited: (s, e, { at }) => liveFold.TargetEdited(s, e, at),
+      TargetPinned: (s, e) => liveFold.TargetPinned(s, e),
+      TargetUnpinned: (s, e) => liveFold.TargetUnpinned(s, e),
+      TargetCommentsUpdated: (s, e) => liveFold.TargetCommentsUpdated(s, e),
+      TargetMetadataUpdated: (s, e, { at }) => liveFold.TargetMetadataUpdated(s, e, at),
       ChangeFailed: (s, e) => liveFold.ChangeFailed(s, e),
       HoldTaken: (s, e) => liveFold.HoldTaken(s, e),
       HoldReleased: (s, e) => liveFold.HoldReleased(s, e),
@@ -606,11 +716,16 @@ export class Post extends Domain.Aggregate(
       UnschedulePost: replyOf,
       CancelPost: replyOf,
       DeletePost: replyOf,
+      RetryPost: replyOf,
       RetryTarget: replyOf,
       ConfirmTarget: replyOf,
       ApprovePost: replyOf,
       RejectPost: replyOf,
       UnpublishTarget: replyOf,
+      PinTarget: replyOf,
+      UnpinTarget: replyOf,
+      SetCommentsEnabled: replyOf,
+      UpdateTargetMetadata: replyOf,
       DropTarget: replyOf,
       LeaveOutRest: replyOf,
       StartChangeCall: (s, events) => {

@@ -85,6 +85,14 @@ export class Platform extends Domain.ExternalSystem(
       error: Refusals,
     },
     edit: { args: ChangeArgs, success: Schema.Struct({}), error: Refusals },
+    pin: { args: ChangeArgs, success: Schema.Struct({}), error: Refusals },
+    unpin: { args: ChangeArgs, success: Schema.Struct({}), error: Refusals },
+    setCommentsEnabled: {
+      args: ChangeArgs,
+      success: Schema.Struct({ enabled: Schema.Boolean }),
+      error: Refusals,
+    },
+    updateMetadata: { args: ChangeArgs, success: Schema.Struct({}), error: Refusals },
   },
   {
     description:

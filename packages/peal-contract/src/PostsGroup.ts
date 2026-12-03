@@ -234,6 +234,10 @@ export const TargetSchema = Schema.Struct({
   /** When it was deleted from the platform, or last edited there. */
   removedAt: Schema.NullOr(Schema.DateTimeUtc),
   editedAt: Schema.NullOr(Schema.DateTimeUtc),
+  /** Whether the post is pinned on its platform (`null` when never changed via Peal). */
+  pinned: Schema.NullOr(Schema.Boolean),
+  /** Whether comments are enabled on its platform (`null` when never changed via Peal). */
+  commentsEnabled: Schema.NullOr(Schema.Boolean),
 }).annotate({ identifier: "PostTarget" });
 
 export const ApprovalRequestSchema = Schema.Struct({
@@ -290,6 +294,40 @@ export const LiveEditSchema = Schema.Struct({
   part: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
   text,
 }).annotate({ identifier: "LiveEdit" });
+
+export const CommentsEnabledSchema = Schema.Struct({
+  /** Whether comments are allowed on the published post. */
+  enabled: Schema.Boolean,
+}).annotate({ identifier: "CommentsEnabled" });
+
+export const TargetMetadataSchema = Schema.Struct({
+  /** New title (e.g. YouTube video title or Pinterest Pin title). */
+  title: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(200))),
+  /** New description (e.g. YouTube video description or Pinterest Pin description). */
+  description: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(5000))),
+  /** Replacement tag list (YouTube). */
+  tags: Schema.Array(Schema.String.check(Schema.isMaxLength(100)))
+    .check(Schema.isMaxLength(50))
+    .pipe(Schema.optionalKey),
+  /** YouTube video category id (from `youtubeVideoCategories` lookup). */
+  categoryId: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(32))),
+  /** Video visibility (YouTube). */
+  privacy: Schema.optionalKey(Schema.Literals(["public", "unlisted", "private"])),
+  /** Playlist id to add the video to (YouTube). */
+  playlistId: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(128))),
+  /** Self-declared made-for-kids flag (YouTube). */
+  madeForKids: Schema.optionalKey(Schema.Boolean),
+  /** Whether the video may be embedded on external sites (YouTube). */
+  embeddable: Schema.optionalKey(Schema.Boolean),
+  /** Default metadata language tag (YouTube). */
+  defaultLanguage: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(32))),
+  /** Destination Pinterest board id. */
+  boardId: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(64))),
+  /** Destination Pinterest board section id. */
+  boardSectionId: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(64))),
+  /** Destination URL on a Pinterest Pin. */
+  link: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(2048))),
+}).annotate({ identifier: "TargetMetadataUpdate" });
 
 export const PostTagsSchema = Schema.Struct({
   tagIds: Schema.Array(Schema.String).check(Schema.isMaxLength(10)),
@@ -600,6 +638,20 @@ export class PostsGroup extends HttpApiGroup.make("posts")
     }).annotateMerge(doc("Get a post's tags", "Answers a post's tags, by id. Needs post:read.")),
   )
   .add(
+    HttpApiEndpoint.post("retry", "/:postId/retry", {
+      headers: commandHeaders,
+      params: postId,
+      success: PostSchema,
+      error: [...found, InvalidTransition],
+    }).annotateMerge(
+      doc(
+        "Retry all retryable failed targets",
+        "Sends every retryable failed target of a post again in one call, each in a new round from the part after its last live part. Unconfirmed targets are never retried blindly: inspect them on the platform and confirm or retry each target individually. Refuses with InvalidTransition when no target is a retryable failure. Needs post:schedule.",
+        "/developers/posting/published",
+      ),
+    ),
+  )
+  .add(
     HttpApiEndpoint.post("retryTarget", "/:postId/targets/:targetId/retry", {
       headers: commandHeaders,
       params: targetPath,
@@ -666,6 +718,64 @@ export class PostsGroup extends HttpApiGroup.make("posts")
       doc(
         "Delete a live post from a platform",
         "Deletes a published post from one social account's platform, every part of it, the last first. A failed removal may be asked again. Needs post:publish.",
+        "/developers/posting/published",
+      ),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.post("pinTarget", "/:postId/targets/:targetId/pin", {
+      headers: commandHeaders,
+      params: targetPath,
+      success: PostSchema,
+      error: [...found, TargetNotFound, NotChangeable],
+    }).annotateMerge(
+      doc(
+        "Pin a live post",
+        "Pins a published post on one social account's platform where supported (Mastodon, Bluesky, Telegram, Slack). Runs through the durable change journal in the background: read the post to follow it. Platforms without pinning end the change with `notSupported`. Needs post:publish.",
+        "/developers/posting/published",
+      ),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.delete("unpinTarget", "/:postId/targets/:targetId/pin", {
+      headers: commandHeaders,
+      params: targetPath,
+      success: PostSchema,
+      error: [...found, TargetNotFound, NotChangeable],
+    }).annotateMerge(
+      doc(
+        "Unpin a live post",
+        "Unpins a published post on one social account's platform where supported (Mastodon, Bluesky, Telegram, Slack). Runs through the durable change journal in the background: read the post to follow it. Needs post:publish.",
+        "/developers/posting/published",
+      ),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.put("setCommentsEnabled", "/:postId/targets/:targetId/comments-enabled", {
+      headers: commandHeaders,
+      params: targetPath,
+      payload: CommentsEnabledSchema,
+      success: PostSchema,
+      error: [...found, TargetNotFound, NotChangeable],
+    }).annotateMerge(
+      doc(
+        "Toggle comments on a live post",
+        "Enables or disables comments on a published post where supported (Instagram, Bluesky). Runs through the durable change journal in the background: read the post to follow it. Platforms without comment toggling end the change with `notSupported`. Needs post:publish.",
+        "/developers/posting/published",
+      ),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.patch("updateTargetMetadata", "/:postId/targets/:targetId/metadata", {
+      headers: commandHeaders,
+      params: targetPath,
+      payload: TargetMetadataSchema,
+      success: PostSchema,
+      error: [...found, TargetNotFound, NotChangeable],
+    }).annotateMerge(
+      doc(
+        "Update live post metadata",
+        "Updates platform metadata on a published post where supported (YouTube title, description, tags, category, visibility, playlist, made-for-kids, embeddable, language; Pinterest title, description, board, board section, link). Runs through the durable change journal in the background. Needs post:publish.",
         "/developers/posting/published",
       ),
     ),

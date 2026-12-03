@@ -211,6 +211,12 @@ describe("where an edit of a channel of a live post stands", () => {
     expect(liveStateOf(target(), [change("2", "pending", null, "edit")], deletes)).toStrictEqual({
       _tag: "editing",
     });
+    expect(liveStateOf(target(), [change("2", "pending", null, "pin")], deletes)).toStrictEqual({
+      _tag: "editing",
+    });
+    expect(editStateOf(target(), [change("2", "pending", null, "metadata")], edits)).toStrictEqual({
+      _tag: "busy",
+    });
     // A failed edit leaves removal offered.
     expect(liveStateOf(target(), [change("2", "failed", "x", "edit")], deletes)).toStrictEqual({
       _tag: "offered",

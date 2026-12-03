@@ -25,10 +25,42 @@ export const changeIdOf = (targetId: PostTargetId, n: number): ChangeId =>
 /**
  * What a change does to a post live on a social account: `unpublish` deletes it
  * from the platform, every part of it, the last first; `edit` replaces the
- * text of one of its parts, nothing else. Stored: add, never rename.
+ * text of one of its parts; `pin`/`unpin` pin or unpin the post; `commentsEnabled`
+ * toggles comments on or off; `metadata` updates platform metadata (such as
+ * YouTube title, description, tags, visibility, playlist). Stored: add, never rename.
  */
-export const ChangeKind = Schema.Literals(["unpublish", "edit"]);
+export const ChangeKind = Schema.Literals([
+  "unpublish",
+  "edit",
+  "pin",
+  "unpin",
+  "commentsEnabled",
+  "metadata",
+]);
 export type ChangeKind = typeof ChangeKind.Type;
+
+/** Live metadata fields that may be updated on a published post where the platform supports them. */
+export const LiveMetadata = Schema.Struct({
+  title: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(200))),
+  description: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(5000))),
+  tags: Schema.Array(Schema.String.check(Schema.isMaxLength(100)))
+    .check(Schema.isMaxLength(50))
+    .pipe(Schema.optionalKey),
+  categoryId: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(32))),
+  privacy: Schema.optionalKey(Schema.Literals(["public", "unlisted", "private"])),
+  playlistId: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(128))),
+  madeForKids: Schema.optionalKey(Schema.Boolean),
+  embeddable: Schema.optionalKey(Schema.Boolean),
+  defaultLanguage: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(32))),
+  boardId: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(64))),
+  boardSectionId: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(64))),
+  link: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(2048))),
+}).check(
+  Schema.makeFilter((metadata) => Object.values(metadata).some((value) => value !== undefined), {
+    expected: "at least one metadata field to update",
+  }),
+);
+export type LiveMetadata = typeof LiveMetadata.Type;
 
 /** A live part to delete or edit: its place in the post, and the platform's id for it. Never content. */
 export const PartToChange = Schema.Struct({ index: Schema.Int, platformPostId: Schema.String });
@@ -43,6 +75,10 @@ export type PartToChange = typeof PartToChange.Type;
 export const ChangeOutcome = Schema.Union([
   Schema.TaggedStruct("Removed", { alreadyGone: Schema.Boolean }),
   Schema.TaggedStruct("Edited", {}),
+  Schema.TaggedStruct("Pinned", {}),
+  Schema.TaggedStruct("Unpinned", {}),
+  Schema.TaggedStruct("CommentsUpdated", { enabled: Schema.Boolean }),
+  Schema.TaggedStruct("MetadataUpdated", {}),
   Schema.TaggedStruct("Refused", {
     refusal: RefusalKind,
     code: Schema.NullOr(Schema.String),
@@ -82,6 +118,8 @@ export const Change = Schema.Struct({
   kind: ChangeKind,
   part: Schema.NullOr(Schema.Int),
   text: Schema.NullOr(Schema.String),
+  commentsEnabled: Schema.optionalKey(Schema.Boolean),
+  metadata: Schema.optionalKey(LiveMetadata),
   partsLeft: Schema.Array(PartToChange),
   calls: Schema.Array(ChangeCall),
   status: Schema.Literals(["pending", "done", "failed"]),
@@ -135,6 +173,10 @@ export const editRefusedOrSame = "editRefusedOrSame";
 export type Decided =
   | { readonly _tag: "Removed"; readonly alreadyGone: boolean }
   | { readonly _tag: "Edited" }
+  | { readonly _tag: "Pinned" }
+  | { readonly _tag: "Unpinned" }
+  | { readonly _tag: "CommentsUpdated"; readonly enabled: boolean }
+  | { readonly _tag: "MetadataUpdated" }
   | { readonly _tag: "Retry"; readonly delay: Duration.Duration }
   | { readonly _tag: "Failed"; readonly code: string };
 
@@ -161,6 +203,14 @@ export const decideChange = (outcome: ChangeOutcome, earlier: Earlier): Decided 
       return { _tag: "Removed", alreadyGone: outcome.alreadyGone };
     case "Edited":
       return { _tag: "Edited" };
+    case "Pinned":
+      return { _tag: "Pinned" };
+    case "Unpinned":
+      return { _tag: "Unpinned" };
+    case "CommentsUpdated":
+      return { _tag: "CommentsUpdated", enabled: outcome.enabled };
+    case "MetadataUpdated":
+      return { _tag: "MetadataUpdated" };
     case "Refused":
       break;
   }

@@ -9,7 +9,7 @@ import { UserId } from "peal-domain-shared/User.id";
 import { PostNotFound } from "../Post/PostNotFound.rejection.ts";
 import { TargetNotFound } from "../Post/RetryTarget.command.ts";
 import { Standing } from "../Post/Standing.ts";
-import { ChangeId, ChangeKind, ChangeRefusal, PartToChange } from "./Change.ts";
+import { ChangeId, ChangeKind, ChangeRefusal, LiveMetadata, PartToChange } from "./Change.ts";
 
 /** The target cannot be changed now: `reason` says why. */
 export class NotChangeable extends Domain.Rejection(
@@ -33,6 +33,8 @@ export class ChangeRequested extends Domain.Event("ChangeRequested", {
   kind: ChangeKind,
   part: Schema.NullOr(Schema.Int),
   text: Schema.NullOr(Schema.String),
+  commentsEnabled: Schema.optionalKey(Schema.Boolean),
+  metadata: Schema.optionalKey(LiveMetadata),
   parts: Schema.Array(PartToChange),
   requestedBy: Schema.NullOr(UserId),
 }) {}

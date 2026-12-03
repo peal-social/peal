@@ -249,13 +249,13 @@ export const PlatformLive = Platform.toLayer(
         ),
       );
 
-    const textOf = (args: ChangeArgs) =>
+    const changeOf = (args: ChangeArgs) =>
       Effect.map(outgoing.read(args.postId), (post) => {
         const target =
           post._tag === "Created"
             ? post.targets.find((each) => each.targetId === args.targetId)
             : undefined;
-        return target?.change?.changeId === args.changeId ? target.change.text : null;
+        return target?.change?.changeId === args.changeId ? target.change : undefined;
       });
 
     const notSupported = BadRequest.make({ code: "notSupported" });
@@ -280,7 +280,8 @@ export const PlatformLive = Platform.toLayer(
         ),
       edit: (args) =>
         Effect.gen(function* () {
-          const text = yield* textOf(args);
+          const change = yield* changeOf(args);
+          const text = change?.text ?? null;
           if (text === null) return yield* BadRequest.make({ code: "noPendingEdit" });
           yield* changing(args, (adapter, grant) =>
             adapter.edit === undefined
@@ -290,6 +291,52 @@ export const PlatformLive = Platform.toLayer(
                   platformPostId: args.platformPostId,
                   resumed: args.resumed,
                   text,
+                }),
+          );
+          return {};
+        }),
+      pin: (args) =>
+        changing(args, (adapter, grant) =>
+          adapter.pin === undefined
+            ? Effect.fail(notSupported)
+            : adapter.pin({ grant, platformPostId: args.platformPostId, resumed: args.resumed }),
+        ).pipe(Effect.as({})),
+      unpin: (args) =>
+        changing(args, (adapter, grant) =>
+          adapter.unpin === undefined
+            ? Effect.fail(notSupported)
+            : adapter.unpin({ grant, platformPostId: args.platformPostId, resumed: args.resumed }),
+        ).pipe(Effect.as({})),
+      setCommentsEnabled: (args) =>
+        Effect.gen(function* () {
+          const change = yield* changeOf(args);
+          const enabled = change?.commentsEnabled;
+          if (enabled === undefined) return yield* BadRequest.make({ code: "noPendingChange" });
+          yield* changing(args, (adapter, grant) =>
+            adapter.setCommentsEnabled === undefined
+              ? Effect.fail(notSupported)
+              : adapter.setCommentsEnabled({
+                  grant,
+                  platformPostId: args.platformPostId,
+                  resumed: args.resumed,
+                  enabled,
+                }),
+          );
+          return { enabled };
+        }),
+      updateMetadata: (args) =>
+        Effect.gen(function* () {
+          const change = yield* changeOf(args);
+          const metadata = change?.metadata;
+          if (metadata === undefined) return yield* BadRequest.make({ code: "noPendingChange" });
+          yield* changing(args, (adapter, grant) =>
+            adapter.updateMetadata === undefined
+              ? Effect.fail(notSupported)
+              : adapter.updateMetadata({
+                  grant,
+                  platformPostId: args.platformPostId,
+                  resumed: args.resumed,
+                  metadata,
                 }),
           );
           return {};

@@ -1,7 +1,7 @@
 import * as Effect from "effect/Effect";
 import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
 import type * as Headers from "effect/http/Headers";
-import { SocialAccountNotFound } from "peal-contract/Errors";
+import { Forbidden, SocialAccountNotFound } from "peal-contract/Errors";
 import {
   type LookupDescription,
   type LookupField,
@@ -18,10 +18,16 @@ import {
 import { PublicApi } from "peal-contract/PublicApi";
 import type { Answer, Ask } from "peal-domain-publishing/Lookup/Ask";
 import { MemberApi as PublishingApi } from "peal-domain-publishing/MemberApi.api";
+import { createPosts } from "peal-domain-publishing/Permissions";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { MemberApi as SocialAccountsApi } from "peal-domain-social-accounts/MemberApi.api";
+import type { ReadRefusal } from "../Platforms/Adapter.ts";
+import { type GateFailure, PlatformCalls } from "../Platforms/Calls.ts";
+import type { ContentRefused } from "../Platforms/Refusal/ContentRefused.ts";
+import { PlatformAdapters } from "../Platforms/Registry.ts";
+import { looks } from "../Publishing/LookupsLive.ts";
 import { SocialAccountAnswers } from "./Answering.ts";
-import { answer, atSurface, workspaceOf } from "./Domain.ts";
+import { answer, atSurface, callerOf, workspaceOf } from "./Domain.ts";
 
 /** The model's refusal of a lookup, as the contract says it. */
 const failed = ({
@@ -67,6 +73,8 @@ const askOf = (
       });
     case "youtubePlaylists":
       return Effect.succeed({ _tag: "YouTubePlaylists", cursor });
+    case "youtubeCaptions":
+      return Effect.succeed({ _tag: "YouTubeCaptions", videoId: query.videoId ?? "" });
     case "youtubeVideoCategories":
       return Effect.succeed({
         _tag: "YouTubeVideoCategories",
@@ -114,6 +122,8 @@ const resultOf = (answered: Answer): LookupResult | undefined => {
         items: [...answered.playlists],
         nextCursor: answered.cursor,
       };
+    case "YouTubeCaptions":
+      return { _tag: "youtubeCaptions", items: [...answered.captions], nextCursor: null };
     case "YouTubeVideoCategories":
       return { _tag: "youtubeVideoCategories", items: [...answered.categories], nextCursor: null };
     case "LinkedInOrganizations":
@@ -141,6 +151,50 @@ export const LookupsGroupLive = HttpApiBuilder.group(PublicApi, "lookups", (hand
     const socialAccounts = yield* SocialAccountsApi.Client;
     // Running a lookup needs `post:create`, not the account's read: its platform is read through `answers` (`Answering.ts`).
     const answers = yield* SocialAccountAnswers;
+    const calls = yield* PlatformCalls;
+    const adapters = yield* PlatformAdapters;
+
+    const mapPlatformFailure = (failure: ReadRefusal | ContentRefused | GateFailure) => {
+      switch (failure._tag) {
+        case "RateLimited":
+          return PlatformRateLimited.make({});
+        case "ContentRefused":
+          return LookupInputInvalid.make({});
+        case "TokenRefused":
+          return SocialAccountCannotPost.make({});
+        case "Unusable":
+          return failure.reason === "disconnected"
+            ? LookupInputInvalid.make({})
+            : SocialAccountCannotPost.make({});
+        default:
+          return PlatformUnreachable.make({});
+      }
+    };
+
+    const requirePlatformAccount = Effect.fn(function* (
+      platform: "youtube" | "pinterest",
+      id: string,
+      requestHeaders: Headers.Headers,
+      askedWorkspace: string | undefined,
+    ) {
+      const { actor } = yield* callerOf(requestHeaders, askedWorkspace, { write: true });
+      if (
+        actor._tag !== "Member" ||
+        !actor.permissions.includes(createPosts) ||
+        (actor.via?._tag === "Session" && actor.via.impersonatedBy !== undefined)
+      ) {
+        return yield* Forbidden.make({ reason: "missingPermission", permission: createPosts });
+      }
+      const state = yield* answers.Details.get(SocialAccountId.make(id), {
+        headers: atSurface("api", requestHeaders),
+      }).pipe(
+        answer({ AccountNotFound: () => SocialAccountNotFound.make({ socialAccountId: id }) }),
+      );
+      if (state === null || state._tag !== "Present" || state.platform !== platform) {
+        return yield* SocialAccountNotFound.make({ socialAccountId: id });
+      }
+      return SocialAccountId.make(id);
+    });
 
     /** The lookups the social account has, or SocialAccountNotFound. */
     const lookupsOfAccount = Effect.fn(function* (
@@ -222,6 +276,62 @@ export const LookupsGroupLive = HttpApiBuilder.group(PublicApi, "lookups", (hand
           return answered._tag === "TikTokCreator"
             ? tiktokOf(answered)
             : yield* PlatformUnreachable.make({});
+        }),
+      )
+      .handle(
+        "createYouTubePlaylist",
+        Effect.fn(function* ({ headers, params, payload, request }) {
+          const accountId = yield* requirePlatformAccount(
+            "youtube",
+            params.socialAccountId,
+            request.headers,
+            headers["peal-workspace"],
+          );
+          const adapter = adapters.of("youtube");
+          if (!looks(adapter) || adapter.createPlaylist === undefined) {
+            return yield* PlatformUnreachable.make({});
+          }
+          const createPlaylist = adapter.createPlaylist;
+          return yield* calls
+            .withToken(
+              accountId,
+              (grant) =>
+                createPlaylist(grant, {
+                  title: payload.title,
+                  description: payload.description ?? null,
+                  privacy: payload.privacy ?? "private",
+                }),
+              (failure) => failure._tag === "TokenRefused",
+            )
+            .pipe(Effect.mapError(mapPlatformFailure));
+        }),
+      )
+      .handle(
+        "createPinterestBoard",
+        Effect.fn(function* ({ headers, params, payload, request }) {
+          const accountId = yield* requirePlatformAccount(
+            "pinterest",
+            params.socialAccountId,
+            request.headers,
+            headers["peal-workspace"],
+          );
+          const adapter = adapters.of("pinterest");
+          if (!looks(adapter) || adapter.createBoard === undefined) {
+            return yield* PlatformUnreachable.make({});
+          }
+          const createBoard = adapter.createBoard;
+          return yield* calls
+            .withToken(
+              accountId,
+              (grant) =>
+                createBoard(grant, {
+                  name: payload.name,
+                  description: payload.description ?? null,
+                  privacy: payload.privacy ?? "PUBLIC",
+                }),
+              (failure) => failure._tag === "TokenRefused",
+            )
+            .pipe(Effect.mapError(mapPlatformFailure));
         }),
       );
   }),

@@ -156,22 +156,26 @@ export const AnnouncingLive = Announcing.toLayer(
           const change = post.targets.find((each) => each.targetId === event.targetId)?.change;
           if (on === undefined || change === undefined || change.changeId !== event.changeId)
             return;
-          return yield* change.kind === "unpublish"
-            ? announcements.announce({
-                ...told,
-                _tag: "UnpublishFailed",
-                postId,
-                target: on,
-                code: event.code,
-              })
-            : announcements.announce({
-                ...told,
-                _tag: "EditFailed",
-                postId,
-                target: on,
-                code: event.code,
-                part: change.part ?? 0,
-              });
+          if (change.kind === "unpublish") {
+            return yield* announcements.announce({
+              ...told,
+              _tag: "UnpublishFailed",
+              postId,
+              target: on,
+              code: event.code,
+            });
+          }
+          if (change.kind === "edit") {
+            return yield* announcements.announce({
+              ...told,
+              _tag: "EditFailed",
+              postId,
+              target: on,
+              code: event.code,
+              part: change.part ?? 0,
+            });
+          }
+          return;
         }
       }
     });

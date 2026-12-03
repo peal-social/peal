@@ -34,6 +34,31 @@ export class TargetEdited extends Domain.Event("TargetEdited", {
   text: Schema.String,
 }) {}
 
+/** The published post is pinned on the social account's platform. */
+export class TargetPinned extends Domain.Event("TargetPinned", {
+  targetId: PostTargetId,
+  changeId: ChangeId,
+}) {}
+
+/** The published post was unpinned on the social account's platform. */
+export class TargetUnpinned extends Domain.Event("TargetUnpinned", {
+  targetId: PostTargetId,
+  changeId: ChangeId,
+}) {}
+
+/** Comments were enabled or disabled on the published post on the social account's platform. */
+export class TargetCommentsUpdated extends Domain.Event("TargetCommentsUpdated", {
+  targetId: PostTargetId,
+  changeId: ChangeId,
+  enabled: Schema.Boolean,
+}) {}
+
+/** Live metadata was updated on the published post on the social account's platform. */
+export class TargetMetadataUpdated extends Domain.Event("TargetMetadataUpdated", {
+  targetId: PostTargetId,
+  changeId: ChangeId,
+}) {}
+
 /** The change gave up, with a code of Peal's or the platform's; the parts left stay for the next change. */
 export class ChangeFailed extends Domain.Event("ChangeFailed", {
   targetId: PostTargetId,
@@ -57,7 +82,16 @@ export class EndChangeCall extends Domain.Command(
       attempt: Schema.Int,
       outcome: ChangeOutcome,
     },
-    events: [ChangeCallEnded, TargetRemoved, TargetEdited, ChangeFailed],
+    events: [
+      ChangeCallEnded,
+      TargetRemoved,
+      TargetEdited,
+      TargetPinned,
+      TargetUnpinned,
+      TargetCommentsUpdated,
+      TargetMetadataUpdated,
+      ChangeFailed,
+    ],
     reply: { after: ChangeAfter },
   },
   { description: "Records how a call changing a live part ended, and what the change does next." },

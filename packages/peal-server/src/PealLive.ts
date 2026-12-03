@@ -700,6 +700,7 @@ export const hostPeal = <RP = never, RS = never>(
     fillMediaFiles.pipe(Layer.provide(Layer.mergeAll(mediaClient, shared))),
     session,
     vault,
+    platformCalls,
     outside,
     roomFill,
     // The signer of the contract requests' links, which their routes read.

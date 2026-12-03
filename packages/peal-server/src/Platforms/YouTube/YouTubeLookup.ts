@@ -33,6 +33,11 @@ export const youtubeLookup = Effect.gen(function* () {
           })),
           Effect.provideService(PlatformHttp, http),
         );
+      case "YouTubeCaptions":
+        return youtubeLookups.captions(grant, ask.videoId).pipe(
+          Effect.map((captions): Answer => ({ _tag: "YouTubeCaptions", captions })),
+          Effect.provideService(PlatformHttp, http),
+        );
       case "YouTubeVideoCategories":
         return youtubeLookups
           .videoCategories(grant, {

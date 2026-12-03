@@ -3,6 +3,7 @@ import * as Chat from "@distilled.cloud/slack/chat";
 import { Credentials } from "@distilled.cloud/slack/Credentials";
 import * as Files from "@distilled.cloud/slack/files";
 import * as OAuth from "@distilled.cloud/slack/oauth";
+import * as Pins from "@distilled.cloud/slack/pins";
 import { Retry } from "@distilled.cloud/slack/Retry";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -545,6 +546,35 @@ export const slackAdapter = (settings: SlackSettings) =>
         );
       });
 
+    const pin = (call: ChangeCall) =>
+      Effect.gen(function* () {
+        const message = yield* ownMessage(call);
+        yield* Pins.addPin({ channel: message.channel, timestamp: message.ts }).pipe(
+          onSlack(call.grant.secret.accessToken),
+          Effect.asVoid,
+          Effect.catch((failure) =>
+            failure._tag === "Answered" && failure.code === "already_pinned"
+              ? Effect.void
+              : Effect.fail(plainFailure(failure, "post")),
+          ),
+        );
+      });
+
+    const unpin = (call: ChangeCall) =>
+      Effect.gen(function* () {
+        const message = yield* ownMessage(call);
+        yield* Pins.removePin({ channel: message.channel, timestamp: message.ts }).pipe(
+          onSlack(call.grant.secret.accessToken),
+          Effect.asVoid,
+          Effect.catch((failure) =>
+            failure._tag === "Answered" &&
+            (failure.code === "no_pin" || failure.code === "not_pinned")
+              ? Effect.void
+              : Effect.fail(plainFailure(failure, "post")),
+          ),
+        );
+      });
+
     const adapter: PlatformAdapter = {
       platform: "slack",
       capabilities: { server: false, threads: true, maxMedia: 10, lookUp: false },
@@ -553,6 +583,8 @@ export const slackAdapter = (settings: SlackSettings) =>
       resume,
       remove,
       edit,
+      pin,
+      unpin,
     };
     return adapter;
   });

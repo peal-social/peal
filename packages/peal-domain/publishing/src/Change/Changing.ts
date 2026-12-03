@@ -5,19 +5,25 @@ import type { Written } from "../Post/PostState.ts";
 import type { Target } from "../Post/Target.ts";
 import {
   type ChangeAfter,
+  type ChangeKind,
   type ChangeOutcome,
   type ChangeRefusal,
   changeIdOf,
   decideChange,
   isPending,
+  type LiveMetadata,
   type PartToChange,
   unansweredAfterSending,
 } from "./Change.ts";
 import {
   ChangeCallEnded,
   ChangeFailed,
+  TargetCommentsUpdated,
   TargetEdited,
+  TargetMetadataUpdated,
+  TargetPinned,
   TargetRemoved,
+  TargetUnpinned,
 } from "./EndChangeCall.command.ts";
 import { HoldReleased } from "./ReleaseHold.command.ts";
 import { ChangeCallStarted } from "./StartChangeCall.command.ts";
@@ -65,9 +71,11 @@ export const partToEdit = (target: Target, part: number): PartToChange | undefin
 export const requested = (
   target: Target,
   ask: {
-    readonly kind: "unpublish" | "edit";
+    readonly kind: ChangeKind;
     readonly part: number | null;
     readonly text: string | null;
+    readonly commentsEnabled?: boolean;
+    readonly metadata?: LiveMetadata;
   },
   parts: ReadonlyArray<PartToChange>,
   requestedBy: UserId | null,
@@ -78,6 +86,8 @@ export const requested = (
     kind: ask.kind,
     part: ask.part,
     text: ask.text,
+    ...(ask.commentsEnabled === undefined ? {} : { commentsEnabled: ask.commentsEnabled }),
+    ...(ask.metadata === undefined ? {} : { metadata: ask.metadata }),
     parts,
     requestedBy,
   });
@@ -179,6 +189,30 @@ export const endCall = (
           part: cmd.part,
           text: change.text ?? "",
         }),
+      ];
+    case "Pinned":
+      return [
+        ended({ _tag: "Stop" }),
+        TargetPinned.make({ targetId: target.targetId, changeId: change.changeId }),
+      ];
+    case "Unpinned":
+      return [
+        ended({ _tag: "Stop" }),
+        TargetUnpinned.make({ targetId: target.targetId, changeId: change.changeId }),
+      ];
+    case "CommentsUpdated":
+      return [
+        ended({ _tag: "Stop" }),
+        TargetCommentsUpdated.make({
+          targetId: target.targetId,
+          changeId: change.changeId,
+          enabled: decided.enabled,
+        }),
+      ];
+    case "MetadataUpdated":
+      return [
+        ended({ _tag: "Stop" }),
+        TargetMetadataUpdated.make({ targetId: target.targetId, changeId: change.changeId }),
       ];
     case "Retry":
       return [ended({ _tag: "Retry", delayMillis: Duration.toMillis(decided.delay) })];

@@ -5,6 +5,7 @@ import {
   getUserAccount,
   listBoardPins,
   listBoardSectionPins,
+  updatePin,
 } from "@distilled.cloud/pinterest";
 import type { PinMediaSource } from "@distilled.cloud/pinterest";
 import * as DateTime from "effect/DateTime";
@@ -14,10 +15,12 @@ import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
+import type { LiveMetadata } from "peal-domain-publishing/Change/Change";
 import type { PinterestOptions } from "peal-domain-publishing/Rules/TargetOptions";
 import type { Looks } from "../../Publishing/LookupsLive.ts";
 import type { Secret } from "../../SocialAccounts/TokenVault.ts";
 import type {
+  ChangeCall,
   File,
   Grant,
   Outcome,
@@ -45,7 +48,7 @@ import {
   refusalOf,
   tokenRefused,
 } from "./PinterestApi.ts";
-import { pinterestLookup } from "./PinterestLookups.ts";
+import { pinterestLookup, pinterestLookups } from "./PinterestLookups.ts";
 import type { PinterestSettings } from "./PinterestSettings.ts";
 
 // Pinterest, with OAuth 2's authorization code (Basic credentials at the
@@ -571,16 +574,39 @@ export const pinterestAdapter = (settings: PinterestSettings) =>
         return yield* refusalOf(failedOfAnswer(answer), "pin");
       });
 
+    const updateMetadata = (change: ChangeCall & { readonly metadata: LiveMetadata }) =>
+      Effect.gen(function* () {
+        if (!pinId.test(change.platformPostId))
+          return yield* ContentRefused.make({ code: "invalidPlatformId" });
+        const meta = change.metadata;
+        yield* updatePin({
+          pin_id: change.platformPostId,
+          ...(meta.title === undefined ? {} : { title: meta.title }),
+          ...(meta.description === undefined ? {} : { description: meta.description }),
+          ...(meta.boardId === undefined ? {} : { board_id: meta.boardId }),
+          ...(meta.boardSectionId === undefined ? {} : { board_section_id: meta.boardSectionId }),
+          ...(meta.link === undefined ? {} : { link: meta.link }),
+        }).pipe(
+          on(change.grant.secret.accessToken),
+          Effect.asVoid,
+          Effect.mapError((failed) => refusalOf(failed, "pin")),
+        );
+      });
+
+    const lookups = yield* pinterestLookups(settings);
+
     const adapter: PlatformAdapter & Looks = {
       platform: "pinterest",
       // The composer's lookups: boards and their sections.
       lookup: yield* pinterestLookup(settings),
+      createBoard: lookups.createBoard,
       capabilities: { server: false, threads: false, maxMedia: maxImages, lookUp: true },
       signIn: { _tag: "Redirect", start, complete },
       renew,
       publish,
       resume,
       remove,
+      updateMetadata,
     };
     return adapter;
   });

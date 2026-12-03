@@ -218,6 +218,8 @@ export const Target = Schema.Struct({
   changes: Schema.optionalKey(Schema.Int),
   removedAt: Schema.optionalKey(Schema.DateTimeUtc),
   editedAt: Schema.optionalKey(Schema.DateTimeUtc),
+  pinned: Schema.optionalKey(Schema.Boolean),
+  commentsEnabled: Schema.optionalKey(Schema.Boolean),
 });
 export type Target = typeof Target.Type;
 

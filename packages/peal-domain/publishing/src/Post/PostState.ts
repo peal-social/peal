@@ -11,8 +11,12 @@ import type { Change } from "../Change/Change.ts";
 import type {
   ChangeCallEnded,
   ChangeFailed,
+  TargetCommentsUpdated,
   TargetEdited,
+  TargetMetadataUpdated,
+  TargetPinned,
   TargetRemoved,
+  TargetUnpinned,
 } from "../Change/EndChangeCall.command.ts";
 import type { HoldReleased } from "../Change/ReleaseHold.command.ts";
 import type { ChangeCallStarted } from "../Change/StartChangeCall.command.ts";
@@ -455,6 +459,8 @@ export const liveFold = {
           kind: e.kind,
           part: e.part,
           text: e.text,
+          ...(e.commentsEnabled === undefined ? {} : { commentsEnabled: e.commentsEnabled }),
+          ...(e.metadata === undefined ? {} : { metadata: e.metadata }),
           partsLeft: e.parts,
           calls: [],
           status: "pending",
@@ -517,6 +523,34 @@ export const liveFold = {
             content: editedContent(post.content, target.socialAccountId, e.part, e.text),
           };
     }),
+  TargetPinned: (s: PostState, e: TargetPinned): PostState =>
+    written(s, (post) =>
+      withChange(post, e.targetId, (change) => ({
+        change: { ...change, status: "done", partsLeft: [] },
+        pinned: true,
+      })),
+    ),
+  TargetUnpinned: (s: PostState, e: TargetUnpinned): PostState =>
+    written(s, (post) =>
+      withChange(post, e.targetId, (change) => ({
+        change: { ...change, status: "done", partsLeft: [] },
+        pinned: false,
+      })),
+    ),
+  TargetCommentsUpdated: (s: PostState, e: TargetCommentsUpdated): PostState =>
+    written(s, (post) =>
+      withChange(post, e.targetId, (change) => ({
+        change: { ...change, status: "done", partsLeft: [] },
+        commentsEnabled: e.enabled,
+      })),
+    ),
+  TargetMetadataUpdated: (s: PostState, e: TargetMetadataUpdated, at: DateTime.Utc): PostState =>
+    written(s, (post) =>
+      withChange(post, e.targetId, (change) => ({
+        change: { ...change, status: "done", partsLeft: [] },
+        editedAt: at,
+      })),
+    ),
   ChangeFailed: (s: PostState, e: ChangeFailed): PostState =>
     written(s, (post) =>
       withChange(post, e.targetId, (change) => ({

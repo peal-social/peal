@@ -541,6 +541,33 @@ export const telegramAdapter = (settings: TelegramSettings) =>
         );
       });
 
+    const pin = (call: ChangeCall) =>
+      Effect.gen(function* () {
+        const { chatId, sent } = yield* sentIn(call);
+        yield* Telegram.pinChatMessage({
+          chat_id: chatId,
+          message_id: sent.ids[0] ?? 0,
+          disable_notification: true,
+        }).pipe(
+          onBot(http, api, call.grant.secret.accessToken),
+          Effect.asVoid,
+          Effect.mapError(plainFailure),
+        );
+      });
+
+    const unpin = (call: ChangeCall) =>
+      Effect.gen(function* () {
+        const { chatId, sent } = yield* sentIn(call);
+        yield* Telegram.unpinChatMessage({
+          chat_id: chatId,
+          message_id: sent.ids[0] ?? 0,
+        }).pipe(
+          onBot(http, api, call.grant.secret.accessToken),
+          Effect.asVoid,
+          Effect.mapError(plainFailure),
+        );
+      });
+
     const adapter: PlatformAdapter = {
       platform: "telegram",
       capabilities: { server: false, threads: true, maxMedia: 10, lookUp: false },
@@ -549,6 +576,8 @@ export const telegramAdapter = (settings: TelegramSettings) =>
       resume,
       remove,
       edit,
+      pin,
+      unpin,
     };
     return adapter;
   });

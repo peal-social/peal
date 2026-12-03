@@ -1,4 +1,8 @@
-import { listBoardSections, listBoards } from "@distilled.cloud/pinterest";
+import {
+  createBoard as createPinterestBoard,
+  listBoardSections,
+  listBoards,
+} from "@distilled.cloud/pinterest";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type { Answer, Ask } from "peal-domain-publishing/Lookup/Ask";
@@ -33,13 +37,12 @@ const page = <S extends Schema.Top>(item: S) =>
     bookmark: Schema.String.pipe(Schema.NullOr, Schema.optional),
     items: Schema.Array(item),
   });
-const Boards = page(
-  Schema.Struct({
-    id: Schema.String,
-    name: Schema.String,
-    privacy: Schema.String.pipe(Schema.NullOr, Schema.optional),
-  }),
-);
+const Board = Schema.Struct({
+  id: Schema.String,
+  name: Schema.String,
+  privacy: Schema.String.pipe(Schema.NullOr, Schema.optional),
+});
+const Boards = page(Board);
 const Sections = page(
   Schema.Struct({ id: Schema.String.pipe(Schema.NullOr, Schema.optional), name: Schema.String }),
 );
@@ -107,7 +110,27 @@ export const pinterestLookups = (settings: PinterestSettings) =>
         })),
       );
 
-    return { boards, sections };
+    const createBoard = (
+      grant: Grant,
+      input: {
+        readonly name: string;
+        readonly description: string | null;
+        readonly privacy: "PUBLIC" | "SECRET";
+      },
+    ): Effect.Effect<
+      { readonly id: string; readonly name: string; readonly privacy: string | null },
+      ReadRefusal | ContentRefused
+    > =>
+      read(
+        grant,
+        createPinterestBoard({
+          name: input.name,
+          privacy: input.privacy,
+          ...(input.description === null ? {} : { description: input.description }),
+        }).pipe(answerAs(Board)),
+      ).pipe(Effect.map(({ id, name, privacy }) => ({ id, name, privacy: privacy ?? null })));
+
+    return { boards, sections, createBoard };
   });
 
 /**

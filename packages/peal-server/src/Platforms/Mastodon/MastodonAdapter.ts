@@ -578,6 +578,22 @@ export const mastodonPlatform = (settings: MastodonSettings) =>
         if (answer.status !== 200) return yield* refusalOf(answer);
       });
 
+    const pinStatus =
+      (action: "pin" | "unpin") =>
+      (call: { readonly grant: Grant; readonly platformPostId: string }) =>
+        Effect.gen(function* () {
+          if (!/^\d+$/u.test(call.platformPostId))
+            return yield* ContentRefused.make({ code: "invalidPlatformId" });
+          const answer = yield* api(call.grant.secret, {
+            method: "POST",
+            path: `/api/v1/statuses/${call.platformPostId}/${action}`,
+          }).pipe(Effect.catchTag("NoAnswer", (noAnswer) => Effect.fail(unanswered(noAnswer))));
+          if (answer.status !== 200) return yield* refusalOf(answer);
+        });
+
+    const pin = pinStatus("pin");
+    const unpin = pinStatus("unpin");
+
     const reply = (call: ReplyCall) =>
       call.kind === "repost"
         ? // Reblogging a status twice answers the same reblog: safe to send again.
@@ -1044,6 +1060,8 @@ export const mastodonPlatform = (settings: MastodonSettings) =>
       resume,
       remove,
       edit,
+      pin,
+      unpin,
       reply,
       findReply,
       postCounts,

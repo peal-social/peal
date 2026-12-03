@@ -1,5 +1,5 @@
 import { DateTime, Option } from "effect";
-import type { ChangeRefusal } from "peal-domain-publishing/Change/Change";
+import type { ChangeKind, ChangeRefusal } from "peal-domain-publishing/Change/Change";
 import type { Target } from "peal-domain-publishing/Post/Target";
 import type { Platform, Post, PostContent, PostTarget } from "#posts/shapes.ts";
 
@@ -21,7 +21,7 @@ export type LivePostRefusal =
 export interface LivePostChange {
   readonly id: string;
   readonly targetId: string;
-  readonly kind: "unpublish" | "edit";
+  readonly kind: ChangeKind;
   readonly status: "pending" | "done" | "failed";
   readonly code: string | null;
 }
@@ -129,9 +129,9 @@ export const liveStateOf = (
   const latest = latestChangeOf(changes, target.id);
 
   if (Option.exists(latest, ({ status }) => status === "pending")) {
-    return Option.exists(latest, ({ kind }) => kind === "edit")
-      ? { _tag: "editing" }
-      : { _tag: "removing" };
+    return Option.exists(latest, ({ kind }) => kind === "unpublish")
+      ? { _tag: "removing" }
+      : { _tag: "editing" };
   }
 
   if (Option.isNone(ability)) {

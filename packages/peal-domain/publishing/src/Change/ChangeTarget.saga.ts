@@ -115,15 +115,38 @@ export const ChangeTargetLive = ChangeTarget.toLayer(
           attempt,
           resumed,
         };
-        const call =
-          plan.kind === "unpublish"
-            ? platform.remove(args).pipe(
+        const call = (() => {
+          switch (plan.kind) {
+            case "unpublish":
+              return platform.remove(args).pipe(
                 Effect.map(({ alreadyGone }): ChangeOutcome => ({
                   _tag: "Removed",
                   alreadyGone,
                 })),
-              )
-            : platform.edit(args).pipe(Effect.map((): ChangeOutcome => ({ _tag: "Edited" })));
+              );
+            case "edit":
+              return platform
+                .edit(args)
+                .pipe(Effect.map((): ChangeOutcome => ({ _tag: "Edited" })));
+            case "pin":
+              return platform.pin(args).pipe(Effect.map((): ChangeOutcome => ({ _tag: "Pinned" })));
+            case "unpin":
+              return platform
+                .unpin(args)
+                .pipe(Effect.map((): ChangeOutcome => ({ _tag: "Unpinned" })));
+            case "commentsEnabled":
+              return platform.setCommentsEnabled(args).pipe(
+                Effect.map(({ enabled }): ChangeOutcome => ({
+                  _tag: "CommentsUpdated",
+                  enabled,
+                })),
+              );
+            case "metadata":
+              return platform
+                .updateMetadata(args)
+                .pipe(Effect.map((): ChangeOutcome => ({ _tag: "MetadataUpdated" })));
+          }
+        })();
         return call.pipe(
           Effect.map((outcome): Called => ({ _tag: "Called", outcome })),
           Effect.catch((refusal) =>

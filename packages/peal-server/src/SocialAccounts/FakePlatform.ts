@@ -10,6 +10,7 @@ import type { CallRefusal, Outcome, PlatformAdapter } from "../Platforms/Adapter
 import { ContentRefused } from "../Platforms/Refusal/ContentRefused.ts";
 import { Unavailable } from "../Platforms/Refusal/Unavailable.ts";
 import { PlatformAdapters } from "../Platforms/Registry.ts";
+import type { Looks } from "../Publishing/LookupsLive.ts";
 import { type FakeStateStore, memoryFakeState } from "../SharedFakeState.ts";
 
 /**
@@ -42,6 +43,8 @@ export const FakePost = Schema.Struct({
   removed: Schema.Boolean,
   /** How many times its text was changed: an edit to the same text changes nothing. */
   edits: Schema.Int,
+  pinned: Schema.optionalKey(Schema.Boolean),
+  commentsEnabled: Schema.optionalKey(Schema.Boolean),
 });
 export type FakePost = typeof FakePost.Type;
 
@@ -235,8 +238,51 @@ export const fakePlatformOver = <E, R>(
         instagram: ["instagramLogin", "facebookLogin", "unifiedLogin"],
         linkedin: ["linkedinProfile", "linkedinPage"],
       };
-      const adapterFor = (platform: Platform): PlatformAdapter => ({
+      const adapterFor = (platform: Platform): PlatformAdapter & Looks => ({
         platform,
+        lookup: (_grant, ask) => {
+          switch (ask._tag) {
+            case "YouTubePlaylists":
+              return Effect.succeed({ _tag: "YouTubePlaylists", playlists: [], cursor: null });
+            case "YouTubeCaptions":
+              return Effect.succeed({
+                _tag: "YouTubeCaptions",
+                captions: [
+                  {
+                    id: `caption-${ask.videoId}-en`,
+                    language: "en",
+                    name: "English (synthetic)",
+                    trackKind: "standard",
+                    status: "serving",
+                  },
+                ],
+              });
+            case "PinterestBoards":
+              return Effect.succeed({ _tag: "PinterestBoards", boards: [], cursor: null });
+            default:
+              return Effect.succeed(undefined);
+          }
+        },
+        ...(platform === "youtube"
+          ? {
+              createPlaylist: (_grant, input) =>
+                Effect.succeed({
+                  id: `fake-playlist-${input.title.toLowerCase().replace(/[^a-z0-9]+/gu, "-")}`,
+                  title: input.title,
+                  privacy: input.privacy,
+                }),
+            }
+          : {}),
+        ...(platform === "pinterest"
+          ? {
+              createBoard: (_grant, input) =>
+                Effect.succeed({
+                  id: "1234567890",
+                  name: input.name,
+                  privacy: input.privacy,
+                }),
+            }
+          : {}),
         capabilities: {
           server: false,
           threads: true,
@@ -310,6 +356,58 @@ export const fakePlatformOver = <E, R>(
                   post.removed || post.text === request.text
                     ? undefined
                     : { ...post, text: request.text, edits: post.edits + 1 },
+                )(state),
+              ] as const,
+            lostAfterChange,
+          ),
+        pin: (request) =>
+          call(
+            "edit",
+            request.grant.socialAccountId,
+            (state) =>
+              [
+                undefined,
+                changePost(request.platformPostId, (post) =>
+                  post.removed ? undefined : { ...post, pinned: true },
+                )(state),
+              ] as const,
+            lostAfterChange,
+          ),
+        unpin: (request) =>
+          call(
+            "edit",
+            request.grant.socialAccountId,
+            (state) =>
+              [
+                undefined,
+                changePost(request.platformPostId, (post) =>
+                  post.removed ? undefined : { ...post, pinned: false },
+                )(state),
+              ] as const,
+            lostAfterChange,
+          ),
+        setCommentsEnabled: (request) =>
+          call(
+            "edit",
+            request.grant.socialAccountId,
+            (state) =>
+              [
+                undefined,
+                changePost(request.platformPostId, (post) =>
+                  post.removed ? undefined : { ...post, commentsEnabled: request.enabled },
+                )(state),
+              ] as const,
+            lostAfterChange,
+          ),
+        updateMetadata: (request) =>
+          call(
+            "edit",
+            request.grant.socialAccountId,
+            (state) =>
+              [
+                undefined,
+                changePost(request.platformPostId, (post) =>
+                  post.removed ? undefined : { ...post, edits: post.edits + 1 },
                 )(state),
               ] as const,
             lostAfterChange,

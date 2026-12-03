@@ -17983,7 +17983,11 @@
                             "type": "string",
                             "enum": [
                               "unpublish",
-                              "edit"
+                              "edit",
+                              "pin",
+                              "unpin",
+                              "commentsEnabled",
+                              "metadata"
                             ]
                           },
                           "part": {
@@ -18007,6 +18011,69 @@
                                 "type": "null"
                               }
                             ]
+                          },
+                          "commentsEnabled": {
+                            "type": "boolean"
+                          },
+                          "metadata": {
+                            "type": "object",
+                            "properties": {
+                              "title": {
+                                "type": "string",
+                                "maxLength": 200
+                              },
+                              "description": {
+                                "type": "string",
+                                "maxLength": 5000
+                              },
+                              "tags": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "maxLength": 100
+                                },
+                                "maxItems": 50
+                              },
+                              "categoryId": {
+                                "type": "string",
+                                "maxLength": 32
+                              },
+                              "privacy": {
+                                "type": "string",
+                                "enum": [
+                                  "public",
+                                  "unlisted",
+                                  "private"
+                                ]
+                              },
+                              "playlistId": {
+                                "type": "string",
+                                "maxLength": 128
+                              },
+                              "madeForKids": {
+                                "type": "boolean"
+                              },
+                              "embeddable": {
+                                "type": "boolean"
+                              },
+                              "defaultLanguage": {
+                                "type": "string",
+                                "maxLength": 32
+                              },
+                              "boardId": {
+                                "type": "string",
+                                "maxLength": 64
+                              },
+                              "boardSectionId": {
+                                "type": "string",
+                                "maxLength": 64
+                              },
+                              "link": {
+                                "type": "string",
+                                "maxLength": 2048
+                              }
+                            },
+                            "additionalProperties": true
                           },
                           "partsLeft": {
                             "type": "array",
@@ -18075,6 +18142,70 @@
                                           "type": "string",
                                           "enum": [
                                             "Edited"
+                                          ]
+                                        }
+                                      },
+                                      "required": [
+                                        "_tag"
+                                      ],
+                                      "additionalProperties": true
+                                    },
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "_tag": {
+                                          "type": "string",
+                                          "enum": [
+                                            "Pinned"
+                                          ]
+                                        }
+                                      },
+                                      "required": [
+                                        "_tag"
+                                      ],
+                                      "additionalProperties": true
+                                    },
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "_tag": {
+                                          "type": "string",
+                                          "enum": [
+                                            "Unpinned"
+                                          ]
+                                        }
+                                      },
+                                      "required": [
+                                        "_tag"
+                                      ],
+                                      "additionalProperties": true
+                                    },
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "_tag": {
+                                          "type": "string",
+                                          "enum": [
+                                            "CommentsUpdated"
+                                          ]
+                                        },
+                                        "enabled": {
+                                          "type": "boolean"
+                                        }
+                                      },
+                                      "required": [
+                                        "_tag",
+                                        "enabled"
+                                      ],
+                                      "additionalProperties": true
+                                    },
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "_tag": {
+                                          "type": "string",
+                                          "enum": [
+                                            "MetadataUpdated"
                                           ]
                                         }
                                       },
@@ -18263,6 +18394,12 @@
                       },
                       "editedAt": {
                         "type": "string"
+                      },
+                      "pinned": {
+                        "type": "boolean"
+                      },
+                      "commentsEnabled": {
+                        "type": "boolean"
                       }
                     },
                     "required": [
@@ -21030,7 +21167,11 @@
                         "type": "string",
                         "enum": [
                           "unpublish",
-                          "edit"
+                          "edit",
+                          "pin",
+                          "unpin",
+                          "commentsEnabled",
+                          "metadata"
                         ]
                       },
                       "part": {
@@ -30603,6 +30744,26 @@
                     "_tag": {
                       "type": "string",
                       "enum": [
+                        "YouTubeCaptions"
+                      ]
+                    },
+                    "videoId": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z0-9_-]{1,64}$"
+                    }
+                  },
+                  "required": [
+                    "_tag",
+                    "videoId"
+                  ],
+                  "additionalProperties": true
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "_tag": {
+                      "type": "string",
+                      "enum": [
                         "YouTubeVideoCategories"
                       ]
                     },
@@ -30949,6 +31110,67 @@
                 "_tag",
                 "playlists",
                 "cursor"
+              ],
+              "additionalProperties": true
+            },
+            {
+              "type": "object",
+              "properties": {
+                "_tag": {
+                  "type": "string",
+                  "enum": [
+                    "YouTubeCaptions"
+                  ]
+                },
+                "captions": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "language": {
+                        "type": "string"
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "trackKind": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "status": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "language",
+                      "name",
+                      "trackKind",
+                      "status"
+                    ],
+                    "additionalProperties": true
+                  }
+                }
+              },
+              "required": [
+                "_tag",
+                "captions"
               ],
               "additionalProperties": true
             },

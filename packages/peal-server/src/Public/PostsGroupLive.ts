@@ -42,6 +42,7 @@ import { PublicApi } from "peal-contract/PublicApi";
 import { MemberApi as MediaApi } from "peal-domain-media/MemberApi.api";
 import { Approvals } from "peal-domain-publishing/Approval/ChooseApprovals.command";
 import { RequestId } from "peal-domain-publishing/Approval/Request.id";
+import { LiveMetadata } from "peal-domain-publishing/Change/Change";
 import { ImportId, ImportKey } from "peal-domain-publishing/Import/Import.id";
 import { MemberApi as PublishingApi } from "peal-domain-publishing/MemberApi.api";
 import { Content } from "peal-domain-publishing/Post/Content";
@@ -194,6 +195,8 @@ const targetOf = (target: Target): PublicPost["targets"][number] => {
     retryable: isRetryable(target),
     removedAt: target.removedAt ?? null,
     editedAt: target.editedAt ?? null,
+    pinned: target.pinned ?? null,
+    commentsEnabled: target.commentsEnabled ?? null,
   };
 };
 
@@ -772,6 +775,16 @@ export const PostsGroupLive = HttpApiBuilder.group(PublicApi, "posts", (handlers
         }),
       )
       .handle(
+        "retry",
+        Effect.fn(function* ({ headers, params, request }) {
+          const { options } = yield* prepare(request, headers, "posts.retry", params);
+          yield* publishing
+            .RetryPost({ postId: PostId.make(params.postId) }, options)
+            .pipe(answer({ PostNotFound, InvalidTransition }));
+          return yield* read(params.postId, request.headers, answers);
+        }),
+      )
+      .handle(
         "retryTarget",
         Effect.fn(function* ({ headers, params, request }) {
           const { options } = yield* prepare(request, headers, "posts.retryTarget", params);
@@ -855,6 +868,73 @@ export const PostsGroupLive = HttpApiBuilder.group(PublicApi, "posts", (handlers
           yield* publishing
             .UnpublishTarget(
               { postId: PostId.make(params.postId), targetId: PostTargetId.make(params.targetId) },
+              options,
+            )
+            .pipe(answer({ PostNotFound, TargetNotFound, NotChangeable }));
+          return yield* read(params.postId, request.headers, answers);
+        }),
+      )
+      .handle(
+        "pinTarget",
+        Effect.fn(function* ({ headers, params, request }) {
+          const { options } = yield* prepare(request, headers, "posts.pinTarget", params);
+          yield* publishing
+            .PinTarget(
+              { postId: PostId.make(params.postId), targetId: PostTargetId.make(params.targetId) },
+              options,
+            )
+            .pipe(answer({ PostNotFound, TargetNotFound, NotChangeable }));
+          return yield* read(params.postId, request.headers, answers);
+        }),
+      )
+      .handle(
+        "unpinTarget",
+        Effect.fn(function* ({ headers, params, request }) {
+          const { options } = yield* prepare(request, headers, "posts.unpinTarget", params);
+          yield* publishing
+            .UnpinTarget(
+              { postId: PostId.make(params.postId), targetId: PostTargetId.make(params.targetId) },
+              options,
+            )
+            .pipe(answer({ PostNotFound, TargetNotFound, NotChangeable }));
+          return yield* read(params.postId, request.headers, answers);
+        }),
+      )
+      .handle(
+        "setCommentsEnabled",
+        Effect.fn(function* ({ headers, params, payload, request }) {
+          const { options } = yield* prepare(request, headers, "posts.setCommentsEnabled", {
+            params,
+            payload,
+          });
+          yield* publishing
+            .SetCommentsEnabled(
+              {
+                postId: PostId.make(params.postId),
+                targetId: PostTargetId.make(params.targetId),
+                enabled: payload.enabled,
+              },
+              options,
+            )
+            .pipe(answer({ PostNotFound, TargetNotFound, NotChangeable }));
+          return yield* read(params.postId, request.headers, answers);
+        }),
+      )
+      .handle(
+        "updateTargetMetadata",
+        Effect.fn(function* ({ headers, params, payload, request }) {
+          const { options } = yield* prepare(request, headers, "posts.updateTargetMetadata", {
+            params,
+            payload,
+          });
+          const metadata = yield* decodeWith(LiveMetadata, ["body"])(payload);
+          yield* publishing
+            .UpdateTargetMetadata(
+              {
+                postId: PostId.make(params.postId),
+                targetId: PostTargetId.make(params.targetId),
+                metadata,
+              },
               options,
             )
             .pipe(answer({ PostNotFound, TargetNotFound, NotChangeable }));

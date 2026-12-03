@@ -1,6 +1,7 @@
 import type * as DateTime from "effect/DateTime";
 import type * as Effect from "effect/Effect";
 import type { Delivered } from "peal-domain-media/Asset/Delivery.query";
+import type { LiveMetadata } from "peal-domain-publishing/Change/Change";
 import type { Poll } from "peal-domain-publishing/Post/Content";
 import type { TargetOptions } from "peal-domain-publishing/Rules/TargetOptions";
 import type { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
@@ -281,6 +282,18 @@ export interface PlatformAdapter {
   /** Replaces a live part's text. */
   readonly edit?: (
     call: ChangeCall & { readonly text: string },
+  ) => Effect.Effect<void, CallRefusal>;
+  /** Pins a live post on its platform. */
+  readonly pin?: (call: ChangeCall) => Effect.Effect<void, CallRefusal>;
+  /** Unpins a live post on its platform. */
+  readonly unpin?: (call: ChangeCall) => Effect.Effect<void, CallRefusal>;
+  /** Enables or disables comments on a live post. */
+  readonly setCommentsEnabled?: (
+    call: ChangeCall & { readonly enabled: boolean },
+  ) => Effect.Effect<void, CallRefusal>;
+  /** Updates live metadata on a published post (e.g., YouTube title/description/tags/visibility/playlist, Pinterest pin fields). */
+  readonly updateMetadata?: (
+    call: ChangeCall & { readonly metadata: LiveMetadata },
   ) => Effect.Effect<void, CallRefusal>;
   /** The account's own comment under its post, or its repost. */
   readonly reply?: (call: ReplyCall) => Effect.Effect<Outcome, CallRefusal>;

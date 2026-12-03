@@ -30,6 +30,28 @@ export interface Looks {
     grant: Grant,
     ask: Ask,
   ) => Effect.Effect<Answer | undefined, ReadRefusal | ContentRefused>;
+  readonly createPlaylist?: (
+    grant: Grant,
+    input: {
+      readonly title: string;
+      readonly description: string | null;
+      readonly privacy: "public" | "unlisted" | "private";
+    },
+  ) => Effect.Effect<
+    { readonly id: string; readonly title: string; readonly privacy: string | null },
+    ReadRefusal | ContentRefused
+  >;
+  readonly createBoard?: (
+    grant: Grant,
+    input: {
+      readonly name: string;
+      readonly description: string | null;
+      readonly privacy: "PUBLIC" | "SECRET";
+    },
+  ) => Effect.Effect<
+    { readonly id: string; readonly name: string; readonly privacy: string | null },
+    ReadRefusal | ContentRefused
+  >;
 }
 
 /** Whether a registered adapter answers lookups. */

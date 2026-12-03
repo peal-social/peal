@@ -1635,6 +1635,8 @@ export type PostTarget = {
     retryable: boolean;
     removedAt: string | null;
     editedAt: string | null;
+    pinned: boolean | null;
+    commentsEnabled: boolean | null;
 };
 
 export type LivePart = {
@@ -1677,6 +1679,25 @@ export type TargetNotFoundEncoded = {
     message?: string;
     requestId?: string;
     targetId?: string;
+};
+
+export type TargetMetadataUpdate = {
+    title?: string;
+    description?: string;
+    tags?: Array<string>;
+    categoryId?: string;
+    privacy?: 'public' | 'unlisted' | 'private';
+    playlistId?: string;
+    madeForKids?: boolean;
+    embeddable?: boolean;
+    defaultLanguage?: string;
+    boardId?: string;
+    boardSectionId?: string;
+    link?: string;
+};
+
+export type CommentsEnabled = {
+    enabled: boolean;
 };
 
 export type LiveEdit = {
@@ -2208,6 +2229,38 @@ export type SocialAccountCannotPostEncoded = {
     requestId?: string;
 };
 
+export type LookupInputInvalidEncoded = {
+    _tag: 'LookupInputInvalid';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    field?: string;
+};
+
+export type PinterestBoard = {
+    id: string;
+    name: string;
+    privacy: string | null;
+};
+
+export type CreatePinterestBoard = {
+    name: string;
+    description?: string;
+    privacy?: 'PUBLIC' | 'SECRET';
+};
+
+export type YouTubePlaylist = {
+    id: string;
+    title: string;
+    privacy: string | null;
+};
+
+export type CreateYouTubePlaylist = {
+    title: string;
+    description?: string;
+    privacy?: 'public' | 'unlisted' | 'private';
+};
+
 export type TikTokAccount = {
     posting: {
         _tag: 'ready';
@@ -2232,14 +2285,6 @@ export type TikTokCreator = {
     maxVideoDurationMs: number | null;
 };
 
-export type LookupInputInvalidEncoded = {
-    _tag: 'LookupInputInvalid';
-    code?: string;
-    message?: string;
-    requestId?: string;
-    field?: string;
-};
-
 export type LookupNotFoundEncoded = {
     _tag: 'LookupNotFound';
     code?: string;
@@ -2258,6 +2303,10 @@ export type LookupResult = {
 } | {
     _tag: 'youtubePlaylists';
     items: Array<YouTubePlaylist>;
+    nextCursor: string | null;
+} | {
+    _tag: 'youtubeCaptions';
+    items: Array<YouTubeCaptionTrack>;
     nextCursor: string | null;
 } | {
     _tag: 'youtubeVideoCategories';
@@ -2284,21 +2333,17 @@ export type YouTubeVideoCategory = {
     title: string;
 };
 
-export type YouTubePlaylist = {
+export type YouTubeCaptionTrack = {
     id: string;
-    title: string;
-    privacy: string | null;
+    language: string;
+    name: string;
+    trackKind: string | null;
+    status: string | null;
 };
 
 export type PinterestBoardSection = {
     id: string;
     name: string;
-};
-
-export type PinterestBoard = {
-    id: string;
-    name: string;
-    privacy: string | null;
 };
 
 export type LookupList = {
@@ -2316,9 +2361,9 @@ export type LookupDescription = {
     fills: Array<string>;
 };
 
-export type LookupField = 'cursor' | 'boardId' | 'regionCode' | 'language' | 'vanityName';
+export type LookupField = 'cursor' | 'boardId' | 'videoId' | 'regionCode' | 'language' | 'vanityName';
 
-export type LookupName = 'pinterestBoards' | 'pinterestBoardSections' | 'youtubePlaylists' | 'youtubeVideoCategories' | 'linkedinOrganizations' | 'tiktokCreator';
+export type LookupName = 'pinterestBoards' | 'pinterestBoardSections' | 'youtubePlaylists' | 'youtubeCaptions' | 'youtubeVideoCategories' | 'linkedinOrganizations' | 'tiktokCreator';
 
 export type SocialAccountDefaults = {
     socialAccountId: string;
@@ -3020,6 +3065,7 @@ export type LookupsRunData = {
     query?: {
         cursor?: string;
         boardId?: string;
+        videoId?: string;
         regionCode?: string;
         language?: string;
         vanityName?: string;
@@ -3129,6 +3175,136 @@ export type LookupsTiktokCreatorResponses = {
 };
 
 export type LookupsTiktokCreatorResponse = LookupsTiktokCreatorResponses[keyof LookupsTiktokCreatorResponses];
+
+export type LookupsCreateYouTubePlaylistData = {
+    body: CreateYouTubePlaylist;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        socialAccountId: string;
+    };
+    query?: never;
+    url: '/api/v1/social-accounts/{socialAccountId}/youtube-playlists';
+};
+
+export type LookupsCreateYouTubePlaylistErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No social account of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | SocialAccountNotFoundEncoded;
+    /**
+     * The social account is turned off, or its platform refused its token: reconnect it in the web app.
+     */
+    409: SocialAccountCannotPostEncoded;
+    /**
+     * The lookup refused its input: a field it does not take, one it needs left out (`field` names it), or a value the platform does not have for this account (a board of another account).
+     */
+    422: LookupInputInvalidEncoded;
+    /**
+     * The platform asked to slow down for this account: ask again in a few minutes. | The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: PlatformRateLimitedEncoded | RateLimitedEncoded;
+    /**
+     * The platform did not answer: ask again later.
+     */
+    502: PlatformUnreachableEncoded;
+};
+
+export type LookupsCreateYouTubePlaylistError = LookupsCreateYouTubePlaylistErrors[keyof LookupsCreateYouTubePlaylistErrors];
+
+export type LookupsCreateYouTubePlaylistResponses = {
+    /**
+     * YouTubePlaylist
+     */
+    200: YouTubePlaylist;
+};
+
+export type LookupsCreateYouTubePlaylistResponse = LookupsCreateYouTubePlaylistResponses[keyof LookupsCreateYouTubePlaylistResponses];
+
+export type LookupsCreatePinterestBoardData = {
+    body: CreatePinterestBoard;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        socialAccountId: string;
+    };
+    query?: never;
+    url: '/api/v1/social-accounts/{socialAccountId}/pinterest-boards';
+};
+
+export type LookupsCreatePinterestBoardErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No social account of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | SocialAccountNotFoundEncoded;
+    /**
+     * The social account is turned off, or its platform refused its token: reconnect it in the web app.
+     */
+    409: SocialAccountCannotPostEncoded;
+    /**
+     * The lookup refused its input: a field it does not take, one it needs left out (`field` names it), or a value the platform does not have for this account (a board of another account).
+     */
+    422: LookupInputInvalidEncoded;
+    /**
+     * The platform asked to slow down for this account: ask again in a few minutes. | The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: PlatformRateLimitedEncoded | RateLimitedEncoded;
+    /**
+     * The platform did not answer: ask again later.
+     */
+    502: PlatformUnreachableEncoded;
+};
+
+export type LookupsCreatePinterestBoardError = LookupsCreatePinterestBoardErrors[keyof LookupsCreatePinterestBoardErrors];
+
+export type LookupsCreatePinterestBoardResponses = {
+    /**
+     * PinterestBoard
+     */
+    200: PinterestBoard;
+};
+
+export type LookupsCreatePinterestBoardResponse = LookupsCreatePinterestBoardResponses[keyof LookupsCreatePinterestBoardResponses];
 
 export type ConnectLinksListData = {
     body?: never;
@@ -4663,6 +4839,63 @@ export type PostsTagResponses = {
 
 export type PostsTagResponse = PostsTagResponses[keyof PostsTagResponses];
 
+export type PostsRetryData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        postId: string;
+    };
+    query?: never;
+    url: '/api/v1/posts/{postId}/retry';
+};
+
+export type PostsRetryErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No post of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | PostNotFoundEncoded;
+    /**
+     * Where the post stands (`status`) does not allow this (`action`).
+     */
+    409: InvalidTransitionEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+
+export type PostsRetryError = PostsRetryErrors[keyof PostsRetryErrors];
+
+export type PostsRetryResponses = {
+    /**
+     * Post
+     */
+    200: Post;
+};
+
+export type PostsRetryResponse = PostsRetryResponses[keyof PostsRetryResponses];
+
 export type PostsRetryTargetData = {
     body?: never;
     headers?: {
@@ -4956,6 +5189,238 @@ export type PostsUnpublishResponses = {
 };
 
 export type PostsUnpublishResponse = PostsUnpublishResponses[keyof PostsUnpublishResponses];
+
+export type PostsUnpinTargetData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        postId: string;
+        targetId: string;
+    };
+    query?: never;
+    url: '/api/v1/posts/{postId}/targets/{targetId}/pin';
+};
+
+export type PostsUnpinTargetErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No post of the workspace has this id. | The post has no target with this id.
+     */
+    404: WorkspaceNotFoundEncoded | PostNotFoundEncoded | TargetNotFoundEncoded;
+    /**
+     * The live post cannot be changed on this social account now: `reason` says why.
+     */
+    409: NotChangeableEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+
+export type PostsUnpinTargetError = PostsUnpinTargetErrors[keyof PostsUnpinTargetErrors];
+
+export type PostsUnpinTargetResponses = {
+    /**
+     * Post
+     */
+    200: Post;
+};
+
+export type PostsUnpinTargetResponse = PostsUnpinTargetResponses[keyof PostsUnpinTargetResponses];
+
+export type PostsPinTargetData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        postId: string;
+        targetId: string;
+    };
+    query?: never;
+    url: '/api/v1/posts/{postId}/targets/{targetId}/pin';
+};
+
+export type PostsPinTargetErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No post of the workspace has this id. | The post has no target with this id.
+     */
+    404: WorkspaceNotFoundEncoded | PostNotFoundEncoded | TargetNotFoundEncoded;
+    /**
+     * The live post cannot be changed on this social account now: `reason` says why.
+     */
+    409: NotChangeableEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+
+export type PostsPinTargetError = PostsPinTargetErrors[keyof PostsPinTargetErrors];
+
+export type PostsPinTargetResponses = {
+    /**
+     * Post
+     */
+    200: Post;
+};
+
+export type PostsPinTargetResponse = PostsPinTargetResponses[keyof PostsPinTargetResponses];
+
+export type PostsSetCommentsEnabledData = {
+    body: CommentsEnabled;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        postId: string;
+        targetId: string;
+    };
+    query?: never;
+    url: '/api/v1/posts/{postId}/targets/{targetId}/comments-enabled';
+};
+
+export type PostsSetCommentsEnabledErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No post of the workspace has this id. | The post has no target with this id.
+     */
+    404: WorkspaceNotFoundEncoded | PostNotFoundEncoded | TargetNotFoundEncoded;
+    /**
+     * The live post cannot be changed on this social account now: `reason` says why.
+     */
+    409: NotChangeableEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+
+export type PostsSetCommentsEnabledError = PostsSetCommentsEnabledErrors[keyof PostsSetCommentsEnabledErrors];
+
+export type PostsSetCommentsEnabledResponses = {
+    /**
+     * Post
+     */
+    200: Post;
+};
+
+export type PostsSetCommentsEnabledResponse = PostsSetCommentsEnabledResponses[keyof PostsSetCommentsEnabledResponses];
+
+export type PostsUpdateTargetMetadataData = {
+    body: TargetMetadataUpdate;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        postId: string;
+        targetId: string;
+    };
+    query?: never;
+    url: '/api/v1/posts/{postId}/targets/{targetId}/metadata';
+};
+
+export type PostsUpdateTargetMetadataErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No post of the workspace has this id. | The post has no target with this id.
+     */
+    404: WorkspaceNotFoundEncoded | PostNotFoundEncoded | TargetNotFoundEncoded;
+    /**
+     * The live post cannot be changed on this social account now: `reason` says why.
+     */
+    409: NotChangeableEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+
+export type PostsUpdateTargetMetadataError = PostsUpdateTargetMetadataErrors[keyof PostsUpdateTargetMetadataErrors];
+
+export type PostsUpdateTargetMetadataResponses = {
+    /**
+     * Post
+     */
+    200: Post;
+};
+
+export type PostsUpdateTargetMetadataResponse = PostsUpdateTargetMetadataResponses[keyof PostsUpdateTargetMetadataResponses];
 
 export type PostsApproveData = {
     body: ApprovalDecision;

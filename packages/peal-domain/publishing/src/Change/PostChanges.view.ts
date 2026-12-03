@@ -93,6 +93,10 @@ export class PostChanges extends Domain.View(
       TargetRemoved: (s, e, { at }) =>
         ended(s, e.changeId, at, () => ({ status: "done", alreadyGone: e.alreadyGone })),
       TargetEdited: (s, e, { at }) => ended(s, e.changeId, at, () => ({ status: "done" })),
+      TargetPinned: (s, e, { at }) => ended(s, e.changeId, at, () => ({ status: "done" })),
+      TargetUnpinned: (s, e, { at }) => ended(s, e.changeId, at, () => ({ status: "done" })),
+      TargetCommentsUpdated: (s, e, { at }) => ended(s, e.changeId, at, () => ({ status: "done" })),
+      TargetMetadataUpdated: (s, e, { at }) => ended(s, e.changeId, at, () => ({ status: "done" })),
       ChangeFailed: (s, e, { at }) =>
         ended(s, e.changeId, at, () => ({ status: "failed", code: e.code })),
       PostDeleted: () => ({ workspaceId: null, changes: [] }),

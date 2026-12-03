@@ -8,10 +8,17 @@ import {
   adsListBoosts,
   adsListNetworks,
   createPeal,
+  lookupsCreatePinterestBoard,
+  lookupsCreateYouTubePlaylist,
   postsBulkImport,
   postsCopy,
   postsCreate,
   postsList,
+  postsPinTarget,
+  postsRetry,
+  postsSetCommentsEnabled,
+  postsUnpinTarget,
+  postsUpdateTargetMetadata,
   validateMedia,
   validatePost,
   validatePostLength,
@@ -82,6 +89,7 @@ describe("the TypeScript SDK", () => {
           "post:create",
           "ads:read",
           "post:schedule",
+          "post:publish",
         ]);
 
         const client = createPeal({ apiKey, baseUrl });
@@ -189,6 +197,75 @@ describe("the TypeScript SDK", () => {
         );
         assert.strictEqual(csvDryRun.response?.status, 200, JSON.stringify(csvDryRun.error));
         assert.strictEqual(csvDryRun.data?.dryRun, true);
+
+        // Post-level actions and lookup creators through the SDK
+        const targetId = draft.data!.targets[0]!.id;
+        const retryDraft = yield* Effect.promise(() =>
+          postsRetry({
+            client,
+            path: { postId: draft.data!.id },
+            headers: { "idempotency-key": "synthetic-sdk-retry-draft" },
+          }),
+        );
+        assert.strictEqual(retryDraft.response?.status, 409);
+
+        const pinDraft = yield* Effect.promise(() =>
+          postsPinTarget({
+            client,
+            path: { postId: draft.data!.id, targetId },
+            headers: { "idempotency-key": "synthetic-sdk-pin-draft" },
+          }),
+        );
+        assert.strictEqual(pinDraft.response?.status, 409);
+
+        const unpinDraft = yield* Effect.promise(() =>
+          postsUnpinTarget({
+            client,
+            path: { postId: draft.data!.id, targetId },
+            headers: { "idempotency-key": "synthetic-sdk-unpin-draft" },
+          }),
+        );
+        assert.strictEqual(unpinDraft.response?.status, 409);
+
+        const commentsDraft = yield* Effect.promise(() =>
+          postsSetCommentsEnabled({
+            client,
+            path: { postId: draft.data!.id, targetId },
+            headers: { "idempotency-key": "synthetic-sdk-comments-draft" },
+            body: { enabled: false },
+          }),
+        );
+        assert.strictEqual(commentsDraft.response?.status, 409);
+
+        const metadataDraft = yield* Effect.promise(() =>
+          postsUpdateTargetMetadata({
+            client,
+            path: { postId: draft.data!.id, targetId },
+            headers: { "idempotency-key": "synthetic-sdk-meta-draft" },
+            body: { title: "Updated" },
+          }),
+        );
+        assert.strictEqual(metadataDraft.response?.status, 409);
+
+        const missingPlaylist = yield* Effect.promise(() =>
+          lookupsCreateYouTubePlaylist({
+            client,
+            path: { socialAccountId: "synthetic-missing-yt" },
+            headers: { "idempotency-key": "synthetic-sdk-playlist" },
+            body: { title: "Demo" },
+          }),
+        );
+        assert.strictEqual(missingPlaylist.response?.status, 404);
+
+        const missingBoard = yield* Effect.promise(() =>
+          lookupsCreatePinterestBoard({
+            client,
+            path: { socialAccountId: "synthetic-missing-pin" },
+            headers: { "idempotency-key": "synthetic-sdk-board" },
+            body: { name: "Demo" },
+          }),
+        );
+        assert.strictEqual(missingBoard.response?.status, 404);
       }).pipe(Effect.provide(served())),
     60_000,
   );

@@ -27,6 +27,11 @@ export const LanguageTag = Schema.String.check(
   }),
 );
 
+/** A YouTube video id (1-64 URL-safe characters). */
+export const VideoId = Schema.String.check(
+  Schema.isPattern(/^[A-Za-z0-9_-]{1,64}$/u, { expected: "a YouTube video id" }),
+);
+
 /** The name in a LinkedIn page's address: linkedin.com/company/<name>. */
 export const VanityName = Schema.String.check(
   Schema.isPattern(/^[^\s/?#]{1,100}$/u, {
@@ -58,6 +63,7 @@ export const Ask = Schema.Union([
     cursor: Schema.NullOr(Cursor),
   }),
   Schema.TaggedStruct("YouTubePlaylists", { cursor: Schema.NullOr(Cursor) }),
+  Schema.TaggedStruct("YouTubeCaptions", { videoId: VideoId }),
   Schema.TaggedStruct("YouTubeVideoCategories", {
     regionCode: Schema.NullOr(RegionCode),
     language: Schema.NullOr(LanguageTag),
@@ -75,6 +81,7 @@ export const platformOfAsk = (ask: Ask): PlatformName | null => {
     case "PinterestBoardSections":
       return "pinterest";
     case "YouTubePlaylists":
+    case "YouTubeCaptions":
     case "YouTubeVideoCategories":
       return "youtube";
     case "LinkedInOrganizations":
@@ -105,6 +112,15 @@ export const Playlist = Schema.Struct({
 
 /** A category a YouTube video can be filed under. */
 export const VideoCategory = Schema.Struct({ id: Schema.String, title: Schema.String });
+
+/** A caption track on a YouTube video. */
+export const CaptionTrack = Schema.Struct({
+  id: Schema.String,
+  language: Schema.String,
+  name: Schema.String,
+  trackKind: Schema.NullOr(Schema.String),
+  status: Schema.NullOr(Schema.String),
+});
 
 /** A LinkedIn page a post may name: its full name, exactly as LinkedIn links it, its URN and the name in its address. */
 export const Organization = Schema.Struct({
@@ -170,6 +186,7 @@ export const Answer = Schema.Union([
     playlists: Schema.Array(Playlist),
     cursor: Schema.NullOr(Schema.String),
   }),
+  Schema.TaggedStruct("YouTubeCaptions", { captions: Schema.Array(CaptionTrack) }),
   Schema.TaggedStruct("YouTubeVideoCategories", { categories: Schema.Array(VideoCategory) }),
   // None when LinkedIn has no page of that name.
   Schema.TaggedStruct("LinkedInOrganizations", { organizations: Schema.Array(Organization) }),

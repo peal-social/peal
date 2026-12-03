@@ -856,6 +856,102 @@ export const blueskyPlatform = (settings: BlueskySettings) =>
         return { alreadyGone: false };
       });
 
+    const profileCollection = "app.bsky.actor.profile";
+    const threadgateCollection = "app.bsky.feed.threadgate";
+
+    const ProfileRecord = Schema.Record(Schema.String, Schema.Unknown);
+
+    const setPinnedPost = (
+      changeCall: { readonly grant: Grant; readonly platformPostId: string },
+      pinPost: boolean,
+    ) =>
+      Effect.gen(function* () {
+        if (!changeCall.platformPostId.startsWith("at://"))
+          return yield* ContentRefused.make({ code: "invalidPlatformId" });
+        const { did } = yield* accountOf(changeCall.grant.secret);
+        const existing = yield* getRecord(changeCall.grant.secret, profileCollection, "self");
+        const baseRecord: Record<string, unknown> =
+          existing._tag === "Found"
+            ? Option.getOrElse(
+                Schema.decodeUnknownOption(ProfileRecord)(existing.stored.value),
+                () => ({}),
+              )
+            : {};
+        const nextRecord: Record<string, unknown> = {
+          ...Object.fromEntries(Object.entries(baseRecord).filter(([key]) => key !== "pinnedPost")),
+          $type: profileCollection,
+        };
+        if (pinPost) {
+          nextRecord["pinnedPost"] = yield* strongRefOf(
+            changeCall.grant.secret,
+            changeCall.platformPostId,
+          );
+        }
+        yield* call(
+          changeCall.grant.secret,
+          Repo.putRecord({
+            repo: did,
+            collection: profileCollection,
+            rkey: "self",
+            record: nextRecord,
+          }),
+        ).pipe(
+          Effect.asVoid,
+          Effect.catch((failed) =>
+            failed._tag === "TokenRefused"
+              ? Effect.fail(failed)
+              : failed._tag === "NoAnswer"
+                ? Effect.fail(unanswered(failed.noAnswer))
+                : failed._tag === "Unreadable"
+                  ? Effect.void
+                  : Effect.fail(refusalOf(failed)),
+          ),
+        );
+      });
+
+    const pin = (changeCall: { readonly grant: Grant; readonly platformPostId: string }) =>
+      setPinnedPost(changeCall, true);
+
+    const unpin = (changeCall: { readonly grant: Grant; readonly platformPostId: string }) =>
+      setPinnedPost(changeCall, false);
+
+    const setCommentsEnabled = (changeCall: {
+      readonly grant: Grant;
+      readonly platformPostId: string;
+      readonly enabled: boolean;
+    }) =>
+      Effect.gen(function* () {
+        if (!changeCall.platformPostId.startsWith("at://"))
+          return yield* ContentRefused.make({ code: "invalidPlatformId" });
+        const { did } = yield* accountOf(changeCall.grant.secret);
+        const rkey = keyOf(changeCall.platformPostId);
+        const op = changeCall.enabled
+          ? Repo.deleteRecord({ repo: did, collection: threadgateCollection, rkey })
+          : Repo.putRecord({
+              repo: did,
+              collection: threadgateCollection,
+              rkey,
+              record: {
+                $type: threadgateCollection,
+                post: changeCall.platformPostId,
+                allow: [],
+                createdAt: DateTime.formatIso(yield* DateTime.now),
+              },
+            });
+        yield* call(changeCall.grant.secret, op).pipe(
+          Effect.asVoid,
+          Effect.catch((failed) =>
+            failed._tag === "TokenRefused"
+              ? Effect.fail(failed)
+              : failed._tag === "NoAnswer"
+                ? Effect.fail(unanswered(failed.noAnswer))
+                : failed._tag === "Unreadable"
+                  ? Effect.void
+                  : Effect.fail(refusalOf(failed)),
+          ),
+        );
+      });
+
     // --- Follow-ups -------------------------------------------------------
 
     const replyRecord = (replyCall: ReplyCall) =>
@@ -1155,6 +1251,9 @@ export const blueskyPlatform = (settings: BlueskySettings) =>
       publish,
       resume,
       remove,
+      pin,
+      unpin,
+      setCommentsEnabled,
       reply,
       findReply,
       postCounts,

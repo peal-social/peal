@@ -10,6 +10,7 @@ import {
   listIGMediaComments,
   listIGUserContentPublishingLimit,
   listIGUserMedia,
+  updateIGMedia,
 } from "@distilled.cloud/meta-business/meta-business";
 import type { MetaBusinessOpContext } from "@distilled.cloud/meta-business/Protocol";
 import * as DateTime from "effect/DateTime";
@@ -913,6 +914,22 @@ export const instagramAdapter = (settings: InstagramSettings) =>
         ),
       );
 
+    const setCommentsEnabled = (changeCall: ChangeCall & { readonly enabled: boolean }) =>
+      call(
+        changeCall.grant.secret,
+        updateIGMedia({
+          ig_media_id: changeCall.platformPostId,
+          comment_enabled: changeCall.enabled,
+        }),
+      ).pipe(
+        Effect.asVoid,
+        Effect.catch((failed) =>
+          failed._tag === "NoAnswer" && failed.noAnswer.sent === "lost"
+            ? Effect.die(failed.noAnswer)
+            : Effect.fail(callRefusal(failed)),
+        ),
+      );
+
     const reply = (replyCall: ReplyCall) =>
       Effect.gen(function* () {
         if (replyCall.kind === "repost")
@@ -986,6 +1003,7 @@ export const instagramAdapter = (settings: InstagramSettings) =>
         publish(publishCall).pipe(Effect.provideService(PlatformHttp, http)),
       resume: (publishCall) => resume(publishCall).pipe(Effect.provideService(PlatformHttp, http)),
       remove,
+      setCommentsEnabled,
       reply,
       findReply,
     };

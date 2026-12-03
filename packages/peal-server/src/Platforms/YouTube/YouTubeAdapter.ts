@@ -3,13 +3,17 @@ import * as ResumableUpload from "@distilled.cloud/gcp/ResumableUpload";
 import type { Video, VideoSnippet, VideoStatus } from "@distilled.cloud/gcp/youtube_v3";
 import {
   insertCommentThreads,
+  insertPlaylistItems,
+  insertPlaylists,
   insertVideos,
+  listCaptions,
   listChannels,
   listCommentThreads,
   listPlaylists,
   listVideoCategories,
   listVideos,
   setThumbnails,
+  updateVideos,
 } from "@distilled.cloud/gcp/youtube_v3";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
@@ -17,12 +21,14 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
+import type { LiveMetadata } from "peal-domain-publishing/Change/Change";
 import type { YouTubeOptions } from "peal-domain-publishing/Rules/TargetOptions";
 import { maxYouTubeThumbnailByteSize } from "peal-domain-publishing/Rules/TargetOptions";
 import type { Looks } from "../../Publishing/LookupsLive.ts";
 import type { Secret } from "../../SocialAccounts/TokenVault.ts";
 import type {
   CallRefusal,
+  ChangeCall,
   File,
   Grant,
   Live,
@@ -768,10 +774,98 @@ export const youtubeAdapter = (settings: YouTubeSettings) =>
         return { _tag: "Unknown", reason: "noResponse" } as const;
       });
 
+    const metadataFailure = (failed: Failed): CallRefusal =>
+      failed._tag === "NoAnswer"
+        ? Unavailable.make({ code: failed.noAnswer.reason ?? "noAnswer" })
+        : failed._tag === "Unreadable"
+          ? Unavailable.make({ code: "unreadableAnswer" })
+          : refusalOf(failed, nowUtc());
+
+    const updateMetadata = (call: ChangeCall & { readonly metadata: LiveMetadata }) =>
+      Effect.gen(function* () {
+        const listed = yield* listVideos({
+          id: [call.platformPostId],
+          part: ["snippet", "status"],
+        }).pipe(sdk(call.grant.secret.accessToken), Effect.mapError(metadataFailure));
+        const existing = (listed.items ?? []).find((item) => item.id === call.platformPostId);
+        if (existing === undefined) {
+          return yield* ContentRefused.make({ code: "postGone" });
+        }
+        const meta = call.metadata;
+        const needsVideoUpdate =
+          meta.title !== undefined ||
+          meta.description !== undefined ||
+          meta.tags !== undefined ||
+          meta.categoryId !== undefined ||
+          meta.defaultLanguage !== undefined ||
+          meta.privacy !== undefined ||
+          meta.madeForKids !== undefined ||
+          meta.embeddable !== undefined;
+        if (needsVideoUpdate) {
+          const snippet: VideoSnippet = {
+            title: meta.title ?? existing.snippet?.title ?? "",
+            description: meta.description ?? existing.snippet?.description ?? "",
+            categoryId: meta.categoryId ?? existing.snippet?.categoryId ?? "22",
+            ...(meta.tags !== undefined
+              ? { tags: [...meta.tags] }
+              : existing.snippet?.tags === undefined
+                ? {}
+                : { tags: existing.snippet.tags }),
+            ...(meta.defaultLanguage !== undefined
+              ? { defaultLanguage: meta.defaultLanguage }
+              : existing.snippet?.defaultLanguage === undefined
+                ? {}
+                : { defaultLanguage: existing.snippet.defaultLanguage }),
+          };
+          const status: VideoStatus = {
+            ...(meta.privacy !== undefined
+              ? { privacyStatus: meta.privacy }
+              : existing.status?.privacyStatus === undefined
+                ? {}
+                : { privacyStatus: existing.status.privacyStatus }),
+            ...(meta.madeForKids !== undefined
+              ? { selfDeclaredMadeForKids: meta.madeForKids }
+              : existing.status?.selfDeclaredMadeForKids === undefined
+                ? {}
+                : { selfDeclaredMadeForKids: existing.status.selfDeclaredMadeForKids }),
+            ...(meta.embeddable !== undefined
+              ? { embeddable: meta.embeddable }
+              : existing.status?.embeddable === undefined
+                ? {}
+                : { embeddable: existing.status.embeddable }),
+          };
+          yield* updateVideos({
+            part: ["snippet", "status"],
+            id: call.platformPostId,
+            snippet,
+            status,
+          }).pipe(
+            sdk(call.grant.secret.accessToken),
+            Effect.asVoid,
+            Effect.mapError(metadataFailure),
+          );
+        }
+        if (meta.playlistId !== undefined) {
+          yield* insertPlaylistItems({
+            part: ["snippet"],
+            snippet: {
+              playlistId: meta.playlistId,
+              resourceId: { kind: "youtube#video", videoId: call.platformPostId },
+            },
+          }).pipe(
+            sdk(call.grant.secret.accessToken),
+            Effect.asVoid,
+            Effect.mapError(metadataFailure),
+          );
+        }
+      });
+
     const adapter: PlatformAdapter & Looks = {
       platform: "youtube",
-      // The composer's lookups: playlists and video categories (`YouTubeLookup.ts`, over `youtubeLookups` below).
+      // The composer's lookups: playlists, captions and video categories (`YouTubeLookup.ts`, over `youtubeLookups` below).
       lookup: yield* youtubeLookup,
+      createPlaylist: (grant, input) =>
+        youtubeLookups.createPlaylist(grant, input).pipe(Effect.provideService(PlatformHttp, http)),
       capabilities: { server: false, threads: false, maxMedia: 1, lookUp: true },
       signIn,
       renew,
@@ -779,6 +873,7 @@ export const youtubeAdapter = (settings: YouTubeSettings) =>
       publish: (call) => commit(call, false),
       // The journal says what the call did: the video it made, the session to ask, or nothing sent yet.
       resume: (call) => commit(call, true),
+      updateMetadata,
       reply: comment,
       findReply: findComment,
     };
@@ -834,6 +929,57 @@ export const youtubeLookups = {
             ? []
             : [{ id: category.id, title: category.snippet.title ?? "" }],
         ),
+      ),
+    ),
+  captions: (grant: Grant, videoId: string) =>
+    listCaptions({
+      part: ["snippet"],
+      videoId,
+    }).pipe(
+      google(grant.secret.accessToken),
+      Effect.mapError((failed) => readRefusalOf(failed, nowUtc())),
+      Effect.map((answer) =>
+        (answer.items ?? []).flatMap((caption) =>
+          caption.id === undefined
+            ? []
+            : [
+                {
+                  id: caption.id,
+                  language: caption.snippet?.language ?? "",
+                  name: caption.snippet?.name ?? "",
+                  trackKind: caption.snippet?.trackKind ?? null,
+                  status: caption.snippet?.status ?? null,
+                },
+              ],
+        ),
+      ),
+    ),
+  createPlaylist: (
+    grant: Grant,
+    input: {
+      readonly title: string;
+      readonly description: string | null;
+      readonly privacy: "public" | "unlisted" | "private";
+    },
+  ) =>
+    insertPlaylists({
+      part: ["snippet", "status"],
+      snippet: {
+        title: input.title,
+        ...(input.description === null ? {} : { description: input.description }),
+      },
+      status: { privacyStatus: input.privacy },
+    }).pipe(
+      google(grant.secret.accessToken),
+      Effect.mapError((failed) => readRefusalOf(failed, nowUtc())),
+      Effect.flatMap((playlist) =>
+        playlist.id === undefined
+          ? Effect.fail(Unavailable.make({ code: "unreadableAnswer" }))
+          : Effect.succeed({
+              id: playlist.id,
+              title: playlist.snippet?.title ?? input.title,
+              privacy: playlist.status?.privacyStatus ?? input.privacy,
+            }),
       ),
     ),
 };

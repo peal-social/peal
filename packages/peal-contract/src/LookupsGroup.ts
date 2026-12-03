@@ -4,6 +4,7 @@ import * as OpenApi from "effect/http-api/OpenApi";
 import * as Schema from "effect/Schema";
 import { docsLink } from "./docs-link.ts";
 import {
+  commandHeaders,
   errorEnvelope,
   SocialAccountNotFound,
   workspaceErrors,
@@ -30,6 +31,7 @@ export const LookupNameSchema = Schema.Literals([
   "pinterestBoards",
   "pinterestBoardSections",
   "youtubePlaylists",
+  "youtubeCaptions",
   "youtubeVideoCategories",
   "linkedinOrganizations",
   "tiktokCreator",
@@ -40,6 +42,7 @@ export type LookupName = typeof LookupNameSchema.Type;
 export const LookupFieldSchema = Schema.Literals([
   "cursor",
   "boardId",
+  "videoId",
   "regionCode",
   "language",
   "vanityName",
@@ -91,6 +94,13 @@ export const lookupDescriptions: ReadonlyArray<LookupDescription> = [
     fills: [],
   },
   {
+    name: "youtubeCaptions",
+    platform: "youtube",
+    input: [{ field: "videoId", required: true }],
+    paged: false,
+    fills: [],
+  },
+  {
     name: "youtubeVideoCategories",
     platform: "youtube",
     input: [
@@ -128,6 +138,12 @@ export const LookupQuerySchema = Schema.Struct({
   /** The Pinterest board whose sections are listed, by its id: digits. */
   boardId: Schema.optionalKey(
     Schema.String.check(Schema.isPattern(/^\d{1,64}$/u, { expected: "a board id: digits" })),
+  ),
+  /** The YouTube video whose captions are listed, by its video id. */
+  videoId: Schema.optionalKey(
+    Schema.String.check(
+      Schema.isPattern(/^[A-Za-z0-9_-]{1,64}$/u, { expected: "a YouTube video id" }),
+    ),
   ),
   /** A country, as two capital letters (ISO 3166-1 alpha-2): "US" when left out. */
   regionCode: Schema.optionalKey(
@@ -196,19 +212,41 @@ const page = <Item extends Schema.Top>(item: Item) => ({
   nextCursor: Schema.NullOr(Schema.String),
 });
 
+export const PinterestBoardSchema = Schema.Struct({
+  id: Schema.String,
+  name: Schema.String,
+  /** Who can see it, as Pinterest says; null when it does not. */
+  privacy: Schema.NullOr(Schema.String),
+}).annotate({ identifier: "PinterestBoard" });
+
+export const YouTubePlaylistSchema = Schema.Struct({
+  id: Schema.String,
+  title: Schema.String,
+  /** Who can see it, as YouTube says (public, unlisted, private); null when it does not. */
+  privacy: Schema.NullOr(Schema.String),
+}).annotate({ identifier: "YouTubePlaylist" });
+
+export const CreateYouTubePlaylistSchema = Schema.Struct({
+  /** Title of the new YouTube playlist. */
+  title: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(150)),
+  /** Optional playlist description. */
+  description: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(5000))),
+  /** Playlist visibility (`private` by default). */
+  privacy: Schema.optionalKey(Schema.Literals(["public", "unlisted", "private"])),
+}).annotate({ identifier: "CreateYouTubePlaylist" });
+
+export const CreatePinterestBoardSchema = Schema.Struct({
+  /** Name of the new Pinterest board. */
+  name: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(50)),
+  /** Optional board description. */
+  description: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(500))),
+  /** Board visibility (`PUBLIC` by default). */
+  privacy: Schema.optionalKey(Schema.Literals(["PUBLIC", "SECRET"])),
+}).annotate({ identifier: "CreatePinterestBoard" });
+
 /** A page of what a lookup answered, tagged by its name. A lookup that reads one thing (`tiktokCreator`) answers it as the only item. */
 export const LookupResultSchema = Schema.Union([
-  Schema.TaggedStruct(
-    "pinterestBoards",
-    page(
-      Schema.Struct({
-        id: Schema.String,
-        name: Schema.String,
-        /** Who can see it, as Pinterest says; null when it does not. */
-        privacy: Schema.NullOr(Schema.String),
-      }).annotate({ identifier: "PinterestBoard" }),
-    ),
-  ),
+  Schema.TaggedStruct("pinterestBoards", page(PinterestBoardSchema)),
   Schema.TaggedStruct(
     "pinterestBoardSections",
     page(
@@ -217,15 +255,17 @@ export const LookupResultSchema = Schema.Union([
       }),
     ),
   ),
+  Schema.TaggedStruct("youtubePlaylists", page(YouTubePlaylistSchema)),
   Schema.TaggedStruct(
-    "youtubePlaylists",
+    "youtubeCaptions",
     page(
       Schema.Struct({
         id: Schema.String,
-        title: Schema.String,
-        /** Who can see it, as YouTube says (public, unlisted, private); null when it does not. */
-        privacy: Schema.NullOr(Schema.String),
-      }).annotate({ identifier: "YouTubePlaylist" }),
+        language: Schema.String,
+        name: Schema.String,
+        trackKind: Schema.NullOr(Schema.String),
+        status: Schema.NullOr(Schema.String),
+      }).annotate({ identifier: "YouTubeCaptionTrack" }),
     ),
   ),
   Schema.TaggedStruct(
@@ -353,6 +393,36 @@ export class LookupsGroup extends HttpApiGroup.make("lookups")
         summary: "Read a TikTok creator's settings",
         description:
           "Reads a TikTok social account's creator from TikTok: their nickname, the audiences the account offers, the interactions they turned off and the longest video they may post, or why they cannot post now. TikTok asks a client to show them before a post. A social account that is not TikTok's is SocialAccountNotFound. Needs post:create.",
+      }),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.post("createYouTubePlaylist", "/:socialAccountId/youtube-playlists", {
+      headers: commandHeaders,
+      params: socialAccountId,
+      payload: CreateYouTubePlaylistSchema,
+      success: YouTubePlaylistSchema,
+      error: [...workspaceErrors, SocialAccountNotFound, LookupInputInvalid, ...platformErrors],
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: "Create a YouTube playlist",
+        description:
+          "Creates a new playlist on a connected YouTube channel so videos can be filed under it. A social account that is not YouTube's is SocialAccountNotFound. Requires a YouTube token with playlist write permission (`youtube.force-ssl` or `youtube`). Needs post:create.",
+      }),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.post("createPinterestBoard", "/:socialAccountId/pinterest-boards", {
+      headers: commandHeaders,
+      params: socialAccountId,
+      payload: CreatePinterestBoardSchema,
+      success: PinterestBoardSchema,
+      error: [...workspaceErrors, SocialAccountNotFound, LookupInputInvalid, ...platformErrors],
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: "Create a Pinterest board",
+        description:
+          "Creates a new board on a connected Pinterest account so Pins can be saved to it. A social account that is not Pinterest's is SocialAccountNotFound. Needs post:create.",
       }),
     ),
   )
