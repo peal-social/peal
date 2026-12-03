@@ -229,7 +229,7 @@ describe("a hold the access model's closure places", () => {
   /** Answers again until what it hands over is `expected`: a term's deadline fires a moment after its time. */
   const answersSoon = (
     officer: string,
-    subject: { readonly userId: UserId },
+    subject: { readonly email: string } | { readonly userId: UserId },
     expected: ReadonlyArray<unknown>,
   ) =>
     answer(officer, subject).pipe(
@@ -266,19 +266,17 @@ describe("a hold the access model's closure places", () => {
         yield* elsewhere.shred(sam);
         yield* (yield* LegalVault).shred(sam);
 
-        // Found by the address, compared as an inbox compares it.
-        assert.deepStrictEqual(
-          yield* answer(officer, { email: ` ${sam.toUpperCase()}@example.COM ` }),
-          [
-            {
-              userId: sam,
-              closedAt: DateTime.formatIso(closedAt),
-              identity: identityOf(sam),
-              identifiers: signInsOf(sam),
-              payments: paymentsOf(sam),
-            },
-          ],
-        );
+        // Found by the address, compared as an inbox compares it (HoldLedger
+        // projects asynchronously right after placeHold returns).
+        yield* answersSoon(officer, { email: ` ${sam.toUpperCase()}@example.COM ` }, [
+          {
+            userId: sam,
+            closedAt: DateTime.formatIso(closedAt),
+            identity: identityOf(sam),
+            identifiers: signInsOf(sam),
+            payments: paymentsOf(sam),
+          },
+        ]);
 
         // Closed more than a year ago (a closure replayed after a restore): its
         // identifiers and payment references are gone at once, its identity stays.
