@@ -5,11 +5,8 @@ import { Html } from "effect/ui/html";
 import { Plus, Power, Trash2 } from "lucide";
 import { SocialAccountId } from "peal-domain-shared/SocialAccount.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
-import { SocialAccountsUI } from "#api/domain-ui.ts";
-import { createTranslator } from "#i18n/translator.ts";
-import { localizePath } from "#routes.ts";
-import { platformMark } from "#ui/brand-mark.ts";
-import { icon } from "#ui/icon.ts";
+import { platformMark } from "peal-ui/effect/brand-mark";
+import { icon } from "peal-ui/effect/icon";
 import {
   uiAlert,
   uiBadge,
@@ -18,7 +15,10 @@ import {
   uiLinkButton,
   uiListFrame,
   uiSkeleton,
-} from "#ui/primitives.ts";
+} from "peal-ui/effect/primitives";
+import { SocialAccountsUI } from "#api/domain-ui.ts";
+import { createTranslator } from "#i18n/translator.ts";
+import { localizePath } from "#routes.ts";
 
 // ---------------------------------------------------------------------------
 // Channels List Page (live SocialAccountsUI.Roster stream query)

@@ -3,9 +3,9 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
+import { uiAlert, uiButton, uiCard, uiEmptyState, uiSkeleton } from "peal-ui/effect/primitives";
 import { AnalyticsUI } from "#api/domain-ui.ts";
 import { createTranslator } from "#i18n/translator.ts";
-import { uiAlert, uiButton, uiCard, uiEmptyState, uiSkeleton } from "#ui/primitives.ts";
 import { svgBarChart } from "#ui/widgets.ts";
 
 const AnalyticsMsg = UiSchema.TaggedEnum({

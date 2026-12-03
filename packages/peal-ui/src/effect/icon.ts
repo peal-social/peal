@@ -5,12 +5,15 @@ import type { IconNode } from "lucide";
  * Renders a `lucide` IconNode (an array of `[tag, attrs]` SVG child tuples)
  * as an Effect UI `h.svg` element with zero React dependency.
  */
-export const icon = <Msg>(h: Html.H<Msg>, node: IconNode, className = "size-4 shrink-0") => {
+const icon = <Msg>(
+  h: Html.H<Msg>,
+  node: IconNode,
+  className = "size-4 shrink-0"
+) => {
   const children = node.map(([tag, attrs], index) => {
-    const record = attrs as Record<string, string | number | undefined>;
     const stringAttrs: Record<string, string> = {};
 
-    for (const [k, v] of Object.entries(record)) {
+    for (const [k, v] of Object.entries(attrs)) {
       if (v !== undefined && k !== "key") {
         stringAttrs[k] = String(v);
       }
@@ -59,8 +62,10 @@ export const icon = <Msg>(h: Html.H<Msg>, node: IconNode, className = "size-4 sh
       stroke: "currentColor",
       "stroke-linecap": "round",
       "stroke-linejoin": "round",
-      "stroke-width": "2",
+      "stroke-width": "1.75",
       viewBox: "0 0 24 24",
     })
     .children(...children);
 };
+
+export { icon };

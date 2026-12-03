@@ -3,11 +3,11 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
+import { uiTabs } from "peal-ui/effect/overlays";
+import { uiAlert, uiBadge, uiEmptyState, uiListFrame, uiSkeleton } from "peal-ui/effect/primitives";
 import { InboxUI } from "#api/domain-ui.ts";
 import { createTranslator } from "#i18n/translator.ts";
 import { localizePath } from "#routes.ts";
-import { uiTabs } from "#ui/overlays.ts";
-import { uiAlert, uiBadge, uiEmptyState, uiListFrame, uiSkeleton } from "#ui/primitives.ts";
 
 const InboxMsg = UiSchema.TaggedEnum({
   ChangedTab: { tab: Schema.String },

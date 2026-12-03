@@ -14,9 +14,10 @@ export default defineConfig({
   overrides: [
     {
       // The shadcn preset frees `components/ui/**`; here the components sit
-      // in src/components. They own their appearance, so they may restyle
-      // each other and use structural arbitrary values.
-      files: ["src/components/**"],
+      // in src/components, their shared recipes in src/recipes, and the
+      // Effect UI bindings in src/effect. They own their appearance, so they
+      // may restyle each other and use structural arbitrary values.
+      files: ["src/components/**", "src/recipes/**", "src/effect/**"],
       rules: {
         "shadcn/no-arbitrary-values": "off",
         "shadcn/no-restyle": "off",

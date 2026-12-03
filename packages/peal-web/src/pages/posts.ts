@@ -5,12 +5,9 @@ import { Html } from "effect/ui/html";
 import { Calendar, List, PenSquare, Plus, Send, Trash2 } from "lucide";
 import { PostId } from "peal-domain-shared/Post.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
-import { PublishingUI, SocialAccountsUI } from "#api/domain-ui.ts";
-import { createTranslator } from "#i18n/translator.ts";
-import { AppRoute, localizePath } from "#routes.ts";
-import { platformMark } from "#ui/brand-mark.ts";
-import { icon } from "#ui/icon.ts";
-import { uiTabs } from "#ui/overlays.ts";
+import { platformMark } from "peal-ui/effect/brand-mark";
+import { icon } from "peal-ui/effect/icon";
+import { uiTabs } from "peal-ui/effect/overlays";
 import {
   inputClasses,
   labelClasses,
@@ -23,7 +20,10 @@ import {
   uiLinkButton,
   uiListFrame,
   uiSkeleton,
-} from "#ui/primitives.ts";
+} from "peal-ui/effect/primitives";
+import { PublishingUI, SocialAccountsUI } from "#api/domain-ui.ts";
+import { createTranslator } from "#i18n/translator.ts";
+import { AppRoute, localizePath } from "#routes.ts";
 
 // ---------------------------------------------------------------------------
 // Posts List / Drafts / Approvals / Calendar Page

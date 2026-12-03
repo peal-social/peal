@@ -3,9 +3,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { Command, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { CheckCheck } from "lucide";
-import { BillingUI, NotificationsUI } from "#api/domain-ui.ts";
-import { createTranslator } from "#i18n/translator.ts";
-import { icon } from "#ui/icon.ts";
+import { icon } from "peal-ui/effect/icon";
 import {
   uiAlert,
   uiBadge,
@@ -14,7 +12,9 @@ import {
   uiEmptyState,
   uiListFrame,
   uiSkeleton,
-} from "#ui/primitives.ts";
+} from "peal-ui/effect/primitives";
+import { BillingUI, NotificationsUI } from "#api/domain-ui.ts";
+import { createTranslator } from "#i18n/translator.ts";
 
 // ---------------------------------------------------------------------------
 // Billing Page (/billing)

@@ -1,22 +1,16 @@
 import type * as React from "react";
 
 import { cn } from "../lib/utils";
+import { kbdClass, kbdGroupClass, kbdSequenceClass } from "../recipes/surface";
 
 const Kbd = ({ className, ...props }: React.ComponentProps<"kbd">) => (
-  <kbd
-    data-slot="kbd"
-    className={cn(
-      "bg-muted text-muted-foreground pointer-events-none inline-flex h-5 w-fit min-w-5 items-center justify-center gap-1 rounded-sm px-1 font-mono text-xs font-normal select-none [&_svg:not([class*='size-'])]:size-3",
-      className
-    )}
-    {...props}
-  />
+  <kbd data-slot="kbd" className={cn(kbdClass, className)} {...props} />
 );
 
 const KbdGroup = ({ className, ...props }: React.ComponentProps<"kbd">) => (
   <kbd
     data-slot="kbd-group"
-    className={cn("inline-flex items-center gap-1", className)}
+    className={cn(kbdGroupClass, className)}
     {...props}
   />
 );
@@ -36,7 +30,7 @@ const KbdSequence = ({
 }) => (
   <KbdGroup
     data-slot="kbd-sequence"
-    className={cn("text-muted-foreground font-sans text-xs", className)}
+    className={cn(kbdSequenceClass, className)}
     {...props}
   >
     {keys.map((key, index) => (

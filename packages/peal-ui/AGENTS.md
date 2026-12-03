@@ -5,12 +5,19 @@ site, the blog, and the docs for what they import). DESIGN.md, at the
 repository's root, is what it looks like; read it before changing a
 component.
 
-## Components and tokens
+## Components, recipes and tokens
 
-- Components are shadcn/ui's look on ui-sdk's behaviour, in
-  `src/components`, one per file, light only (no `dark:` class).
-  `src/styles/tokens.css` carries DESIGN.md's values; `nx run peal-ui:test`
-  compares its colour tables and radius with DESIGN.md.
+- Design tokens live in `src/styles/tokens.css` (and `globals.css`), light only
+  (no `dark:` class). `nx run peal-ui:test` compares its colour tables and
+  radius with `DESIGN.md`.
+- Framework-agnostic visual recipes live in `src/recipes/*` (`cva` variants and
+  Tailwind class strings, zero React and zero Effect UI imports). Both
+  renderers consume them so the Astro marketing/blog sites and the Effect UI
+  web app never drift:
+  - `src/components/*`: React/Astro components (shadcn/ui's look on ui-sdk's
+    behaviour) for `peal-site` and `peal-blog`.
+  - `src/effect/*`: Effect UI components (`effect/ui/html` and `effect/ui/kit`,
+    plus `icon`, `peal-mark` and `brand-mark`) for `peal-web`.
 - ui-sdk renders a control's native input, the one a form submits, beside
   the control (a checkbox's and a switch's after it, a select's after its
   parts), absolutely positioned and visually hidden. The component wraps

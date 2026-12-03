@@ -2,6 +2,7 @@ import { Effect, Option, Schema } from "effect";
 import { Command, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Toaster } from "effect/ui/kit";
+import { inputClasses, labelClasses, uiAlert, uiButton } from "peal-ui/effect/primitives";
 import { loadAnew } from "#app-context.ts";
 import { authClient } from "#auth/client.ts";
 import { nextPathOf } from "#auth/next-path.ts";
@@ -10,7 +11,6 @@ import { createTranslator } from "#i18n/translator.ts";
 import { plainFrame } from "#pages/shell.ts";
 import { localizePath } from "#routes.ts";
 import type { Locale } from "#routes.ts";
-import { inputClasses, labelClasses, uiAlert, uiButton } from "#ui/primitives.ts";
 
 // ---------------------------------------------------------------------------
 // Login Page

@@ -4,12 +4,12 @@ import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Bot, PenSquare, Radio, Sparkles } from "lucide";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
+import { platformMark } from "peal-ui/effect/brand-mark";
+import { icon } from "peal-ui/effect/icon";
+import { uiBadge, uiCard, uiLinkButton, uiListFrame, uiSkeleton } from "peal-ui/effect/primitives";
 import { SocialAccountsUI } from "#api/domain-ui.ts";
 import { createTranslator } from "#i18n/translator.ts";
 import { localizePath } from "#routes.ts";
-import { platformMark } from "#ui/brand-mark.ts";
-import { icon } from "#ui/icon.ts";
-import { uiBadge, uiCard, uiLinkButton, uiListFrame, uiSkeleton } from "#ui/primitives.ts";
 
 // ---------------------------------------------------------------------------
 // Workspace Home Page

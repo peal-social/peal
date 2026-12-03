@@ -1,6 +1,20 @@
 import type * as React from "react";
 
 import { cn } from "../lib/utils";
+import {
+  settingsCardBodyClass,
+  settingsCardClass,
+  settingsPageClass,
+  settingsRowClass,
+  settingsRowControlClass,
+  settingsRowDescriptionClass,
+  settingsRowLabelClass,
+  settingsRowTextClass,
+  settingsSectionClass,
+  settingsSectionDescriptionClass,
+  settingsSectionHeaderClass,
+  settingsSectionTitleClass,
+} from "../recipes/settings";
 
 /**
  * A settings page's column (DESIGN.md, "Settings"): 48 rem wide at most,
@@ -9,7 +23,7 @@ import { cn } from "../lib/utils";
 const SettingsPage = ({ className, ...props }: React.ComponentProps<"div">) => (
   <div
     data-slot="settings-page"
-    className={cn("mx-auto flex w-full max-w-3xl flex-col gap-8", className)}
+    className={cn(settingsPageClass, className)}
     {...props}
   />
 );
@@ -21,7 +35,7 @@ const SettingsSection = ({
 }: React.ComponentProps<"section">) => (
   <section
     data-slot="settings-section"
-    className={cn("flex flex-col gap-3", className)}
+    className={cn(settingsSectionClass, className)}
     {...props}
   />
 );
@@ -36,10 +50,7 @@ const SettingsSectionHeader = ({
 }: React.ComponentProps<"div">) => (
   <div
     data-slot="settings-section-header"
-    className={cn(
-      "flex flex-wrap items-end justify-between gap-x-4 gap-y-2",
-      className
-    )}
+    className={cn(settingsSectionHeaderClass, className)}
     {...props}
   />
 );
@@ -53,7 +64,7 @@ const SettingsSectionTitle = ({
 }) => (
   <h2
     data-slot="settings-section-title"
-    className={cn("text-[15px] leading-snug font-semibold", className)}
+    className={cn(settingsSectionTitleClass, className)}
     {...props}
   >
     {children}
@@ -66,7 +77,7 @@ const SettingsSectionDescription = ({
 }: React.ComponentProps<"p">) => (
   <p
     data-slot="settings-section-description"
-    className={cn("text-muted-foreground mt-0.5 text-sm", className)}
+    className={cn(settingsSectionDescriptionClass, className)}
     {...props}
   />
 );
@@ -78,10 +89,7 @@ const SettingsSectionDescription = ({
 const SettingsCard = ({ className, ...props }: React.ComponentProps<"div">) => (
   <div
     data-slot="settings-card"
-    className={cn(
-      "bg-card text-card-foreground divide-border flex flex-col divide-y rounded-xl border text-sm",
-      className
-    )}
+    className={cn(settingsCardClass, className)}
     {...props}
   />
 );
@@ -93,10 +101,7 @@ const SettingsCard = ({ className, ...props }: React.ComponentProps<"div">) => (
 const SettingsRow = ({ className, ...props }: React.ComponentProps<"div">) => (
   <div
     data-slot="settings-row"
-    className={cn(
-      "flex min-h-15 flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-6",
-      className
-    )}
+    className={cn(settingsRowClass, className)}
     {...props}
   />
 );
@@ -108,7 +113,7 @@ const SettingsRowText = ({
 }: React.ComponentProps<"div">) => (
   <div
     data-slot="settings-row-text"
-    className={cn("flex min-w-0 flex-1 flex-col gap-0.5", className)}
+    className={cn(settingsRowTextClass, className)}
     {...props}
   />
 );
@@ -125,14 +130,14 @@ const SettingsRowLabel = ({
   htmlFor === undefined ? (
     <span
       data-slot="settings-row-label"
-      className={cn("text-sm font-medium", className)}
+      className={cn(settingsRowLabelClass, className)}
       {...props}
     />
   ) : (
     <label
       htmlFor={htmlFor}
       data-slot="settings-row-label"
-      className={cn("text-sm font-medium", className)}
+      className={cn(settingsRowLabelClass, className)}
       {...props}
     />
   );
@@ -144,7 +149,7 @@ const SettingsRowDescription = ({
 }: React.ComponentProps<"p">) => (
   <p
     data-slot="settings-row-description"
-    className={cn("text-muted-foreground text-[13px] leading-snug", className)}
+    className={cn(settingsRowDescriptionClass, className)}
     {...props}
   />
 );
@@ -156,10 +161,7 @@ const SettingsRowControl = ({
 }: React.ComponentProps<"div">) => (
   <div
     data-slot="settings-row-control"
-    className={cn(
-      "flex shrink-0 flex-wrap items-center gap-2 sm:justify-end",
-      className
-    )}
+    className={cn(settingsRowControlClass, className)}
     {...props}
   />
 );
@@ -174,7 +176,7 @@ const SettingsCardBody = ({
 }: React.ComponentProps<"div">) => (
   <div
     data-slot="settings-card-body"
-    className={cn("flex flex-col gap-4 p-4", className)}
+    className={cn(settingsCardBodyClass, className)}
     {...props}
   />
 );

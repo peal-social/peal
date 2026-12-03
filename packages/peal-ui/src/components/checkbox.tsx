@@ -8,6 +8,11 @@ import { CheckIcon, MinusIcon } from "lucide-react";
 import type * as React from "react";
 
 import { cn } from "../lib/utils";
+import {
+  checkboxBoxClass,
+  checkboxControlClass,
+  checkboxIndicatorClass,
+} from "../recipes/form";
 
 /**
  * ui-sdk renders the checkbox's native input, which the form submits, after
@@ -28,18 +33,9 @@ const Checkbox = ({
 > & {
   readonly className?: string | undefined;
 }) => (
-  <span
-    data-slot="checkbox-control"
-    className="peer relative flex size-fit shrink-0"
-  >
-    <CheckboxPrimitive
-      className={cn(
-        "border-input group-has-[:focus-visible]/field-label:not-data-checked:border-input focus-visible:border-ring focus-visible:ring-ring/50 aria-invalid:border-destructive aria-invalid:ring-destructive/20 aria-invalid:aria-checked:border-primary data-checked:border-primary data-checked:bg-primary data-checked:text-primary-foreground data-[indeterminate]:border-primary data-[indeterminate]:bg-primary data-[indeterminate]:text-primary-foreground group-has-[:focus-visible]/field-label:data-checked:border-primary relative flex size-4 shrink-0 items-center justify-center rounded-[4px] border transition-colors outline-none group-has-disabled/field:opacity-50 group-has-[:focus-visible]/field-label:ring-0 after:absolute after:-inset-x-3 after:-inset-y-2 focus-visible:ring-3 disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:ring-3",
-        className
-      )}
-      {...props}
-    >
-      <CheckboxIndicator className="grid place-content-center text-current transition-none [&>svg]:size-3.5">
+  <span data-slot="checkbox-control" className={checkboxControlClass}>
+    <CheckboxPrimitive className={cn(checkboxBoxClass, className)} {...props}>
+      <CheckboxIndicator className={checkboxIndicatorClass}>
         {(state) => (state.indeterminate ? <MinusIcon /> : <CheckIcon />)}
       </CheckboxIndicator>
     </CheckboxPrimitive>

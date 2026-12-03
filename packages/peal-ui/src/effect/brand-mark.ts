@@ -21,30 +21,34 @@ import {
   siYoutube,
 } from "simple-icons";
 import type { SimpleIcon } from "simple-icons";
-import { icon } from "#ui/icon.ts";
 
-const simpleIconMap: Readonly<Record<string, SimpleIcon>> = {
-  bluesky: siBluesky,
-  devto: siDevdotto,
-  discord: siDiscord,
-  facebook: siFacebook,
-  ghost: siGhost,
-  google: siGoogle,
-  google_business_profile: siGoogle,
-  hashnode: siHashnode,
-  instagram: siInstagram,
-  mastodon: siMastodon,
-  pinterest: siPinterest,
-  reddit: siReddit,
-  shopify: siShopify,
-  telegram: siTelegram,
-  threads: siThreads,
-  tiktok: siTiktok,
-  wordpress: siWordpress,
-  wordpress_com: siWordpress,
-  x: siX,
-  youtube: siYoutube,
-};
+import { icon } from "./icon";
+
+const simpleIconMap = new Map<string, SimpleIcon>([
+  ["bluesky", siBluesky],
+  ["devto", siDevdotto],
+  ["discord", siDiscord],
+  ["facebook", siFacebook],
+  ["ghost", siGhost],
+  ["google", siGoogle],
+  ["google_business_profile", siGoogle],
+  ["hashnode", siHashnode],
+  ["instagram", siInstagram],
+  ["mastodon", siMastodon],
+  ["pinterest", siPinterest],
+  ["reddit", siReddit],
+  ["shopify", siShopify],
+  ["telegram", siTelegram],
+  ["threads", siThreads],
+  ["tiktok", siTiktok],
+  ["wordpress", siWordpress],
+  ["wordpress_com", siWordpress],
+  ["x", siX],
+  ["youtube", siYoutube],
+]);
+
+const simpleIconFor = (key: string): SimpleIcon | undefined =>
+  simpleIconMap.get(key);
 
 const linkedinPath =
   "M34.5,3H5.6C4.2,3,3,4.1,3,5.4v29.1C3,35.9,4.2,37,5.6,37h29C35.9,37,37,35.9,37,34.6V5.4C37,4.1,35.9,3,34.5,3zM13,32H8V16h5V32zM10.5,13.9c-1.9,0-3.4-1.5-3.4-3.4c0-1.9,1.5-3.4,3.4-3.4s3.4,1.5,3.4,3.4C13.9,12.4,12.4,13.9,10.5,13.9zM32,32h-5v-7.9c0-2.4-1-4-2.6-4c-2.3,0-3.4,2.1-3.4,4.6V32h-5V16h5v2.1c0.8-1.4,2.2-2.5,4.7-2.5c4.7,0,6.3,1.7,6.3,5.4V32z";
@@ -61,14 +65,18 @@ const slackPaths: readonly string[] = [
 ];
 
 /** Render a platform's authentic brand mark SVG. */
-export const platformMark = <Msg>(
+const platformMark = <Msg>(
   h: Html.H<Msg>,
   platform: string,
-  sizeClass = "size-4 shrink-0",
+  sizeClass = "size-4 shrink-0"
 ) => {
   const key = platform.toLowerCase().replaceAll("-", "_");
 
-  if (key === "linkedin" || key === "linkedin_profile" || key === "linkedin_page") {
+  if (
+    key === "linkedin" ||
+    key === "linkedin_profile" ||
+    key === "linkedin_page"
+  ) {
     return h.svg
       .class(sizeClass)
       .attrs({ "aria-hidden": "true", fill: "#0A66C2", viewBox: "0 0 40 40" })
@@ -78,18 +86,30 @@ export const platformMark = <Msg>(
   if (key === "slack") {
     return h.svg
       .class(sizeClass)
-      .attrs({ "aria-hidden": "true", fill: "#4A154B", viewBox: "0 0 400 400" })
-      .children(...slackPaths.map((d, i) => h.path.key(String(i)).attrs({ d })));
+      .attrs({
+        "aria-hidden": "true",
+        fill: "#4A154B",
+        viewBox: "0 0 400 400",
+      })
+      .children(
+        ...slackPaths.map((d, i) => h.path.key(String(i)).attrs({ d }))
+      );
   }
 
-  const si = simpleIconMap[key];
+  const si = simpleIconFor(key);
 
   if (si !== undefined) {
     return h.svg
       .class(sizeClass)
-      .attrs({ "aria-hidden": "true", fill: `#${si.hex}`, viewBox: "0 0 24 24" })
+      .attrs({
+        "aria-hidden": "true",
+        fill: `#${si.hex}`,
+        viewBox: "0 0 24 24",
+      })
       .children(h.path.attrs({ d: si.path }));
   }
 
   return icon(h, Globe, Html.classNames(sizeClass, "text-muted-foreground"));
 };
+
+export { platformMark };

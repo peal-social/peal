@@ -4,19 +4,6 @@ import { Command, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
 import {
-  AccessUI,
-  AuditLogsUI,
-  NotificationsUI,
-  PublishingUI,
-  ShortLinksUI,
-  WebhooksUI,
-} from "#api/domain-ui.ts";
-import { loadAnew } from "#app-context.ts";
-import type { SessionUser } from "#app-context.ts";
-import { authClient } from "#auth/client.ts";
-import { createTranslator } from "#i18n/translator.ts";
-import { localizePath } from "#routes.ts";
-import {
   inputClasses,
   selectClasses,
   uiAlert,
@@ -31,7 +18,20 @@ import {
   uiSettingsRow,
   uiSkeleton,
   uiSwitch,
-} from "#ui/primitives.ts";
+} from "peal-ui/effect/primitives";
+import {
+  AccessUI,
+  AuditLogsUI,
+  NotificationsUI,
+  PublishingUI,
+  ShortLinksUI,
+  WebhooksUI,
+} from "#api/domain-ui.ts";
+import { loadAnew } from "#app-context.ts";
+import type { SessionUser } from "#app-context.ts";
+import { authClient } from "#auth/client.ts";
+import { createTranslator } from "#i18n/translator.ts";
+import { localizePath } from "#routes.ts";
 
 // ---------------------------------------------------------------------------
 // Workspace General Settings (/settings)

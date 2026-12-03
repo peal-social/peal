@@ -5,9 +5,7 @@ import { Html } from "effect/ui/html";
 import { Trash2, Upload } from "lucide";
 import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
-import { MediaUI } from "#api/domain-ui.ts";
-import { createTranslator } from "#i18n/translator.ts";
-import { icon } from "#ui/icon.ts";
+import { icon } from "peal-ui/effect/icon";
 import {
   uiAlert,
   uiBadge,
@@ -15,7 +13,9 @@ import {
   uiEmptyState,
   uiListFrame,
   uiSkeleton,
-} from "#ui/primitives.ts";
+} from "peal-ui/effect/primitives";
+import { MediaUI } from "#api/domain-ui.ts";
+import { createTranslator } from "#i18n/translator.ts";
 
 const MediaMsg = UiSchema.TaggedEnum({
   ClickedDelete: { assetId: Schema.String },

@@ -3,8 +3,6 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { Command, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
-import { AdsUI } from "#api/domain-ui.ts";
-import { createTranslator } from "#i18n/translator.ts";
 import {
   uiAlert,
   uiBadge,
@@ -12,7 +10,9 @@ import {
   uiEmptyState,
   uiListFrame,
   uiSkeleton,
-} from "#ui/primitives.ts";
+} from "peal-ui/effect/primitives";
+import { AdsUI } from "#api/domain-ui.ts";
+import { createTranslator } from "#i18n/translator.ts";
 
 const AdsMsg = UiSchema.TaggedEnum({
   ClickedStopBoost: { boostId: Schema.String },

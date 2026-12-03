@@ -29,30 +29,17 @@ import {
   Webhook,
 } from "lucide";
 import type { IconNode } from "lucide";
+import { icon } from "peal-ui/effect/icon";
+import { pealMark } from "peal-ui/effect/peal-mark";
+import { uiButton, uiLinkButton } from "peal-ui/effect/primitives";
 import type { SessionUser } from "#app-context.ts";
 import type { Translator } from "#i18n/translator.ts";
 import { localizePath } from "#routes.ts";
 import type { Locale } from "#routes.ts";
 import { crumbHrefOf, navigationOf } from "#shell/navigation.ts";
 import type { Navigation, Page } from "#shell/navigation.ts";
-import { icon } from "#ui/icon.ts";
-import { uiButton, uiLinkButton } from "#ui/primitives.ts";
 
-export const pealMark = <Msg>(h: Html.H<Msg>, sizeClass = "size-6") =>
-  h.svg
-    .class(sizeClass)
-    .attrs({
-      "aria-hidden": "true",
-      viewBox: "0 0 64 64",
-    })
-    .children(
-      h.path.attrs({ d: "M32 8L52.78 20L32 32Z", fill: "#ffca00" }),
-      h.path.attrs({ d: "M32 8L32 32L11.22 20Z", fill: "#ffca00", "fill-opacity": "0.85" }),
-      h.path.attrs({ d: "M52.78 20L52.78 44L32 32Z", fill: "#b9a6ff", "fill-opacity": "0.85" }),
-      h.path.attrs({ d: "M52.78 44L32 56L32 32Z", fill: "#b9a6ff" }),
-      h.path.attrs({ d: "M32 32L32 56L11.22 44Z", fill: "#415eee" }),
-      h.path.attrs({ d: "M32 32L11.22 44L11.22 20Z", fill: "#415eee", "fill-opacity": "0.85" }),
-    );
+export { pealMark } from "peal-ui/effect/peal-mark";
 
 /** Centered plain frame for auth, legal, OAuth, and public pages. */
 export const plainFrame = <Msg, R = never>(
@@ -225,41 +212,45 @@ export const workspaceFrame = <Msg, R = never>(
 
   const sidebarContent = h.nav
     .attr("aria-label", options.tr.t("WorkspaceShell.label"))
-    .class("relative flex h-full flex-col gap-3 p-3 text-sm")
+    .class("relative flex h-full flex-col gap-2.5 px-3 pt-2 pb-2 text-sm")
     .children(
-      // Workspace head
-      h.div.class("flex items-center justify-between gap-2 px-1").children(
+      // Workspace head (48px per DESIGN.md)
+      h.div.class("flex h-12 shrink-0 items-center justify-between gap-2 px-1").children(
         h.a
           .attr("href", linkHref(`/${options.workspaceId}`))
           .class("flex min-w-0 items-center gap-2 font-semibold text-foreground")
           .children(
             pealMark(h, "size-6 shrink-0"),
-            h.span.class("truncate").children(options.workspaceName),
+            h.span.class("truncate tracking-tight").children(options.workspaceName),
           ),
         h.a
           .attr("href", linkHref("/create"))
           .attr("aria-label", options.tr.t("WorkspaceShell.workspaces.create"))
-          .class("rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground")
+          .class(
+            "rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground",
+          )
           .children(icon(h, Plus, "size-4")),
       ),
       // Quick actions: Search & New post
-      h.div.class("flex flex-col gap-1").children(
+      h.div.class("flex flex-col gap-1.5").children(
         options.onOpenCommandMenu !== undefined &&
           uiButton(h, {
-            className: "w-full justify-between text-muted-foreground",
+            className: "w-full justify-between text-muted-foreground font-normal",
             onPress: options.onOpenCommandMenu,
-            size: "sm",
+            size: "default",
             variant: "outline",
           }).children(
             h.span
               .class("inline-flex items-center gap-2")
               .children(icon(h, Search, "size-3.5"), options.tr.t("CommandMenu.trigger")),
-            h.kbd.class("text-[10px] text-muted-foreground").children("⌘K"),
+            h.kbd
+              .class("rounded-sm bg-muted px-1 font-mono text-[11px] text-muted-foreground")
+              .children("⌘K"),
           ),
         uiLinkButton(h, {
           className: "w-full justify-start",
           href: linkHref(`/${options.workspaceId}/posts/new`),
-          size: "sm",
+          size: "default",
           variant: "default",
         }).children(icon(h, PenSquare, "size-3.5"), options.tr.t("WorkspaceShell.pages.newPost")),
       ),
@@ -287,14 +278,22 @@ export const workspaceFrame = <Msg, R = never>(
                         .attr("aria-current", item.current ? "page" : undefined)
                         .class(
                           Html.classNames(
-                            "flex items-center gap-2 rounded-md px-2 py-1.5 text-[13px] transition-colors",
+                            "flex h-8.5 items-center gap-2.5 rounded-lg px-2.5 text-[13px] transition-colors",
                             item.current
                               ? "bg-sidebar-accent font-medium text-sidebar-accent-foreground"
                               : "text-sidebar-foreground hover:bg-sidebar-accent/60",
                           ),
                         )
                         .children(
-                          ic !== undefined && icon(h, ic, "size-4 shrink-0"),
+                          ic !== undefined &&
+                            icon(
+                              h,
+                              ic,
+                              Html.classNames(
+                                "size-4 shrink-0",
+                                item.current ? "text-foreground" : "text-muted-foreground",
+                              ),
+                            ),
                           h.span.class("truncate").children(pageLabel(item.page)),
                         );
                     }),
@@ -331,7 +330,7 @@ export const workspaceFrame = <Msg, R = never>(
                         .attr("aria-current", item.current ? "page" : undefined)
                         .class(
                           Html.classNames(
-                            "flex items-center gap-2 rounded-md px-2 py-1.5 text-[13px] transition-colors",
+                            "flex h-8.5 items-center gap-2.5 rounded-lg px-2.5 text-[13px] transition-colors",
                             item.current
                               ? "bg-sidebar-accent font-medium text-sidebar-accent-foreground"
                               : "text-sidebar-foreground hover:bg-sidebar-accent/60",
@@ -348,9 +347,12 @@ export const workspaceFrame = <Msg, R = never>(
         h.a
           .attr("href", linkHref(nav.settings.href))
           .class(
-            "flex items-center gap-2 rounded-md px-2 py-1.5 text-[13px] text-sidebar-foreground hover:bg-sidebar-accent/60",
+            "flex h-8.5 items-center gap-2.5 rounded-lg px-2.5 text-[13px] text-sidebar-foreground transition-colors hover:bg-sidebar-accent/60",
           )
-          .children(icon(h, Settings, "size-4"), options.tr.t("WorkspaceShell.sections.settings")),
+          .children(
+            icon(h, Settings, "size-4 text-muted-foreground"),
+            options.tr.t("WorkspaceShell.sections.settings"),
+          ),
     );
 
   const isStaff = options.user.role?.split(",").some((r) => r.trim() === "admin") ?? false;
@@ -382,8 +384,8 @@ export const workspaceFrame = <Msg, R = never>(
         ),
     // Middle row: sidebar + white panel
     h.div.class("flex min-h-0 flex-1").children(
-      // Desktop sidebar
-      h.aside.class("hidden w-56 shrink-0 md:block").children(sidebarContent),
+      // Desktop sidebar (240px per DESIGN.md)
+      h.aside.class("hidden w-60 shrink-0 md:block").children(sidebarContent),
       // Mobile drawer overlay
       options.mobileMenuOpen &&
         h.div
@@ -395,10 +397,10 @@ export const workspaceFrame = <Msg, R = never>(
               .on("click", options.onToggleMobileMenu)
               .class("flex-1 bg-black/25"),
           ),
-      // White rounded panel
+      // White rounded panel (12px radius, 1px hairline border — DESIGN.md)
       h.div
         .class(
-          "m-2 ml-0 flex min-w-0 flex-1 flex-col overflow-hidden rounded-xl border border-border bg-card shadow-xs",
+          "m-2 ml-0 flex min-w-0 flex-1 flex-col overflow-hidden rounded-xl border border-border bg-card",
         )
         .children(
           // 48px panel header
@@ -436,22 +438,22 @@ export const workspaceFrame = <Msg, R = never>(
           h.main.class("relative min-h-0 flex-1 overflow-y-auto").children(content),
         ),
     ),
-    // Bottom bar across the window
+    // Bottom bar across the window (44px per DESIGN.md)
     h.footer
       .class(
-        "flex h-10 shrink-0 items-center justify-between gap-3 border-t border-border/60 bg-background px-3 text-xs text-muted-foreground",
+        "flex h-11 shrink-0 items-center justify-between gap-3 bg-background px-3 text-xs text-muted-foreground",
       )
       .children(
-        h.div.class("flex items-center gap-2").children(
+        h.div.class("flex items-center gap-1.5").children(
           h.a
             .attr("href", linkHref(`/${options.workspaceId}/settings/account`))
             .class(
-              "inline-flex items-center gap-2 rounded-md px-2 py-1 text-foreground hover:bg-muted",
+              "inline-flex items-center gap-2 rounded-lg px-2 py-1 text-foreground transition-colors hover:bg-accent",
             )
             .children(
               h.span
                 .class(
-                  "relative flex size-5 items-center justify-center rounded-full bg-primary/10 text-[10px] font-semibold text-primary",
+                  "relative flex size-5 items-center justify-center rounded-full bg-brand-tint text-[10px] font-semibold text-brand-text",
                 )
                 .children(
                   (options.user.name || options.user.email).slice(0, 1).toUpperCase(),

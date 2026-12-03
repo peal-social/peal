@@ -2,13 +2,19 @@ import { Effect, Schema } from "effect";
 import { Command, Router, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
+import {
+  inputClasses,
+  labelClasses,
+  uiAlert,
+  uiButton,
+  uiLinkButton,
+} from "peal-ui/effect/primitives";
 import { AccessUI } from "#api/domain-ui.ts";
 import { loadAnew } from "#app-context.ts";
 import type { SessionUser } from "#app-context.ts";
 import { createTranslator } from "#i18n/translator.ts";
 import { plainFrame, setupFrame } from "#pages/shell.ts";
 import { AppRoute, localizePath } from "#routes.ts";
-import { inputClasses, labelClasses, uiAlert, uiButton, uiLinkButton } from "#ui/primitives.ts";
 import { suggestedSlugOf } from "#workspaces/new-workspace.ts";
 import { isWorkspaceSlug } from "#workspaces/workspace-slug.ts";
 

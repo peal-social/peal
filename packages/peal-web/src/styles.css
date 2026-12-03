@@ -26,3 +26,5 @@
 @import "peal-ui/styles/support.css";
 
 @source "./";
+@source "../../peal-ui/src/recipes";
+@source "../../peal-ui/src/effect";

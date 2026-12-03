@@ -1,10 +1,10 @@
 import { Html } from "effect/ui/html";
 import { Shield } from "lucide";
+import { icon } from "peal-ui/effect/icon";
+import { uiAlert, uiCard } from "peal-ui/effect/primitives";
 import type { SessionUser } from "#app-context.ts";
 import { createTranslator } from "#i18n/translator.ts";
 import { localizePath } from "#routes.ts";
-import { icon } from "#ui/icon.ts";
-import { uiAlert, uiCard } from "#ui/primitives.ts";
 
 const staffLinks: readonly (readonly [string, string])[] = [
   ["/admin", "System"],

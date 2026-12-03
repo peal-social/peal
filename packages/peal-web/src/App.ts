@@ -2,6 +2,8 @@ import { Schema } from "effect";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { Command, Head, Router, UiSchema } from "effect/ui";
 import { Html, HtmlHead } from "effect/ui/html";
+import { uiAlert, uiLinkButton } from "peal-ui/effect/primitives";
+import { withToasts } from "peal-ui/effect/toast";
 import { setActiveWorkspaceHeader } from "#api/domain-ui.ts";
 import { CurrentSessionQuery, effectiveLocale, SignOutCommand } from "#app-context.ts";
 import { createTranslator } from "#i18n/translator.ts";
@@ -53,8 +55,6 @@ import {
 import { plainFrame, setupFrame, workspaceFrame } from "#pages/shell.ts";
 import { renderStaffPage } from "#pages/staff.ts";
 import { AppRoute, localizePath, unwrapLocaleRoute } from "#routes.ts";
-import { uiAlert, uiLinkButton } from "#ui/primitives.ts";
-import { withToasts } from "#ui/toast.ts";
 
 const AppMsg = UiSchema.TaggedEnum({
   ClickedSignOut: {},

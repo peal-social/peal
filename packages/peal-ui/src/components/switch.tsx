@@ -4,6 +4,11 @@ import { Switch as SwitchPrimitive, SwitchThumb } from "@ui-sdk/react/switch";
 import type * as React from "react";
 
 import { cn } from "../lib/utils";
+import {
+  switchControlClass,
+  switchThumbClass,
+  switchTrackClass,
+} from "../recipes/form";
 
 /**
  * A setting that takes effect as soon as it changes (DESIGN.md,
@@ -25,22 +30,13 @@ const Switch = ({
 > & {
   readonly className?: string | undefined;
 }) => (
-  <span
-    data-slot="switch-control"
-    className="peer relative inline-flex size-fit shrink-0"
-  >
+  <span data-slot="switch-control" className={switchControlClass}>
     <SwitchPrimitive
       data-slot="switch"
-      className={cn(
-        "bg-input focus-visible:border-ring focus-visible:ring-ring/50 aria-invalid:border-destructive aria-invalid:ring-destructive/20 data-checked:bg-primary relative inline-flex h-[18px] w-8 shrink-0 items-center rounded-full border border-transparent transition-colors outline-none after:absolute after:-inset-x-3 after:-inset-y-2 focus-visible:ring-3 aria-invalid:ring-3 data-disabled:cursor-not-allowed data-disabled:opacity-50",
-        className
-      )}
+      className={cn(switchTrackClass, className)}
       {...props}
     >
-      <SwitchThumb
-        data-slot="switch-thumb"
-        className="bg-background pointer-events-none block size-4 rounded-full shadow-sm ring-0 transition-transform data-checked:translate-x-[14px] data-unchecked:translate-x-0"
-      />
+      <SwitchThumb data-slot="switch-thumb" className={switchThumbClass} />
     </SwitchPrimitive>
   </span>
 );

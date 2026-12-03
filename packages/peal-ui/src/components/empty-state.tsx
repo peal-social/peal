@@ -3,6 +3,13 @@
 import type * as React from "react";
 
 import { cn } from "../lib/utils";
+import {
+  emptyStateActionsClass,
+  emptyStateClass,
+  emptyStateDescriptionClass,
+  emptyStateHiddenClass,
+  emptyStateTitleClass,
+} from "../recipes/surface";
 import { PixelFigure } from "./pixel-figure";
 
 // The pixel icon's tones, dim to bright: the blue and lavender tints, then
@@ -17,10 +24,7 @@ const tones = ["--brand-tint", "#EDE7FF", "--lavender", "--brand"] as const;
 const EmptyState = ({ className, ...props }: React.ComponentProps<"div">) => (
   <div
     data-slot="empty-state"
-    className={cn(
-      "mx-auto flex min-h-[calc(100svh-14rem)] w-full max-w-md flex-1 flex-col items-center justify-center gap-3 px-4 py-12 text-center",
-      className
-    )}
+    className={cn(emptyStateClass, className)}
     {...props}
   />
 );
@@ -42,7 +46,7 @@ const EmptyStateTitle = ({
 }) => (
   <h2
     data-slot="empty-state-title"
-    className={cn("text-[15px] font-semibold", className)}
+    className={cn(emptyStateTitleClass, className)}
     {...props}
   >
     {children}
@@ -55,10 +59,7 @@ const EmptyStateDescription = ({
 }: React.ComponentProps<"p">) => (
   <p
     data-slot="empty-state-description"
-    className={cn(
-      "text-muted-foreground max-w-[28rem] text-sm text-balance",
-      className
-    )}
+    className={cn(emptyStateDescriptionClass, className)}
     {...props}
   />
 );
@@ -70,7 +71,7 @@ const EmptyStateActions = ({
 }: React.ComponentProps<"div">) => (
   <div
     data-slot="empty-state-actions"
-    className={cn("mt-2 flex flex-wrap justify-center gap-2", className)}
+    className={cn(emptyStateActionsClass, className)}
     {...props}
   />
 );
@@ -85,10 +86,7 @@ const EmptyStateHidden = ({
 }: React.ComponentProps<"div">) => (
   <div
     data-slot="empty-state-hidden"
-    className={cn(
-      "text-muted-foreground [&_strong]:text-foreground mt-2 flex items-center gap-4 rounded-lg border px-4 py-2.5 text-sm [&_strong]:font-medium",
-      className
-    )}
+    className={cn(emptyStateHiddenClass, className)}
     {...props}
   />
 );

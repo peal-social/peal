@@ -20,8 +20,10 @@
   "exports": {
     "./brand-marks/*": "./src/brand-marks/*",
     "./components/*": "./src/components/*.tsx",
+    "./effect/*": "./src/effect/*.ts",
     "./hooks/*": "./src/hooks/*.ts",
     "./lib/*": "./src/lib/*.ts",
+    "./recipes/*": "./src/recipes/*.ts",
     "./styles/*": "./src/styles/*"
   },
   "dependencies": {
@@ -33,6 +35,7 @@
     "frimousse": "0.4.0",
     "geist": "1.9.2",
     "js-cookie": "3.0.8",
+    "lucide": "1.87.0",
     "lucide-react": "1.77.0",
     "peal-contract": "workspace:*",
     "posthog-js": "1.453.2",

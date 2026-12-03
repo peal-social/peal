@@ -4,11 +4,17 @@ import { Command, Router, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Plus, Send } from "lucide";
 import { WorkspaceId } from "peal-domain-shared/Workspace.id";
+import { icon } from "peal-ui/effect/icon";
+import {
+  inputClasses,
+  uiAlert,
+  uiButton,
+  uiEmptyState,
+  uiSkeleton,
+} from "peal-ui/effect/primitives";
 import { AgentUI } from "#api/domain-ui.ts";
 import { createTranslator } from "#i18n/translator.ts";
 import { AppRoute, localizePath } from "#routes.ts";
-import { icon } from "#ui/icon.ts";
-import { inputClasses, uiAlert, uiButton, uiEmptyState, uiSkeleton } from "#ui/primitives.ts";
 
 const AgentMsg = UiSchema.TaggedEnum({
   ChangedPrompt: { value: Schema.String },

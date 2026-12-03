@@ -19,6 +19,12 @@ const source = (component: string) =>
     "utf-8"
   );
 
+const recipe = (name: string) =>
+  readFileSync(
+    path.join(import.meta.dirname, `../src/recipes/${name}.ts`),
+    "utf-8"
+  );
+
 const heights =
   /controls (?<control>\d+) px \((?<small>\d+) small, (?<search>\d+) for a toolbar's search\)/u.exec(
     design
@@ -52,7 +58,7 @@ describe("DESIGN.md's control heights", () => {
   });
 
   it("gives an input the control height", () => {
-    expect(source("input")).toMatch(new RegExp(` h-${control} `, "u"));
+    expect(recipe("form")).toMatch(new RegExp(` h-${control} `, "u"));
   });
 
   it("gives a select's trigger the control height, and the small one", () => {
@@ -61,7 +67,7 @@ describe("DESIGN.md's control heights", () => {
   });
 
   it("gives a row of tabs the control height", () => {
-    expect(source("tabs")).toContain(
+    expect(recipe("surface")).toContain(
       `group-data-horizontal/tabs:h-${control} `
     );
   });
