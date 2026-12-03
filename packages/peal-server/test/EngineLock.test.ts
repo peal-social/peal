@@ -1,5 +1,13 @@
 import { execFile, spawn } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -101,6 +109,11 @@ describe("a deploy waiting for a server's engine", () => {
     // without the second read of the holder's id, the second removes the
     // first's lock and both load.
     const together = [
+      // Each waiter traces every command it runs, with the time, to its own file.
+      'exec 9>>"$TRACE.$$"',
+      "BASH_XTRACEFD=9",
+      "PS4='+ ${EPOCHREALTIME:-} $$ '",
+      "set -x",
       'rm() { if [ "${2:-}" != "$lock" ] || [ -e "$HOLDS.$$" ]; then command rm "$@"; return; fi',
       '  touch "$ARRIVED.$$"',
       '  for _ in $(seq 30); do [ "$(ls "$ARRIVED".* 2>/dev/null | wc -l)" -ge 2 ] && break; sleep 0.1; done',
@@ -124,9 +137,14 @@ describe("a deploy waiting for a server's engine", () => {
       BUSY: busy,
       HOLDS: join(folder, "holds"),
       LOG: log,
+      TRACE: join(folder, "trace"),
     };
     await Promise.all([waiter(folder, together, body, env), waiter(folder, together, body, env)]);
 
-    expect(readFileSync(log, "utf8").trim().split("\n")).toEqual(["loaded", "loaded"]);
+    const traces = readdirSync(folder)
+      .filter((name) => name.startsWith("trace."))
+      .map((name) => `${name}:\n${readFileSync(join(folder, name), "utf8")}`)
+      .join("\n");
+    expect(readFileSync(log, "utf8").trim().split("\n"), traces).toEqual(["loaded", "loaded"]);
   }, 30_000);
 });
