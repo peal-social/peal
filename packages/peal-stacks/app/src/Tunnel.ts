@@ -29,7 +29,7 @@ export const Tunnel = (token: AppInputs["tunnelToken"], networks: ReadonlyArray<
     const dockerfile = pealDockerfile("cloudflared");
     const image = yield* Docker.Image("CloudflaredImage", {
       ...engine,
-      tag: contentTag(dockerfile),
+      tag: yield* contentTag(dockerfile),
       build: { context: pealDockerFolder, dockerfile, options: steadyBuild() },
     });
     const attached = [];
