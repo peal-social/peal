@@ -5,6 +5,7 @@ import * as Ads from "peal-contract/AdsGroup";
 import * as AnalyticsExport from "peal-contract/AnalyticsGroup";
 import * as AuditLogs from "peal-contract/AuditLogsGroup";
 import { retentionPeriods } from "peal-contract/data-processing";
+import * as Posts from "peal-contract/PostsGroup";
 import * as ShortLinks from "peal-contract/ShortLinksGroup";
 import * as Validate from "peal-contract/ValidateGroup";
 import * as Webhooks from "peal-contract/WebhooksGroup";
@@ -26,6 +27,7 @@ import { EntryActor, Surface } from "peal-domain-audit-logs/Entry";
 import * as AuditLogList from "peal-domain-audit-logs/List.query";
 import { retentionDays } from "peal-domain-audit-logs/Retention";
 import * as LegalRetention from "peal-domain-legal/Retention";
+import { maxImportLength } from "peal-domain-publishing/Import/ImportPosts.command";
 import { TextUnitSchema } from "peal-domain-publishing/Rules/PostText";
 import { UserId } from "peal-domain-shared/User.id";
 import * as ClickRange from "peal-domain-short-links/Clicks/ClickRange";
@@ -118,8 +120,9 @@ describe("the contract keeps the models' promises", () => {
     }
   });
 
-  it("the validation text units match publishing's rules", () => {
+  it("the validation text units and import limits match publishing's rules", () => {
     expect(Validate.TextUnitSchema.literals).toStrictEqual(TextUnitSchema.literals);
+    expect(Posts.maxImportLength).toBe(maxImportLength);
   });
 
   it("the webhooks' event types, limits and reasons", () => {

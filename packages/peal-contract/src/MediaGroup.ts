@@ -23,6 +23,7 @@ import {
   workspaceHeaders,
 } from "./Errors.ts";
 import { pageOf, pageQuery } from "./Page.ts";
+import { PlatformSchema } from "./platform.ts";
 
 // A workspace's files, `/api/v1/media`: declared, sent straight to the
 // bucket with signed requests, completed, then probed until ready.
@@ -145,6 +146,32 @@ export const DescribeMediaSchema = Schema.Struct({
   }),
 }).annotate({ identifier: "DescribeMedia" });
 
+export const PrepareMediaSchema = Schema.Struct({
+  /** Target platforms to verify/prepare the asset for; checks all platforms when omitted. */
+  platforms: Schema.Array(PlatformSchema)
+    .check(Schema.isMinLength(1), Schema.isMaxLength(15))
+    .pipe(Schema.optionalKey),
+  /** Optional post format for platforms with format-specific rules (Instagram/Facebook story or reel). */
+  format: Schema.optionalKey(Schema.Literals(["feed", "story", "reel"])),
+  /** Wait briefly for in-flight media probing to complete before returning preparation status. */
+  waitForProbe: Schema.optionalKey(Schema.Boolean),
+}).annotate({ identifier: "PrepareMedia" });
+
+export const PlatformMediaPreparationSchema = Schema.Struct({
+  platform: PlatformSchema,
+  ready: Schema.Boolean,
+  transcodeRequired: Schema.Boolean,
+  reasons: Schema.Array(Schema.String),
+  violations: Schema.Array(Schema.Record(Schema.String, Schema.Unknown)),
+}).annotate({ identifier: "PlatformMediaPreparation" });
+
+export const PreparedMediaSchema = Schema.Struct({
+  media: MediaSchema,
+  ready: Schema.Boolean,
+  transcodeRequired: Schema.Boolean,
+  platforms: Schema.Array(PlatformMediaPreparationSchema),
+}).annotate({ identifier: "PreparedMedia" });
+
 const mediaId = { mediaId: Schema.String };
 const mediaDocs = OpenApi.annotations({ externalDocs: docsLink("/guides/media", "Media") });
 
@@ -247,6 +274,21 @@ export class MediaGroup extends HttpApiGroup.make("media")
         summary: "Complete an upload",
         description:
           "Says the file's bytes are sent. Peal checks the bucket holds the declared size and type, then probes the file: read it until it is `ready`. Safe to send again. Needs media:upload.",
+      }),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.post("prepare", "/:mediaId/prepare", {
+      headers: commandHeaders,
+      params: mediaId,
+      payload: PrepareMediaSchema,
+      success: PreparedMediaSchema,
+      error: [...workspaceErrors, MediaNotFound, MediaRejected],
+    }).annotateMerge(
+      OpenApi.annotations({
+        summary: "Prepare a file for target platforms",
+        description:
+          "Checks whether an uploaded file is probed and compatible with each requested platform's format, size, resolution, aspect-ratio, and duration rules, optionally waiting for in-flight probing to finish. Reports per-platform readiness and whether transcoding or resizing is required. Needs media:read.",
       }),
     ),
   )

@@ -8,6 +8,7 @@ import {
   adsListBoosts,
   adsListNetworks,
   createPeal,
+  postsBulkImport,
   postsCopy,
   postsCreate,
   postsList,
@@ -80,6 +81,7 @@ describe("the TypeScript SDK", () => {
           "post:read",
           "post:create",
           "ads:read",
+          "post:schedule",
         ]);
 
         const client = createPeal({ apiKey, baseUrl });
@@ -173,6 +175,20 @@ describe("the TypeScript SDK", () => {
         );
         assert.strictEqual(mediaFit.response?.status, 200, JSON.stringify(mediaFit.error));
         assert.strictEqual(mediaFit.data?.valid, true);
+
+        // Bulk CSV import dry-run through the SDK
+        const csvDryRun = yield* Effect.promise(() =>
+          postsBulkImport({
+            client,
+            headers: { "idempotency-key": "synthetic-sdk-csv" },
+            body: {
+              csv: 'text,social_accounts,at\n"Hello from CSV",synthetic-account,2027-06-15T10:00:00Z',
+              dryRun: true,
+            },
+          }),
+        );
+        assert.strictEqual(csvDryRun.response?.status, 200, JSON.stringify(csvDryRun.error));
+        assert.strictEqual(csvDryRun.data?.dryRun, true);
       }).pipe(Effect.provide(served())),
     60_000,
   );

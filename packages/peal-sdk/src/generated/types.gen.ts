@@ -1567,6 +1567,7 @@ export type Poll = {
 export type PostPart = {
     text: string;
     media?: Array<string>;
+    mediaUrls?: Array<InlineMediaUrl>;
     delaySeconds?: number;
     overrides?: Array<{
         socialAccountId: string;
@@ -1577,6 +1578,12 @@ export type PostPart = {
         mediaId: string;
         text: string;
     }>;
+};
+
+export type InlineMediaUrl = {
+    url: string;
+    fileName?: string;
+    altText?: string;
 };
 
 export type ApprovalChangedEncoded = {
@@ -1782,6 +1789,172 @@ export type EditPost = {
     targets: Array<NewPostTarget>;
 };
 
+export type ImportNotFoundEncoded = {
+    _tag: 'ImportNotFound';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    importId?: string;
+};
+
+export type BulkImportProgress = {
+    id: string;
+    importKey: string;
+    importedBy: string;
+    acceptedAt: string;
+    rows: number;
+    done: boolean;
+    outcomes: Array<BulkImportRowOutcome>;
+};
+
+export type BulkImportRowOutcome = {
+    status: 'sent';
+    row: number;
+    postId: string;
+} | {
+    status: 'refused';
+    row: number;
+    postId: string;
+    rejection: {
+        [key: string]: unknown;
+    };
+};
+
+export type ImportKeyReusedEncoded = {
+    _tag: 'ImportKeyReused';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    importId?: string;
+};
+
+export type RowsRepeatEncoded = {
+    _tag: 'RowsRepeat';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    rows?: Array<{
+        row: number;
+        earlier: number;
+        socialAccountIds: Array<string>;
+    }>;
+};
+
+export type RowsUnreadableEncoded = {
+    _tag: 'RowsUnreadable';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    rows?: Array<{
+        row: number;
+        problems: Array<{
+            column: string;
+            problem: 'invalid' | 'missing';
+        }>;
+        cellCount: {
+            expected: number;
+            found: number;
+        } | null;
+    }>;
+};
+
+export type ImportUnreadableEncoded = {
+    _tag: 'ImportUnreadable';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    fault?: {
+        column: string | null;
+        problem: 'empty' | 'missingColumn' | 'repeatedColumn' | 'strayQuote' | 'tooManyRows' | 'unknownColumn' | 'unterminatedQuote';
+    };
+};
+
+export type BulkImportResult = {
+    dryRun: true;
+    importId: string;
+    rows: Array<CheckedImportRow>;
+} | {
+    dryRun: false;
+    importId: string;
+    rows: number;
+};
+
+export type CheckedImportRow = {
+    status: 'unreadable';
+    row: number;
+    problems: Array<{
+        column: string;
+        problem: 'invalid' | 'missing';
+    }>;
+    cellCount: {
+        expected: number;
+        found: number;
+    } | null;
+} | {
+    status: 'checked';
+    row: number;
+    postId: string;
+    sendable: boolean;
+    emptyParts: Array<number>;
+    unknownSocialAccounts: Array<string>;
+    unknownMedia: Array<string>;
+    violations: Array<{
+        [key: string]: unknown;
+    }>;
+    duplicates: Array<{
+        socialAccountId: string;
+        postId: string;
+    }>;
+    awaitsApproval: boolean;
+    repeats: {
+        earlier: number;
+        socialAccountIds: Array<string>;
+    } | null;
+};
+
+export type BulkImport = {
+    csv: string;
+    dryRun?: boolean;
+    importKey?: string;
+};
+
+export type StorageFullEncoded = {
+    _tag: 'StorageFull';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    allowance?: number;
+    used?: number;
+    requested?: number;
+};
+
+export type MediaTooLargeEncoded = {
+    _tag: 'MediaTooLarge';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    byteSize?: number;
+    kind?: string;
+    maxByteSize?: number;
+};
+
+export type MediaRejectedEncoded = {
+    _tag: 'MediaRejected';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    reason?: 'sizeMismatch' | 'typeMismatch';
+};
+
+export type AltTextTooLongEncoded = {
+    _tag: 'AltTextTooLong';
+    code?: string;
+    message?: string;
+    requestId?: string;
+    length?: number;
+    maxLength?: number;
+};
+
 export type DuplicatePostEncoded = {
     _tag: 'DuplicatePost';
     code?: string;
@@ -1803,15 +1976,6 @@ export type MediaInUseEncoded = {
     code?: string;
     message?: string;
     requestId?: string;
-};
-
-export type AltTextTooLongEncoded = {
-    _tag: 'AltTextTooLong';
-    code?: string;
-    message?: string;
-    requestId?: string;
-    length?: number;
-    maxLength?: number;
 };
 
 export type Media = {
@@ -1852,12 +2016,27 @@ export type DescribeMedia = {
     altText: string;
 };
 
-export type MediaRejectedEncoded = {
-    _tag: 'MediaRejected';
-    code?: string;
-    message?: string;
-    requestId?: string;
-    reason?: 'sizeMismatch' | 'typeMismatch';
+export type PreparedMedia = {
+    media: Media;
+    ready: boolean;
+    transcodeRequired: boolean;
+    platforms: Array<PlatformMediaPreparation>;
+};
+
+export type PlatformMediaPreparation = {
+    platform: Platform;
+    ready: boolean;
+    transcodeRequired: boolean;
+    reasons: Array<string>;
+    violations: Array<{
+        [key: string]: unknown;
+    }>;
+};
+
+export type PrepareMedia = {
+    platforms?: Array<Platform>;
+    format?: 'feed' | 'story' | 'reel';
+    waitForProbe?: boolean;
 };
 
 export type UploadExpiredEncoded = {
@@ -1898,26 +2077,6 @@ export type SignedRequest = {
         [key: string]: string;
     };
     expiresAt: string;
-};
-
-export type StorageFullEncoded = {
-    _tag: 'StorageFull';
-    code?: string;
-    message?: string;
-    requestId?: string;
-    allowance?: number;
-    used?: number;
-    requested?: number;
-};
-
-export type MediaTooLargeEncoded = {
-    _tag: 'MediaTooLarge';
-    code?: string;
-    message?: string;
-    requestId?: string;
-    byteSize?: number;
-    kind?: string;
-    maxByteSize?: number;
 };
 
 export type ImportMedia = {
@@ -3644,6 +3803,63 @@ export type MediaCompleteResponses = {
 
 export type MediaCompleteResponse = MediaCompleteResponses[keyof MediaCompleteResponses];
 
+export type MediaPrepareData = {
+    body: PrepareMedia;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        mediaId: string;
+    };
+    query?: never;
+    url: '/api/v1/media/{mediaId}/prepare';
+};
+
+export type MediaPrepareErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No file of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | MediaNotFoundEncoded;
+    /**
+     * The stored file was not the one declared (`reason`), and was deleted.
+     */
+    422: MediaRejectedEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+
+export type MediaPrepareError = MediaPrepareErrors[keyof MediaPrepareErrors];
+
+export type MediaPrepareResponses = {
+    /**
+     * PreparedMedia
+     */
+    200: PreparedMedia;
+};
+
+export type MediaPrepareResponse = MediaPrepareResponses[keyof MediaPrepareResponses];
+
 export type PostsListData = {
     body?: never;
     headers?: {
@@ -3717,17 +3933,17 @@ export type PostsCreateData = {
 
 export type PostsCreateErrors = {
     /**
-     * The post names a social account, or a target id, more than once. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     * The post names a social account, or a target id, more than once. | The description is longer than Peal keeps. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
      */
-    400: DuplicateSocialAccountEncoded | InvalidRequestEncoded;
+    400: DuplicateSocialAccountEncoded | AltTextTooLongEncoded | InvalidRequestEncoded;
     /**
      * Send an API key as a bearer token, or sign in: the request has no valid credentials.
      */
     401: UnauthenticatedEncoded;
     /**
-     * The workspace's plan has no room for this post: its month's posts are used up (`monthFull`), or it holds more social accounts or members than it pays for (`overPlan`).
+     * The workspace's storage has no room for this file: delete files, or move to a larger plan. | The workspace's plan has no room for this post: its month's posts are used up (`monthFull`), or it holds more social accounts or members than it pays for (`overPlan`).
      */
-    402: PlanLimitReachedEncoded;
+    402: StorageFullEncoded | PlanLimitReachedEncoded;
     /**
      * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
      */
@@ -3741,9 +3957,17 @@ export type PostsCreateErrors = {
      */
     409: IdempotencyKeyReusedEncoded | DuplicatePostEncoded | SlotTakenEncoded | QueueHasNoRoomEncoded;
     /**
-     * The time asked for passed more than a minute ago. | A queue's slot is a time: give one, not now. Only a queue has a next free time: name one. | A part of the post has neither text nor file. | The post names social accounts the workspace has not connected, or that take no posts. | The post shows files that are not the workspace's, or not ready yet. | What the post says breaks the rules of a platform it goes to: `violations` lists each rule, with the part and the social account.
+     * The file is larger than Peal stores for its kind (`maxByteSize`).
      */
-    422: ScheduleInPastEncoded | SlotNeedsTimeEncoded | EmptyPartEncoded | UnknownSocialAccountsEncoded | UnknownMediaEncoded | ContentRejectedEncoded;
+    413: MediaTooLargeEncoded;
+    /**
+     * Peal does not store files of this content type.
+     */
+    415: UnsupportedMediaTypeEncoded;
+    /**
+     * The file could not be fetched from its address: `reason` says why. Peal fetches public HTTPS addresses only, follows no redirect to a private one, and stops past the size the file's kind takes. | The stored file was not the one declared (`reason`), and was deleted. | The time asked for passed more than a minute ago. | A queue's slot is a time: give one, not now. Only a queue has a next free time: name one. | A part of the post has neither text nor file. | The post names social accounts the workspace has not connected, or that take no posts. | The post shows files that are not the workspace's, or not ready yet. | What the post says breaks the rules of a platform it goes to: `violations` lists each rule, with the part and the social account.
+     */
+    422: ImportFailedEncoded | MediaRejectedEncoded | ScheduleInPastEncoded | SlotNeedsTimeEncoded | EmptyPartEncoded | UnknownSocialAccountsEncoded | UnknownMediaEncoded | ContentRejectedEncoded;
     /**
      * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
      */
@@ -3760,6 +3984,110 @@ export type PostsCreateResponses = {
 };
 
 export type PostsCreateResponse = PostsCreateResponses[keyof PostsCreateResponses];
+
+export type PostsBulkImportData = {
+    body: BulkImport;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+        /**
+         * Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike.
+         */
+        'idempotency-key'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/posts/bulk-import';
+};
+
+export type PostsBulkImportErrors = {
+    /**
+     * The CSV file cannot be read as posts: `fault` names the problem and offending column. | One or more CSV rows cannot be read: every bad row is listed and nothing was imported. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: ImportUnreadableEncoded | RowsUnreadableEncoded | InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.
+     */
+    404: WorkspaceNotFoundEncoded;
+    /**
+     * One or more CSV rows repeat an earlier row to the same social accounts within the duplicate window: nothing was imported. | This import key already imported a different CSV file: send this file under a new key.
+     */
+    409: RowsRepeatEncoded | ImportKeyReusedEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+
+export type PostsBulkImportError = PostsBulkImportErrors[keyof PostsBulkImportErrors];
+
+export type PostsBulkImportResponses = {
+    /**
+     * BulkImportResult
+     */
+    200: BulkImportResult;
+};
+
+export type PostsBulkImportResponse = PostsBulkImportResponses[keyof PostsBulkImportResponses];
+
+export type PostsGetBulkImportData = {
+    body?: never;
+    headers?: {
+        /**
+         * The workspace the request acts in. An API key acts in its own workspace, so it may leave this out.
+         */
+        'peal-workspace'?: string;
+    };
+    path: {
+        importId: string;
+    };
+    query?: never;
+    url: '/api/v1/posts/bulk-import/{importId}';
+};
+
+export type PostsGetBulkImportErrors = {
+    /**
+     * The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.
+     */
+    400: InvalidRequestEncoded;
+    /**
+     * Send an API key as a bearer token, or sign in: the request has no valid credentials.
+     */
+    401: UnauthenticatedEncoded;
+    /**
+     * The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.
+     */
+    403: ForbiddenEncoded;
+    /**
+     * No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No bulk import of the workspace has this id.
+     */
+    404: WorkspaceNotFoundEncoded | ImportNotFoundEncoded;
+    /**
+     * The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.
+     */
+    429: RateLimitedEncoded;
+};
+
+export type PostsGetBulkImportError = PostsGetBulkImportErrors[keyof PostsGetBulkImportErrors];
+
+export type PostsGetBulkImportResponses = {
+    /**
+     * BulkImportProgress
+     */
+    200: BulkImportProgress;
+};
+
+export type PostsGetBulkImportResponse = PostsGetBulkImportResponses[keyof PostsGetBulkImportResponses];
 
 export type PostsDeleteData = {
     body?: never;

@@ -3112,6 +3112,140 @@
         "summary": "Complete an upload"
       }
     },
+    "/api/v1/media/{mediaId}/prepare": {
+      "post": {
+        "tags": [
+          "media"
+        ],
+        "operationId": "media.prepare",
+        "parameters": [
+          {
+            "name": "mediaId",
+            "in": "path",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "name": "peal-workspace",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "description": "The workspace the request acts in. An API key acts in its own workspace, so it may leave this out."
+            },
+            "required": false
+          },
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255,
+              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike."
+            },
+            "required": false
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "PreparedMedia",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreparedMedia"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Send an API key as a bearer token, or sign in: the request has no valid credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthenticatedEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No file of the workspace has this id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/WorkspaceNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/MediaNotFoundEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The stored file was not the one declared (`reason`), and was deleted.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaRejectedEncoded"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Checks whether an uploaded file is probed and compatible with each requested platform's format, size, resolution, aspect-ratio, and duration rules, optionally waiting for in-flight probing to finish. Reports per-platform readiness and whether transcoding or resizing is required. Needs media:read.",
+        "summary": "Prepare a file for target platforms",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PrepareMedia"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
     "/api/v1/posts": {
       "get": {
         "tags": [
@@ -3280,13 +3414,16 @@
             }
           },
           "400": {
-            "description": "The post names a social account, or a target id, more than once. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.",
+            "description": "The post names a social account, or a target id, more than once. | The description is longer than Peal keeps. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.",
             "content": {
               "application/json": {
                 "schema": {
                   "anyOf": [
                     {
                       "$ref": "#/components/schemas/DuplicateSocialAccountEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AltTextTooLongEncoded"
                     },
                     {
                       "$ref": "#/components/schemas/InvalidRequestEncoded"
@@ -3307,11 +3444,18 @@
             }
           },
           "402": {
-            "description": "The workspace's plan has no room for this post: its month's posts are used up (`monthFull`), or it holds more social accounts or members than it pays for (`overPlan`).",
+            "description": "The workspace's storage has no room for this file: delete files, or move to a larger plan. | The workspace's plan has no room for this post: its month's posts are used up (`monthFull`), or it holds more social accounts or members than it pays for (`overPlan`).",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PlanLimitReachedEncoded"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StorageFullEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PlanLimitReachedEncoded"
+                    }
+                  ]
                 }
               }
             }
@@ -3366,12 +3510,38 @@
               }
             }
           },
+          "413": {
+            "description": "The file is larger than Peal stores for its kind (`maxByteSize`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaTooLargeEncoded"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Peal does not store files of this content type.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
+                }
+              }
+            }
+          },
           "422": {
-            "description": "The time asked for passed more than a minute ago. | A queue's slot is a time: give one, not now. Only a queue has a next free time: name one. | A part of the post has neither text nor file. | The post names social accounts the workspace has not connected, or that take no posts. | The post shows files that are not the workspace's, or not ready yet. | What the post says breaks the rules of a platform it goes to: `violations` lists each rule, with the part and the social account.",
+            "description": "The file could not be fetched from its address: `reason` says why. Peal fetches public HTTPS addresses only, follows no redirect to a private one, and stops past the size the file's kind takes. | The stored file was not the one declared (`reason`), and was deleted. | The time asked for passed more than a minute ago. | A queue's slot is a time: give one, not now. Only a queue has a next free time: name one. | A part of the post has neither text nor file. | The post names social accounts the workspace has not connected, or that take no posts. | The post shows files that are not the workspace's, or not ready yet. | What the post says breaks the rules of a platform it goes to: `violations` lists each rule, with the part and the social account.",
             "content": {
               "application/json": {
                 "schema": {
                   "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ImportFailedEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/MediaRejectedEncoded"
+                    },
                     {
                       "$ref": "#/components/schemas/ScheduleInPastEncoded"
                     },
@@ -3406,7 +3576,7 @@
             }
           }
         },
-        "description": "Writes a post for some of the workspace's social accounts, one target each. With a `schedule` it gets its time at once (`now` sends it), or waits for an approval where the workspace holds posts; without, it is a draft. Send an `Idempotency-Key`: a retry then makes one post. Needs post:create, and post:schedule to give it a time.",
+        "description": "Writes a post for some of the workspace's social accounts, one target each. Parts may reference uploaded `media` ids or inline public HTTPS URLs (in `media` or `mediaUrls`), which Peal imports and probes transparently. With a `schedule` it gets its time at once (`now` sends it), or waits for an approval where the workspace holds posts; without, it is a draft. Send an `Idempotency-Key`: a retry then makes one post. Needs post:create, post:schedule to give it a time, and media:upload when importing inline URLs.",
         "summary": "Create a post",
         "externalDocs": {
           "description": "Create a post",
@@ -3422,6 +3592,245 @@
           },
           "required": true
         }
+      }
+    },
+    "/api/v1/posts/bulk-import": {
+      "post": {
+        "tags": [
+          "posts"
+        ],
+        "operationId": "posts.bulkImport",
+        "parameters": [
+          {
+            "name": "peal-workspace",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "description": "The workspace the request acts in. An API key acts in its own workspace, so it may leave this out."
+            },
+            "required": false
+          },
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255,
+              "description": "Any string of 1 to 255 characters the client draws once per change it means to make. Sent again with the same request within 30 days, the change applies once and the first answer comes back; sent with another request, it is refused (`idempotency_key_reused`) where the request creates something. The webhooks routes differ, as their descriptions say: a create under a key that made an endpoint is refused (`webhook_already_created`), with no expiry, since a secret is never shown twice; a rotation draws a new secret each time; a change applies again alike."
+            },
+            "required": false
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "BulkImportResult",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkImportResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The CSV file cannot be read as posts: `fault` names the problem and offending column. | One or more CSV rows cannot be read: every bad row is listed and nothing was imported. | The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ImportUnreadableEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/RowsUnreadableEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/InvalidRequestEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Send an API key as a bearer token, or sign in: the request has no valid credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthenticatedEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceNotFoundEncoded"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "One or more CSV rows repeat an earlier row to the same social accounts within the duplicate window: nothing was imported. | This import key already imported a different CSV file: send this file under a new key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/RowsRepeatEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ImportKeyReusedEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Imports up to 100 posts from a CSV file under an idempotency key (from `importKey` or `Idempotency-Key`). Set `dryRun: true` to validate every row and detect intra-file duplicates without creating anything. Otherwise, every row is scheduled in order and its outcome is reported at `GET /api/v1/posts/bulk-import/{importId}`. Needs post:create.",
+        "summary": "Bulk import posts from CSV",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BulkImport"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
+    "/api/v1/posts/bulk-import/{importId}": {
+      "get": {
+        "tags": [
+          "posts"
+        ],
+        "operationId": "posts.getBulkImport",
+        "parameters": [
+          {
+            "name": "importId",
+            "in": "path",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "name": "peal-workspace",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "description": "The workspace the request acts in. An API key acts in its own workspace, so it may leave this out."
+            },
+            "required": false
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "BulkImportProgress",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkImportProgress"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request does not match what the endpoint takes: `issues` lists what was wrong, each with its place in the request (`path`, `query`, `headers` or `body`, then the field), and `field` names the first. Reading may stop at the first problem. Nothing was done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Send an API key as a bearer token, or sign in: the request has no valid credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthenticatedEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The credentials are valid but do not allow this: `permission` names what the caller's role, key or token lacks, or `reason` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No workspace has this id, or you are not a member of it: both are answered alike. Check the `Peal-Workspace` header. | No bulk import of the workspace has this id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/WorkspaceNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ImportNotFoundEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The key or application sent more requests this minute than it may: wait `retryAfterSeconds` (the `Retry-After` header), then send again. Nothing was done. `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` on every answer say where the caller stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Returns the status of a CSV bulk import and the per-row outcomes recorded so far (`sent` with `postId`, or `refused` with structured rejection details). `done` is true once every row has settled. Needs post:read.",
+        "summary": "Get bulk import progress"
       }
     },
     "/api/v1/posts/{postId}": {
@@ -17311,6 +17720,13 @@
             },
             "maxItems": 20
           },
+          "mediaUrls": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InlineMediaUrl"
+            },
+            "maxItems": 20
+          },
           "delaySeconds": {
             "type": "integer",
             "minimum": 0,
@@ -17367,6 +17783,27 @@
         },
         "required": [
           "text"
+        ],
+        "additionalProperties": false
+      },
+      "InlineMediaUrl": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "maxLength": 2048
+          },
+          "fileName": {
+            "type": "string",
+            "maxLength": 4096
+          },
+          "altText": {
+            "type": "string",
+            "maxLength": 2000
+          }
+        },
+        "required": [
+          "url"
         ],
         "additionalProperties": false
       },
@@ -18220,6 +18657,769 @@
         ],
         "additionalProperties": false
       },
+      "ImportNotFoundEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "ImportNotFound"
+            ]
+          },
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "importId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "BulkImportProgress": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "importKey": {
+            "type": "string"
+          },
+          "importedBy": {
+            "type": "string"
+          },
+          "acceptedAt": {
+            "type": "string"
+          },
+          "rows": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "done": {
+            "type": "boolean"
+          },
+          "outcomes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BulkImportRowOutcome"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "importKey",
+          "importedBy",
+          "acceptedAt",
+          "rows",
+          "done",
+          "outcomes"
+        ],
+        "additionalProperties": false
+      },
+      "BulkImportRowOutcome": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "status": {
+                "type": "string",
+                "enum": [
+                  "sent"
+                ]
+              },
+              "row": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "postId": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "status",
+              "row",
+              "postId"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "status": {
+                "type": "string",
+                "enum": [
+                  "refused"
+                ]
+              },
+              "row": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "postId": {
+                "type": "string"
+              },
+              "rejection": {
+                "type": "object"
+              }
+            },
+            "required": [
+              "status",
+              "row",
+              "postId",
+              "rejection"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "ImportKeyReusedEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "ImportKeyReused"
+            ]
+          },
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "importId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "RowsRepeatEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "RowsRepeat"
+            ]
+          },
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "row": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "earlier": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "socialAccountIds": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "required": [
+                "row",
+                "earlier",
+                "socialAccountIds"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "RowsUnreadableEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "RowsUnreadable"
+            ]
+          },
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "row": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "problems": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "column": {
+                        "type": "string"
+                      },
+                      "problem": {
+                        "type": "string",
+                        "enum": [
+                          "invalid",
+                          "missing"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "column",
+                      "problem"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "cellCount": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "expected": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "found": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        }
+                      },
+                      "required": [
+                        "expected",
+                        "found"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "row",
+                "problems",
+                "cellCount"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "ImportUnreadableEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "ImportUnreadable"
+            ]
+          },
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "fault": {
+            "type": "object",
+            "properties": {
+              "column": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "problem": {
+                "type": "string",
+                "enum": [
+                  "empty",
+                  "missingColumn",
+                  "repeatedColumn",
+                  "strayQuote",
+                  "tooManyRows",
+                  "unknownColumn",
+                  "unterminatedQuote"
+                ]
+              }
+            },
+            "required": [
+              "column",
+              "problem"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "BulkImportResult": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "dryRun": {
+                "type": "boolean",
+                "enum": [
+                  true
+                ]
+              },
+              "importId": {
+                "type": "string"
+              },
+              "rows": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/CheckedImportRow"
+                }
+              }
+            },
+            "required": [
+              "dryRun",
+              "importId",
+              "rows"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "dryRun": {
+                "type": "boolean",
+                "enum": [
+                  false
+                ]
+              },
+              "importId": {
+                "type": "string"
+              },
+              "rows": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "dryRun",
+              "importId",
+              "rows"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "CheckedImportRow": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "status": {
+                "type": "string",
+                "enum": [
+                  "unreadable"
+                ]
+              },
+              "row": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "problems": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "column": {
+                      "type": "string"
+                    },
+                    "problem": {
+                      "type": "string",
+                      "enum": [
+                        "invalid",
+                        "missing"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "column",
+                    "problem"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "cellCount": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "expected": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "found": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      }
+                    },
+                    "required": [
+                      "expected",
+                      "found"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "status",
+              "row",
+              "problems",
+              "cellCount"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "status": {
+                "type": "string",
+                "enum": [
+                  "checked"
+                ]
+              },
+              "row": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "postId": {
+                "type": "string"
+              },
+              "sendable": {
+                "type": "boolean"
+              },
+              "emptyParts": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                }
+              },
+              "unknownSocialAccounts": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "unknownMedia": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "violations": {
+                "type": "array",
+                "items": {
+                  "type": "object"
+                }
+              },
+              "duplicates": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "socialAccountId": {
+                      "type": "string"
+                    },
+                    "postId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "socialAccountId",
+                    "postId"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "awaitsApproval": {
+                "type": "boolean"
+              },
+              "repeats": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "earlier": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "socialAccountIds": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "required": [
+                      "earlier",
+                      "socialAccountIds"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "status",
+              "row",
+              "postId",
+              "sendable",
+              "emptyParts",
+              "unknownSocialAccounts",
+              "unknownMedia",
+              "violations",
+              "duplicates",
+              "awaitsApproval",
+              "repeats"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "BulkImport": {
+        "type": "object",
+        "properties": {
+          "csv": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000000
+          },
+          "dryRun": {
+            "type": "boolean"
+          },
+          "importKey": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          }
+        },
+        "required": [
+          "csv"
+        ],
+        "additionalProperties": false
+      },
+      "StorageFullEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "StorageFull"
+            ]
+          },
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "allowance": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "used": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "requested": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "MediaTooLargeEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "MediaTooLarge"
+            ]
+          },
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "byteSize": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "kind": {
+            "type": "string"
+          },
+          "maxByteSize": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "MediaRejectedEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "MediaRejected"
+            ]
+          },
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "sizeMismatch",
+              "typeMismatch"
+            ]
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "AltTextTooLongEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "AltTextTooLong"
+            ]
+          },
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "length": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "maxLength": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
       "DuplicatePostEncoded": {
         "type": "object",
         "properties": {
@@ -18294,40 +19494,6 @@
           },
           "requestId": {
             "type": "string"
-          }
-        },
-        "required": [
-          "_tag"
-        ],
-        "additionalProperties": false
-      },
-      "AltTextTooLongEncoded": {
-        "type": "object",
-        "properties": {
-          "_tag": {
-            "type": "string",
-            "enum": [
-              "AltTextTooLong"
-            ]
-          },
-          "code": {
-            "type": "string"
-          },
-          "message": {
-            "type": "string"
-          },
-          "requestId": {
-            "type": "string"
-          },
-          "length": {
-            "type": "integer",
-            "minimum": -9007199254740991,
-            "maximum": 9007199254740991
-          },
-          "maxLength": {
-            "type": "integer",
-            "minimum": -9007199254740991,
-            "maximum": 9007199254740991
           }
         },
         "required": [
@@ -18548,35 +19714,90 @@
         ],
         "additionalProperties": false
       },
-      "MediaRejectedEncoded": {
+      "PreparedMedia": {
         "type": "object",
         "properties": {
-          "_tag": {
-            "type": "string",
-            "enum": [
-              "MediaRejected"
-            ]
+          "media": {
+            "$ref": "#/components/schemas/Media"
           },
-          "code": {
-            "type": "string"
+          "ready": {
+            "type": "boolean"
           },
-          "message": {
-            "type": "string"
+          "transcodeRequired": {
+            "type": "boolean"
           },
-          "requestId": {
-            "type": "string"
-          },
-          "reason": {
-            "type": "string",
-            "enum": [
-              "sizeMismatch",
-              "typeMismatch"
-            ]
+          "platforms": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlatformMediaPreparation"
+            }
           }
         },
         "required": [
-          "_tag"
+          "media",
+          "ready",
+          "transcodeRequired",
+          "platforms"
         ],
+        "additionalProperties": false
+      },
+      "PlatformMediaPreparation": {
+        "type": "object",
+        "properties": {
+          "platform": {
+            "$ref": "#/components/schemas/Platform"
+          },
+          "ready": {
+            "type": "boolean"
+          },
+          "transcodeRequired": {
+            "type": "boolean"
+          },
+          "reasons": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "violations": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          }
+        },
+        "required": [
+          "platform",
+          "ready",
+          "transcodeRequired",
+          "reasons",
+          "violations"
+        ],
+        "additionalProperties": false
+      },
+      "PrepareMedia": {
+        "type": "object",
+        "properties": {
+          "platforms": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Platform"
+            },
+            "minItems": 1,
+            "maxItems": 15
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "feed",
+              "story",
+              "reel"
+            ]
+          },
+          "waitForProbe": {
+            "type": "boolean"
+          }
+        },
         "additionalProperties": false
       },
       "UploadExpiredEncoded": {
@@ -18736,82 +19957,6 @@
           "url",
           "headers",
           "expiresAt"
-        ],
-        "additionalProperties": false
-      },
-      "StorageFullEncoded": {
-        "type": "object",
-        "properties": {
-          "_tag": {
-            "type": "string",
-            "enum": [
-              "StorageFull"
-            ]
-          },
-          "code": {
-            "type": "string"
-          },
-          "message": {
-            "type": "string"
-          },
-          "requestId": {
-            "type": "string"
-          },
-          "allowance": {
-            "type": "integer",
-            "minimum": -9007199254740991,
-            "maximum": 9007199254740991
-          },
-          "used": {
-            "type": "integer",
-            "minimum": -9007199254740991,
-            "maximum": 9007199254740991
-          },
-          "requested": {
-            "type": "integer",
-            "minimum": -9007199254740991,
-            "maximum": 9007199254740991
-          }
-        },
-        "required": [
-          "_tag"
-        ],
-        "additionalProperties": false
-      },
-      "MediaTooLargeEncoded": {
-        "type": "object",
-        "properties": {
-          "_tag": {
-            "type": "string",
-            "enum": [
-              "MediaTooLarge"
-            ]
-          },
-          "code": {
-            "type": "string"
-          },
-          "message": {
-            "type": "string"
-          },
-          "requestId": {
-            "type": "string"
-          },
-          "byteSize": {
-            "type": "integer",
-            "minimum": -9007199254740991,
-            "maximum": 9007199254740991
-          },
-          "kind": {
-            "type": "string"
-          },
-          "maxByteSize": {
-            "type": "integer",
-            "minimum": -9007199254740991,
-            "maximum": 9007199254740991
-          }
-        },
-        "required": [
-          "_tag"
         ],
         "additionalProperties": false
       },

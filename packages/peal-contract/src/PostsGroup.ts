@@ -5,6 +5,7 @@ import * as OpenApi from "effect/http-api/OpenApi";
 import * as Schema from "effect/Schema";
 import { docsLink } from "./docs-link.ts";
 import {
+  AltTextTooLong,
   ApprovalChanged,
   CallInFlight,
   commandHeaders,
@@ -13,22 +14,32 @@ import {
   DuplicateSocialAccount,
   EmptyPart,
   IdempotencyKeyReused,
+  ImportFailed,
+  ImportKeyReused,
+  ImportNotFound,
+  ImportUnreadable,
   InvalidCursor,
   InvalidTransition,
   LastTargetLeft,
+  MediaRejected,
+  MediaTooLarge,
   NotChangeable,
   PlanLimitReached,
   PostNotFound,
   QueueHasNoRoom,
   QueueNotFound,
+  RowsRepeat,
+  RowsUnreadable,
   ScheduleInPast,
   SlotNeedsTime,
   SlotTaken,
+  StorageFull,
   TagNotFound,
   TargetNotFound,
   TooManyTags,
   UnknownMedia,
   UnknownSocialAccounts,
+  UnsupportedMediaType,
   workspaceErrors,
   workspaceHeaders,
 } from "./Errors.ts";
@@ -50,14 +61,27 @@ export const maxMediaPerPart = 20;
 export const maxTextLength = 65_536;
 /** The longest a part waits after the one before it went live, in seconds. */
 export const maxDelaySeconds = 86_400;
+/** The largest CSV payload accepted by bulk import, in UTF-16 characters. */
+export const maxImportLength = 1_000_000;
 
 const text = Schema.String.check(Schema.isMaxLength(maxTextLength));
 const mediaIds = Schema.Array(Schema.String).check(Schema.isMaxLength(maxMediaPerPart));
 
+export const InlineMediaUrlSchema = Schema.Struct({
+  /** Public HTTPS address to import into the workspace and attach to the post part. */
+  url: Schema.String.check(Schema.isMaxLength(2048)),
+  fileName: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(4096))),
+  altText: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(2000))),
+}).annotate({ identifier: "InlineMediaUrl" });
+
+const mediaUrls = Schema.Array(InlineMediaUrlSchema).check(Schema.isMaxLength(maxMediaPerPart));
+
 export const PartSchema = Schema.Struct({
   text,
-  /** The files the part shows, by id, in order. */
+  /** The files the part shows, by id (or public `https://` URLs when creating a post), in order. */
   media: Schema.optionalKey(mediaIds),
+  /** Public HTTPS media URLs to import transparently and attach after `media` when creating a post. */
+  mediaUrls: Schema.optionalKey(mediaUrls),
   /** How long after the part before it went live this one goes, in seconds; 0 by default. */
   delaySeconds: Schema.optionalKey(
     Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: maxDelaySeconds })),
@@ -277,6 +301,82 @@ export const ApprovalsSchema = Schema.Struct({
   }),
 }).annotate({ identifier: "ApprovalSettings" });
 
+export const BulkImportSchema = Schema.Struct({
+  /** Full CSV text with columns `text`, `social_accounts`, `at`, and optional `media`, `time_zone`, `allow_duplicate`, `idempotency_key`. Up to 100 rows. */
+  csv: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(maxImportLength)),
+  /** When true, checks every row without creating posts or recording an import. */
+  dryRun: Schema.optionalKey(Schema.Boolean),
+  /** Optional explicit import idempotency key (defaults to `Idempotency-Key` header or a fresh key). */
+  importKey: Schema.optionalKey(
+    Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(120)),
+  ),
+}).annotate({ identifier: "BulkImport" });
+
+export const CheckedImportRowSchema = Schema.Union([
+  Schema.Struct({
+    status: Schema.Literal("unreadable"),
+    row: Schema.Int,
+    problems: Schema.Array(
+      Schema.Struct({ column: Schema.String, problem: Schema.Literals(["invalid", "missing"]) }),
+    ),
+    cellCount: Schema.NullOr(Schema.Struct({ expected: Schema.Int, found: Schema.Int })),
+  }),
+  Schema.Struct({
+    status: Schema.Literal("checked"),
+    row: Schema.Int,
+    postId: Schema.String,
+    sendable: Schema.Boolean,
+    emptyParts: Schema.Array(Schema.Int),
+    unknownSocialAccounts: Schema.Array(Schema.String),
+    unknownMedia: Schema.Array(Schema.String),
+    violations: Schema.Array(Schema.Record(Schema.String, Schema.Unknown)),
+    duplicates: Schema.Array(
+      Schema.Struct({ socialAccountId: Schema.String, postId: Schema.String }),
+    ),
+    awaitsApproval: Schema.Boolean,
+    repeats: Schema.NullOr(
+      Schema.Struct({ earlier: Schema.Int, socialAccountIds: Schema.Array(Schema.String) }),
+    ),
+  }),
+]).annotate({ identifier: "CheckedImportRow" });
+
+export const BulkImportResultSchema = Schema.Union([
+  Schema.Struct({
+    dryRun: Schema.Literal(true),
+    importId: Schema.String,
+    rows: Schema.Array(CheckedImportRowSchema),
+  }),
+  Schema.Struct({
+    dryRun: Schema.Literal(false),
+    importId: Schema.String,
+    rows: Schema.Int,
+  }),
+]).annotate({ identifier: "BulkImportResult" });
+
+export const BulkImportRowOutcomeSchema = Schema.Union([
+  Schema.Struct({
+    status: Schema.Literal("sent"),
+    row: Schema.Int,
+    postId: Schema.String,
+  }),
+  Schema.Struct({
+    status: Schema.Literal("refused"),
+    row: Schema.Int,
+    postId: Schema.String,
+    rejection: Schema.Record(Schema.String, Schema.Unknown),
+  }),
+]).annotate({ identifier: "BulkImportRowOutcome" });
+
+export const BulkImportProgressSchema = Schema.Struct({
+  id: Schema.String,
+  importKey: Schema.String,
+  importedBy: Schema.String,
+  acceptedAt: Schema.DateTimeUtc,
+  rows: Schema.Int,
+  done: Schema.Boolean,
+  outcomes: Schema.Array(BulkImportRowOutcomeSchema),
+}).annotate({ identifier: "BulkImportProgress" });
+
 const postId = { postId: Schema.String };
 const targetPath = { postId: Schema.String, targetId: Schema.String };
 const found = [...workspaceErrors, PostNotFound];
@@ -328,13 +428,45 @@ export class PostsGroup extends HttpApiGroup.make("posts")
         IdempotencyKeyReused,
         DuplicateSocialAccount,
         DuplicatePost,
+        ImportFailed,
+        UnsupportedMediaType,
+        MediaTooLarge,
+        AltTextTooLong,
+        StorageFull,
+        MediaRejected,
         ...scheduling,
       ],
     }).annotateMerge(
       doc(
         "Create a post",
-        "Writes a post for some of the workspace's social accounts, one target each. With a `schedule` it gets its time at once (`now` sends it), or waits for an approval where the workspace holds posts; without, it is a draft. Send an `Idempotency-Key`: a retry then makes one post. Needs post:create, and post:schedule to give it a time.",
+        "Writes a post for some of the workspace's social accounts, one target each. Parts may reference uploaded `media` ids or inline public HTTPS URLs (in `media` or `mediaUrls`), which Peal imports and probes transparently. With a `schedule` it gets its time at once (`now` sends it), or waits for an approval where the workspace holds posts; without, it is a draft. Send an `Idempotency-Key`: a retry then makes one post. Needs post:create, post:schedule to give it a time, and media:upload when importing inline URLs.",
         "/developers/posting",
+      ),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.post("bulkImport", "/bulk-import", {
+      headers: commandHeaders,
+      payload: BulkImportSchema,
+      success: BulkImportResultSchema,
+      error: [...workspaceErrors, ImportUnreadable, RowsUnreadable, RowsRepeat, ImportKeyReused],
+    }).annotateMerge(
+      doc(
+        "Bulk import posts from CSV",
+        "Imports up to 100 posts from a CSV file under an idempotency key (from `importKey` or `Idempotency-Key`). Set `dryRun: true` to validate every row and detect intra-file duplicates without creating anything. Otherwise, every row is scheduled in order and its outcome is reported at `GET /api/v1/posts/bulk-import/{importId}`. Needs post:create.",
+      ),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.get("getBulkImport", "/bulk-import/:importId", {
+      headers: workspaceHeaders,
+      params: { importId: Schema.String },
+      success: BulkImportProgressSchema,
+      error: [...workspaceErrors, ImportNotFound],
+    }).annotateMerge(
+      doc(
+        "Get bulk import progress",
+        "Returns the status of a CSV bulk import and the per-row outcomes recorded so far (`sent` with `postId`, or `refused` with structured rejection details). `done` is true once every row has settled. Needs post:read.",
       ),
     ),
   )

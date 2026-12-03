@@ -808,3 +808,90 @@ export class PostNotPromotable extends Schema.TaggedError<PostNotPromotable>()(
       "The post target cannot be boosted: `reason` says why (`notFound`, `notPublished`, `platform`, or `notFeedPost`).",
   },
 ) {}
+
+// Bulk CSV imports.
+
+export class ImportNotFound extends Schema.TaggedError<ImportNotFound>()(
+  "ImportNotFound",
+  { ...errorEnvelope, importId: Schema.optionalKey(Schema.String) },
+  { httpApiStatus: 404, description: "No bulk import of the workspace has this id." },
+) {}
+
+export class ImportUnreadable extends Schema.TaggedError<ImportUnreadable>()(
+  "ImportUnreadable",
+  {
+    ...errorEnvelope,
+    fault: Schema.optionalKey(
+      Schema.Struct({
+        column: Schema.NullOr(Schema.String),
+        problem: Schema.Literals([
+          "empty",
+          "missingColumn",
+          "repeatedColumn",
+          "strayQuote",
+          "tooManyRows",
+          "unknownColumn",
+          "unterminatedQuote",
+        ]),
+      }),
+    ),
+  },
+  {
+    httpApiStatus: 400,
+    description:
+      "The CSV file cannot be read as posts: `fault` names the problem and offending column.",
+  },
+) {}
+
+export class RowsUnreadable extends Schema.TaggedError<RowsUnreadable>()(
+  "RowsUnreadable",
+  {
+    ...errorEnvelope,
+    rows: Schema.Array(
+      Schema.Struct({
+        row: Schema.Int,
+        problems: Schema.Array(
+          Schema.Struct({
+            column: Schema.String,
+            problem: Schema.Literals(["invalid", "missing"]),
+          }),
+        ),
+        cellCount: Schema.NullOr(Schema.Struct({ expected: Schema.Int, found: Schema.Int })),
+      }),
+    ).pipe(Schema.optionalKey),
+  },
+  {
+    httpApiStatus: 400,
+    description:
+      "One or more CSV rows cannot be read: every bad row is listed and nothing was imported.",
+  },
+) {}
+
+export class RowsRepeat extends Schema.TaggedError<RowsRepeat>()(
+  "RowsRepeat",
+  {
+    ...errorEnvelope,
+    rows: Schema.Array(
+      Schema.Struct({
+        row: Schema.Int,
+        earlier: Schema.Int,
+        socialAccountIds: Schema.Array(Schema.String),
+      }),
+    ).pipe(Schema.optionalKey),
+  },
+  {
+    httpApiStatus: 409,
+    description:
+      "One or more CSV rows repeat an earlier row to the same social accounts within the duplicate window: nothing was imported.",
+  },
+) {}
+
+export class ImportKeyReused extends Schema.TaggedError<ImportKeyReused>()(
+  "ImportKeyReused",
+  { ...errorEnvelope, importId: Schema.optionalKey(Schema.String) },
+  {
+    httpApiStatus: 409,
+    description:
+      "This import key already imported a different CSV file: send this file under a new key.",
+  },
+) {}

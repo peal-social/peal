@@ -1,13 +1,12 @@
 import * as Effect from "effect/Effect";
 import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
 import * as Schedule from "effect/Schedule";
+import * as Schema from "effect/Schema";
 import {
   AltTextTooLong,
-  ImportFailed,
   IdempotencyKeyReused,
   InvalidCursor,
   MediaInUse,
-  MediaNotFound,
   MediaRejected,
   MediaTooLarge,
   PartsNotOpen,
@@ -16,22 +15,33 @@ import {
   UploadExpired,
   UploadNotPending,
 } from "peal-contract/Errors";
-import type { MediaSchema, UploadSchema } from "peal-contract/MediaGroup";
+import type { UploadSchema } from "peal-contract/MediaGroup";
 import { PublicApi } from "peal-contract/PublicApi";
-import { keyOf } from "peal-domain-media/Asset/Key";
 import { MemberApi as MediaApi } from "peal-domain-media/MemberApi.api";
+import { validateMediaFile } from "peal-domain-publishing/Rules/Check";
+import { MediaType } from "peal-domain-publishing/Rules/MediaType";
+import { PlatformName } from "peal-domain-publishing/Rules/PlatformName";
 import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
-import { fetchForImport } from "../Media/Import.ts";
 import { StoredFiles } from "../Media/StoredFiles.ts";
 import { PublicHttp } from "../Outbound/PublicHttp.ts";
 import { MediaAnswers } from "./Answering.ts";
 import { answer, atSurface, idempotency, workspaceOf } from "./Domain.ts";
+import { importMediaFromUrl, mediaNotFound, readPublicMedia, waitForProbe } from "./MediaImport.ts";
 
-type PublicMedia = typeof MediaSchema.Type;
 type PublicUpload = typeof UploadSchema.Type;
+const notFound = mediaNotFound;
 
-const notFound = (rejection: { readonly assetId: string }) =>
-  MediaNotFound.make({ mediaId: rejection.assetId });
+const transcodeViolationTags: ReadonlySet<string> = new Set([
+  "mediaTypeUnsupported",
+  "mediaTooLarge",
+  "mediaTooSmall",
+  "videoTooLong",
+  "videoTooShort",
+  "tooManyPixels",
+  "sideOutOfRange",
+  "sideSumTooLarge",
+  "aspectRatioUnsupported",
+]);
 
 /** The upload target the model signs, as the contract shows it. */
 const uploadOf = (
@@ -76,39 +86,11 @@ export const MediaGroupLive = HttpApiBuilder.group(PublicApi, "media", (handlers
     // An upload's answer is read through `answers` (`Answering.ts`).
     const answers = yield* MediaAnswers;
 
-    const details = Effect.fn(function* (
+    const details = (
       id: string,
       headers: Parameters<typeof atSurface>[1],
       from: typeof media = media,
-    ) {
-      const file = yield* from.Details.get(MediaAssetId.make(id), {
-        headers: atSurface("api", headers),
-      }).pipe(answer({ AssetNotFound: notFound }));
-      if (
-        file === null ||
-        file.status === null ||
-        file.contentType === null ||
-        file.kind === null ||
-        file.createdAt === null
-      ) {
-        return yield* MediaNotFound.make({ mediaId: id });
-      }
-      const failure = file.probe === null || file.probe === "pending" ? null : file.probe;
-      return {
-        id,
-        status: file.status,
-        contentType: file.contentType,
-        kind: file.kind,
-        byteSize: file.byteSize,
-        fileName: file.fileName,
-        altText: file.altText,
-        createdAt: file.createdAt,
-        metadata: file.metadata === null ? null : { ...file.metadata },
-        probeFailure: failure,
-        rejection: file.rejection,
-        usedBy: file.holders.map((holder) => ({ ...holder })),
-      } satisfies PublicMedia;
-    });
+    ) => readPublicMedia(id, headers, from);
 
     /** The signed requests of a pending file; a large file's parts may take a moment to open. */
     const target = (id: string, headers: Parameters<typeof atSurface>[1]) =>
@@ -175,69 +157,21 @@ export const MediaGroupLive = HttpApiBuilder.group(PublicApi, "media", (handlers
             headers["idempotency-key"],
             payload,
           );
-          const assetId = MediaAssetId.make(keys.idOf("media"));
-          // A retry under the same key, once stored: the file as it is now.
-          const before = yield* details(assetId, request.headers, answers).pipe(Effect.option);
-          if (before._tag === "Some") return before.value;
-          const fetched = yield* fetchForImport(payload.url).pipe(
+          return yield* importMediaFromUrl({
+            workspaceId,
+            assetId: MediaAssetId.make(keys.idOf("media")),
+            url: payload.url,
+            ...(payload.fileName === undefined ? {} : { fileName: payload.fileName }),
+            ...(payload.altText === undefined ? {} : { altText: payload.altText }),
+            ...(keys.commandId === undefined ? {} : { commandId: keys.commandId }),
+            headers: request.headers,
+          }).pipe(
+            Effect.provideService(MediaApi.Client, media),
+            Effect.provideService(MediaAnswers, answers),
+            Effect.provideService(StoredFiles, files),
             Effect.provideService(PublicHttp, http),
-            Effect.catchTag(
-              "ImportRefused",
-              (refused): Effect.Effect<never, ImportFailed | UnsupportedMediaType> =>
-                refused.reason === "unsupportedType"
-                  ? Effect.fail(
-                      UnsupportedMediaType.make(
-                        refused.contentType === undefined
-                          ? {}
-                          : { contentType: refused.contentType },
-                      ),
-                    )
-                  : Effect.fail(ImportFailed.make({ reason: refused.reason })),
-            ),
+            Effect.catchTag("MediaRejected", Effect.die),
           );
-          const options = {
-            headers: atSurface("api", request.headers),
-            consistency: "strong" as const,
-          };
-          yield* media
-            .CreateUpload(
-              {
-                assetId,
-                workspaceId,
-                contentType: fetched.contentType,
-                byteSize: fetched.bytes.byteLength,
-                ...(payload.fileName === undefined ? {} : { fileName: payload.fileName }),
-                ...(payload.altText === undefined ? {} : { altText: payload.altText }),
-              },
-              {
-                ...options,
-                ...(keys.commandId === undefined ? {} : { commandId: keys.commandId }),
-              },
-            )
-            .pipe(
-              answer({
-                AssetExists: IdempotencyKeyReused,
-                UnsupportedType: UnsupportedMediaType,
-                TooLarge: MediaTooLarge,
-                AltTextTooLong,
-                StorageFull,
-              }),
-            );
-          // The bytes go where a client's upload would send them, then the upload is completed and probed.
-          yield* files.write(
-            keyOf(workspaceId, assetId, fetched.contentType),
-            fetched.contentType,
-            fetched.bytes,
-          );
-          yield* media.CompleteUpload({ assetId, workspaceId }, options).pipe(
-            answer({
-              AssetNotFound: notFound,
-              AssetExpired: UploadExpired,
-              AssetRejected: MediaRejected,
-            }),
-            Effect.orDie,
-          );
-          return yield* details(assetId, request.headers, answers).pipe(Effect.orDie);
         }),
       )
       .handle(
@@ -337,6 +271,88 @@ export const MediaGroupLive = HttpApiBuilder.group(PublicApi, "media", (handlers
               }),
             );
           return yield* details(params.mediaId, request.headers, answers);
+        }),
+      )
+      .handle(
+        "prepare",
+        Effect.fn(function* ({ headers, params, payload, request }) {
+          yield* workspaceOf(request.headers, headers["peal-workspace"]);
+          const file = payload.waitForProbe
+            ? yield* waitForProbe(params.mediaId, request.headers, media)
+            : yield* details(params.mediaId, request.headers, media);
+          if (file.status === "rejected") {
+            return yield* MediaRejected.make(
+              file.rejection === null ? {} : { reason: file.rejection },
+            );
+          }
+          const platforms = payload.platforms ?? PlatformName.literals;
+          const decodedType = Schema.decodeOption(MediaType)(file.contentType);
+          const assetId = MediaAssetId.make(file.id);
+
+          const results = platforms.map((platform) => {
+            if (file.status !== "ready") {
+              return {
+                platform,
+                ready: false,
+                transcodeRequired: false,
+                reasons: [file.status === "pending" ? "uploadPending" : "probePending"],
+                violations: [],
+              };
+            }
+            if (decodedType._tag === "None") {
+              return {
+                platform,
+                ready: false,
+                transcodeRequired: true,
+                reasons: ["mediaTypeUnsupported"],
+                violations: [
+                  {
+                    _tag: "mediaTypeUnsupported",
+                    platform,
+                    assetId: file.id,
+                    contentType: file.contentType,
+                  },
+                ],
+              };
+            }
+            const rawViolations = validateMediaFile(
+              platform,
+              {
+                assetId,
+                type: decodedType.value,
+                byteSize: file.byteSize,
+                width: file.metadata?.width ?? null,
+                height: file.metadata?.height ?? null,
+                durationMs: file.metadata?.durationMs ?? null,
+              },
+              {
+                ...(payload.format === undefined ? {} : { format: payload.format }),
+                altText: file.altText ?? "",
+              },
+            );
+            const violations = rawViolations.map((violation) => {
+              const { socialAccountId: _ignored, ...rest } = violation as Record<string, unknown>;
+              return rest;
+            });
+            const reasons = [...new Set(rawViolations.map((violation) => violation._tag))];
+            const transcodeRequired = rawViolations.some((violation) =>
+              transcodeViolationTags.has(violation._tag),
+            );
+            return {
+              platform,
+              ready: violations.length === 0,
+              transcodeRequired,
+              reasons,
+              violations,
+            };
+          });
+
+          return {
+            media: file,
+            ready: file.status === "ready" && results.every((entry) => entry.ready),
+            transcodeRequired: results.some((entry) => entry.transcodeRequired),
+            platforms: results,
+          };
         }),
       )
       .handle(

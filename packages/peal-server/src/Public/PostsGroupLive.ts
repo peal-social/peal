@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import * as Effect from "effect/Effect";
 import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
 import * as Schema from "effect/Schema";
@@ -9,6 +10,9 @@ import {
   DuplicateSocialAccount,
   EmptyPart,
   IdempotencyKeyReused,
+  ImportKeyReused,
+  ImportNotFound,
+  ImportUnreadable,
   InvalidCursor,
   InvalidTransition,
   LastTargetLeft,
@@ -17,6 +21,8 @@ import {
   PostNotFound,
   QueueHasNoRoom,
   QueueNotFound,
+  RowsRepeat,
+  RowsUnreadable,
   ScheduleInPast,
   SlotNeedsTime,
   SlotTaken,
@@ -33,8 +39,10 @@ import type {
   ScheduleSchema,
 } from "peal-contract/PostsGroup";
 import { PublicApi } from "peal-contract/PublicApi";
+import { MemberApi as MediaApi } from "peal-domain-media/MemberApi.api";
 import { Approvals } from "peal-domain-publishing/Approval/ChooseApprovals.command";
 import { RequestId } from "peal-domain-publishing/Approval/Request.id";
+import { ImportId, ImportKey } from "peal-domain-publishing/Import/Import.id";
 import { MemberApi as PublishingApi } from "peal-domain-publishing/MemberApi.api";
 import { Content } from "peal-domain-publishing/Post/Content";
 import { type PostState } from "peal-domain-publishing/Post/PostState";
@@ -42,11 +50,15 @@ import { Destination, isRetryable, type Target } from "peal-domain-publishing/Po
 import { QueueId } from "peal-domain-publishing/Queue/Slot.id";
 import { When } from "peal-domain-publishing/Schedule/Schedule";
 import { TagId } from "peal-domain-publishing/Tag/Tag.id";
+import { MediaAssetId } from "peal-domain-shared/MediaAsset.id";
 import { PostId } from "peal-domain-shared/Post.id";
 import { PostTargetId } from "peal-domain-shared/PostTarget.id";
 import type { WorkspaceId } from "peal-domain-shared/Workspace.id";
-import { PostAnswers } from "./Answering.ts";
+import { StoredFiles } from "../Media/StoredFiles.ts";
+import { PublicHttp } from "../Outbound/PublicHttp.ts";
+import { MediaAnswers, PostAnswers } from "./Answering.ts";
 import { answer, atSurface, decodeWith, idempotency, workspaceOf } from "./Domain.ts";
+import { importMediaFromUrl } from "./MediaImport.ts";
 
 type PublicContent = typeof ContentSchema.Type;
 type PublicSchedule = typeof ScheduleSchema.Type;
@@ -242,6 +254,102 @@ export const PostsGroupLive = HttpApiBuilder.group(PublicApi, "posts", (handlers
   Effect.gen(function* () {
     const publishing = yield* PublishingApi.Client;
     const answers = yield* PostAnswers;
+    const media = yield* MediaApi.Client;
+    const mediaAnswers = yield* MediaAnswers;
+    const files = yield* StoredFiles;
+    const http = yield* PublicHttp;
+
+    const isInlineUrl = (value: string) => /^https?:\/\//iu.test(value);
+
+    /**
+     * Resolves any inline public URLs in `part.media`, `part.mediaUrls`, or
+     * `part.overrides[].media` by importing and probing them into the
+     * workspace media library under deterministic idempotency-derived ids.
+     */
+    const resolveInlineMedia = Effect.fn(function* (
+      content: PublicContent,
+      workspaceId: WorkspaceId,
+      keys: ReturnType<typeof idempotency>,
+      requestHeaders: Parameters<typeof atSurface>[1],
+    ) {
+      let urlIndex = 0;
+      const importOne = (spec: {
+        readonly url: string;
+        readonly fileName?: string;
+        readonly altText?: string;
+      }) => {
+        const idx = urlIndex++;
+        const assetId = MediaAssetId.make(keys.idOf(`inline-media-${idx}`));
+        return importMediaFromUrl({
+          workspaceId,
+          assetId,
+          url: spec.url,
+          ...(spec.fileName === undefined ? {} : { fileName: spec.fileName }),
+          ...(spec.altText === undefined ? {} : { altText: spec.altText }),
+          ...(keys.commandId === undefined ? {} : { commandId: `${keys.commandId}-media-${idx}` }),
+          headers: requestHeaders,
+          waitForReady: true,
+        }).pipe(
+          Effect.provideService(MediaApi.Client, media),
+          Effect.provideService(MediaAnswers, mediaAnswers),
+          Effect.provideService(StoredFiles, files),
+          Effect.provideService(PublicHttp, http),
+        );
+      };
+
+      const parts = yield* Effect.forEach(content.parts, (part) =>
+        Effect.gen(function* () {
+          const resolvedMedia: Array<string> = [];
+          const resolvedAlts: Array<{ readonly mediaId: string; readonly text: string }> = [
+            ...(part.altTexts ?? []),
+          ];
+          for (const entry of part.media ?? []) {
+            if (isInlineUrl(entry)) {
+              const imported = yield* importOne({ url: entry });
+              resolvedMedia.push(imported.id);
+            } else {
+              resolvedMedia.push(entry);
+            }
+          }
+          for (const entry of part.mediaUrls ?? []) {
+            const imported = yield* importOne(entry);
+            resolvedMedia.push(imported.id);
+            if (entry.altText !== undefined) {
+              resolvedAlts.push({ mediaId: imported.id, text: entry.altText });
+            }
+          }
+          const overrides =
+            part.overrides === undefined
+              ? undefined
+              : yield* Effect.forEach(part.overrides, (override) =>
+                  Effect.gen(function* () {
+                    if (override.media === undefined) return override;
+                    const overrideMedia: Array<string> = [];
+                    for (const entry of override.media) {
+                      if (isInlineUrl(entry)) {
+                        const imported = yield* importOne({ url: entry });
+                        overrideMedia.push(imported.id);
+                      } else {
+                        overrideMedia.push(entry);
+                      }
+                    }
+                    return { ...override, media: overrideMedia };
+                  }),
+                );
+          return {
+            text: part.text,
+            media: resolvedMedia,
+            ...(part.delaySeconds === undefined ? {} : { delaySeconds: part.delaySeconds }),
+            ...(overrides === undefined ? {} : { overrides }),
+            ...(resolvedAlts.length === 0 ? {} : { altTexts: resolvedAlts }),
+          };
+        }),
+      );
+      return {
+        parts,
+        ...(content.poll === undefined ? {} : { poll: content.poll }),
+      } satisfies PublicContent;
+    });
 
     /**
      * The post as it now stands, read after a command sent with strong
@@ -317,7 +425,13 @@ export const PostsGroupLive = HttpApiBuilder.group(PublicApi, "posts", (handlers
             payload,
           );
           const postId = PostId.make(keys.idOf("post"));
-          const content = yield* contentOf(payload.content);
+          const resolved = yield* resolveInlineMedia(
+            payload.content,
+            workspaceId,
+            keys,
+            request.headers,
+          );
+          const content = yield* contentOf(resolved);
           const targets = yield* destinationsOf(payload.targets, keys.idOf);
           const exists = { PostExists: IdempotencyKeyReused, DuplicateSocialAccount };
           if (payload.schedule === undefined) {
@@ -345,6 +459,174 @@ export const PostsGroupLive = HttpApiBuilder.group(PublicApi, "posts", (handlers
           return yield* read(postId, request.headers, answers).pipe(
             Effect.catchTag("PostNotFound", Effect.die),
           );
+        }),
+      )
+      .handle(
+        "bulkImport",
+        Effect.fn(function* ({ headers, payload, request }) {
+          const workspaceId = yield* workspaceOf(request.headers, headers["peal-workspace"]);
+          const rawKey = payload.importKey ?? headers["idempotency-key"] ?? randomUUID();
+          const importKey = yield* decodeWith(ImportKey, ["body", "importKey"])(rawKey);
+          const asCaller = { headers: atSurface("api", request.headers) };
+          if (payload.dryRun === true) {
+            const checked = yield* publishing
+              .CheckImport({ workspaceId, importKey, csv: payload.csv }, asCaller)
+              .pipe(
+                answer({
+                  ImportUnreadable: (rejection: {
+                    readonly fault: {
+                      readonly column: string | null;
+                      readonly problem:
+                        | "empty"
+                        | "missingColumn"
+                        | "repeatedColumn"
+                        | "strayQuote"
+                        | "tooManyRows"
+                        | "unknownColumn"
+                        | "unterminatedQuote";
+                    };
+                  }) => ImportUnreadable.make({ fault: { ...rejection.fault } }),
+                }),
+              );
+            return {
+              dryRun: true as const,
+              importId: checked.importId,
+              rows: checked.rows.map((row) =>
+                row._tag === "Unreadable"
+                  ? {
+                      status: "unreadable" as const,
+                      row: row.row,
+                      problems: row.problems.map((p) => ({ ...p })),
+                      cellCount: row.cellCount === null ? null : { ...row.cellCount },
+                    }
+                  : {
+                      status: "checked" as const,
+                      row: row.row,
+                      postId: row.postId,
+                      sendable: row.verdict.sendable,
+                      emptyParts: [...row.verdict.emptyParts],
+                      unknownSocialAccounts: [...row.verdict.unknownSocialAccounts],
+                      unknownMedia: [...row.verdict.unknownMedia],
+                      violations: row.verdict.violations.map((v) => ({ ...v })),
+                      duplicates: row.verdict.duplicates.map((d) => ({ ...d })),
+                      awaitsApproval: row.verdict.awaitsApproval,
+                      repeats:
+                        row.repeats === null
+                          ? null
+                          : {
+                              earlier: row.repeats.earlier,
+                              socialAccountIds: [...row.repeats.socialAccountIds],
+                            },
+                    },
+              ),
+            };
+          }
+          const keys = idempotency(
+            workspaceId,
+            "posts.bulkImport",
+            headers["idempotency-key"] ?? payload.importKey,
+            { importKey, csv: payload.csv },
+          );
+          const receipt = yield* publishing
+            .ImportPosts(
+              { workspaceId, importKey, csv: payload.csv },
+              {
+                ...asCaller,
+                consistency: "strong",
+                ...(keys.commandId === undefined ? {} : { commandId: keys.commandId }),
+              },
+            )
+            .pipe(
+              answer({
+                ImportUnreadable: (rejection: {
+                  readonly fault: {
+                    readonly column: string | null;
+                    readonly problem:
+                      | "empty"
+                      | "missingColumn"
+                      | "repeatedColumn"
+                      | "strayQuote"
+                      | "tooManyRows"
+                      | "unknownColumn"
+                      | "unterminatedQuote";
+                  };
+                }) => ImportUnreadable.make({ fault: { ...rejection.fault } }),
+                RowsUnreadable: (rejection: {
+                  readonly rows: ReadonlyArray<{
+                    readonly row: number;
+                    readonly problems: ReadonlyArray<{
+                      readonly column: string;
+                      readonly problem: "invalid" | "missing";
+                    }>;
+                    readonly cellCount: {
+                      readonly expected: number;
+                      readonly found: number;
+                    } | null;
+                  }>;
+                }) =>
+                  RowsUnreadable.make({
+                    rows: rejection.rows.map((r) => ({
+                      row: r.row,
+                      problems: r.problems.map((p) => ({ ...p })),
+                      cellCount: r.cellCount === null ? null : { ...r.cellCount },
+                    })),
+                  }),
+                RowsRepeat: (rejection: {
+                  readonly rows: ReadonlyArray<{
+                    readonly row: number;
+                    readonly earlier: number;
+                    readonly socialAccountIds: ReadonlyArray<string>;
+                  }>;
+                }) =>
+                  RowsRepeat.make({
+                    rows: rejection.rows.map((r) => ({
+                      row: r.row,
+                      earlier: r.earlier,
+                      socialAccountIds: [...r.socialAccountIds],
+                    })),
+                  }),
+                ImportKeyReused,
+              }),
+            );
+          return {
+            dryRun: false as const,
+            importId: receipt.reply.importId,
+            rows: receipt.reply.rows,
+          };
+        }),
+      )
+      .handle(
+        "getBulkImport",
+        Effect.fn(function* ({ headers, params, request }) {
+          yield* workspaceOf(request.headers, headers["peal-workspace"]);
+          const decoded = Schema.decodeOption(ImportId)(params.importId);
+          if (decoded._tag === "None") {
+            return yield* ImportNotFound.make({ importId: params.importId });
+          }
+          const state = yield* publishing.ImportProgress.get(decoded.value, {
+            headers: atSurface("api", request.headers),
+          }).pipe(answer({ ImportNotFound }));
+          if (state === null || state._tag !== "Accepted") {
+            return yield* ImportNotFound.make({ importId: params.importId });
+          }
+          return {
+            id: decoded.value,
+            importKey: state.importKey,
+            importedBy: state.importedBy,
+            acceptedAt: state.acceptedAt,
+            rows: state.rows,
+            done: state.done,
+            outcomes: state.outcomes.map((outcome) =>
+              outcome._tag === "Sent"
+                ? { status: "sent" as const, row: outcome.row, postId: outcome.postId }
+                : {
+                    status: "refused" as const,
+                    row: outcome.row,
+                    postId: outcome.postId,
+                    rejection: Object.fromEntries(Object.entries(outcome.rejection)),
+                  },
+            ),
+          };
         }),
       )
       .handle(
