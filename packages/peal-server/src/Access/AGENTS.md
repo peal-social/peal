@@ -1,44 +1,29 @@
 # Access
 
-The access model's `Erasure` (`ErasureLive.ts`): what deleting a workspace
-and closing an account reach in every other model, over their internal
-clients and the server's stores, and in Better Auth.
+`Erasure` (`ErasureLive.ts`): workspace deletion and account closing across
+every model's internal clients, server stores and Better Auth.
 
-- A model that keeps anything of a workspace or a person has its step
-  here, in the saga's order (`EraseWorkspace`, `ForgetAccount` in
-  `packages/peal-domain/access`): what sends to the platforms first, social
-  accounts after the senders, billing last.
-- Each step sends commands named after the workspace, the person or the
-  thing erased (`erase:<workspace>`, `erase:<article>`), so a step run again
-  acts once. A step answers `wait` while a call may still be in flight (a
-  post being sent, an article on its way, a boost that may spend), and
-  `done` only once the model reads erased. Never cut a wait short.
-- `test/Erasure.test.ts` plants a marker in every model, deletes the
-  workspace, then reads every text and JSON column of every table, and the
-  bucket's folder. A model that gains a table or a column with content
-  gains its marker there.
-- The legal hold comes first in a closing, only with
-  `PEAL_LEGAL_RETENTION` on, and never shreds the hold's own keys. A
-  workspace's deletion places no hold.
-- A workspace's id is never a second workspace's: access keeps its
-  `IdClaim` through the erasure, so nothing another model still holds of
-  an erased workspace (its billing, a key, a link) is found again by a new
-  one under the same id.
-- A closing account deletes or leaves its workspaces in rounds until none
-  is left, then once more after sign-in forgot it (`sweep`), when no
-  session of theirs can make or join one; a workspace the system deletes
-  is read again (`StillShared`), and one the person is the only owner of,
-  with others in it, refuses the closing (`EndClosing` `lastOwner`), never
-  a run that dies.
-- The agent's step erases each conversation and each person's own skills
-  of the workspace from its `Desks`, and its skills; a closing person's
-  forgetting erases theirs in the workspaces they leave and their name on
-  the workspace's skills (`ForgetAuthor`).
-- An invitee's address is the access model's only sealed value: its own
-  Vault (`AccessVault.ts`, keys on the model's host wrapped under
-  `PEAL_ACCESS_ROOT_KEY`) is given to the model and `Addressing` alone.
-  Everything that compares or finds an invitation by address uses the
-  keyed digest of `InviteeAddresses.ts` (under `BETTER_AUTH_SECRET`):
-  the invitation routes, the sign-up gate (`Memberships`) and
-  `AddressingLive`, which reads the plain address an `Invite` brings
-  before the model seals it. Never keep or log the address elsewhere.
+- Every model holding workspace or user data joins the saga in order
+  (`EraseWorkspace`, `ForgetAccount` in `packages/peal-domain/access`):
+  platform senders first, social accounts after senders, billing last.
+- Steps issue deterministic commands (`erase:<workspace>`, `erase:<article>`)
+  for idempotency, answer `wait` while calls may still be in flight (posts,
+  articles, boosts), and answer `done` only once the model reads erased. Never
+  cut a wait short.
+- `test/Erasure.test.ts` plants a marker in every model, deletes the workspace,
+  and scans every text/JSON column and bucket folder. Add a marker there when a
+  model gains a table or content column.
+- Legal holds run first on account closing, only with `PEAL_LEGAL_RETENTION`
+  on, and never shred hold keys. Workspace deletion places no hold.
+- Keep `IdClaim` through workspace erasure so an erased workspace id is never
+  reused (preventing new workspaces from matching old billing, keys or links).
+- Account closing deletes/leaves workspaces in rounds until none remain, then
+  runs a post-sign-out `sweep`; system-deleted workspaces re-check
+  `StillShared`, and sole ownership with other members refuses cleanly
+  (`EndClosing` `lastOwner`). The agent step erases `Desks` conversations and
+  personal skills, workspace skills, and author names (`ForgetAuthor`).
+- Invitee emails are the access model's only sealed value: `AccessVault.ts`
+  (keys wrapped under `PEAL_ACCESS_ROOT_KEY`) is given only to the model and
+  `Addressing`. Lookups/comparisons use the keyed digest in
+  `InviteeAddresses.ts` (`BETTER_AUTH_SECRET`: routes, `Memberships`,
+  `AddressingLive`). Never store or log the plain address elsewhere.

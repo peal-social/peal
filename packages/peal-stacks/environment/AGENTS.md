@@ -1,120 +1,28 @@
 # The Environment stack
 
-One environment of Peal at Cloudflare, as an Alchemy stack with two
-stages, `sandbox` and `production`: its tunnel, the host names that point
-to it and its routes, its Access applications, the uptime server's service
-token on the sandbox, its buckets in R2's EU jurisdiction with their
-lifecycle, CORS and lock rules, a key per bucket, and the docs assistant's
-Turnstile widget in production. It replaced the Pulumi project's
-`environment` program (deleted on 2026-12-02).
+`peal-stacks-environment`: per-environment Cloudflare resources for stages `sandbox` and `production` (tunnel, hostnames, ingress routes, Access applications, sandbox uptime service token, EU R2 buckets + keys, production Turnstile widget and `cli` Worker).
 
-- The stages differ by their settings alone (`src/Settings.ts`): add a
-  setting rather than a branch on the stage's name. The stack refuses any
-  other stage.
-- It reads the Account stack's `peal` stage through its typed handle, so
-  the Account stack deploys first.
-- `src/Routes.ts` is the one list of the paths Access treats apart and of
-  the tunnel's routes: an Access application's paths and the tunnel's
-  patterns come from the same entries, and `ingressRules` builds the
-  tunnel's configuration (`Cloudflare.Tunnel.Configuration`) with the
-  audience tags of the applications declared beside it. A path added for
-  an outside service goes there, with a case in `test/Routes.test.ts`.
-- The tunnel's routes are this stack's (`TunnelRoutes`, the tunnel's
-  configuration at Cloudflare): the connector, the App stack's `Tunnel`
-  service, runs from the token alone.
-- `sshTunnel` gives SSH a tunnel of its own (`SshTunnel`,
-  `peal-<environment>-ssh`, remotely managed, one route to the host's
-  sshd behind the `ssh` application) and its connector: `none` (a server
-  reached on port 22), `standby` (made, the SSH name still on the main
-  tunnel) or `serving` (the SSH name on it, left out of the main tunnel's
-  routes). Production moves from `standby` to `serving` once its
-  connector is healthy (`app/CUTOVER.md`, "SSH"). The sandbox went
-  through both on 2026-12-01 and is `serving`. Its main tunnel routes the
-  SSH name to 404 (the App stack's connector cannot reach the host's
-  sshd), so its `standby` deploy reached the engine through the SSH name
-  pointed at the address in the operator's SSH configuration; production's
-  reaches it through its host's old connector.
-- SSH's connector (`src/SshConnector.ts`, in `alchemy.run.ts` beside the
-  program, as its tests record Cloudflare alone): cloudflared in a plain
-  Docker container on the server's own network (`networkMode: host`, so
-  the route's `ssh://127.0.0.1:22` is the host's sshd), `restart:
-  always`, read-only, no capability, run from `sshTunnelToken`. This
-  stack holds the token, so it runs it, over SSH to the server's engine
-  (`ssh://ops@ssh.<domain>`, a Docker context of its own,
-  `peal-<environment>-ssh-connector`): a plan and a deploy of a stage
-  with the tunnel need that SSH, and `ops` in the `docker` group (the
-  Servers stack's configuration). Never the App stack, whose deploy rides
-  it. Its name carries a digest of its image and command: a new
-  cloudflared release starts the new connector beside the old one, both
-  on the tunnel at once, and Alchemy removes the old one last. That
-  removal can cut the deploy's own SSH session when it rode the old
-  connector: the deploy then ends on an error, and the next one, through
-  the new connector, removes what is left and changes nothing else. Its
-  image is the App stack's connector's release, pinned by the same digest
-  (`test/SshConnector.test.ts`).
-- The tunnels, their host names and the buckets are
-  `RemovalPolicy.protect()`. R2 refuses to delete a bucket that holds
-  objects anyway. Alchemy refuses a plan that deletes a protected
-  resource, so a host name leaves in two changes: the first moves it to
-  `retiredHostnames` (its record declared once more, unprotected, with no
-  route or Access application behind it), the second, after that one is
-  deployed to both stages, takes it out, and its deploy deletes the record.
-  Grafana's names left that way (#631, then the change that emptied it).
-- A bucket key is an account token: its id is the access key id, the
-  SHA-256 of its value the secret access key. Cloudflare shows a token's
-  value once, at its creation: a key made before this stack cannot be
-  adopted, only made again.
-- `cliHost` (production's `cli`) gives the command line's install host a
-  Worker on its custom domain (`src/CliHost.ts`): `/install.sh` and
-  `/install.ps1` redirect to the latest GitHub release's copy, `/` to the
-  script for curl, Wget and PowerShell and to the docs for a browser. It
-  holds no script, so what runs is always a released file; its module is
-  tested as it is uploaded (`test/CliHost.test.ts`). Its zone's dynamic
-  redirects belong to the Account stack, hence a Worker rather than a
-  redirect rule.
-- Tests never reach Cloudflare: they record the program with the Account
-  stack's `Recording.ts`, and `test/sandbox-resources.ts` and
-  `test/production-resources.ts` pin every resource each stage makes.
-  Change a pin only with a change that stage is meant to take.
+- **Stage guard & order:** Refuses any stage except `sandbox` and `production`; stages differ only by `src/Settings.ts`. Reads `account` (`peal`), so deploy `account` first.
+- **Routes (`src/Routes.ts`):** Single source of truth for Access bypass/application paths and `TunnelRoutes` (`Cloudflare.Tunnel.Configuration`). Add external paths there with a case in `test/Routes.test.ts`.
+- **SSH connector (`src/SshConnector.ts`):** Owned by this stack (which holds `sshTunnelToken`), never `app` (whose deploy rides it). Runs `cloudflared` as a plain `networkMode: host` container over SSH (`ssh://ops@ssh.<domain>`, Docker context `peal-<env>-ssh-connector`; requires `ops` in `docker` group). `sshTunnel` modes: `none`, `standby`, `serving`.
+  - Its container name embeds an image+command digest so upgrades start the new connector before removing the old one. Removing the old container may drop the deploy's own SSH session — re-run `deploy` (which rides the new connector) to finish cleanup.
+  - Its pinned image digest must match `app`'s tunnel connector (`test/SshConnector.test.ts`).
+- **Retiring protected hostnames:** Tunnels, hostnames, and R2 buckets are `RemovalPolicy.protect()`. Remove a hostname in two deploys: (1) move it to `retiredHostnames` (unprotected, no route or Access app) and deploy both stages; (2) remove it from `retiredHostnames` and deploy to delete the record.
+- **R2 bucket keys & output hygiene:** Bucket keys are Cloudflare account tokens (`id` = access key ID, `SHA-256(value)` = secret) shown only once at creation (pre-existing keys cannot be adopted). `deploy` prints outputs (tokens and keys) in clear — redirect or clear terminal output, never commit it. Read back with `bunx alchemy state read Environment/<stage>/output --profile peal`.
+- **`cliHost` (`src/CliHost.ts`):** Production `cli` Worker redirecting `/install.sh`, `/install.ps1`, and `/` (for curl/Wget/PowerShell; browsers go to docs) to the latest GitHub release (`test/CliHost.test.ts`).
+- **Tunnel drift & secret rotation:**
+  - Never repair `configSrc` drift on `Tunnel`.
+  - Changing `tunnelSecret` in Alchemy replaces the tunnel (blocked by protection). Rotate in place instead:
+    1. `cf tunnels edit <id> --tunnel-secret "$(openssl rand -base64 32)"`
+    2. Run a **plain** `bunx alchemy deploy --stage <stage> --force --profile peal` — **never** `--include Tunnel` (that updates the resource but leaves stale `tunnelToken` in stack outputs, breaking `app`'s connector).
+    3. Verify the hash of `cf tunnels token get <id>` matches `tunnelToken` from state (piped to a hash, never printed) before deploying `app`.
+- **Tests:** Record against `account`'s `Recording.ts`; `test/{sandbox,production}-resources.ts` pin every resource.
 
 ## Deploying
 
-Both stages were adopted from Pulumi on 2026-11-30: Alchemy's state owns
-their resources. Pulumi's state bucket still lists them until the owner
-deletes it; nothing may ever apply it again.
-
-- **Profile and state** are the Account stack's (its guide,
-  "Deploying"): the Alchemy profile `peal` and the account's
-  `alchemy-state-store`. This stack reads no secret of its own; it reads
-  the Account stack's `peal` stage from the state.
-- **Commands**, from this folder, each with `--profile peal`:
-  `bunx alchemy plan --stage sandbox` (or `production`), then
-  `bunx alchemy deploy --stage …`, then `bunx alchemy drift --stage …`.
-  An adoption plan that shows dependents as creations: the Account
-  stack's guide, "Adopting what exists".
-- **Outputs.** `deploy` prints the stack's outputs, the tunnel's token
-  and the bucket keys among them, some in clear: send its output to a file
-  you keep out of the repository, or cut those lines. Read them back with
-  `bunx alchemy state read Environment/<stage>/output --profile peal`.
-- **Bucket keys.** The adoption minted new keys, the account tokens named
-  `peal-<environment>-<bucket>-key` issued on 2026-11-30, beside Pulumi's
-  of the same names, which only the old release used. The App stack's
-  stages use the new ones; the old tokens are deleted in the dashboard by
-  hand, the owner's act.
-- **Drift on the tunnel.** Both tunnels are remote-managed (the sandbox's
-  since 2026-11-30, production's since 2026-12-01). Should `drift` report
-  `Tunnel` as an update, read the rest of the report: the repair cannot
-  change `configSrc`.
-- **Rotating a tunnel's secret.** The `Tunnel` resource's `tunnelSecret`
-  replaces the tunnel (a new id, so new DNS targets), which protection
-  refuses: rotate it in place at Cloudflare instead
-  (`cf tunnels edit <id> --tunnel-secret "$(openssl rand -base64 32)"`),
-  then run a **plain** `alchemy deploy --stage <stage> --force` with no
-  `--include`. The tunnel's reconcile reads the new token from
-  Cloudflare, but the stack's output, which the App stack reads, is
-  written only by a deploy of the whole stack: a `--force --include
-  Tunnel` refreshes the resource and leaves the output's old token, and
-  the connector then fails with "Invalid tunnel secret" (2026-11-30).
-  Compare the digests of `cf tunnels token get <id>` and of the
-  output's `tunnelToken` (`alchemy state read …/output --reveal`, piped
-  to a hash, never printed) before deploying the App stack.
+```sh
+cd packages/peal-stacks/environment
+bunx alchemy plan --stage sandbox --profile peal
+bunx alchemy deploy --stage sandbox --profile peal
+bunx alchemy drift --stage sandbox --profile peal
+```

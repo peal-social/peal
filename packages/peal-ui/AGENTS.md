@@ -1,117 +1,69 @@
 # peal-ui
 
-The design system, shipped as sources that apps compile (the web app, the
-site, the blog, and the docs for what they import). DESIGN.md, at the
-repository's root, is what it looks like; read it before changing a
-component.
+Design system shipped as source files compiled by `peal-web`, `peal-site`, `peal-blog`, and
+`peal-docs`. Read [`DESIGN.md`](../../DESIGN.md) before changing any component or token.
 
-## Components and tokens
+## Components, tokens & testing
 
-- Components are shadcn/ui's look on ui-sdk's behaviour, in
-  `src/components`, one per file, light only (no `dark:` class).
-  `src/styles/tokens.css` carries DESIGN.md's values; `nx run peal-ui:test`
-  compares its colour tables and radius with DESIGN.md.
-- ui-sdk renders a control's native input, the one a form submits, beside
-  the control (a checkbox's and a switch's after it, a select's after its
-  parts), absolutely positioned and visually hidden. The component wraps
-  them in a `relative` box of its own (`checkbox-control`,
-  `switch-control`, `select-control`), or the input is laid out against a
-  distant ancestor and stretches the page below a scrolling panel's fold.
-  A checkbox's and a switch's box is the `peer` a label reads
-  (`peer-has-disabled`). A select's is a `span` styled `block`, valid
-  wherever a select sits, and `Select`'s `className` styles it: in a flex
-  row the box, not the trigger, is the row's item, so a width that reads
-  the row (`w-full sm:w-48`, `flex-1`) goes on `Select` and the trigger
-  takes `w-full`; a fixed width (`w-44`) may stay on the trigger. A new
-  component with such an input does the same, and joins
-  `test/hidden-inputs.test.ts`.
-- Tests run under vitest on Node without a DOM: keep logic in pure
-  functions and the DOM glue thin.
+- Components in `src/components/` (one per file) pair shadcn/ui styling with ui-sdk (`@ui-sdk/react`,
+  `@ui-sdk/core`; never `@base-ui/react` or `@ui-sdk/core/web.css`). Light-only (no `dark:` classes).
+  `src/styles/tokens.css` mirrors `DESIGN.md` (checked by `nx run peal-ui:test`). Read
+  `.local/references/ui-sdk` (`packages/core/skills/ui-sdk` and `apps/docs/content/docs/react`)
+  before building or updating a component.
+- **Adding a shadcn component:** Run `bunx shadcn add <name>` in `packages/peal-ui` (uses
+  `components.json`, style `base-nova`). Replace every Base UI part with the matching ui-sdk part
+  and map classes to ui-sdk `data-*` state attributes (use `data-[selected]:` for bare
+  `data-selected`, since shadcn's `data-selected:` checks `data-selected="true"`). Fix the `cn`
+  import to `../lib/utils` and sibling imports to `./`, convert function components to arrow
+  functions, accept all user-facing strings (e.g., dialog close labels) as props, and run
+  `bun run fix`. Note: `@shadcn/lint` treats `peal-ui` wrappers as styled, so consumers place custom
+  classes on their own elements.
+- **Hidden native inputs:** ui-sdk renders an absolutely positioned visually hidden native input
+  beside checkboxes, switches, and selects. Wrap them in a `relative` box (`checkbox-control`,
+  `switch-control`, `select-control`) so the input does not lay out against a distant ancestor or
+  stretch past a scrolling panel's fold, and add any new such component to
+  `test/hidden-inputs.test.ts`. Checkbox/switch boxes act as `peer` (`peer-has-disabled`). Select's
+  wrapper is a `span` styled `block` that receives `Select`'s `className`: in flex rows, put
+  row-relative widths (`w-full sm:w-48`, `flex-1`) on `Select` and `w-full` on the trigger (fixed
+  widths like `w-44` may stay on the trigger).
+- Tests run under Vitest on Node without a DOM: keep logic in pure functions and DOM glue thin.
 
-## The site's consent and measurement
+## Site consent & measurement (`src/lib/site/`)
 
-The site, the docs and the blog ask and measure through one module, the
-same on all three:
+- Shared by the site, docs, and blog (`<peal-consent>` styled with plain CSS in
+  `src/styles/consent.css` on tokens, since docs do not compile Tailwind classes).
+- `peal.consent` (`1.<a|r>.<day>`, 183 days) is the single source of truth; the notice writes it
+  and dispatches `peal:consent`, and measurement aligns PostHog consent on every load (cookieless
+  until accepted).
+- Only `measurement/sdk.ts` imports `posthog-js` (slim, no-external build), behind a dynamic import
+  (enforced by test). Bump `posthog-js` together with `peal-web` and root `@posthog/*` overrides.
+- All events pass `sanitize.ts`'s allowlist (IDs, enums, numbers, booleans, queryless path, referrer
+  domain, campaign labels; tested against the server's `refusedKeyWords`). Event names are
+  append-only — add, never rename.
+- Gzip budgets (verified by e2e on the site build): up-front script + static imports `<= 2 kB`,
+  consent notice (code, art, styles) `<= 10 kB`, measurement chunk `<= 70 kB`.
+- Keep `consent/start.ts` and `consent/element.ts` in `package.json` `sideEffects` so bundlers do
+  not tree-shake them.
 
-- `src/lib/site/consent` is the consent notice (`<peal-consent>`, a custom
-  element in its light DOM, built with `document.createElement`, styled
-  by `src/styles/consent.css` in plain CSS on the tokens, since the docs
-  do not compile peal-ui's classes), its answer and its pixel cookie
-  (`cookie-art.ts`, pure frames on a 2D canvas). `start.ts` is the one
-  script each layout loads up front: without a `<peal-consent>` on the
-  page it does nothing.
-- One answer cookie, `peal.consent` (`1.<a|r>.<day>`, 183 days, on the
-  parent domain when configured), is the one source of truth: the
-  notice writes it (`cookies.ts`, through `js-cookie`) and dispatches
-  `peal:consent` (`ConsentAnswered`); measurement brings PostHog's own
-  consent in line with it on every load.
-- `src/lib/site/measurement` is the measurement: settings read at build or
-  start (`settings.ts`, off unless a key and a host are both set), the
-  SDK's options (cookieless before an answer and after a refusal, one
-  cookie once allowed), Peal's own events (`events.ts`, enums and counts
-  only) and web vitals (`web-vitals.ts`). Only `measurement/sdk.ts`
-  imports `posthog-js` (its slim, no-external build), behind a dynamic
-  import; a test reads `src/` for it. `posthog-js` moves with the web
-  app's and the `@posthog/*` packages the root `overrides` pin.
-- Every event goes through `sanitize.ts`'s allowlist of event names and
-  property keys: ids, enums, numbers and booleans, the page's address
-  without its query, the referrer's domain alone and three campaign
-  labels, recomputed from the page; never a text someone typed, a title,
-  a person's properties or an address. A test refuses the server's
-  `refusedKeyWords`. Event names are persisted for whoever queries
-  PostHog: add, never rename.
-- Budgets, gzip: the up-front script and what it imports statically
-  2 kB, the notice (code, art and styles) 10 kB, the measurement chunk
-  70 kB. The end-to-end run measures them on the site's build.
-- `package.json`'s `sideEffects` lists `consent/start.ts` and
-  `consent/element.ts`, which run for their effect: without them the
-  bundlers drop the import.
+## Support chat (`src/lib/support/`)
 
-## The support chat
+- Shared `<peal-support>` launcher across app, site, docs, and blog (`src/styles/support.css`).
+  Load Crisp's script lazily — only when the launcher or `[data-support-open]` is clicked, or when a
+  Crisp conversation cookie exists (`conversationCookieSeconds` is tested against `supportCookie`).
+  App sign-out calls `forgetConversation` (`session:reset` if loaded, plus cookie expiration).
+- Only `data-source="app"` identifies users, sending `GET /api/me`'s HMAC-SHA256 `emailSignature`
+  (`["set", "user:email", [email, signature]]` when `PEAL_CRISP_IDENTITY_SECRET` is configured).
+- Theme Crisp in `support.css` via `.crisp-client` CSS variables and state attributes
+  (`[data-chat-status]`, `[data-maximized]`), never hashed class names; re-verify after Crisp
+  upgrades.
+- Do not import Effect or `peal-contract` in the launcher (`< 4 kB` gzip including styles). Keep
+  `support/launcher.ts` and `support/start.ts` in `package.json` `sideEffects`.
 
-- `src/lib/support` is the support chat (DESIGN.md, "Support chat"), the
-  same on the app, the site, the docs and the blog: `<peal-support>`
-  (`launcher.ts`, in its light DOM, styled by `src/styles/support.css`),
-  its pixel bubble for the site and the blog (`launcher-art.ts`, pure
-  frames on a 2D canvas) or lucide's message-circle for the app and the
-  docs (`data-art`), its
-  settings (`settings.ts`: a Crisp website's id, off when unset) and the
-  glue to Crisp (`crisp.ts`). Crisp's script loads only once the launcher
-  is pressed (or `[data-support-open]` is clicked), or for a browser whose
-  cookie names a conversation; nothing else on a page reaches Crisp.
-  `start.ts` is what the site's, the docs' and the blog's layouts load:
-  without a `<peal-support>` it does nothing. The app makes the element
-  itself (`SupportLauncher`) and forgets the conversation at sign-out
-  (`forgetConversation`: Crisp's `session:reset` where it is loaded, then
-  its cookie expired in every case, as the app loads a new page at once).
-- Only the app names a person (`data-source="app"`): the site, the docs
-  and the blog set no email. The app sets the account's email with the
-  server's signature (`GET /api/me`'s `supportChat.emailSignature`, an
-  HMAC-SHA256 under `PEAL_CRISP_IDENTITY_SECRET`, `identityCommandsOf`:
-  `["set", "user:email", [email, signature]]`), or the email alone where
-  the server holds no secret. With the secret set and identity
-  verification on in Crisp's settings, a chat's verified mark is what
-  support trusts; an unverified email, which anyone can set from a page's
-  console, proves nothing.
-- Crisp's window takes Peal's colours and Geist through `support.css`,
-  over the variables Crisp sets on `.crisp-client` and the attributes its
-  markup carries (`[data-chat-status]`, `[data-maximized]`), never its
-  hashed class names: check them on a Crisp upgrade, in a browser.
-- The launcher's script imports neither Effect nor peal-contract (gzip:
-  under 4 kB, its styles included). `conversationCookieSeconds` is the
-  registry's `supportCookie`, which a test compares.
-- `sideEffects` lists `support/launcher.ts` and `support/start.ts`.
+## Pixel glow & email art
 
-## The pixel glow and the emails' art
-
-- `src/lib/pixel-glow.ts` is the pixel glow's geometry (DESIGN.md, "Pixel
-  glow"), pure: `components/pixel-glow.tsx` draws it on a canvas, and
-  `scripts/email-art` draws the emails' header, foot and mark from it, the
-  app's `icon.svg` and `tokens.css` into `packages/peal-emails/src/assets/`.
-  It writes there by path: an import between the two packages would make
-  every change of the design system one of the server's.
-- After a change to any of them, run `bun nx run peal-ui:email-art` and
-  commit the files. `test/email-art.test.ts` compares the committed bytes
-  with fresh ones, which is why the script writes GIF, PNG and deflate
-  itself: what `node:zlib` or an image library writes changes with the
-  processor or the version. It allows `header.gif` 200 kB, each PNG 4 kB.
+- `src/lib/pixel-glow.ts` holds pure geometry shared by `components/pixel-glow.tsx` and
+  `scripts/email-art`, which writes assets directly into `packages/peal-emails/src/assets/` by path
+  (avoiding a package dependency that would tie server builds to UI changes).
+- After changing `pixel-glow.ts`, `icon.svg`, or `tokens.css`, run `bun nx run peal-ui:email-art`
+  and commit the generated files. The generator encodes GIF, PNG, and deflate deterministically so
+  `test/email-art.test.ts` can assert byte-exact output (`header.gif <= 200 kB`, each PNG `<= 4 kB`).

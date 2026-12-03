@@ -1,33 +1,10 @@
 # peal-contract
 
-The public HTTP API over the domain models, and the plain value modules the
-site, the docs and peal-ui read. What it holds is in the
-[README](README.md); the layout and dependency rule in
-[`packages/peal-domain/README.md`](../peal-domain/README.md).
+The public HTTP API over the domain models, plus the plain value modules read by `peal-site`, `peal-docs` and `peal-ui` (see [README](README.md) and [`packages/peal-domain/README.md`](../peal-domain/README.md)).
 
-- It depends on `peal-domain-shared` and `effect` only, never on a model.
-  Where the API promises what a model also says (a page size, a range of
-  days, a retention period), the contract declares its own value, and the
-  server's `test/Contract.test.ts` pairs the two: add the pair with the
-  value.
-- Platform options and time zones stay loose here (an open record, a
-  string); the server decodes them with the model's own schemas and answers
-  `InvalidRequest` with the path.
-- Names are the models' words, prefixed where a model's own word would be
-  ambiguous outside it (`SocialAccountNotFound`, `MediaNotFound`,
-  `ConnectLinkNotFound`). Each error is a class in `Errors.ts`'s style with
-  its status; an endpoint declares every rejection it may answer, as the
-  server answers an undeclared one with a 500.
-- Every endpoint is under `/api/v1`, takes `Peal-Workspace`, and a
-  changing one `Idempotency-Key`; `test/OpenApi.test.ts` lints the
-  document for these and fails while `out/openapi.json` is stale.
-- A change to the API is a change to its document and the SDK in the same
-  change: `bun nx run peal-sdk:generate` (which runs
-  `peal-contract:generate` first). Mark a retired endpoint with
-  `Deprecation.ts` before removing it; once there are users, breaking an
-  endpoint needs a new version day (`Version.ts`).
-- The value modules (`rate-card`, `data-processing`, `platform` and the
-  others) keep their kebab-case file names and plain TypeScript: the site,
-  the docs and peal-ui import them by path. A change to the rate card or
-  the data-processing registry also changes the pages that show them (the
-  root guide's "Docs and marketing site").
+- **Dependencies & shared constants:** depends only on `peal-domain-shared` and `effect`, never on a model. When the API shares a constant with a model (page size, day range, retention period), declare it here and pair it in `packages/peal-server/test/Contract.test.ts`.
+- **Loose platform options & time zones:** keep platform options (open record) and time zones (string) loose in the contract; the server decodes them with each model's schema and returns `InvalidRequest` with the failing path.
+- **Errors & undeclared rejections:** use model vocabulary prefixed where ambiguous (`SocialAccountNotFound`, `MediaNotFound`, `ConnectLinkNotFound`), styled like `Errors.ts` with HTTP statuses. Every endpoint **must declare every rejection it can return** — the server turns any undeclared rejection into a `500`.
+- **OpenAPI rules:** every endpoint lives under `/api/v1`, takes `Peal-Workspace`, and mutating endpoints take `Idempotency-Key`. `test/OpenApi.test.ts` enforces these and fails if `out/openapi.json` is stale.
+- **Regeneration & versioning:** contract changes must regenerate the OpenAPI doc and SDK in the same change via `bun nx run peal-sdk:generate` (which runs `peal-contract:generate` first). Mark retired endpoints with `Deprecation.ts` before removal; breaking changes for live users require a new version day in `Version.ts`.
+- **Plain value modules:** keep kebab-case plain TypeScript files (`rate-card`, `data-processing`, `platform`, etc.) imported by path from site, docs and `peal-ui`. Changes to `rate-card` or `data-processing` must also update the site/docs pages that render them.

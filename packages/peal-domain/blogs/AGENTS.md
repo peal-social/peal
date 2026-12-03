@@ -1,6 +1,6 @@
 # Blogs
 
-The blogs model (`Blogs`, Apis `blogs` and `blogs-internal`, server folder `packages/peal-server/src/Blogs/`): articles, long-form pieces for a workspace's connected websites (WordPress, WordPress.com, DEV, Hashnode), scheduled, sent once, then updated or unpublished on the site. A sibling of a post, never one. It imports only `@alchemy.run/domain`, `effect` and `peal-domain-shared`.
+The blogs model (`Blogs`, Apis `blogs` and `blogs-internal`, server folder `packages/peal-server/src/Blogs/`): articles, long-form pieces for a workspace's connected websites (WordPress, WordPress.com, DEV, Hashnode), scheduled, sent once, then updated or unpublished on the site. A sibling of a post, never one.
 
 - **Words.** Peal's piece is an article; the site's copy of it is a post (`platformPostId`, `SitePost`). A change in Peal before anything goes out is an edit (`EditArticle`); a change of the post on the site is an update (`UpdateArticle`); taking it off the site is unpublishing, never deleting (`DeleteArticle` removes the article from Peal only). Calls, outcomes, rounds, revisions and refusals carry the publishing model's names and shapes.
 - **States.** `Draft`, `Scheduled`, `Publishing`, `Published` (with `updatedAt` and `unpublishedAt`), `Failed` (ten reasons, `Send/Call.ts`), `Unconfirmed`. Stored reasons and codes are add-only.
@@ -12,5 +12,4 @@ The blogs model (`Blogs`, Apis `blogs` and `blogs-internal`, server folder `pack
 - **Approvals.** Articles have none. Where a post of the actor would wait, what would put an article on its site is refused (`approvalRequired`); unpublishing is not.
 - **Erasure.** `EraseArticle` deletes any article but one with a call in flight; a waiting deadline is disarmed and a waiting round stops at its next step, as posts' do. `DropArticle` then removes the history; `ForgetAuthor` forgets a member who left.
 - **Copies to keep equal until they move to `peal-domain-shared`:** `Schedule/TimeZone.ts`, `Schedule/WallClock.ts` and the parts of `Schedule/Schedule.ts` (publishing's), `SitePlatform` (the social accounts model's), the five refusal rejections and the retry figures (publishing's).
-- **Grants.** `Grants.ts` gives the posts' permissions the model checks, as publishing's grants give them.
-- **Tests.** Stories in `test/`, one per rule, crash points in `Delivery.story.test.ts`. `bun nx run peal-domain-blogs:typecheck` and `:test`.
+- **Grants & tests.** `Grants.ts` grants the same post permissions as publishing. Stories live in `test/`, with crash points in `Delivery.story.test.ts`.

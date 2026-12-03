@@ -1,37 +1,12 @@
 # Media
 
-The `Media` model: a workspace's files, from declared to deleted. It follows
-Alchemy's conventions (one building block per `<Noun>.<kind>.ts` file) and
-imports only `@alchemy.run/domain`, `effect` and `peal-domain-shared`.
+The `Media` model manages a workspace's files (`Asset`) and quota (`Storage`) from declared to deleted.
 
-- `Asset/` holds one file's life (`Asset`, keyed by `MediaAssetId`): pending,
-  checking, uploaded (probed or why not), ready, rejected, expired, deleted.
-  `Storage/` holds what each workspace's files count (`Storage`, keyed by
-  `WorkspaceId`). `Systems/` declares what the model needs from outside: the
-  `Bucket`, the `Probe` and the drafts' `Attachments` (external systems), and
-  the `Signer` port, with `MemorySigner` for the stories.
-- The bucket is a second store outside any commit. Every change it must
-  follow is an event first; a policy then makes the call, at least once, so
-  each call must be safe to make twice. Never call the bucket from `decide`,
-  and never add a step that touches the bucket before its event.
-- Room is taken with the file, in the `Creation` decision over the file and
-  its workspace's `Storage`, against the `CurrentAllowance` the `Allowance`
-  middleware provides (the pool's allowance and what its other workspaces
-  count). It is given back by `RoomRelease`, once per file.
-- Every declared file gets a deadline (`CloseUpload`, scheduled by `Expiry`
-  at `windowEndsAt`, seven hours on): no sweep looks for pending uploads. No
-  signed request outlives the window less an hour (`Plan.ts`), so nothing
-  lands after a key was cleared; a refused or deleted file's key is cleared
-  once more when its window closes.
-- Signed URLs are bearer credentials: never in an event, a log or a trace.
-  The `Target` and `Delivery` queries sign them when asked.
-- The calls that delete fail with `FolderNotOwned` while the bucket's owner
-  marker does not match this database: that check is the adapter's. The
-  model keeps the bytes then; it never retries a delete around it.
-- Holders (posts scheduled or publishing, articles on their way) hold a
-  ready file through the internal Api, and `DeleteAsset` is refused while
-  one does. Drafts never hold; `Detachment` tells them after a deletion.
-- Persisted names: events, commands, `Status`, `ProbeFailure`,
-  `RejectionReason` and `ContentType` values. Add, never rename.
-- Every rule has a story in `test/`; the bucket, the probe and the drafts are
-  stubbed there, so every outside call is asserted.
+- **Bucket is event-first:** The bucket is a second store outside any commit. Record the event first, then let a policy make the at-least-once bucket call (every call must be idempotent). Never call the bucket from `decide` or before its event commits.
+- **Storage room:** Reserved atomically with the file in `Creation` (`Asset` + `Storage`) against `Allowance` middleware's `CurrentAllowance`, and returned once by `RoomRelease`.
+- **Upload deadline & signed URL lifetime:** Every declared file schedules `CloseUpload` via `Expiry` at `windowEndsAt` (7 hours; no sweep). Signed URLs live at most `window - 1h` (`Plan.ts`) so uploads cannot land after a key is cleared; refused or deleted keys are cleared once more at window close.
+- **Signed URLs are bearer credentials:** Never store them in an event, log or trace. `Target` and `Delivery` sign on demand.
+- **`FolderNotOwned` guard:** Deletes fail with `FolderNotOwned` when the bucket's owner marker does not match this database (enforced by the adapter). The model keeps the bytes and never retries around it.
+- **Holders:** Scheduled/publishing posts and in-flight articles hold ready files via the internal Api; `DeleteAsset` is refused while held. Drafts never hold (`Detachment` notifies them after deletion).
+- **Persisted names:** Events, commands, `Status`, `ProbeFailure`, `RejectionReason` and `ContentType` values are add-only — never rename.
+- **Tests:** Stories in `test/` stub `Bucket`, `Probe` and `Attachments` (`MemorySigner` for signing) so every outside call is asserted.

@@ -1,26 +1,9 @@
 # peal-ai
 
-Peal's AI processes on `@alchemy.run/ai`: the agent and the writing tasks
-(`<Noun>.process.ts`), the language models they run on (`Models.ts`) and
-the harness of their sessions (`Harness.ts`), which the server runs
-(`packages/peal-server/src/Assistant/`, `src/Agent/`).
+Peal's AI processes on `@alchemy.run/ai`: the agent and writing tasks (`<Noun>.process.ts`), language models (`Models.ts`) and session harness (`Harness.ts`), run by `peal-server` (`src/Assistant/`, `src/Agent/`).
 
-- `@alchemy.run/ai` and `@alchemy.run/pi` are npm releases, at the version
-  every Alchemy package is pinned to, moved with them by Dependabot's
-  `alchemy-effect` group.
-- A model package never depends on this one: what a model needs of a
-  process is a port it declares (the agent's `Sessions`, the assistant's
-  models), implemented in the server over this package.
-- A process mentions only the members it needs, and each mention is built
-  in its own model's host context (`Hosts.ts`): one context holds one
-  model's internals, so a process that mentions two models would find only
-  one.
-- A session acts with its person's permissions read again on each call
-  (the server's `AgentSession`), and changes nothing without the person's
-  approval in their own session.
-- Nothing of a prompt, an answer or a key is logged or put on a span.
-  Tests never call a real provider: they run scripted models in memory
-  (`test/InMemory.test.ts`).
-- Sessions run in the server's own process, in memory or in the SQLite
-  file `PEAL_AI_SESSIONS_FILE` names, not on the cluster: neither harness
-  keeps a conversation in an entity's storage yet.
+- **No model imports `peal-ai`:** models declare ports (`Sessions`, assistant models) implemented in `peal-server` over this package.
+- **Single-model host context (`Hosts.ts`):** a process mentions only the members it needs, and each mention must be built in its own model's host context — one context holds only one model's internals, so mentioning two models in one context finds only one.
+- **Permissions & approval:** a session re-reads the person's permissions on every call (`AgentSession` in `peal-server`) and never mutates state without explicit user approval in their own session.
+- **Privacy & tests:** never log or attach prompts, answers or keys to spans. Tests never call live providers; they run scripted in-memory models (`test/InMemory.test.ts`).
+- **Session runtime:** sessions run in the server process (in memory or in the SQLite file named by `PEAL_AI_SESSIONS_FILE`), not on Effect Cluster entity storage yet.
