@@ -1,5 +1,6 @@
-import * as BunHttpServer from "@effect/platform-bun/BunHttpServer";
-import * as BunRuntime from "@effect/platform-bun/BunRuntime";
+import { createServer } from "node:http";
+import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
+import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
 import * as ConfigProvider from "effect/ConfigProvider";
 import * as Layer from "effect/Layer";
 import { servePeal } from "./Http.ts";
@@ -31,7 +32,7 @@ Layer.mergeAll(servePeal(host), LocalJobs.pipe(Layer.provide(host.jobs))).pipe(
   // Product analytics: off unless `PEAL_POSTHOG_KEY` is set; released after the routes.
   Layer.provideMerge(ProductAnalyticsLive),
   Layer.provide(Ports(shortLinkBase)),
-  Layer.provide(BunHttpServer.layer({ port })),
+  Layer.provide(NodeHttpServer.layer(createServer, { port })),
   Layer.provide(UntracedRedirect),
   Layer.provide(ProcessTelemetry),
   // Its short addresses on its own port unless `SHORT_LINK_BASE` says otherwise: the posts it sends
@@ -40,7 +41,7 @@ Layer.mergeAll(servePeal(host), LocalJobs.pipe(Layer.provide(host.jobs))).pipe(
     ConfigProvider.layerAdd(ConfigProvider.fromUnknown({ SHORT_LINK_BASE: shortLinkBase })),
   ),
   Layer.launch,
-  BunRuntime.runMain,
+  NodeRuntime.runMain,
 );
 
 declare const process: { readonly env: Readonly<Record<string, string | undefined>> };

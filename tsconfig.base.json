@@ -42,11 +42,6 @@
           "@effect/atom-react/Hooks",
           "@effect/atom-react/ReactHydration",
           "@effect/atom-react/RegistryContext",
-          "@effect/platform-bun/BunFileSystem",
-          "@effect/platform-bun/BunHttpServer",
-          "@effect/platform-bun/BunPath",
-          "@effect/platform-bun/BunRuntime",
-          "@effect/platform-bun/BunServices",
           "@effect/platform-node-shared/NodeChildProcessSpawner",
           "@effect/platform-node-shared/NodeFileSystem",
           "@effect/platform-node/NodeFileSystem",
@@ -163,11 +158,7 @@
         ],
         // The outbound guard resolves names itself (Dns), and the MCP tests
         // call the server as a client would.
-        "allowedExperimentalApis": [
-          "@effect/platform-bun/BunDns",
-          "effect/ai/McpClient",
-          "effect/net/Dns"
-        ],
+        "allowedExperimentalApis": ["effect/ai/McpClient", "effect/net/Dns"],
         // The distilled packages pinned to a pull request's build name their
         // own preview copy of `@distilled.cloud/core` (by URL, which Bun's
         // overrides cannot replace), beside the release every other distilled

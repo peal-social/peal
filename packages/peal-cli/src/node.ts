@@ -6,8 +6,8 @@ import { peal } from "./Peal.ts";
 import { version } from "./Version.ts";
 
 /**
- * `peal`, on Node.js: the same command as `bin.ts`, which runs on Bun and is
- * compiled into the release's executables. `scripts/npm.ts` bundles this
+ * `peal`, on Node.js: the same command as `bin.ts`, which Bun runs and
+ * compiles into the release's executables. `scripts/npm.ts` bundles this
  * entry into the npm package `@peal-social/cli`.
  */
 Command.run(peal, { version }).pipe(Effect.provide(NodeServices.layer), NodeRuntime.runMain);

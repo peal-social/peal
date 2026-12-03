@@ -20,7 +20,7 @@
     "peal-domain-shared": "workspace:*"
   },
   "devDependencies": {
-    "@effect/platform-bun": "4.2.0",
+    "@effect/platform-node": "4.2.0",
     "@effect/vitest": "4.2.0",
     "@types/node": "26.6.6",
     "typescript": "7.0.2",

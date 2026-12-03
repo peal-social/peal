@@ -41,7 +41,6 @@
     "@distilled.cloud/stripe": "1.0.0-rc.23",
     "@distilled.cloud/telegram": "1.0.0-rc.23",
     "@distilled.cloud/x": "1.0.0-rc.23",
-    "@effect/platform-bun": "4.2.0",
     "@effect/platform-node": "4.2.0",
     "@effect/sql-pg": "4.2.0",
     "@peal-social/sdk": "workspace:*",

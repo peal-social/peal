@@ -1,4 +1,4 @@
-import * as BunRuntime from "@effect/platform-bun/BunRuntime";
+import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
 import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -63,4 +63,4 @@ const main = Effect.gen(function* () {
   }).pipe(Effect.provide(layer));
 });
 
-if (import.meta.main) BunRuntime.runMain(main);
+if (import.meta.main) NodeRuntime.runMain(main);
