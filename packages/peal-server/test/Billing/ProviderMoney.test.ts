@@ -43,7 +43,8 @@ const standIn = async (routes: Record<string, Answer | ((taken: Taken) => Answer
         form: new URLSearchParams(Buffer.concat(chunks).toString("utf8")),
       };
       taken.push(one);
-      const route = routes[`${one.method} ${path}`];
+      const key = `${one.method} ${path}`;
+      const route = Object.hasOwn(routes, key) ? routes[key] : undefined;
       const answer: Answer =
         route === undefined
           ? {

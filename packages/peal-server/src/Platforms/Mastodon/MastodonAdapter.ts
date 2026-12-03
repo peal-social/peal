@@ -129,17 +129,30 @@ export const instanceOf = (named: string): Option.Option<string> => {
     : Option.some(`https://${url.host.toLowerCase()}`);
 };
 
-/** A status's HTML as plain text, for a comment's facts. */
+/** The entities a status's HTML escapes, each decoded once. */
+const entities: Readonly<Record<string, string>> = {
+  "&amp;": "&",
+  "&lt;": "<",
+  "&gt;": ">",
+  "&quot;": '"',
+  "&#39;": "'",
+};
+
+/** A status's HTML without its tags, stripped until none is left. */
+const withoutTags = (html: string): string => {
+  const stripped = html.replace(/<[^>]*>/gu, "");
+  return stripped === html ? html : withoutTags(stripped);
+};
+
+/**
+ * A status's HTML as plain text, for a comment's facts: its tags stripped,
+ * then its entities decoded in one pass, so `&amp;lt;` reads `&lt;`.
+ */
 const textOf = (html: string) =>
-  html
-    .replace(/<br\s*\/?>/giu, "\n")
-    .replace(/<\/p>\s*<p>/giu, "\n\n")
-    .replace(/<[^>]+>/gu, "")
-    .replace(/&amp;/gu, "&")
-    .replace(/&lt;/gu, "<")
-    .replace(/&gt;/gu, ">")
-    .replace(/&quot;/gu, '"')
-    .replace(/&#39;/gu, "'");
+  withoutTags(html.replace(/<br\s*\/?>/giu, "\n").replace(/<\/p>\s*<p>/giu, "\n\n")).replace(
+    /&(?:amp|lt|gt|quot|#39);/gu,
+    (entity) => entities[entity] ?? entity,
+  );
 
 /**
  * Mastodon as the server speaks to it: the platform adapter, and what the
