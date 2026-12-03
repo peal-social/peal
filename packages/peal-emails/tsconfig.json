@@ -9,7 +9,6 @@
     "src/**/*.tsx",
     "previews/**/*.ts",
     "previews/**/*.tsx",
-    "test/**/*.ts",
-    "vitest.config.ts"
+    "test/**/*.ts"
   ]
 }

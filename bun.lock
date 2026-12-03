@@ -38,7 +38,6 @@
       "devDependencies": {
         "@effect/vitest": "4.2.0",
         "typescript": "7.0.2",
-        "vitest": "5.1.1",
       },
     },
     "packages/peal-blog": {
@@ -112,7 +111,6 @@
         "@effect/vitest": "4.2.0",
         "@types/node": "26.6.6",
         "typescript": "7.0.2",
-        "vitest": "5.1.1",
       },
     },
     "packages/peal-docker": {
@@ -150,7 +148,6 @@
       "devDependencies": {
         "@effect/vitest": "4.2.0",
         "typescript": "7.0.2",
-        "vitest": "5.1.1",
       },
     },
     "packages/peal-domain/ads": {
@@ -164,7 +161,6 @@
         "@effect/platform-node": "4.2.0",
         "@effect/vitest": "4.2.0",
         "typescript": "7.0.2",
-        "vitest": "5.1.1",
       },
     },
     "packages/peal-domain/agent": {
@@ -177,7 +173,6 @@
       "devDependencies": {
         "@effect/vitest": "4.2.0",
         "typescript": "7.0.2",
-        "vitest": "5.1.1",
       },
     },
     "packages/peal-domain/analytics": {
@@ -190,7 +185,6 @@
       "devDependencies": {
         "@effect/vitest": "4.2.0",
         "typescript": "7.0.2",
-        "vitest": "5.1.1",
       },
     },
     "packages/peal-domain/assistant": {
@@ -203,7 +197,6 @@
       "devDependencies": {
         "@effect/vitest": "4.2.0",
         "typescript": "7.0.2",
-        "vitest": "5.1.1",
       },
     },
     "packages/peal-domain/audit-logs": {
@@ -216,7 +209,6 @@
       "devDependencies": {
         "@effect/vitest": "4.2.0",
         "typescript": "7.0.2",
-        "vitest": "5.1.1",
       },
     },
     "packages/peal-domain/billing": {
@@ -230,7 +222,6 @@
         "@effect/platform-node": "4.2.0",
         "@effect/vitest": "4.2.0",
         "typescript": "7.0.2",
-        "vitest": "5.1.1",
       },
     },
     "packages/peal-domain/blogs": {
@@ -243,7 +234,6 @@
       "devDependencies": {
         "@effect/vitest": "4.2.0",
         "typescript": "7.0.2",
-        "vitest": "5.1.1",
       },
     },
     "packages/peal-domain/inbox": {
@@ -256,7 +246,6 @@
       "devDependencies": {
         "@effect/vitest": "4.2.0",
         "typescript": "7.0.2",
-        "vitest": "5.1.1",
       },
     },
     "packages/peal-domain/legal": {
@@ -269,7 +258,6 @@
       "devDependencies": {
         "@effect/vitest": "4.2.0",
         "typescript": "7.0.2",
-        "vitest": "5.1.1",
       },
     },
     "packages/peal-domain/media": {
@@ -282,7 +270,6 @@
       "devDependencies": {
         "@effect/vitest": "4.2.0",
         "typescript": "7.0.2",
-        "vitest": "5.1.1",
       },
     },
     "packages/peal-domain/notifications": {
@@ -295,7 +282,6 @@
       "devDependencies": {
         "@effect/vitest": "4.2.0",
         "typescript": "7.0.2",
-        "vitest": "5.1.1",
       },
     },
     "packages/peal-domain/publishing": {
@@ -309,7 +295,6 @@
         "@effect/platform-node": "4.2.0",
         "@effect/vitest": "4.2.0",
         "typescript": "7.0.2",
-        "vitest": "5.1.1",
       },
     },
     "packages/peal-domain/shared": {
@@ -321,7 +306,6 @@
       "devDependencies": {
         "@effect/vitest": "4.2.0",
         "typescript": "7.0.2",
-        "vitest": "5.1.1",
       },
     },
     "packages/peal-domain/short-links": {
@@ -334,7 +318,6 @@
       "devDependencies": {
         "@effect/vitest": "4.2.0",
         "typescript": "7.0.2",
-        "vitest": "5.1.1",
       },
     },
     "packages/peal-domain/social-accounts": {
@@ -347,7 +330,6 @@
       "devDependencies": {
         "@effect/vitest": "4.2.0",
         "typescript": "7.0.2",
-        "vitest": "5.1.1",
       },
     },
     "packages/peal-domain/webhooks": {
@@ -360,7 +342,6 @@
       "devDependencies": {
         "@effect/vitest": "4.2.0",
         "typescript": "7.0.2",
-        "vitest": "5.1.1",
       },
     },
     "packages/peal-e2e": {
@@ -425,7 +406,6 @@
         "@effect/platform-node": "4.2.0",
         "@effect/vitest": "4.2.0",
         "typescript": "7.0.2",
-        "vitest": "5.1.1",
       },
     },
     "packages/peal-n8n": {
@@ -584,7 +564,6 @@
         "@varlock/proton-pass-plugin": "2.0.3",
         "typescript": "7.0.2",
         "varlock": "1.25.0",
-        "vitest": "5.1.1",
       },
     },
     "packages/peal-stacks/app": {
@@ -636,7 +615,6 @@
         "@effect/vitest": "4.2.0",
         "@types/node": "26.6.6",
         "typescript": "7.0.2",
-        "vitest": "5.1.1",
       },
     },
     "packages/peal-stacks/environment": {
@@ -669,7 +647,6 @@
         "@effect/vitest": "4.2.0",
         "@types/node": "26.6.6",
         "typescript": "7.0.2",
-        "vitest": "5.1.1",
       },
     },
     "packages/peal-stacks/providers": {
@@ -684,7 +661,6 @@
         "@effect/vitest": "4.2.0",
         "@types/node": "26.6.6",
         "typescript": "7.0.2",
-        "vitest": "5.1.1",
       },
     },
     "packages/peal-stacks/servers": {
@@ -700,7 +676,6 @@
         "@effect/vitest": "4.2.0",
         "@types/node": "26.6.6",
         "typescript": "7.0.2",
-        "vitest": "5.1.1",
       },
     },
     "packages/peal-stacks/telemetry": {
@@ -719,7 +694,6 @@
         "@varlock/proton-pass-plugin": "2.0.3",
         "typescript": "7.0.2",
         "varlock": "1.25.0",
-        "vitest": "5.1.1",
       },
     },
     "packages/peal-stacks/uptime": {
@@ -740,7 +714,6 @@
         "@varlock/proton-pass-plugin": "2.0.3",
         "typescript": "7.0.2",
         "varlock": "1.25.0",
-        "vitest": "5.1.1",
       },
     },
     "packages/peal-ui": {

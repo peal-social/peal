@@ -10,7 +10,6 @@
     "src/**/*.ts",
     "test/**/*.ts",
     "scripts/**/*.ts",
-    "vitest.config.ts",
     "drizzle.config.ts"
   ]
 }

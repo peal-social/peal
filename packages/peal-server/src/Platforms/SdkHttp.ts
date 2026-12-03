@@ -175,14 +175,17 @@ const encode = (
     }
     case "FormData": {
       // The platform's multipart body, its boundary in the content type, as a browser would send it.
+      // Read the content-type header before consuming the body so runtimes that clear headers on
+      // body consumption (Bun) preserve the exact multipart boundary.
       const encoded = new Response(body.formData);
+      const contentType = encoded.headers.get("content-type") ?? undefined;
       return Effect.tryPromise({
         try: () => encoded.arrayBuffer(),
         catch: () => notEncoded(request, "form unreadable"),
       }).pipe(
         Effect.map((buffer) => ({
           bytes: new Uint8Array(buffer),
-          contentType: encoded.headers.get("content-type") ?? undefined,
+          contentType,
         })),
       );
     }
