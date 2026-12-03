@@ -12,6 +12,7 @@ import { alias as postgresAlias, Postgres } from "peal-server/Docker/Postgres";
 import { Settings } from "peal-server/Docker/Settings";
 import type { AppInputs } from "./Inputs.ts";
 import { RepositoryImage } from "./RepositoryImage.ts";
+import { releaseOf } from "./Secrets.ts";
 
 const blogRole = "peal_blog";
 
@@ -88,6 +89,7 @@ export const Blog = (inputs: AppInputs) =>
     const image = yield* RepositoryImage("BlogImage", "blog", { BLOG_SITE_URL: settings.siteUrl });
     const sessions = yield* Docker.Volume("BlogSessions", engine);
     const scratch = yield* Docker.Volume("BlogScratch", engine);
+    const release = yield* releaseOf;
     return yield* Docker.Service("Blog", {
       context: swarm,
       image: image.imageRef,
@@ -109,6 +111,8 @@ export const Blog = (inputs: AppInputs) =>
         S3_REGION: "auto",
         BLOG_APP_URL: settings.publicUrl,
         BLOG_DOCS_URL: settings.docsUrl,
+        OTEL_SERVICE_NAME: "peal-blog",
+        OTEL_SERVICE_VERSION: release,
         NODE_OPTIONS: nodeMemoryOptions(budget, "blog"),
         ...(mailKey._tag === "Some"
           ? {

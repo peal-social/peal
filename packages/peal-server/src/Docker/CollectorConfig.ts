@@ -1,3 +1,4 @@
+import { untracedExactPaths, untracedPathPrefixes } from "../Telemetry.ts";
 import type { AppSettings } from "./Settings.ts";
 
 /**
@@ -116,6 +117,27 @@ export const sendsAnywhere = (options: Pick<CollectorOptions, "axiom" | "operato
  * (`sendsAnywhere`), and its configuration is refused. The metrics take
  * the cumulative temporality Effect uses by default.
  */
+/** Additional internal service healthcheck paths dropped from trace pipelines. */
+export const untracedServiceHealthPaths: ReadonlyArray<string> = [
+  "/healthz",
+  "/_emdash/api/health",
+];
+
+/** OTTL conditions matching spans for untraced paths (probes, short-link redirects, capability links). */
+export const untracedSpanConditions = (): ReadonlyArray<string> => [
+  ...[...untracedExactPaths, ...untracedServiceHealthPaths].map(
+    (path) => `attributes["url.path"] == "${path}"`,
+  ),
+  ...untracedPathPrefixes.map((prefix) => `IsMatch(attributes["url.path"], "^${prefix}")`),
+];
+
+/** OTTL statements stripping query strings and fragments from URL attributes on traces and logs. */
+const stripQueryStringStatements: ReadonlyArray<string> = [
+  'delete_key(attributes, "url.query")',
+  'replace_pattern(attributes["url.full"], "\\\\?.*$", "") where attributes["url.full"] != nil',
+  'replace_pattern(attributes["url.full"], "#.*$", "") where attributes["url.full"] != nil',
+];
+
 export const collectorConfig = (options: CollectorOptions) => {
   if (!sendsAnywhere(options)) {
     throw new Error(
@@ -125,8 +147,16 @@ export const collectorConfig = (options: CollectorOptions) => {
   const server = options.telemetry === "production";
   const exporters: Record<string, unknown> = {};
   const first = ["memory_limiter", "attributes/client_address", "resource/stage"];
-  const traces: Pipeline = { receivers: ["otlp"], processors: [...first, "batch"], exporters: [] };
-  const logs: Pipeline = { receivers: ["otlp"], processors: [...first, "batch"], exporters: [] };
+  const traces: Pipeline = {
+    receivers: ["otlp"],
+    processors: [...first, "filter/untraced", "transform/query_strings", "batch"],
+    exporters: [],
+  };
+  const logs: Pipeline = {
+    receivers: ["otlp"],
+    processors: [...first, "transform/query_strings", "batch"],
+    exporters: [],
+  };
   const metrics: Pipeline = {
     receivers: server ? ["otlp", "host_metrics"] : ["otlp"],
     processors: [...first, "batch/metrics"],
@@ -211,6 +241,21 @@ export const collectorConfig = (options: CollectorOptions) => {
       // Every record names its stage, wherever it is sent.
       "resource/stage": {
         attributes: [{ key: stageAttribute, value: options.stage, action: "upsert" }],
+      },
+      // Defense-in-depth: drop health/readiness probes, short-link redirects and
+      // unsubscribe capability links even if an outer HTTP wrapper opened a span.
+      "filter/untraced": {
+        error_mode: "ignore",
+        traces: {
+          span: [...untracedSpanConditions()],
+        },
+      },
+      // Never retain query strings or fragments (which can carry OAuth state,
+      // verification tokens, or user search terms) on spans or logs.
+      "transform/query_strings": {
+        error_mode: "ignore",
+        trace_statements: [{ context: "span", statements: [...stripQueryStringStatements] }],
+        log_statements: [{ context: "log", statements: [...stripQueryStringStatements] }],
       },
       batch: {},
       // Axiom refuses a metrics request over 4 MiB.

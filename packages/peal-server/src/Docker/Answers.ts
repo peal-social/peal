@@ -1,29 +1,45 @@
+import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import { HttpServerRequest } from "effect/http/HttpServerRequest";
 import type * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Logger from "effect/Logger";
+import * as Option from "effect/Option";
+import { normalizeHttpRoute, surfaceOfPath } from "../Route.ts";
 import { isUntraced } from "../Telemetry.ts";
 
 /**
  * One log line per answer, inside the request's span, so it carries the
  * trace id and a query goes from the line to the trace. It names the
- * method, the path without its query and the status, and nothing of the
- * caller; a short link's redirect (`/l/…`), a visitor's, is left out, as
- * its span is.
+ * method, the normalized route without its query, the surface, the status,
+ * the duration in milliseconds, and the active `trace_id`, and nothing of
+ * the caller; a short link's redirect (`/l/…`) and probes are left out, as
+ * their spans are.
  */
-const logAnswer = (response: HttpServerResponse.HttpServerResponse) =>
-  Effect.flatMap(HttpServerRequest, (request) => {
-    const path = request.url.split("?")[0] ?? "";
-    return isUntraced(path)
-      ? Effect.void
-      : Effect.logInfo("answered").pipe(
-          Effect.annotateLogs({
-            "http.method": request.method,
-            "url.path": path,
-            "http.status": response.status,
-          }),
-        );
-  });
+const logAnswer = (
+  request: HttpServerRequest,
+  response: HttpServerResponse.HttpServerResponse,
+  durationMs: number,
+) => {
+  const path = request.url.split("?")[0] ?? "";
+  if (isUntraced(path)) return Effect.void;
+  const route = normalizeHttpRoute(path);
+  return Effect.currentSpan.pipe(
+    Effect.option,
+    Effect.flatMap((span) =>
+      Effect.logInfo("answered").pipe(
+        Effect.annotateLogs({
+          "http.method": request.method,
+          "url.path": route,
+          "http.route": route,
+          "http.status": response.status,
+          duration_ms: durationMs,
+          "peal.surface": surfaceOfPath(path),
+          ...(Option.isSome(span) ? { trace_id: span.value.traceId } : {}),
+        }),
+      ),
+    ),
+  );
+};
 
 /**
  * A request's loggers with one JSON line on stdout beside them, as
@@ -41,8 +57,23 @@ const withStdoutLine = <A, E, R>(effect: Effect.Effect<A, E, R>): Effect.Effect<
     ),
   );
 
-/** Each answer of the Api, logged (`answered`, which the 5xx alert counts) to the collector and on stdout. */
+/**
+ * Each answer of the Api, logged (`answered`) to the collector and on stdout,
+ * with tracing disabled inside the handler for untraced paths (`isUntraced`)
+ * so probes, short-link redirects and unsubscribe links emit no child spans.
+ */
 export const answering = <E, R>(
   fetch: Effect.Effect<HttpServerResponse.HttpServerResponse, E, R>,
 ): Effect.Effect<HttpServerResponse.HttpServerResponse, E, R | HttpServerRequest> =>
-  fetch.pipe(Effect.tap(logAnswer), withStdoutLine);
+  Effect.gen(function* () {
+    const request = yield* HttpServerRequest;
+    const path = request.url.split("?")[0] ?? "";
+    if (isUntraced(path)) {
+      return yield* fetch.pipe(Effect.withTracerEnabled(false));
+    }
+    const started = yield* Clock.currentTimeMillis;
+    const response = yield* fetch;
+    const ended = yield* Clock.currentTimeMillis;
+    yield* logAnswer(request, response, Math.max(0, ended - started));
+    return response;
+  }).pipe(withStdoutLine);

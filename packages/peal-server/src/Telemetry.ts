@@ -155,6 +155,17 @@ export const RunnerExporters: Layer.Layer<never> = globalThis.__ALCHEMY_RUNTIME_
   ? Layer.provideMerge(exportOrphanSpans, exportingRootLines(ProcessTelemetry))
   : Layer.empty;
 
+/** Exact paths that must never emit spans or request logs (probes). */
+export const untracedExactPaths: ReadonlyArray<string> = ["/api/health", "/api/ready"];
+
+/** Path prefixes that must never emit spans or request logs (visitor redirects, capability links). */
+export const untracedPathPrefixes: ReadonlyArray<string> = [
+  "/l/",
+  "/api/l/",
+  // The path holds a capability: the digest's unsubscribe token.
+  "/api/notifications/weekly-digest/unsubscribe/",
+];
+
 /**
  * Whether the HTTP tracer leaves a request out. A short link's redirect
  * (`/l/{code}`, and `/api/l/{code}` where the edge sends it) is a visitor's: its server span would record their
@@ -168,12 +179,8 @@ export const RunnerExporters: Layer.Layer<never> = globalThis.__ALCHEMY_RUNTIME_
 export const isUntraced = (url: string): boolean => {
   const path = url.split("?")[0] ?? "";
   return (
-    path.startsWith("/l/") ||
-    path.startsWith("/api/l/") ||
-    path === "/api/health" ||
-    path === "/api/ready" ||
-    // The path holds a capability: the digest's unsubscribe token.
-    path.startsWith("/api/notifications/weekly-digest/unsubscribe/")
+    untracedExactPaths.includes(path) ||
+    untracedPathPrefixes.some((prefix) => path.startsWith(prefix))
   );
 };
 

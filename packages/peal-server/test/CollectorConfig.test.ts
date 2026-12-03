@@ -191,6 +191,26 @@ describe("the collector's configuration", () => {
       spike_limit_mib: 262,
     });
   });
+
+  it("drops untraced paths on the trace pipeline and strips query strings from traces and logs", () => {
+    const config = collectorConfig(options());
+    expect(config.service.pipelines.traces.processors).toContain("filter/untraced");
+    expect(config.service.pipelines.traces.processors).toContain("transform/query_strings");
+    expect(config.service.pipelines.logs.processors).toContain("transform/query_strings");
+    const untraced = config.processors["filter/untraced"].traces.span;
+    expect(untraced).toEqual(
+      expect.arrayContaining([
+        'attributes["url.path"] == "/api/health"',
+        'attributes["url.path"] == "/api/ready"',
+        'attributes["url.path"] == "/healthz"',
+        'IsMatch(attributes["url.path"], "^/api/l/")',
+        'IsMatch(attributes["url.path"], "^/l/")',
+        'IsMatch(attributes["url.path"], "^/api/notifications/weekly-digest/unsubscribe/")',
+      ]),
+    );
+    const statements = config.processors["transform/query_strings"].trace_statements[0]?.statements;
+    expect(statements).toContain('delete_key(attributes, "url.query")');
+  });
 });
 
 describe("the operator's headers", () => {

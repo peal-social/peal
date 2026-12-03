@@ -18,6 +18,7 @@ export const clientErrorLimits = {
   release: 64,
   route: 200,
   stack: 8000,
+  traceId: 32,
   userAgent: 400,
 } as const;
 
@@ -48,6 +49,13 @@ const PathSchema = upTo(clientErrorLimits.path).check(
   }),
 );
 
+const TraceIdSchema = upTo(clientErrorLimits.traceId).check(
+  Schema.isPattern(/^[0-9a-f]{32}$/u, {
+    description: "a 32-character lowercase hexadecimal W3C trace id",
+    expected: "a 32-character lowercase hexadecimal W3C trace id",
+  }),
+);
+
 /**
  * An error the web app ran into, without anything that names who met it: no
  * user or workspace, no query, no cookie. The server reads nothing else.
@@ -64,6 +72,7 @@ export const ClientErrorReportSchema = Schema.Struct({
   // The page's route, such as /[locale]/app/[workspaceId]/calendar.
   route: Schema.NullOr(upTo(clientErrorLimits.route)),
   stack: Schema.NullOr(upTo(clientErrorLimits.stack)),
+  traceId: TraceIdSchema.pipe(Schema.NullOr, Schema.optional),
   userAgent: Schema.NullOr(upTo(clientErrorLimits.userAgent)),
 }).annotate({ identifier: "ClientErrorReport" });
 

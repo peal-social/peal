@@ -50,6 +50,10 @@ describe("the Api's answers", () => {
         assert.strictEqual(answered?.annotations["http.status"], 503);
         assert.strictEqual(answered?.annotations["http.method"], "GET");
         assert.strictEqual(answered?.annotations["url.path"], "/api/v1/posts");
+        assert.strictEqual(answered?.annotations["http.route"], "/api/v1/posts");
+        assert.strictEqual(answered?.annotations["peal.surface"], "public_api");
+        assert.strictEqual(typeof answered?.annotations["duration_ms"], "number");
+        assert.isAtLeast(answered?.annotations["duration_ms"] as number, 0);
         assert.isTrue(
           exported.some((line) => JSON.stringify(line.message).includes("a handler's own line")),
         );
@@ -58,15 +62,48 @@ describe("the Api's answers", () => {
       }),
   );
 
-  it.effect("leave a short link's redirect and the probes unlogged", () =>
+  it.effect("normalizes dynamic IDs and attaches active trace_id on answered lines", () =>
+    Effect.gen(function* () {
+      const exported: Array<Line> = [];
+      const collector = Logger.make(({ message, fiber }) => {
+        exported.push({ message, annotations: fiber.getRef(References.CurrentLogAnnotations) });
+      });
+      yield* HttpServerResponse.empty({ status: 200 }).pipe(
+        Effect.succeed,
+        answering,
+        Effect.withSpan("test-request"),
+        Effect.provideService(
+          HttpServerRequest.HttpServerRequest,
+          request("http://api.test/api/rpc/publishing/w/ws_1f7abae8d4fc420e99c99744895f3b10"),
+        ),
+        Effect.provideService(Logger.CurrentLoggers, new Set([collector])),
+      );
+      const answered = exported.find((line) => JSON.stringify(line.message).includes("answered"));
+      assert.isDefined(answered);
+      assert.strictEqual(answered?.annotations["http.route"], "/api/rpc/publishing/w/:workspace");
+      assert.strictEqual(answered?.annotations["url.path"], "/api/rpc/publishing/w/:workspace");
+      assert.strictEqual(answered?.annotations["peal.surface"], "domain");
+      assert.strictEqual(typeof answered?.annotations["trace_id"], "string");
+    }),
+  );
+
+  it.effect("leave a short link's redirect and the probes unlogged and disable child tracing", () =>
     Effect.gen(function* () {
       const exported: Array<unknown> = [];
       const collector = Logger.make(({ message }) => {
         exported.push(message);
       });
-      for (const path of ["/api/l/0000000", "/api/health", "/api/ready"]) {
-        yield* HttpServerResponse.empty({ status: 204 }).pipe(
-          Effect.succeed,
+      const tracerStates: Array<boolean> = [];
+      for (const path of [
+        "/api/l/0000000",
+        "/api/health",
+        "/api/ready",
+        "/api/notifications/weekly-digest/unsubscribe/secret-token",
+      ]) {
+        yield* Effect.gen(function* () {
+          tracerStates.push(yield* References.TracerEnabled);
+          return HttpServerResponse.empty({ status: 204 });
+        }).pipe(
           answering,
           Effect.provideService(
             HttpServerRequest.HttpServerRequest,
@@ -76,6 +113,7 @@ describe("the Api's answers", () => {
         );
       }
       assert.deepStrictEqual(exported, []);
+      assert.deepStrictEqual(tracerStates, [false, false, false, false]);
     }),
   );
 

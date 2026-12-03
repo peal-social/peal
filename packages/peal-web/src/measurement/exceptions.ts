@@ -18,10 +18,12 @@ export const errorOfReport = (report: ClientErrorReport): Error => {
 export type ExceptionProperties = Readonly<{
   error_kind: ClientErrorReport["kind"];
   release: string;
+  trace_id?: string;
 }>;
 
-/** What the exception carries besides: the report's kind and release. */
+/** What the exception carries besides: the report's kind, release, and optional trace_id. */
 export const exceptionPropertiesOf = (report: ClientErrorReport): ExceptionProperties => ({
   error_kind: report.kind,
   release: report.release,
+  ...(typeof report.traceId === "string" ? { trace_id: report.traceId } : {}),
 });

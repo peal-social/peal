@@ -9,6 +9,7 @@ import { MemoryBudget, nodeMemoryOptions } from "peal-server/Docker/Memory";
 import { Settings } from "peal-server/Docker/Settings";
 import type { AppInputs } from "./Inputs.ts";
 import { RepositoryImage } from "./RepositoryImage.ts";
+import { releaseOf } from "./Secrets.ts";
 
 /**
  * The docs as a Node server, for the assistant
@@ -42,6 +43,7 @@ export const DocsServer = (turnstile: AppInputs["docsTurnstile"]) =>
       { DOCS_TURNSTILE_SITE_KEY: siteKey },
     );
     const scratch = yield* Docker.Volume("DocsServerScratch", yield* Engine);
+    const release = yield* releaseOf;
     return yield* Docker.Service("DocsServer", {
       context: swarm,
       image: image.imageRef,
@@ -50,6 +52,8 @@ export const DocsServer = (turnstile: AppInputs["docsTurnstile"]) =>
         DOCS_ANTHROPIC_API_KEY: apiKey,
         AUTH_IP_HEADERS: "cf-connecting-ip",
         DOCS_TURNSTILE_SECRET_KEY: secretKey,
+        OTEL_SERVICE_NAME: "peal-docs",
+        OTEL_SERVICE_VERSION: release,
         NODE_OPTIONS: nodeMemoryOptions(budget, "docsServer"),
       },
       networks: [{ name: network.name, aliases: [edgeOrigins.docsServer.alias] }],

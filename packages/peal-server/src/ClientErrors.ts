@@ -32,10 +32,12 @@ const limits = {
   release: 64,
   route: 200,
   stack: 8000,
+  traceId: 32,
   userAgent: 400,
 } as const;
 
 const upTo = (length: number) => Schema.String.check(Schema.isMaxLength(length));
+const TraceIdSchema = upTo(limits.traceId).check(Schema.isPattern(/^[0-9a-f]{32}$/u));
 
 /** The web app's report: nothing that names who met the error (no user, workspace, query or cookie). */
 export const ClientErrorReportSchema = Schema.Struct({
@@ -46,6 +48,7 @@ export const ClientErrorReportSchema = Schema.Struct({
   release: upTo(limits.release),
   route: Schema.NullOr(upTo(limits.route)),
   stack: Schema.NullOr(upTo(limits.stack)),
+  traceId: TraceIdSchema.pipe(Schema.NullOr, Schema.optional),
   userAgent: Schema.NullOr(upTo(limits.userAgent)),
 });
 export type ClientErrorReport = typeof ClientErrorReportSchema.Type;
@@ -119,6 +122,12 @@ export const redacted = (report: ClientErrorReport): ClientErrorReport => ({
   release: line(report.release),
   route: lineOrNull(report.route),
   stack: report.stack === null ? null : lines(report.stack),
+  ...(report.traceId === undefined
+    ? {}
+    : {
+        traceId:
+          report.traceId !== null && /^[0-9a-f]{32}$/u.test(report.traceId) ? report.traceId : null,
+      }),
   userAgent: lineOrNull(report.userAgent),
 });
 
@@ -140,6 +149,7 @@ const logOf = (report: ClientErrorReport) =>
     annotateIf("peal.client_error.digest", report.digest),
     annotateIf("exception.stacktrace", report.stack),
     annotateIf("http.route", report.route),
+    annotateIf("peal.client_error.trace_id", report.traceId ?? null),
     annotateIf("user_agent.original", report.userAgent),
   );
 

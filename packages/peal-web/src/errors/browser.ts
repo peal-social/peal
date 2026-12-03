@@ -3,6 +3,7 @@ import { releaseMeta } from "./release-meta.ts";
 import { reportOf } from "./report.ts";
 import { makeReportChannel } from "./reporter.ts";
 import type { ReportListener } from "./reporter.ts";
+import { currentTraceId } from "./trace-context.ts";
 
 // The release the page was served by, read before React hydrates: an error
 // page that replaces the whole document no longer has the tag.
@@ -54,6 +55,7 @@ export const reportBrowserError = (
       page: window.location.pathname,
       release: served.release,
       route: null,
+      traceId: currentTraceId(),
       userAgent: navigator.userAgent,
     }),
   );

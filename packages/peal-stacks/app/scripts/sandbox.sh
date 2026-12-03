@@ -53,6 +53,9 @@ export PEAL_S3_ENDPOINT PEAL_S3_BUCKET PEAL_S3_ACCESS_KEY_ID PEAL_S3_SECRET_ACCE
 # process alchemy starts would otherwise inherit.
 deploy_settings='!#release,!#smoke'
 if [ "$command" = deploy ]; then
-  exec varlock run --inject vars --filter "$deploy_settings" -- alchemy deploy --stage sandbox --profile peal --yes
+  varlock run --inject vars --filter "$deploy_settings" -- alchemy deploy --stage sandbox --profile peal --yes
+  sha=$(git rev-parse --short=12 HEAD)
+  varlock run --path ../telemetry --inject vars --filter AXIOM_TOKEN -- bun scripts/deploy-marker.ts sandbox "$sha" || true
+  exit
 fi
 exec varlock run --inject vars --filter "$deploy_settings" -- alchemy plan --stage sandbox --profile peal

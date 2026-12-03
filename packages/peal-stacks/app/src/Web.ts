@@ -7,6 +7,7 @@ import { Swarm } from "peal-server/Docker/Engine";
 import { MemoryBudget, nodeMemoryOptions } from "peal-server/Docker/Memory";
 import { Settings } from "peal-server/Docker/Settings";
 import { RepositoryImage, repositoryRoot } from "./RepositoryImage.ts";
+import { releaseOf } from "./Secrets.ts";
 
 const ProjectSchema = Schema.fromJsonString(
   Schema.Struct({ tags: Schema.String.pipe(Schema.Array, Schema.optional) }),
@@ -45,6 +46,7 @@ export const Web = Effect.gen(function* () {
   const budget = yield* MemoryBudget;
   const network = yield* EdgeNetwork(edgeOrigins.web.network);
   const image = yield* RepositoryImage("WebImage", "web");
+  const release = yield* releaseOf;
   return yield* Docker.Service("Web", {
     context: swarm,
     image: image.imageRef,
@@ -55,6 +57,8 @@ export const Web = Effect.gen(function* () {
       // The reader's address: the tunnel's header, or the one Caddy sets (replacing a client's).
       AUTH_IP_HEADERS: settings.tunnel ? "cf-connecting-ip" : "x-forwarded-for",
       PEAL_DOCS_URL: settings.docsUrl,
+      OTEL_SERVICE_NAME: "peal-web",
+      OTEL_SERVICE_VERSION: release,
       // Its heap, within its share of the server (`Memory.ts`).
       NODE_OPTIONS: nodeMemoryOptions(budget, "web"),
     },
@@ -65,7 +69,7 @@ export const Web = Effect.gen(function* () {
         "CMD",
         "node",
         "--eval",
-        "fetch(`http://127.0.0.1:3001/login`, { redirect: 'manual' }).then((r) => process.exit(r.status < 500 ? 0 : 1), () => process.exit(1));",
+        "fetch(`http://127.0.0.1:3001/healthz`, { redirect: 'manual' }).then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1));",
       ],
       interval: "10s",
       timeout: "5s",

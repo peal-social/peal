@@ -30,6 +30,7 @@ import type { DomainApiName } from "#api/domain.ts";
 import { noticingRefusals } from "#api/noticing-refusals.ts";
 import { serverUrl } from "#api/server-url.ts";
 import { byWorkspace } from "#api/workspace-protocol.ts";
+import { generateTraceparent, rememberTraceId } from "#errors/trace-context.ts";
 import { namedSession, sessionHeader } from "#measurement/session-header.ts";
 
 // Effect UI Command, Query, View stream query, and Subscription services
@@ -103,6 +104,11 @@ export const BrowserCommandHeaders = Layer.succeed(DomainEffectUI.CommandHeaders
         headers[sessionHeader] = sessionId;
       }
 
+      const { traceId, traceparent } = generateTraceparent();
+
+      rememberTraceId(traceId);
+      headers["traceparent"] = traceparent;
+
       return headers;
     }),
 });
@@ -127,10 +133,18 @@ export const ServerCommandHeaders = Layer.succeed(DomainEffectUI.CommandHeaders,
           },
           onSome: (request) => {
             const headers: Record<string, string> = {};
-            const { cookie } = request.headers;
+            const { cookie, traceparent, tracestate } = request.headers;
 
             if (cookie !== undefined) {
               headers["cookie"] = cookie;
+            }
+
+            if (traceparent !== undefined) {
+              headers["traceparent"] = traceparent;
+            }
+
+            if (tracestate !== undefined) {
+              headers["tracestate"] = tracestate;
             }
 
             const rawPath = request.url.split("?")[0] ?? "";

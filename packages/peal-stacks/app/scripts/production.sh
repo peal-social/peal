@@ -125,6 +125,8 @@ fi
 
 if [ "$command" = deploy ]; then
   varlock run --inject vars --filter "$deploy_settings" -- alchemy deploy --stage production --profile peal --yes
+  sha=$(git rev-parse --short=12 HEAD)
+  varlock run --path ../telemetry --inject vars --filter AXIOM_TOKEN -- bun scripts/deploy-marker.ts production "$sha" || true
   if [ "$releases" = yes ]; then
     release publish
   fi

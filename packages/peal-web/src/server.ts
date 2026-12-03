@@ -5,6 +5,7 @@ import path from "node:path";
 import { Effect } from "effect";
 import { isRefusedPath } from "#api/path-spelling.ts";
 import { serverUrl } from "#api/server-url.ts";
+import { generateTraceparent, parseTraceId } from "#errors/trace-context.ts";
 import {
   forwardedHeader,
   handleEmojiData,
@@ -164,6 +165,13 @@ const handleRequest = async (
   const url = new URL(rawUrl, origin);
   const { pathname } = url;
 
+  if (pathname === "/healthz" && (req.method === "GET" || req.method === "HEAD")) {
+    res.writeHead(204, { "Cache-Control": "no-store" });
+    res.end();
+
+    return;
+  }
+
   if (req.method === "GET" || req.method === "HEAD") {
     const emoji = handleEmojiData(pathname);
 
@@ -187,6 +195,31 @@ const handleRequest = async (
   }
 
   const webRequest = toWebRequest(req, origin);
+
+  const incomingTraceId = parseTraceId(webRequest.headers.get("traceparent"));
+  const trace =
+    incomingTraceId === null
+      ? generateTraceparent()
+      : {
+          traceId: incomingTraceId,
+          traceparent: webRequest.headers.get("traceparent") ?? "",
+        };
+
+  if (incomingTraceId === null) {
+    webRequest.headers.set("traceparent", trace.traceparent);
+  }
+
+  const withTraceHeader = (response: Response): Response => {
+    const headers = new Headers(response.headers);
+
+    headers.set("x-peal-trace-id", trace.traceId);
+
+    return new Response(response.body, {
+      headers,
+      status: response.status,
+      statusText: response.statusText,
+    });
+  };
 
   const pulse = await handlePulse(webRequest, pathname);
 
@@ -214,7 +247,10 @@ const handleRequest = async (
   if (servedByApi(pathname)) {
     const proxied = await proxyToApi(webRequest);
 
-    await sendWebResponse(res, applySecurityHeaders(proxied, pathname, isProduction));
+    await sendWebResponse(
+      res,
+      withTraceHeader(applySecurityHeaders(proxied, pathname, isProduction)),
+    );
 
     return;
   }
@@ -231,8 +267,14 @@ const handleRequest = async (
   if (/^(?:\/fr)?\/admin(?:\/|$)/u.test(pathname)) {
     const base = Effect.runSync(serverUrl).replace(/\/+$/u, "");
     const cookie = webRequest.headers.get("cookie");
+    const sessionHeaders: Record<string, string> = { traceparent: trace.traceparent };
+
+    if (cookie !== null) {
+      sessionHeaders["cookie"] = cookie;
+    }
+
     const sessionRes = await fetch(`${base}/api/auth/get-session`, {
-      headers: cookie === null ? {} : { cookie },
+      headers: sessionHeaders,
     }).catch(() => null);
 
     const sessionData =
@@ -262,7 +304,10 @@ const handleRequest = async (
 
   const rendered = await ssrModule.handler(webRequest);
 
-  await sendWebResponse(res, applySecurityHeaders(rendered, pathname, isProduction));
+  await sendWebResponse(
+    res,
+    withTraceHeader(applySecurityHeaders(rendered, pathname, isProduction)),
+  );
 };
 
 // WebSocket upgrade proxy for /api/rpc/* -> PEAL_API_URL/rpc/*.

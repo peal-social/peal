@@ -1,6 +1,7 @@
 import { Option, Schema } from "effect";
 import { clientErrorLimits } from "#errors/client-error.ts";
 import type { ClientErrorKind, ClientErrorReport } from "#errors/client-error.ts";
+import { normalizeTraceId } from "#errors/trace-context.ts";
 import { hasLocale, routing } from "#i18n/routing.ts";
 import { isWorkspaceSegment } from "#shell/workspace-path.ts";
 
@@ -136,6 +137,7 @@ export interface ErrorPlace {
   readonly page: string;
   readonly release: string;
   readonly route: string | null;
+  readonly traceId?: string | null;
   readonly userAgent: string | null;
 }
 
@@ -143,13 +145,18 @@ export interface ErrorPlace {
  * The report of an error, as POST /api/client-errors takes it: nothing that
  * names who met it, each field cut to what the server reads.
  */
-export const reportOf = (cause: unknown, place: ErrorPlace): ClientErrorReport => ({
-  digest: digestOf(cause),
-  kind: place.kind,
-  message: redactedCut(messageOf(cause), clientErrorLimits.message),
-  path: pathOf(place.page),
-  release: cut(place.release, clientErrorLimits.release),
-  route: place.route === null ? null : cut(place.route, clientErrorLimits.route),
-  stack: stackOf(cause),
-  userAgent: place.userAgent === null ? null : cut(place.userAgent, clientErrorLimits.userAgent),
-});
+export const reportOf = (cause: unknown, place: ErrorPlace): ClientErrorReport => {
+  const traceId = normalizeTraceId(place.traceId);
+
+  return {
+    digest: digestOf(cause),
+    kind: place.kind,
+    message: redactedCut(messageOf(cause), clientErrorLimits.message),
+    path: pathOf(place.page),
+    release: cut(place.release, clientErrorLimits.release),
+    route: place.route === null ? null : cut(place.route, clientErrorLimits.route),
+    stack: stackOf(cause),
+    ...(traceId === null ? {} : { traceId }),
+    userAgent: place.userAgent === null ? null : cut(place.userAgent, clientErrorLimits.userAgent),
+  };
+};
